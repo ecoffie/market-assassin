@@ -1,0 +1,17 @@
+95332421C0055|CONFIRM|Same title, same UEI and office, starts day after parent end, 1-year full follow-on.
+95332421C0078|CONFIRM|Identical title and buyer, starts day after parent end, different unrelated vendor so LOST is right.
+FA300224C0013|REJECT|Parent description is generic SBIR boilerplate so the AETC data engineering scope is not shown to be the same work; value only 31% and several same-vendor SBIR awards compete.
+FA301625C0020|CONFIRM|Recompete MWD HVAC lease at same office awarded to unrelated BlueFire for 13 months after MH bridge; LOST right.
+FA442724C0016|CONFIRM|Same eJarvis Phase III milestone series continued as Year 4 by same UEI, comparable value.
+FA860421CB028|CONFIRM|Same WPAFB local telecom services successor LTS II at same office to unrelated vendor, over 1 year, value above 10%.
+FA810120C0013|REJECT|Chosen award is only 1.4% of parent value and starts 3 months after parent end, so not shown to be the full requirement.
+H9224023C0004|REJECT|Chosen award is under 10% of parent value and the scope differs (NSWC DAI center support vs Oracle DAI training).
+N0042121C0040|CONFIRM|Same NAWCAD buyer and same incumbent, IADS software maintenance continues the IADS site license, value 22%.
+N3904025C2937|CONFIRM|Same Portsmouth buyer and lodging scope, starts day after parent end, different unrelated vendor, comparable value.
+SP470123C0062|CONFIRM|Same Motorola radio infrastructure maintenance, same UEI, starts day after parent end.
+W81XWH21C0124|CONFIRM|Same serum repository O&M, same UEI and corporate parent, starts day after parent end.
+W911S621C0003|CONFIRM|Identical title and same UEI starting day after parent end; one-year annual follow-on of a five-year parent.
+W9124922C0015|REJECT|Parent runs to 2027-03 so the 2026-09 PO is not a successor, and it is only 5% of parent value.
+W912L223C0002|CONFIRM|Chosen award explicitly references the previous contract, same UEI, 11-month term, 36% of parent value.
+W912PL21C0001|REJECT|Chosen award is a 2-month bridge-like award worth 0.19M that began before parent end, not a real follow-on.
+W91RUS24C0017|REJECT|Chosen per-site circuits PO is under 10% of parent value and the description differs, one of many split circuit POs.

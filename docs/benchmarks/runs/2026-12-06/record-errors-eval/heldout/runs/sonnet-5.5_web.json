@@ -1,0 +1,2654 @@
+{
+  "system": {
+    "id": "sonnet-5.5 + web",
+    "kind": "raw",
+    "model": {
+      "id": "sonnet-5.5 + web",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "anthropic/claude-sonnet-5.5",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 2,
+      "price_out_per_m": 10,
+      "price_source": "OpenRouter, 2026-12-06",
+      "extra_body": {
+        "reasoning": {
+          "effort": "medium"
+        },
+        "plugins": [
+          {
+            "id": "web",
+            "max_results": 5
+          }
+        ]
+      }
+    }
+  },
+  "prompt_version": "record-errors-v1",
+  "fingerprint": "b97c46aa29fdaa4c",
+  "summary": {
+    "system": "sonnet-5.5 + web",
+    "positives": 34,
+    "negatives": 114,
+    "caught": 25,
+    "right_part": 24,
+    "missed": 9,
+    "false_alarms": 31,
+    "no_answer": 7,
+    "recall": 0.7352941176470589,
+    "false_alarm_rate": 0.2719298245614035,
+    "cost_usd_total": null,
+    "ms_p50": 2296,
+    "fingerprint": "b97c46aa29fdaa4c"
+  },
+  "rows": [
+    {
+      "id": "CONT_AWD_1202RZ26K5243_12C2_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "competition",
+            "wrong_field": "extent_competed",
+            "correct": "A competition code that matches the award, for example a competed code with one offer received, or \"NOT COMPETED\" with a sole-source exception. I could not confirm which one applies.",
+            "evidence": "The record says \"NOT COMPETED UNDER SAP\" and also shows number_of_offers of 1. Offers were received, so the award was competed in some form. An award of $255,168.29 is also above the $250,000 simplified acquisition threshold, so the SAP code does not fit. This is an inconsistency inside the record. I did not check any outside source."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "competition:extent_competed"
+        ]
+      },
+      "ms": 2607,
+      "cost_usd": 0.009634,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1202SC26M0588_12C2_1202SC25T2402_12C2",
+      "answer": {
+        "errors": [
+          {
+            "field": "dates",
+            "wrong_field": "final_end_date",
+            "correct": null,
+            "evidence": "The record's final_end_date (2027-07-01) is nearly a year after current_end_date (2026-07-28). That is possible when options are unexercised. But base_and_all_options equals base_and_exercised_options, so no options exist to extend the period. This makes the potential end date inconsistent with the record."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "dates:final_end_date"
+        ]
+      },
+      "ms": 1897,
+      "cost_usd": 0.008976,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1202SC26M0844_12C2_1202SC21T2443_12C2",
+      "answer": {
+        "errors": [
+          {
+            "field": "dates",
+            "wrong_field": "final_end_date",
+            "correct": null,
+            "evidence": "The current end date is 2026-08-14, but the final (potential) end date is 2027-07-01. With base_and_all_options equal to base_and_exercised_options (250939.8), no unexercised options remain, so a potential end date almost 11 months later is inconsistent."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "dates:final_end_date"
+        ]
+      },
+      "ms": 1574,
+      "cost_usd": 0.00885,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1202SC26M1500_12C2_12024B20T2515_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 840,
+      "cost_usd": 0.007636,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1426C0996_12K2_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 614,
+      "cost_usd": 0.007794,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12FPC126F0114_12D0_12FPC325D0004_12D0",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 741,
+      "cost_usd": 0.007752,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1305M326P0279_1330_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6109,
+      "cost_usd": 0.013122,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140A2326F0132_1450_140A2322D0005_1450",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "8910 (Dairy Foods and Eggs) or another PSC in group 89 that matches the mix of food and dairy products",
+            "evidence": "The description covers general food and dairy products from SYSCO. PSC 8905 is limited to meat, poultry, and fish, so it doesn't match the work described."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 1757,
+      "cost_usd": 0.00876,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140L0226F0025_1422_140L0626D0009_1422",
+      "answer": null,
+      "graded": {
+        "outcome": "no_answer",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 2363,
+      "cost_usd": 0.009476,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140L4326F0001_1422_GS07F0033V_4730",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "237310 (Highway, Street, and Bridge Construction)",
+            "evidence": "NAICS 326112 is plastics packaging film and sheet manufacturing, which has nothing to do with soil nailing for a road repair (Wells Creek Rd ERFO), and it conflicts with the record's own PSC Z2LB for road repair."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 1797,
+      "cost_usd": 0.009024,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140P2026F0241_1443_12363N26A4041_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 665,
+      "cost_usd": 0.007552,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B20426P00000003_1540_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4847,
+      "cost_usd": 0.01186,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B50526F00000008_1540_15BFA024A00000006_1540",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city/pop_state",
+            "correct": "FORT WORTH, TX",
+            "evidence": "The office is FMC Carswell, a Bureau of Prisons medical center at the Naval Air Station Joint Reserve Base in Fort Worth, Texas, so guard services there would not be performed in Dedham, MA. I relied on my own knowledge of the facility's location and did not run a search to check this."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "place_of_performance:pop_city/pop_state"
+        ]
+      },
+      "ms": 4183,
+      "cost_usd": 0.012028,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B50926F00000022_1540_47PA0419D0007_4740",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "221210",
+            "evidence": "NAICS 221118 is Other Electric Power Generation, which does not match natural gas service. Natural gas distribution is NAICS 221210 and matches the gas utility described and PSC S111."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 1516,
+      "cost_usd": 0.00841,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B61426P00000016_1540_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city",
+            "correct": null,
+            "evidence": "The awarding office is FCI Terminal Island, which is in San Pedro/Los Angeles, California. A place of performance in Carmel, Indiana (the recipient's state) doesn't match the office. The Carmel, IN location most likely came from the vendor's address and not from where the work was done. I did not verify this with an outside source."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "place_of_performance:pop_city"
+        ]
+      },
+      "ms": 2008,
+      "cost_usd": 0.00891,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B61826F00000006_1540_15BFA024D00000031_1540",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc_description",
+            "correct": "Either PSC Q201 with the description \"MEDICAL- GENERAL HEALTH CARE\", or PSC Q101 if the work is managed healthcare",
+            "evidence": "From my memory of the PSC manual, which I did not check against a source in this session, Q201 is General Health Care and Q101 is Managed Healthcare, so the code and its description don't match."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:psc_description"
+        ]
+      },
+      "ms": 7817,
+      "cost_usd": 0.016918,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B61926F00000104_1540_15BFA024D00000001_1540",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5494,
+      "cost_usd": 0.011794,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15BFTD26P00000038_1540_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 886,
+      "cost_usd": 0.007732,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15JC1V26P00000317_1501_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 730,
+      "cost_usd": 0.00742,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15JENR26P00000019_1501_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "parent_recipient",
+            "correct": "CBRE Group, Inc.",
+            "evidence": "CBRE Inc is the operating subsidiary of CBRE Group, Inc., a commercial real estate services firm, and has no known link to DRH Cambridge Homes, a homebuilder. I did not run a search to confirm this, and I did not check the UEI against SAM.gov."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:parent_recipient"
+        ]
+      },
+      "ms": 4403,
+      "cost_usd": 0.01227,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15M10626FA47NSB04_1544_15M10624AA47NS02B_1544",
+      "answer": {
+        "errors": [
+          {
+            "field": "dates",
+            "wrong_field": "parent_vehicle",
+            "correct": "15M10624AA47NS01",
+            "evidence": "The description names the parent contract as 15M10624AA47NS01 (A-J), but the parent_vehicle field shows 15M10624AA47NS02B. These identifiers do not match."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "dates:parent_vehicle"
+        ]
+      },
+      "ms": 1622,
+      "cost_usd": 0.008706,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19AQMM26F0481_1900_SAQMMA13D0110_1900",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 874,
+      "cost_usd": 0.007534,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19AQMM26F1221_1900_NNG15SC82B_8000",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "334111 (Electronic Computer Manufacturing) or 423430 (Computer and Computer Peripheral Equipment and Software Merchant Wholesalers)",
+            "evidence": "The description is a purchase of desktop hardware, but NAICS 541519 (Other Computer Related Services) is a services code and does not match a hardware purchase."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": false,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 1663,
+      "cost_usd": 0.0091,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19AQMM26P0209_1900_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "A software or IT-related NAICS code, for example 513210 Software Publishers or 541512 Computer Systems Design Services. I did not check which one applies.",
+            "evidence": "The work is RXNT's electronic prescribing software (EPCS), which is a software or licensing purchase. NAICS 513199 All Other Publishers covers publishing such as newsletters and does not fit that work."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 2026,
+      "cost_usd": 0.009,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19FR6326F0316_1900_19FR6326D0016_1900",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5257,
+      "cost_usd": 0.012196,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19FR6326F0373_1900_19FR6326D0020_1900",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_country",
+            "correct": "FRANCE (or another foreign country), or null if unknown",
+            "evidence": "The recipient is 'MISCELLANEOUS FOREIGN AWARDEES' and its business categories include 'Foreign Owned', but the record lists its country as UNITED STATES and its state as DC. Those values contradict the foreign-awardee designation and the France place of performance."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "recipient:recipient_country"
+        ]
+      },
+      "ms": 1753,
+      "cost_usd": 0.008886,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_28321326FAC071012_2800_28321321AC0740014_2800",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5191,
+      "cost_usd": 0.012354,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_28321326FAC071018_2800_28321321AC0740032_2800",
+      "answer": {
+        "errors": [
+          {
+            "field": "competition",
+            "wrong_field": "extent_competed",
+            "correct": null,
+            "evidence": "The record says 'NOT COMPETED UNDER SAP' but also lists 1 offer and no set-aside. The $252,192 obligation is also above the simplified acquisition threshold of about $250,000 for non-commercial buys. Competition under SAP procedures and a value that high don't fit together, so one of these fields is probably wrong."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "competition:extent_competed"
+        ]
+      },
+      "ms": 2296,
+      "cost_usd": 0.009252,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_28321326FAC071022_2800_28321321AC0740034_2800",
+      "answer": {
+        "errors": [
+          {
+            "field": "competition",
+            "wrong_field": "extent_competed",
+            "correct": null,
+            "evidence": "The record says 'NOT COMPETED UNDER SAP' (simplified acquisition procedures), but the obligated amount of $252,192 is far above the simplified acquisition threshold, which is about $250,000. This looks inconsistent, though the record doesn't show which value is wrong."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "competition:extent_competed"
+        ]
+      },
+      "ms": 1572,
+      "cost_usd": 0.00905,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36A79726F0180_3600_SPE2D117D0023_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "parent_recipient",
+            "correct": null,
+            "evidence": "Siemens Medical Solutions USA, Inc. is a Siemens Healthineers/Siemens AG entity, not a subsidiary of Altair Engineering, which is a simulation software company, so the parent link looks wrong. I did not verify this against an external source."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "recipient:parent_recipient"
+        ]
+      },
+      "ms": 5612,
+      "cost_usd": 0.014114,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36A79726N0642_3600_VA797H17D0024_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city/pop_state",
+            "correct": "WEST PALM BEACH, FL",
+            "evidence": "The description says the equipment is for the West Palm Beach VA Medical Center, FL, but the place of performance is Waukesha, WI, which matches the recipient's home state."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "place_of_performance:pop_city/pop_state"
+        ]
+      },
+      "ms": 6253,
+      "cost_usd": 0.014886,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C10G26N0071_3600_36C10X25D0018_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 749,
+      "cost_usd": 0.007846,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C24126P0121_3600_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "6830 (Gases: Compressed and Liquefied)",
+            "evidence": "The record describes a bulk oxygen supply, which is a gas product purchase, but PSC Z1DA covers maintenance of hospital buildings. This is based on my knowledge of PSC definitions, and I did not look the code up to confirm it."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 6165,
+      "cost_usd": 0.014348,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C24426C0017_3600_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 7644,
+      "cost_usd": 0.014556,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C24426N0493_3600_36C24426D0048_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4734,
+      "cost_usd": 0.012144,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C24526P0406_3600_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5622,
+      "cost_usd": 0.017032,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C24726K0009_3600_36C24723D0025_3600",
+      "answer": null,
+      "graded": {
+        "outcome": "no_answer",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 2402,
+      "cost_usd": 0.009732,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C24726N0879_3600_36F79719D0135_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5950,
+      "cost_usd": 0.012784,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25026F0145_3600_47QSWA18D0013_4732",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "Likely 334290 (Other Communications Equipment Manufacturing) or 423690 (Other Electronic Parts and Equipment Merchant Wholesalers)",
+            "evidence": "NAICS 334512 covers automatic environmental controls such as thermostats. An Avigilon security network video recorder doesn't fit that code, and the PSC 6350 security-systems code points to a different industry."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 1992,
+      "cost_usd": 0.009154,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25026N0218_3600_36C25025D0044_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5536,
+      "cost_usd": 0.01237,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25026N0575_3600_36C25026D0024_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_state",
+            "correct": "MI (Ann Arbor)",
+            "evidence": "The description says the in-home sleep studies are for Ann Arbor VAMC, which is in Michigan, but the place of performance is listed as Columbus, OH, which matches the recipient's state and not the care location."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "place_of_performance:pop_state"
+        ]
+      },
+      "ms": 6486,
+      "cost_usd": 0.014376,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25526F0047_3600_36F79725D0108_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6966,
+      "cost_usd": 0.014928,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25526N0101_3600_36C10G21A0003_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "A NAICS code that fits medical coding, such as 541219 (Other Accounting Services) or 561410 (Document Preparation Services). I did not verify which one the contracting office chose.",
+            "evidence": "541511 is Custom Computer Programming Services, which does not match the described work of medical coding and auditing services (PSC Q601)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 1888,
+      "cost_usd": 0.00881,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25526N0118_3600_36C25526D0024_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4912,
+      "cost_usd": 0.011644,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25526N0460_3600_36C25524A0050_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4710,
+      "cost_usd": 0.011494,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25626N0294_3600_36C25624D0028_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 652,
+      "cost_usd": 0.007548,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25726C0086_3600_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4565,
+      "cost_usd": 0.011652,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25726N0429_3600_36C25726A0031_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 7641,
+      "cost_usd": 0.014844,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C78626N50048_3600_36C78625D50185_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city / pop_state",
+            "correct": "COLUMBIA, SC",
+            "evidence": "The description says the work is at Fort Jackson National Cemetery. That cemetery is at Fort Jackson in Columbia, South Carolina, not in Lynchburg, Virginia. Lynchburg, VA is likely the recipient's location or a data-entry error. I did not run a search to check this."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "place_of_performance:pop_city / pop_state"
+        ]
+      },
+      "ms": 4048,
+      "cost_usd": 0.011962,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C78626N50426_3600_36C78626D50010_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city",
+            "correct": "SPRINGFIELD, MO (pop_state MO)",
+            "evidence": "The description says the work is at Springfield National Cemetery, which is in Springfield, Missouri, so Brighton, IL (probably the vendor's location) does not match the work site. I did not run a search to check this, so it comes from my own knowledge of the cemetery's location."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "place_of_performance:pop_city"
+        ]
+      },
+      "ms": 5630,
+      "cost_usd": 0.014362,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_47PE5526F0119_4740_47PM0525D0008_4740",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3889,
+      "cost_usd": 0.011296,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_47PH5426F0170_4740_47PD0320A0001_4740",
+      "answer": {
+        "errors": [
+          {
+            "field": "dates",
+            "wrong_field": "final_end_date",
+            "correct": "null",
+            "evidence": "The current end date is 2026-09-30, but the final end date with all options is 2026-10-30. The record shows base_and_all_options equal to base_and_exercised_options, so no unexercised options are priced. The extra month is therefore unsupported, though this is a weak inconsistency and not certain."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "dates:final_end_date"
+        ]
+      },
+      "ms": 1807,
+      "cost_usd": 0.008878,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_47QMCA26F0UGV_4732_47QMCA25D000A_4732",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 851,
+      "cost_usd": 0.007524,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_47QMCA26F17CZ_4732_47QMCA23D000G_4732",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4665,
+      "cost_usd": 0.011278,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_47QMCA26F1G4D_4732_47QMCA23D000G_4732",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 671,
+      "cost_usd": 0.007528,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_47QMCE26FB431_4732_GS33F0039X_4732",
+      "answer": null,
+      "graded": {
+        "outcome": "no_answer",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 2396,
+      "cost_usd": 0.009416,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_693JJ326C000011_6925_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 701,
+      "cost_usd": 0.007788,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_693JJ326F00021N_6925_693JJ324D000009_6925",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 728,
+      "cost_usd": 0.007532,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_693JJ426F00063N_6953_693JJ426A000006_6953",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "A uniform and equipment purchase would normally use a product PSC in the 84xx series (for example 8415 Clothing, Special Purpose, or 8455 Insignia). H384 is an inspection-services code, not a purchase code.",
+            "evidence": "The description says this is a purchase of uniforms and equipment, but H384 is described as inspection of clothing, individual equipment and insignia, which is a service and doesn't match the work."
+          },
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "A clothing-related NAICS code, for example 315990 (Apparel Accessories and Other Apparel Manufacturing) or 424350 (Clothing and Clothing Accessories Merchant Wholesalers). The right code depends on the items bought.",
+            "evidence": "NAICS 332999 covers miscellaneous fabricated metal product manufacturing, which doesn't match a uniform and equipment purchase from a uniform supplier."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc",
+          "codes:naics"
+        ]
+      },
+      "ms": 3396,
+      "cost_usd": 0.011054,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_70CMSW26FR0000081_7012_70B03C23D00000006_7014",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3333,
+      "cost_usd": 0.01039,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_70US0926F3OTH2838_7009_HTC71123DC025_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 2373,
+      "cost_usd": 0.012042,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_70Z03426PHONO0124_7008_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6369,
+      "cost_usd": 0.013542,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_70Z04126FTRAY0002_7008_70Z08424DDL930003_7008",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "236220 (Commercial and Institutional Building Construction) or 238390 (Other Building Finishing Contractors)",
+            "evidence": "The work is replacing a building awning, which is construction or repair of a structure. NAICS 561210 Facilities Support Services covers combined operational support services, so it does not fit this work."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 1813,
+      "cost_usd": 0.009146,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75H71026P00078_7527_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4618,
+      "cost_usd": 0.011584,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75H71126F27003_7527_75H71126A00001_7527",
+      "answer": {
+        "errors": [
+          {
+            "field": "competition",
+            "wrong_field": "extent_competed",
+            "correct": null,
+            "evidence": "The record says 'NOT COMPETED UNDER SAP', but the set-aside is '8(A) SOLE SOURCE'. A sole-source 8(a) award is not a simplified acquisition competition. A $250,000 order is also under the $350,000 simplified acquisition threshold, so the competition code and the set-aside code conflict."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "competition:extent_competed"
+        ]
+      },
+      "ms": 1749,
+      "cost_usd": 0.009246,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75H71126F27060_7527_75H71122A00161_7527",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 844,
+      "cost_usd": 0.00753,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75H71126F27079_7527_75H71122A00161_7527",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 651,
+      "cost_usd": 0.00753,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75N98026P00162_7529_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4230,
+      "cost_usd": 0.010916,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_80NSSC26P0743_8000_-NONE-_-NONE-",
+      "answer": null,
+      "graded": {
+        "outcome": "no_answer",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 2834,
+      "cost_usd": 0.010146,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_86614126F00009_8600_86614124A00005_8600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3731,
+      "cost_usd": 0.010444,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_91990026C0028_9100_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4189,
+      "cost_usd": 0.011154,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_95170026K0006_9568_95170022A0349_9568",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5633,
+      "cost_usd": 0.012548,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA251726FG003_9700_N0024424D0005_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "PSC 7F20 is for IT management tools and products (hardware and perpetual-license software), but the record describes recurring AT&T mobile service. That is a telecom carrier service, and it matches the NAICS 517112 code. I did not look up the correct replacement PSC, so I can't name one."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 6968,
+      "cost_usd": 0.014788,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA283526F0036_9700_FA283523D0003_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6849,
+      "cost_usd": 0.014334,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA309926FG025_9700_FA805522A3003_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "7E20 (IT and Telecom - End User: Help Desk, Workspace, Print, Output, Productivity Tools, Hardware/Perpetual Software)",
+            "evidence": "PSC 7G21 covers network equipment such as LAN/WAN gear, routers, switches and PBX, while the PSC 7E20 description says its workspace hardware includes desktops and laptops."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 7624,
+      "cost_usd": 0.041424,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA527026FB028_9700_FA527021D0005_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "PSC S205 is for trash/garbage collection housekeeping, but the description is corrosion control. That fits a maintenance or repair PSC, such as J-series repair/maintenance, and matches the NAICS 811310 repair and maintenance work."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 1610,
+      "cost_usd": 0.008736,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA813426FB078_9700_FA813426DB004_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 867,
+      "cost_usd": 0.007608,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA813626F0055_9700_47QTCA21A002A_4732",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 11900,
+      "cost_usd": 0.045004,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA813626P0020_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5462,
+      "cost_usd": 0.012946,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA821726FB145_9700_FA821724D0002_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 691,
+      "cost_usd": 0.007786,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA860926CB005_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "The work is a Tactical Situation Awareness System (an SBIR Phase III R&D/technology effort) for the KC-46 program office, which does not fit NAICS 611430 (Professional and Management Development Training). A research and development code such as 541715, or an engineering or electronics code, would fit better."
+          },
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "PSC 6910 (Training Aids) does not fit a tactical situation awareness system SBIR Phase III effort. An R&D PSC (AC/AD series) or an avionics/electronics PSC would be expected."
+          },
+          {
+            "field": "competition",
+            "wrong_field": "extent_competed",
+            "correct": null,
+            "evidence": "SBIR Phase III awards are normally made as sole-source follow-ons to prior SBIR work, so 'FULL AND OPEN COMPETITION' with a single offer is inconsistent with the program. This is the main basis for flagging it, and I did not check it against outside sources."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics",
+          "codes:psc",
+          "competition:extent_competed"
+        ]
+      },
+      "ms": 3775,
+      "cost_usd": 0.011116,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA862626FB011_9700_FA862626DB002_9700",
+      "answer": null,
+      "graded": {
+        "outcome": "no_answer",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "sonnet-5.5 + web: HTTP 429 {\"error\":{\"message\":\"Rate limit exceeded: new-account-rpm/anthropic/claude-sonnet-5.5-20260928. Rate limit reached: new accounts are limited to 20 requests per minute for this model. Please retry shortly.\",\"code\":429,\"metadata\":{\"headers\":{\"X-RateLimit-Limit\":\"20\",\"X-RateL"
+    },
+    {
+      "id": "CONT_AWD_FA877126F0031_9700_FA877123D0001_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5636,
+      "cost_usd": 0.013296,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_H9227726PE010_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3617,
+      "cost_usd": 0.010164,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_HT942526FE008_9700_W81XWH22A0001_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 7872,
+      "cost_usd": 0.014982,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0001426C1114_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "offers",
+            "wrong_field": "number_of_offers",
+            "correct": null,
+            "evidence": "The record shows 999 offers. That number looks like a placeholder or sentinel value, not a real count, for a single ONR research award to one university. The correct count can't be determined from the record."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "offers:number_of_offers"
+        ]
+      },
+      "ms": 1700,
+      "cost_usd": 0.00868,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0010426FCU0W_9700_N0010425GCU01_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 7490,
+      "cost_usd": 0.014864,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0010426FVV0R_9700_N0010421GVV01_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "334418",
+            "evidence": "The work is a circuit card assembly (PSC 5998, populated boards), which fits NAICS 334418 Printed Circuit Assembly Manufacturing, not 334412 Bare Printed Circuit Board Manufacturing."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 5592,
+      "cost_usd": 0.013544,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0010426PFB31_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 703,
+      "cost_usd": 0.007502,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0016426PL012_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5293,
+      "cost_usd": 0.012426,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0017426P1064_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 1055,
+      "cost_usd": 0.00761,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0018926PW023_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "competition",
+            "wrong_field": "extent_competed",
+            "correct": "NOT COMPETED",
+            "evidence": "The set-aside is HUBZone sole source, so the award was not competed. 'NOT AVAILABLE FOR COMPETITION' is a different code that normally goes with specific authorities such as the AbilityOne or FPI/UNICOR programs, and a HUBZone sole-source award doesn't use it."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "competition:extent_competed"
+        ]
+      },
+      "ms": 2384,
+      "cost_usd": 0.009048,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0038326FP40L_9700_N0038326GP401_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 711,
+      "cost_usd": 0.007562,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N3220526F2008_9700_N3220525D4036_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 975,
+      "cost_usd": 0.007574,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N6660426FK206_9700_N6660423DK200_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "337214 (Office Furniture (except Wood) Manufacturing), or another furniture manufacturing or wholesale code such as 423210",
+            "evidence": "The order buys systems furniture, but NAICS 484210 is used household and office goods moving, which is trucking and does not match the work."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 1715,
+      "cost_usd": 0.008662,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D426F1250_9700_SPE2DH25D0013_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "The description is a SPY-PHI handheld imager kit. That sounds like a thermal or optical imaging device, not medical or hospital equipment, so NAICS 423450 and PSC 6530 may not match. I could not verify the item type, so this is not confirmed."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 1989,
+      "cost_usd": 0.008834,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D626F04N7_9700_SPE2DE24D0014_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 800,
+      "cost_usd": 0.007548,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D626F17JG_9700_SPE2DE25DA010_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "6515 (Medical and Surgical Instruments, Equipment, and Supplies)",
+            "evidence": "The ACU-LOC 2 Wrist Plating System is an orthopedic bone-plate implant, which is a medical/surgical item and not laboratory equipment (PSC 6640). This is from my own knowledge of the product. I did not run a search to verify it."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 5633,
+      "cost_usd": 0.013976,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D826F04HB_9700_SPE2DX22D0020_9700",
+      "answer": null,
+      "graded": {
+        "outcome": "no_answer",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 2874,
+      "cost_usd": 0.009252,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D826F09NE_9700_SPE2DX22D0029_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 935,
+      "cost_usd": 0.007522,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D826F0H33_9700_SPE2DX22D0089_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 674,
+      "cost_usd": 0.00751,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D826F0Y02_9700_SPE2DX22D0089_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 638,
+      "cost_usd": 0.00749,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D826F12LB_9700_SPE2DX22D0020_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 1002,
+      "cost_usd": 0.007488,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D826FA0FQ_9700_SPE2DX22D0049_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 987,
+      "cost_usd": 0.007526,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D826FA0JL_9700_SPE2DX22D0049_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 1016,
+      "cost_usd": 0.007524,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2D826FA0LH_9700_SPE2DX22D0049_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 719,
+      "cost_usd": 0.007524,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2DR26F7XLN_9700_SPE2DR25D7061_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 941,
+      "cost_usd": 0.007492,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE2DR26F9S26_9700_SPE2DR25D3103_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 747,
+      "cost_usd": 0.007536,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE30026F030H_9700_SPE30026DA067_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3925,
+      "cost_usd": 0.011686,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE30026FX7H0_9700_SPE30022DA001_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "311611 (Animal (except Poultry) Slaughtering) or 424470 (Meat and Meat Product Merchant Wholesalers)",
+            "evidence": "The description is a frozen boneless beef ribeye roll, but NAICS 311812 is Commercial Bakeries. That is a bakery code and does not match a beef purchase, and the PSC 8905 (Meat, Poultry, and Fish) agrees with the beef description."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 2606,
+      "cost_usd": 0.00909,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE30026FYCUE_9700_SPE30022DA000_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "311615 (Poultry Processing) or another meat/poultry processing code, or possibly 424440 (Poultry and Poultry Product Merchant Wholesalers)",
+            "evidence": "The description 'CKN BRST FLT' means chicken breast fillet, which is a poultry product. NAICS 311812 Commercial Bakeries doesn't match it, and it also conflicts with the record's own PSC 8905 (Meat, Poultry, and Fish)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 1937,
+      "cost_usd": 0.009188,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE30026FYF4A_9700_SPE30023D4111_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "311611 (Animal (except Poultry) Slaughtering) or 424470 (Meat and Meat Product Merchant Wholesalers)",
+            "evidence": "The work is frozen boneless beef strip loin, and NAICS 311812 (Commercial Bakeries) is a bakery code. It doesn't match the meat product or the PSC 8905 (Meat, Poultry, and Fish)."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 1996,
+      "cost_usd": 0.009088,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE30026FYRU5_9700_SPE30026DA067_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "311611 (Animal (except Poultry) Slaughtering) or 424470 (Meat and Meat Product Merchant Wholesalers)",
+            "evidence": "The record describes frozen boneless beef strip loin, which is a meat product. NAICS 311991 covers perishable prepared foods such as sandwiches and salads, so it doesn't match. The 8905 PSC (Meat, Poultry, and Fish) is correct for this item."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 2295,
+      "cost_usd": 0.00924,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE30026FYWF0_9700_SPE30022D4077_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "311615 (Poultry Processing) or 311999 (All Other Miscellaneous Food Manufacturing)",
+            "evidence": "The description is frozen chicken kabobs, which is a poultry or prepared-food product. NAICS 311812 Commercial Bakeries covers bread and baked goods, so it does not match."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 1660,
+      "cost_usd": 0.008744,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE4A526F4189_9700_SPE4A122G0014_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5928,
+      "cost_usd": 0.013314,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE4A726F7317_9700_SPE4A723D0069_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "334511 or 333314, depending on the item. 334511 is Search, Detection, Navigation, Guidance, Aeronautical, and Nautical System and Instrument Manufacturing. 333314 is Optical Instrument and Lens Manufacturing.",
+            "evidence": "The description is an image intensifier (NSN 5855 class, night vision), and 333310 (Commercial and Service Industry Machinery Manufacturing) does not match night vision equipment. This is from my own knowledge of NAICS and I did not check it against a source."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 2554,
+      "cost_usd": 0.009684,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE4A726PB017_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 725,
+      "cost_usd": 0.00756,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE4AX26F4048_9700_SPE4A222D0009_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6609,
+      "cost_usd": 0.013246,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE60126FK24Y_9700_SP060007D1564_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5095,
+      "cost_usd": 0.011118,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE60226FC36B_9700_SPE60225D0485_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 728,
+      "cost_usd": 0.007478,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE60526FHRD1_9700_SPE60524D1004_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 743,
+      "cost_usd": 0.007536,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE60526P6015_9700_-NONE-_-NONE-",
+      "answer": null,
+      "graded": {
+        "outcome": "no_answer",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "sonnet-5.5 + web: HTTP 429 {\"error\":{\"message\":\"Rate limit exceeded: new-account-rpm/anthropic/claude-sonnet-5.5-20260928. Rate limit reached: new accounts are limited to 20 requests per minute for this model. Please retry shortly.\",\"code\":429,\"metadata\":{\"headers\":{\"X-RateLimit-Limit\":\"20\",\"X-RateL"
+    },
+    {
+      "id": "CONT_AWD_SPE7L126F9597_9700_SPE7LX26D0030_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "offers",
+            "wrong_field": "number_of_offers",
+            "correct": null,
+            "evidence": "The record has number_of_offers as null even though extent_competed is FULL AND OPEN COMPETITION. A competed award should report at least one offer, so the value is missing."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "offers:number_of_offers"
+        ]
+      },
+      "ms": 1556,
+      "cost_usd": 0.008474,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE7L326P4684_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 957,
+      "cost_usd": 0.007584,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE7M126P1518_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4258,
+      "cost_usd": 0.011104,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE7MX26F1173_9700_SPE7MX25D0048_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 828,
+      "cost_usd": 0.00757,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE8E726P7032_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 4512,
+      "cost_usd": 0.010728,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE8EJ26F9788_9700_SPE8EZ21D0012_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "337214 (Office Furniture (except Wood) Manufacturing) or a similar furniture manufacturing code",
+            "evidence": "The description is for IT furniture (a console), and NAICS 488190 covers air transportation support activities, which has no connection to furniture."
+          },
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "A furniture PSC such as 7110 (Office Furniture)",
+            "evidence": "The description is for IT furniture (a console), and PSC 3990 covers miscellaneous materials handling equipment, which does not match."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics",
+          "codes:psc"
+        ]
+      },
+      "ms": 1996,
+      "cost_usd": 0.00956,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE8EL26F1E8D_9700_SPE8EJ21D0020_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 640,
+      "cost_usd": 0.007564,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE8EL26FH1RE_9700_SPE8EJ21D0023_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "The description 'C2 COMMUNICATION SUITE' describes command-and-control communications equipment, which doesn't fit PSC 4220 (Marine Lifesaving and Diving Equipment). A PSC in the 58xx communications equipment group would fit better, and the NAICS 339999 code is similarly unrelated."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 1728,
+      "cost_usd": 0.008926,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE8EM26F108M_9700_SPE8EJ21D0026_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 721,
+      "cost_usd": 0.007586,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE8EN26P0464_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 7767,
+      "cost_usd": 0.014408,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPRTA126F0270_9700_SPE4AX25D9420_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "336412",
+            "evidence": "The work is a turbine disk for an F100 aircraft engine, which fits NAICS 336412 (Aircraft Engine and Engine Parts Manufacturing), not 336414 (Guided Missile and Space Vehicle Manufacturing). The PSC 2840 (aircraft turbine engine components) agrees with 336412."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 4250,
+      "cost_usd": 0.01248,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W15QKN26F0149_9700_W15QKN22D0008_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 685,
+      "cost_usd": 0.007618,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W50S7526PA014_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "332311 (Prefabricated Metal Building and Component Manufacturing), if the shelter is a prefabricated structure. Otherwise another construction or manufacturing code.",
+            "evidence": "NAICS 624221 (Temporary Shelters) is a social-assistance code for shelters for homeless or displaced people. It does not fit a MAFFS (Modular Airborne Firefighting System) equipment shelter, and it also conflicts with PSC 5450, which is for prefabricated structures. I did not check outside sources for this, so the replacement code is my best estimate."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 5123,
+      "cost_usd": 0.013688,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W564KV26PV005_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "dates",
+            "wrong_field": "description",
+            "correct": "01 FEB 2026 - 28 FEB 2026",
+            "evidence": "The description gives the period end as 31 FEB 2026, which is not a real date because February has only 28 days in 2026. The record's own end dates are 2026-02-28."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": [
+          "dates:description"
+        ]
+      },
+      "ms": 1531,
+      "cost_usd": 0.008646,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W56KGY26F0043_9700_W52P1J19D0049_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "7021 (IT and Telecom - Computers: Desktop/Notebook, hardware) or a similar current 7B-series code for end-user hardware, not mainframe",
+            "evidence": "The description covers desktops, notebooks, docking stations and headsets, but PSC 7B21 is labeled as mainframe compute hardware and perpetual license software, which does not match end-user devices."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 1837,
+      "cost_usd": 0.009252,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W9115126FA043_9700_W9115122D0005_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "dates",
+            "wrong_field": "current_end_date",
+            "correct": "2026-05-31",
+            "evidence": "The description says the new task order runs from 1 March 2026 to 31 May 2026, but the record shows current_end_date and final_end_date as 2027-01-31, which is about 11 months."
+          },
+          {
+            "field": "competition",
+            "wrong_field": "extent_competed",
+            "correct": null,
+            "evidence": "The record says COMPETED UNDER SAP (the simplified acquisition procedures code), but the award is a $491,703 task order under an existing vehicle (W9115122D0005) to a county government, and number_of_offers is null. These don't fit a competed SAP award. I could not verify the right value from the record."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "dates:current_end_date",
+          "competition:extent_competed"
+        ]
+      },
+      "ms": 2668,
+      "cost_usd": 0.009942,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W911SA26FA163_9700_W911SA23D2005_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "set_aside",
+            "wrong_field": "set_aside",
+            "correct": "A set-aside type, probably Service-Disabled Veteran-Owned Small Business. The exact value can't be confirmed from the record.",
+            "evidence": "The competition code 'Full and open after exclusion of sources' is the one used when a set-aside restricts the competition, and the awardee is a small SDVOSB, so a null set-aside contradicts it."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "set_aside:set_aside"
+        ]
+      },
+      "ms": 7343,
+      "cost_usd": 0.01628,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W911SA26PA140_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "532490 (Other Commercial and Industrial Machinery and Equipment Rental and Leasing) or a similar equipment-rental NAICS",
+            "evidence": "The work is rental of power generation equipment, as the description and the PSC W041 show. NAICS 532120 covers truck, utility trailer and RV rental, which does not match."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 1661,
+      "cost_usd": 0.00933,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W911SG26FA135_9700_W911RZ24D0003_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "set_aside",
+            "wrong_field": "set_aside",
+            "correct": null,
+            "evidence": "The set_aside field is null, but the recipient is an SBA-certified 8(a) joint venture. The 'full and open competition after exclusion of sources' value normally goes with a set-aside, so a set-aside type such as 8(a) is likely missing. I did not check this against any outside source."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "set_aside:set_aside"
+        ]
+      },
+      "ms": 1737,
+      "cost_usd": 0.00907,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W9124D26PA011_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5871,
+      "cost_usd": 0.01237,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W912CN26FA122_9700_W912CN23D0012_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5520,
+      "cost_usd": 0.01253,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W912EP26P0001_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 9219,
+      "cost_usd": 0.016528,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W912EQ26FA006_9700_W912EQ25A0009_9700",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 736,
+      "cost_usd": 0.007492,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W912P726PA007_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_state",
+            "correct": "CA",
+            "evidence": "Sacramento is the capital of California, not Pennsylvania. The contracting office is in San Francisco (Army Corps of Engineers) and the recipient is in CA, so pop_state PA does not match pop_city SACRAMENTO."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "place_of_performance:pop_state"
+        ]
+      },
+      "ms": 1445,
+      "cost_usd": 0.008824,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W91QF426FA191_9700_W52P1J19D0050_9700",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "7E20",
+            "evidence": "PSC 7B20 covers specialized high performance computing systems, whereas 7E20 is the end-user/workspace code and its description explicitly includes laptops (Workspace includes physical desktops, laptops, thin client, and peripherals), which fits a standard laptop buy."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 8760,
+      "cost_usd": 0.048474,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W91SMC26FA004_9700_36F79723D0040_3600",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6192,
+      "cost_usd": 0.013048,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-06T21:17:19.861Z"
+}

@@ -1,0 +1,232 @@
+{
+  "model": {
+    "id": "open/glm-5.3",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "z-ai/glm-5.3",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.0697,
+    "price_out_per_m": 1.4,
+    "price_source": "OpenRouter, 2026-12-06"
+  },
+  "variant": "facts",
+  "prompt_version": "incumbent-retention-v1",
+  "fingerprint": "64a79745e79d84d1",
+  "summary": {
+    "system": "open/glm-5.3",
+    "variant": "facts",
+    "cases": 22,
+    "answered": 22,
+    "keep_rate": 0.5909090909090909,
+    "auc": 0.5683760683760684,
+    "auc_lo": 0.30416666666666664,
+    "auc_hi": 0.8076923076923077,
+    "brier": 0.22995909090909092,
+    "brier_base": 0.24173553719008262,
+    "brier_skill": 0.04871623931623914,
+    "accuracy": 0.6363636363636364,
+    "cost_usd": 0.08312161719999996,
+    "p50_s": 10.883,
+    "fingerprint": "64a79745e79d84d1"
+  },
+  "rows": [
+    {
+      "id": "12319821C0004",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "CoventBridge holds a specialized SNAP retailer-fraud investigations niche with a trained nationwide investigator cadre and five years of successful performance, but full-and-open competition with only three offers and price-sensitive investigative services gives challengers a real shot at displacement.",
+      "ms": 8781,
+      "cost_usd": 0.0013941886,
+      "ok": true
+    },
+    {
+      "id": "1605C223C0027",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "The full-and-open recompete drew only one offer—the incumbent IUOE National Training Fund—indicating it is essentially the sole qualified source for this niche union-run heavy construction CTT training at Job Corps centers, so it is likely to retain the follow-on despite some uncertainty from ongoing Job Corps program restructuring.",
+      "ms": 6850,
+      "cost_usd": 0.0010651129,
+      "ok": true
+    },
+    {
+      "id": "1605C521C0001",
+      "kept": true,
+      "p_keep": 0.9,
+      "reason": "The NLS is a decades-long longitudinal survey requiring irreplaceable respondent-tracking institutional knowledge held by NORC, a premier survey organization, and the prior full-and-open recompete drew only a single offer, indicating essentially no viable competing bidder for this specialized work.",
+      "ms": 9112,
+      "cost_usd": 0.0014368158999999998,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0007",
+      "kept": true,
+      "p_keep": 0.52,
+      "reason": "ETR is an experienced multi-center Job Corps operator with six years of site-specific past performance, but the follow-on will likely be a hotly contested total small-business recompete (11 offers last time) amid major Job Corps budget/closure turmoil, making incumbent retention roughly a coin flip.",
+      "ms": 56194,
+      "cost_usd": 0.013449576599999999,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0008",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "DOL Job Corps center-operations recompetes under full-and-open competition are highly price-competitive with multiple experienced Job Corps operators bidding, and small incumbents like ETR are frequently displaced, though its long tenure at Iroquois and the possibility of bridge extensions amid 2025-26 Job Corps program turmoil keep its odds near even.",
+      "ms": 52713,
+      "cost_usd": 0.008873261399999999,
+      "ok": true
+    },
+    {
+      "id": "1605JW20C0004",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "Serrato has a six-year performance history at the Little Rock Job Corps Center and HUBZone set-aside status limits the competitor pool, but Job Corps center recompetes are hard-fought with multiple experienced operators bidding, so incumbent retention is only modestly favored.",
+      "ms": 2024,
+      "cost_usd": 0.0003770855999999999,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0001",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "Dayton is a contested Job Corps center-operations recompete (nine offers, small-business set-aside) where long-tenured incumbent DESI holds a continuity advantage, but DOL frequently rotates center operators and the 2025-26 Job Corps program turmoil (enrollment pauses, announced closures, budget pressure) makes incumbent retention no better than a coin flip.",
+      "ms": 98047,
+      "cost_usd": 0.015430443199999998,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0006",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "ETR's fully-exercised term and the strong site-specific incumbency advantage typical of Job Corps center operator recompetes favor retention, but a crowded small-business field (8 offers last round) and the program's budget and restructuring turmoil in 2025-26 keep this only modestly above a coin flip.",
+      "ms": 71591,
+      "cost_usd": 0.012124549299999999,
+      "ok": true
+    },
+    {
+      "id": "36C24821C0013",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "The incumbent is a service-disabled veteran-owned small business joint venture in a SDVOSBC set-aside with a strong performance record, but the full-and-open-after-exclusion competition with five offers and the JV's graduation/size status introduce meaningful recompete risk.",
+      "ms": 1138,
+      "cost_usd": 0.00011687669999999999,
+      "ok": true
+    },
+    {
+      "id": "47QDCA19C0002",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "EY holds strong incumbency advantages on this critical SAM.gov entity validation system, but documented performance complaints (validation backlogs) and GSA's interest in changing the delivery model create meaningful recompete risk in a full-and-open competition.",
+      "ms": 13301,
+      "cost_usd": 0.0037792249999999998,
+      "ok": true
+    },
+    {
+      "id": "47QFCA20C0003",
+      "kept": false,
+      "p_keep": 0.62,
+      "reason": "This is a sticky managed-services recompete for pharmaceutical/medical materiel warehousing in Utah where the incumbent's established infrastructure, processes, and past performance give a strong edge, though the full-and-open competition (only 3 offers originally) leaves some risk that a larger medical logistics player undercuts them.",
+      "ms": 10883,
+      "cost_usd": 0.0017806523,
+      "ok": true
+    },
+    {
+      "id": "47QFCA22C0006",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "Site-based pharmaceutical warehousing under GDP/cold-chain requirements creates high switching costs and a thin qualified competitor pool (only 2 offers last time), strongly favoring the incumbent despite FEDSIM's full-and-open recompete risk.",
+      "ms": 14267,
+      "cost_usd": 0.0016368007999999997,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18440",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "Verily holds specialized wastewater-testing lab infrastructure and previously won this work in full-and-open competition against 8 offers, but the large ($42.3M) unrestricted recompete will likely draw strong challengers (e.g., other national lab firms) amid uncertain CDC program funding, moderating the usual incumbency advantage.",
+      "ms": 8441,
+      "cost_usd": 0.0018841886,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18488",
+      "kept": true,
+      "p_keep": 0.82,
+      "reason": "Truveta's proprietary, de-identified EHR dataset from its member health systems is effectively irreplaceable for CDC's data-gathering mission, so despite a 5-offer small-business recompete, the incumbent's unique data asset and CDC's established reliance on it make incumbent retention highly likely.",
+      "ms": 10335,
+      "cost_usd": 0.0020609370999999997,
+      "ok": true
+    },
+    {
+      "id": "75N90025C00004",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "This is a specialized health information management requirement at the NIH Clinical Center that drew only one offer under a total small business set-aside, and the incumbent (which appears to have held prior successive contracts for this same work) benefits from a thin competition pool and strong incumbency advantages in staff continuity and institutional knowledge, making incumbent retention highly likely.",
+      "ms": 5085,
+      "cost_usd": 0.0013564522999999998,
+      "ok": true
+    },
+    {
+      "id": "75R60219C00001",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "UNOS has held this statutory OPTN contract since 1986 and was the only offeror even under full-and-open competition, but HRSA's post-2023 modernization push and congressional pressure to break up the monopoly create real risk that the work is split or lost at recompete.",
+      "ms": 20283,
+      "cost_usd": 0.0028963886,
+      "ok": true
+    },
+    {
+      "id": "88310320C00003",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "This is a price-sensitive, commodity facilities-labor recompete that drew 14 offers under an 8(a) competition, and the incumbent's possible 8(a) graduation (which could exclude it from a re-set-aside) plus its lack of a larger corporate family outweigh its workforce-in-place incumbency advantage.",
+      "ms": 30246,
+      "cost_usd": 0.0049975038,
+      "ok": true
+    },
+    {
+      "id": "89233121CNA000172",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "This is a small-dollar (~$2M/yr) WOSB set-aside security guard services recompete where the incumbent's six years of site-specific past performance at an NNSA New Mexico facility gives a meaningful edge, though the price-driven, low-differentiation nature of guard services and a demonstrated competitive pool (9 offers last time) keeps the incumbent's advantage moderate rather than decisive.",
+      "ms": 13588,
+      "cost_usd": 0.0020074583,
+      "ok": true
+    },
+    {
+      "id": "89243321CAU000003",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "As an ANC-owned 8(a) firm with five years of embedded performance supporting DOE's AU office, Olgoonik Solutions holds strong incumbent advantages (past performance, client relationships, and 8(a) program eligibility without graduation limits), though a likely 8(a)-competed recompete with multiple offers introduces meaningful competition risk.",
+      "ms": 13672,
+      "cost_usd": 0.0026814676,
+      "ok": true
+    },
+    {
+      "id": "SP060021C8348",
+      "kept": true,
+      "p_keep": 0.88,
+      "reason": "A full-and-open recompete that drew only one offer signals a thin, specialized market where the incumbent (long-standing operator of the base's gas distribution system, with 10+ years of exercised options indicating satisfactory performance) is heavily favored to retain the work.",
+      "ms": 2903,
+      "cost_usd": 0.0010557371,
+      "ok": true
+    },
+    {
+      "id": "TCC17HQC0006",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "UnitedHealthcare is a dominant vision benefits administrator with a decade-long incumbency on this low-value, low-competition (2 offers) administrative services contract, where high switching costs and buyer satisfaction with exercised options through 2026 strongly favor retention despite a competitive market including VSP and EyeMed.",
+      "ms": 3545,
+      "cost_usd": 0.0008962007999999999,
+      "ok": true
+    },
+    {
+      "id": "W81K0021C3001",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "Therapeutic medical physicist services are highly specialized with a very limited qualified small-business pool (only 2 offers received last time), and the incumbent's 5+ years of successful performance strongly favors retention, though the JV structure introduces some eligibility uncertainty for the follow-on set-aside.",
+      "ms": 9377,
+      "cost_usd": 0.0018206946999999997,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-07T07:52:01.511Z"
+}

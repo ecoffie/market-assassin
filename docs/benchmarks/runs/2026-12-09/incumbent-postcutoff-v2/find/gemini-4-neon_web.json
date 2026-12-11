@@ -1,0 +1,1223 @@
+{
+  "model": {
+    "id": "gemini-4-neon + web",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "google/gemini-4-neon",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 3,
+    "price_out_per_m": 15,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+      "plugins": [
+        {
+          "id": "web",
+          "max_results": 5
+        }
+      ]
+    }
+  },
+  "prompt_version": "incumbent-followon-find-v1",
+  "summary": {
+    "system": "gemini-4-neon + web",
+    "cases": 66,
+    "answered": 66,
+    "found_rate": 0.42424242424242425,
+    "keep_call": 0.4090909090909091,
+    "keep_call_lost": 0.21052631578947367,
+    "winner": 0.3939393939393939,
+    "piid": 0.3484848484848485,
+    "cost_usd": 2.0120400000000003,
+    "p50_s": 12.076
+  },
+  "rows": [
+    {
+      "id": "12319821C0004",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 9473,
+      "cost_usd": 0.024204,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1232SA21C0002",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 15114,
+      "cost_usd": 0.028728,
+      "answer": {
+        "found": true,
+        "followon_piid": "1232SA26P0606",
+        "winner": "DJM Law Firm, PLLC",
+        "incumbent_kept": false,
+        "source": "https://govtribe.com/award/federal-contract-award/purchase-order-1232sa26p0606"
+      }
+    },
+    {
+      "id": "1305M322CNWWG0001",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12239,
+      "cost_usd": 0.02856,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "140A1621C0002",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 8844,
+      "cost_usd": 0.022494,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "140A2321C0022",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13580,
+      "cost_usd": 0.031503,
+      "answer": {
+        "found": true,
+        "followon_piid": "140A2326P0310",
+        "winner": "Cognia Inc.",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-contract-award/purchase-order-140a2326p0310"
+      }
+    },
+    {
+      "id": "140D0423C0082",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11987,
+      "cost_usd": 0.025215,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "140G0121C0004",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12076,
+      "cost_usd": 0.028077,
+      "answer": {
+        "found": true,
+        "followon_piid": "140G0126C0011",
+        "winner": "Ahtna Logistics, LLC",
+        "incumbent_kept": false,
+        "source": "https://www.highergov.com/contract/140G0126C0011/"
+      }
+    },
+    {
+      "id": "140P2121C0015",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 14852,
+      "cost_usd": 0.032688,
+      "answer": {
+        "found": true,
+        "followon_piid": "140P2126D0011",
+        "winner": "RESEARCH TRIANGLE INSTITUTE",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-idv-award/indefinite-delivery-contract-140p2126d0011"
+      }
+    },
+    {
+      "id": "140P3021C0017",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 10815,
+      "cost_usd": 0.027321,
+      "answer": {
+        "found": true,
+        "followon_piid": "140P3026C0009",
+        "winner": "PORTCO INC",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_140P3026C0009_1443_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "140P3021C0032",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12766,
+      "cost_usd": 0.027585,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "140R4021C0007",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 10359,
+      "cost_usd": 0.027654,
+      "answer": {
+        "found": true,
+        "followon_piid": "140R4026P0105",
+        "winner": "ASIR LLC",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-contract-award/purchase-order-140r4026p0105"
+      }
+    },
+    {
+      "id": "1605C221C0011",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 10869,
+      "cost_usd": 0.025929,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1605C223C0027",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 8328,
+      "cost_usd": 0.022194,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1605C521C0001",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 9946,
+      "cost_usd": 0.024699,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1605JE20C0007",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 9441,
+      "cost_usd": 0.02238,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1605JE20C0008",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11844,
+      "cost_usd": 0.025278,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1605JW20C0004",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 10797,
+      "cost_usd": 0.024177,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1605JW21C0001",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 13160,
+      "cost_usd": 0.028701,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1605JW21C0006",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 10183,
+      "cost_usd": 0.023763,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "191NLE24C0024",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 57659,
+      "cost_usd": 0.105015,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "19AQMM20C0156",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 11660,
+      "cost_usd": 0.029829,
+      "answer": {
+        "found": true,
+        "followon_piid": "19AQMM26C0272",
+        "winner": "ALEX-ALTERNATIVE EXPERTS, LLC",
+        "incumbent_kept": true,
+        "source": "https://primerfp.com/intel/contract/19AQMM26C0272"
+      }
+    },
+    {
+      "id": "19AQMM20C0233",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11462,
+      "cost_usd": 0.026919,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "19GE5021C0036",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 13735,
+      "cost_usd": 0.03237,
+      "answer": {
+        "found": true,
+        "followon_piid": "19GE5026A0072",
+        "winner": "FUJIUEKI CORPORATION",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_IDV_19GE5026A0072_1900"
+      }
+    },
+    {
+      "id": "19GE5024C0015",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 16589,
+      "cost_usd": 0.035091,
+      "answer": {
+        "found": true,
+        "followon_piid": "19GE5026F7025",
+        "winner": "PRO-TELLIGENT, LLC",
+        "incumbent_kept": true,
+        "source": "https://awards.publicdato.com/office/19ge50-acquisitions-rpso-frankfurt"
+      }
+    },
+    {
+      "id": "2031JW21C00023",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 10750,
+      "cost_usd": 0.023271,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "2031ZA21C00288",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 14604,
+      "cost_usd": 0.028113,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "2036X521C00002",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 9758,
+      "cost_usd": 0.026214,
+      "answer": {
+        "found": true,
+        "followon_piid": "2036X526C00001",
+        "winner": "PHILADELPHIA PARKING AUTHORITY",
+        "incumbent_kept": true,
+        "source": "https://awards.publicdato.com/award/2036X526C00001"
+      }
+    },
+    {
+      "id": "2082AA21C00001",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 18495,
+      "cost_usd": 0.034365,
+      "answer": {
+        "found": true,
+        "followon_piid": "2082AA27P00001",
+        "winner": "Denver HS-EF Court Place LLC",
+        "incumbent_kept": true,
+        "source": "https://govcontractlookup.com/office/2082aa-us-mint-denver"
+      }
+    },
+    {
+      "id": "2082AA21C00002",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 14722,
+      "cost_usd": 0.031974,
+      "answer": {
+        "found": true,
+        "followon_piid": "2082AA27P00003",
+        "winner": "NDC PARKING, LLC",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_2082AA27P00003_2044_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "29FTC122C0066",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 51918,
+      "cost_usd": 0.093693,
+      "answer": {
+        "found": true,
+        "followon_piid": "29FTC126C0053",
+        "winner": "WEST PUBLISHING CORPORATION",
+        "incumbent_kept": true,
+        "source": "https://www.narrowit.com/company?recipient=WEST+PUBLISHING+CORPORATION"
+      }
+    },
+    {
+      "id": "36C10B25C0057",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 15210,
+      "cost_usd": 0.032385,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "36C24724C0082",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 20429,
+      "cost_usd": 0.043257,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "36C24821C0013",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11051,
+      "cost_usd": 0.027342,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "36C25221C0032",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 10471,
+      "cost_usd": 0.025635,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "36C25925C0076",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11544,
+      "cost_usd": 0.027009,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "47QDCA19C0002",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12308,
+      "cost_usd": 0.028569,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "47QFCA20C0003",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 19008,
+      "cost_usd": 0.039558,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-47qfca20c0003"
+      }
+    },
+    {
+      "id": "47QFCA22C0006",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11048,
+      "cost_usd": 0.02463,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "47QTSA25C0017",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12613,
+      "cost_usd": 0.027468,
+      "answer": {
+        "found": true,
+        "followon_piid": "47QACA26F0379",
+        "winner": "THE PROSPECTIVE GROUP, LLC",
+        "incumbent_kept": true,
+        "source": "https://conexogov.com/company/J2M1V292H8H3"
+      }
+    },
+    {
+      "id": "693JJ623C000022",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13943,
+      "cost_usd": 0.028239,
+      "answer": {
+        "found": true,
+        "followon_piid": "693JJ626P000012",
+        "winner": "CHESAPEAKE TOXICOLOGY RESOURCES, LLC",
+        "incumbent_kept": true,
+        "source": "https://www.govchime.com/vendors/L51MHAHJNAX1"
+      }
+    },
+    {
+      "id": "70Z02321C5PT78800",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 18631,
+      "cost_usd": 0.038466,
+      "answer": {
+        "found": true,
+        "followon_piid": "70Z03826FS0000036",
+        "winner": "Skyquest Aviation LLC",
+        "incumbent_kept": false,
+        "source": "https://govtribe.com/award/federal-contract-award/delivery-order-70z03826ds0000001-70z03826fs0000036"
+      }
+    },
+    {
+      "id": "75D30123C16644",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 14415,
+      "cost_usd": 0.031389,
+      "answer": {
+        "found": true,
+        "followon_piid": "75D30126P21326",
+        "winner": "PREMIER HEALTHCARE SOLUTIONS, INC",
+        "incumbent_kept": true,
+        "source": "https://sarhaye.com/contractors/P3MPFZWCEB29/premier-healthcare-solutions-inc"
+      }
+    },
+    {
+      "id": "75D30124C18440",
+      "kept": true,
+      "keep_call": true,
+      "winner": false,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 13462,
+      "cost_usd": 0.032004,
+      "answer": {
+        "found": true,
+        "followon_piid": "75D30126D21689",
+        "winner": "Verily Life Sciences LLC",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-idv-award/indefinite-delivery-contract-75d30126d21689"
+      }
+    },
+    {
+      "id": "75D30124C18488",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11501,
+      "cost_usd": 0.027333,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "75N90025C00004",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 14317,
+      "cost_usd": 0.031764,
+      "answer": {
+        "found": true,
+        "followon_piid": "75N98027C00002",
+        "winner": "Medical Records Corp. of Maryland",
+        "incumbent_kept": true,
+        "source": "https://abierto.us/vendors/medical-records-corp-of-maryland-cnzyhf5y3m53"
+      }
+    },
+    {
+      "id": "75N99021C00013",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11874,
+      "cost_usd": 0.027444,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "75R60219C00001",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 16820,
+      "cost_usd": 0.034806,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "80AFRC20C0014",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 9422,
+      "cost_usd": 0.022698,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "88310320C00003",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 10125,
+      "cost_usd": 0.025974,
+      "answer": {
+        "found": true,
+        "followon_piid": "88310326C00003",
+        "winner": "BLACKFISH FEDERAL, LLC",
+        "incumbent_kept": true,
+        "source": "https://awards.publicdato.com/award/88310326C00003"
+      }
+    },
+    {
+      "id": "89233121CNA000172",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 10039,
+      "cost_usd": 0.026136,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "89243321CAU000003",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 9734,
+      "cost_usd": 0.023607,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "91995923C0002",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13463,
+      "cost_usd": 0.029709,
+      "answer": {
+        "found": true,
+        "followon_piid": "91995926P0006",
+        "winner": "LERNER COMMUNICATIONS, LLC",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_91995926P0006_9100_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "95332421C0055",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12489,
+      "cost_usd": 0.028899,
+      "answer": {
+        "found": true,
+        "followon_piid": "95332426C0024",
+        "winner": "HUNTON ANDREWS KURTH LLP",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_95332426C0024_9543_-NONE-_-NONE-"
+      }
+    },
+    {
+      "id": "95332421C0078",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11099,
+      "cost_usd": 0.026802,
+      "answer": {
+        "found": true,
+        "followon_piid": "95332426F0068",
+        "winner": "MITCHELL GROUP, INC. (THE)",
+        "incumbent_kept": false,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_95332426F0068_9543_47QRAA19D009G_4732"
+      }
+    },
+    {
+      "id": "FA301625C0020",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 9837,
+      "cost_usd": 0.024012,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "FA442724C0016",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 15798,
+      "cost_usd": 0.035376,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "FA860421CB028",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11090,
+      "cost_usd": 0.024312,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "N0042121C0040",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 17109,
+      "cost_usd": 0.037992,
+      "answer": {
+        "found": true,
+        "followon_piid": "N0042126P1227",
+        "winner": "CURTISS-WRIGHT DS, INC.",
+        "incumbent_kept": true,
+        "source": "https://www.usaspending.gov/keyword_search/NV9EM427WB15"
+      }
+    },
+    {
+      "id": "N3904025C2937",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 8207,
+      "cost_usd": 0.021354,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "SP060021C8348",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12506,
+      "cost_usd": 0.029064,
+      "answer": {
+        "found": true,
+        "followon_piid": "SP060026C8380",
+        "winner": "Omega Pipeline Company, LLC",
+        "incumbent_kept": true,
+        "source": "https://awardtape.com/awards/sp060021c8348/"
+      }
+    },
+    {
+      "id": "SP470123C0062",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13587,
+      "cost_usd": 0.026961,
+      "answer": {
+        "found": true,
+        "followon_piid": "SP470126C0114",
+        "winner": "Edge Technology Distributors, Inc.",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-sp470126c0114"
+      }
+    },
+    {
+      "id": "TCC17HQC0006",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11235,
+      "cost_usd": 0.026817,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "W81K0021C3001",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 11741,
+      "cost_usd": 0.025896,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "W81XWH21C0124",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 14378,
+      "cost_usd": 0.02916,
+      "answer": {
+        "found": true,
+        "followon_piid": "HT942726CE031",
+        "winner": "DIVERSIFIED LABORATORY REPAIR INC",
+        "incumbent_kept": true,
+        "source": "https://govlantern.com/company/diversified-laboratory-repair-inc-9dbf468e"
+      }
+    },
+    {
+      "id": "W911S621C0003",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 9240,
+      "cost_usd": 0.024012,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "W912L223C0002",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13551,
+      "cost_usd": 0.027957,
+      "answer": {
+        "found": true,
+        "followon_piid": "W912L226CA002",
+        "winner": "Department Of Economic Security Arizona",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-w912l226ca002"
+      }
+    }
+  ],
+  "ran_at": "2026-12-09T22:44:10.653Z"
+}

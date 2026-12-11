@@ -1,0 +1,2132 @@
+[
+ {
+  "piid": "W911SD19C0004",
+  "split": "tune",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "W911SD24C0007",
+  "label": "W911SD24C0007",
+  "sim": 0.338,
+  "family": "same_uei",
+  "reasons": [
+   "description 34% (WEST POINT)",
+   "only shared name: WEST POINT",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "FA820120C0005",
+  "split": "tune",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": false,
+  "piid_right": false,
+  "found": "FA860124C0014",
+  "label": "FA820124C0024",
+  "sim": 1,
+  "family": null,
+  "reasons": [
+   "description 100% (DINING FACILITIE)",
+   "only shared name: FACILITIE",
+   "different state (OH)",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "FA860119CA033",
+  "split": "tune",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "FA860125C0002",
+  "label": "FA860125C0002",
+  "sim": 1,
+  "family": null,
+  "reasons": [
+   "description 100% (LOGISTIC LSS)",
+   "only shared name: LSS",
+   "different state (CO)",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "19AQMM18C0115",
+  "split": "tune",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "19AQMM24C0025",
+  "label": "19AQMM24C0025",
+  "sim": 1,
+  "family": "name",
+  "reasons": [
+   "description 100% (LOCAL GUARD MISSION ABIDJAN OTE)",
+   "only shared name: ABIDJAN OTE IVOIRE",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "N0018919CZ065",
+  "split": "tune",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "N0018924CZ084",
+  "label": "N0018924CZ084",
+  "sim": 1,
+  "family": "same_uei",
+  "reasons": [
+   "description 100% (PSYCHOLOGICAL HEALTH OUTREACH)",
+   "only shared name: PSYCHOLOGICAL OUTREACH",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "W56KGY18C0008",
+  "split": "tune",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "W56KGY25F0054",
+  "label": "W56KGY25F0054",
+  "sim": 0.448,
+  "family": null,
+  "reasons": [
+   "description 45% (ASSISTANCE PRODUCT DIRECTOR AEROSTAT)",
+   "only shared name: DIRECTOR AEROSTAT",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "W52P1J19C5009",
+  "split": "tune",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "W519TC25CA004",
+  "sim": 0,
+  "family": null,
+  "reasons": [
+   "best candidate W519TC25CA004 repeats too little of the description",
+   "description 0%",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "1630J319C0003",
+  "split": "tune",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "1605JE24C0014",
+  "label": "1605JE24C0014",
+  "sim": 0.38,
+  "family": null,
+  "reasons": [
+   "description 38% (KITTRELL)",
+   "only shared name: KITTRELL",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "HQ072721C0006",
+  "split": "tune",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": false,
+  "found": "HQ072724F0101",
+  "label": "HQ072723F0100",
+  "sim": 1,
+  "family": "same_uei",
+  "reasons": [
+   "description 100% (MANUFACTURING SUSTAINMENT)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "91990019C0051",
+  "split": "tune",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "91990025C0006",
+  "label": "91990025C0006",
+  "sim": 0.576,
+  "family": "same_uei",
+  "reasons": [
+   "description 58% (ASSESSMENT EDUCATIONAL PROGRESS PLATFORM DEVELOPMENT)",
+   "only shared name: PLATFORM",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "75N90019C00009",
+  "split": "tune",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "75N90025C00004",
+  "label": "75N90025C00004",
+  "sim": 1,
+  "family": "same_uei",
+  "reasons": [
+   "description 100% (MEDICAL RECORD CORP MD)",
+   "only shared name: RECORD MD",
+   "same state"
+  ]
+ },
+ {
+  "piid": "91990019C0049",
+  "split": "tune",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "91990025C0005",
+  "label": "91990025C0005",
+  "sim": 0.206,
+  "family": "same_uei",
+  "reasons": [
+   "description 21% (ASSESSMENT EDUCATIONAL PROGRESS SCORING)",
+   "only shared name: SCORING",
+   "same state"
+  ]
+ },
+ {
+  "piid": "24322619C0007",
+  "split": "tune",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "24322625F0002",
+  "label": "24322625F0002",
+  "sim": 1,
+  "family": "same_uei",
+  "reasons": [
+   "description 100% (HRLOB)",
+   "only shared name: HRLOB",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "75D30122C14933",
+  "split": "tune",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "75D30125C20439",
+  "label": "75D30125C20439",
+  "sim": 0.311,
+  "family": "same_uei",
+  "reasons": [
+   "description 31% (GENOMIC)",
+   "only shared name: GENOMIC",
+   "same state"
+  ]
+ },
+ {
+  "piid": "1630J119C0004",
+  "split": "tune",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "1605JE24C0011",
+  "label": "1605JE24C0011",
+  "sim": 0.604,
+  "family": null,
+  "reasons": [
+   "description 60% (PENOBSCOT JOB CORP)",
+   "only shared name: PENOBSCOT",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "1630J519C0002",
+  "split": "tune",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "1605JW24C0003",
+  "label": "1605JW24C0003",
+  "sim": 1,
+  "family": null,
+  "reasons": [
+   "description 100% (MILWAUKEE JOB CORP)",
+   "only shared name: MILWAUKEE",
+   "same state"
+  ]
+ },
+ {
+  "piid": "89233119CNA000072",
+  "split": "tune",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "89233124CNA000349",
+  "label": "89233124CNA000349",
+  "sim": 0.331,
+  "family": null,
+  "reasons": [
+   "description 33% (AIRCRAFT SECURE TRANSPORTATION OST)",
+   "only shared name: AIRCRAFT SECURE TRANSPORTATION",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "1630J319C0002",
+  "split": "tune",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "1605JE24C0008",
+  "label": "1605JE24C0008",
+  "sim": 0.618,
+  "family": null,
+  "reasons": [
+   "description 62% (FINCH HENRY JOB CORP)",
+   "only shared name: FINCH HENRY",
+   "same state"
+  ]
+ },
+ {
+  "piid": "1630J219C0001",
+  "split": "tune",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "1605JE24C0010",
+  "label": "1605JE24C0010",
+  "sim": 0.252,
+  "family": "same_uei",
+  "reasons": [
+   "description 25% (EARLE CLEMENT)",
+   "only shared name: EARLE CLEMENT",
+   "same state"
+  ]
+ },
+ {
+  "piid": "HE125419C1006",
+  "split": "tune",
+  "kept": true,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": "HE125424F1093",
+  "label": "HE125424F1025",
+  "sim": 0.582,
+  "family": null,
+  "reasons": [
+   "description 58% (EUROPE CUSTODIAL GROUND)"
+  ]
+ },
+ {
+  "piid": "91990019C0046",
+  "split": "tune",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "91990025C0004",
+  "sim": 0.288,
+  "family": null,
+  "reasons": [
+   "best candidate 91990025C0006 repeats too little of the description",
+   "description 29% (ASSESSMENT EDUCATIONAL PROGRESS DEVELOPMENT)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "1630J619C0006",
+  "split": "tune",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "1605JW25C0003",
+  "label": "1605JW25C0003",
+  "sim": 1,
+  "family": null,
+  "reasons": [
+   "description 100% (JOB CORP VOCATIONAL TRAINING YOUTH)",
+   "only shared name: VOCATIONAL TRAINING YOUTH",
+   "same state"
+  ]
+ },
+ {
+  "piid": "36C10G20C0004",
+  "split": "tune",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "36C10G25C0006",
+  "sim": 0,
+  "family": null,
+  "reasons": [
+   "best candidate 36C10G25C0006 repeats too little of the description",
+   "description 0%",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "70RHAD18C00000003",
+  "split": "tune",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "70RWMD24F00000001",
+  "label": "70RWMD24F00000001",
+  "sim": 0.188,
+  "family": "same_parent_uei",
+  "reasons": [
+   "description 19% (BIOWATCH LABORATORY STAFFING)",
+   "only shared name: LABORATORY STAFFING",
+   "same state"
+  ]
+ },
+ {
+  "piid": "80GSFC17C0015",
+  "split": "tune",
+  "kept": false,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "80GSFC25P0001",
+  "sim": 0.049,
+  "family": null,
+  "reasons": [
+   "best candidate 80NSSC24FB277 repeats too little of the description",
+   "description 5% (MISSION)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "W900KK19C0017",
+  "split": "tune",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "W900KK25CA004",
+  "label": "W900KK25CA004",
+  "sim": 0.282,
+  "family": "same_uei",
+  "reasons": [
+   "description 28% (SPECIAL FORCE TRAINING ENGINEERING SOF)",
+   "only shared name: SPECIAL SOF TEAM",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "HHSF223201710133C",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "75F40123C00099",
+  "label": "75F40123C00099",
+  "sim": 0.657,
+  "family": "same_uei",
+  "reasons": [
+   "description 66% (SITE NCTR ANIMAL CARE PROCEDURE)",
+   "only shared name: SITE NCTR PROCEDURE",
+   "different state (AR)",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "1630J619C0001",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "1605JW24C0001",
+  "sim": 0.086,
+  "family": null,
+  "reasons": [
+   "best candidate 1605JW24C0001 repeats too little of the description",
+   "description 9% (JOB CORP)",
+   "same state"
+  ]
+ },
+ {
+  "piid": "W911S720C0003",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "W911S725C0003",
+  "label": "W911S725C0003",
+  "sim": 1,
+  "family": "name",
+  "reasons": [
+   "description 100% (CDTF)",
+   "only shared name: CDTF",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "HSCG2317CP1C006",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "70Z02324FHSWL0004",
+  "sim": 0,
+  "family": null,
+  "reasons": [
+   "best candidate 70Z02326FCGRC0003 repeats too little of the description",
+   "description 0%",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "W81XWH18C0337",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "HT942523C0075",
+  "sim": 0,
+  "family": null,
+  "reasons": [
+   "best candidate HT942523C0075 repeats too little of the description",
+   "description 0%",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "16PBGC20C0011",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "16PBGC25C0053",
+  "sim": 0,
+  "family": null,
+  "reasons": [
+   "best candidate N0042125F0146 repeats too little of the description",
+   "description 0%",
+   "same state"
+  ]
+ },
+ {
+  "piid": "1630J119C0003",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "1605JE24C0012",
+  "label": "1605JE24C0012",
+  "sim": 0.121,
+  "family": "same_uei",
+  "reasons": [
+   "description 12% (GLENMONT)",
+   "only shared name: GLENMONT",
+   "same state"
+  ]
+ },
+ {
+  "piid": "N0042118C0010",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": "N6833523F3001",
+  "label": "N0042123F3003",
+  "sim": 0.351,
+  "family": null,
+  "reasons": [
+   "description 35% (ENGINEERING NAVAIR)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "FA489019CA004",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "FA489024C0003",
+  "sim": 0.06,
+  "family": null,
+  "reasons": [
+   "best candidate FA489024C0003 repeats too little of the description",
+   "description 6% (PERSONNEL)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "SPE60320C5002",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": false,
+  "found": "SPE60325C5001",
+  "label": "SPE60325C5003",
+  "sim": 1,
+  "family": "name",
+  "reasons": [
+   "description 100% (OCONU COCO STORAGE)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "FA481417C0002",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "FA481424C0002",
+  "sim": 1,
+  "family": null,
+  "reasons": [
+   "best candidate FA486125FZ028 repeats too little of the description",
+   "description 100% (CIVIL ENGINEER)",
+   "different state (NV)",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "19AQMM18C0220",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "19AQMM23C0137",
+  "label": "19AQMM23C0137",
+  "sim": 1,
+  "family": "name",
+  "reasons": [
+   "description 100% (LOCAL GUARD HAGUE)",
+   "only shared name: HAGUE",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "HHSN272201800009C",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "75N93023C00005",
+  "sim": 0.106,
+  "family": null,
+  "reasons": [
+   "best candidate 75N93023P00751 repeats too little of the description",
+   "description 11% (FREE)",
+   "same state"
+  ]
+ },
+ {
+  "piid": "1605JE22C0001",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "1605JE23F00001",
+  "label": "1605JE23F00001",
+  "sim": 0.454,
+  "family": null,
+  "reasons": [
+   "description 45% (SHRIVER)",
+   "only shared name: SHRIVER",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "H9223919C0002",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "H9223924C0002",
+  "label": "H9223924C0002",
+  "sim": 1,
+  "family": null,
+  "reasons": [
+   "description 100% (JSOMTC MEDICAL INSTRUCTOR SVCS)",
+   "only shared name: JSOMTC SVCS",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "FA255019CA012",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "FA283524F0034",
+  "label": "FA283524F0034",
+  "sim": 0.312,
+  "family": null,
+  "reasons": [
+   "description 31% (BOSTON FORCE STATION PROTECTION SECURITY)",
+   "only shared name: BOSTON",
+   "same state"
+  ]
+ },
+ {
+  "piid": "1630DC18C0013",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "1605C223C0031",
+  "sim": 0,
+  "family": null,
+  "reasons": [
+   "best candidate 1605C223C0030 repeats too little of the description",
+   "description 0%",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "H9821019C0004",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "H9821024F0001",
+  "label": "H9821024F0001",
+  "sim": 0.386,
+  "family": null,
+  "reasons": [
+   "description 39% (ESGR)",
+   "only shared name: ESGR",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "FA489019CA005",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "FA489024C0013",
+  "label": "FA489024C0013",
+  "sim": 0.557,
+  "family": "same_uei",
+  "reasons": [
+   "description 56% (COMMAND CONTROL)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "1605JE20C0009",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "1605JE23F00003",
+  "label": "1605JE23F00003",
+  "sim": 1,
+  "family": null,
+  "reasons": [
+   "description 100% (WOODLAND JOB CORP OUTREACH ADMISSION)",
+   "only shared name: WOODLAND",
+   "same state"
+  ]
+ },
+ {
+  "piid": "H9223919C0004",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "H9223924F0055",
+  "sim": 0,
+  "family": null,
+  "reasons": [
+   "best candidate H9225724F0028 repeats too little of the description",
+   "description 0%",
+   "same state"
+  ]
+ },
+ {
+  "piid": "N4215821CS001",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "N3904024F0093",
+  "sim": 1,
+  "family": null,
+  "reasons": [
+   "best candidate N3904024F0093 repeats too little of the description",
+   "description 100% (SUBMARINE PRESERVATION)",
+   "different state (ME)",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "75H71119C00001",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "75H71124C00002",
+  "sim": 0.273,
+  "family": null,
+  "reasons": [
+   "best candidate 75H71124C00002 repeats too little of the description",
+   "description 27% (EMERGENCY PHYSICIAN)",
+   "same state"
+  ]
+ },
+ {
+  "piid": "FA300218C0003",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": "N6945026F0065",
+  "label": "FA300224C0009",
+  "sim": 1,
+  "family": "same_uei",
+  "reasons": [
+   "description 100% (SUSTAINMENT)",
+   "only shared name: SUSTAINMENT"
+  ]
+ },
+ {
+  "piid": "75N91019C00001",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "75N91024F00002",
+  "label": "75N91024F00002",
+  "sim": 1,
+  "family": "same_uei",
+  "reasons": [
+   "description 100% (METABOLIC EPIDEMIOLOGY BRANCH)",
+   "only shared name: METABOLIC EPIDEMIOLOGY BRANCH",
+   "same state"
+  ]
+ },
+ {
+  "piid": "1630DC18C0037",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "1605AE23F00002",
+  "sim": 0,
+  "family": null,
+  "reasons": [
+   "best candidate 1605C523C0003 repeats too little of the description",
+   "description 0%",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "HQ042320C0002",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "HQ042324C0006",
+  "label": "HQ042324C0006",
+  "sim": 1,
+  "family": "same_uei",
+  "reasons": [
+   "description 100% (TRAVEL PAY)",
+   "same state"
+  ]
+ },
+ {
+  "piid": "1305M319CNFFS0013",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": "1305M325F0008",
+  "label": "1305M324F0391",
+  "sim": 0.191,
+  "family": null,
+  "reasons": [
+   "description 19% (PACIFIC)",
+   "only shared name: PACIFIC",
+   "same state"
+  ]
+ },
+ {
+  "piid": "80AFRC18C0024",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": false,
+  "winner_right": true,
+  "piid_right": false,
+  "found": "80AFRC24FA013",
+  "label": "80AFRC24FA002",
+  "sim": 1,
+  "family": "name",
+  "reasons": [
+   "description 100% (AFRC PROTECTIVE)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "HDTRA117C0039",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": false,
+  "found": "HDTRA123C0061",
+  "label": "HDTRA124C0038",
+  "sim": 1,
+  "family": "same_uei",
+  "reasons": [
+   "description 100% (GROUP)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "FA461018C0001",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "FA461024C0002",
+  "sim": 0.275,
+  "family": null,
+  "reasons": [
+   "best candidate FA461024C0002 repeats too little of the description",
+   "description 28% (LAUNCH)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "75D30119C05226",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "75D30124C19450",
+  "label": "75D30124C19450",
+  "sim": 0.267,
+  "family": "same_uei",
+  "reasons": [
+   "description 27% (DOSE RECONSTRUCTION)",
+   "only shared name: DOSE RECONSTRUCTION",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "1630J319C0001",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "1605JE24C0001",
+  "label": "1605JE24C0001",
+  "sim": 0.258,
+  "family": null,
+  "reasons": [
+   "description 26% (GADSDEN)",
+   "only shared name: GADSDEN",
+   "same state"
+  ]
+ },
+ {
+  "piid": "91990019C0048",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "91990025C0007",
+  "sim": 1,
+  "family": null,
+  "reasons": [
+   "best candidate 91990025F0067 repeats too little of the description",
+   "description 100% (ASSESSMENT EDUCATIONAL PROGRESS EDUCATION STATISTIC)",
+   "different state (VA)",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "75N96018C00006",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "75N96024C00002",
+  "label": "75N96024C00002",
+  "sim": 0.862,
+  "family": "same_uei",
+  "reasons": [
+   "description 86% (ARCHIVE REPOSITORY TOXICOLOGY NTP ENVIRONMENTAL)",
+   "only shared name: ARCHIVE REPOSITORY TOXICOLOGY",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "47QFWA18C0008",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "47QFWA23C0003",
+  "sim": 0.231,
+  "family": null,
+  "reasons": [
+   "best candidate 47QFWA24C0008 repeats too little of the description",
+   "description 23% (TSSC MTT)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "1630J119C0006",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "1605JE24C0007",
+  "label": "1605JE24C0007",
+  "sim": 0.347,
+  "family": "same_uei",
+  "reasons": [
+   "description 35% (GRAFTON JOB CORP OUTREACH ADMISSION)",
+   "only shared name: GRAFTON",
+   "same state"
+  ]
+ },
+ {
+  "piid": "70LGLY20CGLB00002",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "70LGLY24CGLB00003",
+  "label": "70LGLY24CGLB00003",
+  "sim": 0.741,
+  "family": null,
+  "reasons": [
+   "description 74% (JANITORIAL FLETC GLYNCO)",
+   "only shared name: FLETC",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "HHSN261201800001C",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "75N91023F00001",
+  "sim": 0.162,
+  "family": null,
+  "reasons": [
+   "best candidate 75D30123F16242 repeats too little of the description",
+   "description 16% (CANCER)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "70FA2019C00000001",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "70FA2024F00000009",
+  "label": "70FA2024F00000009",
+  "sim": 1,
+  "family": null,
+  "reasons": [
+   "description 100% (CDP TRAINING)",
+   "only shared name: CDP",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "1630DC18C0016",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "1605C223C0030",
+  "sim": 0,
+  "family": null,
+  "reasons": [
+   "best candidate 1605C223C0030 repeats too little of the description",
+   "description 0%",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "80JSC019C0007",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": false,
+  "piid_right": false,
+  "found": "80LARC25FA028",
+  "label": "80KSC024FA137",
+  "sim": 0.547,
+  "family": null,
+  "reasons": [
+   "description 55% (JOHNSON SPACE)",
+   "only shared name: JOHNSON",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "70B03C20C00000007",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": "47PH0224F0070",
+  "label": "70B03C24C00000017",
+  "sim": 0.591,
+  "family": "same_uei",
+  "reasons": [
+   "description 59% (EL PASO GROUND)",
+   "only shared name: PASO",
+   "different state (NM)",
+   "same PSC",
+   "short (bridge?)"
+  ]
+ },
+ {
+  "piid": "75Q80119C00006",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "75Q80125F80001",
+  "label": "75Q80125F80001",
+  "sim": 1,
+  "family": null,
+  "reasons": [
+   "description 100% (HEALTHCARE DATA ANALYTIC STATISTICAL PRODUCT)",
+   "only shared name: HEALTHCARE ANALYTIC STATISTICAL",
+   "different state (VA)",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "70CTD018C00000001",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "70CMSD23C00000001",
+  "label": "70CMSD23C00000001",
+  "sim": 1,
+  "family": "same_uei",
+  "reasons": [
+   "description 100% (FEE)",
+   "only shared name: FEE",
+   "different state (VA)",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "19AQMM18C0012",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "19AQMM24C0006",
+  "sim": 0.257,
+  "family": null,
+  "reasons": [
+   "best candidate 19AQMM24C0006 repeats too little of the description",
+   "description 26% (LOCAL GUARD)",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "75N94019C00013",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "75N94024F00001",
+  "sim": 0.215,
+  "family": null,
+  "reasons": [
+   "best candidate 75N97024F00001 repeats too little of the description",
+   "description 21% (PURPOSE DEVELOPMENT)",
+   "same state"
+  ]
+ },
+ {
+  "piid": "HTC71120CC002",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "HTC71123CC004",
+  "label": "HTC71123CC004",
+  "sim": 1,
+  "family": "same_uei",
+  "reasons": [
+   "description 100% (AIR TERMINAL GROUND HANDLING KUWAIT)",
+   "only shared name: KUWAIT",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "HHSM500201700044C",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "75FCMC23C0023",
+  "sim": 0,
+  "family": null,
+  "reasons": [
+   "best candidate 75FCMC23C0023 repeats too little of the description",
+   "description 0%",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "50310219C0091",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "50310224F0124",
+  "sim": 0.041,
+  "family": null,
+  "reasons": [
+   "best candidate 50310225P0035 repeats too little of the description",
+   "description 4% (SEC)",
+   "only shared name: SEC",
+   "same state"
+  ]
+ },
+ {
+  "piid": "75N93018C00014",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "75N93024C00003",
+  "label": "75N93024C00003",
+  "sim": 1,
+  "family": "same_uei",
+  "reasons": [
+   "description 100% (PROFESSIONAL NIAID ANIMAL CARE FACILITIE)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "2082AA19C00001",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "2082AA24C00002",
+  "sim": 0.026,
+  "family": null,
+  "reasons": [
+   "best candidate 2082AA24C00002 repeats too little of the description",
+   "description 3% (STORAGE)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "91990019C0043",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "91990025C0001",
+  "label": "91990025C0001",
+  "sim": 0.284,
+  "family": "same_uei",
+  "reasons": [
+   "description 28% (ASSESSMENT EDUCATIONAL PROGRESS PLANNING)",
+   "only shared name: PLANNING",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "15M30019CA3700001",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "15M30023PA3700014",
+  "label": "15M30023PA3700014",
+  "sim": 1,
+  "family": "same_uei",
+  "reasons": [
+   "description 100% (AIRCRAFT LINE SERVICING LOGISTIC)",
+   "only shared name: LINE SERVICING LOGISTIC",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "HDTRA117C0027",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "HDTRA124F0025",
+  "sim": 0,
+  "family": null,
+  "reasons": [
+   "best candidate HDTRA125C0017 repeats too little of the description",
+   "description 0%",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "HDEC0821C0040",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "HQC00824C0009",
+  "label": "HQC00824C0009",
+  "sim": 1,
+  "family": null,
+  "reasons": [
+   "description 100% (SHELF STOCKING CUSTODIAL)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "75N91019C00008",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "75N91024C00024",
+  "label": "75N91024C00024",
+  "sim": 0.845,
+  "family": "same_uei",
+  "reasons": [
+   "description 85% (LOGISTICAL IT NCI CENTRAL REVIEW)",
+   "only shared name: REVIEW CIRB",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "36C10G18C0106",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "36C10X23F0054",
+  "sim": 0.191,
+  "family": null,
+  "reasons": [
+   "best candidate 36C10X23P0033 repeats too little of the description",
+   "description 19% (DEVELOPMENT)",
+   "same state"
+  ]
+ },
+ {
+  "piid": "75FCMC18C0036",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "75FCMC23C0058",
+  "label": "75FCMC23C0058",
+  "sim": 0.568,
+  "family": null,
+  "reasons": [
+   "description 57% (MEDICAL REVIEW ACCURACY)",
+   "only shared name: ACCURACY",
+   "different state (IA)",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "1231ME18C0005",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "12RADA23C0004",
+  "sim": 0.225,
+  "family": null,
+  "reasons": [
+   "best candidate 12SAD123F0028 repeats too little of the description",
+   "description 22% (SFH)",
+   "only shared name: SFH",
+   "different state (VA)",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "75A50119C00079",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "75A50224F80034",
+  "label": "75A50224F80034",
+  "sim": 0.412,
+  "family": "same_uei",
+  "reasons": [
+   "description 41% (HOSPITAL PREPAREDNESS HPP)",
+   "only shared name: HOSPITAL PREPAREDNESS HPP",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "19AQMM18C0237",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": false,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "19AQMM24F1288",
+  "label": "19AQMM24F1288",
+  "sim": 1,
+  "family": null,
+  "reasons": [
+   "description 100% (STS CA CST)",
+   "only shared name: STS",
+   "same state"
+  ]
+ },
+ {
+  "piid": "HQ014718C0012",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "HQ085823C0003",
+  "label": "HQ085823C0003",
+  "sim": 1,
+  "family": null,
+  "reasons": [
+   "description 100% (CYBERSECURITY COMPLIANCE RISK)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "75FCMC18C0055",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "75FCMC23F0134",
+  "label": "75FCMC23F0134",
+  "sim": 0.148,
+  "family": "same_uei",
+  "reasons": [
+   "description 15% (VTC)",
+   "only shared name: VTC",
+   "same state"
+  ]
+ },
+ {
+  "piid": "SP330018C5001",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "SP330023C5001",
+  "label": "SP330023C5001",
+  "sim": 1,
+  "family": "same_uei",
+  "reasons": [
+   "description 100% (THIRD PARTY LOGISTIC 3PL HAZARDOU)",
+   "only shared name: PARTY",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "47QFCA18C0040",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "47QFCA23C0004",
+  "sim": 0,
+  "family": null,
+  "reasons": [
+   "best candidate 47QSCC23F7XMA repeats too little of the description",
+   "description 0%",
+   "same PSC",
+   "short (bridge?)"
+  ]
+ },
+ {
+  "piid": "20342821C00001",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": false,
+  "piid_right": false,
+  "found": "20346425F00015",
+  "label": "20342823F00013",
+  "sim": 0.187,
+  "family": null,
+  "reasons": [
+   "description 19% (FINANCIAL)",
+   "only shared name: FINANCIAL",
+   "same state"
+  ]
+ },
+ {
+  "piid": "36C24519C0074",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "36C24526C0002",
+  "sim": 0.089,
+  "family": null,
+  "reasons": [
+   "best candidate 36C24524P0356 repeats too little of the description",
+   "description 9% (SHUTTLE)",
+   "same state"
+  ]
+ },
+ {
+  "piid": "91990019C0045",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "91990025C0003",
+  "label": "91990025C0003",
+  "sim": 0.464,
+  "family": "same_uei",
+  "reasons": [
+   "description 46% (ASSESSMENT PROGRESS DESIGN REPORTING EDUCATION)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "28321318C00060088",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "28321323C00060017",
+  "sim": 0,
+  "family": null,
+  "reasons": [
+   "best candidate 28321323C00060017 repeats too little of the description",
+   "description 0%",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "15DDHQ18C00000009",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": false,
+  "found": "15DDHQ24C00000010",
+  "label": "15DDHQ23C00000002",
+  "sim": 0.448,
+  "family": "name",
+  "reasons": [
+   "description 45% (GUARD AVIATION EPIC QUANTICO)",
+   "only shared name: AVIATION EPIC QUANTICO",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "70LGLY18CGLB00003",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": false,
+  "piid_right": false,
+  "found": "70LGLY24CGLB00003",
+  "label": "70LGLY25CGLB00004",
+  "sim": 0.34,
+  "family": null,
+  "reasons": [
+   "description 34% (GLYNCO)",
+   "only shared name: GLYNCO",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "75N95019C00023",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "75N95024C00002",
+  "label": "75N95024C00002",
+  "sim": 0.683,
+  "family": null,
+  "reasons": [
+   "description 68% (LOGISTICAL MEETING CONFERENCE)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "693KA818C00010",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "693KA924C00021",
+  "sim": 0,
+  "family": null,
+  "reasons": [
+   "best candidate 693KA924F00119 repeats too little of the description",
+   "description 0%",
+   "same state"
+  ]
+ },
+ {
+  "piid": "95332A20C0002",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "20346424F00051",
+  "sim": 0,
+  "family": null,
+  "reasons": [
+   "best candidate 20346424F00051 repeats too little of the description",
+   "description 0%",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "HR001118C0152",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "HR001123F0032",
+  "label": "HR001123F0032",
+  "sim": 1,
+  "family": "same_uei",
+  "reasons": [
+   "description 100% (AUDIT READINESS)",
+   "only shared name: READINESS",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "89243118CSC000013",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "89243124CSC000170",
+  "label": "89243124CSC000170",
+  "sim": 1,
+  "family": "name",
+  "reasons": [
+   "description 100% (PROTECTIVE FORCE SECURITY)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "70Z02320CM0200600",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "70Z02325CBSX20001",
+  "label": "70Z02325CBSX20001",
+  "sim": 0.691,
+  "family": "same_uei",
+  "reasons": [
+   "description 69% (RECREATIONAL BOAT TESTING COMPLIANCE)",
+   "only shared name: RECREATIONAL",
+   "different state (VA)"
+  ]
+ },
+ {
+  "piid": "HR001118C0151",
+  "split": "test",
+  "kept": false,
+  "status": "ok",
+  "outcome": "lost",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "HR001124C0341",
+  "label": "HR001124C0341",
+  "sim": 1,
+  "family": null,
+  "reasons": [
+   "description 100% (PHYSICAL SECURITY)",
+   "only shared name: PHYSICAL",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "75FCMC20C0001",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "unknown",
+  "call_right": false,
+  "winner_right": false,
+  "piid_right": false,
+  "found": null,
+  "label": "75FCMC25CJ001",
+  "sim": 0.173,
+  "family": null,
+  "reasons": [
+   "best candidate 75FCMC25CJ001 repeats too little of the description",
+   "description 17% (MEDICAID PI REVIEW ASSIST)",
+   "only shared name: PI ASSIST",
+   "different state (MD)",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "693JK419C500009",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "693JK424C500002",
+  "label": "693JK424C500002",
+  "sim": 1,
+  "family": "name",
+  "reasons": [
+   "description 100% (GUARD)",
+   "same state",
+   "same PSC"
+  ]
+ },
+ {
+  "piid": "697DCK18C00026",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "697DCK23C00346",
+  "label": "697DCK23C00346",
+  "sim": 0.369,
+  "family": "same_uei",
+  "reasons": [
+   "description 37% (ARMED GUARD SOUTHERN COLLEGE PARK)",
+   "only shared name: ARMED SOUTHERN COLLEGE",
+   "same state"
+  ]
+ },
+ {
+  "piid": "2032H818C00021",
+  "split": "test",
+  "kept": true,
+  "status": "ok",
+  "outcome": "kept",
+  "call_right": true,
+  "winner_right": true,
+  "piid_right": true,
+  "found": "2032H824C00001",
+  "label": "2032H824C00001",
+  "sim": 1,
+  "family": "same_uei",
+  "reasons": [
+   "description 100% (FMSS LOGISTIC)",
+   "only shared name: FMSS",
+   "different state (VA)",
+   "same PSC"
+  ]
+ }
+]

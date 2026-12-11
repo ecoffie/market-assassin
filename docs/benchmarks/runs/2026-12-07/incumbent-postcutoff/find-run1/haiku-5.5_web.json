@@ -1,0 +1,434 @@
+{
+  "model": {
+    "id": "haiku-5.5 + web",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-haiku-5.5",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.1,
+    "price_out_per_m": 0.5,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+      "reasoning": {
+        "effort": "medium"
+      },
+      "plugins": [
+        {
+          "id": "web",
+          "max_results": 5
+        }
+      ]
+    }
+  },
+  "prompt_version": "incumbent-followon-find-v1",
+  "summary": {
+    "system": "haiku-5.5 + web",
+    "cases": 22,
+    "answered": 22,
+    "found_rate": 0.7272727272727273,
+    "keep_call": 0.6363636363636364,
+    "keep_call_lost": 0.6666666666666666,
+    "winner": 0.5909090909090909,
+    "piid": 0.45454545454545453,
+    "cost_usd": 0.37662229999999997,
+    "p50_s": 13.504
+  },
+  "rows": [
+    {
+      "id": "12319821C0004",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 23023,
+      "cost_usd": 0.0314056,
+      "answer": {
+        "found": true,
+        "followon_piid": null,
+        "winner": "Qlarant Integrity Solutions LLC",
+        "incumbent_kept": false,
+        "source": "https://www.globenewswire.com/news-release/2026/10/22/3386514/0/en/qlarant-awarded-contract-to-strengthen-snap-program-integrity-and-combat-fraud-waste-and-abuse.html"
+      }
+    },
+    {
+      "id": "1605C223C0027",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 15073,
+      "cost_usd": 0.028135900000000002,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "1605C521C0001",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 13855,
+      "cost_usd": 0.0205732,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": "https://sam.gov/opp/82d3380e02f6402d8e2f3e18fe7abbbb/view"
+      }
+    },
+    {
+      "id": "1605JE20C0007",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 4762,
+      "cost_usd": 0.0025291,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JE26C0002",
+        "winner": "Education & Training Resources LLC",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/award/federal-contract-award/definitive-contract-1605je26c0002"
+      }
+    },
+    {
+      "id": "1605JE20C0008",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 10879,
+      "cost_usd": 0.012286,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JE26C0004",
+        "winner": "Education & Training Resources LLC",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/vendors/foxmar-inc-dot-education-training-resources-098e7"
+      }
+    },
+    {
+      "id": "1605JW20C0004",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 15343,
+      "cost_usd": 0.026073800000000005,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JW26F00010",
+        "winner": "Serrato Corporation",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/vendors/serrato-corporation-3cuc2"
+      }
+    },
+    {
+      "id": "1605JW21C0001",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13877,
+      "cost_usd": 0.018696900000000002,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JE26F00006",
+        "winner": "Arbor E&T, LLC",
+        "incumbent_kept": false,
+        "source": "https://app.acornbids.com/contractors/MSYFSPW9KMD3/arbor-e-t-llc"
+      }
+    },
+    {
+      "id": "1605JW21C0006",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13118,
+      "cost_usd": 0.0166826,
+      "answer": {
+        "found": true,
+        "followon_piid": "1605JE27C0002",
+        "winner": "Education & Training Resources LLC",
+        "incumbent_kept": true,
+        "source": "https://govtribe.com/vendors/foxmar-inc-dot-education-training-resources-098e7"
+      }
+    },
+    {
+      "id": "36C24821C0013",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 11935,
+      "cost_usd": 0.01116,
+      "answer": {
+        "found": true,
+        "followon_piid": "36C24825R0040",
+        "winner": "Superior Keystone LLC",
+        "incumbent_kept": false,
+        "source": "https://console.sweetspotgov.com/federal-contracts/f0662339-11d6-5921-b058-c2b98947d1e7"
+      }
+    },
+    {
+      "id": "47QDCA19C0002",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 11584,
+      "cost_usd": 0.0108436,
+      "answer": {
+        "found": true,
+        "followon_piid": "47QPCA26F0022",
+        "winner": "Ernst & Young LLP",
+        "incumbent_kept": true,
+        "source": "https://orangeslices.ai/contract-award-61-7m-federal-acquisition-service-ernst-young-llp/"
+      }
+    },
+    {
+      "id": "47QFCA20C0003",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 31929,
+      "cost_usd": 0.0473012,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "47QFCA22C0006",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 7101,
+      "cost_usd": 0.0058126,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "75D30124C18440",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 8049,
+      "cost_usd": 0.006666200000000001,
+      "answer": {
+        "found": true,
+        "followon_piid": "75D30126D21689-75D30126F00001",
+        "winner": "Verily Health Inc.",
+        "incumbent_kept": true,
+        "source": "https://www.highergov.com/awardee/verily-health-inc-12453755/"
+      }
+    },
+    {
+      "id": "75D30124C18488",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 17071,
+      "cost_usd": 0.0163501,
+      "answer": {
+        "found": true,
+        "followon_piid": "75D30126C21084",
+        "winner": "HealthVerity Inc.",
+        "incumbent_kept": false,
+        "source": "https://orangeslices.ai/healthverity-secures-16-5m-cdc-privacy-preserving-record-linkage-pprl-services-contract/"
+      }
+    },
+    {
+      "id": "75N90025C00004",
+      "kept": true,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 12908,
+      "cost_usd": 0.0183002,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    },
+    {
+      "id": "75R60219C00001",
+      "kept": false,
+      "keep_call": true,
+      "winner": false,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 15146,
+      "cost_usd": 0.013015700000000002,
+      "answer": {
+        "found": true,
+        "followon_piid": "75R60226F34002",
+        "winner": "General Dynamics Information Technology, Inc.",
+        "incumbent_kept": false,
+        "source": "https://www.usaspending.gov/award/CONT_AWD_75R60226F34002_7526_75R60224D00032_7526"
+      }
+    },
+    {
+      "id": "88310320C00003",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": false,
+      "found": true,
+      "ok": true,
+      "ms": 13293,
+      "cost_usd": 0.0113418,
+      "answer": {
+        "found": true,
+        "followon_piid": null,
+        "winner": "Island Empire Technology Systems LLC",
+        "incumbent_kept": false,
+        "source": "https://orangeslices.ai/island-empire-subsidiary-beats-out-four-to-win-62m-nara-federal-records-center-support-contract/"
+      }
+    },
+    {
+      "id": "89233121CNA000172",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 10962,
+      "cost_usd": 0.013134100000000001,
+      "answer": {
+        "found": true,
+        "followon_piid": "89233126CNA000445",
+        "winner": "Chenega Sentinel 360, LLC",
+        "incumbent_kept": false,
+        "source": "https://www.highergov.com/contract/89233126CNA000445/"
+      }
+    },
+    {
+      "id": "89243321CAU000003",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 12086,
+      "cost_usd": 0.00858,
+      "answer": {
+        "found": true,
+        "followon_piid": "89303026CAU000031",
+        "winner": "Olgoonik Solutions LLC",
+        "incumbent_kept": true,
+        "source": "https://www.highergov.com/contract/89303026CAU000031/"
+      }
+    },
+    {
+      "id": "SP060021C8348",
+      "kept": true,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13962,
+      "cost_usd": 0.0144495,
+      "answer": {
+        "found": true,
+        "followon_piid": "SP0600-26-C-8380",
+        "winner": "Omega Pipeline Co. LLC",
+        "incumbent_kept": true,
+        "source": "https://news.clearancejobs.com/2026/07/31/raft-llc-wins-99m-army-software-platform-contract/"
+      }
+    },
+    {
+      "id": "TCC17HQC0006",
+      "kept": false,
+      "keep_call": true,
+      "winner": true,
+      "piid": true,
+      "found": true,
+      "ok": true,
+      "ms": 13504,
+      "cost_usd": 0.017423400000000002,
+      "answer": {
+        "found": true,
+        "followon_piid": "2031JW26C00008",
+        "winner": "Vision Service Plan Insurance Co.",
+        "incumbent_kept": false,
+        "source": "https://www.bidcatch.co/awards/qualified-insurance-carrier-to-provide-underwriting-and-admi-efb85c356ecef47d"
+      }
+    },
+    {
+      "id": "W81K0021C3001",
+      "kept": false,
+      "keep_call": false,
+      "winner": false,
+      "piid": false,
+      "found": false,
+      "ok": true,
+      "ms": 14046,
+      "cost_usd": 0.025860800000000003,
+      "answer": {
+        "found": false,
+        "followon_piid": null,
+        "winner": null,
+        "incumbent_kept": null,
+        "source": null
+      }
+    }
+  ],
+  "ran_at": "2026-12-07T07:56:08.000Z"
+}
