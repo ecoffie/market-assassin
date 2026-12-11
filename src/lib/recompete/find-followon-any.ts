@@ -5,7 +5,7 @@
  * A failed lookup is reported as `failed`, never as "no follow-on": the caller must not read an outage as a loss or
  * as "not recompeted yet".
  */
-import { matchFollowOn, familyMatch, type FollowOnCandidate, type FollowOnMatch, type FollowOnParentRecord } from './followon-match';
+import { matchFollowOn, familyMatch, parentYearlyValue, MIN_YEARLY_SHARE, type FollowOnCandidate, type FollowOnMatch, type FollowOnParentRecord } from './followon-match';
 import { parseUsaspendingNaics, type CapturedFollowOn } from './find-followon';
 import { geocodeCity } from '@/lib/geo/city-geocode';
 import { reportedAmount } from '@/lib/usaspending/award-detail';
@@ -92,8 +92,46 @@ export async function findFollowOnAnyWinner(p: FollowOnParentRecord, opts: FindA
   };
   const incomplete = { status: 'failed' as const, error: 'USAspending search: incomplete candidate pool' };
 
+  // #3160: a pool too big to read whole is narrowed, step by step, and read whole at the first step that fits. Each step
+  // only drops awards the matcher could not pick (too small) or that leave the parent's work or place, and each is
+  // recorded in the answer's reasons. A pool still too big after the last step stays incomplete, never partly ranked.
+  const yearly = parentYearlyValue(p);
+  const floor = yearly !== null ? Math.ceil(MIN_YEARLY_SHARE * yearly) : null;
+  const state = (p.place_of_performance_state ?? '').trim().toUpperCase();
+  const narrowSteps = (filters: Record<string, unknown>): Array<{ filters: Record<string, unknown>; note: string }> => {
+    const steps: Array<{ filters: Record<string, unknown>; note: string }> = [];
+    const parts: string[] = [];
+    let f = filters;
+    // Each step keeps the earlier ones, so its note lists everything the search was narrowed by.
+    const add = (next: Record<string, unknown>, part: string) => { f = next; parts.push(part); steps.push({ filters: f, note: parts.join(' + ') }); };
+    if (floor !== null) add({ ...f, award_amounts: [{ lower_bound: floor }] }, `awards of $${floor.toLocaleString('en-US')} or more`);
+    if (f.recipient_search_text && office && !f.agencies) add({ ...f, agencies: office }, 'the incumbent\'s awards at this sub-agency');
+    if ((f.naics_codes || f.psc_codes) && p.naics_code && p.psc_code && !(f.naics_codes && f.psc_codes)) {
+      add({ ...f, naics_codes: [p.naics_code], psc_codes: [p.psc_code] }, 'the same NAICS and PSC');
+    }
+    if (/^[A-Z]{2}$/.test(state)) add({ ...f, place_of_performance_locations: [{ country: 'USA', state }] }, `place of performance ${state}`);
+    return steps;
+  };
+  const narrowed: string[] = [];
+  const sizeOf = async (filters: Record<string, unknown>): Promise<number | null> => {
+    const cr = await post(COUNT, { filters });
+    if (!cr.ok) throw new Error(`HTTP ${cr.status}`);
+    const total = ((await cr.json().catch(() => null)) as { results?: { contracts?: unknown } } | null)?.results?.contracts;
+    return typeof total === 'number' && Number.isFinite(total) ? total : null;
+  };
+  /** Every row of a pool whose exact size is known; null when the pages do not add up to the count. */
+  const readWhole = async (filters: Record<string, unknown>, total: number, have: Row[] = []): Promise<Row[] | null> => {
+    const rows = [...have];
+    const lastPage = Math.ceil(total / SEARCH_LIMIT);
+    const fromPage = Math.floor(have.length / SEARCH_LIMIT) + 1;
+    const pages = Array.from({ length: Math.max(0, lastPage - fromPage + 1) }, (_, i) => fromPage + i);
+    for (const r of await Promise.all(pages.map((page) => pageOf(filters, page)))) rows.push(...r.rows);
+    // The count and the pages are separate reads; a pool that does not add up to the count was not read whole.
+    return new Set(rows.map((r, i) => s(r['generated_internal_id']) || `row-${i}`)).size < total ? null : rows;
+  };
+
   for (const filters of queries) {
-    const rows: Row[] = [];
+    let rows: Row[] = [];
     try {
       let more: boolean | null = false;
       for (let page = 1; page <= MAX_SEARCH_PAGES; page++) {
@@ -104,19 +142,31 @@ export async function findFollowOnAnyWinner(p: FollowOnParentRecord, opts: FindA
         if (more !== true || r.rows.length === 0) return incomplete;
       }
       if (more) {
-        // Still more after the cheap pages. Ask for the exact size, then read the rest at once or give up: a pool we
-        // could not finish is never ranked (a partial pool reads a missing follow-on as a loss).
-        const cr = await post(COUNT, { filters });
-        if (!cr.ok) throw new Error(`HTTP ${cr.status}`);
-        const total = ((await cr.json().catch(() => null)) as { results?: { contracts?: unknown } } | null)?.results?.contracts;
-        if (typeof total !== 'number' || !Number.isFinite(total)) return incomplete;
-        const lastPage = Math.ceil(total / SEARCH_LIMIT);
-        if (requests + (lastPage - MAX_SEARCH_PAGES) > maxRequests) return incomplete;
-        const rest = Array.from({ length: Math.max(0, lastPage - MAX_SEARCH_PAGES) }, (_, i) => MAX_SEARCH_PAGES + 1 + i);
-        const fetched = await Promise.all(rest.map((page) => pageOf(filters, page)));
-        for (const r of fetched) rows.push(...r.rows);
-        // The count and the pages are separate reads; a pool that does not add up to the count was not read whole.
-        if (new Set(rows.map((r, i) => s(r['generated_internal_id']) || `row-${i}`)).size < total) return incomplete;
+        // Still more after the cheap pages. Ask for the exact size, then read the rest at once, or narrow the search
+        // until one step fits the budget: a pool we could not finish is never ranked (a partial pool reads a missing
+        // follow-on as a loss).
+        const total = await sizeOf(filters);
+        if (total === null) return incomplete;
+        if (requests + (Math.ceil(total / SEARCH_LIMIT) - MAX_SEARCH_PAGES) <= maxRequests) {
+          const whole = await readWhole(filters, total, rows);
+          if (!whole) return incomplete;
+          rows = whole;
+        } else {
+          let done = false;
+          for (const step of narrowSteps(filters)) {
+            if (requests + 1 > maxRequests) break;
+            const n = await sizeOf(step.filters);
+            if (n === null) return incomplete;
+            if (requests + Math.ceil(n / SEARCH_LIMIT) > maxRequests) continue;
+            const whole = await readWhole(step.filters, n);
+            if (!whole) return incomplete;
+            rows = whole;
+            narrowed.push(step.note);
+            done = true;
+            break;
+          }
+          if (!done) return incomplete;
+        }
       }
     } catch (err) {
       return { status: 'failed', error: `USAspending search: ${(err as Error).message}` };
@@ -125,7 +175,8 @@ export async function findFollowOnAnyWinner(p: FollowOnParentRecord, opts: FindA
     pool.push(...rows.filter((r) => { const id = s(r['generated_internal_id']); return !id || (!seen.has(id) && !!seen.add(id)); }).map(toCandidate));
   }
 
-  const m = (opts.matcher ?? matchFollowOn)(p, pool);
+  const matched = (opts.matcher ?? matchFollowOn)(p, pool);
+  const m = narrowed.length ? { ...matched, reasons: [...matched.reasons, `search narrowed to fit: ${[...new Set(narrowed)].join('; ')}`] } : matched;
   // A loss on name and UEI alone may still be the incumbent's parent company: check the winner's parent UEI once.
   if (m.outcome === 'lost' && m.award) {
     const rid = pool.find((c) => c.piid === m.award!.piid)?.recipient_id;

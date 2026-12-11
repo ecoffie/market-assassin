@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { descriptionTokens, familyMatch, matchFollowOn, type FollowOnCandidate, type FollowOnParentRecord } from './followon-match';
+import { descriptionTokens, familyMatch, matchFollowOn, parentYearlyValue, MIN_YEARLY_SHARE, type FollowOnCandidate, type FollowOnParentRecord } from './followon-match';
 import { findFollowOnAnyWinner, followOnRow } from './find-followon-any';
 
 // Penobscot Job Corps (DOL), hand-labelled LOST in scripts/incumbent-eval/labels.json: the follow-on went to Arbor E&T.
@@ -238,7 +238,8 @@ describe('findFollowOnAnyWinner', () => {
     it('stays incomplete, before reading the rest, when the pool needs more requests than the budget', async () => {
       const { fetchImpl, calls } = big(5_000);
       expect(await findFollowOnAnyWinner(lookup, { fetchImpl })).toEqual({ status: 'failed', error: 'USAspending search: incomplete candidate pool' });
-      expect(calls.map((c) => c.page ?? 'count')).toEqual([1, 2, 3, 'count']);
+      // Too big for the budget: each applicable narrowing step is sized (here only the place of performance applies) before giving up.
+      expect(calls.map((c) => c.page ?? 'count')).toEqual([1, 2, 3, 'count', 'count']);
     });
 
     it('honours a smaller budget and counts the earlier queries against it', async () => {
@@ -255,6 +256,58 @@ describe('findFollowOnAnyWinner', () => {
     it('reports an outage while sizing the pool as failed, not as no follow-on', async () => {
       const { fetchImpl } = big(450, { countOk: false });
       expect(await findFollowOnAnyWinner(lookup, { fetchImpl })).toEqual({ status: 'failed', error: 'USAspending search: HTTP 503' });
+    });
+
+    // #3160: a pool too big to read whole is narrowed, step by step, by rules the matcher would apply anyway, and is read
+    // whole at the first step that fits. Each step is recorded in the reasons, so the answer says what was searched.
+    describe('narrowing an oversized pool (#3160)', () => {
+      // A $10M-a-year parent: the matcher ignores awards under 10% of that ($1M), so the search may skip them too.
+      const sized = { ...parent, incumbent_uei: null, incumbent_parent_uei: null, period_of_performance_start: '2019-05-01', total_obligation: 50_000_000 };
+      const floor = Math.ceil(MIN_YEARLY_SHARE * parentYearlyValue(sized)!);
+      const sizedBy = (sizeOf: (filters: Record<string, unknown>) => number) => {
+        const counts: Array<Record<string, unknown>> = [];
+        const fetchImpl: typeof fetch = async (url, init) => {
+          const body = JSON.parse(String(init?.body));
+          const total = sizeOf(body.filters);
+          if (String(url).includes('spending_by_award_count')) { counts.push(body.filters); return Response.json({ results: { contracts: total } }); }
+          const first = (body.page - 1) * body.limit;
+          const n = Math.max(0, Math.min(body.limit, total - first));
+          const tag = JSON.stringify(body.filters).length;
+          return Response.json({ results: Array.from({ length: n }, (_, i) => ({ 'Award ID': `A-${tag}-${first + i}`, generated_internal_id: `C-${tag}-${first + i}` })), page_metadata: { hasNext: first + n < total } });
+        };
+        return { fetchImpl, counts };
+      };
+
+      it('first drops awards the matcher would ignore as too small, and reads the rest whole', async () => {
+        const { fetchImpl, counts } = sizedBy((f) => (f.award_amounts ? 150 : 9_000));
+        const r = await findFollowOnAnyWinner(sized, { fetchImpl });
+        expect(r).toMatchObject({ status: 'ok' });
+        expect(floor).toBeGreaterThan(999_000);
+        expect(counts.some((f) => JSON.stringify(f.award_amounts) === JSON.stringify([{ lower_bound: floor }]))).toBe(true);
+        expect(r.status === 'ok' && r.reasons.join(' ')).toContain(`narrowed to fit: awards of $${floor.toLocaleString('en-US')} or more`);
+      });
+
+      it('then requires both work codes, then the place of performance', async () => {
+        const size = (f: Record<string, unknown>) => (f.place_of_performance_locations ? 120 : 9_000);
+        const { fetchImpl, counts } = sizedBy(size);
+        const r = await findFollowOnAnyWinner(sized, { fetchImpl });
+        expect(r).toMatchObject({ status: 'ok' });
+        const last = counts.filter((f) => f.naics_codes)[counts.filter((f) => f.naics_codes).length - 1];
+        expect(last).toMatchObject({ award_amounts: [{ lower_bound: floor }], naics_codes: ['611519'], psc_codes: ['U006'], place_of_performance_locations: [{ country: 'USA', state: 'ME' }] });
+        expect(r.status === 'ok' && r.reasons.join(' ')).toMatch(/narrowed.*NAICS and PSC.*ME/);
+      });
+
+      it('narrows the incumbent\'s own awards to the buying sub-agency first', async () => {
+        const family = { ...sized, incumbent_uei: 'V6JEP5H4PGM8', naics_code: null, psc_code: null };
+        const { fetchImpl, counts } = sizedBy((f) => (f.recipient_search_text && f.agencies ? 80 : 50_000));
+        expect(await findFollowOnAnyWinner(family, { fetchImpl })).toMatchObject({ status: 'ok' });
+        expect(counts.some((f) => f.recipient_search_text && f.agencies)).toBe(true);
+      });
+
+      it('stays incomplete when even the narrowest search is too big', async () => {
+        const { fetchImpl } = sizedBy(() => 9_000);
+        expect(await findFollowOnAnyWinner(sized, { fetchImpl })).toEqual({ status: 'failed', error: 'USAspending search: incomplete candidate pool' });
+      });
     });
 
     it('treats an unreadable size as incomplete', async () => {
