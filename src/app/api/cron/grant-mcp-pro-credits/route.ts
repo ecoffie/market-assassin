@@ -28,6 +28,7 @@
  * on 2026-07-30 for exactly that reason. A mid-cycle heal fires a Slack alert,
  * because a heal means the purchase path missed someone.
  */
+import { primaryItem } from '@/lib/billing/subscription-items';
 import { teamSeatPlanForPriceId } from '@/lib/billing/team-seat-plans';
 import { isMembershipProSubscription, membershipGrandfatherStatus } from '@/lib/billing/app-subscription-end';
 import { promoMultiplier, type PromoSubscription } from '@/lib/billing/mindy-day-annual-promo';
@@ -99,18 +100,22 @@ async function activeSubscribers(): Promise<{
       // multiplies the amount below; the audience and the monthly key are unchanged.
       const mult = promoMultiplier(s as unknown as PromoSubscription);
       if (mult > 1) promoBySub.set(s.id, mult);
-      const amt = s.items.data[0]?.price?.unit_amount ?? 0;
+      // Pro + credit add-on subscriptions have two items: read the Pro/Team one.
+      // Unknown unit_amount stays null (never coerced to 0), so a missing price skips instead
+      // of looking like a free line.
+      const rawAmt = primaryItem(s)?.price?.unit_amount;
+      const amt = typeof rawAmt === 'number' ? rawAmt : null;
       // Team by seats: matched by price id (its amounts collide with credit plans), seats x 1,500.
       const seat = s.items.data.map((i) => teamSeatPlanForPriceId(i.price?.id)).find(Boolean) ?? null;
       const cust = s.customer;
       const email = (cust && typeof cust !== 'string' && !cust.deleted ? cust.email : null)?.toLowerCase();
       if (!email) continue;
       if (seat) subs.push({ email, amount: seat.plan.credits * mult, group: 'team-sub', subscriptionId: s.id });
-      else if (PRO_AMOUNTS.has(amt)) subs.push({ email, amount: PRO_MONTHLY_CREDITS * mult, group: 'pro-sub', subscriptionId: s.id });
+      else if (amt !== null && PRO_AMOUNTS.has(amt)) subs.push({ email, amount: PRO_MONTHLY_CREDITS * mult, group: 'pro-sub', subscriptionId: s.id });
       // A Team subscription whose organization is provisioned for pooling replenishes
       // its POOL instead (routeSubscriptionGrants below). Until it is provisioned, the
       // allowance still lands on the billing contact's personal balance, as before.
-      else if (TEAM_AMOUNTS.has(amt)) subs.push({ email, amount: TEAM_MONTHLY_CREDITS * mult, group: 'team-sub', subscriptionId: s.id });
+      else if (amt !== null && TEAM_AMOUNTS.has(amt)) subs.push({ email, amount: TEAM_MONTHLY_CREDITS * mult, group: 'team-sub', subscriptionId: s.id });
       // $99 Pro Member plan: grandfathered to the full Pro package (owner 2026-12-04), so the same
       // monthly Pro allowance on the same key. Matched by PRODUCT id, never by amount ($99 is also an
       // MCP credit plan's price). 1x: the Mindy Day promo is for annual Pro/Team purchases only.

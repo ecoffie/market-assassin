@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
     resolvePlan(userEmail),
     (async () => {
       if (!process.env.STRIPE_SECRET_KEY) return null;
-      return listLiveSubscriptions(getStripe(), await getLinkedEmails(userEmail));
+      return listLiveSubscriptions(getStripe(), await getLinkedEmails(userEmail, { requireComplete: true }));
     })(),
   ]);
 

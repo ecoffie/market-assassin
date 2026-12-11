@@ -36,6 +36,7 @@ import { applyCreditOnce } from './credits';
 import { proAllowanceDecision } from './pro-allowance';
 import { PRO_MONTHLY_CREDITS, TEAM_MONTHLY_CREDITS } from './packages';
 import { getStripe } from '@/lib/stripe';
+import { appTierInvoiceLine } from '@/lib/billing/subscription-items';
 import { teamSeatPlanForPriceId } from '@/lib/billing/team-seat-plans';
 import { mindyDayPromoHasStarted, promoMultiplier, type PromoSubscription } from '@/lib/billing/mindy-day-annual-promo';
 
@@ -100,9 +101,19 @@ export async function handleAppTierSubscriptionInvoice(
   // InvoiceLineItem type; guard with an `unknown` cast the same way
   // stripe-subscription.ts does, so a future rename can't break the build.
   // Falls back to amount_paid, which is what the cron effectively matches on.
-  const line = invoice.lines?.data?.[0] as unknown as
-    { price?: { unit_amount?: number | null; recurring?: { interval?: string | null } | null }; plan?: { interval?: string | null } } | undefined;
-  const amount = line?.price?.unit_amount ?? invoice.amount_paid ?? 0;
+  // A Pro + credit add-on subscription has two lines (2026-11-23): find the Pro/Team line by
+  // amount. amount_paid is only a fallback for a one-line invoice (it is the TOTAL of all lines).
+  // Unknown amount stays null (never coerced to 0).
+  const lines = invoice.lines?.data ?? [];
+  const line = appTierInvoiceLine(invoice)
+    ?? (lines.length === 1
+      ? (lines[0] as unknown as {
+          price?: { unit_amount?: number | null; recurring?: { interval?: string | null } | null };
+          plan?: { interval?: string | null };
+        })
+      : null);
+  const rawAmount = line?.price?.unit_amount ?? (lines.length <= 1 ? invoice.amount_paid : null);
+  const amount = typeof rawAmount === 'number' ? rawAmount : null;
   let tier: 'pro' | 'team' | null = null;
   let credits = 0;
   // Team by seats (2026-11-24, held behind Stripe price ids that do not exist yet): matched by
@@ -110,8 +121,8 @@ export async function handleAppTierSubscriptionInvoice(
   const seatLines = (invoice.lines?.data ?? []) as unknown as Array<{ price?: { id?: string } }>;
   const seat = seatLines.map((l) => teamSeatPlanForPriceId(l.price?.id)).find(Boolean) ?? null;
   if (seat) { tier = 'team'; credits = seat.plan.credits; }
-  else if (PRO_AMOUNTS.has(amount)) { tier = 'pro'; credits = PRO_MONTHLY_CREDITS; }
-  else if (TEAM_AMOUNTS.has(amount)) { tier = 'team'; credits = TEAM_MONTHLY_CREDITS; }
+  else if (amount !== null && PRO_AMOUNTS.has(amount)) { tier = 'pro'; credits = PRO_MONTHLY_CREDITS; }
+  else if (amount !== null && TEAM_AMOUNTS.has(amount)) { tier = 'team'; credits = TEAM_MONTHLY_CREDITS; }
   if (!tier || credits <= 0) return { handled: false };
 
   const email = await resolveInvoiceEmail(invoice);
@@ -130,7 +141,7 @@ export async function handleAppTierSubscriptionInvoice(
   // the daily cron evaluates the same rule and self-heals within a day.
   let multiplier = 1;
   const interval = line?.price?.recurring?.interval ?? line?.plan?.interval ?? null;
-  const annualLine = interval === 'year' || (interval == null && (ANNUAL_AMOUNTS.has(amount) || seat?.interval === 'year'));
+  const annualLine = interval === 'year' || (interval == null && ((amount !== null && ANNUAL_AMOUNTS.has(amount)) || seat?.interval === 'year'));
   if (annualLine && mindyDayPromoHasStarted()) {
     const subscriptionId = subscriptionIdFromInvoice(invoice);
     if (subscriptionId) {
