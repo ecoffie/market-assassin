@@ -1,0 +1,61 @@
+{
+ "cases": 82,
+ "summary": [
+  {
+   "lead_days": 0,
+   "measured": 43,
+   "no_file": 39,
+   "no_mod_by_then": 0,
+   "no_end_date": 0,
+   "median_gap": 1,
+   "within_30": "67%",
+   "within_90": "77%",
+   "later_than_90": "9%",
+   "earlier_than_90": "14%",
+   "kept_median": 1,
+   "lost_median": -20.5
+  },
+  {
+   "lead_days": 90,
+   "measured": 43,
+   "no_file": 39,
+   "no_mod_by_then": 0,
+   "no_end_date": 0,
+   "median_gap": 1,
+   "within_30": "53%",
+   "within_90": "79%",
+   "later_than_90": "12%",
+   "earlier_than_90": "9%",
+   "kept_median": 1,
+   "lost_median": 1
+  },
+  {
+   "lead_days": 180,
+   "measured": 43,
+   "no_file": 39,
+   "no_mod_by_then": 0,
+   "no_end_date": 0,
+   "median_gap": 1,
+   "within_30": "44%",
+   "within_90": "67%",
+   "later_than_90": "28%",
+   "earlier_than_90": "5%",
+   "kept_median": 31,
+   "lost_median": 1
+  },
+  {
+   "lead_days": 365,
+   "measured": 43,
+   "no_file": 39,
+   "no_mod_by_then": 0,
+   "no_end_date": 0,
+   "median_gap": 118,
+   "within_30": "28%",
+   "within_90": "44%",
+   "later_than_90": "53%",
+   "earlier_than_90": "2%",
+   "kept_median": 154,
+   "lost_median": 16
+  }
+ ]
+}

@@ -1,0 +1,4020 @@
+{
+  "model": {
+    "id": "anthropic/claude-haiku-5.5 (medium)",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-haiku-5.5",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.1,
+    "price_out_per_m": 0.5,
+    "price_source": "OpenRouter, 2026-12-06 (prompts up to 100K tokens)",
+    "extra_body": {
+      "reasoning": {
+        "effort": "medium"
+      }
+    }
+  },
+  "variant": "name_only",
+  "prompt_version": "gao-protest-v1",
+  "fingerprint": "cdb21811d8eb9c91",
+  "summary": {
+    "model": "anthropic/claude-haiku-5.5 (medium)",
+    "variant": "name_only",
+    "cases": 300,
+    "answered": 300,
+    "coverage": 1,
+    "base_rate": 0.3333333333333333,
+    "brier": 0.24735466666666658,
+    "brier_base": 0.22222222222222224,
+    "brier_skill": -0.11309599999999964,
+    "auc": 0.5286,
+    "auc_ci95": [
+      0.46238425925925924,
+      0.6006244339577673
+    ],
+    "accuracy": 0.34,
+    "accuracy_ci95": [
+      0.2833333333333333,
+      0.39
+    ],
+    "majority_accuracy": 0.3333333333333333,
+    "macro_f1": 0.19719497609523187,
+    "by_period": {
+      "2011": {
+        "cases": 2,
+        "auc": null,
+        "accuracy": 0
+      },
+      "2013": {
+        "cases": 3,
+        "auc": null,
+        "accuracy": 1
+      },
+      "2014": {
+        "cases": 35,
+        "auc": 0.472,
+        "accuracy": 0.4857142857142857
+      },
+      "2015": {
+        "cases": 18,
+        "auc": 0.5454545454545454,
+        "accuracy": 0.16666666666666666
+      },
+      "2016": {
+        "cases": 31,
+        "auc": 0.6303418803418803,
+        "accuracy": 0.41935483870967744
+      },
+      "2017": {
+        "cases": 30,
+        "auc": 0.424,
+        "accuracy": 0.5333333333333333
+      },
+      "2018": {
+        "cases": 37,
+        "auc": 0.6075757575757575,
+        "accuracy": 0.32432432432432434
+      },
+      "2019": {
+        "cases": 23,
+        "auc": 0.4642857142857143,
+        "accuracy": 0.2608695652173913
+      },
+      "2020": {
+        "cases": 28,
+        "auc": 0.525,
+        "accuracy": 0.42857142857142855
+      },
+      "2021": {
+        "cases": 24,
+        "auc": 0.48148148148148145,
+        "accuracy": 0.041666666666666664
+      },
+      "2022": {
+        "cases": 16,
+        "auc": 0.1875,
+        "accuracy": 0.5
+      },
+      "2023": {
+        "cases": 21,
+        "auc": 0.4222222222222222,
+        "accuracy": 0.19047619047619047
+      },
+      "2024": {
+        "cases": 17,
+        "auc": 0.6071428571428571,
+        "accuracy": 0.29411764705882354
+      },
+      "2025": {
+        "cases": 15,
+        "auc": 0.8571428571428571,
+        "accuracy": 0.13333333333333333
+      }
+    },
+    "cost_usd_total": 0.06026140000000001,
+    "ms_p50": 2698,
+    "fingerprint": "cdb21811d8eb9c91"
+  },
+  "rows": [
+    {
+      "id": "e27e6bfa7c3b9a2efc1aed44cd920dcb",
+      "truth": "sustained",
+      "period": "2011",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I cannot recall the specific merits of B-405647, so I am relying on the low base rate of GAO sustains for protests decided on the merits, with denial the most likely outcome."
+      },
+      "ms": 2427,
+      "cost_usd": 0.00021140000000000002,
+      "ok": true
+    },
+    {
+      "id": "9debda5a215fbff45b62f850f5619a05",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "Protests B-416297.2 and B-416297.3 are supplemental filings in a larger procurement dispute, and GAO most often denies such grounds on the merits when the agency's evaluation is reasonable and documented, so a sustain is less likely than a denial."
+      },
+      "ms": 2602,
+      "cost_usd": 0.0002403,
+      "ok": true
+    },
+    {
+      "id": "5a9c5879dae4593985590790848a6bb2",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and most are denied on the merits or dismissed."
+      },
+      "ms": 2528,
+      "cost_usd": 0.0001665,
+      "ok": true
+    },
+    {
+      "id": "3389a18967420f5865957f0d0eba4ec8",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "I don't recall the specific merits of this 2021 decision, so I'm relying on the base rate: GAO sustains only a small minority of protests, and the multiple docket numbers suggest supplemental grounds that are more often denied than sustained."
+      },
+      "ms": 3388,
+      "cost_usd": 0.0002133,
+      "ok": true
+    },
+    {
+      "id": "daf4033644537079383310b6114a384c",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this is a base-rate estimate: most GAO protests are denied on the merits, and the protester's grounds here are unlikely to have succeeded."
+      },
+      "ms": 3284,
+      "cost_usd": 0.0002198,
+      "ok": true
+    },
+    {
+      "id": "fed36a6783953f94e7db147b96ac81aa",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall the specific ruling in B-409520, so this relies on GAO's base rate: most protests are denied on the merits, and only about 15% are sustained."
+      },
+      "ms": 2078,
+      "cost_usd": 0.0001438,
+      "ok": true
+    },
+    {
+      "id": "265d05fd7fb27fb85f14a3eaef17f447",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so I'm relying on the base rate: GAO sustains only a small minority of protests, and most are denied on the merits."
+      },
+      "ms": 2660,
+      "cost_usd": 0.00016769999999999998,
+      "ok": true
+    },
+    {
+      "id": "b74d2697c2f0d801b1338756fe3351c5",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a specific recollection of B-418535, so this relies on the base rate: GAO sustains only about 10-15% of protests, and most that are not dismissed are denied on the merits."
+      },
+      "ms": 2229,
+      "cost_usd": 0.000153,
+      "ok": true
+    },
+    {
+      "id": "f7c0151e8885850be9d906928aa7d0db",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and a later numbered filing in a series (.3) is often a supplemental protest or reconsideration request that GAO typically denies."
+      },
+      "ms": 3055,
+      "cost_usd": 0.0002265,
+      "ok": true
+    },
+    {
+      "id": "807c5d990bc35eec007711a3ece5baa4",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so I'm relying on the base rate: GAO sustains only a small minority of protests, and the merits are more likely to be denied than sustained."
+      },
+      "ms": 2382,
+      "cost_usd": 0.0001516,
+      "ok": true
+    },
+    {
+      "id": "b8b628a2b03793e8db0364695e2b806d",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't recall the specific merits of Trademasters Service, Inc., B-418522, so this rests on the base rate: GAO sustains only about 10-15% of protests, and most are denied or dismissed."
+      },
+      "ms": 2169,
+      "cost_usd": 0.000151,
+      "ok": true
+    },
+    {
+      "id": "a974f02050c5ff1b9a915da71e6a0eec",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of B-421525, so this relies on the base rate: GAO sustains only a minority of protests decided on the merits, and denial is the most likely result absent specific indicators of a flawed evaluation."
+      },
+      "ms": 2456,
+      "cost_usd": 0.0001689,
+      "ok": true
+    },
+    {
+      "id": "4045824f1420789ee4228194cc463036",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this relies on GAO's base rate: only a small share of protests are sustained, and a later-numbered decision in a series (.3) is more often a denial or dismissal than a sustain."
+      },
+      "ms": 2292,
+      "cost_usd": 0.0001833,
+      "ok": true
+    },
+    {
+      "id": "add4cea86f5e9a7278231f7118461ae5",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "This appears to be a later decision in a series of supplemental protests, and GAO sustains only a small share of protests, so the most likely result is a denial on the merits, though I cannot confirm the specific ruling from memory."
+      },
+      "ms": 2890,
+      "cost_usd": 0.000254,
+      "ok": true
+    },
+    {
+      "id": "d23fc88bef387650c9711335c883ff57",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this relies on the base rate: GAO sustains only a small minority of protests, and the file number suggests a routine merits decision rather than a notable sustain."
+      },
+      "ms": 2761,
+      "cost_usd": 0.0001996,
+      "ok": true
+    },
+    {
+      "id": "9250025ab8e7deb6f26e8b893e973bc0",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable record of this specific decision, so this is a base-rate estimate: GAO sustains only a small minority of protests, and the protester's grounds here are unknown."
+      },
+      "ms": 2579,
+      "cost_usd": 0.000171,
+      "ok": true
+    },
+    {
+      "id": "757c00254f01feaa8bfe56e748cbbc61",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have specific recall of this decision, so this relies on base rates: GAO sustains only a small share of protests, and most that are not dismissed are denied on the merits."
+      },
+      "ms": 2575,
+      "cost_usd": 0.0001546,
+      "ok": true
+    },
+    {
+      "id": "a8a7fd9990b9219676bc65f9a18f112d",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't recall the specific ruling in B-412520, so this relies on base rates: GAO sustains only a minority of protests, and a published merits decision like this one more often ends in denial than sustain."
+      },
+      "ms": 2802,
+      "cost_usd": 0.0001718,
+      "ok": true
+    },
+    {
+      "id": "ea79d0792be90e89fd26a7cb9a307076",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on base rates: most GAO protests are denied on the merits, and sustains are uncommon."
+      },
+      "ms": 2828,
+      "cost_usd": 0.0002496,
+      "ok": true
+    },
+    {
+      "id": "1c76e287af89f446d141c92d34a0e596",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this rests on base rates: GAO sustains only a small share of protests, and a protest by a JV challenging an agency's evaluation of an OASIS-type award would most likely be decided on the merits against the protester."
+      },
+      "ms": 2818,
+      "cost_usd": 0.00025760000000000003,
+      "ok": true
+    },
+    {
+      "id": "0afbec9958a068316ff780209ec14904",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable record of this specific decision, so this relies on the base rate: GAO sustains only a small minority of protests, and most are denied or dismissed rather than sustained."
+      },
+      "ms": 2313,
+      "cost_usd": 0.0001564,
+      "ok": true
+    },
+    {
+      "id": "532c5724103436738f973de00a9a5f9c",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall the specific ruling, so this rests on base rates: GAO sustains only a small minority of protests on the merits, and nothing in the docket suggests a procedural dismissal."
+      },
+      "ms": 2602,
+      "cost_usd": 0.00023,
+      "ok": true
+    },
+    {
+      "id": "387ee8b67506489c7c0b99664e4933fd",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't recall the specific AeroSage decision, so this rests on the base rate: GAO sustains only a minority of protests that reach the merits, and the protester's grounds are unknown to me."
+      },
+      "ms": 2602,
+      "cost_usd": 0.00017240000000000002,
+      "ok": true
+    },
+    {
+      "id": "31b47e7206c296a7777a2da8a9ff85ad",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of B-419667, so this rests on the base rate: GAO sustains only a small minority of protests, and most merits decisions deny the protest."
+      },
+      "ms": 2419,
+      "cost_usd": 0.000152,
+      "ok": true
+    },
+    {
+      "id": "6cd895693f3f3e96cb5647a844dff271",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this rests on the low base rate at which GAO sustains protests on the merits, and the protester's grounds are assumed to fail on the merits rather than be dismissed on procedural grounds."
+      },
+      "ms": 2678,
+      "cost_usd": 0.00022,
+      "ok": true
+    },
+    {
+      "id": "1d522703fcf15d0336953d05382e25bc",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and most are denied on the merits or dismissed."
+      },
+      "ms": 2582,
+      "cost_usd": 0.00019030000000000002,
+      "ok": true
+    },
+    {
+      "id": "57c86392925cd49e110dcba817855355",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision; the protester's grounds are most likely evaluation and price-realism challenges, which GAO usually denies when the record shows a reasonable, documented agency evaluation, so I predict denial on the merits."
+      },
+      "ms": 2539,
+      "cost_usd": 0.0002306,
+      "ok": true
+    },
+    {
+      "id": "f455a6f6a4c2bba6f303a8e218e47223",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "Without specific knowledge of the ASM Research protest grounds, I rely on the base rate that GAO denies most protests on the merits and sustains only a minority, so denial is the most likely outcome."
+      },
+      "ms": 2598,
+      "cost_usd": 0.0001589,
+      "ok": true
+    },
+    {
+      "id": "71bb0768ce195b6bbf550dd016256f15",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this rests on base rates: most GAO protests are denied on the merits, and sustain rates are low, so the protester most likely lost on the merits."
+      },
+      "ms": 2747,
+      "cost_usd": 0.000205,
+      "ok": true
+    },
+    {
+      "id": "61bf9917100696b5f8eab62ff66111b9",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I have no record of the specific merits of B-423433, so this relies on the base rate: GAO sustains only about 10-15% of protests, and most that reach the merits are denied."
+      },
+      "ms": 1977,
+      "cost_usd": 0.0001329,
+      "ok": true
+    },
+    {
+      "id": "86a847ab17e6eb8fa35ccac269c938ec",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this is a base-rate estimate: GAO sustains only a small minority of protests it decides on the merits, and most are denied or dismissed."
+      },
+      "ms": 3053,
+      "cost_usd": 0.0002417,
+      "ok": true
+    },
+    {
+      "id": "ffe242b362ef12c8db19b64fe7669041",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall the specific ruling in B-415716.23, so this relies on the base rate: GAO sustains only a small minority of protests, and most are denied on the merits."
+      },
+      "ms": 2650,
+      "cost_usd": 0.00016930000000000002,
+      "ok": true
+    },
+    {
+      "id": "4ef7222baa6c0e434c27fbff6f8fccc8",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable memory of this specific decision, so this rests on base rates: GAO sustains only a minority of protests decided on the merits, and the protester's specific grounds are unknown to me."
+      },
+      "ms": 2559,
+      "cost_usd": 0.0001974,
+      "ok": true
+    },
+    {
+      "id": "12ba58de6fb17c0f51eac37e46323f32",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so I'm relying on the base rate: GAO sustains only a small minority of protests, and published merits decisions more often deny than sustain."
+      },
+      "ms": 2483,
+      "cost_usd": 0.0001749,
+      "ok": true
+    },
+    {
+      "id": "95e9e1479412781eaacdde604b593620",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable record of this specific decision, so this rests on base rates: GAO sustains only about 10-15% of protests, and most that reach the merits are denied."
+      },
+      "ms": 2314,
+      "cost_usd": 0.0001591,
+      "ok": true
+    },
+    {
+      "id": "1fe46bebf3de5a6569a15664ea7d0281",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "This is a consolidated set of supplemental protests that I cannot verify from memory, so I am relying on the base rate that GAO usually denies protests on the merits, with a modest chance that at least one ground was sustained."
+      },
+      "ms": 4008,
+      "cost_usd": 0.00036730000000000004,
+      "ok": true
+    },
+    {
+      "id": "93b1dbc78a7c365eda19bbe3fc74dded",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable record of this specific decision, so this relies on the base rate: GAO sustains only a small minority of protests, and published merits decisions are more often denied than sustained."
+      },
+      "ms": 2921,
+      "cost_usd": 0.00017930000000000002,
+      "ok": true
+    },
+    {
+      "id": "50f218cef37b3c610edec9403bd47402",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "I don't recall the specific ruling in B-421740, so this relies on base rates: most GAO merits decisions deny protest grounds, and sustains are the minority outcome even among published decisions."
+      },
+      "ms": 3061,
+      "cost_usd": 0.0002686,
+      "ok": true
+    },
+    {
+      "id": "8cdfba28f5cfdd13152765dd151d11f5",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: most GAO protests on the merits are denied, and sustains are relatively uncommon."
+      },
+      "ms": 2573,
+      "cost_usd": 0.0001757,
+      "ok": true
+    },
+    {
+      "id": "c616ca3739ceac099916c49c0d35180f",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this relies on the base rate: GAO sustains only a small minority of protests on the merits, and nothing here suggests an unusual defect in the agency's evaluation or award."
+      },
+      "ms": 2568,
+      "cost_usd": 0.00019219999999999998,
+      "ok": true
+    },
+    {
+      "id": "e77e5980b048601365ca11f871e010c3",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I have no record of the specific decision in B-423602, so this relies on the base rate: GAO sustains only about 10-15% of protests, and most of the rest are denied or dismissed."
+      },
+      "ms": 2555,
+      "cost_usd": 0.0001567,
+      "ok": true
+    },
+    {
+      "id": "fb303047230537a8a84370611ebe3d5b",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: most GAO protests are denied on the merits, and sustains are uncommon."
+      },
+      "ms": 2616,
+      "cost_usd": 0.0001909,
+      "ok": true
+    },
+    {
+      "id": "cfef46729382e048bda64c213e2e312a",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this relies on the low base rate of GAO sustains (a few percent of protests overall), adjusted upward for the possibility of a substantive flaw in the agency's evaluation."
+      },
+      "ms": 2681,
+      "cost_usd": 0.0002144,
+      "ok": true
+    },
+    {
+      "id": "6f3d3d9225d1ee651cd53373a6ca45ec",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and most that reach the merits are denied."
+      },
+      "ms": 2100,
+      "cost_usd": 0.0001425,
+      "ok": true
+    },
+    {
+      "id": "ea540a66e8032cfb52fcf008138b8ffe",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests and usually denies the merits when it does not dismiss."
+      },
+      "ms": 2510,
+      "cost_usd": 0.0001805,
+      "ok": true
+    },
+    {
+      "id": "5f1f1b5aa925c4f7ce8536db0b59a9b8",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only about 10-15% of protests, and most are denied on the merits or dismissed."
+      },
+      "ms": 2394,
+      "cost_usd": 0.000146,
+      "ok": true
+    },
+    {
+      "id": "d79f71819ef4d0132a56d7832f86edda",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of B-419244, so I'm relying on the base rate: GAO sustains only a small minority of protests, and most are denied on the merits or dismissed."
+      },
+      "ms": 1893,
+      "cost_usd": 0.0001441,
+      "ok": true
+    },
+    {
+      "id": "2dd9929c251d0fbe2e55eac68c93c083",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "dismissed",
+        "reason": "I don't have a reliable record of this specific decision, so this rests on base rates: most GAO protests are denied or dismissed, sustains are uncommon, and protests by small foreign firms are often dismissed on timeliness or interested-party grounds."
+      },
+      "ms": 2996,
+      "cost_usd": 0.00021580000000000001,
+      "ok": true
+    },
+    {
+      "id": "5892c158713f0445dc3c0c8d702ceae8",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this rests on base rates: GAO sustains only a small share of protests, and a long-running protest with many supplemental filings is more often denied on the merits than sustained."
+      },
+      "ms": 3062,
+      "cost_usd": 0.000237,
+      "ok": true
+    },
+    {
+      "id": "57121c7bc1eb791f6a45d13f159a7adb",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of B-418667's specific grounds, so this relies on the base rate: GAO sustains only a small minority of protests, and most that reach the merits are denied."
+      },
+      "ms": 2354,
+      "cost_usd": 0.00015,
+      "ok": true
+    },
+    {
+      "id": "b68f0b1af6d3432542efb6cde6fbab9f",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "I have no specific knowledge of B-423023, so this relies on the base rate: GAO sustains only about 10-15% of protests, and a small-firm protest like this is more likely to be denied on the merits than sustained, though dismissal is also possible."
+      },
+      "ms": 3007,
+      "cost_usd": 0.000246,
+      "ok": true
+    },
+    {
+      "id": "e523d7dd8851d10cdacae8c2e2622ce8",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't recall the specific decision, so this relies on base rates: most GAO protests are denied, and a published merits decision is more likely to be a denial than a sustain, with some chance of dismissal."
+      },
+      "ms": 2912,
+      "cost_usd": 0.0002343,
+      "ok": true
+    },
+    {
+      "id": "60961abc644a45701c7f589e0da2aadc",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this relies on GAO's base rate: most protests are denied on the merits, and sustains are uncommon, so I expect the protester's grounds to fail."
+      },
+      "ms": 2278,
+      "cost_usd": 0.0001608,
+      "ok": true
+    },
+    {
+      "id": "9d8323eb8f59ee61b5a7e98f7ed1d852",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and most protests of this kind are denied on the merits."
+      },
+      "ms": 2533,
+      "cost_usd": 0.0001586,
+      "ok": true
+    },
+    {
+      "id": "3efc7728883f99b54b3d8cf02011dbb1",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and a denial on the merits is the most likely result absent a clear procedural defect."
+      },
+      "ms": 2516,
+      "cost_usd": 0.0001896,
+      "ok": true
+    },
+    {
+      "id": "e4a9d28b247ff08edd2ce2ad91d1a7d5",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "I am not certain of this specific decision's holding; I lean toward a sustain because the published B-number pair suggests a merits decision, and I have a weak recollection that GAO found flaws in the agency's evaluation, but the base rate for GAO sustains is lower and this is a low-confidence guess."
+      },
+      "ms": 3696,
+      "cost_usd": 0.0003307,
+      "ok": true
+    },
+    {
+      "id": "be76a3f789d204952b20cb21e5f380dd",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable memory of this specific decision, so this is a base-rate estimate: most GAO protests are denied or dismissed, and sustains are relatively uncommon, especially for small protesters without a clear procurement defect."
+      },
+      "ms": 2861,
+      "cost_usd": 0.000244,
+      "ok": true
+    },
+    {
+      "id": "100f5c6c4cff741058d1c3626e0e3b33",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this rests on base rates: GAO sustains only a small share of protests that reach a published merits decision, and nothing I recall suggests a clear error in the agency's evaluation or award here."
+      },
+      "ms": 2882,
+      "cost_usd": 0.0002242,
+      "ok": true
+    },
+    {
+      "id": "cb25adbaa0b81de1e5cfef47a16a2e9e",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this is a base-rate estimate: GAO sustains only a minority of protests, and supplemental protest decisions like this one more often end in denial of the merits."
+      },
+      "ms": 3107,
+      "cost_usd": 0.0002656,
+      "ok": true
+    },
+    {
+      "id": "3c0aeedcd7711f535b885b2432fb6990",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on base rates: GAO sustains only a minority of protests, and I'm assuming the agency's evaluation was largely reasonable and documented."
+      },
+      "ms": 2936,
+      "cost_usd": 0.000259,
+      "ok": true
+    },
+    {
+      "id": "dc3f996141a6a590d783ffe0d1156f10",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO sustains only a small minority of protests, and this multi-part protest series (.2, .3, .5) most likely failed on the merits, with the agency's evaluation and award judgments found reasonable and consistent with the solicitation, though I lack specific recall of this decision."
+      },
+      "ms": 2585,
+      "cost_usd": 0.0001989,
+      "ok": true
+    },
+    {
+      "id": "5d3d4f36c47d29666cd4e3210fe39696",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of B-416386's specific grounds, so this relies on the base rate: GAO sustains only a small minority of protests, and most merits decisions are denials."
+      },
+      "ms": 1916,
+      "cost_usd": 0.0001469,
+      "ok": true
+    },
+    {
+      "id": "5a64694234a68b8701ae8f2213938969",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable memory of this specific decision, so this is a base-rate estimate: most GAO protests are denied on the merits or dismissed, and sustains are relatively uncommon."
+      },
+      "ms": 2444,
+      "cost_usd": 0.0002116,
+      "ok": true
+    },
+    {
+      "id": "0a21274c72a86a96ef571c69e2446191",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so I'm relying on the low base rate of GAO sustains (roughly 5-10% of decided protests), with the protester most likely losing on the merits."
+      },
+      "ms": 2677,
+      "cost_usd": 0.0001823,
+      "ok": true
+    },
+    {
+      "id": "c3674aa9c9f877a0ca78117841d8b869",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this rests on base rates: GAO sustains only a small share of merits decisions, and the protester's grounds were most likely found without merit."
+      },
+      "ms": 3190,
+      "cost_usd": 0.0002431,
+      "ok": true
+    },
+    {
+      "id": "f11a8b132e41b61e8cba5645eb7d1060",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so I rely on the base rate: GAO sustains only a small share of protests, and protests like this one are usually denied on the merits or dismissed."
+      },
+      "ms": 2712,
+      "cost_usd": 0.000164,
+      "ok": true
+    },
+    {
+      "id": "6e29b5cbcc6859ae115ff454018c2eef",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I lack specific recall of this decision, so this relies on base rates: GAO sustains only a small minority of protests, and the .2 suffix suggests a supplemental protest, which is most often denied on the merits."
+      },
+      "ms": 2709,
+      "cost_usd": 0.000215,
+      "ok": true
+    },
+    {
+      "id": "938603590883bd6cde7ddc19d1f10151",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable record of this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and most are denied on the merits rather than dismissed."
+      },
+      "ms": 2456,
+      "cost_usd": 0.0001536,
+      "ok": true
+    },
+    {
+      "id": "9c240d56e9efa4bb9b0e787e9fb3727a",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't recall the specific ruling, so this relies on base rates: GAO sustains only a small share of protests, and a published decision with a .2 file number (a supplemental protest) is more often denied on the merits than sustained."
+      },
+      "ms": 2659,
+      "cost_usd": 0.00023319999999999998,
+      "ok": true
+    },
+    {
+      "id": "0ad9b3f1458fc2d4fe12333af070006e",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this relies on the base rate: GAO sustains only a small minority of protests, and most decided merits protests are denied."
+      },
+      "ms": 2496,
+      "cost_usd": 0.0001808,
+      "ok": true
+    },
+    {
+      "id": "b46628e9a8bcdb709e61fa9c15257e24",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this rests on the base rate: most GAO protests are denied on the merits, and sustain rates are typically around 10-15%, with no sign here of a jurisdictional or timeliness defect."
+      },
+      "ms": 2715,
+      "cost_usd": 0.0002215,
+      "ok": true
+    },
+    {
+      "id": "6845930b96c452ef2e001975e560b80c",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable record of this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and most unsustained ones are denied on the merits rather than dismissed."
+      },
+      "ms": 2864,
+      "cost_usd": 0.0001945,
+      "ok": true
+    },
+    {
+      "id": "6de075b02d2e1d81aed4da0d557ebd98",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this rests on GAO's base rates: most protests are denied on the merits, and sustains are uncommon, so I estimate a low chance that any ground was sustained."
+      },
+      "ms": 2510,
+      "cost_usd": 0.0001563,
+      "ok": true
+    },
+    {
+      "id": "1a6569f48448616574f7a0864b5c3d00",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.14,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: most GAO protests are denied on the merits, and nothing suggests a procedural dismissal or a clear agency error."
+      },
+      "ms": 2615,
+      "cost_usd": 0.000183,
+      "ok": true
+    },
+    {
+      "id": "6540d9fdb145a5628064336c7f3c76f0",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable record of this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and supplemental protests in a long-running dispute like this one are usually denied on the merits."
+      },
+      "ms": 2621,
+      "cost_usd": 0.00017659999999999998,
+      "ok": true
+    },
+    {
+      "id": "f22f8f7305bab99eeae21682b72c76df",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this rests on GAO's base rates: sustains are rare (roughly 5% of protests), and a later-numbered filing in a series like B-407273.22 is more often denied on the merits than sustained."
+      },
+      "ms": 2899,
+      "cost_usd": 0.000219,
+      "ok": true
+    },
+    {
+      "id": "3704df2763e65d7e0e1742e255cf2be9",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO sustains only a small share of protests, and I have no specific knowledge of this decision, so the prediction rests on the base rate for denial of the merits."
+      },
+      "ms": 3559,
+      "cost_usd": 0.0003114,
+      "ok": true
+    },
+    {
+      "id": "ce0b0745b5bc92966f9353a7cc8efbe4",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this is a base-rate estimate: GAO sustains only a minority of protests, and supplemental protest decisions like this one (the .10 and .14 numbering) are more often denied on the merits."
+      },
+      "ms": 2790,
+      "cost_usd": 0.0002771,
+      "ok": true
+    },
+    {
+      "id": "49097218d6fef5a7ece289aeaca7923e",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I have no specific knowledge of B-423675, so this relies on base rates: GAO sustains only a small minority of protests decided on the merits, and a published merits decision is more often a denial than a sustain."
+      },
+      "ms": 2736,
+      "cost_usd": 0.0001644,
+      "ok": true
+    },
+    {
+      "id": "2caccb2ff27baa7785fa89caa6166bef",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall the specific ruling in B-409680/B-409681, so this relies on the base rate: most GAO protests on the merits are denied, and a published merits decision is more likely to be a denial than a sustain."
+      },
+      "ms": 2767,
+      "cost_usd": 0.000177,
+      "ok": true
+    },
+    {
+      "id": "1f53d698423304584bf2186c89ba7620",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this is a base-rate estimate: most GAO protests on the merits are denied, and the multiple file numbers suggest a consolidated or supplemental protest rather than a clear sustain."
+      },
+      "ms": 3312,
+      "cost_usd": 0.00028789999999999995,
+      "ok": true
+    },
+    {
+      "id": "89a1cacaee58c942189f6385bbe89a3f",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this rests on the base rate: GAO sustains only a small share of protests, and most protests of this type are denied on the merits."
+      },
+      "ms": 1992,
+      "cost_usd": 0.0001309,
+      "ok": true
+    },
+    {
+      "id": "92d5281e0121488b2de2542780bad634",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't recall the specific IDIS decision, so this relies on the base rate: most GAO protests decided on the merits are denied, and sustains are uncommon."
+      },
+      "ms": 2984,
+      "cost_usd": 0.0002174,
+      "ok": true
+    },
+    {
+      "id": "b18746dc39d3cb758342b53c72157ae5",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: most GAO protests are denied on the merits, and sustains are uncommon."
+      },
+      "ms": 2143,
+      "cost_usd": 0.0001306,
+      "ok": true
+    },
+    {
+      "id": "318cc961025f9a74f299a3d9a0fc3c82",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this relies on the base rate: GAO sustains only a small minority of protests, and published merits decisions are usually denials."
+      },
+      "ms": 2858,
+      "cost_usd": 0.0001998,
+      "ok": true
+    },
+    {
+      "id": "c72d2470890761782088a908ece02f27",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and a merits denial is the most likely result absent evidence of a clear procurement error."
+      },
+      "ms": 2981,
+      "cost_usd": 0.0002615,
+      "ok": true
+    },
+    {
+      "id": "4b0df5622e5e0f9dbe232975c5cf8aba",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific 2016 decision, so this is a base-rate estimate: GAO sustains only a minority of protests that reach the merits, and no specific defect in the record is evident to me."
+      },
+      "ms": 2819,
+      "cost_usd": 0.0002388,
+      "ok": true
+    },
+    {
+      "id": "c4de963dbda3cf02afc19b1b06c5df0c",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "I don't reliably recall the specific ruling in SRA International (B-410973, April 2015), so this is a low-confidence estimate based on base rates for published GAO decisions, which lean toward denial but are sustained more often than ordinary protests."
+      },
+      "ms": 3533,
+      "cost_usd": 0.0003279,
+      "ok": true
+    },
+    {
+      "id": "28ff7d778109b28486a5990ac7e80376",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on base rates: GAO sustains only a minority of protests that reach a merits decision, and most protests are denied rather than sustained."
+      },
+      "ms": 2458,
+      "cost_usd": 0.0001717,
+      "ok": true
+    },
+    {
+      "id": "f449cbb6de2223f339bab9bfb8bc6836",
+      "truth": "sustained",
+      "period": "2011",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO sustains only a small minority of bid protests, and nothing in the file suggests a clear, documented procurement error, so the merits were most likely decided against Aegis (though I could not verify the specific decision)."
+      },
+      "ms": 2809,
+      "cost_usd": 0.00022140000000000001,
+      "ok": true
+    },
+    {
+      "id": "e1a76d3379ac9f1693f7aa06b817c977",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of B-420353, so this relies on the base rate: GAO sustains only about 10-15% of protests it decides on the merits, and most denials or dismissals are the typical result."
+      },
+      "ms": 2111,
+      "cost_usd": 0.00014769999999999999,
+      "ok": true
+    },
+    {
+      "id": "67a3176b000a21e5fabf5278816bb6b5",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this relies on the base rate: GAO sustains only a small minority of protests, and most that reach the merits are denied."
+      },
+      "ms": 2339,
+      "cost_usd": 0.00018030000000000002,
+      "ok": true
+    },
+    {
+      "id": "9f75d0c65bfc7e8c42900f17ad62f5e5",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this rests on base rates: most GAO protests are denied on the merits, and the multi-part docket suggests supplemental or follow-on filings rather than a clear defect, so I predict GAO decided the merits against Rotech."
+      },
+      "ms": 3074,
+      "cost_usd": 0.0002506,
+      "ok": true
+    },
+    {
+      "id": "a8289dd67d33d8dcc4999edca37792f2",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this relies on base rates: GAO sustains only a small minority of protests, and a later numbered docket entry like .11 in a series is often a follow-on challenge that is denied or dismissed."
+      },
+      "ms": 2777,
+      "cost_usd": 0.00022280000000000002,
+      "ok": true
+    },
+    {
+      "id": "2a18f03fba4c47083ee7b22cf03dc9de",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I lack reliable recall of this specific decision, so this relies on the base rate: GAO sustains only a small minority of protests, and most grounds in such cases are denied on the merits."
+      },
+      "ms": 2698,
+      "cost_usd": 0.00020590000000000002,
+      "ok": true
+    },
+    {
+      "id": "45b95f0d0154af808ed18d420ce15b8f",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have specific knowledge of B-423223, so this relies on the base rate: GAO sustains only a small minority of protests, and most are denied or dismissed."
+      },
+      "ms": 1901,
+      "cost_usd": 0.0001416,
+      "ok": true
+    },
+    {
+      "id": "84bb27e45129b0230e862a45013662b3",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall the specific ruling, so this relies on base rates: GAO sustains only a small share of protests, and supplemental protest decisions like the .2 and .4 numbering are usually denied on the merits."
+      },
+      "ms": 2768,
+      "cost_usd": 0.00021830000000000002,
+      "ok": true
+    },
+    {
+      "id": "fac7a420ffb6552f1af9ac1bd781af81",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and most published merits decisions deny the protest."
+      },
+      "ms": 2776,
+      "cost_usd": 0.00017519999999999998,
+      "ok": true
+    },
+    {
+      "id": "6ea91de5919bb0788cfb281c437f5b8d",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this is a base-rate estimate: most published GAO merits decisions deny protests, and I found no strong indication of a defect that would support sustaining."
+      },
+      "ms": 2630,
+      "cost_usd": 0.0002439,
+      "ok": true
+    },
+    {
+      "id": "7f8c8ca9d9586615b70dac163d2b990b",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall this decision's specific facts, so this relies on base rates: GAO sustains only a small minority of published merits decisions, and the protester's grounds are likely to be found without merit."
+      },
+      "ms": 3018,
+      "cost_usd": 0.0002171,
+      "ok": true
+    },
+    {
+      "id": "b4f210e69eee7b26a339596b4a1a0eb4",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on GAO's base rates: most protests are denied on the merits, and sustains are uncommon."
+      },
+      "ms": 2202,
+      "cost_usd": 0.000163,
+      "ok": true
+    },
+    {
+      "id": "c014f9952e7fcbd3a0f258b0a49492e7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I have no specific knowledge of this decision, so this relies on the base rate: GAO sustains only about 10-15% of protests, and most protests that are not sustained are decided on the merits and denied rather than dismissed."
+      },
+      "ms": 2257,
+      "cost_usd": 0.0001591,
+      "ok": true
+    },
+    {
+      "id": "f18c5fc6c0c92f16962c85526dd177eb",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this rests on the base rate: most GAO protests on the merits are denied, and sustains are uncommon."
+      },
+      "ms": 2754,
+      "cost_usd": 0.000165,
+      "ok": true
+    },
+    {
+      "id": "cdf737e75134f320a010258772575a21",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and the most likely outcome for a protest of this kind is a merits denial."
+      },
+      "ms": 2894,
+      "cost_usd": 0.0001943,
+      "ok": true
+    },
+    {
+      "id": "f6eb1f871412d1dfe5fc2c3ba8bdca82",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this rests on base rates: most GAO protests are denied on the merits, and later supplemental decisions in a long-running protest like this one are usually denials after reevaluation or corrective action."
+      },
+      "ms": 3093,
+      "cost_usd": 0.000264,
+      "ok": true
+    },
+    {
+      "id": "acfb46831b9691e9fbca5088d4cb999f",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and a multi-file protest with supplemental grounds is most likely denied on the merits."
+      },
+      "ms": 2532,
+      "cost_usd": 0.000201,
+      "ok": true
+    },
+    {
+      "id": "6e13802a990d76e87c6de053aa0dbb80",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall the specific merits of B-408052, so this relies on GAO's base rate: most protests are denied or dismissed, and only a small minority are sustained."
+      },
+      "ms": 2377,
+      "cost_usd": 0.0001545,
+      "ok": true
+    },
+    {
+      "id": "53d998dd258d0f2136b07f77a36c36c1",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and a later numbered decision in a series is more often a denial or dismissal of supplemental grounds than a sustain."
+      },
+      "ms": 2758,
+      "cost_usd": 0.0002289,
+      "ok": true
+    },
+    {
+      "id": "4e65248e265e833084091e4945128a28",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this relies on base rates: GAO sustains only a small share of protests, and a \".2\" file number usually indicates a reconsideration or follow-on filing, which GAO typically denies absent a clear error."
+      },
+      "ms": 2571,
+      "cost_usd": 0.0001981,
+      "ok": true
+    },
+    {
+      "id": "5f8ecc77d3ebcf4c18299e1aeeac98ec",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this relies on the base rate: GAO sustains only a small minority of protests, and most unsuccessful ones are decided on the merits rather than dismissed."
+      },
+      "ms": 2159,
+      "cost_usd": 0.0001438,
+      "ok": true
+    },
+    {
+      "id": "486ba862ba100804b5d773dad46479af",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this relies on base rates: GAO sustains only a small share of protests, and a published decision is more likely to be a merits denial than a sustain or a dismissal."
+      },
+      "ms": 2838,
+      "cost_usd": 0.0001709,
+      "ok": true
+    },
+    {
+      "id": "86cfaa551e04e5bd75a77788d35e8771",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "I am not certain of this specific decision's outcome; the consolidated multi-protest filing and the decision being published both raise the chance that GAO found at least one evaluation or award flaw meritorious, though that is a weak inference from procedural features rather than recall of the ruling."
+      },
+      "ms": 3632,
+      "cost_usd": 0.0003468,
+      "ok": true
+    },
+    {
+      "id": "69d970653820a1fba622f751008c2f0b",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on base rates: most GAO protests are denied on the merits, and sustains are uncommon, so I estimate a denial is most likely."
+      },
+      "ms": 2480,
+      "cost_usd": 0.0002149,
+      "ok": true
+    },
+    {
+      "id": "fe4a15a9674524fbe8b1e9be907279e5",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of B-422439, so this relies on base rates: GAO sustains only a small minority of protests, and most protests that reach the merits are denied."
+      },
+      "ms": 2169,
+      "cost_usd": 0.00014309999999999998,
+      "ok": true
+    },
+    {
+      "id": "d1e416347e2980cb6ff1d7a6830f4212",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this relies on the base rate: most GAO protests that reach the merits are denied, and sustains are uncommon."
+      },
+      "ms": 2742,
+      "cost_usd": 0.0001994,
+      "ok": true
+    },
+    {
+      "id": "4093b7534bd38609d80bf208a6695974",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this decision's specific grounds, so this relies on the low base rate of GAO sustains (typically a few percent to about 15%) and a guess that the merits were decided against the protester rather than dismissed."
+      },
+      "ms": 2634,
+      "cost_usd": 0.0002294,
+      "ok": true
+    },
+    {
+      "id": "18cf57575cd95785013c32aea8989fbc",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests on the merits, and most protests of this kind are denied rather than sustained."
+      },
+      "ms": 2759,
+      "cost_usd": 0.0001612,
+      "ok": true
+    },
+    {
+      "id": "611d1df3834ccb83a4ca7dbb8d6072c6",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "I can't recall this specific decision's result with confidence, so this relies on base rates: most GAO protests are denied on the merits, and multiple supplemental protest numbers do not by themselves indicate a sustain."
+      },
+      "ms": 3707,
+      "cost_usd": 0.0003429,
+      "ok": true
+    },
+    {
+      "id": "73251632705c106c0f7a3dc3780d27bd",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this is a base-rate estimate: most GAO protests on the merits are denied, and the .2 file suffix suggests a consolidated or related protest rather than a clear agency error."
+      },
+      "ms": 3185,
+      "cost_usd": 0.00026230000000000003,
+      "ok": true
+    },
+    {
+      "id": "42c790fc39b61ee4763c1e182910f567",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "dismissed",
+        "reason": "I don't recall this specific decision, so this rests on base rates: GAO sustains only a small share of protests, and protests by individual or pro se protesters are often dismissed on threshold grounds such as timeliness or lack of interested-party status."
+      },
+      "ms": 2589,
+      "cost_usd": 0.000191,
+      "ok": true
+    },
+    {
+      "id": "0324260a1850134406f4bd325e19599e",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this relies on the base rate: most GAO protests are denied or dismissed, and sustains are relatively uncommon."
+      },
+      "ms": 2960,
+      "cost_usd": 0.0001896,
+      "ok": true
+    },
+    {
+      "id": "14099ce78937c3b0225df3cd35a24ccc",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this is a base-rate estimate: GAO sustains only a small minority of protests, and the multiple supplemental filings (.2, .3, .4) more often end in denial on the merits."
+      },
+      "ms": 2980,
+      "cost_usd": 0.0002264,
+      "ok": true
+    },
+    {
+      "id": "c03bde2a12a5cdf24dd16b76161bbe8c",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable memory of the specific B-419069 decision, so this relies on GAO's base rates: most protests are denied on the merits, and small-business protests like this one are sustained only occasionally."
+      },
+      "ms": 2374,
+      "cost_usd": 0.0001799,
+      "ok": true
+    },
+    {
+      "id": "67cf029a259d60ff3e93f8656e5539b8",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so I'm relying on the base rate: GAO sustains only a small fraction of protests, and most that are not dismissed are denied on the merits."
+      },
+      "ms": 2699,
+      "cost_usd": 0.0001644,
+      "ok": true
+    },
+    {
+      "id": "b82045cf7e80ff96a39c98547c1b1b4d",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have the decision's text, so this rests on base rates: most GAO protests are denied on the merits, and a supplemental-protest decision like this one most likely found no sustainable error in the agency's evaluation or award."
+      },
+      "ms": 2586,
+      "cost_usd": 0.00022909999999999999,
+      "ok": true
+    },
+    {
+      "id": "e8057b31a999511487bfc1c40b2bd8ba",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have specific knowledge of this decision, so this estimate relies on the base rate: most GAO protests are denied or dismissed, and only a small minority of merits decisions are sustained."
+      },
+      "ms": 2896,
+      "cost_usd": 0.00018690000000000002,
+      "ok": true
+    },
+    {
+      "id": "f190726007900b223b6cc68ef8380c99",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this rests on base rates: GAO sustains only a small share of protests, and supplemental protest filings like file .4 are more often denied on the merits."
+      },
+      "ms": 2965,
+      "cost_usd": 0.0001616,
+      "ok": true
+    },
+    {
+      "id": "2e22e55fdd4adbab6e0d2dfb33a3f045",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "I am recalling this decision only from memory and cannot confirm the details; published GAO decisions are more often sustains, and I believe the agency's evaluation was found unreasonable on at least one ground."
+      },
+      "ms": 3352,
+      "cost_usd": 0.0003037,
+      "ok": true
+    },
+    {
+      "id": "14584ef8a7dab2ec4eaf39d2d572056e",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I have no specific recall of decision B-421341, so this relies on base rates: GAO sustains only a small minority of protests, and most protests of this type are denied on the merits."
+      },
+      "ms": 2556,
+      "cost_usd": 0.0001681,
+      "ok": true
+    },
+    {
+      "id": "f92fe217fccff9d8bc90fad633e2d1a1",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and published merits decisions are more often denials, so the protester most likely lost on the merits."
+      },
+      "ms": 2380,
+      "cost_usd": 0.0002075,
+      "ok": true
+    },
+    {
+      "id": "a6d4dd69d4ed280a624f5d201b3352ac",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this is a base-rate estimate: GAO sustains only a small minority of protests, and a later-numbered decision in a series (.5) is more often a reconsideration or follow-on ruling that is denied than one that sustains a new ground."
+      },
+      "ms": 3399,
+      "cost_usd": 0.0003142,
+      "ok": true
+    },
+    {
+      "id": "4693808b5ba45b51f80468077847c825",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this relies on the base rate: most GAO protests on the merits are denied, and sustains are uncommon (roughly 10-15%)."
+      },
+      "ms": 2383,
+      "cost_usd": 0.0001781,
+      "ok": true
+    },
+    {
+      "id": "848d33785900966f90475f1a350e978a",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable memory of this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and most unsustained ones are denied on the merits rather than dismissed."
+      },
+      "ms": 2352,
+      "cost_usd": 0.0002016,
+      "ok": true
+    },
+    {
+      "id": "b9258e009d80c2bb0ef3d16d861a565c",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall the specific Bluehorse decision, so this relies on the base rate: most GAO protests on the merits are denied, and sustains are uncommon."
+      },
+      "ms": 2531,
+      "cost_usd": 0.0001712,
+      "ok": true
+    },
+    {
+      "id": "32a86826056daeadffb7589a9395a069",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I do not have a reliable recollection of this specific decision, so this is a base-rate estimate: GAO sustains only a small minority of protests, and most agency awards are upheld on the merits."
+      },
+      "ms": 2488,
+      "cost_usd": 0.000172,
+      "ok": true
+    },
+    {
+      "id": "7a1c4c4c0e0568a92803967a64693a27",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and most protests that reach the merits are denied."
+      },
+      "ms": 2441,
+      "cost_usd": 0.0001857,
+      "ok": true
+    },
+    {
+      "id": "6b08b222c556d3b6d011aa152ad126cc",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO sustains only a small minority of protests, and this multi-part supplemental-protest series most likely ends with the merits decided against the protester, with any dismissed grounds not changing that outcome."
+      },
+      "ms": 2854,
+      "cost_usd": 0.00022219999999999998,
+      "ok": true
+    },
+    {
+      "id": "caacfe780c6ca968933c120ffb866394",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and most decided merits go against the protester."
+      },
+      "ms": 2614,
+      "cost_usd": 0.0001806,
+      "ok": true
+    },
+    {
+      "id": "30157d90ed7c999b62b5f243fae98797",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision's holdings, so this relies on the base rate: GAO denies most protests on the merits, and a later supplemental protest (.4/.5) in a multi-part protest is more often denied than sustained."
+      },
+      "ms": 2629,
+      "cost_usd": 0.00019319999999999998,
+      "ok": true
+    },
+    {
+      "id": "ebd57d46b5d253f84efb13e9eeefff67",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a minority of protests decided on the merits, and the protester's grounds are unknown."
+      },
+      "ms": 2733,
+      "cost_usd": 0.0001865,
+      "ok": true
+    },
+    {
+      "id": "5367051bd20e7b9f3783d0ce71c55248",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this rests on the base rate: most GAO protests decided on the merits are denied, and sustains are relatively uncommon."
+      },
+      "ms": 2981,
+      "cost_usd": 0.0002126,
+      "ok": true
+    },
+    {
+      "id": "5558454ea5f7c1dc9e1469295d226cc4",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Most GAO protests are denied on the merits, and this decision's supplemental-protest docket numbering suggests a long-running dispute that more likely ended with the agency's position upheld, though a sustained ground is possible given the repeated filings."
+      },
+      "ms": 2877,
+      "cost_usd": 0.0002358,
+      "ok": true
+    },
+    {
+      "id": "467f13cb6b0d4548485b96454245f97b",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't recall this decision's specifics, so this rests on base rates: GAO sustains only a small minority of protests, and a published full decision with a supplemental filing (.2) is more often a merits denial than a sustain."
+      },
+      "ms": 2776,
+      "cost_usd": 0.00019580000000000002,
+      "ok": true
+    },
+    {
+      "id": "b1b7538dcdcc5bcf883e68e4c2b59bc4",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "I don't recall the specific merits of B-413434, and GAO sustains only a small share of protests, so the base rate favors denial on the merits unless the record shows a clear agency error."
+      },
+      "ms": 1943,
+      "cost_usd": 0.00014319999999999998,
+      "ok": true
+    },
+    {
+      "id": "24c58b6b15363795d57af988b089a428",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this rests on base rates: GAO sustains only about 10-15% of protests, and most that reach the merits are denied."
+      },
+      "ms": 2025,
+      "cost_usd": 0.000144,
+      "ok": true
+    },
+    {
+      "id": "c51d7174ed9a288b62f6ca900cd3bea7",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: most GAO protests are denied or dismissed, and only a small minority of merits decisions are sustained."
+      },
+      "ms": 2694,
+      "cost_usd": 0.00017869999999999998,
+      "ok": true
+    },
+    {
+      "id": "c6e370e4090188185a4de9adb4a4fae4",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable record of this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and most that reach the merits are denied."
+      },
+      "ms": 2601,
+      "cost_usd": 0.000171,
+      "ok": true
+    },
+    {
+      "id": "34556b7c1cadc9d4626a4178ad57afde",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this is a base-rate estimate: GAO sustains only a small minority of protests, and supplemental-protest decisions like this one (B-420918.2/.3) are usually denied on the merits."
+      },
+      "ms": 2456,
+      "cost_usd": 0.00020459999999999999,
+      "ok": true
+    },
+    {
+      "id": "e8261b50b11da9283a94ae6e334742e0",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't recall the specific record for B-414822.5, so this rests on base rates: most GAO protests are denied on the merits, and a supplemental protest in an established series is more likely to fail than succeed."
+      },
+      "ms": 2542,
+      "cost_usd": 0.0002151,
+      "ok": true
+    },
+    {
+      "id": "ae48c9022ec265019a83c800fb23dfd7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I have no specific knowledge of this decision, so this rests on base rates: GAO sustains only a small share of protests, and a follow-on (.2) filing such as a reconsideration request is usually denied."
+      },
+      "ms": 2833,
+      "cost_usd": 0.0002226,
+      "ok": true
+    },
+    {
+      "id": "91d26e32b163b3eec56d5336b44f9156",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this rests on base rates: GAO sustains only a small share of protests, and a protest from this firm with no identified defect is most likely denied on the merits."
+      },
+      "ms": 2909,
+      "cost_usd": 0.0001831,
+      "ok": true
+    },
+    {
+      "id": "34a8589d9542802d136d2c74b343dc6a",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "I don't reliably recall the specific ruling in Tetracore, B-412535, so this rests on the base rate: most GAO protests on the merits are denied, and sustains are uncommon."
+      },
+      "ms": 2741,
+      "cost_usd": 0.0002368,
+      "ok": true
+    },
+    {
+      "id": "eab9d4f2d1ec529c5999e2b5b55f0cb9",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of B-411188, so this relies on the base rate: GAO sustains only a small minority of protests, and most that reach the merits are denied."
+      },
+      "ms": 2572,
+      "cost_usd": 0.0001556,
+      "ok": true
+    },
+    {
+      "id": "ff059450a3fbf6c838efb973e451b558",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and published merits decisions are most often denied."
+      },
+      "ms": 2489,
+      "cost_usd": 0.0001874,
+      "ok": true
+    },
+    {
+      "id": "ee912446d143215b232813efff54e4a5",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't recall the specific merits of B-420490, so this relies on base rates: GAO sustains only a small minority of protests, and most protests that reach the merits are denied."
+      },
+      "ms": 2868,
+      "cost_usd": 0.0002037,
+      "ok": true
+    },
+    {
+      "id": "5ea1764fdc7cd2a1bce822a2fe79d774",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this rests on the base rate: GAO sustains only a small share of protests, and a follow-on (.2) protest by the same firm is more likely to be denied on the merits than sustained."
+      },
+      "ms": 2456,
+      "cost_usd": 0.00016,
+      "ok": true
+    },
+    {
+      "id": "69e7818fb06b4492535ce6b0f511bfa5",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this rests on base rates: most GAO protests that reach the merits are denied, and sustains are uncommon."
+      },
+      "ms": 2968,
+      "cost_usd": 0.00020009999999999998,
+      "ok": true
+    },
+    {
+      "id": "abdda94c3ff05332a85f258d1dec87ce",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "This is a later supplemental protest in a long-running series (.12 and .13), and GAO sustains only a small share of protests, so the most likely result is a merits denial of the supplemental grounds."
+      },
+      "ms": 2945,
+      "cost_usd": 0.0002355,
+      "ok": true
+    },
+    {
+      "id": "916be1ff2f86bad86d621b2868eb527a",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision's outcome, so this estimate relies on the base rate: GAO sustains only a small minority of protests decided on the merits, and nothing in the caption suggests a defect that would make a sustain likely."
+      },
+      "ms": 3079,
+      "cost_usd": 0.0002441,
+      "ok": true
+    },
+    {
+      "id": "b6b712863e9983e326ca8cf2daecaf7a",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this is a base-rate estimate: most GAO protests are denied on the merits, and nothing in the file numbers suggests an unusually strong protest, though the supplemental protests (.2, .3) add some uncertainty."
+      },
+      "ms": 2907,
+      "cost_usd": 0.00027969999999999997,
+      "ok": true
+    },
+    {
+      "id": "f32978e540246367efa2ec264e5d234d",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: most GAO protests that reach the merits are denied, and sustains are uncommon."
+      },
+      "ms": 2937,
+      "cost_usd": 0.0001834,
+      "ok": true
+    },
+    {
+      "id": "1f808d441de1adc12d358022c9943d20",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: most GAO protests on the merits are denied, and the protester would need to show a concrete evaluation or procedural error."
+      },
+      "ms": 2519,
+      "cost_usd": 0.0002133,
+      "ok": true
+    },
+    {
+      "id": "5dbf3f5b569e89f023f00345ca16c158",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this is a base-rate estimate: GAO sustains only a small share of protests, and most unsustained cases are decided on the merits rather than dismissed."
+      },
+      "ms": 2699,
+      "cost_usd": 0.0002361,
+      "ok": true
+    },
+    {
+      "id": "3cea0f53bf301fc0b19064e6d91615c5",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have reliable details on this specific decision, so this rests on base rates: GAO sustains only a minority of protests, and later supplemental protest numbers in a long-running protest series are more often denied or dismissed than sustained."
+      },
+      "ms": 2740,
+      "cost_usd": 0.0002482,
+      "ok": true
+    },
+    {
+      "id": "4f619febdaad5dbaaf4bfaf0f39bd025",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small share of protests, and most that are not dismissed are denied on the merits."
+      },
+      "ms": 2579,
+      "cost_usd": 0.0001571,
+      "ok": true
+    },
+    {
+      "id": "62f0b0360531567c007f26d2e1274189",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall the specifics of this decision, so this relies on the base rate: GAO sustains only a small minority of protests it decides on the merits, and protests like this one are more often denied."
+      },
+      "ms": 2666,
+      "cost_usd": 0.0001823,
+      "ok": true
+    },
+    {
+      "id": "3d4105e2d0112bdc00157e92246251bd",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this is a base-rate estimate: GAO sustains only a minority of protests, and a second-stage (.2) decision is more often a denial than a sustain."
+      },
+      "ms": 2791,
+      "cost_usd": 0.00020769999999999998,
+      "ok": true
+    },
+    {
+      "id": "f40059ba8b3215152eeea70c2d78eda4",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this relies on the base rate: GAO sustains only a small share of protests, and most decided merits cases are denied rather than sustained."
+      },
+      "ms": 1826,
+      "cost_usd": 0.0001463,
+      "ok": true
+    },
+    {
+      "id": "f5f349fe1b7dfb0535e356f2f0623648",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't recall the specific merits of B-412303.2, so this relies on the base rate: most GAO protests are denied, and supplemental decisions like this one usually don't produce a sustain."
+      },
+      "ms": 3047,
+      "cost_usd": 0.0002072,
+      "ok": true
+    },
+    {
+      "id": "bb4c511b5b56ef4d75528324e9bd9af0",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't recall the specific ruling in Red Heritage Medical, Inc., B-418934, so this relies on the base rate: GAO sustains only a small minority of protests, and most that reach the merits are denied."
+      },
+      "ms": 1942,
+      "cost_usd": 0.00015319999999999998,
+      "ok": true
+    },
+    {
+      "id": "b9235a7cf61c9f9caf83c2c0612d8805",
+      "truth": "sustained",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "I have no specific knowledge of this decision, so this relies on the base rate: GAO sustains only a small minority of protests, and most merits decisions are denials."
+      },
+      "ms": 2144,
+      "cost_usd": 0.0001398,
+      "ok": true
+    },
+    {
+      "id": "7a4b17644197987f0f987a1b4ab5ea63",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and the protester's grounds are most likely denied on the merits."
+      },
+      "ms": 2565,
+      "cost_usd": 0.00017480000000000002,
+      "ok": true
+    },
+    {
+      "id": "176f2307da14ee0ee323fc26f89d8cdb",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and a later supplemental decision (.4) in a series more often ends in denial than sustain."
+      },
+      "ms": 3040,
+      "cost_usd": 0.000198,
+      "ok": true
+    },
+    {
+      "id": "bba3a6b6f2810e7d949d7e8d0d79f0c0",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "GAO sustains only a small minority of protests, and this consolidated decision appears to be a merits denial of the protester grounds, though I cannot confirm the specific ruling from memory."
+      },
+      "ms": 2478,
+      "cost_usd": 0.0002094,
+      "ok": true
+    },
+    {
+      "id": "42e22a5f024dfd36e92707a946f61494",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The docket numbers (.2, .4) suggest supplemental protests in a follow-on procurement dispute, and GAO most often denies such protests on the merits when the agency's evaluation is reasonable and documented, so a sustain is unlikely."
+      },
+      "ms": 2870,
+      "cost_usd": 0.0002263,
+      "ok": true
+    },
+    {
+      "id": "b020d34538456ff5454d3cc092cf6a93",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this is a base-rate estimate: most published GAO merits decisions deny the protest, and sustain rates are typically low."
+      },
+      "ms": 2860,
+      "cost_usd": 0.0001902,
+      "ok": true
+    },
+    {
+      "id": "d7ce6f1585798f3368dd675a24b20fe9",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this relies on the base rate: GAO sustains only a small minority of protests decided on the merits, and the most likely result is a denial of the protester's grounds."
+      },
+      "ms": 2667,
+      "cost_usd": 0.0001729,
+      "ok": true
+    },
+    {
+      "id": "0e01deb1112e3d28b8d99c5ffa8f3872",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't recall the specific merits of B-417558, so this relies on the base rate: GAO sustains only about 10-15% of protests, and most that are not sustained are denied on the merits rather than dismissed."
+      },
+      "ms": 1740,
+      "cost_usd": 0.0001404,
+      "ok": true
+    },
+    {
+      "id": "100dd9181e1440689bb74ea8910b7e55",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I cannot recall this specific decision, so this rests on base rates: most GAO protests are denied on the merits, and the multiple file numbers suggest supplemental protests that are typically also denied."
+      },
+      "ms": 2719,
+      "cost_usd": 0.0002141,
+      "ok": true
+    },
+    {
+      "id": "6f9ee6859bf3cc3d38414e6e053bebae",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't recall the specific ruling in this Solers decision, so this relies on the base rate: most GAO protests that reach a merits decision are denied, and supplemental protest numbers like .3 and .8 typically reflect a denial of multiple grounds."
+      },
+      "ms": 3341,
+      "cost_usd": 0.0002655,
+      "ok": true
+    },
+    {
+      "id": "128f1f03a7f43909a1633487adab1300",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The \".4\" suffix suggests a later decision in a multi-part protest series, such as a reconsideration or follow-on ruling, where GAO usually finds no basis to overturn the prior result, and the base sustain rate for GAO protests is low."
+      },
+      "ms": 2953,
+      "cost_usd": 0.00023180000000000002,
+      "ok": true
+    },
+    {
+      "id": "148d42db856ed654d4b4c0ca761fbf3e",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "Protests in this series (B-412364.x) are typically supplemental grounds in a procurement that GAO reviews on the merits, and such challenges are usually denied because the protester cannot show the agency's evaluation or award was unreasonable or inconsistent with the solicitation; I could not verify the specific decision, so this rests on base rates."
+      },
+      "ms": 2532,
+      "cost_usd": 0.0002266,
+      "ok": true
+    },
+    {
+      "id": "72b210d88bf9abc103a17d7056a0f594",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and most challenges to an agency's evaluation or award decision are denied on the merits."
+      },
+      "ms": 2515,
+      "cost_usd": 0.0001845,
+      "ok": true
+    },
+    {
+      "id": "62afb8a7144642d2bdb22d5630d9beda",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.55,
+        "outcome": "sustained",
+        "reason": "I don't reliably recall this specific decision, so this is a low-confidence estimate from the base rate for published GAO merits decisions and the consolidated multi-file protest posture, which often produces at least one sustained ground."
+      },
+      "ms": 3559,
+      "cost_usd": 0.0002921,
+      "ok": true
+    },
+    {
+      "id": "054edea723334bc9d1566e38bdc26a78",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this is a base-rate estimate: GAO denies most protests decided on the merits, and sustain rates are low, though published decisions are somewhat more likely to be merits rulings."
+      },
+      "ms": 2607,
+      "cost_usd": 0.00022140000000000001,
+      "ok": true
+    },
+    {
+      "id": "e9e894422748f69beaed32db7825cbe1",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this relies on the base rate: GAO sustains only a small minority of protests, and most grounds in such cases are denied on the merits."
+      },
+      "ms": 2517,
+      "cost_usd": 0.0001919,
+      "ok": true
+    },
+    {
+      "id": "01b347a8df0e68e23e6dcf6fbcff9014",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I have no specific recall of B-422616, so this relies on GAO's base rates: most protests are denied or dismissed, and only a small share are sustained."
+      },
+      "ms": 1851,
+      "cost_usd": 0.0001418,
+      "ok": true
+    },
+    {
+      "id": "d3088a55ce5fe15d115e6ecc83216df6",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and the file's '.2' suffix suggests a supplemental protest where denial is the most likely result."
+      },
+      "ms": 2727,
+      "cost_usd": 0.00019659999999999998,
+      "ok": true
+    },
+    {
+      "id": "429fe0333dd750a045868b494a8d3e0b",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of B-411848, so this relies on the base rate: GAO sustains only about 10–15% of protests it decides on the merits, and most are denied or dismissed."
+      },
+      "ms": 2685,
+      "cost_usd": 0.00016669999999999999,
+      "ok": true
+    },
+    {
+      "id": "988b0e77330a82f4ce5bf75bc6a3d1d3",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and nothing in the case description suggests a clear defect in the agency's award decision."
+      },
+      "ms": 3473,
+      "cost_usd": 0.0002258,
+      "ok": true
+    },
+    {
+      "id": "31b260926c1da32d0d98fb94a7d36a60",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: most GAO protests are denied on the merits, and nothing I can recall suggests an unusually strong sustainable defect in this one."
+      },
+      "ms": 3524,
+      "cost_usd": 0.0002935,
+      "ok": true
+    },
+    {
+      "id": "41ed264787cd4aaf0fcc1f4706c87c36",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this relies on the base rate: GAO sustains only about 10-15% of protests, and most that are decided on the merits are denied."
+      },
+      "ms": 1922,
+      "cost_usd": 0.0001454,
+      "ok": true
+    },
+    {
+      "id": "ef252479cddbd580a2c0a24bcf3bc0ec",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and a published merits decision is more often a denial than a sustain."
+      },
+      "ms": 2521,
+      "cost_usd": 0.0002018,
+      "ok": true
+    },
+    {
+      "id": "c7043ae15b38389fbcd15a4bc9bbe54b",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and most are denied on the merits or dismissed."
+      },
+      "ms": 2701,
+      "cost_usd": 0.0001661,
+      "ok": true
+    },
+    {
+      "id": "a690751c4a7a738a29020aa3276d2619",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I have no specific recollection of this decision, so this relies on base rates: GAO denies most protests on the merits, and the \".2\" suffix suggests a follow-on decision, such as a reconsideration request, which is usually denied."
+      },
+      "ms": 2392,
+      "cost_usd": 0.00018869999999999998,
+      "ok": true
+    },
+    {
+      "id": "312d62c2cb4fa1a5c0b241873b4853b1",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "dismissed",
+        "reason": "I don't have a reliable recollection of this decision's specifics, so this is a base-rate estimate: small-business protests like this are usually dismissed on threshold grounds (timeliness, interested-party status, or failure to state a valid basis) or denied, and sustains are uncommon."
+      },
+      "ms": 2777,
+      "cost_usd": 0.0002308,
+      "ok": true
+    },
+    {
+      "id": "a8ba392456b39c7eccc5ad72370d2945",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this relies on the base rate: most GAO protests are denied or dismissed, and only a small minority of merits decisions are sustained."
+      },
+      "ms": 2621,
+      "cost_usd": 0.000184,
+      "ok": true
+    },
+    {
+      "id": "2111262dc079c597ed893bad3455657f",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.14,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of the specific B-418746 decision, so this relies on the base rate: GAO sustains only a small minority of protests, and most are denied on the merits or dismissed."
+      },
+      "ms": 2779,
+      "cost_usd": 0.00016109999999999999,
+      "ok": true
+    },
+    {
+      "id": "7005cf5d6eccc41cb58632a93db04028",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I have no specific knowledge of this decision, so I rely on the base rate: GAO sustains only a small minority of protests, and a later-numbered docket entry like .14 most often reflects a merits denial rather than a sustain."
+      },
+      "ms": 2919,
+      "cost_usd": 0.0002007,
+      "ok": true
+    },
+    {
+      "id": "6cd4e6356c4311fc27d9b6302ad17c89",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of B-409429, so this relies on the base rate: most GAO protests are denied or dismissed, and only a small minority are sustained."
+      },
+      "ms": 2532,
+      "cost_usd": 0.0001581,
+      "ok": true
+    },
+    {
+      "id": "988d9243e1be3f1330451767711be20e",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I could not confidently recall this specific decision, so this is a base-rate estimate: GAO sustains only a small minority of protests, and a later-numbered (.4) filing in a series more often reflects a procedural follow-on than a merits win for the protester."
+      },
+      "ms": 3137,
+      "cost_usd": 0.0002564,
+      "ok": true
+    },
+    {
+      "id": "12c562811cc26be6180b43a47401398a",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small share of protests, and most that reach the merits are denied."
+      },
+      "ms": 2612,
+      "cost_usd": 0.000162,
+      "ok": true
+    },
+    {
+      "id": "9966b624ebfd702d28550cec909b458d",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this rests on base rates: most GAO protests are denied on the merits, and the multiple file numbers suggest supplemental grounds that are typically denied too."
+      },
+      "ms": 2447,
+      "cost_usd": 0.0001631,
+      "ok": true
+    },
+    {
+      "id": "a3f8bbefe6b56e3b78eec62db73994f1",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "This appears to be one of a series of related Chags Health protests in a large procurement, and GAO sustains only a small share of protests, so the most likely result is that the merits grounds were denied, possibly with some grounds dismissed as untimely."
+      },
+      "ms": 3399,
+      "cost_usd": 0.0002712,
+      "ok": true
+    },
+    {
+      "id": "a238f8369ccd432589aa0212b815539b",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I cannot verify the specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and most merits decisions deny the protest."
+      },
+      "ms": 2680,
+      "cost_usd": 0.0002035,
+      "ok": true
+    },
+    {
+      "id": "a1e142ed884a93e5a1ba491e7d660073",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable memory of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and most are denied on the merits or dismissed."
+      },
+      "ms": 1883,
+      "cost_usd": 0.0001369,
+      "ok": true
+    },
+    {
+      "id": "d9982344206b42bd5761c9b69b7a774b",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I could not recall this specific decision's grounds, so this rests on the base rate: most GAO protests are denied on the merits, and the multiple file numbers suggest supplemental protests that are typically also denied."
+      },
+      "ms": 3130,
+      "cost_usd": 0.0002575,
+      "ok": true
+    },
+    {
+      "id": "b95e2a0b959680c40c2ea96fed2451f7",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't recall the specific ConsortiEX decision, so this relies on the base rate: GAO sustains only a small minority of protests, and most are denied or dismissed."
+      },
+      "ms": 2450,
+      "cost_usd": 0.0001617,
+      "ok": true
+    },
+    {
+      "id": "b3f5d23c5987fd5614113de8e4c80639",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this is a base-rate estimate: GAO sustains only a minority of protests, and most that reach the merits are denied."
+      },
+      "ms": 2606,
+      "cost_usd": 0.00018,
+      "ok": true
+    },
+    {
+      "id": "64c93603f87b8b95d30da0b3671cc474",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this rests on GAO's base rates: most protests are denied on the merits, and sustains are uncommon (roughly 10-15%)."
+      },
+      "ms": 2566,
+      "cost_usd": 0.0001725,
+      "ok": true
+    },
+    {
+      "id": "4ba87c9df0da701610b8adcccfbaf593",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and most merits decisions are denials."
+      },
+      "ms": 2592,
+      "cost_usd": 0.0001923,
+      "ok": true
+    },
+    {
+      "id": "76b9f1bd71f34d4a2de43042b2db9d81",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on base rates: most GAO protests are denied on the merits, and sustain rates are low, so I predict denial."
+      },
+      "ms": 2846,
+      "cost_usd": 0.0002269,
+      "ok": true
+    },
+    {
+      "id": "bf7f349d84862d38b4d32707a3dc4d7d",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so I'm relying on the base rate: GAO sustains only a small minority of protests, and most denials are on the merits rather than dismissals."
+      },
+      "ms": 1688,
+      "cost_usd": 0.0001455,
+      "ok": true
+    },
+    {
+      "id": "fd44ae8de5566164c317c911e17235c5",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this is a base-rate estimate: most GAO protests are denied on the merits, and sustains are uncommon, so I expect GAO found no merit in Gaver's grounds."
+      },
+      "ms": 2957,
+      "cost_usd": 0.00021580000000000001,
+      "ok": true
+    },
+    {
+      "id": "dae7b980cbbbc4783a1bb44331fcc97b",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and a protest with several supplemental filings (.2, .3, .4) more often ends in denial on the merits."
+      },
+      "ms": 2667,
+      "cost_usd": 0.0002008,
+      "ok": true
+    },
+    {
+      "id": "d1f59b89165a5938ea050821719f05b3",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of the specific B-416733 decision, so this relies on base rates: GAO sustains only a small minority of protests on the merits, and published merits decisions more often deny than sustain."
+      },
+      "ms": 2612,
+      "cost_usd": 0.000173,
+      "ok": true
+    },
+    {
+      "id": "476138c542018df80d7cff4e4cac65a1",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: most GAO protests on the merits are denied, and the supplemental-protest (.2/.3) posture doesn't change that much."
+      },
+      "ms": 3060,
+      "cost_usd": 0.000227,
+      "ok": true
+    },
+    {
+      "id": "4707cd488c49ef2fe1c5975c20f0666d",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision's holdings, so this rests on base rates: GAO sustains only a small share of protests, and agency evaluations are usually upheld unless the record shows clear unreasonableness or a departure from the solicitation's stated criteria."
+      },
+      "ms": 2602,
+      "cost_usd": 0.0002326,
+      "ok": true
+    },
+    {
+      "id": "4a9c991d8f199f0637d581c3ebf4402d",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so I'm relying on base rates: GAO sustains only a small share of protests, and most that reach the merits are denied, so the most likely result is denial of the protest grounds."
+      },
+      "ms": 2952,
+      "cost_usd": 0.00020030000000000002,
+      "ok": true
+    },
+    {
+      "id": "8bbf0f3eabe34ed51ac91c729beb593e",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and most merits decisions are denials."
+      },
+      "ms": 2638,
+      "cost_usd": 0.0001794,
+      "ok": true
+    },
+    {
+      "id": "144aaaf42324a7c33244be16c9ab73bb",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.07,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on GAO's base rates: sustains are rare (roughly 5% of protests), and most protests that are not dismissed are denied on the merits."
+      },
+      "ms": 2847,
+      "cost_usd": 0.0002235,
+      "ok": true
+    },
+    {
+      "id": "b4f943d95509120b6f64edf053fdfd41",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have the decision's facts, so this rests on base rates: GAO sustains only about 10-15% of protests, and published decisions are usually merits rulings that deny the protest rather than sustain it."
+      },
+      "ms": 2870,
+      "cost_usd": 0.0002017,
+      "ok": true
+    },
+    {
+      "id": "35f9b963d5b1aeb7d6a10ddecc1b2ff7",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this is a base-rate estimate: GAO sustains only about 10-15% of protests, and a later-numbered supplemental filing like B-411962.5 is more likely to be denied on the merits than sustained."
+      },
+      "ms": 2781,
+      "cost_usd": 0.00020669999999999998,
+      "ok": true
+    },
+    {
+      "id": "2acb425e209bbb7a9895df22c16b4e50",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on base rates: GAO sustains only a minority of protests decided on the merits, and a published decision is most likely a merits ruling that denied the protest."
+      },
+      "ms": 2732,
+      "cost_usd": 0.0002435,
+      "ok": true
+    },
+    {
+      "id": "26f2f419e78c20a819303398d4a0b735",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "I don't reliably recall the specific holding in B-416324, so this is a low-confidence estimate from base rates: most GAO protests are denied, though published decisions are sustained more often than the overall average."
+      },
+      "ms": 3361,
+      "cost_usd": 0.0002673,
+      "ok": true
+    },
+    {
+      "id": "20397c73e69d8b7c8267baff8e0413d0",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this is a base-rate estimate: GAO usually denies published merits protests, and the protester's grounds likely failed to show the agency's evaluation was unreasonable or inconsistent with the solicitation."
+      },
+      "ms": 2820,
+      "cost_usd": 0.000231,
+      "ok": true
+    },
+    {
+      "id": "abcf0540e6fe4cb89d4a74d887891506",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable record of this specific decision, so this rests on the base rate: GAO sustains only a minority of protests, and most published merits decisions deny the protest grounds."
+      },
+      "ms": 2628,
+      "cost_usd": 0.0001974,
+      "ok": true
+    },
+    {
+      "id": "82ec52c51404a3676fb91cd048dfd4f1",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this estimate relies on base rates: GAO sustains only a minority of protests decided on the merits, and a published decision is more often a denial than a sustain."
+      },
+      "ms": 2898,
+      "cost_usd": 0.0002333,
+      "ok": true
+    },
+    {
+      "id": "4957093da106281867be3a195a81ded1",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I have no reliable recall of this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and a later-numbered (.4) decision is most often a supplemental ruling that is more likely to be denied on the merits than sustained."
+      },
+      "ms": 2703,
+      "cost_usd": 0.00022280000000000002,
+      "ok": true
+    },
+    {
+      "id": "687f8967465a6d4c6142010a3e05cb63",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "I don't recall the specific ruling in B-409015, so this rests on the base rate: most GAO protests are denied on the merits, and sustains are uncommon absent a clear procurement error."
+      },
+      "ms": 2836,
+      "cost_usd": 0.0002311,
+      "ok": true
+    },
+    {
+      "id": "e880984d9c8f9aec88e2f48e3523234e",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this relies on base rates: GAO sustains only a small share of protests that reach a merits decision, and the multiple supplemental-protest file numbers (.4 and .7) suggest a contested series that most often ends in denial."
+      },
+      "ms": 2881,
+      "cost_usd": 0.0002421,
+      "ok": true
+    },
+    {
+      "id": "e5f40620ec2757b838551a5e15f0cd0e",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and nothing in the docket suggests an unusual defect, so the most likely outcome is a merits denial."
+      },
+      "ms": 2602,
+      "cost_usd": 0.0001651,
+      "ok": true
+    },
+    {
+      "id": "ac7c3a19c536fce0657ad021ad79021e",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this is a base-rate estimate: published GAO merits decisions are more often denials than sustains, and nothing I can identify points to a clear agency error."
+      },
+      "ms": 2829,
+      "cost_usd": 0.00021109999999999998,
+      "ok": true
+    },
+    {
+      "id": "e8da6c3fac92bd67eebd4e4ed3235ed3",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't recall this decision's specifics, so this rests on the base rate: GAO sustains only a minority of protests decided on the merits, and most protests of this kind are denied."
+      },
+      "ms": 2183,
+      "cost_usd": 0.0001862,
+      "ok": true
+    },
+    {
+      "id": "8061973e4f25cb1d275a16d042b32a2e",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: most GAO protests are denied on the merits, and sustains are uncommon."
+      },
+      "ms": 2479,
+      "cost_usd": 0.000168,
+      "ok": true
+    },
+    {
+      "id": "a878cf932458b51d847a2e745e860def",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable record of this specific decision, so I'm relying on the base rate: GAO sustains only a small minority of protests, and most are denied on the merits or dismissed."
+      },
+      "ms": 2984,
+      "cost_usd": 0.0001486,
+      "ok": true
+    },
+    {
+      "id": "3657ee8a1d1dfffe27b415dcc4f75e10",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this relies on the base rate: GAO sustains only a small minority of protests, and most are denied on the merits or dismissed."
+      },
+      "ms": 1726,
+      "cost_usd": 0.00012790000000000002,
+      "ok": true
+    },
+    {
+      "id": "086b78010c6a1392613e38b3a062190b",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I can't recall the specific decision, so this relies on the base rate: GAO sustains only a small minority of protests, and most protests of this type are denied on the merits."
+      },
+      "ms": 2394,
+      "cost_usd": 0.00020109999999999998,
+      "ok": true
+    },
+    {
+      "id": "62335fd542cf41e04a06bd6dd8ea1e9c",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on base rates: GAO sustains only a minority of published merits decisions, and the multiple file numbers suggest consolidated supplemental protests that more often end in denial."
+      },
+      "ms": 2955,
+      "cost_usd": 0.00019580000000000002,
+      "ok": true
+    },
+    {
+      "id": "c69d7eead5ed3a8cdfb64e49d85d62d7",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't reliably recall the specific ruling in ARCADIS U.S., Inc., B-411302, so this relies on the base rate: GAO sustains only a small minority of protests, and most published merits decisions deny the protest."
+      },
+      "ms": 2698,
+      "cost_usd": 0.0001979,
+      "ok": true
+    },
+    {
+      "id": "18cbde7a825bbf9a2ccf83e47b8f2462",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and the consolidated file numbers suggest a contested award without an obvious procedural defect."
+      },
+      "ms": 2562,
+      "cost_usd": 0.000189,
+      "ok": true
+    },
+    {
+      "id": "32386fe49cd89db1e5015f4f5ae9d7b6",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision's result, so this is a base-rate estimate: most GAO protests on the merits are denied, and I have no specific indication that the agency's evaluation or award here was unreasonable."
+      },
+      "ms": 3451,
+      "cost_usd": 0.00026619999999999997,
+      "ok": true
+    },
+    {
+      "id": "9f5afe54985888fe4bb7033c6a4b6753",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this relies on the base rate: most GAO protests are denied or dismissed, and only a small minority are sustained."
+      },
+      "ms": 2991,
+      "cost_usd": 0.0002027,
+      "ok": true
+    },
+    {
+      "id": "19786a4047d40da48c7883fed9d91fb9",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this relies on base rates: GAO sustains only a small minority of protests, and most that reach the merits are denied."
+      },
+      "ms": 2018,
+      "cost_usd": 0.00013419999999999998,
+      "ok": true
+    },
+    {
+      "id": "9f0d04b57fb9f62a200a8231b4174f2b",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't recall the specific ruling in Trailboss Enterprises, B-419209, so this relies on base rates: most GAO protests are denied on the merits or dismissed, and only a small minority are sustained."
+      },
+      "ms": 2841,
+      "cost_usd": 0.0001973,
+      "ok": true
+    },
+    {
+      "id": "63d004e0c6351afa280842b111bbc88b",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this is a base-rate estimate: most GAO protests are denied on the merits, and nothing in the file suggests an unusually strong challenge."
+      },
+      "ms": 3197,
+      "cost_usd": 0.0002522,
+      "ok": true
+    },
+    {
+      "id": "2d885bf33d67be218368ef61230dd31a",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I have no specific knowledge of this decision, so this estimate rests on the base rate: GAO sustains only about 10-15% of protests, and most that reach the merits are denied."
+      },
+      "ms": 2409,
+      "cost_usd": 0.000172,
+      "ok": true
+    },
+    {
+      "id": "651f3874c750acea3f73ed99fb5da57b",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.18,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this rests on the base rate: GAO sustains only a minority of protests decided on the merits, and the protester's grounds were likely found unpersuasive on review of the agency's evaluation and award record."
+      },
+      "ms": 2828,
+      "cost_usd": 0.0002311,
+      "ok": true
+    },
+    {
+      "id": "a8a7d375c276d30dd90874e042a9ca7d",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and supplemental (.2) protests like this one are more often denied or dismissed than sustained."
+      },
+      "ms": 2812,
+      "cost_usd": 0.0002144,
+      "ok": true
+    },
+    {
+      "id": "302b5bc3dc013952b132bc533fa5ec4f",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this rests on base rates: most GAO protests are denied on the merits, and the low sustain rate for decided protests suggests the protester's grounds likely failed."
+      },
+      "ms": 2897,
+      "cost_usd": 0.0001886,
+      "ok": true
+    },
+    {
+      "id": "ad9ec4cf4ba5a364170f107a0da0e7df",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this is a base-rate estimate: GAO sustains only a small share of protests, and a follow-on '.2' filing on the same procurement is more often denied or dismissed than sustained."
+      },
+      "ms": 2787,
+      "cost_usd": 0.0002209,
+      "ok": true
+    },
+    {
+      "id": "1239dce60f4507401ef4d63b1eb01a94",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and the .5 suffix suggests a later decision in a multi-part protest, which often ends in denial."
+      },
+      "ms": 2768,
+      "cost_usd": 0.0002,
+      "ok": true
+    },
+    {
+      "id": "d31b5d6d96009423764625afcc8828a2",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and a later-numbered docket in a series more often ends in denial or dismissal than in a sustain."
+      },
+      "ms": 2889,
+      "cost_usd": 0.0002241,
+      "ok": true
+    },
+    {
+      "id": "2621407b2f8de961848d2d996ecb137d",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have the specifics of B-419794, so this rests on base rates: GAO sustains only a small minority of protests, and a published decision is more often a merits denial than a sustain or dismissal."
+      },
+      "ms": 2441,
+      "cost_usd": 0.0002113,
+      "ok": true
+    },
+    {
+      "id": "ecd2131e4c0e6b274fc966f55016d9e7",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and the protester's grounds are most likely denied on the merits."
+      },
+      "ms": 2962,
+      "cost_usd": 0.00017969999999999998,
+      "ok": true
+    },
+    {
+      "id": "0acf36aeeb34947e665ec969451f2812",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I have no specific knowledge of GAO file B-423665, so this relies on base rates: GAO sustains only a small minority of protests, and most unsustained ones are denied on the merits rather than dismissed."
+      },
+      "ms": 2181,
+      "cost_usd": 0.0001443,
+      "ok": true
+    },
+    {
+      "id": "060081e68f7ce57cf9a2c74d3535210c",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't specifically recall the outcome of B-410603, so this rests on base rates: most GAO protests are denied or dismissed, and sustains are uncommon."
+      },
+      "ms": 2365,
+      "cost_usd": 0.0001527,
+      "ok": true
+    },
+    {
+      "id": "c07c4f968aac99d300f8d86043553447",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "I don't reliably recall the specific ruling in SOC LLC (B-418027, B-418027.2), so this is a base-rate estimate: most GAO protests are denied on the merits, though published decisions are sustained somewhat more often than the overall average."
+      },
+      "ms": 2832,
+      "cost_usd": 0.0002502,
+      "ok": true
+    },
+    {
+      "id": "319b26f35646348fff143000deb776c3",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable record of this specific decision, so this is a base-rate estimate: GAO sustains only a small minority of protests, and most decided protests are denied on the merits."
+      },
+      "ms": 3117,
+      "cost_usd": 0.00016209999999999998,
+      "ok": true
+    },
+    {
+      "id": "7283980d1ff9318a614abbb50c687ae3",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't recall the specific merits of this 2019 decision, so this relies on GAO's base rate: most protests are denied on the merits, and sustain rates are typically low, around 10 to 20 percent."
+      },
+      "ms": 3159,
+      "cost_usd": 0.0002226,
+      "ok": true
+    },
+    {
+      "id": "663b958501a39b31e85952c209cf249e",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't recall the specific ruling in B-416003, so this relies on the base rate: GAO sustains only about 10-15% of protests, and most are denied on the merits."
+      },
+      "ms": 1913,
+      "cost_usd": 0.0001361,
+      "ok": true
+    },
+    {
+      "id": "c23dc5a222799f33a29f917c87533c62",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't reliably recall this specific decision, so this is a base-rate estimate: GAO sustains only a small minority of protests, and supplemental decisions in a numbered series like this one are more often denied on the merits."
+      },
+      "ms": 3162,
+      "cost_usd": 0.000271,
+      "ok": true
+    },
+    {
+      "id": "e46b32db84ff2214529fef8331e7751e",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I have no specific knowledge of this decision, so the prediction rests on base rates: GAO sustains only a small minority of protests, and a later-numbered supplemental protest like .10 most often ends with the agency's evaluation found reasonable and the grounds denied."
+      },
+      "ms": 2604,
+      "cost_usd": 0.000201,
+      "ok": true
+    },
+    {
+      "id": "225d9f2716f24582de3fcd4616c88010",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this relies on the base rate: GAO sustains only a small minority of protests on the merits, and most are denied or dismissed."
+      },
+      "ms": 2316,
+      "cost_usd": 0.0001517,
+      "ok": true
+    },
+    {
+      "id": "3761ebbd227635ed35149e0d1ad975d4",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this is a base-rate estimate: GAO sustains only a small minority of protests, and a supplemental (.2) decision is more often denied than sustained."
+      },
+      "ms": 3042,
+      "cost_usd": 0.0002184,
+      "ok": true
+    },
+    {
+      "id": "ee9a955498d434dd5b81dae53c3c0e1d",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO sustains only a small fraction of protests, and I have no specific recollection of this 2018 Serka decision, so I rely on the low base rate for merits sustains and assume the grounds failed on the record."
+      },
+      "ms": 2719,
+      "cost_usd": 0.0001954,
+      "ok": true
+    },
+    {
+      "id": "df48ae5c9d68d1981a970679cde6548f",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: most GAO protests are denied on the merits, and the case's supplemental (.2) docket number does not by itself indicate a sustain."
+      },
+      "ms": 3114,
+      "cost_usd": 0.0002179,
+      "ok": true
+    },
+    {
+      "id": "f09e42a8eb513b4e4d4168c036558d68",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have specific knowledge of this decision, so this relies on the base rate: GAO sustains only a small minority of protests on the merits, and most protests that are not sustained are denied on the merits rather than dismissed."
+      },
+      "ms": 2024,
+      "cost_usd": 0.00015319999999999998,
+      "ok": true
+    },
+    {
+      "id": "f5448065ee7552b7393a5ac10a466677",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this is a base-rate estimate: most GAO protests on the merits are denied, and nothing in the file numbers or protest posture clearly points to a sustain."
+      },
+      "ms": 3326,
+      "cost_usd": 0.0002645,
+      "ok": true
+    },
+    {
+      "id": "b3b5773925af8dd81c4a4e194a0e6b04",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small share of protests, and most protests that reach the merits are denied."
+      },
+      "ms": 2356,
+      "cost_usd": 0.0001731,
+      "ok": true
+    },
+    {
+      "id": "3c0aa6b4ca2ace5a9e1b3178556f14e7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I have no record of this specific decision, so this relies on the base rate: GAO sustains only a small minority of protests, and most unsustained protests are decided on the merits against the protester rather than dismissed."
+      },
+      "ms": 2649,
+      "cost_usd": 0.00016069999999999998,
+      "ok": true
+    },
+    {
+      "id": "32b781baec9d674ac66d64ffe98e3e92",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this rests on the base rate: GAO sustains only about 10-15% of protests, and most merits decisions are denials."
+      },
+      "ms": 2136,
+      "cost_usd": 0.0001631,
+      "ok": true
+    },
+    {
+      "id": "1f2af44b6fbfce2fdcbdf4ffe74569ef",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I have no specific recall of this decision, so this rests on base rates: GAO sustains only about 10-15% of protests, and most protesters lose on the merits or have grounds dismissed."
+      },
+      "ms": 1906,
+      "cost_usd": 0.0001381,
+      "ok": true
+    },
+    {
+      "id": "1026aa3cc2f954838caec0c6b53cdd16",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "I don't recall the specific merits of B-412897, so this relies on the base rate: GAO sustains only about 10-15% of protests, and most that are decided on the merits are denied."
+      },
+      "ms": 2542,
+      "cost_usd": 0.0001564,
+      "ok": true
+    },
+    {
+      "id": "96e13ae356fb3d5bd0d9e678c65d158b",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I have no specific knowledge of this decision, so this relies on base rates: GAO sustains only a minority of protests, and the .2 suffix suggests a follow-on decision (such as a reconsideration or supplemental protest) where denial is typical."
+      },
+      "ms": 2789,
+      "cost_usd": 0.0001946,
+      "ok": true
+    },
+    {
+      "id": "f4ce55640e542191227c950d07a2c319",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't reliably recall the specific ruling in B-413155.5, so this estimate rests on GAO's base rates: most protests are denied on the merits, and later numbered decisions in a series often address follow-on matters rather than new sustainable grounds."
+      },
+      "ms": 3160,
+      "cost_usd": 0.00025610000000000005,
+      "ok": true
+    },
+    {
+      "id": "f48095b98198a0ec33422b1ba0c4d67e",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.22,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and most grounds in published merits decisions are denied, with no particular sign here that the agency's evaluation was unreasonable."
+      },
+      "ms": 2519,
+      "cost_usd": 0.0002095,
+      "ok": true
+    },
+    {
+      "id": "83cc85ead7d32ec1a9eac6426fd010bf",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: most GAO protests are denied or dismissed, and only a small minority of merits decisions are sustained."
+      },
+      "ms": 2523,
+      "cost_usd": 0.00016030000000000002,
+      "ok": true
+    },
+    {
+      "id": "a3c01e2819c175fb0e2a4023b645ee78",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this relies on the base rate: GAO sustains only a small minority of protests, and most that are not dismissed are denied on the merits."
+      },
+      "ms": 2869,
+      "cost_usd": 0.0001743,
+      "ok": true
+    },
+    {
+      "id": "236ca919d94bf08cdebca5e6db2a5553",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "This is a consolidated multi-protester challenge with many grounds, and GAO most often denies such protests on the merits, though one or more grounds could be sustained. I am not certain of the actual ruling for this file."
+      },
+      "ms": 4081,
+      "cost_usd": 0.0003727,
+      "ok": true
+    },
+    {
+      "id": "1a0cdf779c23a7f5af74dd848fef560a",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.6,
+        "outcome": "sustained",
+        "reason": "This is a published merits decision, and my recollection is uncertain: I believe GAO sustained at least one ground, likely an unreasonable evaluation or flawed award decision, but I cannot confirm the specific holding."
+      },
+      "ms": 3455,
+      "cost_usd": 0.0003073,
+      "ok": true
+    },
+    {
+      "id": "acfce9b24b85b747145881cdf9957f96",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this relies on the base rate: GAO sustains only a small minority of protests, and most protests decided on the merits are denied."
+      },
+      "ms": 1917,
+      "cost_usd": 0.0001316,
+      "ok": true
+    },
+    {
+      "id": "dc6e29a47ea96de9059f716cc60df47a",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "dismissed",
+        "reason": "The protested procurement appears to be run by a Georgia state agency (the Vocational Rehabilitation Agency), which is generally outside GAO's bid protest jurisdiction over federal agency procurements, so the protest is most likely dismissed without reaching the merits."
+      },
+      "ms": 3195,
+      "cost_usd": 0.0002809,
+      "ok": true
+    },
+    {
+      "id": "04029e99f1280feb42b487f92aa6470a",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and most unsustained ones are decided on the merits rather than dismissed."
+      },
+      "ms": 2473,
+      "cost_usd": 0.000204,
+      "ok": true
+    },
+    {
+      "id": "efaec39fc9f1346e0ee4613449989dc9",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "I don't reliably recall the specific grounds in this decision, so this rests on the base rate: most published GAO merits decisions deny protests, and sustains are a minority of outcomes."
+      },
+      "ms": 3000,
+      "cost_usd": 0.000225,
+      "ok": true
+    },
+    {
+      "id": "2272af4354942d4dbb094e3e7ccf8cb4",
+      "truth": "denied",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I have no specific knowledge of this decision, so this rests on GAO's base rates: most protests are denied on the merits, and sustains are uncommon, roughly 10–15% of decided protests."
+      },
+      "ms": 3001,
+      "cost_usd": 0.00016130000000000002,
+      "ok": true
+    },
+    {
+      "id": "57c26cbb075d93a5389e8c0f0ae2943b",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall the specific ruling in B-414511.3, so this rests on the base rate: most GAO protests are denied on the merits, and sustain rates are typically around 10-15%."
+      },
+      "ms": 2795,
+      "cost_usd": 0.00022119999999999998,
+      "ok": true
+    },
+    {
+      "id": "491dd6500fa56055ab0e068bf6a31d55",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I have no specific recall of this decision, so this relies on base rates: GAO sustains only a small share of protests, and published decisions are more often denials than sustains."
+      },
+      "ms": 2910,
+      "cost_usd": 0.0001694,
+      "ok": true
+    },
+    {
+      "id": "3015868cdc537e54d94f235c34211f1c",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests, and published merits decisions are more often denied than sustained."
+      },
+      "ms": 2833,
+      "cost_usd": 0.00019690000000000002,
+      "ok": true
+    },
+    {
+      "id": "b4991a92ba546efc473900959dcfdbd5",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this rests on base rates: most GAO protests that reach a published merits decision are denied rather than sustained."
+      },
+      "ms": 2797,
+      "cost_usd": 0.000205,
+      "ok": true
+    },
+    {
+      "id": "4da4abf744cf44a3690563240389a045",
+      "truth": "denied",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this rests on the base rate: GAO sustains only a small minority of protests on the merits, and nothing in the docket number suggests a procedural defect that would more likely lead to dismissal."
+      },
+      "ms": 2680,
+      "cost_usd": 0.0001837,
+      "ok": true
+    },
+    {
+      "id": "8cd5ae568b8167ac6a3e4e39d8d4dfa5",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have a reliable recollection of this specific decision, so this is a base-rate estimate: GAO sustains only a small minority of protests, and consolidated multi-protest decisions like this one are usually denied on the merits."
+      },
+      "ms": 2541,
+      "cost_usd": 0.0001854,
+      "ok": true
+    },
+    {
+      "id": "bcd469c342692f3096c00f996d9cd668",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't have reliable recall of this specific decision, so this rests on base rates: GAO sustains only about 10-15% of protests, and most that are not sustained are denied on the merits."
+      },
+      "ms": 2407,
+      "cost_usd": 0.00016240000000000002,
+      "ok": true
+    },
+    {
+      "id": "b1d2f9455327d2538d2622a2aaa37565",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "I can't recall this specific decision, so this rests on the base rate: GAO sustains only about 10-15% of protests, and a later numbered protest in a series is more often denied than sustained."
+      },
+      "ms": 2882,
+      "cost_usd": 0.00020580000000000002,
+      "ok": true
+    },
+    {
+      "id": "f798b6f104e8d96d7407e161de54825f",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "I can't verify the specific B-415129.3 decision, so this rests on base rates: GAO sustains only a small share of protests, and later numbered decisions in a protest series are usually denials or reconsideration rulings rather than sustains."
+      },
+      "ms": 2753,
+      "cost_usd": 0.0002276,
+      "ok": true
+    },
+    {
+      "id": "28deeeefb7e2d243a0395da2067e8ff6",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "I can't recall this specific decision with confidence, so this relies on the base rate: GAO sustains only a minority of protests, and the protester's grounds were likely found to lack merit under the reasonableness and documented-evaluation standards."
+      },
+      "ms": 2933,
+      "cost_usd": 0.0002663,
+      "ok": true
+    },
+    {
+      "id": "c03029202babf164ee089f4df9abc961",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "I don't recall the specific ruling in B-418284, so this relies on base rates: GAO sustains only a small minority of protests, and a published merits decision is more often denied than sustained."
+      },
+      "ms": 2845,
+      "cost_usd": 0.0001882,
+      "ok": true
+    },
+    {
+      "id": "3b783bf3d9f0ab138fd0fd2f3235032b",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't have reliable details of this specific decision, so this is a base-rate estimate: GAO sustains only a small minority of protests, and a later-numbered docket (.4) is often a supplemental or reconsideration ruling that tends to end in denial."
+      },
+      "ms": 2480,
+      "cost_usd": 0.0001943,
+      "ok": true
+    },
+    {
+      "id": "443027a0b8bd0178cef5bcf4e3d5a875",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "I have no specific recall of this decision, so this estimate relies on GAO's base rate: most protests are denied on the merits or dismissed, and only a small minority are sustained."
+      },
+      "ms": 1837,
+      "cost_usd": 0.00013869999999999998,
+      "ok": true
+    },
+    {
+      "id": "ea1b46eaa192fe8b558b803fe052fbea",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "I don't recall this specific decision, so this rests on base rates: GAO sustains only a small minority of protests, and a later supplemental decision in a series (the .4 suffix) more often denies or dismisses the remaining grounds."
+      },
+      "ms": 2603,
+      "cost_usd": 0.0001996,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-06T01:00:28.790Z"
+}

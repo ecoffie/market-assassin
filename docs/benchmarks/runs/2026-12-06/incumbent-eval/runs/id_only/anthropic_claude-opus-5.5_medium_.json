@@ -1,0 +1,1020 @@
+{
+  "model": {
+    "id": "anthropic/claude-opus-5.5 (medium)",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-opus-5.5",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 4,
+    "price_out_per_m": 20,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+      "reasoning": {
+        "effort": "medium"
+      }
+    }
+  },
+  "variant": "id_only",
+  "prompt_version": "incumbent-retention-v1",
+  "fingerprint": "2f18dba81008aade",
+  "summary": {
+    "system": "anthropic/claude-opus-5.5 (medium)",
+    "variant": "id_only",
+    "cases": 109,
+    "answered": 102,
+    "keep_rate": 0.6605504587155964,
+    "auc": 0.5906531531531531,
+    "auc_lo": 0.49085576259489305,
+    "auc_hi": 0.6888138138138138,
+    "brier": 0.23530733944954127,
+    "brier_base": 0.2242235502062115,
+    "brier_skill": -0.04943186936936961,
+    "accuracy": 0.5688073394495413,
+    "cost_usd": null,
+    "p50_s": 4.297,
+    "fingerprint": "2f18dba81008aade"
+  },
+  "rows": [
+    {
+      "id": "1231ME18C0005",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "RCAC is a long-standing, specialized USDA Rural Development technical-assistance partner with few competitors, which favors retention, but niche RD work is often re-awarded through grants or cooperative agreements or to other RCAP-network organizations, so continuity is uncertain.",
+      "ms": 4560,
+      "cost_usd": 0.006824,
+      "ok": true
+    },
+    {
+      "id": "1305M319CNFFS0013",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "A.I.S., Inc. is a long-standing NOAA/NMFS fisheries observer provider with specialized, hard-to-replace staff and few qualified competitors, which favors the incumbent, though observer contracts are periodically recompeted and sometimes split among several vendors.",
+      "ms": 3718,
+      "cost_usd": 0.006248,
+      "ok": true
+    },
+    {
+      "id": "15DDHQ18C00000009",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "This is a DEA headquarters contract held by an Alaska Native Corporation 8(a) firm, and the Tatitlek corporate family has several sister subsidiaries that could take a direct or sole-source follow-on, which gives a modest edge over the usual incumbent recompete rate despite uncertainty about DEA's acquisition strategy.",
+      "ms": 4464,
+      "cost_usd": 0.007596,
+      "ok": true
+    },
+    {
+      "id": "15M30019CA3700001",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "AAR is an established maintenance provider for the U.S. Marshals Service's JPATS aircraft fleet, and specialized fleet-maintenance work like this tends to stay with the incumbent, though a full recompetition or a different contract structure could shift the award.",
+      "ms": 4472,
+      "cost_usd": 0.007064,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0009",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "This appears to be a DOL Job Corps center operations contract, where incumbents like MINACT keep the work only about half the time because the competitive, best-value recompetes often change operators, and the 2023 end date may simply reflect option-period timing rather than a final recompete.",
+      "ms": 4297,
+      "cost_usd": 0.007192,
+      "ok": true
+    },
+    {
+      "id": "1605JE22C0001",
+      "kept": false,
+      "p_keep": 0.42,
+      "reason": "This looks like a short, roughly one-year DOL training services contract held by a small business. Such contracts are often recompeted or moved onto GSA schedule or BPA vehicles, so the incumbent has some advantage but retention is far from certain.",
+      "ms": 3999,
+      "cost_usd": 0.006424,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0013",
+      "kept": true,
+      "p_keep": 0.85,
+      "reason": "This looks like a Job Corps National Training Contract, and the Department of Labor has historically renewed these with the same trade union, often on a sole-source basis, because the union's apprenticeship ties are central to the work.",
+      "ms": 3671,
+      "cost_usd": 0.005608,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0016",
+      "kept": true,
+      "p_keep": 0.85,
+      "reason": "This appears to be a Department of Labor Job Corps national training contract for plastering trades, a type of work usually awarded on a sole-source or limited basis to the relevant union apprenticeship trust fund, so the incumbent very likely received the follow-on.",
+      "ms": 3753,
+      "cost_usd": 0.006988,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0037",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "This appears to be a Department of Labor (likely Job Corps) technical or facilities support contract. Incumbents of such long-running engineering support work often win the follow-on, but DOL recompetes and small-business set-asides add real risk, so the odds are roughly even.",
+      "ms": 4942,
+      "cost_usd": 0.008004,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0003",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "This appears to be a Department of Labor Job Corps center operations contract, and Adams and Associates is an established major Job Corps operator, but these recompetes are competitive and incumbents often lose them to rival operators, so the outcome is only modestly favorable.",
+      "ms": 3699,
+      "cost_usd": 0.006628,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0004",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "This appears to be a Department of Labor Job Corps center operations contract; incumbents like Career Systems Development often get bridge extensions, but full recompetes among several established operators are frequently lost, and 2025 Job Corps program disruptions add uncertainty.",
+      "ms": 4259,
+      "cost_usd": 0.007124,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0006",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "This appears to be a Department of Labor Job Corps center operations contract, where incumbents like Adams and Associates win recompetes only about half the time because operator turnover across centers is common, and the timing near 2024–2025 Job Corps program disruptions adds further uncertainty.",
+      "ms": 4190,
+      "cost_usd": 0.006788,
+      "ok": true
+    },
+    {
+      "id": "1630J219C0001",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "This appears to be a Department of Labor Job Corps center operations contract, and Management & Training Corporation is one of the largest and most experienced Job Corps operators, but these center recompetes are hotly contested and frequently protested, and incumbents lose them fairly often, so retention is only modestly better than even.",
+      "ms": 4184,
+      "cost_usd": 0.00704,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0001",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "This looks like a Department of Labor Job Corps center operations contract, where Alaska Native Corporation operators such as Chugach often hold centers through extensions but lose recompetes to rival operators at a meaningful rate, so the outcome is close to a coin flip.",
+      "ms": 4538,
+      "cost_usd": 0.007216,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0002",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "This appears to be a Department of Labor Job Corps center operations contract, a type of work that is often recompeted with incumbents keeping it roughly half the time; Serrato is an established operator, but frequent extensions and turnover make the outcome uncertain.",
+      "ms": 4819,
+      "cost_usd": 0.008684,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0003",
+      "kept": false,
+      "p_keep": 0.52,
+      "reason": "This appears to be a Department of Labor Job Corps center operations contract, where Adams and Associates is a major experienced operator and incumbents often win recompetes or get bridge extensions, but these competitions are close and operators frequently change, so the outcome is roughly a coin flip.",
+      "ms": 4263,
+      "cost_usd": 0.007768,
+      "ok": true
+    },
+    {
+      "id": "1630J519C0002",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "This appears to be a Department of Labor Job Corps center operations contract held by Arbor E&T (Equus); these recompetes are competitive with roughly even incumbent retention, delays often bring bridge extensions, and the 2025 Job Corps disruptions add uncertainty.",
+      "ms": 4602,
+      "cost_usd": 0.007604,
+      "ok": true
+    },
+    {
+      "id": "1630J619C0001",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "This appears to be a DOL Job Corps center operations contract held by an Alaska Native Corporation subsidiary, and incumbents keep these recompetes only about half the time, with added uncertainty from bridge extensions and DOL's 2025 Job Corps disruptions.",
+      "ms": 5235,
+      "cost_usd": 0.009276,
+      "ok": true
+    },
+    {
+      "id": "1630J619C0006",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "Career Systems Development is an established Job Corps center operator, but Job Corps recompetes frequently change operators and the 2025 program disruptions add uncertainty about any follow-on award.",
+      "ms": 4104,
+      "cost_usd": 0.007004,
+      "ok": true
+    },
+    {
+      "id": "16PBGC20C0011",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "BAE's PBGC support contract is a five-year definitive award from 2020 that likely went to full recompetition, and small-agency IT and services recompetes often shift to small or other businesses, putting the incumbent's odds near or slightly below even.",
+      "ms": 5441,
+      "cost_usd": 0.008648,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0012",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "G4S Secure Integration (now part of Allied Universal) holds incumbent knowledge and clearances on this specialized State Department security-integration work, but State recompetes these contracts competitively and the corporate restructuring adds uncertainty, so the odds are roughly even.",
+      "ms": 3712,
+      "cost_usd": 0.006356,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0115",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "G4S Secure Integration, now part of Allied Universal, held this State Department security-integration contract with apparent extensions, but competitive DS/OBO security recompetes often change hands and the corporate transition adds uncertainty, so retention is somewhat less likely than not.",
+      "ms": 4880,
+      "cost_usd": 0.008096,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0220",
+      "kept": true,
+      "p_keep": null,
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "anthropic/claude-opus-5.5 (medium): HTTP 429 {\"error\":{\"message\":\"Rate limit exceeded: new-account-rpm/anthropic/claude-opus-5.5-20260921. Rate limit reached: new accounts are limited to 20 requests per minute for this model. Please retry shortly.\",\"code\":429,\"metadata\":{\"headers\":{\"X-RateLimit-Limi"
+    },
+    {
+      "id": "19AQMM18C0237",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "This looks like a State Department IT services contract held by a small business, and with State consolidating IT work onto vehicles like Evolve, plus possible size-status or set-aside changes, retention looks roughly a coin flip or slightly below the typical incumbent base rate.",
+      "ms": 4573,
+      "cost_usd": 0.006152,
+      "ok": true
+    },
+    {
+      "id": "2032H818C00021",
+      "kept": true,
+      "p_keep": null,
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "anthropic/claude-opus-5.5 (medium): HTTP 429 {\"error\":{\"message\":\"Rate limit exceeded: new-account-rpm/anthropic/claude-opus-5.5-20260921. Rate limit reached: new accounts are limited to 20 requests per minute for this model. Please retry shortly.\",\"code\":429,\"metadata\":{\"headers\":{\"X-RateLimit-Limi"
+    },
+    {
+      "id": "20342821C00001",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "CliftonLarsonAllen is an established provider of audit and financial services to Treasury-component offices such as the OIG, and these audit engagements are often recompeted or extended to the same firm for continuity, though price competition from other CPA firms adds real risk.",
+      "ms": 5782,
+      "cost_usd": 0.008764,
+      "ok": true
+    },
+    {
+      "id": "2082AA19C00001",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "Aspen Distribution appears to provide warehousing or distribution services to a Treasury bureau, and the cost of moving physical inventory favors keeping the incumbent, though the new competition adds uncertainty.",
+      "ms": 5512,
+      "cost_usd": 0.008508,
+      "ok": true
+    },
+    {
+      "id": "24322619C0007",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "Federal Management Partners is a small HR-consulting firm on what looks like an OPM contract, and OPM HR-services work is often re-competed or moved to vehicles like HCaTS or OASIS+, so the incumbent's advantage is only modest.",
+      "ms": 4289,
+      "cost_usd": 0.006512,
+      "ok": true
+    },
+    {
+      "id": "28321318C00060088",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "This looks like a niche, locally anchored Social Security Administration health-services contract near Baltimore, where an established local health system like LifeBridge has a moderate incumbency advantage, though the contract's exact scope and the recompete outcome are inferred rather than confirmed.",
+      "ms": 4547,
+      "cost_usd": 0.006992,
+      "ok": true
+    },
+    {
+      "id": "36C10G18C0106",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "This looks like a VA support-services contract held by an SDVOSB mentor-protege joint venture, and such JVs often dissolve or lose eligibility before the recompete, though a member such as Markon could still win the follow-on.",
+      "ms": 3749,
+      "cost_usd": 0.006656,
+      "ok": true
+    },
+    {
+      "id": "36C10G20C0004",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "Milliman has supplied the VA's specialized actuarial and Enrollee Health Care Projection Model work for about two decades, and its deep proprietary model expertise and the high switching costs strongly favor it winning the follow-on, possibly as a sole-source or bridge award.",
+      "ms": 3540,
+      "cost_usd": 0.005504,
+      "ok": true
+    },
+    {
+      "id": "36C24519C0074",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "This looks like a five-year VA VISN 5 services contract held by a small business, and such work is usually recompeted under SDVOSB/VOSB set-asides where incumbents keep it only about half the time or less.",
+      "ms": 3595,
+      "cost_usd": 0.005416,
+      "ok": true
+    },
+    {
+      "id": "47QFCA18C0040",
+      "kept": true,
+      "p_keep": 0.42,
+      "reason": "This appears to be a five-year GSA FAS (47QFCA) assisted-acquisition contract held by a small firm, and such recompetes often go to new vendors when vehicles change or small-business or 8(a) eligibility lapses, so the estimate sits slightly below even odds.",
+      "ms": 4132,
+      "cost_usd": 0.006128,
+      "ok": true
+    },
+    {
+      "id": "47QFWA18C0008",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "CAE USA is an entrenched simulation and training provider, and GSA assisted-acquisition training contracts like this one often go back to the incumbent, but such recompetes are still contested by rivals like Lockheed, Boeing and FlightSafety, so the odds are only moderately above even.",
+      "ms": 4608,
+      "cost_usd": 0.007236,
+      "ok": true
+    },
+    {
+      "id": "50310219C0091",
+      "kept": false,
+      "p_keep": 0.42,
+      "reason": "This looks like a five-year small-business IT services contract (awarded 2019, ending 2024), and such recompetes often go to new small-business entrants, though incumbents keep the work a substantial share of the time.",
+      "ms": 5311,
+      "cost_usd": 0.008328,
+      "ok": true
+    },
+    {
+      "id": "693JK419C500009",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Bering Global Solutions is an 8(a) Alaska Native Corporation subsidiary holding a 2019 DOT support-services contract, and the follow-on could plausibly go back to it as a sole-source or 8(a) award, but DOT often moves such work to other vehicles or vendors, so the odds are roughly even.",
+      "ms": 4295,
+      "cost_usd": 0.007324,
+      "ok": true
+    },
+    {
+      "id": "693KA818C00010",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "This appears to be a 2018 FAA definitive contract held by a small business, and with no information on whether it was recompeted, set aside, or moved to a different vehicle, the estimate stays near the base rate of roughly even odds for small-business incumbents.",
+      "ms": 3326,
+      "cost_usd": 0.005264,
+      "ok": true
+    },
+    {
+      "id": "697DCK18C00026",
+      "kept": true,
+      "p_keep": 0.38,
+      "reason": "This appears to be an FAA security guard contract held by a small business, and these services are usually recompeted on price-driven, often set-aside competitions where the incumbent frequently loses, so a keep probability somewhat below even is reasonable.",
+      "ms": 3918,
+      "cost_usd": 0.006256,
+      "ok": true
+    },
+    {
+      "id": "70B03C20C00000007",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "This looks like a small, owner-operated local service contract with CBP (70B03C), where incumbents are often re-awarded, but the follow-on could be set aside or competed differently, so the outcome is roughly a coin flip.",
+      "ms": 3651,
+      "cost_usd": 0.005208,
+      "ok": true
+    },
+    {
+      "id": "70CTD018C00000001",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "Specialized banking and payment-processing services for DHS/ICE are hard to switch and few banks compete for them, which favors U.S. Bancorp keeping the work, though the agency could move it to a Treasury financial-agent arrangement or another bank.",
+      "ms": 5017,
+      "cost_usd": 0.008024,
+      "ok": true
+    },
+    {
+      "id": "70FA2019C00000001",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "This appears to be a small-business FEMA definitive contract (the 70FA prefix) that ran its full five-year term, and since such work is often recompeted under set-aside rules with a fair chance of a new awardee, the estimate sits slightly below an even split.",
+      "ms": 3618,
+      "cost_usd": 0.004952,
+      "ok": true
+    },
+    {
+      "id": "70LGLY18CGLB00003",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "This appears to be a long-running FLETC Glynco services contract held by a small-business joint venture, and SBA rules on how long a JV can keep winning new awards make it hard for the same JV to win the recompete, though one of its member firms might still win it.",
+      "ms": 4912,
+      "cost_usd": 0.00724,
+      "ok": true
+    },
+    {
+      "id": "70LGLY20CGLB00002",
+      "kept": false,
+      "p_keep": null,
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "anthropic/claude-opus-5.5 (medium): HTTP 429 {\"error\":{\"message\":\"Rate limit exceeded: new-account-rpm/anthropic/claude-opus-5.5-20260921. Rate limit reached: new accounts are limited to 20 requests per minute for this model. Please retry shortly.\",\"code\":429,\"metadata\":{\"headers\":{\"X-RateLimit-Limi"
+    },
+    {
+      "id": "70RHAD18C00000003",
+      "kept": true,
+      "p_keep": null,
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "anthropic/claude-opus-5.5 (medium): HTTP 429 {\"error\":{\"message\":\"Rate limit exceeded: new-account-rpm/anthropic/claude-opus-5.5-20260921. Rate limit reached: new accounts are limited to 20 requests per minute for this model. Please retry shortly.\",\"code\":429,\"metadata\":{\"headers\":{\"X-RateLimit-Limi"
+    },
+    {
+      "id": "70Z02320CM0200600",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "This appears to be a small-business Coast Guard services or staffing contract awarded in 2020 and running its full term, and such recompetes are often set aside and contested by many firms, so the incumbent's chance of keeping the work is moderate but below even.",
+      "ms": 3730,
+      "cost_usd": 0.005772,
+      "ok": true
+    },
+    {
+      "id": "75A50119C00079",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Deloitte is a well-entrenched HHS/ASPR consulting incumbent on a five-year definitive contract, but ASPR consulting and IT work is often recompeted under different vehicles with strong competition, so the outcome is roughly a coin flip.",
+      "ms": 3948,
+      "cost_usd": 0.00612,
+      "ok": true
+    },
+    {
+      "id": "75D30119C05226",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "ORAU is a long-standing, entrenched CDC contractor for specialized training, evaluation and fellowship-related support, and it often wins follow-ons, though CDC recompetes and small-business set-asides add some risk.",
+      "ms": 3302,
+      "cost_usd": 0.005412,
+      "ok": true
+    },
+    {
+      "id": "75D30122C14933",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "Ginkgo has run CDC's Traveler-based Genomic Surveillance program since 2021 with repeated expansions and has specialized airport sampling infrastructure, which favors continuation through a follow-on or bridge award, though CDC budget cuts and a shifting public-health posture in 2025 add real risk.",
+      "ms": 5947,
+      "cost_usd": 0.00974,
+      "ok": true
+    },
+    {
+      "id": "75FCMC18C0036",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "RELI Group is a well-established CMS incumbent with a solid recompete record, but CMS often restructures follow-ons or moves them to IDIQ/BPA vehicles where competition is stiff, so the outcome is close to a coin flip with a slight incumbent edge.",
+      "ms": 4056,
+      "cost_usd": 0.006784,
+      "ok": true
+    },
+    {
+      "id": "75FCMC18C0055",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "This appears to be a CMS IT services contract (the 75FCMC prefix) held by a small firm, and CMS frequently recompetes or consolidates such work under new vehicles, so the incumbent's odds of keeping it look close to a coin flip, slightly below even.",
+      "ms": 3783,
+      "cost_usd": 0.005412,
+      "ok": true
+    },
+    {
+      "id": "75FCMC20C0001",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Analytica is a small IT and data services firm on a standalone CMS contract, and CMS recompetes of small-business work often shift to new vendors or are folded into larger vehicles, so this is roughly a coin flip leaning slightly toward loss.",
+      "ms": 4865,
+      "cost_usd": 0.007128,
+      "ok": true
+    },
+    {
+      "id": "75H71119C00001",
+      "kept": true,
+      "p_keep": 0.66,
+      "reason": "This appears to be a specialized Indian Health Service contract with Oklahoma State University, likely for medical education, residency or telehealth (Project ECHO-type) services, and such university-based work is often renewed sole-source or with few competitors, though follow-on funding and continuation are not guaranteed.",
+      "ms": 4583,
+      "cost_usd": 0.007016,
+      "ok": true
+    },
+    {
+      "id": "75N90019C00009",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "Medical Records Corp. of Maryland appears to hold a niche NIH records or transcription services contract, where small-business incumbents often win the follow-on, but there is a real chance the work was consolidated, shifted to a set-aside vehicle, or replaced by automated or AI transcription.",
+      "ms": 2904,
+      "cost_usd": 0.005492,
+      "ok": true
+    },
+    {
+      "id": "75N91019C00001",
+      "kept": true,
+      "p_keep": 0.66,
+      "reason": "Westat has a long, entrenched record running NCI survey and research-support contracts such as HINTS, and incumbents in this specialized survey-research niche are usually re-awarded, though some recompetes or restructurings go to rivals like RTI or ICF.",
+      "ms": 3442,
+      "cost_usd": 0.005352,
+      "ok": true
+    },
+    {
+      "id": "75N91019C00008",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "Emmes is an established NCI data-coordinating and statistical-center contractor with strong institutional knowledge, so it has a typical incumbent advantage on the recompete of this five-year contract, though competition from other CROs and the possibility of restructured requirements limit confidence.",
+      "ms": 5182,
+      "cost_usd": 0.00788,
+      "ok": true
+    },
+    {
+      "id": "75N93018C00014",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "Charles River is an entrenched, specialized provider of NIAID preclinical and animal-model services, which favors re-award, but NIAID often recompetes or restructures these contracts into multi-awardee vehicles where competitors such as SRI, IITRI, or Battelle could win the work.",
+      "ms": 4933,
+      "cost_usd": 0.006996,
+      "ok": true
+    },
+    {
+      "id": "75N94019C00013",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "This appears to be a five-year NIH definitive contract ending on schedule. Leidos is a large, entrenched NIH contractor, which favors retention, but the specific scope is unknown and NIH often recompetes such work under new vehicles or with small-business set-asides, so the estimate stays close to the usual incumbent win rate.",
+      "ms": 5811,
+      "cost_usd": 0.009696,
+      "ok": true
+    },
+    {
+      "id": "75N95019C00023",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "Rose Li and Associates is a long-standing small-business provider of meeting, writing, and scientific support to NIH institutes such as NIDA and has a solid recompete record, but these support contracts are often rebid competitively or moved onto other vehicles, so the outcome is only modestly better than even.",
+      "ms": 2856,
+      "cost_usd": 0.005076,
+      "ok": true
+    },
+    {
+      "id": "75N96018C00006",
+      "kept": true,
+      "p_keep": 0.75,
+      "reason": "Experimental Pathology Laboratories has supported NIEHS/National Toxicology Program pathology work for decades under repeated awards, and this niche field has few qualified competitors, so it most likely won the follow-on contract.",
+      "ms": 4409,
+      "cost_usd": 0.005752,
+      "ok": true
+    },
+    {
+      "id": "75Q80119C00006",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "This appears to be a HRSA research or technical-assistance contract, a type often recompeted or restructured, and while AIR is a strong repeat HRSA contractor, follow-on wins on such work are roughly a coin flip.",
+      "ms": 3668,
+      "cost_usd": 0.005288,
+      "ok": true
+    },
+    {
+      "id": "80AFRC18C0024",
+      "kept": false,
+      "p_keep": null,
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "anthropic/claude-opus-5.5 (medium): HTTP 429 {\"error\":{\"message\":\"Rate limit exceeded: new-account-rpm/anthropic/claude-opus-5.5-20260921. Rate limit reached: new accounts are limited to 20 requests per minute for this model. Please retry shortly.\",\"code\":429,\"metadata\":{\"headers\":{\"X-RateLimit-Limi"
+    },
+    {
+      "id": "80GSFC17C0015",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "I can't identify the specific scope of this NASA Goddard support contract or whether a follow-on was awarded, so the estimate rests on typical NASA services recompete outcomes: incumbents keep the work somewhat often, but Axient's ownership changes and competitive Goddard recompetes add uncertainty.",
+      "ms": 8628,
+      "cost_usd": 0.01138,
+      "ok": true
+    },
+    {
+      "id": "80JSC019C0007",
+      "kept": false,
+      "p_keep": 0.42,
+      "reason": "Praetorian Standard appears to hold a small-business NASA Johnson Space Center protective-services contract, and recompetes for such set-asides often change hands or get folded into broader NASA security vehicles, though an incumbent with good performance keeps a moderate chance.",
+      "ms": 5487,
+      "cost_usd": 0.008948,
+      "ok": true
+    },
+    {
+      "id": "89233119CNA000072",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "King Aerospace appears to hold a specialized NNSA aircraft maintenance and support contract with few qualified competitors, which favors the incumbent, but small-business set-aside dynamics and recompete risk keep the outcome uncertain.",
+      "ms": 4278,
+      "cost_usd": 0.005892,
+      "ok": true
+    },
+    {
+      "id": "89243118CSC000013",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "This looks like a DOE support-services contract held by a small business since 2018, and such contracts are often re-set-aside or recompeted under new vehicles, where incumbents keep the work only somewhat less than half the time, especially if the firm has outgrown its size or 8(a) status.",
+      "ms": 3856,
+      "cost_usd": 0.00606,
+      "ok": true
+    },
+    {
+      "id": "91990019C0043",
+      "kept": true,
+      "p_keep": 0.63,
+      "reason": "This looks like a Department of Education/IES assessment contract, likely NAEP-related, where ETS has long been the entrenched, specialized incumbent with few qualified competitors, though the 2025 cuts and restructuring of ED contracts add real risk that the work was cancelled, consolidated or awarded differently.",
+      "ms": 6718,
+      "cost_usd": 0.010468,
+      "ok": true
+    },
+    {
+      "id": "91990019C0045",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "ETS is the long-entrenched incumbent on NCES assessment work such as NAEP, with deep specialized expertise and few qualified competitors, so it most likely won the follow-on, though IES contracting upheaval and possible restructuring add some uncertainty.",
+      "ms": 4880,
+      "cost_usd": 0.007808,
+      "ok": true
+    },
+    {
+      "id": "91990019C0046",
+      "kept": true,
+      "p_keep": 0.68,
+      "reason": "This looks like a Department of Education/NCES assessment contract, likely NAEP-related, where ETS has long dominated recompetes because of its specialized psychometric expertise, though restructuring of NAEP contracts and 2025 Education Department cutbacks add uncertainty.",
+      "ms": 5531,
+      "cost_usd": 0.009688,
+      "ok": true
+    },
+    {
+      "id": "91990019C0048",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Westat is a dominant incumbent on Department of Education/IES research and data-collection contracts, but many IES study contracts are one-time evaluations without a direct follow-on, and the 2025 cuts to IES contracts make a follow-on award less likely.",
+      "ms": 4975,
+      "cost_usd": 0.008708,
+      "ok": true
+    },
+    {
+      "id": "91990019C0049",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "This appears to be a Department of Education assessment-services contract, likely NAEP materials, distribution, processing and scoring, where Pearson has been the long-standing specialized incumbent with few competitors, though IES contract disruptions in 2024–2025 add uncertainty.",
+      "ms": 5309,
+      "cost_usd": 0.008356,
+      "ok": true
+    },
+    {
+      "id": "91990019C0051",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "This appears to be a Department of Education/NCES NAEP contract, where ETS has been the long-entrenched incumbent with specialized psychometric capabilities that competitors rarely match, though 2025 IES contract cuts and restructuring add uncertainty about the follow-on.",
+      "ms": 4937,
+      "cost_usd": 0.008388,
+      "ok": true
+    },
+    {
+      "id": "95332A20C0002",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "International Medical Group appears to hold an overseas health insurance contract for a small independent agency, and such specialty contracts are often renewed with the incumbent. However, competitors like GeoBlue and Cigna Global regularly bid, so the outcome is only modestly better than a coin flip.",
+      "ms": 5140,
+      "cost_usd": 0.008304,
+      "ok": true
+    },
+    {
+      "id": "FA255019CA012",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "This looks like a five-year small-business support services contract from 2019 to 2024 at Space Force's 50th Contracting Squadron. Recompetes of this kind are close to a coin flip: incumbency helps, but set-aside size and eligibility changes often push the work to a new awardee.",
+      "ms": 4610,
+      "cost_usd": 0.00682,
+      "ok": true
+    },
+    {
+      "id": "FA300218C0003",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "This appears to be an AETC (JBSA-Randolph) aircraft maintenance or logistics support contract, where incumbents like V2X/Vertex often benefit from extensions and transition-risk concerns, but recompetes in this market are fiercely contested on price and incumbents frequently lose.",
+      "ms": 5002,
+      "cost_usd": 0.009008,
+      "ok": true
+    },
+    {
+      "id": "FA461018C0001",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "This appears to be a five-year 2018 Vandenberg (FA4610) services contract held by a small business, and such recompetes often change hands because of set-aside and size-status changes, so the estimate sits slightly below the roughly 50% base rate for incumbent retention.",
+      "ms": 5030,
+      "cost_usd": 0.008732,
+      "ok": true
+    },
+    {
+      "id": "FA481417C0002",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "Akima, an Alaska Native Corporation with many affiliated subsidiaries that can compete or take 8(a) sole-source awards, has a reasonable chance of keeping this long-running MacDill AFB support work, but Air Force base-support recompetes often change hands, so the estimate is only slightly above even.",
+      "ms": 3995,
+      "cost_usd": 0.006604,
+      "ok": true
+    },
+    {
+      "id": "FA489019CA004",
+      "kept": false,
+      "p_keep": 0.42,
+      "reason": "Red River Science & Technology appears to be a small business on an ACC AMIC (FA4890) services contract, and such recompetes are often reset-aside or awarded to new small-business competitors, so retention sits slightly below even odds.",
+      "ms": 4694,
+      "cost_usd": 0.0066,
+      "ok": true
+    },
+    {
+      "id": "FA489019CA005",
+      "kept": true,
+      "p_keep": 0.48,
+      "reason": "RiverTech is a small business holding a services contract from the ACC Acquisition Management and Integration Center (FA4890), and with little detail on the requirement or set-aside status, the estimate rests on the roughly even base rate at which small-business incumbents keep recompeted Air Force service contracts.",
+      "ms": 3760,
+      "cost_usd": 0.005576,
+      "ok": true
+    },
+    {
+      "id": "FA820120C0005",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "Native Resource Development Co is a small, likely 8(a) Native-owned firm on a Hill AFB (FA8201) services contract, so it has incumbent advantages but faces the usual recompete risks, including possible 8(a) graduation or a set-aside change.",
+      "ms": 3594,
+      "cost_usd": 0.004992,
+      "ok": true
+    },
+    {
+      "id": "FA860119CA033",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "Data Monitor Systems is a small-business base and facility support contractor on an Air Force Life Cycle Management Center (FA8601) contract, and competitive small-business set-aside recompetes of this kind often go to new awardees, so retention is somewhat less likely than not.",
+      "ms": 4916,
+      "cost_usd": 0.007504,
+      "ok": true
+    },
+    {
+      "id": "H9223919C0002",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "1Prospect Technologies is a niche SOF-focused technology provider on a SOCOM-issued definitive contract (likely SBIR-derived or tied to its own product), so it has a moderate incumbency advantage through sole-source or Phase III follow-on paths, offset by the risk that the requirement lapses or is recompeted.",
+      "ms": 4636,
+      "cost_usd": 0.007004,
+      "ok": true
+    },
+    {
+      "id": "H9223919C0004",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "This appears to be a SOCOM-component services contract held by a small business, and with no clear information on the follow-on acquisition or competitive landscape, the estimate sits near the base rate of incumbents winning recompetes.",
+      "ms": 4408,
+      "cost_usd": 0.005536,
+      "ok": true
+    },
+    {
+      "id": "H9821019C0004",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "A-TEAM SOLUTIONS is a small business on a roughly four-year Washington Headquarters Services (H98210) definitive contract, so the follow-on faces typical small-business recompete risk (new set-aside rules, a shift to vehicle-based task orders, or the incumbent outgrowing its size or status), which puts retention near or slightly below even odds.",
+      "ms": 4557,
+      "cost_usd": 0.007184,
+      "ok": true
+    },
+    {
+      "id": "HDEC0821C0040",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "This appears to be a small-business Defense Commissary Agency service contract, likely custodial or shelf stocking, and those recompetes are price-driven and often change hands, so the incumbent's odds are only around the base rate.",
+      "ms": 3358,
+      "cost_usd": 0.004988,
+      "ok": true
+    },
+    {
+      "id": "HDTRA117C0027",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "This long-running DTRA services contract (2017 to 2025) carries typical recompete risk, and DTRA often folds such work into larger vehicles or IDIQs, so SAIC keeping it is slightly less likely than not.",
+      "ms": 4887,
+      "cost_usd": 0.00764,
+      "ok": true
+    },
+    {
+      "id": "HDTRA117C0039",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "This looks like a roughly six-year DTRA services contract held by a small business. Recompetes of that kind often go to a new vendor, especially if the incumbent has outgrown its size status or the agency has consolidated the work, so I put the incumbent somewhat below even odds.",
+      "ms": 3880,
+      "cost_usd": 0.006304,
+      "ok": true
+    },
+    {
+      "id": "HE125419C1006",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "This looks like a DoDEA custodial services contract for schools in Germany, a price-driven local-national market where incumbents have only a modest edge, so the 2024 recompete is roughly a coin flip.",
+      "ms": 3952,
+      "cost_usd": 0.005576,
+      "ok": true
+    },
+    {
+      "id": "HHSF223201710133C",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "This appears to be a six-year FDA technical or lab support contract held by a small services firm, and incumbents in such recompetes keep the work about half the time, with nothing specific known to tip it either way.",
+      "ms": 3488,
+      "cost_usd": 0.005388,
+      "ok": true
+    },
+    {
+      "id": "HHSM500201700044C",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Capitol Bridge is an established small-business CMS contractor with relevant expertise, but CMS often restructures or recompetes these 2017-era awards under new vehicles, and I can't confirm what happened to this one, so the outcome is roughly a coin flip.",
+      "ms": 4116,
+      "cost_usd": 0.007028,
+      "ok": true
+    },
+    {
+      "id": "HHSN261201800001C",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "Westat is a long-entrenched NCI survey and research-support contractor, likely on something like HINTS, and its specialized survey infrastructure and deep institutional knowledge make it a strong favorite to win the follow-on, though the exact program is not confirmed.",
+      "ms": 3648,
+      "cost_usd": 0.006416,
+      "ok": true
+    },
+    {
+      "id": "HHSN272201800009C",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "This appears to be a NIAID preclinical-services contract, where large established CROs like Charles River often win follow-on awards, though recompetes and possible restructuring into multi-award vehicles add uncertainty.",
+      "ms": 4401,
+      "cost_usd": 0.00634,
+      "ok": true
+    },
+    {
+      "id": "HQ014718C0012",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "This appears to be a Missile Defense Agency support-services contract, likely under the TEAMS line of work, whose follow-on (TEAMS-Next) was restructured with heavy small-business set-asides. That makes it uncertain whether Serco, a large business, kept the work, though incumbents in MDA advisory and support roles often retain it.",
+      "ms": 7933,
+      "cost_usd": 0.012884,
+      "ok": true
+    },
+    {
+      "id": "HQ042320C0002",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Professional Software Consortium is a small IT services firm holding a DFAS (HQ0423) contract, and small-business IT support recompetes are roughly a coin flip, since set-aside status changes and competitive pricing often displace incumbents while continuity favors them.",
+      "ms": 3787,
+      "cost_usd": 0.005324,
+      "ok": true
+    },
+    {
+      "id": "HQ072721C0006",
+      "kept": true,
+      "p_keep": null,
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "anthropic/claude-opus-5.5 (medium): HTTP 429 {\"error\":{\"message\":\"Rate limit exceeded: new-account-rpm/anthropic/claude-opus-5.5-20260921. Rate limit reached: new accounts are limited to 20 requests per minute for this model. Please retry shortly.\",\"code\":429,\"metadata\":{\"headers\":{\"X-RateLimit-Limi"
+    },
+    {
+      "id": "HR001118C0151",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "This looks like a DARPA support-services contract held by an Alaska Native Corporation subsidiary; Chenega's large family of 8(a) companies and the chance of a sole-source follow-on help, but DARPA support recompetes often shift to other small or 8(a) firms, so the outcome is roughly a coin flip.",
+      "ms": 4479,
+      "cost_usd": 0.007016,
+      "ok": true
+    },
+    {
+      "id": "HR001118C0152",
+      "kept": true,
+      "p_keep": null,
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "anthropic/claude-opus-5.5 (medium): HTTP 429 {\"error\":{\"message\":\"Rate limit exceeded: new-account-rpm/anthropic/claude-opus-5.5-20260921. Rate limit reached: new accounts are limited to 20 requests per minute for this model. Please retry shortly.\",\"code\":429,\"metadata\":{\"headers\":{\"X-RateLimit-Limi"
+    },
+    {
+      "id": "HSCG2317CP1C006",
+      "kept": false,
+      "p_keep": 0.42,
+      "reason": "VESA is a small health-services firm finishing a long-running (2017–2025) Coast Guard medical support contract, and long-tenure small-business health staffing work is often recompeted, consolidated, or re-set-aside, so the incumbent's advantage is only moderate.",
+      "ms": 4617,
+      "cost_usd": 0.007252,
+      "ok": true
+    },
+    {
+      "id": "HTC71120CC002",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Little is known about this USTRANSCOM aircraft-services contract or how it was recompeted, so the estimate stays near the base rate. A niche small-business incumbent has a modest advantage, offset by the general uncertainty of follow-on competitions.",
+      "ms": 4434,
+      "cost_usd": 0.006596,
+      "ok": true
+    },
+    {
+      "id": "N0018919CZ065",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Serco is an established NAVSUP FLC Norfolk services incumbent with relevant past performance, but Navy services recompetes are often competitive, including set-aside pressure, which leaves the outcome close to even.",
+      "ms": 3902,
+      "cost_usd": 0.005504,
+      "ok": true
+    },
+    {
+      "id": "N0042118C0010",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "This appears to be a NAWCAD (Patuxent River) services contract, where incumbents like Peraton usually have an edge from program knowledge, but follow-ons are often moved onto SeaPort-NxG or other vehicles with real competition, so the outcome is only modestly better than even.",
+      "ms": 3838,
+      "cost_usd": 0.00616,
+      "ok": true
+    },
+    {
+      "id": "N4215821CS001",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "IMIA, LLC appears to be a small business holding a Norfolk Naval Shipyard services contract (N42158, \"CS\" designation), and with nothing specific known about this award, the estimate falls back to typical shipyard recompete rates, where incumbents win roughly half the time.",
+      "ms": 3575,
+      "cost_usd": 0.005708,
+      "ok": true
+    },
+    {
+      "id": "SP330018C5001",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "This appears to be a DLA Distribution (SP3300) depot-operations contract, a competitive, price-driven field where incumbents are frequently displaced, and Valiant's change in size status after its mergers may also limit its eligibility for any set-aside recompete.",
+      "ms": 4253,
+      "cost_usd": 0.007532,
+      "ok": true
+    },
+    {
+      "id": "SPE60320C5002",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "This appears to be a DLA Energy fuel supply contract (SPE603 office), and local or regional fuel suppliers often win the follow-on solicitations for overseas posts, camps and stations because few vendors can supply those locations, but these awards are price-competed, so displacement is quite possible.",
+      "ms": 4175,
+      "cost_usd": 0.006608,
+      "ok": true
+    },
+    {
+      "id": "W52P1J19C5009",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "This appears to be a mid-size Army Contracting Command–Rock Island definitive services contract held by a smaller firm, and with little specific information beyond that, a near-base-rate estimate fits, adjusted slightly downward for competitive recompete risk.",
+      "ms": 4151,
+      "cost_usd": 0.006868,
+      "ok": true
+    },
+    {
+      "id": "W56KGY18C0008",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "NAVQSYS is a niche small business doing Army PNT/GPS technology work, likely SBIR-derived, which gives it a good chance at sole-source Phase III follow-on awards, but R&D efforts often end or move to larger integrators, so the outcome is close to a coin flip.",
+      "ms": 4872,
+      "cost_usd": 0.007388,
+      "ok": true
+    },
+    {
+      "id": "W81XWH18C0337",
+      "kept": true,
+      "p_keep": 0.62,
+      "reason": "HJF is a congressionally authorized, entrenched partner for Army medical research contracts awarded through USAMRAA and often receives sole-source or limited-competition follow-ons, though some research efforts simply end or shift to other vehicles.",
+      "ms": 3957,
+      "cost_usd": 0.005564,
+      "ok": true
+    },
+    {
+      "id": "W900KK19C0017",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "Nova Technologies is a niche employee-owned engineering firm on a PEO STRI (W900KK) definitive contract, where specialized technical knowledge favors the incumbent, but follow-on work is often moved onto other vehicles or recompeted as a small-business set-aside, so the outcome is only moderately above a coin flip.",
+      "ms": 4151,
+      "cost_usd": 0.006884,
+      "ok": true
+    },
+    {
+      "id": "W911S720C0003",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Dawson Technical is part of a Native Hawaiian Organization-owned family of 8(a) firms that often keeps Army installation work through sole-source or sister-company awards, but MICC follow-ons are frequently recompeted or moved to other small-business vehicles, so the outcome is roughly a coin flip.",
+      "ms": 4451,
+      "cost_usd": 0.008196,
+      "ok": true
+    },
+    {
+      "id": "W911SD19C0004",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Donato Marangi is a local small business holding what appears to be a five-year West Point (MICC) facilities or grounds service contract, and such work is typically re-solicited as a competitive small-business set-aside where incumbents win roughly half the time.",
+      "ms": 3071,
+      "cost_usd": 0.005128,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-06T05:43:24.937Z"
+}

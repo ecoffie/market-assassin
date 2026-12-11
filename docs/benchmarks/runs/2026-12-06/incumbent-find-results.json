@@ -1,0 +1,60 @@
+{
+ "rows": [
+  {
+   "model": "Claude Haiku 5.5 + web",
+   "keep_call": 0.6880733944954128,
+   "keep_call_lost": 0.7567567567567568,
+   "winner": 0.7064220183486238,
+   "piid": 0.5229357798165137,
+   "answered": 109,
+   "cases": 109,
+   "cost_usd": 1.8008216000000001
+  },
+  {
+   "model": "Claude Sonnet 5.5 + web",
+   "keep_call": 0.7431192660550459,
+   "keep_call_lost": 0.8378378378378378,
+   "winner": 0.7339449541284404,
+   "piid": 0.5137614678899083,
+   "answered": 107,
+   "cases": 109,
+   "cost_usd": null
+  },
+  {
+   "model": "Claude Opus 5.5 + web",
+   "keep_call": 0.7247706422018348,
+   "keep_call_lost": 0.8918918918918919,
+   "winner": 0.7247706422018348,
+   "piid": 0.5412844036697247,
+   "answered": 98,
+   "cases": 109,
+   "cost_usd": null
+  },
+  {
+   "model": "Gemini 4 Neon + web",
+   "keep_call": 0.6697247706422018,
+   "keep_call_lost": 0.5945945945945946,
+   "winner": 0.6422018348623854,
+   "piid": 0.5229357798165137,
+   "answered": 108,
+   "cases": 109,
+   "cost_usd": null
+  },
+  {
+   "model": "GPT-6.1 Terra + web",
+   "keep_call": 0.5412844036697247,
+   "keep_call_lost": 0.24324324324324326,
+   "winner": 0.6055045871559633,
+   "piid": 0.4954128440366973,
+   "answered": 105,
+   "cases": 109,
+   "cost_usd": null
+  }
+ ],
+ "meta": [
+  {
+   "label": "Status",
+   "value": "All 5 web systems scored. Opus's last 11 calls failed when the OpenRouter key hit its limit and count as wrong. Web-search fees are not in any cost."
+  }
+ ]
+}

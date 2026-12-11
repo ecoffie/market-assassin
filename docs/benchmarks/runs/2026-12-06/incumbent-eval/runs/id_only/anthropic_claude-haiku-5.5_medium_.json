@@ -1,0 +1,1020 @@
+{
+  "model": {
+    "id": "anthropic/claude-haiku-5.5 (medium)",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-haiku-5.5",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.1,
+    "price_out_per_m": 0.5,
+    "price_source": "OpenRouter, 2026-12-06 (prompts up to 100K tokens)",
+    "extra_body": {
+      "reasoning": {
+        "effort": "medium"
+      }
+    }
+  },
+  "variant": "id_only",
+  "prompt_version": "incumbent-retention-v1",
+  "fingerprint": "2f18dba81008aade",
+  "summary": {
+    "system": "anthropic/claude-haiku-5.5 (medium)",
+    "variant": "id_only",
+    "cases": 109,
+    "answered": 109,
+    "keep_rate": 0.6605504587155964,
+    "auc": 0.5399774774774775,
+    "auc_lo": 0.4356540084388186,
+    "auc_hi": 0.6443840579710145,
+    "brier": 0.2733642201834861,
+    "brier_base": 0.2242235502062115,
+    "brier_skill": -0.21915927177177164,
+    "accuracy": 0.5137614678899083,
+    "cost_usd": 0.0218166,
+    "p50_s": 2.894,
+    "fingerprint": "2f18dba81008aade"
+  },
+  "rows": [
+    {
+      "id": "1231ME18C0005",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "I can't verify this contract's recompete outcome from the number alone; RCAC is a well-established rural technical-assistance nonprofit, but the agency may have recompeted the work, so I'm using a near-even base rate.",
+      "ms": 2712,
+      "cost_usd": 0.0002206,
+      "ok": true
+    },
+    {
+      "id": "1305M319CNFFS0013",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "I have no specific record of this follow-on award, so this is a base-rate estimate: incumbents often keep recompeted services work, but small-business set-asides and recompetes frequently change hands, and the contract number alone doesn't reveal the outcome.",
+      "ms": 3003,
+      "cost_usd": 0.0001782,
+      "ok": true
+    },
+    {
+      "id": "15DDHQ18C00000009",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "I have no record of the follow-on award, so this rests on base rates: incumbents retain roughly 40-50% of recompetes, and Tatitlek's ANC/8(a) status could favor a sole-source or set-aside follow-on, but a full competitive recompete could still go to a new awardee.",
+      "ms": 3596,
+      "cost_usd": 0.0002529,
+      "ok": true
+    },
+    {
+      "id": "15M30019CA3700001",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "No information is available on this specific recompete, so the estimate relies on the general base rate that incumbents retain roughly 60% of follow-on aviation maintenance work, with AAR's established position as a plausible reason to lean slightly toward retention.",
+      "ms": 3452,
+      "cost_usd": 0.0002021,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0009",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "This is a Job Corps (DOL) center-operations contract, and those recompetes were frequently re-awarded to new operators, delayed by bridge extensions, or protested, so incumbent retention is less likely than the typical recompete base rate, though I can't confirm the actual award outcome.",
+      "ms": 3532,
+      "cost_usd": 0.0002718,
+      "ok": true
+    },
+    {
+      "id": "1605JE22C0001",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "No information is available on the follow-on award, so this relies on the general base rate for incumbent retention in federal services recompetes, adjusted down slightly because small training firms often lose recompetes to larger or differently positioned bidders.",
+      "ms": 3045,
+      "cost_usd": 0.0001746,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0013",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "No details on the follow-on award are given, so this rests on base rates: incumbents win recompetes roughly half the time, and a niche union contractor's odds of retaining work after a contract ends are modestly below that.",
+      "ms": 2837,
+      "cost_usd": 0.00019669999999999998,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0016",
+      "kept": true,
+      "p_keep": 0.3,
+      "reason": "The incumbent is a niche joint apprenticeship trust fund, and I have no record of a follow-on award, so I assume a competitive recompete where a different provider is somewhat more likely to win.",
+      "ms": 3107,
+      "cost_usd": 0.0001937,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0037",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "No information about the recompete outcome is available; incumbents win follow-on work roughly half the time, and Parsons' size and past performance push slightly toward retention, but the outcome is unknown.",
+      "ms": 2945,
+      "cost_usd": 0.0001781,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0003",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "No information is available on whether a follow-on was awarded or who won it; the estimate relies on the typical incumbent retention rate for recompetes of this kind, which is roughly even odds.",
+      "ms": 2560,
+      "cost_usd": 0.00018219999999999998,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0004",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "No information is available about the follow-on award, and incumbents on federal service recompetes retain the work roughly 40-50% of the time, so I shade lower for this Labor-related (1630) contract, which has seen frequent re-procurements and protests.",
+      "ms": 2477,
+      "cost_usd": 0.0001751,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0006",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "No details about the recompete, agency, or follow-on award are available, so this relies on a base rate for incumbent retention on federal services contracts, adjusted slightly down for the uncertainty about whether a follow-on was competed or awarded to a new vendor.",
+      "ms": 2714,
+      "cost_usd": 0.0002017,
+      "ok": true
+    },
+    {
+      "id": "1630J219C0001",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "The 1630 prefix suggests a Department of Labor Job Corps center contract, and MTC is a long-time Job Corps operator, but the Job Corps recompete process was frequently delayed or disrupted, so the outcome is uncertain and bridge extensions may not count as a true follow-on win.",
+      "ms": 3939,
+      "cost_usd": 0.0003375,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0001",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "No information on the follow-on award is available, so this is a base-rate estimate; the 'corporate family' clause and Chugach's broad federal footprint push it slightly upward, but recompetes are frequently lost.",
+      "ms": 3151,
+      "cost_usd": 0.0002419,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0002",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "No details on the scope, agency, or recompete status are given, so this rests on a base rate: incumbents often but not usually keep follow-on work, and a small firm's chances are uncertain without further information.",
+      "ms": 2949,
+      "cost_usd": 0.0002416,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0003",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "No outcome data is available for this contract, so this rests on the base rate that incumbents retain roughly half of services recompetes, with small-business set-asides often rebid and frequently won by new firms.",
+      "ms": 2783,
+      "cost_usd": 0.0001717,
+      "ok": true
+    },
+    {
+      "id": "1630J519C0002",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "No details on the follow-on award are available, so this relies on a base rate: incumbents retain recompetes roughly half the time, adjusted down slightly because the contract ended in early 2024 and small-business incumbents often lose to larger or differently structured bidders.",
+      "ms": 2626,
+      "cost_usd": 0.0002106,
+      "ok": true
+    },
+    {
+      "id": "1630J619C0001",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "I don't have the follow-on award record for this contract, so this rests on base rates: incumbents keep recompeted federal training and education work roughly half the time, and Job Corps-style re-solicitations have often gone to new operators, which pulls the estimate slightly below even.",
+      "ms": 3147,
+      "cost_usd": 0.0002389,
+      "ok": true
+    },
+    {
+      "id": "1630J619C0006",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "No information about the follow-on award is available, so this rests on the general base rate that incumbents retain only about a third to a half of recompeted work, adjusted down slightly because the contract's end date suggests a recompete that may have gone elsewhere.",
+      "ms": 3005,
+      "cost_usd": 0.00019559999999999998,
+      "ok": true
+    },
+    {
+      "id": "16PBGC20C0011",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "I have no specific knowledge of the PBGC follow-on award, so this rests on the typical incumbent retention rate for federal recompetes (roughly half), adjusted slightly down because the contract may have been re-competed or bridged to a new vendor.",
+      "ms": 2805,
+      "cost_usd": 0.0002062,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0012",
+      "kept": true,
+      "p_keep": 0.3,
+      "reason": "The contract ended in March 2024, and G4S's U.S. security businesses were restructured and divested around 2021, so the corporate family likely no longer held this work. I have no specific award data, so this is a low-confidence estimate based on those structural changes and typical recompete outcomes.",
+      "ms": 3872,
+      "cost_usd": 0.0003269,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0115",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "I have no specific record of the follow-on award for this contract, so this rests on base rates: incumbents keep recompeted work roughly half the time, and G4S's 2021 sale to Allied Universal adds some uncertainty about whether the corporate family would still hold the work.",
+      "ms": 3780,
+      "cost_usd": 0.0003159,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0220",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "No award-specific data is available, so this rests on base rates: incumbents often lose recompetes, though bridge extensions and the corporate-family clause (G4S's 2021 acquisition by Allied Universal) raise the odds somewhat.",
+      "ms": 3497,
+      "cost_usd": 0.0003049,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0237",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "No information about the follow-on award is available, so this rests on the base rate: incumbents on federal services recompetes keep the work roughly half the time, and a small IT firm facing a full recompete with possible bridge or re-competition is about a coin flip.",
+      "ms": 2529,
+      "cost_usd": 0.00019580000000000002,
+      "ok": true
+    },
+    {
+      "id": "2032H818C00021",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "No award data for this contract or its follow-on was provided, so this rests on a base rate for incumbent retention in recompetes; the broad corporate family of Amentum adds some upside, but the 2023 expiration and the 2024 corporate restructuring add uncertainty.",
+      "ms": 3235,
+      "cost_usd": 0.00024440000000000003,
+      "ok": true
+    },
+    {
+      "id": "20342821C00001",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "No details on the follow-on award are given, so this relies on a base rate: incumbents in professional-services recompetes retain work roughly half the time, and CLA's corporate family adds a little upside.",
+      "ms": 3047,
+      "cost_usd": 0.0001736,
+      "ok": true
+    },
+    {
+      "id": "2082AA19C00001",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "No details on agency, scope, or competition type are given, so this relies on the rough base rate that incumbents retain roughly half of recompeted federal work, with a slight discount for a distribution firm that may face full and open competition.",
+      "ms": 2765,
+      "cost_usd": 0.0001517,
+      "ok": true
+    },
+    {
+      "id": "24322619C0007",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "No information is given about the work, the agency, or any follow-on solicitation, so this rests on the general base rate that incumbents retain recompetes roughly 40-60% of the time, with small-business incumbents often losing to larger firms.",
+      "ms": 2729,
+      "cost_usd": 0.00019930000000000002,
+      "ok": true
+    },
+    {
+      "id": "28321318C00060088",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "No follow-on award data is available for this contract, so this rests on a base rate: incumbents retain recompeted federal work somewhat less than half the time, and I have no specific evidence about this contract's recompete.",
+      "ms": 2732,
+      "cost_usd": 0.0002208,
+      "ok": true
+    },
+    {
+      "id": "36C10G18C0106",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "I have no specific record of the follow-on award for this VA contract, so this is a base-rate estimate: incumbents keep federal services work roughly half the time, and a joint venture contract that ended in 2023 may have been recompeted or consolidated.",
+      "ms": 2805,
+      "cost_usd": 0.0001819,
+      "ok": true
+    },
+    {
+      "id": "36C10G20C0004",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "I have no award data for this order, so this rests on base rates: incumbents on specialized actuarial work often keep it, but VA recompetes and bridge-to-new-vendor transitions are common, so the outcome is close to a coin flip.",
+      "ms": 2894,
+      "cost_usd": 0.0002076,
+      "ok": true
+    },
+    {
+      "id": "36C24519C0074",
+      "kept": true,
+      "p_keep": 0.42,
+      "reason": "No information on the follow-on award is provided, so this relies on the base rate for incumbent retention in federal recompetes, which is roughly even and somewhat lower for small-business VA services work that often gets re-competed or consolidated.",
+      "ms": 2607,
+      "cost_usd": 0.0001519,
+      "ok": true
+    },
+    {
+      "id": "47QFCA18C0040",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "I have no record of this specific follow-on award, so this relies on base rates: incumbents win recompetes roughly half the time, and small-business GSA task orders that end with no known extension or re-award are more often lost than kept.",
+      "ms": 2778,
+      "cost_usd": 0.00016869999999999998,
+      "ok": true
+    },
+    {
+      "id": "47QFWA18C0008",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "No follow-on award data is available for this GSA contract, so I'm using a base rate: incumbents keep recompeted federal work roughly half the time, and CAE's strong position in flight training and simulation pushes that slightly higher, but I can't confirm the outcome.",
+      "ms": 2906,
+      "cost_usd": 0.0002034,
+      "ok": true
+    },
+    {
+      "id": "50310219C0091",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "I have no specific information about this contract or its recompete, so this is a rough base rate: incumbents retain roughly half of federal services recompetes, and small-business IT incumbents like Infotrend often lose on re-bid.",
+      "ms": 2484,
+      "cost_usd": 0.0001472,
+      "ok": true
+    },
+    {
+      "id": "693JK419C500009",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "No information is given about a follow-on award, so this relies on base rates: incumbents often keep recompeted federal services work, but a small business with an unknown recompete outcome carries substantial loss risk.",
+      "ms": 2865,
+      "cost_usd": 0.0001631,
+      "ok": true
+    },
+    {
+      "id": "693KA818C00010",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "I have no record of the follow-on award for this FAA-coded task order, so this rests on a base rate: small incumbents often lose recompetes, and the contract's end date passed without any known extension or recompete outcome.",
+      "ms": 2786,
+      "cost_usd": 0.00016759999999999998,
+      "ok": true
+    },
+    {
+      "id": "697DCK18C00026",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "No follow-on award data is available for this contract, so this is a base-rate estimate: incumbent security-services recompetes are often lost to other small or large firms, so I put retention at roughly one in three.",
+      "ms": 2894,
+      "cost_usd": 0.0001809,
+      "ok": true
+    },
+    {
+      "id": "70B03C20C00000007",
+      "kept": false,
+      "p_keep": 0.3,
+      "reason": "Without data on the follow-on award, this is a base-rate estimate: a small, single-principal LLC incumbent on a federal recompete faces meaningful risk of losing to a larger or better-resourced competitor, though small set-asides and sole-source bridges can keep such incumbents in place.",
+      "ms": 2486,
+      "cost_usd": 0.00020119999999999998,
+      "ok": true
+    },
+    {
+      "id": "70CTD018C00000001",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "Banking and payment-service contracts carry high switching costs, which favors incumbent retention, but I have no details on this specific recompete or whether a follow-on was awarded to U.S. Bancorp.",
+      "ms": 3637,
+      "cost_usd": 0.00025760000000000003,
+      "ok": true
+    },
+    {
+      "id": "70FA2019C00000001",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "No information on the follow-on solicitation, competition, or performance is given, so this relies on a general base rate for incumbent retention on small-business federal recompetes, and the placeholder-style contract number suggests the record may be incomplete or synthetic.",
+      "ms": 2826,
+      "cost_usd": 0.0001818,
+      "ok": true
+    },
+    {
+      "id": "70LGLY18CGLB00003",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "I have no award, recompete, or protest data for this contract, so this rests on a base rate for incumbent retention on follow-on federal awards, which is roughly even and modestly lower when the incumbent is a joint venture that may face set-aside or competitive recompetes.",
+      "ms": 1921,
+      "cost_usd": 0.000125,
+      "ok": true
+    },
+    {
+      "id": "70LGLY20CGLB00002",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "I have no record of the follow-on award for this contract, so this is a base-rate estimate: incumbents keep recompeted federal services work roughly 40 to 60 percent of the time, and I shade slightly lower for an unverified small-business incumbent.",
+      "ms": 2720,
+      "cost_usd": 0.0002075,
+      "ok": true
+    },
+    {
+      "id": "70RHAD18C00000003",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "Without the follow-on award record, this is a base-rate estimate: incumbents keep recompeted work roughly a third to half the time, and PAE's 2024 corporate reshuffling adds uncertainty about whether its related entities captured the successor work.",
+      "ms": 3418,
+      "cost_usd": 0.0002898,
+      "ok": true
+    },
+    {
+      "id": "70Z02320CM0200600",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "I have no record of the follow-on award for this Coast Guard (70Z) contract, so this is a base-rate estimate: incumbents on small-business services recompetes retain the work roughly 40-50% of the time, and I lowered it slightly because the contract ended in December 2024 and the follow-on outcome is unverified.",
+      "ms": 2996,
+      "cost_usd": 0.00020830000000000002,
+      "ok": true
+    },
+    {
+      "id": "75A50119C00079",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "I don't have specific knowledge of this CMS (75A50) award or its recompete, so this rests on base rates: large incumbents like Deloitte often retain follow-ons, but recompetes are frequently lost, and a bridge or extension would make the outcome ambiguous.",
+      "ms": 2903,
+      "cost_usd": 0.0002315,
+      "ok": true
+    },
+    {
+      "id": "75D30119C05226",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "The contract is a CDC (75D30) award to ORAU, a strong incumbent in federal research-appointment and workforce work, but without the follow-on award details, a recompete or bridge outcome is roughly a coin flip.",
+      "ms": 2734,
+      "cost_usd": 0.0002108,
+      "ok": true
+    },
+    {
+      "id": "75D30122C14933",
+      "kept": true,
+      "p_keep": 0.3,
+      "reason": "The CDC (75D30) contract to Ginkgo's biosecurity unit was tied to pandemic-era COVID wastewater surveillance, which was being wound down with declining funding by 2025, so a follow-on to the incumbent is uncertain and I found no evidence of a renewal.",
+      "ms": 2719,
+      "cost_usd": 0.000213,
+      "ok": true
+    },
+    {
+      "id": "75FCMC18C0036",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "No information on the follow-on award is available; the estimate reflects a typical incumbent retention rate for federal recompetes, with some uplift for RELI's established CMS relationship offset by the risk of a bridge extension or a competitor win.",
+      "ms": 3033,
+      "cost_usd": 0.0001731,
+      "ok": true
+    },
+    {
+      "id": "75FCMC18C0055",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "I have no specific information on this award or its recompete, so this is a base-rate estimate: small-business incumbents often lose follow-on competitions, and the 2023 end date leaves no visible evidence of a re-award to the incumbent.",
+      "ms": 2595,
+      "cost_usd": 0.0001683,
+      "ok": true
+    },
+    {
+      "id": "75FCMC20C0001",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "No information is available on the follow-on award for this CMS-prefixed (75FCMC) contract, so this relies on the base rate that incumbents retain roughly 40-60% of recompetes, adjusted slightly down for a small firm.",
+      "ms": 2559,
+      "cost_usd": 0.00013969999999999998,
+      "ok": true
+    },
+    {
+      "id": "75H71119C00001",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "I have no record of the follow-on award for this contract, so this is a base-rate estimate; university incumbents on specialized research or technical work often retain follow-ons, but recompetes frequently move to other vendors.",
+      "ms": 3360,
+      "cost_usd": 0.0001934,
+      "ok": true
+    },
+    {
+      "id": "75N90019C00009",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "No award or recompete data was provided, so this rests on the general base rate for incumbent retention in federal recompetes (roughly half), with no specific evidence about this NIH (75N prefix) medical records contract.",
+      "ms": 2634,
+      "cost_usd": 0.0001453,
+      "ok": true
+    },
+    {
+      "id": "75N91019C00001",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "I don't have the follow-on award record for this NIH (75N prefix) contract, so this rests on base rates: incumbents like Westat often retain research and survey work on recompetes, but the outcome is uncertain and I can't verify it.",
+      "ms": 2732,
+      "cost_usd": 0.00018580000000000002,
+      "ok": true
+    },
+    {
+      "id": "75N91019C00008",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "Emmes is a well-established NIH data coordinating center incumbent that often retains recompeted work, but I have no information on this specific follow-on award, and NIH recompetes for these centers frequently go to new bidders.",
+      "ms": 2644,
+      "cost_usd": 0.0001885,
+      "ok": true
+    },
+    {
+      "id": "75N93018C00014",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "No details on the follow-on are available for this NIH contract (75N93018C00014, ended 2024-03-13), so this is a base-rate estimate; incumbents often retain recompeted federal work, but NIH re-solicitations for lab services frequently go to new vendors.",
+      "ms": 2623,
+      "cost_usd": 0.0001839,
+      "ok": true
+    },
+    {
+      "id": "75N94019C00013",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "Without the follow-on award record, this relies on base rates: large incumbents like Leidos often retain NIH work, but recompetes and protests frequently shift awards, and the 2024 end date may reflect a bridge or re-award to a different firm.",
+      "ms": 3311,
+      "cost_usd": 0.00024040000000000002,
+      "ok": true
+    },
+    {
+      "id": "75N95019C00023",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "No information on the follow-on award is available, so this rests on a base rate: incumbents win recompetes roughly half the time, and small-business incumbents often lose to rivals or to re-scoped requirements, which pulls the estimate lower.",
+      "ms": 3035,
+      "cost_usd": 0.0001704,
+      "ok": true
+    },
+    {
+      "id": "75N96018C00006",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "This is an NIH (75N prefix) contract to EPL that ended in September 2023, and I lack confirmed data on whether a follow-on was awarded to EPL or a corporate affiliate, so this rests on the base rate for incumbent recompete wins at roughly one-in-three.",
+      "ms": 2894,
+      "cost_usd": 0.00022180000000000002,
+      "ok": true
+    },
+    {
+      "id": "75Q80119C00006",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "No details on the follow-on award are available; incumbent retention on federal research recompetes is roughly a coin flip, and a bridge extension or re-competition loss is plausible for a contract ending in November 2024.",
+      "ms": 2927,
+      "cost_usd": 0.0001857,
+      "ok": true
+    },
+    {
+      "id": "80AFRC18C0024",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "I have no information about the follow-on award for this NASA Armstrong (80AFRC) security services contract. Incumbents often retain such work, but security services recompetes frequently go to new awardees, so I put the odds somewhat below even.",
+      "ms": 2695,
+      "cost_usd": 0.0001905,
+      "ok": true
+    },
+    {
+      "id": "80GSFC17C0015",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "No information on the follow-on award is available; incumbents typically retain recompeted work roughly half the time, and the contract's end date without a noted successor leaves the outcome uncertain.",
+      "ms": 2914,
+      "cost_usd": 0.0001695,
+      "ok": true
+    },
+    {
+      "id": "80JSC019C0007",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "I have no information on the follow-on award for this NASA Johnson Space Center contract, so this rests on a base rate: incumbents retain federal recompetes roughly half the time, and small-business incumbents often lose work when agencies rebid or consolidate vehicles.",
+      "ms": 2643,
+      "cost_usd": 0.0001502,
+      "ok": true
+    },
+    {
+      "id": "89233119CNA000072",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "I have no record of the follow-on award for this contract, so this estimate relies on the base rate that incumbents retain roughly half to two-thirds of recompeted work, adjusted down slightly for the chance of a recompete to a new vendor.",
+      "ms": 3135,
+      "cost_usd": 0.00022180000000000002,
+      "ok": true
+    },
+    {
+      "id": "89243118CSC000013",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "With only the contract number, incumbent name, and end date, there is no evidence of a follow-on award, and incumbents on small-business service recompetes often lose, so I put retention below even odds.",
+      "ms": 3072,
+      "cost_usd": 0.000199,
+      "ok": true
+    },
+    {
+      "id": "91990019C0043",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "ETS is a dominant incumbent in federal education assessment, which favors retention, but NAEP-style recompetes are often split among several vendors (Pearson, Westat, NORC, AIR), and I cannot verify the specific follow-on award for this contract.",
+      "ms": 3460,
+      "cost_usd": 0.0002742,
+      "ok": true
+    },
+    {
+      "id": "91990019C0045",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "ETS is a dominant incumbent in federal education assessment work, which favors retention, but I can't verify the specific follow-on award, and recompetes of NCES/NAEP-type contracts are often split or re-awarded to other vendors, so this is close to a coin flip.",
+      "ms": 3790,
+      "cost_usd": 0.0002937,
+      "ok": true
+    },
+    {
+      "id": "91990019C0046",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "I lack the follow-on award data for this contract, so this rests on a base rate: incumbents in specialized assessment work often recompete successfully, but the field of qualified rivals such as Pearson, AIR, and Westat leaves real uncertainty.",
+      "ms": 3190,
+      "cost_usd": 0.00024419999999999997,
+      "ok": true
+    },
+    {
+      "id": "91990019C0048",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "I don't have the specifics of this contract or its recompete, so this rests on the base rate: Westat is a large, well-established incumbent in survey and statistical work, and incumbents of that kind typically retain a majority of follow-on awards, though recompetes are often lost to rivals.",
+      "ms": 2441,
+      "cost_usd": 0.00015319999999999998,
+      "ok": true
+    },
+    {
+      "id": "91990019C0049",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The contract number prefix suggests an Education Department/NCES assessment contract (likely NAEP work), where Pearson has been a long-standing incumbent, but the follow-on could have been split or awarded to a competitor, and I don't have confirmed award data.",
+      "ms": 4016,
+      "cost_usd": 0.00028839999999999996,
+      "ok": true
+    },
+    {
+      "id": "91990019C0051",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "ETS is a dominant, well-entrenched incumbent in Department of Education and NCES assessment work, so a follow-on award to ETS or an affiliate is more likely than not, though recompetes and re-scoping add real uncertainty.",
+      "ms": 3140,
+      "cost_usd": 0.0002247,
+      "ok": true
+    },
+    {
+      "id": "95332A20C0002",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "No information on the recompete outcome is available; incumbents retain follow-on work roughly half the time, and a small niche medical-services contract like this one may be re-bid to new vendors, so I estimate slightly below even odds.",
+      "ms": 3134,
+      "cost_usd": 0.00019659999999999998,
+      "ok": true
+    },
+    {
+      "id": "FA255019CA012",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "I have no information on this specific award or the follow-on competition, so this relies on base rates: incumbents retain roughly half of recompetes, and small-business incumbents often lose to larger firms when work is consolidated or re-scoped.",
+      "ms": 3075,
+      "cost_usd": 0.0001985,
+      "ok": true
+    },
+    {
+      "id": "FA300218C0003",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "No details on the work scope are given, so this relies on base rates: incumbents retain follow-on federal work roughly half the time, and V2X's Air Force base-support incumbency is a modest positive, offset by the common pattern of recompetes going to new awardees or bridge extensions.",
+      "ms": 2968,
+      "cost_usd": 0.0002137,
+      "ok": true
+    },
+    {
+      "id": "FA461018C0001",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "No award or recompete data is provided, so this rests on base rates: incumbents retain many services recompetes, but small-business incumbents often lose to larger firms or to set-aside changes, and the contract ended without a known follow-on.",
+      "ms": 3015,
+      "cost_usd": 0.00020130000000000001,
+      "ok": true
+    },
+    {
+      "id": "FA481417C0002",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "No scope, recompete, or award details were provided, so this rests on the base rate that incumbents retain follow-on work, adjusted slightly upward for the affiliate-family allowance.",
+      "ms": 3495,
+      "cost_usd": 0.0002451,
+      "ok": true
+    },
+    {
+      "id": "FA489019CA004",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "I have no award data for this follow-on, so this is a base-rate estimate: incumbents keep recompeted federal services work roughly half the time, and a small firm like Red River faces risk from set-aside changes, acquisition, or a larger competitor.",
+      "ms": 2900,
+      "cost_usd": 0.0001625,
+      "ok": true
+    },
+    {
+      "id": "FA489019CA005",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "No details are available on this contract's scope, recompete status, or any follow-on award, so this relies on the base rate that incumbents retain roughly half of follow-on services work, with a small adjustment for corporate-family wins and uncertainty about extensions or protests.",
+      "ms": 2885,
+      "cost_usd": 0.00018690000000000002,
+      "ok": true
+    },
+    {
+      "id": "FA820120C0005",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "No information about the follow-on award is available, so this rests on a base rate: incumbents on small-business recompetes retain work roughly 40% of the time, and the contract's Feb 2025 end date gives no specific signal either way.",
+      "ms": 3023,
+      "cost_usd": 0.00015580000000000002,
+      "ok": true
+    },
+    {
+      "id": "FA860119CA033",
+      "kept": false,
+      "p_keep": 0.42,
+      "reason": "No information is available on the follow-on award, so this relies on a base rate: incumbents win recompetes roughly half the time, and a small firm's odds of keeping the work are often lower than that when agencies re-solicit or consolidate.",
+      "ms": 2871,
+      "cost_usd": 0.0001891,
+      "ok": true
+    },
+    {
+      "id": "H9223919C0002",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "No information is available about the follow-on award, so this relies on a base rate: incumbents, especially small businesses like 1PROSPECT TECHNOLOGIES, retain recompeted work in a bit under half of cases.",
+      "ms": 2891,
+      "cost_usd": 0.00014209999999999998,
+      "ok": true
+    },
+    {
+      "id": "H9223919C0004",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "No information about the follow-on award is available, so this rests on the general base rate that federal services incumbents retain recompetes somewhat more often than not, with uncertainty about this specific contract.",
+      "ms": 3265,
+      "cost_usd": 0.00017690000000000002,
+      "ok": true
+    },
+    {
+      "id": "H9821019C0004",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "I have no record of the follow-on award for this contract, so this rests on the base rate that incumbents retain roughly half of recompeted federal service work, with no specific evidence for or against A-TEAM SOLUTIONS LLC.",
+      "ms": 2835,
+      "cost_usd": 0.0001736,
+      "ok": true
+    },
+    {
+      "id": "HDEC0821C0040",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "No information on the recompete outcome is available, so this relies on a base rate: incumbents on small-business services recompetes keep the work somewhat less than half the time, and the contract may also have been extended or consolidated.",
+      "ms": 2897,
+      "cost_usd": 0.0001702,
+      "ok": true
+    },
+    {
+      "id": "HDTRA117C0027",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "I have no specific knowledge of the follow-on award for this DTRA contract, so this rests on base rates: large incumbents such as SAIC retain recompetes in roughly half to two-thirds of cases, and a delayed or bridged transition could still change the outcome.",
+      "ms": 3277,
+      "cost_usd": 0.00019,
+      "ok": true
+    },
+    {
+      "id": "HDTRA117C0039",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "No follow-on award data is available for this DTRA contract, so this rests on a base rate: small-business incumbents on DoD recompetes retain the work somewhat less than half the time, and I have no evidence of a corporate-family successor.",
+      "ms": 2461,
+      "cost_usd": 0.0001471,
+      "ok": true
+    },
+    {
+      "id": "HE125419C1006",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "I have no record of the follow-on award for this contract number, so this estimate rests on base rates: incumbents keep roughly half to 60% of recompetes, and overseas custodial work (which a German GmbH incumbent suggests) is often rebid and awarded to different vendors.",
+      "ms": 3282,
+      "cost_usd": 0.0002449,
+      "ok": true
+    },
+    {
+      "id": "HHSF223201710133C",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "I don't have the award or recompete record for this FDA-prefixed contract, so this rests on base rates: incumbents win follow-ons roughly 40-50% of the time, discounted here for the likelihood of a competitive recompete and uncertainty about corporate-family ownership.",
+      "ms": 3184,
+      "cost_usd": 0.00025519999999999997,
+      "ok": true
+    },
+    {
+      "id": "HHSM500201700044C",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "I have no award data for the follow-on, so this is a base-rate guess: incumbents often lose recompetes, especially small-business holders of older contracts, and the estimate allows for affiliate wins.",
+      "ms": 2774,
+      "cost_usd": 0.00018769999999999998,
+      "ok": true
+    },
+    {
+      "id": "HHSN261201800001C",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "I can't verify the specific follow-on award for this NCI contract, so this rests on a base rate: large incumbents like Westat often retain recompetes, but re-awards to competitors are common enough that I put it near even odds.",
+      "ms": 2781,
+      "cost_usd": 0.0001874,
+      "ok": true
+    },
+    {
+      "id": "HHSN272201800009C",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "I lack the specific recompete outcome for this NIAID contract, so this rests on a base rate: large incumbents with corporate-family subsidiaries often retain work, but recompetes are frequently lost or split.",
+      "ms": 2976,
+      "cost_usd": 0.000233,
+      "ok": true
+    },
+    {
+      "id": "HQ014718C0012",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "I have no record of the follow-on award for this MDA (HQ0147) contract, so this rests on the base rate that incumbents retain roughly half of recompetes, adjusted slightly down for the likelihood of a competitive shift at contract end.",
+      "ms": 2707,
+      "cost_usd": 0.00016759999999999998,
+      "ok": true
+    },
+    {
+      "id": "HQ042320C0002",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "No award data for the follow-on is available here, so this relies on a base rate: incumbents keep recompeted IT services work roughly 40-60% of the time, and I've set it slightly lower given that the contract ended in 2024 and a follow-on may have gone to a new vendor.",
+      "ms": 2502,
+      "cost_usd": 0.0001831,
+      "ok": true
+    },
+    {
+      "id": "HQ072721C0006",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "I have no record of this specific contract or its follow-on, so this rests on the base rate that incumbents retain recompeted federal work roughly a third to a half of the time, adjusted slightly down for a small, unverified incumbent.",
+      "ms": 2815,
+      "cost_usd": 0.00017930000000000002,
+      "ok": true
+    },
+    {
+      "id": "HR001118C0151",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "No information on the follow-on is available; base rates for incumbent retention on competitive DoD/DARPA recompetes are roughly even, and the Chenega corporate family's strong 8(a) positioning slightly raises the odds of keeping the work.",
+      "ms": 2936,
+      "cost_usd": 0.0001939,
+      "ok": true
+    },
+    {
+      "id": "HR001118C0152",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "I have no record of this specific DARPA (HR001118) follow-on, so this rests on base rates: incumbents win recompetes roughly half the time, and DARPA research and prototype work often goes to new performers, which pulls the estimate lower.",
+      "ms": 2543,
+      "cost_usd": 0.0001839,
+      "ok": true
+    },
+    {
+      "id": "HSCG2317CP1C006",
+      "kept": false,
+      "p_keep": 0.42,
+      "reason": "No information on the follow-on award is available; this is a base-rate estimate for a small Coast Guard health services recompete, where incumbents keep the work somewhat less than half the time.",
+      "ms": 2694,
+      "cost_usd": 0.0001488,
+      "ok": true
+    },
+    {
+      "id": "HTC71120CC002",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "No follow-on award data was provided, so this rests on a base rate: incumbents retain federal recompetes roughly half the time, and FAA aviation-services recompetes often go to larger firms, so I shade it below even.",
+      "ms": 2501,
+      "cost_usd": 0.0001619,
+      "ok": true
+    },
+    {
+      "id": "N0018919CZ065",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "No follow-on award data is available for this Navy contract, so this rests on the base rate that incumbents retain recompeted Navy services work roughly 40-60% of the time, adjusted slightly down for Serco's portfolio changes.",
+      "ms": 3006,
+      "cost_usd": 0.0001931,
+      "ok": true
+    },
+    {
+      "id": "N0042118C0010",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "No specifics on the follow-on are available; incumbent retention on large Navy services recompetes is roughly a coin flip, and Peraton's broad corporate family (including former Perspecta and Vencore units) and the likelihood of bridge extensions push it slightly up from a pure base rate.",
+      "ms": 3032,
+      "cost_usd": 0.00026,
+      "ok": true
+    },
+    {
+      "id": "N4215821CS001",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "No award data for the follow-on is available here, so this rests on a base rate: incumbents keep Navy services recompetes roughly 40-60% of the time, and I've set it at the lower end because a small-business incumbent with a 2024 expiration often loses on recompete.",
+      "ms": 2856,
+      "cost_usd": 0.0001792,
+      "ok": true
+    },
+    {
+      "id": "SP330018C5001",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "I have no information on the follow-on award for SP330018C5001, so this relies on a base rate: incumbents on federal services recompetes retain the work roughly half the time, and the contract's small-business-style vendor name gives no strong signal either way.",
+      "ms": 2584,
+      "cost_usd": 0.00015680000000000002,
+      "ok": true
+    },
+    {
+      "id": "SPE60320C5002",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "No information on a follow-on award is available; DLA Energy fuel contracts like this one are often re-competed and frequently go to a different vendor, so the incumbent's odds of keeping the work are below even.",
+      "ms": 2818,
+      "cost_usd": 0.00016769999999999998,
+      "ok": true
+    },
+    {
+      "id": "W52P1J19C5009",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "I have no specific information about this Army contract's recompete, so this estimate rests on the general base rate for small-business services incumbents retaining follow-on work, which is somewhat below even odds.",
+      "ms": 3132,
+      "cost_usd": 0.00018319999999999998,
+      "ok": true
+    },
+    {
+      "id": "W56KGY18C0008",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "No specific information on the follow-on award is available; this is a base-rate estimate. Small-business incumbents on Army R&D or technical contracts often lose recompetes to larger or differently structured bidders, and the contract ended in February 2025 with no known bridge or recompete outcome.",
+      "ms": 2614,
+      "cost_usd": 0.00019969999999999998,
+      "ok": true
+    },
+    {
+      "id": "W81XWH18C0337",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "The Henry M. Jackson Foundation is a frequent Army medical research awardee and often wins follow-ons through sole-source or recompete awards, but I have no data on whether this specific 2023 expiration was re-awarded to it or to another contractor.",
+      "ms": 2989,
+      "cost_usd": 0.0002186,
+      "ok": true
+    },
+    {
+      "id": "W900KK19C0017",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "No information on the follow-on solicitation or award is available, so this rests on base rates: incumbents retain recompeted federal services work somewhat less than half the time, and the contract may have been extended or re-awarded to another firm.",
+      "ms": 2806,
+      "cost_usd": 0.0001556,
+      "ok": true
+    },
+    {
+      "id": "W911S720C0003",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "No information on the follow-on's outcome, the scope, or the set-aside is available, so this rests on the rough base rate that incumbents retain roughly half of federal services recompetes.",
+      "ms": 2404,
+      "cost_usd": 0.00014790000000000002,
+      "ok": true
+    },
+    {
+      "id": "W911SD19C0004",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "No details are available on the recompete, its set-aside, or whether a bridge extension or new award occurred, so this rests on a base rate for incumbent retention on Army small-business contracts, shaded down slightly for the chance of re-competition to a different firm.",
+      "ms": 2943,
+      "cost_usd": 0.0001692,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-06T05:38:37.898Z"
+}

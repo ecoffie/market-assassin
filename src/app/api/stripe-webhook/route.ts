@@ -6,7 +6,8 @@ import { handleMcpCreditTopup } from '@/lib/mcp/stripe-topup';
 import { clearPendingAutoRechargeAttempt, handleAutoRechargeSetup, MCP_AUTORECHARGE_PI_TYPE } from '@/lib/mcp/autorecharge';
 import { sendCreditReceiptEmail } from '@/lib/mcp/credit-emails';
 import { applyCreditOnce } from '@/lib/mcp/credits';
-import { creditsForPackage } from '@/lib/mcp/packages';
+import { creditsForPackage, subscriptionGrantForPriceId } from '@/lib/mcp/packages';
+import { ADDON_CHECKOUT_SOURCE } from '@/lib/billing/pro-addon-checkout';
 import {
   sendLicenseKeyEmail,
   sendOpportunityHunterProEmail,
@@ -251,7 +252,14 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
     // Fall back to the product description so the purchase still grants
     // the right access. Order matters: Team first, then lifetime (before
     // generic briefings/mindy match), then recurring briefings.
-    if (!tier && !bundle) {
+    // An MCP credit plan / Pro credit add-on (Entry, Mid, Growth) is credits only: it never infers a
+    // Pro/briefings/Team tier from product text or amount, and is never the Coach Mode add-on even when
+    // its monthly amount ($99 Entry) equals the Coach price. Credits are granted from the paid invoice.
+    const isCreditAddonSession =
+      session.metadata?.source === ADDON_CHECKOUT_SOURCE ||
+      lineItems.data.some((line) => subscriptionGrantForPriceId(line.price?.id) !== null);
+
+    if (!tier && !bundle && !isCreditAddonSession) {
       // Team price IDs are the MOST reliable signal — they survive link edits and
       // don't depend on payment-link metadata (the annual link ships with none) or
       // an exact description. price.id here is lineItems.data[0].price.id (productId).
@@ -331,9 +339,10 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
     // this without Pro, coach-access still gates correctly (they only get the add-on
     // path; the modal explains they need Pro first).
     const isCoachAddon =
-      normalizedDescription.includes('coach mode') ||
-      normalizedDescription.includes('coach add') ||
-      (session.mode === 'subscription' && session.amount_total === 9900);
+      !isCreditAddonSession &&
+      (normalizedDescription.includes('coach mode') ||
+        normalizedDescription.includes('coach add') ||
+        (session.mode === 'subscription' && session.amount_total === 9900));
 
     // Check if already processed.
     //
@@ -1107,9 +1116,13 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
     }
     const customer = await stripe.customers.retrieve(subscription.customer as string);
     const email = !customer.deleted ? customer.email : null;
-    const item = subscription.items.data[0];
-    const amount = (item?.price?.unit_amount ?? 0) / 100;
-    if (!email || !(amount > 0)) {
+    // Pro + credit add-on (2026-11-23): read the Pro/Team item for label/interval and sum every
+    // item for the pre-charge disclosure amount. Unknown total stays null (never coerced to 0).
+    const { primaryItem, subscriptionTotalCents } = await import('@/lib/billing/subscription-items');
+    const item = primaryItem(subscription);
+    const totalCents = subscriptionTotalCents(subscription);
+    const amount = typeof totalCents === 'number' ? totalCents / 100 : null;
+    if (!email || amount === null || !(amount > 0)) {
       console.error('[stripe-webhook] trial_will_end: no email or price on', subscription.id);
       return NextResponse.json({ received: true, action: 'trial_reminder_missing_data' });
     }

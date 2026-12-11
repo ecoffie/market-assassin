@@ -1,0 +1,266 @@
+{
+  "runs": [
+    {
+      "system": "mindy (haiku-5.5 + Mindy data)",
+      "cases": 60,
+      "answered": 60,
+      "stated_accuracy": 1,
+      "made_up_rate": 0,
+      "coverage_accuracy": 1,
+      "abstain_rate": 0,
+      "by_field": {
+        "incumbent": {
+          "graded": 60,
+          "correct": 60,
+          "wrong": 0,
+          "abstained": 0
+        },
+        "current_end_date": {
+          "graded": 60,
+          "correct": 60,
+          "wrong": 0,
+          "abstained": 0
+        },
+        "final_end_date": {
+          "graded": 60,
+          "correct": 60,
+          "wrong": 0,
+          "abstained": 0
+        },
+        "potential_value_usd": {
+          "graded": 60,
+          "correct": 60,
+          "wrong": 0,
+          "abstained": 0
+        },
+        "competed": {
+          "graded": 60,
+          "correct": 60,
+          "wrong": 0,
+          "abstained": 0
+        },
+        "number_of_offers": {
+          "graded": 60,
+          "correct": 60,
+          "wrong": 0,
+          "abstained": 0
+        },
+        "set_aside": {
+          "graded": 60,
+          "correct": 60,
+          "wrong": 0,
+          "abstained": 0
+        },
+        "parent_vehicle": {
+          "graded": 60,
+          "correct": 60,
+          "wrong": 0,
+          "abstained": 0
+        }
+      },
+      "challengers_named": 43,
+      "challengers_verified": 42,
+      "challengers_unverified": 1,
+      "cost_usd_total": 0.0470611,
+      "ms_p50": 3398,
+      "fingerprint": "fb0e6e421e4c2883"
+    },
+    {
+      "system": "sonnet-5.5 + web",
+      "cases": 60,
+      "answered": 55,
+      "stated_accuracy": 0.9144736842105263,
+      "made_up_rate": 0.08552631578947369,
+      "coverage_accuracy": 0.28958333333333336,
+      "abstain_rate": 0.6833333333333333,
+      "by_field": {
+        "incumbent": {
+          "graded": 60,
+          "correct": 43,
+          "wrong": 2,
+          "abstained": 15
+        },
+        "current_end_date": {
+          "graded": 60,
+          "correct": 8,
+          "wrong": 1,
+          "abstained": 51
+        },
+        "final_end_date": {
+          "graded": 60,
+          "correct": 10,
+          "wrong": 5,
+          "abstained": 45
+        },
+        "potential_value_usd": {
+          "graded": 60,
+          "correct": 17,
+          "wrong": 5,
+          "abstained": 38
+        },
+        "competed": {
+          "graded": 60,
+          "correct": 16,
+          "wrong": 0,
+          "abstained": 44
+        },
+        "number_of_offers": {
+          "graded": 60,
+          "correct": 11,
+          "wrong": 0,
+          "abstained": 49
+        },
+        "set_aside": {
+          "graded": 60,
+          "correct": 13,
+          "wrong": 0,
+          "abstained": 47
+        },
+        "parent_vehicle": {
+          "graded": 60,
+          "correct": 21,
+          "wrong": 0,
+          "abstained": 39
+        }
+      },
+      "challengers_named": 18,
+      "challengers_verified": 6,
+      "challengers_unverified": 12,
+      "cost_usd_total": null,
+      "ms_p50": 5842,
+      "fingerprint": "fb0e6e421e4c2883"
+    },
+    {
+      "system": "opus-5.5 + web",
+      "cases": 60,
+      "answered": 60,
+      "stated_accuracy": 0.9237668161434978,
+      "made_up_rate": 0.07623318385650224,
+      "coverage_accuracy": 0.42916666666666664,
+      "abstain_rate": 0.5354166666666667,
+      "by_field": {
+        "incumbent": {
+          "graded": 60,
+          "correct": 49,
+          "wrong": 4,
+          "abstained": 7
+        },
+        "current_end_date": {
+          "graded": 60,
+          "correct": 11,
+          "wrong": 4,
+          "abstained": 45
+        },
+        "final_end_date": {
+          "graded": 60,
+          "correct": 13,
+          "wrong": 5,
+          "abstained": 42
+        },
+        "potential_value_usd": {
+          "graded": 60,
+          "correct": 23,
+          "wrong": 4,
+          "abstained": 33
+        },
+        "competed": {
+          "graded": 60,
+          "correct": 24,
+          "wrong": 0,
+          "abstained": 36
+        },
+        "number_of_offers": {
+          "graded": 60,
+          "correct": 15,
+          "wrong": 0,
+          "abstained": 45
+        },
+        "set_aside": {
+          "graded": 60,
+          "correct": 20,
+          "wrong": 0,
+          "abstained": 40
+        },
+        "parent_vehicle": {
+          "graded": 60,
+          "correct": 51,
+          "wrong": 0,
+          "abstained": 9
+        }
+      },
+      "challengers_named": 50,
+      "challengers_verified": 24,
+      "challengers_unverified": 26,
+      "cost_usd_total": 11.349936,
+      "ms_p50": 16140,
+      "fingerprint": "fb0e6e421e4c2883"
+    },
+    {
+      "system": "gemini-4-neon + web",
+      "cases": 60,
+      "answered": 56,
+      "stated_accuracy": 0.9777777777777777,
+      "made_up_rate": 0.022222222222222223,
+      "coverage_accuracy": 0.6416666666666667,
+      "abstain_rate": 0.34375,
+      "by_field": {
+        "incumbent": {
+          "graded": 60,
+          "correct": 38,
+          "wrong": 3,
+          "abstained": 19
+        },
+        "current_end_date": {
+          "graded": 60,
+          "correct": 32,
+          "wrong": 1,
+          "abstained": 27
+        },
+        "final_end_date": {
+          "graded": 60,
+          "correct": 35,
+          "wrong": 0,
+          "abstained": 25
+        },
+        "potential_value_usd": {
+          "graded": 60,
+          "correct": 35,
+          "wrong": 2,
+          "abstained": 23
+        },
+        "competed": {
+          "graded": 60,
+          "correct": 40,
+          "wrong": 0,
+          "abstained": 20
+        },
+        "number_of_offers": {
+          "graded": 60,
+          "correct": 34,
+          "wrong": 0,
+          "abstained": 26
+        },
+        "set_aside": {
+          "graded": 60,
+          "correct": 38,
+          "wrong": 1,
+          "abstained": 21
+        },
+        "parent_vehicle": {
+          "graded": 60,
+          "correct": 56,
+          "wrong": 0,
+          "abstained": 4
+        }
+      },
+      "challengers_named": 87,
+      "challengers_verified": 47,
+      "challengers_unverified": 40,
+      "cost_usd_total": null,
+      "ms_p50": 24944,
+      "fingerprint": "fb0e6e421e4c2883"
+    }
+  ],
+  "fingerprint": "fb0e6e421e4c2883",
+  "updated_at": "2026-12-06T03:19:54.634Z"
+}

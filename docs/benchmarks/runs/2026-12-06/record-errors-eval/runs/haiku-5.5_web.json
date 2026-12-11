@@ -1,0 +1,1016 @@
+{
+  "system": {
+    "id": "haiku-5.5 + web",
+    "kind": "raw",
+    "model": {
+      "id": "haiku-5.5 + web",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "anthropic/claude-haiku-5.5",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 0.1,
+      "price_out_per_m": 0.5,
+      "price_source": "OpenRouter, 2026-12-06",
+      "extra_body": {
+        "reasoning": {
+          "effort": "medium"
+        },
+        "plugins": [
+          {
+            "id": "web",
+            "max_results": 5
+          }
+        ]
+      }
+    }
+  },
+  "prompt_version": "record-errors-v1",
+  "fingerprint": "07ed8ca412890b9c",
+  "summary": {
+    "system": "haiku-5.5 + web",
+    "positives": 28,
+    "negatives": 20,
+    "caught": 21,
+    "right_part": 19,
+    "missed": 7,
+    "false_alarms": 1,
+    "no_answer": 0,
+    "recall": 0.75,
+    "false_alarm_rate": 0.05,
+    "cost_usd_total": 0.11956599999999999,
+    "ms_p50": 8995
+  },
+  "rows": [
+    {
+      "id": "CONT_AWD_1202SC25M0480_12C2_12024B20T2511_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 10021,
+      "cost_usd": 0.0027134,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12569R25M1752_12C2_12569R23T7016_12C2",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": null,
+            "evidence": "Public business listings describe Mean Gene's Gas as a fuel delivery and distribution business, whereas NAICS 324110 covers establishments that refine crude petroleum, so the refinery code does not fit the vendor or the fuel-supply work."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": false,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 11865,
+      "cost_usd": 0.0032644,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12639525C0055_12K3_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "J066 (Maintenance, Repair and Rebuilding of Equipment: Instruments and Laboratory Equipment)",
+            "evidence": "The record describes a one-year service plan for existing Orbitrap instruments, which matches PSC J066, not PSC 6640 (laboratory equipment and supplies), a product code."
+          },
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "811210 (Electronic and Precision Equipment Repair and Maintenance)",
+            "evidence": "NAICS 334516 is a manufacturing code, but the record covers servicing of installed instruments, and comparable Thermo Fisher service notices on SAM.gov use 811210 with J066."
+          },
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_state and pop_city",
+            "correct": "pop_state NC; pop_city Gastonia",
+            "evidence": "The description places the work in Gastonia, NC, but the record lists the place of performance as Atlanta, GA."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc",
+          "codes:naics",
+          "place_of_performance:pop_state and pop_city"
+        ]
+      },
+      "ms": 11314,
+      "cost_usd": 0.0029316000000000004,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12318724F0259_12C2_12318723D0002_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 9431,
+      "cost_usd": 0.0035432000000000003,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1305M225F0076_1330_1305M424D0026_1330",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "611430 (Professional and Management Development Training), or 541612 if the work is advisory only without delivering training",
+            "evidence": "The record's NAICS 541620 is titled Environmental Consulting Services, but the description is for EEO and diversity training, and NAICS 611430 covers short management and professional development courses and seminars."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 9429,
+      "cost_usd": 0.0032344,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1331L524F0111_1301_1331L523A13ES0062_1301",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "A manufacturing or wholesale NAICS (for example 334111 or 423430) would fit a laptop and headset purchase better, but I did not confirm which one the agency should use.",
+            "evidence": "The description says the buy is for Dell laptops and headsets, yet 541519 is the Census category for non-custom computer services, so it does not match a hardware purchase, even though the PSC 7B20 lookup I checked lists 541519 among its possible NAICS codes."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": false,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 10609,
+      "cost_usd": 0.0036258,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1331L524F13230022_1323_1331L519A13ES0038_1301",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 11813,
+      "cost_usd": 0.0030705,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1331L524F13230158_1301_1331L524A13ES0019_1301",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "A D-series IT and Telecom code for hardware maintenance, such as D320 (IT and Telecom annual hardware maintenance service plans), should be confirmed against the contract's statement of work.",
+            "evidence": "The record's PSC R799 is a general management-support residual code, but the described work is maintenance of backup/recovery hardware, and a contractor's published PSC list places hardware maintenance plans under D320, so the code may not match the work; D320 is taken from a contractor website, not the official manual, so it should be verified."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 12920,
+      "cost_usd": 0.003393,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140A2325F0024_1450_47PA0425D0008_4740",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "221210 (Natural Gas Distribution)",
+            "evidence": "The record's NAICS 221122 is the electric-power distribution industry, while the described work is natural gas supply, which falls under 221210 instead."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics"
+        ]
+      },
+      "ms": 8559,
+      "cost_usd": 0.0036022000000000003,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140G0124P0133_1434_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 10182,
+      "cost_usd": 0.0036814,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140P1524F0051_1443_140F0822D0043_1448",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "237110 (Water and Sewer Line and Related Structures Construction)",
+            "evidence": "The described work is replacing sewer lateral lines, and NAICS 237110 covers building sewer networks and sewer mains, whereas the recorded 236220 is for commercial and institutional buildings."
+          },
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "PSC Y1AA denotes construction of office buildings, which does not match a sewer lateral line replacement; a water or sewer utility PSC (such as the water supply facilities code Y1NE seen in one source) would fit better, but I did not verify the exact sewage-system code."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:naics",
+          "codes:psc"
+        ]
+      },
+      "ms": 11023,
+      "cost_usd": 0.0043198,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B12025P00000040_1540_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5319,
+      "cost_usd": 0.0008152999999999999,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15BBR025P00000010_1540_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_state",
+            "correct": "NY",
+            "evidence": "The office is MDC BROOKLYN, a federal detention center in Brooklyn, New York, but the place of performance is recorded as CT."
+          },
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city",
+            "correct": "BROOKLYN",
+            "evidence": "The city is recorded as HARTFORD, which does not match the MDC Brooklyn office named in the record's office field."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": [
+          "place_of_performance:pop_state",
+          "place_of_performance:pop_city"
+        ]
+      },
+      "ms": 6977,
+      "cost_usd": 0.0010558,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B50825F00000158_1540_36W79720D0001_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "A drug or biologicals product code (6505 is the likely fit, not verified against the PSC manual)",
+            "evidence": "Q201 is for comprehensive managed healthcare services such as TRICARE or VA community care contracts, but this record describes a medication purchase."
+          },
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "424210 (Drugs and Druggists' Sundries Merchant Wholesalers), not verified against a source",
+            "evidence": "NAICS 325412 covers pharmaceutical manufacturing, while the description and recipient point to a medication supply transaction with McKesson, which is a distributor rather than a manufacturer."
+          },
+          {
+            "field": "value",
+            "wrong_field": "obligated",
+            "correct": null,
+            "evidence": "The description states $170,000, but the obligated, base-and-exercised, and base-and-all-options amounts are all 257,504.42."
+          },
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city",
+            "correct": "Forrest City, AR",
+            "evidence": "The record's office is FCC Forrest City, which the BOP lists as located in Forrest City, Arkansas, yet the place of performance is recorded as Irving, TX (the recipient's location)."
+          },
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_state",
+            "correct": "AR",
+            "evidence": "The place of performance state is TX, which does not match the Arkansas location of the FCC Forrest City office named in the record."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc",
+          "codes:naics",
+          "value:obligated",
+          "place_of_performance:pop_city",
+          "place_of_performance:pop_state"
+        ]
+      },
+      "ms": 13064,
+      "cost_usd": 0.0042223,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C24625N0040_3600_VA797H17D0024_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "parent_recipient",
+            "correct": "General Electric Company (GE HealthCare); the record's MIM SOFTWARE INC. appears to be a different company",
+            "evidence": "GovTribe's profile of GE Precision Healthcare LLC names General Electric Company as its parent, and nothing in the record links the recipient to MIM Software."
+          },
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "811219 (Other Electronic and Precision Equipment Repair and Maintenance)",
+            "evidence": "The description calls for preventive maintenance of GE equipment, and NAICS 811219 covers repair and maintenance of medical diagnostic imaging equipment, whereas 334517 is the manufacturing code for irradiation apparatus."
+          },
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "J065 (Maintenance/Repair/Rebuild of Equipment, Medical, Dental and Veterinary)",
+            "evidence": "PSC Q522 covers radiology services performed by personnel, not maintenance of equipment, and the record's work is equipment preventive maintenance."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "recipient:parent_recipient",
+          "codes:naics",
+          "codes:psc"
+        ]
+      },
+      "ms": 13035,
+      "cost_usd": 0.0045966,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W91SMC25CA001_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": null,
+            "evidence": "The record's PSC 8940 is a subsistence product class covering items such as infant foods, potato chips, and pie fillings, which does not describe a contracted catering service for training-event meals."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 9169,
+      "cost_usd": 0.0033746,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_47QMCA24F0LY1_4732_47QMCA18D000G_4732",
+      "answer": {
+        "errors": [
+          {
+            "field": "offers",
+            "wrong_field": "number_of_offers",
+            "correct": null,
+            "evidence": "The value 999 sits at the top of the FPDS accepted range of 1 to 999, so it looks like a ceiling or placeholder rather than a real count of offers on a $252,321 full-and-open award."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "offers:number_of_offers"
+        ]
+      },
+      "ms": 11214,
+      "cost_usd": 0.0026234,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19FR6324F0550_1900_19FR6324D0031_1900",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_country and recipient_state",
+            "correct": null,
+            "evidence": "The record lists the recipient as \"MISCELLANEOUS FOREIGN AWARDEES\" with the business category \"Foreign Owned,\" yet gives the recipient country as UNITED STATES and the state as DC, which conflicts with a foreign recipient."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "recipient:recipient_country and recipient_state"
+        ]
+      },
+      "ms": 5321,
+      "cost_usd": 0.0008816000000000001,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19UK5625F1021_1900_19UK5625D0020_1900",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "missed",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 9829,
+      "cost_usd": 0.0025014,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_33312924P00497701_3300_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient",
+            "correct": null,
+            "evidence": "The record names a generic catch-all payee, 'MISCELLANEOUS FOREIGN AWARDEES', yet attaches a specific UEI (LN9PU5M2YZN5) and a U.S. recipient location (DC), which conflicts with a foreign catch-all."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "recipient:recipient"
+        ]
+      },
+      "ms": 6159,
+      "cost_usd": 0.0009086000000000001,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA491124P0001_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient_country and recipient_state",
+            "correct": "A non-US recipient location consistent with the foreign-awardee record, or null if the location is unknown; the record currently shows UNITED STATES and DC.",
+            "evidence": "The recipient is listed as MISCELLANEOUS FOREIGN AWARDEES and tagged Foreign Owned, yet its recipient country is UNITED STATES and its state is DC, which contradict each other."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "recipient:recipient_country and recipient_state"
+        ]
+      },
+      "ms": 7747,
+      "cost_usd": 0.0010976,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W56PFY24P0010_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient",
+            "correct": null,
+            "evidence": "The recipient name \"MISCELLANEOUS FOREIGN AWARDEES\" is a generic aggregate label rather than a named awardee, and it is paired with a U.S. recipient state of DC even though the work is performed in Kenya."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "recipient:recipient"
+        ]
+      },
+      "ms": 6693,
+      "cost_usd": 0.0010027,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W564KV25PV005_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient",
+            "correct": null,
+            "evidence": "The recipient name 'GPC FOREIGN CONTRACTOR CONSOLIDATED REPORTING' is a reporting label rather than a vendor name, and its 'Foreign Owned' category conflicts with its United States / DC location."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "recipient:recipient"
+        ]
+      },
+      "ms": 7192,
+      "cost_usd": 0.00108,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W91QVN24PV042_9700_-NONE-_-NONE-",
+      "answer": {
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient",
+            "correct": null,
+            "evidence": "The recipient name 'GPC FOREIGN CONTRACTOR CONSOLIDATED REPORTING' reads as a generic reporting placeholder rather than a named vendor, and its U.S./DC location conflicts with the description's 'OCONUS VENDOR' and the Korea place of performance."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "recipient:recipient"
+        ]
+      },
+      "ms": 7777,
+      "cost_usd": 0.0011453,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_121NTP24C0108_12K2_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 7156,
+      "cost_usd": 0.0032976000000000004,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1424C1790_12K2_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 9857,
+      "cost_usd": 0.00312,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1424F0488_12K2_123J1423D0123_12K2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 7363,
+      "cost_usd": 0.0019873,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1425C1126_12K2_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 10517,
+      "cost_usd": 0.0035368,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1425F0081_12K2_123J1424D0205_12K2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 7533,
+      "cost_usd": 0.003108,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_123J1425F0994_12K2_123J1425D0010_12K2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 3866,
+      "cost_usd": 0.0006547,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1240BD24F0035_12C2_1204T019A0002_12C2",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "correct": "F005 (Natural Resources/Conservation, Forest Tree Planting Services)",
+            "evidence": "The PSC F014 code denotes tree thinning services, but this record describes tree planting work, which corresponds to PSC F005."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "codes:psc"
+        ]
+      },
+      "ms": 8995,
+      "cost_usd": 0.0024529,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12444024F0023_12C2_GS30F0018U_4730",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5803,
+      "cost_usd": 0.0008306,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_127EAW25F0003_12C2_127EAW23D0001_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 5721,
+      "cost_usd": 0.0008964000000000001,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_127EAX24F0004_12C2_140F0822D0230_1448",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 8606,
+      "cost_usd": 0.0024181000000000003,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1282B124F0015_12C2_12034319D0027_12C2",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 8919,
+      "cost_usd": 0.002386,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12SAD125F0016_12E3_12SAD123D0005_12E3",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 6125,
+      "cost_usd": 0.0023487,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1331L525FNB180044_1341_1331L524A13ES0015_1301",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 7463,
+      "cost_usd": 0.0011157,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140D0425F0720_1406_GS35F099BA_4732",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 9384,
+      "cost_usd": 0.0031030999999999997,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140D0425F0928_1406_47QSWA18D008F_4732",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 8359,
+      "cost_usd": 0.0026896999999999997,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140FC325C0019_1448_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 8271,
+      "cost_usd": 0.0030067,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140P1424F0029_1443_140P1420D0006_1443",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 7743,
+      "cost_usd": 0.0030424000000000002,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140P5424F0001_1443_140P2020A0002_1443",
+      "answer": {
+        "errors": [
+          {
+            "field": "dates",
+            "wrong_field": "current_end_date and final_end_date",
+            "correct": null,
+            "evidence": "The description states the monitoring period as 10/31/2023 to 10/29/2024, but both end-date fields show 2025-09-22, and the record gives no modification that explains the extension."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "dates:current_end_date and final_end_date"
+        ]
+      },
+      "ms": 12206,
+      "cost_usd": 0.0029069,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140P6324C0005_1443_-NONE-_-NONE-",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 9144,
+      "cost_usd": 0.0030493,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B10325F00000131_1540_47PA0422D0063_4740",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 9142,
+      "cost_usd": 0.0031954,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B11425F00000046_1540_36W79720D0001_3600",
+      "answer": {
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "correct": "424210 (Drugs and Druggists' Sundries Merchant Wholesalers)",
+            "evidence": "The description covers buying and supplying regular medications for FCI Petersburg, a wholesale distribution activity, while the listed 325412 code describes manufacturing drug preparations."
+          },
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city, pop_state",
+            "correct": "Petersburg, VA",
+            "evidence": "The record's office is FCI Petersburg, a federal prison in Virginia, yet the place of performance is recorded as Irving, TX, which matches the vendor's location rather than the site being served."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "false_alarm",
+        "right_part": null,
+        "flagged_fields": [
+          "codes:naics",
+          "place_of_performance:pop_city, pop_state"
+        ]
+      },
+      "ms": 7273,
+      "cost_usd": 0.0011594,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15BFTD25F00000071_1540_47QSWA22D003A_4732",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city",
+            "correct": "Joint Base McGuire-Dix-Lakehurst (FCI Fort Dix is in Burlington County, NJ, ZIP 08640, not Red Bank, which is in Monmouth County)",
+            "evidence": "Public BOP-related listings place FCI Fort Dix at 5756 Hartford & Pointville Rd on Joint Base McGuire-Dix-Lakehurst, NJ 08640, so the recorded city of Red Bank does not match the work location."
+          },
+          {
+            "field": "dates",
+            "wrong_field": "current_end_date and final_end_date",
+            "correct": "2024-12-31 (if the period is meant to cover only the first quarter of FY25 as the description states; otherwise null)",
+            "evidence": "The description limits the work to the 1st quarter of FY25 (October through December 2024), but both end dates are recorded as March 3, 2025, which is outside that quarter."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "place_of_performance:pop_city",
+          "dates:current_end_date and final_end_date"
+        ]
+      },
+      "ms": 9665,
+      "cost_usd": 0.0030357,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15BCTS24F00000062_1540_15BCTS20D00000576_1540",
+      "answer": {
+        "errors": []
+      },
+      "graded": {
+        "outcome": "clean_ok",
+        "right_part": null,
+        "flagged_fields": []
+      },
+      "ms": 9249,
+      "cost_usd": 0.0024255,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_15B41125F00000045_1540_15B41121D00000036_1540",
+      "answer": {
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_state",
+            "correct": "IL",
+            "evidence": "The description says the work is for FCI Pekin, Illinois, but the record lists the place of performance state as TX."
+          },
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city",
+            "correct": "PEKIN",
+            "evidence": "The description places the work at FCI Pekin, but the record lists the place-of-performance city as MANSFIELD."
+          }
+        ]
+      },
+      "graded": {
+        "outcome": "caught",
+        "right_part": true,
+        "flagged_fields": [
+          "place_of_performance:pop_state",
+          "place_of_performance:pop_city"
+        ]
+      },
+      "ms": 6997,
+      "cost_usd": 0.0011142,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-06T03:22:21.437Z",
+  "regraded_at": "2026-12-06T03:51:48.666Z"
+}
