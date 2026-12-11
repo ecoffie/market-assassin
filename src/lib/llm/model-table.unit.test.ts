@@ -38,7 +38,7 @@ describe('model table', () => {
     for (const slot of allSlots.filter((s) => s.provider === 'groq')) {
       expect(groqChatParams('openai/gpt-oss-120b', 100).reasoning_effort ?? null).toBe(slot.reasoningEffort);
     }
-    for (const slot of Object.values(ASK_MINDY_SLOTS).filter((s) => s.provider === 'openai')) {
+    for (const slot of [...Object.values(ASK_MINDY_SLOTS).filter((s) => s.provider === 'openai'), CALL_LLM_SLOTS.openai]) {
       const p = openAiChatParams('gpt-6-luna', { temperature: 0, maxTokens: 100 }) as { reasoning_effort?: string };
       expect(p.reasoning_effort ?? null).toBe(slot.reasoningEffort);
     }
