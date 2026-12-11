@@ -11,6 +11,7 @@ import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { createClient } from '@supabase/supabase-js';
 import { authorizePursuitRead, canAccessPursuit } from '@/lib/proposal/pursuit-access';
 import { callLLM } from '@/lib/llm/call-llm';
+import { CALL_SITE_SLOTS, resolveSlot } from '@/lib/llm/model-table';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -119,7 +120,7 @@ export async function GET(request: NextRequest) {
         // (gates whether the user responds at all) → opt up to gpt-4o; Groq stays
         // the cheap fallback.
         job: 'reasoning',
-        openaiModel: 'gpt-4o',
+        openaiModel: resolveSlot(CALL_SITE_SLOTS.proposalBidGates),
         tool: 'proposal_bid_gates',
         userEmail: email,
       });

@@ -123,6 +123,61 @@ and guard services whose site is named only in the awarding office. 6 of the 60 
 errors in the pool (~90 of ~113) are still unflagged.
 Scorers: `score-checks-by-rule.mts --sets heldout,t3,fresh [--checks <old file>]` (per rule).
 
+### T3 third draw: record checks v3, independent labels (2026-12-11)
+
+v3 fixes v2's three fresh false alarms: "MCC" read as a prison prefix with no prison context; a truck body spec ("4X2", GVWR,
+chassis) under a 23xx vehicle code read as maintenance; "Texas cores" read as a place. Those records are now seen, so v3 is
+scored on a NEW draw: `mine.mts --fy 2026 --seed record-errors-fresh-v3 --per-month 120 --detail 1000`, with 100
+already-labelled records dropped (held-out, T3, fresh), leaving 900. Pool (`fresh-pool.mts --pool fresh-v3-pool.json --tag
+record-errors-fresh-v3 --name fresh-v3`): every record main's or v3's checks flag (6, the same 6 for both) plus a seeded 60 of
+894 unflagged. Labelled blind by an independent subagent that never saw the checks, the flag key or earlier labels, and
+not adjusted by the rule author: 10 errors, 54 clean, 2 excluded. Labels: `scripts/record-errors-eval/fresh-v3-labels.json`.
+A reviewer should audit them.
+
+| Checks | Seen sets: held-out · T3 · fresh (caught / alarms) | **Fresh v3 (64 scored): caught / alarms** | Weighted recall over 900 |
+|---|---|---|---|
+| v1 (`edca66e0`) | 16/34 · 18/114 — 25/28 · 0/20 — 15/27 · 5/51 | **3/10 · 0/54** | ~3% of ~96 |
+| main = v2 (#3221) | 28/34 · 0/114 — 25/28 · 0/20 — 20/27 · 3/51 | **4/10 · 2/54** | ~4% of ~96 |
+| v3 (this PR) | 28/34 · 0/114 — 25/28 · 0/20 — 20/27 · 0/51 (tuned) | **4/10 · 2/54** | ~4% of ~96 |
+
+Reading it honestly:
+- On unseen data v3 is identical to main: none of the three fixed patterns occur in this draw. v3 removes three known false
+  alarms and changes nothing else.
+- The 2 alarms are DLA subsistence beef (ribeye, strip loin) coded NAICS 311991 (perishable prepared food). The labeller marked
+  them a defensible neighbour; earlier sets counted DLA vehicle-default food codes as errors. If a reviewer counts them as
+  errors, main and v3 read 6/12 with 0 alarms. The disagreement is left to the audit, not resolved by the rule author.
+- Recall is the real gap. 6 of 58 scored random unflagged records were errors (~92 of 894), so the checks catch about 1 in 25
+  errors in a fresh draw. Every miss is a wrong code with no telltale word: welding equipment under NAICS 334419, Microsoft 365
+  support under PSC R607, ambulance service under 622110/Q201, Cisco switch spares under 6350, a radio tester under 4220
+  (vehicle default), and a river hydro survey under C211, recorded at the vendor's Houston office.
+- Negative result: a catalog check (item noun outside the PSC's catalog vocabulary) was tried for that class and dropped. On the
+  held-out set it caught 0 and raised 4 false alarms (gasoline under 9130, transparent armor under 2541, a toluene tube under
+  6665, a first-article test) for 2 fresh catches. Catching it needs a real reference (NSN→FSC, or a vetted noun→code map), not
+  description words.
+Scorer: `score-checks-by-rule.mts --sets fresh-v3,heldout,t3,fresh [--checks <old file>]`.
+
+#### Sized option (not built): a part-number / item-name reference for wrong codes with no telltale word (2026-12-11)
+
+Read-only sizing, public data only. Pending review; this is not a build.
+- **NSN in the description.** An NSN's first four digits are its FSC, so a quoted NSN would prove the right product code.
+  Measured on the 1,000-record fresh v3 draw: 577 records are product-coded but only **3** descriptions carry an NSN-shaped
+  number, and none disagree with the PSC. Across the 301 labelled records (held-out, fresh, fresh v3): 1, no mismatch. DLA orders
+  mostly quote a DLA item number (e.g. `4572451377!BEEF …`), not an NSN. **Not worth building.**
+- **H6 Federal Item Name Directory** (DLA; item names → INC → FSC). It is public, as non-restricted data in DLA's PUB LOG
+  downloads, with no subscription or CAC, and is also searchable online. It is the vetted noun→FSC map the catalog check lacked.
+  Ceiling on the fresh v3 misses: H6 covers products only, so it could reach at most 2 of the 6 missed records (Cisco switch spares
+  under 6350; a radio tester under 4220). The other four are service or NAICS errors (M365 support under R607, ambulance under
+  622110/Q201, a hydro survey under C211, welding equipment under NAICS 334419), which H6 can't see. **Expected gain: small**
+  (about 1 in 3 misses at best, before false alarms from free-text noun matching).
+- **Recommendation:** don't build the H6 ingest for this alone. Most of the missed class is services and NAICS. A better next step
+  is a NAICS↔PSC co-occurrence table built from our own award history (the pair seen together across millions of awards vs. a
+  pair almost never seen), which covers both product and service codes. Size that before building.
+- **Parked sizing for that table (not run):** `scripts/record-errors-eval/cooccur/pair-counts.sql` (read-only BigQuery,
+  award grain, FY2021–25 so the FY2026 eval sets stay unseen) exports pair counts. `cooccur/score-rare-pairs.mts` then scores a
+  rare-pair rule offline on held-out, fresh and fresh v3 at 12 thresholds, beside the current checks. An unseen PSC is unknown,
+  never an alarm. Pick the threshold on held-out + fresh, and report fresh v3 at it as the unseen score. Waiting for an
+  executor with BigQuery; low priority behind B2.
+
 ### T4 Incumbent retention — design (2026-12-06)
 
 - Question each system answers: given what was public about 6 months before the contract ended (incumbent, value,

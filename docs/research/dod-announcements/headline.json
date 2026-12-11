@@ -1,5 +1,5 @@
 {
- "rules": "dedupe first (piid, amount); multiple-award = all_piids > 1 token, ceiling never summed (row count only); FY Oct-Sep; visible = n_txn_30d > 0; dollars are announced face value, not obligations",
+ "rules": "dedupe first (piid, amount); multiple-award = several awards named (an order plus its parent vehicle is one award), ceiling never summed (row count only); FY Oct-Sep; visible = n_txn_30d > 0; dollars are announced face value, not obligations",
  "rows_with_piid": 41188,
  "unique_rows": 40227,
  "since": "2026-09-01",
@@ -10,25 +10,25 @@
   "visible": 63,
   "not_visible": 848,
   "single_contract_not_visible": {
-   "n": 679,
-   "announced_usd": 127893175396,
+   "n": 759,
+   "announced_usd": 131231832298,
    "by_kind": {
     "new": {
-     "n": 443,
-     "announced_usd": 83629137255
+     "n": 449,
+     "announced_usd": 83821934690
     },
     "modification": {
-     "n": 193,
-     "announced_usd": 35614789900
+     "n": 211,
+     "announced_usd": 36386251734
     },
     "order": {
-     "n": 43,
-     "announced_usd": 8649248241
+     "n": 99,
+     "announced_usd": 11023645874
     }
    }
   },
   "multiple_award_not_visible": {
-   "n": 169
+   "n": 89
   },
   "no_match_within_window_meaning": "no warehouse transaction for the contract number within match_window_days of the announcement date at warehouse_snapshot_date; not proof the award is absent from the public record",
   "with_transactions_outside_window": 239,

@@ -247,3 +247,19 @@ describe('furniture installation by movers', () => {
     expect(rules({ pscCode: 'N071', naicsCode: '484210', description: 'TASK ORDER FOR SYSTEMS FURNITURE IN GENERAL SUPPORT OF NUWCDIVNPT.' })).toEqual([]);
   });
 });
+
+// v3 (2026-12-11): the three false alarms left on the fresh FY2026 sample (scripts/record-errors-eval/fresh-labels.json),
+// and wrong product codes with no telltale word, checked against the PSC catalog (src/data/psc-codes.json).
+describe('record checks v3', () => {
+  const vendor = (city: string, state: string) => ({ recipientCity: city, recipientState: state, popCity: city, popState: state });
+  it('"MCC" is a prison only in a prisons office (Millennium Challenge Corporation is not)', () => {
+    expect(rules({ ...vendor('ANN ARBOR', 'MI'), awardingOffice: 'MILLENNIUM CHALLENGE CORPORATION', pscCode: 'R499', naicsCode: '518210', description: 'MCC EVIDENCE PLATFORM HOSTING, MAINTENANCE AND SUPPORT SERVICES' })).toEqual([]);
+    expect(rules({ ...vendor('DENVER', 'CO'), awardingOffice: 'MCC CHICAGO', pscCode: 'S206', naicsCode: '561612', description: 'UNARMED GUARD SERVICES FOR MCC CHICAGO INMATES' })).toContain('pop_is_vendor_town');
+  });
+  it('a maintenance TRUCK (vehicle PSC with body / GVWR) is a product, not maintenance work', () => {
+    expect(rules({ pscCode: '2320', naicsCode: '336120', description: '4X2 MAINTENANCE WITH CRANE, 11 FT BODY, 25000-26000 LBS GVWR' })).toEqual([]);
+  });
+  it('a state named as where samples came from is not a work site', () => {
+    expect(rules({ ...vendor('TAMPA', 'FL'), pscCode: 'B529', naicsCode: '541715', description: 'CRITICAL MINERAL INVESTIGATION OF TEXAS CORES COLLECTED IN OFFSHORE WATERS' })).toEqual([]);
+  });
+});

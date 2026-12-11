@@ -336,3 +336,44 @@ describe('Ask Mindy: planner and answer chains', () => {
     `);
   });
 });
+
+describe('call-site opt-ups: resolved chain per job (A3: moved from route literals, values unchanged)', () => {
+  it('defaults and the proposal chat override', async () => {
+    const t = await import('./model-table');
+    const chains = (env: Record<string, string | undefined>) => Object.fromEntries(
+      ['llm.reasoning.vault-doc-parse', 'llm.reasoning.proposal-bid-gates', 'llm.reasoning.bid-no-bid', 'proposal.chat']
+        .map((job) => [job, t.jobSlots(job).map((s) => `${s.provider}:${t.resolveSlot(s, env)}`)]),
+    );
+    expect({ defaults: chains({}), proposalChatOverride: chains({ PROPOSAL_CHAT_OPENAI_MODEL: 'env-proposal-chat' })['proposal.chat'] }).toMatchInlineSnapshot(`
+      {
+        "defaults": {
+          "llm.reasoning.bid-no-bid": [
+            "openai:gpt-4o",
+            "anthropic:claude-haiku-4-5-20251001",
+            "groq:openai/gpt-oss-120b",
+          ],
+          "llm.reasoning.proposal-bid-gates": [
+            "openai:gpt-4o",
+            "anthropic:claude-haiku-4-5-20251001",
+            "groq:openai/gpt-oss-120b",
+          ],
+          "llm.reasoning.vault-doc-parse": [
+            "openai:gpt-4o",
+            "anthropic:claude-haiku-4-5-20251001",
+            "groq:openai/gpt-oss-120b",
+          ],
+          "proposal.chat": [
+            "openai:gpt-4o",
+            "groq:openai/gpt-oss-20b",
+            "groq:openai/gpt-oss-120b",
+          ],
+        },
+        "proposalChatOverride": [
+          "openai:env-proposal-chat",
+          "groq:openai/gpt-oss-20b",
+          "groq:openai/gpt-oss-120b",
+        ],
+      }
+    `);
+  });
+});

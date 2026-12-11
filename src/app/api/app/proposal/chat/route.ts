@@ -29,6 +29,7 @@ import { resolveChatActingScope, vaultEmailFor, WORKSPACE_UNCONFIRMED_NOTE } fro
 import type { BidderProfile, VaultContext } from '@/lib/proposal/types';
 import { GROQ_FAST_MODEL, GROQ_LARGE_MODEL, groqChatParams, isGptOss } from '@/lib/llm/groq-models';
 import { openAiChatParams } from '@/lib/chat/planner-config';
+import { CALL_SITE_SLOTS, resolveSlot } from '@/lib/llm/model-table';
 
 // RAG-as-standard: Manual Drive answers are informed by Mindy's real proposal
 // corpus (winning technical/pricing/past-perf volumes, templates, cap
@@ -285,7 +286,7 @@ export async function POST(request: NextRequest) {
         // CHAT_OPENAI_MODEL: that variable is Ask Mindy's, and this route sends raw
         // temperature/max_tokens and falls silently to Groq on any rejection, so an
         // Ask Mindy model switch must never move it (2026-11-15, B2 step 2 hold).
-        const chatModel = process.env.PROPOSAL_CHAT_OPENAI_MODEL || 'gpt-4o';
+        const chatModel = resolveSlot(CALL_SITE_SLOTS.proposalChat); // PROPOSAL_CHAT_OPENAI_MODEL || gpt-4o (model-table.ts)
         // OpenAI params come from openAiChatParams (Ask Mindy's B2 helper): a GPT-5/6 model gets
         // max_completion_tokens + reasoning_effort and no temperature. Raw temperature/max_tokens
         // would be a 400 there, and this route falls silently to Groq on any non-OK response.

@@ -9,6 +9,8 @@
 import { queryExpiringContracts, type ExpiringContract, type PoolRow } from '@/lib/recompete/query';
 import { CURRENT_END_LABEL, CURRENT_END_NOTE, OPTIONS_RUN_TO_RULE } from '@/lib/recompete/current-end-label';
 import { recompeteTiming, FOLLOW_ON_TIMING_RULE, type RecompeteTiming } from '@/lib/recompete/recompete-timing';
+import { outcomesFor, FOLLOW_ON_OUTCOME_RULE, type FollowOnOutcome } from '@/lib/recompete/follow-on-outcome';
+import { getReadClient } from '@/lib/supabase/server-clients';
 import {
   resolveVehicleOrderingEnds,
   rollupOrdersByVehicle,
@@ -75,6 +77,11 @@ export type WithCompetition = {
    * T6 benchmark on 82 hand-confirmed recompetes). A window beyond 90 days, never a solicitation date. null = no end date.
    */
   follow_on_timing?: RecompeteTiming | null;
+  /**
+   * Kept / lost to a named winner / unknown, from a VERIFIED follow-on link only (follow-on-outcome.ts, #3153 guard).
+   * unknown = not established, never "not recompeted".
+   */
+  follow_on_outcome?: FollowOnOutcome;
 };
 
 export { setAsideLabelFromRecord } from '@/lib/opportunities/competition-facts';
@@ -268,6 +275,7 @@ export const EXPIRING_PRESENTATION = {
   host_rules: [
     `END DATE: show period_of_performance_current_end as "${CURRENT_END_LABEL} <date>" and add once: "${CURRENT_END_NOTE}" ${OPTIONS_RUN_TO_RULE} Never call it the re-bid, recompete or solicitation date, and never estimate one — no field here establishes it. follow_on_timing (below) is a measured window for when the follow-on starts, not a solicitation date.`,
     FOLLOW_ON_TIMING_RULE,
+    FOLLOW_ON_OUTCOME_RULE,
   ],
 } as const;
 
@@ -376,6 +384,8 @@ export async function expiringContracts(
     vehicleLookup?: VehicleLookup;
     /** Attach how each returned award was competed. Off by default (report/match callers keep their latency). */
     competition?: boolean | { lookup?: CompetitionLookup; budgetMs?: number };
+    /** Test seam: the verified follow-on sources (default: the #3153 guard's list, empty today). */
+    verifiedFollowOnSources?: readonly string[];
   } = {},
 ): Promise<ExpiringContractsToolResult> {
   // Intent filters read competition facts, so they turn the lookups on (the stdio server does not pass competition).
@@ -576,9 +586,13 @@ export async function expiringContracts(
     return true;
   });
   // Follow-on timing is display logic on the end date and today (no stored follow-on link, no fetch).
-  const contractsOut = withExtrasBudget(withCompetition).map((c) => ({
+  const contractsPage = withExtrasBudget(withCompetition);
+  // Outcome from VERIFIED follow-on links only; with none verified this is unknown for every row and runs no query.
+  const outcomes = await outcomesFor(getReadClient, contractsPage, deps.verifiedFollowOnSources);
+  const contractsOut = contractsPage.map((c, i) => ({
     ...c,
     follow_on_timing: recompeteTiming(c.period_of_performance_current_end ?? null, now.getTime()),
+    follow_on_outcome: outcomes[i],
   }));
   const boundedOrdersOut = withExtrasBudget(ordersOut);
   const boundedUnresolved = withExtrasBudget(unresolved);

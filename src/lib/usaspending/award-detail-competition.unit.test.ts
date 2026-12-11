@@ -47,7 +47,7 @@ describe('award detail record checks (record-checks.ts)', () => {
   it('every fetched award carries record_checks, place of performance and the masked flag', async () => {
     once(orderF0047);
     const d = await fetchAwardDetail('CONT_AWD_FA850126F0047_9700_FA850124D0005_9700');
-    expect(d!.recordChecks).toMatchObject({ version: 'record-checks-v1' });
+    expect(d!.recordChecks).toMatchObject({ version: 'record-checks-v3' });
     expect(d!.recordChecks!.passed_through).toContain('obligated');
     expect(d!.recipientMasked).toBe(false);
     expect('popCity' in d!).toBe(true);
