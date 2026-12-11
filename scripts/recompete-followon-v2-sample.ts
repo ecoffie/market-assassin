@@ -11,7 +11,9 @@
  *      size and the sorted-id fingerprint are printed so a re-run can prove it drew from the same set).
  *   3. For each sampled link: the predecessor's own award (incumbent, end date, office, PSC/NAICS, description) and the
  *      follow-on award (winner, start, office, PSC/NAICS, description) from public USAspending, plus the call the row
- *      implies: KEPT when the winner is the predecessor's incumbent (same UEI), else LOST to the named winner.
+ *      implies: KEPT when the winner is the predecessor's incumbent (same UEI), LOST to the named winner when both UEIs
+ *      are known and differ, UNKNOWN when a lookup failed / found nothing / a UEI is missing. A follow-on whose own
+ *      USAspending recipient UEI differs from the row's incumbent_uei is flagged as a WRONG candidate.
  *   4. Writes the evidence to --out, which defaults to OUTSIDE the repository (~/.mindy-private/), because rows name
  *      companies' contract outcomes in detail. Print the counts in public; keep the per-row file private.
  *
@@ -25,11 +27,12 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { seededRandom } from '../src/lib/evals/gao-protest/cases';
 import { CAPTURED_FOLLOW_ON_SOURCE_V2 } from '../src/lib/recompete/unverified-follow-on';
+import { candidateCheck, impliedCall, parseSampleSize, summarize, summaryLine, unknownReason } from '../src/lib/recompete/followon-v2-sample-evidence';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const argv = process.argv.slice(2);
 const arg = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
-const N = Number(arg('n', '40'));
+const N = parseSampleSize(arg('n', '40'));
 const SEED = arg('seed', 'followon-v2-sample-v1');
 const OUT = arg('out', join(homedir(), '.mindy-private', `followon-v2-sample-${new Date().toISOString().slice(0, 10)}.json`));
 const API = 'https://api.usaspending.gov/api/v2';
@@ -58,6 +61,10 @@ async function allLinked(): Promise<any[]> {
 }
 
 async function usaAward(piid: string): Promise<any | null> {
+  try { return await usaAwardUnsafe(piid); } catch (e) { return { error: `fetch failed: ${(e as Error).message}` }; }
+}
+
+async function usaAwardUnsafe(piid: string): Promise<any | null> {
   const r = await fetch(`${API}/search/spending_by_award/`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ filters: { award_ids: [piid], award_type_codes: ['A', 'B', 'C', 'D'] }, limit: 10,
@@ -84,13 +91,15 @@ async function usaAward(piid: string): Promise<any | null> {
   const out: any[] = [];
   for (const row of sample) {
     const [pred, fol] = [await usaAward(row.predecessor_piid), await usaAward(row.piid)];
-    const call = pred && !pred.error && pred['Recipient UEI'] && pred['Recipient UEI'] === row.incumbent_uei ? 'KEPT' : 'LOST';
-    out.push({ contract_id: row.contract_id, implied_call: call, follow_on_row: row, predecessor_usaspending: pred, follow_on_usaspending: fol,
+    const call = impliedCall(pred, row.incumbent_uei);
+    const candidate = candidateCheck(fol, row.incumbent_uei);
+    out.push({ contract_id: row.contract_id, implied_call: call, unknown_reason: call === 'UNKNOWN' ? unknownReason(pred, fol, row.incumbent_uei) : null,
+      candidate_check: candidate, follow_on_row: row, predecessor_usaspending: pred, follow_on_usaspending: fol,
       hand_check: { verdict: null, reason: null } });
   }
   mkdirSync(dirname(OUT), { recursive: true });
   writeFileSync(OUT, JSON.stringify({ meta: { total, linked: linkedCount, population_fingerprint: fingerprint, seed: SEED, n: sample.length, drawn_at: new Date().toISOString(),
     note: 'PRIVATE per-row evidence; report counts only. Fill hand_check.verdict with KEPT | LOST | WRONG and a reason.' }, rows: out }, null, 2));
-  console.log(`implied calls: KEPT ${out.filter((x) => x.implied_call === 'KEPT').length}, LOST ${out.filter((x) => x.implied_call === 'LOST').length}`);
+  console.log(summaryLine(summarize(out)));
   console.log(`evidence written (private, outside the repo): ${OUT}`);
 })().catch((e) => { console.error(e); process.exit(1); });
