@@ -342,6 +342,12 @@ the research method, the minimum evidence and the completion check. Pilot only: 
 | Follow-on finder: any winner, not only the incumbent | PR #3112 `claude/kind-lovelace-brbw9s` | merged |
 | GAO protest collector | PR #2987 | merged; not scheduled (needs the real GAO protest feed URL) |
 | GAO data core | #2967 | merged; migration not applied |
+| T7 outside arm: runner, pooled grader, 7-setup archive | PR #3223 | merged 2026-12-11 |
+| T7 runner: local models (Ollama, LM Studio) | PR #3225 | merged 2026-12-11 |
+| Evaluation principles (the permanent standard) | PR #3227, `docs/agents/evaluation-principles.md` | merged 2026-12-11 |
+| T6 timing in the product: Maps drawer and `get_expiring_contracts` | PR #3217 | merged 2026-12-11 |
+| T6 timing in the product: `find_opportunities` Coming back and the Expiring Contracts panel | PR #3224 | merged 2026-12-11 |
+| Follow-on finder narrows oversized searches; fixed finder stamps its own source (still withheld) | PRs #3216, #3226 | merged 2026-12-11 |
 | Fix list for local work | `tasks/mindy-record-error-fixes-2026-12-06.md` | |
 
 ## Next (in order)
