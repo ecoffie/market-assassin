@@ -41,6 +41,22 @@ describe('every provider call logs its usage', () => {
     expect(silent).toEqual([]);
   });
 
+  // A file-level check passes a file that logs ONE call and leaves another silent: the chat route logged
+  // research_mode but not the two Opus rewrite calls after it (found 2026-12-11 from llm_usage_log). So each
+  // Anthropic SDK call in a non-exempt file must log its usage within the lines that follow it.
+  it('each .messages.create( call is followed by its own recordLlmUsage', () => {
+    const WINDOW = 30;
+    const unlogged: string[] = [];
+    for (const f of files.filter((x) => !EXEMPT[x])) {
+      const lines = readFileSync(f, 'utf8').split('\n');
+      lines.forEach((line, i) => {
+        if (!line.includes('.messages.create(')) return;
+        if (!lines.slice(i, i + WINDOW).some((l) => l.includes('recordLlmUsage('))) unlogged.push(`${f}:${i + 1}`);
+      });
+    }
+    expect(unlogged).toEqual([]);
+  });
+
   it('no stale exemptions (an exempt file still calls a provider)', () => {
     const stale = Object.keys(EXEMPT).filter((f) => !files.includes(f));
     expect(stale).toEqual([]);
