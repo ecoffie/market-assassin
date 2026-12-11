@@ -115,6 +115,8 @@ export interface PastContractsToolResult {
       location_unknown?: number;
       /** False when the post-filtered fetch hit its row cap, so more matching announced awards may exist. */
       complete?: false;
+      /** Announced modifications that matched the filters but are not listed: they change an existing contract, they are not new awards. */
+      modifications_excluded?: number;
     };
     incomplete_reason?: string;
     result_state?: 'partial';
@@ -190,13 +192,16 @@ export async function announcedAwardsForWindow(
     keyword: input.keyword || null,
     state_name: input.state_code ? US_STATE_NAMES[input.state_code] ?? null : null,
     piid_prefix: input.piid_prefix_normalized || null,
+    // A modification's amount and date are the modification's, never a new award's.
+    exclude_modifications: true,
     limit: Math.min(ANNOUNCED_AWARDS_MAX, Math.max(1, input.limit ?? ANNOUNCED_AWARDS_MAX)),
   });
   if (r.state === 'unavailable') return { awards: [], meta: { state: 'unavailable', count: null, reason: r.reason, window, ...scoped } };
   const unknown = r.location_unknown ? { location_unknown: r.location_unknown } : {};
   const complete = r.complete === false ? { complete: false as const } : {};
-  if (r.state === 'found') return { awards: r.awards, meta: { state: 'found', count: r.awards.length, source: ANNOUNCED_SOURCE_TAG, window, ...scoped, ...unknown, ...complete } };
-  return { awards: [], meta: { state: 'none_found', count: 0, source: ANNOUNCED_SOURCE_TAG, window, ...scoped, ...unknown, ...complete } };
+  const mods = r.modifications_excluded ? { modifications_excluded: r.modifications_excluded } : {};
+  if (r.state === 'found') return { awards: r.awards, meta: { state: 'found', count: r.awards.length, source: ANNOUNCED_SOURCE_TAG, window, ...scoped, ...unknown, ...complete, ...mods } };
+  return { awards: [], meta: { state: 'none_found', count: 0, source: ANNOUNCED_SOURCE_TAG, window, ...scoped, ...unknown, ...complete, ...mods } };
 }
 
 export async function searchPastContracts(
@@ -406,15 +411,19 @@ export async function searchPastContracts(
     const where =
       scope === 'both' ? 'performed in OR awarded to a firm in' : scope === 'recipient' ? 'awarded to a firm HQ’d in' : 'performed in';
     const hasPartialAnnounced = !!announced?.awards.some((a) => a.parse_status === 'partial');
+    const modsLeftOut = announced?.meta.modifications_excluded ?? 0;
+    const modsNote = modsLeftOut
+      ? ` ${modsLeftOut} announced modification${modsLeftOut === 1 ? '' : 's'} to existing contracts ${modsLeftOut === 1 ? 'is' : 'are'} not listed (not new awards).`
+      : '';
     result._ai_hint = {
       summary: res.degraded
         ? 'USASpending award search errored — retry; do not state there are no awards.'
         : grounded
         ? `${autoWidened ? '(auto-widened to state_scope:"both" — the default place-of-performance scope returned 0) ' : ''}${res.totalIsCount && res.totalEstimate != null ? `${res.count} returned, of ${res.totalEstimate} matching` : `${res.count} awards returned; the matching total was not reported`} ${where} ${state ?? 'the filtered scope'}. Top: ${top.recipientName} — $${Math.round(top.awardAmount).toLocaleString()} (${top.agency}).`
         : announced?.awards.length
-        ? `${announced.awards.length} recent award${announced.awards.length === 1 ? '' : 's'} in announced_awards (announced by DoD; not yet in the federal award record); present them as awards, with each amount as the announced value (often a ceiling), not money obligated.${hasPartialAnnounced ? ' Partial rows have unstated fields.' : ''}`
+        ? `${announced.awards.length} recent award${announced.awards.length === 1 ? '' : 's'} in announced_awards (announced by DoD; not yet in the federal award record); present them as awards, with each amount as the announced value (often a ceiling), not money obligated.${hasPartialAnnounced ? ' Partial rows have unstated fields.' : ''}${modsNote}`
         : lag.applies
-        ? `No published awards matched yet. ${lag.note}`
+        ? `No published awards matched yet. ${lag.note}${modsNote}`
         : `No awards matched${autoWidened ? ' even after auto-widening to state_scope:"both"' : ''}. Broaden the NAICS/PSC or widen the date range.`,
       how_to_use: grounded
         ? 'Historical prime awards (already awarded, not open bids). recipientName = who won; popState / popCity = where the work is done; use get_award_detail on generatedId for the full record, or get_contractor_award_history on a recipient to size them up.'

@@ -70,8 +70,8 @@ export interface AnnouncedAward {
 }
 
 export type AnnouncedLookup =
-  | { state: 'found'; awards: AnnouncedAward[]; location_unknown?: number; complete?: false }
-  | { state: 'none_found'; location_unknown?: number; complete?: false }
+  | { state: 'found'; awards: AnnouncedAward[]; location_unknown?: number; complete?: false; modifications_excluded?: number }
+  | { state: 'none_found'; location_unknown?: number; complete?: false; modifications_excluded?: number }
   | { state: 'unavailable'; reason: string };
 
 /** Which location a state filter matches, as in search_past_contracts: place of performance, contractor, or either. */
@@ -94,6 +94,11 @@ export interface AnnouncedSearchFilters {
   state_scope?: AnnouncedStateScope | null;
   /** Contract-number prefix (letters/digits). */
   piid_prefix?: string | null;
+  /**
+   * Leave out modifications (they change an existing contract: the amount is the modification's, the date is not the
+   * award date). Counted in `modifications_excluded` so the omission is never silent.
+   */
+  exclude_modifications?: boolean;
   limit?: number;
 }
 
@@ -281,10 +286,16 @@ export function mentionsState(text: string | null | undefined, stateName: string
   return new RegExp(`${west}(?<![a-z])${escapeRe(name).replace(/\s+/g, '\\s+')}(?![a-z])${notDc}`, 'i').test(text);
 }
 
-type ExactResult = 'pass' | 'fail' | 'location_unknown';
+type ExactResult = 'pass' | 'fail' | 'location_unknown' | 'modification';
 
 /** Filters a SQL/PostgREST prefilter cannot express exactly; applied the same way on every source. */
 function passesExact(a: AnnouncedAward, f: AnnouncedSearchFilters): ExactResult {
+  const r = passesFilters(a, f);
+  // Checked last, so `modifications_excluded` counts only modifications that matched every other filter.
+  return r === 'pass' && f.exclude_modifications && a.action === 'modification' ? 'modification' : r;
+}
+
+function passesFilters(a: AnnouncedAward, f: AnnouncedSearchFilters): ExactResult {
   if (f.contractor && !a.contractors.some((c) => lower(c.name).includes(lower(f.contractor)))) return 'fail';
   if (f.piid_prefix) {
     const p = compact(f.piid_prefix);
@@ -309,14 +320,16 @@ function passesExact(a: AnnouncedAward, f: AnnouncedSearchFilters): ExactResult 
 export async function searchAnnouncedAwards(source: DodAwardsSource | null, filters: AnnouncedSearchFilters): Promise<AnnouncedLookup> {
   if (!source) return { state: 'unavailable', reason: 'not_configured' };
   const limit = boundLimit(filters.limit, 25);
-  const postFilter = !!(filters.contractor || filters.state_name || filters.piid_prefix);
+  const postFilter = !!(filters.contractor || filters.state_name || filters.piid_prefix || filters.exclude_modifications);
   const fetchLimit = postFilter ? Math.min(limit * 8, 400) : limit;
   try {
     const rows = await source.search({ ...filters, limit }, fetchLimit);
     let locationUnknown = 0;
+    let modificationsExcluded = 0;
     const matching = rows.filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward).filter((a) => {
       const r = passesExact(a, filters);
       if (r === 'location_unknown') locationUnknown += 1;
+      if (r === 'modification') modificationsExcluded += 1;
       return r === 'pass';
     });
     const awards = matching.slice(0, limit);
@@ -325,6 +338,7 @@ export async function searchAnnouncedAwards(source: DodAwardsSource | null, filt
     const incomplete = (postFilter && rows.length >= fetchLimit) || matching.length > awards.length;
     const extra = {
       ...(locationUnknown ? { location_unknown: locationUnknown } : {}),
+      ...(modificationsExcluded ? { modifications_excluded: modificationsExcluded } : {}),
       ...(incomplete ? { complete: false as const } : {}),
     };
     return awards.length ? { state: 'found', awards, ...extra } : { state: 'none_found', ...extra };
