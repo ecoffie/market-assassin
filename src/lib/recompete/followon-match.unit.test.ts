@@ -397,7 +397,7 @@ describe('followOnRow', () => {
   it('writes the follow-on with its WINNER as the incumbent, linked to the parent; writes nothing when unknown', () => {
     const m = matchFollowOn(parent, pool.map((c) => ({ ...c, source_url: `https://www.usaspending.gov/award/CONT_AWD_${c.piid}` })));
     const row = followOnRow({ ...parent, awarding_agency: 'Department of Labor' }, m, '2024-06-01T00:00:00Z');
-    expect(row).toMatchObject({ piid: '1605JE24C0011', incumbent_name: 'ARBOR E & T LLC', incumbent_uei: 'MSYFSPW9KMD3', predecessor_piid: '1630J119C0004', contract_id: 'CONT_AWD_1605JE24C0011', data_source: 'usaspending_followon' });
+    expect(row).toMatchObject({ piid: '1605JE24C0011', incumbent_name: 'ARBOR E & T LLC', incumbent_uei: 'MSYFSPW9KMD3', predecessor_piid: '1630J119C0004', contract_id: 'CONT_AWD_1605JE24C0011', data_source: 'usaspending_followon_v2' });
     expect(followOnRow(parent, matchFollowOn(parent, []), '2024-06-01T00:00:00Z')).toBe(null);
   });
 });
