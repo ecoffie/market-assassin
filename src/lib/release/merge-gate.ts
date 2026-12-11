@@ -127,7 +127,7 @@ export function codexVerdictOn(body: string, headSha: string): 'PASS' | 'PASS WI
   const verdictLine = /^[ \t]*Codex verdict:[ \t]+(PASS WITH NITS|PASS|FAIL)[ \t]+([0-9a-fA-F]{40})[ \t]*$/gim;
   let found: 'PASS' | 'PASS WITH NITS' | 'FAIL' | null = null;
   for (const match of body.matchAll(verdictLine)) {
-    if (match[2]!.toLowerCase() === headSha.toLowerCase()) found = match[1] as 'PASS' | 'PASS WITH NITS' | 'FAIL';
+    if (match[2]!.toLowerCase() === headSha.toLowerCase()) found = match[1]!.toUpperCase() as 'PASS' | 'PASS WITH NITS' | 'FAIL';
   }
   return found;
 }
@@ -253,8 +253,10 @@ export function codexApproved(reviews: PullReview[], login: string | null | unde
   const latest = verdicts.at(-1);
   if (!latest) return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   if (latest.verdict === 'FAIL') return { ok: false, reason: `${who} verdict on ${headSha.slice(0, 9)} is FAIL` };
-  if (onHead.some((r) => !codexEditTrusted(r, who) && r.submittedAt >= latest.at)) return { ok: false, reason: `${who} has untrusted evidence after the PASS on ${headSha.slice(0, 9)}` };
-  if (trusted.some((r) => r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { ok: false, reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
+  const untrusted = onHead.filter((r) => !codexEditTrusted(r, who));
+  if (untrusted.some((r) => r.commitId !== null && r.threadResolved !== true)) return { ok: false, reason: `${who} has an unresolved untrusted item on ${headSha.slice(0, 9)}` };
+  if (untrusted.some((r) => r.submittedAt >= latest.at || (r.lastEditedAt && r.lastEditedAt >= latest.at))) return { ok: false, reason: `${who} has untrusted evidence after the PASS on ${headSha.slice(0, 9)}` };
+  if (onHead.some((r) => r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { ok: false, reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
   if (latest.verdict !== 'PASS' && latest.verdict !== 'PASS WITH NITS') return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   return { ok: true, reason: `${who} verdict ${latest.verdict} on ${headSha.slice(0, 9)}` };
 }

@@ -894,8 +894,9 @@ export async function mountOrbital(root, fetchState, actions) {
     for (const id of STATIONS.concat(['agent4'])) {
       const a = agents[id], {st, why} = agentState(a); if (st === 'working') work++;
       if (id !== 'agent4') {
-        setShipState(id, st); lab.dataset.state = st; // Design & Output owns how offline/working look; ambient.js already rests an unknown state
+        setShipState(id, st); // Design & Output owns how offline/working look; ambient.js already rests an unknown state
         const lab = document.querySelector('#labels .lab3d[data-key="' + id + '"]'); if (!lab) continue;
+        lab.dataset.state = st;
         lab.querySelector('.who').textContent = agentName(id);
         lab.querySelector('.nm').textContent = a ? (a.role || '') : 'No report';
         const fullJob = st === 'unknown' ? ((a && a.job) || why || 'No report') : (a.job || 'No current assignment reported');

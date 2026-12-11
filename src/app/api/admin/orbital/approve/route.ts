@@ -41,6 +41,7 @@ export async function POST(request: NextRequest) {
 
   let body: unknown;
   try { body = await request.json(); } catch { return reject(400, 'Body must be JSON.'); }
+  if (!body || typeof body !== 'object') return reject(400, 'Body must be a JSON object.');
   const b = body as { pr?: unknown; head_sha?: unknown; decision?: unknown; note?: unknown };
   const pr = typeof b.pr === 'number' ? b.pr : typeof b.pr === 'string' && /^#?\d{1,6}$/.test(b.pr) ? Number(b.pr.replace('#', '')) : NaN;
   const head = typeof b.head_sha === 'string' ? b.head_sha.toLowerCase() : '';

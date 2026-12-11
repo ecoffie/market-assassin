@@ -54,8 +54,8 @@ function eventTarget(eventName: string, event: Record<string, unknown>): { pr: n
 async function filesOf(token: string, pr: number): Promise<ChangedFile[]> {
   const out: ChangedFile[] = [];
   for (let page = 1; page <= 30; page++) {
-    const batch = await gh<Array<{ filename: string; status: string; patch?: string }>>(token, 'GET', `repos/${REPO}/pulls/${pr}/files?per_page=100&page=${page}`);
-    out.push(...batch.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch })));
+    const batch = await gh<Array<{ filename: string; status: string; patch?: string; previous_filename?: string }>>(token, 'GET', `repos/${REPO}/pulls/${pr}/files?per_page=100&page=${page}`);
+    out.push(...batch.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch, ...(f.previous_filename ? { previous_filename: f.previous_filename } : {}) })));
     if (batch.length < 100) break;
   }
   return out;

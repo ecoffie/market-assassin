@@ -33,6 +33,7 @@ export const ERIC_ONLY_PATHS: RegExp[] = [/^docs\/strategy\//];
 const EXTRA_HIGH: Array<{ label: string; re: RegExp }> = [
   { label: 'dependency lockfile', re: /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$/i },
   { label: '.github', re: /^\.github\// },
+  { label: 'agent instructions', re: /(^|\/)AGENTS\.md$|^\.(claude|cursor)\// },
   { label: 'tier map', re: /^src\/lib\/release\/merge-tier\.ts$/ },
   { label: 'main ruleset', re: /^docs\/ops\/main-ruleset\.json$/ },
   { label: 'core intelligence', re: /^src\/lib\/(discovery|intelligence)\// },
@@ -59,8 +60,9 @@ function isNamedMedium(file: ChangedFile): boolean {
 
 export interface MergeFile { filename: string; tier: MergeTier; reason: string }
 
-export function mergeTierForFile(f: ChangedFile | string): MergeFile {
-  const file: ChangedFile = typeof f === 'string' ? { filename: f } : f;
+const TIER_RANK: Record<MergeTier, number> = { LOW: 0, MEDIUM: 1, ERIC_ONLY: 2, HIGH: 3 };
+
+function mergeTierForPath(file: ChangedFile): MergeFile {
   const base = classifyFile(file);
   const name = base.filename;
   if (base.tier === 'HIGH') return base;
@@ -73,6 +75,19 @@ export function mergeTierForFile(f: ChangedFile | string): MergeFile {
     return { filename: name, tier: 'HIGH', reason: `unknown path (defaults to HIGH): ${name}` };
   }
   return base;
+}
+
+/**
+ * A rename is classified on both paths, the old one as a removal, and the stricter tier wins. Otherwise moving a
+ * HIGH or Eric-only file to a LOW path (docs/x.md) would downgrade the PR.
+ */
+export function mergeTierForFile(f: ChangedFile | string): MergeFile {
+  const file: ChangedFile = typeof f === 'string' ? { filename: f } : f;
+  const current = mergeTierForPath(file);
+  if (!file.previous_filename) return current;
+  const previous = mergeTierForPath({ filename: file.previous_filename, status: 'removed' });
+  if (TIER_RANK[previous.tier] <= TIER_RANK[current.tier]) return current;
+  return { filename: current.filename, tier: previous.tier, reason: `renamed from ${previous.reason}` };
 }
 
 export interface MergeClassification {

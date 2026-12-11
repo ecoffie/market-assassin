@@ -42,11 +42,11 @@ function isMissingTable(err: { code?: string; message?: string } | null): boolea
   return !!err && (err.code === '42P01' || err.code === 'PGRST205' || /does not exist|could not find the table/i.test(err.message ?? ''));
 }
 
-async function prFiles(n: number): Promise<Array<{ filename: string; status: string; patch?: string }>> {
-  const out: Array<{ filename: string; status: string; patch?: string }> = [];
+async function prFiles(n: number): Promise<Array<{ filename: string; status: string; patch?: string; previous_filename?: string }>> {
+  const out: Array<{ filename: string; status: string; patch?: string; previous_filename?: string }> = [];
   for (let page = 1; page <= 20; page++) {
-    const batch = await gh<Array<{ filename: string; status: string; patch?: string }>>(`repos/${REPO}/pulls/${n}/files?per_page=100&page=${page}`);
-    out.push(...batch);
+    const batch = await gh<Array<{ filename: string; status: string; patch?: string; previous_filename?: string }>>(`repos/${REPO}/pulls/${n}/files?per_page=100&page=${page}`);
+    out.push(...batch.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch, ...(f.previous_filename ? { previous_filename: f.previous_filename } : {}) })));
     if (batch.length < 100) break;
   }
   return out;

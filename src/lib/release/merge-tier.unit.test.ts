@@ -71,4 +71,25 @@ describe('merge tiers reuse the existing classifier', () => {
     const both = classifyMerge(['src/lib/api-auth.ts'], ['eric-only']);
     expect(both).toMatchObject({ tier: 'HIGH', needsOwner: true, needsCodex: true, ericOnly: true });
   });
+
+  it('agent instruction files are HIGH: AGENTS.md, .claude/ and .cursor/', () => {
+    for (const f of ['AGENTS.md', 'docs/AGENTS.md', '.claude/commands/ship.md', '.claude/skills/x/SKILL.md', '.cursor/rules/safety-never-list.mdc']) {
+      expect(mergeTierForFile(f).tier, f).toBe('HIGH');
+      expect(classifyFile(f).tier, f).toBe('HIGH');
+    }
+  });
+
+  it('a rename keeps the stricter of the old and new path', () => {
+    for (const from of ['.github/workflows/merge-gate.yml', 'src/lib/api-auth.ts', 'AGENTS.md']) {
+      const moved = mergeTierForFile({ filename: 'docs/x.md', status: 'renamed', previous_filename: from });
+      expect(moved.tier, from).toBe('HIGH');
+      expect(classifyMerge([{ filename: 'docs/x.md', status: 'renamed', previous_filename: from }]).needsCodex, from).toBe(true);
+    }
+    const eric = mergeTierForFile({ filename: 'docs/x.md', status: 'renamed', previous_filename: 'docs/strategy/MINDY-OPERATING-THESIS.md' });
+    expect(eric.tier).toBe('ERIC_ONLY');
+    expect(classifyMerge([{ filename: 'docs/x.md', status: 'renamed', previous_filename: 'docs/strategy/MINDY-OPERATING-THESIS.md' }]).needsOwner).toBe(true);
+    expect(mergeTierForFile({ filename: 'docs/x.md', status: 'renamed', previous_filename: 'scripts/report-x.ts' }).tier).toBe('MEDIUM');
+    expect(mergeTierForFile({ filename: 'docs/x.md', status: 'renamed', previous_filename: 'docs/y.md' }).tier).toBe('LOW');
+    expect(mergeTierForFile({ filename: 'src/lib/release/x.ts', status: 'renamed', previous_filename: 'docs/y.md' }).tier).toBe('HIGH');
+  });
 });

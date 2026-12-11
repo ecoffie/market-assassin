@@ -288,6 +288,45 @@ describe('Codex verdict', () => {
     expect(result.ok).toBe(false);
   });
 
+  it('a P1 comment edited by a human before the PASS still blocks', () => {
+    const result = codexApproved([
+      codex({
+        submittedAt: '2024-12-01T00:00:00Z',
+        body: 'P1: open finding',
+        commitId: HEAD,
+        threadResolved: false,
+        lastEditedAt: '2024-12-01T00:30:00Z',
+        editorLogin: 'ecoffie',
+        editorType: 'User',
+      }),
+      codex({ submittedAt: '2024-12-01T01:00:00Z' }),
+    ], null, HEAD);
+    expect(result.ok).toBe(false);
+  });
+
+  it('a pre-PASS P1 review whose edit history was unreadable (editUnchecked) still blocks', () => {
+    const result = codexApproved([
+      codex({ submittedAt: '2024-12-01T00:00:00Z', body: 'P1: open finding', commitId: HEAD, threadResolved: false, editUnchecked: true }),
+      codex({ submittedAt: '2024-12-01T01:00:00Z' }),
+    ], null, HEAD);
+    expect(result.ok).toBe(false);
+    const nullThread = codexApproved([
+      codex({ submittedAt: '2024-12-01T00:00:00Z', body: 'P0: open finding', commitId: HEAD, threadResolved: null, editUnchecked: true }),
+      codex({ submittedAt: '2024-12-01T01:00:00Z' }),
+    ], null, HEAD);
+    expect(nullThread.ok).toBe(false);
+  });
+
+  it('a lowercase FAIL verdict line after a PASS overrides the PASS', () => {
+    const result = codexApproved([
+      codex({ submittedAt: '2024-12-01T00:00:00Z' }),
+      codex({ submittedAt: '2024-12-01T01:00:00Z', body: `Codex verdict: fail ${HEAD}` }),
+    ], null, HEAD);
+    expect(result.ok).toBe(false);
+    expect(result.reason).toMatch(/FAIL/);
+    expect(pass({ body: `Codex verdict: pass ${HEAD}` }).ok).toBe(true);
+  });
+
   it('an unresolved [P1] titled Preserve resolved tenant permissions blocks', () => {
     const titled = codex({ body: '[P1] Preserve resolved tenant permissions', submittedAt: '2024-12-01T01:00:00Z', threadResolved: false });
     expect(codexApproved([codex(), titled], null, HEAD).ok).toBe(false);
