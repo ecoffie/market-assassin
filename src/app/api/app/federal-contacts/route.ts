@@ -314,24 +314,37 @@ export async function GET(request: NextRequest) {
     // back to the distinctive department keyword. (Eric, Jun 25 — same office
     // anchoring as the contacts directory.)
     const rosterCodes = await dodaacCodesForAgency(facetAgency);
-    let rosterQuery = sb
-      .from('federal_contacts')
-      .select('contact_fullname, contact_email, contact_phone, contact_title, role_category, solicitation_number, office, sub_tier, department_ind_agency')
-      .limit(8000);
-    if (rosterCodes.length > 0 && dodaacPrefixOrExpr(rosterCodes)) {
-      // DoD: need the DoDAAC in the solicitation number to decode the office.
-      // Shared trigram-indexed prefix predicate (dodaac-prefix.ts); '' = no valid code.
-      rosterQuery = rosterQuery
-        .not('solicitation_number', 'is', null)
-        .or(dodaacPrefixOrExpr(rosterCodes));
-    } else {
-      // Civilian: group by SAM's `office` column → require it, not a sol number.
-      const agencyKeyword = facetAgency.replace(/department of|dept of|the|,/gi, '').trim().split(/\s+/)[0] || facetAgency;
-      rosterQuery = rosterQuery
-        .not('office', 'is', null)
-        .ilike('department_ind_agency', `%${agencyKeyword}%`);
+    const useRosterDodaac = rosterCodes.length > 0 && !!dodaacPrefixOrExpr(rosterCodes);
+    const agencyKeyword = facetAgency.replace(/department of|dept of|the|,/gi, '').trim().split(/\s+/)[0] || facetAgency;
+    const ROSTER_PAGE = 1000;
+    const data: Record<string, string | null>[] = [];
+    for (let from = 0; from < 8000; from += ROSTER_PAGE) {
+      let rosterQuery = sb
+        .from('federal_contacts')
+        .select('contact_fullname, contact_email, contact_phone, contact_title, role_category, solicitation_number, office, sub_tier, department_ind_agency')
+        .order('id', { ascending: true })
+        .range(from, from + ROSTER_PAGE - 1);
+      if (useRosterDodaac) {
+        // DoD: need the DoDAAC in the solicitation number to decode the office.
+        // Shared trigram-indexed prefix predicate (dodaac-prefix.ts); '' = no valid code.
+        rosterQuery = rosterQuery
+          .not('solicitation_number', 'is', null)
+          .or(dodaacPrefixOrExpr(rosterCodes));
+      } else {
+        // Civilian: group by SAM's `office` column → require it, not a sol number.
+        rosterQuery = rosterQuery
+          .not('office', 'is', null)
+          .ilike('department_ind_agency', `%${agencyKeyword}%`);
+      }
+      const { data: page, error: pageErr } = await rosterQuery;
+      if (pageErr) {
+        console.error('[federal-contacts] office-roster page error:', pageErr.message);
+        break;
+      }
+      if (!page || page.length === 0) break;
+      data.push(...(page as Record<string, string | null>[]));
+      if (page.length < ROSTER_PAGE) break;
     }
-    const { data } = await rosterQuery;
     // Group contacts by decoded office, dropping overseas + dupes.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const byOffice = new Map<string, any[]>();
