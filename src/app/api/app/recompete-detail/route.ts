@@ -21,6 +21,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { buildOppIntel } from '@/lib/opportunities/opp-intel';
 import { computeBuyerBehavior } from '@/lib/opportunities/buyer-behavior';
+import { outcomesFor, unknownOutcome, type FollowOnOutcome } from '@/lib/recompete/follow-on-outcome';
+import { getReadClient } from '@/lib/supabase/server-clients';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,10 +33,17 @@ export async function GET(request: NextRequest) {
   const naics = (p.get('naics') || '').trim() || null;
   const agency = (p.get('agency') || '').trim() || null;
   const title = (p.get('title') || '').trim() || null;
+  // Recompete outcome for the drawer, from a VERIFIED follow-on link only (#3153 guard). No verified source today:
+  // unknown, and no query runs. Rides this existing fetch, so the drawer gains no request round.
+  const piid = (p.get('piid') || '').trim() || null;
+  const uei = (p.get('uei') || '').trim() || null;
+  const outcomeP: Promise<FollowOnOutcome> = piid
+    ? outcomesFor(getReadClient, [{ piid, incumbent_uei: uei }]).then((o) => o[0]).catch(() => unknownOutcome('outcome lookup failed'))
+    : Promise.resolve(unknownOutcome('no contract number on the record'));
 
   // Nothing to key on → an honest empty intel (drawer collapses the sections), not an error.
   if (!naics && !agency) {
-    return NextResponse.json({ success: true, intel: { agency: null, pricing: null, behavior: null } });
+    return NextResponse.json({ success: true, intel: { agency: null, pricing: null, behavior: null }, follow_on_outcome: await outcomeP });
   }
 
   try {
@@ -57,11 +66,12 @@ export async function GET(request: NextRequest) {
         pricing: intel.pricing || null,
         behavior: behavior.grounded ? behavior : null,
       },
+      follow_on_outcome: await outcomeP,
     });
   } catch (err) {
     // Fail-soft: surface nothing rather than a 500 — the drawer's ceiling/incumbent/task-order
     // sections are still fully rendered from the row in hand.
     console.error('[recompete-detail] intel build failed:', err);
-    return NextResponse.json({ success: true, intel: { agency: null, pricing: null, behavior: null } });
+    return NextResponse.json({ success: true, intel: { agency: null, pricing: null, behavior: null }, follow_on_outcome: await outcomeP });
   }
 }

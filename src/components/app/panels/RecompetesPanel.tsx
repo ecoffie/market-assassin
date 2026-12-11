@@ -6,6 +6,7 @@ import { MapPin, Landmark, Building2, Flame, Zap, CalendarClock, type LucideIcon
 import type { AppTier } from '../UnifiedSidebar';
 import { CURRENT_END_LABEL, CURRENT_END_NOTE } from '@/lib/recompete/current-end-label';
 import { recompeteTiming } from '@/lib/recompete/recompete-timing';
+import type { FollowOnOutcome } from '@/lib/recompete/follow-on-outcome';
 import { getMIApiHeaders, authedFetch } from '../authHeaders';
 import { SaveToPipelineButton } from '@/components/briefings/SaveToPipelineButton';
 import { formatAwardCeiling, formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
@@ -56,6 +57,8 @@ interface RecompetesPanelProps {
 
 interface ExpiringContract {
   piid: string;
+  /** Kept / lost / unknown from a VERIFIED follow-on link only (follow-on-outcome.ts); unknown today. */
+  followOnOutcome?: FollowOnOutcome;
   // recompete_opportunities.contract_id — the map's ?recompete= record address. Distinct from
   // the PIID (the map falls back to PIID, but contract_id is the exact key).
   contractId?: string;
@@ -144,6 +147,7 @@ interface RecompeteApiContract {
   potential_total_value?: number | null;
   period_of_performance_start?: string | null;
   period_of_performance_current_end?: string | null;
+  follow_on_outcome?: FollowOnOutcome;
   place_of_performance_city?: string | null;
   place_of_performance_state?: string | null;
   place_of_performance_zip?: string | null;
@@ -287,6 +291,7 @@ function mapRecompeteContract(contract: RecompeteApiContract): ExpiringContract 
     awardeeCount: contract.awardee_count || 0,
     awardees: contract.awardees || [],
     vocab: contract.vocab || [],
+    followOnOutcome: contract.follow_on_outcome,
   };
 }
 
@@ -1557,6 +1562,14 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                           </div>
                         );
                       })()}
+                      {/* Recompete outcome (follow-on-outcome.ts): kept / lost from a VERIFIED link only, shown only when
+                          known. This list holds contracts still running, so an unknown outcome shows nothing (never
+                          "not recompeted"). */}
+                      {contract.followOnOutcome && contract.followOnOutcome.status !== 'unknown' && (
+                        <div className="mt-1 max-w-[220px] text-sm font-medium text-white" data-testid="recompete-follow-on-outcome">
+                          {contract.followOnOutcome.label}
+                        </div>
+                      )}
                       <div className={`text-xs mt-1 ${urgency.text}`}>
                         {contract.daysUntilExpiration} days left
                       </div>
