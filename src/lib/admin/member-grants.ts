@@ -18,8 +18,8 @@ import type Stripe from 'stripe';
 import { grantBriefingsAccess, revokeBriefingsAccess } from '@/lib/briefings/access';
 import { provisionTeamWorkspace } from '@/lib/app/workspace';
 import { enableBriefingsDelivery } from '@/lib/supabase/briefings-entitlement';
-import { isAdvocateAccount, getAdvocateName } from '@/lib/mindy/advocate-accounts';
-import { COMP_TESTIMONIAL_EMAILS } from '@/lib/mindy/campaign-exclusions';
+import { advocateStatus, getAdvocateName } from '@/lib/mindy/advocate-accounts';
+import { compStatus } from '@/lib/mindy/campaign-exclusions';
 import { isPartnerContactEmail } from '@/lib/mindy/partner-referrals';
 
 export type GrantTier = 'pro' | 'team';
@@ -66,8 +66,9 @@ export interface MemberVerdict {
  */
 export interface SpecialAccount {
   isSpecial: boolean;
-  kind: 'comp' | 'advocate' | 'partner' | null;
-  label: string | null;   // human label, e.g. "Advocate — Sue Kranes"
+  /** 'unknown' = the private comp/advocate registry is unavailable: the operator cannot tell, so it is never "not special". */
+  kind: 'comp' | 'advocate' | 'partner' | 'unknown' | null;
+  label: string | null;   // human label, e.g. "Advocate — <name>"
   name: string | null;
 }
 
@@ -75,15 +76,20 @@ export interface SpecialAccount {
 export function classifySpecialAccount(email: string | null | undefined): SpecialAccount {
   const normalized = (email || '').toLowerCase().trim();
   if (!normalized) return { isSpecial: false, kind: null, label: null, name: null };
-  if (COMP_TESTIMONIAL_EMAILS.has(normalized)) {
+  const comp = compStatus(normalized);
+  const advocate = advocateStatus(normalized);
+  if (comp === true) {
     return { isSpecial: true, kind: 'comp', label: 'Comp / testimonial', name: null };
   }
-  if (isAdvocateAccount(normalized)) {
+  if (advocate === true) {
     const name = getAdvocateName(normalized) || null;
     return { isSpecial: true, kind: 'advocate', label: name ? `Advocate — ${name}` : 'Advocate', name };
   }
   if (isPartnerContactEmail(normalized)) {
     return { isSpecial: true, kind: 'partner', label: 'Partner contact', name: null };
+  }
+  if (comp === null || advocate === null) {
+    return { isSpecial: false, kind: 'unknown', label: 'Comp/advocate registry unavailable: cannot tell whether this is a complimentary account', name: null };
   }
   return { isSpecial: false, kind: null, label: null, name: null };
 }
@@ -226,11 +232,13 @@ async function applyProfileFlags(
   email: string,
   updates: Record<string, boolean | string>,
 ): Promise<{ error?: string; softSkip?: string }> {
-  const { data: existing } = await supabase
+  const { data: existing, error: selectError } = await supabase
     .from('user_profiles')
     .select('email')
     .eq('email', email)
     .maybeSingle();
+  // A failed read is UNKNOWN, never "no row, nothing to revoke": a revoke that cannot see the row has not revoked.
+  if (selectError) return { error: `profile lookup failed: ${selectError.message}` };
 
   if (existing) {
     const { error } = await supabase
@@ -411,6 +419,18 @@ export async function applyMemberGrant(opts: {
     return {
       success: false, email, tier: opts.tier, action: opts.action, status,
       welcomeEmailSent: false, message: `Failed to ${opts.action} access: ${kvError}`, error: kvError,
+    };
+  }
+
+  // A REVOKE whose profile write failed is not a revoke. hasBriefingsAccess() falls back to user_profiles.access_briefings
+  // and Team has no KV gate at all, so reporting success here would leave a cancelled customer with live access. Both stores
+  // were attempted above (idempotent, so a retry converges); report failure and write NO 'revoke' audit row, or a replay
+  // would read the account as already revoked.
+  if (!granting && flagError) {
+    const status = await getMemberStatus(email);
+    return {
+      success: false, email, tier: opts.tier, action: opts.action, status,
+      welcomeEmailSent: false, message: `Failed to revoke access: profile flags not written (${flagError})`, error: flagError,
     };
   }
 
@@ -805,6 +825,17 @@ export function computeVerdict(
       headline: `One-time Stripe payment · $${(stripe.totalPaid || 0).toLocaleString()}`,
       detail: 'Paid in Stripe (no active subscription). Safe to grant the matching tier.',
       requiresReason: false,
+    };
+  }
+  // Comp/advocate registry unavailable: do not present "no Stripe payment" as an ordinary non-complimentary account.
+  if (special?.kind === 'unknown') {
+    return {
+      level: 'warn',
+      headline: 'Comp/advocate registry unavailable — no Stripe payment on file',
+      detail: status.tier !== 'free'
+        ? `Holds ${status.tier.toUpperCase()} access with no Stripe payment, and the comp/advocate registry is unavailable — cannot tell whether this is a complimentary account. Verify before revoking or pick a source.`
+        : 'No Stripe record, and the comp/advocate registry is unavailable — cannot tell whether this is a complimentary account. Verify before acting or pick a source + note.',
+      requiresReason: true,
     };
   }
   // No Stripe payment found — the off-link case. Allowed, but needs a reason.

@@ -105,6 +105,8 @@ describe('planMembershipProEnd', () => {
     const life = deps({ listPurchases: vi.fn().mockResolvedValue([{ product_id: 'briefings_lifetime', product_name: null }]) });
     expect(await planMembershipProEnd('m@x.com', sub('sub_m', MEMBER, 'canceled'), life)).toEqual({ action: 'kept', keep: 'lifetime_purchase' });
     expect(await planMembershipProEnd('m@x.com', sub('sub_m', MEMBER, 'canceled'), deps({ isAdvocate: () => true }))).toEqual({ action: 'kept', keep: 'advocate' });
+    // registry unavailable: kept (check_failed), never revoked
+    expect(await planMembershipProEnd('m@x.com', sub('sub_m', MEMBER, 'canceled'), deps({ isAdvocate: () => null }))).toEqual({ action: 'kept', keep: 'check_failed', detail: 'advocate registry unavailable' });
   });
   it('keeps Pro on any lookup error (fail safe)', async () => {
     const d = deps({ lastAccessGrant: vi.fn().mockRejectedValue(new Error('db down')) });

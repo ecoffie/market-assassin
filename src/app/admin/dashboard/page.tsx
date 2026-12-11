@@ -528,6 +528,13 @@ export default function AdminDashboard() {
           setError('Invalid password');
           return;
         }
+        if (res.status === 503) {
+          // Metrics unavailable (e.g. the private account registry can't be read): show UNKNOWN, never stale or 0.
+          const body = await res.json().catch(() => ({} as { message?: string }));
+          setData(null);
+          setError(body.message || 'Metrics unavailable right now.');
+          return;
+        }
         throw new Error(`HTTP ${res.status}`);
       }
       const json = await res.json();

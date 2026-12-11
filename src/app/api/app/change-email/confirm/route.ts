@@ -18,6 +18,7 @@ import { twoFactorSecret, SIGN_IN_UNAVAILABLE } from '@/lib/auth/two-factor-secr
 import { createHash } from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import { reKeyAccountEmail } from '@/lib/mindy/rekey-account-email';
+import { captureVaultEpoch } from '@/lib/vault/write-fence';
 import { updateStripeCustomerEmail } from '@/lib/mindy/stripe-rekey-email';
 import { createMIAuthSessionToken } from '@/lib/two-factor-session';
 import { sendEmail } from '@/lib/send-email';
@@ -79,12 +80,21 @@ export async function POST(request: NextRequest) {
 
   const oldEmail = row.old_email as string;
   const newEmail = row.new_email as string;
+  // Both addresses, before the status writes and the collision lookup, so a Vault deletion that finishes
+  // while this runs is detected under the write fences.
+  const vaultEpoch = await captureVaultEpoch(oldEmail, newEmail);
 
   await sb.from('email_change_log').update({ status: 'verified', verified_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', row.id);
 
   // 1) Move the account data + Auth user.
   await sb.from('email_change_log').update({ status: 'executing', updated_at: new Date().toISOString() }).eq('id', row.id);
-  const reKey = await reKeyAccountEmail(oldEmail, newEmail, 'execute');
+  const reKey = await reKeyAccountEmail(oldEmail, newEmail, 'execute', { epoch: vaultEpoch });
+
+  if (reKey.fence) {
+    // Nothing was moved. Retryable: the link stays usable and the old address keeps working.
+    await sb.from('email_change_log').update({ status: 'failed', steps: reKey.steps, error: 'vault write fence', updated_at: new Date().toISOString() }).eq('id', row.id);
+    return NextResponse.json({ success: false, error: reKey.fence.error }, { status: reKey.fence.status });
+  }
 
   if (reKey.collision) {
     await sb.from('email_change_log').update({ status: 'blocked_collision', steps: reKey.steps, updated_at: new Date().toISOString() }).eq('id', row.id);

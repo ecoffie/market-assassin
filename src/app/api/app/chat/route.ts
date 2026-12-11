@@ -69,6 +69,7 @@ import { makeDibbsTool, SEARCH_DIBBS_TOOL_DEF, SEARCH_DIBBS } from '@/lib/chat/d
 import { makeReadWebPageTool, READ_WEB_PAGE_TOOL_DEF, READ_WEB_PAGE, urlsInText } from '@/lib/chat/read-web-page';
 import { makeGenerateDocumentTool, CREATE_DOCUMENT_TOOL_DEF, CREATE_DOCUMENT, isDocumentCreationRequest, parseCreateDocumentDeliverables, type CreateDocumentDeliverable } from '@/lib/chat/generate-document-tool';
 import { vaultDocEnabledFor } from '@/lib/vault/flags';
+import { captureVaultEpoch } from '@/lib/vault/write-fence';
 // Tools run ONLY through the chat tool executor (policy check at offer AND execution,
 // preflight, per-tool error capture, execution log). Never import runMcpTool here.
 import { createChatToolExecutor, type ChatExecutionRecord } from '@/lib/chat/chat-tool-executor';
@@ -585,6 +586,8 @@ export async function POST(request: NextRequest) {
   // MI 2FA token, signed query token, and legacy cookie via the helper.
   // requireStrongAuth: the same verification the Vault routes use (since R1 every caller is strong-only; the flag only
   // changes the error text). Chat reads private pursuit documents (search_my_pursuit_documents), so it says so.
+  // Taken before auth and the multi-second turn, so create_document can tell a Vault deletion finished since.
+  const vaultEpoch = vaultDocEnabledFor('generate', email) ? await captureVaultEpoch(email) : undefined;
   const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
   // Trace events: preview with ASK_MINDY_TRACE_EVENTS, or (any deploy) the VERIFIED email listed exactly in
   // ASK_MINDY_TRACE_ACCOUNTS (the scheduled regression's test account). The staging model selector stays env-only.
@@ -1458,6 +1461,7 @@ export async function POST(request: NextRequest) {
               callerEmail: auth.email!,
               request,
               chatSessionId: body.sessionId === sessionId ? turnSessionId : null,
+              ...(vaultEpoch ? { epoch: vaultEpoch } : {}),
               ...(requestedSections.length ? { requestedSections } : {}),
               // Research loops: a report missing its "How They Buy Now" section is refused once so the model can fix it.
               ...(researchTurn ? { retryForHeading: true } : {}),

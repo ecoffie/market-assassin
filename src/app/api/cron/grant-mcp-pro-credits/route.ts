@@ -28,6 +28,7 @@
  * on 2026-07-30 for exactly that reason. A mid-cycle heal fires a Slack alert,
  * because a heal means the purchase path missed someone.
  */
+import { primaryItem } from '@/lib/billing/subscription-items';
 import { teamSeatPlanForPriceId } from '@/lib/billing/team-seat-plans';
 import { isMembershipProSubscription, membershipGrandfatherStatus } from '@/lib/billing/app-subscription-end';
 import { promoMultiplier, type PromoSubscription } from '@/lib/billing/mindy-day-annual-promo';
@@ -39,9 +40,11 @@ import { listActivePrepaidEntitlements, catchUpPrepaidMonths, dueMonths, monthly
 import { collectCreditHealth, claimAlertOnce } from '@/lib/mcp/credit-health';
 import { PRO_MONTHLY_CREDITS, TEAM_MONTHLY_CREDITS, INTERNAL_MONTHLY_CREDITS } from '@/lib/mcp/packages';
 import { INTERNAL_TEAM_EMAILS } from '@/lib/api-auth';
-import { ADVOCATE_ACCOUNTS } from '@/lib/mindy/advocate-accounts';
+import { advocateAccountsOrNull } from '@/lib/mindy/advocate-accounts';
 import { proAllowanceDecision } from '@/lib/mcp/pro-allowance';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { shouldSendAlert } from '@/lib/ops-alert-dedup';
+import { getWriteClient } from '@/lib/supabase/server-clients';
 import {
   listPooledOrgsBySubscription, replenishPool, routeSubscriptionGrants, isPoolSchemaMissing, promoPoolCeiling,
   type PooledOrg,
@@ -60,8 +63,6 @@ const TEAM_AMOUNTS = new Set([49900, 499000, 402700]);         // Team $499/mo �
 const INTERNAL_TEAM = Array.from(new Set(
   [...INTERNAL_TEAM_EMAILS, 'branden@govcongiants.com', 'eric@govcongiants.com'].map((e) => e.toLowerCase().trim()),
 ));
-const ADVOCATES = Array.from(new Set(ADVOCATE_ACCOUNTS.map((a) => a.email.toLowerCase().trim())))
-  .filter((e) => !INTERNAL_TEAM.includes(e));
 
 type Group = 'internal' | 'advocate' | 'pro-sub' | 'team-sub' | 'sponsored' | 'prepaid';
 
@@ -99,18 +100,22 @@ async function activeSubscribers(): Promise<{
       // multiplies the amount below; the audience and the monthly key are unchanged.
       const mult = promoMultiplier(s as unknown as PromoSubscription);
       if (mult > 1) promoBySub.set(s.id, mult);
-      const amt = s.items.data[0]?.price?.unit_amount ?? 0;
+      // Pro + credit add-on subscriptions have two items: read the Pro/Team one.
+      // Unknown unit_amount stays null (never coerced to 0), so a missing price skips instead
+      // of looking like a free line.
+      const rawAmt = primaryItem(s)?.price?.unit_amount;
+      const amt = typeof rawAmt === 'number' ? rawAmt : null;
       // Team by seats: matched by price id (its amounts collide with credit plans), seats x 1,500.
       const seat = s.items.data.map((i) => teamSeatPlanForPriceId(i.price?.id)).find(Boolean) ?? null;
       const cust = s.customer;
       const email = (cust && typeof cust !== 'string' && !cust.deleted ? cust.email : null)?.toLowerCase();
       if (!email) continue;
       if (seat) subs.push({ email, amount: seat.plan.credits * mult, group: 'team-sub', subscriptionId: s.id });
-      else if (PRO_AMOUNTS.has(amt)) subs.push({ email, amount: PRO_MONTHLY_CREDITS * mult, group: 'pro-sub', subscriptionId: s.id });
+      else if (amt !== null && PRO_AMOUNTS.has(amt)) subs.push({ email, amount: PRO_MONTHLY_CREDITS * mult, group: 'pro-sub', subscriptionId: s.id });
       // A Team subscription whose organization is provisioned for pooling replenishes
       // its POOL instead (routeSubscriptionGrants below). Until it is provisioned, the
       // allowance still lands on the billing contact's personal balance, as before.
-      else if (TEAM_AMOUNTS.has(amt)) subs.push({ email, amount: TEAM_MONTHLY_CREDITS * mult, group: 'team-sub', subscriptionId: s.id });
+      else if (amt !== null && TEAM_AMOUNTS.has(amt)) subs.push({ email, amount: TEAM_MONTHLY_CREDITS * mult, group: 'team-sub', subscriptionId: s.id });
       // $99 Pro Member plan: grandfathered to the full Pro package (owner 2026-12-04), so the same
       // monthly Pro allowance on the same key. Matched by PRODUCT id, never by amount ($99 is also an
       // MCP credit plan's price). 1x: the Mindy Day promo is for annual Pro/Team purchases only.
@@ -143,9 +148,12 @@ async function pooledOrgs(): Promise<{ bySub: Map<string, PooledOrg>; poolMode: 
 /** Resolve final per-email targets (dedupe; keep the highest amount when an email matches twice). */
 async function buildTargets(month: string): Promise<{
   targets: Target[]; pools: PooledOrg[]; promoBySub: Map<string, number>; subError: string | null; sponsorError: string | null;
+  advocateError: string | null;
   poolError: string | null; poolMode: 'active' | 'legacy';
   proSuppressed: { email: string; reason: string; detail: string }[];
   prepaid: PrepaidEntitlement[]; prepaidError: string | null;
+  /** The private registry was unavailable: the advocate segment got NO grants this run (partial, never "healthy"). */
+  advocateRegistryUnavailable: boolean;
 }> {
   const proSuppressed: { email: string; reason: string; detail: string }[] = [];
   const byEmail = new Map<string, Target>();
@@ -159,7 +167,18 @@ async function buildTargets(month: string): Promise<{
     if (!prev || amount > prev.amount) byEmail.set(e, { email: e, amount, group, mode });
   };
   for (const email of INTERNAL_TEAM) consider(email, INTERNAL_MONTHLY_CREDITS, 'internal');
-  for (const email of ADVOCATES) consider(email, PRO_MONTHLY_CREDITS, 'advocate');
+  // Registry unavailable: skip ONLY the advocate segment so other segments still run,
+  // but surface advocateError so the run records an anomaly (500 + ops alert) for retry.
+  const advocates = advocateAccountsOrNull();
+  const advocateError = advocates === null
+    ? 'MINDY_PRIVATE_ACCOUNT_REGISTRIES unavailable: advocate segment skipped'
+    : null;
+  if (advocateError) {
+    console.error('[grant-mcp-pro-credits] advocate registry unavailable: advocate segment SKIPPED this run (no advocate grants); other segments proceed');
+  }
+  for (const { email } of advocates ?? []) {
+    if (!INTERNAL_TEAM.includes(email)) consider(email, PRO_MONTHLY_CREDITS, 'advocate');
+  }
   const { subs, activeIds, promoBySub, error } = await activeSubscribers();
   const { bySub, poolMode, poolError } = await pooledOrgs();
   const routed = routeSubscriptionGrants(
@@ -196,7 +215,10 @@ async function buildTargets(month: string): Promise<{
     prepaid.push(ent);
     if (dueMonths(ent, month).includes(month) && accessIsLive(ent, accessDate())) consider(ent.userEmail, ent.monthlyCredits, 'prepaid');
   }
-  return { targets: [...byEmail.values()], pools: routed.pools, promoBySub, subError: error, sponsorError, poolError, poolMode, proSuppressed, prepaid, prepaidError };
+  return {
+    targets: [...byEmail.values()], pools: routed.pools, promoBySub, subError: error, sponsorError, advocateError,
+    poolError, poolMode, proSuppressed, prepaid, prepaidError, advocateRegistryUnavailable: advocates === null,
+  };
 }
 
 export async function GET(request: NextRequest) {
@@ -214,7 +236,7 @@ export async function GET(request: NextRequest) {
   // granted). On any other day it is the DAILY SELF-HEAL pass: idempotent by the
   // same pro:<email>:<YYYY-MM> key, so it grants only whoever upstream missed.
   const isMonthStart = now.getUTCDate() === 1;
-  const { targets, pools, promoBySub, subError, sponsorError, poolError, poolMode, proSuppressed, prepaid, prepaidError } = await buildTargets(month);
+  const { targets, pools, promoBySub, subError, sponsorError, advocateError, poolError, poolMode, proSuppressed, prepaid, prepaidError, advocateRegistryUnavailable } = await buildTargets(month);
   // An account whose billing context could not be established got NO Pro grant this run.
   // That is a deferral (the daily self-heal retries), but it must be loud, never silent.
   const proDeferred = proSuppressed.filter((p) => p.reason === 'payer_unresolved');
@@ -222,7 +244,8 @@ export async function GET(request: NextRequest) {
 
   if (preview) {
     return NextResponse.json({
-      success: true, preview: true, month, audience: targets.length, byGroup, subError, sponsorError, poolError, poolMode,
+      success: true, preview: true, month, audience: targets.length, byGroup, subError, sponsorError, advocateError, poolError, poolMode,
+      ...(advocateRegistryUnavailable ? { partial: true, partialReason: 'advocate_registry_unavailable' } : {}),
       proSuppressed,
       pools: pools.map((p) => ({ orgId: p.orgId, name: p.name, seatLimit: p.seatLimit, monthlyCredits: p.monthlyCredits })),
       rates: { pro: PRO_MONTHLY_CREDITS, team: TEAM_MONTHLY_CREDITS, internal: INTERNAL_MONTHLY_CREDITS },
@@ -306,12 +329,15 @@ export async function GET(request: NextRequest) {
   // alerting on it would page every single day.
   const nothingHappened = isMonthStart && granted === 0 && alreadyHad === 0;
   const tooSmall = targets.length < INTERNAL_TEAM.length;
-  // A failed sponsor read is an anomaly for the same reason a failed Stripe read is: it
-  // silently drops a whole audience from the grant while the run still reports success.
-  const anomaly = Boolean(subError) || Boolean(sponsorError) || Boolean(prepaidError) || Boolean(poolError) || proDeferred.length > 0 || errors.length > 0 || nothingHappened || tooSmall;
+  // A failed sponsor or advocate registry read is an anomaly for the same reason a failed Stripe read is:
+  // it silently drops a whole audience segment from the grant while the run would otherwise report success.
+  // The advocate registry is split out of the generic anomaly alert: it has its own accurately worded, once-a-day
+  // alert below. It still makes the run incomplete (500, never reported healthy), so `anomaly` includes it.
+  const genuineAnomaly = Boolean(subError) || Boolean(sponsorError) || Boolean(prepaidError) || Boolean(poolError) || proDeferred.length > 0 || errors.length > 0 || nothingHappened || tooSmall;
+  const anomaly = genuineAnomaly || Boolean(advocateError);
 
   const summary = {
-    month, audience: targets.length, byGroup, granted, alreadyHad, subError, sponsorError,
+    month, audience: targets.length, byGroup, granted, alreadyHad, subError, sponsorError, advocateError,
     sponsoredSatisfied,
     prepaidError, prepaidEntitlements: prepaid.length,
     prepaidCatchUp: { granted: prepaidCatchUp.granted, alreadyClaimed: prepaidCatchUp.alreadyClaimed, forfeited: prepaidCatchUp.forfeited },
@@ -355,19 +381,47 @@ export async function GET(request: NextRequest) {
     }
   }
   if (anomaly) {
+    // Registry-unavailable: the advocate segment alone was skipped (everyone else was granted). One dedicated alert a
+    // day, because this cron runs daily and the condition lasts until the env is fixed; the generic ANOMALY alert below
+    // (paying-subscriber wording, no dedupe) would otherwise page on every run. The gate fails OPEN (a read failure
+    // sends), and sendOpsAlert commits the dedupe state only after Slack accepts the post.
+    let registryAlert: { ok: boolean; error?: string } | null = null;
+    if (advocateError) {
+      const registryAlertKey = 'mcp_grant_advocate_registry_unavailable';
+      const registryFingerprint = `${month}:${now.toISOString().slice(0, 10)}`;
+      try {
+        const gate = await shouldSendAlert(getWriteClient(), registryAlertKey, registryFingerprint);
+        if (gate.send) {
+          registryAlert = await sendOpsAlert({
+            subject: 'MCP credit grant incomplete: advocate refills skipped (private account registry unavailable)',
+            html: `<p>The MCP credit grant could not read the private account registry (MINDY_PRIVATE_ACCOUNT_REGISTRIES is missing or malformed), so the advocate segment got no refill this run. Every other segment was granted, and the run is marked incomplete (500) so it retries.</p>`
+              + `<p>Restore the registry configuration, then redeploy. The next run grants the advocates (idempotent per month).</p>`,
+            alertKey: registryAlertKey,
+            dedupe: { key: registryAlertKey, fingerprint: registryFingerprint },
+          });
+        }
+      } catch (e) {
+        registryAlert = { ok: false, error: (e as Error).message };
+      }
+      if (registryAlert && !registryAlert.ok) console.error(`[mcp-grant] REGISTRY ALERT NOT DELIVERED: ${registryAlert.error}`);
+    }
     // Ops alert → Slack (was email; internal health alerts were burying the inbox).
-    const anomalyAlert = await sendOpsAlert({
+    const anomalyAlert = genuineAnomaly ? await sendOpsAlert({
       subject: `MCP credit grant ANOMALY — ${month}`,
       html: `<p>The MCP credit grant ran but looks wrong — check it did not silently skip paying subscribers.</p>`
         + `<pre>${JSON.stringify(summary, null, 2)}</pre>`,
-    }).catch((e) => ({ ok: false, error: (e as Error).message }));
+    }).catch((e) => ({ ok: false, error: (e as Error).message })) : null;
     // Same trap as the heal alert: a Slack rejection RESOLVES with ok:false, it
     // does not throw. The 500 below is the durable signal either way, but a
     // silently-dropped anomaly alert should still be visible in the log.
-    if (!anomalyAlert.ok) console.error(`[mcp-grant] ANOMALY ALERT NOT DELIVERED: ${anomalyAlert.error}`);
+    if (anomalyAlert && !anomalyAlert.ok) console.error(`[mcp-grant] ANOMALY ALERT NOT DELIVERED: ${anomalyAlert.error}`);
     // Non-2xx → the dispatcher records status='error' in cron_job_runs, and the dispatcher-watchdog
     // surfaces it. This is the "we are aware" hook, on top of the mcp_credit_ledger grant rows.
-    return NextResponse.json({ success: false, anomaly: true, ...summary, healAlertDelivered: healAlert?.ok ?? null, healAlertError: healAlert?.error ?? null }, { status: 500 });
+    return NextResponse.json({
+      success: false, anomaly: true,
+      ...(advocateError ? { partial: true, partialReason: 'advocate_registry_unavailable', registryAlertDelivered: registryAlert?.ok ?? null } : {}),
+      ...summary, healAlertDelivered: healAlert?.ok ?? null, healAlertError: healAlert?.error ?? null,
+    }, { status: 500 });
   }
 
   // ── SPONSORED-CREDIT WATCH. Detection runs ALWAYS and is always reported; only the
