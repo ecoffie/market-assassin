@@ -2,7 +2,7 @@
 
 An Ask Mindy answer, an extraction, a search ranking or a drafted section is a product claim. A change that can move one ships with an eval that shows it did not get worse. "The prompt reads better" is not evidence. A before/after on a frozen gold set is.
 
-This page holds the rule and the mechanics. Release authority is unchanged: root `CLAUDE.md` rule 15 and `docs/agents/release-trains.md` win over anything here.
+This page holds the rule and the mechanics. The standards behind it (golden sets, deterministic checks first, trajectory grading, independent judges, human calibration, separate dimensions, pass@k and pass^k, reproducibility, production failures as tests, release gates, outcome over token cost) are in `docs/agents/evaluation-principles.md`. Release authority is unchanged: root `CLAUDE.md` rule 15 and `docs/agents/release-trains.md` win over anything here.
 
 ## The rule
 
