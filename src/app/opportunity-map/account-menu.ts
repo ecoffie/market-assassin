@@ -52,6 +52,8 @@ const ACCOUNT_MENU_BASE_CSS =
   + '.mindy-acct-hd{padding:13px 15px;border-bottom:1px solid var(--hair,#f0f3f7)}'
   + '.mindy-acct-hd .nm{font:700 14px Inter,system-ui,sans-serif;color:var(--ink,#111c26);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
   + '.mindy-acct-hd .em{font:500 12.5px Inter,system-ui,sans-serif;color:var(--sub,#6b7787);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}'
+  // Read-only plan line under the name/email (customer call 2026-12-11) — not a menu item.
+  + '.mindy-acct-hd .pl{font:600 12px Inter,system-ui,sans-serif;color:#1b3a6b;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
   + '.mindy-acct-menu a{display:flex;align-items:center;gap:10px;padding:10px 15px;font:600 13.5px Inter,system-ui,sans-serif;color:var(--ink,#111c26);text-decoration:none;cursor:pointer;background:none;border:0;width:100%;text-align:left}'
   + '.mindy-acct-menu a:hover{background:var(--wash,#f7f9fb)}'
   + '.mindy-acct-menu a svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}'
@@ -167,7 +169,7 @@ export function accountMenuHtml(identity?: { email?: string | null; name?: strin
   + inner
   + '</button>'
   + '<div class="mindy-acct-menu" id="mindyAcctMenu" role="menu">'
-  + '<div class="mindy-acct-hd" id="mindyAcctHd" style="display:' + hdDisplay + '"><div class="nm" id="mindyAcctNm">' + escText(hdName) + '</div><div class="em" id="mindyAcctEm">' + escText(hdEmail) + '</div></div>'
+  + '<div class="mindy-acct-hd" id="mindyAcctHd" style="display:' + hdDisplay + '"><div class="nm" id="mindyAcctNm">' + escText(hdName) + '</div><div class="em" id="mindyAcctEm">' + escText(hdEmail) + '</div><div class="pl" id="mindyAcctPlanLine" style="display:none"></div></div>'
   // EXACTLY five items + Sign out (owner, 2026-12-03): App · Help Desk Ticket · Settings · Free how-to
   // course · Talk to the team. Everything else (Map pages, Vault, credits, billing, prompts, roadmap…)
   // was removed from this menu — those pages still exist and are reached from their own navigation.
@@ -232,6 +234,23 @@ export const ACCOUNT_MENU_JS = '<script>'
   // (isProEmail, the requirePro gate's verdict: Pro, Team, trial, staff). Pro gets a quiet "Pro" badge
   // (→ billing) and no Upgrade button. Display only; no entitlement logic changes.
   + 'function paintPlan(d){if(document.getElementById("mindyPlan")||document.getElementById("mindyUpg"))return;var p=wrap.parentNode;if(!p)return;var scope=wrap.closest("header")||p;scope.querySelectorAll(\'a[href="/pricing"]\').forEach(function(a){if(!a.closest("#mindyAcctMenu"))a.style.display="none";});var top=d.plan==="team"||d.plan==="enterprise";var pro=!top&&(d.plan==="pro"||d.proFeatures===true);if(pro){var b=document.createElement("a");b.id="mindyPlan";b.className="mindy-plan";b.href="/app?panel=settings&section=credits&tab=billing";b.title="Your plan";b.textContent="Pro";p.insertBefore(b,wrap);return;}var u=document.createElement("a");u.id="mindyUpg";u.className="mindy-upg";u.href=top?"/app?panel=settings&section=credits&tab=billing":"/pricing";u.textContent=top?"Add credits":"Upgrade";p.insertBefore(u,wrap);}'
+  // Plan line in the menu header (customer call, 2026-12-11: a prospect could not tell Free vs the
+  // 14-day trial vs Pro). Display only, from data the app already serves: /api/app/me plan (the same
+  // verdict as the Pro badge above) and its per-user trialEndsAt; for Pro/Team, the FIRST menu open
+  // reads /api/app/billing/subscriptions (Stripe trial_end, as Settings > Billing shows since #3163)
+  // once, and only a trial whose server-resolved appTier (Mindy app subscriptions only; Pro and Team share one
+  // Stripe product name) equals the resolved plan. A Team seat member's personal Pro trial must not read "Team
+  // trial", a non-Mindy trial (appTier null) never reads as a Mindy trial, a pooled Team seat never shows a
+  // personal Pro trial, and an active subscription of the same tier suppresses a trialing one. Else "<plan> plan".
+  // Unknown plan shows no line. No credits here (owner 2026-12-03: credits live in Settings).
+  + 'var planD=null,subsAsked=false;'
+  + 'function fmtDay(iso){var d=new Date(iso);if(isNaN(d.getTime()))return "";return d.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});}'
+  + 'function planName(d){var p=d&&d.plan;if(p==="team")return "Team";if(p==="enterprise")return "Enterprise";if(p==="pro"||(d&&d.proFeatures===true))return "Pro";if(p==="free")return "Free";return "";}'
+  + 'function setPlanLine(s){var el=document.getElementById("mindyAcctPlanLine");if(!el)return;el.textContent=s;el.style.display=s?"block":"none";}'
+  + 'function trialLine(n,iso){var day=iso?fmtDay(iso):"";return day?n+" trial \u00b7 ends "+day:"";}'
+  + 'function paintPlanLine(d){planD=d;var n=planName(d);setPlanLine(n?(trialLine(n,d.trialEndsAt)||n+" plan"):"");if(menu.classList.contains("open"))checkTrial();}'
+  + 'function checkTrial(){if(subsAsked||!planD||planD.trialEndsAt)return;var n=planName(planD);if(n!=="Pro"&&n!=="Team")return;subsAsked=true;'
+  +   'fetch("/api/app/billing/subscriptions?email="+encodeURIComponent(em),{credentials:"same-origin",headers:{"x-mi-auth-token":t,"x-user-email":em}}).then(function(r){return r.ok?r.json():null;}).then(function(s){if(!s||!Array.isArray(s.subscriptions))return;if(n==="Pro"&&s.teamPool)return;var tier=n==="Team"?"team":"pro";var mine=s.subscriptions.filter(function(x){return x&&x.kind==="app"&&x.appTier===tier;});if(mine.some(function(x){return x.status==="active";}))return;var tr=mine.filter(function(x){return x.status==="trialing";})[0];var line=tr?trialLine(n,tr.trialEnd||tr.currentPeriodEnd):"";if(line)setPlanLine(line);}).catch(function(){});}'
   // Login streak + UEI ranking chips (owner, 2026-11-19), just before the credits pill. The streak
   // POST also records today's visit (server picks the day; idempotent). Each chip shows only on a real
   // answer: an unreadable streak or ranking shows nothing, never a fake "0" or "#1". No UEI → "Get
@@ -245,12 +264,12 @@ export const ACCOUNT_MENU_JS = '<script>'
   + 'if(!t||tokExpired(t)){paintSignedOut();return;}'
   + 'if(em){paintInitial("",em);renderHeader("");}'
   + 'var meHdrs={"x-mi-auth-token":t};if(em)meHdrs["x-user-email"]=em;'
-  + 'fetch("/api/app/me"+(em?("?email="+encodeURIComponent(em)):""),{credentials:"same-origin",headers:meHdrs}).then(function(r){if(r.status===401){paintSignedOut();return null;}return r.ok?r.json():null;}).then(function(d){if(!d||!d.email)return;announce("valid");em=d.email;renderAvatar(d.name||"",d.picture||"");renderHeader(d.name||"");paintPlan(d);paintGame(t,em);}).catch(function(){});'
+  + 'fetch("/api/app/me"+(em?("?email="+encodeURIComponent(em)):""),{credentials:"same-origin",headers:meHdrs}).then(function(r){if(r.status===401){paintSignedOut();return null;}return r.ok?r.json():null;}).then(function(d){if(!d||!d.email)return;announce("valid");em=d.email;renderAvatar(d.name||"",d.picture||"");renderHeader(d.name||"");paintPlan(d);paintPlanLine(d);paintGame(t,em);}).catch(function(){});'
   // Settings → inside /app, switch to the Settings panel in place (window.__mindyOpenSettings, set by
   // /app). Everywhere else the href takes you to /app?panel=settings. There is no second Settings.
   + 'var setLink=document.getElementById("mindyAcctSettings");if(setLink)setLink.addEventListener("click",function(e){if(typeof window.__mindyOpenSettings==="function"){e.preventDefault();setOpen(false);window.__mindyOpenSettings();}});'
   // Dropdown open/close + click-away + Esc.
-  + 'function setOpen(o){menu.classList.toggle("open",o);btn.setAttribute("aria-expanded",o?"true":"false");}'
+  + 'function setOpen(o){if(o)checkTrial();menu.classList.toggle("open",o);btn.setAttribute("aria-expanded",o?"true":"false");}'
   + 'btn.onclick=function(e){e.stopPropagation();setOpen(!menu.classList.contains("open"));};'
   + 'document.addEventListener("click",function(e){if(!wrap.contains(e.target))setOpen(false);});'
   + 'document.addEventListener("keydown",function(e){if(e.key==="Escape")setOpen(false);});'

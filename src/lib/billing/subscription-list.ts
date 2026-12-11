@@ -15,6 +15,8 @@ import { MCP_SUBSCRIPTION_TYPE } from '@/lib/mcp/stripe-subscription';
 import { appTierForAmount } from '@/lib/mcp/app-tier-subscription';
 import { hasEarlyUpgradeFlag } from '@/lib/mcp/trial-upgrade-bonus';
 import { appTierItem, primaryItem, subscriptionTotalCents } from './subscription-items';
+import { isMindyAppSubscription, isTeamSubscription } from './app-subscription-end';
+import { teamSeatPlanForPriceId } from './team-seat-plans';
 import { PRO_CREDIT_ADDONS, type AddonPlanId } from './pro-credit-addons';
 
 export type SubscriptionKind = 'mcp' | 'app';
@@ -39,6 +41,13 @@ export interface SubscriptionRow {
    */
   trialUpgradeEligible: boolean;
   creditAddonIds: AddonPlanId[] | null;
+  /**
+   * The Mindy app tier this subscription is, or null when it is not a Mindy app subscription at all
+   * (an MCP credits plan, or another product on the shared Stripe account: FHC, Academy, coaching,
+   * Alert Pro). Display metadata only; `planName` is the Stripe product name ("Mindy Ai" for BOTH
+   * Pro and Team), so it can never tell the tiers apart.
+   */
+  appTier: 'pro' | 'team' | null;
 }
 
 const LIVE = new Set<Stripe.Subscription.Status>(MANAGEABLE_SUB_STATUSES);
@@ -54,6 +63,20 @@ export function subscriptionKind(sub: Pick<Stripe.Subscription, 'metadata' | 'it
     if (subscriptionGrantForPriceId(priceId)) return 'mcp';
   }
   return 'app';
+}
+
+/**
+ * Same classification the server-side entitlement code uses: the Mindy app product
+ * (isMindyAppSubscription), Team by isTeamSubscription (metadata tier / Team price / Team amount) or a
+ * Team seat-plan price id (teamSeatPlanForPriceId), otherwise Pro. Read-only.
+ */
+export function appTierForSubscription(sub: Stripe.Subscription): 'pro' | 'team' | null {
+  if (subscriptionKind(sub) !== 'app' || !isMindyAppSubscription(sub)) return null;
+  const seatPlan = (sub.items?.data ?? []).some((i) => {
+    const priceId = typeof i.price === 'string' ? i.price : i.price?.id;
+    return teamSeatPlanForPriceId(priceId) !== null;
+  });
+  return seatPlan || isTeamSubscription(sub) ? 'team' : 'pro';
 }
 
 export function describeSubscription(
@@ -89,6 +112,7 @@ export function describeSubscription(
     cancelAtPeriodEnd: !!sub.cancel_at_period_end,
     billedTo,
     creditAddonIds,
+    appTier: appTierForSubscription(sub),
     trialUpgradeEligible:
       kind === 'app'
       && sub.status === 'trialing'
