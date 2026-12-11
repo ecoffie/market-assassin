@@ -136,18 +136,30 @@ const ROAD_SRC = ROAD_WORK_WORD.source, CIVIL_SRC = CIVIL_WORKS_WORD.source;
 const ROAD_NEAR_CIVIL = new RegExp(`${ROAD_SRC}(?:\\W+\\w+){0,2}?\\W+${CIVIL_SRC}|${CIVIL_SRC}(?:\\W+\\w+){0,2}?\\W+${ROAD_SRC}`, 'i');
 // Words that make "maintenance"/"repair" describe a SYSTEM, not pavement: "highway software maintenance",
 // "bridge monitoring system repair". These keep their own market (IT / equipment), never the road pin.
-const NOT_CIVIL_WORKS_WORDS = /\b(?:software|systems?|data|analytics|applications?|apps?|cyber\w*|sensors?|radios?|it\s+(?:support|services))\b/i;
+// "it support"/"it services" is NOT here: this list is case-insensitive, so it read the pronoun ("the agency it
+// services", "It services the bridge") as IT. IT_ACRONYM handles the acronym (Codex on #3051, issue #3068).
+const NOT_CIVIL_WORKS_WORDS = /\b(?:software|systems?|data|analytics|applications?|apps?|cyber\w*|sensors?|radios?)\b/i;
 // "IT" as the ACRONYM: uppercase anywhere, or lowercase "it" directly beside an IT work noun ("it maintenance",
 // "highway it maintenance", "it help desk"). The plain pronoun ("we do road repair, can you find it") must not veto.
-const IT_WORK_NOUN = '(?:maintenance|modernization|infrastructure|operations|help\\s*desk|helpdesk|systems?|support|services|contracts?|staffing|consulting|security|equipment|department|projects?|solutions)';
-// Lowercase or sentence-initial capitalised "It" counts as the acronym only beside an IT work noun ("It maintenance for
-// the highway department"); a pronoun is followed by a verb ("It needs road repair"), which never matches the noun list.
-// A capitalised "It" is usually the sentence-initial PRONOUN, so it counts as the acronym only before nouns that
-// are never verbs; "It contracts for road repair" / "It services the bridge" keep their road pin.
-const IT_NOUN_NOT_VERB = '(?:maintenance|modernization|infrastructure|operations|help\\s*desk|helpdesk|systems|staffing|consulting|department|solutions)';
-const IT_ACRONYM = new RegExp(`\\bIT\\b|\\bit\\s+${IT_WORK_NOUN}\\b|\\bIt\\s+${IT_NOUN_NOT_VERB}\\b`);
-// "network" only in its IT sense: a ROAD network ("road network maintenance") is civil work and keeps the pin.
-const IT_NETWORK = /(?<!\b(?:road|roadway|highway|street|bridge|transportation)\s)\bnetwork\s+(?:security|equipment|infrastructure|monitoring|administration|operations|engineering)\b|\b(?:computer|data|IT|wireless|fiber|telecom\w*|ethernet|LAN|local\s+area)\s+networks?\b/i;
+// Nouns that are never verbs: "it maintenance", "it equipment".
+const IT_NOUN = '(?:maintenance|modernization|infrastructure|operations|help\\s*desk|helpdesk|staffing|consulting|department|solutions|equipment|hardware|systems?|security)';
+// Nouns that are also verbs after the pronoun: "it services", "it supports", "it contracts", "it projects".
+const IT_NOUN_OR_VERB = '(?:support|services|contracts?|projects?)';
+// A pronoun + verb has an object or ends a relative clause: "It services the bridge", "the agency it services".
+const VERB_OBJECT = '(?:the|a|an|our|their|its|his|her|this|that|these|those|all|every|each)\\b';
+const IT_ACRONYM = new RegExp(
+  '\\bIT\\b'
+  + `|\\bit\\s+${IT_NOUN}\\b`
+  + `|\\bit\\s+${IT_NOUN_OR_VERB}\\b(?!\\s+${VERB_OBJECT})(?<!\\b(?:the|a|an|our|their|that|this)\\s+\\w+\\s+it\\s+\\w+(?=\\s*[.!?]?\\s*$))`
+  // A capitalised "It" is the acronym only where a sentence starts ("It maintenance for the highway department") and
+  // only before a noun that is never a verb. Mid-sentence ("Can It help desk staff find…") it is the pronoun, and
+  // "It contracts for road repair" / "It services the bridge" keep their road pin.
+  + `|(?:^|[.!?;:]\\s+)It\\s+${IT_NOUN}\\b`,
+);
+// "network" only in its IT sense: a ROAD network ("road network maintenance", any spacing) is civil work and keeps the
+// pin. Network HARDWARE is IT beside any word: "bridge network cable replacement", "network switch replacement for
+// highway offices" (Codex on #3044, issue #3068).
+const IT_NETWORK = /(?<!\b(?:road|roadway|highway|street|bridge|transportation)\s+)\bnetwork\s+(?:security|equipment|infrastructure|monitoring|administration|operations|engineering)\b|\bnetwork\s+(?:switch(?:es)?|routers?|firewalls?|cables?|cabling|hardware|access\s+points?)\b|\b(?:wireless\s+)?access\s+points?\b|\b(?:computer|data|IT|wireless|fiber|telecom\w*|ethernet|LAN|local\s+area)\s+networks?\b/i;
 const NOT_CIVIL_WORKS = { test: (s: string) => NOT_CIVIL_WORKS_WORDS.test(s) || IT_ACRONYM.test(s) || IT_NETWORK.test(s) };
 export function namesRoadBridgeWork(phrase: string): boolean {
   const s = phrase.replace(ROAD_AGENCY_NAME, ' ');
