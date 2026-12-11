@@ -2,9 +2,11 @@
  * Ask Mindy history: pinned conversations. GET returns pinned_at from ONE query (pinned first, then newest,
  * limit 120; pins are capped at 20 so none can fall outside it) and survives the pinned_at column not existing
  * yet. PATCH validates its body, applies the same Ask Mindy entitlement as GET, enforces the 20-pin cap
- * (refusing when the count is unknown), and pins / unpins only the caller's own conversation.
+ * (refusing when the count is unknown), and pins / unpins only the caller's own conversation. A pin change that
+ * was received before a newer one (a late original statement) is refused by the pin_changed_at compare-and-set
+ * (#3025 P1-1), and the route keeps working before that column exists.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const ME = 'pro@example.com';
 const OTHER = 'someone@else.com';
@@ -13,7 +15,7 @@ const S2 = '22222222-2222-4222-8222-222222222222';
 const S3 = '33333333-3333-4333-8333-333333333333';
 const THEIRS = '44444444-4444-4444-8444-444444444444';
 
-type Row = { id: string; user_email: string; title: string; message_count: number | null; updated_at: string; pinned_at?: string | null };
+type Row = { id: string; user_email: string; title: string; message_count: number | null; updated_at: string; pinned_at?: string | null; pin_changed_at?: string | null };
 type Query = {
   selectCols: string; head: boolean; counted: boolean; eq: Record<string, unknown>; neq: Record<string, unknown>;
   orExpr: string | null;
@@ -23,13 +25,18 @@ type Query = {
 const state: {
   rows: Row[];
   columnMissing: boolean;
+  /** pin_changed_at (the compare-and-set column) does not exist yet. */
+  casColumnMissing: boolean;
+  /** Gates for the next UPDATE statements: each one waits for its gate before it executes (a statement still queued in Postgres). */
+  heldUpdates: Array<Promise<void>>;
+  heldCount: number;
   nullCount: boolean;
   entitled: boolean;
   authOk: boolean;
   missingError: { code: string; message: string };
   queries: Query[];
   updates: Array<{ values: Record<string, unknown>; filters: Record<string, unknown> }>;
-} = { rows: [], columnMissing: false, nullCount: false, entitled: true, authOk: true, missingError: { code: '', message: '' }, queries: [], updates: [] };
+} = { rows: [], columnMissing: false, casColumnMissing: false, heldUpdates: [], heldCount: 0, nullCount: false, entitled: true, authOk: true, missingError: { code: '', message: '' }, queries: [], updates: [] };
 
 const MISSING = { code: '42703', message: 'column mindy_chat_sessions.pinned_at does not exist' };
 
@@ -52,28 +59,36 @@ function builder() {
   q.not = (k: string, op: string, v: unknown) => { if (k === 'pinned_at' && op === 'is' && v === null) qs.pinnedFilter = 'not-null'; return q; };
   q.order = (k: string, o?: Record<string, unknown>) => { qs.orders.push([k, o]); return q; };
   q.limit = (n: number) => { qs.limit = n; return q; };
-  q.then = (res: (v: unknown) => unknown) => {
+  const exec = (): Promise<unknown> => {
     const touchesPinned = qs.selectCols.includes('pinned_at') || qs.pinnedFilter !== null
       || qs.orders.some(([k]) => k === 'pinned_at') || (qs.update && 'pinned_at' in qs.update);
     // Real supabase-js: a HEAD error response has no body, so the error arrives as { message: '' } (no code, no
     // column name). Only a request with a body carries the Postgres error.
-    if (state.columnMissing && touchesPinned) return Promise.resolve({ data: null, error: qs.head ? { message: '' } : state.missingError, count: null }).then(res);
+    if (state.columnMissing && touchesPinned) return Promise.resolve({ data: null, error: qs.head ? { message: '' } : state.missingError, count: null });
+    const touchesCas = qs.selectCols.includes('pin_changed_at') || (qs.update && 'pin_changed_at' in qs.update)
+      || (qs.orExpr?.includes('pin_changed_at') ?? false);
+    if (state.casColumnMissing && touchesCas) {
+      return Promise.resolve({ data: null, error: { code: '42703', message: 'column mindy_chat_sessions.pin_changed_at does not exist' }, count: null });
+    }
     let rows = state.rows.filter((r) => Object.entries(qs.eq).every(([k, v]) => (r as Record<string, unknown>)[k] === v))
       .filter((r) => Object.entries(qs.neq).every(([k, v]) => (r as Record<string, unknown>)[k] !== v));
     if (qs.orExpr === 'message_count.is.null,message_count.neq.0') {
       rows = rows.filter((r) => r.message_count === null || r.message_count !== 0);
     }
     if (qs.pinnedFilter === 'not-null') rows = rows.filter((r) => r.pinned_at);
-    if (qs.head) return Promise.resolve({ data: null, error: null, count: state.nullCount ? null : rows.length }).then(res);
+    // The compare-and-set predicate, evaluated NOW (when the statement runs), like Postgres does after any lock wait.
+    const cas = qs.update ? /^pin_changed_at\.is\.null,pin_changed_at\.lt\.(.+)$/.exec(qs.orExpr ?? '') : null;
+    if (cas) rows = rows.filter((r) => !r.pin_changed_at || Date.parse(r.pin_changed_at) < Date.parse(cas[1]));
+    if (qs.head) return Promise.resolve({ data: null, error: null, count: state.nullCount ? null : rows.length });
     if (qs.counted && !qs.update) {
       const total = state.nullCount ? null : rows.length;
       const page = qs.limit !== null ? rows.slice(0, qs.limit) : rows;
-      return Promise.resolve({ data: page.map((r) => ({ id: r.id })), error: null, count: total }).then(res);
+      return Promise.resolve({ data: page.map((r) => ({ id: r.id })), error: null, count: total });
     }
     if (qs.update) {
-      state.updates.push({ values: qs.update, filters: { ...qs.eq } });
+      if (rows.length) state.updates.push({ values: qs.update, filters: { ...qs.eq } }); // only statements that wrote a row
       rows.forEach((r) => Object.assign(r, qs.update));
-      return Promise.resolve({ data: rows.map((r) => ({ ...r })), error: null, count: rows.length }).then(res);
+      return Promise.resolve({ data: rows.map((r) => ({ ...r })), error: null, count: rows.length });
     }
     // Apply orders: pinned_at desc nulls last, then updated_at desc.
     rows = [...rows].sort((a, b) => {
@@ -91,7 +106,12 @@ function builder() {
     if (qs.limit !== null) rows = rows.slice(0, qs.limit);
     const cols = qs.selectCols.split(',').map((c) => c.trim());
     const data = rows.map((r) => Object.fromEntries(cols.map((c) => [c, (r as Record<string, unknown>)[c] ?? null])));
-    return Promise.resolve({ data, error: null }).then(res);
+    return Promise.resolve({ data, error: null });
+  };
+  q.then = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => {
+    const gate = qs.update && state.heldUpdates.length ? state.heldUpdates.shift()! : null;
+    if (gate) state.heldCount += 1;
+    return (gate ? gate.then(exec) : Promise.resolve().then(exec)).then(res, rej);
   };
   return q;
 }
@@ -101,7 +121,7 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://x.supabase.co'); vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'srk');
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  state.columnMissing = false; state.nullCount = false; state.entitled = true; state.authOk = true; state.missingError = MISSING;
+  state.columnMissing = false; state.casColumnMissing = false; state.heldUpdates = []; state.heldCount = 0; state.nullCount = false; state.entitled = true; state.authOk = true; state.missingError = MISSING;
   state.queries = []; state.updates = [];
   state.rows = [
     { id: S1, user_email: ME, title: 'Navy cyber', message_count: 4, updated_at: '2024-12-03T00:00:00Z', pinned_at: null },
@@ -188,7 +208,8 @@ describe('chat-sessions PATCH: pin / unpin', () => {
     const { status, body } = await patch({ email: ME, sessionId: S2, pinned: false });
     expect(status).toBe(200);
     expect(body.session.pinned_at).toBeNull();
-    expect(state.updates[0].values).toEqual({ pinned_at: null });
+    expect(Object.keys(state.updates[0].values).sort()).toEqual(['pin_changed_at', 'pinned_at']);
+    expect(state.updates[0].values.pinned_at).toBeNull();
     expect(state.queries.some((q) => q.head || q.counted)).toBe(false);
   });
 
@@ -293,6 +314,165 @@ describe('chat-sessions PATCH: pin / unpin', () => {
     const { status } = await patch({ email: ME, sessionId: S1, pinned: true });
     expect(status).toBe(401);
     expect(state.queries).toEqual([]);
+    expect(state.updates).toEqual([]);
+  });
+});
+
+describe('chat-sessions PATCH: late-write compare-and-set (#3025 P1-1)', () => {
+  const T0 = Date.parse('2026-12-11T10:00:00.000Z');
+  const at = (sec: number) => new Date(T0 + sec * 1000).toISOString();
+  const row = (id: string) => state.rows.find((r) => r.id === id)!;
+  const hold = () => {
+    let release!: () => void;
+    state.heldUpdates.push(new Promise<void>((r) => { release = r; }));
+    return release;
+  };
+
+  // Not vi.waitFor: with fake timers it ADVANCES the faked clock while it polls, which would move the receive time.
+  const statementHeld = async () => {
+    for (let i = 0; i < 400 && state.heldCount < 1; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(state.heldCount).toBe(1);
+  };
+
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('a late original PIN (gateway timeout, retry, unpin, original commits last) does not re-pin', async () => {
+    vi.setSystemTime(T0);
+    const releaseOriginal = hold();
+    const original = patch({ email: ME, sessionId: S1, pinned: true }); // its statement is still queued in Postgres
+    await statementHeld();
+
+    vi.setSystemTime(T0 + 10_000); // the panel's retry
+    expect((await patch({ email: ME, sessionId: S1, pinned: true })).status).toBe(200);
+    expect(row(S1).pinned_at).toBe(at(10));
+
+    vi.setSystemTime(T0 + 20_000); // then the user unpins
+    expect((await patch({ email: ME, sessionId: S1, pinned: false })).status).toBe(200);
+    expect(row(S1).pinned_at).toBeNull();
+
+    releaseOriginal(); // the original statement finally runs, last
+    const late = await original;
+    expect(row(S1).pinned_at).toBeNull();
+    expect(late.status).toBe(409);
+    expect(late.body.error).toBe('pin_conflict');
+    expect(late.body.session.pinned_at).toBeNull();
+    // The write that was refused never reached the row.
+    expect(state.updates.map((u) => u.values.pinned_at)).toEqual([at(10), null]);
+  });
+
+  it('a late original UNPIN does not undo a newer pin either', async () => {
+    row(S2).pinned_at = at(-100);
+    vi.setSystemTime(T0);
+    const release = hold();
+    const original = patch({ email: ME, sessionId: S2, pinned: false });
+    await statementHeld();
+    vi.setSystemTime(T0 + 5_000);
+    expect((await patch({ email: ME, sessionId: S2, pinned: false })).status).toBe(200);
+    vi.setSystemTime(T0 + 9_000);
+    expect((await patch({ email: ME, sessionId: S2, pinned: true })).status).toBe(200);
+    release();
+    const late = await original;
+    expect(row(S2).pinned_at).toBe(at(9));
+    expect(late.status).toBe(409);
+    expect(late.body.error).toBe('pin_conflict');
+  });
+
+  it('a stale request whose outcome is already the current state succeeds (a retry that lost to its own original)', async () => {
+    vi.setSystemTime(T0);
+    const release = hold();
+    const original = patch({ email: ME, sessionId: S1, pinned: true });
+    await statementHeld();
+    vi.setSystemTime(T0 + 3_000);
+    expect((await patch({ email: ME, sessionId: S1, pinned: true })).status).toBe(200);
+    release();
+    const late = await original;
+    expect(late.status).toBe(200);
+    expect(late.body.session.pinned_at).toBe(at(3));
+    expect(row(S1).pinned_at).toBe(at(3));
+  });
+
+  it('sequential changes in time order all apply (the guard never blocks an in-order write)', async () => {
+    for (const [sec, pinned] of [[0, true], [1, false], [2, true], [3, false]] as const) {
+      vi.setSystemTime(T0 + sec * 1000);
+      expect((await patch({ email: ME, sessionId: S1, pinned })).status).toBe(200);
+      expect(Boolean(row(S1).pinned_at)).toBe(pinned);
+    }
+    expect(row(S1).pin_changed_at).toBe(at(3));
+  });
+
+  it('the first change to a conversation that has no pin_changed_at yet applies', async () => {
+    vi.setSystemTime(T0);
+    expect(row(S2).pin_changed_at).toBeUndefined(); // an existing pin from before the migration
+    expect((await patch({ email: ME, sessionId: S2, pinned: false })).status).toBe(200);
+    expect(row(S2).pinned_at).toBeNull();
+  });
+
+  it('stamps pinned_at and pin_changed_at with the time the request was RECEIVED, before any await', async () => {
+    vi.setSystemTime(T0);
+    const release = hold();
+    const p = patch({ email: ME, sessionId: S1, pinned: true });
+    await statementHeld();
+    vi.setSystemTime(T0 + 60_000); // the statement runs a minute later
+    release();
+    expect((await p).status).toBe(200);
+    expect(row(S1).pinned_at).toBe(at(0));
+    expect(row(S1).pin_changed_at).toBe(at(0));
+  });
+
+  it('still 404s a conversation that is not the caller’s (never a pin_conflict, never a write)', async () => {
+    vi.setSystemTime(T0);
+    const { status, body } = await patch({ email: ME, sessionId: THEIRS, pinned: true });
+    expect(status).toBe(404);
+    expect(body.error).toBe('conversation not found');
+    expect(row(THEIRS).pinned_at).toBeNull();
+  });
+
+  describe('before migration 20261211 is applied (pin_changed_at absent)', () => {
+    beforeEach(() => { state.casColumnMissing = true; });
+
+    it('pin and unpin still work, with the unguarded update', async () => {
+      vi.setSystemTime(T0);
+      const pin = await patch({ email: ME, sessionId: S1, pinned: true });
+      expect(pin.status).toBe(200);
+      expect(pin.body.session.pinned_at).toBe(at(0));
+      expect(state.updates).toHaveLength(1);
+      expect(Object.keys(state.updates[0].values)).toEqual(['pinned_at']);
+
+      vi.setSystemTime(T0 + 1_000);
+      const unpin = await patch({ email: ME, sessionId: S1, pinned: false });
+      expect(unpin.status).toBe(200);
+      expect(row(S1).pinned_at).toBeNull();
+    });
+
+    it('a conversation that is not the caller’s is still a 404', async () => {
+      const { status, body } = await patch({ email: ME, sessionId: THEIRS, pinned: true });
+      expect(status).toBe(404);
+      expect(body.error).toBe('conversation not found');
+    });
+
+    it('pin_changed_at AND pinned_at both missing is still 409 pinning_unavailable', async () => {
+      state.columnMissing = true;
+      state.missingError = { code: '42703', message: 'column mindy_chat_sessions.pinned_at does not exist' };
+      const { status, body } = await patch({ email: ME, sessionId: S2, pinned: false });
+      expect(status).toBe(409);
+      expect(body.error).toBe('pinning_unavailable');
+    });
+
+    it('listing is unaffected (GET never reads pin_changed_at)', async () => {
+      const { status, body } = await list();
+      expect(status).toBe(200);
+      expect(body.sessions).toHaveLength(3);
+      expect(state.queries.every((q) => !q.selectCols.includes('pin_changed_at'))).toBe(true);
+    });
+  });
+
+  it('a missing column that is NOT pin_changed_at stays a 500 (no silent unguarded fallback)', async () => {
+    state.columnMissing = true;
+    state.missingError = { code: '42703', message: 'column mindy_chat_sessions.some_other_col does not exist' };
+    const { status, body } = await patch({ email: ME, sessionId: S2, pinned: false });
+    expect(status).toBe(500);
+    expect(body.error).not.toBe('pin_conflict');
     expect(state.updates).toEqual([]);
   });
 });
