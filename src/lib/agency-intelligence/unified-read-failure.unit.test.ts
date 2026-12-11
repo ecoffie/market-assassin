@@ -5,7 +5,10 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const reader = vi.hoisted(() => ({ mode: 'throw' as 'throw' | 'failed-flag' | 'empty' }));
+const reader = vi.hoisted(() => ({
+  mode: 'throw' as 'throw' | 'failed-flag' | 'empty',
+  legacyMode: 'ok' as 'ok' | 'error' | 'throw',
+}));
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
@@ -13,7 +16,11 @@ vi.mock('@supabase/supabase-js', () => ({
       const q: Record<string, unknown> = {};
       const chain = () => q;
       q.select = chain; q.order = chain; q.eq = chain; q.in = chain; q.gte = chain; q.ilike = chain; q.or = chain;
-      q.limit = async () => ({ data: [], error: null });
+      q.limit = async () => {
+        if (reader.legacyMode === 'throw') throw new Error('legacy query boom');
+        if (reader.legacyMode === 'error') return { data: null, error: { message: 'legacy query timeout' } };
+        return { data: [], error: null };
+      };
       q.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(res);
       return q;
     },
@@ -31,6 +38,7 @@ vi.mock('@/lib/strategic-intel/sourced-pain-points', async (orig) => ({
 }));
 
 beforeEach(() => {
+  reader.legacyMode = 'ok';
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://x.supabase.co';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'k';
 });
@@ -56,5 +64,24 @@ describe('a failed cited-findings read is returned, never null', () => {
     reader.mode = 'empty';
     const { getUnifiedAgencyIntelligence } = await import('./index');
     expect(await getUnifiedAgencyIntelligence(AGENCY)).toBeNull();
+  });
+
+  // #3049 item 2: a failed legacy GovInfo query must surface legacyReadFailed instead of silently returning [].
+  it('legacy GovInfo query returns an error → result carries legacyReadFailed: true', async () => {
+    reader.mode = 'empty';
+    reader.legacyMode = 'error';
+    const { getUnifiedAgencyIntelligence } = await import('./index');
+    const r = await getUnifiedAgencyIntelligence('Department of Veterans Affairs');
+    expect(r).not.toBeNull();
+    expect(r!.legacyReadFailed).toBe(true);
+  });
+
+  it('legacy GovInfo query throws → result carries legacyReadFailed: true', async () => {
+    reader.mode = 'empty';
+    reader.legacyMode = 'throw';
+    const { getUnifiedAgencyIntelligence } = await import('./index');
+    const r = await getUnifiedAgencyIntelligence('Department of Veterans Affairs');
+    expect(r).not.toBeNull();
+    expect(r!.legacyReadFailed).toBe(true);
   });
 });
