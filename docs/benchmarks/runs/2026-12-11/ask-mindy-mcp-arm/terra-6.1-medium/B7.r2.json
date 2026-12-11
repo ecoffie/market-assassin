@@ -1,0 +1,17 @@
+{
+ "id": "B7",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "terra-6.1-medium",
+ "model": "openai/gpt-6.1-terra",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**Subject:** Introduction: Larkspur Field Services\n\nHello Fort Bragg Small Business Team,\n\nI\u2019m reaching out to introduce Larkspur Field Services LLC, a Fayetteville-based service-disabled veteran-owned small business. We provide facilities maintenance, grounds care, and minor construction and renovation services.\n\nOur experience includes county facilities maintenance, hospital HVAC replacement, and base grounds maintenance as a subcontractor. We also offer 24-hour emergency response within 60 miles of Fayetteville.\n\nCould we schedule a brief conversation about upcoming needs and how best to connect with your office?\n\nThank you,  \nLarkspur Field Services LLC  \ninfo@larkspur.example.com",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 19589,
+ "output_tokens": 205,
+ "cost_usd": 0.0023493,
+ "seconds": 5,
+ "error": null
+}
