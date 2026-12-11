@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideFromAnswer, FinderDecisionError, interimAwardReason, sameFirm, usaspendingAwardLookup, verifyNamedAward, webFallbackForUnknown, webFallbackPrompt, type AwardLookup, type NamedAwardFacts, type TextCaller } from './followon-web-fallback';
+import { cleanPiid, decideFromAnswer, FinderDecisionError, interimAwardReason, sameFirm, usaspendingAwardLookup, verifyNamedAward, webFallbackForUnknown, webFallbackPrompt, type AwardLookup, type NamedAwardFacts, type TextCaller } from './followon-web-fallback';
 import type { FollowOnParentRecord } from './followon-match';
 
 const parent: FollowOnParentRecord = {
@@ -189,5 +189,22 @@ describe('followon web fallback v2 refinements (tuned on the 109 set only)', () 
   it('a lookup HTTP error throws (never read as "not found")', async () => {
     const fake = (async () => new Response('busy', { status: 503 })) as unknown as typeof fetch;
     await expect(usaspendingAwardLookup(fake)('X')).rejects.toThrow(/503/);
+  });
+});
+
+describe('award number clean-up before the USAspending lookup', () => {
+  it('drops separators and trailing text', () => {
+    expect(cleanPiid('FA8604-26-C-B024')).toBe('FA860426CB024');
+    expect(cleanPiid('75D30126D21689 (initial task order 75D30126F00001)')).toBe('75D30126D21689');
+    expect(cleanPiid(' N62742-22-C-3590, mod P00001')).toBe('N6274222C3590');
+  });
+  it('the lookup searches the cleaned number', async () => {
+    const seen: string[] = [];
+    const fake = (async (url: string, init?: any) => {
+      if (url.endsWith('/search/spending_by_award/')) { seen.push(JSON.parse(init.body).filters.award_ids[0]); return new Response(JSON.stringify({ results: [] })); }
+      return new Response('{}');
+    }) as unknown as typeof fetch;
+    await usaspendingAwardLookup(fake)('FA8604-26-C-B024');
+    expect(seen).toEqual(['FA860426CB024', 'FA860426CB024']);
   });
 });

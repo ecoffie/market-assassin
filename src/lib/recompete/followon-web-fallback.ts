@@ -169,11 +169,23 @@ export async function verifyNamedAward(parent: FollowOnParentRecord, r: WebFallb
   return { ...r, winner: a.recipient_name ?? r.winner, reasons: [...r.reasons, 'named award verified on USAspending'] };
 }
 
+/**
+ * The award number as USAspending stores it: the first PIID-shaped token, separators removed. Models write "FA8604-26-C-B024"
+ * or "75D30126D21689 (initial task order 75D30126F00001)"; USAspending's award_ids filter matches only the bare number.
+ * (Found on the post-cutoff scored run, after it was scored; that result stands as run.)
+ */
+export function cleanPiid(raw: string): string {
+  const first = raw.trim().split(/\s+|[(,;]/)[0] ?? '';
+  return first.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
 /** Public USAspending lookup by PIID (contracts and IDVs). */
 export function usaspendingAwardLookup(fetchImpl: typeof fetch = fetch, api = 'https://api.usaspending.gov/api/v2'): AwardLookup {
   // spending_by_award takes one award-type group per request: contracts first, then IDVs (a named follow-on is often an IDV).
   const GROUPS = [['A', 'B', 'C', 'D'], ['IDV_A', 'IDV_B', 'IDV_B_A', 'IDV_B_B', 'IDV_B_C', 'IDV_C', 'IDV_D', 'IDV_E']];
-  return async (piid) => {
+  return async (rawPiid) => {
+    const piid = cleanPiid(rawPiid);
+    if (!piid) return null;
     let row: any = null;
     for (const codes of GROUPS) {
       const res = await fetchImpl(`${api}/search/spending_by_award/`, {

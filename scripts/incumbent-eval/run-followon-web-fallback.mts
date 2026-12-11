@@ -76,14 +76,21 @@ const specErrors = validateModelSpec(model);
 if (specErrors.length) throw new Error(specErrors.join('\n'));
 
 // Award lookups (v2 check) go to public USAspending, cached in out/ so re-runs check the same records.
-const lookupCachePath = join(OUT, 'web-fallback-award-cache.json');
+// The cache is versioned with the lookup, and "not found" is never cached: a cache filled by an older lookup (contracts only,
+// before IDVs were searched) once replayed stale misses and made two sessions' re-decides disagree (12 vs 14 right on 109).
+const LOOKUP_VERSION = 'usaspending-award-lookup-v2-contracts+idvs';
+const lookupCachePath = join(OUT, `web-fallback-award-cache.${LOOKUP_VERSION}.json`);
 const lookupCache: Record<string, unknown> = existsSync(lookupCachePath) ? JSON.parse(readFileSync(lookupCachePath, 'utf8')) : {};
+for (const k of Object.keys(lookupCache)) if (lookupCache[k] == null) delete lookupCache[k];
 const liveLookup = usaspendingAwardLookup();
 const lookup: AwardLookup = async (piid) => {
   if (!(piid in lookupCache)) {
     let last: unknown;
-    for (let i = 0; i < 3; i++) { try { lookupCache[piid] = await liveLookup(piid); last = null; break; } catch (e) { last = e; await new Promise((r) => setTimeout(r, 1500)); } }
+    let found: Awaited<ReturnType<AwardLookup>> = null;
+    for (let i = 0; i < 3; i++) { try { found = await liveLookup(piid); last = null; break; } catch (e) { last = e; await new Promise((r) => setTimeout(r, 1500)); } }
     if (last) throw last;
+    if (found === null) return null; // not cached: a miss is re-checked next run
+    lookupCache[piid] = found;
     writeFileSync(lookupCachePath, JSON.stringify(lookupCache));
   }
   return lookupCache[piid] as Awaited<ReturnType<AwardLookup>>;
@@ -171,7 +178,10 @@ await Promise.all(Array.from({ length: Math.min(concurrency, cases.length) }, as
     process.stdout.write(result?.outcome === 'unknown' || !result ? '?' : rows[i].grade === 'right' ? '.' : 'X');
   }
 }));
-const end = await keyUsage();
+// OpenRouter key usage lags the calls by seconds to a minute: poll until it moves (or 90 s), so the spend of record is not $0.
+let end = await keyUsage();
+for (let t = 0; t < 9 && end - start <= 0 && rows.some((r) => r.result); t++) { await new Promise((r) => setTimeout(r, 10_000)); end = await keyUsage(); }
+if (end - start <= 0) console.log('WARNING: key usage did not move after the calls; spend unknown (read the key dashboard), not $0.');
 report(rows, stopped, end - start, 'paid');
 
 function report(rows: Row[], stopped: string | null, spent: number, mode: string): void {
@@ -188,7 +198,7 @@ function report(rows: Row[], stopped: string | null, spent: number, mode: string
     lost_calls: lostCalls.length, lost_calls_naming_labelled_winner: lostCalls.filter((r) => r.winner_named_right).length,
     exact_followon_piid: ran.filter((r) => r.exact_piid).length,
     errors: ran.filter((r) => r.error).length,
-    spent_usd: spent, budget_usd: Number.isFinite(budget) ? budget : null, stopped,
+    spent_usd: mode === 'paid' && spent <= 0 && ran.some((r) => r.result) ? null : spent, budget_usd: Number.isFinite(budget) ? budget : null, stopped,
   };
   // The registered mark applies to the scored set (post-cutoff for v2). held-out is SEEN since v1 failed on it.
   const pass = setName === 'postcutoff'

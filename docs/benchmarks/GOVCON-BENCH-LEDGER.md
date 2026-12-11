@@ -425,7 +425,24 @@ answers (`--redecide`, no spend), both v1 wrong calls become unknown. Tuned on t
   | 47 held-out, **seen** (v1: 10 / 1 / 5) | 9 | 0 | 7 | 0 | 4 of 4 |
 
   The held-out row is not a pass: v1's failures there were inspected before v2 was written.
-- **Scored run (pending, benchmark key):** `--set postcutoff`, 16 undecided cases, with the mark above.
+- **Scored run (benchmarks session, benchmark key, at `1d326df1`): PASS on the registered mark, but coverage is very low.**
+  Post-cutoff v3: the finder (main after #3216) gets 32 kept right, 2 false kept, 7 lost right, 1 false lost, 16 unknown. On the
+  16 undecided cases the web step gives **2 right, 0 wrong, 14 still unknown, 0 wrong "kept"** (decisive 2 of 2): `140A1621C0002` → kept,
+  `140D0423C0082` → kept, both with the labelled follow-on. The model said it could not find an answer on 11 of the 16 (recent
+  awards are often not indexed yet, as in T4); v2 held back 3 more. Two decisive calls are far too few to show the step is
+  reliable; it shows only that it did not mislead on this set. Spend: the key meter read $0.00, because usage lags the calls; the
+  real spend is unknown, not $0 (the runner now polls for up to 90 s and reports `null` when usage hasn't moved).
+- **Re-decide mismatch, explained and fixed:** the benchmarks session's free re-decide at `1d326df1` gave 12/0/19 (109) and
+  6/0/10 (held-out), against 14/0/17 and 9/0/7 here. Cause: their award-lookup cache was filled at `7c20ee8d` (contracts only),
+  and it replayed stale "not found" results for IDVs (2 on 109, 3 on held-out). The cache is now versioned with the lookup and
+  never stores a miss. A fresh cache reproduces 14 and 9.
+- **Lookup defects found on the scored set, after scoring:** `FA8604-26-C-B024` (with dashes) and `75D30126D21689 (initial task order …)`
+  (trailing text) both read as "not found". `cleanPiid` now strips separators and trailing text. Re-decided with that fix, the
+  post-cutoff stored answers give 4 right / 0 wrong / 12 unknown, but that number is **seen** (the fix was found on these cases) and is not
+  the score. The score of record is 2/0/14 at `1d326df1`. 109 and held-out (seen) are unchanged by the fix (14/0/17 and 9/0/7).
+- Reading: v2 removed both v1 wrong calls and did not mislead on the unseen set, but it decides few cases (109: 14 of 31; post-cutoff:
+  2 of 16). It is not ready to feed anything. A next step would need a larger unseen set, ideally parents whose follow-ons are old
+  enough to be indexed.
 
 ### Open-weight baselines on T4 and T5 (2026-12-07)
 
