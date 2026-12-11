@@ -15,7 +15,7 @@
  * multiple-award row whose firms are not named keeps `contractors` empty.
  */
 import { createHash } from 'node:crypto';
-import { contractNumbers, isSolicitationNumber, parseParagraph, PARSER_VERSION, type Contractor } from './parse';
+import { contractNumbers, hyphenatedContractNumber, isSolicitationNumber, parseParagraph, PARSER_VERSION, type Contractor } from './parse';
 import type { AnnouncementRow, AwardRow } from './ingest';
 
 export const ARCHIVE_CSV_VERSION = 'dod-archive-csv-v1';
@@ -48,11 +48,14 @@ export const archiveMessageId = (date: string, articleId: string) => `<war-gov-a
 export const archiveAnnouncementId = (date: string, articleId: string) => sha(`accepted:message:${archiveMessageId(date, articleId)}`);
 export const archiveAwardId = (announcementId: string, ordinal: number) => sha(`${announcementId}:${ordinal}`);
 
-/** "SP470126D0035" -> "SP4701-26-D-0035" (the form parse.ts stores); a non-DoD shape stays as given, upper case. */
+/**
+ * "SP470126D0035" -> "SP4701-26-D-0035" (the form parse.ts stores). Other 6-2-1-4 shapes (all-letter or digit-leading
+ * office codes) are hyphenated the same way, the form the lookup also searches; anything else stays as given, upper case.
+ */
 export function canonicalPiid(s: string): string | null {
   const t = s.trim().toUpperCase();
   if (!t) return null;
-  return contractNumbers(t)[0] ?? t;
+  return contractNumbers(t)[0] ?? hyphenatedContractNumber(t) ?? t;
 }
 
 const ACTION: Record<string, AwardRow['action']> = { new: 'award', modification: 'modification', order: 'order' };

@@ -117,6 +117,19 @@ const PIID = /\b([A-Z][A-Z0-9]{5})-?(\d{2})-?([A-Z0-9])(?:-| (?=[A-Z0-9]{4}\b))?
  */
 export const isSolicitationNumber = (id: string) => /^[A-Z0-9]{6}\d{2}[BQRT][A-Z0-9]{4,}$/.test(id.toUpperCase().replace(/[\s-]+/g, ''));
 
+/**
+ * Any contract number of the federal 6-2-1-4+ shape (office code, fiscal year, instrument type, serial), hyphenated,
+ * whatever the office code looks like: "47QTCK24F0001" -> "47QTCK-24-F-0001", "SPMELX16D0009" -> "SPMELX-16-D-0009".
+ * `contractNumbers` only extracts DoD activity codes from prose; this covers the shapes it skips, so the archive loader
+ * and the lookup spell one contract the same way. Null when the input does not have that shape.
+ */
+export function hyphenatedContractNumber(s: string): string | null {
+  const c = String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  // A contract number always carries a letter; an all-digit run of the same length is an amount or a phone number.
+  const m = /[A-Z]/.test(c) ? /^([A-Z0-9]{6})(\d{2})([A-Z0-9])([A-Z0-9]{4,})$/.exec(c) : null;
+  return m ? `${m[1]}-${m[2]}-${m[3]}-${m[4]}` : null;
+}
+
 export function contractNumbers(s: string): string[] {
   const out: string[] = [];
   for (const m of s.matchAll(PIID)) {

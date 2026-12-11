@@ -130,9 +130,9 @@ describe('awardFrom primary number: solicitation shapes the CSV carries', () => 
     expect(a.contract_numbers).toHaveLength(1);
   });
   it.each([
-    ['all-letter DoDAAC award', 'SPMELX16D0009', 'SPMELX16D0009'],
+    ['all-letter DoDAAC award', 'SPMELX16D0009', 'SPMELX-16-D-0009'],
     ['digit-leading GSA award', '47QTCK-24-F-0001', '47QTCK-24-F-0001'],
-    ['5-character serial award', 'W912DY26C00012', 'W912DY26C00012'],
+    ['5-character serial award', 'W912DY26C00012', 'W912DY-26-C-00012'],
     ['unhyphenated award', 'N4008519D9148', 'N40085-19-D-9148'],
     ['lower-case award', 'n40085-19-c-9148', 'N40085-19-C-9148'],
   ])('%s still comes back as the primary', (_label, piid, expected) => {
