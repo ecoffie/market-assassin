@@ -13,7 +13,8 @@
  */
 import { recordLlmUsage } from './usage-cost';
 import { normalizeUsage, type TokenUsage as NormalizedUsage } from './usage-normalize';
-import { GROQ_FAST_MODEL, GROQ_LARGE_MODEL, groqChatParams, groqModelFromEnv } from './groq-models';
+import { groqChatParams } from './groq-models';
+import { CALL_LLM_SLOTS, jobSlots, resolveSlot, type CallLlmSlotId } from './model-table';
 
 // Per-JOB chains (Eric: Claude's limits hit fast + it's pricey — use it ONLY for
 // low-volume high-value calls, NEVER bulk extraction). The job determines which
@@ -52,7 +53,7 @@ export interface LlmOpts {
   userEmail?: string | null;
 }
 
-export type Provider = 'groq70b' | 'groq8b' | 'claude' | 'openai' | 'grok';
+export type Provider = CallLlmSlotId;
 
 // EXTRACTION = high volume (every doc, chunked) → cheap/fast only, NO Claude.
 //   The cache absorbs most of these anyway.
@@ -64,18 +65,13 @@ export type Provider = 'groq70b' | 'groq8b' | 'claude' | 'openai' | 'grok';
 // before OpenAI answered, and every drafting fallback skipped straight past Groq to OpenAI. Putting OpenAI ahead of
 // Groq keeps the model that answers in production unchanged; Groq's gpt-oss replacements now answer only when the
 // providers ahead of it fail.
+// Order per job lives in model-table.ts (MODEL_TABLE, jobs llm.*), with the reasons for each order.
+const chainFor = (job: LlmJob) => jobSlots(`llm.${job}`).map((slot) => slot.id as Provider);
 const JOB_CHAINS: Record<LlmJob, Provider[]> = {
-  extraction: ['openai', 'groq70b', 'grok'],             // no Claude — bulk
-  // Drafting leads with Claude for QUALITY (Eric QC: Groq wrote "Agile sprints"
-  // for a construction job). Low volume — user-triggered per section — so
-  // Claude's limits are fine.
-  drafting:   ['claude', 'openai', 'groq70b', 'grok'],
-  referee:    ['claude', 'openai', 'groq70b'],            // Claude OK — 1x/proposal
-  // REASONING = user-facing RFP extraction/judgment (chat, bid-gates) where Groq
-  // is too weak BUT Claude isn't scalable at $149/mo (Eric: a user could run a
-  // $200 Claude bill). GPT-4o-mini is near-Claude quality at ~20-40x lower cost →
-  // the default. Claude is the fallback that answered whenever OpenAI failed; Groq is last.
-  reasoning:  ['openai', 'claude', 'groq70b'],
+  extraction: chainFor('extraction'), // no Claude — bulk
+  drafting: chainFor('drafting'),     // Claude first for quality (low volume)
+  referee: chainFor('referee'),       // Claude OK — 1x/proposal
+  reasoning: chainFor('reasoning'),   // OpenAI first; Claude, then Groq
 };
 const DEFAULT_CHAIN: Provider[] = JOB_CHAINS.extraction;
 
@@ -130,7 +126,7 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
   const temp = opts.temperature ?? 0.3;
   try {
     if (p === 'claude') {
-      const model = process.env.LLM_CLAUDE_MODEL || 'claude-haiku-4-5-20251001';
+      const model = resolveSlot(CALL_LLM_SLOTS.claude);
       // New-generation Claude (Sonnet 5 / Opus 4.7+ / Fable 5) REJECTS any
       // non-default temperature/top_p/top_k with a 400. Older models (Haiku 4.5,
       // Sonnet/Opus 4.x) still accept temperature. So only send `temperature` on
@@ -157,10 +153,10 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
     }
     // OpenAI-compatible providers (Groq, OpenAI, Grok all share the schema).
     const cfg = {
-      groq70b: { url: 'https://api.groq.com/openai/v1/chat/completions', key: process.env.GROQ_API_KEY, model: groqModelFromEnv(process.env.PROPOSAL_GROQ_MODEL, GROQ_LARGE_MODEL) },
-      groq8b: { url: 'https://api.groq.com/openai/v1/chat/completions', key: process.env.GROQ_API_KEY, model: GROQ_FAST_MODEL },
-      openai: { url: 'https://api.openai.com/v1/chat/completions', key: process.env.OPENAI_API_KEY, model: opts.openaiModel || process.env.LLM_OPENAI_MODEL || 'gpt-4o-mini' },
-      grok: { url: 'https://api.x.ai/v1/chat/completions', key: process.env.GROK_API_KEY, model: process.env.LLM_GROK_MODEL || 'grok-3' },
+      groq70b: { url: 'https://api.groq.com/openai/v1/chat/completions', key: process.env.GROQ_API_KEY, model: resolveSlot(CALL_LLM_SLOTS.groq70b) },
+      groq8b: { url: 'https://api.groq.com/openai/v1/chat/completions', key: process.env.GROQ_API_KEY, model: resolveSlot(CALL_LLM_SLOTS.groq8b) },
+      openai: { url: 'https://api.openai.com/v1/chat/completions', key: process.env.OPENAI_API_KEY, model: opts.openaiModel || resolveSlot(CALL_LLM_SLOTS.openai) },
+      grok: { url: 'https://api.x.ai/v1/chat/completions', key: process.env.GROK_API_KEY, model: resolveSlot(CALL_LLM_SLOTS.grok) },
     }[p]!;
     const res = await fetch(cfg.url, {
       method: 'POST',

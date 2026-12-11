@@ -73,7 +73,9 @@ const HOSTS: Array<[string, string]> = [
 function requests(): string[] {
   return fetchMock.mock.calls.map(([url, init]) => {
     const host = HOSTS.find(([h]) => String(url).includes(h))?.[1] ?? String(url);
-    const { model, messages: _m, system: _s, ...params } = JSON.parse(String((init as RequestInit).body));
+    const { model, ...params } = JSON.parse(String((init as RequestInit).body));
+    delete params.messages;
+    delete params.system;
     return `${host} ${model} ${JSON.stringify(params)}`;
   });
 }
