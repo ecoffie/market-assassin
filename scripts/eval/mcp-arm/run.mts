@@ -35,9 +35,10 @@ const arm = (arg('arm') ?? 'natural') as 'natural' | 'depth' | 'harness';
 const FIX = join(dirname(new URL(import.meta.url).pathname), '../../../tests/fixtures/claude-mcp-baseline');
 const MCP = 'https://mcp.getmindy.ai/mcp';
 const OR = 'https://openrouter.ai/api/v1/chat/completions';
-// The T7 natural runs used 14 rounds; the pilot's depth and harness arms used 20. No Luna, Haiku or Opus answer in any
-// arm went past 7 rounds, so the limit did not shape the pilot comparison.
-const MAX_ROUNDS = arm === 'natural' ? 14 : 20, RESULT_CHARS = 24000;
+// Every arm gets the same 20 rounds. The archived T7 natural runs were made with 14 and the pilot's depth and harness
+// arms with 20; no Luna, Haiku or Opus answer in any arm went past 7 rounds, so the limit did not shape the pilot
+// comparison (only Nemotron 3 Ultra on B3 ever reached 14).
+const MAX_ROUNDS = 20, RESULT_CHARS = 24000;
 const MAX_CONTINUATIONS = 2;
 // Tools that read or write the benchmark account's own saved data (company record, vault-grounded drafts, credit
 // balance, market watches). They are never offered to the models: their results are account data, not benchmark
