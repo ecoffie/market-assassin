@@ -22,8 +22,9 @@ export async function GET(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) {
-    await sendOpsAlert({ subject: 'Chat evidence purge did not run: Supabase not configured', html: '<p>Expired quality-sample evidence was NOT deleted.</p>' });
-    return NextResponse.json({ success: false, error: 'Supabase not configured' }, { status: 500 });
+    const alert = await sendOpsAlert({ subject: 'Chat evidence purge did not run: Supabase not configured', html: '<p>Expired quality-sample evidence was NOT deleted.</p>' });
+    // An undelivered alert is reported in the run's response (the dispatcher records it), never dropped.
+    return NextResponse.json({ success: false, error: 'Supabase not configured', alert_delivered: alert.ok, alert_error: alert.error ?? null }, { status: 500 });
   }
   const sb = createClient(url, key);
   const db: PurgeDb = {
@@ -38,11 +39,12 @@ export async function GET(request: NextRequest) {
   const dryRun = request.nextUrl.searchParams.get('dry_run') === '1';
   const r = await purgeExpiredEvidence(db, { now: new Date(), dryRun });
   if (!r.ok || (!dryRun && r.remaining === 'more')) {
-    await sendOpsAlert({
+    const alert = await sendOpsAlert({
       subject: r.ok ? 'Chat evidence purge left a backlog: expired evidence remains' : 'Chat evidence purge FAILED: expired evidence was not deleted',
       html: `<p>${r.ok ? `Purged ${r.purged} trace(s) older than ${r.cutoff}; more remain past the batch limit.` : `Purged ${r.purged} before failing: ${(r.error ?? '').replace(/</g, '&lt;')}.`} Evidence past 30 days must not be kept (option A).</p>`,
     });
-    return NextResponse.json({ success: false, result: r }, { status: r.ok ? 202 : 500 });
+    // An undelivered alert is reported in the run's response (the dispatcher records it), and makes the run a 500.
+    return NextResponse.json({ success: false, result: r, alert_delivered: alert.ok, alert_error: alert.error ?? null }, { status: r.ok && alert.ok ? 202 : 500 });
   }
   return NextResponse.json({ success: true, result: r });
 }
