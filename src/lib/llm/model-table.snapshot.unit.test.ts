@@ -344,7 +344,7 @@ describe('call-site opt-ups: resolved chain per job (A3: moved from route litera
       ['llm.reasoning.vault-doc-parse', 'llm.reasoning.proposal-bid-gates', 'llm.reasoning.bid-no-bid', 'proposal.chat']
         .map((job) => [job, t.jobSlots(job).map((s) => `${s.provider}:${t.resolveSlot(s, env)}`)]),
     );
-    expect({ defaults: chains({}), proposalChatOverride: chains({ PROPOSAL_CHAT_OPENAI_MODEL: 'env-proposal-chat' })['proposal.chat'] }).toMatchInlineSnapshot(`
+    expect({ defaults: chains({}), proposalChatOverride: chains({ PROPOSAL_CHAT_OPENAI_MODEL: 'gpt-env-proposal-chat' })['proposal.chat'] }).toMatchInlineSnapshot(`
       {
         "defaults": {
           "llm.reasoning.bid-no-bid": [
@@ -369,7 +369,7 @@ describe('call-site opt-ups: resolved chain per job (A3: moved from route litera
           ],
         },
         "proposalChatOverride": [
-          "openai:env-proposal-chat",
+          "openai:gpt-env-proposal-chat",
           "groq:openai/gpt-oss-20b",
           "groq:openai/gpt-oss-120b",
         ],
