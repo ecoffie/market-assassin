@@ -83,7 +83,8 @@ const L = CALL_LLM_SLOTS;
 // BRIEFING_PURSUIT_FALLBACK_MODEL and Anthropic reads BRIEFING_PURSUIT_PRIMARY_MODEL (Claude was moved behind OpenAI).
 // The Claude fallbacks were Haiku 3.5 / Sonnet 4 / Opus 4 until those retired; claude-models.ts names the successors.
 
-const briefingOpenAi = (env: string): ModelSlot => ({ id: 'openai', provider: 'openai', env, default: 'gpt-4o-mini', reasoningEffort: null });
+// The OpenAI request in llm-router.ts sends reasoning_effort 'none' to a reasoning-family model (gpt-5/6/o).
+const briefingOpenAi = (env: string, model = 'gpt-4o-mini'): ModelSlot => ({ id: 'openai', provider: 'openai', env, default: model, reasoningEffort: 'none' });
 const briefingGroq = (env?: string): ModelSlot => ({ id: 'groq', provider: 'groq', ...(env ? { env, groq: true as const } : {}), default: GROQ_LARGE_MODEL, reasoningEffort: 'low' });
 const briefingClaude = (env: string, model: string): ModelSlot => ({ id: 'anthropic', provider: 'anthropic', env, default: model, reasoningEffort: null });
 
@@ -132,12 +133,14 @@ export const MODEL_TABLE: readonly ModelJob[] = [
   },
   {
     job: 'briefing.weekly', surface: 'briefings',
-    primary: briefingOpenAi('BRIEFING_WEEKLY_PRIMARY_MODEL'),
+    // gpt-4o-mini -> gpt-6-luna on 2026-12-12 (gpt-4o-mini shuts down 2027-01-14; the env var is unset in production).
+    primary: briefingOpenAi('BRIEFING_WEEKLY_PRIMARY_MODEL', 'gpt-6-luna'),
     fallbacks: [briefingGroq('BRIEFING_WEEKLY_GROQ_MODEL'), briefingClaude('BRIEFING_WEEKLY_FALLBACK_MODEL', CLAUDE_QUALITY_MODEL)],
   },
   {
     job: 'briefing.pursuit', surface: 'briefings',
-    primary: briefingOpenAi('BRIEFING_PURSUIT_FALLBACK_MODEL'),
+    // gpt-4o-mini -> gpt-6-luna on 2026-12-12, with weekly. Pursuit briefs are disabled; unit-level check only.
+    primary: briefingOpenAi('BRIEFING_PURSUIT_FALLBACK_MODEL', 'gpt-6-luna'),
     fallbacks: [briefingGroq(), briefingClaude('BRIEFING_PURSUIT_PRIMARY_MODEL', CLAUDE_PREMIUM_MODEL)],
   },
   {

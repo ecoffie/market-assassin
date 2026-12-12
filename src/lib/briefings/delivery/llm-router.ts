@@ -2,6 +2,7 @@ import { recordLlmUsage } from '@/lib/llm/usage-cost';
 import { groqChatParams } from '@/lib/llm/groq-models';
 import { claudeResponseText, claudeShortCallParams } from '@/lib/llm/claude-models';
 import { jobSlots, resolveSlot } from '@/lib/llm/model-table';
+import { isReasoningFamily } from '@/lib/chat/planner-config';
 
 export type BriefingTask = 'daily' | 'weekly' | 'pursuit';
 export type LlmProvider = 'groq' | 'anthropic' | 'openai';
@@ -187,6 +188,9 @@ async function generateWithOpenAI(
       model,
       response_format: { type: 'json_object' },
       max_completion_tokens: maxTokens,
+      // A reasoning-family model (gpt-5/6/o) would otherwise spend the token budget reasoning (default effort) and
+      // can return empty content: same rule as openAiChatParams. Other models get no field (unchanged).
+      ...(isReasoningFamily(model) ? { reasoning_effort: 'none' } : {}),
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: `${userPrompt}\n\nRespond with valid JSON only.` },
