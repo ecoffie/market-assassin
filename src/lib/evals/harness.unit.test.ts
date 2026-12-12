@@ -46,6 +46,24 @@ describe('runSuite', () => {
     expect(run.results).toHaveLength(1);
     expect(run.results[0].pass).toBeNull(); // 2 of 3 planned runs: not a pass
   });
+  it('#3034 (1): a budget-stopped run gets a partial fingerprint (graded cases + runs), never the full run\'s id', async () => {
+    const { buildRunFingerprint } = await import('./fingerprint');
+    const fp = buildRunFingerprint({ git: { sha: 'abc', dirty: false }, suite: 't', config: null, staging: null, models: null, prompts: {}, tools: null, cases: ['a', 'b'] });
+    const full = await runSuite(suiteOf([{ id: 'a' }, { id: 'b' }], (x) => ({ id: x.id, pass: true, failures: [] }), 'model'), ctx(), { runs: 3, fingerprint: fp });
+    expect(full.fingerprint).toEqual(fp); // a complete run keeps the fingerprint it started with
+    const stopAt = (limit: number) => {
+      let spent = 0;
+      const c = ctx({ spentUsd: () => spent, addSpend: (u) => { spent += u ?? 0; }, overBudget: () => spent >= limit });
+      return runSuite(suiteOf([{ id: 'a' }, { id: 'b' }], (x) => { c.addSpend(0.03); return { id: x.id, pass: true, failures: [] }; }, 'model'), c, { runs: 3, fingerprint: fp });
+    };
+    const early = await stopAt(0.05); // a: 2 runs
+    const later = await stopAt(0.11); // a: 3 runs, b: 1 run
+    expect(early.fingerprint?.partial).toEqual({ graded: ['a:2'] });
+    expect(later.fingerprint?.partial).toEqual({ graded: ['a:3', 'b:1'] });
+    expect(new Set([fp.id, early.fingerprint?.id, later.fingerprint?.id]).size).toBe(3);
+    // Same stop point, same inputs: same partial id (a stopped run is still reproducible).
+    expect((await stopAt(0.05)).fingerprint?.id).toBe(early.fingerprint?.id);
+  });
   it('--only limits the cases run', async () => {
     const run = await runSuite(suiteOf([{ id: 'a' }, { id: 'b' }], (x) => ({ id: x.id, pass: true, failures: [] })), ctx(), { only: new Set(['b']) });
     expect(run.results.map((r) => r.id)).toEqual(['b']);
