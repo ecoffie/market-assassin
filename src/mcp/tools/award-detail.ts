@@ -27,9 +27,8 @@ import {
 } from '@/lib/usaspending/award-status';
 import {
   ANNOUNCED_SOURCE_TAG,
-  bestAnnouncedMatch,
   defaultDodAwardsSource,
-  lookupAnnouncedByContractNumber,
+  resolveAnnouncedForContract,
   unstatedAwardFields,
   type AnnouncedAward,
   type DodAwardsSource,
@@ -185,30 +184,22 @@ export async function getAwardDetail(
     result._meta.announced_award_check = 'not_checked';
   } else if (!award && piid) {
     const source = opts.announcedSource !== undefined ? opts.announcedSource : defaultDodAwardsSource();
-    const found = await lookupAnnouncedByContractNumber(source, piid);
-    result._meta.announced_award_check = found.state;
-    if (found.state === 'unavailable') console.error('[mcp:get_award_detail] announced awards unavailable:', found.reason);
-    if (found.state === 'found') {
-      const best = bestAnnouncedMatch(found.awards, piid);
-      // A modification's or referencing order's amount is that action's value, never the award's: with only
-      // modifications or referencing orders on file, they are listed as related actions and no announced_award is shown.
-      announced = best && best.action !== 'modification' ? best : null;
+    // The shared decision (resolveAnnouncedForContract), also used by the app's /api/app/award-detail (rule 9). A
+    // modification's or referencing order's amount is that action's value, never the award's: with only those on file,
+    // they are listed as related actions and no announced_award is shown.
+    const r = await resolveAnnouncedForContract(source, piid);
+    result._meta.announced_award_check = r.check;
+    if (r.check === 'unavailable') console.error('[mcp:get_award_detail] announced awards unavailable:', r.unavailable_reason);
+    announced = r.announced;
+    if (r.check === 'found') {
       if (announced) result.announced_award = announced;
-      const others = found.awards.filter((a) => a !== announced);
-      if (others.length) result.related_announced_actions = others;
+      if (r.related.length) result.related_announced_actions = r.related;
       result._meta.announced_award_source = ANNOUNCED_SOURCE_TAG;
     }
     // grounded stays false (no award record was fetched), so say what the result is: never a verified zero when an
     // announced award or related actions are returned, or when the announcement check could not run.
-    if (announced) {
-      result._meta.result_state = 'results';
-    } else if (result.related_announced_actions?.length) {
-      result._meta.result_state = 'partial';
-      result._meta.incomplete_reason = 'No award record or announced award for this contract number; only announced modifications or orders referencing it were found.';
-    } else if (found.state === 'unavailable') {
-      result._meta.result_state = 'unavailable';
-      result._meta.incomplete_reason = 'No award record was found, but the announced Defense awards could not be checked.';
-    }
+    if (r.result_state) result._meta.result_state = r.result_state;
+    if (r.incomplete_reason) result._meta.incomplete_reason = r.incomplete_reason;
   }
 
   if (mcpFlags.aiHint) {
