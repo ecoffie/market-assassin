@@ -25,6 +25,12 @@ beforeAll(async () => {
     await ins(`CURRENT_DATE - ${d}`, 'agency', 'AIR FORCE', 'publisher_without_forecasts', 3);
   }
   await ins(`CURRENT_DATE - 5`, 'agency', 'LONELY', 'unresolved_publisher', 1, 'maps'); // a gap day with no requests counted
+  // Fill-rate day: 6 requests with rows, 2 empty, 2 with an unknown count; 3 gap hits (1 unresolved, 2 dispositioned).
+  await ins(`CURRENT_DATE - 7`, 'request', '*', 'served_rows', 6, 'api_forecasts');
+  await ins(`CURRENT_DATE - 7`, 'request', '*', 'served_empty', 2, 'api_forecasts');
+  await ins(`CURRENT_DATE - 7`, 'request', '*', 'served', 2, 'api_forecasts');
+  await ins(`CURRENT_DATE - 7`, 'agency', 'NOAA', 'unresolved_publisher', 1, 'api_forecasts');
+  await ins(`CURRENT_DATE - 7`, 'agency', 'AIR FORCE', 'publisher_without_forecasts', 2, 'api_forecasts');
   await ins(`CURRENT_DATE - 200`, 'agency', 'ANCIENT', 'unresolved_publisher', 1);
 });
 
@@ -41,6 +47,12 @@ describe('v2 migration', () => {
     expect(r).toEqual({ requests: 10, unresolved_gap_hits: 2, dispositioned_gap_hits: 3, unresolved_gap_rate: '0.2000' });
   });
 
+  it('fill-rate = requests with rows ÷ requests with a KNOWN count; unserved demand counts dispositions too', async () => {
+    const r = (await db.query<{ requests: number; fill_rate: string; unserved_demand_rate: string; unresolved_gap_rate: string }>(
+      `SELECT requests::int, fill_rate::text, unserved_demand_rate::text, unresolved_gap_rate::text FROM coverage_gap_rate WHERE day = CURRENT_DATE - 7 AND surface = 'api_forecasts'`)).rows[0];
+    expect(r).toEqual({ requests: 10, fill_rate: '0.7500', unserved_demand_rate: '0.3000', unresolved_gap_rate: '0.1000' });
+  });
+
   it('no requests counted → rate is NULL (unknown), never 0', async () => {
     const r = (await db.query<{ unresolved_gap_rate: string | null }>(`SELECT unresolved_gap_rate FROM coverage_gap_rate WHERE day = CURRENT_DATE - 5 AND surface = 'maps'`)).rows[0];
     expect(r.unresolved_gap_rate).toBeNull();
@@ -50,7 +62,7 @@ describe('v2 migration', () => {
     const n = (await db.query<{ purge_coverage_gaps: number }>(`SELECT purge_coverage_gaps(1)`)).rows[0].purge_coverage_gaps;
     expect(n).toBe(1); // only the 200-day-old row: a 1-day request is raised to the 30-day floor
     const left = (await db.query<{ c: number }>(`SELECT COUNT(*)::int AS c FROM data_coverage_gaps WHERE token = 'NOAA'`)).rows[0].c;
-    expect(left).toBe(3);
+    expect(left).toBe(4); // 3 recent days + the fill-rate fixture day; nothing recent purged
   });
 
   it('anon and authenticated cannot read the rate or purge', async () => {

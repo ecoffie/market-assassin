@@ -5,6 +5,9 @@
 --    gap-rate has a denominator. Request rows are NOT demand: the backlog view excludes them.
 -- 2. coverage_gap_rate: daily gap-rate per surface (gap hits / served requests), unresolved gaps only — a
 --    disposition (publisher_without_forecasts) is honest but is not coverage, so it never lowers the rate.
+--    It also carries the CUSTOMER OUTCOME: fill_rate = requests that returned >= 1 row ÷ requests whose row count is
+--    known (request reason served_rows / served_empty; 'served' = count unknown, excluded from the fill-rate base).
+--    unserved_demand_rate counts ALL gap hits (unresolved + dispositioned), so a disposition cannot move it.
 -- 3. purge_coverage_gaps(): 90-day retention for gap rows (the daily census cron calls it).
 
 CREATE OR REPLACE VIEW coverage_gap_backlog AS
@@ -25,6 +28,17 @@ SELECT day, domain, surface,
        COALESCE(SUM(hits) FILTER (WHERE gap_kind = 'request'), 0)                                   AS requests,
        COALESCE(SUM(hits) FILTER (WHERE gap_kind <> 'request' AND reason = 'unresolved_publisher'), 0) AS unresolved_gap_hits,
        COALESCE(SUM(hits) FILTER (WHERE gap_kind <> 'request' AND reason = 'publisher_without_forecasts'), 0) AS dispositioned_gap_hits,
+       COALESCE(SUM(hits) FILTER (WHERE gap_kind = 'request' AND reason = 'served_rows'), 0)  AS requests_with_rows,
+       COALESCE(SUM(hits) FILTER (WHERE gap_kind = 'request' AND reason = 'served_empty'), 0) AS requests_empty,
+       -- NULL (unknown), never 0, when no request with a known row count was counted.
+       CASE WHEN SUM(hits) FILTER (WHERE gap_kind = 'request' AND reason IN ('served_rows', 'served_empty')) > 0
+            THEN ROUND(COALESCE(SUM(hits) FILTER (WHERE gap_kind = 'request' AND reason = 'served_rows'), 0)::numeric
+                       / SUM(hits) FILTER (WHERE gap_kind = 'request' AND reason IN ('served_rows', 'served_empty')), 4)
+       END                                                                                            AS fill_rate,
+       CASE WHEN SUM(hits) FILTER (WHERE gap_kind = 'request') > 0
+            THEN ROUND(COALESCE(SUM(hits) FILTER (WHERE gap_kind <> 'request'), 0)::numeric
+                       / SUM(hits) FILTER (WHERE gap_kind = 'request'), 4)
+       END                                                                                            AS unserved_demand_rate,
        -- NULL (unknown), never 0, when no request was counted that day.
        CASE WHEN SUM(hits) FILTER (WHERE gap_kind = 'request') > 0
             THEN ROUND(COALESCE(SUM(hits) FILTER (WHERE gap_kind <> 'request' AND reason = 'unresolved_publisher'), 0)::numeric

@@ -138,7 +138,8 @@ export async function GET(request: NextRequest) {
 
     // Demand for forecast data we do not hold (docs/PLAN-data-coverage-loop.md). Only on the counted response — one per
     // search intent — never on counts=0 pans, which would turn one search into dozens of hits. Fire-and-forget.
-    void logCoverageGaps('forecast', 'maps', forecastReq.plan.horizons.forecast.coverageGaps);
+    // Served = market-wide matches for this search (not just pins in view); an unknown count stays unknown.
+    void logCoverageGaps('forecast', 'maps', forecastReq.plan.horizons.forecast.coverageGaps, undefined, noCoverage ? 0 : (typeof totalForFilters === 'number' ? totalForFilters : null));
 
     return NextResponse.json({
       success: true,

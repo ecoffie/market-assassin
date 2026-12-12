@@ -4,7 +4,7 @@ const afterCalls = vi.hoisted(() => ({ n: 0, scope: true }));
 vi.mock('next/server', () => ({
   after: vi.fn(() => { if (!afterCalls.scope) throw new Error('after() outside a request scope'); afterCalls.n++; }),
 }));
-import { logCoverageGaps, gapIncrements, normalizeGapToken, REDACTED, MAX_GAPS_PER_CALL, REQUEST_ROW, withoutDemandLogging, __resetCoverageLoggerForTests } from './log-gap';
+import { logCoverageGaps, gapIncrements, normalizeGapToken, REDACTED, MAX_GAPS_PER_CALL, REQUEST_ROW, servedReason, withoutDemandLogging, __resetCoverageLoggerForTests } from './log-gap';
 
 const okClient = () => ({ rpc: vi.fn().mockResolvedValue({ data: null, error: null }) });
 
@@ -77,6 +77,13 @@ describe('logCoverageGaps — fire-and-forget contract', () => {
     await logCoverageGaps('forecast', 'mcp', undefined, c);
     expect(c.rpc).toHaveBeenCalledTimes(2);
     for (const call of c.rpc.mock.calls) expect(call[1]).toMatchObject({ ...REQUEST_ROW, p_surface: 'mcp', p_domain: 'forecast' });
+  });
+  it('the request row records whether rows were served (fill-rate); an unknown count stays unknown', async () => {
+    expect([servedReason(3), servedReason(0), servedReason(null), servedReason(undefined), servedReason(NaN)]).toEqual(['served_rows', 'served_empty', 'served', 'served', 'served']);
+    const c = okClient();
+    await logCoverageGaps('forecast', 'mcp', [], c, 0);
+    await logCoverageGaps('forecast', 'mcp', [], c, 12);
+    expect(c.rpc.mock.calls.map((x) => x[1].p_reason)).toEqual(['served_empty', 'served_rows']);
   });
   it('a request with one gap sends the request row and the gap row', async () => {
     const c = okClient();

@@ -92,6 +92,16 @@ export function gapIncrements(domain: CoverageDomain, surface: CoverageSurface, 
 export const REQUEST_ROW = { p_gap_kind: 'request', p_token: '*', p_reason: 'served' } as const;
 
 /**
+ * The request row's reason carries whether the customer got anything back, so fill-rate (the customer outcome) is
+ * measurable: 'served_rows' (>= 1 row), 'served_empty' (0 rows), 'served' (count unknown at the log site — never
+ * guessed as 0 or 1).
+ */
+export function servedReason(servedRows: number | null | undefined): 'served_rows' | 'served_empty' | 'served' {
+  if (typeof servedRows !== 'number' || !Number.isFinite(servedRows) || servedRows < 0) return 'served';
+  return servedRows > 0 ? 'served_rows' : 'served_empty';
+}
+
+/**
  * Record one served forecast request and the coverage gaps it reported. Never awaited by callers; never throws.
  * Inside a request scope the write is handed to Next's after(), so it completes after the response instead of being
  * cut off when a serverless function returns. Outside one (scripts, tests) it runs as a plain promise.
@@ -102,10 +112,11 @@ export function logCoverageGaps(
   surface: CoverageSurface,
   gaps: readonly CoverageGapInput[] | null | undefined,
   client?: RpcClient | null,
+  servedRows?: number | null,
 ): Promise<void> {
   try {
     if (disabled || demandLoggingSuppressed()) return Promise.resolve();
-    const rows = [{ p_domain: domain, ...REQUEST_ROW, p_surface: surface, p_hits: 1 }, ...gapIncrements(domain, surface, gaps)];
+    const rows = [{ p_domain: domain, ...REQUEST_ROW, p_reason: servedReason(servedRows), p_surface: surface, p_hits: 1 }, ...gapIncrements(domain, surface, gaps)];
     const db = client ?? defaultClient();
     if (!db) return Promise.resolve();
     const work = Promise.all(rows.map((r) => Promise.resolve(db.rpc('log_coverage_gap', r)).then(
