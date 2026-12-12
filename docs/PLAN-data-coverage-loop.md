@@ -2,6 +2,8 @@
 
 *Plan by Fable, 2026-12-12. Companion to `docs/BRIEF-forecast-coverage-loop.md` (the goal) and `docs/DATA-GAP-CENSUS-2026-12-12.md` (the measurements). Every number here is dated; nothing is a guess. New files are marked (planned).*
 
+**Status (2026-12-12, end of day):** Phases 0–2 are built and Phase 3's playbook is merged. The loop is not yet running unattended: it waits on Eric's steps in §7. Revised the same day from a cross-model review (§5b); the body below already reflects it.
+
 **One line:** customers' questions tell us where data is missing → that demand is logged → a weekly agent loop turns the top of the backlog into verified coverage or an honest, recorded "no source exists" → a scoreboard says whether the gap is actually shrinking.
 
 ---
@@ -72,23 +74,29 @@ Logged as daily counters keyed (day, domain, kind, normalized-token, reason, sur
 ### Phase 0 — honesty + first identity wins ✅ (done 2026-12-12, evidence on the PRs)
 #3258/#3263/#3268 (gaps honest on every surface, NOAA null verified in prod) · #3281 (ICE/USCIS/FDA/CDC/IRS = 1,946 rows, $12.3B, D1) · #3284 (CMS/NIH re-audit + growth-tolerant floor) · census + brief merged (#3274, update in #3287).
 
-### Phase 1 — record demand (the log) — *target: week of 12-15*
-- **PR-A (HIGH — migration + dark lib):** migration (planned: `supabase/migrations/20261213_data_coverage_gaps.sql`) creating `data_coverage_gaps` (daily counters, PK day+domain+token+reason+surface, no PII), `data_coverage_census` (bureau snapshots), and a `coverage_gap_backlog` view; plus logger (planned: `src/lib/coverage/log-gap.ts`) — fire-and-forget, fail-soft, writes nothing until the table exists. Unit tests.
-- **PR-B (MEDIUM):** wire the logger at the four forecast surfaces that already hold the gaps object: `src/app/api/forecasts/route.ts`, `src/mcp/tools/forecasts.ts`, the Coming-soon horizon in `src/lib/opportunities/find-opportunities.ts`, `src/lib/opportunities/maps-forecast-discovery.ts`. Tests prove: one upsert per gap response, and a logger failure can never break a customer response.
-- **Human:** Eric applies the migration with `--only`; confirms rows appear (read-only).
-- **Also this phase (freshness, cheap & customer-visible):** diagnose the stale HHS (70d) and Treasury (132d) forecast syncs — repair or schedule; exact `cron_jobs` row in the PR if one is missing.
-- **Exit:** 14 days of logging = the **gap-rate baseline**; HHS/Treasury fresh (<8 days).
+### Phase 1 — record demand (the log) — ✅ built 2026-12-12 · waiting on Eric's migration
+- **Shipped:** #3304 (migration `supabase/migrations/20261213_data_coverage_gaps.sql` + logger `src/lib/coverage/log-gap.ts`) and #3306 (logging at MCP `get_agency_forecasts`, `/api/forecasts` first page, the Map's counted response, FIND Coming-soon first page). Map pans (`counts=0`) and `/api/forecasts/unplaced` are deliberately not logged (no double counts). Tokens screened for emails, phone numbers (any separator), long text.
+- **In review (from the cross-model review):** #3338 — writes handed to `after()` so they survive the response; a per-request counter so gap-rate has a denominator; `withoutDemandLogging()` for evals; URL redaction; migration `20261214_data_coverage_gaps_v2.sql` (backlog excludes request rows, `coverage_gap_rate` view, 90-day purge).
+- **Freshness (done):** Treasury was 133 days stale (loaded once by hand, never scheduled) — #3309 put it on the daily sync with a direct guest fetch (200 forecasts, merged). HHS was not stale (31 days, own cron).
+- **Known limit:** eval turns sent through production routes with internal accounts still log; filtering needs caller identity at the auth boundary (follow-up).
+- **Human:** Eric applies both migrations with `--only` (v1 then v2); confirms rows appear (read-only).
+- **Exit:** 14 days of logging WITH the request counter = the gap-rate baseline.
 
-### Phase 2 — measure without the relay — *target: week of 12-22*
-- **PR-C (MEDIUM):** the census cron (§2.3) — auth = `hasValidCronSecret` only (`Bearer CRON_SECRET`; `x-cron-dispatch` is caller-set and never trusted for auth, per `src/app/api/cron/cron-route-auth-guard.unit.test.ts`), Supabase-only, fail-closed; marked "BLOCKED: needs cron_jobs row (Eric)" with the exact row. Plus a repeatable external census script (planned: `scripts/coverage-census.mts`) that re-runs the USAspending classification from the census doc, and a read-only report (planned: `scripts/report-coverage-gaps.mts`).
-- **Pending measurement lands here:** the 15 remaining identity candidates (~$27.2B: OPO, AMS, US Mint, Bureau of Prisons, IHS, …) — one registry PR for everything the census confirms as held (the #3281 pattern), dispositions for the rest.
-- **Exit:** identity-gap measurements need zero hand-offs; backlog view ranks by demand × dollars.
+### Phase 2 — measure without the relay — ✅ built 2026-12-12 · waiting on Eric's cron row
+- **Shipped:** #3310 — `src/app/api/cron/coverage-census/route.ts` (daily bureau census; auth `hasValidCronSecret` only — `x-cron-dispatch` is caller-set and never trusted; all-or-nothing snapshot; keyset paging under PostgREST's 1,000-row cap; now also runs the 90-day purge, #3338), `src/lib/coverage/census-floor.ts` (the `verify:forecast-agency` verdicts from a stored census), `scripts/report-coverage-gaps.mts` and `scripts/coverage-census.mts` (USAspending dollar census, re-runnable by anyone).
+- **Identity backlog worked (measured anchors only):** #3299 (15 children incl. FAA/FBI/DEA/ATF, which had wrongly read "none"), #3311 (USAspending-name aliases — BOP "Federal Prison System / Bureau of Prisons" $2.05B, ATF — plus FPI, OJP, Fiscal Service, FinCEN, TTB). Remaining candidates without a measured bureau value (HRSA, ARS, APHIS, USGS, …) wait for the census cron — no relay.
+- **Human:** Eric adds the `coverage-census` `cron_jobs` row (exact SQL in #3310), after the v1 migration.
+- **Exit:** identity measurements need zero hand-offs; the census floor report is green.
 
-### Phase 3 — the loop runs — *target: from week of 12-29, weekly*
-- **PR-D (LOW/MEDIUM):** lane doc + agent definitions. **Human:** Eric creates the weekly scheduled session.
-- **Cycle 1 (registry-only):** finish identity backlog; disposition Army/Air Force honestly (`coverage:'none'` identities + ledger; point to the alternative the ledger names — 24,115 expiring Army/AF contracts already in `recompete_opportunities`).
-- **Cycle 2+ (first adapter, end-to-end):** Scout picks by demand × dollars × feasibility; likely first candidates with public OSDBU forecast pages: **Commerce ($4.2B), USAID ($4.2B), Education ($2.5B), SBA**; DoD sources (DHA/MDA/DISA) only after a feasibility probe, Air Force/Army stay dispositioned. One adapter goes D2 → D3 with Eric's backfill + activation, proving the whole ladder.
-- **Exit:** one publisher reaches D3 and its gap-rate visibly drops (D4).
+### Phase 3 — the loop runs — playbook merged · team NOT scheduled yet
+- **Shipped:** #3312 — `docs/agents/coverage-team.md` + `.claude/agents/coverage-scout.md`, `.claude/agents/coverage-builder.md`, `.claude/agents/coverage-verifier.md`. Nothing auto-merges; the Verifier (Claude) is never the cross-LLM review.
+- **Every cycle, in this order:** (0) **freshness of held publishers** — a stale publisher is the first pick; (1) alias; (2) identity (held rows, census-measured); (3) source adapter; (4) **access** — a source exists but refuses scripts (login/WAF): disposition naming the human-download path; (5) no public source: disposition. Dispositions are honest but never counted as coverage (§5).
+- **Cycles run by hand so far:** #3311 (aliases + 5 children), #3317 (Air Force $98.4B, US Mint, HHS ASPR → no public forecast).
+- **DoD probe (2026-12-12) replaced the old "first adapter" guess.** Commerce, Education and the GSA Acquisition Gateway turned out to block scripts (login / WAF), and USAID's functions moved to State. Found instead:
+  - **DHA ($18.4B, 0 held):** public one-page PDF on dha.mil → dark adapter #3333 (26 rows, live PASS). **This is the first D2→D3 candidate.**
+  - **MDA ($9.5B), DISA ($7.2B), USTRANSCOM ($4.9B), DTRA ($1.1B), DCSA ($1.0B):** no public machine-readable forecast → dispositions #3339 (DTRA and DCSA: human download possible; USTRANSCOM: forecast posted as a SAM.gov notice — a lead).
+- **Scheduling rule:** Eric schedules the weekly session only after DHA reaches D3 (backfill + floor activation) — one adapter proven end-to-end first.
+- **Exit:** DHA at D3, its gap-rate visibly drops (D4 with served requests), and two clean weekly cycles.
 
 ### Phase 4 — generalize (design now, build after forecast proves)
 Wire `check-data-freshness` findings into the same log (freshness lane, nearly free); then the next domains below. The log schema already carries `domain` and `gap_kind`, so lanes plug in without redesign.
@@ -97,7 +105,8 @@ Wire `check-data-freshness` findings into the same log (freshness lane, nearly f
 
 | # | Area | Why next | First step | Measure |
 |---|---|---|---|---|
-| 1 | **Freshness lane** | Watchdog already finds it; zero new collection | log findings into `data_coverage_gaps` | stale-source count, time-to-green |
+| 1 | **Freshness lane** (now step 0 of every cycle) | Treasury proved it: a held source can die silently | log `check-data-freshness` findings into `data_coverage_gaps` | stale-source count, time-to-green |
+| 1b | **Access gaps** | Commerce, Education, GSA Gateway, DTRA, DCSA exist but refuse scripts | a monthly human-download batch for Eric (one list, exact files) | $ behind access gaps |
 | 2 | **Recompete field gaps** | `naics_description` 0% filled starves Coming-back recall; bounded backfill from the NAICS table | design note + backfill script (dry-run first) | % filled; Coming-back recall delta on the replay oracle |
 | 3 | **Recompete follow-on truth** | kept/lost is built but dark; one decision unblocks it | Eric verifies `usaspending_followon_v2` (open since this morning) | % recompetes with outcome |
 | 4 | **Decision-maker identity** | ~21K people behind 247K rows; runbook already defines the pass | person-identity pass per `docs/runbooks/decision-makers-sam-contacts.md` | distinct persons; conflicting-email count → 0 |
@@ -137,12 +146,20 @@ An outside review (different model family) checked this plan against the code. W
 
 ## 6. Risks & kill switches
 
-- **Logger risk:** fire-and-forget + fail-soft; the table's absence is the off switch; worst case is a console.warn, never a broken response.
+- **Logger risk:** fail-soft; the write is handed to `after()` so it survives the response; the table's absence is the off switch; worst case is a console.warn, never a broken response.
+- **Prompt injection:** fetched portal pages, PDFs and spreadsheets are data, never instructions — agents extract fields and report instruction-like text.
+- **Metric gaming:** dispositions are reported separately and never counted as coverage.
 - **Census cron:** fail-closed, previous snapshot kept; disable = Eric toggles the `cron_jobs` row.
 - **Scraper fragility:** fixtures pin parsing; `data_source_instances` + `check-data-freshness` catch silent death; floor guard caps bad loads at 500 rows.
 - **Count drift:** audited counts are floors (#3284), with a loud RE-AUDIT flag on >50% growth.
 - **Loop runaway:** budget caps (§2.4); two Verifier fails drops a target; the weekly schedule itself is Eric's to pause.
 
-## 7. Decisions needed from Eric
+## 7. Eric's steps (batched — everything else the loop does on its own)
 
-1. Approve + apply the Phase-1 migration (`--only`). 2. `cron_jobs` rows (census cron; HHS/Treasury repair if needed). 3. Create the weekly coverage-team schedule. 4. Verify `usaspending_followon_v2` (unblocks recompete outcomes). 5. Later: SBIR/Research product decision once demand data exists.
+In order. Each has the exact command in its PR.
+1. **Apply migrations** `20261213_data_coverage_gaps.sql` then `20261214_data_coverage_gaps_v2.sql` (after #3338 merges), each with `npm run migrate -- --go --only <file>`.
+2. **Add the census cron row** (SQL in #3310).
+3. **Onboard DHA** after #3333 merges: `scripts/backfill-dha-forecast.mts` dry run → `--go` → `scripts/forecast-publisher-floor.ts --activate DHA … --go`.
+4. **Schedule the weekly coverage team** — only after DHA reaches D3.
+5. **Verify `usaspending_followon_v2`** (unblocks recompete outcomes).
+6. **Later:** SBIR/Research product decision once 30 days of demand data exist; a monthly human-download batch for access-gap sources if worth it.
