@@ -1,5 +1,7 @@
 # Agent notes
 
+Work in poteto-mode: read `.claude/skills/poteto-mode/SKILL.md` before starting. `CLAUDE.md` and the project rules win where they differ.
+
 ## Review guidelines
 
 End every review with one line of its own, and the full 40-character head SHA:

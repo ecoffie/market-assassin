@@ -11,6 +11,7 @@
  *
  * Use: const text = await callLLM({ system, user, json: true, maxTokens });
  */
+import { reportTruncation } from './truncation';
 import { recordLlmUsage } from './usage-cost';
 import { normalizeUsage, type TokenUsage as NormalizedUsage } from './usage-normalize';
 import { groqChatParams } from './groq-models';
@@ -53,7 +54,12 @@ export interface LlmOpts {
   // system/cron work). Logging is fire-and-forget and never affects the call.
   tool?: string;
   userEmail?: string | null;
+  // A prose answer cut off at the token ceiling is a failed attempt (next provider) instead of being returned with
+  // `truncated: true`. Set it where the text is stored or parsed. JSON calls always behave this way.
+  requireComplete?: boolean;
 }
+
+export type CallLlmResult = { text: string; provider: Provider; model?: string; usage?: TokenUsage; truncated?: boolean };
 
 export type Provider = CallLlmSlotId;
 
@@ -175,6 +181,9 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
           // eval: luna ran past the briefing ceiling). It is a cap, not a spend: unused tokens cost nothing.
           ? openAiChatParams(cfg.model, { temperature: temp, maxTokens: max * 2 })
           : { ...(p === 'groq70b' || p === 'groq8b' ? groqChatParams(cfg.model, max) : { max_tokens: max }), temperature: temp }),
+        // grok-3 (retired 2026-05-15) answered with no reasoning; grok-4.3 defaults to 'low' when this is omitted, which
+        // spends part of the token ceiling and adds latency on the last fallback. Only the grok slot on grok-4.3 sends it.
+        ...(p === 'grok' && /^grok-4\.3\b/i.test(cfg.model) ? { reasoning_effort: 'none' } : {}),
         ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
       }),
     });
@@ -194,7 +203,7 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
  * Call the LLM with automatic provider fallback. Returns the text + which
  * provider answered. Throws only if EVERY available provider failed.
  */
-export async function callLLM(opts: LlmOpts): Promise<{ text: string; provider: Provider; model?: string; usage?: TokenUsage }> {
+export async function callLLM(opts: LlmOpts): Promise<CallLlmResult> {
   // env LLM_CHAIN overrides everything; otherwise pick the per-job chain so
   // Claude is only eligible for drafting/referee, never bulk extraction.
   const jobChain = JOB_CHAINS[opts.job ?? 'extraction'] ?? DEFAULT_CHAIN;
@@ -219,10 +228,16 @@ export async function callLLM(opts: LlmOpts): Promise<{ text: string; provider: 
     const r = await callProvider(p, opts);
     // A JSON answer cut off at the token ceiling cannot parse: a failed attempt (its cost is still logged), never
     // returned. A prose answer at the ceiling is returned as before. (#3278 eval: luna ran past the briefing ceiling.)
-    if (r && 'text' in r && r.text && r.truncated && opts.json) {
-      void recordLlmUsage({ userEmail: opts.userEmail ?? null, tool: opts.tool || 'untagged', job: opts.job ?? 'extraction', provider: r.provider, model: r.model, usage: r.usage });
-      lastErr = `${p} truncated at the token ceiling`;
-      continue;
+    // Every truncation is reported (tool_errors, reason 'truncated'). A prose caller that did not set requireComplete
+    // gets the text back with `truncated: true` and must not present it as complete (TRUNCATION_NOTICE).
+    if (r && 'text' in r && r.text && r.truncated) {
+      const failed = !!(opts.json || opts.requireComplete);
+      void reportTruncation({ site: 'callLLM', tool: opts.tool || 'untagged', provider: r.provider, model: r.model || r.provider, handling: failed ? 'next_provider' : 'notice', maxTokens: opts.maxTokens });
+      if (failed) {
+        void recordLlmUsage({ userEmail: opts.userEmail ?? null, tool: opts.tool || 'untagged', job: opts.job ?? 'extraction', provider: r.provider, model: r.model, usage: r.usage });
+        lastErr = `${p} truncated at the token ceiling`;
+        continue;
+      }
     }
     if (r && 'text' in r && r.text) {
       // Cost attribution: EVERY successful call is logged (#2970). A caller that names no `tool` is logged as

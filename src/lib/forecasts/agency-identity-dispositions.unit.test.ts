@@ -22,6 +22,10 @@ describe('dispositions read as publisher_without_forecasts, never unresolved', (
     ['US Mint', 'US_MINT', 'Treasury'],
     ['Office of Assistant Secretary for Preparedness and Response', 'ASPR', 'HHS'],
     ['ASPR', 'ASPR', 'HHS'],
+    // DoD probe 2026-12-12 (USAspending official names first).
+    ['Missile Defense Agency', 'MDA', 'DOD'],
+    ['Defense Information Systems Agency', 'DISA', 'DOD'],
+    ['Defense Threat Reduction Agency', 'DTRA', 'DOD'],
   ])('%s → %s (parent with data: %s)', (name, key, parent) => {
     const id = resolveForecastAgencyIdentity(name);
     expect(id?.key).toBe(key);
@@ -44,12 +48,26 @@ describe('dispositions read as publisher_without_forecasts, never unresolved', (
     expect(resolveForecastAgencies('Air Force Research Laboratory').unresolved).toEqual(['Air Force Research Laboratory']);
   });
 
+  it('USTRANSCOM is deliberately NOT a disposition — it publishes a structured forecast workbook on SAM.gov', () => {
+    expect(resolveForecastAgencyIdentity('USTRANSCOM')).toBeNull();
+    expect(resolveForecastAgencyIdentity('U.S. Transportation Command')).toBeNull();
+  });
+
+  it('DCSA is deliberately NOT a disposition — its forecast PDF is attached to a SAM.gov special notice', () => {
+    expect(resolveForecastAgencyIdentity('DCSA')).toBeNull();
+    expect(resolveForecastAgencyIdentity('Defense Counterintelligence and Security Agency')).toBeNull();
+  });
+
+  it('DHA is deliberately NOT a disposition — it publishes a public forecast and has an adapter', () => {
+    expect(resolveForecastAgencyIdentity('Defense Health Agency')).toBeNull();
+  });
+
   it('parents keep their coverage: DOD, Army, Treasury and HHS still resolve to data', () => {
     for (const p of ['DOD', 'Army', 'Treasury', 'HHS']) expect(forecastAgencyCoverage(p).coverage, p).toBe('ok');
   });
 
   it('every disposition carries its evidence in the note', () => {
-    for (const k of ['AIR_FORCE', 'US_MINT', 'ASPR']) {
+    for (const k of ['AIR_FORCE', 'US_MINT', 'ASPR', 'MDA', 'DISA', 'DTRA']) {
       const id = resolveForecastAgencyIdentity(k)!;
       expect(id.note ?? '', k).toMatch(/2026-/);
     }

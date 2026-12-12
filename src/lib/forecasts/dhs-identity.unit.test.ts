@@ -43,7 +43,9 @@ describe('every live DHS ingest path uses the canonical identity', () => {
 describe('post-migration republish updates the canonical row (executed: dhs-republish.pglite.unit.test.ts)', () => {
   const route = readFileSync(join(process.cwd(), 'src/app/api/cron/sync-forecasts/route.ts'), 'utf8');
   it('the sync upserts on (source_agency, external_id)', () => {
-    expect(route).toContain(".upsert(batch, { onConflict: 'source_agency,external_id' })");
+    const helper = readFileSync(join(process.cwd(), 'src/lib/forecasts/upsert-batches.ts'), 'utf8');
+    expect(route).toContain('upsertForecastRows(supabase, writable)');
+    expect(helper).toContain("{ onConflict: 'source_agency,external_id' }");
   });
   it('the DHS payload never carries created_at — an update keeps the original first-seen time', () => {
     const start = route.indexOf('async function fetchDHS');
