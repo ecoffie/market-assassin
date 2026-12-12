@@ -30,6 +30,7 @@ import { alignMatrix, priorityOf, normalizeCategory, type ComplianceReq } from '
 import { buildTemplateCorpusQuery, getTemplateCorpusDocTypes } from './template-corpus';
 import { matchRequirementsToEvidence, formatEvidenceMapForPrompt, type RequirementInput } from './evidence-match';
 import { pastPerformanceGap, noPastPerformanceDraft } from './no-past-performance';
+import { formatUserSectionsForPrompt, type UserSection } from './user-sections';
 
 // Evidence weave (Phase 4) is env-gated for a controlled rollout. When off, the
 // drafter keeps the existing behavior (whole-vault dump + gap nudges). When on, it
@@ -129,8 +130,10 @@ export async function buildV2Prompt(opts: {
   // section's requirements. Set by the multi-pass orchestrator; absent = the
   // normal single-pass (Tier 1) whole-section draft.
   subsection?: { index: number; total: number; reqs: ComplianceReq[] };
+  // The user's own edited sections (other than this one) — primary context, never rewritten.
+  userSections?: UserSection[];
 }): Promise<BuiltPrompt> {
-  const { email, sectionType, sourceText, rfpAgency, lensSeed, noticePoc, requirements, subsection } = opts;
+  const { email, sectionType, sourceText, rfpAgency, lensSeed, noticePoc, requirements, subsection, userSections } = opts;
   const sectionMeta = getSectionMeta(sectionType);
   const isCapStmt = isCapStatementSection(sectionType);
 
@@ -295,6 +298,11 @@ ${honestRule}
   // section hitting the same ~1-page default.
   const { targetWords, maxOutputTokens } = situationAwareLength(sectionMeta.targetWords, mine.length);
 
+  // The user's edited sections sit right before the drafting instruction so the model reads
+  // them as the source of truth for this bid (customer report 2026-12-12, user-sections.ts).
+  const userSectionsBlock = formatUserSectionsForPrompt(userSections, sectionType);
+  if (userSectionsBlock) parts.push(userSectionsBlock);
+
   parts.push(`### Section to draft: ${sectionMeta.label}\n${sectionMeta.basePrompt}`);
 
   if (subsection) {
@@ -348,6 +356,7 @@ export async function generateV2Draft(opts: {
   noticePoc?: NoticePocSet | null;  // government POC from the SAM notice
   requirements?: ComplianceReq[];   // compliance matrix → section gets its shalls
   subsection?: { index: number; total: number; reqs: ComplianceReq[] };  // TIER 2 multi-pass
+  userSections?: UserSection[];     // the user's edited sections → primary context
 }): Promise<DraftResult> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error('GROQ_API_KEY not configured');
@@ -426,6 +435,8 @@ export async function generateV2Draft(opts: {
     formatProfileForPrompt(built.context.profile),
     formatVaultForPrompt(built.context.vault),
     opts.sourceText,
+    // The user's own edited sections are grounded facts too: codes/IDs they typed must survive.
+    ...(opts.userSections || []).map(s => s.text),
     // The government POC (name/email/phone from the SAM notice) is REAL — add
     // it to the haystack so the guard treats it as verified, not a fabricated
     // contact to strip. raw_data POC names often aren't in the body text.
