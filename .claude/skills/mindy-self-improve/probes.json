@@ -169,6 +169,17 @@
     "every research pain point cites a GAO or Inspector General source; withheld_unsourced is a measured number, or null / 'at least' with a failure flag when a reader failed; never a fabricated exact 0 (#3049 / #3228)",
     "every 'emphasize' bullet is marked as a suggestion, not a buyer fact"
    ]
+  },
+  {
+   "id": "lookup-sam-link",
+   "area": "solicitation",
+   "tool": "lookup_solicitation",
+   "args": {
+    "query": "https://sam.gov/workspace/contract/opp/2fc4214fd3754106ac745bf93a29369e/view"
+   },
+   "checks": [
+    "a pasted SAM.gov link resolves to the same notice as its bare id (70RTAC26R00000007), intent KNOWN_ID, never none_found or a keyword match on the URL words (#3262)"
+   ]
   }
  ]
 }
