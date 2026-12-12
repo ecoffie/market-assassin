@@ -17,6 +17,12 @@
  *
  * Trajectory (`traj:` ids, evals/cases/ask-mindy-trajectory.json): tool-call order and count plus answer shape for one
  * first turn, from the P2 host rules (src/lib/evals/trajectory.ts). Deterministic over the turn's tool evidence.
+ *
+ * Failures (`fail:` ids, evals/cases/ask-mindy-failures.json, loop 2): questions that went wrong in a recorded run, each
+ * with the check that catches it (wrong tool first, repeat call, missed field, hallucinated number, invented entity;
+ * src/lib/evals/failure-cases.ts). All blockers.
+ *
+ * Every case run writes its tool-call trace to <out>/traces/<config>/<case>.run<N>.json (src/lib/evals/case-trace.ts).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,6 +38,8 @@ import { costOf } from '@/lib/llm/usage-cost';
 import { normalizeUsage } from '@/lib/llm/usage-normalize';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from '../types';
 import { checkTrajectory, type TrajectoryExpect } from '../trajectory';
+import { checkFailureCase, loadFailureCases, type FailureCase } from '../failure-cases';
+import { buildCaseTrace, writeCaseTrace } from '../case-trace';
 import { allowedEvalHost as allowedHost } from '../hosts';
 import { RESEARCH_SYSTEM_STATIC } from '@/lib/ask-mindy/research-mode';
 import { TIER0_TOOL_DEFS } from '@/lib/chat/tier0-tools';
@@ -55,11 +63,12 @@ export function requestedModels(cfg: { env?: Record<string, string | undefined>;
 }
 
 export interface AskMindyCase extends EvalCase {
-  set: 'r10' | 'comp' | 'bench' | 'traj';
+  set: 'r10' | 'comp' | 'bench' | 'traj' | 'fail';
   scenario?: Scenario;
   prompt?: CompetitionPrompt;
   bench?: BenchmarkPrompt;
   traj?: { ask: string; expect: TrajectoryExpect };
+  fail?: Pick<FailureCase, 'ask' | 'surface' | 'expect' | 'failure_class'>;
   /** Competition follow-up: the parent case id (its answer becomes history). */
   parent?: string;
 }
@@ -80,7 +89,11 @@ export function loadAskMindyCases(root = process.cwd()): AskMindyCase[] {
   const bench = loadBenchmarkPrompts(root).prompts.map((p): AskMindyCase => ({ id: `bench:${p.id}`, set: 'bench', bench: p, tags: ['judged'] }));
   const trajGold = JSON.parse(readFileSync(join(root, 'evals/cases/ask-mindy-trajectory.json'), 'utf8')) as { cases: Array<EvalCase & { ask: string; expect: TrajectoryExpect }> };
   const traj = trajGold.cases.map(({ ask, expect, ...c }): AskMindyCase => ({ ...c, id: `traj:${c.id}`, set: 'traj', traj: { ask, expect } }));
-  return [...r10, ...comp, ...bench, ...traj];
+  const fail = loadFailureCases(root).map(({ ask, surface, expect, failure_class, id, blocker, held_out, tags, retired }): AskMindyCase => ({
+    id: `fail:${id}`, set: 'fail', fail: { ask, surface, expect, failure_class },
+    ...(blocker ? { blocker } : {}), ...(held_out ? { held_out } : {}), ...(tags ? { tags } : {}), ...(retired ? { retired } : {}),
+  }));
+  return [...r10, ...comp, ...bench, ...traj, ...fail];
 }
 
 export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
@@ -88,6 +101,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
   const all = () => (cases ??= loadAskMindyCases(root));
   // A follow-up needs its parent's answer from the same config and run.
   const answers = new Map<string, { answer: string; sid: string }>();
+  // Loop 2: the turn the current case sent (cases run one at a time), and runs per config × case for trace names.
+  let current: { turn: ChatTurn; message: string } | null = null;
+  const runCounter = new Map<string, number>();
 
   async function ask(ctx: SuiteContext, message: string, sessionId: string, extra: { history?: Array<{ role: 'user' | 'assistant'; content: string }>; surface?: 'app' | 'map' } = {}): Promise<ChatTurn> {
     const host = ctx.args.host, email = ctx.args.email, token = ctx.args.token;
@@ -105,6 +121,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     ctx.addSpend(isUnmeasuredUsage(spend) ? null : spend.cost_usd);
     const notices = (turn.usage.at(-1)?.notices as string[] | undefined) ?? [];
     if (!turn.error && !notices.includes(`staging_model_config:${config}`)) turn.error = `staging config ${config} not honored (no staging_model_config notice; is ASK_MINDY_TRACE_EVENTS on for this preview?)`;
+    current = { turn, message };
     return turn;
   }
 
@@ -149,6 +166,33 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
       };
     },
     async runCase(c, ctx) {
+      current = null;
+      const outcome = await runOne(c, ctx);
+      const sent = current as { turn: ChatTurn; message: string } | null;
+      // A case that never reached the chat route (refused host, missing parent) has no trace to write.
+      if (!sent) return outcome;
+      const config = ctx.config ?? 'current';
+      const key = `${config}\u0000${c.id}`;
+      const run = (runCounter.get(key) ?? 0) + 1;
+      runCounter.set(key, run);
+      const u = turnUsage(sent.turn.usage);
+      const w = writeCaseTrace(ctx.outDir, buildCaseTrace({ caseId: c.id, config, run, ask: sent.message, turn: sent.turn, outcome, answerModel: u.answer_model, fallback: !!u.fallback }));
+      // A lost trace never changes the verdict, but it is reported, never swallowed.
+      return 'error' in w ? { ...outcome, failures: [...outcome.failures, w.error] } : outcome;
+    },
+  };
+
+  async function runOne(c: AskMindyCase, ctx: SuiteContext): Promise<CaseOutcome> {
+      if (c.set === 'fail' && c.fail) {
+        const t = await ask(ctx, c.fail.ask, randomUUID(), { surface: c.fail.surface });
+        const m = measured(c, t);
+        if (t.error) return { ...m, pass: null, failures: [`error: ${t.error}`] };
+        const tu = turnUsage(t.usage);
+        if (tu.fallback) return { ...m, pass: false, failures: [`answered by fallback ${tu.answer_model ?? '?'}`] };
+        const { assertions } = checkFailureCase(c.fail, t.evidence, t.answer);
+        return { ...m, pass: assertions.every((x) => x.pass), score: assertions.filter((x) => x.pass).length, max: assertions.length,
+          axes: Object.fromEntries(assertions.map((x) => [x.id, x.pass])), failures: assertions.filter((x) => !x.pass).map((x) => `${c.fail!.failure_class} ${x.id}: ${x.detail}`) };
+      }
       if (c.set === 'traj' && c.traj) {
         const t = await ask(ctx, c.traj.ask, randomUUID());
         const m = measured(c, t);
@@ -214,6 +258,5 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
       if (turnUsage(t.usage).fallback) return { ...m, pass: false, failures: [`answered by fallback ${turnUsage(t.usage).answer_model ?? '?'}`] };
       const g = gradeCompetition(p, { answer: t.answer, evidence: evidenceText(t.evidence), tools: t.evidence.map((e) => e.tool), actions: t.actions }, { profileTrade: ctx.args['profile-trade'] ?? null });
       return { ...m, pass: g.pass, failures: g.checks.filter((x) => x.pass === false).map((x) => `${x.check}: ${x.detail}`) };
-    },
-  };
+  }
 }
