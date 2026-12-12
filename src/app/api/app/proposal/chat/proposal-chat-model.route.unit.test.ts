@@ -64,27 +64,27 @@ async function ask() {
 const openaiCalls = () => calls.filter((c) => c.url === 'https://api.openai.com/v1/chat/completions');
 
 describe('proposal chat model isolation', () => {
-  it('with the B2 step-2 env set, proposal chat still requests gpt-4o with its unchanged raw params', async () => {
-    vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.1-terra');
+  it("Ask Mindy's CHAT_OPENAI_MODEL does not move proposal chat: it requests its own default (gpt-6.1-terra) with the GPT-6 params", async () => {
+    vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6-luna');
     vi.stubEnv('CHAT_ANSWER_FALLBACKS', 'openai:gpt-6-luna');
     const raw = await ask();
     expect(openaiCalls()).toHaveLength(1);
     const body = openaiCalls()[0].body;
-    expect(body.model).toBe('gpt-4o');
-    // Request params byte-identical to before: raw temperature + max_tokens, streaming with usage.
-    expect(body.temperature).toBe(0.4);
-    expect(body.max_tokens).toBe(4000);
-    expect(body).not.toHaveProperty('max_completion_tokens');
-    expect(body).not.toHaveProperty('reasoning_effort');
+    expect(body.model).toBe('gpt-6.1-terra');
+    // Reasoning-family request shape (openAiChatParams): no temperature / max_tokens, effort 'none'.
+    expect(body.max_completion_tokens).toBe(4000);
+    expect(body.reasoning_effort).toBe('none');
+    expect(body).not.toHaveProperty('temperature');
+    expect(body).not.toHaveProperty('max_tokens');
     expect(body.stream).toBe(true);
     expect(body.stream_options).toEqual({ include_usage: true });
-    expect(JSON.stringify(calls)).not.toMatch(/gpt-6/);
+    expect(JSON.stringify(calls)).not.toMatch(/gpt-6-luna/);
     expect(raw).toContain('Drafted.');
   });
 
-  it('defaults to gpt-4o when nothing is set', async () => {
+  it('defaults to gpt-6.1-terra when nothing is set (gpt-4o until 2026-12-12; gpt-4o shuts down 2027-01-14)', async () => {
     await ask();
-    expect(openaiCalls().map((c) => c.body.model)).toEqual(['gpt-4o']);
+    expect(openaiCalls().map((c) => c.body.model)).toEqual(['gpt-6.1-terra']);
   });
 
   it('PROPOSAL_CHAT_OPENAI_MODEL overrides the proposal chat model, and CHAT_OPENAI_MODEL still has no effect', async () => {

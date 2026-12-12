@@ -8,8 +8,8 @@ import * as table from './model-table';
  * named slots in model-table.ts, with the SAME values. Written before the move: red until the slots exist and the
  * routes read them.
  */
-// Default per slot: the three callLLM opt-ups left gpt-4o for gpt-6.1-terra on 2026-12-12; proposal chat has not moved yet.
-const DEFAULT: Record<string, string> = { vaultDocParse: 'gpt-6.1-terra', proposalBidGates: 'gpt-6.1-terra', bidNoBid: 'gpt-6.1-terra', proposalChat: 'gpt-4o' };
+// Default per slot: all four left gpt-4o for gpt-6.1-terra on 2026-12-12 (gpt-4o shuts down 2027-01-14).
+const DEFAULT: Record<string, string> = { vaultDocParse: 'gpt-6.1-terra', proposalBidGates: 'gpt-6.1-terra', bidNoBid: 'gpt-6.1-terra', proposalChat: 'gpt-6.1-terra' };
 const SITES: Array<[slot: string, file: string, env?: string]> = [
   ['vaultDocParse', 'src/app/api/app/vault/documents/parse/route.ts'],
   ['proposalBidGates', 'src/app/api/app/proposal/bid-gates/route.ts'],
@@ -40,6 +40,6 @@ describe('call-site model slots', () => {
     expect(chain('llm.reasoning.vault-doc-parse')).toEqual(['openai:gpt-6.1-terra', 'anthropic:claude-haiku-4-5-20251001', 'groq:openai/gpt-oss-120b']);
     expect(chain('llm.reasoning.proposal-bid-gates')).toEqual(['openai:gpt-6.1-terra', 'anthropic:claude-haiku-4-5-20251001', 'groq:openai/gpt-oss-120b']);
     expect(chain('llm.reasoning.bid-no-bid')).toEqual(['openai:gpt-6.1-terra', 'anthropic:claude-haiku-4-5-20251001', 'groq:openai/gpt-oss-120b']);
-    expect(chain('proposal.chat')).toEqual(['openai:gpt-4o', 'groq:openai/gpt-oss-20b', 'groq:openai/gpt-oss-120b']);
+    expect(chain('proposal.chat')).toEqual(['openai:gpt-6.1-terra', 'groq:openai/gpt-oss-20b', 'groq:openai/gpt-oss-120b']);
   });
 });

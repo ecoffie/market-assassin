@@ -116,7 +116,8 @@ export const CALL_SITE_SLOTS = {
   /** Analyst bid/no-bid (src/app/api/analyst/bid-no-bid/route.ts). */
   bidNoBid: { id: 'bidNoBid', provider: 'openai', default: 'gpt-6.1-terra', reasoningEffort: 'none' },
   /** Proposal chat primary (src/app/api/app/proposal/chat/route.ts); deliberately NOT CHAT_OPENAI_MODEL. */
-  proposalChat: { id: 'proposalChat', provider: 'openai', env: 'PROPOSAL_CHAT_OPENAI_MODEL', default: 'gpt-4o', reasoningEffort: 'none' },
+  // gpt-4o -> gpt-6.1-terra on 2026-12-12 (gpt-4o shuts down 2027-01-14); the route sends the GPT-6 shape (#3214).
+  proposalChat: { id: 'proposalChat', provider: 'openai', env: 'PROPOSAL_CHAT_OPENAI_MODEL', default: 'gpt-6.1-terra', reasoningEffort: 'none' },
 } as const satisfies Record<string, ModelSlot>;
 
 const PROPOSAL_CHAT_GROQ_FAST: ModelSlot = { id: 'groqFast', provider: 'groq', default: GROQ_FAST_MODEL, reasoningEffort: 'low' };

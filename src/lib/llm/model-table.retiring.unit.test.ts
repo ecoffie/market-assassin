@@ -12,7 +12,6 @@ const KNOWN_ON_RETIRING = [
   'ASK_MINDY_SLOTS.chat',
   'ASK_MINDY_SLOTS.downgrade',
   'CALL_LLM_SLOTS.openai',
-  'CALL_SITE_SLOTS.proposalChat',
   'briefing.daily:openai',
   'briefing.pursuit:openai',
   'briefing.weekly:openai',

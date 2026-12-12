@@ -363,7 +363,7 @@ describe('call-site opt-ups: resolved chain per job (A3: moved from route litera
             "groq:openai/gpt-oss-120b",
           ],
           "proposal.chat": [
-            "openai:gpt-4o",
+            "openai:gpt-6.1-terra",
             "groq:openai/gpt-oss-20b",
             "groq:openai/gpt-oss-120b",
           ],
