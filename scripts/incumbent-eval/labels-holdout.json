@@ -1,4 +1,5 @@
 {
+ "dataset": {"status": "seen", "status_reason": "finder and web fallback v1 failures were inspected per case (#3216, #3244)", "labelled_by": {"type": "agent", "model": null, "session_or_pr": null, "blind_to_rules": null, "note": "Claude, by reading USAspending records"}, "rubric_version": null},
  "meta": {
   "test": "followon-finder-holdout-v1",
   "labelled_at": "2026-12-08",
