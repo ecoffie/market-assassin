@@ -64,8 +64,10 @@ async function forecasts(): Promise<Step> {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const run = (status: string, extra: Record<string, unknown> = {}) => ({ status, durationMs: Date.now() - started, ...extra });
   const fail = async (status: string, detail: string, extra: Record<string, unknown> = {}): Promise<Step> => {
-    await sendOpsAlert({ subject: '/forecasts summary not rebuilt', html: `<p>${detail}</p><p>status: ${status}. The page keeps serving the last good summary until it is 14 days old.</p>` }).catch(() => {});
-    return { ok: false, detail, run: run(status, extra) };
+    // The step already fails (ok:false → 500 → cron_job_runs records it); the alert result rides on the run record.
+    const alert = await sendOpsAlert({ subject: '/forecasts summary not rebuilt', html: `<p>${detail}</p><p>status: ${status}. The page keeps serving the last good summary until it is 14 days old.</p>` })
+      .catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+    return { ok: false, detail, run: run(status, { ...extra, alerted: alert.ok, ...(alert.ok ? {} : { alertError: alert.error ?? 'unknown' }) }) };
   };
   if (!url || !key) return fail('failed:no-credentials', 'no Supabase credentials');
   const stats: { transferred: number | null } = { transferred: null };
