@@ -1,8 +1,8 @@
 {
   "suite": "ask-mindy-routing",
   "config": null,
-  "sha": "0a6a94c5837f2b5980d408c62efd179ba064f046",
-  "recorded_at": "2026-12-12T21:28:04.240Z",
+  "sha": "3decf05f36f54d5109af8740a7a478fef783c818",
+  "recorded_at": "2026-12-12T21:48:32.419Z",
   "runs_per_case": 1,
   "cases": {
     "find-i-sell-to-buyer": {
