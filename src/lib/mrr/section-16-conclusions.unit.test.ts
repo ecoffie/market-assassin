@@ -294,7 +294,8 @@ describe('§16 strategy and risks', () => {
     const share = 'The largest recipient, ACME INC., received 28.2% of coded-market obligations.';
     const measured = await buildSection16(REQ, '541512', S9(), S12({ capableFamilyCount: value(5, ev) }), { supplierConcentration: value(share, ev) } as never, { now: NOW });
     expect((measured.measuredConcentration as { value: string }).value).toBe(share);
-    expect(JSON.stringify(measured.sourceSelectionRisks)).not.toMatch(/ACME|28\.2|from §15/);
+    // "28.2%" (the share), not bare "28.2": a timestamp like "15:59:28.208Z" in the evidence matched that (verify flake on #3276).
+    expect(JSON.stringify(measured.sourceSelectionRisks)).not.toMatch(/ACME|28\.2%|from §15/);
     const missing = await buildSection16(REQ, '541512', S9(), S12({ capableFamilyCount: value(5, ev) }), { supplierConcentration: unknown('not measured') } as never, { now: NOW });
     expect(missing.sourceSelectionRisks.state).toBe('unknown');
     expect(JSON.stringify(missing.sourceSelectionRisks)).not.toMatch(/no measured concentration/);
