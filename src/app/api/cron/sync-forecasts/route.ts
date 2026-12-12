@@ -1,5 +1,9 @@
 /**
- * Cron: sync agency procurement forecasts (DHS + DOE).
+ * Cron: sync agency procurement forecasts (DHS + DOE + Treasury).
+ *
+ * TREASURY (added 2026-12-12): the guest Salesforce Apex endpoint answers a plain POST with every live
+ * forecast (202 distinct across 7 bureaus, measured 2026-12-12); see src/lib/forecasts/treasury-forecast.ts. It was
+ * loaded once by hand on 2026-08-01 and never scheduled, so it sat 133 days stale.
  *
  * WHY ONLY THESE TWO: a health sweep of all 9 registered scrapers on 2026-07-31
  * found 2 alive; a second sweep of all 13 stale sources on 2026-08-01 found
@@ -35,6 +39,7 @@
  * onConflict 'source_agency,external_id', so re-running is idempotent and a
  * re-post of the same forecast updates rather than duplicates.
  */
+import { fetchTreasuryForecastRows } from '@/lib/forecasts/treasury-forecast';
 import { canonicalDhsExternalId } from '@/lib/forecasts/dhs-identity';
 import {
   DHS_ALLRECORDS_CSV_URL,
@@ -294,7 +299,7 @@ async function fetchDOE(): Promise<Record<string, unknown>[]> {
 
 /** Per-source baselines. A source that drops far below its observed floor has
  *  broken upstream, even when the HTTP call succeeded. */
-const SOURCE_FLOOR: Record<string, number> = { DHS: 1, DOE: 1 };
+const SOURCE_FLOOR: Record<string, number> = { DHS: 1, DOE: 1, Treasury: 50 }; // Treasury: 202 distinct live on 2026-12-12
 
 /**
  * Record attempt vs nonempty ingest on the existing forecast instances.
@@ -356,6 +361,7 @@ export async function GET(request: NextRequest) {
     const sources: Array<{ name: string; fetch: () => Promise<Record<string, unknown>[]> }> = [
       { name: 'DHS', fetch: fetchDHS },
       { name: 'DOE', fetch: fetchDOE },
+      { name: 'Treasury', fetch: () => fetchTreasuryForecastRows() },
     ];
 
     const rows: Record<string, unknown>[] = [];
