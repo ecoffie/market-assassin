@@ -531,6 +531,94 @@ GPT-4o mini 20% (8 models; MiMo stalled and was stopped, not scored). Every mode
 proposal" bar and calls nearly every case "denied" (outcome 77-85%, the denied share is 85%). So the facts scores
 above (Opus 67%) are judgment, not recall. Runs: `docs/benchmarks/runs/2026-12-06/gao-incumbent-eval/runs-memory/`.
 
+### Follow-on finder unknowns: web-search second step, design + pass mark (2026-12-11)
+
+B2 step 6. `src/lib/recompete/followon-web-fallback.ts` asks a web-search model (T4 web-arm prompt, same version) about
+parents the finder left undecided (`unknown`, or `incomplete` when the candidate pool could not be read). It refuses a
+finder `kept`/`lost`, so it never overwrites a finder decision. It isn't wired into any sync, cron, MCP tool or page, and
+a test fails if anything under `src/` imports it. A model answer becomes a decision only when grounded: every decisive call
+needs a source URL; `kept` needs a named follow-on award (not the parent) and no contradicting winner; `lost` needs a named
+winner that is not the incumbent. Anything else stays unknown.
+Cases (finder replayed 2026-12-11 on public USAspending, main after #3216): held-out 47 → 15 unknown + 1 incomplete =
+**16 undecided (7 labelled LOST)**; development 109 → 29 + 2 = **31 (10 LOST)**.
+**Pass mark, set before any run:** on the 16 held-out undecided cases, no wrong "kept" and ≥ 80% of decisive calls right.
+Also reported: still-unknown count, how often a "lost" names the labelled winner, exact follow-on PIID.
+Runner: `scripts/incumbent-eval/run-followon-web-fallback.mts --set holdout|109 --budget-usd N [--model "sonnet-5.5 + web"] [--dry]`
+(OpenRouter key usage read before every call; it refuses to run without a readable spend check).
+
+**Result (run by the benchmarks session at `ef2eac26` with the benchmark key, 2026-12-11): FAIL on the registered mark.** No re-scoring.
+
+| Run | Undecided | Right | Wrong | Still unknown | Wrong "kept" | Decisive right | "Lost" names labelled winner | Spend |
+|---|---|---|---|---|---|---|---|---|
+| Development (109), Sonnet 5.5 + web | 31 | 16 | 1 | 14 | 0 | 94% | 6 of 8 | $1.35 |
+| **Held-out, Sonnet 5.5 + web** | 16 | 10 | 1 | 5 | **1** | 91% | 4 of 4 | $1.25 |
+| Held-out, Haiku 5.5 + web (stopped at the $3 cap, 12 of 16) | 12 run | 5 | 0 | 7 | 0 | — | — | $3.33 |
+
+- Held-out fails on "no wrong kept": `N6274217C3580` is labelled LOST, and the web step said kept (follow-on `N6274222C3590`, JJLL LLC, source war.gov
+  contract announcement 2022-09-29). The decisive-right rate (91%) clears 80%.
+- Development's one wrong call: `36C24519C0074` is labelled KEPT, and the web step said lost to Taylor Made Transportation Services (`36C24525C0001`,
+  source federalcompass).
+- The Haiku run is incomplete (it stopped before `N6274217C3580`), so it can't be scored against the mark. It cost more per case than
+  Sonnet; the web-plugin fees are the likely cause (unchecked).
+- v2 candidates, tuned on the 109 set only: (a) check whether the `N6274217C3580` label is right; a wrong label is a recorded
+  correction, not a pass. (b) Require that a "kept" call show the incumbent's name or UEI on the follow-on award in the source.
+- Label check (public USAspending, read-only), done after the result and changing nothing in the score: **both labels stand.**
+  - `N6274222C3590`, the award the web step named, is "POSC III **BRIDGE**": 2022-10-01 to 2023-03-31, $8.2M, NOT COMPETED, one
+    source (FAR 6.302-1), to the incumbent. The recompete, POSC IV (`N6274222C3507`), went to Amentum 2022-01-28 to 2027-03-31. LOST
+    is right.
+  - `36C24525C0001` (Taylor Made, the development miss) ran 2024-12-01 to 2025-02-11 with **$0 obligated**. The labelled follow-on
+    `36C24526C0002` is the incumbent's (2025-10-01 to 2027-09-30, $5.1M). KEPT is right.
+- Both wrong calls fail the same way: **a short interim award (a sole-source bridge, or a $0 stopgap) taken as the follow-on.**
+  The v2 lead, to tune on the 109 set only and then re-run held-out as a new attempt: verify the named award on public
+  USAspending before accepting a decision. It must exist; it must not be a bridge ("BRIDGE" in the description, or ≤ 12 months
+  and not competed); and it must not have $0 obligated. (b) above also applies.
+
+**v2 design + registered mark (2026-12-11, before any v2 run).** v2 looks up the award the model names on public USAspending
+before a decision stands (`verifyNamedAward`). A decision needs a named award that exists. It may not be a bridge ("BRIDGE"
+in the description, or ≤ 12 months and NOT COMPETED/sole source) and may not be a stopgap ($0 obligated with its period already
+ended). It may not start before the parent did. A `kept` award must belong to the incumbent (UEI, parent UEI or name). A
+`lost` award must belong to someone else, and to the named winner. A lookup failure stays unknown. Applied to the stored v1
+answers (`--redecide`, no spend), both v1 wrong calls become unknown. Tuned on the 109 set only.
+- **Scored set: T4 post-cutoff v3** (58 verified, follow-ons signed on or after 2026-07-01). Tuning check: the finder was never tuned on it.
+  #3152 smoke-checked the finder on the 22 pilot cases (scored, unchanged by it; 14 of them are in the 58), and #3164 and #3216 used only the 109 and
+  the 47. The web step's prompt was scored on all 58 once in the T4 web arm and never tuned on them. v2's rules were written from the 109
+  set and the two v1 failures, not from these cases. Finder replay (main after #3216): 34 kept / 8 lost / **16 undecided (5 labelled LOST)**.
+  The finder itself makes 2 false "kept" calls on this set (separate from this step).
+- **Mark (same as v1): on the 16 post-cutoff undecided cases, no wrong "kept" and ≥ 80% of decisive calls right.** The 47 held-out cases
+  are reported as "seen", not as a pass.
+- **v2 tuning on the 109 set** (stored v1 answers re-decided with `--redecide`; no model calls, public USAspending lookups only).
+  First v2 cut: 10 right, 0 wrong, 21 unknown. Three refinements, each from a 109 case: IDV lookup (two named IDVs read as "not
+  found"); company names compared across plural endings (FACILITY vs FACILITIES); the short non-competed rule applies only to
+  `kept` (it dropped a right `lost` call; a short sole source to another firm can be a real follow-on). "BRIDGE" in the
+  description and the $0 rule still apply to both calls. Holds that stay: a `kept` award that belongs to another vendor, a `lost`
+  with no award number, and the $0 stopgap.
+
+  | v2 on stored answers | Right | Wrong | Still unknown | Wrong "kept" | "Lost" names labelled winner |
+  |---|---|---|---|---|---|
+  | 109 (development; v1: 16 / 1 / 14) | 14 | 0 | 17 | 0 | 6 of 6 |
+  | 47 held-out, **seen** (v1: 10 / 1 / 5) | 9 | 0 | 7 | 0 | 4 of 4 |
+
+  The held-out row is not a pass: v1's failures there were inspected before v2 was written.
+- **Scored run (benchmarks session, benchmark key, at `1d326df1`): PASS on the registered mark, but coverage is very low.**
+  Post-cutoff v3: the finder (main after #3216) gets 32 kept right, 2 false kept, 7 lost right, 1 false lost, 16 unknown. On the
+  16 undecided cases the web step gives **2 right, 0 wrong, 14 still unknown, 0 wrong "kept"** (decisive 2 of 2): `140A1621C0002` → kept,
+  `140D0423C0082` → kept, both with the labelled follow-on. The model said it could not find an answer on 11 of the 16 (recent
+  awards are often not indexed yet, as in T4); v2 held back 3 more. Two decisive calls are far too few to show the step is
+  reliable; it shows only that it did not mislead on this set. Spend: the key meter read $0.00, because usage lags the calls; the
+  real spend was not measured: the key was shared with other runs at the same time, so it is recorded as **about $1.25, estimated from
+  the per-call rate, not measured** (the runner now polls for up to 90 s and reports `null` when usage hasn't moved).
+- **Re-decide mismatch, explained and fixed:** the benchmarks session's free re-decide at `1d326df1` gave 12/0/19 (109) and
+  6/0/10 (held-out), against 14/0/17 and 9/0/7 here. Cause: their award-lookup cache was filled at `7c20ee8d` (contracts only),
+  and it replayed stale "not found" results for IDVs (2 on 109, 3 on held-out). The cache is now versioned with the lookup and
+  never stores a miss. A fresh cache reproduces 14 and 9.
+- **Lookup defects found on the scored set, after scoring:** `FA8604-26-C-B024` (with dashes) and `75D30126D21689 (initial task order …)`
+  (trailing text) both read as "not found". `cleanPiid` now strips separators and trailing text. Re-decided with that fix, the
+  post-cutoff stored answers give 4 right / 0 wrong / 12 unknown, but that number is **seen** (the fix was found on these cases) and is not
+  the score. The score of record is 2/0/14 at `1d326df1`. 109 and held-out (seen) are unchanged by the fix (14/0/17 and 9/0/7).
+- Reading: v2 removed both v1 wrong calls and did not mislead on the unseen set, but it decides few cases (109: 14 of 31; post-cutoff:
+  2 of 16). It is not ready to feed anything. A next step would need a larger unseen set, ideally parents whose follow-ons are old
+  enough to be indexed.
+
 ### Open-weight baselines on T4 and T5 (2026-12-07)
 
 Models in `scripts/incumbent-eval/models-open.json` (OpenRouter). Unanswered counts as wrong.

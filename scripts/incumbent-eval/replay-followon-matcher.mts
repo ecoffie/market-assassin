@@ -3,7 +3,7 @@
  * Public USAspending API only; no Mindy data, no writes. Responses are cached in out/ (git-ignored) so every variant
  * scores the same candidate pools.
  *
- *   npx tsx scripts/incumbent-eval/replay-followon-matcher.mts [--baseline-ref 08a20d7be] [--labels followon-labels-postcutoff-22.json] [--matcher label=path.ts ...] [--search-budget N] [--detail] [--require-win] [--write-results path.json]
+ *   npx tsx scripts/incumbent-eval/replay-followon-matcher.mts [--baseline-ref 08a20d7be] [--labels followon-labels-postcutoff-22.json] [--matcher label=path.ts ...] [--search-budget N] [--detail] [--require-win] [--write-results path.json] [--replay-out out/replay-<set>.json]
  *
  * Variants: `old` = followon-match.ts at --baseline-ref (default: the commit PR #3152 branched from), `new` = the working
  * tree. Both run through the same findFollowOnAnyWinner (same pool query, same request budget, same parent-UEI check).
@@ -161,7 +161,8 @@ async function main() {
     results[v.name] = rows;
   }
   writeFileSync(cachePath, JSON.stringify(cache));
-  writeFileSync(resolve(OUT, 'replay-followon.json'), JSON.stringify({ parents: Object.fromEntries(parents), results }, null, 1));
+  // --replay-out keeps one full replay (parents + every variant's rows) per label set; run-followon-web-fallback.mts reads it.
+  writeFileSync(resolve(argOf('replay-out') ?? resolve(OUT, 'replay-followon.json')), JSON.stringify({ labels: argOf('labels') ?? 'followon-labels-109.json', parents: Object.fromEntries(parents), results }, null, 1));
 
   const cols = ['cases', 'kept_right', 'false_kept', 'lost_right', 'false_lost', 'unknown', 'incomplete', 'failed', 'exact_piid'] as const;
   console.log(['variant'.padEnd(22), ...cols.map((c) => c.padStart(11))].join(' '));
