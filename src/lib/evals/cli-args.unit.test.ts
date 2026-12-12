@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readTokenFile, recordBaselineRefusal } from './cli-args';
+import { numberFlag, readTokenFile, recordBaselineRefusal } from './cli-args';
 
 /**
  * Eval runner argument checks (found recording the suite A baseline, 2026-12-12):
@@ -103,4 +103,29 @@ describe('scripts/eval/run.mts', () => {
     expect(r.out).not.toContain('SECRET-TOKEN-VALUE');
     expect(requests).toBe(0);
   }, 150_000);
+});
+
+describe('numberFlag (Data Core harness rule 7: no silent defaults)', () => {
+  it('absent flag -> the fallback', () => {
+    expect(numberFlag(['--suite', 'x'], 'runs')).toEqual({ value: undefined });
+    expect(numberFlag([], 'budget-usd', { fallback: 10 })).toEqual({ value: 10 });
+  });
+  it('a valid value is read', () => {
+    expect(numberFlag(['--runs', '3'], 'runs', { integer: true, min: 1 })).toEqual({ value: 3 });
+    expect(numberFlag(['--budget-usd', '2.5'], 'budget-usd', { min: 0 })).toEqual({ value: 2.5 });
+  });
+  it('red check: NaN is an error, never a silent default', () => {
+    expect(numberFlag(['--runs', 'abc'], 'runs')).toEqual({ error: '--runs must be a number (got "abc")' });
+    expect(numberFlag(['--budget-usd', ''], 'budget-usd')).toEqual({ error: '--budget-usd must be a number (got "")' });
+    expect(numberFlag(['--runs', 'Infinity'], 'runs')).toHaveProperty('error');
+  });
+  it('red check: a flag with no value (or followed by another flag) is an error', () => {
+    expect(numberFlag(['--runs'], 'runs')).toEqual({ error: '--runs needs a value' });
+    expect(numberFlag(['--runs', '--only', 'a'], 'runs')).toEqual({ error: '--runs needs a value' });
+  });
+  it('integer and minimum are enforced', () => {
+    expect(numberFlag(['--runs', '1.5'], 'runs', { integer: true })).toHaveProperty('error');
+    expect(numberFlag(['--runs', '0'], 'runs', { min: 1 })).toEqual({ error: '--runs must be at least 1 (got "0")' });
+    expect(numberFlag(['--budget-usd', '-1'], 'budget-usd', { min: 0 })).toHaveProperty('error');
+  });
 });

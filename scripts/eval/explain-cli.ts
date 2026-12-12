@@ -11,6 +11,7 @@
  * refused (not isolatable) unless this checkout's SHA equals the passing run's. Model suites need the same flags as a
  * normal run (--host, --email, --token, --budget-usd); re-run rows are written with --no-history semantics.
  */
+import { numberFlag } from '../../src/lib/evals/cli-args';
 import { execSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
@@ -46,7 +47,9 @@ export async function runExplain(target: string, registry: Record<string, () => 
   const suite = make ? make() : null;
   const passFp = flip.lastPass.fingerprint;
   const failFp = flip.firstFail.fingerprint;
-  const budget = Number(args['budget-usd'] ?? '0');
+  const b = numberFlag(argv, 'budget-usd', { fallback: 0, min: 0 });
+  if ('error' in b) { console.error(b.error); return 2; }
+  const budget = b.value!;
   const spend = spendTracker(suite?.kind ?? 'deterministic', budget);
 
   const runner = async (c: Change): Promise<boolean | null> => {
