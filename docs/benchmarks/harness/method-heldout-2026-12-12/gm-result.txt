@@ -1,0 +1,21 @@
+system                       crit  all  runs(crit)   inv fail  dims     recs supp  cost
+haiku-5.5-medium              213  324  {'1': 61, '2': 75, '3': 77}   1   0/24 48/96    20/31 0.65  $0.23
+haiku-5.5-medium+method       273  374  {'1': 96, '2': 90, '3': 87}   3   0/24 51/96    19/26 0.73  $0.25
+luna-6-medium                 120  214  {'1': 43, '2': 44, '3': 33}   0   0/24 36/96    7/7 1.00  $0.04
+luna-6-medium+method          174  265  {'1': 63, '2': 55, '3': 56}   0   0/24 49/96    17/17 1.00  $0.07
+opus-5.5-high                 105  132  {'1': 105}      10   0/8 18/32    8/13 0.62  $3.13
+
+haiku-5.5-medium crit > natural PASS
+haiku-5.5-medium beats natural >=2/3 runs (3) PASS
+haiku-5.5-medium dims >= natural PASS
+haiku-5.5-medium invented <= natural FAIL
+haiku-5.5-medium supported share >= natural PASS
+haiku-5.5-medium completion >=95% PASS
+luna-6-medium crit > natural PASS
+luna-6-medium beats natural >=2/3 runs (3) PASS
+luna-6-medium dims >= natural PASS
+luna-6-medium invented <= natural PASS
+luna-6-medium supported share >= natural PASS
+luna-6-medium completion >=95% PASS
+GM NOT MET
+judge cost 11.94 5.61
