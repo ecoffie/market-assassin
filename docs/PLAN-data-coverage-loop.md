@@ -43,7 +43,7 @@ Order is mandatory: #3281 proved the identity check closes $12.3B for a ~30-line
 | **D1 identity closed** | child identity merged, name resolves | `npm run verify:forecast-agency` (Eric's session) |
 | **D2 adapter merged** | scraper + fixtures + registry entry on `main`, publisher dark | CI + cross-LLM PASS |
 | **D3 publisher live** | backfill run, floor activated, daily cron registered, 2 consecutive clean syncs | `runPublisherBackfill` → `scripts/forecast-publisher-floor.ts --activate … --go`; `cron_job_runs` |
-| **D4 gap retired** | that buyer's gap-rate ~0 for 14 days | gap log |
+| **D4 gap retired** | that buyer's gap-rate ~0 for 14 days **while it served requests** (silence is not retirement: a low-volume buyer can show 0 hits by chance) | gap log + its `request` counter |
 | **Dx dispositioned** | "no public source" recorded, surface reads honestly | ledger + registry |
 
 **Human steps stay human (Eric):** applying the migration (`--only`), `cron_jobs` rows, `runPublisherBackfill --go`, floor `--activate`, HIGH merges. The loop prepares everything up to the line and writes the exact command into the PR.
@@ -80,7 +80,7 @@ Logged as daily counters keyed (day, domain, kind, normalized-token, reason, sur
 - **Exit:** 14 days of logging = the **gap-rate baseline**; HHS/Treasury fresh (<8 days).
 
 ### Phase 2 — measure without the relay — *target: week of 12-22*
-- **PR-C (MEDIUM):** the census cron (§2.3) — dispatcher auth = `Bearer CRON_SECRET` + `x-cron-dispatch` (the decision-makers lesson), Supabase-only, fail-closed; marked "BLOCKED: needs cron_jobs row (Eric)" with the exact row. Plus a repeatable external census script (planned: `scripts/coverage-census.mts`) that re-runs the USAspending classification from the census doc, and a read-only report (planned: `scripts/report-coverage-gaps.mts`).
+- **PR-C (MEDIUM):** the census cron (§2.3) — auth = `hasValidCronSecret` only (`Bearer CRON_SECRET`; `x-cron-dispatch` is caller-set and never trusted for auth, per `src/app/api/cron/cron-route-auth-guard.unit.test.ts`), Supabase-only, fail-closed; marked "BLOCKED: needs cron_jobs row (Eric)" with the exact row. Plus a repeatable external census script (planned: `scripts/coverage-census.mts`) that re-runs the USAspending classification from the census doc, and a read-only report (planned: `scripts/report-coverage-gaps.mts`).
 - **Pending measurement lands here:** the 15 remaining identity candidates (~$27.2B: OPO, AMS, US Mint, Bureau of Prisons, IHS, …) — one registry PR for everything the census confirms as held (the #3281 pattern), dispositions for the rest.
 - **Exit:** identity-gap measurements need zero hand-offs; backlog view ranks by demand × dollars.
 
@@ -110,14 +110,30 @@ Review ritual: the weekly loop run posts this table's deltas; census re-runs qua
 
 | Metric | Baseline (12-12) | Target | Measured by |
 |---|---|---|---|
-| **Forecast gap-rate** (% of forecast requests hitting a gap) | unknown — baseline = first 14 days of the log | −50% within 60 days of baseline | gap log weekly report |
-| **Sub-agency contract-$ coverage** (top-60) | 65% → ~66.6% after #3281 ($253.4B gap) | ≥75% covered-or-dispositioned in Q1 | census script re-run |
-| **`unresolved_publisher` among census top-40/top-60** | 22 depts + ~40 subs | **0** by end of Cycle 2 (each becomes ok or an explicit disposition) | census classification |
+| **Forecast gap-rate** (gap hits ÷ forecast requests served, per surface) | unknown — baseline = first 14 days of the log **with its denominator** | −50% within 60 days of baseline, counting **unresolved** gaps only | gap log + `request` counter |
+| **Sub-agency contract-$ — COVERED** (fresh rows held, top-60) | 65% → 70% (12-12, after #3281/#3299) | ≥75% in Q1 | `scripts/coverage-census.mts` |
+| **Sub-agency contract-$ — DISPOSITIONED** (no public source, honest `coverage:'none'`) | reported separately, never added to COVERED | tracked, no target (a disposition is honest, not coverage) | census classification |
+| **Sub-agency contract-$ — UNRESOLVED** | 22 depts + ~40 subs | **0** by end of Cycle 2 | census classification |
+| **Demand on dispositioned buyers** (hits with reason `publisher_without_forecasts`) | n/a | tracked — shows what customers want that no public source offers (e.g. Air Force) | gap log |
+| **Publisher freshness** (every held publisher) | Treasury 133d → fixed by #3309; HHS 31d | all < 8 days; a stale publisher is **priority 0** in every cycle | `check-data-freshness` + MCP `sources[].age_days` |
 | **Identity backlog latency** (D0→D1/Dx for top-5 demanded) | n/a | ≤30 days | backlog view |
-| **New live publishers (D3)** | 0 this quarter | ≥2 in 8 weeks | `verify:forecast-agency` + `cron_job_runs` |
-| **Forecast source freshness** | HHS 70d, Treasury 132d stale | all publishers <8 days | `check-data-freshness` |
+| **New live publishers (D3)** | 0 this quarter | ≥2 in 8 weeks (DHA #3333 is the first candidate) | `verify:forecast-agency` + `cron_job_runs` |
 | **Measurement relays per identity gap** | ~4 hand-offs | 0 (census cron) | Phase 2 exit |
 | **Guardrails** | — | 0 floor-guard violations, 0 alert floods, 0 unreviewed prod writes, reverts within release rules | floor guard logs; release ledger |
+
+## 5b. Revision 2026-12-12 (cross-model review, folded in)
+
+An outside review (different model family) checked this plan against the code. What changed and why:
+
+- **Scoreboard cannot be gamed by dispositions.** Covered, dispositioned and unresolved are three separate numbers; only covered counts toward coverage targets, and the gap-rate target counts unresolved gaps only. Disposition hits stay logged under `publisher_without_forecasts`, so demand for sources that do not exist stays visible.
+- **Gap-rate needs a denominator.** The logger also counts forecast requests served (`gap_kind = 'request'`), so gap-rate and D4 are real from day one, and D4 requires served requests, not silence.
+- **Logging must survive the response.** Fire-and-forget promises can be cut off when a serverless function returns; the logger hands its write to Next's `after()` inside a request scope.
+- **Only interactive demand counts.** Eval suites, replay fixtures and tool fan-out (market report / capability match calling the forecasts tool) are tagged non-interactive and excluded from the backlog.
+- **Freshness is priority 0.** 15 of 17 earlier scrapers rotted (`docs/FORECAST-SOURCE-LEDGER.md`); Treasury sat 133 days stale. Every cycle checks held publishers' freshness BEFORE alias / identity / new sources. A dying $30B feed outranks a new $2.5B one.
+- **Access is a gap class.** The DoD probe and the civilian scout found sources that exist but refuse scripts (GSA Gateway login, Commerce/Education/DTRA/DCSA WAF). These are dispositions with a named human-download path, not "no source".
+- **Token privacy:** URL-shaped tokens are redacted too, and gap rows are purged after 90 days.
+- **Tiering:** `src/lib/forecasts/writer.ts` (`DAILY_SYNC_WRITERS`) and `docs/agents/coverage-team.md` become HIGH in `src/lib/release/risk-tier.ts` rather than relying on reviewer escalation.
+- **Weekly team stays unscheduled** until one manual cycle and one adapter (DHA, #3333) reach D3; then Eric schedules it.
 
 ## 6. Risks & kill switches
 
