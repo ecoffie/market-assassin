@@ -256,7 +256,6 @@ function selfTest() {
   if (baseCount('origin/main', fake({ __ref: true })) !== 'absent') { bad++; console.error('✗ self-test: allowlist absent on base = absent'); }
   if (!checkAgainstBase(561, 'absent', []).ok) { bad++; console.error('✗ self-test: introducing the allowlist must pass'); }
   if (baseCount('origin/main', fake({})) !== null) { bad++; console.error('✗ self-test: unreadable base = null'); }
-  if (bad) process.exit(1);
   // Issue #3325: client fallbacks. (1) A component under src/components that fetches and coalesces a count is scanned.
   const tmp = mkdtempSync(join(tmpdir(), 'uz-'));
   mkdirSync(join(tmp, 'src/components'), { recursive: true });
@@ -273,6 +272,8 @@ function selfTest() {
   // (3) Quoted strings inside an embedded script stay strings.
   if (findInSource("const JS = `var s='x.total||0';`;", { embeddedScript: true }).length !== 0) { bad++; console.error('✗ self-test: a quoted string inside embedded script must not count'); }
   rmSync(tmp, { recursive: true, force: true });
+  // The exit check comes LAST so every case above can fail the run (the #3325 cases once ran after it and could not).
+  if (bad) process.exit(1);
   console.log(`✓ unknown-zero self-test: ${cases.length + 3 + ratchet.length + 7 + 5} cases`);
 }
 
