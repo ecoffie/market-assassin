@@ -125,6 +125,8 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     // A research arm only measures research mode if research mode ran: an account off the preview's allowlist (or over
     // its daily research cap) gets the standard engine, which must never be scored as the research arm.
     if (!turn.error && config.startsWith('research-') && !notices.includes(RESEARCH_ENGINE_NOTICE)) turn.error = `research config ${config}: research mode did not run (account not on the preview's ASK_MINDY_RESEARCH_MODE_ALLOWLIST, or over its research cap)`;
+    // And the reverse: a standard-path arm answered by research mode measured the wrong model.
+    if (!turn.error && !config.startsWith('research-') && config !== 'current' && notices.includes(RESEARCH_ENGINE_NOTICE)) turn.error = `config ${config}: answered by research mode, not the configured model (preview lacks the staging research skip?)`;
     current = { turn, message };
     return turn;
   }

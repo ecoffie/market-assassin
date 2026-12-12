@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { researchTraceUsage, researchUsage, RESEARCH_ENGINE_NOTICE } from './research-mode';
+import { researchTraceUsage, researchUsage, RESEARCH_ENGINE_NOTICE, researchSkippedForStaging } from './research-mode';
 import { turnUsage } from '@/lib/chat/eval/eval-run';
 import { addUsage } from '@/lib/llm/usage-normalize';
 
@@ -24,5 +24,12 @@ describe('research turn trace_usage (eval runners can price research mode and se
     const u = turnUsage([researchTraceUsage('claude-opus-5-5', undefined, 'error', []) as unknown as Record<string, unknown>]);
     expect(u.answer_model).toBe('claude-opus-5-5');
     expect(u.unpriced_steps).toBeGreaterThan(0);
+  });
+});
+
+describe('research skip for standard-path benchmark arms (preview staging configs only)', () => {
+  it('skips research for a standard-path config; keeps it for research-* arms, current, and no config', () => {
+    for (const n of ['terra-low', 'luna-medium', 'haiku-5.5-medium', 'opus-5.5-high', 'current-fixed-tools']) expect(researchSkippedForStaging(n)).toBe(true);
+    for (const n of ['research-opus-5.5', 'research-haiku-5.5', 'current', null, undefined, '']) expect(researchSkippedForStaging(n)).toBe(false);
   });
 });
