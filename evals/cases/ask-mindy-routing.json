@@ -19,6 +19,14 @@
     { "id": "legislation-other", "ask": "What is the status of the NDAA?", "expect": { "intent": "OTHER", "removed": [] } },
     { "id": "greeting-other", "ask": "Hi, who are you?", "expect": { "intent": "OTHER", "removed": [] } },
     { "id": "find-broad-where-do-i-start", "tags": ["hard", "p2-gap"], "ask": "Help me, where do I start? I do landscaping.", "expect": { "intent": "CURRENT_FIND" } },
-    { "id": "find-who-buys", "tags": ["hard"], "held_out": true, "ask": "Who buys commercial roofing in the federal government?", "expect": { "intent": "CURRENT_FIND" } }
+    { "id": "find-who-buys", "tags": ["hard"], "held_out": true, "ask": "Who buys commercial roofing in the federal government?", "expect": { "intent": "CURRENT_FIND" } },
+    { "id": "find-want-to-work-with-agency", "tags": ["p2-gap"], "ask": "We want to work with the Coast Guard. We do marine electronics repair.", "expect": { "intent": "CURRENT_FIND" } },
+    { "id": "find-help-me-find-federal-work", "tags": ["p2-gap"], "ask": "Help me find federal work for my roofing company", "expect": { "intent": "CURRENT_FIND" } },
+    { "id": "find-any-contracts-for", "tags": ["p2-gap"], "ask": "Any contracts for drone services?", "expect": { "intent": "CURRENT_FIND" } },
+    { "id": "find-show-me-work-in-state", "tags": ["p2-gap"], "ask": "Show me janitorial work in Florida", "expect": { "intent": "CURRENT_FIND" } },
+    { "id": "find-get-started-with-government", "tags": ["hard", "p2-gap"], "held_out": true, "ask": "We're a woman-owned staffing firm. Where can we get started with the government?", "expect": { "intent": "CURRENT_FIND" } },
+    { "id": "find-is-there-federal-work", "tags": ["hard", "p2-gap"], "held_out": true, "ask": "Is there federal work for a small landscaping company in Ohio?", "expect": { "intent": "CURRENT_FIND" } },
+    { "id": "other-work-with-you-on-proposal", "tags": ["guard"], "ask": "I want to work with you on my proposal", "expect": { "intent": "OTHER" } },
+    { "id": "other-help-me-write-capability-statement", "tags": ["guard"], "ask": "Help me write a capability statement", "expect": { "intent": "OTHER" } }
   ]
 }
