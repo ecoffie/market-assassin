@@ -27,6 +27,7 @@
  *   - { type: 'error', message }       — on failure
  */
 
+import { isTruncatedStop, LlmTruncatedError, reportTruncation, TRUNCATION_NOTICE } from '@/lib/llm/truncation';
 import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
 import { kv } from '@vercel/kv';
 import {
@@ -910,6 +911,11 @@ export async function POST(request: NextRequest) {
               });
             } catch (err) {
               console.error('[chat] intelligence gate failed:', (err as Error)?.message);
+              // A gate call cut off at max_tokens: its tokens were spent, so they are logged (#2970).
+              if (err instanceof LlmTruncatedError) {
+                const t = err as LlmTruncatedError & { job?: string; usage?: { prompt_tokens: number; completion_tokens: number } };
+                if (t.job && t.usage) void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: t.job, provider: 'anthropic', model: t.model, usage: t.usage });
+              }
             }
             if (gate) {
               // A capped research user answered by the gate still gets the cap notice first.
@@ -1700,6 +1706,11 @@ export async function POST(request: NextRequest) {
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
               Object.assign(rmTrace, { stop: loop.stop, steps: loop.steps, call_count: loop.calls, calls: callLog, results_cut: loop.resultsCut, sam_cache_only: true });
               if (!loop.text) { await finish(RESEARCH_NO_ANSWER, {}, rmSources); return; }
+              // #2970: the final step stopped at max_tokens. The answer keeps its text but ends with the incomplete notice.
+              if (loop.truncated) {
+                rmTrace.truncated = true;
+                void reportTruncation({ site: 'ask_mindy.research', tool: 'chat', provider: 'anthropic', model, handling: 'notice' });
+              }
               send({ type: 'progress', message: 'Checking every figure against the sources.', phase: 'checking' });
               // Attached files are evidence: a figure the customer's file states is sourced to it (production retest 2026-11-27),
               // and the rewrite step sees the same files, so it never calls such a figure "not established".
@@ -1714,6 +1725,12 @@ export async function POST(request: NextRequest) {
                   }, { timeout: 90_000, maxRetries: 0 });
                   // The rewrite re-sends the whole answer to the research model: its cost counts toward the log and the budget cap.
                   void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite', provider: 'anthropic', model, usage: r.usage });
+                  // A rewrite cut off at max_tokens would REPLACE the answer with a partial one: no rewrite (null keeps the
+                  // original answer and its disclosure), as when the rewrite is empty (#2970).
+                  if (isTruncatedStop(r.stop_reason)) {
+                    void reportTruncation({ site: 'ask_mindy.research.figure_rewrite', tool: 'chat', provider: 'anthropic', model, handling: 'fallback', maxTokens: 16_000 });
+                    return null;
+                  }
                   return r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim() || null;
                 },
               });
@@ -1733,7 +1750,9 @@ export async function POST(request: NextRequest) {
                     }, { timeout: 90_000, maxRetries: 0 });
                     void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage });
                     const t = r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
-                    if (t) text = t;
+                    // Cut off at max_tokens: keep the grounded text (the correction lead below still applies) (#2970).
+                    if (isTruncatedStop(r.stop_reason)) void reportTruncation({ site: 'ask_mindy.research.claim_rewrite', tool: 'chat', provider: 'anthropic', model, handling: 'fallback', maxTokens: 16_000 });
+                    else if (t) text = t;
                   } catch { /* keep the grounded text; the correction lead below still applies */ }
                   const still = checkClaims(text, claimEvidence, today);
                   grounded.text = still.length ? `${claimCorrectionLead(still)}\n${text}` : text;
@@ -1752,7 +1771,7 @@ export async function POST(request: NextRequest) {
                 rmTrace.market_report = { report_id: rep.report_id, url: rep.url, title: rep.title, html: '' };
                 send({ type: 'market_report', ...rep });
               }
-              await finish(grounded.text, {}, rmSources);
+              await finish(loop.truncated ? grounded.text + TRUNCATION_NOTICE : grounded.text, {}, rmSources);
             } catch (err) {
               // The failure keeps its cost and its cause: usage accrued before the error is logged, and the trace records
               // the error class (e.g. credit_balance_too_low), status and message, not just "error".
@@ -1954,7 +1973,19 @@ export async function POST(request: NextRequest) {
                   headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
                   body: JSON.stringify(cbody),
                 });
-                if (cr.ok) return { ok: true, json: anthropicToOpenAiChoice(await cr.json()) };
+                if (cr.ok) {
+                  const aj = await cr.json();
+                  // #2970: a reply cut off at max_tokens inside a tool call. anthropicToOpenAiChoice re-serializes the
+                  // PARTIAL input as valid JSON, so it would run (e.g. half a create_document doc_model). It is a failed
+                  // planner attempt instead: the chain's next planner answers (round 1), or the round stops (rounds 2+).
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  if (isTruncatedStop(aj?.stop_reason) && Array.isArray(aj?.content) && aj.content.some((b: any) => b?.type === 'tool_use')) {
+                    void reportTruncation({ site: 'ask_mindy.planner', tool: 'chat_tool_round', provider: 'anthropic', model: t.model, handling: 'next_provider', maxTokens: Number(cbody.max_tokens) });
+                    void recordLlmUsage({ userEmail: auth.email, tool: 'chat_tool_round', job: 'planner_truncated', provider: 'anthropic', model: t.model, usage: aj?.usage });
+                    return { ok: false, status: null, detail: `truncated: anthropic:${t.model} stopped at max_tokens (${cbody.max_tokens}) inside a tool call; its partial input was not run` };
+                  }
+                  return { ok: true, json: anthropicToOpenAiChoice(aj) };
+                }
                 return { ok: false, status: cr.status, detail: (await cr.text().catch(() => '')).slice(0, 300) };
               }
               const r = await fetch('https://api.openai.com/v1/chat/completions', {
