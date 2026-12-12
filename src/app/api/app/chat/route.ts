@@ -206,7 +206,11 @@ const providerApprovedForPrivate = (provider: string): boolean =>
 // check answers against evidence without a database migration.
 // Never on a production deployment, even if the variable is set there by mistake.
 const TRACE_EVENTS = process.env.ASK_MINDY_TRACE_EVENTS === 'true' && process.env.VERCEL_ENV !== 'production';
-const TRACE_RESULT_CHARS = Number(process.env.ASK_MINDY_TRACE_RESULT_CHARS) || 6000;
+// The excerpt is what the eval grader checks answers against, so it must hold the whole result: at 6,000 characters a
+// 25-record search showed the grader only the first record or two, and every later award ID or amount in a correct
+// answer graded "unverifiable" (A1 benchmark hand check, 2026-12-12: 7 of 7 sampled values matched USAspending).
+// Trace events only exist on previews (TRACE_EVENTS), so this never changes a production response.
+const TRACE_RESULT_CHARS = Number(process.env.ASK_MINDY_TRACE_RESULT_CHARS) || 200_000;
 /** create_document only: how much of the most recent answer the planner sees (it may be building a file from it). */
 const PLANNER_LAST_ANSWER_CHARS = 12_000;
 import { shadowEntitlement } from '@/lib/entitlements/shadow';

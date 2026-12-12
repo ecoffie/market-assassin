@@ -23,6 +23,12 @@ describe('evidence-based grader', () => {
     expect(r.failures.some((f) => f.startsWith('date_called_outside_window_but_inside'))).toBe(true);
   });
 
+  it('a "none" sentence about something else is not a contradiction when the answer names every qualifying record found', () => {
+    const answer = 'AllPro StaffNet holds 36C24927N0097 (ends March 31, 2027) and 15JA4522F00000022 ends September 7, 2027. No replacement award shows up in published records yet.';
+    const r = grade({ ...R1, expected_filters: undefined, required_groups: undefined, window_months: undefined }, answer, expiringEvidence, TODAY);
+    expect(r.failures.some((f) => f.startsWith('none_claim_contradicts_records'))).toBe(false);
+  });
+
   it('fails a "none" claim when the EVIDENCE holds qualifying records even if the answer lists none', () => {
     const r = grade({ ...R1, expected_filters: undefined, required_groups: undefined }, "I couldn't find any expiring contracts.", expiringEvidence, TODAY);
     expect(r.verdict).toBe('fail');
