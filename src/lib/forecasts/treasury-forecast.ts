@@ -313,13 +313,20 @@ export function treasuryForecastToDbRow(r: TreasuryForecastRow, opts: { syncedAt
   };
 }
 
-type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+/**
+ * ONE deadline for all (≤ 5) Treasury requests. Treasury is fetched last, then everything is upserted, so a hung
+ * endpoint would otherwise run out the route's 120 s maxDuration and lose the DHS and DOE rows already fetched.
+ */
+export const TREASURY_FETCH_TIMEOUT_MS = 25_000;
 
-async function apex(fetchImpl: FetchLike, body: string, label: string): Promise<unknown> {
+type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+
+async function apex(fetchImpl: FetchLike, body: string, label: string, signal: AbortSignal): Promise<unknown> {
   const res = await fetchImpl(TREASURY_APEX_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'user-agent': 'Mozilla/5.0 (compatible; MindyForecastSync/1.0; +https://getmindy.ai)' },
     body,
+    signal,
   });
   if (!res.ok) throw new Error(`Treasury ${label} HTTP ${res.status}`);
   const j = await res.json();
@@ -334,10 +341,12 @@ async function apex(fetchImpl: FetchLike, body: string, label: string): Promise<
 export async function fetchTreasuryForecastRows(
   fetchImpl: FetchLike = fetch as unknown as FetchLike,
   now: () => Date = () => new Date(),
+  timeoutMs: number = TREASURY_FETCH_TIMEOUT_MS,
 ): Promise<Record<string, unknown>[]> {
-  const data = await apex(fetchImpl, treasuryApexBody('data'), 'getData');
+  const signal = AbortSignal.timeout(timeoutMs);
+  const data = await apex(fetchImpl, treasuryApexBody('data'), 'getData', signal);
   const lookupPayloads: unknown[] = [];
-  for (const m of TREASURY_LOOKUP_METHODS) lookupPayloads.push(await apex(fetchImpl, treasuryApexBody(m), m));
+  for (const m of TREASURY_LOOKUP_METHODS) lookupPayloads.push(await apex(fetchImpl, treasuryApexBody(m), m, signal));
   const lookups = buildTreasuryLookups(lookupPayloads);
   for (const [k, v] of treasuryInlineLookups(data)) if (!lookups.has(k)) lookups.set(k, v);
   const parsed = parseTreasuryForecast(data, lookups);

@@ -36,6 +36,19 @@ function fakeFetch(over: Partial<Record<string, unknown>> = {}) {
 }
 
 describe('fetchTreasuryForecastRows', () => {
+  it('passes one shared abort deadline to every request, and a hung endpoint rejects instead of hanging', async () => {
+    const f = fakeFetch();
+    await fetchTreasuryForecastRows(f.impl as never, NOW);
+    const signals = f.impl.mock.calls.map((c) => (c[1] as { signal?: AbortSignal }).signal);
+    expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
+    expect(new Set(signals).size).toBe(1);
+
+    const hung = vi.fn((_u: string, init: { signal?: AbortSignal }) => new Promise<never>((_res, rej) => {
+      init.signal?.addEventListener('abort', () => rej(new Error('aborted')));
+    }));
+    await expect(fetchTreasuryForecastRows(hung as never, NOW, 20)).rejects.toThrow('aborted');
+  });
+
   it('makes exactly the 4 guest calls the live page makes (data + 3 lookups), to the guest endpoint', async () => {
     const f = fakeFetch();
     await fetchTreasuryForecastRows(f.impl as never, NOW);

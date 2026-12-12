@@ -5,9 +5,10 @@
  * forecast (202 distinct across 7 bureaus, measured 2026-12-12); see src/lib/forecasts/treasury-forecast.ts. It was
  * loaded once by hand on 2026-08-01 and never scheduled, so it sat 133 days stale.
  *
- * WHY ONLY THESE TWO: a health sweep of all 9 registered scrapers on 2026-07-31
- * found 2 alive; a second sweep of all 13 stale sources on 2026-08-01 found
- * exactly one more that can be automated. DHS historically returned ~754 records
+ * WHY ONLY THESE THREE: a health sweep of all 9 registered scrapers on 2026-07-31
+ * found 2 alive (DHS, DOE); a second sweep of all 13 stale sources on 2026-08-01 found
+ * exactly one more that could be automated, and Treasury was added 2026-12-12 via its
+ * guest Apex endpoint (no browser, no login). DHS historically returned ~754 records
  * from apfs-cloud.dhs.gov JSON — that host now serves a migration notice (HTML 200),
  * and era-apfs.dhs.gov does not resolve. The default path classifies that body and
  * then tries the public allRecords CSV. A 403, HTML notice, or empty file FAIL-LOUDs
@@ -65,6 +66,7 @@ import {
 import { parseMoneyRange, parseSetAside, parseNaics } from '@/lib/forecasts/usace-district-parse';
 import { normalizeForecastRow, type ForecastRowFields } from '@/lib/forecasts/normalize-row';
 import { stampForecastMapCoords } from '@/lib/forecasts/map-stamp';
+import { upsertForecastRows } from '@/lib/forecasts/upsert-batches';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -440,7 +442,7 @@ export async function GET(request: NextRequest) {
     // stampForecastMapCoords (src/lib/forecasts/map-stamp.ts) is the ONE definition the drain
     // shares: same resolvePinCoord() chain as the SAM layer, Navy shorthand via the gazetteer, jitter
     // seeded by external_id. An unresolvable row gets null coordinates and won't pin (never a fake
-    // coord). Every row gets all three keys, so an upsert batch never mixes key shapes.
+    // coord). Every row gets all three keys; upsertForecastRows keeps each request to one source with one key set.
     const pinned = stampForecastMapCoords(deduped);
     console.log(`[${JOB_NAME}] stamped map coords on ${pinned}/${deduped.length} row(s)`);
 
@@ -487,15 +489,7 @@ export async function GET(request: NextRequest) {
       await sendOpsAlert({ subject: 'Forecast sync — bulk of NEW rows refused (publisher floor active)', html: `<p>${refused.map((r) => `<div>${r}</div>`).join('')}</p>` }).catch(() => {});
     }
 
-    let upserted = 0;
-    for (let i = 0; i < writable.length; i += 500) {
-      const batch = writable.slice(i, i + 500);
-      const { error } = await supabase
-        .from('agency_forecasts')
-        .upsert(batch, { onConflict: 'source_agency,external_id' });
-      if (error) throw new Error(`upsert failed at ${i}: ${error.message}`);
-      upserted += batch.length;
-    }
+    const upserted = await upsertForecastRows(supabase, writable);
 
     // A partial run reports 'error' so the watchdog sees it — a source that
     // silently stops is worse than one that loudly fails.
