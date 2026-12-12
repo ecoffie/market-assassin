@@ -222,7 +222,8 @@ describe('web search is OFF for the rest of a conversation that read private doc
     expect(route).toContain('if (await sessionHasReadPrivateDocs(sessionId)) privateDocsReadFlag.read = true;');
     expect(route).toContain('if ((kept ?? []).length > 0) privateDocsReadFlag.read = true;');
     expect(route).toContain('disabled: () => privateDocsReadFlag.read,');
-    expect(route).toContain("trace: privateDocsReadFlag.read ? { ...turnTrace, private_docs_read: true } : turnTrace,");
+    // The marker is still written on the turn that read private documents (now alongside the quality-sample fields).
+    expect(route).toContain("trace: { ...turnTrace, ...(privateDocsReadFlag.read ? { private_docs_read: true } : {}), ...evidenceFields },");
     // A DB error throws into hasPrivateDocsMarker, which answers TRUE (fail closed; private-docs-marker.unit.test.ts).
     expect(route).toMatch(/\.eq\('trace->>private_docs_read', 'true'\)[\s\S]{0,80}\.limit\(1\);\s*\n\s*if \(error\) throw new Error/);
     expect(route).toContain('return hasPrivateDocsMarker(sessionId, {');

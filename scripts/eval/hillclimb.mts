@@ -37,36 +37,54 @@ const repo = git('rev-parse', '--show-toplevel');
 const baseSha = git('rev-parse', base), candSha = git('rev-parse', candidate);
 const changedPaths = git('diff', '--name-only', `${baseSha}...${candSha}`).split('\n').filter(Boolean);
 
-/** Run the suite at one commit in a throwaway worktree (node_modules linked from this checkout). */
-function measure(sha: string, label: string): { run: SuiteRun; gate: boolean; gateNote: string } {
+/** Check out one commit in a throwaway worktree (node_modules linked from this checkout); always removed after. */
+function withWorktree<T>(sha: string, label: string, fn: (wt: string) => T): T {
   const wt = mkdtempSync(join(tmpdir(), `hillclimb-${label}-`));
   rmSync(wt, { recursive: true, force: true });
   git('worktree', 'add', '--quiet', '--detach', wt, sha);
   try {
     if (!existsSync(join(wt, 'node_modules'))) symlinkSync(join(repo, 'node_modules'), join(wt, 'node_modules'));
-    const out = join(wt, '.hillclimb-out');
-    const r = spawnSync('npx', ['tsx', '--tsconfig', 'tsconfig.json', 'scripts/eval/run.mts', '--suite', suite, '--no-history', '--out', out], { cwd: wt, encoding: 'utf8' });
-    const runFile = join(out, 'run-default.json');
-    if (!existsSync(runFile)) die(`${label}: suite run wrote no ${runFile}\n${r.stdout}\n${r.stderr}`);
-    // The regression gate: every eval unit test (golden freeze, graders, gate) on this commit.
-    const g = spawnSync('npx', ['vitest', 'run', 'src/lib/evals', 'src/lib/chat'], { cwd: wt, encoding: 'utf8' });
-    const summary = (g.stdout.match(/Tests\s+[^\n]+/) ?? ['tests: no summary'])[0].trim();
-    return { run: JSON.parse(readFileSync(runFile, 'utf8')) as SuiteRun, gate: g.status === 0, gateNote: summary };
+    return fn(wt);
   } finally {
     git('worktree', 'remove', '--force', wt);
   }
 }
 
-let before: SuiteRun, after: SuiteRun, gateOk = true, gateNote = 'not run (runs supplied)';
-if (arg('before') || arg('after')) {
-  before = JSON.parse(readFileSync(arg('before') ?? die('--before and --after go together'), 'utf8'));
-  after = JSON.parse(readFileSync(arg('after') ?? die('--before and --after go together'), 'utf8'));
-} else {
-  if (!changedPaths.length) die(`no change between ${base} and ${candidate}`);
-  before = measure(baseSha, 'base').run;
-  const m = measure(candSha, 'candidate');
-  after = m.run; gateOk = m.gate; gateNote = m.gateNote;
+/** Run the suite in a worktree. Throws (never exits) so the worktree is always cleaned up. */
+function suiteRun(wt: string, label: string): SuiteRun {
+  const out = join(wt, '.hillclimb-out');
+  const r = spawnSync('npx', ['tsx', '--tsconfig', 'tsconfig.json', 'scripts/eval/run.mts', '--suite', suite, '--no-history', '--out', out], { cwd: wt, encoding: 'utf8' });
+  const runFile = join(out, 'run-default.json');
+  if (!existsSync(runFile)) throw new Error(`${label}: suite run wrote no ${runFile}\n${r.stdout}\n${r.stderr}`);
+  return JSON.parse(readFileSync(runFile, 'utf8')) as SuiteRun;
 }
+
+/** The regression gate: every eval and chat unit test (golden freeze, graders, gate) on the candidate. */
+function regressionGate(wt: string): { ok: boolean; note: string } {
+  const g = spawnSync('npx', ['vitest', 'run', 'src/lib/evals', 'src/lib/chat'], { cwd: wt, encoding: 'utf8' });
+  return { ok: g.status === 0, note: (g.stdout.match(/Tests\s+[^\n]+/) ?? ['tests: no summary'])[0].trim() };
+}
+
+function measureAll(): { before: SuiteRun; after: SuiteRun; gateOk: boolean; gateNote: string } {
+  if (arg('before') || arg('after')) {
+    // Supplied runs skip measurement, never the regression gate: it still runs on the candidate.
+    const before = JSON.parse(readFileSync(arg('before') ?? die('--before and --after go together'), 'utf8')) as SuiteRun;
+    const after = JSON.parse(readFileSync(arg('after') ?? die('--before and --after go together'), 'utf8')) as SuiteRun;
+    const g = withWorktree(candSha, 'candidate', regressionGate);
+    return { before, after, gateOk: g.ok, gateNote: g.note };
+  }
+  if (!changedPaths.length) die(`no change between ${base} and ${candidate}`);
+  const before = withWorktree(baseSha, 'base', (wt) => suiteRun(wt, 'base'));
+  return withWorktree(candSha, 'candidate', (wt) => {
+    const after = suiteRun(wt, 'candidate');
+    const g = regressionGate(wt);
+    return { before, after, gateOk: g.ok, gateNote: g.note };
+  });
+}
+
+let measured: ReturnType<typeof measureAll>;
+try { measured = measureAll(); } catch (e) { die(e instanceof Error ? e.message : String(e)); }
+const { before, after, gateOk, gateNote } = measured!;
 
 const d = decidePatch({ before, after, changedPaths });
 const keep = d.keep && gateOk;

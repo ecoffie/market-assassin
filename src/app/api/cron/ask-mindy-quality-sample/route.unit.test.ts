@@ -3,19 +3,29 @@ import { NextRequest } from 'next/server';
 
 const sendOpsAlert = vi.fn(async () => ({ ok: true }));
 vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert }));
-const judged = vi.hoisted(() => ({ calls: 0 }));
-vi.mock('@/lib/chat/eval/benchmark-judge', () => ({ judgeBenchmark: async () => { judged.calls++; return { invented_entities: [], model: 'google/gemini-x' }; } }));
+// The OpenRouter judge's HTTP body is asserted: data collection must be denied.
+const judgeBodies: Array<Record<string, unknown>> = [];
+// Plan resolution at sample time (the app's resolvers); a paid customer must never be selected.
+const plan = vi.hoisted(() => ({ byEmail: {} as Record<string, 'free' | 'paid'> }));
+vi.mock('@/lib/access/resolve-access', () => ({ resolveAccessTriState: async (e: string) => (plan.byEmail[e] === 'free' ? { level: 'free', source: 'free', trialEndsAt: null } : { level: 'pro', source: 'stripe', trialEndsAt: null }) }));
+vi.mock('@/lib/access/current-plan', () => ({ resolvePlan: async () => 'free' }));
+vi.mock('@/lib/llm/usage-cost', () => ({ recordLlmUsage: async () => {} }));
 
-// A PostgREST stand-in that records every filter, so the owner filter sent to the database is asserted exactly.
+// A PostgREST stand-in that records every filter, so the queries sent to the database are asserted exactly.
 const filters: Record<string, Array<[string, unknown[]]>> = {};
 const tables: Record<string, unknown[]> = {};
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     from: (t: string) => {
-      filters[t] = [];
+      const calls: Array<[string, unknown[]]> = [];
+      (filters[t] ??= []).push(...calls);
       const b: Record<string, unknown> = {};
-      for (const m of ['select', 'gte', 'or', 'order', 'limit', 'in']) b[m] = (...a: unknown[]) => { filters[t].push([m, a]); return b; };
-      b.then = (res: (v: unknown) => unknown) => res({ data: tables[t] ?? [], error: null });
+      for (const m of ['select', 'gte', 'eq', 'not', 'order', 'limit', 'in']) b[m] = (...a: unknown[]) => { filters[t].push([m, a]); return b; };
+      b.then = (res: (v: unknown) => unknown) => {
+        const role = filters[t].filter(([m, a]) => m === 'eq' && a[0] === 'role').at(-1)?.[1][1];
+        const rows = (tables[t] ?? []).filter((r) => !role || (r as { role?: string }).role === role);
+        return res({ data: rows, error: null });
+      };
       return b;
     },
   }),
@@ -24,19 +34,28 @@ vi.mock('@supabase/supabase-js', () => ({
 const { GET } = await import('./route');
 const { modelFamily, judgeFor } = await import('@/lib/chat/eval/quality-sample-judge');
 const req = (q = '', auth = 'Bearer s') => new NextRequest(`https://getmindy.ai/api/cron/ask-mindy-quality-sample${q}`, { headers: { authorization: auth, 'x-cron-dispatch': '1' } });
+const EV = { evidence: ['find_opportunities: {"items":[{"title":"Navy IT"}]}'], evidence_basis: 'free_plan', tool_executions: [{ tool: 'find_opportunities' }], answer: { model: 'claude-opus-5-5', finish_reason: 'stop' } };
 
 beforeEach(() => {
   process.env.CRON_SECRET = 's';
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://db.invalid';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'k';
+  process.env.OPENROUTER_API_KEY = 'or';
   delete process.env.QUALITY_SAMPLE_TEST_ACCOUNTS;
   delete process.env.ASK_MINDY_QUALITY_JUDGE_MODEL;
+  for (const k of Object.keys(filters)) delete filters[k];
   sendOpsAlert.mockClear();
-  judged.calls = 0;
-  tables.mindy_chat_sessions = [{ id: 's1', user_email: 'analyst@govcongiants.com' }];
+  judgeBodies.length = 0;
+  plan.byEmail = { 'free@customer.invalid': 'free', 'paid@customer.invalid': 'paid' };
+  vi.stubGlobal('fetch', vi.fn(async (_u: string, init: { body: string }) => {
+    judgeBodies.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ checks: [], invented_entities: [] }) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, cost: 0.0001 } }), { status: 200 });
+  }));
+  tables.mindy_chat_sessions = [{ id: 's1', user_email: 'free@customer.invalid' }, { id: 's2', user_email: 'paid@customer.invalid' }];
   tables.mindy_chat_messages = [
-    { id: 'm1', session_id: 's1', role: 'user', content: 'q', created_at: new Date(Date.now() - 7200_000).toISOString(), trace: null },
-    { id: 'm2', session_id: 's1', role: 'assistant', content: 'Answer.', created_at: new Date(Date.now() - 3600_000).toISOString(), trace: { answer: { model: 'claude-opus-5-5', finish_reason: 'stop' }, evidence: ['e'] } },
+    { id: 'q1', session_id: 's1', role: 'user', content: 'Navy IT?', created_at: new Date(Date.now() - 7200_000).toISOString(), trace: null },
+    { id: 'm1', session_id: 's1', role: 'assistant', content: 'Navy IT is open.', created_at: new Date(Date.now() - 3600_000).toISOString(), trace: EV },
+    { id: 'm2', session_id: 's2', role: 'assistant', content: 'PAID CUSTOMER ANSWER', created_at: new Date(Date.now() - 3600_000).toISOString(), trace: EV },
   ];
 });
 
@@ -46,38 +65,44 @@ describe('GET /api/cron/ask-mindy-quality-sample', () => {
     expect((await GET(req('', 'Bearer wrong'))).status).toBe(401);
   });
 
-  it('the session query filters owners to the internal domain and the exact listed test accounts', async () => {
-    process.env.QUALITY_SAMPLE_TEST_ACCOUNTS = 'support-test@getmindy.invalid';
-    await GET(req('?dry_run=1'));
-    expect(filters.mindy_chat_sessions.find(([m]) => m === 'or')?.[1]).toEqual(['user_email.ilike.*@govcongiants.com,user_email.eq."support-test@getmindy.invalid"']);
-    expect(filters.mindy_chat_sessions.find(([m]) => m === 'select')?.[1]).toEqual(['id, user_email']);
-  });
-
-  it('a customer row the database returns anyway is refused in code: nothing scored, the run reports incomplete', async () => {
-    tables.mindy_chat_sessions = [{ id: 's1', user_email: 'analyst@govcongiants.com' }, { id: 's2', user_email: 'buyer@customer.invalid' }];
+  it('reads only evidence-bearing assistant rows; a paid customer is excluded at sample time and never scored or judged', async () => {
+    process.env.ASK_MINDY_QUALITY_JUDGE_MODEL = 'google/gemini-x';
     const body = await (await GET(req('?dry_run=1'))).json();
-    expect(body.report).toMatchObject({ complete: false, refused: 1, sampled: 0 });
-    expect(JSON.stringify(body)).not.toContain('customer.invalid');
+    const answerQuery = filters.mindy_chat_messages;
+    expect(answerQuery).toEqual(expect.arrayContaining([['not', ['trace->evidence', 'is', null]], ['eq', ['role', 'assistant']]]));
+    expect(body.report).toMatchObject({ complete: true, sampled: 1, excluded: { paid_plan: 1 } });
+    expect(JSON.stringify([body, judgeBodies])).not.toContain('PAID CUSTOMER ANSWER');
+    expect(JSON.stringify(body)).not.toMatch(/@/);
   });
 
-  it('dry run: scores and returns the report, sends nothing; a live run sends the alert; no address in either', async () => {
+  it('the judge is called through OpenRouter with data collection DENIED', async () => {
+    process.env.ASK_MINDY_QUALITY_JUDGE_MODEL = 'google/gemini-x';
+    const body = await (await GET(req('?dry_run=1'))).json();
+    expect(judgeBodies.length).toBeGreaterThan(0);
+    for (const b of judgeBodies) expect(b.provider).toEqual({ data_collection: 'deny' });
+    expect(body.report).toMatchObject({ unknown: 0 });
+  });
+
+  it('a judge that is not an OpenRouter model (data collection cannot be denied) is never called: ungraded', async () => {
+    process.env.ASK_MINDY_QUALITY_JUDGE_MODEL = 'gpt-6.1-terra';
+    const body = await (await GET(req('?dry_run=1'))).json();
+    expect(judgeBodies).toEqual([]);
+    expect(body.report.scores[0].unknown_reason).toMatch(/not an OpenRouter/);
+  });
+
+  it('a same-family judge is refused (unknown)', async () => {
+    process.env.ASK_MINDY_QUALITY_JUDGE_MODEL = 'anthropic/claude-sonnet-5-5';
+    const body = await (await GET(req('?dry_run=1'))).json();
+    expect(body.report.scores[0].unknown_reason).toMatch(/answering model's family/);
+    expect(judgeBodies).toEqual([]);
+  });
+
+  it('dry run sends nothing; a live run with an unknown sends the alert; no address in either', async () => {
     const dry = await (await GET(req('?dry_run=1'))).json();
-    expect(dry.report).toMatchObject({ complete: true, sampled: 1, unknown: 1 }); // no judge configured → unknown
     expect(sendOpsAlert).not.toHaveBeenCalled();
     const live = await (await GET(req())).json();
     expect(sendOpsAlert).toHaveBeenCalledTimes(1);
     expect(JSON.stringify([dry, live, sendOpsAlert.mock.calls])).not.toMatch(/@/);
-  });
-
-  it('a cross-family judge grades a Claude answer; a same-family judge is refused (unknown)', async () => {
-    process.env.ASK_MINDY_QUALITY_JUDGE_MODEL = 'google/gemini-x';
-    const ok = await (await GET(req('?dry_run=1'))).json();
-    expect(ok.report).toMatchObject({ sampled: 1, unknown: 0, failed: 0 });
-    expect(judged.calls).toBe(1);
-    process.env.ASK_MINDY_QUALITY_JUDGE_MODEL = 'claude-sonnet-5-5';
-    const same = await (await GET(req('?dry_run=1'))).json();
-    expect(same.report.scores[0].unknown_reason).toMatch(/answering model's family/);
-    expect(judged.calls).toBe(1);
   });
 
   it('model families', () => {
