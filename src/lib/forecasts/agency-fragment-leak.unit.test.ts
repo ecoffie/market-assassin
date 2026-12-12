@@ -46,8 +46,12 @@ describe('SAM-style "X, DEPARTMENT OF" resolves to X and nothing else', () => {
   });
 
   it('a known identity written with commas resolves whole (ATF) instead of splitting into fragments', () => {
+    // ATF became a DOJ child identity on 2026-12-12 (its rows were found HELD under bureau ATF-1560),
+    // so the whole-name resolution now lands on the child. The point of this test is unchanged:
+    // commas inside a known name must not split it into fragment queries.
     const res = r('Bureau of Alcohol, Tobacco, Firearms and Explosives');
-    expect(res.identities.map((i) => i.key)).toEqual(['ATF']);
+    expect(res.children.map((c) => c.key)).toEqual(['ATF']);
+    expect(res.identities).toEqual([]);
     expect(res.unresolved).toEqual([]);
   });
 });

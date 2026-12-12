@@ -182,5 +182,41 @@ describe('ask-mindy model suite', () => {
       expect(o).toMatchObject({ pass: false, failures: ['answered by fallback gpt-4o-mini'] });
     });
   });
-});
 
+  describe('loop 2: failure cases and per-case traces', () => {
+    const failCase = (id: string) => suite.cases().find((c) => c.id === `fail:${id}`)!;
+
+    it('loads every committed failure case as a blocker, keeping held-out flags', () => {
+      const fails = suite.cases().filter((c) => c.set === 'fail');
+      expect(fails.length).toBeGreaterThan(5);
+      expect(fails.every((c) => c.blocker)).toBe(true);
+      expect(failCase('army-hvac-fort-cavazos-invented-office').held_out).toBe(true);
+    });
+
+    it('fails a turn that repeats the recorded failure, passes a grounded one, and writes a trace for each run', async () => {
+      const { mkdtempSync, readFileSync } = await import('node:fs');
+      const { join } = await import('node:path');
+      const { tmpdir } = await import('node:os');
+      const dir = mkdtempSync(join(tmpdir(), 'askm-'));
+      const c = failCase('army-hvac-fort-cavazos-invented-office');
+      next = () => turn({ answer: 'Call the Fort Worth District.', evidence: [{ tool: 'search_federal_contacts', status: 'ok', result_excerpt: 'MICC Fort Cavazos small business office' }], usage: usage('luna-low') });
+      const bad = await suite.runCase(c, { ...ctx(), outDir: dir });
+      expect(bad.pass).toBe(false);
+      expect(bad.failures.join(' ')).toContain('invented_entity grounded_names');
+      next = () => turn({ answer: 'Start with the MICC Fort Cavazos small business office.', evidence: [{ tool: 'search_federal_contacts', status: 'ok', result_excerpt: 'MICC Fort Cavazos small business office' }], usage: usage('luna-low') });
+      const good = await suite.runCase(c, { ...ctx(), outDir: dir });
+      expect(good.pass).toBe(true);
+      const t1 = JSON.parse(readFileSync(join(dir, 'traces', 'luna-low', 'fail_army-hvac-fort-cavazos-invented-office.run1.json'), 'utf8'));
+      const t2 = JSON.parse(readFileSync(join(dir, 'traces', 'luna-low', 'fail_army-hvac-fort-cavazos-invented-office.run2.json'), 'utf8'));
+      expect(t1).toMatchObject({ case_id: c.id, config: 'luna-low', run: 1, verdict: { pass: false } });
+      expect(t1.tools[0]).toMatchObject({ i: 0, tool: 'search_federal_contacts' });
+      expect(t2.verdict.pass).toBe(true);
+    });
+
+    it('a fallback answer on a failure case is never a pass', async () => {
+      next = () => turn({ answer: 'ok', usage: usage('luna-low', { fallback: true, model: 'gpt-4o-mini' }) });
+      const o = await suite.runCase(failCase('scope-summary-document-paging-repeat'), ctx());
+      expect(o.pass).toBe(false);
+    });
+  });
+});

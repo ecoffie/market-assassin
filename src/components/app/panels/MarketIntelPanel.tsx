@@ -266,6 +266,8 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
   const [pagination, setPagination] = useState<Pagination | null>(null);
   // Graceful degradation: set when mi-dashboard served last-good data in an outage.
   const [degraded, setDegraded] = useState<{ servedAt: string | null } | null>(null);
+  // #3279: a pasted link to an OLDER version of a solicitation — disclose the newer amendment (never swap the record).
+  const [newerVersion, setNewerVersion] = useState<{ noticeId: string; note: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingOpps, setLoadingOpps] = useState(false);
 
@@ -545,6 +547,9 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
         // Surface the honest "saved data from {time}" banner when the API served
         // last-good during an outage; clear it once we're back on live data.
         setDegraded(data._degraded ? { servedAt: data._servedAt ?? null } : null);
+        setNewerVersion(data.newerVersion && typeof data.newerVersionNote === 'string'
+          ? { noticeId: String(data.newerVersion.notice_id), note: data.newerVersionNote }
+          : null);
       }
     } catch (err) {
       console.error('Failed to fetch opportunities:', err);
@@ -1057,6 +1062,30 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
           servedAt={degraded?.servedAt}
           onRetry={() => fetchOpportunities()}
         />
+
+        {newerVersion && (
+          <div
+            role="status"
+            data-testid="newer-version-note"
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
+              background: '#fbf1de', border: '1px solid #efd9ac', borderLeft: '4px solid #b45309',
+              borderRadius: 8, padding: '10px 14px', margin: '0 0 14px', fontSize: 13.5, color: '#7a3d08', lineHeight: 1.45,
+            }}
+          >
+            <span style={{ flex: 1, minWidth: 200 }}>{newerVersion.note}</span>
+            <button
+              type="button"
+              onClick={() => { setSearch(newerVersion.noticeId); setPage(1); }}
+              style={{
+                fontSize: 12.5, fontWeight: 600, color: '#b45309', background: '#fff', border: '1px solid #efd9ac',
+                borderRadius: 6, padding: '4px 12px', cursor: 'pointer', whiteSpace: 'nowrap',
+              }}
+            >
+              Show the latest version
+            </button>
+          </div>
+        )}
 
         {/* Results count */}
         {pagination && (

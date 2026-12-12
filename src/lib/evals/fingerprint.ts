@@ -45,6 +45,12 @@ export interface RunFingerprint {
   staging_config: { name: string | null; hash: string | null };
   cases: string;
   settings: Record<string, unknown> | null;
+  /**
+   * Set only on a run that STOPPED early (budget): the cases it actually graded, each with its run count
+   * (`<case id>:<runs>`). The id then covers this too, so a stopped run never shares an id with the complete run,
+   * nor with a run that stopped at another point (#3034 item 1). Absent on a complete run.
+   */
+  partial?: { graded: string[] };
 }
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -74,6 +80,15 @@ export function safeHost(host: string | null | undefined): string | null {
 
 export function stagingConfigFingerprint(name: string, value: unknown): { name: string; hash: string } {
   return { name, hash: sha256(canonicalJson(value)) };
+}
+
+/** The fingerprint of a run that stopped early, after grading `graded` (case id → runs completed). */
+export function markPartial(fp: RunFingerprint, graded: Array<{ id: string; runs: number }>): RunFingerprint {
+  const { id: _id, ...body } = fp;
+  void _id;
+  const partial = { graded: graded.map((g) => `${g.id}:${g.runs}`).sort() };
+  const next = { ...body, partial };
+  return { id: sha256(canonicalJson(next)), ...next };
 }
 
 export function buildRunFingerprint(src: FingerprintSource): RunFingerprint {

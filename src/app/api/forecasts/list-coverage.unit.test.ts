@@ -1,7 +1,7 @@
 /**
  * #1673: the forecast list (/api/forecasts) keeps "unavailable" and "unknown" distinct from a measured 0.
  * - discovery carries the canonical Forecast coverage (the same block Maps Forecast and MCP read), so a buyer with no
- *   forecast publisher (NOAA, FAA, ...) reads as a coverage gap, not "0 forecasts match";
+ *   forecast publisher (NOAA, DLA, ...) reads as a coverage gap, not "0 forecasts match";
  * - a count that did not come back is pagination.total null, never 0.
  * The rows are unchanged (additive fields only).
  */
@@ -45,7 +45,7 @@ describe('/api/forecasts list: coverage and unknown counts (#1673)', () => {
   });
 
   it('discovery is the SAME canonical block Maps Forecast reads, for the same params', async () => {
-    const qs = 'agency=FAA&naics=541512&search=cloud';
+    const qs = 'agency=DLA&naics=541512&search=cloud';
     const body = await get(qs);
     const p = new URLSearchParams(qs);
     expect(body.discovery).toEqual(mapsForecastDiscoveryMeta(mapsForecastRequest((k) => p.get(k)).plan));

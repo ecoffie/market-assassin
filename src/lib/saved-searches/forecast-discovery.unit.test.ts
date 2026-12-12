@@ -102,12 +102,12 @@ describe('coverage states come from the canonical plan, never from a count', () 
     }
   });
 
-  it('known publisher without forecasts (FAA) → UNAVAILABLE with its own reason and the parent that publishes', async () => {
+  it('known publisher without forecasts (DLA) → UNAVAILABLE with its own reason and the parent that publishes', async () => {
     const { db } = fakeDb({ data: [] });
-    const o = await fetchSavedSearchForecasts(db, { agency: 'FAA' }, { ctx: CTX });
+    const o = await fetchSavedSearchForecasts(db, { agency: 'DLA' }, { ctx: CTX });
     expect(o.kind).toBe('unavailable');
-    if (o.kind === 'unavailable') expect(o.gaps[0]).toMatchObject({ requested: 'FAA', reason: 'publisher_without_forecasts', parentWithData: 'DOT' });
-    expect(forecastCoverageNotice(o)).toContain('not available for Federal Aviation Administration');
+    if (o.kind === 'unavailable') expect(o.gaps[0]).toMatchObject({ requested: 'DLA', reason: 'publisher_without_forecasts', parentWithData: 'DOD' });
+    expect(forecastCoverageNotice(o)).toContain('not available for Defense Logistics Agency');
   });
 
   it('genuine covered zero → MEASURED with rows=[] (a real zero), no coverage notice', async () => {
