@@ -5,7 +5,10 @@
  * Same input, both models, through the real callLLM request builder (openaiModel = the model under test). Other
  * providers are removed from the chain, so a failed call is counted as a failure, never graded as the wrong model.
  *
- *   bid gates   N recent solicitation texts (pursuit_documents, doc_kind 'solicitation') with BID_GATES_DERIVE_PROMPT.
+ *   bid gates   N recent solicitation texts (pursuit_documents, doc_kind 'solicitation') from pursuits of the LISTED
+ *               internal/test accounts only (Eric, 2026-12-12: never customers), with BID_GATES_DERIVE_PROMPT. The
+ *               accounts come from ~/.config/mindy-evals/optup-accounts.txt (untracked; see src/lib/evals/eval-accounts.ts)
+ *               and are never printed: the output names pursuits by pipeline id only.
  *               Reports: valid JSON, gates returned, and the gates side by side for a human read.
  *   bid/no-bid  N recent active opportunities with buildBidNoBidPrompt (profile 'not set', no competitor or
  *               predecessor block: the same controlled input for both models). Reports: valid output shape,
@@ -14,7 +17,7 @@
  * Reads only (no product rows are written); callLLM records its own cost rows in llm_usage_log under tool
  * 'optup_eval'. Spends about 2 x (N + N) calls.
  *
- * Usage (needs OPENAI_API_KEY + Supabase read access in .env.local):
+ * Usage (needs OPENAI_API_KEY + Supabase read access in .env.local, and the account file above):
  *   npx tsx --env-file=.env.local scripts/eval-optup-models.mts --n 15
  *   npx tsx --env-file=.env.local scripts/eval-optup-models.mts --n 15 --models gpt-4o,gpt-6.1-terra --out optup-eval.json
  */
@@ -22,6 +25,7 @@ import { writeFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { BID_GATES_DERIVE_PROMPT } from '../src/lib/proposal/bid-gates-prompt';
 import { buildBidNoBidPrompt, parseAnalystJson } from '../src/lib/analyst/bid-no-bid-prompt';
+import { loadEvalAccounts } from '../src/lib/evals/eval-accounts';
 
 const argv = process.argv.slice(2);
 const arg = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
@@ -49,10 +53,24 @@ async function main() {
   };
 
   // ── Bid gates ──
-  const { data: docs, error: dErr } = await db.from('pursuit_documents')
-    .select('pipeline_id, extracted_text').eq('doc_kind', 'solicitation').not('extracted_text', 'is', null)
-    .order('created_at', { ascending: false }).limit(n);
+  let accounts: string[];
+  try {
+    accounts = loadEvalAccounts('optup');
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exit(2);
+  }
+  const { data: pursuits, error: pErr } = await db.from('user_pipeline').select('id').in('user_email', accounts).limit(1000);
+  if (pErr) throw new Error(pErr.message);
+  const pipelineIds = (pursuits ?? []).map((p: { id: string }) => p.id);
+  const { data: docs, error: dErr } = pipelineIds.length
+    ? await db.from('pursuit_documents')
+      .select('pipeline_id, extracted_text').eq('doc_kind', 'solicitation').not('extracted_text', 'is', null)
+      .in('pipeline_id', pipelineIds)
+      .order('created_at', { ascending: false }).limit(n)
+    : { data: [], error: null };
   if (dErr) throw new Error(dErr.message);
+  if (!docs?.length) console.log('bid gates: the listed accounts have no solicitation documents on their pursuits (add one, or list another internal account)');
   const gates: Array<Record<string, unknown>> = [];
   const gateStats: Record<string, { valid: number; failed: number; gates: number }> = {};
   for (const m of models) gateStats[m] = { valid: 0, failed: 0, gates: 0 };
