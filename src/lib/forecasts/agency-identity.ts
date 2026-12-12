@@ -175,6 +175,19 @@ export const FORECAST_AGENCY_IDENTITIES: ForecastAgencyIdentity[] = [
   { key: 'SEC', label: 'Securities and Exchange Commission', codes: [], coverage: 'none',
     aliases: ['SEC', 'SECURITIES AND EXCHANGE COMMISSION', 'SECURITIES AND EXCHANGE'],
     note: 'No SEC forecast feed. Previously substring-matched 170 "Social SECurity Administration" rows.' },
+  // ── Dispositions (coverage loop, docs/agents/coverage-team.md, 2026-12-12) ────────────────────
+  // Large buyers that read as "unresolved" although we KNOW there is no forecast to hold. A known
+  // no-publisher answer is more honest than an unknown name, and the surfaces then point to what
+  // we do hold. Each carries its evidence; revisit when the evidence changes.
+  { key: 'AIR_FORCE', label: 'Department of the Air Force', codes: [], coverage: 'none', parentWithData: 'DOD',
+    aliases: ['AIR FORCE', 'USAF', 'US AIR FORCE', 'U S AIR FORCE', 'UNITED STATES AIR FORCE', 'DEPARTMENT OF THE AIR FORCE', 'DEPT OF THE AIR FORCE', 'AFMC', 'AFLCMC'],
+    note: 'No public Air Force forecast: AFMC shares expiring-contract lists by email request only and the AFLCMC file refuses automated access (docs/FORECAST-SOURCE-LEDGER.md, verified 2026-08-01). Air Force expiring contracts are held in the recompete data instead.' },
+  { key: 'US_MINT', label: 'United States Mint', codes: [], coverage: 'none', parentWithData: 'Treasury',
+    aliases: ['US MINT', 'U S MINT', 'UNITED STATES MINT', 'THE MINT'],
+    note: "Treasury's published forecast does not include the Mint: its 7 bureaus measured live on 2026-12-12 (IRS, BEP, Fiscal Service, FinCEN, TTB, TIGTA, CDFI) and no Mint rows held." },
+  { key: 'ASPR', label: 'HHS Administration for Strategic Preparedness and Response', codes: [], coverage: 'none', parentWithData: 'HHS',
+    aliases: ['ASPR', 'ADMINISTRATION FOR STRATEGIC PREPAREDNESS AND RESPONSE', 'OFFICE OF ASSISTANT SECRETARY FOR PREPAREDNESS AND RESPONSE', 'OFFICE OF THE ASSISTANT SECRETARY FOR PREPAREDNESS AND RESPONSE', 'ASSISTANT SECRETARY FOR PREPAREDNESS AND RESPONSE'],
+    note: 'No ASPR rows in the HHS forecast we hold (read-only measurement 2026-12-12T18:53:34.447Z). BARDA/ASPR acquisitions are not in the HHS published forecast.' },
 ];
 
 /**
