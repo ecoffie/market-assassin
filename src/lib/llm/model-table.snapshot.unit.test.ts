@@ -131,23 +131,23 @@ describe('callLLM: resolved chain per job', () => {
       {
         "drafting": [
           "anthropic claude-haiku-4-5-20251001 {"max_tokens":2000,"temperature":0.3}",
-          "openai gpt-6-luna {"max_completion_tokens":2000,"reasoning_effort":"none"}",
+          "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
           "groq openai/gpt-oss-120b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
           "grok grok-3 {"max_tokens":2000,"temperature":0.3}",
         ],
         "extraction": [
-          "openai gpt-6-luna {"max_completion_tokens":2000,"reasoning_effort":"none"}",
+          "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
           "groq openai/gpt-oss-120b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
           "grok grok-3 {"max_tokens":2000,"temperature":0.3}",
         ],
         "reasoning": [
-          "openai gpt-6-luna {"max_completion_tokens":2000,"reasoning_effort":"none"}",
+          "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
           "anthropic claude-haiku-4-5-20251001 {"max_tokens":2000,"temperature":0.3}",
           "groq openai/gpt-oss-120b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
         ],
         "referee": [
           "anthropic claude-haiku-4-5-20251001 {"max_tokens":2000,"temperature":0.3}",
-          "openai gpt-6-luna {"max_completion_tokens":2000,"reasoning_effort":"none"}",
+          "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
           "groq openai/gpt-oss-120b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
         ],
       }
@@ -157,7 +157,7 @@ describe('callLLM: resolved chain per job', () => {
   it('no job given = extraction', async () => {
     expect(await callLlmChain(ALL_KEYS)).toMatchInlineSnapshot(`
       [
-        "openai gpt-6-luna {"max_completion_tokens":2000,"reasoning_effort":"none"}",
+        "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
         "groq openai/gpt-oss-120b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
         "grok grok-3 {"max_tokens":2000,"temperature":0.3}",
       ]
@@ -210,7 +210,7 @@ describe('callLLM: resolved chain per job', () => {
   it('retired Groq override falls back to the replacement', async () => {
     expect(await callLlmChain(RETIRED_GROQ, { job: 'extraction' })).toMatchInlineSnapshot(`
       [
-        "openai gpt-6-luna {"max_completion_tokens":2000,"reasoning_effort":"none"}",
+        "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
         "groq openai/gpt-oss-120b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
         "grok grok-3 {"max_tokens":2000,"temperature":0.3}",
       ]
@@ -230,7 +230,7 @@ describe('callLLM: resolved chain per job', () => {
         ],
         "sensitive": [
           "anthropic claude-haiku-4-5-20251001 {"max_tokens":2000,"temperature":0.3}",
-          "openai gpt-6-luna {"max_completion_tokens":2000,"reasoning_effort":"none"}",
+          "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
           "groq openai/gpt-oss-120b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
         ],
       }
@@ -240,7 +240,7 @@ describe('callLLM: resolved chain per job', () => {
   it('only OpenAI funded', async () => {
     expect(await callLlmChain(OPENAI_ONLY, { job: 'drafting' })).toMatchInlineSnapshot(`
       [
-        "openai gpt-6-luna {"max_completion_tokens":2000,"reasoning_effort":"none"}",
+        "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
       ]
     `);
   });

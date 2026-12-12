@@ -33,12 +33,12 @@ describe('callLLM openai slot request shape', () => {
     expect(r.model).toBe('gpt-6-luna');
     const rest = { ...bodies[0] };
     delete rest.messages;
-    expect(rest).toEqual({ model: 'gpt-6-luna', max_completion_tokens: 900, reasoning_effort: 'none' });
+    expect(rest).toEqual({ model: 'gpt-6-luna', max_completion_tokens: 1800, reasoning_effort: 'none' });
   });
 
   it('a per-call GPT-6.1 override gets the same shape, json response_format kept', async () => {
     await call({ openaiModel: 'gpt-6.1-terra', json: true });
-    expect(bodies[0]).toMatchObject({ model: 'gpt-6.1-terra', max_completion_tokens: 900, reasoning_effort: 'none', response_format: { type: 'json_object' } });
+    expect(bodies[0]).toMatchObject({ model: 'gpt-6.1-terra', max_completion_tokens: 1800, reasoning_effort: 'none', response_format: { type: 'json_object' } });
     expect(bodies[0]).not.toHaveProperty('temperature');
     expect(bodies[0]).not.toHaveProperty('max_tokens');
   });
@@ -47,7 +47,7 @@ describe('callLLM openai slot request shape', () => {
     await call({});
     const rest = { ...bodies[0] };
     delete rest.messages;
-    expect(rest).toEqual({ model: 'gpt-6-luna', max_completion_tokens: 900, reasoning_effort: 'none' });
+    expect(rest).toEqual({ model: 'gpt-6-luna', max_completion_tokens: 1800, reasoning_effort: 'none' });
   });
 
   it('a non-reasoning model (gpt-4o-mini via LLM_OPENAI_MODEL) keeps max_tokens + temperature, in the same order', async () => {
