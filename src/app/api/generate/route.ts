@@ -176,10 +176,13 @@ const POST_TEMPLATES: Record<string, { name: string; description: string; prompt
 async function callGrokAPI(prompt: string, systemPrompt: string | null = null, maxTokens: number = 2000): Promise<string> {
   const { text } = await callLLM({
     system: systemPrompt || 'You are an expert government contracting LinkedIn content writer.',
+    // A reply cut off at the token ceiling is a failed attempt (next provider), never shown or stored as complete.
+    requireComplete: true,
     user: prompt,
     maxTokens,
     temperature: 0.7,
     job: 'drafting',
+    tool: 'linkedin_post',
   });
   return text;
 }

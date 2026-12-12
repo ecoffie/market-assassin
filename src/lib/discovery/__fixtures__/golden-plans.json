@@ -4736,30 +4736,20 @@
         "naics": []
       },
       "forecast": {
-        "via": "coverage_unestablished",
+        "via": "structured_only",
         "forecastFilters": {
           "q": null,
           "naics": null,
-          "agency": null,
+          "agency": "FAA",
           "state": null
         },
         "ops": [
           {
-            "op": "is",
-            "col": "id",
-            "val": null
+            "op": "or",
+            "expr": "fiscal_year.is.null,fiscal_year.ilike.%2026%,fiscal_year.ilike.%2027%,fiscal_year.ilike.%2028%,fiscal_year.ilike.%2029%,fiscal_year.ilike.%2030%,fiscal_year.ilike.%2031%,fiscal_year.ilike.%2032%,fiscal_year.ilike.%2033%,fiscal_year.ilike.%2034%,fiscal_year.ilike.%2035%,fiscal_year.ilike.%2036%,fiscal_year.ilike.%2037%,fiscal_year.ilike.%2038%,fiscal_year.ilike.%2039%,fiscal_year.ilike.%2040%,fiscal_year.ilike.%2041%"
           }
         ],
-        "coverage": "unestablished",
-        "coverageGaps": [
-          {
-            "requested": "FAA",
-            "reason": "publisher_without_forecasts",
-            "label": "Federal Aviation Administration",
-            "parentWithData": "DOT",
-            "note": "No FAA-specific forecast feed. DOT publishes at department level."
-          }
-        ]
+        "coverage": "ok"
       }
     },
     "notes": []
