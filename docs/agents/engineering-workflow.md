@@ -39,7 +39,7 @@ No duplicate assignments, and no work created just to fill capacity.
 3. Smallest fix.
 4. Regression test.
 5. CI.
-6. A pull request. The body has **Problem**, **Root cause**, **Fix**, **Proof**, **Risk**, and **Production verification**. Those headings are in `.github/pull_request_template.md`.
+6. A pull request. The body has **Problem**, **Root cause**, **Fix**, **Other producers of this output**, **Proof**, **Risk**, and **Production verification**. Those headings are in `.github/pull_request_template.md`.
 
 Stop at the PR. Merging follows `docs/agents/release-trains.md` and `.cursor/rules/ship-after-fix.mdc`.
 

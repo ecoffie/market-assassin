@@ -40,6 +40,19 @@ Rules:
 
 ## 4. Before you push
 
+**Every producer of the output.** The most repeated review finding (8 PRs in 3 lanes, 12-05 to 12-12) is a fix that reaches one path while another path producing the same output stays broken: a fallback, a second generator, a client copy. `CLAUDE.md` rule 9 covers app vs MCP; this covers everything else.
+- Name the output, then search for every producer: `git grep -nE "export (async )?function <verb>[A-Za-z0-9_]*<Output>[A-Za-z0-9_]*" origin/main -- src scripts` (use `[A-Za-z0-9_]`, not `\w`: with `-E`, macOS treats `\w` as a literal `w`), plus the writers of its table or file and the callers of its fallback.
+- Fix each one, or say in the PR's **Other producers of this output** field why it needs no change.
+- Example: #3292 first grounded dates only in `generateWeeklyBriefing`. At that head (`5b060f75f837`), `git grep -nE "export (async )?function generate[A-Za-z0-9_]*(Briefing|DeepDive)[A-Za-z0-9_]*" 5b060f75f837 -- src/lib/briefings/delivery` returns:
+  ```
+  src/lib/briefings/delivery/ai-briefing-generator.ts:159:export async function generateAIBriefing(
+  src/lib/briefings/delivery/generator.ts:74:export async function generateBriefing(
+  src/lib/briefings/delivery/llm-router.ts:223:export async function generateBriefingJson(
+  src/lib/briefings/delivery/weekly-briefing-generator.ts:292:export async function generateWeeklyBriefing(
+  src/lib/briefings/delivery/weekly-briefing-generator.ts:505:export async function generateWeeklyDeepDiveFromContracts(
+  ```
+  The last line is the production weekly path the review found unfixed.
+
 - `npx vitest run <every touched dir>`
 - `npx tsc --noEmit -p tsconfig.json`
 - `node scripts/audit-test-clock.mjs`
@@ -67,7 +80,7 @@ Push: `git -c core.hooksPath="$PWD/.githooks" -c push.negotiate=true push origin
 ## 6. Draft PR
 
 - Create it over REST (GraphQL is unavailable): `gh api repos/ecoffie/market-assassin/pulls -f title=… -f head=<branch> -f base=main -F draft=true -F body=@<file>`.
-- The body follows `.github/pull_request_template.md`: Owner · Reviewer · Tier · Problem · Root cause · Fix · Proof (with the red-on-main count) · Risk · Production verification.
+- The body follows `.github/pull_request_template.md`: Owner · Reviewer · Tier · Problem · Root cause · Fix · Other producers of this output · Proof (with the red-on-main count) · Risk · Production verification.
   - Add **BLOCKED for Eric** with the exact SQL or command when a production write is needed, such as a `cron_jobs` row.
   - Add a before → after table when there are several sites.
 - No customer names or emails. The repo is public.
