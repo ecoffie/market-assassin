@@ -17,9 +17,9 @@ import ts from 'typescript';
  * `tool` by type, so a direct write without one also fails tsc.
  */
 const ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
-const FILES = execFileSync('git', ['ls-files', 'src/**/*.ts', 'src/**/*.tsx', 'scripts/**/*.ts', 'scripts/**/*.mts'], { cwd: ROOT, encoding: 'utf8' })
+const FILES = execFileSync('git', ['ls-files', '--', 'src', 'scripts'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   .split('\n')
-  .filter((f) => f && !/\.test\.tsx?$/.test(f));
+  .filter((f) => /\.(ts|tsx|mts)$/.test(f) && !/\.test\.tsx?$/.test(f) && !/\.d\.m?ts$/.test(f));
 
 /** recordLlmUsage call sites whose `tool` is a forwarded caller tag, checked at the wrapper's call sites instead. */
 const FORWARDING_WRAPPERS = new Set(['src/lib/llm/call-llm.ts']);
@@ -62,6 +62,15 @@ export function untaggedCalls(file: string, src: string): string[] {
 }
 
 describe('every LLM call reaching llm_usage_log carries a tool tag', () => {
+  it('the scan includes files directly under src/ and scripts/, not only nested ones', () => {
+    expect(FILES).toContain('scripts/eval-cap-parse.ts');
+    expect(FILES).toContain('scripts/eval-seo-enrich-model.mts');
+    expect(FILES).toContain('src/proxy.ts');
+    expect(FILES.some((f) => /^scripts\/[^/]+\.(ts|mts)$/.test(f))).toBe(true);
+    expect(FILES.some((f) => /^src\/[^/]+\.tsx?$/.test(f))).toBe(true);
+    expect(FILES.some((f) => /\.d\.m?ts$/.test(f))).toBe(false);
+  });
+
   it('no untagged callLLM or recordLlmUsage call in src/ or scripts/', () => {
     const hits = FILES.flatMap((f) => untaggedCalls(f, readFileSync(`${ROOT}/${f}`, 'utf8')));
     expect(hits).toEqual([]);
