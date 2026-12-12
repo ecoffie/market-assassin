@@ -12,6 +12,7 @@
  * Anything that mentions expiring / recompete / incumbent keeps every tool, so a recompete
  * question is never starved. This does not change how any search tool retrieves results.
  */
+import { noticeIdFromSamLink } from '@/lib/sam/sam-link';
 import { normalizeStateCode } from '@/lib/utils/us-states';
 
 export const EXPIRING_CONTRACTS_TOOL = 'get_expiring_contracts';
@@ -66,6 +67,8 @@ export const OPEN_ONLY_SIGNAL =
 export type FindIntent = 'KNOWN_ID' | 'HISTORICAL' | 'CURRENT_FIND' | 'OTHER';
 
 function hasSolicitationId(text: string): boolean {
+  // A pasted SAM.gov opportunity link names one notice: route it like the bare id (#3262).
+  if (text.split(/\s+/).some((w) => noticeIdFromSamLink(w.replace(/[),.;!?]+$/g, '')))) return true;
   return text.split(/[\s,;()]+/).some((tok) => {
     const t = tok.replace(/[.?!:]+$/, '');
     if (t.length < 8 || t.length > 40 || !/\d/.test(t) || !/[A-Za-z]/.test(t)) return false;
