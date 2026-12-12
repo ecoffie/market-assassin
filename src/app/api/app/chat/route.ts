@@ -27,6 +27,7 @@
  *   - { type: 'error', message }       — on failure
  */
 
+import { evidenceForTurn } from '@/lib/chat/evidence-policy';
 import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
 import { kv } from '@vercel/kv';
 import {
@@ -1212,6 +1213,8 @@ export async function POST(request: NextRequest) {
         const userTurnIdx = (messages as any[]).push({ role: 'user', content: userTurn }) - 1;
         // B2: full tool results by tool_call_id, so the token-budget step re-bounds from the originals.
         const toolOriginals = new Map<string, string>();
+        // Tool name per call, for the quality-sample evidence decision at persist time (evidence-policy.ts).
+        const toolNameByCall = new Map<string, string>();
         // F1: the find_opportunities summary, so a CURRENT_FIND answer always covers all three horizons.
         let findResult: FindResultWithItems | null = null;
 
@@ -2128,6 +2131,7 @@ export async function POST(request: NextRequest) {
                 const dup = dedupe.duplicates.find((d) => d.id === tc.id);
                 if (r) {
                   toolOriginals.set(r.tool_call_id, r.content);
+                  toolNameByCall.set(r.tool_call_id, r.record.tool);
                   if (r.record.tool === 'find_opportunities' && r.record.status === 'success') {
                     try { const p = JSON.parse(r.content) as FindResultWithItems; if (p && typeof p === 'object') findResult = p; } catch { /* unparseable: no footer */ }
                   }
@@ -2675,6 +2679,7 @@ export async function POST(request: NextRequest) {
                   const perResultCapF = perResultBudget(resultsF.length);
                   for (const r of resultsF) {
                     toolOriginals.set(r.tool_call_id, r.content);
+                    toolNameByCall.set(r.tool_call_id, r.record.tool);
                     const bounded = boundToolResult(r.content, perResultCapF);
                     if (bounded.truncated) turnTrace.notices.push(`tool_result_bounded:${r.record.tool}:${bounded.originalChars}->${bounded.content.length}`);
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -2883,6 +2888,7 @@ export async function POST(request: NextRequest) {
                     const perResultCap2 = perResultBudget(results2.length);
                     for (const r of results2) {
                       toolOriginals.set(r.tool_call_id, r.content);
+                      toolNameByCall.set(r.tool_call_id, r.record.tool);
                       if (r.record.tool === 'find_opportunities' && r.record.status === 'success') {
                         try { const p = JSON.parse(r.content) as FindResultWithItems; if (p && typeof p === 'object') findResult = p; } catch { /* ignore */ }
                       }
@@ -3488,6 +3494,19 @@ export async function POST(request: NextRequest) {
         turnTrace.notices.push(...(creditsCharged ? [`credits_charged:${creditsCharged}`] : []));
         const latencyMs = Date.now() - startedAt;
         const persistTurn = async (): Promise<InsertExchangeResult> => {
+          // Quality-sample evidence (option A, HIGH data policy): kept only for an eligible owner (internal, listed test,
+          // free plan resolved now) on a turn that touched none of their business information. Never throws.
+          const evidenceFields = await evidenceForTurn({
+            email: auth.email!,
+            tools: turnTrace.tool_executions.map((r) => r.tool),
+            sources: [
+              ...(documentContext ? ['uploaded_documents' as const] : []),
+              ...(connectedFiles ? ['connected_files' as const] : []),
+              ...(revision ? ['vault_revision' as const] : []),
+              ...(privateDocsReadFlag.read ? ['private_documents' as const] : []),
+            ],
+            results: [...toolOriginals.entries()].map(([id, content]) => ({ tool: toolNameByCall.get(id) ?? 'unknown', content })),
+          }).catch((): { evidence_skipped: string } => ({ evidence_skipped: 'evidence_check_failed' }));
           const p = persistExchange({
             email: auth.email!,
             sessionId,
@@ -3497,7 +3516,7 @@ export async function POST(request: NextRequest) {
             tokensUsed,
             latencyMs,
             // Recorded on the turn so the NEXT turn of this conversation keeps web search off.
-            trace: privateDocsReadFlag.read ? { ...turnTrace, private_docs_read: true } : turnTrace,
+            trace: { ...turnTrace, ...(privateDocsReadFlag.read ? { private_docs_read: true } : {}), ...evidenceFields },
           }).catch((err): InsertExchangeResult => {
             console.error('[chat] persist failed:', err);
             return { messagesPersisted: false, privateDocsMarkerDurable: !privateDocsReadFlag.read };
