@@ -56,6 +56,8 @@ async function parseDoc(prompt: string, text: string) {
   const { text: out, model } = await callLLM({
     system: prompt, user: text.slice(0, 40000),
     json: true, temperature: 0.1, maxTokens: 8000, job: 'reasoning', openaiModel: PARSE_MODEL,
+    // Tagged so eval runs are not mistaken for product traffic (likely the 93 'untagged' gpt-4o reasoning rows).
+    tool: 'eval_cap_parse',
   });
   // A fall-through to another provider would grade the wrong model: say so.
   if (model !== PARSE_MODEL) console.log(`  ⚠️  answered by ${model}, not ${PARSE_MODEL} (the ${PARSE_MODEL} call failed)`);
