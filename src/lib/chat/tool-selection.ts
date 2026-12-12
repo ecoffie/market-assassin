@@ -84,7 +84,7 @@ const GENERIC_BUYER_SIGNAL = /\b(federal|government|govt|agenc(?:y|ies)|military
 
 /** The turn asks for something other than finding work: a document, a report, a price, a record, an account step. */
 const OTHER_ASK_SIGNAL =
-  /\b(write|draft|rewrite|review|capability statement|proposal|reports?|pric(?:e|es|ing)|rates?|average|cost|holds?|held|won|wins|incumbents?|award history|naics codes?|psc codes?|register|registration|status|profile|tell me about|compare|explain|what is|define|competitors?|(?:which|what|list|find|top) (?:[a-z-]+ ){0,3}(?:companies|contractors|vendors|firms|primes|subs|offices|buying offices|contracting officers|contacts|people))\b/i;
+  /\b(write|draft|rewrite|review|capability statement|proposal|reports?|pric(?:e|es|ing)|rates?|average|cost|holds?|held|won|wins|incumbents?|past|prior|previous|history|historical|awarded|awards|completed|closed|expired|award history|naics codes?|psc codes?|register|registration|status|profile|tell me about|compare|explain|what is|define|competitors?|(?:which|what|list|find|top) (?:[a-z-]+ ){0,3}(?:companies|contractors|vendors|firms|primes|subs|offices|buying offices|contracting officers|contacts|people))\b/i;
 
 /**
  * Structural CURRENT_FIND (loop 2, 2026-12-12): a phrase list only learns the wordings it is shown (cycles 2-5 fixed

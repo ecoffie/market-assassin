@@ -76,6 +76,11 @@ describe('classifyFindIntent (mirrors the MCP P2 classes)', () => {
     ['Any contract in dispute?', 'OTHER'],
     ['Are there any contracts in default?', 'OTHER'],
     ['I\'d like to work with your team on this', 'OTHER'],
+    // Codex on #3332: the trade-and-buyer rule keeps the retrospective exclusions.
+    ['find past contracts for roofing in Ohio', 'OTHER'],
+    ['Show me janitorial work history in Florida', 'OTHER'],
+    ['Show me awarded janitorial contracts in Florida', 'OTHER'],
+    ['Previous roofing awards at the VA', 'HISTORICAL'],
     ['https://sam.gov/workspace/contract/opp/2fc4214fd3754106ac745bf93a29369e/view', 'KNOWN_ID'],
     ['what is this? https://sam.gov/opp/2fc4214fd3754106ac745bf93a29369e/view', 'KNOWN_ID'],
   ])('%s -> %s', (q, want) => expect(classifyFindIntent(q)).toBe(want));
