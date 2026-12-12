@@ -206,9 +206,9 @@ describe('multi-select and input shapes', () => {
 });
 
 describe('subagency (child) identities — structured anchors, never alias text', () => {
-  it('ships exactly 15 children: 12 deterministic + 3 high_confidence partial Navy', () => {
-    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(15);
-    expect(FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'deterministic')).toHaveLength(12);
+  it('ships exactly 20 children: 17 deterministic + 3 high_confidence partial Navy', () => {
+    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(20);
+    expect(FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'deterministic')).toHaveLength(17);
     expect(FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'high_confidence').map((c) => c.key).sort())
       .toEqual(['NAVAIR', 'NAVFAC', 'NAVSEA']);
   });
@@ -275,7 +275,7 @@ describe('subagency (child) identities — structured anchors, never alias text'
 
   it('parent → child rollup listing works; child never inherits parent via codes', () => {
     expect(childrenOfForecastParent('DHS').map((c) => c.key).sort())
-      .toEqual(['CBP', 'FEMA', 'TSA', 'USCG', 'USSS']);
+      .toEqual(['CBP', 'FEMA', 'ICE', 'TSA', 'USCG', 'USCIS', 'USSS']);
     expect(childrenOfForecastParent('NAVY').map((c) => c.key).sort())
       .toEqual(['NAVAIR', 'NAVFAC', 'NAVSEA']);
     // Parent still resolves to its source_agency codes (full corpus including parent-generic).
@@ -284,7 +284,7 @@ describe('subagency (child) identities — structured anchors, never alias text'
   });
 
   it('sibling exclusivity of anchors — no shared bureau values or DoDAAC codes across children of one parent', () => {
-    for (const parent of ['DHS', 'HHS', 'DOI', 'USDA', 'GSA', 'NAVY']) {
+    for (const parent of ['DHS', 'HHS', 'DOI', 'USDA', 'GSA', 'NAVY', 'Treasury']) {
       const kids = childrenOfForecastParent(parent);
       const seen = new Set<string>();
       for (const k of kids) {
@@ -299,8 +299,8 @@ describe('subagency (child) identities — structured anchors, never alias text'
     }
   });
 
-  it('audited row totals for the 15 children sum to 7,586', () => {
+  it('audited row totals for the 20 children sum to 9,852 (9,532 + CMS re-audit +64 + NIH re-audit +256, 2026-12-12)', () => {
     const sum = FORECAST_CHILD_IDENTITIES.reduce((s, c) => s + c.auditedRows, 0);
-    expect(sum).toBe(7586);
+    expect(sum).toBe(9852);
   });
 });

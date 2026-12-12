@@ -17,7 +17,7 @@ describe('model maker guard', () => {
   it.each(CHINESE)('an env override naming %s falls back to the slot default, with a warning', (id) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(resolveSlot(ASK_MINDY_SLOTS.chat, { CHAT_OPENAI_MODEL: id })).toBe('gpt-4o');
-    expect(resolveSlot(CALL_LLM_SLOTS.openai, { LLM_OPENAI_MODEL: id })).toBe('gpt-4o-mini');
+    expect(resolveSlot(CALL_LLM_SLOTS.openai, { LLM_OPENAI_MODEL: id })).toBe(CALL_LLM_SLOTS.openai.default);
     expect(resolveSlot(CALL_LLM_SLOTS.groq70b, { PROPOSAL_GROQ_MODEL: id })).toBe(GROQ_LARGE_MODEL);
     expect(groqModelFromEnv(id, GROQ_LARGE_MODEL)).toBe(GROQ_LARGE_MODEL);
     expect(warn).toHaveBeenCalled();
@@ -25,7 +25,7 @@ describe('model maker guard', () => {
 
   it('an unrecognized maker is refused too (allow-list, not a block-list)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(resolveSlot(CALL_LLM_SLOTS.openai, { LLM_OPENAI_MODEL: 'some-new-lab/model-x' })).toBe('gpt-4o-mini');
+    expect(resolveSlot(CALL_LLM_SLOTS.openai, { LLM_OPENAI_MODEL: 'some-new-lab/model-x' })).toBe(CALL_LLM_SLOTS.openai.default);
   });
 
   it.each([
@@ -70,7 +70,7 @@ describe('callLLM per-call openaiModel', () => {
     try {
       const { callLLM } = await import('./call-llm');
       await callLLM({ system: 's', user: 'u', job: 'reasoning', openaiModel: 'deepseek-chat' });
-      expect(bodies.map((b) => b.model)).toEqual(['gpt-4o-mini']);
+      expect(bodies.map((b) => b.model)).toEqual([CALL_LLM_SLOTS.openai.default]);
     } finally {
       vi.unstubAllGlobals();
       process.env = prev;

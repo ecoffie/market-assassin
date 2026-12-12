@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aggregate, runSuite, summarize, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker } from './harness';
+import { aggregate, runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker } from './harness';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from './types';
 
 const ctx = (over: Partial<SuiteContext> = {}): SuiteContext => {
@@ -93,6 +93,30 @@ describe('summary', () => {
     expect(s).toMatchObject({ cases: 2, passed: 1, pass_rate: 50, blockers: { cases: 1, passed: 1 }, held_out: { cases: 1, passed: 0 }, axes: { intent: { passed: 1, total: 2 } } });
     expect(s.cost.per_case_usd).toBe(0.01);
   });
+  it('principle 7 + 11: pass^k, pass@k and the per-run rate side by side; cost per SUCCESSFUL task', async () => {
+    // a passes 3/3, b passes 1/3 (flaky), c passes 0/3, d has an ungraded run (never a success).
+    const pattern: Record<string, Array<boolean | null>> = { a: [true, true, true], b: [false, true, false], c: [false, false, false], d: [true, null, true] };
+    const run = await runSuite(
+      suiteOf([{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }], (x, i) => ({ id: x.id, pass: pattern[x.id][i], failures: [], cost_usd: 0.02 }), 'model'),
+      ctx(), { runs: 3 },
+    );
+    const s = summarize(run);
+    expect(s.consistency).toEqual({
+      runs_per_case: 3,
+      pass_all_k: { passed: 1, cases: 4 },   // pass^k: only a
+      pass_any_k: { passed: 3, cases: 4 },   // pass@k: a, b, d
+      per_run: { passed: 6, runs: 12, rate: 50 }, // 3 + 1 + 0 + 2 of 12 runs; the ungraded run is not a success
+    });
+    // 12 measured runs x $0.02 = $0.24, one case fully passed: $0.24 per successful task (retries included).
+    expect(s.cost.per_success_usd).toBe(0.24);
+    const md = summaryMarkdown(s);
+    expect(md).toMatch(/pass\^3 1\/4 · pass@3 3\/4 · per-run 6\/12 \(50%\)/);
+    expect(md).toMatch(/cost\/successful task \$0\.24/);
+  });
+  it('no successful task: cost per success is unknown (null), not $0 or infinity', async () => {
+    const run = await runSuite(suiteOf([{ id: 'a' }], (x) => ({ id: x.id, pass: false, failures: [], cost_usd: 0.01 }), 'model'), ctx(), { runs: 1 });
+    expect(summarize(run).cost.per_success_usd).toBeNull();
+  });
 });
 
 describe('spendTracker', () => {
@@ -142,3 +166,20 @@ describe('compareConfigs', () => {
     expect(compareConfigs([await runOf('current', {})])).toEqual({ verdicts: [], exit: 0 });
   });
 });
+
+describe('suiteRunFingerprint deployed commit (#3034 item 2)', () => {
+  it('records settings.deployed_sha when given (null = unknown), and a different served commit changes the id', async () => {
+    const { suiteRunFingerprint } = await import('./harness');
+    const s = suiteOf([{ id: 'a' }], (x) => ({ id: x.id, pass: true, failures: [] }), 'model');
+    const base = { git: { sha: 'abc', dirty: false }, budgetUsd: 1 };
+    const none = suiteRunFingerprint(s, ctx(), base);
+    const a = suiteRunFingerprint(s, ctx(), { ...base, deployedSha: 'a'.repeat(40) });
+    const b = suiteRunFingerprint(s, ctx(), { ...base, deployedSha: 'b'.repeat(40) });
+    const unknown = suiteRunFingerprint(s, ctx(), { ...base, deployedSha: null });
+    expect(none.settings).not.toHaveProperty('deployed_sha');
+    expect(a.settings?.deployed_sha).toBe('a'.repeat(40));
+    expect(unknown.settings?.deployed_sha).toBeNull();
+    expect(new Set([none.id, a.id, b.id, unknown.id]).size).toBe(4);
+  });
+});
+

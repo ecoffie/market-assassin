@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  * GPT-4o retirement (A2): a GPT-5/6/o-series model on callLLM's openai slot must get the reasoning-family request
  * shape (max_completion_tokens + reasoning_effort, no temperature / max_tokens). Before this, callLLM sent
  * max_tokens + temperature to every OpenAI model, which a reasoning model rejects with a 400, and callLLM then fell
- * through to Groq without saying so. gpt-4o-mini (today's default) keeps its exact body.
+ * through to Groq without saying so. A non-reasoning model (gpt-4o-mini, the default until 2026-12-12) keeps max_tokens + temperature.
  */
 const ORIGINAL_ENV = { ...process.env };
 let bodies: Array<Record<string, unknown>>;
@@ -33,17 +33,25 @@ describe('callLLM openai slot request shape', () => {
     expect(r.model).toBe('gpt-6-luna');
     const rest = { ...bodies[0] };
     delete rest.messages;
-    expect(rest).toEqual({ model: 'gpt-6-luna', max_completion_tokens: 900, reasoning_effort: 'none' });
+    expect(rest).toEqual({ model: 'gpt-6-luna', max_completion_tokens: 1800, reasoning_effort: 'none' });
   });
 
   it('a per-call GPT-6.1 override gets the same shape, json response_format kept', async () => {
     await call({ openaiModel: 'gpt-6.1-terra', json: true });
-    expect(bodies[0]).toMatchObject({ model: 'gpt-6.1-terra', max_completion_tokens: 900, reasoning_effort: 'none', response_format: { type: 'json_object' } });
+    expect(bodies[0]).toMatchObject({ model: 'gpt-6.1-terra', max_completion_tokens: 1800, reasoning_effort: 'none', response_format: { type: 'json_object' } });
     expect(bodies[0]).not.toHaveProperty('temperature');
     expect(bodies[0]).not.toHaveProperty('max_tokens');
   });
 
-  it('gpt-4o-mini (the default) keeps max_tokens + temperature, in the same order', async () => {
+  it('the default (gpt-6-luna since 2026-12-12) gets the reasoning-family shape', async () => {
+    await call({});
+    const rest = { ...bodies[0] };
+    delete rest.messages;
+    expect(rest).toEqual({ model: 'gpt-6-luna', max_completion_tokens: 1800, reasoning_effort: 'none' });
+  });
+
+  it('a non-reasoning model (gpt-4o-mini via LLM_OPENAI_MODEL) keeps max_tokens + temperature, in the same order', async () => {
+    process.env.LLM_OPENAI_MODEL = 'gpt-4o-mini';
     await call({});
     expect(Object.keys(bodies[0])).toEqual(['model', 'messages', 'max_tokens', 'temperature']);
     expect(bodies[0]).toMatchObject({ model: 'gpt-4o-mini', max_tokens: 900, temperature: 0.2 });

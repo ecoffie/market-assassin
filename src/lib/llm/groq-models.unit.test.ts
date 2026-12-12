@@ -108,7 +108,8 @@ describe('callLLM chains: Groq is outage cover, after the provider that answers 
     expect(bodies.map((b) => host(b.url))).toEqual(['openai', 'groq']);
     expect(r.model).toBe(GROQ_LARGE_MODEL);
     expect(bodies[1].body).toMatchObject({ model: GROQ_LARGE_MODEL, max_tokens: 300 + GPT_OSS_REASONING_HEADROOM, reasoning_effort: 'low' });
-    expect(bodies[0].body).not.toHaveProperty('reasoning_effort');
+    // OpenAI's default (gpt-6-luna since 2026-12-12) is a reasoning model: effort 'none', unlike Groq's 'low'.
+    expect(bodies[0].body).toMatchObject({ reasoning_effort: 'none' });
   });
 
   it('drafting and referee: Claude, then OpenAI, then Groq', async () => {

@@ -11,11 +11,9 @@ const KNOWN_ON_RETIRING = [
   'ASK_MINDY_SLOTS.answerFallback',
   'ASK_MINDY_SLOTS.chat',
   'ASK_MINDY_SLOTS.downgrade',
-  'CALL_LLM_SLOTS.openai',
+  'CALL_LLM_SLOTS.grok',
   'CALL_SITE_SLOTS.proposalChat',
   'briefing.daily:openai',
-  'briefing.pursuit:openai',
-  'briefing.weekly:openai',
 ];
 
 type Row = { key: string; provider: string; model: string; env?: string; shutdown: string; jobs: string[] };
@@ -30,7 +28,8 @@ describe('retiring-model report over every model-table slot', () => {
       key: 'ASK_MINDY_SLOTS.chat', provider: 'openai', model: 'gpt-4o', env: 'CHAT_OPENAI_MODEL',
       shutdown: table.RETIRING_MODELS['gpt-4o'].shutdown, jobs: ['ask-mindy.planner', 'ask-mindy.answer'],
     });
-    expect(rows.find((r) => r.key === 'CALL_LLM_SLOTS.openai')!.jobs).toEqual(['llm.extraction', 'llm.drafting', 'llm.referee', 'llm.reasoning']);
+    // callLLM's openai slot left gpt-4o-mini on 2026-12-12 (gpt-6-luna).
+    expect(rows.find((r) => r.key === 'CALL_LLM_SLOTS.openai')).toBeUndefined();
     // A slot no job lists (the over-budget downgrade) is still checked.
     expect(rows.find((r) => r.key === 'ASK_MINDY_SLOTS.downgrade')!.jobs).toEqual([]);
   });
