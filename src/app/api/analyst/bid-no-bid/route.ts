@@ -37,7 +37,6 @@ import { verifyMIAccess } from '@/lib/api-auth';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { logToolError, recordToolSuccess, ToolNames, classifyError, AIProviders } from '@/lib/tool-errors';
-import { safeParseJSON } from '@/lib/utils/safe-parse-json';
 import { fiscalYearTimePeriod } from '@/lib/utils/fiscal-year';
 import { callLLM } from '@/lib/llm/call-llm';
 import { GROQ_LARGE_MODEL } from '@/lib/llm/groq-models';
@@ -45,7 +44,7 @@ import { findPredecessorAward, summarizePredecessor } from '@/lib/usaspending/fi
 import { hasPaidProductTier } from '@/lib/access/tier-rank';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import { CALL_SITE_SLOTS, resolveSlot } from '@/lib/llm/model-table';
-import { buildBidNoBidPrompt as buildPrompt, parseAnalystJson, type AnalystOutput } from '@/lib/analyst/bid-no-bid-prompt';
+import { buildBidNoBidPrompt as buildPrompt, parseAnalystJson } from '@/lib/analyst/bid-no-bid-prompt';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -53,7 +52,6 @@ export const maxDuration = 30;
 
 // Error-log label only: the model that answers comes from callLLM's reasoning chain (result.model).
 const GROQ_MODEL = GROQ_LARGE_MODEL;
-
 
 function getSupabase() {
   return createClient(
@@ -79,7 +77,6 @@ async function getRealPrimesForNaics(naicsCode?: string): Promise<string[]> {
     return (j.results || []).filter((r: { name?: string }) => r.name).map((r: { name: string }) => r.name);
   } catch { return []; }
 }
-
 
 export async function POST(request: NextRequest) {
   let body: { noticeId?: string; email?: string; force?: boolean };
