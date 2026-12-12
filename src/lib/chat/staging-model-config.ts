@@ -84,6 +84,10 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   'research-opus-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-opus-5-5' } },
   'research-sonnet-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-sonnet-5-5' } },
   'research-haiku-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-haiku-5-5' } },
+  // Mindy Agent Harness arm (Eric 2026-12-12: Haiku + harness v2 + name check vs Opus research mode, preview only):
+  // research mode on Haiku at medium effort (the effort harness v2 was evaluated at) with the harness gate on.
+  // harnessEnabledFor still refuses on production; this overlay exists only where the trace gate is on.
+  'research-haiku-5.5-harness': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-haiku-5-5', ASK_MINDY_RESEARCH_EFFORT: 'medium', ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*' } },
   // Eval (#2970 step 2D): the current model selection with a fixed tool list, compared with `current`.
   'current-fixed-tools': { env: {}, fixedToolOrder: true },
 };

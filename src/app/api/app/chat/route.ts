@@ -150,6 +150,7 @@ import { intelligenceGateEnabledFor, runIntelligenceGate, type GateResult } from
 import { helpAnswerFor, helpAnswersEnabledFor } from '@/lib/ask-mindy/help-answers';
 import Anthropic from '@anthropic-ai/sdk';
 import { anthropicAnswerParams, streamAnthropicAnswer, CLAUDE_THINKING_HEADROOM } from '@/lib/chat/anthropic-answer';
+import { harnessEnabledFor, createHarnessGate, HARNESS_NOTICE, HARNESS_VERSION, HARNESS_MAX_STEPS, HARNESS_RESULT_CHARS } from '@/lib/ask-mindy/harness';
 import {
   researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine, researchTraceUsage, researchSkippedForStaging,
   RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_FAILED_MESSAGE, RESEARCH_UNAVAILABLE_MESSAGE, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, researchFailureReason, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
@@ -1686,6 +1687,11 @@ export async function POST(request: NextRequest) {
             };
             // The deliverable rule (#2114) rides in systemDynamic too: Research Mode builds its own prompt.
             const client = researchClient();
+            const attachedBlocks = [documentContext?.block, connectedFiles?.block].filter((t): t is string => !!t);
+            // Mindy Agent Harness (ASK_MINDY_HARNESS, preview + allowlist only; src/lib/ask-mindy/harness.ts): Mindy's code
+            // sets the evidence this question needs, checks it, and decides when the answer may ship. Off: unchanged.
+            const harness = harnessEnabledFor(auth.email, modelEnv) ? createHarnessGate(splitViewPreamble(message).rest || message) : null;
+            if (harness) turnTrace.notices.push(HARNESS_NOTICE, `harness:${HARNESS_VERSION}:${harness.type}`);
             try {
               const loop = await runResearchLoop({
                 client, model,
@@ -1693,7 +1699,7 @@ export async function POST(request: NextRequest) {
                 // App actions (allowlisted users only) go in the per-turn part so the cached prefix stays identical for all.
                 // Attached files (uploads + Drive/OneDrive) go there too, like the standard path's system blocks.
                 system: RESEARCH_SYSTEM_STATIC,
-                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : ''),
+                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : '') + (harness ? `\n\n${harness.prompt}` : ''),
                 conversation,
                 tools: rmTools,
                 effort: modelEnv.ASK_MINDY_RESEARCH_EFFORT || 'high',
@@ -1701,6 +1707,15 @@ export async function POST(request: NextRequest) {
                 reportTool: genDoc && rmTools.some((t) => t.name === CREATE_DOCUMENT) && wantsReport(splitViewPreamble(message).rest || message) ? CREATE_DOCUMENT : null,
                 onCalls: (cs) => { for (const c of cs) send({ type: 'progress', message: progressLine(toolLabel(c.name)) }); },
                 onFinalStep: () => send({ type: 'progress', message: 'Writing the answer.', phase: 'writing' }),
+                ...(harness ? {
+                  maxSteps: HARNESS_MAX_STEPS,
+                  resultCeilingChars: HARNESS_RESULT_CHARS,
+                  review: (x: { draft: string; calls: ReadonlyArray<{ tool: string; content: string; isError?: boolean }>; evidence: string; step: number }) => {
+                    const note = harness.review({ ...x, evidence: [x.evidence, userProfileBlock ?? '', ...attachedBlocks].join('\n') });
+                    if (note) send({ type: 'progress', message: 'Checking the evidence before answering.', phase: 'checking' });
+                    return note;
+                  },
+                } : {}),
                 // Independent reads run in parallel; writes (documents, reports) run one at a time after them.
                 execute: async (cs) => {
                   const reads = cs.filter((c) => !isWrite(c.name));
@@ -1715,6 +1730,7 @@ export async function POST(request: NextRequest) {
               rmUsage = addUsage(rmUsage, researchUsage(loop.usage));
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
               Object.assign(rmTrace, { stop: loop.stop, steps: loop.steps, call_count: loop.calls, calls: callLog, results_cut: loop.resultsCut, sam_cache_only: true });
+              if (harness) rmTrace.harness = { version: HARNESS_VERSION, question_type: harness.type, continuations: harness.continuations, log: harness.log, residual: harness.residual };
               if (!loop.text) { await finish(RESEARCH_NO_ANSWER, {}, rmSources); return; }
               // #2970: the final step stopped at max_tokens. The answer keeps its text but ends with the incomplete notice.
               if (loop.truncated) {
@@ -1724,7 +1740,6 @@ export async function POST(request: NextRequest) {
               send({ type: 'progress', message: 'Checking every figure against the sources.', phase: 'checking' });
               // Attached files are evidence: a figure the customer's file states is sourced to it (production retest 2026-11-27),
               // and the rewrite step sees the same files, so it never calls such a figure "not established".
-              const attachedBlocks = [documentContext?.block, connectedFiles?.block].filter((t): t is string => !!t);
               const grounded = await groundAnswer({
                 text: loop.text,
                 evidence: [...loop.evidence, userProfileBlock, ...attachedBlocks],

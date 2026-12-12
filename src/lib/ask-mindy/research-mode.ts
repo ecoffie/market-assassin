@@ -191,10 +191,10 @@ export function toAnthropicTools(defs: OpenAiToolDef[]): AnthropicToolDef[] {
 }
 
 /** Full result up to the ceiling; a longer one is cut with a visible marker (never silently). */
-export function fullResult(content: string): { content: string; cut: number } {
-  if (content.length <= RESULT_CEILING_CHARS) return { content, cut: 0 };
-  const cut = content.length - RESULT_CEILING_CHARS;
-  return { content: `${content.slice(0, RESULT_CEILING_CHARS)}\n[... ${cut} more characters of this result were not shown]`, cut };
+export function fullResult(content: string, ceiling: number = RESULT_CEILING_CHARS): { content: string; cut: number } {
+  if (content.length <= ceiling) return { content, cut: 0 };
+  const cut = content.length - ceiling;
+  return { content: `${content.slice(0, ceiling)}\n[... ${cut} more characters of this result were not shown]`, cut };
 }
 
 export interface ResearchCall { id: string; name: string; input: Record<string, unknown> }
@@ -322,6 +322,16 @@ export async function runResearchLoop(a: {
   maxCalls?: number;
   now?: () => number;
   effort?: string;
+  /** Model steps before the forced final answer (default MAX_STEPS). The harness uses its evaluated 20. */
+  maxSteps?: number;
+  /** Characters of each tool result shown to the model (default RESULT_CEILING_CHARS). */
+  resultCeilingChars?: number;
+  /**
+   * Completion gate (Mindy Agent Harness, ASK_MINDY_HARNESS): called when the model answers without a tool call
+   * before any limit was reached. A returned note sends the model back (tools stay on); null accepts the answer.
+   * Absent: the loop ends at the model's first answer, exactly as before.
+   */
+  review?: (a: { draft: string; calls: ReadonlyArray<{ tool: string; content: string; isError?: boolean }>; evidence: string; step: number }) => string | null;
 }): Promise<LoopResult> {
   const now = a.now ?? Date.now;
   const t0 = now();
@@ -340,11 +350,14 @@ export async function runResearchLoop(a: {
   let calls = 0;
   let steps = 0;
   let forced: StopReason | null = null;
+  const maxSteps = a.maxSteps ?? MAX_STEPS;
+  const ceiling = a.resultCeilingChars ?? RESULT_CEILING_CHARS;
+  const callLog: Array<{ tool: string; content: string; isError?: boolean }> = [];
 
   while (true) {
     if (!forced) {
       if (calls >= synthesisAt) forced = 'max_calls';
-      else if (steps >= MAX_STEPS) forced = 'max_steps';
+      else if (steps >= maxSteps) forced = 'max_steps';
       else if (now() >= writingFrom || left() < FINAL_RESERVE_MS) forced = 'deadline';
       if (forced) {
         a.onFinalStep?.(forced);
@@ -419,9 +432,11 @@ export async function runResearchLoop(a: {
       calls += run.length;
       if (a.reportTool && run.some((c) => c.name === a.reportTool)) reportDone = true;
       const blocks: Array<Record<string, unknown>> = results.map((r) => {
-        const f = fullResult(r.content);
-        if (f.cut) resultsCut.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', chars: f.cut });
+        const f = fullResult(r.content, ceiling);
+        const tool = run.find((c) => c.id === r.id)?.name ?? '';
+        if (f.cut) resultsCut.push({ tool, chars: f.cut });
         evidence.push(r.content);
+        callLog.push({ tool, content: r.content, ...(r.isError ? { isError: true } : {}) });
         return { type: 'tool_result', tool_use_id: r.id, content: f.content, ...(r.isError ? { is_error: true } : {}) };
       });
       for (const u of over) blocks.push({ type: 'tool_result', tool_use_id: String(u.id), content: 'Not run: the tool-call limit for this answer was reached. Answer from what you have.', is_error: true });
@@ -429,6 +444,15 @@ export async function runResearchLoop(a: {
       continue;
     }
     const text = textOf(res.content as Array<{ type: string; text?: string }>);
+    // The completion gate: Mindy's code decides whether this answer may ship or research continues.
+    if (a.review && text && !forced && res.stop_reason !== 'max_tokens') {
+      const note = a.review({ draft: text, calls: callLog, evidence: evidence.join('\n'), step: steps });
+      if (note) {
+        msgs.push({ role: 'assistant', content: res.content as unknown as Array<Record<string, unknown>> });
+        msgs.push({ role: 'user', content: [{ type: 'text', text: note }] });
+        continue;
+      }
+    }
     // A step cut off at max_tokens never runs its (partial) tool call: stop_reason is not 'tool_use'. Its text, if any,
     // is returned marked truncated so the caller does not present it as complete.
     return { text, stop: text ? (forced ?? 'done') : 'no_answer', calls, steps, usage, evidence, resultsCut, ...(res.stop_reason === 'max_tokens' ? { truncated: true } : {}) };
