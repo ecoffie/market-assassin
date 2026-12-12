@@ -67,7 +67,7 @@ async function main() {
     ? await db.from('pursuit_documents')
       .select('pipeline_id, extracted_text').eq('doc_kind', 'solicitation').not('extracted_text', 'is', null)
       .in('pipeline_id', pipelineIds)
-      .order('created_at', { ascending: false }).limit(n)
+      .order('extracted_at', { ascending: false }).limit(n)
     : { data: [], error: null };
   if (dErr) throw new Error(dErr.message);
   if (!docs?.length) console.log('bid gates: the listed accounts have no solicitation documents on their pursuits (add one, or list another internal account)');
