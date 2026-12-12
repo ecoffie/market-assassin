@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const store = new Map<string, number>();
-const kvState = vi.hoisted(() => ({ fail: false, incrFail: false, ttlFail: false, ttl: 3600 }));
+const kvState = vi.hoisted(() => ({ fail: false, incrFail: false, ttlFail: false, pipelineFail: false, ttl: 3600, pipelineExecs: 0 }));
 vi.mock('@vercel/kv', () => ({
   kv: {
     get: vi.fn(async (k: string) => { if (kvState.fail) throw new Error('kv down'); return store.get(k) ?? null; }),
@@ -14,6 +14,16 @@ vi.mock('@vercel/kv', () => ({
     decr: vi.fn(async (k: string) => { const n = (store.get(k) ?? 0) - 1; store.set(k, n); return n; }),
     set: vi.fn(async (k: string, v: number) => { store.set(k, v); return 'OK'; }),
     expire: vi.fn(async () => 1),
+    // #3119: get + ttl in one round trip. Like Upstash, the pipeline fails as a whole when any command fails.
+    pipeline: vi.fn(() => {
+      const ops: Array<() => Promise<unknown>> = [];
+      const p = {
+        get: (k: string) => { ops.push(async () => { if (kvState.fail) throw new Error('kv down'); return store.get(k) ?? null; }); return p; },
+        ttl: () => { ops.push(async () => { if (kvState.ttlFail) throw new Error('ttl down'); return kvState.ttl; }); return p; },
+        exec: async () => { kvState.pipelineExecs++; if (kvState.pipelineFail) throw new Error('pipeline down'); return Promise.all(ops.map((o) => o())); },
+      };
+      return p;
+    }),
   },
 }));
 vi.mock('@/lib/kv-ops-signal', () => ({ isKvQuotaError: () => false, signalKvFailure: () => {} }));
@@ -22,7 +32,7 @@ import { getContentUsage, getUsageCount, rateLimitResponse, refundContentGenerat
 import { kv } from '@vercel/kv';
 
 const ME = 'me@example.com';
-beforeEach(() => { store.clear(); kvState.fail = false; kvState.incrFail = false; kvState.ttlFail = false; kvState.ttl = 3600; vi.clearAllMocks(); vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+beforeEach(() => { store.clear(); kvState.fail = false; kvState.incrFail = false; kvState.ttlFail = false; kvState.pipelineFail = false; kvState.pipelineExecs = 0; kvState.ttl = 3600; vi.clearAllMocks(); vi.spyOn(console, 'warn').mockImplementation(() => {}); });
 
 describe('content quota counter', () => {
   it('a failed KV read is UNKNOWN (null), never 0', async () => {
@@ -98,5 +108,34 @@ describe('#3082: the content reset date is real or unknown, never guessed', () =
     store.set(`rl:content:${ME}`, 10);
     const res = rateLimitResponse(await reserveContentGeneration(ME));
     expect(Number(res.headers.get('Retry-After'))).toBeGreaterThan(3500);
+  });
+});
+
+describe('#3119: the count and its reset time come from the same window', () => {
+  it('one pipeline reads both: no separate get/ttl round trips when it works', async () => {
+    store.set(`rl:content:${ME}`, 10);
+    kvState.ttl = 120;
+    const before = Math.floor(Date.now() / 1000);
+    const u = await getContentUsage(ME);
+    expect(kvState.pipelineExecs).toBe(1);
+    expect(kv.get).not.toHaveBeenCalled();
+    expect(kv.ttl).not.toHaveBeenCalled();
+    expect(u).toMatchObject({ used: 10, remaining: 0 });
+    expect(u.resetAt).toBeGreaterThanOrEqual(before + 120);
+    expect(u.resetAt).toBeLessThanOrEqual(before + 121);
+  });
+
+  it('a failed pipeline falls back to two reads: count known, reset unknown if the TTL read fails', async () => {
+    store.set(`rl:content:${ME}`, 4);
+    kvState.pipelineFail = true;
+    kvState.ttlFail = true;
+    expect(await getContentUsage(ME)).toMatchObject({ used: 4, remaining: 6, resetAt: null });
+    expect(kv.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('everything down is unknown, never 0', async () => {
+    kvState.pipelineFail = true;
+    kvState.fail = true;
+    expect(await getContentUsage(ME)).toMatchObject({ used: null, remaining: null, resetAt: null });
   });
 });
