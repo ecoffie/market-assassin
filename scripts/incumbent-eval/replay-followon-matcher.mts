@@ -3,7 +3,7 @@
  * Public USAspending API only; no Mindy data, no writes. Responses are cached in out/ (git-ignored) so every variant
  * scores the same candidate pools.
  *
- *   npx tsx scripts/incumbent-eval/replay-followon-matcher.mts [--baseline-ref 08a20d7be] [--labels followon-labels-postcutoff-22.json] [--matcher label=path.ts ...] [--search-budget N] [--detail] [--require-win] [--write-results path.json] [--replay-out out/replay-<set>.json]
+ *   npx tsx scripts/incumbent-eval/replay-followon-matcher.mts [--baseline-ref 08a20d7be] [--labels followon-labels-postcutoff-22.json] [--matcher label=path.ts ...] [--search-budget N] [--detail] [--allow-high-unknown] [--require-win] [--write-results path.json] [--replay-out out/replay-<set>.json]
  *
  * Variants: `old` = followon-match.ts at --baseline-ref (default: the commit PR #3152 branched from), `new` = the working
  * tree. Both run through the same findFollowOnAnyWinner (same pool query, same request budget, same parent-UEI check).
@@ -23,6 +23,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findFollowOnAnyWinner } from '../../src/lib/recompete/find-followon-any';
 import type { FollowOnParentRecord } from '../../src/lib/recompete/followon-match';
+import { datasetBanner, perCaseOutputRefusal, readDatasetMeta, runTripwire } from '../../src/lib/evals/dataset-status';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(HERE, 'out');
@@ -34,8 +35,14 @@ const normPiid = (s: string | null | undefined) => (s ?? '').toUpperCase().repla
 
 type Label = { outcome: 'KEPT' | 'LOST'; followon: string | null; winner: string | null };
 // Only KEPT and LOST rows are scored; a holdout file also carries PENDING and EXCLUDED rows.
+const labelsFile = argOf('labels') ?? 'followon-labels-109.json';
+const labelsJson = JSON.parse(readFileSync(resolve(HERE, labelsFile), 'utf8'));
+// Harness rule 2: a blind set never prints per-case output (--detail); a seen or dev set says it is not a release gate.
+const datasetMeta = readDatasetMeta(labelsJson, labelsFile);
+const perCaseRefusal = perCaseOutputRefusal(datasetMeta, labelsFile, argv);
+if (perCaseRefusal) { console.error(perCaseRefusal); process.exit(2); }
 const labels: Record<string, Label> = Object.fromEntries(
-  Object.entries<Label>(JSON.parse(readFileSync(resolve(HERE, argOf('labels') ?? 'followon-labels-109.json'), 'utf8')).labels)
+  Object.entries<Label>(labelsJson.labels)
     .filter(([, l]) => l.outcome === 'KEPT' || l.outcome === 'LOST'),
 );
 
@@ -171,6 +178,14 @@ async function main() {
     summary[name] = scoreRows(rows);
     console.log([name.padEnd(22), ...cols.map((c) => String(summary[name][c]).padStart(11))].join(' '));
   }
+  const banner = datasetBanner(datasetMeta, labelsFile);
+  if (banner) console.log(`\n${banner}`);
+  // Harness rule 7: a run where most cases are undecidable is a set-up failure (e.g. a broken fetch), not a result.
+  for (const [vname, rows] of Object.entries(results)) {
+    const undecided = rows.filter((r) => r.outcome === 'unknown' || r.outcome === 'incomplete' || r.outcome === 'failed').length;
+    const trip = runTripwire({ total: rows.length, undecided, allowHighUnknown: argv.includes('--allow-high-unknown') });
+    if (trip) { console.error(`TRIPWIRE ${vname}: ${trip}`); process.exitCode = 1; }
+  }
   const names = Object.keys(results);
   const [oldName, newName] = [names[0], names[1]];
   const o = summary[oldName], nw = summary[newName];
@@ -196,7 +211,8 @@ async function main() {
       cases: results[newName].map((r) => ({ piid: r.piid, label: r.label, labelled_followon: labels[r.piid].followon, parent_end: parents.get(r.piid)!.period_of_performance_current_end, old: compact(byOld.get(r.piid)!), new: compact(r) })),
     }, null, 1) + '\n');
   }
-  if (!(beatsKept && beatsFalse)) process.exitCode = argv.includes('--require-win') ? 1 : 0;
+  // Never lower an exit code the tripwire already raised.
+  if (!(beatsKept && beatsFalse) && argv.includes('--require-win')) process.exitCode = 1;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await main();

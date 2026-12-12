@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkAwardRecord as checkCurrent, type RecordCheckInput } from '../../src/lib/usaspending/record-checks';
+import { datasetBanner, perCaseOutputRefusal, readDatasetMeta, runTripwire } from '../../src/lib/evals/dataset-status';
 
 const D = new URL('.', import.meta.url).pathname;
 const argv = process.argv.slice(2);
@@ -25,6 +26,12 @@ function load(name: string): Case[] | null {
   const file = { heldout: 'heldout-labels.json', t3: 'labels.json', fresh: 'fresh-labels.json', 'fresh-v3': 'fresh-v3-labels.json' }[name];
   if (!file || !existsSync(D + file)) return null;
   const j = JSON.parse(readFileSync(D + file, 'utf8'));
+  // Harness rule 2: a blind set never prints per-case failures; a seen or dev set says it is not a release gate.
+  const meta = readDatasetMeta(j, file);
+  const refusal = perCaseOutputRefusal(meta, file, argv);
+  if (refusal) { console.error(refusal); process.exit(2); }
+  const banner = datasetBanner(meta, file);
+  if (banner) console.log(`\n${banner}`);
   if (Array.isArray(j.cases)) return j.cases.filter((c: any) => !c.excluded && c.status !== 'excluded');
   // labels.json (T3): { labels: { id: { errors, excluded, record? } } } with records in another file.
   return null;
@@ -52,6 +59,8 @@ for (const name of sets) {
     for (const i of chk.issues) { rules[i.rule] ??= { caught: 0, alarms: 0 }; rules[i.rule][isErr ? 'caught' : 'alarms']++; }
     for (const i of chk.issues) if (arg('rule') === i.rule) console.log(`  ${isErr ? 'CAUGHT' : 'ALARM '} ${name} ${i.recorded} | ${String(c.record.description).slice(0, 80)}`);
   }
+  const trip = runTripwire({ total: cases.length, undecided: 0, allowHighUnknown: true });
+  if (trip) { console.error(`${name}: ${trip}`); process.exitCode = 1; continue; }
   console.log(`\n${name}: caught ${caught}/${errs}, false alarms ${alarms}/${clean}`);
   console.table(rules);
   if (argv.includes('--missed')) for (const m of missed) console.log('  MISSED ' + m);

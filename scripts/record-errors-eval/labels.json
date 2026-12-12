@@ -1,4 +1,5 @@
 {
+ "dataset": {"status": "dev", "status_reason": "T3 tuning set: the record-check rules were written from it", "labelled_by": {"type": "agent", "model": null, "session_or_pr": null, "blind_to_rules": false, "note": "hand review by the session that wrote the rules"}, "rubric_version": null},
  "meta": {
   "prompt": "record-errors-v1",
   "labelled_by": "hand review in this session; each error has a written reason",
