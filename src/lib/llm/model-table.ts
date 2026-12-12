@@ -178,6 +178,10 @@ export function jobSlots(job: string): ModelSlot[] {
 export const RETIRING_MODELS: Readonly<Record<string, { shutdown: string }>> = {
   'gpt-4o': { shutdown: '2027-01-14' },
   'gpt-4o-mini': { shutdown: '2027-01-14' },
+  // xAI retired grok-3 on 2026-05-15 (docs.x.ai/developers/migration/may-15-retirement); requests to the slug are
+  // redirected to grok-4.3 and billed at its price, so the call succeeds on a model nobody chose. Found by web
+  // search on 2026-12-12; the page could not be opened from the session that added this line.
+  'grok-3': { shutdown: '2026-05-15' },
 };
 
 export interface RetiringSlotRow {
