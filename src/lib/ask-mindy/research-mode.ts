@@ -211,6 +211,8 @@ export interface LoopResult {
   /** Everything the answer may rest on: the conversation plus every tool result (full). */
   evidence: string[];
   resultsCut: Array<{ tool: string; chars: number }>;
+  /** The final step stopped at max_tokens: `text` is cut off and must not be shown as complete (#2970). */
+  truncated?: boolean;
 }
 
 type Msg = { role: 'user' | 'assistant'; content: string | Array<Record<string, unknown>> };
@@ -427,7 +429,9 @@ export async function runResearchLoop(a: {
       continue;
     }
     const text = textOf(res.content as Array<{ type: string; text?: string }>);
-    return { text, stop: text ? (forced ?? 'done') : 'no_answer', calls, steps, usage, evidence, resultsCut };
+    // A step cut off at max_tokens never runs its (partial) tool call: stop_reason is not 'tool_use'. Its text, if any,
+    // is returned marked truncated so the caller does not present it as complete.
+    return { text, stop: text ? (forced ?? 'done') : 'no_answer', calls, steps, usage, evidence, resultsCut, ...(res.stop_reason === 'max_tokens' ? { truncated: true } : {}) };
   }
 }
 

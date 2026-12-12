@@ -29,6 +29,15 @@ export class LlmTruncatedError extends Error {
   }
 }
 
+/**
+ * For a site that throws on truncation: report it and return the error, carrying the call's usage and the
+ * llm_usage_log job so the caller that catches it can still log what the call cost.
+ */
+export function truncatedCall(site: string, job: string, model: string, usage: { input_tokens?: number; output_tokens?: number } | undefined, maxTokens: number): LlmTruncatedError & { job: string; usage: { prompt_tokens: number; completion_tokens: number } } {
+  void reportTruncation({ site, tool: 'chat', provider: 'anthropic', model, handling: 'dropped', maxTokens });
+  return Object.assign(new LlmTruncatedError(site, 'anthropic', model), { job, usage: { prompt_tokens: usage?.input_tokens ?? 0, completion_tokens: usage?.output_tokens ?? 0 } });
+}
+
 export type TruncationEvent = {
   /** Where it happened, e.g. 'proposal_chat.stream'. */
   site: string;
