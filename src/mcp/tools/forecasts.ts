@@ -9,6 +9,7 @@ import { queryForecastsWithFallback, type ForecastRow, type ForecastSourceFreshn
 import { mcpFlags } from '@/lib/mcp/flags';
 import { SET_ASIDE_PLAIN_MEANING } from '@/lib/opportunities/set-aside-glossary';
 import { resolveForecastAgencies } from '@/lib/forecasts/agency-identity';
+import { logCoverageGaps } from '@/lib/coverage/log-gap';
 import type { ForecastCoverage, ForecastCoverageGap } from '@/lib/discovery/plan';
 
 /**
@@ -79,6 +80,8 @@ export async function agencyForecasts(input: ForecastsToolInput): Promise<Foreca
     if (v) queried[k] = v;
   }
   const { coverage, gaps } = forecastAgencyCoverage(input.agency);
+  // Demand for forecast data we do not hold (docs/PLAN-data-coverage-loop.md). Fire-and-forget: never awaited.
+  void logCoverageGaps('forecast', 'mcp', gaps);
   if (coverage === 'unestablished') {
     // No requested agency publishes forecasts we hold. Running the query could only return a zero that
     // measures nothing (or another publisher's rows via the text fallback), so it is not run.

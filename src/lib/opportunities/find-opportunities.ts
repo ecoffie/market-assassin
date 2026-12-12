@@ -5,6 +5,7 @@
  * independent envelopes. One horizon failure never becomes a market-wide zero.
  * Does NOT change map viewport APIs. Cross-class dedupe is intentionally absent.
  */
+import { logCoverageGaps } from '@/lib/coverage/log-gap';
 import { CURRENT_END_LABEL, CURRENT_END_NOTE, OPTIONS_RUN_TO_RULE } from '@/lib/recompete/current-end-label';
 import { recompeteTiming, compactRecompeteTiming, FOLLOW_ON_TIMING_FIND_RULE } from '@/lib/recompete/recompete-timing';
 import { outcomesFor, compactFollowOnOutcome, FOLLOW_ON_OUTCOME_RULE } from '@/lib/recompete/follow-on-outcome';
@@ -1596,6 +1597,8 @@ async function queryComingSoon(
     // Forecast publisher coverage (canonical plan): no covered buyer → UNAVAILABLE, never a measured 0.
     const fcCov = p.plan.horizons.forecast;
     const gaps = fcCov.coverageGaps ?? [];
+    // Demand for forecast data we do not hold (docs/PLAN-data-coverage-loop.md). Fire-and-forget: never awaited.
+    void logCoverageGaps('forecast', 'find', gaps);
     for (const g of gaps) {
       p.market.truth.what_remains_unsupported.push(g.reason === 'unresolved_publisher'
         ? `no forecast publisher could be resolved for "${g.requested}"`
