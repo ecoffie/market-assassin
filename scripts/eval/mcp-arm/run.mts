@@ -20,6 +20,7 @@
  *   harness  + Mindy's minimum evidence requirements for the question type, checked in code before an answer is
  *            accepted (at most 2 continuations, never for a confirmed zero), a status section, one claim-check rewrite.
  */
+import { assertAllowedSystems } from './model-guard.mjs';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { DEPTH_METHOD, requirementsFor, evidenceStatus, continuation, statusSection } from './harness-pilot.mjs';
@@ -49,6 +50,7 @@ const ACCOUNT_TOOLS = new Set(['get_company_profile', 'save_past_performance', '
 type Sys = { id: string; model: string; price_in_per_m?: number; price_out_per_m?: number; base_url?: string; host?: string; extra_body?: Record<string, unknown> };
 const bearer = (env: string | undefined) => `Bearer ${env ?? 'proxy-injected'}`; // in a cloud session the proxy injects the real key
 const systems: Sys[] = JSON.parse(readFileSync(systemsPath, 'utf8')).systems.filter((s: Sys) => !pick || pick.includes(s.id));
+assertAllowedSystems(systems);
 /** Prompts: the B-prompt fixture, or with --prompts a file holding `held_out_questions` (the frozen set) or `prompts`. */
 function loadPrompts(path: string | undefined, fixtureDir: string): any[] {
   if (!path) return JSON.parse(readFileSync(join(fixtureDir, 'prompts.json'), 'utf8')).prompts.filter((p: any) => /^B\d+$/.test(p.id));

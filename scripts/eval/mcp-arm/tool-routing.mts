@@ -14,6 +14,7 @@
  * Usage (repo root): NODE_USE_ENV_PROXY=1 npx tsx scripts/eval/mcp-arm/tool-routing.mts scripts/eval/mcp-arm/systems-routing.json <outDir> [--systems a,b] [--only R01,R02] [--budget 10]
  * Writes <outDir>/<system>.json (per-case rows) and <outDir>/summary.json (per model and per tool).
  */
+import { assertAllowedSystems } from './model-guard.mjs';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 
@@ -32,6 +33,7 @@ const ACCOUNT_TOOLS = new Set(['get_company_profile', 'save_past_performance', '
 type Sys = { id: string; model: string; extra_body?: Record<string, unknown> };
 type Case = { id: string; prompt: string; expect: string[] };
 const systems: Sys[] = JSON.parse(readFileSync(systemsPath, 'utf8')).systems.filter((s: Sys) => !pick || pick.includes(s.id));
+assertAllowedSystems(systems);
 const cases: Case[] = JSON.parse(readFileSync(join(HERE, 'tool-routing-cases.json'), 'utf8')).cases.filter((c: Case) => !only || only.includes(c.id));
 let spent = 0;
 
