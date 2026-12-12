@@ -31,7 +31,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { kv } from '@vercel/kv';
 import { createClient } from '@supabase/supabase-js';
-import { FORECAST_SUMMARY_KEY } from '@/lib/seo/forecasts-summary';
+import { FORECAST_SUMMARY_KEY, evaluateSummary } from '@/lib/seo/forecasts-summary';
+import { decideForecastWrite } from '@/lib/seo/forecast-summary-guard';
+import { sendOpsAlert } from '@/lib/ops-alert';
 import { buildForecastSummary, FORECAST_SUMMARY_TTL_SECONDS } from '@/lib/seo/forecast-summary-builder';
 import { getLatestAwards, getLargestAwards, awardListKey } from '@/lib/bigquery/awards';
 import { bqUnavailable } from '@/lib/bigquery/cache';
@@ -48,16 +50,44 @@ function authorized(request: NextRequest): boolean {
   return !!pw && !!process.env.ADMIN_PASSWORD && pw === process.env.ADMIN_PASSWORD;
 }
 
-type Step = { ok: boolean; detail: string };
+type Step = { ok: boolean; detail: string; run?: Record<string, unknown> };
 
+/**
+ * The /forecasts summary (#1850). Supabase only. Fails closed: a truncated read, a transfer that does not match
+ * the exact count, or a total below 80% of the last good build is refused (the last good summary stays) and
+ * alerts. /forecasts is revalidated only after the new summary is written AND read back as publishable
+ * (`revalidate: true` on the run record); a failed run never triggers regeneration.
+ */
 async function forecasts(): Promise<Step> {
+  const started = Date.now();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return { ok: false, detail: 'no Supabase credentials' };
-  const summary = await buildForecastSummary(createClient(url, key, { auth: { persistSession: false } }));
-  if (summary.truncated) return { ok: false, detail: `truncated build (total ${summary.total}); previous summary kept` };
+  const run = (status: string, extra: Record<string, unknown> = {}) => ({ status, durationMs: Date.now() - started, ...extra });
+  const fail = async (status: string, detail: string, extra: Record<string, unknown> = {}): Promise<Step> => {
+    // The step already fails (ok:false → 500 → cron_job_runs records it); the alert result rides on the run record.
+    const alert = await sendOpsAlert({ subject: '/forecasts summary not rebuilt', html: `<p>${detail}</p><p>status: ${status}. The page keeps serving the last good summary until it is 14 days old.</p>` })
+      .catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+    return { ok: false, detail, run: run(status, { ...extra, alerted: alert.ok, ...(alert.ok ? {} : { alertError: alert.error ?? 'unknown' }) }) };
+  };
+  if (!url || !key) return fail('failed:no-credentials', 'no Supabase credentials');
+  const stats: { transferred: number | null } = { transferred: null };
+  let summary: Awaited<ReturnType<typeof buildForecastSummary>>;
+  let previous: unknown;
+  try {
+    summary = await buildForecastSummary(createClient(url, key, { auth: { persistSession: false } }), () => {}, stats);
+    previous = await kv.get(FORECAST_SUMMARY_KEY);
+  } catch (err) {
+    return fail('failed:read-error', `${err instanceof Error ? err.message : String(err)}; previous summary kept`, { transferred: stats.transferred });
+  }
+  const counts = { builtAt: summary.builtAt, exact: summary.total, transferred: stats.transferred };
+  const decision = decideForecastWrite(summary, stats.transferred, previous);
+  if (!decision.write) return fail(decision.status, decision.reason, { ...counts, previousTotal: decision.previousTotal });
   await kv.set(FORECAST_SUMMARY_KEY, summary, { ex: FORECAST_SUMMARY_TTL_SECONDS });
-  return { ok: true, detail: `${summary.total} forecasts, ${summary.agencies.length} agencies` };
+  const readBack = evaluateSummary(await kv.get(FORECAST_SUMMARY_KEY));
+  if (!readBack.available || readBack.builtAt !== summary.builtAt) {
+    return fail('failed:read-back', `summary written but read back as ${readBack.available ? 'a different build' : `unavailable (${readBack.reason})`}; /forecasts not revalidated`, counts);
+  }
+  return { ok: true, detail: `${summary.total} forecasts, ${summary.agencies.length} agencies`, run: run('ok', { ...counts, revalidate: true }) };
 }
 
 const LOCK_KEY = 'cron:seo-materialize:lock';
@@ -114,7 +144,7 @@ async function runAll(force: boolean) {
     run('awardsLatest', () => awardList('latest', force)),
     run('awardsLargest', () => awardList('largest', force)),
   ]));
-  if (steps.forecasts.ok) revalidatePath('/forecasts');
+  if (steps.forecasts.ok && steps.forecasts.run?.revalidate === true) revalidatePath('/forecasts');
   if (steps.awardsLatest.ok || steps.awardsLargest.ok) revalidatePath('/awards');
   const ok = Object.values(steps).every((s) => s.ok);
   return NextResponse.json({ success: ok, steps }, { status: ok ? 200 : 500 });

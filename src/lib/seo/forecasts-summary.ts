@@ -99,7 +99,7 @@ function isTallyArray(v: unknown): v is Tally[] {
 }
 
 /** Structural validation — a stored object from another version must not render. */
-function validate(v: unknown): StoredForecastSummary | null {
+export function validateStoredForecastSummary(v: unknown): StoredForecastSummary | null {
   if (!v || typeof v !== 'object') return null;
   const s = v as Partial<StoredForecastSummary>;
   if (s.version !== FORECAST_SUMMARY_VERSION) return null;
@@ -120,7 +120,7 @@ function validate(v: unknown): StoredForecastSummary | null {
 export function evaluateSummary(raw: unknown, now = Date.now()): ForecastSummary {
   if (raw == null) return UNAVAILABLE('no-summary-materialized');
 
-  const s = validate(raw);
+  const s = validateStoredForecastSummary(raw);
   if (!s) return UNAVAILABLE('summary-shape-invalid-or-wrong-version');
 
   // A truncated build undercounts. Publishing it would assert a total that is
