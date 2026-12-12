@@ -23,7 +23,7 @@
 
 There are two different kinds of gap, and the fix for each is different:
 - **Source gap:** no forecast publisher exists for the buyer. The fix is a new adapter, or a recorded "no public source".
-- **Identity gap?** The parent department publishes, so the rows may already be held under the parent, but the buyer's name doesn't resolve (for example ICE under DHS). The fix might be only a child identity, alias or anchor in the registry, with no new source. *This is a hypothesis; it needs a DB check of which `bureau` / office values exist under the parent.*
+- **Identity gap?** The parent department publishes, so the rows may already be held under the parent, but the buyer's name doesn't resolve (for example ICE under DHS). The fix might be only a child identity, alias or anchor in the registry, with no new source. *Spot-checked below: confirmed for ICE, IRS, FDA and USCIS; CDC is unproven.*
 
 | Sub-agency | FY25 contract $B | Gap reason | Parent publisher we hold | Likely kind |
 |---|---:|---|---|---|
@@ -73,6 +73,27 @@ Notes:
 - **Air Force ($98.4B)** is the largest gap. `docs/FORECAST-SOURCE-LEDGER.md` lists Army and Air Force under **BLOCKED**, so it may stay a recorded "no public source".
 - **DLA ($56B), FAA, SOCOM and FBI** already have identities with `codes: []`. Mindy knows they're gaps and says so.
 - **Department-level gaps** (all `unresolved_publisher` except SEC): Commerce ($4.2B), USAID ($4.2B), Education ($2.5B), SEC, Smithsonian, PBGC, NARA, OPM, GAO, CFPB, SBA, FTC, DFC, USAGM, Peace Corps, CFTC, FCC, DC Courts, EOP, National Gallery, EXIM and EEOC. Together they're $13.5B; Commerce, USAID and Education make up most of it.
+
+## Spot check: are the "identity gap?" rows already held? (2026-12-12)
+
+I probed with MCP `get_agency_forecasts`, which reads production `agency_forecasts`: the parent publisher plus a keyword (`keyword` searches title and description only, not `office`).
+
+| Buyer | Result | Evidence |
+|---|---|---|
+| ICE | **Held under DHS. This is an identity gap.** | DHS rows with `office` `ICE/ERO`, `ICE/HSI`, `ICE/M&A/CFO`, `ICE/OD/OFTP` (11 keyword matches) |
+| IRS | **Held under Treasury. This is an identity gap.** | Treasury rows with `office: INTERNAL REVENUE SERVICE` (6 keyword matches for "IRS"; "Internal Revenue Service" matched 0 because it only appears in `office`) |
+| FDA | **Held under HHS. This is an identity gap.** | HHS rows with `office: FDA` |
+| USCIS | Held under DHS (seen incidentally) | DHS row with `office: USCIS` |
+| CDC | **Unproven** | The only hits were FDA rows that mention CDC. Confirming needs an `office`-level query (DB). |
+
+Keyword counts are lower bounds, not totals.
+
+**So the cheapest lane exists.** These buyers need a child identity keyed on `office` (like the existing CBP, USCG and CMS children), not a new source.
+
+**Freshness gaps found in the same probe:**
+- HHS forecasts were last synced 2026-10-03 (70 days old).
+- Treasury was last synced 2026-08-01 (132 days old).
+- Both are flagged `stale` by the tool. DHS was synced today.
 
 ## Other data gaps already documented in the repo (not re-measured here)
 
