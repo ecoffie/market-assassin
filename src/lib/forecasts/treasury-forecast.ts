@@ -239,3 +239,125 @@ export function parseTreasuryForecast(
 export function treasuryExternalId(r: TreasuryForecastRow): string {
   return `TREAS-${(r.id || r.title).toUpperCase().replace(/[^A-Z0-9]+/g, '-').slice(0, 110)}`;
 }
+
+// ── Direct fetch (no browser) ────────────────────────────────────────────────────────────────
+// Measured 2026-12-12: the guest apex endpoint answers a plain POST — no session, no cookies, no
+// headless browser — with every live record (202 distinct forecasts, 7 bureaus). The classnames are Salesforce-generated
+// ids of the site's Apex controllers; if Treasury republishes the site they can change, and the
+// fetch then FAILS LOUD (HTTP error / no returnValue / zero rows), never "succeeds" with nothing.
+
+export const TREASURY_APEX_URL =
+  'https://osdbu.forecast.treasury.gov/webruntime/api/apex/execute?language=en-US&asGuest=true&htmlEncode=false';
+export const TREASURY_SOURCE_URL = 'https://osdbu.forecast.treasury.gov/forecast';
+const DATA_CLASS = '@udd/01pSJ000000H5BV';
+const LOOKUP_CLASS = '@udd/01pSJ000000H5BR';
+const EMPTY_FILTERS = {
+  fiscalYearFilter: [], bureauFilter: [], NAICSFilter: [], PSCFilter: [], setAsideFilter: [],
+  periodOfPerformanceFilter: [], totalContractValueFilter: [], vendorNameFilter: [],
+  placeOfPerformanceFilter: [], opportunityTypeFilter: [],
+};
+/** Vendor names arrive only as Salesforce ids on the records; NAICS/PSC lookups back up the __r labels. */
+export const TREASURY_LOOKUP_METHODS = ['getListForFilter_VendorName', 'getListForFilter_NAICS', 'getListForFilter_Psc'] as const;
+
+export function treasuryApexBody(kind: 'data' | (typeof TREASURY_LOOKUP_METHODS)[number]): string {
+  if (kind === 'data') {
+    return JSON.stringify({ namespace: '', classname: DATA_CLASS, method: 'getData', isContinuation: false, params: EMPTY_FILTERS, cacheable: false });
+  }
+  return JSON.stringify({ namespace: '', classname: LOOKUP_CLASS, method: kind, isContinuation: false, cacheable: false });
+}
+
+/** NAICS/PSC labels carried on the record itself (`sbfNAICSCode__r`, `sbfPSCCode__r`), keyed by their ids. */
+export function treasuryInlineLookups(bureauPayload: unknown): Map<string, string> {
+  const m = new Map<string, string>();
+  const rv = (bureauPayload as { returnValue?: unknown })?.returnValue;
+  if (!Array.isArray(rv)) return m;
+  for (const b of rv) {
+    for (const key of TREASURY_DATA_KEYS) {
+      const arr = (b as Record<string, unknown>)[key];
+      if (!Array.isArray(arr)) continue;
+      for (const r of arr as Array<Record<string, any>>) {
+        const n = r.sbfNAICSCode__r, p = r.sbfPSCCode__r;
+        if (n?.Id && typeof n.SBF_NAICS_Description__c === 'string') m.set(n.Id, n.SBF_NAICS_Description__c);
+        if (p?.Id && typeof p.sbfPSCCodeandDefinition__c === 'string') m.set(p.Id, p.sbfPSCCodeandDefinition__c);
+      }
+    }
+  }
+  return m;
+}
+
+/** One parsed Treasury row → an agency_forecasts row. Point-of-contact fields are deliberately not written. */
+export function treasuryForecastToDbRow(r: TreasuryForecastRow, opts: { syncedAt: string }): Record<string, unknown> {
+  return {
+    source_agency: 'Treasury',
+    source_type: 'osdbu_salesforce',
+    source_url: TREASURY_SOURCE_URL,
+    external_id: treasuryExternalId(r),
+    title: r.title,
+    description: r.description || null,
+    bureau: r.bureau || null,
+    contracting_office: r.bureau || null,
+    naics_code: r.naicsCode || null,
+    naics_description: r.naicsDescription || null,
+    psc_code: r.pscCode || null,
+    fiscal_year: r.fiscalYear || null,
+    anticipated_quarter: r.quarter || null,
+    estimated_value_min: r.valueMin ?? null,
+    estimated_value_max: r.valueMax ?? null,
+    estimated_value_range: r.valueRange || null,
+    set_aside_type: r.setAside || null,
+    contract_type: r.contractType || null,
+    incumbent_name: r.incumbentName || null,
+    pop_state: r.popState || null,
+    status: 'forecasted',
+    last_synced_at: opts.syncedAt,
+  };
+}
+
+/**
+ * ONE deadline for all (≤ 5) Treasury requests. Treasury is fetched last, then everything is upserted, so a hung
+ * endpoint would otherwise run out the route's 120 s maxDuration and lose the DHS and DOE rows already fetched.
+ */
+export const TREASURY_FETCH_TIMEOUT_MS = 25_000;
+
+type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+
+async function apex(fetchImpl: FetchLike, body: string, label: string, signal: AbortSignal): Promise<unknown> {
+  const res = await fetchImpl(TREASURY_APEX_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'user-agent': 'Mozilla/5.0 (compatible; MindyForecastSync/1.0; +https://getmindy.ai)' },
+    body,
+    signal,
+  });
+  if (!res.ok) throw new Error(`Treasury ${label} HTTP ${res.status}`);
+  const j = await res.json();
+  if (!j || typeof j !== 'object' || !('returnValue' in (j as object))) throw new Error(`Treasury ${label}: no returnValue — the site's Apex controller changed`);
+  return j;
+}
+
+/**
+ * Fetch the live Treasury forecast and map it to agency_forecasts rows. Sequential calls (≤ 4, ~1 s apart in
+ * production is not needed: 4 requests per daily run). Throws on any failure or an empty result — never returns [].
+ */
+export async function fetchTreasuryForecastRows(
+  fetchImpl: FetchLike = fetch as unknown as FetchLike,
+  now: () => Date = () => new Date(),
+  timeoutMs: number = TREASURY_FETCH_TIMEOUT_MS,
+): Promise<Record<string, unknown>[]> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  const data = await apex(fetchImpl, treasuryApexBody('data'), 'getData', signal);
+  const lookupPayloads: unknown[] = [];
+  for (const m of TREASURY_LOOKUP_METHODS) lookupPayloads.push(await apex(fetchImpl, treasuryApexBody(m), m, signal));
+  const lookups = buildTreasuryLookups(lookupPayloads);
+  for (const [k, v] of treasuryInlineLookups(data)) if (!lookups.has(k)) lookups.set(k, v);
+  const parsed = parseTreasuryForecast(data, lookups);
+  if (!parsed.rows.length) throw new Error(`Treasury getData parsed to 0 rows (${parsed.bureaus} bureaus) — refusing empty upsert`);
+  const syncedAt = now().toISOString();
+  // One forecast is listed in several of a bureau's arrays (an above-$250K item is also a recompete), so the payload
+  // double-counts: measured 2026-12-12, 404 array entries = 202 distinct forecasts. Keep the first listing per id.
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const r of parsed.rows) {
+    const row = treasuryForecastToDbRow(r, { syncedAt });
+    if (!byId.has(String(row.external_id))) byId.set(String(row.external_id), row);
+  }
+  return [...byId.values()];
+}

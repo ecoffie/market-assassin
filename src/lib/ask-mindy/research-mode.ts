@@ -10,6 +10,7 @@
 import { QUESTION_OVER_PROFILE, OUTREACH_AND_PLAN_RULES, ATTACHED_FACTS_SOURCED, DEFENSE_LAG_LINE } from './outreach-rules';
 import { HOW_THEY_BUY_NOW_RULES } from './how-they-buy-now';
 import type Anthropic from '@anthropic-ai/sdk';
+import type { TokenUsage } from '@/lib/llm/usage-normalize';
 import { MCP_CONNECTOR_INSTRUCTIONS } from '@/lib/mcp/schedule-discovery';
 import { ungroundedFiguresInText } from './figure-grounding';
 import { DISCLOSED_LEAD } from './intelligence-gate';
@@ -210,6 +211,8 @@ export interface LoopResult {
   /** Everything the answer may rest on: the conversation plus every tool result (full). */
   evidence: string[];
   resultsCut: Array<{ tool: string; chars: number }>;
+  /** The final step stopped at max_tokens: `text` is cut off and must not be shown as complete (#2970). */
+  truncated?: boolean;
 }
 
 type Msg = { role: 'user' | 'assistant'; content: string | Array<Record<string, unknown>> };
@@ -248,6 +251,34 @@ export function researchUsage(u: { input: number; output: number; cacheRead: num
     completion_tokens: u.output,
     cached_input_tokens: u.cacheRead,
     cache_write_tokens: u.cacheWrite,
+  };
+}
+
+/**
+ * Preview benchmarks only: a staging config that names a STANDARD-path model (terra-low, haiku-5.5-medium, ...) must
+ * measure that model, so research mode is skipped for it even when the account is on the research allowlist.
+ * `research-*` configs and `current` (production's behaviour) keep research. Production never has a staging config.
+ */
+export function researchSkippedForStaging(stagingName: string | null | undefined): boolean {
+  return !!stagingName && stagingName !== 'current' && !stagingName.startsWith('research-');
+}
+
+/** Marks a research turn in its trace_usage notices, so an eval run can tell research mode actually ran. */
+export const RESEARCH_ENGINE_NOTICE = 'engine:research_mode';
+
+/**
+ * The trace_usage event for a research turn (sent only on traced turns: previews and trace accounts). The research
+ * model is reported as the answer step, with the summed usage of the loop and any rewrite calls, so an eval runner
+ * can price the turn and know which family answered. `usage` undefined (nothing reported) leaves the step unpriced,
+ * which the runner counts as unmeasured, never $0.
+ */
+export function researchTraceUsage(model: string, usage: TokenUsage | undefined, stop: string, notices: readonly string[]) {
+  return {
+    type: 'trace_usage' as const,
+    planner: null,
+    answer: { provider: 'anthropic', model, usage, fallback: false, finish_reason: stop },
+    answer_attempts: [] as unknown[],
+    notices: [...notices, RESEARCH_ENGINE_NOTICE],
   };
 }
 
@@ -398,7 +429,9 @@ export async function runResearchLoop(a: {
       continue;
     }
     const text = textOf(res.content as Array<{ type: string; text?: string }>);
-    return { text, stop: text ? (forced ?? 'done') : 'no_answer', calls, steps, usage, evidence, resultsCut };
+    // A step cut off at max_tokens never runs its (partial) tool call: stop_reason is not 'tool_use'. Its text, if any,
+    // is returned marked truncated so the caller does not present it as complete.
+    return { text, stop: text ? (forced ?? 'done') : 'no_answer', calls, steps, usage, evidence, resultsCut, ...(res.stop_reason === 'max_tokens' ? { truncated: true } : {}) };
   }
 }
 

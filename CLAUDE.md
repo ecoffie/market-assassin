@@ -62,6 +62,7 @@ A session never approves its own production release. When this file and a chat i
 | MCP server, billing seam, OAuth, tool catalog gate | `docs/agents/mcp.md` |
 | Verification recipes (`npm run verify:live`, `npm run db`, `npm run verify:oracles`) | `docs/agents/verification.md` |
 | Strategy spine | `docs/strategy/MINDY-OPERATING-THESIS.md` |
+| Working style (all agents) | `.claude/skills/poteto-mode/SKILL.md` |
 
 `docs/agents/claude-md-anchor-manifest.json` maps every heading and rule of the previous single-file version to its new location. `scripts/audit-claude-md.mjs` fails if any of them goes missing or this file grows past its size budget.
 

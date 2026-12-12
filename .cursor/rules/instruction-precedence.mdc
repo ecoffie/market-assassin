@@ -23,7 +23,7 @@ Governing files (open on demand, do not copy into this rule):
 3. Current dated governing decisions in repo `CLAUDE.md` (the Aug 23 2026 priority block and anything newer that replaces it).
 4. This file and `ship-after-fix.mdc`.
 5. Repo `CLAUDE.md` body and `docs/strategy/MINDY-OPERATING-THESIS.md`.
-6. Pstack / poteto-mode, only after classifying the skill (below).
+6. Pstack / poteto-mode (`.claude/skills/poteto-mode/SKILL.md`), only after classifying the skill (below).
 7. Older Markdown that calls itself canonical. `docs/ROADMAP.md`, `docs/strategy/CLAUDE.md`, `MEMORY.md` session notes, parent `Market Assasin/CLAUDE.md`, Navy/NAPEX PRDs, `mi-beta` TODOs.
 
 Repository-local instructions outrank the parent `Market Assasin/CLAUDE.md`. That parent file is always injected by Cursor and is stale (June 2026). Do not take its product list, pricing, or slash-command table as current.

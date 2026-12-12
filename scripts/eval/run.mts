@@ -4,7 +4,7 @@
  *   npm run eval -- --list
  *   npm run eval -- --suite ask-mindy-routing --compare            # vs evals/baselines/ask-mindy-routing.json
  *   npm run eval -- --suite ask-mindy-routing --record-baseline    # on main only: writes the baseline (date + SHA)
- *   npm run eval -- --suite ask-mindy --host <preview> --email <TEST account> --token <MI token> \
+ *   npm run eval -- --suite ask-mindy --host <preview> --email <TEST account> --token-file <0600 file> \
  *       --configs current,terra-low,luna-low,luna-medium [--runs 3] [--only r10:R1,comp:C3] [--budget-usd 10] [--judge]
  *   npm run eval -- --suite mcp-find-replay --snapshot old.json [--classification cls.json]   # db suites need .env.local
  *   npm run eval -- --suite verify-oracles | recompete-parity
@@ -34,6 +34,7 @@ import { runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, co
 import type { Baseline, SuiteContext, SuiteRun } from '../../src/lib/evals/types';
 import { historyRow, appendHistory, historyPath } from '../../src/lib/evals/history';
 import { deployedShaFor } from '../../src/lib/evals/deployed-sha';
+import { readTokenFile, recordBaselineRefusal } from '../../src/lib/evals/cli-args';
 
 const argv = process.argv.slice(2);
 const arg = (k: string, d?: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
@@ -67,6 +68,11 @@ if (postDeploy) {
 const budget = Number(arg('budget-usd', suite.kind === 'model' ? '10' : '0'));
 const configs = (arg('configs') ?? arg('config') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const runs = arg('runs') ? Number(arg('runs')) : undefined;
+// Every --record-baseline check runs BEFORE any paid call: a refused baseline must not spend the budget first.
+if (flag('record-baseline')) {
+  const refusal = recordBaselineRefusal({ configs: configs.length, only, postDeploy, postDeployCases: suite.postDeploy?.cases.length ?? null });
+  if (refusal) die(refusal);
+}
 let sha: string | null = null;
 try { sha = execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { sha = null; }
 // Q13: a dirty tree does not match its SHA. null = could not be read (unknown, never "clean").
@@ -80,6 +86,14 @@ if (suite.kind === 'model' && !(budget > 0)) die('a model suite needs --budget-u
 // --snapshot/--classification for mcp-find-replay, --judge for the Ask Mindy benchmark judge.
 const suiteArgs: Record<string, string | undefined> = {};
 argv.forEach((a, i) => { if (a.startsWith('--')) suiteArgs[a.slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : 'true'; });
+// --token-file <path>: the token from an owner-only (0600) file, so it never sits on a command line or in chat.
+if (arg('token-file')) {
+  if (arg('token')) die('use --token or --token-file, not both');
+  const t = readTokenFile(arg('token-file')!);
+  if ('error' in t) die(t.error);
+  suiteArgs.token = (t as { token: string }).token;
+  delete suiteArgs['token-file'];
+}
 suiteArgs.token ??= process.env.MI_AUTH_TOKEN;
 suiteArgs.bypass ??= process.env.VERCEL_PROTECTION_BYPASS;
 
@@ -122,8 +136,10 @@ const baselinePath = join('evals', 'baselines', `${name}.json`);
 let exit = results.some((r) => r.stopped) ? 3 : 0;
 
 if (flag('record-baseline')) {
+  // Arguments were checked before the run (recordBaselineRefusal); a run that produced no result writes nothing.
   if (results.length !== 1) die('--record-baseline takes one config');
-  if (only && !(postDeploy && suite.postDeploy && only.size === suite.postDeploy.cases.length)) die('--record-baseline records the whole suite: drop --only');
+  // A stopped run graded only part of the suite (budget, unmeasured cost, provider quota): never a reference.
+  if (results[0].stopped) die(`--record-baseline: not written, the run stopped (${results[0].stopped})`, 3);
   // A baseline is the reference for everyone: it should come from a clean checkout of origin/main.
   try {
     const dirty = execSync('git status --porcelain --untracked-files=no', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();

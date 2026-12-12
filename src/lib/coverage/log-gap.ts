@@ -1,0 +1,109 @@
+/**
+ * Coverage gap logger (Phase 1 of docs/PLAN-data-coverage-loop.md).
+ *
+ * Counts DEMAND for data Mindy does not hold — "a customer asked for forecasts from X and we have none" — so the
+ * coverage loop builds what is asked for. Contract:
+ *   · Fire-and-forget. `logCoverageGaps` returns void synchronously; it can never throw, delay or change a response.
+ *   · No user identity, ever. Only (domain, kind, normalized token, reason, surface) reaches the database, and a token
+ *     that could be personal (an email, a long free-text string, a phone-like digit run) is replaced by REDACTED.
+ *   · Dark until the migration exists: a missing function/table turns the logger off for this instance (one warn).
+ *   · Bounded: at most MAX_GAPS_PER_CALL increments per call, deduplicated by key.
+ */
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+
+export type CoverageDomain = 'forecast';
+export type CoverageSurface = 'mcp' | 'api_forecasts' | 'maps' | 'find';
+
+export interface CoverageGapInput {
+  requested: string;
+  reason: string;
+}
+
+export const REDACTED = '<redacted>';
+export const MAX_GAPS_PER_CALL = 10;
+const MAX_TOKEN = 80;
+
+/** Uppercase, strip punctuation to spaces, collapse whitespace. Screens anything that could be personal. */
+export function normalizeGapToken(raw: string): string | null {
+  // NFKC folds full-width digits and compatibility forms, so a screen on ASCII digits sees them too.
+  const s = String(raw ?? '').normalize('NFKC').trim();
+  if (!s) return null;
+  // Phone-like = 7+ digits in total, whatever separates them (non-breaking hyphen, en dash, dots, slashes,
+  // spaces…). Counting digits instead of stripping a fixed separator list cannot be dodged by a new separator.
+  // Agency codes stay readable: "FPI-1542", "Region 10", "FY2026" carry at most 6 digits.
+  const digits = (s.match(/\d/g) ?? []).length;
+  if (/@/.test(s) || digits >= 7 || /\d{6,}/.test(s) || s.length > MAX_TOKEN) return REDACTED;
+  const t = s.toUpperCase().replace(/[^A-Z0-9&/ ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return t ? t.slice(0, MAX_TOKEN) : null;
+}
+
+const SLUG = /^[a-z_]{1,48}$/;
+
+type RpcClient = Pick<SupabaseClient, 'rpc'>;
+let disabled = false;
+let cached: RpcClient | null = null;
+
+function defaultClient(): RpcClient | null {
+  if (cached) return cached;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  cached = createClient(url, key, { auth: { persistSession: false } });
+  return cached;
+}
+
+/** True for "this database does not have the function/table yet" (migration not applied). */
+function isMissingObject(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  return err.code === 'PGRST202' || err.code === '42883' || err.code === '42P01' || /does not exist|could not find the function/i.test(err.message ?? '');
+}
+
+/** Build the deduplicated increments for one response. Pure — exported for tests. */
+export function gapIncrements(domain: CoverageDomain, surface: CoverageSurface, gaps: readonly CoverageGapInput[] | null | undefined) {
+  const out = new Map<string, { p_domain: string; p_gap_kind: string; p_token: string; p_reason: string; p_surface: string; p_hits: number }>();
+  for (const g of gaps ?? []) {
+    if (out.size >= MAX_GAPS_PER_CALL) break;
+    const token = normalizeGapToken(g?.requested);
+    if (!token || !SLUG.test(String(g?.reason ?? ''))) continue;
+    const k = `${token}|${g.reason}`;
+    if (!out.has(k)) out.set(k, { p_domain: domain, p_gap_kind: 'agency', p_token: token, p_reason: g.reason, p_surface: surface, p_hits: 1 });
+  }
+  return [...out.values()];
+}
+
+/**
+ * Record the coverage gaps one response reported. Never awaited by callers; never throws.
+ * Returns the in-flight promise only so tests (and a route's waitUntil, if it has one) can settle it.
+ */
+export function logCoverageGaps(
+  domain: CoverageDomain,
+  surface: CoverageSurface,
+  gaps: readonly CoverageGapInput[] | null | undefined,
+  client?: RpcClient | null,
+): Promise<void> {
+  try {
+    if (disabled) return Promise.resolve();
+    const rows = gapIncrements(domain, surface, gaps);
+    if (!rows.length) return Promise.resolve();
+    const db = client ?? defaultClient();
+    if (!db) return Promise.resolve();
+    return Promise.all(rows.map((r) => Promise.resolve(db.rpc('log_coverage_gap', r)).then(
+      (res) => {
+        const err = (res as { error?: { code?: string; message?: string } | null })?.error;
+        if (err && isMissingObject(err) && !disabled) {
+          disabled = true;
+          console.warn('[coverage] gap log not migrated yet; logging disabled for this instance');
+        }
+      },
+      () => { /* network failure: demand logging is best-effort */ },
+    ))).then(() => undefined, () => undefined);
+  } catch {
+    return Promise.resolve();
+  }
+}
+
+/** Test seam: re-enable after a simulated missing-migration. */
+export function __resetCoverageLoggerForTests(): void {
+  disabled = false;
+  cached = null;
+}

@@ -5,6 +5,7 @@
  * and content hooks in Eric's voice and style.
  */
 
+import { isTruncatedStop, reportTruncation } from '@/lib/llm/truncation';
 import {
   RecompeteOpportunity,
   TeamingPlay,
@@ -90,6 +91,11 @@ Return ONLY the displacement angle text, nothing else.`;
       model: data.model || GROQ_FAST_MODEL,
       usage: data.usage,
     });
+    // A sentence cut off at the token ceiling would ship mid-word in the briefing: use the default angle (#2970).
+    if (isTruncatedStop(data.choices?.[0]?.finish_reason)) {
+      void reportTruncation({ site: 'briefing_recompete.angle', tool: 'briefing_recompete', provider: 'groq', model: data.model || GROQ_FAST_MODEL, handling: 'fallback', maxTokens: 100 });
+      return getDefaultDisplacementAngle(contract);
+    }
     return data.choices[0]?.message?.content?.trim() || getDefaultDisplacementAngle(contract);
   } catch (error) {
     console.error('[AI] Error generating displacement angle:', error);

@@ -94,7 +94,7 @@ const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
  * schema. Usage comes back in Anthropic field names plus OpenRouter's own charge (`cost_usd`), so the caller's budget
  * counts what was billed; a response without that charge leaves `cost_usd` unset (unmeasured, never $0).
  */
-export function openRouterJudgeClient(apiKey = process.env.OPENROUTER_API_KEY, fetchImpl: typeof fetch = fetch): Client {
+export function openRouterJudgeClient(apiKey = process.env.OPENROUTER_API_KEY, fetchImpl: typeof fetch = fetch, routing: { dataCollection?: 'deny' } = {}): Client {
   const create = async (body: Record<string, any>, reqOpts?: { timeout?: number }) => { // eslint-disable-line @typescript-eslint/no-explicit-any
     if (!apiKey) throw new Error('OPENROUTER_API_KEY is not set (needed for an OpenRouter judge model)');
     const r = await fetchImpl(OPENROUTER_URL, {
@@ -102,6 +102,9 @@ export function openRouterJudgeClient(apiKey = process.env.OPENROUTER_API_KEY, f
       headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
         model: body.model, max_tokens: body.max_tokens, temperature: 0, usage: { include: true },
+        // data_collection 'deny': OpenRouter routes only to providers that do not store or train on prompts; with none
+        // available it returns an error (the case is then ungraded), never a provider that trains.
+        ...(routing.dataCollection === 'deny' ? { provider: { data_collection: 'deny' } } : {}),
         response_format: { type: 'json_schema', json_schema: { name: 'out', strict: true, schema: body.output_config?.format?.schema } },
         messages: [{ role: 'system', content: body.system }, ...body.messages],
       }),
@@ -112,8 +115,8 @@ export function openRouterJudgeClient(apiKey = process.env.OPENROUTER_API_KEY, f
     const choice = j.choices?.[0];
     const text = String(choice?.message?.content ?? '').trim().replace(/^```(?:json)?\s*/, '').replace(/```$/, '');
     const u = j.usage;
-    const usage = u ? { input_tokens: u.prompt_tokens ?? 0, output_tokens: u.completion_tokens ?? 0, ...(typeof u.cost === 'number' ? { cost_usd: u.cost } : {}) } : undefined;
-    return { content: [{ type: 'text', text }], stop_reason: choice?.finish_reason === 'length' ? 'max_tokens' : 'end_turn', usage };
+    const usage = u ? { input_tokens: u.prompt_tokens ?? 0, output_tokens: u.completion_tokens ?? 0, ...(typeof u.cost === 'number' && Number.isFinite(u.cost) ? { cost_usd: u.cost } : {}) } : undefined;
+    return { content: [{ type: 'text', text }], stop_reason: choice?.finish_reason === 'length' ? 'max_tokens' : choice?.finish_reason === 'content_filter' ? 'refusal' : 'end_turn', usage };
   };
   return { messages: { create } } as unknown as Client;
 }
