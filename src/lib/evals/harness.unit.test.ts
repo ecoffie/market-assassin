@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aggregate, runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker } from './harness';
+import { aggregate, runSuite, runsPerCase, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker } from './harness';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from './types';
 
 const ctx = (over: Partial<SuiteContext> = {}): SuiteContext => {
@@ -201,3 +201,18 @@ describe('suiteRunFingerprint deployed commit (#3034 item 2)', () => {
   });
 });
 
+
+describe('runs per case (Data Core harness rule 7)', () => {
+  it('defaults: model 3, otherwise 1; a suite default wins over that', () => {
+    expect(runsPerCase({ kind: 'model' }, undefined)).toBe(3);
+    expect(runsPerCase({ kind: 'deterministic' }, undefined)).toBe(1);
+    expect(runsPerCase({ kind: 'deterministic', defaultRuns: 2 }, undefined)).toBe(2);
+  });
+  it('red check: NaN runs throw instead of running zero cases and passing', async () => {
+    expect(() => runsPerCase({ kind: 'deterministic' }, Number.NaN)).toThrow(/whole number/);
+    await expect(runSuite(suiteOf([{ id: 'a' }], (c) => ({ id: c.id, pass: true, failures: [] })), ctx(), { runs: Number.NaN })).rejects.toThrow(/whole number/);
+  });
+  it('a fractional run count throws', () => {
+    expect(() => runsPerCase({ kind: 'model' }, 2.5)).toThrow();
+  });
+});

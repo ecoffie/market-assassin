@@ -36,3 +36,25 @@ export function readTokenFile(path: string, fs: { statSync: typeof statSync; rea
   if (!token) return { error: `--token-file ${path}: empty` };
   return { token };
 }
+
+/**
+ * A numeric flag, strictly (Data Core harness plan rule 7, "no silent defaults"). Found 2026-12-12: `--runs abc` became
+ * NaN, `Math.max(1, NaN)` is NaN, the run loop ran zero cases and the run exited 0. And `--runs` with no value, or
+ * followed by another flag, silently fell back to the default. Absent → `fallback`; present without a value, not a
+ * finite number, not an integer when one is required, or below `min` → an error naming the flag and what was given.
+ */
+export function numberFlag(
+  argv: readonly string[],
+  name: string,
+  o: { fallback?: number; integer?: boolean; min?: number } = {},
+): { value: number | undefined } | { error: string } {
+  const i = argv.indexOf(`--${name}`);
+  if (i < 0) return { value: o.fallback };
+  const raw = argv[i + 1];
+  if (raw === undefined || raw.startsWith('--')) return { error: `--${name} needs a value` };
+  const n = raw.trim() === '' ? NaN : Number(raw);
+  if (!Number.isFinite(n)) return { error: `--${name} must be a number (got "${raw}")` };
+  if (o.integer && !Number.isInteger(n)) return { error: `--${name} must be a whole number (got "${raw}")` };
+  if (o.min !== undefined && n < o.min) return { error: `--${name} must be at least ${o.min} (got "${raw}")` };
+  return { value: n };
+}
