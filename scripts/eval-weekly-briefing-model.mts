@@ -42,6 +42,14 @@ async function main() {
     console.error((e as Error).message);
     process.exit(2);
   }
+  // The product generator logs the address it works on ("Generating for <email>"). Everything this run prints goes
+  // through a redactor that replaces each listed address with its account_<n> label, so no address reaches a log.
+  const labels = new Map(emails.map((e, i) => [e, `account_${i + 1}`]));
+  const redact = (v: unknown) => (typeof v === 'string' ? [...labels].reduce((s, [e, l]) => s.split(e).join(l), v) : v);
+  for (const level of ['log', 'warn', 'error', 'info'] as const) {
+    const orig = console[level].bind(console);
+    console[level] = (...a: unknown[]) => orig(...a.map(redact));
+  }
   for (const k of ['GROQ_API_KEY', 'ANTHROPIC_API_KEY', 'BRIEFING_ANTHROPIC_API_KEY']) delete process.env[k];
   const model = process.env.BRIEFING_WEEKLY_PRIMARY_MODEL || '(code default)';
   // Imported after the env is final: the router resolves its routes at load.
