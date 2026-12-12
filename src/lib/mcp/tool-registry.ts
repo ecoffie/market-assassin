@@ -791,7 +791,8 @@ const CURRENT_ACQUISITION_INTELLIGENCE_TOOL_DEF = {
       'not_yet_measurable. Empty what_changed is honest. Observed pathways are record evidence only — not ' +
       'future-acquisition certainty; never treat an unavailable horizon as zero. Journey: FIND → CURRENT ' +
       'INTELLIGENCE → PATHWAY. Procurement-behavior changes only — not congressional bill or NDAA status ' +
-      '(use get_legislation_status). Credits: 8.',
+      '(use get_legislation_status). Credits: 8. When the user also asks whether their own company fits those ' +
+      'pathways, follow with match_company_to_pathways, passing this result as cai.',
     parameters: {
       type: 'object',
       properties: {
@@ -820,7 +821,10 @@ const MATCH_COMPANY_TO_PATHWAYS_TOOL_DEF = {
       '(UEI awards + SAM certs) to buyer-side acquisition doors from the CAI package. Returns ' +
       'SUPPORTED_FIT / POSSIBLE_FIT / NOT_ESTABLISHED / NOT_APPLICABLE with two-sided evidence. ' +
       'Empty / no_proven_door is success. Never invents vehicle portfolios, Talent outcomes, or ' +
-      'promotes CAI NOT_YET_MEASURABLE doors. Never set-aside-first. Pass cai package + uei. Credits: 8.',
+      'promotes CAI NOT_YET_MEASURABLE doors. Never set-aside-first. Pass cai package + uei. Credits: 8. ' +
+      'Needs a get_current_acquisition_intelligence result for the buyer: when the user asks which pathways or ' +
+      'buying doors at an agency fit their company and no CAI result is in hand, call ' +
+      'get_current_acquisition_intelligence for that agency first, then this tool with its result as cai and the UEI.',
     parameters: {
       type: 'object',
       properties: {
@@ -1628,7 +1632,10 @@ const BID_DECISION_TOOL_DEF = {
       '(set-aside eligibility, licenses, past performance, bonding, deadline) + the 10-factor scorecard with its ' +
       'positive/neutral/negative rubric — so you know exactly what to assess. When you also pass gate answers + ' +
       'factor ratings, it SCORES the card: any failed gate = automatic No-Bid; otherwise pursue (≥70) / watch ' +
-      '(40–69) / skip (<40). Call it once with no args to learn the rubric, then again with your assessment.',
+      '(40–69) / skip (<40). Call it once with no args to learn the rubric, then again with your assessment. ' +
+      'Call it for EVERY should-I-bid or bid/no-bid question, including a hypothetical with no notice id, rather ' +
+      'than answering from general knowledge: the gates are what a bidder must check. For a named solicitation, ' +
+      'build_pursuit_dossier gathers the facts to rate it with.',
     parameters: {
       type: 'object',
       properties: {

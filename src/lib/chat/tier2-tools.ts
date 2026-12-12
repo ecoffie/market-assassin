@@ -113,17 +113,16 @@ export const TIER2_TOOL_DEFS = [
     function: {
       name: 'find_capable_contractors',
       description:
-        'Find federal contractors who have won work in a given NAICS or PSC (product/service) code — useful for finding teaming partners, subcontractors, or scouting the competition in a market. Call this when the user asks who does a kind of work, who to team with, or who the players are in a NAICS/PSC.',
+        'Find federal contractors who have won work in a given NAICS or PSC (product/service) code — useful for finding teaming partners, subcontractors, or scouting the competition in a market. Call this when the user asks who does a kind of work, who to team with, or who the players are in a NAICS/PSC. Pass naics, psc, or both: a PSC alone is enough, so never guess a NAICS the user did not give. For a ranking by total dollars across a keyword, state or NAICS prefix, use search_contractors instead.',
       parameters: {
         type: 'object',
         properties: {
-          naics: { type: 'string', description: 'A 6-digit NAICS code, e.g. "541512".' },
-          psc: { type: 'string', description: 'Optional Product/Service Code for a sharper match, e.g. "D307".' },
+          naics: { type: 'string', description: 'A 6-digit NAICS code, e.g. "541512". Give naics, psc, or both.' },
+          psc: { type: 'string', description: 'A Product/Service Code, e.g. "D307" or "J065". Enough on its own when the user names a PSC.' },
           small_business_only: { type: 'boolean', description: 'Optional: only return firms that have won set-aside work.' },
           state: { type: 'string', description: 'Optional 2-letter state to scope to firms HQ\'d there, e.g. "FL".' },
           limit: { type: 'number', description: 'Optional max number of contractors to return (1–200, default 50). Results come from a cached BigQuery rollup, so returning more has no per-call cost.' },
         },
-        required: ['naics'],
         additionalProperties: false,
       },
     },
