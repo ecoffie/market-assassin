@@ -83,6 +83,10 @@ describe('/api/forecasts list', () => {
     expect(log.calls[0].slice(0, 2)).toEqual(['forecast', 'api_forecasts']);
     expect(gapsOf(log.calls[0])).toEqual(['NOAA']);
   });
+  it('a second page records NOTHING — paging one search is one hit (Max, #3306)', async () => {
+    await get('agency=NOAA&offset=50');
+    expect(log.calls).toHaveLength(0);
+  });
   it('a logger failure does not change the response', async () => {
     const ok = await (await get('agency=NOAA')).json();
     log.mode = 'throw';
@@ -115,7 +119,7 @@ describe('FIND Coming-soon horizon (source contract)', () => {
   const src = readFileSync(join(process.cwd(), 'src/lib/opportunities/find-opportunities.ts'), 'utf8');
   it('logs the plan\'s forecast gaps inside queryComingSoon, fire-and-forget', () => {
     const body = src.slice(src.indexOf('async function queryComingSoon('), src.indexOf('async function queryComingSoon(') + 1500);
-    expect(body).toMatch(/void logCoverageGaps\('forecast', 'find', gaps\)/);
+    expect(body).toMatch(/if \(offset === 0\) void logCoverageGaps\('forecast', 'find', gaps\)/);
   });
 });
 

@@ -631,7 +631,8 @@ export async function GET(request: NextRequest) {
     const listDiscovery = forecastListDiscovery(searchParams);
     const listTotal = forecastListTotal(count, listDiscovery?.coverage);
     // Demand for forecast data we do not hold (docs/PLAN-data-coverage-loop.md). Fire-and-forget: never awaited.
-    void logCoverageGaps('forecast', 'api_forecasts', listDiscovery?.coverage_gaps);
+    // First page only: paging through one search is one demand signal, not one per page.
+    if (offset === 0) void logCoverageGaps('forecast', 'api_forecasts', listDiscovery?.coverage_gaps);
     const response = {
       success: true,
       query: {

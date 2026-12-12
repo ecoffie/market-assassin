@@ -1598,7 +1598,8 @@ async function queryComingSoon(
     const fcCov = p.plan.horizons.forecast;
     const gaps = fcCov.coverageGaps ?? [];
     // Demand for forecast data we do not hold (docs/PLAN-data-coverage-loop.md). Fire-and-forget: never awaited.
-    void logCoverageGaps('forecast', 'find', gaps);
+    // First page only: paging through one search is one demand signal, not one per page.
+    if (offset === 0) void logCoverageGaps('forecast', 'find', gaps);
     for (const g of gaps) {
       p.market.truth.what_remains_unsupported.push(g.reason === 'unresolved_publisher'
         ? `no forecast publisher could be resolved for "${g.requested}"`

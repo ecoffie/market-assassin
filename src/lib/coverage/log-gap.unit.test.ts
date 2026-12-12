@@ -15,6 +15,22 @@ describe('normalizeGapToken — privacy screen', () => {
     expect(normalizeGapToken('call me 555-123-4567')).toBe(REDACTED);
     expect(normalizeGapToken('x'.repeat(81))).toBe(REDACTED);
   });
+  it('redacts phone numbers whatever the separator — non-ASCII hyphens, dots, slashes, spaces (Codex P2 on #3304)', () => {
+    for (const phone of [
+      '555\u2011123\u20114567',   // non-breaking hyphen
+      '555\u2013123\u20134567',   // en dash
+      '555\u2014123\u20144567',   // em dash
+      '555\u00a0123\u00a04567',   // no-break space
+      '555/123/4567', '555.123.4567', '(555) 123 4567', '+1 555 123 4567', 'call 555 123 4567 please',
+    ]) {
+      expect(normalizeGapToken(phone), JSON.stringify(phone)).toBe(REDACTED);
+    }
+  });
+  it('agency codes with short digit groups are NOT redacted', () => {
+    expect(normalizeGapToken('FPI-1542')).toBe('FPI 1542');
+    expect(normalizeGapToken('Region 10')).toBe('REGION 10');
+    expect(normalizeGapToken('FY2026')).toBe('FY2026');
+  });
   it('drops empty input', () => {
     expect(normalizeGapToken('')).toBeNull();
     expect(normalizeGapToken('  ...  ')).toBeNull();
