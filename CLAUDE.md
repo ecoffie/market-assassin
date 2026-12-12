@@ -52,6 +52,7 @@ A session never approves its own production release. When this file and a chat i
 | Topic | File |
 |---|---|
 | Original project rules 1–14 (Framer, Supabase/KV split, SAM NAICS, briefings, email, MI architecture) | `docs/agents/project-rules.md` |
+| How to work an improvement queue (reproduce, red on main, cross-LLM review) | `.claude/skills/mindy-loop/SKILL.md` |
 | Release mechanics, worktrees, `.env.local`, stash, pre-push gate internals, git-fixture test rules | `docs/agents/release-and-worktrees.md` |
 | Current priority order, pending tasks (in-flight work is the last section of this file) | `docs/agents/current-state.md` |
 | Data integrity: a number is a product feature, Bug Prevention Rules, silent-failure + rank-then-filter gates | `docs/agents/data-integrity.md` |
