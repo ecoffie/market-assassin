@@ -66,7 +66,9 @@ const NEGATED_CLAUSE = /\b(?:do\s+not|don['’]?t|never|no\s+need\s+to)\b(?:(?!\
 // Owned elsewhere, so never a deliverable here (Reviewer B on #2114): a market research / market report request is the
 // packaged generate_market_report flow (call it ONCE, summarize, link the hosted report; never hand-assembled), and
 // "the report for W912PL" asks Mindy to RETRIEVE an existing record, not to write one.
-const MARKET_REPORT_ANY = /\bmarket\s+(?:research\s+)?(?:report|analysis|study)\b|\bmarket\s+research\b/i;
+// Only when the market research / report is what is PRODUCED (the verb's object), so a checklist or plan ABOUT
+// market research ("Make me a checklist for conducting market research") still gets the note (#3030 item 1).
+const MARKET_REPORT_OBJECT = new RegExp(`${PRODUCE.source}(?:\\s+(?:me|us))?(?:\\s+(?!(?:for|of|about|on|with|from|in|at|by)\\b)[\\w'’-]+){0,3}?\\s+market\\s+(?:research\\b|(?:report|analysis|study)\\b)`, 'i');
 const RETRIEVED_REPORT = /\bthe\s+(?:\w+\s+)?report\s+(?:for|on|from|of)\s+(?:solicitation\s+|notice\s+|contract\s+)?[A-Z0-9][A-Z0-9-]*\d[A-Z0-9-]*\b/i;
 
 // "a 90-day plan I can download" asks for a file without naming a format (Codex pre-check, 2026-12-06). Bare
@@ -87,7 +89,7 @@ export type DeliverableRequest = { wantsFile: boolean; format: string | null; da
 
 /** null when the message does not ask Mindy to PRODUCE a deliverable. */
 export function detectDeliverableRequest(text: string): DeliverableRequest | null {
-  if (isMarketResearchRequest(String(text || '')) || MARKET_REPORT_ANY.test(String(text || '')) || RETRIEVED_REPORT.test(String(text || ''))) return null;
+  if (isMarketResearchRequest(String(text || '')) || MARKET_REPORT_OBJECT.test(String(text || '')) || RETRIEVED_REPORT.test(String(text || ''))) return null;
   let t = String(text || '').replace(NEGATED_CLAUSE, ' ');
   // A question ABOUT a deliverable ("What is a 90-day plan?") is answered, not produced. Only that SENTENCE is
   // dropped: "What is a capability statement? Draft one for me as a PDF" still asks for one, and "one"/"it" in
@@ -127,10 +129,16 @@ export function detectDeliverableRequest(text: string): DeliverableRequest | nul
   return { wantsFile: !!fmText || download, format, dayPlan };
 }
 
-/** The answer-step instruction for a deliverable request (null when none was asked for). */
-export function deliverableNote(text: string, todayIso: string): string | null {
+/**
+ * The answer-step instruction for a deliverable request (null when none was asked for).
+ * `fileCapable`: the caller can create files (create_document is offered). A FILE request then belongs to the
+ * document flow (null here); an in-chat deliverable still gets the deliver-now rule, never a "cannot attach" line
+ * (#3030 item 2: a file-capable Research Mode caller used to get no note at all).
+ */
+export function deliverableNote(text: string, todayIso: string, opts: { fileCapable?: boolean } = {}): string | null {
   const req = detectDeliverableRequest(text);
   if (!req) return null;
+  if (opts.fileCapable && req.wantsFile) return null;
   const lines: string[] = ['DELIVERABLE REQUESTED — deliver it in THIS answer. Never offer without delivering.'];
   if (req.wantsFile) {
     lines.push(`- The customer asked for a ${req.format ?? 'file'}. This chat cannot create or attach files yet. Say that in ONE short line at the top (e.g. "I can't attach a ${req.format ?? 'file'} here yet, so here is the plan in full — you can copy it."), then write the complete deliverable below it. Do NOT stop after saying you can't, and do NOT ask whether they want it drafted.`);

@@ -33,6 +33,7 @@ import { suiteRegistry } from '../../src/lib/evals/registry';
 import { runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker, suiteRunFingerprint } from '../../src/lib/evals/harness';
 import type { Baseline, SuiteContext, SuiteRun } from '../../src/lib/evals/types';
 import { historyRow, appendHistory, historyPath } from '../../src/lib/evals/history';
+import { deployedShaFor } from '../../src/lib/evals/deployed-sha';
 
 const argv = process.argv.slice(2);
 const arg = (k: string, d?: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
@@ -90,7 +91,11 @@ const ctxFor = (config: string | null): SuiteContext => ({
 
 // Frozen manifest before any case runs, with one run fingerprint per config (Q13): git SHA + dirty, requested model
 // ids, a hash of each prompt, the tool-list hash and the staging config. Built from the same frozen case list.
-const fingerprints = Object.fromEntries((configs.length ? configs : [null]).map((c) => [c ?? 'default', suiteRunFingerprint(suite, ctxFor(c), { git: { sha, dirty }, only, runs, budgetUsd: budget })]));
+// #3034 item 2: a run against a host records the commit that deployment serves (null = could not be established, e.g.
+// a branch alias or a custom domain). A redeploy at the same URL then changes the fingerprint.
+const deployedSha = suiteArgs.host && suiteArgs.host !== 'true' ? await deployedShaFor(suiteArgs.host, { token: process.env.GITHUB_TOKEN ?? null }) : undefined;
+if (deployedSha !== undefined) console.log(`deployed commit: ${deployedSha ?? 'unknown (not a unique deployment URL, or GitHub unreachable)'}`);
+const fingerprints = Object.fromEntries((configs.length ? configs : [null]).map((c) => [c ?? 'default', suiteRunFingerprint(suite, ctxFor(c), { git: { sha, dirty }, only, runs, budgetUsd: budget, deployedSha })]));
 writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({ suite: name, kind: suite.kind, sha, git_dirty: dirty, at: new Date().toISOString(), configs, runs: runs ?? null, budget_usd: budget, cases: suite.cases().filter((c) => !c.retired && (!only || only.has(c.id))).map((c) => c.id), fingerprints }, null, 2));
 
 const results: SuiteRun[] = [];

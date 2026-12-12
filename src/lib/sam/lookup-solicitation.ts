@@ -4,6 +4,7 @@
  * Closed ≠ gone. Does not scan sow_text. Does not call external APIs.
  * Reuses #1557 resolveCanonicalSolicitation for identifiers and family upgrade.
  */
+import { findNewerVersion, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { canonicalListingKey } from '@/lib/opportunities/canonical-listing';
 import { isValidDodaac } from '@/lib/gov-contacts/agency-key';
@@ -91,6 +92,13 @@ export interface LookupItem {
   deadline_conflict: boolean;
   deadline_conflict_reasons: DeadlineConflictReason[];
   lot_deadlines: LotDeadline[];
+  /**
+   * #3279: set only when the user looked up an OLDER notice (by UUID or SAM.gov link) and a newer version of the same
+   * solicitation number exists. The item itself stays the exact record (#1557); this is a disclosure.
+   */
+  newer_version?: NewerVersion;
+  /** Plain-English disclosure to say when newer_version is set. */
+  newer_version_note?: string;
 }
 
 export interface LookupSolicitationResult {
@@ -449,6 +457,7 @@ const HOST_RULES = [
   'After the user confirms ("yes, that\'s the one"), call lookup_solicitation with confirm_notice_id.',
   'Offer at most ONE next_prompt. Wait. Do not invent awards, debrief timing, or a post-award checklist. Do not auto-call paid tools.',
   'No web search for facts already returned.',
+  'If an item has newer_version, it is an OLDER version: say newer_version_note plainly, never present its response_deadline as current, and offer to show the latest (lookup_solicitation with confirm_notice_id = newer_version.notice_id).',
 ];
 
 async function fetchByNoticeIds(sb: LookupDb, ids: string[]): Promise<LookupRow[]> {
@@ -651,6 +660,21 @@ export async function lookupSolicitation(
     item.latest_amendment = resolved.amendment;
     item.response_deadline = resolved.response_deadline;
     item.not_biddable = resolved.status !== 'open';
+    // #3279: an exact notice typed by the user (UUID or link — not a confirm, not a solicitation number) stays that
+    // record, but a newer version of the same solicitation number is DISCLOSED, with the family's version count and
+    // deadline conflict, so "1 version, deadline D1" is never shown when 8 versions exist and the current one is D2.
+    if (!confirm && isNoticeUuid(knownQuery)) {
+      const newer = await findNewerVersion(
+        { notice_id: resolved.notice.notice_id, solicitation_number: resolved.notice.solicitation_number, posted_date: resolved.notice.posted_date },
+        { client: sb, now },
+      );
+      if (newer) {
+        item.newer_version = newer;
+        item.newer_version_note = newerVersionNote(newer);
+        item.version_count = newer.family_version_count;
+        item.deadline_conflict = item.deadline_conflict || newer.family_deadline_conflict;
+      }
+    }
     return {
       intent: 'KNOWN_ID',
       query: query || resolved.queried,

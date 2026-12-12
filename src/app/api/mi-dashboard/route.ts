@@ -15,6 +15,7 @@ import { saveSnapshot, readSnapshot, freshMeta, degradedMeta } from '@/lib/resil
 import { normalizeStateCode } from '@/lib/utils/us-states';
 import { buildSearchOr, rankSearchResults, queryWords } from '@/lib/mi-dashboard/search';
 import { noticeIdFromSamLink } from '@/lib/sam/sam-link';
+import { findNewerVersion, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
 
 // Lazy initialization to avoid build-time errors
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -715,6 +716,19 @@ export async function GET(request: NextRequest) {
     // Deduped count drives pagination — NOT the raw DB count (which included dupes).
     const count = dedupedTotal;
 
+    // #3279: a pasted link names ONE exact notice, and it stays that notice (#1557). If a newer version of the same
+    // solicitation number exists, disclose it (same rule and wording as MCP lookup_solicitation). Cache-first: our DB.
+    let newerVersion: NewerVersion | null = null;
+    if (linkedNoticeId) {
+      const exact = (opportunities || []).find((o) => String(o.notice_id) === linkedNoticeId);
+      if (exact) {
+        newerVersion = await findNewerVersion(
+          { notice_id: String(exact.notice_id), solicitation_number: exact.solicitation_number ?? null, posted_date: exact.posted_date ?? null },
+          { client: supabase },
+        );
+      }
+    }
+
     // Transform to dashboard format
     const dashboardOpps: DashboardOpportunity[] = ((opportunities || []) as RawOpportunity[]).map((opp: RawOpportunity) => {
       const deadline = opp.response_deadline;
@@ -793,6 +807,7 @@ export async function GET(request: NextRequest) {
     // so this page's rows are already unique — no post-pagination filtering needed.
     const payload = {
       success: true,
+      ...(newerVersion ? { newerVersion, newerVersionNote: newerVersionNote(newerVersion) } : {}),
       opportunities: dashboardOpps,
       pagination: {
         page,

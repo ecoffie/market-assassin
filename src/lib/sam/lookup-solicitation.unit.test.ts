@@ -419,6 +419,56 @@ describe('lookupSolicitation blinds A–G (stub corpus)', () => {
     expect(r.items).toEqual([]);
   });
 
+  it('#3279 case 1: an OLDER notice id stays that exact record and DISCLOSES the newer amendment', async () => {
+    const r = await lookupSolicitation({ query: ORIG_ID, client: makeDb() as never, now: NOW });
+    expect(r.intent).toBe('KNOWN_ID');
+    expect(r.items).toHaveLength(1);
+    const it0 = r.items[0];
+    expect(it0.notice_id).toBe(ORIG_ID); // #1557: never silently swapped
+    expect(it0.response_deadline?.slice(0, 10)).toBe('2026-07-21'); // the record's own deadline, unchanged
+    expect(it0.newer_version?.notice_id).toBe(AMD3_ID);
+    expect(it0.newer_version?.response_deadline?.slice(0, 10)).toBe('2026-08-27');
+    expect(it0.newer_version?.posted_date?.slice(0, 10)).toBe('2026-07-29');
+    expect(it0.version_count).toBe(2); // the family, never "1 version"
+    expect(it0.newer_version_note).toMatch(/older version of this solicitation/);
+    expect(it0.newer_version_note).toMatch(/2026-07-29/);
+    expect(it0.newer_version_note).toMatch(/2026-08-27/);
+    expect(r.host_rules.some((h) => /newer_version/.test(h))).toBe(true);
+  });
+
+  it('#3279 case 2: the same older notice as a SAM.gov link gives the same disclosure', async () => {
+    for (const q of [`https://sam.gov/opp/${ORIG_ID}/view`, `https://sam.gov/workspace/contract/opp/${ORIG_ID}/view`]) {
+      const r = await lookupSolicitation({ query: q, client: makeDb() as never, now: NOW });
+      expect(r.items[0].notice_id).toBe(ORIG_ID);
+      expect(r.items[0].newer_version?.notice_id).toBe(AMD3_ID);
+      expect(r.items[0].version_count).toBe(2);
+    }
+  });
+
+  it('#3279 case 3: the latest notice id, or the solicitation number, has no newer_version (unchanged)', async () => {
+    const latest = await lookupSolicitation({ query: AMD3_ID, client: makeDb() as never, now: NOW });
+    expect(latest.items[0].notice_id).toBe(AMD3_ID);
+    expect(latest.items[0].newer_version).toBeUndefined();
+    expect(latest.items[0].newer_version_note).toBeUndefined();
+    const bySol = await lookupSolicitation({ query: MASA_SOL, client: makeDb() as never, now: NOW });
+    expect(bySol.items[0].notice_id).toBe(AMD3_ID);
+    expect(bySol.items[0].newer_version).toBeUndefined();
+  });
+
+  it('#3279 case 4: a notice with no solicitation_number is unchanged (no claim either way)', async () => {
+    const lone = { ...ORIGINAL, notice_id: '33333333333333333333333333333333', solicitation_number: null };
+    const r = await lookupSolicitation({ query: lone.notice_id, client: makeDb({ sam: [...CORPUS, lone] as typeof CORPUS }) as never, now: NOW });
+    expect(r.items[0].notice_id).toBe(lone.notice_id);
+    expect(r.items[0].newer_version).toBeUndefined();
+    expect(r.items[0].version_count).toBe(1);
+  });
+
+  it('#3279: confirm_notice_id still upgrades to current truth and carries no newer_version', async () => {
+    const r = await lookupSolicitation({ query: '', confirm_notice_id: ORIG_ID, client: makeDb() as never, now: NOW });
+    expect(r.items[0].notice_id).toBe(AMD3_ID);
+    expect(r.items[0].newer_version).toBeUndefined();
+  });
+
   it('F. MASA vs Masan stay separate candidates', async () => {
     const result = await lookupSolicitation({
       query: 'What happened with MASA?',

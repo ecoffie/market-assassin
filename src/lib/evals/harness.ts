@@ -7,14 +7,14 @@
  * `--strict`, which model-config comparisons use: #2970's "no regression on any scenario").
  */
 import type { Baseline, CaseOutcome, CaseResult, EvalCase, Suite, SuiteContext, SuiteRun } from './types';
-import { buildRunFingerprint, canonicalJson, type RunFingerprint } from './fingerprint';
+import { buildRunFingerprint, canonicalJson, markPartial, type RunFingerprint } from './fingerprint';
 
 /**
  * Q13: the run fingerprint for one suite × config, built BEFORE any case runs from the frozen case list. Every case's
  * input is hashed (`case:<id>`, its canonical JSON); the suite adds system prompts, tools, models and staging config.
  */
 export function suiteRunFingerprint<C extends EvalCase>(
-  suite: Suite<C>, ctx: SuiteContext, opts: { git: { sha: string | null; dirty: boolean | null }; only?: ReadonlySet<string> | null; runs?: number; budgetUsd?: number },
+  suite: Suite<C>, ctx: SuiteContext, opts: { git: { sha: string | null; dirty: boolean | null }; only?: ReadonlySet<string> | null; runs?: number; budgetUsd?: number; deployedSha?: string | null },
 ): RunFingerprint {
   const cases = suite.cases().filter((c) => !c.retired && (!opts.only || opts.only.has(c.id)));
   const extra = suite.fingerprintInputs?.(ctx) ?? {};
@@ -30,6 +30,8 @@ export function suiteRunFingerprint<C extends EvalCase>(
       // A budget can stop a run early; a stopped run must not share an id with a completed one.
       ...(suite.kind === 'model' && opts.budgetUsd !== undefined ? { budget_usd: opts.budgetUsd } : {}),
       ...(extra.settings ?? {}),
+      // The commit the target deployment serves (deployed-sha.ts), when the run targets a host: null = unknown.
+      ...(opts.deployedSha !== undefined ? { deployed_sha: opts.deployedSha } : {}),
     },
   });
 }
@@ -62,7 +64,9 @@ export async function runSuite<C extends EvalCase>(
     if (outs.length) results.push(aggregate(c, outs, runs));
     if (stopped) break;
   }
-  return { suite: suite.name, kind: suite.kind, config: ctx.config, sha: opts.sha ?? null, at: (opts.now?.() ?? new Date()).toISOString(), runs_per_case: runs, results, stopped, fingerprint: opts.fingerprint ?? null };
+  // A stopped run graded only part of the frozen case list: its fingerprint says which (#3034 item 1).
+  const fingerprint = opts.fingerprint && stopped ? markPartial(opts.fingerprint, results.map((r) => ({ id: r.id, runs: r.runs }))) : opts.fingerprint ?? null;
+  return { suite: suite.name, kind: suite.kind, config: ctx.config, sha: opts.sha ?? null, at: (opts.now?.() ?? new Date()).toISOString(), runs_per_case: runs, results, stopped, fingerprint };
 }
 
 /**
