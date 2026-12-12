@@ -20,26 +20,43 @@ export function sectionSaveLabel(state: SectionSaveState): string {
   }
 }
 
+/** Where an edit belongs. Captured when the edit is queued and kept through retries. */
+export interface SectionSaveTarget {
+  email: string;
+  fileName: string;
+}
+
 export interface SectionAutosave {
-  /** Record an edit; it is saved after `delayMs` without further edits to that section. */
-  edit(id: string, text: string): void;
-  /** Save every failed section again, now. */
+  /** Record an edit for `target`; it is saved after `delayMs` without further edits to that section. */
+  edit(id: string, text: string, target: SectionSaveTarget): void;
+  /** Save every failed section again, now, to the target it was edited under. */
   retry(): void;
-  /** Save everything pending now (used when the page unmounts). */
+  /** Save everything pending now. Used when the page unmounts or the proposal changes. */
   flush(): void;
+  /** Forget a section's pending and failed plain-text edits (another writer now owns it). */
+  discard(id: string): void;
   /** Stop timers without saving. */
   dispose(): void;
 }
 
+interface Entry {
+  id: string;
+  text: string;
+  target: SectionSaveTarget;
+}
+
+const keyOf = (id: string, t: SectionSaveTarget) => `${t.email}\u0000${t.fileName}\u0000${id}`;
+
 export function createSectionAutosave(opts: {
-  save: (id: string, text: string) => Promise<boolean>;
+  save: (id: string, text: string, target: SectionSaveTarget) => Promise<boolean>;
   onState: (state: SectionSaveState) => void;
   delayMs?: number;
 }): SectionAutosave {
   const delay = opts.delayMs ?? 1500;
-  const pending = new Map<string, string>();
-  const failed = new Map<string, string>();
+  const pending = new Map<string, Entry>();
+  const failed = new Map<string, Entry>();
   const inflight = new Set<string>();
+  const discarded = new Set<string>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
   const report = () => {
@@ -49,42 +66,62 @@ export function createSectionAutosave(opts: {
     else opts.onState('saved');
   };
 
-  const run = async (id: string): Promise<void> => {
-    clearTimeout(timers.get(id));
-    timers.delete(id);
-    // One save per section at a time, so an older save can never land after a newer one.
-    if (inflight.has(id) || !pending.has(id)) return;
-    const text = pending.get(id)!;
-    pending.delete(id);
-    inflight.add(id);
+  const run = async (key: string): Promise<void> => {
+    clearTimeout(timers.get(key));
+    timers.delete(key);
+    // One save per section and target at a time, so an older save can never land after a newer one.
+    if (inflight.has(key) || !pending.has(key)) return;
+    const entry = pending.get(key)!;
+    pending.delete(key);
+    inflight.add(key);
+    discarded.delete(key);
     report();
     let ok = false;
-    try { ok = await opts.save(id, text); } catch { ok = false; }
-    inflight.delete(id);
+    try { ok = await opts.save(entry.id, entry.text, entry.target); } catch { ok = false; }
+    inflight.delete(key);
+    // A discard while the save was in flight means the editor now owns the section: do not resurrect it.
+    const wasDiscarded = discarded.delete(key);
     // A newer edit supersedes this attempt either way; it is saved next.
-    if (!ok && !pending.has(id)) failed.set(id, text);
-    if (ok && !pending.has(id)) failed.delete(id);
-    if (pending.has(id) && !timers.has(id)) { void run(id); return; }
+    if (!ok && !pending.has(key) && !wasDiscarded) failed.set(key, entry);
+    if (ok && !pending.has(key)) failed.delete(key);
+    if (pending.has(key) && !timers.has(key)) { void run(key); return; }
     report();
   };
 
   return {
-    edit(id, text) {
-      pending.set(id, text);
-      failed.delete(id);
-      clearTimeout(timers.get(id));
-      timers.set(id, setTimeout(() => { void run(id); }, delay));
+    edit(id, text, target) {
+      const key = keyOf(id, target);
+      pending.set(key, { id, text, target });
+      failed.delete(key);
+      clearTimeout(timers.get(key));
+      timers.set(key, setTimeout(() => { void run(key); }, delay));
       report();
     },
     retry() {
-      for (const [id, text] of Array.from(failed)) {
-        failed.delete(id);
-        if (!pending.has(id)) pending.set(id, text);
-        void run(id);
+      for (const [key, entry] of Array.from(failed)) {
+        failed.delete(key);
+        if (!pending.has(key)) pending.set(key, entry);
+        void run(key);
       }
     },
     flush() {
-      for (const id of Array.from(pending.keys())) void run(id);
+      for (const key of Array.from(pending.keys())) void run(key);
+    },
+    discard(id) {
+      let touched = false;
+      for (const map of [pending, failed]) {
+        for (const [key, entry] of Array.from(map)) {
+          if (entry.id !== id) continue;
+          map.delete(key);
+          clearTimeout(timers.get(key));
+          timers.delete(key);
+          touched = true;
+        }
+      }
+      for (const key of Array.from(inflight)) {
+        if (key.endsWith(`\u0000${id}`)) { discarded.add(key); touched = true; }
+      }
+      if (touched) report();
     },
     dispose() {
       for (const t of Array.from(timers.values())) clearTimeout(t);

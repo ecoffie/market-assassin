@@ -47,6 +47,8 @@ interface Props {
   sections: EditorSectionDef[];
   drafts: Record<string, EditorDraft | undefined>;
   onSectionChange: (id: string, text: string, html: string) => void;
+  /** Called after the editor's own save of a section succeeded. */
+  onSectionSaved?: (id: string) => void;
   onDraftSection?: (id: string) => Promise<void> | void;
   draftingSection?: string | null;
   canDraft: boolean;
@@ -213,7 +215,7 @@ function SectionEditable({
 export default function ProposalEditor(props: Props) {
   const {
     email, title, subtitle, pipelineId, rfpText, rfpFileName, saveFileName, sections, drafts,
-    onSectionChange, onDraftSection, draftingSection, canDraft, draftError,
+    onSectionChange, onSectionSaved, onDraftSection, draftingSection, canDraft, draftError,
     requirements = [], onRequirementStatus, onFindRequirements, findingRequirements,
     onExportPackage, exportingPackage, onClose,
     documents = [], onAddDocuments, addingDocuments, onRunCheck, checkRunning, checkResult, checkError,
@@ -281,11 +283,12 @@ export default function ProposalEditor(props: Props) {
         body: JSON.stringify({ section: id, label: def?.label || id, fileName: saveFileName, html: sectionHtml, text }),
       });
       pending.current.delete(id);
+      if (res.ok) onSectionSaved?.(id);
       setSaveState(res.ok ? (pending.current.size ? 'unsaved' : 'saved') : 'error');
     } catch {
       setSaveState('error');
     }
-  }, [email, saveFileName, sections]);
+  }, [email, saveFileName, sections, onSectionSaved]);
 
   const editorRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const registerRef = useCallback((id: string, el: HTMLDivElement | null) => { editorRefs.current[id] = el; }, []);

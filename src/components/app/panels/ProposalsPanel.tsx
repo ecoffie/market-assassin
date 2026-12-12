@@ -1136,12 +1136,14 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
   const sectionSaveFileName = uploadedRfp?.fileName || restoredDraftFile || 'untitled RFP';
   const sectionSaveCtx = useRef({ email, fileName: sectionSaveFileName });
   sectionSaveCtx.current = { email, fileName: sectionSaveFileName };
+  // Each queued edit carries the email and file name it was typed under, so a switch of proposal
+  // can never send old text to the new proposal's file. Pending edits are flushed at the switch.
+  useEffect(() => () => { sectionAutosaveRef.current?.flush(); }, [email, sectionSaveFileName]);
   const sectionAutosaveRef = useRef<SectionAutosave | null>(null);
   useEffect(() => {
     const autosave = createSectionAutosave({
       onState: setSectionSaveState,
-      save: async (id, text) => {
-        const { email: who, fileName } = sectionSaveCtx.current;
+      save: async (id, text, { email: who, fileName }) => {
         if (!who) return false;
         const label = [...RFP_SECTION_TABS, ...LOI_RESPONSE_SECTION_TABS].find(t => t.id === id)?.label || id;
         const res = await authedFetch(`/api/app/proposal/drafts?email=${encodeURIComponent(who)}`, who, {
@@ -1173,7 +1175,7 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
         },
       };
     });
-    if (drafts[sectionType]) sectionAutosaveRef.current?.edit(sectionType, text);
+    if (drafts[sectionType]) sectionAutosaveRef.current?.edit(sectionType, text, { email: sectionSaveCtx.current.email ?? '', fileName: sectionSaveCtx.current.fileName });
   }, [drafts]);
 
   // Word-style editor (2026-11-17). Edits arrive as text + html; generatedAt is kept so the editor
@@ -1187,6 +1189,9 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
   const [view, setView] = useState<'home' | 'new' | 'tools'>('home');
   const onEditorSectionChange = useCallback((id: string, text: string, html: string) => {
     const sectionType = id as SectionType;
+    // The Word-style editor owns this section from here; an older plain-text save must not
+    // be retried over it.
+    sectionAutosaveRef.current?.discard(id);
     setDrafts(prev => {
       const existing = prev[sectionType];
       const wordCount = text.split(/\s+/).filter(Boolean).length;
@@ -1194,6 +1199,10 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
       const target = [...RFP_SECTION_TABS, ...LOI_RESPONSE_SECTION_TABS].find(t => t.id === sectionType)?.targetWords || 300;
       return { ...prev, [sectionType]: { draft: text, html, wordCount, targetWords: target, generatedAt: 0 } };
     });
+  }, []);
+
+  const onEditorSectionSaved = useCallback((id: string) => {
+    sectionAutosaveRef.current?.discard(id);
   }, []);
 
   const copyDraftToClipboard = useCallback((sectionType: SectionType) => {
@@ -1789,6 +1798,7 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
         sections={currentSectionTabs}
         drafts={drafts}
         onSectionChange={onEditorSectionChange}
+        onSectionSaved={onEditorSectionSaved}
         onDraftSection={(id) => generateDraft(id as SectionType)}
         draftingSection={draftLoading}
         canDraft={!!uploadedRfp?.text?.trim()}
