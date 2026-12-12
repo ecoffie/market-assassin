@@ -7,6 +7,7 @@ import { saveSnapshot, readSnapshot, freshMeta, degradedMeta, isUpstreamOutage }
 import { getVocabulary } from '@/lib/market/vocabulary';
 import { resolveForecastAgencies, forecastAgencyOrExpr } from '@/lib/forecasts/agency-identity';
 import { mapsForecastRequest, mapsForecastDiscoveryMeta } from '@/lib/opportunities/maps-forecast-discovery';
+import { forecastListTotal } from '@/lib/forecasts/list-total';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -626,6 +627,8 @@ export async function GET(request: NextRequest) {
     const vocabFor = (code: string | null | undefined) => vocabByCode.get(String(code || '').trim()) || [];
 
     // Build response
+    const listDiscovery = forecastListDiscovery(searchParams);
+    const listTotal = forecastListTotal(count, listDiscovery?.coverage);
     const response = {
       success: true,
       query: {
@@ -636,18 +639,20 @@ export async function GET(request: NextRequest) {
         fiscalYear,
         search,
       },
-      // #1673: a count that did not come back is UNKNOWN (null), never 0. hasMore then falls back to "a full page".
+      // #1673: a count that did not come back is UNKNOWN (null), never 0, and so is the count for a buyer whose
+      // forecast coverage is unestablished (the query "succeeds" with 0, but nothing was measured). hasMore then falls
+      // back to "a full page".
       pagination: {
-        total: typeof count === 'number' ? count : null,
+        total: listTotal,
         limit,
         offset,
-        hasMore: typeof count === 'number' ? count > offset + limit : (forecasts?.length ?? 0) >= limit,
+        hasMore: typeof listTotal === 'number' ? listTotal > offset + limit : (forecasts?.length ?? 0) >= limit,
       },
       // #1673: the canonical Forecast coverage for this request (the SAME block the Maps Forecast horizon and MCP
       // read). coverage 'unestablished' = no requested buyer has a forecast publisher we hold: an empty list is a
       // coverage gap, not a measured zero. 'partial' names the uncovered buyers in coverage_gaps. Additive: the rows
       // above are unchanged.
-      discovery: forecastListDiscovery(searchParams),
+      discovery: listDiscovery,
       forecasts: [
         ...(forecasts?.map(f => ({
           id: f.id,
