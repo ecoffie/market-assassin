@@ -716,6 +716,19 @@ export async function GET(request: NextRequest) {
     // Deduped count drives pagination — NOT the raw DB count (which included dupes).
     const count = dedupedTotal;
 
+    // #3279: a pasted link names ONE exact notice, and it stays that notice (#1557). If a newer version of the same
+    // solicitation number exists, disclose it (same rule and wording as MCP lookup_solicitation). Cache-first: our DB.
+    let newerVersion: NewerVersion | null = null;
+    if (linkedNoticeId) {
+      const exact = (opportunities || []).find((o) => String(o.notice_id) === linkedNoticeId);
+      if (exact) {
+        newerVersion = await findNewerVersion(
+          { notice_id: String(exact.notice_id), solicitation_number: exact.solicitation_number ?? null, posted_date: exact.posted_date ?? null },
+          { client: supabase },
+        );
+      }
+    }
+
     // Transform to dashboard format
     const dashboardOpps: DashboardOpportunity[] = ((opportunities || []) as RawOpportunity[]).map((opp: RawOpportunity) => {
       const deadline = opp.response_deadline;
@@ -789,19 +802,6 @@ export async function GET(request: NextRequest) {
         urgency_level: getUrgencyLevel(deadline),
       };
     });
-
-    // #3279: a pasted link names ONE exact notice, and it stays that notice (#1557). If a newer version of the same
-    // solicitation number exists, disclose it (same rule and wording as MCP lookup_solicitation). Cache-first: our DB.
-    let newerVersion: NewerVersion | null = null;
-    if (linkedNoticeId) {
-      const exact = (opportunities || []).find((o) => String(o.notice_id) === linkedNoticeId);
-      if (exact) {
-        newerVersion = await findNewerVersion(
-          { notice_id: String(exact.notice_id), solicitation_number: exact.solicitation_number ?? null, posted_date: exact.posted_date ?? null },
-          { client: supabase },
-        );
-      }
-    }
 
     // Dedup already happened upstream (by solicitation_number, BEFORE pagination),
     // so this page's rows are already unique — no post-pagination filtering needed.
