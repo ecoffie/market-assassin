@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MODEL_TABLE, type ModelJob, type ModelSlot } from './model-table';
-import { isReasoningFamily, openAiChatParams } from '@/lib/chat/planner-config';
+import { isReasoningFamily, openAiChatParams, resolveAnswerReasoningEffort } from '@/lib/chat/planner-config';
 import { groqChatParams, isGptOss } from './groq-models';
 
 /**
@@ -68,11 +68,21 @@ async function bodiesFor(job: ModelJob): Promise<Wire[]> {
     await generateBriefingJson(job.job.split('.')[1] as 'daily' | 'weekly' | 'pursuit', 's', 'u', 500).catch(() => undefined);
     return wire();
   }
-  // Ask Mindy and proposal chat build their bodies with these helpers (planner-config.ts, proposal/chat route).
   return [job.primary, ...job.fallbacks].filter((s) => s.provider !== 'anthropic').map((s) => ({
-    provider: s.provider, model: s.default,
-    body: s.provider === 'openai' ? openAiChatParams(s.default, { temperature: 0.3, maxTokens: 500, reasoningEffort: s.reasoningEffort ?? undefined }) : groqChatParams(s.default, 500),
+    provider: s.provider, model: s.default, body: routeBody(job, s),
   }));
+}
+
+/**
+ * The body Ask Mindy / proposal chat send for a slot, built from the call's own arguments and NEVER from the slot's
+ * declaration (that would compare the table with itself). Planner (chat/route.ts:2002) and proposal chat
+ * (proposal/chat/route.ts:297) pass no reasoningEffort; the answer step (chat/route.ts:3053) passes
+ * resolveAnswerReasoningEffort(env), which is undefined here because the test env sets no CHAT_ANSWER_REASONING_EFFORT.
+ */
+export function routeBody(job: Pick<ModelJob, 'job'>, s: Pick<ModelSlot, 'provider' | 'default'>): Record<string, unknown> {
+  if (s.provider !== 'openai') return groqChatParams(s.default, 500);
+  const reasoningEffort = job.job === 'ask-mindy.answer' ? resolveAnswerReasoningEffort({}) : undefined;
+  return openAiChatParams(s.default, { temperature: 0.3, maxTokens: 500, reasoningEffort });
 }
 
 /** Rule 1 for one slot and the body it sent. Returns the violation, or null. */
@@ -98,6 +108,16 @@ describe('rule 1: every slot sends the reasoning_effort its table entry declares
       if (v) problems.push(v);
     }
     expect(problems).toEqual([]);
+  });
+
+  it('routeBody ignores the table: a reasoning slot declaring low fails against the none the routes send', () => {
+    const slot = { id: 'chat', provider: 'openai' as const, default: 'gpt-6-luna', reasoningEffort: 'low' as const };
+    for (const job of ['ask-mindy.planner', 'ask-mindy.answer', 'proposal.chat']) {
+      const body = routeBody({ job }, slot);
+      expect(body.reasoning_effort).toBe('none');
+      expect(reasoningViolation(slot, { provider: 'openai', model: slot.default, body })).toMatch(/sends reasoning_effort "none" but the table declares low/);
+      expect(reasoningViolation({ ...slot, reasoningEffort: 'none' }, { provider: 'openai', model: slot.default, body })).toBeNull();
+    }
   });
 
   it('the checker itself: omitted, mismatched and undeclared efforts are caught; a non-reasoning model sends none', () => {
