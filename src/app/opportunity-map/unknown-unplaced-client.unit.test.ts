@@ -47,6 +47,17 @@ describe('map client: unknown unplaced total (#1701)', () => {
     expect(partFrom('open', { pins: [] }, truthOf({ pins: [] })).unplacedTotal).toBe(0);
   });
 
+  it('an unknown in-view count (null) falls back to the pins actually drawn, never 0 (no false "none in view")', () => {
+    expect(partFrom('recompete', { pins: [{ id: 'a' }, { id: 'b' }], totalInView: null }, null).inview).toBe(2);
+    expect(partFrom('recompete', { pins: [], totalInView: null }, null).inview).toBe(0);
+    expect(partFrom('recompete', { pins: [{ id: 'a' }], totalInView: 412 }, null).inview).toBe(412);
+    // maybeJumpToSearch only zooms out when INVIEW is 0 and TOTAL > 0, so drawn pins keep the map where it is.
+    const jump = fn('maybeJumpToSearch');
+    expect(jump).toContain('(INVIEW||0)>0 || (TOTAL||0)===0');
+    const wouldJump = (INVIEW: number, TOTAL: number) => !((INVIEW || 0) > 0 || (TOTAL || 0) === 0);
+    expect(wouldJump(partFrom('recompete', { pins: [{ id: 'a' }, { id: 'b' }], totalInView: null }, null).inview as number, 50)).toBe(false);
+  });
+
   it('the aggregation counts only the listed rows when the unplaced total is unknown', () => {
     expect(SRC).toContain("unmappedTot+=Math.max(0,(p.unmappedTotal||0)-(typeof p.unplacedTotal==='number'?p.unplacedTotal:(p.unplaced?p.unplaced.length:0)));");
     expect(SRC).toContain("unplacedTot+=(typeof p.unplacedTotal==='number'&&p.unplacedTotal?p.unplacedTotal:p.unplaced.length);");

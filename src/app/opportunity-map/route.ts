@@ -2736,7 +2736,7 @@ const VIEWPORT_JS = `<script>
     // Pass the horizon m into toRow so recompete pins get the recompete shape (toRow cannot
     // read the global MODE during a merge, it is always open). open/forecast/grants key off p.src.
     var hc=horizonCount(d);
-    return {m:m,pins:(d.pins||[]).map(function(p){return toRow(p,m);}),total:hc.total,count:hc,capped:!!d.capped,inview:d.totalInView||0,unplaced:(d.unplaced||[]).map(unplacedToRow),unplacedTotal:(typeof d.unplacedTotal==='number'?d.unplacedTotal:(d.unplacedTotal===null?null:0)),unmappedTotal:(typeof d.unmappedForFilters==='number'?d.unmappedForFilters:(d.unmappedForFilters===null?null:0))};
+    return {m:m,pins:(d.pins||[]).map(function(p){return toRow(p,m);}),total:hc.total,count:hc,capped:!!d.capped,inview:(typeof d.totalInView==='number'?d.totalInView:(d.pins||[]).length),unplaced:(d.unplaced||[]).map(unplacedToRow),unplacedTotal:(typeof d.unplacedTotal==='number'?d.unplacedTotal:(d.unplacedTotal===null?null:0)),unmappedTotal:(typeof d.unmappedForFilters==='number'?d.unmappedForFilters:(d.unmappedForFilters===null?null:0))};
   }
   // Load ONE horizon for this round: cache → join an identical in-flight request → network.
   // Resolves {d, t, src} on success, {failed:true} on error, {aborted:true} when superseded.
