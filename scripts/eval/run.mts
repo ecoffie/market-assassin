@@ -34,7 +34,7 @@ import { runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, co
 import type { Baseline, SuiteContext, SuiteRun } from '../../src/lib/evals/types';
 import { historyRow, appendHistory, historyPath } from '../../src/lib/evals/history';
 import { deployedShaFor } from '../../src/lib/evals/deployed-sha';
-import { readTokenFile, recordBaselineRefusal } from '../../src/lib/evals/cli-args';
+import { numberFlag, readTokenFile, recordBaselineRefusal } from '../../src/lib/evals/cli-args';
 
 const argv = process.argv.slice(2);
 const arg = (k: string, d?: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
@@ -65,9 +65,11 @@ if (postDeploy) {
   only = new Set([...(only ?? allowed)].filter((id) => allowed.has(id)));
   if (!only.size) die('--only selects no case from the post-deploy subset');
 }
-const budget = Number(arg('budget-usd', suite.kind === 'model' ? '10' : '0'));
+// Strict numeric flags (rule 7): a missing value, NaN or a negative number exits 2 instead of running with a silent default.
+const num = (r: { value: number | undefined } | { error: string }) => ('error' in r ? die(r.error) : r.value);
+const budget = num(numberFlag(argv, 'budget-usd', { fallback: suite.kind === 'model' ? 10 : 0, min: 0 }))!;
 const configs = (arg('configs') ?? arg('config') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-const runs = arg('runs') ? Number(arg('runs')) : undefined;
+const runs = num(numberFlag(argv, 'runs', { integer: true, min: 1 }));
 // Every --record-baseline check runs BEFORE any paid call: a refused baseline must not spend the budget first.
 if (flag('record-baseline')) {
   const refusal = recordBaselineRefusal({ configs: configs.length, only, postDeploy, postDeployCases: suite.postDeploy?.cases.length ?? null });

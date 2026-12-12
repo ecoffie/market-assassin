@@ -1,0 +1,14 @@
+{
+ "dataset": {
+  "status": "seen",
+  "status_reason": "script-test fixture",
+  "labelled_by": {
+   "type": "agent",
+   "model": null,
+   "session_or_pr": null,
+   "blind_to_rules": true
+  },
+  "rubric_version": null
+ },
+ "labels": {}
+}

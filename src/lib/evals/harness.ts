@@ -13,6 +13,17 @@ import { buildRunFingerprint, canonicalJson, markPartial, type RunFingerprint } 
  * Q13: the run fingerprint for one suite × config, built BEFORE any case runs from the frozen case list. Every case's
  * input is hashed (`case:<id>`, its canonical JSON); the suite adds system prompts, tools, models and staging config.
  */
+
+/**
+ * Runs per case. A non-finite or non-integer value throws instead of running zero cases: `Math.max(1, NaN)` is NaN,
+ * and a `for (r < NaN)` loop runs nothing and the suite "passes" (2026-12-12, Data Core harness plan rule 7).
+ */
+export function runsPerCase(suite: Pick<Suite, 'kind' | 'defaultRuns'>, requested: number | undefined): number {
+  const n = requested ?? suite.defaultRuns ?? (suite.kind === 'model' ? 3 : 1);
+  if (!Number.isFinite(n) || !Number.isInteger(n)) throw new Error(`runs per case must be a whole number (got ${String(n)})`);
+  return Math.max(1, n);
+}
+
 export function suiteRunFingerprint<C extends EvalCase>(
   suite: Suite<C>, ctx: SuiteContext, opts: { git: { sha: string | null; dirty: boolean | null }; only?: ReadonlySet<string> | null; runs?: number; budgetUsd?: number; deployedSha?: string | null },
 ): RunFingerprint {
@@ -26,7 +37,7 @@ export function suiteRunFingerprint<C extends EvalCase>(
     prompts, tools: extra.tools === undefined ? null : extra.tools, cases: cases.map((c) => c.id),
     // Runs per case changes a k-of-n verdict; the suite adds its own (host, judge, …).
     settings: {
-      runs_per_case: Math.max(1, opts.runs ?? suite.defaultRuns ?? (suite.kind === 'model' ? 3 : 1)),
+      runs_per_case: runsPerCase(suite, opts.runs),
       // A budget can stop a run early; a stopped run must not share an id with a completed one.
       ...(suite.kind === 'model' && opts.budgetUsd !== undefined ? { budget_usd: opts.budgetUsd } : {}),
       ...(extra.settings ?? {}),
@@ -46,7 +57,7 @@ export async function runSuite<C extends EvalCase>(
   ctx: SuiteContext,
   opts: { runs?: number; only?: ReadonlySet<string> | null; sha?: string | null; now?: () => Date; fingerprint?: RunFingerprint | null } = {},
 ): Promise<SuiteRun> {
-  const runs = Math.max(1, opts.runs ?? suite.defaultRuns ?? (suite.kind === 'model' ? 3 : 1));
+  const runs = runsPerCase(suite, opts.runs);
   const results: CaseResult[] = [];
   let stopped: string | null = null;
   for (const c of suite.cases()) {
