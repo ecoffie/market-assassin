@@ -275,6 +275,49 @@ export function bestAnnouncedMatch(awards: AnnouncedAward[], piid: string): Anno
   return awards.find((a) => orderOwnNumbers(a.action, a.contract_numbers).some(wants)) ?? null;
 }
 
+/** How every surface labels an announced award (app award drawer, MCP get_award_detail). */
+export const ANNOUNCED_NOT_PUBLISHED_LABEL = 'Announced by DoD; not yet in the federal award record';
+
+/**
+ * What a contract-number lookup means when the federal award record (USAspending) has nothing: the ONE decision shared by
+ * the MCP get_award_detail tool and the app's /api/app/award-detail (rule 9).
+ *   - announced: the best announced award row (bestAnnouncedMatch); a modification is never promoted to the award.
+ *   - related: the other announced actions (orders, modifications) referencing this contract. Each amount is that action's.
+ *   - result_state: results = an announced award; partial = only related actions; unavailable = the check could not run.
+ *     Undefined only when the check ran and found nothing (a verified zero for this source).
+ */
+export interface AnnouncedResolution {
+  check: 'found' | 'none_found' | 'unavailable';
+  announced: AnnouncedAward | null;
+  related: AnnouncedAward[];
+  result_state?: 'results' | 'partial' | 'unavailable';
+  incomplete_reason?: string;
+  /** Set when check is unavailable. */
+  unavailable_reason?: string;
+}
+
+export async function resolveAnnouncedForContract(source: DodAwardsSource | null, piid: string): Promise<AnnouncedResolution> {
+  const found = await lookupAnnouncedByContractNumber(source, piid);
+  if (found.state === 'unavailable') {
+    return {
+      check: 'unavailable', announced: null, related: [], result_state: 'unavailable', unavailable_reason: found.reason,
+      incomplete_reason: 'No award record was found, but the announced Defense awards could not be checked.',
+    };
+  }
+  if (found.state === 'none_found') return { check: 'none_found', announced: null, related: [] };
+  const best = bestAnnouncedMatch(found.awards, piid);
+  const announced = best && best.action !== 'modification' ? best : null;
+  const related = found.awards.filter((a) => a !== announced);
+  if (announced) return { check: 'found', announced, related, result_state: 'results' };
+  if (related.length) {
+    return {
+      check: 'found', announced: null, related, result_state: 'partial',
+      incomplete_reason: 'No award record or announced award for this contract number; only announced modifications or orders referencing it were found.',
+    };
+  }
+  return { check: 'found', announced: null, related: [] };
+}
+
 const lower = (s: string | null | undefined) => String(s ?? '').toLowerCase();
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

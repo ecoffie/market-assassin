@@ -12,7 +12,7 @@
  * Fields NOT checked are listed in `passed_through` so a host never presents them as verified.
  */
 
-export const RECORD_CHECKS_VERSION = 'record-checks-v1';
+export const RECORD_CHECKS_VERSION = 'record-checks-v3';
 
 export interface RecordCheckInput {
   description: string | null;
@@ -184,7 +184,10 @@ function codeChecks(i: RecordCheckInput): RecordCheck[] {
   // Maintenance of equipment coded as a product (digit PSC), management support (R) or a clinical service (Q).
   // IT product codes (7xxx) include perpetual-license software, and their support renewals are coded both ways in
   // practice (held-out: IBM Cognos maintenance on 7C20, AI software maintenance on 7B22), so they are not flagged.
-  if (has(d, MAINTENANCE) && !has(d, PRODUCT_WORDS) && /^(\d|R|Q)/.test(psc) && !/^(R4|R6|7)/.test(psc)) {
+  // A maintenance TRUCK (vehicle PSC 23xx whose description names a body, chassis, GVWR or crane) is a product
+  // (fresh false alarm, 2026-12-11: "4X2 MAINTENANCE WITH CRANE, 11 FT BODY, 25000-26000 LBS GVWR").
+  const vehicleSpec = /^23/.test(psc) && / (GVWR|CHASSIS|BODY|CRANE|TRUCK|TRUCKS|VAN|VANS) /.test(d);
+  if (has(d, MAINTENANCE) && !has(d, PRODUCT_WORDS) && !vehicleSpec && /^(\d|R|Q)/.test(psc) && !/^(R4|R6|7)/.test(psc)) {
     out.push({
       field: 'psc', status: 'conflict', rule: 'maintenance_coded_as_product_or_support', recorded: pscLabel,
       likely: 'a J (equipment maintenance) or DG/DE (IT support) code',
@@ -235,24 +238,34 @@ const STATES: Record<string, string> = {
  * A site followed by the place-of-performance state ("FORT HOOD, TX" with PoP KILLEEN, TX) is in that state, and a
  * base town is a plausible place of performance, so it is not reported.
  */
-const SITE_PREFIX = / (?:(?:FCI|USP|FMC|FDC|MDC|FPC|FCC|MCC)(?: (?:FORT|FT))?|FORT|FT|CAMP|NAS|NSA|JBSA) ([A-Z]+)(?: ([A-Z]{2}|[A-Z]+(?: [A-Z]+)?))?/g;
+const SITE_PREFIX = / ((?:FCI|USP|FMC|FDC|MDC|FPC|FCC|MCC)(?: (?:FORT|FT))?|FORT|FT|CAMP|NAS|NSA|JBSA) ([A-Z]+)(?: ([A-Z]{2}|[A-Z]+(?: [A-Z]+)?))?/g;
 const SITE_SUFFIX = / ([A-Z]+) (?:AFB|VAMC|VA MEDICAL CENTER) /g;
 const SITE_STOP = new Set(['THE', 'AND', 'FOR', 'OF', 'AT', 'IN', 'TO', 'WITH', 'FROM', 'ORDERING', 'WHO', 'PERIOD']);
+/**
+ * Prison acronyms that are also other agencies (MCC = Millennium Challenge Corporation, FCC = Federal Communications
+ * Commission, FMC = Federal Maritime Commission, MDC = several state departments): a prison site only with prison
+ * context in the office or the description (fresh FY2026 false alarm, 2026-12-11: "MCC EVIDENCE PLATFORM").
+ */
+const AMBIGUOUS_PRISON = /^(MCC|FCC|FMC|MDC)\b/;
+const PRISON_CONTEXT = / (PRISON|PRISONS|BOP|CORRECTION|CORRECTIONS|CORRECTIONAL|INMATE|INMATES|DETENTION|FCI|USP|FDC|FPC|MCC|MDC|FMC|FCC) /;
 
-function siteWords(text: string, popState: string): string[] {
+function siteWords(text: string, popState: string, office = ''): string[] {
   const out: string[] = [];
+  const prisonContext = PRISON_CONTEXT.test(` ${up(office).trim()} `) || PRISON_CONTEXT.test(text.replace(/ (MCC|FCC|FMC|MDC) [A-Z]+/g, ' '));
   for (const m of text.matchAll(SITE_PREFIX)) {
-    const after = (m[2] ?? '').trim();
+    if (AMBIGUOUS_PRISON.test(m[1]) && !prisonContext) continue;
+    const after = (m[3] ?? '').trim();
     // "FORT HOOD TX" / "FORT HOOD TEXAS": the site's own state, when it is the place-of-performance state, settles it.
     if (popState && (after === popState || STATES[after] === popState || STATES[after.split(' ')[0]] === popState)) continue;
-    out.push(m[1]);
+    out.push(m[2]);
   }
   for (const m of text.matchAll(SITE_SUFFIX)) out.push(m[1]);
   return out.filter((w) => w.length >= 3 && !SITE_STOP.has(w));
 }
 
 /** A state name that is part of another place's name: Kansas City, Ohio River, Gulf of Maine, Virginia Beach. */
-const STATE_IN_PLACE_NAME = (name: string) => new RegExp(` (?:GULF OF|UNIVERSITY OF|LAKE) ${name} | ${name} (?:CITY|RIVER|VALLEY|BAY|LAKE|SOUND|BEACH|AVENUE|AVE|STREET|ST|ROAD|RD|HIGHWAY|HWY|COUNTY|STATE UNIVERSITY|TECH) `);
+// Also a state named as the ORIGIN of samples ("TEXAS CORES" analysed in a Tampa lab: fresh false alarm, 2026-12-11).
+const STATE_IN_PLACE_NAME = (name: string) => new RegExp(` (?:GULF OF|UNIVERSITY OF|LAKE) ${name} | ${name} (?:CITY|RIVER|VALLEY|BAY|LAKE|SOUND|BEACH|AVENUE|AVE|STREET|ST|ROAD|RD|HIGHWAY|HWY|COUNTY|STATE UNIVERSITY|TECH|CORES?|SAMPLES?|SPECIMENS?|SEDIMENTS?) `);
 
 function placeChecks(i: RecordCheckInput): RecordCheck[] {
   const popCity = up(i.popCity).trim();
@@ -269,7 +282,7 @@ function placeChecks(i: RecordCheckInput): RecordCheck[] {
   // Remote or hosted work is legitimately performed in the vendor's town even when a site is named (Codex on #3071).
   if (has(d, REMOTE_WORDS)) return [];
   // The awarding office can be in a different city from the work site. Only the work description supports this claim.
-  const named = siteWords(d, popState).filter((w) => !popCity.includes(w));
+  const named = siteWords(d, popState, i.awardingOffice ?? '').filter((w) => !popCity.includes(w));
   const state = Object.entries(STATES).find(([name, code]) => d.includes(` ${name} `) && code !== popState
     && !(name === 'VIRGINIA' && d.includes(' WEST VIRGINIA ')) && !STATE_IN_PLACE_NAME(name).test(d));
   if (!named.length && !state) return [];

@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import {
-  researchModeEnabledFor, toAnthropicTools, runResearchLoop, billedInputTokens, describeResearchError, groundAnswer, fullResult, progressLine, researchSystemPrompt, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, wantsReport, RESEARCH_SYNTHESIS_AT_CALLS,
+  researchModeEnabledFor, toAnthropicTools, runResearchLoop, billedInputTokens, describeResearchError, researchFailureReason, groundAnswer, fullResult, progressLine, researchSystemPrompt, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, wantsReport, RESEARCH_SYNTHESIS_AT_CALLS,
   RESEARCH_INSTRUCTIONS, RESEARCH_WITHHELD_TOOLS, RESEARCH_EXTRA_TOOLS, RESULT_CEILING_CHARS, FINAL_RESERVE_MS, researchToolDefs,
 } from './research-mode';
 import { MCP_CONNECTOR_INSTRUCTIONS } from '@/lib/mcp/schedule-discovery';
@@ -364,6 +364,13 @@ describe('a failed research turn keeps its cost and its cause', () => {
     expect(d.status).toBe(400);
     expect(d.message).toMatch(/credit balance is too low/);
     expect(d.progress).toEqual({ usage: { input: 500, output: 40, cacheRead: 2000, cacheWrite: 100 }, steps: 1, calls: 1 });
+  });
+  it('credit exhaustion is provider_quota (runners stop on it); an outage or a bug is provider_error', () => {
+    expect(researchFailureReason({ class: 'credit_balance_too_low', status: 400 })).toBe('provider_quota');
+    expect(researchFailureReason({ class: 'billing_error', status: 400 })).toBe('provider_quota');
+    expect(researchFailureReason({ class: 'Error', status: 402 })).toBe('provider_quota');
+    expect(researchFailureReason({ class: 'overloaded_error', status: 529 })).toBe('provider_error');
+    expect(researchFailureReason({ class: 'TypeError', status: null })).toBe('provider_error');
   });
   it('other provider errors keep their own type; a plain error its name', () => {
     expect(describeResearchError(Object.assign(new Error('529 overloaded'), { status: 529, error: { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } } }))).toMatchObject({ class: 'overloaded_error', status: 529, message: 'Overloaded' });

@@ -21,6 +21,17 @@ export interface ChatTurn {
   timing?: { ttft_ms: number | null; total_ms: number };
 }
 
+/**
+ * The error a turn carries when the model provider refused for billing (its credit ran out): the chat route sends
+ * `{type:'turn_failed', reason:'provider_quota'}`. Every later turn fails the same way until credit is added, so a
+ * runner that sees it stops (isProviderQuotaFailure) instead of spending its prompt list on it.
+ */
+export const PROVIDER_QUOTA_ERROR = 'provider_quota: the model provider refused for billing (credit exhausted); stop and add credit';
+
+export function isProviderQuotaFailure(error: string | null | undefined): boolean {
+  return String(error ?? '').startsWith('provider_quota:');
+}
+
 /** Read an SSE body to the end, noting when the first `"type":"token"` frame arrives. Exported for tests. */
 export async function readStreamTimed(res: Response, startedAt: number, now: () => number = Date.now): Promise<{ raw: string; ttft_ms: number | null; total_ms: number }> {
   if (!res.body) { const raw = await res.text(); return { raw, ttft_ms: /"type"\s*:\s*"token"/.test(raw) ? now() - startedAt : null, total_ms: now() - startedAt }; }
@@ -75,6 +86,8 @@ export function parseChatStream(raw: string): Omit<ChatTurn, 'error'> & { stream
     else if (e.type === 'mode' && e.mode === 'research') engine = 'research';
     else if (e.type === 'action' && typeof e.name === 'string') actions.push({ name: e.name, needs_confirm: e.needs_confirm === true });
     else if (e.type === 'error') streamError = String(e.message ?? 'stream error');
+    // A failed turn still streams a customer-facing apology as `token`s; this marks it failed so it is never graded.
+    else if (e.type === 'turn_failed') streamError ??= e.reason === 'provider_quota' ? PROVIDER_QUOTA_ERROR : `turn failed: ${String(e.reason ?? 'unknown')}`;
   }
   return { answer, evidence: evidenceFromTraces(traces), actions, engine, sessionId, usage, streamError };
 }

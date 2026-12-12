@@ -300,3 +300,15 @@ describe('/api/recompete #3100 follow-ups (same-day fresh Show-all count & Jan-3
   });
 });
 
+
+describe('/api/recompete follow_on_outcome (dark, #3153 guard)', () => {
+  it('every contract carries an unknown outcome and no extra query runs while no follow-on source is verified', async () => {
+    const res = await GET(new NextRequest('http://localhost/api/recompete?naics=541512&months=24&monthsMin=0'));
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.contracts.length).toBeGreaterThan(0);
+    for (const c of body.contracts) expect(c.follow_on_outcome).toMatchObject({ status: 'unknown', label: 'Follow-on not established yet' });
+    // Only the list query ran (no follow-on link lookup): monthsMin=0 skips the near-term count.
+    expect(calls.every((c) => !c.filters.some(([op, col]) => op === 'in' && col === 'predecessor_piid'))).toBe(true);
+  });
+});

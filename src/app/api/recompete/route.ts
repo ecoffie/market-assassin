@@ -30,6 +30,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { createClient } from '@supabase/supabase-js';
+import { outcomesFor } from '@/lib/recompete/follow-on-outcome';
 import { groupRecompetesByVehicle } from '@/lib/recompete/vehicle-grouping';
 import { parseNaicsCodes, naicsOrExpression } from '@/lib/recompete/query';
 import { federalToday, addMonthsIso } from '@/lib/dates/federal-day';
@@ -711,7 +712,7 @@ async function handleRecompeteGet(request: NextRequest) {
   // MINDY-007 reach: derive naics_description on the raw members too (same free
   // getNaics fill as the vehicles above), so both response arrays are consistent —
   // a consumer reading `contracts` instead of `vehicles` gets the description too.
-  const pageContracts = pageGroups.flatMap((g) => g.members).map((m) => {
+  const pageContractsBase = pageGroups.flatMap((g) => g.members).map((m) => {
     const row = m as { naics_code?: string; naics_description?: string | null };
     const code = String(row.naics_code || '').trim();
     return {
@@ -719,6 +720,10 @@ async function handleRecompeteGet(request: NextRequest) {
       naics_description: row.naics_description ?? (code ? getNaics(code)?.title ?? null : null),
     };
   });
+  // Kept / lost to a named winner / unknown, from VERIFIED follow-on links only (#3153 guard, follow-on-outcome.ts).
+  // No verified source today: every row is unknown and no query runs.
+  const pageOutcomes = await outcomesFor(supabase, pageContractsBase as Array<{ piid?: string | null; incumbent_uei?: string | null }>);
+  const pageContracts = pageContractsBase.map((c, i) => ({ ...c, follow_on_outcome: pageOutcomes[i] }));
 
   const nearTermExcluded = nearTermDefault
     ? await countNearTermWindow(usedQualityFilter, nearTermEndStr)

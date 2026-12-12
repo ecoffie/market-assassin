@@ -1,0 +1,22 @@
+{
+ "id": "B7",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-groq-low",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "Subject: Introduction – Larkspur Field Services, SDVOSB, Ready to Support Fort Bragg Facilities  \n\nDear Small‑Business Office Team,\n\nI hope this message finds you well. My name is **[Your Name]**, Business Development Manager at **Larkspur Field Services LLC**. We are a **Service‑Disabled Veteran‑Owned Small Business (SDVOSB)** based in Fayetteville, North Carolina, and we specialize in the same core competencies that support daily life on military installations:\n\n* **Facilities operations & maintenance** – HVAC, electrical, plumbing  \n* **Grounds maintenance & snow removal**  \n* **Minor construction & renovation** (projects up to $2 M)  \n\nOur team of 42 skilled professionals, all OSHA‑30 certified, is positioned to provide **24‑hour emergency response** within a 60‑mile radius of Fort Bragg, ensuring rapid resolution of any urgent facility issues.\n\n**Recent performance highlights**\n\n* County government facilities maintenance (2021‑2024) – $1.2 M  \n* Regional hospital HVAC replacement (2023) – $640 K  \n* Subcontractor on base grounds maintenance (2022‑2023) – $310 K  \n\nWe hold a **single‑project bond of $3 M (aggregate $8 M)** and are fully compliant with all applicable NAICS codes (561210, 238220, 561730).\n\nI would welcome the opportunity to discuss how Larkspur Field Services can become a trusted vendor for Fort Bragg’s facility and grounds needs. Please let me know a convenient time for a brief call or meeting, or feel free to reach out directly at **info@larkspur.example.com** or **[Phone Number]**.\n\nThank you for your consideration. I look forward to the possibility of supporting the mission at Fort Bragg.\n\nRespectfully,\n\n**[Your Full Name]**  \nBusiness Development Manager  \nLarkspur Field Services LLC  \ninfo@larkspur.example.com  \n[Phone Number]  \nFayetteville, NC 27501  ",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Groq"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19739,
+ "output_tokens": 447,
+ "cost_usd": 0.00371828,
+ "seconds": 2,
+ "error": null
+}

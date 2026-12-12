@@ -423,6 +423,17 @@ export function describeResearchError(err: unknown): { class: string; status: nu
   };
 }
 
+/**
+ * Why a research turn failed, for machines (eval runners), never shown to a customer. `provider_quota`: the model
+ * provider refused for billing (the account's credit ran out). Every later turn fails the same way within ~150 ms
+ * until someone adds credit, so a runner must stop rather than spend its whole prompt list on it (2026-12-04/05:
+ * 782 turns failed that way). Anything else is `provider_error`.
+ */
+export type ResearchFailureReason = 'provider_quota' | 'provider_error';
+export function researchFailureReason(failure: { class: string; status: number | null }): ResearchFailureReason {
+  return failure.class === 'credit_balance_too_low' || failure.class === 'billing_error' || failure.status === 402 ? 'provider_quota' : 'provider_error';
+}
+
 /** Did the customer ask for a report or assessment (a written deliverable), in their own words? */
 export function wantsReport(customerWords: string): boolean {
   return isDocumentCreationRequest(customerWords) || /\b(report|assessment|write[- ]?up|dossier|profile document)\b/i.test(customerWords || '');
@@ -432,6 +443,16 @@ export function wantsReport(customerWords: string): boolean {
 export function progressLine(label: string): string {
   return `Checking ${label.replace(/\s*\([^)]*\)\s*$/, '').toLowerCase()}.`;
 }
+
+/** What the customer reads when the research model failed (a provider error other than billing). */
+export const RESEARCH_FAILED_MESSAGE = 'I could not finish this research because a service did not respond. Please try again in a moment.';
+
+/**
+ * What the customer reads when the provider refused for billing (researchFailureReason === 'provider_quota'). The old
+ * text ("a service did not respond ... try again in a moment") was wrong for this case: every retry fails the same way
+ * until credit is added (2026-12-04/05). No billing detail is shown to the customer; ops are alerted instead.
+ */
+export const RESEARCH_UNAVAILABLE_MESSAGE = 'Research mode is unavailable right now because of a problem on our side, so I could not run this research. We have been alerted. Please try again later.';
 
 /** What the customer reads when research could not produce an answer in time. */
 export const RESEARCH_NO_ANSWER = 'This research is taking longer than I can wait, so I stopped before writing a recommendation. That says nothing about the market or the company. Please ask again, or narrow the question.';

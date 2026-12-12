@@ -13,7 +13,7 @@
  *     alone strains it), so it is no longer used for the tool round.
  *   - Every planner failure and every fallback is recorded (tool_errors + ops alert).
  */
-import { ASK_MINDY_SLOTS, resolveSlot } from '@/lib/llm/model-table';
+import { ASK_MINDY_SLOTS, RETIRING_MODELS, resolveSlot } from '@/lib/llm/model-table';
 import { refusalReason } from '@/lib/llm/model-makers';
 
 export type PlannerProvider = 'openai' | 'anthropic';
@@ -136,14 +136,8 @@ export interface AnswerTarget { provider: AnswerProvider; model: string }
 /** A3: the answer fallback when CHAT_ANSWER_FALLBACKS is unset. */
 export const DEFAULT_ANSWER_FALLBACK: AnswerTarget = { provider: 'openai', model: ASK_MINDY_SLOTS.answerFallback.default };
 
-/**
- * OpenAI models with an announced shutdown (OpenAI deprecations page; tasks/gpt-4o-retirement-dependencies-2026-11-15.md).
- * Data, not a switch: nothing here changes routing.
- */
-export const RETIRING_MODELS: Readonly<Record<string, { shutdown: string }>> = {
-  'gpt-4o': { shutdown: '2027-01-14' },
-  'gpt-4o-mini': { shutdown: '2027-01-14' },
-};
+/** Models with an announced shutdown: one list, kept in model-table.ts (retiringModelReport checks every slot). */
+export { RETIRING_MODELS } from '@/lib/llm/model-table';
 
 export interface RetiringDefault { row: 'A1' | 'A2' | 'A3'; name: string; model: string; shutdown: string }
 

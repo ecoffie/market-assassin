@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { buildFindPresentation, findOpportunities } from './find-opportunities';
 import { FOLLOW_ON_TIMING_FIND_RULE, FOLLOW_ON_TIMING_RULE, FOLLOW_ON_TIMING_NOTES, compactRecompeteTiming, recompeteTiming } from '@/lib/recompete/recompete-timing';
+import { FOLLOW_ON_OUTCOME_RULE } from '@/lib/recompete/follow-on-outcome';
 
 type Row = Record<string, unknown>;
 function fakeClient(tables: Record<string, Row[]>) {
@@ -73,5 +74,18 @@ describe('find_opportunities Coming back follow-on timing', () => {
       band: 'window', window_start: '2027-03-03', window_end: '2027-08-30', short: 'Mar 2027 – Aug 2027', likely_extended: false,
     });
     expect(compactRecompeteTiming(recompeteTiming(null, now))).toBeNull();
+  });
+});
+
+describe('find_opportunities Coming back follow_on_outcome (dark, #3153 guard)', () => {
+  it('every Coming back row carries {status: "unknown"} while no source is verified, and the rule is stated once', async () => {
+    const res = await findOpportunities(
+      { query: 'hospital renovation construction', agency: 'Department of Veterans Affairs', limit_per_horizon: 25 },
+      { client: fakeClient({ sam_opportunities: [], recompete_opportunities: [row('NEAR', '2027-02-01'), row('PAST', '2026-11-01')], agency_forecasts: [] }) },
+    );
+    const items = res.horizons.coming_back.items as Array<Record<string, unknown>>;
+    expect(items.length).toBeGreaterThan(0);
+    for (const i of items) expect(i.follow_on_outcome).toEqual({ status: 'unknown' });
+    expect(buildFindPresentation().host_rules.filter((r) => r === FOLLOW_ON_OUTCOME_RULE)).toHaveLength(1);
   });
 });

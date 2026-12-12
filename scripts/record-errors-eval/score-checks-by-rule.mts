@@ -22,7 +22,7 @@ const checkAwardRecord: typeof checkCurrent = arg('checks')
 
 type Case = { id: string; record: Record<string, any>; errors: Array<{ field: string; wrong_field?: string }> };
 function load(name: string): Case[] | null {
-  const file = { heldout: 'heldout-labels.json', t3: 'labels.json', fresh: 'fresh-labels.json' }[name];
+  const file = { heldout: 'heldout-labels.json', t3: 'labels.json', fresh: 'fresh-labels.json', 'fresh-v3': 'fresh-v3-labels.json' }[name];
   if (!file || !existsSync(D + file)) return null;
   const j = JSON.parse(readFileSync(D + file, 'utf8'));
   if (Array.isArray(j.cases)) return j.cases.filter((c: any) => !c.excluded && c.status !== 'excluded');

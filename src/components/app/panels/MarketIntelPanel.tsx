@@ -968,7 +968,7 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
               <FilterInput
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Titles, agencies, keywords (try OTA, CSO, IDIQ)"
+                placeholder="Search or paste a SAM.gov link (try OTA, CSO, IDIQ)"
               />
             </FilterField>
             <FilterField label="Notice Type">

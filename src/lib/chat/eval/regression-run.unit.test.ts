@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ANSWER_CAP, runBatch, diffRuns, shouldAlert, alertDecision, NO_EVIDENCE_ERROR, regressionReport, remaining, gradeTurn, regressionPrompts, type RegressionStore, type RegressionResult, type RegressionRun, type RegressionPrompt, type AskResult } from './regression-run';
 import type { CompetitionPrompt } from './competition-grade';
+import { PROVIDER_QUOTA_ERROR } from './chat-client';
 import type { BenchmarkPrompt } from './benchmark-run';
 
 function memoryStore(): RegressionStore & { runs: RegressionRun[]; rows: RegressionResult[] } {
@@ -196,6 +197,26 @@ describe('nightly cadence (a full run + alert every 10 minutes inside the 02:00â
     expect(out).toMatchObject({ run_id: 'run-1', cannot_grade: true, completed: false });
     expect(asks).toBe(3);
     expect(await store.openRun()).toBeNull();
+  });
+  it('credit exhausted: the run stops at the first such turn, is abandoned, and saves no result (2026-12-04/05)', async () => {
+    const store = memoryStore();
+    const many = regressionPrompts([C('C1'), C('C2'), C('C3'), C('C4'), C('C5')], []);
+    let asks = 0;
+    const out = await runBatch({
+      store, prompts: many, now: () => 0, newRunId: () => 'run-1', budgetMs: 10_000_000,
+      ask: async () => { asks++; return { ...answer('I could not finish this research because a service did not respond.'), error: PROVIDER_QUOTA_ERROR }; },
+    });
+    expect(out).toMatchObject({ run_id: 'run-1', provider_quota: true, completed: false, ran: [] });
+    expect(asks).toBe(1);
+    expect(store.rows).toHaveLength(0);
+    expect(await store.openRun()).toBeNull();
+  });
+  it('any other turn error is graded as not-graded and the run continues', async () => {
+    const store = memoryStore();
+    let asks = 0;
+    const out = await runBatch({ store, prompts: PROMPTS, now: () => 0, newRunId: () => 'run-1', budgetMs: 10_000_000, ask: async () => { asks++; return { ...answer(''), error: 'turn failed: provider_error' }; } });
+    expect(out.provider_quota).toBeUndefined();
+    expect(asks).toBe(PROMPTS.length);
   });
   it('one turn WITH evidence among the first ones keeps the run going', async () => {
     const store = memoryStore();

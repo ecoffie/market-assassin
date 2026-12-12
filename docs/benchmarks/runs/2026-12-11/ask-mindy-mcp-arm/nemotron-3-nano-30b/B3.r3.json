@@ -1,0 +1,17 @@
+{
+ "id": "B3",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "nemotron-3-nano-30b",
+ "model": "nvidia/nemotron-3-nano-30b-a3b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "<function=search_federal_events>\n<parameter=agency>\nArmy\n</parameter>\n<parameter=state>\nNorth Carolina\n</parameter>\n<parameter=near>\nFort Bragg\n</parameter>\n</function>",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 28960,
+ "output_tokens": 5994,
+ "cost_usd": 0.001959648,
+ "seconds": 21,
+ "error": null
+}

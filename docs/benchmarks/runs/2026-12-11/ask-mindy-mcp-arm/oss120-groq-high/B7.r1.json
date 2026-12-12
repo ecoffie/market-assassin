@@ -1,0 +1,22 @@
+{
+ "id": "B7",
+ "run": 1,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-groq-high",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**Subject:** Introduction – Larkspur Field Services, SDVOSB – Facilities & Grounds Support\n\nDear Small‑Business Office,\n\nI hope you are well. My name is [Your Name] and I am the [Title] of **Larkspur Field Services LLC**, a Service‑Disabled Veteran‑Owned Small Business (SDVOSB) based in Fayetteville, NC.\n\nWe specialize in facilities operations and maintenance (HVAC, electrical, plumbing), grounds maintenance, snow removal, and minor construction/renovation under $2 million. Our team of 42 staff members can respond 24 hours a day within a 60‑mile radius of Fort Bragg, and all of our supervisors hold OSHA 30 certification.\n\nRecent experience that aligns with Army base needs includes:\n- County government facilities maintenance (2021‑2024) – $1.2 M  \n- Regional hospital HVAC replacement (2023) – $640 K  \n- Subcontractor on a base grounds‑maintenance contract (2022‑2023) – $310 K  \n\nWe hold bonding of $3 M per occurrence / $8 M aggregate and are fully insured.\n\nI would welcome the opportunity to discuss how we can support Fort Bragg’s facility and grounds requirements and to be added to your small‑business vendor list. Please let me know a convenient time for a brief call or meeting.\n\nThank you for your consideration.\n\nBest regards,  \n[Your Name]  \n[Title] – Larkspur Field Services LLC  \nPhone: [Your Phone]  \nEmail: info@larkspur.example.com  \nWebsite: [Your Website] (if applicable)  ",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Groq"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19739,
+ "output_tokens": 650,
+ "cost_usd": 0.00386241,
+ "seconds": 2,
+ "error": null
+}

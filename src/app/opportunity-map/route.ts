@@ -8420,7 +8420,8 @@ const DRAWER_JS = `<script>
     return '<section class="osec" id="osec-overview">'+head+recompeteActivitySec(o,{})+(chips?'<div class="whatspecial" style="margin-top:12px">'+chips+'</div>':'')+recompeteFreshnessSec(o)+'</section>'
       + '<div id="mEstTop">'+recompeteValueTopHTML(o)+'</div>'
       + sec('Recompete facts','<div class="bf-grid">'+factRows+'</div>'
-          + ((rcTiming&&rcTiming.note)?'<div class="ai-note" data-testid="rc-follow-on-timing">'+esc(rcTiming.note+' '+rcTiming.basis)+'</div>':''),'facts')
+          + ((rcTiming&&rcTiming.note)?'<div class="ai-note" data-testid="rc-follow-on-timing">'+esc(rcTiming.note+' '+rcTiming.basis)+'</div>':'')
+          + '<div id="rcOutcomeBox" data-testid="rc-follow-on-outcome"></div>','facts')
       + toBlock
       + histSec
       + '<div id="rcCompBox"></div>'          // how the current award was competed (on-demand, fail-soft)
@@ -8526,13 +8527,25 @@ const DRAWER_JS = `<script>
   // Fetch agency intel + pricing on demand, then the BD roster — fail-soft, mirroring the
   // open-opp drawer's second (?intel=1) fetch + loadRoster. A slow/empty section collapses
   // silently (the ceiling/incumbent/task-order sections are already fully rendered).
+  // Recompete outcome (follow-on-outcome.ts): kept / lost to a named winner from a VERIFIED follow-on link only, read
+  // through the #3153 guard. Shown once the end date has passed or a verified outcome exists; unknown reads "Follow-on
+  // not established yet", never "not recompeted". Presentation only: the outcome rides the recompete-detail fetch.
+  function paintRecompeteOutcome(o,oc){
+    var box=document.getElementById('rcOutcomeBox'); if(!box)return;
+    var known=!!(oc&&oc.status&&oc.status!=='unknown');
+    var ended=!!(o&&o.exp&&isFinite(Date.parse(o.exp))&&Date.parse(String(o.exp).slice(0,10)+'T23:59:59Z')<Date.now());
+    if(!oc||(!known&&!ended)){ box.innerHTML=''; return; }
+    box.innerHTML='<div class="bf-grid"><div class="bf-row"><div class="bf-k">Follow-on</div><div class="bf-v">'+esc(String(oc.label||''))+'</div></div></div>';
+  }
+  window.__paintRecompeteOutcome=paintRecompeteOutcome;
   function loadRecompeteIntel(o){
     var box=document.getElementById('rcIntelBox'); if(!box)return;
-    fetch('/api/app/recompete-detail?naics='+encodeURIComponent(o.naics||'')+'&agency='+encodeURIComponent(o.agency||'')+'&title='+encodeURIComponent(o.title||''))
+    fetch('/api/app/recompete-detail?naics='+encodeURIComponent(o.naics||'')+'&agency='+encodeURIComponent(o.agency||'')+'&title='+encodeURIComponent(o.title||'')+'&piid='+encodeURIComponent(o.sol||'')+'&uei='+encodeURIComponent(o.uei||''))
       .then(function(r){return r.json();}).then(function(x){
         // GOS invariant #10: always render the intel skeleton (placeholders when empty), even on a
         // failed/empty fetch → renderRecompeteIntel({}). Never a silent collapse.
         box.innerHTML=renderRecompeteIntel((x&&x.success)?x.intel:{}); buildTabs();
+        paintRecompeteOutcome(o,x&&x.follow_on_outcome);
         loadRoster(o.agency,'rcIntelBox'); // OTHER agency contacts to network with (BD roster)
       }).catch(function(){ box.innerHTML=renderRecompeteIntel({}); buildTabs(); loadRoster(o.agency,'rcIntelBox'); });
   }
