@@ -191,6 +191,24 @@ describe('/forecasts summary fails closed (#1850)', () => {
     expect(m.alert).toHaveBeenCalledTimes(1);
     expect(m.revalidate).not.toHaveBeenCalledWith('/forecasts');
   });
+  it('a write or read-back that THROWS alerts, records the run, and does not revalidate', async () => {
+    const { kv } = await import('@vercel/kv');
+    const realGet = (kv.get as ReturnType<typeof vi.fn>).getMockImplementation()!;
+    let calls = 0;
+    (kv.get as ReturnType<typeof vi.fn>).mockImplementation(async (k: string) => {
+      if (k === KEY && ++calls === 2) throw new Error('KV timeout'); // 1st = previous, 2nd = read-back
+      return realGet(k);
+    });
+    try {
+      const body = await (await GET(req())).json();
+      expect(body.steps.forecasts.run).toMatchObject({ status: 'failed:write-error', exact: 36841 });
+      expect(m.alert).toHaveBeenCalledTimes(1);
+      expect(m.alert.mock.calls[0][0].html).toContain('npm run seo:build-forecast-summary -- --go');
+      expect(m.revalidate).not.toHaveBeenCalledWith('/forecasts');
+    } finally {
+      (kv.get as ReturnType<typeof vi.fn>).mockImplementation(realGet);
+    }
+  });
   it('a write that does not read back as publishable does not revalidate', async () => {
     m.build.mockResolvedValue(summary(36841, { version: 'v0' })); // wrong version: written, but never publishable
     const body = await (await GET(req())).json();

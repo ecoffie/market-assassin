@@ -65,7 +65,7 @@ async function forecasts(): Promise<Step> {
   const run = (status: string, extra: Record<string, unknown> = {}) => ({ status, durationMs: Date.now() - started, ...extra });
   const fail = async (status: string, detail: string, extra: Record<string, unknown> = {}): Promise<Step> => {
     // The step already fails (ok:false → 500 → cron_job_runs records it); the alert result rides on the run record.
-    const alert = await sendOpsAlert({ subject: '/forecasts summary not rebuilt', html: `<p>${detail}</p><p>status: ${status}. The page keeps serving the last good summary until it is 14 days old.</p>` })
+    const alert = await sendOpsAlert({ subject: '/forecasts summary not rebuilt', html: `<p>${detail}</p><p>status: ${status}. The page keeps serving the last good summary until it is 14 days old. After checking the data, rebuild by hand with <code>npm run seo:build-forecast-summary -- --go</code> (it does not apply the 80% floor).</p>` })
       .catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
     return { ok: false, detail, run: run(status, { ...extra, alerted: alert.ok, ...(alert.ok ? {} : { alertError: alert.error ?? 'unknown' }) }) };
   };
@@ -82,8 +82,13 @@ async function forecasts(): Promise<Step> {
   const counts = { builtAt: summary.builtAt, exact: summary.total, transferred: stats.transferred };
   const decision = decideForecastWrite(summary, stats.transferred, previous);
   if (!decision.write) return fail(decision.status, decision.reason, { ...counts, previousTotal: decision.previousTotal });
-  await kv.set(FORECAST_SUMMARY_KEY, summary, { ex: FORECAST_SUMMARY_TTL_SECONDS });
-  const readBack = evaluateSummary(await kv.get(FORECAST_SUMMARY_KEY));
+  let readBack: ReturnType<typeof evaluateSummary>;
+  try {
+    await kv.set(FORECAST_SUMMARY_KEY, summary, { ex: FORECAST_SUMMARY_TTL_SECONDS });
+    readBack = evaluateSummary(await kv.get(FORECAST_SUMMARY_KEY));
+  } catch (err) {
+    return fail('failed:write-error', `${err instanceof Error ? err.message : String(err)}; /forecasts not revalidated`, counts);
+  }
   if (!readBack.available || readBack.builtAt !== summary.builtAt) {
     return fail('failed:read-back', `summary written but read back as ${readBack.available ? 'a different build' : `unavailable (${readBack.reason})`}; /forecasts not revalidated`, counts);
   }
