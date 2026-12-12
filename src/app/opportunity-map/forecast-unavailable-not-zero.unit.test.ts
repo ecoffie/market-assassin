@@ -3,7 +3,7 @@
  *
  * After canonical Forecast coverage (#1667) the forecast-map API returns totalForFilters: null and
  * discovery.coverage 'unestablished' for a buyer with no forecast publisher (NOAA, HUD, SBA, COMMERCE,
- * FAA). The client used to read it as `d.totalForFilters||0` and print "0". Four meanings must survive
+ * DLA). The client used to read it as `d.totalForFilters||0` and print "0". Four meanings must survive
  * to the screen: ok (0 is real) · partial (measured count + named gaps) · unavailable · unknown.
  * The client helpers are EXECUTED here (extracted from the served source), not just grepped.
  */
@@ -27,14 +27,14 @@ const fmt = (n: number) => String(n);
 
 // Real production responses (getmindy.ai @ 1151aa9a, 2026-09-23), trimmed to the fields that matter.
 const NOAA = { success: true, totalForFilters: null, unmappedForFilters: null, pins: [], discovery: { coverage: 'unestablished', coverage_gaps: [{ requested: 'NOAA', reason: 'unresolved_publisher' }] } };
-const FAA = { success: true, totalForFilters: null, unmappedForFilters: null, pins: [], discovery: { coverage: 'unestablished', coverage_gaps: [{ requested: 'FAA', reason: 'publisher_without_forecasts' }] } };
+const DLA = { success: true, totalForFilters: null, unmappedForFilters: null, pins: [], discovery: { coverage: 'unestablished', coverage_gaps: [{ requested: 'DLA', reason: 'publisher_without_forecasts' }] } };
 const EPA_ZERO = { success: true, totalForFilters: 0, unmappedForFilters: 0, pins: [], discovery: { coverage: 'ok' } };
 const PARTIAL = { success: true, totalForFilters: 15, unmappedForFilters: 1, pins: [], discovery: { coverage: 'partial', coverage_gaps: [{ requested: 'NOAA', reason: 'unresolved_publisher' }] } };
 const COUNT_FAILED = { success: true, totalForFilters: null, unmappedForFilters: 3, pins: [] };
 
 describe('horizonCount keeps four meanings apart', () => {
-  it('unavailable (NOAA, FAA) → total null, never 0', () => {
-    for (const d of [NOAA, FAA]) {
+  it('unavailable (NOAA, DLA) → total null, never 0', () => {
+    for (const d of [NOAA, DLA]) {
       const c = lib.horizonCount(d);
       expect(c.state).toBe('unavailable');
       expect(c.total).toBeNull();
