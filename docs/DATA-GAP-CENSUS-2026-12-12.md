@@ -111,7 +111,37 @@ Keyword counts are lower bounds, not totals.
 
 **Drift.** The same measurement showed that audited child counts drift as the corpus grows (CMS 80 → 144, NIH 34 → 290). ecoffie/market-assassin#3284 re-audits those two and makes `verify:forecast-agency` treat audited rows as a floor.
 
-**Not yet checked:** the other "identity gap?" rows in the table above (OPO, AMS, US Mint, Bureau of Prisons, …) need the same measurement.
+### Remaining identity-gap candidates (measurement requested 2026-12-12, pending)
+
+These top-60 sub-agencies read as `unresolved_publisher`, but their parent department publishes forecasts, so their rows may already be held under the parent. Each needs the same read-only measurement before any registry change: exact `bureau` / `contracting_office` strings and counts. Until then they are **unproven**, not covered and not confirmed gaps.
+
+| Sub-agency | Parent | FY25 contract $B | Early hint from the 16:05:40Z measurement |
+|---|---|---:|---|
+| Office of Procurement Operations (OPO) | DHS | 3.86 | — |
+| Agricultural Marketing Service (AMS) | USDA | 3.67 | — |
+| United States Mint | Treasury | 2.51 | — |
+| Departmental Offices | Treasury | 2.19 + 0.66 | — |
+| Federal Prison System / Bureau of Prisons | DOJ | 2.05 | — |
+| Offices, Boards and Divisions | DOJ | 1.89 | — |
+| Office of the Asst. Secretary for Administration and Management | DOL | 1.75 | — |
+| Indian Health Service (IHS) | HHS | 1.44 | `IHS` listed with **4,059** rows (exact bureau string not yet confirmed) |
+| Asst. Secretary for Preparedness and Response (ASPR) | HHS | 1.38 | — |
+| U.S. Marshals Service | DOJ | 1.30 | — |
+| Federal Highway Administration (FHWA) | DOT | 1.21 | — |
+| Bureau of Reclamation | DOI | 1.07 | — |
+| Maritime Administration (MARAD) | DOT | 0.91 | — |
+| Bureau of Land Management (BLM) | DOI | 0.68 | — |
+| Bureau of Engraving and Printing (BEP) | Treasury | 0.67 | `BEP` listed with **23** rows (exact string not yet confirmed) |
+
+Together these come to about **$27B** of FY2025 contract dollars.
+
+**Other bureaus already seen under covered parents** in the same measurement are not in the top-60 table, but they are candidates for the same treatment:
+- HHS: HRSA 178, ASA 36, ACF 34, OMAS 5, AHRQ 3, ASPE 1.
+- Treasury: FinCEN 53, Fiscal Service 31, TTB 18, TIGTA 3, CDFI 1.
+- DHS: FLETC, DHS HQ, plus one stray `DHS HQ/FEMA` row next to FEMA's 160.
+
+**Measurement requested:** every `bureau` under DHS, USDA, DOI, DOT, DOJ, DOL, Treasury and HHS; the `contracting_office` breakdown where `bureau` is flat; and a targeted check for each candidate above. Held candidates become child identities in one PR (the #3281 pattern). Any not held move to the source-gap list.
+
 
 ## Other data gaps already documented in the repo (not re-measured here)
 
