@@ -322,6 +322,11 @@ export async function runResearchLoop(a: {
   maxCalls?: number;
   now?: () => number;
   effort?: string;
+  /**
+   * Harness v2 (src/lib/ask-mindy/harness, ASK_MINDY_HARNESS, preview + allowlist only). When the model answers with no
+   * tool call, the harness may send it back (a continuation, the final step or a claim fix). Absent = unchanged loop.
+   */
+  harness?: { onAnswer(answer: string, calls: Array<{ tool: string; result_excerpt: string }>): string | null };
 }): Promise<LoopResult> {
   const now = a.now ?? Date.now;
   const t0 = now();
@@ -340,6 +345,8 @@ export async function runResearchLoop(a: {
   let calls = 0;
   let steps = 0;
   let forced: StopReason | null = null;
+  /** The turn's tool calls and results, for the harness evidence check (collected only when a harness is set). */
+  const harnessCalls: Array<{ tool: string; result_excerpt: string }> = [];
 
   while (true) {
     if (!forced) {
@@ -422,6 +429,7 @@ export async function runResearchLoop(a: {
         const f = fullResult(r.content);
         if (f.cut) resultsCut.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', chars: f.cut });
         evidence.push(r.content);
+        if (a.harness) harnessCalls.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', result_excerpt: r.content });
         return { type: 'tool_result', tool_use_id: r.id, content: f.content, ...(r.isError ? { is_error: true } : {}) };
       });
       for (const u of over) blocks.push({ type: 'tool_result', tool_use_id: String(u.id), content: 'Not run: the tool-call limit for this answer was reached. Answer from what you have.', is_error: true });
@@ -429,6 +437,16 @@ export async function runResearchLoop(a: {
       continue;
     }
     const text = textOf(res.content as Array<{ type: string; text?: string }>);
+    // Harness v2: Mindy checks the answer in code; it may send the model back once more. Never after a forced stop (a
+    // limit or the deadline), never on a cut-off step, and never without time left for another step.
+    if (a.harness && text && !forced && res.stop_reason !== 'max_tokens' && left() > FINAL_RESERVE_MS) {
+      const next = a.harness.onAnswer(text, harnessCalls);
+      if (next) {
+        msgs.push({ role: 'assistant', content: res.content as unknown as Array<Record<string, unknown>> });
+        msgs.push({ role: 'user', content: [{ type: 'text', text: next }] });
+        continue;
+      }
+    }
     // A step cut off at max_tokens never runs its (partial) tool call: stop_reason is not 'tool_use'. Its text, if any,
     // is returned marked truncated so the caller does not present it as complete.
     return { text, stop: text ? (forced ?? 'done') : 'no_answer', calls, steps, usage, evidence, resultsCut, ...(res.stop_reason === 'max_tokens' ? { truncated: true } : {}) };

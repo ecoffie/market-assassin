@@ -1,0 +1,85 @@
+/**
+ * Ask Mindy harness v2 for research mode (Eric 2026-12-12: "port harness v2 into Ask Mindy research mode").
+ *
+ * OFF by default. Runs only when ALL hold: ASK_MINDY_HARNESS=true, the deployment is NOT production (VERCEL_ENV !==
+ * 'production'), and the signed-in email is on ASK_MINDY_HARNESS_ALLOWLIST (exact addresses; internal or test accounts).
+ * The model is ASK_MINDY_HARNESS_MODEL (default claude-haiku-5-5). With the flag off, research mode is byte-identical to
+ * before (flag-off-identical.unit.test.ts).
+ *
+ * The controller follows the evaluated v2 loop (scripts/eval/mcp-arm/run.mts, arm harness2):
+ *   1. requirements and the depth method are added to the per-turn system part;
+ *   2. when the model answers, Mindy checks the evidence in code: an uninvestigated CORE requirement gets a
+ *      continuation (at most 2), with the draft carried forward;
+ *   3. if a continuation ran, or a requirement is not confirmed, one final step rewrites from the draft;
+ *   4. one claim check: figures, dates and contacts not in the evidence (factViolations) PLUS names not in the evidence
+ *      (nameViolations, new) go through one claim-fix rewrite.
+ */
+import { factViolations } from '@/lib/chat/eval/benchmark-grade';
+import { CLAUDE_FAST_MODEL } from '@/lib/llm/claude-models';
+import { nameViolations } from './names';
+import {
+  claimFixV2, continuationV2, DEPTH_METHOD, finalStepV2, promptRequirementsV2, requirementsForV2, statusV2, type ToolCallEvidence,
+} from './requirements';
+
+export const HARNESS_MAX_CONTINUATIONS = 2;
+
+type Env = Record<string, string | undefined>;
+
+export function harnessEnabledFor(email: string | null | undefined, env: Env = process.env): boolean {
+  if (env.ASK_MINDY_HARNESS !== 'true' || !email) return false;
+  if (env.VERCEL_ENV === 'production') return false; // preview only, whatever the allowlist says
+  const list = (env.ASK_MINDY_HARNESS_ALLOWLIST || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  return list.includes(email.trim().toLowerCase());
+}
+
+export function harnessModel(env: Env = process.env): string {
+  return env.ASK_MINDY_HARNESS_MODEL?.trim() || CLAUDE_FAST_MODEL;
+}
+
+export type HarnessLogEntry =
+  | { step: 'status'; statuses: Array<{ id: string; core: boolean; status: string }>; continued: boolean }
+  | { step: 'final' }
+  | { step: 'claim_check'; violations: string[]; rewrite: boolean };
+
+export interface HarnessController {
+  /** Question type matched (for the trace). */
+  type: string;
+  /** Added to the per-turn system part (after the cache breakpoint). */
+  systemAddition: string;
+  /**
+   * Called when the model returns an answer with no tool call. Returns the next user message (continuation, final step
+   * or claim fix), or null to accept the answer.
+   */
+  onAnswer(answer: string, calls: ToolCallEvidence[]): string | null;
+  log: HarnessLogEntry[];
+}
+
+export function createHarness(question: string, opts: { attachments?: string } = {}): HarnessController {
+  const reqs = requirementsForV2(question);
+  let continuations = 0;
+  let finalised = false;
+  let rewritten = false;
+  const log: HarnessLogEntry[] = [];
+  return {
+    type: reqs.type,
+    systemAddition: `Research method:\n${DEPTH_METHOD}\n\n${promptRequirementsV2(reqs.requirements)}`,
+    log,
+    onAnswer(answer, calls) {
+      const st = statusV2(reqs.requirements, calls);
+      const more = continuations < HARNESS_MAX_CONTINUATIONS ? continuationV2(st, answer) : null;
+      log.push({ step: 'status', statuses: st.map((x) => ({ id: x.id, core: x.core, status: x.status })), continued: !!more });
+      if (more) { continuations++; return more; }
+      const allConfirmed = st.every((x) => x.status === 'confirmed');
+      if (!finalised && (continuations > 0 || !allConfirmed)) { finalised = true; log.push({ step: 'final' }); return finalStepV2(st, answer); }
+      const evidence = calls.map((c) => c.result_excerpt).join('\n');
+      const v = [
+        ...factViolations({ answer, evidence, attachments: opts.attachments ?? '' }),
+        ...nameViolations(answer, `${evidence}\n${opts.attachments ?? ''}`),
+      ];
+      const rewrite = v.length > 0 && !rewritten;
+      log.push({ step: 'claim_check', violations: v.slice(0, 20), rewrite });
+      if (rewrite) { rewritten = true; return claimFixV2(v); }
+      return null;
+    },
+  };
+}
