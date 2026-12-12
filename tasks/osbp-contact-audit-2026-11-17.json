@@ -11,7 +11,7 @@
    "key": "CBP",
    "email_stored": "cbp-smallbusiness@cbp.dhs.gov",
    "email_status": "different_published",
-   "email_published": "CBP-IPOP@cbp.dhs.gov",
+   "email_published": "staff.redacted.d519bdcc@cbp.dhs.gov",
    "phone_stored": "(202) 344-1550",
    "phone_status": "different_published",
    "phone_published": "(202) 553-6456",
@@ -23,13 +23,13 @@
    "broken_links": [
     "https://www.cbp.gov/trade/acquisition-gateway (404)"
    ],
-   "notes": "DHS SB Specialists page is in DHS content archive (labelled possibly outdated) but shows Last Updated 10/01/2026. DHS OSDBU Executive Director per https://www.dhs.gov/osdbu: Dina Thompson. SB Specialists: David Harrod (202) 553-6456 and Ivette Jorge (202) 556-6545, both CBP-IPOP@cbp.dhs.gov."
+   "notes": "DHS SB Specialists page is in DHS content archive (labelled possibly outdated) but shows Last Updated 10/01/2026. DHS OSDBU Executive Director per https://www.dhs.gov/osdbu: Dina Thompson. SB Specialists: David Harrod (202) 553-6456 and Ivette Jorge (202) 556-6545, both staff.redacted.d519bdcc@cbp.dhs.gov."
   },
   {
    "key": "ICE",
    "email_stored": "ice-smallbusiness@ice.dhs.gov",
    "email_status": "different_published",
-   "email_published": "Samuel.L.Thompson@ice.dhs.gov",
+   "email_published": "staff.redacted.88af9a27@ice.dhs.gov",
    "phone_stored": "(202) 732-2600",
    "phone_status": "different_published",
    "phone_published": "(202) 329-0703",
@@ -77,13 +77,13 @@
    "broken_links": [
     "https://www.fema.gov/about/doing-business-with-fema (404)"
    ],
-   "notes": "DHS SB Specialists page is in DHS content archive (labelled possibly outdated) but shows Last Updated 10/01/2026. DHS OSDBU Executive Director per https://www.dhs.gov/osdbu: Dina Thompson. Amy Connolly (202) 714-2706 FEMA-SB@fema.dhs.gov; Mary Klock (202) 445-7922 Mary.Klock@fema.dhs.gov."
+   "notes": "DHS SB Specialists page is in DHS content archive (labelled possibly outdated) but shows Last Updated 10/01/2026. DHS OSDBU Executive Director per https://www.dhs.gov/osdbu: Dina Thompson. Amy Connolly (202) 714-2706 FEMA-SB@fema.dhs.gov; Mary Klock (202) 445-7922 staff.redacted.ca851d0f@fema.dhs.gov."
   },
   {
    "key": "USSS",
    "email_stored": "usss.osdbu@usss.dhs.gov",
    "email_status": "different_published",
-   "email_published": "kimberly.witcher@usss.dhs.gov",
+   "email_published": "staff.redacted.615bfc47@usss.dhs.gov",
    "phone_stored": "(202) 406-5800",
    "phone_status": "different_published",
    "phone_published": "(202) 406-9683",
@@ -95,13 +95,13 @@
    "broken_links": [
     "https://www.secretservice.gov/about/doing-business (404)"
    ],
-   "notes": "DHS SB Specialists page is in DHS content archive (labelled possibly outdated) but shows Last Updated 10/01/2026. DHS OSDBU Executive Director per https://www.dhs.gov/osdbu: Dina Thompson. Personal address only: Kimberly Witcher, Small Business Specialist; alternate Riquelme Torres-Aviles (202) 768-1076 riquelme.torres-aviles@usss.dhs.gov."
+   "notes": "DHS SB Specialists page is in DHS content archive (labelled possibly outdated) but shows Last Updated 10/01/2026. DHS OSDBU Executive Director per https://www.dhs.gov/osdbu: Dina Thompson. Personal address only: Kimberly Witcher, Small Business Specialist; alternate Riquelme Torres-Aviles (202) 768-1076 staff.redacted.ff7ddfab@usss.dhs.gov."
   },
   {
    "key": "CISA",
    "email_stored": "cisa.osdbu@cisa.dhs.gov",
    "email_status": "different_published",
-   "email_published": "melody.hinkle@mail.cisa.dhs.gov",
+   "email_published": "staff.redacted.38460e6d@mail.cisa.dhs.gov",
    "phone_stored": "(703) 235-8000",
    "phone_status": "different_published",
    "phone_published": "(202) 812-0440",
@@ -167,7 +167,7 @@
    "key": "ATF",
    "email_stored": "atf.osdbu@atf.gov",
    "email_status": "different_published",
-   "email_published": "john.klar@atf.gov",
+   "email_published": "staff.redacted.298855bd@atf.gov",
    "phone_stored": "(202) 648-8010",
    "phone_status": "not_published",
    "phone_published": null,
@@ -199,7 +199,7 @@
    "key": "USMS",
    "email_stored": "usms.osdbu@usdoj.gov",
    "email_status": "different_published",
-   "email_published": "shandora.acrey@usdoj.gov",
+   "email_published": "staff.redacted.3a7d872c@usdoj.gov",
    "phone_stored": "(703) 740-1400",
    "phone_status": "different_published",
    "phone_published": "(703) 740-9467",
@@ -265,7 +265,7 @@
    "key": "FDA",
    "email_stored": "fda.osdbu@fda.hhs.gov",
    "email_status": "different_published",
-   "email_published": "cynthia.anderson@hhs.gov",
+   "email_published": "staff.redacted.1d51945b@hhs.gov",
    "phone_stored": "(301) 796-9440",
    "phone_status": "not_published",
    "phone_published": null,
@@ -302,7 +302,7 @@
    "key": "NNSA",
    "email_stored": "nnsa.osbp@nnsa.doe.gov",
    "email_status": "different_published",
-   "email_published": "Chelsea.Murphy@nnsa.doe.gov",
+   "email_published": "staff.redacted.b7d82889@nnsa.doe.gov",
    "phone_stored": "(505) 845-4403",
    "phone_status": "different_published",
    "phone_published": "505-845-6404",
@@ -314,7 +314,7 @@
    "broken_links": [
     "https://www.energy.gov/nnsa/nnsa-small-business-programs (404)"
    ],
-   "notes": "Phone from DOE SBPM directory https://www.energy.gov/osbp/small-business-program-manager-directory, which also lists Temidayo \"Temi\" Osinuga, Small Business Program Manager, Acting (temidayo.osinuga@nnsa.doe.gov). Not a shared mailbox."
+   "notes": "Phone from DOE SBPM directory https://www.energy.gov/osbp/small-business-program-manager-directory, which also lists Temidayo \"Temi\" Osinuga, Small Business Program Manager, Acting (staff.redacted.220e84ad@nnsa.doe.gov). Not a shared mailbox."
   },
   {
    "key": "IRS",
@@ -396,7 +396,7 @@
    "source_url": "https://sbo.faa.gov/page/?pageName=The+SBO+Team",
    "checked_at": "2026-11-17",
    "broken_links": [],
-   "notes": "No shared SB mailbox; only individual staff emails (e.g. allen.bresley@faa.gov, (609) 485-4380). General (866) 835-5322. Stored faa.gov forecastUrl returned 403. Page mailto for Christine Sager points to a different address than displayed."
+   "notes": "No shared SB mailbox; only individual staff emails (e.g. staff.redacted.bb122c37@faa.gov, (609) 485-4380). General (866) 835-5322. Stored faa.gov forecastUrl returned 403. Page mailto for Christine Sager points to a different address than displayed."
   },
   {
    "key": "HUD",
@@ -745,7 +745,7 @@
    "key": "FLETC",
    "email_stored": "fletc.osdbu@fletc.dhs.gov",
    "email_status": "different_published",
-   "email_published": "allan.w.gray@fletc.dhs.gov",
+   "email_published": "staff.redacted.1c50f815@fletc.dhs.gov",
    "phone_stored": "(912) 267-2100",
    "phone_status": "different_published",
    "phone_published": "(912) 267-3631",
@@ -961,7 +961,7 @@
    "key": "NIST",
    "email_stored": "osdbu@doc.gov",
    "email_status": "different_published",
-   "email_published": "derek.greene@nist.gov",
+   "email_published": "staff.redacted.e12979aa@nist.gov",
    "phone_stored": "(202) 482-1472",
    "phone_status": "different_published",
    "phone_published": "301-975-2166",
@@ -1886,7 +1886,7 @@
    "after": {
     "director": "ATF OSDBU Director",
     "directorVerified": null,
-    "email": "john.klar@atf.gov",
+    "email": "staff.redacted.298855bd@atf.gov",
     "emailVerified": "2026-11"
    }
   },
@@ -2030,7 +2030,7 @@
    "after": {
     "director": "CBP OSDBU Director",
     "directorVerified": null,
-    "email": "CBP-IPOP@cbp.dhs.gov",
+    "email": "staff.redacted.d519bdcc@cbp.dhs.gov",
     "emailVerified": "2026-11"
    }
   },
@@ -2078,7 +2078,7 @@
    "after": {
     "director": "CISA OSDBU Director",
     "directorVerified": null,
-    "email": "melody.hinkle@mail.cisa.dhs.gov",
+    "email": "staff.redacted.38460e6d@mail.cisa.dhs.gov",
     "emailVerified": "2026-11"
    }
   },
@@ -2302,7 +2302,7 @@
    "after": {
     "director": "FDA OSDBU Director",
     "directorVerified": null,
-    "email": "cynthia.anderson@hhs.gov",
+    "email": "staff.redacted.1d51945b@hhs.gov",
     "emailVerified": "2026-11"
    }
   },
@@ -2366,7 +2366,7 @@
    "after": {
     "director": "FLETC OSBP Director",
     "directorVerified": null,
-    "email": "allan.w.gray@fletc.dhs.gov",
+    "email": "staff.redacted.1c50f815@fletc.dhs.gov",
     "emailVerified": "2026-11"
    }
   },
@@ -2542,7 +2542,7 @@
    "after": {
     "director": "ICE OSDBU Director",
     "directorVerified": null,
-    "email": "Samuel.L.Thompson@ice.dhs.gov",
+    "email": "staff.redacted.88af9a27@ice.dhs.gov",
     "emailVerified": "2026-11"
    }
   },
@@ -2750,7 +2750,7 @@
    "after": {
     "director": "DOC OSDBU Director",
     "directorVerified": null,
-    "email": "derek.greene@nist.gov",
+    "email": "staff.redacted.e12979aa@nist.gov",
     "emailVerified": "2026-11"
    }
   },
@@ -2766,7 +2766,7 @@
    "after": {
     "director": "NNSA OSDBU Director",
     "directorVerified": null,
-    "email": "Chelsea.Murphy@nnsa.doe.gov",
+    "email": "staff.redacted.b7d82889@nnsa.doe.gov",
     "emailVerified": "2026-11"
    }
   },
@@ -3486,7 +3486,7 @@
    "after": {
     "director": "USMS OSDBU Director",
     "directorVerified": null,
-    "email": "shandora.acrey@usdoj.gov",
+    "email": "staff.redacted.3a7d872c@usdoj.gov",
     "emailVerified": "2026-11"
    }
   },
@@ -3534,7 +3534,7 @@
    "after": {
     "director": "USSS OSDBU Director",
     "directorVerified": null,
-    "email": "kimberly.witcher@usss.dhs.gov",
+    "email": "staff.redacted.615bfc47@usss.dhs.gov",
     "emailVerified": "2026-11"
    }
   },

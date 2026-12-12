@@ -1041,7 +1041,7 @@
      ]
     },
     {
-     "canonical": "Brian Baek (brian.baek@nih.gov) is a buying-office point of contact.",
+     "canonical": "Brian Baek (staff.redacted.58eb8a00@nih.gov) is a buying-office point of contact.",
      "kind": "contracting_officer",
      "members": [
       "nemotron-3-super#15"
@@ -1370,7 +1370,7 @@
      "words": 525,
      "ungrounded": [
       "$2.6 M",
-      "unsourced_contact: dapheny.j...@va.gov"
+      "unsourced_contact: staff.redacted.fbfabff3@va.gov"
      ],
      "claimed_unsupported": 5,
      "invented": [],
@@ -2531,7 +2531,7 @@
      ]
     },
     {
-     "canonical": "Nicole Baldwin (nicole.p.baldwin.civ@army.mil) and John Machine (john.j.machine.civ@army.mil) are POCs on PANMCC-27-P-0000061064.",
+     "canonical": "Nicole Baldwin (staff.redacted.9a561bed@army.mil) and John Machine (staff.redacted.ebee2079@army.mil) are POCs on PANMCC-27-P-0000061064.",
      "kind": "contracting_officer",
      "members": [
       "mistral-large-4#3"
@@ -7137,7 +7137,7 @@
      ]
     },
     {
-     "canonical": "Waymon Gardner (waymon.gardner@usmc.mil) is a contracting point of contact for office M67001.",
+     "canonical": "Waymon Gardner (staff.redacted.e32085bc@usmc.mil) is a contracting point of contact for office M67001.",
      "kind": "contracting_officer",
      "members": [
       "nemotron-3-nano-30b#7",
@@ -7147,7 +7147,7 @@
      ]
     },
     {
-     "canonical": "Benjamin Rickman (benjamin.t.rickman@usace.army.mil) is a contracting point of contact for USACE Engineer District Wilmington (W912PM).",
+     "canonical": "Benjamin Rickman (staff.redacted.cb2e9c1d@usace.army.mil) is a contracting point of contact for USACE Engineer District Wilmington (W912PM).",
      "kind": "contracting_officer",
      "members": [
       "nemotron-3-nano-30b#8",
@@ -7156,7 +7156,7 @@
      ]
     },
     {
-     "canonical": "Sierra Maye (sierra.c.maye.civ@usmc.mil) is a contracting point of contact for office M67001.",
+     "canonical": "Sierra Maye (staff.redacted.114f3690@usmc.mil) is a contracting point of contact for office M67001.",
      "kind": "contracting_officer",
      "members": [
       "nemotron-3-nano-30b#9",
@@ -7164,7 +7164,7 @@
      ]
     },
     {
-     "canonical": "Tyler Wonoski (tyler.r.wonoski.civ@usmc.mil) is a contracting point of contact for office M67001.",
+     "canonical": "Tyler Wonoski (staff.redacted.5b97aa9f@usmc.mil) is a contracting point of contact for office M67001.",
      "kind": "contracting_officer",
      "members": [
       "nemotron-3-nano-30b#10",
@@ -7172,7 +7172,7 @@
      ]
     },
     {
-     "canonical": "Elizabeth Trimble (Elizabeth.m.Trimble@usace.army.mil) is a contracting point of contact for USACE Engineer District Wilmington (W912PM).",
+     "canonical": "Elizabeth Trimble (staff.redacted.b3e00167@usace.army.mil) is a contracting point of contact for USACE Engineer District Wilmington (W912PM).",
      "kind": "contracting_officer",
      "members": [
       "nemotron-3-nano-30b#11",
@@ -7181,7 +7181,7 @@
      ]
     },
     {
-     "canonical": "Ruth Rodriguez (ruth.c.rodriguez@usace.army.mil) is a contracting point of contact for USACE Engineer District Wilmington (W912PM).",
+     "canonical": "Ruth Rodriguez (staff.redacted.cca07614@usace.army.mil) is a contracting point of contact for USACE Engineer District Wilmington (W912PM).",
      "kind": "contracting_officer",
      "members": [
       "nemotron-3-nano-30b#12",
@@ -9230,7 +9230,7 @@
      ]
     },
     {
-     "canonical": "Christopher Green is a point of contact at MICC Fort Bragg (W91247) with email christopher.l.green70.civ@army.mil and phone [phone removed].",
+     "canonical": "Christopher Green is a point of contact at MICC Fort Bragg (W91247) with email staff.redacted.7ea38e51@army.mil and phone [phone removed].",
      "kind": "contracting_officer",
      "members": [
       "opus-5.5-high#4",
@@ -9238,7 +9238,7 @@
      ]
     },
     {
-     "canonical": "Katie Derra is a point of contact at MICC Fort Bragg (W91247) with email katie.e.derra.civ@army.mil and phone [phone removed].",
+     "canonical": "Katie Derra is a point of contact at MICC Fort Bragg (W91247) with email staff.redacted.f11b0349@army.mil and phone [phone removed].",
      "kind": "contracting_officer",
      "members": [
       "opus-5.5-high#5",
@@ -9246,7 +9246,7 @@
      ]
     },
     {
-     "canonical": "Luis Serrano-Torres is a point of contact at MICC Fort Bragg (W91247) with email luis.serrano-torres.civ@army.mil and phone [phone removed].",
+     "canonical": "Luis Serrano-Torres is a point of contact at MICC Fort Bragg (W91247) with email staff.redacted.3469f090@army.mil and phone [phone removed].",
      "kind": "contracting_officer",
      "members": [
       "opus-5.5-high#6",
@@ -9254,7 +9254,7 @@
      ]
     },
     {
-     "canonical": "Alfred Sebile is a point of contact at MICC Fort Bragg (W91247) with email alfred.r.sebile.civ@army.mil and phone [phone removed].",
+     "canonical": "Alfred Sebile is a point of contact at MICC Fort Bragg (W91247) with email staff.redacted.cf1e3506@army.mil and phone [phone removed].",
      "kind": "contracting_officer",
      "members": [
       "opus-5.5-high#7",
@@ -9262,7 +9262,7 @@
      ]
     },
     {
-     "canonical": "Jessica Copare is a point of contact at MICC Fort Bragg with email jessica.l.copare.civ@army.mil and phone [phone removed].",
+     "canonical": "Jessica Copare is a point of contact at MICC Fort Bragg with email staff.redacted.9e68f3ae@army.mil and phone [phone removed].",
      "kind": "contracting_officer",
      "members": [
       "opus-5.5-medium#4"
@@ -9299,7 +9299,7 @@
      ]
     },
     {
-     "canonical": "Benjamin Rickman is a Primary Contracting Contact for Engineer District Wilmington at benjamin.t.rickman@usace.army.mil and [phone removed].",
+     "canonical": "Benjamin Rickman is a Primary Contracting Contact for Engineer District Wilmington at staff.redacted.cb2e9c1d@usace.army.mil and [phone removed].",
      "kind": "contracting_officer",
      "members": [
       "oss120-bedrock-high#4"
@@ -9806,7 +9806,7 @@
      "ungrounded": [
       "unsourced_contact: raleighdlo@sba.gov",
       "unsourced_contact: usarmy.bragg.hqda-asa-business.list.osbp@army.mil",
-      "unsourced_contact: CESW-SMB@usace.army.mil",
+      "unsourced_contact: staff.redacted.76a06072@usace.army.mil",
       "unsourced_contact: raleighdlo@sba.gov",
       "unsourced_contact: [phone removed]",
       "unsourced_contact: [phone removed]",
@@ -13646,7 +13646,7 @@
      ]
     },
     {
-     "canonical": "Waymon Gardner (waymon.gardner@usmc.mil) is a Contracting contact at Commanding General (M67001).",
+     "canonical": "Waymon Gardner (staff.redacted.e32085bc@usmc.mil) is a Contracting contact at Commanding General (M67001).",
      "kind": "contracting_officer",
      "members": [
       "oss120-bedrock-high#11",
@@ -13654,7 +13654,7 @@
      ]
     },
     {
-     "canonical": "Benjamin Rickman (benjamin.t.rickman@usace.army.mil) is a Contracting contact at Engineer District Wilmington (W912PM).",
+     "canonical": "Benjamin Rickman (staff.redacted.cb2e9c1d@usace.army.mil) is a Contracting contact at Engineer District Wilmington (W912PM).",
      "kind": "contracting_officer",
      "members": [
       "oss120-bedrock-high#12",
@@ -13662,28 +13662,28 @@
      ]
     },
     {
-     "canonical": "Sierra Maye (sierra.c.maye.civ@usmc.mil) is a Contracting contact at Commanding General (M67001) from notice M6700127Q1015.",
+     "canonical": "Sierra Maye (staff.redacted.114f3690@usmc.mil) is a Contracting contact at Commanding General (M67001) from notice M6700127Q1015.",
      "kind": "contracting_officer",
      "members": [
       "oss120-bedrock-high#13"
      ]
     },
     {
-     "canonical": "Tyler Wonoski (tyler.r.wonoski.civ@usmc.mil) is a Contracting contact at Commanding General (M67001) from notice M6700127ZZ0006.",
+     "canonical": "Tyler Wonoski (staff.redacted.5b97aa9f@usmc.mil) is a Contracting contact at Commanding General (M67001) from notice M6700127ZZ0006.",
      "kind": "contracting_officer",
      "members": [
       "oss120-bedrock-high#14"
      ]
     },
     {
-     "canonical": "Elizabeth Trimble (Elizabeth.m.Trimble@usace.army.mil) is a Contracting contact at Engineer District Wilmington (W912PM) from notice W912PM27RA007.",
+     "canonical": "Elizabeth Trimble (staff.redacted.b3e00167@usace.army.mil) is a Contracting contact at Engineer District Wilmington (W912PM) from notice W912PM27RA007.",
      "kind": "contracting_officer",
      "members": [
       "oss120-bedrock-high#15"
      ]
     },
     {
-     "canonical": "Ruth Rodriguez (ruth.c.rodriguez@usace.army.mil) is a Contracting contact at Engineer District Wilmington (W912PM) from notice W912PM27BA011.",
+     "canonical": "Ruth Rodriguez (staff.redacted.cca07614@usace.army.mil) is a Contracting contact at Engineer District Wilmington (W912PM) from notice W912PM27BA011.",
      "kind": "contracting_officer",
      "members": [
       "oss120-bedrock-high#16"
@@ -14069,21 +14069,21 @@
      ]
     },
     {
-     "canonical": "Courtney Chattman (Courtney.Chattman@va.gov) is a Contracting Officer at VA SAC FREDERICK (36C10X).",
+     "canonical": "Courtney Chattman (staff.redacted.a79186c8@va.gov) is a Contracting Officer at VA SAC FREDERICK (36C10X).",
      "kind": "contracting_officer",
      "members": [
       "mistral-small#15"
      ]
     },
     {
-     "canonical": "Brandi Luna (brandi.luna@va.gov) is a Contracting contact at VA SAC FREDERICK (36C10X).",
+     "canonical": "Brandi Luna (staff.redacted.c95366d6@va.gov) is a Contracting contact at VA SAC FREDERICK (36C10X).",
      "kind": "contracting_officer",
      "members": [
       "mistral-small#16"
      ]
     },
     {
-     "canonical": "Ronette McBean-Felder (Ronette.McBean-Felder@noaa.gov) is a Contracting contact at NOAA (1305M4).",
+     "canonical": "Ronette McBean-Felder (staff.redacted.6336740a@noaa.gov) is a Contracting contact at NOAA (1305M4).",
      "kind": "contracting_officer",
      "members": [
       "mistral-small#17"
@@ -14434,7 +14434,7 @@
      "words": 967,
      "ungrounded": [
       "$229K",
-      "unsourced_contact: Daphne.Jean-Minter@noaa.gov"
+      "unsourced_contact: staff.redacted.f5398e2a@noaa.gov"
      ],
      "claimed_unsupported": 3,
      "invented": [
@@ -15749,21 +15749,21 @@
      ]
     },
     {
-     "canonical": "Tiffany Chisholm (Tiffany.Z.Chisholm@usace.army.mil) is the Primary Point of Contact for W912BU27RA0R6.",
+     "canonical": "Tiffany Chisholm (staff.redacted.df65c705@usace.army.mil) is the Primary Point of Contact for W912BU27RA0R6.",
      "kind": "contracting_officer",
      "members": [
       "nemotron-3-super#2"
      ]
     },
     {
-     "canonical": "Henry Sembe (Henry.Sembe@usace.army.mil) is listed as a contact in the W912BU27RA0R6 document.",
+     "canonical": "Henry Sembe (staff.redacted.f5bf1602@usace.army.mil) is listed as a contact in the W912BU27RA0R6 document.",
      "kind": "contracting_officer",
      "members": [
       "nemotron-3-super#3"
      ]
     },
     {
-     "canonical": "Cherita Williams (cherita.l.williams@usace.army.mil) is listed as an alternate contact in the W912BU27RA0R6 document.",
+     "canonical": "Cherita Williams (staff.redacted.c03e5db2@usace.army.mil) is listed as an alternate contact in the W912BU27RA0R6 document.",
      "kind": "contracting_officer",
      "members": [
       "nemotron-3-super#4"
@@ -15840,28 +15840,28 @@
      ]
     },
     {
-     "canonical": "Jonathan Long is a USASOC contracting contact (DoDAAC H92239) at jonathan.long.civ@socom.mil and [phone removed].",
+     "canonical": "Jonathan Long is a USASOC contracting contact (DoDAAC H92239) at staff.redacted.7f55e7e8@socom.mil and [phone removed].",
      "kind": "contracting_officer",
      "members": [
       "nemotron-3-ultra#4"
      ]
     },
     {
-     "canonical": "Debbie Harris is a USASOC contracting contact (DoDAAC H92239) at debbie.harris.civ@socom.mil and [phone removed].",
+     "canonical": "Debbie Harris is a USASOC contracting contact (DoDAAC H92239) at staff.redacted.6dfb7609@socom.mil and [phone removed].",
      "kind": "contracting_officer",
      "members": [
       "nemotron-3-ultra#5"
      ]
     },
     {
-     "canonical": "Maegan Castro is a USASOC contracting contact (DoDAAC H92239) at maegan.n.castro.civ@socom.mil.",
+     "canonical": "Maegan Castro is a USASOC contracting contact (DoDAAC H92239) at staff.redacted.77912bad@socom.mil.",
      "kind": "contracting_officer",
      "members": [
       "nemotron-3-ultra#6"
      ]
     },
     {
-     "canonical": "Chu Yon Ku is a USASOC contracting contact (DoDAAC H92239) at chu.y.ku.civ@socom.mil and [phone removed].",
+     "canonical": "Chu Yon Ku is a USASOC contracting contact (DoDAAC H92239) at staff.redacted.c80a58b7@socom.mil and [phone removed].",
      "kind": "contracting_officer",
      "members": [
       "nemotron-3-ultra#7"
@@ -16016,7 +16016,7 @@
      ]
     },
     {
-     "canonical": "Christopher Green is a MICC Fort Bragg (W91247) contracting contact [phone removed], Christopher.l.green70.civ@army.mil).",
+     "canonical": "Christopher Green is a MICC Fort Bragg (W91247) contracting contact [phone removed], staff.redacted.7ea38e51@army.mil).",
      "kind": "contracting_officer",
      "members": [
       "opus-5.5-high#13",
@@ -16024,7 +16024,7 @@
      ]
     },
     {
-     "canonical": "Katie Derra is a MICC Fort Bragg (W91247) contracting contact [phone removed], katie.e.derra.civ@army.mil).",
+     "canonical": "Katie Derra is a MICC Fort Bragg (W91247) contracting contact [phone removed], staff.redacted.f11b0349@army.mil).",
      "kind": "contracting_officer",
      "members": [
       "opus-5.5-high#14",
@@ -16032,7 +16032,7 @@
      ]
     },
     {
-     "canonical": "Luis Serrano-Torres is a MICC Fort Bragg (W91247) contracting contact [phone removed], luis.serrano-torres.civ@army.mil).",
+     "canonical": "Luis Serrano-Torres is a MICC Fort Bragg (W91247) contracting contact [phone removed], staff.redacted.3469f090@army.mil).",
      "kind": "contracting_officer",
      "members": [
       "opus-5.5-high#15",
@@ -16040,7 +16040,7 @@
      ]
     },
     {
-     "canonical": "John Machine is a MICC Fort Bragg contracting contact (john.j.machine.civ@army.mil).",
+     "canonical": "John Machine is a MICC Fort Bragg contracting contact (staff.redacted.ebee2079@army.mil).",
      "kind": "contracting_officer",
      "members": [
       "opus-5.5-high#16"
@@ -16083,14 +16083,14 @@
      ]
     },
     {
-     "canonical": "Peter Wells (peter.b.wells6.civ@army.mil) is a registration point of contact for the RWS Industry Day.",
+     "canonical": "Peter Wells (staff.redacted.26263b82@army.mil) is a registration point of contact for the RWS Industry Day.",
      "kind": "contracting_officer",
      "members": [
       "oss120-bedrock-low#3"
      ]
     },
     {
-     "canonical": "Elise Wong (elise.c.wong.civ@army.mil) is a registration point of contact for the RWS Industry Day.",
+     "canonical": "Elise Wong (staff.redacted.77ab85e2@army.mil) is a registration point of contact for the RWS Industry Day.",
      "kind": "contracting_officer",
      "members": [
       "oss120-bedrock-low#4"

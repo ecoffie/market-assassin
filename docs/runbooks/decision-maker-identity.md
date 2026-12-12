@@ -49,18 +49,18 @@ Matching on those would merge strangers and split individuals.
 
 ## Why volume is not evidence
 
-The busiest address, `natalya.radyk@dla.mil`, has **3,807 observations and is a
+The busiest address, `staff.redacted.b41625c1@dla.mil`, has **3,807 observations and is a
 real person** — a DLA contracting officer. A volume-based classifier would have
 deleted her. Classification reads **address shape only**.
 
 Verified anchors: `mrr-procurement@uscg.mil`, `dla-kme-quotations@dla.mil`,
 `usarmy.jbsa.acc-micc.mbx.tsc-div1@army.mil`, `d05-smb-lrs-procurement@uscg.mil`
-→ `role_mailbox`. `natalya.radyk@dla.mil`, `zachary.r.morrill.civ@us.navy.mil`
+→ `role_mailbox`. `staff.redacted.b41625c1@dla.mil`, `staff.redacted.bcb27bad@us.navy.mil`
 → `person`. **No role mailbox is classified as a person.**
 
 ## Why 23% is `unknown` and stays that way
 
-`stephen.1.weaver@dla.mil` (a real person, digit-infix shape) and
+`staff.redacted.4438c442@dla.mil` (a real person, digit-infix shape) and
 `dibbsbsm@dla.mil` (a role mailbox, no shape signal) both land in `unknown`.
 Neither is promoted. The safety property that matters is the one that holds: a
 role mailbox is never called a person.
@@ -101,7 +101,7 @@ that is Eric's call, not a silent migration.
 3. Reconcile the identity count against observations:
    `npm run db -- decision_maker_identities --count` → expect ~23,201
 4. Spot-check the two anchors:
-   `npm run db -- decision_maker_identities --eq identity_email=natalya.radyk@dla.mil --select identity_kind,observation_count`
+   `npm run db -- decision_maker_identities --eq identity_email=staff.redacted.b41625c1@dla.mil --select identity_kind,observation_count`
    → `person`, ~3,807
    `npm run db -- decision_maker_identities --eq identity_email=mrr-procurement@uscg.mil --select identity_kind`
    → `role_mailbox`

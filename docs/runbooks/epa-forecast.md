@@ -19,7 +19,7 @@
 | Redirects toward | `ordspub.epa.gov` → CNAME `ordspubproxy.epa.gov` (134.67.21.32) |
 | Format | **Oracle APEX application** |
 | Downloadable dataset | **none** — data.gov lists the portal as the only distribution, marked non-public, metadata last updated 2021-12-15 |
-| Steward | `belles.richard@epa.gov` |
+| Steward | `staff.redacted.6af41812@epa.gov` |
 
 ## ⛔ Current access condition (measured 2026-09-14)
 
@@ -122,7 +122,7 @@ whether any source clock/fingerprint is obtainable. Only then build the producer
 
 ## Follow-up (non-blocking)
 
-Ask the data.gov steward `belles.richard@epa.gov` whether (1) EPA is aware of the APEX availability
+Ask the data.gov steward `staff.redacted.6af41812@epa.gov` whether (1) EPA is aware of the APEX availability
 issue, (2) a supported machine-readable distribution exists, (3) an API/CSV/XLSX replacement is
 planned. **Not yet sent.** Phase II closure does not depend on a reply.
 

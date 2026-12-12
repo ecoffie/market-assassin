@@ -1460,7 +1460,7 @@ multi-client. Prevents Pro self-serve from undercutting the Teams SKU.
 
 **What:** When Proposal Assist drafts a Sources Sought / RFI / LOI response, the
 Point of Contact section now addresses the **real government contracting officer
-by name** — "Submitted to Righthero Phillips, righthero.phillips@ssp.navy.mil" —
+by name** — "Submitted to Righthero Phillips, staff.redacted.e9ef6175@ssp.navy.mil" —
 pulled straight from the SAM notice, not invented. Backing it: a deterministic
 **fact-guard** that scans every generated draft for numbers, dollars, percentages,
 emails, phones, and contract references, and neutralizes any that don't trace back
