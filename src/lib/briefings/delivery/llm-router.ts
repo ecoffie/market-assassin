@@ -4,6 +4,18 @@ import { claudeResponseText, claudeShortCallParams } from '@/lib/llm/claude-mode
 import { jobSlots, resolveSlot } from '@/lib/llm/model-table';
 import { isReasoningFamily } from '@/lib/chat/planner-config';
 
+/**
+ * A response that stopped at the token ceiling. Its JSON is cut off, so it is a FAILED attempt (the router tries the
+ * next provider) and never parsed into a partial or empty briefing (eval on #3278: gpt-6-luna stopped at 6,000 tokens
+ * on 5 of 5 weekly briefings). The cost is still logged before this is thrown.
+ */
+export class TruncatedResponseError extends Error {
+  constructor(provider: string, model: string, maxTokens: number) {
+    super(`${provider} ${model} response truncated at the token ceiling (${maxTokens} requested): output cut off, not used`);
+    this.name = 'TruncatedResponseError';
+  }
+}
+
 export type BriefingTask = 'daily' | 'weekly' | 'pursuit';
 export type LlmProvider = 'groq' | 'anthropic' | 'openai';
 
@@ -84,6 +96,7 @@ async function generateWithAnthropic(
 
   const data = await response.json() as {
     content?: Array<{ type: string; text?: string }>;
+    stop_reason?: string;
     usage?: { input_tokens?: number; output_tokens?: number };
   };
 
@@ -100,6 +113,7 @@ async function generateWithAnthropic(
     // Raw Anthropic usage: recordLlmUsage normalizes it (input_tokens excludes cache reads/writes).
     usage: data.usage,
   });
+  if (data.stop_reason === 'max_tokens') throw new TruncatedResponseError('Anthropic', model, maxTokens);
 
   return text;
 }
@@ -146,7 +160,7 @@ async function generateWithGroq(
   }
 
   const data = await response.json() as {
-    choices?: Array<{ message?: { content?: string } }>;
+    choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
     model?: string;
     usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
@@ -163,6 +177,8 @@ async function generateWithGroq(
     model: data.model || model,
     usage: data.usage,
   });
+
+  if (data.choices?.[0]?.finish_reason === 'length') throw new TruncatedResponseError('Groq', model, maxTokens);
 
   return text;
 }
@@ -187,7 +203,9 @@ async function generateWithOpenAI(
     body: JSON.stringify({
       model,
       response_format: { type: 'json_object' },
-      max_completion_tokens: maxTokens,
+      // Reasoning-family models write longer JSON than gpt-4o-mini for the same prompt (weekly: ~7K tokens for luna vs
+      // under 6K for mini, eval on #3278), so they get twice the ceiling. It is a cap, not a spend: unused tokens cost nothing.
+      max_completion_tokens: isReasoningFamily(model) ? maxTokens * 2 : maxTokens,
       // A reasoning-family model (gpt-5/6/o) would otherwise spend the token budget reasoning (default effort) and
       // can return empty content: same rule as openAiChatParams. Other models get no field (unchanged).
       ...(isReasoningFamily(model) ? { reasoning_effort: 'none' } : {}),
@@ -203,7 +221,7 @@ async function generateWithOpenAI(
   }
 
   const data = await response.json() as {
-    choices?: Array<{ message?: { content?: string } }>;
+    choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
     model?: string;
     usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
@@ -220,6 +238,8 @@ async function generateWithOpenAI(
     model: data.model || model,
     usage: data.usage,
   });
+
+  if (data.choices?.[0]?.finish_reason === 'length') throw new TruncatedResponseError('OpenAI', model, maxTokens);
 
   return text;
 }
