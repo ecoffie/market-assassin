@@ -14,6 +14,7 @@
  */
 import { noticeIdFromSamLink } from '@/lib/sam/sam-link';
 import { normalizeStateCode } from '@/lib/utils/us-states';
+import { compileIntent } from '@/lib/chat/intent-compiler';
 
 export const EXPIRING_CONTRACTS_TOOL = 'get_expiring_contracts';
 
@@ -58,7 +59,7 @@ export const HISTORICAL_SIGNAL =
 
 /** A FIND phrased without the word "opportunity": "where's the money", "who buys", "I sell X to Y". */
 export const FIND_PHRASE_SIGNAL =
-  /\b(where(?:'s| is) the money|what(?:'s| is) available|find (?:me )?(?:work|contracts|opportunit\w*)|i sell|we sell|sell to (?:the )?(?:government|federal|navy|army|air force|va|dod|agencies)|work for the (?:government|federal))\b/i;
+  /\b(where(?:'s| is) the money|what(?:'s| is) available|find (?!out\b)(?:me )?(?:(?!(?:past|awarded|prior|previous|won|closed|completed|expired)\b)[a-z-]+ ){0,2}(?:work|contracts|opportunit\w*)\b(?! (?:breakdown|history|involved))|where (?:do|should) (?:i|we) (?:start|begin)|(?:any|are there(?: any)?) (?:[a-z-]+ )?contracts? (?:for|in) (?!(?:dispute|default|protest|litigation|termination|question|progress|place|effect|force)\b)|show me (?:(?!(?:past|awarded|prior|previous|won|closed|completed|your|how)\b)[a-z-]+ ){0,2}(?:work|bids)\b(?! (?:history|experience|samples?|breakdown|plan|statement))|i sell|we sell|sell to (?:the )?(?:government|federal|navy|army|air force|va|dod|agencies)|work for the (?:government|federal)|(?:want|like|looking) to work with (?!(?:you|your|yours|me|us|my|our|this|that|it|him|her|them|their)\b))\b/i;
 
 /** The customer explicitly limited the search to open solicitations / SAM. "Open opportunities" alone is NOT this. */
 export const OPEN_ONLY_SIGNAL =
@@ -78,12 +79,35 @@ function hasSolicitationId(text: string): boolean {
   });
 }
 
+/** A buyer named generically: the government, a federal agency, the military. Named agencies come from compileIntent. */
+const GENERIC_BUYER_SIGNAL = /\b(federal|government|govt|agenc(?:y|ies)|military)\b/i;
+
+/** The turn asks for something other than finding work: a document, a report, a price, a record, an account step. */
+const OTHER_ASK_SIGNAL =
+  /\b(write|draft|rewrite|review|capability statement|proposal|reports?|pric(?:e|es|ing)|rates?|average|cost|holds?|held|won|wins|incumbents?|your|yours|show me how|breakdown|find out|disputes?|default|protests?|litigation|in progress|past|prior|previous|history|historical|awarded|awards|completed|closed|expired|award history|naics codes?|psc codes?|register|registration|status|profile|tell me about|compare|explain|what is|define|competitors?|(?:which|what|list|find|top) (?:[a-z-]+ ){0,3}(?:companies|contractors|vendors|firms|primes|subs|offices|buying offices|contracting officers|contacts|people))\b/i;
+
+/**
+ * Structural CURRENT_FIND (loop 2, 2026-12-12): a phrase list only learns the wordings it is shown (cycles 2-5 fixed
+ * 4 trained cases and 0 of 3 held-out). P2's broad intent is "what I sell" + "who I want to sell to": a capability
+ * the planner recognizes, plus a buyer (a named agency or office, or the government in general) or a state the
+ * customer named, with no ask for something else. Implied states from city names are ignored (they misfire on
+ * company names like "Booz Allen").
+ */
+export function isTradeWithBuyerOrPlace(customerText: string): boolean {
+  const t = String(customerText || '');
+  if (OTHER_ASK_SIGNAL.test(t) || EXPIRING_SIGNAL.test(t)) return false;
+  const intent = compileIntent(t, new Date(0));
+  if (intent.capabilitySource !== 'request' || !intent.capabilityCodes.length) return false;
+  return intent.agencyPhrases.length > 0 || intent.officePhrases.length > 0 || intent.explicitStates.length > 0 || GENERIC_BUYER_SIGNAL.test(t);
+}
+
 /** Classify the CUSTOMER's words (callers strip the map view preamble first). Mirrors the MCP P2 classes. */
 export function classifyFindIntent(customerText: string): FindIntent {
   const t = String(customerText || '');
   if (hasSolicitationId(t)) return 'KNOWN_ID';
   if (HISTORICAL_SIGNAL.test(t)) return 'HISTORICAL';
   if ((OPEN_OPPORTUNITY_SIGNAL.test(t) || FIND_PHRASE_SIGNAL.test(t)) && !EXPIRING_SIGNAL.test(t)) return 'CURRENT_FIND';
+  if (isTradeWithBuyerOrPlace(t)) return 'CURRENT_FIND';
   return 'OTHER';
 }
 

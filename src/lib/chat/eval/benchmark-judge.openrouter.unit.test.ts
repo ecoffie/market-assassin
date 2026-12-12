@@ -57,6 +57,18 @@ describe('OpenRouter judge (a cross-family judge for Claude-answered cases)', ()
     expect(seen[0]).toEqual({ input_tokens: 5, output_tokens: 1 });
   });
 
+  it('a non-finite reported charge is unmeasured, not a cost', async () => {
+    const { f } = fakeFetch([{ body: CHECK, usage: { prompt_tokens: 5, completion_tokens: 1, cost: Number.NaN } }]);
+    const seen: unknown[] = [];
+    await judgeBenchmark({ ask: { answer: 'x', evidence: '' }, baseline: null }, { client: openRouterJudgeClient('k', f), model: 'google/gemini-4-neon', onUsage: (_m, u) => seen.push(u) });
+    expect(seen[0]).toEqual({ input_tokens: 5, output_tokens: 1 });
+  });
+
+  it('a content-filtered reply is a refusal and fails the judge call', async () => {
+    const { f } = fakeFetch([{ body: CHECK, finish: 'content_filter' }]);
+    await expect(judgeBenchmark({ ask: { answer: 'x', evidence: '' }, baseline: null }, { client: openRouterJudgeClient('k', f), model: 'google/gemini-4-neon' })).rejects.toThrow('judge stopped: refusal');
+  });
+
   it('an HTTP error, a truncated reply, or a missing key fails the judge call (the case stays ungraded)', async () => {
     const http = fakeFetch([{ body: { message: 'rate limited' }, status: 429 }]);
     await expect(judgeBenchmark({ ask: { answer: 'x', evidence: '' }, baseline: null }, { client: openRouterJudgeClient('k', http.f), model: 'google/gemini-4-neon' })).rejects.toThrow(/HTTP 429/);

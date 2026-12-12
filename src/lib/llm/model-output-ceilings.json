@@ -1,0 +1,227 @@
+{
+  "note": "Per model-table slot: the default model, the longest output measured for that job, and the output ceiling the job sends (#3328). Changing a slot default fails model-table.params.unit.test.ts until this entry names the new model with a measured longest output (tokens) at or under the ceiling, and the evidence (eval run, report-effective-models.mts output). Entries with nulls were recorded before this check existed and are grandfathered only for the model they name.",
+  "slots": {
+    "llm.extraction:openai": {
+      "model": "gpt-6-luna",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.extraction:groq70b": {
+      "model": "openai/gpt-oss-120b",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.extraction:grok": {
+      "model": "grok-4.3",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.drafting:claude": {
+      "model": "claude-haiku-4-5-20251001",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.drafting:openai": {
+      "model": "gpt-6-luna",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.drafting:groq70b": {
+      "model": "openai/gpt-oss-120b",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.drafting:grok": {
+      "model": "grok-4.3",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.referee:claude": {
+      "model": "claude-haiku-4-5-20251001",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.referee:openai": {
+      "model": "gpt-6-luna",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.referee:groq70b": {
+      "model": "openai/gpt-oss-120b",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.reasoning:openai": {
+      "model": "gpt-6-luna",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.reasoning:claude": {
+      "model": "claude-haiku-4-5-20251001",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.reasoning:groq70b": {
+      "model": "openai/gpt-oss-120b",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "briefing.daily:openai": {
+      "model": "gpt-4o-mini",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "briefing.daily:groq": {
+      "model": "openai/gpt-oss-120b",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "briefing.daily:anthropic": {
+      "model": "claude-haiku-5-5",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "briefing.weekly:openai": {
+      "model": "gpt-6-luna",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "briefing.weekly:groq": {
+      "model": "openai/gpt-oss-120b",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "briefing.weekly:anthropic": {
+      "model": "claude-sonnet-5-5",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "briefing.pursuit:openai": {
+      "model": "gpt-6-luna",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "briefing.pursuit:groq": {
+      "model": "openai/gpt-oss-120b",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "briefing.pursuit:anthropic": {
+      "model": "claude-opus-5-5",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "ask-mindy.planner:chat": {
+      "model": "gpt-4o",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "ask-mindy.answer:chat": {
+      "model": "gpt-4o",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "ask-mindy.answer:answerFallback": {
+      "model": "gpt-4o-mini",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.reasoning.vault-doc-parse:vaultDocParse": {
+      "model": "gpt-4o",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.reasoning.vault-doc-parse:claude": {
+      "model": "claude-haiku-4-5-20251001",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.reasoning.vault-doc-parse:groq70b": {
+      "model": "openai/gpt-oss-120b",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.reasoning.proposal-bid-gates:proposalBidGates": {
+      "model": "gpt-4o",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.reasoning.proposal-bid-gates:claude": {
+      "model": "claude-haiku-4-5-20251001",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.reasoning.proposal-bid-gates:groq70b": {
+      "model": "openai/gpt-oss-120b",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.reasoning.bid-no-bid:bidNoBid": {
+      "model": "gpt-4o",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.reasoning.bid-no-bid:claude": {
+      "model": "claude-haiku-4-5-20251001",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "llm.reasoning.bid-no-bid:groq70b": {
+      "model": "openai/gpt-oss-120b",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "proposal.chat:proposalChat": {
+      "model": "gpt-4o",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "proposal.chat:groqFast": {
+      "model": "openai/gpt-oss-20b",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "proposal.chat:groqLarge": {
+      "model": "openai/gpt-oss-120b",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    }
+  }
+}

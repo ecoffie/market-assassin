@@ -1,4 +1,5 @@
 {
+ "dataset": {"status": "seen", "status_reason": "smoke check for #3152; per-case results inspected", "labelled_by": {"type": "agent", "model": null, "session_or_pr": null, "blind_to_rules": false, "note": "labelled by the system builder"}, "rubric_version": null},
  "source": "T4 post-cutoff hand labels, ecoffie/market-assassin 6fb9a32b5 scripts/incumbent-eval/labels-postcutoff.json (KEPT/LOST only, 22 cases). Labelled 2026-12-07 by the system builder, so a smoke check, not an independent key.",
  "labels": {
   "12319821C0004": {

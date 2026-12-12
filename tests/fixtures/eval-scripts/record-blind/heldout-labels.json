@@ -1,0 +1,51 @@
+{
+ "dataset": {
+  "status": "blind",
+  "status_reason": "script-test fixture",
+  "labelled_by": {
+   "type": "agent",
+   "model": null,
+   "session_or_pr": null,
+   "blind_to_rules": true
+  },
+  "rubric_version": null
+ },
+ "cases": [
+  {
+   "id": "c1",
+   "errors": [],
+   "record": {
+    "description": "JANITORIAL SERVICES FOR FEDERAL BUILDING",
+    "naics": "561720",
+    "psc": "S201",
+    "naics_description": "Janitorial Services",
+    "psc_description": "Housekeeping - Custodial Janitorial",
+    "recipient": "CLEAN CO LLC",
+    "recipient_state": "VA",
+    "recipient_city": "RICHMOND",
+    "pop_city": "RICHMOND",
+    "pop_state": "VA",
+    "office": "GSA",
+    "number_of_offers": 3
+   }
+  },
+  {
+   "id": "c2",
+   "errors": [],
+   "record": {
+    "description": "JANITORIAL SERVICES FOR FEDERAL BUILDING",
+    "naics": "561720",
+    "psc": "S201",
+    "naics_description": "Janitorial Services",
+    "psc_description": "Housekeeping - Custodial Janitorial",
+    "recipient": "CLEAN CO LLC",
+    "recipient_state": "VA",
+    "recipient_city": "RICHMOND",
+    "pop_city": "RICHMOND",
+    "pop_state": "VA",
+    "office": "GSA",
+    "number_of_offers": 3
+   }
+  }
+ ]
+}

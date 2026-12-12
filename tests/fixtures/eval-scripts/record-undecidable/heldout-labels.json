@@ -1,0 +1,43 @@
+{
+ "dataset": {
+  "status": "seen",
+  "status_reason": "script-test fixture",
+  "labelled_by": {
+   "type": "agent",
+   "model": null,
+   "session_or_pr": null,
+   "blind_to_rules": true
+  },
+  "rubric_version": null
+ },
+ "cases": [
+  {
+   "id": "u0",
+   "errors": [],
+   "record": {
+    "description": "X"
+   }
+  },
+  {
+   "id": "u1",
+   "errors": [],
+   "record": {
+    "description": "X"
+   }
+  },
+  {
+   "id": "u2",
+   "errors": [],
+   "record": {
+    "description": "X"
+   }
+  },
+  {
+   "id": "u3",
+   "errors": [],
+   "record": {
+    "description": "X"
+   }
+  }
+ ]
+}

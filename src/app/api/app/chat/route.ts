@@ -27,6 +27,8 @@
  *   - { type: 'error', message }       — on failure
  */
 
+import { evidenceForTurn } from '@/lib/chat/evidence-policy';
+import { isTruncatedStop, LlmTruncatedError, reportTruncation, TRUNCATION_NOTICE } from '@/lib/llm/truncation';
 import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
 import { kv } from '@vercel/kv';
 import {
@@ -148,6 +150,7 @@ import { intelligenceGateEnabledFor, runIntelligenceGate, type GateResult } from
 import { helpAnswerFor, helpAnswersEnabledFor } from '@/lib/ask-mindy/help-answers';
 import Anthropic from '@anthropic-ai/sdk';
 import { anthropicAnswerParams, streamAnthropicAnswer, CLAUDE_THINKING_HEADROOM } from '@/lib/chat/anthropic-answer';
+import { harnessEnabledFor, createHarnessGate, HARNESS_NOTICE, HARNESS_VERSION, HARNESS_MAX_STEPS, HARNESS_RESULT_CHARS } from '@/lib/ask-mindy/harness';
 import {
   researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine, researchTraceUsage, researchSkippedForStaging,
   RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_FAILED_MESSAGE, RESEARCH_UNAVAILABLE_MESSAGE, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, researchFailureReason, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
@@ -912,6 +915,11 @@ export async function POST(request: NextRequest) {
               });
             } catch (err) {
               console.error('[chat] intelligence gate failed:', (err as Error)?.message);
+              // A gate call cut off at max_tokens: its tokens were spent, so they are logged (#2970).
+              if (err instanceof LlmTruncatedError) {
+                const t = err as LlmTruncatedError & { job?: string; usage?: { prompt_tokens: number; completion_tokens: number } };
+                if (t.job && t.usage) void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: t.job, provider: 'anthropic', model: t.model, usage: t.usage });
+              }
             }
             if (gate) {
               // A capped research user answered by the gate still gets the cap notice first.
@@ -1214,6 +1222,8 @@ export async function POST(request: NextRequest) {
         const userTurnIdx = (messages as any[]).push({ role: 'user', content: userTurn }) - 1;
         // B2: full tool results by tool_call_id, so the token-budget step re-bounds from the originals.
         const toolOriginals = new Map<string, string>();
+        // Tool name per call, for the quality-sample evidence decision at persist time (evidence-policy.ts).
+        const toolNameByCall = new Map<string, string>();
         // F1: the find_opportunities summary, so a CURRENT_FIND answer always covers all three horizons.
         let findResult: FindResultWithItems | null = null;
 
@@ -1677,6 +1687,11 @@ export async function POST(request: NextRequest) {
             };
             // The deliverable rule (#2114) rides in systemDynamic too: Research Mode builds its own prompt.
             const client = researchClient();
+            const attachedBlocks = [documentContext?.block, connectedFiles?.block].filter((t): t is string => !!t);
+            // Mindy Agent Harness (ASK_MINDY_HARNESS, preview + allowlist only; src/lib/ask-mindy/harness.ts): Mindy's code
+            // sets the evidence this question needs, checks it, and decides when the answer may ship. Off: unchanged.
+            const harness = harnessEnabledFor(auth.email, modelEnv) ? createHarnessGate(splitViewPreamble(message).rest || message) : null;
+            if (harness) turnTrace.notices.push(HARNESS_NOTICE, `harness:${HARNESS_VERSION}:${harness.type}`);
             try {
               const loop = await runResearchLoop({
                 client, model,
@@ -1684,7 +1699,7 @@ export async function POST(request: NextRequest) {
                 // App actions (allowlisted users only) go in the per-turn part so the cached prefix stays identical for all.
                 // Attached files (uploads + Drive/OneDrive) go there too, like the standard path's system blocks.
                 system: RESEARCH_SYSTEM_STATIC,
-                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : ''),
+                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : '') + (harness ? `\n\n${harness.prompt}` : ''),
                 conversation,
                 tools: rmTools,
                 effort: modelEnv.ASK_MINDY_RESEARCH_EFFORT || 'high',
@@ -1692,6 +1707,15 @@ export async function POST(request: NextRequest) {
                 reportTool: genDoc && rmTools.some((t) => t.name === CREATE_DOCUMENT) && wantsReport(splitViewPreamble(message).rest || message) ? CREATE_DOCUMENT : null,
                 onCalls: (cs) => { for (const c of cs) send({ type: 'progress', message: progressLine(toolLabel(c.name)) }); },
                 onFinalStep: () => send({ type: 'progress', message: 'Writing the answer.', phase: 'writing' }),
+                ...(harness ? {
+                  maxSteps: HARNESS_MAX_STEPS,
+                  resultCeilingChars: HARNESS_RESULT_CHARS,
+                  review: (x: { draft: string; calls: ReadonlyArray<{ tool: string; content: string; isError?: boolean }>; evidence: string; step: number }) => {
+                    const note = harness.review({ ...x, evidence: [x.evidence, userProfileBlock ?? '', ...attachedBlocks].join('\n') });
+                    if (note) send({ type: 'progress', message: 'Checking the evidence before answering.', phase: 'checking' });
+                    return note;
+                  },
+                } : {}),
                 // Independent reads run in parallel; writes (documents, reports) run one at a time after them.
                 execute: async (cs) => {
                   const reads = cs.filter((c) => !isWrite(c.name));
@@ -1706,11 +1730,16 @@ export async function POST(request: NextRequest) {
               rmUsage = addUsage(rmUsage, researchUsage(loop.usage));
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
               Object.assign(rmTrace, { stop: loop.stop, steps: loop.steps, call_count: loop.calls, calls: callLog, results_cut: loop.resultsCut, sam_cache_only: true });
+              if (harness) rmTrace.harness = { version: HARNESS_VERSION, question_type: harness.type, continuations: harness.continuations, log: harness.log, residual: harness.residual };
               if (!loop.text) { await finish(RESEARCH_NO_ANSWER, {}, rmSources); return; }
+              // #2970: the final step stopped at max_tokens. The answer keeps its text but ends with the incomplete notice.
+              if (loop.truncated) {
+                rmTrace.truncated = true;
+                void reportTruncation({ site: 'ask_mindy.research', tool: 'chat', provider: 'anthropic', model, handling: 'notice' });
+              }
               send({ type: 'progress', message: 'Checking every figure against the sources.', phase: 'checking' });
               // Attached files are evidence: a figure the customer's file states is sourced to it (production retest 2026-11-27),
               // and the rewrite step sees the same files, so it never calls such a figure "not established".
-              const attachedBlocks = [documentContext?.block, connectedFiles?.block].filter((t): t is string => !!t);
               const grounded = await groundAnswer({
                 text: loop.text,
                 evidence: [...loop.evidence, userProfileBlock, ...attachedBlocks],
@@ -1721,6 +1750,12 @@ export async function POST(request: NextRequest) {
                   }, { timeout: 90_000, maxRetries: 0 });
                   // The rewrite re-sends the whole answer to the research model: its cost counts toward the log and the budget cap.
                   void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage));
+                  // A rewrite cut off at max_tokens would REPLACE the answer with a partial one: no rewrite (null keeps the
+                  // original answer and its disclosure), as when the rewrite is empty (#2970).
+                  if (isTruncatedStop(r.stop_reason)) {
+                    void reportTruncation({ site: 'ask_mindy.research.figure_rewrite', tool: 'chat', provider: 'anthropic', model, handling: 'fallback', maxTokens: 16_000 });
+                    return null;
+                  }
                   return r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim() || null;
                 },
               });
@@ -1740,7 +1775,9 @@ export async function POST(request: NextRequest) {
                     }, { timeout: 90_000, maxRetries: 0 });
                     void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage));
                     const t = r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
-                    if (t) text = t;
+                    // Cut off at max_tokens: keep the grounded text (the correction lead below still applies) (#2970).
+                    if (isTruncatedStop(r.stop_reason)) void reportTruncation({ site: 'ask_mindy.research.claim_rewrite', tool: 'chat', provider: 'anthropic', model, handling: 'fallback', maxTokens: 16_000 });
+                    else if (t) text = t;
                   } catch { /* keep the grounded text; the correction lead below still applies */ }
                   const still = checkClaims(text, claimEvidence, today);
                   grounded.text = still.length ? `${claimCorrectionLead(still)}\n${text}` : text;
@@ -1759,7 +1796,7 @@ export async function POST(request: NextRequest) {
                 rmTrace.market_report = { report_id: rep.report_id, url: rep.url, title: rep.title, html: '' };
                 send({ type: 'market_report', ...rep });
               }
-              await finish(grounded.text, {}, rmSources);
+              await finish(loop.truncated ? grounded.text + TRUNCATION_NOTICE : grounded.text, {}, rmSources);
             } catch (err) {
               // The failure keeps its cost and its cause: usage accrued before the error is logged, and the trace records
               // the error class (e.g. credit_balance_too_low), status and message, not just "error".
@@ -1962,7 +1999,19 @@ export async function POST(request: NextRequest) {
                   headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
                   body: JSON.stringify(cbody),
                 });
-                if (cr.ok) return { ok: true, json: anthropicToOpenAiChoice(await cr.json()) };
+                if (cr.ok) {
+                  const aj = await cr.json();
+                  // #2970: a reply cut off at max_tokens inside a tool call. anthropicToOpenAiChoice re-serializes the
+                  // PARTIAL input as valid JSON, so it would run (e.g. half a create_document doc_model). It is a failed
+                  // planner attempt instead: the chain's next planner answers (round 1), or the round stops (rounds 2+).
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  if (isTruncatedStop(aj?.stop_reason) && Array.isArray(aj?.content) && aj.content.some((b: any) => b?.type === 'tool_use')) {
+                    void reportTruncation({ site: 'ask_mindy.planner', tool: 'chat_tool_round', provider: 'anthropic', model: t.model, handling: 'next_provider', maxTokens: Number(cbody.max_tokens) });
+                    void recordLlmUsage({ userEmail: auth.email, tool: 'chat_tool_round', job: 'planner_truncated', provider: 'anthropic', model: t.model, usage: aj?.usage });
+                    return { ok: false, status: null, detail: `truncated: anthropic:${t.model} stopped at max_tokens (${cbody.max_tokens}) inside a tool call; its partial input was not run` };
+                  }
+                  return { ok: true, json: anthropicToOpenAiChoice(aj) };
+                }
                 return { ok: false, status: cr.status, detail: (await cr.text().catch(() => '')).slice(0, 300) };
               }
               const r = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -2136,6 +2185,7 @@ export async function POST(request: NextRequest) {
                 const dup = dedupe.duplicates.find((d) => d.id === tc.id);
                 if (r) {
                   toolOriginals.set(r.tool_call_id, r.content);
+                  toolNameByCall.set(r.tool_call_id, r.record.tool);
                   if (r.record.tool === 'find_opportunities' && r.record.status === 'success') {
                     try { const p = JSON.parse(r.content) as FindResultWithItems; if (p && typeof p === 'object') findResult = p; } catch { /* unparseable: no footer */ }
                   }
@@ -2683,6 +2733,7 @@ export async function POST(request: NextRequest) {
                   const perResultCapF = perResultBudget(resultsF.length);
                   for (const r of resultsF) {
                     toolOriginals.set(r.tool_call_id, r.content);
+                    toolNameByCall.set(r.tool_call_id, r.record.tool);
                     const bounded = boundToolResult(r.content, perResultCapF);
                     if (bounded.truncated) turnTrace.notices.push(`tool_result_bounded:${r.record.tool}:${bounded.originalChars}->${bounded.content.length}`);
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -2891,6 +2942,7 @@ export async function POST(request: NextRequest) {
                     const perResultCap2 = perResultBudget(results2.length);
                     for (const r of results2) {
                       toolOriginals.set(r.tool_call_id, r.content);
+                      toolNameByCall.set(r.tool_call_id, r.record.tool);
                       if (r.record.tool === 'find_opportunities' && r.record.status === 'success') {
                         try { const p = JSON.parse(r.content) as FindResultWithItems; if (p && typeof p === 'object') findResult = p; } catch { /* ignore */ }
                       }
@@ -3496,6 +3548,20 @@ export async function POST(request: NextRequest) {
         turnTrace.notices.push(...(creditsCharged ? [`credits_charged:${creditsCharged}`] : []));
         const latencyMs = Date.now() - startedAt;
         const persistTurn = async (): Promise<InsertExchangeResult> => {
+          // Quality-sample evidence (option A, HIGH data policy): kept only for an eligible owner (internal, listed test,
+          // free plan resolved now) on a turn that touched none of their business information. Never throws.
+          const evidenceFields = await evidenceForTurn({
+            email: auth.email!,
+            actingScopeKind: actingScope.kind,
+            tools: turnTrace.tool_executions.map((r) => r.tool),
+            sources: [
+              ...(documentContext ? ['uploaded_documents' as const] : []),
+              ...(connectedFiles && (connectedFiles.block || connectedFiles.accepted > 0 || connectedFiles.read > 0) ? ['connected_files' as const] : []),
+              ...(revision ? ['vault_revision' as const] : []),
+              ...(privateDocsReadFlag.read ? ['private_documents' as const] : []),
+            ],
+            results: [...toolOriginals.entries()].map(([id, content]) => ({ tool: toolNameByCall.get(id) ?? 'unknown', content })),
+          }).catch((): { evidence_skipped: string } => ({ evidence_skipped: 'evidence_check_failed' }));
           const p = persistExchange({
             email: auth.email!,
             sessionId,
@@ -3505,7 +3571,7 @@ export async function POST(request: NextRequest) {
             tokensUsed,
             latencyMs,
             // Recorded on the turn so the NEXT turn of this conversation keeps web search off.
-            trace: privateDocsReadFlag.read ? { ...turnTrace, private_docs_read: true } : turnTrace,
+            trace: { ...turnTrace, ...(privateDocsReadFlag.read ? { private_docs_read: true } : {}), ...evidenceFields },
           }).catch((err): InsertExchangeResult => {
             console.error('[chat] persist failed:', err);
             return { messagesPersisted: false, privateDocsMarkerDurable: !privateDocsReadFlag.read };

@@ -1,4 +1,5 @@
 {
+ "dataset": {"status": "seen", "status_reason": "v3 was scored on it and its misses and alarms were printed per case (2026-12-11, #3235)", "labelled_by": {"type": "agent", "model": "Opus", "session_or_pr": "#3235", "blind_to_rules": true, "note": "independent subagent in a fresh context; never saw the checks, the flag key or earlier labels"}, "rubric_version": null},
  "meta": {
   "prompt": "record-errors-v1",
   "sample": "fresh FY2026 draw 2026-12-11 (mine.mts --fy 2026 --seed record-errors-fresh-v3 --per-month 120 --detail 1000), 100 already-labelled records dropped (heldout, T3, fresh v1), leaving 900; pooled by fresh-pool.mts --tag record-errors-fresh-v3: every record main OR v3 flags (6, the same 6 for both) + seeded random 60 of 894 unflagged",

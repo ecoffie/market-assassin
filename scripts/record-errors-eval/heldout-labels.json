@@ -1,4 +1,5 @@
 {
+ "dataset": {"status": "seen", "status_reason": "record checks v2 rules were written from its false alarms and misses (2026-12-06 to 2026-12-11)", "labelled_by": {"type": "agent", "model": "Sonnet draft, Opus adjudication", "session_or_pr": null, "blind_to_rules": true, "note": "draft by a subagent blind to flags; every error and uncertain record adjudicated in the main session"}, "rubric_version": null},
  "meta": {
   "prompt": "record-errors-v1",
   "sample": "held-out: 160 FY2026 contracts pooled from 1,500 random (seed record-errors-heldout-v1): all 39 Mindy-flagged, 60 of 415 Haiku-only-flagged, 61 of 1,046 unflagged. Strata in out/heldout-flag-key.json.",

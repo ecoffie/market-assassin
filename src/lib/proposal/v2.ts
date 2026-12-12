@@ -408,6 +408,8 @@ export async function generateV2Draft(opts: {
     system: built.systemPrompt,
     user: built.userPrompt,
     temperature: 0.5,
+    // A reply cut off at the token ceiling is a failed attempt (next provider), never shown or stored as complete.
+    requireComplete: true,
     // Situation-aware output budget (scales with the section's requirement count);
     // falls back to the old 2200 cap when no matrix was provided.
     maxTokens: built.context.maxOutputTokens ?? 2200,
