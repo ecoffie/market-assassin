@@ -188,8 +188,9 @@ export const FORECAST_AGENCY_IDENTITIES: ForecastAgencyIdentity[] = [
   { key: 'ASPR', label: 'HHS Administration for Strategic Preparedness and Response', codes: [], coverage: 'none', parentWithData: 'HHS',
     aliases: ['ASPR', 'ADMINISTRATION FOR STRATEGIC PREPAREDNESS AND RESPONSE', 'OFFICE OF ASSISTANT SECRETARY FOR PREPAREDNESS AND RESPONSE', 'OFFICE OF THE ASSISTANT SECRETARY FOR PREPAREDNESS AND RESPONSE', 'ASSISTANT SECRETARY FOR PREPAREDNESS AND RESPONSE'],
     note: 'No ASPR rows in the HHS forecast we hold (read-only measurement 2026-12-12T18:53:34.447Z). BARDA/ASPR acquisitions are not in the HHS published forecast.' },
-  // DoD probe 2026-12-12 (coverage loop). Each read "unresolved"; the probe established what exists. DHA and USTRANSCOM are NOT here:
-  // both publish a public forecast (DHA a PDF, USTRANSCOM a workbook on SAM.gov) and get a real identity once their rows are loaded.
+  // DoD probe 2026-12-12 (coverage loop). Each read "unresolved"; the probe established what exists. DHA, USTRANSCOM and DCSA are NOT here:
+  // each publishes a public forecast a script can read (DHA a PDF on dha.mil; USTRANSCOM a workbook and DCSA a PDF, both attached
+  // to SAM.gov special notices we already sync) and gets a real identity once its rows are loaded.
   { key: 'MDA', label: 'Missile Defense Agency', codes: [], coverage: 'none', parentWithData: 'DOD',
     aliases: ['MDA', 'MISSILE DEFENSE AGENCY'],
     note: 'No current public MDA acquisition forecast (DoD probe 2026-12-12: only 2015-16 conference slides; mda.mil business pages do not serve one). MDA planned buys surface as SAM.gov notices.' },
@@ -199,9 +200,6 @@ export const FORECAST_AGENCY_IDENTITIES: ForecastAgencyIdentity[] = [
   { key: 'DTRA', label: 'Defense Threat Reduction Agency', codes: [], coverage: 'none', parentWithData: 'DOD',
     aliases: ['DTRA', 'DEFENSE THREAT REDUCTION AGENCY'],
     note: 'DTRA publishes dated acquisition-forecast PDFs on dtra.mil, but the site refuses automated access (HTTP 403, DoD probe 2026-12-12); not held.' },
-  { key: 'DCSA', label: 'Defense Counterintelligence and Security Agency', codes: [], coverage: 'none', parentWithData: 'DOD',
-    aliases: ['DCSA', 'DEFENSE COUNTERINTELLIGENCE AND SECURITY AGENCY'],
-    note: 'DCSA publishes a procurement forecast spreadsheet on dcsa.mil, but the site refuses automated access (HTTP 403, DoD probe 2026-12-12); not held.' },
 ];
 
 /**

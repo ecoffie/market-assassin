@@ -26,7 +26,6 @@ describe('dispositions read as publisher_without_forecasts, never unresolved', (
     ['Missile Defense Agency', 'MDA', 'DOD'],
     ['Defense Information Systems Agency', 'DISA', 'DOD'],
     ['Defense Threat Reduction Agency', 'DTRA', 'DOD'],
-    ['Defense Counterintelligence and Security Agency', 'DCSA', 'DOD'],
   ])('%s → %s (parent with data: %s)', (name, key, parent) => {
     const id = resolveForecastAgencyIdentity(name);
     expect(id?.key).toBe(key);
@@ -54,6 +53,11 @@ describe('dispositions read as publisher_without_forecasts, never unresolved', (
     expect(resolveForecastAgencyIdentity('U.S. Transportation Command')).toBeNull();
   });
 
+  it('DCSA is deliberately NOT a disposition — its forecast PDF is attached to a SAM.gov special notice', () => {
+    expect(resolveForecastAgencyIdentity('DCSA')).toBeNull();
+    expect(resolveForecastAgencyIdentity('Defense Counterintelligence and Security Agency')).toBeNull();
+  });
+
   it('DHA is deliberately NOT a disposition — it publishes a public forecast and has an adapter', () => {
     expect(resolveForecastAgencyIdentity('Defense Health Agency')).toBeNull();
   });
@@ -63,7 +67,7 @@ describe('dispositions read as publisher_without_forecasts, never unresolved', (
   });
 
   it('every disposition carries its evidence in the note', () => {
-    for (const k of ['AIR_FORCE', 'US_MINT', 'ASPR', 'MDA', 'DISA', 'DTRA', 'DCSA']) {
+    for (const k of ['AIR_FORCE', 'US_MINT', 'ASPR', 'MDA', 'DISA', 'DTRA']) {
       const id = resolveForecastAgencyIdentity(k)!;
       expect(id.note ?? '', k).toMatch(/2026-/);
     }
