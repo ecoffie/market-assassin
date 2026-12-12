@@ -38,7 +38,7 @@ export type QueryResult<T> = { data: T[] | null; error: { message: string } | nu
 export interface SampleDb {
   /** Sessions owned by an internal domain address or one of `testAccounts`, updated since `since`. */
   internalSessions(since: string, testAccounts: string[], limit: number): PromiseLike<QueryResult<SessionRow>>;
-  /** Messages of these sessions created since `since`, oldest first. */
+  /** Messages of these sessions created since `since` (any order; the sampler orders each session). */
   messages(sessionIds: string[], since: string): PromiseLike<QueryResult<MessageRow>>;
 }
 

@@ -50,8 +50,10 @@ export async function GET(request: NextRequest) {
       .select('id, session_id, role, content, created_at, trace')
       .in('session_id', ids)
       .gte('created_at', from)
-      .order('created_at', { ascending: true })
-      .limit(2000) as unknown as PromiseLike<{ data: MessageRow[] | null; error: { message: string } | null }>,
+      // Newest first, one page (PostgREST caps a response at 1,000 rows): the sample needs only recent answers, and the
+      // sampler orders each session itself. A question older than the page reads as empty, never invented.
+      .order('created_at', { ascending: false })
+      .limit(1000) as unknown as PromiseLike<{ data: MessageRow[] | null; error: { message: string } | null }>,
   };
 
   const read = await sampleInternalAnswers(db, { since, limit, testAccounts });
