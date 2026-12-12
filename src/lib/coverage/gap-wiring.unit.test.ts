@@ -14,13 +14,23 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
 
 const log = vi.hoisted(() => ({ calls: [] as unknown[][], mode: 'ok' as 'ok' | 'throw' }));
-vi.mock('@/lib/coverage/log-gap', () => ({
-  logCoverageGaps: vi.fn((...args: unknown[]) => {
-    log.calls.push(args);
-    if (log.mode === 'throw') return Promise.reject(new Error('logger down'));
-    return Promise.resolve();
-  }),
-}));
+const unhandled: unknown[] = [];
+process.on('unhandledRejection', (r) => { unhandled.push(r); });
+// Failure mode runs the REAL logger against a database client that rejects, so the test exercises the true
+// boundary (the logger swallows its own failures and never rejects) instead of faking a rejection the real
+// logger can never produce — a faked one would also leak as an unhandled rejection (Codex, #3306).
+vi.mock('@/lib/coverage/log-gap', async (orig) => {
+  const real = await orig<typeof import('@/lib/coverage/log-gap')>();
+  const failingDb = { rpc: () => Promise.reject(new Error('database down')) };
+  return {
+    ...real,
+    logCoverageGaps: vi.fn((...args: Parameters<typeof real.logCoverageGaps>) => {
+      log.calls.push(args);
+      if (log.mode === 'throw') return real.logCoverageGaps(args[0], args[1], args[2], failingDb as never);
+      return Promise.resolve();
+    }),
+  };
+});
 vi.mock('@/lib/forecasts/query', () => ({
   queryForecastsWithFallback: vi.fn(async () => ({ forecasts: [], total: 0, degraded: false, sources: [], served_from: 'live', snapshot_at: null })),
 }));
@@ -112,6 +122,13 @@ describe('/api/app/forecast-map', () => {
     log.mode = 'throw';
     const failed = await (await get('agency=NOAA')).json();
     expect(failed).toEqual(ok);
+  });
+});
+
+describe('a failing database never leaks an unhandled rejection', () => {
+  it('after every failure-mode run above, nothing is left unhandled', async () => {
+    await new Promise((r) => setTimeout(r, 0));
+    expect(unhandled).toEqual([]);
   });
 });
 
