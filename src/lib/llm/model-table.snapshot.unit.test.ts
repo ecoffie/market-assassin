@@ -348,17 +348,17 @@ describe('call-site opt-ups: resolved chain per job (A3: moved from route litera
       {
         "defaults": {
           "llm.reasoning.bid-no-bid": [
-            "openai:gpt-4o",
+            "openai:gpt-6.1-terra",
             "anthropic:claude-haiku-4-5-20251001",
             "groq:openai/gpt-oss-120b",
           ],
           "llm.reasoning.proposal-bid-gates": [
-            "openai:gpt-4o",
+            "openai:gpt-6.1-terra",
             "anthropic:claude-haiku-4-5-20251001",
             "groq:openai/gpt-oss-120b",
           ],
           "llm.reasoning.vault-doc-parse": [
-            "openai:gpt-4o",
+            "openai:gpt-6.1-terra",
             "anthropic:claude-haiku-4-5-20251001",
             "groq:openai/gpt-oss-120b",
           ],

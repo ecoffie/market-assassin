@@ -8,6 +8,8 @@ import * as table from './model-table';
  * named slots in model-table.ts, with the SAME values. Written before the move: red until the slots exist and the
  * routes read them.
  */
+// Default per slot: the three callLLM opt-ups left gpt-4o for gpt-6.1-terra on 2026-12-12; proposal chat has not moved yet.
+const DEFAULT: Record<string, string> = { vaultDocParse: 'gpt-6.1-terra', proposalBidGates: 'gpt-6.1-terra', bidNoBid: 'gpt-6.1-terra', proposalChat: 'gpt-4o' };
 const SITES: Array<[slot: string, file: string, env?: string]> = [
   ['vaultDocParse', 'src/app/api/app/vault/documents/parse/route.ts'],
   ['proposalBidGates', 'src/app/api/app/proposal/bid-gates/route.ts'],
@@ -18,11 +20,11 @@ const SITES: Array<[slot: string, file: string, env?: string]> = [
 describe('call-site model slots', () => {
   const slots = (table as unknown as { CALL_SITE_SLOTS?: Record<string, table.ModelSlot> }).CALL_SITE_SLOTS ?? {};
 
-  it.each(SITES)('%s keeps its value (gpt-4o, OpenAI) and env override', (slot, _file, env) => {
+  it.each(SITES)('%s has its default (OpenAI) and env override', (slot, _file, env) => {
     const s = slots[slot];
     expect(s).toBeDefined();
     expect(s.provider).toBe('openai');
-    expect(table.resolveSlot(s, {})).toBe('gpt-4o');
+    expect(table.resolveSlot(s, {})).toBe(DEFAULT[slot]);
     expect(s.env).toBe(env);
     if (env) expect(table.resolveSlot(s, { [env]: 'gpt-6-luna' })).toBe('gpt-6-luna');
   });
@@ -35,9 +37,9 @@ describe('call-site model slots', () => {
 
   it('each call site is a job in MODEL_TABLE with its real fallback order', () => {
     const chain = (job: string) => table.jobSlots(job).map((s) => `${s.provider}:${table.resolveSlot(s, {})}`);
-    expect(chain('llm.reasoning.vault-doc-parse')).toEqual(['openai:gpt-4o', 'anthropic:claude-haiku-4-5-20251001', 'groq:openai/gpt-oss-120b']);
-    expect(chain('llm.reasoning.proposal-bid-gates')).toEqual(['openai:gpt-4o', 'anthropic:claude-haiku-4-5-20251001', 'groq:openai/gpt-oss-120b']);
-    expect(chain('llm.reasoning.bid-no-bid')).toEqual(['openai:gpt-4o', 'anthropic:claude-haiku-4-5-20251001', 'groq:openai/gpt-oss-120b']);
+    expect(chain('llm.reasoning.vault-doc-parse')).toEqual(['openai:gpt-6.1-terra', 'anthropic:claude-haiku-4-5-20251001', 'groq:openai/gpt-oss-120b']);
+    expect(chain('llm.reasoning.proposal-bid-gates')).toEqual(['openai:gpt-6.1-terra', 'anthropic:claude-haiku-4-5-20251001', 'groq:openai/gpt-oss-120b']);
+    expect(chain('llm.reasoning.bid-no-bid')).toEqual(['openai:gpt-6.1-terra', 'anthropic:claude-haiku-4-5-20251001', 'groq:openai/gpt-oss-120b']);
     expect(chain('proposal.chat')).toEqual(['openai:gpt-4o', 'groq:openai/gpt-oss-20b', 'groq:openai/gpt-oss-120b']);
   });
 });

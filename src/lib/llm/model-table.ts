@@ -106,13 +106,15 @@ export const ASK_MINDY_SLOTS = {
 // slot as `openaiModel` (it replaces the openai slot's model for that call; the rest of the reasoning chain is
 // unchanged). Proposal chat streams OpenAI itself, then Groq, then callLLM('reasoning').
 
+// gpt-4o shuts down 2027-01-14. The three callLLM opt-ups moved to gpt-6.1-terra on 2026-12-12 (OpenAI's quality tier,
+// 1.00/5.00 vs gpt-4o's 2.50/10.00 per 1M; reasoning-family request shape via openAiChatParams, effort 'none').
 export const CALL_SITE_SLOTS = {
   /** Vault capability-statement parse (src/app/api/app/vault/documents/parse/route.ts). */
-  vaultDocParse: { id: 'vaultDocParse', provider: 'openai', default: 'gpt-4o', reasoningEffort: null },
+  vaultDocParse: { id: 'vaultDocParse', provider: 'openai', default: 'gpt-6.1-terra', reasoningEffort: 'none' },
   /** Proposal bid gates (src/app/api/app/proposal/bid-gates/route.ts). */
-  proposalBidGates: { id: 'proposalBidGates', provider: 'openai', default: 'gpt-4o', reasoningEffort: null },
+  proposalBidGates: { id: 'proposalBidGates', provider: 'openai', default: 'gpt-6.1-terra', reasoningEffort: 'none' },
   /** Analyst bid/no-bid (src/app/api/analyst/bid-no-bid/route.ts). */
-  bidNoBid: { id: 'bidNoBid', provider: 'openai', default: 'gpt-4o', reasoningEffort: null },
+  bidNoBid: { id: 'bidNoBid', provider: 'openai', default: 'gpt-6.1-terra', reasoningEffort: 'none' },
   /** Proposal chat primary (src/app/api/app/proposal/chat/route.ts); deliberately NOT CHAT_OPENAI_MODEL. */
   proposalChat: { id: 'proposalChat', provider: 'openai', env: 'PROPOSAL_CHAT_OPENAI_MODEL', default: 'gpt-4o', reasoningEffort: 'none' },
 } as const satisfies Record<string, ModelSlot>;

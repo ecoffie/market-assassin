@@ -25,6 +25,7 @@
 import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { callLLM } from '../src/lib/llm/call-llm';
+import { CALL_SITE_SLOTS, resolveSlot } from '../src/lib/llm/model-table';
 import { normalizePastPerf, normalizeCapability, parseCurrency } from '../src/lib/vault/normalize';
 
 const FIXTURE_DIR = join(process.cwd(), 'scripts', 'eval-fixtures', 'cap-parse');
@@ -43,14 +44,21 @@ interface Fixture {
   expect: { min_past_perf: number; min_capabilities: number };
 }
 
+// The model the Vault parse route uses (CALL_SITE_SLOTS.vaultDocParse). `--model <id>` runs another one, for a
+// before/after on a model swap (e.g. --model gpt-4o vs the slot default).
+const modelArg = process.argv.indexOf('--model');
+const PARSE_MODEL = modelArg >= 0 && process.argv[modelArg + 1] ? process.argv[modelArg + 1] : resolveSlot(CALL_SITE_SLOTS.vaultDocParse);
+
 // Normalize text for substring grounding checks (collapse whitespace, lowercase).
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ');
 
 async function parseDoc(prompt: string, text: string) {
-  const { text: out } = await callLLM({
+  const { text: out, model } = await callLLM({
     system: prompt, user: text.slice(0, 40000),
-    json: true, temperature: 0.1, maxTokens: 8000, job: 'reasoning', openaiModel: 'gpt-4o',
+    json: true, temperature: 0.1, maxTokens: 8000, job: 'reasoning', openaiModel: PARSE_MODEL,
   });
+  // A fall-through to another provider would grade the wrong model: say so.
+  if (model !== PARSE_MODEL) console.log(`  ⚠️  answered by ${model}, not ${PARSE_MODEL} (the ${PARSE_MODEL} call failed)`);
   return JSON.parse(out.replace(/```json\n?|```\n?/g, '').trim());
 }
 
@@ -161,7 +169,7 @@ async function dumpFixture(email: string, substr: string) {
     allFails.push(...await evalFixture(prompt, fx));
   }
 
-  console.log(`\n=== cap-parse eval: ${files.length} fixture(s), ${allFails.length} failure(s) ===`);
+  console.log(`\n=== cap-parse eval (${PARSE_MODEL}): ${files.length} fixture(s), ${allFails.length} failure(s) ===`);
   if (allFails.length) {
     for (const f of allFails) console.log(`  ❌ [${f.fixture}] ${f.check}: ${f.detail}`);
     process.exit(1);
