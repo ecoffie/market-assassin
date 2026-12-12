@@ -133,12 +133,12 @@ describe('callLLM: resolved chain per job', () => {
           "anthropic claude-haiku-4-5-20251001 {"max_tokens":2000,"temperature":0.3}",
           "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
           "groq openai/gpt-oss-120b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
-          "grok grok-3 {"max_tokens":2000,"temperature":0.3}",
+          "grok grok-4.3 {"max_tokens":2000,"temperature":0.3}",
         ],
         "extraction": [
           "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
           "groq openai/gpt-oss-120b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
-          "grok grok-3 {"max_tokens":2000,"temperature":0.3}",
+          "grok grok-4.3 {"max_tokens":2000,"temperature":0.3}",
         ],
         "reasoning": [
           "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
@@ -159,7 +159,7 @@ describe('callLLM: resolved chain per job', () => {
       [
         "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
         "groq openai/gpt-oss-120b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
-        "grok grok-3 {"max_tokens":2000,"temperature":0.3}",
+        "grok grok-4.3 {"max_tokens":2000,"temperature":0.3}",
       ]
     `);
   });
@@ -212,7 +212,7 @@ describe('callLLM: resolved chain per job', () => {
       [
         "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
         "groq openai/gpt-oss-120b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
-        "grok grok-3 {"max_tokens":2000,"temperature":0.3}",
+        "grok grok-4.3 {"max_tokens":2000,"temperature":0.3}",
       ]
     `);
   });
@@ -225,7 +225,7 @@ describe('callLLM: resolved chain per job', () => {
     expect({ plain, sensitive }).toMatchInlineSnapshot(`
       {
         "plain": [
-          "grok grok-3 {"max_tokens":2000,"temperature":0.3}",
+          "grok grok-4.3 {"max_tokens":2000,"temperature":0.3}",
           "groq openai/gpt-oss-20b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
         ],
         "sensitive": [

@@ -73,7 +73,8 @@ export const CALL_LLM_SLOTS = {
   claude: { id: 'claude', provider: 'anthropic', env: 'LLM_CLAUDE_MODEL', default: 'claude-haiku-4-5-20251001', reasoningEffort: null },
   groq70b: { id: 'groq70b', provider: 'groq', env: 'PROPOSAL_GROQ_MODEL', groq: true, default: GROQ_LARGE_MODEL, reasoningEffort: 'low' },
   groq8b: { id: 'groq8b', provider: 'groq', default: GROQ_FAST_MODEL, reasoningEffort: 'low' },
-  grok: { id: 'grok', provider: 'grok', env: 'LLM_GROK_MODEL', default: 'grok-3', reasoningEffort: null },
+  // grok-3 retired 2026-05-15 and xAI redirected it to grok-4.3; pinned here so the slot names the model that answers.
+  grok: { id: 'grok', provider: 'grok', env: 'LLM_GROK_MODEL', default: 'grok-4.3', reasoningEffort: null },
 } as const satisfies Record<string, ModelSlot>;
 
 export type CallLlmSlotId = keyof typeof CALL_LLM_SLOTS;

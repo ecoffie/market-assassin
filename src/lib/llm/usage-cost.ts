@@ -60,6 +60,8 @@ const MODEL_PRICES: Price[] = [
   { match: /text-embedding-3-large/i,    in: 0.13, cachedIn: 0.13,  out: 0 },
   { match: /llama.*70b|groq.*70/i,       in: 0.59, cachedIn: 0.59,  out: 0.79 },
   { match: /llama.*8b|groq.*8/i,         in: 0.05, cachedIn: 0.05,  out: 0.08 },
+  // grok-4.3, prompts up to 200K tokens (third-party price trackers, 2026-12-12; docs.x.ai not reachable from the session).
+  { match: /grok-4\.3/i,                 in: 1.25, cachedIn: 0.20,  out: 2.50 },
   { match: /grok/i,                      in: 2.00, cachedIn: 2.00,  out: 10.0 },
 ];
 
