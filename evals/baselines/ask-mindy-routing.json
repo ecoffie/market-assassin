@@ -1,8 +1,8 @@
 {
   "suite": "ask-mindy-routing",
   "config": null,
-  "sha": "dc015c2a6e4bb8f92c2334d379e92806d2151338",
-  "recorded_at": "2026-12-05T03:52:06.992Z",
+  "sha": "0a6a94c5837f2b5980d408c62efd179ba064f046",
+  "recorded_at": "2026-12-12T21:28:04.240Z",
   "runs_per_case": 1,
   "cases": {
     "find-i-sell-to-buyer": {
@@ -76,7 +76,7 @@
       "held_out": false
     },
     "find-broad-where-do-i-start": {
-      "pass": false,
+      "pass": true,
       "blocker": false,
       "held_out": false
     },
@@ -84,6 +84,46 @@
       "pass": false,
       "blocker": false,
       "held_out": true
+    },
+    "find-want-to-work-with-agency": {
+      "pass": false,
+      "blocker": false,
+      "held_out": false
+    },
+    "find-help-me-find-federal-work": {
+      "pass": false,
+      "blocker": false,
+      "held_out": false
+    },
+    "find-any-contracts-for": {
+      "pass": false,
+      "blocker": false,
+      "held_out": false
+    },
+    "find-show-me-work-in-state": {
+      "pass": false,
+      "blocker": false,
+      "held_out": false
+    },
+    "find-get-started-with-government": {
+      "pass": false,
+      "blocker": false,
+      "held_out": true
+    },
+    "find-is-there-federal-work": {
+      "pass": false,
+      "blocker": false,
+      "held_out": true
+    },
+    "other-work-with-you-on-proposal": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "other-help-me-write-capability-statement": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
     }
   }
 }
