@@ -149,7 +149,7 @@ import { helpAnswerFor, helpAnswersEnabledFor } from '@/lib/ask-mindy/help-answe
 import Anthropic from '@anthropic-ai/sdk';
 import { anthropicAnswerParams, streamAnthropicAnswer, CLAUDE_THINKING_HEADROOM } from '@/lib/chat/anthropic-answer';
 import {
-  researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine,
+  researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine, researchTraceUsage,
   RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_FAILED_MESSAGE, RESEARCH_UNAVAILABLE_MESSAGE, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, researchFailureReason, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
 } from '@/lib/ask-mindy/research-mode';
 import { toolLabel, verifiedSourcesForEmailDraft } from '@/lib/chat/context-sources';
@@ -1589,6 +1589,8 @@ export async function POST(request: NextRequest) {
             send({ type: 'mode', mode: 'research', beta: true, label: RESEARCH_BETA_LABEL });
             // A preview staging config may name the research model (benchmark arms); production reads the env.
             const model = researchModel(modelEnv);
+            // Every research-model call's usage this turn (loop, rewrites, a failed loop's partial usage), for trace_usage.
+            let rmUsage: TokenUsage | undefined;
             const rmTrace: Record<string, unknown> = {
               engine: 'research_mode', model, beta: true, label: RESEARCH_BETA_LABEL,
               ...(turnImages.length ? { screenshots: turnImages.length } : {}),
@@ -1603,6 +1605,8 @@ export async function POST(request: NextRequest) {
               const rmCited = citationsFromSources(sources);
               send({ type: 'sources', ledger: ledgerFromSources(sources) });
               send({ type: 'citations', sources: rmCited });
+              // Same verification aid as the standard path (traced turns only): which model answered and what it used.
+              if (traceTurn) send(researchTraceUsage(model, rmUsage, String(rmTrace.stop ?? 'unknown'), turnTrace.notices));
               const persistRm = async (): Promise<InsertExchangeResult> => {
                 const p = persistExchange({
                   email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,
@@ -1697,6 +1701,7 @@ export async function POST(request: NextRequest) {
               });
               // Cost: cached input priced as billed (reads 0.1x, writes 1.25x); the raw counts go to the trace.
               void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: researchUsage(loop.usage) });
+              rmUsage = addUsage(rmUsage, researchUsage(loop.usage));
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
               Object.assign(rmTrace, { stop: loop.stop, steps: loop.steps, call_count: loop.calls, calls: callLog, results_cut: loop.resultsCut, sam_cache_only: true });
               if (!loop.text) { await finish(RESEARCH_NO_ANSWER, {}, rmSources); return; }
@@ -1713,7 +1718,7 @@ export async function POST(request: NextRequest) {
                     messages: [{ role: 'user', content: `${note}\n\nANSWER TO REWRITE:\n${loop.text}` }],
                   }, { timeout: 90_000, maxRetries: 0 });
                   // The rewrite re-sends the whole answer to the research model: its cost counts toward the log and the budget cap.
-                  void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite', provider: 'anthropic', model, usage: r.usage });
+                  void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage));
                   return r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim() || null;
                 },
               });
@@ -1731,7 +1736,7 @@ export async function POST(request: NextRequest) {
                       model, max_tokens: 16_000, system: researchSystemPrompt({ today, profileBlock: userProfileBlock, attachments: attachedBlocks }),
                       messages: [{ role: 'user', content: `${claimRewriteNote(first)}\n\nANSWER TO REWRITE:\n${grounded.text}` }],
                     }, { timeout: 90_000, maxRetries: 0 });
-                    void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage });
+                    void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage));
                     const t = r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
                     if (t) text = t;
                   } catch { /* keep the grounded text; the correction lead below still applies */ }
@@ -1761,6 +1766,7 @@ export async function POST(request: NextRequest) {
               if (failure.progress) {
                 const u = failure.progress.usage;
                 void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: researchUsage(u) });
+                rmUsage = addUsage(rmUsage, researchUsage(u));
                 rmTrace.usage = { input: u.input, cache_read: u.cacheRead, cache_write: u.cacheWrite, output: u.output };
               }
               // Machine-readable cause for eval runners (the chat UI ignores this event; the customer reads the text below).
