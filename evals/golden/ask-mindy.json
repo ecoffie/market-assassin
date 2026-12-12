@@ -1,0 +1,33 @@
+{
+  "suite": "ask-mindy",
+  "frozen_at": "2026-12-12",
+  "cases": [
+    {
+      "id": "golden:R08",
+      "kind": "first_tool",
+      "source": { "type": "documented", "ref": "scripts/eval/mcp-arm/tool-routing-cases.json#R08" },
+      "blocker": false,
+      "ask": "I need subcontractors who have done PSC J065 work for the government. Who are they?",
+      "expect": { "first_tool_any_of": ["find_capable_contractors", "search_contractors"] },
+      "note": "Routing miss in the tool-routing benchmark. Improvement target: not a blocker until a baseline shows it passing."
+    },
+    {
+      "id": "golden:R21",
+      "kind": "first_tool",
+      "source": { "type": "documented", "ref": "scripts/eval/mcp-arm/tool-routing-cases.json#R21" },
+      "blocker": false,
+      "ask": "Who are the top federal contractors by dollars for cybersecurity services in Virginia?",
+      "expect": { "first_tool_any_of": ["search_contractors", "find_capable_contractors"] },
+      "note": "Routing miss in the tool-routing benchmark. Improvement target: not a blocker until a baseline shows it passing."
+    },
+    {
+      "id": "golden:R69",
+      "kind": "first_tool",
+      "source": { "type": "documented", "ref": "scripts/eval/mcp-arm/tool-routing-cases.json#R69" },
+      "blocker": false,
+      "ask": "Should I bid on a $2M VA facilities maintenance set-aside for SDVOSBs if I'm a small business without that certification?",
+      "expect": { "first_tool_any_of": ["evaluate_bid_decision"] },
+      "note": "Routing miss in the tool-routing benchmark. Improvement target: not a blocker until a baseline shows it passing."
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "note": "Frozen golden set (loop 2). A golden change is a reviewed human commit that updates the file AND this hash. Loop 2 never writes here (assertLoopMayWrite).",
+  "files": {
+    "ask-mindy.json": "7094ba890461c5a7261a405c11b7342efaae463e86b20af6a4c4b5e3aac5e2a4"
+  }
+}
