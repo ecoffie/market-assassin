@@ -76,6 +76,22 @@ export function sanitizeUserSections(raw: unknown): UserSection[] {
   return out;
 }
 
+/** Server side: the section IDs the user edited, with NO text budget. `sanitizeUserSections` caps
+ *  the prompt text (30k total), so it drops later sections; "never redraft an edited section" must
+ *  not depend on that cap, so the skip set is built from these IDs instead. */
+export function sanitizeUserSectionIds(raw: unknown): SectionType[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<SectionType>();
+  for (const r of raw) {
+    if (!r || typeof r !== 'object') continue;
+    const { sectionType, text } = r as Record<string, unknown>;
+    if (typeof sectionType !== 'string' || !KNOWN.has(sectionType)) continue;
+    if (typeof text !== 'string' || !text.trim()) continue;
+    seen.add(sectionType as SectionType);
+  }
+  return [...seen];
+}
+
 /** Prompt block: the user's edited sections as the PRIMARY context for this draft. The section
  *  being drafted is never included (it is the one being rewritten). Empty string when none. */
 export function formatUserSectionsForPrompt(sections: UserSection[] | undefined, current: SectionType): string {

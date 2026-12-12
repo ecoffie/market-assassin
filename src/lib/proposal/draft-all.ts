@@ -53,6 +53,9 @@ export interface DraftAllOpts {
   requirements?: ComplianceReq[];
   /** The user's edited sections: never redrafted, and every other section is written from them. */
   userSections?: UserSection[];
+  /** Every section the user edited, uncapped. The skip set comes from here, not from the
+   *  budget-capped `userSections` prompt text. */
+  userEditedIds?: SectionType[];
 }
 
 export interface DraftAllResult {
@@ -231,7 +234,10 @@ export async function generateAllSections(opts: DraftAllOpts): Promise<DraftAllR
     return isCapStmt ? DEFAULT_CAP_STMT_SECTIONS : DEFAULT_RFP_SECTIONS;
   })();
   // A section the user edited is theirs: it is context for the others, never overwritten.
-  const userEdited = new Set((opts.userSections || []).map(s => s.sectionType as string));
+  const userEdited = new Set<string>([
+    ...(opts.userEditedIds || []),
+    ...(opts.userSections || []).map(s => s.sectionType),
+  ]);
   const sectionTypes = requested.filter(s => !userEdited.has(s));
   if (sectionTypes.length === 0) {
     return { sections: [], outline: [], totalProcessingMs: Date.now() - startTime, errors: [] };

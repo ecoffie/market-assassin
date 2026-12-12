@@ -20,7 +20,7 @@ import { generateAllSections } from '@/lib/proposal/draft-all';
 import { archiveContent } from '@/lib/archive/persist';
 import type { SectionType } from '@/lib/proposal/types';
 import type { ComplianceReq } from '@/lib/proposal/section-alignment';
-import { sanitizeUserSections } from '@/lib/proposal/user-sections';
+import { sanitizeUserSections, sanitizeUserSectionIds } from '@/lib/proposal/user-sections';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import { GROQ_LARGE_MODEL, groqModelFromEnv } from '@/lib/llm/groq-models';
@@ -85,6 +85,7 @@ export async function POST(request: NextRequest) {
         ? body.requirements.filter(r => r?.requirement).map(r => ({ id: r.id, requirement: r.requirement!, category: (r.category as ComplianceReq['category']) || 'other', section: r.section }))
         : undefined,
       userSections: sanitizeUserSections(body.userSections),
+      userEditedIds: sanitizeUserSectionIds(body.userSections),
     });
 
     // Auto-library archive of each section (fire-and-forget batch)

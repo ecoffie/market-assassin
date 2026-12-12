@@ -20,7 +20,7 @@ vi.mock('./loaders', () => ({
 
 import { buildV2Prompt, generateV2Draft } from './v2';
 import { generateAllSections } from './draft-all';
-import { collectUserEditedSections, sanitizeUserSections, formatUserSectionsForPrompt } from './user-sections';
+import { collectUserEditedSections, sanitizeUserSections, sanitizeUserSectionIds, MAX_USER_SECTIONS_TOTAL_CHARS, MAX_USER_SECTION_CHARS, formatUserSectionsForPrompt } from './user-sections';
 import type { SectionType } from './types';
 
 const RFQ = 'Request for Quotation W912XX-31-Q-0001. Supply 40 each nitrile gloves, NSN 6515-01-000-0000, FOB destination.';
@@ -101,5 +101,26 @@ describe('draft-all never overwrites a user-edited section', () => {
     const draftCalls = callLLM.mock.calls.filter(c => !c[0].json);
     expect(draftCalls).toHaveLength(1);
     expect(String(draftCalls[0][0].user)).toContain(EDITED_TECH);
+  });
+
+  it('never redrafts any of 5 edited sections that together exceed the prompt budget', async () => {
+    callLLM.mockImplementation(async (a: Record<string, unknown>) => (
+      a.json ? { text: '{"outlines":[]}', provider: 'stub' } : { text: 'Drafted text.', provider: 'stub' }
+    ));
+    const edited: SectionType[] = ['exec_summary', 'technical', 'past_performance', 'management', 'pricing'];
+    const raw = edited.map(sectionType => ({ sectionType, text: 'x'.repeat(MAX_USER_SECTION_CHARS) }));
+    expect(raw.length * MAX_USER_SECTION_CHARS).toBeGreaterThan(MAX_USER_SECTIONS_TOTAL_CHARS);
+    expect(sanitizeUserSections(raw).length).toBeLessThan(edited.length);
+    expect(sanitizeUserSectionIds(raw)).toEqual(edited);
+
+    const result = await generateAllSections({
+      email: 'owner@x.com', sourceText: RFQ,
+      sectionTypes: [...edited, 'capabilities'],
+      userSections: sanitizeUserSections(raw),
+      userEditedIds: sanitizeUserSectionIds(raw),
+    });
+    const drafted = result.sections.map(s => s.section);
+    for (const id of edited) expect(drafted).not.toContain(id);
+    expect(drafted).toEqual(['capabilities']);
   });
 });
