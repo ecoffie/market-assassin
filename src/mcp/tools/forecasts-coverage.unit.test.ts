@@ -2,7 +2,7 @@
  * get_agency_forecasts states plainly when Mindy holds no forecast data for the requested agency
  * (Ask Mindy Backend Spec, Nov 21 2026: "add DLA and NGA or state plainly that coverage doesn't exist").
  *
- * Reproduced 2026-11-21: agency "DLA" or "FAA" resolves to a known identity with no feed, so the query
+ * Reproduced 2026-11-21: agency "DLA" or "SOCOM" resolves to a known identity with no feed, so the query
  * filtered `source_agency.is.null` (matches nothing) and the tool answered "No forecasts matched. Broaden
  * the NAICS prefix" — a zero for an agency we do not cover. Same rule as find_opportunities' Coming soon.
  */
@@ -23,7 +23,7 @@ const { toolParameters } = await import('@/lib/mcp/tool-registry');
 beforeEach(() => { q.calls.length = 0; });
 
 describe('an agency with no forecast feed is unavailable, never zero', () => {
-  it.each(['DLA', 'Defense Logistics Agency', 'FAA'])('%s → unavailable, the query is not run', async (agency) => {
+  it.each(['DLA', 'Defense Logistics Agency', 'SOCOM'])('%s → unavailable, the query is not run', async (agency) => {
     const r = await agencyForecasts({ agency });
     expect(q.calls).toHaveLength(0);
     expect(r._meta).toMatchObject({ grounded: false, total: null, coverage: 'unestablished', result_state: 'unavailable' });

@@ -3,7 +3,7 @@
  *
  * The canonical plan decides coverage per requested buyer; MCP and Maps read the SAME result.
  *   covered                      → a 0 is a measured zero
- *   publisher_without_forecasts  → a KNOWN identity we hold nothing for (FAA)
+ *   publisher_without_forecasts  → a KNOWN identity we hold nothing for (DLA)
  *   unresolved_publisher         → no forecast publisher identity at all (NOAA, COMMERCE, HUD, SBA)
  * Hermetic: plans are pure; the live-DB half of the proof is the replay in
  * tasks/discovery-forecast-coverage-2026-09-23.md.
@@ -35,10 +35,10 @@ describe('unresolved publisher → UNAVAILABLE, never a measured zero', () => {
 });
 
 describe('known publisher with no forecasts stays a DISTINCT state', () => {
-  it('FAA → publisher_without_forecasts, carrying the parent that does publish', () => {
-    const f = fc('FAA');
+  it('DLA → publisher_without_forecasts, carrying the parent that does publish', () => {
+    const f = fc('DLA');
     expect(f.coverage).toBe('unestablished');
-    expect(f.coverageGaps?.[0]).toMatchObject({ requested: 'FAA', reason: 'publisher_without_forecasts', label: 'Federal Aviation Administration', parentWithData: 'DOT' });
+    expect(f.coverageGaps?.[0]).toMatchObject({ requested: 'DLA', reason: 'publisher_without_forecasts', label: 'Defense Logistics Agency', parentWithData: 'DOD' });
   });
 });
 
@@ -72,12 +72,12 @@ describe('multi-agency OR', () => {
     expect(f.forecastFilters.agency).toBe('VA|DOJ');
   });
   it('some covered → partial: counts cover ONLY the covered buyers; the missing ones are named', () => {
-    const f = fc(['VA', 'NOAA', 'DOJ', 'FAA']);
+    const f = fc(['VA', 'NOAA', 'DOJ', 'DLA']);
     expect(f.coverage).toBe('partial');
     expect(f.forecastFilters.agency).toBe('VA|DOJ');
     expect(f.coverageGaps).toEqual([
       { requested: 'NOAA', reason: 'unresolved_publisher' },
-      expect.objectContaining({ requested: 'FAA', reason: 'publisher_without_forecasts' }),
+      expect.objectContaining({ requested: 'DLA', reason: 'publisher_without_forecasts' }),
     ]);
     expect(failsClosed(f.ops)).toBe(false);
   });
@@ -90,7 +90,7 @@ describe('multi-agency OR', () => {
 });
 
 describe('MCP and Maps consume the SAME coverage result', () => {
-  it.each([['NOAA'], ['VA|NOAA'], ['VA|DOJ'], ['FAA'], ['HUD|SBA']])('agency=%s', (agency) => {
+  it.each([['NOAA'], ['VA|NOAA'], ['VA|DOJ'], ['DLA'], ['HUD|SBA']])('agency=%s', (agency) => {
     const maps = mapsForecastRequest((k) => (k === 'agency' ? agency : k === 'q' ? 'janitorial' : null), { ctx: CTX });
     const list = agency.split('|');
     const mcp = buildDiscoveryPlan({ query: 'janitorial', agency: list.length > 1 ? list : list[0] }, MCP_POLICY, CTX).horizons.forecast;

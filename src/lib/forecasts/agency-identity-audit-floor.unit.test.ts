@@ -21,7 +21,7 @@ describe('verify:forecast-agency child check', () => {
   });
   it('flags large growth for a re-audit (a floor alone cannot tell growth from an anchor matching extra rows)', () => {
     expect(VERIFY).toContain('const reaudit = c.auditedRows > 0 && drift > Math.max(25, c.auditedRows * 0.5);');
-    expect(VERIFY).toContain('RE-AUDIT: grew >50% since audit');
+    expect(VERIFY).toContain('RE-AUDIT: large growth since audit');
   });
 });
 
