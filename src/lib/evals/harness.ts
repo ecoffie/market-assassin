@@ -14,7 +14,7 @@ import { buildRunFingerprint, canonicalJson, type RunFingerprint } from './finge
  * input is hashed (`case:<id>`, its canonical JSON); the suite adds system prompts, tools, models and staging config.
  */
 export function suiteRunFingerprint<C extends EvalCase>(
-  suite: Suite<C>, ctx: SuiteContext, opts: { git: { sha: string | null; dirty: boolean | null }; only?: ReadonlySet<string> | null; runs?: number; budgetUsd?: number },
+  suite: Suite<C>, ctx: SuiteContext, opts: { git: { sha: string | null; dirty: boolean | null }; only?: ReadonlySet<string> | null; runs?: number; budgetUsd?: number; deployedSha?: string | null },
 ): RunFingerprint {
   const cases = suite.cases().filter((c) => !c.retired && (!opts.only || opts.only.has(c.id)));
   const extra = suite.fingerprintInputs?.(ctx) ?? {};
@@ -30,6 +30,8 @@ export function suiteRunFingerprint<C extends EvalCase>(
       // A budget can stop a run early; a stopped run must not share an id with a completed one.
       ...(suite.kind === 'model' && opts.budgetUsd !== undefined ? { budget_usd: opts.budgetUsd } : {}),
       ...(extra.settings ?? {}),
+      // The commit the target deployment serves (deployed-sha.ts), when the run targets a host: null = unknown.
+      ...(opts.deployedSha !== undefined ? { deployed_sha: opts.deployedSha } : {}),
     },
   });
 }
