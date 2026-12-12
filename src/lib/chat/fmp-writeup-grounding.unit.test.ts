@@ -41,7 +41,7 @@ const VEHICLE_JSON = JSON.stringify({
 
 const CONTACT_JSON = JSON.stringify({
   contacts: [
-    { name: 'Helson Roman', office: 'FHWA notice POC' },
+    { name: 'Hollis Rowntree', office: 'FHWA notice POC' },
     { name: 'Spare Dla Person', agency: 'DLA Aviation' },
   ],
 });
@@ -95,7 +95,7 @@ function goodSectionsWithSnippets(extra: string): DocModel['sections'] {
           { key: 'contact', label: 'Contact' },
           { key: 'question', label: 'Question to ask' },
         ],
-        rows: [{ contact: 'Helson Roman', question: 'Ask about Inspection MATOC small-business seats.' }],
+        rows: [{ contact: 'Hollis Rowntree', question: 'Ask about Inspection MATOC small-business seats.' }],
       }],
     },
     {
@@ -128,7 +128,7 @@ describe('fmp-writeup-grounding', () => {
     expect(evidence.totalObligations).toBe('$42.5M');
     expect(evidence.awardCount).toBe(17);
     expect(evidence.vehicleTokens.some((t) => t.includes('MATOC') || t.includes('693C73'))).toBe(true);
-    expect(evidence.contactNames[0]).toBe('Helson Roman');
+    expect(evidence.contactNames[0]).toBe('Hollis Rowntree');
     expect(evidence.eightAExitYear).toBe('2031');
     expect(evidence.selfReportLines.some((l) => /bonding/i.test(l))).toBe(true);
   });
@@ -379,7 +379,7 @@ describe('fmp-writeup-grounding', () => {
         'Small Business Office', 'Treasury Department', 'Clara Barton Parkway', 'Eastern Federal Lands',
         'Government Services', 'Naval Command',
       ]) expect(looksLikePersonContactName(org)).toBe(false);
-      for (const person of ['Helson Roman', 'David Bogner', 'Terry Agena']) {
+      for (const person of ['Hollis Rowntree', 'Dale Brockwell', 'Terry Agena']) {
         expect(looksLikePersonContactName(person)).toBe(true);
       }
     });
@@ -401,7 +401,7 @@ describe('fmp-writeup-grounding', () => {
         'Contract Ceiling', 'Obligations Amount', 'Request Rfq', 'No Contact', 'Notice Tbd',
         'Firm Fixed Price', 'Weatherproofing Units', 'Asphalt Overlay',
       ]) expect(looksLikePersonContactName(junk), junk).toBe(false);
-      for (const person of ['Helson Roman', 'David Bogner', 'Terry Agena', 'Noel Rangel']) {
+      for (const person of ['Hollis Rowntree', 'Dale Brockwell', 'Terry Agena', 'Noel Rangel']) {
         expect(looksLikePersonContactName(person), person).toBe(true);
       }
     });
@@ -416,26 +416,26 @@ describe('fmp-writeup-grounding', () => {
         },
         { tool: 'search_federal_contacts', content: CONTACT_JSON },
       ]);
-      expect(evidence.contactNames).toEqual(['Helson Roman', 'Spare Dla Person']);
+      expect(evidence.contactNames).toEqual(['Hollis Rowntree', 'Spare Dla Person']);
       expect(JSON.stringify(evidence.contactRows)).not.toMatch(/No Range|Sole Source/);
     });
 
-    it('accumulate drops IRS but keeps Helson Roman from the same payload', () => {
+    it('accumulate drops IRS but keeps Hollis Rowntree from the same payload', () => {
       const evidence = accumulateFmpEvidence([
         {
           tool: 'search_federal_contacts',
           content: JSON.stringify({
             contacts: [
               { name: 'Internal Revenue Service', agency: 'Treasury' },
-              { name: 'Helson Roman', email: 'helson.roman@dot.gov', office: 'FHWA Eastern Federal Lands' },
+              { name: 'Hollis Rowntree', email: 'hollis.rowntree@dot.gov', office: 'FHWA Eastern Federal Lands' },
             ],
           }),
         },
       ]);
-      expect(evidence.contactNames).toEqual(['Helson Roman']);
+      expect(evidence.contactNames).toEqual(['Hollis Rowntree']);
       expect(evidence.contactRows?.[0]).toMatchObject({
-        person: 'Helson Roman',
-        email: 'helson.roman@dot.gov',
+        person: 'Hollis Rowntree',
+        email: 'hollis.rowntree@dot.gov',
         agency: 'FHWA Eastern Federal Lands',
       });
       expect(JSON.stringify(evidence.contactRows)).not.toMatch(/Internal Revenue/);
@@ -464,8 +464,8 @@ describe('fmp-writeup-grounding', () => {
     });
     const CONTACTS_RICH = JSON.stringify({
       contacts: [
-        { name: 'Helson Roman', email: 'helson.roman@dot.gov', agency: 'FHWA Eastern Federal Lands' },
-        { name: 'David Bogner', email: 'david.bogner@whs.mil', office: 'WHS small business' },
+        { name: 'Hollis Rowntree', email: 'hollis.rowntree@dot.gov', agency: 'FHWA Eastern Federal Lands' },
+        { name: 'Dale Brockwell', email: 'dale.brockwell@whs.mil', office: 'WHS small business' },
         { name: 'Internal Revenue Service', agency: 'Treasury' },
       ],
     });
@@ -500,7 +500,7 @@ describe('fmp-writeup-grounding', () => {
       expect(evidence.pathways?.[0].title).toMatch(/MATOC/);
       expect(evidence.pathways?.some((p) => p.naics === '237310')).toBe(true);
       expect(evidence.pathways?.some((p) => p.noticeId === 'N4008026S0042')).toBe(true);
-      expect(evidence.contactRows?.map((c) => c.person)).toEqual(['Helson Roman', 'David Bogner']);
+      expect(evidence.contactRows?.map((c) => c.person)).toEqual(['Hollis Rowntree', 'Dale Brockwell']);
       expect(evidence.buyerSpend?.[0]).toEqual({ agency: 'Federal Highway Administration', dollars: 310_000_000 });
       expect(evidence.competitors?.[0].firm).toBe('Acme Paving');
       // nothing invented: no rank or territory total in the fixture
@@ -526,7 +526,7 @@ describe('fmp-writeup-grounding', () => {
 
       const flat = flattenDocModelText(model);
       expect(flat).toContain('693C7326R0001');
-      expect(flat).toContain('Helson Roman');
+      expect(flat).toContain('Hollis Rowntree');
       expect(flat).not.toMatch(/Internal Revenue/i);
       expect(flat).not.toMatch(/Performance\s+Assessment\s+Evaluation/i);
       expect(flat).not.toMatch(/\$470M/); // not in this corpus
@@ -556,7 +556,7 @@ describe('fmp-writeup-grounding', () => {
       expect(screen).toContain('The read');
       expect(screen).toContain('693C7326R0001');
       expect(screen).toContain('Federal Highway Administration');
-      expect(screen).toContain('Helson Roman');
+      expect(screen).toContain('Hollis Rowntree');
 
       // What the download chip contains: the same model, extracted with the upload pipeline.
       const { text } = await extractDocx(await renderDocx(model));
@@ -973,14 +973,14 @@ describe('fmp-writeup-grounding', () => {
     });
     const DLA_ONLY = JSON.stringify({
       contacts: [
-        { name: 'Joseph Paulin', agency: 'DLA Aviation', email: 'joseph.paulin@dla.mil' },
+        { name: 'Jasper Pellow', agency: 'DLA Aviation', email: 'jasper.pellow@dla.mil' },
         { name: 'Ryan Kirlin', agency: 'Defense Logistics Agency' },
       ],
     });
     const MIXED = JSON.stringify({
       contacts: [
-        { name: 'Joseph Paulin', agency: 'DLA Aviation', email: 'joseph.paulin@dla.mil' },
-        { name: 'Helson Roman', agency: 'FHWA Eastern Federal Lands', email: 'helson.roman@dot.gov' },
+        { name: 'Jasper Pellow', agency: 'DLA Aviation', email: 'jasper.pellow@dla.mil' },
+        { name: 'Hollis Rowntree', agency: 'FHWA Eastern Federal Lands', email: 'hollis.rowntree@dot.gov' },
       ],
     });
     const whoCell = (evidence: ReturnType<typeof accumulateFmpEvidence>) => {
@@ -997,7 +997,7 @@ describe('fmp-writeup-grounding', () => {
       expect(ev.contactNames).toEqual([]);
       const who = whoCell(ev);
       expect(who).toContain('Named notice POC on the active pathway');
-      expect(who).not.toMatch(/Paulin|Kirlin|DLA/);
+      expect(who).not.toMatch(/Pellow|Kirlin|DLA/);
     });
 
     it('237310 with Helson (FHWA) and a DLA person in one payload keeps Helson, drops DLA', () => {
@@ -1005,10 +1005,10 @@ describe('fmp-writeup-grounding', () => {
         { tool: 'get_contractor_award_history', content: AWARDS_237310 },
         { tool: 'search_federal_contacts', content: MIXED },
       ], RBA_FEDERAL_MARKET_PROFILE_PROMPT);
-      expect(ev.contactNames).toEqual(['Helson Roman']);
+      expect(ev.contactNames).toEqual(['Hollis Rowntree']);
       const who = whoCell(ev);
-      expect(who).toContain('Helson Roman');
-      expect(who).not.toMatch(/Paulin/);
+      expect(who).toContain('Hollis Rowntree');
+      expect(who).not.toMatch(/Pellow/);
     });
 
     it('ranks contacts whose agency matches an award buyer first', () => {
@@ -1016,15 +1016,15 @@ describe('fmp-writeup-grounding', () => {
         { tool: 'get_contractor_award_history', content: AWARDS_237310 },
         { tool: 'search_federal_contacts', content: JSON.stringify({ contacts: [
           { name: 'Terry Agena', agency: 'General Services' },
-          { name: 'Helson Roman', agency: 'Federal Highway Administration' },
+          { name: 'Hollis Rowntree', agency: 'Federal Highway Administration' },
         ] }) },
       ], RBA_FEDERAL_MARKET_PROFILE_PROMPT);
-      expect(ev.contactNames[0]).toBe('Helson Roman');
+      expect(ev.contactNames[0]).toBe('Hollis Rowntree');
     });
 
     it('a non-construction profile still falls back to DLA contacts when nothing else exists', () => {
       const ev = accumulateFmpEvidence([{ tool: 'search_federal_contacts', content: DLA_ONLY }], 'We sell office supplies.');
-      expect(ev.contactNames).toEqual(['Joseph Paulin', 'Ryan Kirlin']);
+      expect(ev.contactNames).toEqual(['Jasper Pellow', 'Ryan Kirlin']);
     });
 
     it('parses the live FIND shape (horizons.<h>.items[]) into pathways with a notice id and buyer', () => {
@@ -1115,8 +1115,8 @@ describe('fmp-writeup-grounding', () => {
     }
 
     const goodRows = [
-      { person: 'Helson Roman, FHWA EFL', why: 'Notice POC', question: 'Ask about MATOC seats.' },
-      { person: 'David Bogner, WHS', why: 'Notice POC', question: 'Ask about the Pentagon IDIQ successor.' },
+      { person: 'Hollis Rowntree, FHWA EFL', why: 'Notice POC', question: 'Ask about MATOC seats.' },
+      { person: 'Dale Brockwell, WHS', why: 'Notice POC', question: 'Ask about the Pentagon IDIQ successor.' },
     ];
 
     it('keeps a rich, valid planner model', () => {
@@ -1137,8 +1137,8 @@ describe('fmp-writeup-grounding', () => {
       const irs = JSON.stringify({
         doc_model: plannerModel([
           { person: 'Internal Revenue Service', why: 'Agency', question: 'Ask about seats.' },
-          { person: 'Helson Roman', why: 'POC', question: 'Ask about MATOC seats.' },
-          { person: 'David Bogner', why: 'POC', question: 'Ask about IDIQ.' },
+          { person: 'Hollis Rowntree', why: 'POC', question: 'Ask about MATOC seats.' },
+          { person: 'Dale Brockwell', why: 'POC', question: 'Ask about IDIQ.' },
         ]),
       });
       const irsPick = shouldPreferPlannerFmpDocModel(irs, evidence, opts);

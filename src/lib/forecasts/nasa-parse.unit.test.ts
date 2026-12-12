@@ -12,8 +12,8 @@ const row = (over: Partial<Record<number, unknown>> = {}): unknown[] => {
   r[NASA_COL.awardedOrWithdrawn] = 'N/A';
   r[NASA_COL.sourceId] = 1139;
   r[NASA_COL.title] = 'COMET Follow-On';
-  r[NASA_COL.technicalPocEmail] = 'nicholas.s.reinert@nasa.gov';
-  r[NASA_COL.technicalPocName] = 'Reinert, Nick (KSC-LXB00)';
+  r[NASA_COL.technicalPocEmail] = 'nolan.s.rainsford@nasa.gov';
+  r[NASA_COL.technicalPocName] = 'Rainsford, Nick (KSC-LXB00)';
   r[NASA_COL.naics] = '541715';
   r[NASA_COL.naicsDesc] = 'Research and Development in the Physical, Engineering and Life Sciences';
   r[NASA_COL.pscCode] = 'AR15';
@@ -55,8 +55,8 @@ describe('B. PSC mapping lands in the PSC fields', () => {
 describe('C. POC role — the named technical contact, NOT the small-business mailbox', () => {
   it('poc_email/poc_name come from TechnicalPOC', () => {
     const m = mapNasaRow(row())!;
-    expect(m.fields.poc_email).toBe('nicholas.s.reinert@nasa.gov');
-    expect(m.fields.poc_name).toBe('Reinert, Nick (KSC-LXB00)');
+    expect(m.fields.poc_email).toBe('nolan.s.rainsford@nasa.gov');
+    expect(m.fields.poc_name).toBe('Rainsford, Nick (KSC-LXB00)');
   });
   it('SmallBusinessSpecialist must NOT populate poc_*', () => {
     const m = mapNasaRow(row())!;

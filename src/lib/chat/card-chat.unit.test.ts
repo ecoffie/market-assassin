@@ -255,12 +255,12 @@ describe('buildOpportunityContextBlock origin (plain chat, mentioned-notice.ts)'
     expect(block).toContain('selected on the map');
   });
   it("'mentioned' says the user named it, never that it is selected on the map, and points drafts at the contact", () => {
-    const { block } = buildOpportunityContextBlock(rec, 'q', ['Notice point of contact: KELI.BARISH@DLA.MIL'], 'mentioned');
+    const { block } = buildOpportunityContextBlock(rec, 'q', ['Notice point of contact: KARA.BEXLEY@DLA.MIL'], 'mentioned');
     expect(block).toMatch(/^MENTIONED OPPORTUNITY .*the user named SPRPA127RUA05/);
     expect(block).not.toContain('selected on the map');
     expect(block).toMatch(/address a draft to that contact and cite the solicitation number/);
     expect(block).toContain('Approved sources only.');
-    expect(block).toContain('KELI.BARISH@DLA.MIL');
+    expect(block).toContain('KARA.BEXLEY@DLA.MIL');
   });
 });
 

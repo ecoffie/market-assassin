@@ -57,7 +57,7 @@ describe('cross-agency contacts — email domain is not a verdict', () => {
   });
 
   it('a real Coast Guard 70Z solicitation + @uscg.mil agrees — not Navy', () => {
-    const r = deriveSubAgencyEvidence('william.e.lewis3@uscg.mil', '70Z02326R93280004');
+    const r = deriveSubAgencyEvidence('walter.e.linfield3@uscg.mil', '70Z02326R93280004');
     expect(r.from_email).toBe('Coast Guard');
     expect(r.from_prefix).toBe('Coast Guard');
     expect(r.evidence).toBe('both_agree');

@@ -24,7 +24,7 @@ const PAGE = `
 
 const CSV = [
   'CURRENT_DATE,Performance End Date,Award Ultimate Completion Date,NAICS Code,NAICS Description,Program Office,Current Incumbent,DOE Master Award?,Master Award Number,Current Contract Number,Current Contract Number,Acquisition Description,Estimated Dollar Value,Contracting Officers Business Size Selection,IDV Type of Set Aside,Type of Set Aside,Type of Set Aside,Contract Type,Principal Place of Performance State,Small Business Program Manager,Originating Office Code,Originating Office Name,Buyer,Estimated Value Range',
-  '11/16/2026,1/15/2027,1/15/2027,238320,Painting and Wall Covering Contractors,Office of Management,"JB CONTRACTING, INC.",No,N/A,89303025DMA000037,89303025DMA000037,"Painting services for the Forrestal building, option year 1.",2053499.2,Small Business,Unavailable,8(a) Sole Source,8(a) Sole Source,Contract,DC,naomi.robinson@hq.doe.gov,138,Management,sirron.scott@hq.doe.gov,R2 – $250K–$7.5M',
+  '11/16/2026,1/15/2027,1/15/2027,238320,Painting and Wall Covering Contractors,Office of Management,"JB CONTRACTING, INC.",No,N/A,89303025DMA000037,89303025DMA000037,"Painting services for the Forrestal building, option year 1.",2053499.2,Small Business,Unavailable,8(a) Sole Source,8(a) Sole Source,Contract,DC,nora.ridgeway@hq.doe.gov,138,Management,silas.sturridge@hq.doe.gov,R2 – $250K–$7.5M',
   '11/16/2026,3/1/2027,3/1/2027,541512,Custom Computer Programming,Office of the CIO,Unavailable,No,N/A,Unavailable,Unavailable,"New cloud hosting requirement for the science network.",,Small Business,Unavailable,Small Business Set-Aside,Small Business Set-Aside,Contract,Unavailable,sb@hq.doe.gov,100,CIO,buyer@hq.doe.gov,$1M to $5M',
 ].join('\r\n');
 

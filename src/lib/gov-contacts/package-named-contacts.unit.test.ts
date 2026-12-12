@@ -7,7 +7,7 @@
  * work to him:
  *   "all questions ... must be submitted in writing to Jane.Doe@agency.example"
  *   "Quotes shall be emailed to Jane Doe at Jane.Doe@agency.example"
- * while Karmazyn/McIntosh appear only inside a past-performance questionnaire
+ * while Kinsella/Mcallister appear only inside a past-performance questionnaire
  * TEMPLATE dated January 2024 — stale, yet both literally labelled
  * "Contracting Officer". Ranking on the printed title surfaced the stale
  * template contact first; ranking on submission routing surfaces the real one.
@@ -18,16 +18,16 @@ import { extractPackageNamedContacts, dedupeAgainstPackage } from './package-nam
 const PACKAGE = `
 Z1DA--VANJHCS Demolition and Abatement IDIQ East Orange and Lyons.
 To preserve the integrity of the procurement process, all questions and requests
-for information must be submitted in writing to Michael.Spivack@va.gov.
+for information must be submitted in writing to Mark.Pendlebury@va.gov.
 Questions must be received no later than 10/06/2026 by 12:00pm EST.
 ...
 All proposals are due October 16th, 2026 at 10:00EST. Quotes shall be emailed to
-Michael Spivack at Michael.Spivack@va.gov.
+Mark Pendlebury at Mark.Pendlebury@va.gov.
 ${'-'.repeat(400)}
 [PAST PERFORMANCE QUESTIONNAIRE TEMPLATE — January 2024]
 Once completed, please send the form to the Contracting Officer by emailing
-directly to: Hanna.Karmazyn@va.gov
-If you have any questions, please contact the Contracting Officer: Elijah.mcintosh@va.gov
+directly to: Hattie.Kinsella@va.gov
+If you have any questions, please contact the Contracting Officer: Ezra.mcallister@va.gov
 Davis-Bacon questions: davisbaconinfo@dol.gov · Protests: EDProtests@va.gov
 `;
 
@@ -35,18 +35,18 @@ describe('POTETO CONTACT: the solicitation-named contact outranks the directory'
   it('surfaces the CO the package routes submissions to — FIRST', () => {
     const got = extractPackageNamedContacts(PACKAGE);
     expect(got.length).toBeGreaterThan(0);
-    expect(got[0].contact_email.toLowerCase()).toBe('michael.spivack@va.gov');
-    expect(got[0].contact_fullname).toBe('Michael Spivack');
+    expect(got[0].contact_email.toLowerCase()).toBe('mark.pendlebury@va.gov');
+    expect(got[0].contact_fullname).toBe('Mark Pendlebury');
   });
 
   it('a STALE template contact labelled "Contracting Officer" does not outrank them', () => {
     // THE EXACT REGRESSION. the named CO carries NO adjacent title (so roleRank=9)
-    // while McIntosh is literally labelled "Contracting Officer" (roleRank=0).
-    // Under title-first ranking McIntosh wins; only submission-routing count
+    // while Mcallister is literally labelled "Contracting Officer" (roleRank=0).
+    // Under title-first ranking Mcallister wins; only submission-routing count
     // puts the real contact first. Asserting index 0 is what makes this bind.
     const got = extractPackageNamedContacts(PACKAGE);
-    const spiv = got.findIndex((c) => /spivack/i.test(c.contact_email));
-    const stale = got.findIndex((c) => /karmazyn|mcintosh/i.test(c.contact_email));
+    const spiv = got.findIndex((c) => /pendlebury/i.test(c.contact_email));
+    const stale = got.findIndex((c) => /kinsella|mcallister/i.test(c.contact_email));
     expect(spiv).toBe(0);
     expect(stale).toBeGreaterThan(0);
     // The stale one carries the authoritative-looking title, which is exactly
@@ -85,7 +85,7 @@ describe('POTETO CONTACT: the solicitation-named contact outranks the directory'
   it('dedupes a directory row that repeats a package-named person', () => {
     const pkg = extractPackageNamedContacts(PACKAGE);
     const directory = [
-      { contact_email: 'Michael.Spivack@va.gov', contact_fullname: 'M Spivack' },
+      { contact_email: 'Mark.Pendlebury@va.gov', contact_fullname: 'M Pendlebury' },
       { contact_email: 'someone.else@va.gov', contact_fullname: 'Someone Else' },
     ];
     const kept = dedupeAgainstPackage(directory, pkg);

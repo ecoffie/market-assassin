@@ -15,7 +15,7 @@ import {
 
 /** The busiest address in the corpus — 3,807 observations, and a REAL PERSON. */
 const NATALYA = {
-  identity_email: 'natalya.radyk@dla.mil',
+  identity_email: 'nadia.ravensworth@dla.mil',
   identity_kind: 'person',
   observation_count: 3807,
   agency_count: 1,
@@ -27,7 +27,7 @@ const NATALYA = {
   latest_observed_title: null,
 };
 const ROLE_BOX = { ...NATALYA, identity_email: 'mrr-procurement@uscg.mil', identity_kind: 'role_mailbox', observation_count: 313, latest_observed_name: 'MRR Procurement Mailbox' };
-const AMBIGUOUS = { ...NATALYA, identity_email: 'stephen.1.weaver@dla.mil', identity_kind: 'unknown', observation_count: 1354 };
+const AMBIGUOUS = { ...NATALYA, identity_email: 'simon.1.wexford@dla.mil', identity_kind: 'unknown', observation_count: 1354 };
 
 function dbReturning(rows: unknown[], single?: unknown) {
   const q: Record<string, unknown> = {};
@@ -39,7 +39,7 @@ function dbReturning(rows: unknown[], single?: unknown) {
 
 describe('volume is never evidence of a role mailbox', () => {
   it('the 3,807-observation address is a PERSON, not a role mailbox', async () => {
-    const i = await getIdentityByEmail(dbReturning([], NATALYA), 'natalya.radyk@dla.mil');
+    const i = await getIdentityByEmail(dbReturning([], NATALYA), 'nadia.ravensworth@dla.mil');
     expect(i?.identityKind).toBe('person');
     expect(i?.observationCount).toBe(3807);
     expect(isPresentableAsPerson(i as DecisionMakerIdentity)).toBe(true);
@@ -54,7 +54,7 @@ describe('volume is never evidence of a role mailbox', () => {
 
 describe('unknown stays unknown', () => {
   it('an ambiguous address is not promoted to person', async () => {
-    const i = await getIdentityByEmail(dbReturning([], AMBIGUOUS), 'stephen.1.weaver@dla.mil');
+    const i = await getIdentityByEmail(dbReturning([], AMBIGUOUS), 'simon.1.wexford@dla.mil');
     expect(i?.identityKind).toBe('unknown');
     expect(isPresentableAsPerson(i as DecisionMakerIdentity)).toBe(false);
   });
@@ -68,11 +68,11 @@ describe('unknown stays unknown', () => {
 
 describe('name is display-only, never a key', () => {
   it('a name that is actually a phone number is carried but not used to identify', async () => {
-    const phoneName = { ...NATALYA, identity_email: 'ethan.t.stein.civ@us.navy.mil', latest_observed_name: 'Telephone: 2156972983' };
-    const i = await getIdentityByEmail(dbReturning([], phoneName), 'ethan.t.stein.civ@us.navy.mil');
+    const phoneName = { ...NATALYA, identity_email: 'evan.t.stallworth.civ@us.navy.mil', latest_observed_name: 'Telephone: 2156972983' };
+    const i = await getIdentityByEmail(dbReturning([], phoneName), 'evan.t.stallworth.civ@us.navy.mil');
     expect(i?.latestObservedName).toBe('Telephone: 2156972983');
     // identity is the EMAIL — the garbage name cannot split or merge anyone
-    expect(i?.identityEmail).toBe('ethan.t.stein.civ@us.navy.mil');
+    expect(i?.identityEmail).toBe('evan.t.stallworth.civ@us.navy.mil');
   });
 });
 
@@ -87,7 +87,7 @@ describe('not-held is not an absence claim', () => {
 
 describe('agency listing defaults to people only', () => {
   it('role mailboxes are excluded unless explicitly requested', async () => {
-    const db = dbReturning([{ identity_email: 'natalya.radyk@dla.mil' }]);
+    const db = dbReturning([{ identity_email: 'nadia.ravensworth@dla.mil' }]);
     await listAgencyIdentities(db, 'DEPT OF DEFENSE');
     const q = (db as unknown as { from: () => Record<string, ReturnType<typeof vi.fn>> }).from();
     expect(q.in).toHaveBeenCalledWith('identity_kind', ['person']);

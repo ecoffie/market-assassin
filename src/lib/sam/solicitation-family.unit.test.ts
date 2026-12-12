@@ -51,7 +51,7 @@ function row(partial: Partial<FamilyNoticeRow> & { notice_id: string }): FamilyN
     description: null,
     ui_link: null,
     attachments: [],
-    points_of_contact: [{ fullName: 'Diane Hicks', email: 'diane.hicks@navy.mil' }],
+    points_of_contact: [{ fullName: 'Doris Hartwell', email: 'doris.hartwell@navy.mil' }],
     ...partial,
   };
 }

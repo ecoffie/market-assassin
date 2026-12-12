@@ -16,7 +16,7 @@ const SPRPA = {
   pop_city: null, pop_state: null, description: null, sow_text: null, ui_link: null, active: true,
   agency_hierarchy: 'DEPT OF DEFENSE.DEFENSE LOGISTICS AGENCY.DLA AVIATION.DLA AVIATION AT PHILADELPHIA, PA',
   office_address: { city: 'PHILADELPHIA', state: 'PA' },
-  points_of_contact: [{ type: 'primary', fullName: 'Keli Barish', email: 'KELI.BARISH@DLA.MIL' }],
+  points_of_contact: [{ type: 'primary', fullName: 'Kara Bexley', email: 'KARA.BEXLEY@DLA.MIL' }],
 } as unknown as SelectedNoticeRecord;
 
 function result(finding: string, extra: Partial<SolicitationIncumbentResult> = {}): SolicitationIncumbentResult {
@@ -34,12 +34,12 @@ describe('noticeBuyerFacts', () => {
       buyer_office: 'DLA AVIATION AT PHILADELPHIA, PA',
       office_city: 'PHILADELPHIA, PA',
       dodaac: 'SPRPA1',
-      contact: { name: 'Keli Barish', title: null, email: 'KELI.BARISH@DLA.MIL', phone: null },
+      contact: { name: 'Kara Bexley', title: null, email: 'KARA.BEXLEY@DLA.MIL', phone: null },
     });
   });
   it('a phone stored in the name field is the phone, not a person (live SPRPA127RUA05 record)', () => {
-    const f = noticeBuyerFacts({ ...SPRPA, points_of_contact: [{ type: 'primary', fullName: 'Telephone: 2157373861', email: 'KELI.BARISH@DLA.MIL' }] } as SelectedNoticeRecord);
-    expect(f.contact).toEqual({ name: null, title: null, email: 'KELI.BARISH@DLA.MIL', phone: '2157373861' });
+    const f = noticeBuyerFacts({ ...SPRPA, points_of_contact: [{ type: 'primary', fullName: 'Telephone: 2157373861', email: 'KARA.BEXLEY@DLA.MIL' }] } as SelectedNoticeRecord);
+    expect(f.contact).toEqual({ name: null, title: null, email: 'KARA.BEXLEY@DLA.MIL', phone: '2157373861' });
   });
   it('absent facts stay null (never filled in)', () => {
     const f = noticeBuyerFacts({ ...SPRPA, agency_hierarchy: null, office_address: null, points_of_contact: null, solicitation_number: '12345' } as SelectedNoticeRecord);
@@ -94,7 +94,7 @@ describe('formatSelectedNoticeFacts', () => {
     const lines = formatSelectedNoticeFacts({ ...noticeBuyerFacts(SPRPA), incumbent: incumbentFactsFromResult(result('not_found')) }).join('\n');
     expect(lines).toContain('Office DoDAAC: SPRPA1');
     expect(lines).toContain('search_federal_contacts');
-    expect(lines).toContain('Notice point of contact: Keli Barish, KELI.BARISH@DLA.MIL');
+    expect(lines).toContain('Notice point of contact: Kara Bexley, KARA.BEXLEY@DLA.MIL');
   });
 });
 

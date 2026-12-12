@@ -22,9 +22,9 @@ describe('placeholder shapes are suppressed', () => {
     ['Facsimile: 0034956822332'],
     ['Facsimile: 555-555-1212'],
     // "ELECTRONIC MAIL: <address>" — 873 rows
-    ['ELECTRONIC MAIL: AUSTIN.SHATTO@DLA.MIL'],
+    ['ELECTRONIC MAIL: ARLO.SHELBOURNE@DLA.MIL'],
     ['Electronic Mail: person@example.gov'],
-    ['ELECTRONIC MAIL: TAYLOR.M.WEIDMAN2.CIV@US.NAVY.MIL'],
+    ['ELECTRONIC MAIL: TOBIN.M.WHITLOCK2.CIV@US.NAVY.MIL'],
     // unlabelled digit strings
     ['7175503112'],
     ['(614) 692-3131'],

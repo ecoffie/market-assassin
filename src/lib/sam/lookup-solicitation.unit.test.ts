@@ -57,7 +57,7 @@ function masaRow(partial: Partial<SolicitationVersionRow> & { notice_id: string 
     ui_link: null,
     agency_hierarchy: 'DEPT OF DEFENSE.DEPT OF THE NAVY.NAVSEA.NSWC INDIAN HEAD DIVISION',
     office_address: { city: 'Indian Head', state: 'MD' },
-    points_of_contact: [{ type: 'primary', fullName: 'Diane Hicks', email: 'diane.hicks@navy.mil', phone: '301-000-0000' }],
+    points_of_contact: [{ type: 'primary', fullName: 'Doris Hartwell', email: 'doris.hartwell@navy.mil', phone: '301-000-0000' }],
     ...partial,
   };
 }
@@ -524,7 +524,7 @@ describe('lookupSolicitation blinds A–G (stub corpus)', () => {
     expect(result.items[0].kind).toBe('RESOLVED_SOLICITATION');
     expect(result.items[0].notice_id).toBe(AMD3_ID);
     expect(result.items[0].latest_amendment).toMatch(/0003/);
-    expect(result.items[0].contact?.name).toBe('Diane Hicks');
+    expect(result.items[0].contact?.name).toBe('Doris Hartwell');
     expect(result.items[0].identifiers.some((id) => /N0017426R1003/i.test(id))).toBe(true);
   });
 });
@@ -701,7 +701,7 @@ describe('lookup tool contract', () => {
       office_dodaac: 'N00174',
       naics: '332710',
       psc: '1377',
-      contact: { name: 'Diane Hicks', email: 'diane.hicks@navy.mil', phone: null },
+      contact: { name: 'Doris Hartwell', email: 'doris.hartwell@navy.mil', phone: null },
       notice_id: AMD3_ID,
       why_matched: ['program_acronym'],
       provenance: 'sam_opportunities',
