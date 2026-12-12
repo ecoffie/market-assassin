@@ -25,7 +25,7 @@ describe('model table', () => {
   it('every slot resolves to its default with no env, and to the override when set', () => {
     for (const slot of allSlots) {
       expect(resolveSlot(slot, {})).toBe(slot.default);
-      if (slot.env) expect(resolveSlot(slot, { [slot.env]: 'override-model' })).toBe('override-model');
+      if (slot.env) expect(resolveSlot(slot, { [slot.env]: 'gpt-override-model' })).toBe('gpt-override-model');
     }
   });
 

@@ -16,6 +16,7 @@
  */
 import { CLAUDE_FAST_MODEL, CLAUDE_PREMIUM_MODEL, CLAUDE_QUALITY_MODEL, claudeModelFromEnv } from './claude-models';
 import { GROQ_FAST_MODEL, GROQ_LARGE_MODEL, groqModelFromEnv } from './groq-models';
+import { allowedOrDefault } from './model-makers';
 
 export type ModelProvider = 'openai' | 'anthropic' | 'groq' | 'grok';
 
@@ -55,8 +56,10 @@ type Env = Record<string, string | undefined>;
 export function resolveSlot(slot: ModelSlot, env: Env = process.env): string {
   const raw = slot.env ? env[slot.env] : undefined;
   if (slot.groq) return groqModelFromEnv(raw, slot.default);
-  if (slot.provider === 'anthropic') return claudeModelFromEnv(raw, slot.default);
-  return raw || slot.default;
+  // Allowed makers only (model-makers.ts): a refused override is logged and the default is used (fail closed).
+  const allowed = raw ? allowedOrDefault(raw, slot.default, slot.env ?? slot.id) : raw;
+  if (slot.provider === 'anthropic') return claudeModelFromEnv(allowed, slot.default);
+  return allowed || slot.default;
 }
 
 // ── callLLM (src/lib/llm/call-llm.ts) ──────────────────────────────────────────────────────────────────────────────

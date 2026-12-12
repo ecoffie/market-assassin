@@ -14,6 +14,7 @@
  *   - Every planner failure and every fallback is recorded (tool_errors + ops alert).
  */
 import { ASK_MINDY_SLOTS, RETIRING_MODELS, resolveSlot } from '@/lib/llm/model-table';
+import { refusalReason } from '@/lib/llm/model-makers';
 
 export type PlannerProvider = 'openai' | 'anthropic';
 
@@ -47,7 +48,15 @@ function parseTargets(raw: string | undefined): PlannerTarget[] {
       const i = s.indexOf(':');
       return i > 0 ? { provider: s.slice(0, i) as PlannerProvider, model: s.slice(i + 1) } : null;
     })
-    .filter((t): t is PlannerTarget => !!t && (t.provider === 'openai' || t.provider === 'anthropic'));
+    .filter((t): t is PlannerTarget => !!t && (t.provider === 'openai' || t.provider === 'anthropic'))
+    .filter((t) => allowedFallback(t, 'CHAT_PLANNER_FALLBACKS'));
+}
+
+/** Allowed makers only (model-makers.ts): a refused fallback is logged and dropped, never called. */
+function allowedFallback(t: { provider: string; model: string }, source: string): boolean {
+  const reason = refusalReason(t.model);
+  if (reason) console.warn(`[model-guard] refused ${source} entry ${t.provider}:${t.model} (${reason}); dropped`);
+  return !reason;
 }
 
 /**
@@ -161,6 +170,7 @@ export function resolveAnswerChain(env: Env, opts: { primaryModel: string; prima
         const i = s.indexOf(':');
         return i > 0 ? { provider: s.slice(0, i) as AnswerProvider, model: s.slice(i + 1) } : null;
       }).filter((t): t is AnswerTarget => !!t && (t.provider === 'openai' || t.provider === 'groq') && !!t.model)
+        .filter((t) => allowedFallback(t, 'CHAT_ANSWER_FALLBACKS'))
       : [DEFAULT_ANSWER_FALLBACK];
   const seen = new Set<string>();
   return [{ provider: opts.primaryProvider ?? 'openai', model: opts.primaryModel }, ...fallbacks].filter((t) => {

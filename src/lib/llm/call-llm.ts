@@ -14,6 +14,7 @@
 import { recordLlmUsage } from './usage-cost';
 import { normalizeUsage, type TokenUsage as NormalizedUsage } from './usage-normalize';
 import { groqChatParams } from './groq-models';
+import { allowedOrDefault } from './model-makers';
 import { isReasoningFamily, openAiChatParams } from '@/lib/chat/planner-config';
 import { CALL_LLM_SLOTS, jobSlots, resolveSlot, type CallLlmSlotId } from './model-table';
 
@@ -156,7 +157,7 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
     const cfg = {
       groq70b: { url: 'https://api.groq.com/openai/v1/chat/completions', key: process.env.GROQ_API_KEY, model: resolveSlot(CALL_LLM_SLOTS.groq70b) },
       groq8b: { url: 'https://api.groq.com/openai/v1/chat/completions', key: process.env.GROQ_API_KEY, model: resolveSlot(CALL_LLM_SLOTS.groq8b) },
-      openai: { url: 'https://api.openai.com/v1/chat/completions', key: process.env.OPENAI_API_KEY, model: opts.openaiModel || resolveSlot(CALL_LLM_SLOTS.openai) },
+      openai: { url: 'https://api.openai.com/v1/chat/completions', key: process.env.OPENAI_API_KEY, model: opts.openaiModel ? allowedOrDefault(opts.openaiModel, resolveSlot(CALL_LLM_SLOTS.openai), 'callLLM openaiModel') : resolveSlot(CALL_LLM_SLOTS.openai) },
       grok: { url: 'https://api.x.ai/v1/chat/completions', key: process.env.GROK_API_KEY, model: resolveSlot(CALL_LLM_SLOTS.grok) },
     }[p]!;
     const res = await fetch(cfg.url, {
