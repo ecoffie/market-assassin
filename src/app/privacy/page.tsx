@@ -16,7 +16,7 @@ export default function PrivacyPolicyPage() {
     <main className="bg-(--mp-paper) text-(--mp-ink)">
       <div className="max-w-3xl mx-auto px-6 py-16">
         <h1 className="text-4xl font-bold text-(--mp-ink) mb-4 font-(family-name:--mp-font-serif)">Privacy Policy</h1>
-        <p className="text-(--mp-muted) mb-10">Last Updated: July 17, 2026</p>
+        <p className="text-(--mp-muted) mb-10">Last Updated: December 12, 2026</p>
 
         <div className="space-y-6 leading-relaxed">
           <p>
@@ -210,6 +210,16 @@ export default function PrivacyPolicyPage() {
             We do not use your business information to train our own models. We do not sell it. Public
             federal data returned to you (SAM.gov notices, USASpending awards, and similar) is government
             data, not your data, and carries no such restriction.
+          </p>
+          <p>
+            <strong className="text-(--mp-ink)">Quality checks on free-plan answers.</strong> To improve Mindy,
+            we may review a sample of answers given to free-plan, test and internal accounts. For those
+            conversations we may keep the tool results behind an answer for up to 30 days, so we can check
+            that the answer matched them. An independent AI model from a different provider, reached through
+            OpenRouter, scores the sample under settings that do not allow the provider to collect or train
+            on it. We never keep or score these for paid plans, and we never
+            include conversations that involve your own business information: your Vault, company profile,
+            past performance, uploaded files or proposal drafts.
           </p>
 
           <h2 id="mcp-connector" className="text-2xl font-semibold text-(--mp-ink) pt-6 font-(family-name:--mp-font-serif)">
