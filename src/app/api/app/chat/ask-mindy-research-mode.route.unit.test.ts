@@ -425,6 +425,16 @@ describe('research mode in the chat route', () => {
     expect(ev.find((e) => e.type === 'turn_failed')).toMatchObject({ reason: 'provider_quota' });
   });
 
+  it('#3030 (2): with file generation on, an in-chat plan in Research Mode still carries the deliver-now rule (no "cannot attach" line)', async () => {
+    flagOn();
+    process.env.VAULT_GENERATED_FILES = 'true';
+    await ask('Write me a 90-day plan for the Navy');
+    const first = h.create.mock.calls[0][0] as { system: unknown };
+    const sys = JSON.stringify(first.system);
+    expect(sys).toContain('DELIVERABLE REQUESTED');
+    expect(sys).not.toMatch(/cannot create or attach files/);
+  });
+
   it('a deliverable request in Research Mode carries the deliver-now rule (Codex pre-check on #2114)', async () => {
     flagOn();
     await ask('Give me a 90-day plan as a PDF');
