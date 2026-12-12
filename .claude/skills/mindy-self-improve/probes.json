@@ -178,7 +178,8 @@
     "query": "https://sam.gov/workspace/contract/opp/2fc4214fd3754106ac745bf93a29369e/view"
    },
    "checks": [
-    "a pasted SAM.gov link resolves to the same notice as its bare id (70RTAC26R00000007), intent KNOWN_ID, never none_found or a keyword match on the URL words (#3262)"
+    "a pasted SAM.gov link resolves to the same notice as its bare id (70RTAC26R00000007), intent KNOWN_ID, never none_found or a keyword match on the URL words (#3262)",
+    "the old notice keeps its exact record but carries newer_version (notice 46a109cd…, deadline 2026-12-16) and a newer_version_note; the old 12-14 deadline is never presented as current (#3279)"
    ]
   }
  ]

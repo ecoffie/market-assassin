@@ -232,7 +232,7 @@
                 "reason": "publisher_without_forecasts",
                 "label": "U.S. Special Operations Command",
                 "parentWithData": "DOD",
-                "note": "No SOCOM/USSOCOM forecast publisher in agency_forecasts. DoD coverage is Navy/ONR/NRL/USACE only \u2014 not USSOCOM. Alias matching is not coverage."
+                "note": "No SOCOM/USSOCOM forecast publisher in agency_forecasts. DoD coverage is Navy/ONR/NRL/USACE only — not USSOCOM. Alias matching is not coverage."
               }
             ]
           }
@@ -1101,27 +1101,24 @@
             "naics": []
           },
           "forecast": {
-            "via": "coverage_unestablished",
+            "via": "text",
             "forecastFilters": {
               "q": null,
               "naics": null,
-              "agency": null,
+              "agency": "Federal Highway Administration",
               "state": null
             },
             "ops": [
               {
-                "op": "is",
-                "col": "id",
-                "val": null
+                "op": "or",
+                "expr": "title.imatch.\"\\\\minformation[-\\\\s]+technology(s|es|ing|ed)?\\\\M\",title.match.\"\\\\mITs?\\\\M\",naics_description.imatch.\"\\\\minformation[-\\\\s]+technology(s|es|ing|ed)?\\\\M\",naics_description.match.\"\\\\mITs?\\\\M\",department.imatch.\"\\\\minformation[-\\\\s]+technology(s|es|ing|ed)?\\\\M\",department.match.\"\\\\mITs?\\\\M\",description.imatch.\"\\\\minformation[-\\\\s]+technology(s|es|ing|ed)?\\\\M\",description.match.\"\\\\mITs?\\\\M\""
+              },
+              {
+                "op": "or",
+                "expr": "fiscal_year.is.null,fiscal_year.ilike.%2026%,fiscal_year.ilike.%2027%,fiscal_year.ilike.%2028%,fiscal_year.ilike.%2029%,fiscal_year.ilike.%2030%,fiscal_year.ilike.%2031%,fiscal_year.ilike.%2032%,fiscal_year.ilike.%2033%,fiscal_year.ilike.%2034%,fiscal_year.ilike.%2035%,fiscal_year.ilike.%2036%,fiscal_year.ilike.%2037%,fiscal_year.ilike.%2038%,fiscal_year.ilike.%2039%,fiscal_year.ilike.%2040%,fiscal_year.ilike.%2041%"
               }
             ],
-            "coverage": "unestablished",
-            "coverageGaps": [
-              {
-                "requested": "Federal Highway Administration",
-                "reason": "unresolved_publisher"
-              }
-            ]
+            "coverage": "ok"
           }
         },
         "notes": []

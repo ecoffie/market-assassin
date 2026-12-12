@@ -182,6 +182,7 @@ async function callGrokAPI(prompt: string, systemPrompt: string | null = null, m
     maxTokens,
     temperature: 0.7,
     job: 'drafting',
+    tool: 'linkedin_post',
   });
   return text;
 }
