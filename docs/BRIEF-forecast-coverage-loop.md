@@ -106,6 +106,11 @@ In one line: **customer demand finds the gap → the system closes it → the cu
 - Use public pages only, with polite rates, and no login walls.
 - `FORECAST-SOURCE-LEDGER.md`'s BLOCKED list is authoritative.
 
+**Process constraints learned on 2026-12-12:**
+- **Cross-LLM review.** Eric's rule: no PR merges, on any tier and by any route (the release train included), without a PASS at the exact head from a reviewer running a **different LLM** from the one that wrote it. Max runs on Grok and Reviewer B on Gemini. A loop whose agents are Claude needs one of them on every PR it opens.
+- **Measurements need a DB session.** Cloud agent sessions have no database credentials. Anchors and counts must come from a read-only query (`BEGIN TRANSACTION READ ONLY`) run where `.env.local` lives (Eric's local session), and must be copied, never reconstructed. The plan should say who runs these and how results reach the loop.
+- **Audited counts drift.** The corpus grows daily, so any audited count the loop records is a **floor**, not an exact value (#3284). A check that is always red stops being read.
+
 ## Out of scope for this effort
 
 - Changing how gaps are shown to customers (done in #1673).
@@ -122,7 +127,7 @@ In one line: **customer demand finds the gap → the system closes it → the cu
 5. **How the loop proves an adapter is right** before review: fixture tests, a live re-scrape by an independent verifier, or a row-count check against the portal.
 6. **What counts as a real gap versus noise:** typos, unknown names, and one-off requests.
 7. **The general gap model.** How should gaps of every kind (source, identity, field, freshness, structural) share one log, backlog and loop, so that the next lanes after forecast plug in without a redesign? The census suggests the next candidates are recompete fields, SBIR coverage and the research sources.
-8. **Identity gaps versus source gaps.** Many sub-agency forecast gaps (ICE, IRS, CDC, FDA…) may only be identity gaps, with the rows already held under the parent. Should the loop check that cheap fix first?
+8. **Identity gaps versus source gaps.** The first five were confirmed as identity gaps: ICE, USCIS, FDA, CDC and IRS, with 1,946 rows already held and $12.3B of FY25 contract dollars. They are fixed by #3281 without any new source. So the cheap check works. Should the loop always measure the parent's `bureau` values first, before looking for a new source? Which of the remaining "identity gap?" rows in the census need the same treatment?
 
 ## How we'll know it works
 

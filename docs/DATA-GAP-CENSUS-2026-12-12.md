@@ -23,7 +23,7 @@
 
 There are two different kinds of gap, and the fix for each is different:
 - **Source gap:** no forecast publisher exists for the buyer. The fix is a new adapter, or a recorded "no public source".
-- **Identity gap?** The parent department publishes, so the rows may already be held under the parent, but the buyer's name doesn't resolve (for example ICE under DHS). The fix might be only a child identity, alias or anchor in the registry, with no new source. *Spot-checked below: confirmed for ICE, IRS, FDA and USCIS; CDC is unproven.*
+- **Identity gap?** The parent department publishes, so the rows may already be held under the parent, but the buyer's name doesn't resolve (for example ICE under DHS). The fix might be only a child identity, alias or anchor in the registry, with no new source. *Spot-checked, then measured (below): confirmed for ICE, IRS, FDA, USCIS **and CDC**.*
 
 | Sub-agency | FY25 contract $B | Gap reason | Parent publisher we hold | Likely kind |
 |---|---:|---|---|---|
@@ -84,7 +84,7 @@ I probed with MCP `get_agency_forecasts`, which reads production `agency_forecas
 | IRS | **Held under Treasury. This is an identity gap.** | Treasury rows with `office: INTERNAL REVENUE SERVICE` (6 keyword matches for "IRS"; "Internal Revenue Service" matched 0 because it only appears in `office`) |
 | FDA | **Held under HHS. This is an identity gap.** | HHS rows with `office: FDA` |
 | USCIS | Held under DHS (seen incidentally) | DHS row with `office: USCIS` |
-| CDC | **Unproven** | The only hits were FDA rows that mention CDC. Confirming needs an `office`-level query (DB). |
+| CDC | **Unproven by this probe; later measured as held (560 rows)** | The keyword probe only hit FDA rows that mention CDC; the DB measurement below settles it. |
 
 Keyword counts are lower bounds, not totals.
 
@@ -94,6 +94,24 @@ Keyword counts are lower bounds, not totals.
 - HHS forecasts were last synced 2026-10-03 (70 days old).
 - Treasury was last synced 2026-08-01 (132 days old).
 - Both are flagged `stale` by the tool. DHS was synced today.
+
+## Measured follow-up (2026-12-12T16:05:40Z) and fix
+
+**Measurement.** A read-only query on `agency_forecasts` (Eric's local session, `BEGIN TRANSACTION READ ONLY`, rolled back) confirmed all five identity gaps, **CDC included**:
+
+| Child | Parent | `bureau` | Rows |
+|---|---|---|---:|
+| ICE | DHS | `ICE` + 10 `ICE/…` paths | 166 |
+| USCIS | DHS | `USCIS` | 116 |
+| FDA | HHS | `HHS FDA` | 1,033 |
+| CDC | HHS | `HHS CDC` | 560 |
+| IRS | Treasury | `INTERNAL REVENUE SERVICE` | 71 |
+
+**Fix.** ecoffie/market-assassin#3281 adds these as child identities. That's 1,946 rows and $12.3B of FY2025 contract dollars that stop reading as a gap, with no new source.
+
+**Drift.** The same measurement showed that audited child counts drift as the corpus grows (CMS 80 → 144, NIH 34 → 290). ecoffie/market-assassin#3284 re-audits those two and makes `verify:forecast-agency` treat audited rows as a floor.
+
+**Not yet checked:** the other "identity gap?" rows in the table above (OPO, AMS, US Mint, Bureau of Prisons, …) need the same measurement.
 
 ## Other data gaps already documented in the repo (not re-measured here)
 
