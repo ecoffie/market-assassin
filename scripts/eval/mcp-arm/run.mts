@@ -32,7 +32,7 @@ const only = arg('only')?.split(',');
 const pick = arg('systems')?.split(',');
 const budget = Number(arg('budget') ?? 60);
 const runNo = arg('run') ?? '1';
-const arm = (arg('arm') ?? 'natural') as 'natural' | 'depth' | 'harness' | 'harness2';
+const arm = (arg('arm') ?? 'natural') as 'natural' | 'depth' | 'harness' | 'harness2' | 'method';
 const FIX = join(dirname(new URL(import.meta.url).pathname), '../../../tests/fixtures/claude-mcp-baseline');
 const MCP = 'https://mcp.getmindy.ai/mcp';
 const OR = 'https://openrouter.ai/api/v1/chat/completions';
@@ -118,7 +118,7 @@ async function runOne(sys: Sys, p: any) {
     { role: 'system', content: `You are answering a federal contracting question for a user, using the Mindy connector tools.\n\nMindy connector instructions:\n${mcp.instructions}`
       + (arm !== 'natural' ? `\n\nResearch method:\n${DEPTH_METHOD}` : '')
       + (arm === 'harness' ? `\n\nMindy's minimum evidence requirements for this question (you may add dimensions, but these cannot be dropped):\n${reqs.requirements.map((r) => `- ${r.need}`).join('\n')}` : '')
-      + (arm === 'harness2' ? `\n\n${promptRequirementsV2(reqs2.requirements)}` : '') },
+      + (arm === 'harness2' || arm === 'method' ? `\n\n${promptRequirementsV2(reqs2.requirements)}` : '') }, // method = same prompt, one pass (frozen-method-2026-12-12.json)
     { role: 'user', content: p.prompt + att },
   ];
   const toolCalls: any[] = [];
@@ -188,7 +188,7 @@ async function runOne(sys: Sys, p: any) {
   } catch (e: any) { error = e.message; }
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify({
-    id: p.id, run: Number(runNo), arm, question_type: arm === 'harness2' ? reqs2.type : reqs.type, harness: harnessLog, prompt_set_version: 1, run_date: new Date().toISOString().slice(0, 10), system: sysDir, model: sys.model,
+    id: p.id, run: Number(runNo), arm, question_type: arm === 'harness2' || arm === 'method' ? reqs2.type : reqs.type, harness: harnessLog, prompt_set_version: 1, run_date: new Date().toISOString().slice(0, 10), system: sysDir, model: sys.model,
     connector: MCP, answer, tool_calls: toolCalls, rounds, served_by: [...providers], arg_parse_errors: argParseErrors, tool_errors: toolCalls.filter((t) => t.tool_error).length,
     input_tokens: inTok, output_tokens: outTok, cost_usd: costKnown ? cost : null, host: sys.host ?? (sys.base_url ? 'local' : 'openrouter'),
     seconds: Math.round((Date.now() - t0) / 1000), error,

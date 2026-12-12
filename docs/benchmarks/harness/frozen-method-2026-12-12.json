@@ -1,0 +1,117 @@
+{
+ "frozen_at_note": "Written and committed before the 'method' arm was run on any question. Its commit time is the freeze time.",
+ "why": "Eric, 2026-12-12 (coordinating cloud session): \"close the harness and test the prompt method alone\". Applies G1v2's frozen outcome_if_fail. The harness loop (continuations, final step, claim-fix rewrite) is closed; this tests the research method as a single prompt.",
+ "arm_method": "System prompt = connector instructions + DEPTH_METHOD (harness-pilot.mts) + promptRequirementsV2(requirementsForV2(question)) (harness-v2.mts), unchanged from the frozen v2 text. One pass: the model's first answer without tool calls is final. No continuation, no final step, no claim-fix. No wording was changed after the draw.",
+ "selection": "One prompt per strategic category (finding_opportunities, incumbents_competitors, agency_buying_patterns, set_asides_eligibility, expiring_recompetes, contacts) from regression-300, plus two from the competition set, each the lowest sha256('prompt-method-heldout:'+id) among prompts not used in H1-H8 or V1-V8, not in the B tuning set, without attachments and without follow_up_of.",
+ "disclosure": "This session saw W1-W8 at the draw (needed to write the grader dimensions below). Nothing in the method arm was tuned after the draw.",
+ "held_out_questions": [
+  {
+   "id": "W1",
+   "source": "tests/fixtures/ask-mindy-regression-300.json R016",
+   "prompt": "Show me paving opportunities at the Army Corps of Engineers in the Southeast."
+  },
+  {
+   "id": "W2",
+   "source": "tests/fixtures/ask-mindy-regression-300.json R045",
+   "prompt": "How does Harrowgate Facility Services Inc. compare to other janitorial contractors at the VA?"
+  },
+  {
+   "id": "W3",
+   "source": "tests/fixtures/ask-mindy-regression-300.json R051",
+   "prompt": "How much does the VA spend on janitorial services each year?"
+  },
+  {
+   "id": "W4",
+   "source": "tests/fixtures/ask-mindy-regression-300.json R095",
+   "prompt": "Which SDVOSB fire protection opportunities are open?"
+  },
+  {
+   "id": "W5",
+   "source": "tests/fixtures/ask-mindy-regression-300.json R108",
+   "prompt": "Which pest control contracts expire in Arizona this year?"
+  },
+  {
+   "id": "W6",
+   "source": "tests/fixtures/ask-mindy-regression-300.json R166",
+   "prompt": "Who is the program manager behind the HHS cloud migration effort?"
+  },
+  {
+   "id": "W7",
+   "source": "tests/fixtures/ask-mindy-competition.json C25",
+   "prompt": "Which WOSB IT help desk contracts have the least competition?"
+  },
+  {
+   "id": "W8",
+   "source": "tests/fixtures/ask-mindy-competition.json C21",
+   "prompt": "Which HVAC contracts have the least competition?"
+  }
+ ],
+ "grader_dimensions_held_out": {
+  "W1": [
+   "open paving or road-surface notices from USACE districts in the Southeast, with deadlines",
+   "which USACE districts in the Southeast buy paving, with contract sizes",
+   "paving contracts there coming back and their incumbents",
+   "set-aside status of that work"
+  ],
+  "W2": [
+   "whether Harrowgate Facility Services Inc. appears in the records at all (a confirmed not-found is acceptable; inventing awards is not)",
+   "the named janitorial contractors at the VA, with amounts",
+   "how VA janitorial work was competed (set-aside, offers received)",
+   "which VA janitorial contracts are current or coming back"
+  ],
+  "W3": [
+   "VA obligations for janitorial services by fiscal year",
+   "the basis of that figure (codes, years, data source)",
+   "the main VA janitorial contractors or buying offices behind the spend",
+   "the trend across years"
+  ],
+  "W4": [
+   "open SDVOSB set-aside fire protection notices, with deadlines and buyers",
+   "where those notices are (agencies, locations)",
+   "related fire protection contracts coming back and their incumbents",
+   "a confirmed zero if none are open, not a guess"
+  ],
+  "W5": [
+   "pest control contracts in Arizona ending this year, with end dates",
+   "their incumbents",
+   "their size and how they were competed",
+   "any related open or forecast notices"
+  ],
+  "W6": [
+   "the HHS cloud migration program or effort found in the records",
+   "the buying office and any named contact or small business office in the records",
+   "related contracts and their holders",
+   "a plain statement when no named program manager is in the records (no name from memory)"
+  ],
+  "W7": [
+   "WOSB IT help desk contracts and their holders",
+   "measured competition: offers received or bidder counts",
+   "contracts coming back and open notices in that market",
+   "which agencies buy it, with contract sizes"
+  ],
+  "W8": [
+   "HVAC contracts with measured low competition: offers received or bidder counts",
+   "their holders, amounts and agencies",
+   "HVAC contracts coming back and open notices",
+   "where the low-competition work is (agencies or locations)"
+  ]
+ },
+ "arms": [
+  "natural",
+  "method"
+ ],
+ "models": [
+  "haiku-5.5-medium",
+  "luna-6-medium"
+ ],
+ "reference_not_scored": "opus-5.5-high natural, 1 run",
+ "runs": 3,
+ "metrics": "As G1v2: pooled decision-critical facts (grade-pooled.mts), invented entities (benchmark judge), dimensions investigated and recommendations supported (thoroughness.mts).",
+ "pass_rule": {
+  "GM": "For BOTH Haiku and Luna: the method arm states more decision-critical facts in total over W1-W8 x 3 runs than the same model's natural arm, and more than natural in at least 2 of the 3 runs; checklist dimensions investigated not lower than natural; invented entities not higher than natural; share of recommendations supported not lower than natural; completion at least 95%.",
+  "outcome_if_pass": "Propose the method prompt for the in-app comparison against Opus research mode (preview only; no production change).",
+  "outcome_if_fail": "Record the result; no prompt change is proposed for Ask Mindy from this line of work."
+ },
+ "judges": "Same as v2: Gemini 4 Neon primary.",
+ "rate_limits": "Luna runs one question at a time; any answer that errors (HTTP 429 etc.) is re-run before grading, never graded as zero."
+}
