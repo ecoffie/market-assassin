@@ -3,7 +3,7 @@
  * Public USAspending API only; no Mindy data, no writes. Responses are cached in out/ (git-ignored) so every variant
  * scores the same candidate pools.
  *
- *   npx tsx scripts/incumbent-eval/replay-followon-matcher.mts [--baseline-ref 08a20d7be] [--labels followon-labels-postcutoff-22.json] [--matcher label=path.ts ...] [--search-budget N] [--detail] [--require-win] [--write-results path.json] [--replay-out out/replay-<set>.json]
+ *   npx tsx scripts/incumbent-eval/replay-followon-matcher.mts [--baseline-ref 08a20d7be] [--labels followon-labels-postcutoff-22.json] [--matcher label=path.ts ...] [--search-budget N] [--detail] [--replay-only] [--require-win] [--write-results path.json] [--replay-out out/replay-<set>.json]
  *
  * Variants: `old` = followon-match.ts at --baseline-ref (default: the commit PR #3152 branched from), `new` = the working
  * tree. Both run through the same findFollowOnAnyWinner (same pool query, same request budget, same parent-UEI check).
@@ -23,6 +23,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findFollowOnAnyWinner } from '../../src/lib/recompete/find-followon-any';
 import type { FollowOnParentRecord } from '../../src/lib/recompete/followon-match';
+import { cacheDigest, makeReplayFetch, REPLAY_CACHE_VERSION, type ReplayCache } from '../../src/lib/evals/incumbent/replay-cache';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(HERE, 'out');
@@ -40,20 +41,12 @@ const labels: Record<string, Label> = Object.fromEntries(
 );
 
 mkdirSync(OUT, { recursive: true });
-const cachePath = resolve(OUT, 'replay-cache.json');
-const cache: Record<string, { status: number; body: string }> = existsSync(cachePath) ? JSON.parse(readFileSync(cachePath, 'utf8')) : {};
-const memo: typeof fetch = async (url, init) => {
-  const key = String(url) + '|' + (init?.body ?? '');
-  if (!cache[key]) {
-    for (let attempt = 0; ; attempt++) {
-      let r: Response | null = null;
-      try { r = await fetch(url, { ...init, signal: AbortSignal.timeout(60_000) }); } catch (err) { if (attempt >= 4) throw err; }
-      if (r && (r.ok || attempt >= 4 || (r.status < 500 && r.status !== 429))) { cache[key] = { status: r.status, body: await r.text() }; break; }
-      await new Promise((ok) => setTimeout(ok, 2000 * 2 ** attempt));
-    }
-  }
-  return new Response(cache[key].body, { status: cache[key].status });
-};
+// Versioned cache (Data Core harness plan rule 5): only 2xx non-empty answers are stored, keys carry the cache version,
+// and --replay-only refuses to go live on a miss. The old unversioned out/replay-cache.json is never read.
+const cachePath = resolve(OUT, `replay-cache.${REPLAY_CACHE_VERSION}.json`);
+const cache: ReplayCache = existsSync(cachePath) ? JSON.parse(readFileSync(cachePath, 'utf8')) : {};
+const replay = makeReplayFetch({ cache, replayOnly: argv.includes('--replay-only') });
+const memo: typeof fetch = (url, init) => replay.fetch(url, { ...init, signal: AbortSignal.timeout(60_000) });
 const post = async (path: string, body: unknown) => (await memo(`${API}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json() as Promise<any>;
 const get = async (path: string) => { const r = await memo(`${API}${path}`); return r.ok ? ((await r.json()) as any) : null; };
 
@@ -161,6 +154,8 @@ async function main() {
     results[v.name] = rows;
   }
   writeFileSync(cachePath, JSON.stringify(cache));
+  // Two runs on the same inputs must print the same digest (rule 5). Live calls or uncached answers mean the run was not frozen.
+  console.log(`cache ${REPLAY_CACHE_VERSION}: digest ${cacheDigest(cache).slice(0, 16)} · ${replay.stats.hits} hits · ${replay.stats.live} live calls · ${replay.stats.uncached} uncached answers${argv.includes('--replay-only') ? ' · replay-only' : ''}`);
   // --replay-out keeps one full replay (parents + every variant's rows) per label set; run-followon-web-fallback.mts reads it.
   writeFileSync(resolve(argOf('replay-out') ?? resolve(OUT, 'replay-followon.json')), JSON.stringify({ labels: argOf('labels') ?? 'followon-labels-109.json', parents: Object.fromEntries(parents), results }, null, 1));
 
