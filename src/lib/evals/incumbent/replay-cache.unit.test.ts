@@ -80,4 +80,56 @@ describe('replay cache (Data Core harness rule 5)', () => {
     expect(cacheDigest(a)).toBe(cacheDigest(b));
     expect(cacheDigest({ ...a, k2: { status: 200, body: 'z' } })).not.toBe(cacheDigest(a));
   });
+  it('red check: a cached 404 or empty body is never replayed; --replay-only throws a miss', async () => {
+    const cache: ReplayCache = {
+      [cacheKey('https://x/h')]: { status: 404, body: 'not found' },
+      [cacheKey('https://x/i')]: { status: 200, body: '' },
+      [cacheKey('https://x/j')]: { status: 200 } as unknown as { status: number; body: string },
+    };
+    const { f, calls } = respond([[200, '{}']]);
+    const r = makeReplayFetch({ cache, replayOnly: true, fetchImpl: f, sleep: noSleep });
+    for (const u of ['https://x/h', 'https://x/i', 'https://x/j']) await expect(r.fetch(u)).rejects.toBeInstanceOf(ReplayCacheMiss);
+    expect(calls).toHaveLength(0);
+    expect(r.stats.hits).toBe(0);
+  });
+  it('a poisoned cache entry is refetched live and overwritten when not replay-only', async () => {
+    const cache: ReplayCache = { [cacheKey('https://x/k')]: { status: 404, body: 'not found' } };
+    const { f, calls } = respond([[200, '{"fresh":1}']]);
+    const r = makeReplayFetch({ cache, replayOnly: false, fetchImpl: f, sleep: noSleep });
+    expect(await (await r.fetch('https://x/k')).text()).toBe('{"fresh":1}');
+    expect(calls).toHaveLength(1);
+    expect(cache[cacheKey('https://x/k')]).toEqual({ status: 200, body: '{"fresh":1}' });
+  });
+  it('each retry attempt gets its own fresh, non-aborted timeout signal', async () => {
+    const signals: Array<AbortSignal | undefined> = [];
+    let n = 0;
+    const f = (async (_url: string, init?: RequestInit) => {
+      signals.push(init?.signal ?? undefined);
+      if (++n === 1) throw new Error('boom');
+      return new Response('{"ok":1}', { status: 200 });
+    }) as unknown as typeof fetch;
+    const r = makeReplayFetch({ cache: {}, replayOnly: false, fetchImpl: f, sleep: noSleep });
+    expect((await r.fetch('https://x/l')).status).toBe(200);
+    expect(signals).toHaveLength(2);
+    expect(signals[0]).toBeDefined();
+    expect(signals[1]).toBeDefined();
+    expect(signals[0]).not.toBe(signals[1]);
+    expect(signals[0]!.aborted).toBe(false);
+    expect(signals[1]!.aborted).toBe(false);
+  });
+  it('a caller signal is combined with the per-attempt timeout', async () => {
+    const ctl = new AbortController();
+    const seen: AbortSignal[] = [];
+    const f = (async (_u: string, init?: RequestInit) => { seen.push(init!.signal!); return new Response('{"ok":1}', { status: 200 }); }) as unknown as typeof fetch;
+    const r = makeReplayFetch({ cache: {}, replayOnly: false, fetchImpl: f, sleep: noSleep });
+    await r.fetch('https://x/m', { signal: ctl.signal });
+    expect(seen[0]).not.toBe(ctl.signal);
+    ctl.abort();
+    expect(seen[0].aborted).toBe(true);
+  });
+  it('attemptTimeoutMs aborts an attempt that hangs', async () => {
+    const f = ((_u: string, init?: RequestInit) => new Promise((_ok, no) => init!.signal!.addEventListener('abort', () => no(init!.signal!.reason)))) as unknown as typeof fetch;
+    const r = makeReplayFetch({ cache: {}, replayOnly: false, fetchImpl: f, sleep: noSleep, maxAttempts: 2, attemptTimeoutMs: 10 });
+    await expect(r.fetch('https://x/n')).rejects.toBeDefined();
+  });
 });

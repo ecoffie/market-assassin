@@ -44,9 +44,14 @@ mkdirSync(OUT, { recursive: true });
 // Versioned cache (Data Core harness plan rule 5): only 2xx non-empty answers are stored, keys carry the cache version,
 // and --replay-only refuses to go live on a miss. The old unversioned out/replay-cache.json is never read.
 const cachePath = resolve(OUT, `replay-cache.${REPLAY_CACHE_VERSION}.json`);
+const replayOnly = argv.includes('--replay-only');
+if (replayOnly && !existsSync(cachePath)) {
+  console.error(`--replay-only: no cache at ${cachePath}. Run once without --replay-only to fill it.`);
+  process.exit(1);
+}
 const cache: ReplayCache = existsSync(cachePath) ? JSON.parse(readFileSync(cachePath, 'utf8')) : {};
-const replay = makeReplayFetch({ cache, replayOnly: argv.includes('--replay-only') });
-const memo: typeof fetch = (url, init) => replay.fetch(url, { ...init, signal: AbortSignal.timeout(60_000) });
+const replay = makeReplayFetch({ cache, replayOnly });
+const memo: typeof fetch = (url, init) => replay.fetch(url, init);
 const post = async (path: string, body: unknown) => (await memo(`${API}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json() as Promise<any>;
 const get = async (path: string) => { const r = await memo(`${API}${path}`); return r.ok ? ((await r.json()) as any) : null; };
 
@@ -153,9 +158,9 @@ async function main() {
     rows.sort((a, b) => a.piid.localeCompare(b.piid));
     results[v.name] = rows;
   }
-  writeFileSync(cachePath, JSON.stringify(cache));
+  if (!replayOnly) writeFileSync(cachePath, JSON.stringify(cache));
   // Two runs on the same inputs must print the same digest (rule 5). Live calls or uncached answers mean the run was not frozen.
-  console.log(`cache ${REPLAY_CACHE_VERSION}: digest ${cacheDigest(cache).slice(0, 16)} · ${replay.stats.hits} hits · ${replay.stats.live} live calls · ${replay.stats.uncached} uncached answers${argv.includes('--replay-only') ? ' · replay-only' : ''}`);
+  console.log(`cache ${REPLAY_CACHE_VERSION}: digest ${cacheDigest(cache).slice(0, 16)} · ${replay.stats.hits} hits · ${replay.stats.live} live calls · ${replay.stats.uncached} uncached answers${replayOnly ? ' · replay-only' : ''}`);
   // --replay-out keeps one full replay (parents + every variant's rows) per label set; run-followon-web-fallback.mts reads it.
   writeFileSync(resolve(argOf('replay-out') ?? resolve(OUT, 'replay-followon.json')), JSON.stringify({ labels: argOf('labels') ?? 'followon-labels-109.json', parents: Object.fromEntries(parents), results }, null, 1));
 

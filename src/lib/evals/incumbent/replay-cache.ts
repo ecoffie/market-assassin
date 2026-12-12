@@ -47,20 +47,25 @@ export function makeReplayFetch(opts: {
   sleep?: (ms: number) => Promise<void>;
   version?: string;
   maxAttempts?: number;
+  /** Per-attempt abort timeout; a fresh signal is created for every attempt. */
+  attemptTimeoutMs?: number;
 }): { fetch: typeof fetch; stats: ReplayStats } {
   const stats: ReplayStats = { hits: 0, live: 0, uncached: 0 };
   const doFetch = opts.fetchImpl ?? fetch;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)));
   const maxAttempts = opts.maxAttempts ?? 5;
+  const attemptTimeoutMs = opts.attemptTimeoutMs ?? 60_000;
   const replayFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const key = cacheKey(url, init as { method?: string; body?: unknown } | undefined, opts.version);
     const hit = opts.cache[key];
-    if (hit) { stats.hits++; return new Response(hit.body, { status: hit.status }); }
+    if (hit && typeof hit.body === 'string' && cacheable(hit.status, hit.body)) { stats.hits++; return new Response(hit.body, { status: hit.status }); }
     if (opts.replayOnly) throw new ReplayCacheMiss(`--replay-only: no cached answer for ${(init?.method ?? 'GET').toUpperCase()} ${url}`);
     for (let attempt = 1; ; attempt++) {
       let r: Response | null = null;
-      try { r = await doFetch(url, init); } catch (err) { if (attempt >= maxAttempts) throw err; }
+      const fresh = AbortSignal.timeout(attemptTimeoutMs);
+      const signal = init?.signal ? AbortSignal.any([init.signal, fresh]) : fresh;
+      try { r = await doFetch(url, { ...init, signal }); } catch (err) { if (attempt >= maxAttempts) throw err; }
       const retryable = !r || r.status === 429 || r.status >= 500;
       if (r && (!retryable || attempt >= maxAttempts)) {
         stats.live++;
