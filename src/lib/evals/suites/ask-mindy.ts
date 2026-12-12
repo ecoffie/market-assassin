@@ -235,7 +235,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
             model: judgeModel, answeringModel: u.answer_model,
             // An unpriced judge call (tokens but $0) is unmeasured, never $0. An OpenRouter judge reports its own charge.
             onUsage: (model, usage) => {
-              if (typeof usage?.cost_usd === 'number') { ctx.addSpend(usage.cost_usd > 0 ? usage.cost_usd : null); return; }
+              if (typeof usage?.cost_usd === 'number' && Number.isFinite(usage.cost_usd)) { ctx.addSpend(usage.cost_usd > 0 ? usage.cost_usd : null); return; }
               const n = normalizeUsage(usage); const c = n ? costOf(model, n) : null; ctx.addSpend(n && c !== null && c > 0 ? c : null); // empty, zero-token or unpriced judge usage = unmeasured
             },
           }, root);
