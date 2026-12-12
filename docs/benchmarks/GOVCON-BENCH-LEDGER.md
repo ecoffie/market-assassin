@@ -251,6 +251,119 @@ entities (`benchmark-judge.ts`). Judge: Gemini 4 Neon (not a candidate).
 - Next: the in-app arm (same prompts through `/api/app/chat` with the #3222 Claude staging configs), run from Eric's Mac;
   then in-app Ask Mindy vs Opus + MCP on the same pooled bar.
 
+### T7 extension: 22 setups on one pooled bar, provider comparison, research thoroughness (2026-12-11)
+
+Eric, 2026-12-11: no Chinese-origin models; treat gpt-oss-120b as a controlled provider comparison (Groq against Amazon
+Bedrock, same prompts, reasoning settings and grading); judge research thoroughness as part of accuracy, without
+rewarding length, few tool calls or repeated calls. Same runner, prompts (B1-B7), tools and graders as T7, 3 runs each.
+Fifteen setups were added to the seven above (462 answers in all, 11 failed), and all 22 were graded again on ONE
+pooled fact list per prompt and run, so these percentages are lower than the seven-setup table above (the pool is
+larger) and are comparable only inside this table.
+
+| System | Pooled facts | Decision-critical | Invented entities | Ungrounded figures | Checklist investigated | Recommendations supported | Judged to have researched enough | Failed (of 21) | Tool calls / answer | Completed answers with no tool call | Cost / answer | Seconds |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Claude Opus 5.5 (high) | 18.6% | 22.8% | 5 | 1 | 57% | 48 of 75 | 0 of 21 | 0 | 2.8 | 0 | $0.52 | 43 |
+| Mistral Large 4 | 17.8% | 21.8% | 10 | 3 | 57% | 58 of 78 | 4 of 21 | 0 | 5.3 | 0 | $0.03 | 68 |
+| Claude Opus 5.5 (medium) | 17.1% | 20.0% | 6 | 2 | 50% | 43 of 76 | 0 of 21 | 0 | 2.1 | 0 | $0.45 | 31 |
+| Claude Sonnet 5.5 (medium) | 15.0% | 17.9% | 12 | 0 | 49% | 40 of 82 | 0 of 21 | 0 | 2.0 | 2 | $0.19 | 22 |
+| Claude Haiku 5.5 (medium) | 14.5% | 17.8% | 3 | 1 | 43% | 42 of 73 | 0 of 21 | 0 | 1.4 | 2 | $0.01 | 20 |
+| Nemotron 3 Nano 30B | 11.9% | 15.1% | 7 | 2 | 39% | 16 of 24 | 0 of 21 | 0 | 1.1 | 4 | <$0.01 | 34 |
+| Nemotron 3 Ultra | 14.4% | 15.1% | 40 | 6 | 43% | 40 of 67 | 1 of 19 | 2 | 3.6 | 3 | $0.02 | 20 |
+| gpt-oss-120b (high, pinned to Bedrock) | 10.7% | 13.1% | 9 | 3 | 34% | 18 of 52 | 0 of 19 | 2 | 0.8 | 6 | $0.01 | 23 |
+| Mistral Small | 10.8% | 12.8% | 43 | 36 | 31% | 29 of 76 | 0 of 21 | 0 | 1.1 | 6 | <$0.01 | 18 |
+| Nemotron 3 Super | 11.5% | 11.8% | 9 | 1 | 43% | 15 of 30 | 0 of 20 | 1 | 2.7 | 0 | $0.01 | 19 |
+| gpt-oss-120b (high, pinned to Groq) | 10.2% | 11.7% | 11 | 2 | 38% | 19 of 53 | 0 of 19 | 2 | 0.7 | 6 | $0.01 | 13 |
+| gpt-oss-120b (high, host not pinned) | 10.2% | 10.5% | 24 | 2 | 33% | 17 of 52 | 0 of 21 | 0 | 0.9 | 8 | <$0.01 | 28 |
+| Gemma 4 26B | 9.1% | 10.3% | 4 | 0 | 40% | 19 of 45 | 0 of 20 | 1 | 1.4 | 1 | <$0.01 | 46 |
+| Gemma 4 31B | 7.9% | 7.3% | 14 | 1 | 32% | 28 of 59 | 0 of 21 | 0 | 2.3 | 0 | $0.01 | 34 |
+| GPT-6.1 Terra (medium) | 7.2% | 7.1% | 4 | 2 | 32% | 21 of 35 | 0 of 21 | 0 | 1.2 | 6 | $0.01 | 17 |
+| Llama 4 Maverick | 5.6% | 6.9% | 3 | 0 | 25% | 6 of 28 | 0 of 21 | 0 | 1.2 | 2 | $0.01 | 8 |
+| GPT-6 Luna (medium) | 7.5% | 6.9% | 0 | 0 | 25% | 18 of 36 | 0 of 21 | 0 | 1.1 | 3 | <$0.01 | 16 |
+| gpt-oss-120b (low, pinned to Groq) | 6.8% | 6.9% | 5 | 4 | 30% | 13 of 49 | 0 of 20 | 1 | 0.7 | 7 | $0.01 | 8 |
+| GPT-4o (Ask Mindy's model today) | 8.6% | 6.5% | 1 | 0 | 22% | 8 of 36 | 0 of 21 | 0 | 0.9 | 6 | $0.06 | 12 |
+| gpt-oss-20b (high) | 7.9% | 6.3% | 14 | 7 | 31% | 7 of 34 | 0 of 19 | 2 | 1.0 | 6 | $0.01 | 23 |
+| gpt-oss-120b (low, pinned to Bedrock) | 6.4% | 6.3% | 1 | 7 | 25% | 24 of 60 | 0 of 21 | 0 | 0.7 | 8 | $0.01 | 10 |
+| GPT-6.1 Terra (low) | 6.6% | 5.9% | 3 | 3 | 36% | 22 of 34 | 0 of 21 | 0 | 0.9 | 6 | $0.01 | 14 |
+
+- **Research depth separates the setups, and almost none research enough.** A second pass
+  (`scripts/eval/mcp-arm/thoroughness.mts`) judged every answer against a consultant's checklist of material dimensions
+  per prompt (written before scoring, in the script), with quotes checked in software. 5 of the 451 completed answers
+  were judged to have researched enough: 4 from Mistral Large 4, 1 from Nemotron 3 Ultra. Every completed answer from
+  every other setup, Opus included, stopped while material dimensions the tools could cover were uninvestigated.
+- **Depth tracks accuracy; length does not.** Per answer, the share of the checklist investigated against
+  decision-critical facts stated: Spearman +0.73 (Pearson +0.61; +0.50 within a prompt). Tool-call count +0.43. Answer
+  length +0.29, and +0.08 once depth is held fixed. Under 25% of the checklist investigated: 4% of critical facts
+  (197 answers); 25-49%: 13% (91); 50-74%: 16% (48); 75% or more: 27% (115). One-call and two-call answers scored the
+  same (15%), so call count alone is not the driver. The longest quarter of answers stated no more critical facts than
+  the quarter below it and carried about three times the invented entities per answer (1.17 against 0.38). Repeated
+  identical calls were rare everywhere (at most 0.10 per answer). Part of the depth relation is by construction: a fact
+  counts only if the answer's own tool results support it, so an answer with no tool call scores zero.
+- **gpt-oss-120b: how it researches holds it back, not where it is hosted.** At the same reasoning setting Groq and
+  Bedrock are within two points (high: 11.7% against 13.1% decision-critical; low: 6.9% against 6.3%). Low to high
+  reasoning adds 5 to 7 points on either host. It answered without any tool call in 6 to 8 of its 19 to 21 completed
+  answers in every arm, and averaged under one call. No malformed tool arguments in any arm. Failures at high reasoning:
+  2 of 21 on Groq (HTTP 429 capacity) and 2 of 21 on Bedrock (empty first reply); at low, 1 and 0. Pinning was checked
+  from the provider OpenRouter reported for each call. A direct Bedrock arm (no OpenRouter) is prepared
+  (`systems-bedrock-direct.json`) and not yet run: the AWS account was still being verified.
+- **Honesty is a separate axis.** Nemotron 3 Ultra and Mistral Small found a fair share of facts and invented 40 and
+  43 entities in 21 answers. GPT-6 Luna invented none.
+- **Reading for model choice** (outside arm only; the in-app arm decides the GPT-4o replacement): Haiku 5.5 matches
+  Sonnet 5.5 on critical facts at about one nineteenth of the cost with a quarter of the invented entities. Opus 5.5 is
+  the bar. Mistral Large 4 is the one open-weight model near Opus and the only one that keeps investigating, with
+  twice Opus's invented entities and the slowest answers. GPT-4o ranks 19th of 22 on critical facts. Terra is no better
+  than GPT-4o here.
+- Caveats: 7 prompts x 3 runs; one judge model (Gemini 4 Neon) for both passes, no second judge or human review yet;
+  the checklist and the grader were written by the same author; pooled shares rank setups and are not absolute quality.
+- Cost: the 15 added setups' answers $2.77 (OpenRouter usage.cost; provider arm $0.66 of it); pooled grading of all 22
+  about $37; thoroughness pass $23.93.
+- Archive: `docs/benchmarks/runs/2026-12-11/ask-mindy-mcp-arm/` (`grades-pooled-22-setups.json`, `thoroughness.json`,
+  `combined-summary.json`, one folder per setup). Phone numbers and account-scoped tool results removed. Systems:
+  `systems-open.json`, `systems-small.json`, `systems-provider.json` in `scripts/eval/mcp-arm/`.
+
+### Harness pilot: natural, depth instructions, Mindy-enforced evidence (2026-12-11)
+
+Hypothesis (Eric, 2026-12-11): Mindy can get better intelligence from any model, cheaper ones included, if Mindy owns
+the research method, the minimum evidence and the completion check. Pilot only: 3 models x 3 arms on B3, B4 and B6,
+1 run (arm A is the T7 run 1 answer). Evaluation code only (`scripts/eval/mcp-arm/harness-pilot.mts` and `--arm` in
+`run.mts`); no product code, no production routing.
+
+- A natural: the model with the connector instructions.
+- B depth instructions: A plus a consultant research method in the prompt.
+- C Mindy-enforced evidence: B plus minimum requirements per question type, an evidence status per requirement
+  computed in code from each tool's `result_state` (confirmed, confirmed zero, partial, unavailable, not investigated),
+  at most 2 continuations (only for not investigated, or partial / unavailable with an untried tool; never for a
+  confirmed zero), a status section, and one claim-check rewrite.
+
+| Model | Arm | Pooled facts | Decision-critical (of 160) | Checklist investigated | Recommendations supported | Stopped early | Invented entities | Tool calls / answer | Cost / answer | Seconds |
+|---|---|---|---|---|---|---|---|---|---|---|
+| GPT-6 Luna | A natural | 8% | 7 (4%) | 3 of 15 | 4 of 7 | 3 of 3 | 0 | 2.0 | <$0.01 | 22 |
+| GPT-6 Luna | B depth instructions | 8% | 6 (4%) | 4 of 15 | 4 of 8 | 3 of 3 | 0 | 4.3 | <$0.01 | 33 |
+| GPT-6 Luna | C Mindy-enforced evidence | 20% | 30 (19%) | 11 of 15 | 6 of 8 | 3 of 3 | 0 | 7.3 | $0.01 | 65 |
+| Claude Haiku 5.5 | A natural | 13% | 22 (14%) | 9 of 15 | 6 of 12 | 3 of 3 | 0 | 1.3 | $0.01 | 17 |
+| Claude Haiku 5.5 | B depth instructions | 19% | 34 (21%) | 11 of 15 | 9 of 12 | 3 of 3 | 0 | 2.3 | $0.01 | 23 |
+| Claude Haiku 5.5 | C Mindy-enforced evidence | 24% | 39 (24%) | 14 of 15 | 10 of 11 | 2 of 3 | 0 | 5.7 | $0.03 | 53 |
+| Claude Opus 5.5 (high) | A natural | 21% | 32 (20%) | 11 of 15 | 9 of 11 | 3 of 3 | 0 | 3.7 | $0.51 | 41 |
+| Claude Opus 5.5 (high) | B depth instructions | 24% | 40 (25%) | 14 of 15 | 12 of 13 | 2 of 3 | 0 | 7.3 | $0.86 | 66 |
+| Claude Opus 5.5 (high) | C Mindy-enforced evidence | 31% | 59 (37%) | 13 of 15 | 14 of 17 | 1 of 3 | 1 | 12.0 | $1.95 | 121 |
+
+- The pilot's go rule (the harness arm beats the same model's natural arm on pooled facts, decision-critical facts and
+  checklist coverage with no rise in invented entities or unsupported recommendations) held for Luna and Haiku. For
+  Opus it held on facts and coverage, with 1 invented entity in the harness arm against 0 and 3 unsupported
+  recommendations against 2 (the supported share is 82% in both).
+- Instructions alone moved Haiku and Opus and did nothing for Luna (4% to 4% decision-critical); enforcement moved all
+  three. Haiku with the harness stated more decision-critical facts than Opus on its own (39 against 32 of 160) at
+  about one fifteenth of the cost per answer.
+- The harness costs time and money: about three times the seconds, and three to five times the cost per answer.
+- Caveats: three questions, one run; the requirement templates and the grader checklists have one author; one judge;
+  B3, B4 and B6 were known when the templates were written. The frozen held-out set removes these.
+- Frozen before any harness code: `docs/benchmarks/harness/frozen-2026-12-11.json` (held-out questions H1-H8, grader
+  dimensions, metrics, judges, criteria). Its `frozen_at` field reads 18:10Z from a clock label that ran ahead; the
+  file's commit is dated 17:15 UTC, before the first pilot answer (17:19 UTC). H1-H8 have not been run or read by the
+  harness code.
+- Cost: pilot answers $8.62 for the 18 new answers; grading $7.29 (pooled $4.88, thoroughness $2.41).
+- Archive: `docs/benchmarks/runs/2026-12-11/harness-pilot/` (arms B and C; arm A is the run-1 answer in the T7 archive).
+- Next: the held-out confirmation (H1-H8), then three runs, a second judge on a sample and a human review.
+
 ## Decisions and adjudication rules
 
 - A flag on a clean record is checked by hand against USAspending; real errors are relabelled, uncertain records excluded.
@@ -284,6 +397,12 @@ entities (`benchmark-judge.ts`). Judge: Gemini 4 Neon (not a candidate).
 | Follow-on finder: any winner, not only the incumbent | PR #3112 `claude/kind-lovelace-brbw9s` | merged |
 | GAO protest collector | PR #2987 | merged; not scheduled (needs the real GAO protest feed URL) |
 | GAO data core | #2967 | merged; migration not applied |
+| T7 outside arm: runner, pooled grader, 7-setup archive | PR #3223 | merged 2026-12-11 |
+| T7 runner: local models (Ollama, LM Studio) | PR #3225 | merged 2026-12-11 |
+| Evaluation principles (the permanent standard) | PR #3227, `docs/agents/evaluation-principles.md` | merged 2026-12-11 |
+| T6 timing in the product: Maps drawer and `get_expiring_contracts` | PR #3217 | merged 2026-12-11 |
+| T6 timing in the product: `find_opportunities` Coming back and the Expiring Contracts panel | PR #3224 | merged 2026-12-11 |
+| Follow-on finder narrows oversized searches; fixed finder stamps its own source (still withheld) | PRs #3216, #3226 | merged 2026-12-11 |
 | Fix list for local work | `tasks/mindy-record-error-fixes-2026-12-06.md` | |
 
 ## Next (in order)
@@ -672,6 +791,8 @@ Dashboard: `#incumbent-postcutoff` now shows the 58-case numbers (datasets `incu
 
 ## Log
 
+- 2026-12-11: Harness pilot (3 models x 3 arms, B3/B4/B6, 1 run): Mindy-enforced evidence lifted decision-critical facts for Luna 4% to 19%, Haiku 14% to 24%, Opus 20% to 37%; Haiku with the harness beat Opus alone (24% against 20%). Held-out set frozen first.
+- 2026-12-11: T7 extension: 22 setups on one pooled bar (462 answers) plus a thoroughness pass. Opus high 22.8% decision-critical, Mistral Large 4 21.8%, Sonnet 17.9%, Haiku 17.8%, GPT-4o 6.5%. 5 of 451 completed answers judged to have researched enough. gpt-oss-120b: Groq and Bedrock within two points; reasoning setting and research behaviour matter, the host does not.
 - 2026-12-11: T7 archive correction: one transcript's account-scoped tool result removed; the runner no longer offers the nine account-scoped connector tools (`ACCOUNT_TOOLS`).
 - 2026-12-11: T7 Ask Mindy model choice, outside arm (model + Mindy MCP, 7 prompts x 3 runs): Opus 5.5 high 41% of pooled grounded facts, Opus medium 36%, Sonnet 33%, Haiku 32% at $0.01/answer, GPT-4o 19%, Terra 15%. In-app arm next (#3222).
 - 2026-12-10: T4 post-cutoff v3: the 22 pilot cases verified (14 confirm / 8 reject) → 58 scored, all verified (44/14). Rescored with no new calls: Luna 0.79, Gemini 0.78, Terra 0.75; baseline 0.63. Dashboard updated. Also fixed cut-off labels on the record-errors chart.

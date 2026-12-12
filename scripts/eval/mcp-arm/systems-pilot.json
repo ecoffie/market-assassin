@@ -1,0 +1,6 @@
+{ "note": "Harness pilot models (Eric 2026-12-11): GPT-6 Luna, Claude Haiku 5.5, Claude Opus 5.5 high. Same ids and settings as T7 so arm A reuses the T7 natural runs.",
+  "systems": [
+    { "id": "luna-6-medium", "model": "openai/gpt-6-luna", "extra_body": { "reasoning": { "effort": "medium" } } },
+    { "id": "haiku-5.5-medium", "model": "anthropic/claude-haiku-5.5", "extra_body": { "reasoning": { "effort": "medium" } } },
+    { "id": "opus-5.5-high", "model": "anthropic/claude-opus-5.5", "extra_body": { "reasoning": { "effort": "high" } } }
+  ] }

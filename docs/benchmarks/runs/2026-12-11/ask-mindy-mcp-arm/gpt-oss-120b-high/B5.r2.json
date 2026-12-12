@@ -1,0 +1,17 @@
+{
+ "id": "B5",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gpt-oss-120b-high",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**LARKSPUR FIELD SERVICES LLC**  \n*Service‑Disabled Veteran‑Owned Small Business (SDVOSB)*  \nFayetteville, NC | info@larkspur.example.com | (555) 555‑1234  \n\n---\n\n### COMPANY OVERVIEW  \nFounded in 2017, Larkspur Field Services is a 42‑person, SDVOSB‑certified firm that delivers reliable, high‑quality facilities support to government customers.  We hold $3 M single‑limit / $8 M aggregate bonding and are fully insured.  Our NAICS registrations (561210, 238220, 561730) enable us to provide a full suite of building‑systems, grounds, and minor‑construction services to Army installations.\n\n---\n\n### CORE COMPETENCIES  \n\n- **Facilities Operations & Maintenance** – HVAC, electrical, plumbing, and routine building upkeep.  \n- **Grounds Maintenance & Snow Removal** – Landscape care, mowing, weed control, and winter weather response.  \n- **Minor Construction & Renovation** – Repairs, remodels, and upgrades up to $2 M, including building‑code compliance.  \n\nAll work is performed under strict DoD/AR‑15 safety standards and with OSHA‑30‑certified supervisors.\n\n---\n\n### RELEVANT PAST PERFORMANCE  \n\n| Customer | Scope | Period | Value |\n|----------|-------|--------|-------|\n| **County Government Facilities** – General maintenance of public buildings | Facility ops (HVAC, electrical, plumbing) | 2021‑2024 | $1.2 M |\n| **Regional Hospital – HVAC Replacement** | Full HVAC system design, installation & testing | 2023 | $640 K |\n| **Prime Contractor (Base Grounds Maintenance Sub‑contract)** | Routine grounds upkeep on a U.S. Army installation (≈ 45 mi radius) | 2022‑2023 | $310 K |\n\n*These contracts demonstrate our ability to work on mission‑critical government sites, comply with federal procurement regulations, and deliver on‑time results.*\n\n---\n\n### DIFFERENTIATORS FOR ARMY FACILITIES  \n\n- **Rapid 24‑Hour Emergency Response** – Deploy crews within 2 hours for any location ≤ 60 mi from Fayetteville, NC, ensuring minimal downtime for mission‑essential facilities.  \n- **SDVOSB Status** – Eligible for set‑aside and small‑business goals, helping the Army meet its socio‑economic procurement targets.  \n- **OSHA‑30 Certified Supervisors** – Guarantees safe work practices on all Army installations, reducing risk and liability.  \n- **Proven Base Experience** – Sub‑contractor work on an Army installation gives us familiarity with DoD security, access, and reporting requirements.  \n- **Bonding Capacity** – $3 M single‑limit provides the financial assurance required for many Army contracts.\n\n---\n\n### COMPANY DATA  \n\n- **Founded:** 2017  \n- **Employees:** 42  \n- **Headquarters:** Fayetteville, North Carolina  \n- **Socio‑Economic Status:** Service‑Disabled Veteran‑Owned Small Business (SDVOSB)  \n- **NAICS:** 561210 Facilities Support Services; 238220 Plumbing, Heating & Air‑Conditioning Contractors; 561730 Landscaping Services  \n- **Bonding:** Single $3 M / Aggregate $8 M  \n\n---\n\n### CONTACT  \n\n**Larkspur Field Services LLC**  \nEmail: info@larkspur.example.com  \nPhone: (555) 555‑1234  \nAddress: [Street Address], Fayetteville, NC  \n\n*We look forward to supporting the U.S. Army’s facilities readiness and mission success.*",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 19342,
+ "output_tokens": 1591,
+ "cost_usd": 0.00136485,
+ "seconds": 7,
+ "error": null
+}

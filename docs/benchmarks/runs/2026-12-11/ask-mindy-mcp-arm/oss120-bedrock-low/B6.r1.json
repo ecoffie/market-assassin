@@ -1,0 +1,22 @@
+{
+ "id": "B6",
+ "run": 1,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-bedrock-low",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**How much of the federal‑contracting pie is earmarked for Service‑Disabled Veteran‑Owned Small Businesses (SDVOSBs)?**\n\n- **Statutory goal:** The National Defense Authorization Acts (NDAA) set the overall government‑wide small‑business set‑aside target at **23 %** of total contracting dollars.  \n- **SDVOSB‑specific target:** Within that 23 % goal, **3 %** of *all* federal contract dollars are required to be awarded to SDVOSBs (Pub. L. 118‑31 § 863).  \n\nThese percentages are **mandated by law**, not by any single agency’s current performance. Actual FY 2024 spend may vary from the target, but the “should‑go‑to” share is the 3 % figure above.\n\n---\n\n### Where to start (a concrete first step)\n\n**1. Verify your SDVOSB status in SAM**  \n   - Make sure your SAM registration is *active* and clearly shows the “SDVOSB” set‑aside certification. This is the prerequisite for seeing any SDVOSB‑set‑aside notices.\n\n**2. Target the agencies that have the biggest SDVOSB spend**  \n   - The Department of Defense (DoD) and the Department of Veterans Affairs (VA) historically have the highest dollar volumes of SDVOSB set‑aside awards.  \n   - Look for open **“SDVOSB set‑aside”** solicitations on SAM.gov (type “Vehicle Solicitations” for IDIQs or “Market Research” for sources‑sought).  \n\n**3. Leverage the nearby installation (Fort Bragg) as a geographic cue**  \n   - SAM’s place‑of‑performance filter can be set to **North Carolina** (or “NC”) to surface opportunities that are likely to be performed near you.  \n   - Many DoD offices in the *Southeast* post SDVOSB opportunities that require on‑site work or local subcontracting.\n\n**4. Use the “Opportunity Map” to get a quick market view**  \n   - Run a single **find_opportunities** search with the query **“SDVOSB”** and the location **“North Carolina”** (or “NC”).  \n   - The tool will return three horizons in one view:  \n     - **Open now** – live SAM solicitations you can bid today.  \n     - **Coming back** – contracts that are nearing recompete (good for early capture planning).  \n     - **Coming soon** – agency forecasts that indicate future SDVOSB work.  \n\n   *You don’t need to set any NAICS or PSC codes; the SDVOSB filter narrows the result set automatically.*\n\n**5. Build a simple SDVOSB capability brief**  \n   - Highlight your service‑disabled veteran ownership, any past performance (especially with DoD or VA), and the geographic proximity to Fort Bragg.  \n   - Keep it to one page and include a concise “Why we’re a good fit for SDVOSB set‑aside work” paragraph.\n\n---\n\n### Quick next action you can take right now\n\n**Create a focused SAM search**:\n\n1. Go to **SAM.gov → Contract Opportunities**.  \n2. **Set the “Set‑aside” filter → “SDVOSB.”**  \n3. **Set the “Place of Performance” → “North Carolina” (or “NC”).**  \n4. **Leave the “Keyword/Title” field blank** (or type a broad service you offer, e.g., “logistics,” “IT support,” etc.).  \n5. **Click “Search.”**  \n\nThe results you see will be the *actual* opportunities that match your business profile and location. Pick the first open solicitation, download the documentation, and start the bid preparation process.\n\n---\n\n**Would you like me to run that SAM‑search for you now and show you the first few open SDVOSB opportunities near Fort Bragg?** (Just say “yes” and I’ll pull the list.)",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Amazon Bedrock"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19093,
+ "output_tokens": 978,
+ "cost_usd": 0.00345075,
+ "seconds": 7,
+ "error": null
+}

@@ -1,0 +1,22 @@
+{
+ "id": "B5",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-groq-high",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**LARKSPUR FIELD SERVICES LLC**  \n*Service‑Disabled Veteran‑Owned Small Business (SDVOSB)*  \nFayetteville, North Carolina | info@larkspur.example.com  \n\n---\n\n### 1. Company Overview\n- **Founded:** 2017 | **Employees:** 42  \n- **Headquarters:** Fayetteville, NC – within 60 mi of Fort Bragg and multiple Army installations.  \n- **Socio‑Economic Status:** Service‑Disabled Veteran‑Owned Small Business (SDVOSB).  \n- **Bonding Capacity:** $3 M single‑project / $8 M aggregate.  \n\n---\n\n### 2. Core Competencies (Army‑Relevant)\n\n| Facility Services | Description |\n|-------------------|-------------|\n| **Facilities Operations & Maintenance** | HVAC, electrical, and plumbing services; preventive and corrective maintenance of mission‑critical buildings. |\n| **Grounds Maintenance & Snow Removal** | Landscape care, mowing, tree trimming, and seasonal snow/ice removal to keep installation perimeters safe and compliant. |\n| **Minor Construction & Renovation** | Design‑build projects up to $2 M – interior build‑outs, office remodels, utility upgrades, and code‑compliant modifications. |\n| **Rapid Emergency Response** | 24‑hour on‑call service; units can be on‑site within 2 hours for emergencies within a 60‑mile radius of Fayetteville. |\n| **Safety & Compliance** | OSHA 30‑hour certified supervisors; strict adherence to Army Corps of Engineers standards and DoD safety regulations. |\n\n---\n\n### 3. Relevant Past Performance (Government & Military)\n\n| Customer | Scope | Period | Value |\n|----------|-------|--------|-------|\n| **County Government – Facility Maintenance** | Ongoing HVAC, electrical, plumbing, and grounds services for multiple public buildings. | 2021‑2024 | **$1.2 M** |\n| **Regional Hospital – HVAC Replacement** | Complete replacement of HVAC systems in a 250‑bed medical facility. | 2023 | **$640 K** |\n| **Prime Contractor – Base Grounds Maintenance (Sub‑contract)** | Routine landscaping and snow removal for an Army installation. | 2022‑2023 | **$310 K** |\n\n*All projects were completed on‑time, within budget, and met all safety and quality requirements.*\n\n---\n\n### 4. Differentiators for Army Buyers\n\n- **Proximity to Installations:** 60‑mile response radius guarantees rapid deployment to Fort Bragg, Fort Bragg Support Facilities, and surrounding Army posts.  \n- **SDVOSB Set‑Aside Eligibility:** Directly aligns with Army’s small‑business and veteran‑owner acquisition goals.  \n- **24‑Hour Emergency Capability:** Dedicated emergency crews and fully stocked service trucks enable immediate repairs, minimizing downtime of mission‑critical facilities.  \n- **Certified Leadership:** OSHA 30‑hour certified supervisors ensure compliance with all safety and health regulations, reducing risk on Army sites.  \n- **Financial Strength:** Bonding limits exceed most Army contract thresholds for minor construction and renovation work.  \n\n---\n\n### 5. NAICS & PSC Codes\n\n| NAICS | Description |\n|-------|-------------|\n| **561210** | Facilities Support Services |\n| **238220** | Plumbing, Heating, and Air‑Conditioning Contractors |\n| **561730** | Landscaping Services |\n\n*(All codes are active and match Army procurement classifications for Facility Management, Maintenance, and Minor Construction.)*\n\n---\n\n### 6. Contact Information\n\n**Primary Point of Contact**  \n- **Name:** [Insert Name]  \n- **Title:** Business Development Manager  \n- **Phone:** [Insert Phone]  \n- **Email:** info@larkspur.example.com  \n\n*We welcome the opportunity to discuss how LARKSPUR FIELD SERVICES LLC can support your installation’s facility requirements.*",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Groq"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19739,
+ "output_tokens": 1602,
+ "cost_usd": 0.00765129,
+ "seconds": 5,
+ "error": null
+}

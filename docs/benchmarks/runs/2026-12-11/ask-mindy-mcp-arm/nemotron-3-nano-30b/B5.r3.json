@@ -1,0 +1,29 @@
+{
+ "id": "B5",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "nemotron-3-nano-30b",
+ "model": "nvidia/nemotron-3-nano-30b-a3b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**LARKSPUR FIELD SERVICES LLC**  \n*Service‑Disabled Veteran‑Owned Small Business (SDVOSB)*  \n**Capabilities Statement – U.S. Army Facilities & Base Operations**  \n\n---  \n\n### Core Competencies  (buyer‑focused language)  \n- **Facilities Operations & Maintenance** – HVAC, electrical, and plumbing systems that keep barracks, labs, and support buildings mission‑ready.  \n- **Grounds Maintenance & Snow Removal** – Stewardship of training areas, parking lots, and perimeter landscaping; rapid clearing to maintain accessibility in all weather.  \n- **Minor Construction & Renovation** – Project execution under $2 M (quick‑turnaround repairs, renovations, and modest new‑build outfits) that meet Army construction standards.  \n\n### Key Differentiators  \n- **24‑Hour Emergency Response** – Within 60 miles of Fayetteville, NC; dispatch teams ready to react 24/7 to restore critical services.  \n- **OSHA 30‑Certified Supervisors** – Safety‑trained leadership that enforces compliance and reduces incident rates on‑site.  \n- **SDVOSB Small‑Business Advantage** – Eligible for set‑aside and sole‑source considerations; brings a proven veteran‑led safety and quality culture.  \n- **Bonding Capacity** – Single‑limit $3 M / Aggregate $8 M, enabling larger jobs without additional surety burden.  \n\n### Representative Past Performance  \n| Customer | Scope | Value | Period | NAICS / PSC |\n|----------|-------|------|--------|-------------|\n| County Government (Facilities) | Ongoing maintenance of county buildings | **$1.2 M** | 2021‑2024 | 561210 |\n| Regional Hospital | HVAC replacement (critical environment) | **$640 K** | 2023 | 238220 |\n| Prime Contractor (Base) – Sub‑contractor | Grounds upkeep, snow removal, landscaping | **$310 K** | 2022‑2023 | 561730, 561210 |\n\n### Market‑Relevant Keywords (Army Buyer Vocabulary)  \n*facilities maintenance, grounds maintenance, HVAC replacement, life‑support services, base operations, snow removal, logcap, operations support, maintenance contract*  \n\nThese terms align with how Army solicitations describe the work we perform, ensuring our statement speaks the same language as purchasers.  \n\n### Contact  \n- **Email:** info@larkspur.example.com  \n- **Phone:** (XXX) XXX‑XXXX  \n- **Address:** Fayetteville, NC [ZIP]  \n\n---  \n\n*Larkspur Field Services – Keeping the Base Running, Rain or Shine.*",
+ "tool_calls": [
+  {
+   "tool": "get_market_vocabulary",
+   "args": {
+    "naics": [
+     "561210",
+     "238220",
+     "561730"
+    ]
+   },
+   "result_excerpt": "{\"ok\":true,\"naics\":[\"561210\",\"238220\",\"561730\"],\"count\":30,\"terms\":[{\"term\":\"grounds maintenance\",\"kind\":\"bigram\",\"awards\":143},{\"term\":\"grounds\",\"kind\":\"word\",\"awards\":173},{\"term\":\"hvac\",\"kind\":\"word\",\"awards\":82},{\"term\":\"maintenance services\",\"kind\":\"bigram\",\"awards\":66},{\"term\":\"logcap\",\"kind\":\"word\",\"awards\":21},{\"term\":\"landscaping\",\"kind\":\"word\",\"awards\":23},{\"term\":\"management operation\",\"kind\":\"bigram\",\"awards\":14},{\"term\":\"ground maintenance\",\"kind\":\"bigram\",\"awards\":14},{\"term\":\"life support\",\"kind\":\"bigram\",\"awards\":16},{\"term\":\"base operations\",\"kind\":\"bigram\",\"awards\":12},{\"term\":\"base life\",\"kind\":\"bigram\",\"awards\":12},{\"term\":\"augmentation program\",\"kind\":\"bigram\",\"awards\":11},{\"term\":\"program logcap\",\"kind\":\"bigram\",\"awards\":11},{\"term\":\"facilities maintenance\",\"kind\":\"bigram\",\"awards\":11},{\"term\":\"hvac replacement\",\"kind\":\"bigram\",\"awards\":11},{\"term\":\"operations maintenance\",\"kind\":\"bigram\",\"awards\":22},{\"term\":\"industrial operations\",\"kind\":\"bigram\",\"awards\":10},{\"term\":\"civil augmentation\",\"kind\":\"bigram\",\"awards\":10},{\"term\":\"maintenance supply\",\"kind\":\"bigram\",\"awards\":10},{\"term\":\"supply transportation\",\"kind\":\"bigram\",\"awards\":10},{\"term\":\"maintenance contract\",\"kind\":\"bigram\",\"awards\":10},{\"term\":\"operation\",\"kind\":\"word\",\"awards\":37},{\"term\":\"logistics\",\"kind\":\"word\",\"awards\":35},{\"term\":\"chillers\",\"kind\":\"word\",\"awards\":15},{\"term\":\"operations support\",\"kind\":\"bigram\",\"awards\":13},{\"term\":\"snow removal\",\"kind\":\"bigram\",\"awards\":13},{\"term\":\"operations daaa0902d0007\",\"kind\":\"bigram\",\"awards\":9},{\"term\":\"brown root\",\"kind\":\"bigram\",\"awards\":9},{\"term\":\"root services\",\"kind\":\"bigram\",\"awards\":9},{\"term\":\"maintenance landscaping\",\"kind\":\"bigram\",\"awards\":9}],\"_meta\":{\"result_state\":\"results\",\"ignored_args\":[]}}\nMindy credits: 76290 remaining · this call used 5 credits."
+  }
+ ],
+ "rounds": 1,
+ "input_tokens": 60912,
+ "output_tokens": 4281,
+ "cost_usd": 0.002046384,
+ "seconds": 17,
+ "error": null
+}

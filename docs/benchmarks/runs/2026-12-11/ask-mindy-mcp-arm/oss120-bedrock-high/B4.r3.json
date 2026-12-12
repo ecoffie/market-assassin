@@ -1,0 +1,22 @@
+{
+ "id": "B4",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-bedrock-high",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Amazon Bedrock"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19073,
+ "output_tokens": 606,
+ "cost_usd": 0.00322455,
+ "seconds": 3,
+ "error": "no final answer after 0 rounds"
+}
