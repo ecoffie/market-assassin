@@ -56,7 +56,7 @@ describe('both writers use the one helper', () => {
     expect(src).toMatch(/import \{ stampForecastMapCoords \} from '@\/lib\/forecasts\/map-stamp'/);
     const stamp = src.indexOf('stampForecastMapCoords(deduped)');
     expect(stamp).toBeGreaterThan(0);
-    expect(stamp).toBeLessThan(src.indexOf(".upsert(batch, { onConflict: 'source_agency,external_id' })"));
+    expect(stamp).toBeLessThan(src.indexOf('upsertForecastRows(supabase, writable)'));
     expect(src).not.toMatch(/=\s*resolvePinCoord\(/);
   });
   it('the drain uses the same helper and selects external_id for the seed', () => {
