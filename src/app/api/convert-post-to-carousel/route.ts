@@ -68,6 +68,7 @@ Make the first slide a hook/attention grabber and the last slide a call-to-actio
       maxTokens: 2000,
       temperature: 0.7,
       job: 'drafting',
+      tool: 'linkedin_carousel',
     });
 
     // Parse the JSON from the response

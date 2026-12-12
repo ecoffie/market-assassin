@@ -62,6 +62,7 @@ Return just the quote text, nothing else.`;
       maxTokens: 200,
       temperature: 0.7,
       job: 'drafting',
+      tool: 'linkedin_quote',
     });
     const quote = text.trim().replace(/^["']|["']$/g, '');
 

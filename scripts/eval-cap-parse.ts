@@ -49,7 +49,7 @@ const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ');
 async function parseDoc(prompt: string, text: string) {
   const { text: out } = await callLLM({
     system: prompt, user: text.slice(0, 40000),
-    json: true, temperature: 0.1, maxTokens: 8000, job: 'reasoning', openaiModel: 'gpt-4o',
+    json: true, temperature: 0.1, maxTokens: 8000, job: 'reasoning', openaiModel: 'gpt-4o', tool: 'eval_cap_parse',
   });
   return JSON.parse(out.replace(/```json\n?|```\n?/g, '').trim());
 }

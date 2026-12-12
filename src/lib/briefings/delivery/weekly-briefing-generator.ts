@@ -15,6 +15,7 @@ import { WebSignal } from '../web-intel/types';
 import { prioritizeNaicsByIndustry } from '@/lib/industry-presets';
 import { SAMNoticeSummary } from '../pipelines/sam-gov';
 import { extractAndParseJSON, generateBriefingJson } from './llm-router';
+import { dateKeys, groundBriefingDates } from './date-grounding';
 import { extractAnglesFromBriefing, persistAngles, getRecentAngles, formatAnglesForPrompt } from '../angle-history';
 import { pickBriefingLenses, formatLensesForPrompt, seedFromString } from '../lenses';
 import { calendarEntriesFromSources, verifiedSourcesFromContracts, verifiedSourcesFromWeeklyData } from '../calendar-sanitize';
@@ -208,9 +209,8 @@ OUTPUT FORMAT (JSON):
       "window": "timeline details + market research phase",
       "displacementAngle": "strategic insight - why winnable",
       "keyDates": [
-        { "label": "Sources Sought Response", "date": "March 30, 2026" },
-        { "label": "Expected Industry Day", "date": "April 15, 2026" },
-        { "label": "Expected Solicitation", "date": "Q2 2026" }
+        { "label": "Contract End", "date": "<a date copied exactly from the data you are given>" },
+        { "label": "Response Deadline", "date": "<a date copied exactly from the data you are given>" }
       ],
       "competitiveLandscape": [
         "Current holders have 5+ years incumbency",
@@ -253,13 +253,13 @@ OUTPUT FORMAT (JSON):
   ],
   "calendar": [
     {
-      "date": "March 30, 2026",
+      "date": "<a date copied exactly from the data you are given>",
       "event": "NIWC Cyber RFI Response Due",
       "type": "rfi_due",
       "priority": "high"
     },
     {
-      "date": "April 15, 2026",
+      "date": "<a date copied exactly from the data you are given>",
       "event": "DLA Industry Day - IT Modernization",
       "type": "industry_day",
       "priority": "high"
@@ -413,6 +413,17 @@ export async function generateWeeklyBriefing(
       marketSignals?: WeeklyMarketSignal[];
       calendar?: WeeklyCalendarItem[];
     }>(responseText);
+
+    // Every date the model writes must be in the data it was given (the #3278 eval caught invented dates).
+    const grounded = groundBriefingDates(
+      { opportunities: aiResponse.opportunities, teamingPlays: aiResponse.teamingPlays, marketSignals: aiResponse.marketSignals },
+      userPrompt,
+      [...dateKeys(weekOf), ...dateKeys(today.toISOString())],
+    );
+    if (grounded.dropped || grounded.redacted) {
+      console.warn(`[WeeklyBriefing] date grounding: dropped ${grounded.dropped} key dates, redacted ${grounded.redacted} dates not in the source data (${provider}/${model})`);
+    }
+    Object.assign(aiResponse, grounded.briefing);
 
     const maxOpps = options.maxOpportunities || 10;
     const maxPlays = options.maxTeamingPlays || 3;
@@ -582,6 +593,16 @@ Return ONLY valid JSON.`;
         teamingPlays?: WeeklyTeamingPlay[];
         marketSignals?: WeeklyMarketSignal[];
       }>(generated.text);
+      // Every date the model writes must be in the records it was given (the #3278 eval caught invented dates).
+      const dated = groundBriefingDates(
+        { opportunities: data.opportunities, teamingPlays: data.teamingPlays, marketSignals: data.marketSignals },
+        prompt,
+        [...dateKeys(weekOfDate), ...dateKeys(new Date().toISOString())],
+      );
+      if (dated.dropped || dated.redacted) {
+        console.warn(`[WeeklyBriefingGen] date grounding: dropped ${dated.dropped} key dates, redacted ${dated.redacted} dates not in the source data (${provider}/${model})`);
+      }
+      Object.assign(data, dated.briefing);
       analyzed = overlayOpportunityAnalysis(
         grounded,
         Array.isArray(data.opportunities) ? data.opportunities : [],
