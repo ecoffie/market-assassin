@@ -88,3 +88,30 @@ describe('study 5 amendment 1: identification rule 3 (solicitation link)', async
     expect(r.award.piid).toBe('B');
   });
 });
+
+describe('study 5 amendment 2: identification rule 4 (award notice office)', async () => {
+  const { applyRule4 } = await import('../../scripts/gao-protest-time/identify-sam.mts');
+  const { noticeOffice } = await import('../../scripts/gao-protest-time/sam-award-notices.mts');
+  const c = (piid: string, start: string, end: string, recipient = 'ACME SERVICES LLC') => ({ piid, generated_id: `CONT_AWD_${piid}`, recipient, start, end, type: 'contract' as const });
+  it('office code from the award number, else the last fullParentPathCode element', () => {
+    expect(noticeOffice('W91CRB-19-C-0012', '021.2100.W6QK')).toBe('W91CRB');
+    expect(noticeOffice(null, '021.2100.W6QKCR')).toBe('W6QKCR');
+    expect(noticeOffice('', '')).toBeNull();
+  });
+  it('identifies the protester award from the award office, live at F', () => {
+    const r = applyRule4('Acme Services, LLC', '2018-03-01', ['W91CRB'], ['W91CRB18C0099'], [c('W91CRB14C0001', '2014-04-01', '2018-04-30')]);
+    expect(r).toMatchObject({ rule: 'sam', award: { piid: 'W91CRB14C0001' } });
+  });
+  it('never takes the protested award itself', () => {
+    expect(applyRule4('Acme Services', '2018-03-01', ['W91CRB'], ['W91CRB-18-C-0099'], [c('W91CRB18C0099', '2018-01-01', '2023-01-01')]).rule).toBe('none');
+  });
+  it('another office or another firm is not the incumbent', () => {
+    expect(applyRule4('Acme Services', '2018-03-01', ['W91CRB'], [], [c('N0017814C0001', '2014-01-01', '2018-06-30'), c('W91CRB14C0002', '2014-01-01', '2018-06-30', 'OTHER CORP')]).rule).toBe('none');
+  });
+  it('no office code on the notice -> none', () => {
+    expect(applyRule4('Acme', '2018-03-01', [], [], []).reason).toBe('award notice has no office code');
+  });
+  it('two live awards ending within 30 days -> ambiguous', () => {
+    expect(applyRule4('Acme Services', '2018-03-01', ['W91CRB'], [], [c('W91CRB14C0001', '2014-01-01', '2018-06-30'), c('W91CRB15C0002', '2015-01-01', '2018-07-15')]).rule).toBe('ambiguous');
+  });
+});

@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { DAY, officeCode, solicitationNumbers, statedFilingDate } from './decide';
-import { cachedPost, nameMatches, normName } from './usaspending';
+import { candidates, nameMatches, normName, type Candidate } from './usaspending';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const STUDY = join(ROOT, 'docs', 'research', 'gao-protest-time');
@@ -31,25 +31,6 @@ function parseCsv(text: string): string[][] {
 
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const norm = (p: string) => p.toUpperCase().replace(/[^A-Z0-9]/g, '');
-
-interface Candidate { piid: string; generated_id: string; recipient: string; start: string | null; end: string | null; type: 'contract' | 'idv' }
-
-async function candidates(name: string, from: string, to: string): Promise<{ ok: boolean; list: Candidate[] }> {
-  const list: Candidate[] = [];
-  for (const [type, codes] of [['contract', ['A', 'B', 'C', 'D']], ['idv', ['IDV_A', 'IDV_B', 'IDV_B_A', 'IDV_B_B', 'IDV_B_C', 'IDV_C', 'IDV_D', 'IDV_E']]] as const) {
-    for (let page = 1; page <= 30; page++) {
-      const j = await cachedPost('/search/spending_by_award/', {
-        filters: { recipient_search_text: [normName(name)], award_type_codes: codes, time_period: [{ start_date: from, end_date: to }] },
-        fields: ['Award ID', 'Recipient Name', 'Start Date', 'End Date', 'generated_internal_id'], limit: 100, page, sort: 'Award ID', order: 'asc',
-      });
-      if (j._error) return { ok: false, list };
-      for (const r of j.results ?? []) list.push({ piid: r['Award ID'], generated_id: r.generated_internal_id, recipient: r['Recipient Name'] ?? '', start: r['Start Date'], end: r['End Date'], type });
-      if (!j.page_metadata?.hasNext) break;
-      if (page === 30) return { ok: false, list }; // capped at 3,000 awards: identification incomplete
-    }
-  }
-  return { ok: true, list };
-}
 
 async function main() {
   const gaoCsv = arg('gao-csv');

@@ -17,7 +17,7 @@ import type { Action } from './decide';
 const ROOT = resolve(import.meta.dirname, '..', '..');
 // --pass b = protocol v2 amendment 1 (second registered pass): reads identified-v2b.json, writes *-v2b outputs.
 const PASS = process.argv.includes('--pass') ? process.argv[process.argv.indexOf('--pass') + 1] : '';
-const SUF = PASS === 'b' ? 'v2b' : 'v2';
+const SUF = PASS === 'b' ? 'v2b' : PASS === 'c' ? 'v2c' : 'v2';
 const STUDY = join(ROOT, 'docs', 'research', 'gao-protest-time');
 const DL = join(STUDY, 'cache-v2', 'downloads');
 mkdirSync(DL, { recursive: true });
@@ -68,7 +68,8 @@ async function main() {
   const awards = [...new Map(ident.filter((r) => r.award?.generated_id).map((r) => [r.award.generated_id, r.award])).values()];
   // Each pass owns its history file, so a pass is reproducible from the branch as committed.
   const outPath = join(STUDY, `history-${SUF}.json`);
-  const seed = join(STUDY, 'history-v2.json');
+  // A later pass starts from the previous pass's histories (c <- b <- v2), so nothing already downloaded is fetched again.
+  const seed = [SUF === 'v2c' ? 'history-v2b.json' : '', 'history-v2.json'].filter(Boolean).map((f) => join(STUDY, f)).find((f) => existsSync(f)) ?? join(STUDY, 'history-v2.json');
   const out: Record<string, any> = existsSync(outPath) ? JSON.parse(readFileSync(outPath, 'utf8')) : SUF !== 'v2' && existsSync(seed) ? JSON.parse(readFileSync(seed, 'utf8')) : {};
   const jobs: Array<{ gid: string; file: string; zip: string }> = [];
   for (const a of awards) {
