@@ -1,0 +1,207 @@
+/**
+ * #2970 "truncation everywhere", part B: the Ask Mindy chat route. Harness copied from
+ * ask-mindy-research-mode.route.unit.test.ts. A reply cut off at max_tokens must never be shown as complete or run:
+ *   - research mode's final step: the answer keeps its text and ends with the incomplete notice;
+ *   - the figure and claim rewrites: a cut-off rewrite never replaces the answer;
+ *   - the Claude planner: a tool call cut off inside its input is not run; the next planner answers.
+ */
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
+import { plannerResponse, answerStream, isPlannerCall, readSse, chatRequest, withinMs, type SseEvent } from './__fixtures__/route-harness';
+import { RESEARCH_UNAVAILABLE_MESSAGE } from '@/lib/ask-mindy/research-mode';
+
+const reported = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock('@/lib/llm/truncation', async (orig) => ({ ...(await orig<object>()), reportTruncation: async (e: Record<string, unknown>) => { reported.push(e); } }));
+const h = vi.hoisted(() => ({
+  runMcpTool: vi.fn(),
+  runGate: vi.fn(),
+  extract: vi.fn(),
+  create: vi.fn(),
+  overBudget: false,
+  capUsed: 0,
+  afterFns: [] as Array<() => unknown>,
+  inserts: [] as Array<Record<string, unknown>>,
+  genOpts: null as null | { provenance?: () => unknown[] },
+}));
+
+vi.mock('@supabase/supabase-js', () => {
+  const chain: Record<string, unknown> = {};
+  const self = () => chain;
+  for (const m of ['from', 'select', 'eq', 'in', 'order', 'limit', 'update', 'upsert', 'ilike', 'or', 'gte', 'lte', 'neq', 'is']) chain[m] = vi.fn(self);
+  chain.insert = vi.fn((row: unknown) => { for (const r of Array.isArray(row) ? row : [row]) h.inserts.push(r as Record<string, unknown>); return chain; });
+  chain.maybeSingle = vi.fn(async () => ({ data: null, error: null }));
+  chain.single = vi.fn(async () => ({ data: null, error: null }));
+  chain.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(res);
+  return { createClient: () => chain };
+});
+vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: vi.fn(async (_r: unknown, email: string) => ({ authenticated: true, email })) }));
+vi.mock('@/lib/access/resolve-access', () => ({ hasProAccess: vi.fn(async () => true) }));
+vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: vi.fn() }));
+vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => ({}), loadBidderProfileResult: async () => ({ status: 'empty' as const, profile: {} }), formatProfileForPrompt: () => '' }));
+vi.mock('@/lib/llm/usage-cost', () => ({ isUserOverBudget: vi.fn(async () => h.overBudget), recordLlmUsage: vi.fn(async () => {}) }));
+vi.mock('@/lib/chat/provider-events', () => ({ recordProviderEvent: vi.fn(async () => {}) }));
+vi.mock('@/lib/chat/mentioned-notice', () => ({ resolveMentionedNotice: vi.fn(async () => ({ status: 'none' })), answerUsesNotice: () => false }));
+vi.mock('@/lib/chat/card-chat-turns', () => ({ parseTurnId: () => null, claimCardTurn: vi.fn(), completeCardTurn: vi.fn(), failCardTurn: vi.fn() }));
+vi.mock('@/lib/mcp/credits', async (orig) => ({ ...(await orig<typeof import('@/lib/mcp/credits')>()), logCall: vi.fn(async () => {}) }));
+vi.mock('@/lib/mcp/tool-registry', async (orig) => ({ ...(await orig<typeof import('@/lib/mcp/tool-registry')>()), runMcpTool: h.runMcpTool }));
+vi.mock('@/lib/ask-mindy/company-profile', async (orig) => ({ ...(await orig<typeof import('@/lib/ask-mindy/company-profile')>()), loadCompanyProfile: vi.fn(async () => ({ status: 'ok', workspace: 'own', profile: { companyName: 'Acme Clean', certifications: [{ name: 'WOSB', source: 'self_reported' }], unknown: [] } })) }));
+vi.mock('@/lib/ask-mindy/intelligence-gate', async (orig) => ({ ...(await orig<typeof import('@/lib/ask-mindy/intelligence-gate')>()), runIntelligenceGate: h.runGate }));
+vi.mock('@/lib/ask-mindy/gate-intent', async (orig) => ({ ...(await orig<typeof import('@/lib/ask-mindy/gate-intent')>()), extractWorkPhrase: h.extract }));
+
+vi.mock('@/lib/ask-mindy/research-caps-deps', () => ({
+  researchCapDeps: {
+    facts: async () => ({ staff: false, appTier: 'pro', access: { level: 'pro', source: 'stripe' }, mcpPlan: null }),
+    todaysTraces: async () => Array.from({ length: h.capUsed }, () => ({ engine: 'research_mode', call_count: 2 })),
+  },
+}));
+vi.mock('next/server', async (orig) => ({ ...(await orig<typeof import('next/server')>()), after: (fn: () => unknown) => { h.afterFns.push(fn); } }));
+// Captures create_document's options (provenance) while keeping the real tool.
+vi.mock('@/lib/chat/generate-document-tool', async (orig) => {
+  const real = await orig<typeof import('@/lib/chat/generate-document-tool')>();
+  return { ...real, makeGenerateDocumentTool: (opts: Parameters<typeof real.makeGenerateDocumentTool>[0]) => { h.genOpts = opts as never; return real.makeGenerateDocumentTool(opts); } };
+});
+vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { create: (...a: unknown[]) => h.create(...a) }; } }));
+
+const ENV_KEYS = ['OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ASK_MINDY_TRACE_EVENTS', 'VERCEL_ENV', 'ASK_MINDY_RESEARCH_EFFORT', 'ASK_MINDY_INTELLIGENCE_GATE', 'ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODE', 'ASK_MINDY_RESEARCH_MODE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODEL', 'VAULT_GENERATED_FILES'] as const;
+const saved: Record<string, string | undefined> = {};
+const openaiCalls: string[] = [];
+const openaiTools: string[] = [];
+const openaiSystems: string[] = [];
+const EMAIL = 'erika@example.com';
+const Q = 'Give me a full assessment of Ridgeline Digital.';
+type Block = Record<string, unknown>;
+const reply = (content: Block[], stop: string) => ({ content, stop_reason: stop, usage: { input_tokens: 100, output_tokens: 50 } });
+
+beforeEach(() => {
+  for (const k of ENV_KEYS) saved[k] = process.env[k];
+  process.env.OPENAI_API_KEY = 'sk-test';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'srk-test';
+  for (const k of ENV_KEYS.slice(2)) delete process.env[k];
+  openaiCalls.length = 0; openaiTools.length = 0; openaiSystems.length = 0; h.inserts.length = 0; h.overBudget = false; h.capUsed = 0; h.afterFns.length = 0; h.genOpts = null;
+  reported.length = 0;
+  h.runMcpTool.mockReset();
+  h.runMcpTool.mockImplementation(async (name: string) => ({ result: { ok: true, grounded: true, tool: name, note: 'obligated $1.2M' }, credits: 0 }));
+  h.runGate.mockReset(); h.extract.mockReset(); h.extract.mockImplementation(async () => 'digital marketing');
+  h.create.mockReset();
+  let step = 0;
+  h.create.mockImplementation(async () => (++step === 1
+    ? reply([{ type: 'text', text: 'Looking.' }, { type: 'tool_use', id: 'tu1', name: 'find_opportunities', input: { query: 'digital marketing' } }, { type: 'tool_use', id: 'tu2', name: 'search_contractors', input: { keyword: 'Ridgeline' } }], 'tool_use')
+    : reply([{ type: 'text', text: 'Start with the Navy recruiting campaign ($1.2M awarded so far).' }], 'end_turn')));
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    openaiCalls.push(String(url));
+    const body = JSON.parse(String(init.body || '{}')) as Record<string, unknown>;
+    for (const t of ((body.tools as Array<{ function?: { name?: string } }>) || [])) openaiTools.push(String(t.function?.name));
+    for (const m of ((body.messages as Array<{ role?: string; content?: unknown }>) || [])) if (m.role === 'system') openaiSystems.push(String(m.content));
+    return isPlannerCall(body) ? plannerResponse([]) : answerStream(['Existing path answer.']);
+  }));
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(console, 'info').mockImplementation(() => {});
+});
+afterEach(() => {
+  for (const k of ENV_KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function ask(message: string): Promise<SseEvent[]> {
+  const { POST } = await import('./route');
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return withinMs(readSse(await POST(chatRequest({ message, email: EMAIL }) as any)), 5000, 'chat stream');
+}
+const text = (ev: SseEvent[]) => ev.filter((e) => e.type === 'token').map((e) => (e as { content: string }).content).join('');
+const flagOn = () => { process.env.ASK_MINDY_RESEARCH_MODE = 'true'; process.env.ASK_MINDY_RESEARCH_MODE_ALLOWLIST = EMAIL; };
+const savedTrace = async () => { await new Promise((r) => setTimeout(r, 20)); return (h.inserts.find((r) => r.role === 'assistant') as { trace?: Record<string, unknown> } | undefined)?.trace; };
+
+// The route's first import is slow (~5 s); load it once here so no test's 5 s stream limit pays for it.
+beforeAll(async () => { await import('./route'); }, 60_000);
+
+const NOTICE = 'cut off at the length limit and is incomplete';
+
+describe('research mode: a reply cut off at max_tokens', () => {
+  it('final step: the answer keeps its text, ends with the incomplete notice, and is traced + reported', async () => {
+    flagOn();
+    let step = 0;
+    h.create.mockImplementation(async () => (++step === 1
+      ? reply([{ type: 'tool_use', id: 'tu1', name: 'find_opportunities', input: { query: 'digital marketing' } }], 'tool_use')
+      : reply([{ type: 'text', text: 'Start with the Navy recruiting campaign ($1.2M awarded so far). Then' }], 'max_tokens')));
+    const ev = await ask(Q);
+    expect(text(ev)).toContain('Start with the Navy recruiting campaign ($1.2M awarded so far). Then');
+    expect(text(ev).trim().endsWith('_(This response was cut off at the length limit and is incomplete.)_')).toBe(true);
+    expect(await savedTrace()).toMatchObject({ engine: 'research_mode', truncated: true });
+    expect(reported).toEqual([expect.objectContaining({ site: 'ask_mindy.research', handling: 'notice' })]);
+  });
+
+  it('control: a complete final step carries no notice', async () => {
+    flagOn();
+    const ev = await ask(Q);
+    expect(text(ev)).not.toContain(NOTICE);
+    expect(reported).toEqual([]);
+  });
+
+  it('figure rewrite cut off: the original answer (with its disclosure) is kept, never the partial rewrite', async () => {
+    flagOn();
+    let step = 0;
+    h.create.mockImplementation(async () => (++step === 1
+      ? reply([{ type: 'text', text: 'The award is $9.9M, and the Navy renews it in June.' }], 'end_turn')
+      : reply([{ type: 'text', text: 'The award' }], 'max_tokens')));
+    const ev = await ask(Q);
+    expect(h.create).toHaveBeenCalledTimes(2); // answer + one rewrite
+    expect(text(ev)).toContain('The award is $9.9M, and the Navy renews it in June.');
+    expect(await savedTrace()).toMatchObject({ figure_check: { untraceable: ['$9.9M'], disclosed: true } });
+    expect(reported).toEqual([expect.objectContaining({ site: 'ask_mindy.research.figure_rewrite', handling: 'fallback' })]);
+  });
+
+  it('claim rewrite cut off: the grounded answer is kept and the correction still leads', async () => {
+    flagOn();
+    vi.stubEnv('ASK_MINDY_CLAIM_GUARD', 'true');
+    vi.stubEnv('ASK_MINDY_CLAIM_GUARD_ALLOWLIST', EMAIL);
+    h.runMcpTool.mockImplementation(async (name: string) => ({ result: { ok: true, grounded: true, tool: name, contracts: [{ piid: '36C24827C0008', set_aside_type: 'NO SET ASIDE USED.' }] }, credits: 0 }));
+    let step = 0;
+    h.create.mockImplementation(async () => {
+      step++;
+      if (step === 1) return reply([{ type: 'tool_use', id: 'tu1', name: 'get_expiring_contracts', input: { naics: '561720' } }], 'tool_use');
+      if (step === 2) return reply([{ type: 'text', text: 'Pitch 36C24827C0008: it was set aside for SDVOSBs.' }], 'end_turn');
+      return reply([{ type: 'text', text: 'Pitch 36C2' }], 'max_tokens');
+    });
+    const ev = await ask('Where should an SDVOSB team at the VA?');
+    expect(h.create).toHaveBeenCalledTimes(3);
+    expect(text(ev)).toMatch(/^Correction to the answer below, from the records:\n- 36C24827C0008 was not set aside for SDVOSB/);
+    expect(text(ev)).toContain('Pitch 36C24827C0008: it was set aside for SDVOSBs.');
+    expect(text(ev)).not.toMatch(/Pitch 36C2$/m);
+    expect(reported).toEqual([expect.objectContaining({ site: 'ask_mindy.research.claim_rewrite', handling: 'fallback' })]);
+    vi.unstubAllEnvs();
+  });
+});
+
+describe('Claude planner: a tool call cut off at max_tokens is not run', () => {
+  const anthropic = { reply: {} as Record<string, unknown>, calls: 0 };
+  beforeEach(() => {
+    anthropic.calls = 0;
+    vi.stubEnv('CHAT_CLAUDE_ENABLED', 'true');
+    vi.stubEnv('ANTHROPIC_API_KEY', 'ak');
+    const orig = globalThis.fetch as unknown as (u: string, i: RequestInit) => Promise<Response>;
+    vi.stubGlobal('fetch', vi.fn(async (u: string, init: RequestInit) => {
+      if (!String(u).includes('api.anthropic.com')) return orig(String(u), init);
+      anthropic.calls++;
+      return new Response(JSON.stringify(anthropic.reply), { status: 200 });
+    }));
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('stop_reason max_tokens inside tool_use: the partial input never runs; the OpenAI planner answers; reported', async () => {
+    anthropic.reply = { content: [{ type: 'tool_use', id: 'tu1', name: 'find_opportunities', input: { query: 'digi' } }], stop_reason: 'max_tokens', usage: { input_tokens: 10, output_tokens: 1024 } };
+    const ev = await ask(Q);
+    expect(anthropic.calls).toBe(1);
+    expect(h.runMcpTool).not.toHaveBeenCalled(); // the OpenAI planner (mocked) plans no tool
+    expect(openaiCalls.some((u) => u.includes('api.openai.com'))).toBe(true);
+    expect(text(ev)).toContain('Existing path answer.');
+    expect(reported).toEqual([expect.objectContaining({ site: 'ask_mindy.planner', handling: 'next_provider', model: expect.any(String) })]);
+  });
+
+  it('control: a complete Claude tool call runs', async () => {
+    anthropic.reply = { content: [{ type: 'tool_use', id: 'tu1', name: 'find_opportunities', input: { query: 'digital marketing' } }], stop_reason: 'tool_use', usage: { input_tokens: 10, output_tokens: 20 } };
+    await ask(Q);
+    expect(h.runMcpTool).toHaveBeenCalled();
+    expect(reported).toEqual([]);
+  });
+});

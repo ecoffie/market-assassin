@@ -5,6 +5,7 @@
  * Independence: a different model from the analyst, a fixed rubric, and it sees the evidence and the
  * decision only (never the analyst's instructions). It grades; it does not rewrite.
  */
+import { truncatedCall } from '@/lib/llm/truncation';
 import Anthropic from '@anthropic-ai/sdk';
 import type { AnalystDecision } from './analyst';
 import type { RecordCheck } from './evidence-checks';
@@ -108,7 +109,9 @@ export async function evaluateDecision(
       content: `CUSTOMER QUESTION: ${args.question}\n\nEVIDENCE:\n${args.evidence}\n\nANSWER TO GRADE (JSON):\n${JSON.stringify(args.decision, null, 2)}`,
     }],
   }, { timeout: opts.timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS, maxRetries: 0 });
-  if (msg.stop_reason === 'refusal' || msg.stop_reason === 'max_tokens') throw new Error(`evaluator stopped: ${msg.stop_reason}`);
+  // #2970: a call cut off at max_tokens still cost its tokens. The error carries them, so the caller logs the spend.
+  if (msg.stop_reason === 'max_tokens') throw truncatedCall('ask_mindy.evaluator', 'intelligence_gate_evaluator_truncated', model, msg.usage, 4000);
+  if (msg.stop_reason === 'refusal') throw new Error(`evaluator stopped: ${msg.stop_reason}`);
   const text = msg.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('');
   const j = JSON.parse(text) as Record<'reasoned' | 'actionable' | 'clear', { pass: boolean; reason: string }> & { fix: string[] };
   const judged: CriterionResult[] = (['reasoned', 'actionable', 'clear'] as const).map((c) => ({ criterion: c, pass: !!j[c].pass, reason: j[c].reason }));
