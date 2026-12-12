@@ -52,6 +52,22 @@ describe('/api/forecasts list: coverage and unknown counts (#1673)', () => {
     expect(body.discovery.coverage).toBe('unestablished');
   });
 
+  it('an unestablished buyer whose count query SUCCEEDS with 0 still reads total null (production check on #3258)', async () => {
+    state.rows = []; state.count = 0; // what production returned for NOAA on 2026-12-12
+    const body = await get('agency=NOAA&limit=5');
+    expect(body.discovery.coverage).toBe('unestablished');
+    expect(body.pagination.total).toBeNull();
+    expect(body.pagination.hasMore).toBe(false);
+    expect(body.forecasts).toEqual([]);
+  });
+
+  it('a covered buyer whose count is a real 0 keeps 0 (a measurement)', async () => {
+    state.rows = []; state.count = 0;
+    const body = await get('agency=DHS&naics=999999');
+    expect(body.discovery.coverage).toBe('ok');
+    expect(body.pagination.total).toBe(0);
+  });
+
   it('a covered buyer keeps its measured total', async () => {
     state.rows = [row]; state.count = 1;
     const body = await get('agency=DHS&naics=541512');
