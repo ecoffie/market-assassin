@@ -2734,7 +2734,7 @@ const VIEWPORT_JS = `<script>
     // Pass the horizon m into toRow so recompete pins get the recompete shape (toRow cannot
     // read the global MODE during a merge, it is always open). open/forecast/grants key off p.src.
     var hc=horizonCount(d);
-    return {m:m,pins:(d.pins||[]).map(function(p){return toRow(p,m);}),total:hc.total,count:hc,capped:!!d.capped,inview:d.totalInView||0,unplaced:(d.unplaced||[]).map(unplacedToRow),unplacedTotal:d.unplacedTotal||0,unmappedTotal:(typeof d.unmappedForFilters==='number'?d.unmappedForFilters:(d.unmappedForFilters===null?null:0))};
+    return {m:m,pins:(d.pins||[]).map(function(p){return toRow(p,m);}),total:hc.total,count:hc,capped:!!d.capped,inview:d.totalInView||0,unplaced:(d.unplaced||[]).map(unplacedToRow),unplacedTotal:(typeof d.unplacedTotal==='number'?d.unplacedTotal:(d.unplacedTotal===null?null:0)),unmappedTotal:(typeof d.unmappedForFilters==='number'?d.unmappedForFilters:(d.unmappedForFilters===null?null:0))};
   }
   // Load ONE horizon for this round: cache → join an identical in-flight request → network.
   // Resolves {d, t, src} on success, {failed:true} on error, {aborted:true} when superseded.
@@ -3143,12 +3143,13 @@ const VIEWPORT_JS = `<script>
       // map" would double-count the same rows. Only the ones we did NOT surface are hidden.
       if(!p.failed){
         if(p.unmappedTotal===null)unmappedUnknown=true;
-        else unmappedTot+=Math.max(0,(p.unmappedTotal||0)-(p.unplacedTotal||0));
+        // #1701: an unknown unplaced total (null) subtracts only the rows actually listed, so none is double-counted.
+        else unmappedTot+=Math.max(0,(p.unmappedTotal||0)-(typeof p.unplacedTotal==='number'?p.unplacedTotal:(p.unplaced?p.unplaced.length:0)));
       }
       // Only a SUCCESSFUL part writes its horizon total — a failed part preserves the
       // prior value (never overwrites a real count with 0).
       if(p.m && !p.failed)window.__horizonTotals[p.m]=p.total;
-      if(p.unplaced&&p.unplaced.length){ unplacedRows=unplacedRows.concat(p.unplaced); unplacedTot+=(p.unplacedTotal||p.unplaced.length); } });
+      if(p.unplaced&&p.unplaced.length){ unplacedRows=unplacedRows.concat(p.unplaced); unplacedTot+=(typeof p.unplacedTotal==='number'&&p.unplacedTotal?p.unplacedTotal:p.unplaced.length); } });
     // Location-less forecast rows go at the END of the list (they can't be a pin, so map-first
     // users see the mappable results first; the searcher still finds them below). They count
     // toward the headline total so "N results" is honest about what the search returned.

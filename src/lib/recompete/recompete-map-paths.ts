@@ -139,8 +139,11 @@ export function buildRecompeteMapBody(req: MapsRecompeteRequest, r: MarketRead, 
     ...(withCounts ? {} : { countsSkipped: true }),
     // A FAILED count is UNKNOWN (null), never 0 (Bug Prevention Rule #11): `?? 0` showed a timed-out scoped
     // count as "0 orders" while MCP reported the same read as degraded (#1692).
-    totalForFilters: withCounts ? (r.total ?? null) : undefined, totalInView: r.inView ?? pins.length,
-    capped: (r.inView ?? 0) > (rows.length),
+    totalForFilters: withCounts ? (r.total ?? null) : undefined,
+    // #1701: an in-view count that did not come back is UNKNOWN (null), never the number of pins we happened to return.
+    totalInView: r.inView ?? null,
+    // Unknown in-view count: capped when the page came back full, never "not capped" by default.
+    capped: r.inView == null ? rows.length >= MAX_PINS : r.inView > rows.length,
     // null = UNKNOWN (the count failed), never 0 (Bug Prevention Rule #11).
     unmappedForFilters: withCounts ? (r.unmapped ?? null) : undefined,
     // Additive, and only when the request carried a parent/vehicle/work scope. Present on counted AND
