@@ -128,9 +128,26 @@ export interface RunSummary {
   pass_rate: number | null;
   held_out: { cases: number; passed: number };
   blockers: { cases: number; passed: number };
-  cost: { total_usd: number | null; per_case_usd: number | null; unmeasured: number };
+  /**
+   * per_success_usd: total cost / cases that passed every run (retries and escalation included), i.e. what one
+   * successfully completed task costs (evaluation principle 11). null when no case passed or any run's cost is
+   * unmeasured (a partial total would understate it); never $0 and never infinity.
+   */
+  cost: { total_usd: number | null; per_case_usd: number | null; unmeasured: number; per_success_usd: number | null };
   ttft_ms: { p50: number | null; p95: number | null };
   axes: Record<string, { passed: number; total: number }>;
+  /**
+   * Consistency across repeated runs (evaluation principle 7), side by side:
+   *   pass_all_k  pass^k: every run of the case passed (the case's `pass`; this stays the release verdict);
+   *   pass_any_k  pass@k: at least one run passed;
+   *   per_run     passing runs / runs completed (an ungraded run, error or timeout is not a success).
+   */
+  consistency: {
+    runs_per_case: number;
+    pass_all_k: { passed: number; cases: number };
+    pass_any_k: { passed: number; cases: number };
+    per_run: { passed: number; runs: number; rate: number | null };
+  };
 }
 
 export function summarize(run: SuiteRun): RunSummary {
@@ -144,15 +161,29 @@ export function summarize(run: SuiteRun): RunSummary {
   const axes: RunSummary['axes'] = {};
   for (const x of r) for (const [k, v] of Object.entries(x.axes ?? {})) { axes[k] ??= { passed: 0, total: 0 }; axes[k].total++; if (v) axes[k].passed++; }
   const passed = r.filter((x) => x.pass === true).length;
+  const unmeasured = r.reduce((n, x) => n + (x.cost_unmeasured_runs !== undefined ? x.cost_unmeasured_runs : typeof x.cost_usd === 'number' ? 0 : 1), 0);
+  const runPasses = r.reduce((n, x) => n + (x.passes ?? 0), 0);
+  const runsDone = r.reduce((n, x) => n + (x.runs ?? 0), 0);
   return {
     suite: run.suite, config: run.config, cases: r.length, passed,
     failed: r.filter((x) => x.pass === false).length, ungraded: r.filter((x) => x.pass === null).length,
     pass_rate: r.length ? Number(((100 * passed) / r.length).toFixed(1)) : null,
     held_out: { cases: r.filter((x) => x.held_out).length, passed: r.filter((x) => x.held_out && x.pass === true).length },
     blockers: { cases: r.filter((x) => x.blocker).length, passed: r.filter((x) => x.blocker && x.pass === true).length },
-    cost: { total_usd: total === null ? null : Number(total.toFixed(4)), per_case_usd: meanTotal === null || !costs.length ? null : Number((meanTotal / costs.length).toFixed(5)), unmeasured: r.reduce((n, x) => n + (x.cost_unmeasured_runs !== undefined ? x.cost_unmeasured_runs : typeof x.cost_usd === 'number' ? 0 : 1), 0) },
+    cost: {
+      total_usd: total === null ? null : Number(total.toFixed(4)),
+      per_case_usd: meanTotal === null || !costs.length ? null : Number((meanTotal / costs.length).toFixed(5)),
+      unmeasured,
+      per_success_usd: total === null || passed === 0 || unmeasured > 0 ? null : Number((total / passed).toFixed(5)),
+    },
     ttft_ms: { p50: quantile(r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number'), 0.5), p95: quantile(r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number'), 0.95) },
     axes,
+    consistency: {
+      runs_per_case: run.runs_per_case,
+      pass_all_k: { passed, cases: r.length },
+      pass_any_k: { passed: r.filter((x) => (x.passes ?? 0) > 0).length, cases: r.length },
+      per_run: { passed: runPasses, runs: runsDone, rate: runsDone ? Number(((100 * runPasses) / runsDone).toFixed(1)) : null },
+    },
   };
 }
 
@@ -210,12 +241,22 @@ export function compareExitCode(c: Comparison, strict: boolean): 0 | 1 {
 
 const fmt = (v: number | null, unit = '') => (v === null ? '–' : `${v}${unit}`);
 
+/** pass^k · pass@k · per-run rate · cost per successful task, on one line (principles 7 and 11). */
+function consistencyLine(s: RunSummary): string {
+  const c = s.consistency;
+  const k = c.runs_per_case;
+  const rate = c.per_run.rate !== null ? ` (${c.per_run.rate}%)` : '';
+  const perSuccess = s.cost.per_success_usd === null ? '–' : `$${s.cost.per_success_usd}`;
+  return `consistency pass^${k} ${c.pass_all_k.passed}/${c.pass_all_k.cases} · pass@${k} ${c.pass_any_k.passed}/${c.pass_any_k.cases} · per-run ${c.per_run.passed}/${c.per_run.runs}${rate} · cost/successful task ${perSuccess}`;
+}
+
 export function summaryMarkdown(s: RunSummary, fp?: RunFingerprint | null): string {
   const axes = Object.entries(s.axes).map(([k, v]) => `${k} ${v.passed}/${v.total}`).join(' · ');
   return [
     `**${s.suite}**${s.config ? ` · config \`${s.config}\`` : ''}: ${s.passed}/${s.cases} pass${s.pass_rate !== null ? ` (${s.pass_rate}%)` : ''}, ${s.failed} fail, ${s.ungraded} ungraded`,
     `blockers ${s.blockers.passed}/${s.blockers.cases} · held-out ${s.held_out.passed}/${s.held_out.cases}`,
     `cost/case ${s.cost.per_case_usd === null ? '–' : `$${s.cost.per_case_usd}`}${s.cost.unmeasured ? ` (${s.cost.unmeasured} unmeasured)` : ''} · TTFT p50/p95 ${fmt(s.ttft_ms.p50, ' ms')} / ${fmt(s.ttft_ms.p95, ' ms')}`,
+    consistencyLine(s),
     ...(axes ? [`axes: ${axes}`] : []),
     ...(fp ? [`fingerprint ${fp.id.slice(0, 12)} · sha ${fp.git_sha?.slice(0, 8) ?? 'unknown'}${fp.git_dirty === true ? ' (dirty)' : fp.git_dirty === null ? ' (dirty state unknown)' : ''} · models ${fp.models === null ? 'not recorded' : fp.models.join(', ') || 'none'} · tools ${fp.tools?.slice(0, 8) ?? '–'} · staging ${fp.staging_config.name ?? '–'}`] : []),
   ].join('\n');
