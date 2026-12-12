@@ -95,6 +95,8 @@ ${postContent}`;
     // Groq → Claude → OpenAI → Grok fallback chain (no single-provider failure).
     const { text } = await callLLM({
       system: 'You craft striking quotes and highlights for visual graphic cards.',
+      // A reply cut off at the token ceiling is a failed attempt (next provider), never shown or stored as complete.
+      requireComplete: true,
       user: prompt,
       maxTokens: 400,
       temperature: 0.9,

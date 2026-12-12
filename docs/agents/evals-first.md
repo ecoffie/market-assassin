@@ -66,6 +66,10 @@ npm run eval -- --suite live-surfaces --base https://getmindy.ai --post-deploy
 | `http` | Against a preview (`--base`) before merge, and against production with `--post-deploy` after a deploy. | No in CI (it needs a deployment). A post-deploy failure is reported to the release coordinator. |
 | `model` | Locally on a preview, and (planned) nightly plus on PRs that touch prompts, models or tools. | No in CI. A blocker regression still stops the release under rule 3. |
 
+## Golden set and the improvement loop
+
+`evals/golden/manifest.json` pins every case of suites A (`ask-mindy`), B (`extraction`) and D (`ask-mindy-routing`, `search-plan`) by hash, and CI fails when one moves (`npx tsx --tsconfig tsconfig.json scripts/eval/golden.mts`). Failed traces become cases, and a candidate patch is kept only through `npx tsx --tsconfig tsconfig.json scripts/eval/patch-gate.mts`. See `docs/agents/harness-improvement-loop.md`.
+
 ## Baselines
 
 `evals/baselines/<suite>.json` records each case's pass, score, blocker and held-out flags, plus the date, git SHA and runs per case.
@@ -92,7 +96,7 @@ npm run eval -- --suite live-surfaces --base https://getmindy.ai --post-deploy
 | Suite | Kind | What it guards |
 |---|---|---|
 | `ask-mindy-routing` | deterministic | Intent classification and which tools are offered (`filterToolsForTurn`) for P2 first-turn prompts. |
-| `ask-mindy` | model | R10 regression prompts (blockers), competition prompts, the benchmark set and the P2 trajectory cases (`traj:`, `evals/cases/ask-mindy-trajectory.json`: tool-call order and count plus answer shape, `src/lib/evals/trajectory.ts`), end to end through the chat route, per staging config. `--judge` adds the cross-family grader on benchmark cases that passed the deterministic gates. |
+| `ask-mindy` | model | R10 regression prompts (blockers), competition prompts, the benchmark set, the P2 trajectory cases (`traj:`, `evals/cases/ask-mindy-trajectory.json`: tool-call order and count plus answer shape, `src/lib/evals/trajectory.ts`) and the failure cases (`fail:`, `evals/cases/ask-mindy-failures.json`, blockers; see `docs/agents/harness-improvement-loop.md`), end to end through the chat route, per staging config. Each case run writes a tool-call trace to `<out>/traces/`. `--judge` adds the cross-family grader on benchmark cases that passed the deterministic gates. |
 | `live-surfaces` | http | Read-only GETs of public surfaces (`evals/cases/live-surfaces.json`): health, MCP OAuth discovery, the MCP 401 auth challenge, home, pricing, robots and sitemap. Redirects are not followed. The whole set is its post-deploy subset; an MCP case needs `--mcp-base` off production or it is ungraded. |
 | `search-plan` | deterministic | What the canonical discovery planner understands from a customer's words (`evals/cases/search-plan.json`, `buildDiscoveryPlan` under the MCP policy, fixed clock): buyer, region, set-aside and horizon hint resolved, the capability words required, and filler a host passes through ("I sell", "where's the money", "help me") never a required concept. Claims, not snapshots (those stay in `src/lib/discovery/__fixtures__/golden-plans.json`). Cases tagged `known-gap` fail today and are the gap to close. |
 | `extraction` | model | Compliance-matrix extraction per model (`--config <model id>` from `scripts/extraction-eval/models.json`, or `--models <file>`), through the production pipeline (`runGoldCase`: windows → model → truth gate → merge) over the reviewed gold anchors in `scripts/extraction-eval/gold/`. Pass = recall ≥ `--min-recall` (0.8), invented share ≤ `--max-invented` (0.25) and every window ok; score = recall × 100. One run per case. Ungraded with the reason when the model, its key, the local package snapshot or a reviewed gold file is missing (`--draft` scores a draft). Each call checks the budget before it is sent; an unpriced call is unmeasured and stops the run. Calls providers directly, never a Mindy deployment. |
