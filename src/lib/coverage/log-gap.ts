@@ -25,9 +25,14 @@ const MAX_TOKEN = 80;
 
 /** Uppercase, strip punctuation to spaces, collapse whitespace. Screens anything that could be personal. */
 export function normalizeGapToken(raw: string): string | null {
-  const s = String(raw ?? '').trim();
+  // NFKC folds full-width digits and compatibility forms, so a screen on ASCII digits sees them too.
+  const s = String(raw ?? '').normalize('NFKC').trim();
   if (!s) return null;
-  if (/@/.test(s) || /\d{6,}/.test(s.replace(/[\s().-]/g, '')) || s.length > MAX_TOKEN) return REDACTED;
+  // Phone-like = 7+ digits in total, whatever separates them (non-breaking hyphen, en dash, dots, slashes,
+  // spaces…). Counting digits instead of stripping a fixed separator list cannot be dodged by a new separator.
+  // Agency codes stay readable: "FPI-1542", "Region 10", "FY2026" carry at most 6 digits.
+  const digits = (s.match(/\d/g) ?? []).length;
+  if (/@/.test(s) || digits >= 7 || /\d{6,}/.test(s) || s.length > MAX_TOKEN) return REDACTED;
   const t = s.toUpperCase().replace(/[^A-Z0-9&/ ]+/g, ' ').replace(/\s+/g, ' ').trim();
   return t ? t.slice(0, MAX_TOKEN) : null;
 }
