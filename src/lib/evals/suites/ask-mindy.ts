@@ -10,7 +10,8 @@
  *
  * Benchmark (`bench:` ids, tests/fixtures/claude-mcp-baseline): deterministic gates first (benchmark-run gradeRow). With
  * `--judge`, a case that passed them is also judged (missed facts, invented entities) by a grader model of ANOTHER
- * family than the model that answered (ASK_MINDY_BENCHMARK_JUDGE_MODEL, default benchmark-judge.ts). A same-family
+ * family than the model that answered (ASK_MINDY_BENCHMARK_JUDGE_MODEL, default benchmark-judge.ts; a `<maker>/<model>` id
+ * such as google/gemini-4-neon is called through OpenRouter, the cross-family judge for Claude-answered cases). A same-family
  * judge, or a judge that errors, leaves the case ungraded. Judge calls are logged to usage AND counted in this run's
  * spend; a judge call without usage stops the run like an untraced turn.
  *
@@ -180,8 +181,11 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
           if (clash) return { ...m, pass: null, axes, failures: [], error: clash };
           row = await judgeRow(row, p, { answer: t.answer, evidence: t.evidence }, {
             model: judgeModel, answeringModel: u.answer_model,
-            // An unpriced judge call (tokens but $0) is unmeasured, never $0.
-            onUsage: (model, usage) => { const n = normalizeUsage(usage); const c = n ? costOf(model, n) : null; ctx.addSpend(n && c !== null && c > 0 ? c : null); }, // empty, zero-token or unpriced judge usage = unmeasured
+            // An unpriced judge call (tokens but $0) is unmeasured, never $0. An OpenRouter judge reports its own charge.
+            onUsage: (model, usage) => {
+              if (typeof usage?.cost_usd === 'number') { ctx.addSpend(usage.cost_usd > 0 ? usage.cost_usd : null); return; }
+              const n = normalizeUsage(usage); const c = n ? costOf(model, n) : null; ctx.addSpend(n && c !== null && c > 0 ? c : null); // empty, zero-token or unpriced judge usage = unmeasured
+            },
           }, root);
           if (row.error) return { ...m, pass: null, axes, failures: [], error: row.error };
           axes.judge = !row.grade?.blocks_release;
