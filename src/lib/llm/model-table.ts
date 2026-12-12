@@ -67,7 +67,9 @@ export function resolveSlot(slot: ModelSlot, env: Env = process.env): string {
 // the order for non-sensitive calls; a per-call `openaiModel` replaces the openai slot's model.
 
 export const CALL_LLM_SLOTS = {
-  openai: { id: 'openai', provider: 'openai', env: 'LLM_OPENAI_MODEL', default: 'gpt-4o-mini', reasoningEffort: 'none' }, // openAiChatParams for the reasoning family
+  // gpt-6-luna replaced gpt-4o-mini (shutdown 2027-01-14) on 2026-12-12: same provider, lower price (0.10/0.50 vs 0.15/0.60),
+  // sent the reasoning-family shape (max_completion_tokens + reasoning_effort none) by openAiChatParams (#3231).
+  openai: { id: 'openai', provider: 'openai', env: 'LLM_OPENAI_MODEL', default: 'gpt-6-luna', reasoningEffort: 'none' },
   claude: { id: 'claude', provider: 'anthropic', env: 'LLM_CLAUDE_MODEL', default: 'claude-haiku-4-5-20251001', reasoningEffort: null },
   groq70b: { id: 'groq70b', provider: 'groq', env: 'PROPOSAL_GROQ_MODEL', groq: true, default: GROQ_LARGE_MODEL, reasoningEffort: 'low' },
   groq8b: { id: 'groq8b', provider: 'groq', default: GROQ_FAST_MODEL, reasoningEffort: 'low' },
@@ -178,6 +180,10 @@ export function jobSlots(job: string): ModelSlot[] {
 export const RETIRING_MODELS: Readonly<Record<string, { shutdown: string }>> = {
   'gpt-4o': { shutdown: '2027-01-14' },
   'gpt-4o-mini': { shutdown: '2027-01-14' },
+  // xAI retired grok-3 on 2026-05-15 (docs.x.ai/developers/migration/may-15-retirement); requests to the slug are
+  // redirected to grok-4.3 and billed at its price, so the call succeeds on a model nobody chose. Found by web
+  // search on 2026-12-12; the page could not be opened from the session that added this line.
+  'grok-3': { shutdown: '2026-05-15' },
 };
 
 export interface RetiringSlotRow {

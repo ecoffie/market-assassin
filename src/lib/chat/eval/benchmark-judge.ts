@@ -75,8 +75,48 @@ const CHECK_SCHEMA = {
 
 type Client = Pick<Anthropic, 'messages'>;
 
+/** Judge usage: Anthropic's usage shape; an OpenRouter judge adds the provider-reported charge as `cost_usd`. */
+export type JudgeUsage = Anthropic.Usage & { cost_usd?: number };
+
 /** Called once per judge API call with its raw usage (undefined when the response carried none), so a caller can budget it. */
-export type JudgeUsageHook = (model: string, usage: Anthropic.Usage | undefined) => void;
+export type JudgeUsageHook = (model: string, usage: JudgeUsage | undefined) => void;
+
+/**
+ * A judge model named `<maker>/<model>` (for example `google/gemini-4-neon`, the outside benchmark's judge) is called
+ * through OpenRouter. This is how a Claude-answered case gets a judge from another family: the default judge is
+ * Claude, and a same-family judge leaves the case ungraded (evaluation principles: the judge is never the same family).
+ */
+export const isOpenRouterJudge = (model: string) => model.includes('/');
+const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
+
+/**
+ * The messages.create shape the judge uses, served by OpenRouter's OpenAI-compatible endpoint with a strict JSON
+ * schema. Usage comes back in Anthropic field names plus OpenRouter's own charge (`cost_usd`), so the caller's budget
+ * counts what was billed; a response without that charge leaves `cost_usd` unset (unmeasured, never $0).
+ */
+export function openRouterJudgeClient(apiKey = process.env.OPENROUTER_API_KEY, fetchImpl: typeof fetch = fetch): Client {
+  const create = async (body: Record<string, any>, reqOpts?: { timeout?: number }) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (!apiKey) throw new Error('OPENROUTER_API_KEY is not set (needed for an OpenRouter judge model)');
+    const r = await fetchImpl(OPENROUTER_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: body.model, max_tokens: body.max_tokens, temperature: 0, usage: { include: true },
+        response_format: { type: 'json_schema', json_schema: { name: 'out', strict: true, schema: body.output_config?.format?.schema } },
+        messages: [{ role: 'system', content: body.system }, ...body.messages],
+      }),
+      signal: AbortSignal.timeout(reqOpts?.timeout ?? CALL_TIMEOUT_MS),
+    });
+    const j = await r.json().catch(() => ({})) as { choices?: Array<{ message?: { content?: string }; finish_reason?: string }>; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number }; error?: unknown };
+    if (!r.ok) throw new Error(`OpenRouter judge HTTP ${r.status}: ${JSON.stringify(j.error ?? j).slice(0, 200)}`);
+    const choice = j.choices?.[0];
+    const text = String(choice?.message?.content ?? '').trim().replace(/^```(?:json)?\s*/, '').replace(/```$/, '');
+    const u = j.usage;
+    const usage = u ? { input_tokens: u.prompt_tokens ?? 0, output_tokens: u.completion_tokens ?? 0, ...(typeof u.cost === 'number' ? { cost_usd: u.cost } : {}) } : undefined;
+    return { content: [{ type: 'text', text }], stop_reason: choice?.finish_reason === 'length' ? 'max_tokens' : 'end_turn', usage };
+  };
+  return { messages: { create } } as unknown as Client;
+}
 
 async function callJson<T>(client: Client, model: string, system: string, schema: unknown, content: string, onUsage?: JudgeUsageHook): Promise<T> {
   const msg = await client.messages.create({
@@ -84,9 +124,10 @@ async function callJson<T>(client: Client, model: string, system: string, schema
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: schema as Record<string, unknown> } },
     messages: [{ role: 'user', content }],
   } as Anthropic.MessageCreateParamsNonStreaming, { timeout: CALL_TIMEOUT_MS, maxRetries: 1 });
-  // Cost attribution (#2970): this direct Claude call logged nothing.
-  void recordLlmUsage({ tool: 'eval_judge', job: 'benchmark', provider: 'claude', model, usage: msg.usage });
-  onUsage?.(model, msg.usage);
+  // Cost attribution (#2970): this direct judge call logged nothing. An OpenRouter judge's own charge wins.
+  const usage = msg.usage as JudgeUsage | undefined;
+  void recordLlmUsage({ tool: 'eval_judge', job: 'benchmark', provider: isOpenRouterJudge(model) ? 'openrouter' : 'claude', model, usage, ...(usage?.cost_usd != null ? { costUsd: usage.cost_usd } : {}) });
+  onUsage?.(model, usage);
   if (msg.stop_reason === 'refusal' || msg.stop_reason === 'max_tokens') throw new Error(`judge stopped: ${msg.stop_reason}`);
   return JSON.parse(msg.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('')) as T;
 }
@@ -104,7 +145,7 @@ export async function judgeBenchmark(
 ): Promise<JudgeResult> {
   const model = opts.model ?? process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT;
   if (opts.answeringModel && opts.answeringModel === model) throw new Error(`judge model ${model} is the answering model; use a different one (ASK_MINDY_BENCHMARK_JUDGE_MODEL)`);
-  const client = opts.client ?? new Anthropic();
+  const client = opts.client ?? (isOpenRouterJudge(model) ? openRouterJudgeClient() : new Anthropic());
   let unsupported = 0;
 
   const supported: BaselineFact[] = [];
