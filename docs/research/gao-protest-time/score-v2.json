@@ -1,0 +1,58 @@
+{
+ "protocol": "docs/research/gao-protest-time/protocol-v2.md",
+ "built_at": "2026-12-11T22:55:00.422Z",
+ "population": 100,
+ "identified": {
+  "office": 21,
+  "pilot": 19,
+  "ambiguous": 5,
+  "none": 55
+ },
+ "results": {
+  "YES": 21,
+  "NO": 15,
+  "NOT_AT_RISK": 3,
+  "UNDECIDABLE": 61
+ },
+ "decidable": 36,
+ "target_met": false,
+ "rate_any_extension": 0.5833333333333334,
+ "rate_excluding_option_only": 0.53125,
+ "yes_by_type": {
+  "option": 14,
+  "extension_mod": 14,
+  "bridge": 3,
+  "option_only": 4
+ },
+ "months_added": {
+  "n": 21,
+  "median": 5,
+  "min": 0.7,
+  "max": 39.6
+ },
+ "by_gao_outcome": {
+  "denied": {
+   "YES": 20,
+   "NO": 14,
+   "NOT_AT_RISK": 3,
+   "UNDECIDABLE": 48
+  },
+  "sustained": {
+   "YES": 1,
+   "NO": 1,
+   "NOT_AT_RISK": 0,
+   "UNDECIDABLE": 9
+  },
+  "dismissed": {
+   "YES": 0,
+   "NO": 0,
+   "NOT_AT_RISK": 0,
+   "UNDECIDABLE": 4
+  }
+ },
+ "undecidable_reasons": {
+  "no incumbent identified": 55,
+  "ambiguous incumbent": 5,
+  "no extension in history, but the bridge-award search failed": 1
+ }
+}
