@@ -17,6 +17,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { DIBBS_MAP_ENABLED } from '@/lib/dibbs/availability';
+import { openViewCapped } from '@/lib/opportunities/open-map-capped';
 import { getMapOpportunities, getDibbsMapPins, getDibbsViewportPins, SET_GROUPS, mapSetAside, SET_LABEL, naicsCategory } from '@/lib/opportunities/map-data';
 import { getSbirMapPins } from '@/lib/sbir/sbir-map-pins';
 import { sbirExcludingFilters } from '@/lib/sbir/sbir-open-filters';
@@ -400,7 +401,11 @@ export async function GET(request: NextRequest) {
     // Capped when the RAW viewport exceeded the pin cap (we truncated BEFORE dedupe, so more unique
     // listings exist in view than we returned) or a DLA/SBIR layer hit its cap. Compared to the RAW
     // in-view count (totalInView) since that's the pre-dedupe fetch size the cap actually bit.
-    const capped = (totalInView ?? 0) >= MAX_PINS || dlaPins.length >= MAX_PINS || (dlaTotal > dlaPins.length);
+    // An unknown in-view count (null) falls back to "the page came back full" — never "not capped" (#1701).
+    const capped = openViewCapped({
+      rawInView: totalInView, rawRowsReturned: (data || []).length, maxPins: MAX_PINS,
+      dlaPinsReturned: dlaPins.length, dlaTotal,
+    });
     // With ?early= active the DB-side totals describe a bigger set than we are
     // returning (the band filter runs in-process, after the queries). Reporting
     // them unchanged would show "1,247 of 12,000" over 40 pins. Fall back to
