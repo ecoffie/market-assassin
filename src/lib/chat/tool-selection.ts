@@ -59,7 +59,7 @@ export const HISTORICAL_SIGNAL =
 
 /** A FIND phrased without the word "opportunity": "where's the money", "who buys", "I sell X to Y". */
 export const FIND_PHRASE_SIGNAL =
-  /\b(where(?:'s| is) the money|what(?:'s| is) available|find (?:me )?(?:[a-z-]+ ){0,2}(?:work|contracts|opportunit\w*)|where (?:do|should) (?:i|we) (?:start|begin)|(?:any|are there(?: any)?) (?:[a-z-]+ )?contracts? (?:for|in)|show me (?:[a-z-]+ ){0,2}(?:work|bids)\b(?! (?:history|experience|samples?))|i sell|we sell|sell to (?:the )?(?:government|federal|navy|army|air force|va|dod|agencies)|work for the (?:government|federal)|(?:want|like|looking) to work with (?!(?:you|me|us|my|our|this|that|it)\b))\b/i;
+  /\b(where(?:'s| is) the money|what(?:'s| is) available|find (?!out\b)(?:me )?(?:(?!(?:past|awarded|prior|previous|won|closed|completed|expired)\b)[a-z-]+ ){0,2}(?:work|contracts|opportunit\w*)\b(?! (?:breakdown|history|involved))|where (?:do|should) (?:i|we) (?:start|begin)|(?:any|are there(?: any)?) (?:[a-z-]+ )?contracts? (?:for|in) (?!(?:dispute|default|protest|litigation|termination|question|progress|place|effect|force)\b)|show me (?:(?!(?:past|awarded|prior|previous|won|closed|completed|your|how)\b)[a-z-]+ ){0,2}(?:work|bids)\b(?! (?:history|experience|samples?|breakdown|plan|statement))|i sell|we sell|sell to (?:the )?(?:government|federal|navy|army|air force|va|dod|agencies)|work for the (?:government|federal)|(?:want|like|looking) to work with (?!(?:you|your|yours|me|us|my|our|this|that|it|him|her|them|their)\b))\b/i;
 
 /** The customer explicitly limited the search to open solicitations / SAM. "Open opportunities" alone is NOT this. */
 export const OPEN_ONLY_SIGNAL =

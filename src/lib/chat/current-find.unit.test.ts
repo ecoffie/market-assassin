@@ -64,6 +64,18 @@ describe('classifyFindIntent (mirrors the MCP P2 classes)', () => {
     ['Which security guard contracts are expiring in the next 12 months?', 'OTHER'],
     ['How do I write a capability statement?', 'OTHER'],
     ['Which Navy offices buy facilities support services?', 'OTHER'],
+    // Loop 2 over-match guards (Reviewer A on #3332): retrospective, document and conversational turns stay OTHER.
+    ['Show me past work for Booz Allen', 'OTHER'],
+    ['Show me awarded work', 'OTHER'],
+    ['Show me the work breakdown structure', 'OTHER'],
+    ['Show me how the work is done', 'OTHER'],
+    ['Show me your work', 'OTHER'],
+    ['find past contracts', 'OTHER'],
+    ['find awarded contracts for roofing', 'OTHER'],
+    ['Find out what work is involved', 'OTHER'],
+    ['Any contract in dispute?', 'OTHER'],
+    ['Are there any contracts in default?', 'OTHER'],
+    ['I\'d like to work with your team on this', 'OTHER'],
     ['https://sam.gov/workspace/contract/opp/2fc4214fd3754106ac745bf93a29369e/view', 'KNOWN_ID'],
     ['what is this? https://sam.gov/opp/2fc4214fd3754106ac745bf93a29369e/view', 'KNOWN_ID'],
   ])('%s -> %s', (q, want) => expect(classifyFindIntent(q)).toBe(want));
