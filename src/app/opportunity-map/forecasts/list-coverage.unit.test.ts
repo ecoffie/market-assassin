@@ -46,6 +46,18 @@ describe('forecasts page (#1673)', () => {
     expect(r.list).not.toContain('No forecasts match');
   });
 
+  it('an empty list with PARTIAL coverage still names the uncovered buyers (Reviewer B, #3258)', () => {
+    const r = render({ acc: [], total: 0, coverage: 'partial', gaps: [{ requested: 'NOAA', label: 'National Oceanic and Atmospheric Administration' }, { requested: 'HUD' }] });
+    expect(r.list).toContain('No forecasts match');
+    expect(r.list).toContain('Not covered: National Oceanic and Atmospheric Administration, HUD');
+    expect(r.list).toContain('coverage gap there, not zero planned buying');
+    expect(r.list).toContain('data-coverage="partial"');
+  });
+
+  it('the .gapnote rule is indented like its neighbours', () => {
+    expect(SRC).toContain('\n  .gapnote{color:var(--sub);margin-left:8px}\n');
+  });
+
   it('an empty list for a covered buyer is still "No forecasts match"', () => {
     expect(render({ acc: [], total: 0, coverage: 'ok' }).list).toContain('No forecasts match');
   });
