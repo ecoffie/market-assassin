@@ -131,7 +131,9 @@ Each was verified on **2026-08-01**. Re-check only if you have new information.
 
 These were read-only checks: one page load per site, an honest User-Agent, no login and no WAF evasion. FY25 $ is
 contract spend from the coverage census. **Blocked-to-scripts is an access gap, not "no source"**: record the human
-download path.
+download path. **Check SAM.gov first.** Several agencies post their forecast as a *special notice*
+with the file attached (USTRANSCOM, DCSA, MCC). We already sync those notices, and the attachment download is
+public, so an agency whose own site blocks scripts can still be automatable.
 
 | Source | FY25 $ | Result (2026-12-12) | Class | Next step |
 |---|---|---|---|---|
@@ -143,8 +145,9 @@ download path.
 | **USAID** | $4.1B | Not probed. Agency functions moved to State in 2025. | unproven | Check State before any build. |
 | **Department of Education** | $2.5B | The OSDBU page returns 403 "Service unavailable", to both curl and headless Chrome. | access: WAF | Human download. |
 | **DTRA** | $1.1B | Public forecast PDFs exist; `dtra.mil` returns 403 to scripts. | access: WAF | Human download, then disposition (#3339). |
-| **DCSA** | $1.0B | A public forecast spreadsheet exists; `dcsa.mil` returns 403 to scripts. | access: WAF | Human download, then disposition (#3339). |
+| **DCSA** | $1.0B | `dcsa.mil` returns 403 to scripts, **but the same forecast is on SAM.gov**: special notice "DCSA FY27 Procurement Forecast" (`56f85e5d73274b75a10c63c0fceb770d`), with a public one-page PDF attachment. | **source, automatable** | PDF adapter (planned). |
 | **SBA** | $0.1B | A guessed path returned 404. Not yet found by following links. | unproven | Follow links from the SBA home page (lesson 2). |
+| **Millennium Challenge Corporation** | — | Posts its "FY 2027 Business Forecast" on SAM.gov as an XLSX special-notice attachment (`4839a16a58804daf9bfad23ad5ef89b6`, sheet "Export", one row per plan with value band, award quarter, NAICS, set-aside and incumbent). | **source, automatable** | Small agency; adapter only if demand shows up. |
 
 ### The Army/Air Force gap has a better answer than waiting
 
