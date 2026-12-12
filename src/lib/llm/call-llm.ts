@@ -121,7 +121,8 @@ function hasKey(p: Provider): boolean {
 
 /** Normalized usage (usage-cost.ts) + the total. prompt_tokens is the whole prompt, cache counts included. */
 type TokenUsage = NormalizedUsage & { total_tokens?: number };
-interface CallResult { text: string; provider: Provider; model?: string; usage?: TokenUsage }
+/** `truncated`: the answer stopped at the token ceiling (finish_reason 'length' / stop_reason 'max_tokens'). */
+interface CallResult { text: string; provider: Provider; model?: string; usage?: TokenUsage; truncated?: boolean }
 
 async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { retry: true } | null> {
   const max = opts.maxTokens ?? 2000;
@@ -151,7 +152,7 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
       // Anthropic usage shape → normalized (input_tokens excludes cache reads/writes; normalizeUsage adds them back).
       const nu = normalizeUsage(j.usage);
       const u = nu ? { ...nu, total_tokens: (nu.prompt_tokens || 0) + (nu.completion_tokens || 0) } : undefined;
-      return { text: j.content?.[0]?.text || '', provider: p, model, usage: u };
+      return { text: j.content?.[0]?.text || '', provider: p, model, usage: u, truncated: j.stop_reason === 'max_tokens' };
     }
     // OpenAI-compatible providers (Groq, OpenAI, Grok all share the schema).
     const cfg = {
@@ -170,7 +171,9 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
         // reasoning_effort 'none', no temperature): sent max_tokens + temperature it returns a 400 and the chain fell
         // through to Groq without saying so. Every other model keeps max_tokens + temperature, unchanged.
         ...(p === 'openai' && isReasoningFamily(cfg.model)
-          ? openAiChatParams(cfg.model, { temperature: temp, maxTokens: max })
+          // Twice the ceiling: reasoning-family models write longer answers than gpt-4o-mini for the same prompt (#3278
+          // eval: luna ran past the briefing ceiling). It is a cap, not a spend: unused tokens cost nothing.
+          ? openAiChatParams(cfg.model, { temperature: temp, maxTokens: max * 2 })
           : { ...(p === 'groq70b' || p === 'groq8b' ? groqChatParams(cfg.model, max) : { max_tokens: max }), temperature: temp }),
         ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
       }),
@@ -181,7 +184,7 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
     const j = await res.json();
     // OpenAI-compatible usage → normalized (cached_tokens / reasoning_tokens kept; null when not reported).
     const ou = normalizeUsage(j.usage);
-    return { text: j.choices?.[0]?.message?.content || '', provider: p, model: cfg.model, usage: ou ? { ...ou, total_tokens: j.usage?.total_tokens ?? (ou.prompt_tokens || 0) + (ou.completion_tokens || 0) } : undefined };
+    return { text: j.choices?.[0]?.message?.content || '', provider: p, model: cfg.model, usage: ou ? { ...ou, total_tokens: j.usage?.total_tokens ?? (ou.prompt_tokens || 0) + (ou.completion_tokens || 0) } : undefined, truncated: j.choices?.[0]?.finish_reason === 'length' };
   } catch {
     return { retry: true };
   }
@@ -214,6 +217,13 @@ export async function callLLM(opts: LlmOpts): Promise<{ text: string; provider: 
   let lastErr = '';
   for (const p of chain) {
     const r = await callProvider(p, opts);
+    // A JSON answer cut off at the token ceiling cannot parse: a failed attempt (its cost is still logged), never
+    // returned. A prose answer at the ceiling is returned as before. (#3278 eval: luna ran past the briefing ceiling.)
+    if (r && 'text' in r && r.text && r.truncated && opts.json) {
+      void recordLlmUsage({ userEmail: opts.userEmail ?? null, tool: opts.tool || 'untagged', job: opts.job ?? 'extraction', provider: r.provider, model: r.model, usage: r.usage });
+      lastErr = `${p} truncated at the token ceiling`;
+      continue;
+    }
     if (r && 'text' in r && r.text) {
       // Cost attribution: EVERY successful call is logged (#2970). A caller that names no `tool` is logged as
       // 'untagged' instead of not at all: 9 of 22 call sites passed none, so their spend was invisible.
