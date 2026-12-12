@@ -1124,7 +1124,9 @@ export async function POST(request: NextRequest) {
         // …except a format create_document cannot produce (PowerPoint): the note then still applies (Codex pre-check, 2026-12-06).
         const unsupportedDocFormat = isUnsupportedDocumentFormat(detectDeliverableRequest(customerWords));
         const docToolOwns = !cardCtx && vaultDocEnabledFor('generate', auth.email) && !unsupportedDocFormat;
-        const deliverable = docToolOwns ? null : deliverableNote(customerWords, today);
+        // File-capable callers still get the deliver-now rule for an in-chat deliverable (#3030); a file request
+        // stays with the document flow (deliverableNote returns null for it).
+        const deliverable = deliverableNote(customerWords, today, { fileCapable: docToolOwns });
         if (deliverable) messages.push({ role: 'system', content: deliverable });
 
         // Trim history to last HISTORY_LIMIT messages for prompt-size budget.
