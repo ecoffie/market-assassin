@@ -38,7 +38,23 @@ export function cacheDigest(cache: ReplayCache): string {
   return h.digest('hex');
 }
 
-export interface ReplayStats { hits: number; live: number; uncached: number }
+/**
+ * hits: answers replayed from the cache. live: every network attempt made (retries and failed attempts included).
+ * uncached: final live answers that were not stored. misses: --replay-only lookups with no usable cached answer.
+ */
+export interface ReplayStats { hits: number; live: number; uncached: number; misses: number }
+
+/**
+ * A caller may catch the ReplayCacheMiss it is handed and turn it into a quiet "unknown" or "failed" result (the
+ * follow-on finder does), so a throw alone cannot stop a frozen run. Check this after the work: any miss means the
+ * run did not use frozen inputs only.
+ */
+export function assertFrozenInputs(stats: ReplayStats, missed: readonly string[] = []): void {
+  if (stats.misses > 0) {
+    const sample = missed.slice(0, 3).join('; ');
+    throw new ReplayCacheMiss(`--replay-only: ${stats.misses} request(s) had no cached answer, so the run is not reproducible${sample ? ` (e.g. ${sample})` : ''}`);
+  }
+}
 
 export function makeReplayFetch(opts: {
   cache: ReplayCache;
@@ -49,8 +65,9 @@ export function makeReplayFetch(opts: {
   maxAttempts?: number;
   /** Per-attempt abort timeout; a fresh signal is created for every attempt. */
   attemptTimeoutMs?: number;
-}): { fetch: typeof fetch; stats: ReplayStats } {
-  const stats: ReplayStats = { hits: 0, live: 0, uncached: 0 };
+}): { fetch: typeof fetch; stats: ReplayStats; missed: string[] } {
+  const stats: ReplayStats = { hits: 0, live: 0, uncached: 0, misses: 0 };
+  const missed: string[] = [];
   const doFetch = opts.fetchImpl ?? fetch;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)));
   const maxAttempts = opts.maxAttempts ?? 5;
@@ -60,15 +77,20 @@ export function makeReplayFetch(opts: {
     const key = cacheKey(url, init as { method?: string; body?: unknown } | undefined, opts.version);
     const hit = opts.cache[key];
     if (hit && typeof hit.body === 'string' && cacheable(hit.status, hit.body)) { stats.hits++; return new Response(hit.body, { status: hit.status }); }
-    if (opts.replayOnly) throw new ReplayCacheMiss(`--replay-only: no cached answer for ${(init?.method ?? 'GET').toUpperCase()} ${url}`);
+    if (opts.replayOnly) {
+      const what = `${(init?.method ?? 'GET').toUpperCase()} ${url}`;
+      stats.misses++;
+      missed.push(what);
+      throw new ReplayCacheMiss(`--replay-only: no cached answer for ${what}`);
+    }
     for (let attempt = 1; ; attempt++) {
       let r: Response | null = null;
       const fresh = AbortSignal.timeout(attemptTimeoutMs);
       const signal = init?.signal ? AbortSignal.any([init.signal, fresh]) : fresh;
+      stats.live++;
       try { r = await doFetch(url, { ...init, signal }); } catch (err) { if (attempt >= maxAttempts) throw err; }
       const retryable = !r || r.status === 429 || r.status >= 500;
       if (r && (!retryable || attempt >= maxAttempts)) {
-        stats.live++;
         const body = await r.text();
         if (cacheable(r.status, body)) opts.cache[key] = { status: r.status, body };
         else stats.uncached++;
@@ -77,5 +99,5 @@ export function makeReplayFetch(opts: {
       await sleep(2000 * 2 ** (attempt - 1));
     }
   }) as typeof fetch;
-  return { fetch: replayFetch, stats };
+  return { fetch: replayFetch, stats, missed };
 }

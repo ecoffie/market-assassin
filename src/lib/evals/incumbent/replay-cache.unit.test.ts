@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cacheable, cacheDigest, cacheKey, makeReplayFetch, ReplayCacheMiss, REPLAY_CACHE_VERSION, type ReplayCache } from './replay-cache';
+import { findFollowOnAnyWinner } from '@/lib/recompete/find-followon-any';
+import { assertFrozenInputs, cacheable, cacheDigest, cacheKey, makeReplayFetch, ReplayCacheMiss, REPLAY_CACHE_VERSION, type ReplayCache } from './replay-cache';
 
 const respond = (seq: Array<[number, string]>) => {
   let i = 0;
@@ -17,7 +18,7 @@ describe('replay cache (Data Core harness rule 5)', () => {
     const r = makeReplayFetch({ cache, replayOnly: false, fetchImpl: f, sleep: noSleep });
     expect((await r.fetch('https://x/a')).status).toBe(404);
     expect(Object.keys(cache)).toHaveLength(0);
-    expect(r.stats).toEqual({ hits: 0, live: 1, uncached: 1 });
+    expect(r.stats).toEqual({ hits: 0, live: 1, uncached: 1, misses: 0 });
     expect((await r.fetch('https://x/a')).status).toBe(200);
     expect(calls).toHaveLength(2);
     expect(Object.keys(cache)).toHaveLength(1);
@@ -131,5 +132,49 @@ describe('replay cache (Data Core harness rule 5)', () => {
     const f = ((_u: string, init?: RequestInit) => new Promise((_ok, no) => init!.signal!.addEventListener('abort', () => no(init!.signal!.reason)))) as unknown as typeof fetch;
     const r = makeReplayFetch({ cache: {}, replayOnly: false, fetchImpl: f, sleep: noSleep, maxAttempts: 2, attemptTimeoutMs: 10 });
     await expect(r.fetch('https://x/n')).rejects.toBeDefined();
+  });
+  it('stats.live counts every network attempt, retries and thrown attempts included', async () => {
+    let n = 0;
+    const f = (async () => {
+      n++;
+      if (n === 1) throw new Error('reset');
+      if (n === 2) return new Response('', { status: 503 });
+      if (n === 3) return new Response('', { status: 429 });
+      return new Response('{"ok":1}', { status: 200 });
+    }) as unknown as typeof fetch;
+    const r = makeReplayFetch({ cache: {}, replayOnly: false, fetchImpl: f, sleep: noSleep });
+    expect((await r.fetch('https://x/o')).status).toBe(200);
+    expect(n).toBe(4);
+    expect(r.stats.live).toBe(4);
+    await r.fetch('https://x/o');
+    expect(r.stats.live).toBe(4);
+    expect(r.stats.hits).toBe(1);
+  });
+  it('stats.live counts the attempts of a request that finally throws', async () => {
+    const f = (async () => { throw new Error('down'); }) as unknown as typeof fetch;
+    const r = makeReplayFetch({ cache: {}, replayOnly: false, fetchImpl: f, sleep: noSleep, maxAttempts: 3 });
+    await expect(r.fetch('https://x/p')).rejects.toThrow('down');
+    expect(r.stats.live).toBe(3);
+  });
+  it('red check: a --replay-only miss swallowed by the caller still fails the run', async () => {
+    const cache: ReplayCache = { [cacheKey('https://x/q')]: { status: 200, body: '{"ok":1}' } };
+    const r = makeReplayFetch({ cache, replayOnly: true, fetchImpl: respond([[200, '{}']]).f, sleep: noSleep });
+    expect(() => assertFrozenInputs(r.stats, r.missed)).not.toThrow();
+    await r.fetch('https://x/q');
+    // The follow-on finder does exactly this with a thrown miss.
+    const swallowed = await r.fetch('https://x/missing', POST).catch(() => 'swallowed');
+    expect(swallowed).toBe('swallowed');
+    expect(r.stats.misses).toBe(1);
+    expect(() => assertFrozenInputs(r.stats, r.missed)).toThrow(ReplayCacheMiss);
+    expect(() => assertFrozenInputs(r.stats, r.missed)).toThrow(/POST https:\/\/x\/missing/);
+  });
+  it('red check: findFollowOnAnyWinner swallows a --replay-only miss into a failed row; the stats still flag it', async () => {
+    const r = makeReplayFetch({ cache: {}, replayOnly: true, fetchImpl: respond([[200, '{}']]).f, sleep: noSleep });
+    const res = await findFollowOnAnyWinner(
+      { piid: 'P1', incumbent_name: 'ACME', incumbent_uei: 'UEI1', period_of_performance_current_end: '2025-01-01', naics_code: '541512', awarding_sub_agency: 'Dept of X' } as never,
+      { fetchImpl: r.fetch },
+    );
+    expect(res.status).toBe('failed');
+    expect(() => assertFrozenInputs(r.stats, r.missed)).toThrow(ReplayCacheMiss);
   });
 });

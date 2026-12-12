@@ -23,7 +23,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findFollowOnAnyWinner } from '../../src/lib/recompete/find-followon-any';
 import type { FollowOnParentRecord } from '../../src/lib/recompete/followon-match';
-import { cacheDigest, makeReplayFetch, REPLAY_CACHE_VERSION, type ReplayCache } from '../../src/lib/evals/incumbent/replay-cache';
+import { assertFrozenInputs, cacheDigest, makeReplayFetch, REPLAY_CACHE_VERSION, type ReplayCache } from '../../src/lib/evals/incumbent/replay-cache';
 import { datasetBanner, hasFlag, perCaseOutputRefusal, readDatasetMeta, runTripwire, type DatasetMeta } from '../../src/lib/evals/dataset-status';
 import { scoreRows, undecidedCount, type CaseResult } from './score-rows.mjs';
 
@@ -137,6 +137,8 @@ async function main(args: string[]) {
         const l = labels[piid];
         const parent = parents.get(piid)!;
         const r = await findFollowOnAnyWinner(parent, { fetchImpl: memo, matcher: v.matcher, maxSearchRequests: searchBudget, signal: AbortSignal.timeout(120_000) });
+        // findFollowOnAnyWinner turns a thrown miss into a 'failed' or 'unknown' row; stop before it is scored.
+        assertFrozenInputs(replay.stats, replay.missed);
         const incomplete = r.status === 'failed' && /incomplete candidate pool/.test(r.error);
         const outcome = r.status === 'ok' ? r.outcome : incomplete ? 'incomplete' : 'failed';
         const award = r.status === 'ok' ? r.award : null;
@@ -152,6 +154,7 @@ async function main(args: string[]) {
     rows.sort((a, b) => a.piid.localeCompare(b.piid));
     results[v.name] = rows;
   }
+  assertFrozenInputs(replay.stats, replay.missed);
   if (!replayOnly) writeFileSync(cachePath, JSON.stringify(cache));
   // Two runs on the same inputs must print the same digest (rule 5). Live calls or uncached answers mean the run was not frozen.
   console.log(`cache ${REPLAY_CACHE_VERSION}: digest ${cacheDigest(cache).slice(0, 16)} · ${replay.stats.hits} hits · ${replay.stats.live} live calls · ${replay.stats.uncached} uncached answers${replayOnly ? ' · replay-only' : ''}`);
