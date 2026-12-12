@@ -21,6 +21,7 @@
  * 60 seconds — no setup."
  */
 
+import { isTruncatedStop, reportTruncation } from '@/lib/llm/truncation';
 import { captureVaultEpoch, extendVaultEpoch, withVaultMutation } from '@/lib/vault/write-fence';
 import { KEYWORD_MAX_COUNT, mergeDerivedKeywords } from '@/lib/keywords/sanitize';
 import { NextRequest, NextResponse } from 'next/server';
@@ -194,6 +195,12 @@ Draft an initial capability profile that accurately reflects the NAICS MIX above
     });
     const content = data.choices?.[0]?.message?.content;
     if (!content) return null;
+    // Cut off at the token ceiling: the JSON would parse to {} and the coach section would come back silently blank.
+    // No coach (null), as on any other AI failure; the user still gets identity (#2970).
+    if (isTruncatedStop(data.choices?.[0]?.finish_reason)) {
+      void reportTruncation({ site: 'vault_prefill.coach', tool: 'vault_prefill', provider: 'groq', model: GROQ_MODEL, handling: 'fallback', maxTokens: 1500 });
+      return null;
+    }
     // safeParseJSON tolerates the LLM wrapping JSON in code fences,
     // prepending prose ('Sure, here is...'), or emitting trailing
     // commas. Falls back to {} so the user still gets identity even
