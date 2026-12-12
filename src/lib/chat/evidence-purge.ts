@@ -28,16 +28,21 @@ export type PurgeResult = {
   error?: string;
 };
 
+/** Wall-clock budget: stop with `remaining: 'more'` well before the route's 300 s maxDuration so the alert still goes out. */
+export const PURGE_BUDGET_MS = 240_000;
+
 export function withoutEvidence(trace: Record<string, unknown>, at: string): Record<string, unknown> {
   const { evidence: _e, evidence_basis: _b, ...rest } = trace;
   return { ...rest, evidence_purged_at: at };
 }
 
-export async function purgeExpiredEvidence(db: PurgeDb, opts: { now: Date; batch?: number; maxBatches?: number; dryRun?: boolean }): Promise<PurgeResult> {
+export async function purgeExpiredEvidence(db: PurgeDb, opts: { now: Date; batch?: number; maxBatches?: number; dryRun?: boolean; budgetMs?: number; clock?: () => number }): Promise<PurgeResult> {
   const batch = Math.min(opts.batch ?? 500, 1000);
   const maxBatches = opts.maxBatches ?? 20;
   const cutoff = new Date(opts.now.getTime() - EVIDENCE_RETENTION_DAYS * 86_400_000).toISOString();
   const at = opts.now.toISOString();
+  const clock = opts.clock ?? Date.now;
+  const deadline = clock() + (opts.budgetMs ?? PURGE_BUDGET_MS);
   if (opts.dryRun) {
     const r = await db.expired(cutoff, batch);
     if (r.error) return { ok: false, cutoff, purged: 0, remaining: 'unknown', dry_run: true, error: `read: ${r.error.message.slice(0, 160)}` };
@@ -50,6 +55,7 @@ export async function purgeExpiredEvidence(db: PurgeDb, opts: { now: Date; batch
     if (r.error) return { ok: false, cutoff, purged, remaining: 'unknown', dry_run: false, error: `read: ${r.error.message.slice(0, 160)}` };
     const rows = r.data ?? [];
     for (const row of rows) {
+      if (clock() >= deadline) return { ok: true, cutoff, purged, remaining: 'more', dry_run: false };
       const u = await db.update(row.id, withoutEvidence(row.trace ?? {}, at));
       if (u.error) return { ok: false, cutoff, purged, remaining: 'unknown', dry_run: false, error: `write ${row.id}: ${u.error.message.slice(0, 160)}` };
       purged++;

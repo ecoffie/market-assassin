@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+const payer = vi.hoisted(() => ({ kind: 'personal' as string, throws: false }));
+vi.mock('@/lib/mcp/payer', () => ({ resolvePayer: async () => { if (payer.throws) throw new Error('db down'); return { kind: payer.kind }; } }));
 const access = vi.hoisted(() => ({ tri: { level: 'free', source: 'free', trialEndsAt: null } as Record<string, unknown>, plan: 'free' as string, throws: false }));
 vi.mock('@/lib/access/resolve-access', () => ({ resolveAccessTriState: async () => { if (access.throws) throw new Error('kv down'); return access.tri; } }));
 vi.mock('@/lib/access/current-plan', () => ({ resolvePlan: async () => access.plan }));
@@ -16,7 +18,7 @@ const paid: PlanResolver = async () => 'paid';
 const unknown: PlanResolver = async () => 'unknown';
 const RESULTS = [{ tool: 'find_opportunities', content: '{"items":[{"title":"Navy IT"}]}' }];
 
-beforeEach(() => { access.tri = { level: 'free', source: 'free', trialEndsAt: null }; access.plan = 'free'; access.throws = false; });
+beforeEach(() => { access.tri = { level: 'free', source: 'free', trialEndsAt: null }; access.plan = 'free'; access.throws = false; payer.kind = 'personal'; payer.throws = false; });
 
 describe('evidenceEligibility: internal, listed test, or free plan resolved now; nothing inferred', () => {
   it('internal domain (exact) and listed test accounts never need a plan read', async () => {
@@ -53,6 +55,22 @@ describe('appPlanResolver: the app\'s own access resolvers', () => {
     expect(await appPlanResolver('x@customer.invalid')).toBe('paid');
     access.plan = 'enterprise';
     expect(await appPlanResolver('x@customer.invalid')).toBe('paid');
+  });
+  it('a Team pool seat is paid, whichever pool state the payer reports (resolvePlan alone fails open to free)', async () => {
+    for (const kind of ['pool', 'selection_required', 'pool_unavailable']) {
+      payer.kind = kind;
+      expect(await appPlanResolver('x@customer.invalid')).toBe('paid');
+    }
+  });
+  it('an unavailable or throwing payer read is unknown, never free', async () => {
+    payer.kind = 'unavailable';
+    expect(await appPlanResolver('x@customer.invalid')).toBe('unknown');
+    payer.kind = 'personal'; payer.throws = true;
+    expect(await appPlanResolver('x@customer.invalid')).toBe('unknown');
+  });
+  it('a personal payer on a free read stays free', async () => {
+    payer.kind = 'personal';
+    expect(await appPlanResolver('x@customer.invalid')).toBe('free');
   });
   it('a failed or unknown read is unknown (never free)', async () => {
     access.tri = { level: 'unknown', source: 'unknown', trialEndsAt: null };

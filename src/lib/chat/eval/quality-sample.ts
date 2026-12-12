@@ -57,7 +57,9 @@ export async function sampleEvidenceAnswers(db: SampleDb, opts: { since: Date; n
   if (a.error) return { samples: [], complete: false, excluded, error: `answers: ${a.error.message.slice(0, 120)}` };
   const answers = (a.data ?? []).filter((r) => {
     if (r.role !== 'assistant' || !Array.isArray((r.trace as { evidence?: unknown } | null)?.evidence)) { bump(excluded, 'no_evidence'); return false; }
-    if (Date.parse(r.created_at) < retentionCutoff) { bump(excluded, 'older_than_retention'); return false; }
+    const ts = Date.parse(r.created_at);
+    if (!Number.isFinite(ts) || ts < retentionCutoff) { bump(excluded, 'older_than_retention'); return false; }
+    if ((r.trace as { private_docs_read?: unknown } | null)?.private_docs_read === true) { bump(excluded, 'business_info'); return false; }
     const tools = (((r.trace as { tool_executions?: Array<{ tool?: string }> }).tool_executions) ?? []).map((x) => String(x.tool ?? ''));
     if (businessInfoTouched({ tools })) { bump(excluded, 'business_info'); return false; }
     return true;

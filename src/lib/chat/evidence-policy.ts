@@ -16,6 +16,7 @@
  */
 import { resolveAccessTriState } from '@/lib/access/resolve-access';
 import { resolvePlan } from '@/lib/access/current-plan';
+import { resolvePayer } from '@/lib/mcp/payer';
 
 export const EVIDENCE_RETENTION_DAYS = 30;
 
@@ -61,12 +62,19 @@ export function businessInfoTouched(turn: { tools: readonly string[]; sources?: 
 export type PlanStatus = 'free' | 'paid' | 'unknown';
 export type PlanResolver = (email: string) => Promise<PlanStatus>;
 
-/** The app's own resolvers: free only when the tri-state check CONFIRMS no paid/trial access AND the plan reads free. */
+/**
+ * The app's own resolvers: free only when the tri-state check CONFIRMS no paid/trial access, the payer is the person
+ * themselves (a Team/pool seat is never free, and an unresolved payer is unknown, never free), AND the plan reads free.
+ * resolvePlan's own team-seat check fails OPEN to free on a payer error, so the payer is read here directly.
+ */
 export const appPlanResolver: PlanResolver = async (email) => {
   try {
     const tri = await resolveAccessTriState(email);
     if (tri.level === 'unknown') return 'unknown';
     if (tri.level !== 'free') return 'paid'; // paid, lifetime or trial
+    const payer = await resolvePayer(email);
+    if (payer.kind === 'unavailable') return 'unknown';
+    if (payer.kind !== 'personal') return 'paid'; // pool, selection_required, pool_unavailable: an explicit Team seat
     const plan = await resolvePlan(email);
     return plan === 'free' ? 'free' : 'paid'; // team / enterprise
   } catch {

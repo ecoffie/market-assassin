@@ -58,6 +58,13 @@ describe('sampleEvidenceAnswers: only eligible owners, re-checked now; a paid cu
     expect(r).toMatchObject({ samples: [], excluded: { business_info: 1 } });
   });
 
+  it('fails closed on a malformed created_at and on a conversation that read private documents', async () => {
+    const bad = { ...ans('m1', 's1', 2), created_at: 'not-a-date' };
+    const priv = ans('m2', 's1', 3, { ...EV, private_docs_read: true });
+    const r = await sampleEvidenceAnswers(fakeDb([bad, priv], [{ id: 's1', user_email: 'analyst@govcongiants.com' }]), { since: SINCE, now: NOW, limit: 5 });
+    expect(r).toMatchObject({ samples: [], excluded: { older_than_retention: 1, business_info: 1 } });
+  });
+
   it('evidence older than 30 days is never read, whatever window is asked for', async () => {
     const old = ans('m1', 's1', 24 * 31);
     const r = await sampleEvidenceAnswers(fakeDb([old], [{ id: 's1', user_email: 'analyst@govcongiants.com' }]), { since: new Date(NOW.getTime() - 60 * 86_400_000), now: NOW, limit: 5 });

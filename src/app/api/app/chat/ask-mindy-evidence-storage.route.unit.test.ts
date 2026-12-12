@@ -44,6 +44,7 @@ vi.mock('@/lib/chat/chat-acting-scope', async (orig) => ({
     scopeState.kind === 'client' ? { kind: 'client', email, workspaceId: 'ws-1', vaultEmail: 'client-ws@customer.invalid' }
       : scopeState.kind === 'unavailable' ? { kind: 'unavailable', email } : { kind: 'own', email },
 }));
+vi.mock('@/lib/mcp/payer', () => ({ resolvePayer: async () => ({ kind: 'personal' }) }));
 vi.mock('@/lib/access/current-plan', () => ({ resolvePlan: async () => 'free' }));
 const profile = { block: '' };
 vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => null, loadBidderProfileResult: async () => ({ status: 'empty' as const, profile: {} }), formatProfileForPrompt: () => profile.block }));

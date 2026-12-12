@@ -37,7 +37,17 @@ export async function GET(request: NextRequest) {
     update: (id, trace) => sb.from('mindy_chat_messages').update({ trace }).eq('id', id) as unknown as PromiseLike<{ error: { message: string } | null }>,
   };
   const dryRun = request.nextUrl.searchParams.get('dry_run') === '1';
-  const r = await purgeExpiredEvidence(db, { now: new Date(), dryRun });
+  let r: Awaited<ReturnType<typeof purgeExpiredEvidence>>;
+  try {
+    r = await purgeExpiredEvidence(db, { now: new Date(), dryRun });
+  } catch (err) {
+    const message = (err instanceof Error ? err.message : String(err)).slice(0, 160);
+    const alert = await sendOpsAlert({
+      subject: 'Chat evidence purge FAILED: expired evidence was not deleted',
+      html: `<p>The purge threw: ${message.replace(/</g, '&lt;')}. Evidence past 30 days must not be kept (option A).</p>`,
+    });
+    return NextResponse.json({ success: false, error: message, alert_delivered: alert.ok, alert_error: alert.error ?? null }, { status: 500 });
+  }
   if (!r.ok || (!dryRun && r.remaining === 'more')) {
     const alert = await sendOpsAlert({
       subject: r.ok ? 'Chat evidence purge left a backlog: expired evidence remains' : 'Chat evidence purge FAILED: expired evidence was not deleted',

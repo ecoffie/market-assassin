@@ -3502,7 +3502,7 @@ export async function POST(request: NextRequest) {
             tools: turnTrace.tool_executions.map((r) => r.tool),
             sources: [
               ...(documentContext ? ['uploaded_documents' as const] : []),
-              ...(connectedFiles ? ['connected_files' as const] : []),
+              ...(connectedFiles && (connectedFiles.block || connectedFiles.accepted > 0 || connectedFiles.read > 0) ? ['connected_files' as const] : []),
               ...(revision ? ['vault_revision' as const] : []),
               ...(privateDocsReadFlag.read ? ['private_documents' as const] : []),
             ],

@@ -37,6 +37,15 @@ describe('purgeExpiredEvidence', () => {
     expect(r).toMatchObject({ ok: true, purged: 4, remaining: 'more' });
   });
 
+  it('wall-clock budget: stops with remaining "more" before the function limit, even mid-page', async () => {
+    const d = db(Array.from({ length: 6 }, (_, i) => row(`r${i}`)));
+    let t = 0;
+    const r = await purgeExpiredEvidence(d, { now: NOW, batch: 10, budgetMs: 100, clock: () => (t += 40) });
+    expect(r).toMatchObject({ ok: true, remaining: 'more' });
+    expect(r.purged).toBeGreaterThan(0);
+    expect(r.purged).toBeLessThan(6);
+  });
+
   it('a failed read or write is ok:false with remaining unknown', async () => {
     expect(await purgeExpiredEvidence(db([row('a')], { readError: 'timeout' }), { now: NOW })).toMatchObject({ ok: false, remaining: 'unknown', error: 'read: timeout' });
     expect(await purgeExpiredEvidence(db([row('a'), row('b')], { writeErrorOn: 'b' }), { now: NOW })).toMatchObject({ ok: false, purged: 1, remaining: 'unknown', error: 'write b: permission denied' });
@@ -52,13 +61,13 @@ describe('purgeExpiredEvidence', () => {
 // The route: bearer auth, and an alert on any failure or backlog.
 const { sendOpsAlert } = vi.hoisted(() => ({ sendOpsAlert: vi.fn(async (_a: { subject: string; html: string }) => ({ ok: true })) }));
 vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert }));
-const state = vi.hoisted(() => ({ rows: [] as Array<{ id: string; trace: unknown }>, updateError: null as string | null }));
+const state = vi.hoisted(() => ({ rows: [] as Array<{ id: string; trace: unknown }>, updateError: null as string | null, throwOnRead: false }));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     from: () => {
       const b: Record<string, unknown> = {};
       for (const m of ['select', 'lt', 'not', 'order']) b[m] = () => b;
-      b.limit = async (n: number) => ({ data: state.rows.splice(0, n), error: null });
+      b.limit = async (n: number) => { if (state.throwOnRead) throw new Error('socket hang up <x>'); return { data: state.rows.splice(0, n), error: null }; };
       b.update = () => ({ eq: async () => ({ error: state.updateError ? { message: state.updateError } : null }) });
       return b;
     },
@@ -73,6 +82,7 @@ describe('GET /api/cron/purge-chat-evidence', () => {
     sendOpsAlert.mockClear();
     state.rows = [row('a')];
     state.updateError = null;
+    state.throwOnRead = false;
   });
   const call = async (auth = 'Bearer s') => (await import('@/app/api/cron/purge-chat-evidence/route')).GET(new NextRequest('https://getmindy.ai/api/cron/purge-chat-evidence', { headers: { authorization: auth, 'x-cron-dispatch': '1' } }));
 
@@ -84,6 +94,13 @@ describe('GET /api/cron/purge-chat-evidence', () => {
     expect(res.status).toBe(200);
     expect((await res.json()).result).toMatchObject({ purged: 1, remaining: 'none' });
     expect(sendOpsAlert).not.toHaveBeenCalled();
+  });
+  it('a thrown purge: 500 and an ops alert, never an unhandled error', async () => {
+    state.throwOnRead = true;
+    const res = await call();
+    expect(res.status).toBe(500);
+    expect((await res.json()).success).toBe(false);
+    expect(sendOpsAlert).toHaveBeenCalledWith(expect.objectContaining({ subject: 'Chat evidence purge FAILED: expired evidence was not deleted', html: expect.stringContaining('&lt;x>') }));
   });
   it('a failed write: 500 and an ops alert (never silent)', async () => {
     state.updateError = 'permission denied';
