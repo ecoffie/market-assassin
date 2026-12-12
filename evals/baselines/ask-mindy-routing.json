@@ -1,8 +1,8 @@
 {
   "suite": "ask-mindy-routing",
   "config": null,
-  "sha": "dc015c2a6e4bb8f92c2334d379e92806d2151338",
-  "recorded_at": "2026-12-05T03:52:06.992Z",
+  "sha": "34e3917f82de6aad65e3e7b45c94796f4f670259",
+  "recorded_at": "2026-12-12T21:07:48.976Z",
   "runs_per_case": 1,
   "cases": {
     "find-i-sell-to-buyer": {
@@ -76,7 +76,7 @@
       "held_out": false
     },
     "find-broad-where-do-i-start": {
-      "pass": false,
+      "pass": true,
       "blocker": false,
       "held_out": false
     },
