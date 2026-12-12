@@ -19,6 +19,8 @@ export interface TrajectoryExpect {
   calls?: Record<string, number>;
   /** Minimum call counts. */
   min_calls?: Record<string, number>;
+  /** Maximum call counts (a repeat-call failure: the same tool called again and again). */
+  max_calls?: Record<string, number>;
   /** Tools that must not be called at all. */
   not_called?: string[];
   /** [a, b]: a is called, and no b is called before the first a. */
@@ -62,6 +64,7 @@ export function checkTrajectory(prompt: string, tools: ReadonlyArray<Pick<ToolEv
   if (e.first_tool) add('first_tool', seq[0] === e.first_tool, `first ${e.first_tool}; got ${shown}`);
   for (const [t, n] of Object.entries(e.calls ?? {})) add(`calls:${t}`, count(t) === n, `${t} exactly ${n}×; got ${count(t)}× (${shown})`);
   for (const [t, n] of Object.entries(e.min_calls ?? {})) add(`min_calls:${t}`, count(t) >= n, `${t} at least ${n}×; got ${count(t)}×`);
+  for (const [t, n] of Object.entries(e.max_calls ?? {})) add(`max_calls:${t}`, count(t) <= n, `${t} at most ${n}×; got ${count(t)}× (${shown})`);
   if (e.not_called?.length) {
     const hit = e.not_called.filter((t) => count(t) > 0);
     add('not_called', hit.length === 0, hit.length ? `called ${hit.join(', ')} (${shown})` : 'none called');

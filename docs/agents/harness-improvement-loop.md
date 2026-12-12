@@ -1,0 +1,96 @@
+# Harness improvement loop (loop 2)
+
+Eric, 2026-12-12. There are two loops:
+
+- **Loop 1** is the agent: Ask Mindy plans, calls a tool, reads the result and repeats until it stops. That is the Agent Harness, and it exists.
+- **Loop 2** is the work around it: record every run, score it, change the harness, and keep the change only if the score goes up. The model is not trained. The harness is patched. The weights stay put until Suite B shows a small open model can win the extraction step.
+
+```
+run the frozen suite
+  → save a trace per case (tool calls, arguments, failures)
+  → score against the golden set
+  → an optimizer or a second model proposes ONE patch (an instruction, the tool order, a retry rule)
+  → rerun the same suite on the same config
+  → keep the patch only if nothing regresses (a person still merges it)
+```
+
+This page holds the mechanics. The rules in `docs/agents/evals-first.md` and `docs/agents/evaluation-principles.md` apply unchanged, and root `CLAUDE.md` rule 15 decides every merge.
+
+## Hard limits
+
+- Loop 2 never edits production, production settings or flags, and never deploys. It produces a draft branch at most.
+- Loop 2 never edits a golden question or answer, a baseline, a grader, or the gate itself. `src/lib/evals/patch-gate.ts` refuses such a patch (`GOLDEN_PROTECTED_PATHS`), and `src/lib/evals/golden.unit.test.ts` fails CI when a pinned case moves.
+- One change at a time. A patch that touches several things cannot say which one helped.
+- Held-out cases (`held_out: true`) are scored but never shown to an optimizer or a patch proposer.
+- No model from a Chinese maker on either side (student or reflection), the same rule as the model table.
+
+## Suites A, B and D
+
+Eric named the frozen sets A, B and D. This is the repo's reading of those names. Correct it here and in `src/lib/evals/golden.ts` if it is wrong.
+
+| Group | Suites | What it guards |
+|---|---|---|
+| A | `ask-mindy` | Ask Mindy end to end: R10 regressions, competition, benchmark, trajectory and failure cases. Blockers decide keep-or-drop. |
+| B | `extraction` | Compliance-matrix extraction. The first optimizer target. **It has no reviewed gold file yet** (`scripts/extraction-eval/gold/` is empty), so it pins 0 cases and cannot score a candidate until gold is reviewed. |
+| D | `ask-mindy-routing`, `search-plan` | Deterministic Ask Mindy understanding: tool routing and the search planner. Already blocks merges in CI. |
+
+`evals/golden/manifest.json` pins every case in these groups by the SHA-256 of its canonical JSON. `npx tsx --tsconfig tsconfig.json scripts/eval/golden.mts` checks it. `npx tsx --tsconfig tsconfig.json scripts/eval/golden.mts --refreeze` re-pins, only in a reviewed PR that says why.
+
+## Step 1: failed traces become cases
+
+`evals/cases/ask-mindy-failures.json` holds questions that went wrong in a recorded run, what was observed, and the check that catches it. They run as `fail:` cases in the `ask-mindy` suite, all blockers.
+
+| Failure class | Check |
+|---|---|
+| `wrong_tool_first` | Trajectory: first tool, `before`, `not_called` |
+| `repeat_call` | Trajectory: `max_calls` |
+| `missed_field` | `required_if_in_evidence`: when the turn's tool results hold the fact, the answer states it. When they no longer do, the check does not apply. |
+| `hallucinated_number` | `grounded_figures`: every dollar figure and date is in a tool result |
+| `invented_entity` | `grounded_names`: a listed name may appear only when a tool result has it |
+
+`src/lib/evals/failure-cases.unit.test.ts` replays each case's recorded failure through its own checks. It must fail, or the case would not have caught it.
+
+The first 11 cases come from the frozen harness held-out run (`docs/benchmarks/harness/heldout-v2-2026-12-11/`), the 2026-10-02 routing audit and the 2026-10-04 document-paging bug.
+
+## Step 2: a trace per case
+
+Every `ask-mindy` case run writes `<out>/traces/<config>/<case>.run<N>.json`: the ordered tool calls with arguments, status, error category and the result excerpt the grader read, plus the answer, the answering model, cost, timing and the verdict (`src/lib/evals/case-trace.ts`). Traces stay in `--out`, never in the repo, because a result can hold contact details.
+
+To draft new cases from a run:
+
+```bash
+npx tsx --tsconfig tsconfig.json scripts/eval/mine-failures.mts --from <the run's --out dir>
+```
+
+It writes `failure-drafts.json` next to the traces: one inactive draft per case and failure class, with contact details scrubbed (`src/lib/evals/trace-mine.ts`). A person reads each draft against its trace, fixes the check, adds `"blocker": true` and moves it into `evals/cases/ask-mindy-failures.json`, then re-pins the golden set in the same PR.
+
+## Step 3: the patch step
+
+Eric, 2026-12-12: the patch step is a prompt optimizer, and **DSPy with GEPA** is the one to use. A reflection model reads failed traces and scores and writes a new instruction. It keeps a pool of candidates and drops any that lose on the metric.
+
+- Wrap **one** instruction, never all of Ask Mindy. The first target is the extraction prompt (Suite B). Tool choice in Suite A comes second.
+- The metric is the deterministic check (for B: every field correct, valid JSON, no extra fields; for A: the case's assertions), never a 1–10 judge score.
+- The student is the candidate model. The reflection model is Claude, GPT or Gemini.
+- Run GEPA in light mode, about six candidates.
+- Skip TextGrad, MIPROv2 (it needs about 200 labelled examples) and hosted trace products. Never send solicitation or Vault text to a hosted optimizer.
+
+The GEPA runner for Suite B (planned) waits on reviewed gold files in `scripts/extraction-eval/gold/`.
+
+## Step 4: keep or drop
+
+Run the same suite on the same config before and after the patch, then:
+
+```bash
+npx tsx --tsconfig tsconfig.json scripts/eval/patch-gate.mts --before <before>/run-<config>.json --after <after>/run-<config>.json --base origin/main
+```
+
+`decidePatch` (`src/lib/evals/patch-gate.ts`) returns KEEP only when all of these hold:
+
+1. The patch changes only allowlisted harness files (`HARNESS_PATCH_PATHS`) and nothing protected.
+2. Both runs graded the same frozen cases, with the same expected answers, and neither stopped early.
+3. No blocker case that passed before does anything but pass after. A fail, an error, an ungraded run or a missing case all count as a drop.
+4. No other case regressed.
+5. Cost per case is not higher. Unmeasured cost is not read as $0, so it drops the patch.
+6. At least one case improved.
+
+KEEP means "open a draft PR with both runs in its Proof section". The release path is unchanged: independent review, then Max or Eric merges by tier.
