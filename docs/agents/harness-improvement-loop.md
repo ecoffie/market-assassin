@@ -94,3 +94,20 @@ npx tsx --tsconfig tsconfig.json scripts/eval/patch-gate.mts --before <before>/r
 6. At least one case improved.
 
 KEEP means "open a draft PR with both runs in its Proof section". The release path is unchanged: independent review, then Max or Eric merges by tier.
+
+## Running it continuously (poteto-mode Hillclimb)
+
+Eric, 2026-12-12: run loop 2 with the poteto-mode Hillclimb playbook, autonomously. One cycle is:
+
+1. **Pick one failing, non-held-out case** from the suite's last run (Suite D is free and deterministic, so it goes first; Suite A needs a preview and the test account; Suite B waits on gold). Never tune on a `held_out` case: report it only.
+2. **Write one hypothesis grounded in a mechanism** ("P2 names 'where do I start' as find intent, but `FIND_PHRASE_SIGNAL` lacks it"), and make the smallest change in an allowlisted harness file. Commit it on the cycle branch.
+3. **Measure and decide** with the lever, which runs the suite on the base and the candidate in throwaway worktrees, runs the eval and chat unit tests on the candidate, applies `decidePatch` and appends a row to the decision log:
+
+   ```bash
+   npx tsx --tsconfig tsconfig.json scripts/eval/hillclimb.mts --suite ask-mindy-routing --hypothesis "<mechanism>" --base origin/main --candidate HEAD
+   ```
+
+4. **KEEP** (exit 0): leave the commit; it ships in the cycle's draft PR with the decision-log row in Proof. **DROP** (exit 1): `git revert` or drop the commit and log why. Either way, the next cycle starts from the newest kept commit.
+5. **Stop predicate:** every non-held-out case in the suite passes, or three cycles in a row drop. Never relax the predicate to stop; say which one ended the run.
+
+The decision log is `~/.cache/mindy-hillclimb/decision.tsv`, outside the tree (columns: id, at, suite, hypothesis, change, base, candidate, before, after, delta, held_out_after, tests, verdict, note). Baselines are re-recorded on `main` after the PR merges, never on the cycle branch. Agents never merge, deploy, or edit golden cases or baselines inside a cycle.
