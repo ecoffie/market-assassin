@@ -70,7 +70,7 @@ describe('forecasts page (#1673)', () => {
   });
 
   it('partial coverage names the uncovered buyers by label', () => {
-    const r = render({ acc: [1], total: 1, coverage: 'partial', gaps: [{ requested: 'FAA', label: 'Federal Aviation Administration' }, { requested: 'NOAA' }] });
-    expect(r.count).toContain('Not covered: Federal Aviation Administration, NOAA');
+    const r = render({ acc: [1], total: 1, coverage: 'partial', gaps: [{ requested: 'DLA', label: 'Defense Logistics Agency' }, { requested: 'NOAA' }] });
+    expect(r.count).toContain('Not covered: Defense Logistics Agency, NOAA');
   });
 });

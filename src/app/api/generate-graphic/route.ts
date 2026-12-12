@@ -99,6 +99,7 @@ ${postContent}`;
       maxTokens: 400,
       temperature: 0.9,
       job: 'drafting',
+      tool: 'linkedin_graphic',
     });
     const rawContent = text.trim();
 

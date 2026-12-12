@@ -42,6 +42,8 @@ Eric gives release decisions in Max’s Release Bay chat. GitHub `next:*` labels
 
 [Advisory reviewers and read-only executors](advisory-reviewers.md) may report findings to builders. Counting reviews come from the independently assigned Reviewer A and Reviewer B roles, or from Release Bay where the tier permits one independent review. A session that built or pushed to the PR, and any reviewer from a model family that helped build it, cannot count. For HIGH PRs built by Gemini (AG-1, AG-2 or AG-3), Reviewer B (Codex) is the second reviewer. While Claude is unavailable, AG-2 (Gemini) is the second reviewer for Builder Codex, mixed Claude and Codex, and Cursor-built HIGH PRs. Reviewer B never reviews Codex-built PRs.
 
+**Cross-LLM review before any merge (Eric, 2026-12-12: "before merge anything must pass by a reviewer from another llm").** No PR merges, on any tier and by any route (the LOW train, `merge-batch.ts`, a HIGH release, nightly auto-merge, or a session merging on Eric's "merge N"), unless at least one counting reviewer that runs a **different LLM from every model that wrote the PR** has passed it at the exact head being merged. For a Claude-built PR that means Reviewer A (Grok) or Reviewer B (Gemini or Codex), never a Claude reviewer alone. The review comment names the reviewer's model, and the merge record cites that comment. A PR without such a pass waits. This adds to the rules above and below; it replaces none of them.
+
 | Release | Who executes | Eric's part |
 |---|---|---|
 | Train: LOW only | The release controller, **Release Bay**, with `scripts/release/train.ts`; it verifies production | none per PR |
