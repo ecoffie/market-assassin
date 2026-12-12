@@ -11,6 +11,7 @@ const KNOWN_ON_RETIRING = [
   'ASK_MINDY_SLOTS.answerFallback',
   'ASK_MINDY_SLOTS.chat',
   'ASK_MINDY_SLOTS.downgrade',
+  'CALL_LLM_SLOTS.grok',
   'CALL_LLM_SLOTS.openai',
   'CALL_SITE_SLOTS.bidNoBid',
   'CALL_SITE_SLOTS.proposalBidGates',

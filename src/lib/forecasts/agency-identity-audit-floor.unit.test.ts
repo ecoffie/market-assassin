@@ -19,6 +19,10 @@ describe('verify:forecast-agency child check', () => {
     expect(VERIFY).toContain('since audit');
     expect(VERIFY).toContain('BELOW AUDIT');
   });
+  it('flags large growth for a re-audit (a floor alone cannot tell growth from an anchor matching extra rows)', () => {
+    expect(VERIFY).toContain('const reaudit = c.auditedRows > 0 && drift > Math.max(25, c.auditedRows * 0.5);');
+    expect(VERIFY).toContain('RE-AUDIT: grew >50% since audit');
+  });
 });
 
 describe('re-audited floors (measured 2026-12-12T16:05:40Z)', () => {

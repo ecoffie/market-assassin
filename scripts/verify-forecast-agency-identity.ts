@@ -108,12 +108,15 @@ async function main() {
     // a child that equals its parent is the 8,881-row false positive returning. Growth is printed on every run.
     const ok = got >= c.auditedRows && got < parent;
     const drift = got - c.auditedRows;
+    // A floor cannot tell healthy growth from an anchor that started matching EXTRA rows (e.g. generic parent rows) —
+    // exact equality used to. Large growth is therefore flagged for a re-audit (non-failing, but loud). Reviewer A on #3284.
+    const reaudit = c.auditedRows > 0 && drift > Math.max(25, c.auditedRows * 0.5);
     row(ok, `${c.key} (${c.coverage}/${c.confidence})`,
-      `${got} rows (audited floor ${c.auditedRows}${drift > 0 ? `, +${drift} since audit` : ''}${got < c.auditedRows ? '  ⚠ BELOW AUDIT — anchor lost rows' : ''}) · parent ${c.parent}=${parent}${got >= parent ? '  ⚠ NOT A SUBSET' : ''}`);
+      `${got} rows (audited floor ${c.auditedRows}${drift > 0 ? `, +${drift} since audit` : ''}${got < c.auditedRows ? '  ⚠ BELOW AUDIT — anchor lost rows' : ''}${reaudit ? '  ⚠ RE-AUDIT: grew >50% since audit — confirm the anchor still matches only this child' : ''}) · parent ${c.parent}=${parent}${got >= parent ? '  ⚠ NOT A SUBSET' : ''}`);
   }
 
   console.log('\nparent rolls up its children (child ⊂ parent, never the reverse):');
-  for (const pKey of ['NAVY', 'DHS', 'HHS', 'DOI', 'USDA', 'GSA']) {
+  for (const pKey of ['NAVY', 'DHS', 'HHS', 'DOI', 'USDA', 'GSA', 'Treasury']) {
     const kids = childrenOfForecastParent(pKey);
     if (!kids.length) continue;
     const parent = await countFor(pKey);
@@ -125,7 +128,7 @@ async function main() {
   console.log('\nsibling exclusivity (pairwise AND count — no row in two children of one parent):');
   // Counted PAIRWISE in SQL, never by collecting ids: PostgREST caps a select at 1,000 rows, so
   // gathering ids would measure the page, not the corpus, and report a fake zero.
-  for (const pKey of ['NAVY', 'DHS', 'HHS', 'DOI', 'GSA']) {
+  for (const pKey of ['NAVY', 'DHS', 'HHS', 'DOI', 'GSA', 'Treasury']) {
     const kids = childrenOfForecastParent(pKey);
     let overlaps = 0;
     for (let i = 0; i < kids.length; i++) {
