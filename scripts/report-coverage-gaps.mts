@@ -30,7 +30,8 @@ if (!takenAt) { console.log('\nFLOORS — no census snapshot yet (the coverage-c
 
 const census: CensusRow[] = [];
 for (let from = 0; ; from += 900) {
-  const page = await sb.from('data_coverage_census').select('source_agency,bureau,rows').eq('domain', 'forecast').eq('taken_at', takenAt).range(from, from + 899);
+  const page = await sb.from('data_coverage_census').select('source_agency,bureau,rows').eq('domain', 'forecast').eq('taken_at', takenAt)
+    .order('source_agency').order('bureau').range(from, from + 899); // stable order, or pages can overlap or skip
   if (page.error) { console.error('census page failed:', page.error.message); process.exit(2); }
   census.push(...(page.data as CensusRow[]));
   if ((page.data?.length ?? 0) < 900) break;
