@@ -9,7 +9,8 @@
  *      Enterprise and trial accounts are excluded; an access read that fails is "unknown" and excluded;
  *   2. the turn touched none of the user's own business information (BUSINESS_INFO_TOOLS / BUSINESS_INFO_SOURCES):
  *      such a turn stores no evidence and is never sampled;
- *   3. the evidence is younger than EVIDENCE_RETENTION_DAYS: a scheduled purge deletes it after that, and the sampler
+ *   3. the turn ran in the caller's OWN workspace (a client workspace or unresolved scope never stores evidence);
+ *   4. the evidence is younger than EVIDENCE_RETENTION_DAYS: a scheduled purge deletes it after that, and the sampler
  *      never reads older evidence.
  * Adding Eric's beta/demo list later is a change to EVIDENCE_ALLOWLIST (or its env list), not new code.
  */
@@ -33,12 +34,14 @@ export const EVIDENCE_ALLOWLIST = {
  * evidence and is never sampled.
  */
 export const BUSINESS_INFO_TOOLS = {
-  vault: ['search_my_vault', 'search_my_pursuit_documents'],
+  vault: ['search_my_vault', 'search_my_pursuit_documents', 'find_my_documents'],
   company_profile: ['get_company_profile', 'derive_company_keywords', 'match_company_to_pathways', 'capability_market_match'],
   past_performance: ['save_past_performance'],
   capability_statements_and_documents: ['create_document'],
   proposal_drafting: ['draft_proposal', 'draft_proposal_section', 'build_proposal_structure', 'one_click_proposal', 'export_proposal', 'get_proposal_job', 'extract_compliance_matrix', 'scan_proposal_compliance'],
   referee: ['referee_proposal_compliance'],
+  market_watches: ['list_market_schedules', 'schedule_market_search', 'update_market_schedule', 'delete_market_schedule'],
+  email_drafts: ['create_email_draft'],
   pipeline_and_crm: ['get_my_pipeline', 'add_contacts_to_crm', 'build_pursuit_dossier', 'evaluate_bid_decision'],
 } as const satisfies Record<string, readonly string[]>;
 
@@ -107,8 +110,11 @@ export async function evidenceForTurn(args: {
   email: string;
   tools: readonly string[];
   sources: readonly BusinessInfoSource[];
+  /** Whose workspace the turn ran in. Only the caller's own workspace may keep evidence; a client workspace or an unresolved scope never does. */
+  actingScopeKind: 'own' | 'client' | 'unavailable';
   results: ReadonlyArray<{ tool: string; content: string }>;
 }, opts: { plan?: PlanResolver; env?: Record<string, string | undefined> } = {}): Promise<{ evidence: string[]; evidence_basis: string } | { evidence_skipped: string }> {
+  if (args.actingScopeKind !== 'own') return { evidence_skipped: `acting_scope:${args.actingScopeKind}` };
   if (!args.results.length) return { evidence_skipped: 'no_tool_results' };
   const business = businessInfoTouched({ tools: args.tools, sources: args.sources });
   if (business) return { evidence_skipped: `business_info:${business}` };

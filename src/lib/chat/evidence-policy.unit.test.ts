@@ -4,6 +4,7 @@ const access = vi.hoisted(() => ({ tri: { level: 'free', source: 'free', trialEn
 vi.mock('@/lib/access/resolve-access', () => ({ resolveAccessTriState: async () => { if (access.throws) throw new Error('kv down'); return access.tri; } }));
 vi.mock('@/lib/access/current-plan', () => ({ resolvePlan: async () => access.plan }));
 
+import { CHAT_PRIVATE_READ_TOOLS } from './chat-tool-policy';
 import {
   appPlanResolver, BUSINESS_INFO_SOURCES, BUSINESS_INFO_TOOLS, buildEvidence, businessInfoTouched, evidenceEligibility, evidenceForTurn,
   EVIDENCE_MAX_CHARS, EVIDENCE_MAX_RESULTS, type PlanResolver,
@@ -64,10 +65,23 @@ describe('appPlanResolver: the app\'s own access resolvers', () => {
 describe('business information: a turn that touched it keeps no evidence', () => {
   it.each(Object.entries(BUSINESS_INFO_TOOLS).flatMap(([cat, tools]) => tools.map((t) => [cat, t])))('%s: %s', async (cat, tool) => {
     expect(businessInfoTouched({ tools: ['find_opportunities', tool] })).toBe(`tool:${cat}:${tool}`);
-    expect(await evidenceForTurn({ email: 'a@govcongiants.com', tools: [tool], sources: [], results: RESULTS })).toEqual({ evidence_skipped: `business_info:tool:${cat}:${tool}` });
+    expect(await evidenceForTurn({ email: 'a@govcongiants.com', tools: [tool], actingScopeKind: 'own', sources: [], results: RESULTS })).toEqual({ evidence_skipped: `business_info:tool:${cat}:${tool}` });
   });
   it.each(BUSINESS_INFO_SOURCES.map((s) => [s]))('source: %s', async (src) => {
-    expect(await evidenceForTurn({ email: 'a@govcongiants.com', tools: ['find_opportunities'], sources: [src], results: RESULTS })).toEqual({ evidence_skipped: `business_info:source:${src}` });
+    expect(await evidenceForTurn({ email: 'a@govcongiants.com', tools: ['find_opportunities'], actingScopeKind: 'own', sources: [src], results: RESULTS })).toEqual({ evidence_skipped: `business_info:source:${src}` });
+  });
+  it('every chat-private read tool is a business-information tool (a new private read tool cannot be missed)', () => {
+    const covered = new Set<string>(Object.values(BUSINESS_INFO_TOOLS).flat());
+    expect([...CHAT_PRIVATE_READ_TOOLS].filter((t) => !covered.has(t))).toEqual([]);
+  });
+  it.each([
+    ['vault', 'find_my_documents'],
+    ['market_watches', 'list_market_schedules'], ['market_watches', 'schedule_market_search'],
+    ['market_watches', 'update_market_schedule'], ['market_watches', 'delete_market_schedule'],
+    ['email_drafts', 'create_email_draft'],
+  ])('%s: %s is named and blocks storage even for an internal owner', async (cat, tool) => {
+    expect((BUSINESS_INFO_TOOLS as Record<string, readonly string[]>)[cat]).toContain(tool);
+    expect(await evidenceForTurn({ email: 'a@govcongiants.com', tools: [tool], actingScopeKind: 'own', sources: [], results: RESULTS })).toEqual({ evidence_skipped: `business_info:tool:${cat}:${tool}` });
   });
   it('the categories Eric named are all present', () => {
     expect(Object.keys(BUSINESS_INFO_TOOLS)).toEqual(expect.arrayContaining(['vault', 'company_profile', 'past_performance', 'capability_statements_and_documents', 'proposal_drafting', 'referee']));
@@ -76,24 +90,30 @@ describe('business information: a turn that touched it keeps no evidence', () =>
 });
 
 describe('evidenceForTurn: the write-time decision', () => {
+  it.each(['client', 'unavailable'] as const)('acting scope %s: no evidence, whatever the owner plan, and no plan read', async (kind) => {
+    const never: PlanResolver = async () => { throw new Error('plan read'); };
+    for (const email of ['a@govcongiants.com', 'buyer@customer.invalid']) {
+      expect(await evidenceForTurn({ email, tools: ['find_opportunities'], actingScopeKind: kind, sources: [], results: RESULTS }, { plan: never })).toEqual({ evidence_skipped: `acting_scope:${kind}` });
+    }
+  });
   it('eligible owner + market-data turn: evidence stored with its basis', async () => {
-    expect(await evidenceForTurn({ email: 'buyer@customer.invalid', tools: ['find_opportunities'], sources: [], results: RESULTS }, { plan: free }))
+    expect(await evidenceForTurn({ email: 'buyer@customer.invalid', tools: ['find_opportunities'], actingScopeKind: 'own', sources: [], results: RESULTS }, { plan: free }))
       .toEqual({ evidence: ['find_opportunities: {"items":[{"title":"Navy IT"}]}'], evidence_basis: 'free_plan' });
   });
   it('a paid customer\'s turn stores nothing', async () => {
-    expect(await evidenceForTurn({ email: 'buyer@customer.invalid', tools: ['find_opportunities'], sources: [], results: RESULTS }, { plan: paid })).toEqual({ evidence_skipped: 'paid_plan' });
+    expect(await evidenceForTurn({ email: 'buyer@customer.invalid', tools: ['find_opportunities'], actingScopeKind: 'own', sources: [], results: RESULTS }, { plan: paid })).toEqual({ evidence_skipped: 'paid_plan' });
   });
   it('plan change: free → paid stops new storage on the next turn', async () => {
     let plan: 'free' | 'paid' = 'free';
     const live: PlanResolver = async () => plan;
-    const turn = { email: 'buyer@customer.invalid', tools: ['find_opportunities'], sources: [], results: RESULTS };
+    const turn = { email: 'buyer@customer.invalid', tools: ['find_opportunities'], actingScopeKind: 'own' as const, sources: [], results: RESULTS };
     expect(await evidenceForTurn(turn, { plan: live })).toHaveProperty('evidence');
     plan = 'paid';
     expect(await evidenceForTurn(turn, { plan: live })).toEqual({ evidence_skipped: 'paid_plan' });
   });
   it('no tool results: nothing to store, and no plan read', async () => {
     const never: PlanResolver = async () => { throw new Error('plan read'); };
-    expect(await evidenceForTurn({ email: 'buyer@customer.invalid', tools: [], sources: [], results: [] }, { plan: never })).toEqual({ evidence_skipped: 'no_tool_results' });
+    expect(await evidenceForTurn({ email: 'buyer@customer.invalid', tools: [], actingScopeKind: 'own', sources: [], results: [] }, { plan: never })).toEqual({ evidence_skipped: 'no_tool_results' });
   });
   it('evidence is capped by count and length', () => {
     const many = Array.from({ length: 20 }, (_, i) => ({ tool: `t${i}`, content: 'x'.repeat(EVIDENCE_MAX_CHARS + 50) }));

@@ -3498,6 +3498,7 @@ export async function POST(request: NextRequest) {
           // free plan resolved now) on a turn that touched none of their business information. Never throws.
           const evidenceFields = await evidenceForTurn({
             email: auth.email!,
+            actingScopeKind: actingScope.kind,
             tools: turnTrace.tool_executions.map((r) => r.tool),
             sources: [
               ...(documentContext ? ['uploaded_documents' as const] : []),

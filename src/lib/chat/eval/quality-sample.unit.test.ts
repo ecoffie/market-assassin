@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { qualityAlert, qualityReport, sampleEvidenceAnswers, scoreSample, type MessageRow, type SampleDb, type SessionRow } from './quality-sample';
-import type { PlanResolver } from '@/lib/chat/evidence-policy';
+import { BUSINESS_INFO_TOOLS, type PlanResolver } from '@/lib/chat/evidence-policy';
 
 /** Synthetic addresses only (.invalid / the internal domain); no real account. */
 const NOW = new Date('2026-12-05T12:00:00Z');
@@ -49,6 +49,12 @@ describe('sampleEvidenceAnswers: only eligible owners, re-checked now; a paid cu
   it('a turn whose trace shows a business-information tool is excluded, even with evidence', async () => {
     const vault = ans('m1', 's1', 2, { ...EV, tool_executions: [{ tool: 'find_opportunities' }, { tool: 'search_my_vault' }] });
     const r = await sampleEvidenceAnswers(fakeDb([vault], [{ id: 's1', user_email: 'analyst@govcongiants.com' }]), { since: SINCE, now: NOW, limit: 5 });
+    expect(r).toMatchObject({ samples: [], excluded: { business_info: 1 } });
+  });
+
+  it.each(Object.values(BUSINESS_INFO_TOOLS).flat().map((t) => [t]))('sample time: a stored turn whose trace shows %s is excluded', async (tool) => {
+    const a = ans('m1', 's1', 2, { ...EV, tool_executions: [{ tool: 'find_opportunities' }, { tool }] });
+    const r = await sampleEvidenceAnswers(fakeDb([a], [{ id: 's1', user_email: 'analyst@govcongiants.com' }]), { since: SINCE, now: NOW, limit: 5 });
     expect(r).toMatchObject({ samples: [], excluded: { business_info: 1 } });
   });
 

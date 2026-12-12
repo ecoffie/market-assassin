@@ -37,6 +37,13 @@ vi.mock('@/lib/access/resolve-access', () => ({
   hasProAccess: async () => true,
   resolveAccessTriState: async (e: string) => (access.paid.has(e) ? { level: 'pro', source: 'stripe', trialEndsAt: null } : { level: 'free', source: 'free', trialEndsAt: null }),
 }));
+const scopeState = vi.hoisted(() => ({ kind: 'own' as 'own' | 'client' | 'unavailable' }));
+vi.mock('@/lib/chat/chat-acting-scope', async (orig) => ({
+  ...(await orig<object>()),
+  resolveChatActingScope: async (email: string) =>
+    scopeState.kind === 'client' ? { kind: 'client', email, workspaceId: 'ws-1', vaultEmail: 'client-ws@customer.invalid' }
+      : scopeState.kind === 'unavailable' ? { kind: 'unavailable', email } : { kind: 'own', email },
+}));
 vi.mock('@/lib/access/current-plan', () => ({ resolvePlan: async () => 'free' }));
 const profile = { block: '' };
 vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => null, loadBidderProfileResult: async () => ({ status: 'empty' as const, profile: {} }), formatProfileForPrompt: () => profile.block }));
@@ -139,6 +146,7 @@ const assistantTrace = async () => {
 describe('chat route: evidence is stored only for eligible owners on non-business turns', () => {
   beforeEach(() => {
     written.length = 0;
+    scopeState.kind = 'own';
     access.paid = new Set();
     state.toolContent = '{"ok":true,"results":[{"title":"Navy IT modernization"}]}';
     state.plannerCalls = [{ id: 'c1', function: { name: 'get_expiring_contracts', arguments: '{}' } }];
@@ -179,6 +187,17 @@ describe('chat route: evidence is stored only for eligible owners on non-busines
     await ask('Which Navy IT contracts expire next year?');
     expect((await assistantTrace())?.evidence_skipped).toBe('business_info:source:private_documents');
     privateMarker.on = false;
+  });
+
+  it.each(['client', 'unavailable'] as const)('a %s acting scope: no evidence is stored, even for an internal owner', async (kind) => {
+    ME = 'analyst@govcongiants.com';
+    scopeState.kind = kind;
+    await ask('Which Navy IT contracts expire next year?');
+    const t = await assistantTrace();
+    expect(t).not.toBeNull();
+    expect(t).not.toHaveProperty('evidence');
+    expect(t?.evidence_skipped).toBe(`acting_scope:${kind}`);
+    expect(JSON.stringify(written)).not.toContain('Navy IT modernization');
   });
 
   it('an internal owner on a market-data turn: evidence stored (basis internal), no plan read needed', async () => {
