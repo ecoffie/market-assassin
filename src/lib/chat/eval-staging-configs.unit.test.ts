@@ -62,3 +62,14 @@ describe('benchmark staging configs: Claude arms (preview only)', () => {
     expect(resolveAnswerChain({ OPENAI_API_KEY: 'k' }, { primaryModel: 'claude-opus-5-5', primaryProvider: 'anthropic' })).toEqual([{ provider: 'openai', model: 'gpt-4o-mini' }]);
   });
 });
+
+describe('benchmark staging configs: research model (preview only)', () => {
+  it.each([
+    ['research-opus-5.5', 'claude-opus-5-5'],
+    ['research-sonnet-5.5', 'claude-sonnet-5-5'],
+    ['research-haiku-5.5', 'claude-haiku-5-5'],
+  ])('%s sets only the research model (effort stays the production setting)', (name, model) => {
+    expect(STAGING_MODEL_CONFIGS[name]).toEqual({ env: { ASK_MINDY_RESEARCH_MODEL: model } });
+  });
+});
+

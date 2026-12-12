@@ -118,6 +118,7 @@ describe('suiteRunFingerprint: per-suite fingerprint from the frozen case list +
     expect(requestedModels({ env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: 'openai:gpt-6-luna, groq:openai/gpt-oss-120b' } }))
       .toEqual(['openai:gpt-6.1-terra', 'fallback:openai:gpt-6-luna', 'fallback:groq:openai/gpt-oss-120b']);
     expect(requestedModels({ env: {}, answerPrimary: 'forced-failure' })).toEqual(['answer-primary:forced-failure']);
+    expect(requestedModels({ env: { ASK_MINDY_RESEARCH_MODEL: 'claude-haiku-5-5' } })).toEqual(['research:anthropic:claude-haiku-5-5']);
     expect(requestedModels({ env: {} })).toBeNull();
   });
 });

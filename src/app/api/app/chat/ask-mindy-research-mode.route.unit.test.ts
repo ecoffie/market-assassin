@@ -60,7 +60,7 @@ vi.mock('@/lib/chat/generate-document-tool', async (orig) => {
 });
 vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { create: (...a: unknown[]) => h.create(...a) }; } }));
 
-const ENV_KEYS = ['OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ASK_MINDY_INTELLIGENCE_GATE', 'ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODE', 'ASK_MINDY_RESEARCH_MODE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODEL', 'VAULT_GENERATED_FILES'] as const;
+const ENV_KEYS = ['OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ASK_MINDY_TRACE_EVENTS', 'VERCEL_ENV', 'ASK_MINDY_RESEARCH_EFFORT', 'ASK_MINDY_INTELLIGENCE_GATE', 'ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODE', 'ASK_MINDY_RESEARCH_MODE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODEL', 'VAULT_GENERATED_FILES'] as const;
 const saved: Record<string, string | undefined> = {};
 const openaiCalls: string[] = [];
 const openaiTools: string[] = [];
@@ -376,6 +376,30 @@ describe('research mode in the chat route', () => {
       usage: { input: 700, output: 30 },
       error: { class: 'credit_balance_too_low', status: 400, steps: 1, call_count: 1 },
     });
+  });
+
+  it('benchmark: a research staging config picks the research model on a traced preview only', async () => {
+    flagOn();
+    const withHeader = (name: string) => {
+      const r = chatRequest({ message: Q, email: EMAIL });
+      return new Request(r.url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-ask-mindy-staging-config': name }, body: JSON.stringify({ message: Q, email: EMAIL }) });
+    };
+    const modelsFor = async (name: string) => {
+      h.create.mockClear();
+      vi.resetModules(); // the trace gate is read when the route module loads
+      const { POST } = await import('./route');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await withinMs(readSse(await POST(withHeader(name) as any)), 5000, 'chat stream');
+      return [...new Set(h.create.mock.calls.map((c) => (c[0] as { model: string; output_config?: { effort?: string } }).model))];
+    };
+    // Production (no trace gate): the header is ignored, Opus runs.
+    expect(await modelsFor('research-haiku-5.5')).toEqual(['claude-opus-5-5']);
+    process.env.ASK_MINDY_TRACE_EVENTS = 'true'; process.env.VERCEL_ENV = 'preview';
+    expect(await modelsFor('research-haiku-5.5')).toEqual(['claude-haiku-5-5']);
+    expect(await modelsFor('research-sonnet-5.5')).toEqual(['claude-sonnet-5-5']);
+    expect(await modelsFor('research-opus-5.5')).toEqual(['claude-opus-5-5']);
+    process.env.VERCEL_ENV = 'production';
+    expect(await modelsFor('research-sonnet-5.5')).toEqual(['claude-opus-5-5']);
   });
 
   it('a research failure is recorded and alerted through the provider-event path (2026-12-04/05: 782 failures, found days later)', async () => {

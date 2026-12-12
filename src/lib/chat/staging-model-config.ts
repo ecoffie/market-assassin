@@ -79,6 +79,11 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   ...claudeArm('opus-5.5-high', 'claude-opus-5-5', 'high'),
   ...claudeArm('sonnet-5.5-medium', 'claude-sonnet-5-5', 'medium'),
   ...claudeArm('haiku-5.5-medium', 'claude-haiku-5-5', 'medium'),
+  // Benchmark research arms (preview only): Research Mode (production's main path: Opus at the production effort) on
+  // another Claude model. Only the research model changes; the preview must have ASK_MINDY_RESEARCH_MODE on.
+  'research-opus-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-opus-5-5' } },
+  'research-sonnet-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-sonnet-5-5' } },
+  'research-haiku-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-haiku-5-5' } },
   // Eval (#2970 step 2D): the current model selection with a fixed tool list, compared with `current`.
   'current-fixed-tools': { env: {}, fixedToolOrder: true },
 };

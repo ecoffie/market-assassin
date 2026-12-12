@@ -1585,7 +1585,8 @@ export async function POST(request: NextRequest) {
             const rmStarted = Date.now();
             // Beta label: the chat tags this answer and its progress line (only research turns carry it).
             send({ type: 'mode', mode: 'research', beta: true, label: RESEARCH_BETA_LABEL });
-            const model = researchModel();
+            // A preview staging config may name the research model (benchmark arms); production reads the env.
+            const model = researchModel(modelEnv);
             const rmTrace: Record<string, unknown> = {
               engine: 'research_mode', model, beta: true, label: RESEARCH_BETA_LABEL,
               ...(turnImages.length ? { screenshots: turnImages.length } : {}),
@@ -1678,7 +1679,7 @@ export async function POST(request: NextRequest) {
                 systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : ''),
                 conversation,
                 tools: rmTools,
-                effort: process.env.ASK_MINDY_RESEARCH_EFFORT || 'high',
+                effort: modelEnv.ASK_MINDY_RESEARCH_EFFORT || 'high',
                 // Asked for a report: if research stops before it was written, the report is written from what was gathered.
                 reportTool: genDoc && rmTools.some((t) => t.name === CREATE_DOCUMENT) && wantsReport(splitViewPreamble(message).rest || message) ? CREATE_DOCUMENT : null,
                 onCalls: (cs) => { for (const c of cs) send({ type: 'progress', message: progressLine(toolLabel(c.name)) }); },
