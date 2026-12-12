@@ -232,7 +232,11 @@ export interface ForecastChildIdentity {
   /** THIN = real but small; PARTIAL = known mapping gaps. Never presented as comprehensive. */
   coverage: 'represented' | 'partial' | 'thin';
   confidence: 'deterministic' | 'high_confidence';
-  /** Exact row count measured at audit time — a regression anchor, not a runtime value. */
+  /**
+   * Row count measured at audit time — a regression FLOOR, not a runtime value. The forecast corpus grows daily
+   * (sync crons), so the live count is expected to be ≥ this; a live count BELOW it means the anchor lost rows and
+   * fails `npm run verify:forecast-agency`. Re-audit when growth makes the floor stale.
+   */
   auditedRows: number;
   note?: string;
 }
@@ -279,11 +283,13 @@ export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
   { key: 'CMS', label: 'Centers for Medicare & Medicaid Services', parent: 'HHS', parentSourceAgency: 'HHS',
     aliases: ['CMS', 'CENTERS FOR MEDICARE AND MEDICAID SERVICES', 'CENTERS FOR MEDICARE MEDICAID SERVICES', 'MEDICARE AND MEDICAID'],
     anchor: { kind: 'bureau_exact', values: ['HHS CMS'] },
-    coverage: 'represented', confidence: 'deterministic', auditedRows: 80 },
+    // RE-AUDITED 2026-12-12T16:05:40Z (read-only, Eric's local session): 144 rows (was 80 at the 2026-09-14 audit).
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 144 },
   { key: 'NIH', label: 'National Institutes of Health', parent: 'HHS', parentSourceAgency: 'HHS',
     aliases: ['NIH', 'NATIONAL INSTITUTES OF HEALTH', 'NATIONAL INSTITUTE OF HEALTH'],
     anchor: { kind: 'bureau_exact', values: ['HHS NIH'] },
-    coverage: 'represented', confidence: 'deterministic', auditedRows: 34 },
+    // RE-AUDITED 2026-12-12T16:05:40Z: 290 rows (was 34 at the 2026-09-14 audit).
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 290 },
   // MEASURED 2026-12-12T16:05:40Z: bureau "HHS FDA" (1,033 rows), "HHS CDC" (560 rows).
   { key: 'FDA', label: 'Food and Drug Administration', parent: 'HHS', parentSourceAgency: 'HHS',
     aliases: ['FDA', 'FOOD AND DRUG ADMINISTRATION', 'US FOOD AND DRUG ADMINISTRATION', 'U S FOOD AND DRUG ADMINISTRATION'],
