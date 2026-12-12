@@ -25,7 +25,7 @@ const dhsRow = (i: number) => ({
 });
 const doeRow = (i: number) => ({
   ...dhsRow(i), source_agency: 'DOE', external_id: `DOE-${i}`,
-  incumbent_contract_number: 'X', performance_end_date: '2027-01-01',
+  incumbent_contract_number: 'X', performance_end_date: '2025-01-01',
 });
 
 async function treasuryRows(): Promise<Record<string, unknown>[]> {
@@ -33,7 +33,7 @@ async function treasuryRows(): Promise<Record<string, unknown>[]> {
     const method = JSON.parse(init.body).method as string;
     return { ok: true, status: 200, json: async () => (method === 'getData' ? DATA : { returnValue: [] }) };
   };
-  const rows = await fetchTreasuryForecastRows(impl as never, () => new Date('2026-12-12T00:00:00Z'));
+  const rows = await fetchTreasuryForecastRows(impl as never, () => new Date('2025-06-01T00:00:00Z'));
   return rows.map((r) => ({ ...r, map_lat: null, map_lng: null, map_loc_source: null }));
 }
 
