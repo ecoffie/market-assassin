@@ -142,3 +142,20 @@ describe('compareConfigs', () => {
     expect(compareConfigs([await runOf('current', {})])).toEqual({ verdicts: [], exit: 0 });
   });
 });
+
+describe('suiteRunFingerprint deployed commit (#3034 item 2)', () => {
+  it('records settings.deployed_sha when given (null = unknown), and a different served commit changes the id', async () => {
+    const { suiteRunFingerprint } = await import('./harness');
+    const s = suiteOf([{ id: 'a' }], (x) => ({ id: x.id, pass: true, failures: [] }), 'model');
+    const base = { git: { sha: 'abc', dirty: false }, budgetUsd: 1 };
+    const none = suiteRunFingerprint(s, ctx(), base);
+    const a = suiteRunFingerprint(s, ctx(), { ...base, deployedSha: 'a'.repeat(40) });
+    const b = suiteRunFingerprint(s, ctx(), { ...base, deployedSha: 'b'.repeat(40) });
+    const unknown = suiteRunFingerprint(s, ctx(), { ...base, deployedSha: null });
+    expect(none.settings).not.toHaveProperty('deployed_sha');
+    expect(a.settings?.deployed_sha).toBe('a'.repeat(40));
+    expect(unknown.settings?.deployed_sha).toBeNull();
+    expect(new Set([none.id, a.id, b.id, unknown.id]).size).toBe(4);
+  });
+});
+
