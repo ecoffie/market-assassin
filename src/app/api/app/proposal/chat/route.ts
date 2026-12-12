@@ -279,18 +279,18 @@ export async function POST(request: NextRequest) {
         // cheap fallback; callLLM('reasoning') the deep fallback (Claude last).
         const openaiKey = process.env.OPENAI_API_KEY;
         // Proposal chat is the drafting assistant — it extracts exact clauses and
-        // writes sections, so quality pays (Eric, Jul 2). Lead with full gpt-4o.
+        // writes sections, so quality pays (Eric, Jul 2). It leads with the quality
+        // OpenAI model: gpt-6.1-terra since 2026-12-12 (gpt-4o shuts down 2027-01-14).
         // The per-user budget cap below already downgrades heavy users to Groq, so
         // the margin is protected even at the higher model. PROPOSAL_CHAT_OPENAI_MODEL
         // can dial it back if needed. Proposal chat deliberately does NOT read
-        // CHAT_OPENAI_MODEL: that variable is Ask Mindy's, and this route sends raw
-        // temperature/max_tokens and falls silently to Groq on any rejection, so an
-        // Ask Mindy model switch must never move it (2026-11-15, B2 step 2 hold).
-        const chatModel = resolveSlot(CALL_SITE_SLOTS.proposalChat); // PROPOSAL_CHAT_OPENAI_MODEL || gpt-4o (model-table.ts)
+        // CHAT_OPENAI_MODEL: that variable is Ask Mindy's, so an Ask Mindy model
+        // switch must never move it (2026-11-15, B2 step 2 hold).
+        const chatModel = resolveSlot(CALL_SITE_SLOTS.proposalChat); // PROPOSAL_CHAT_OPENAI_MODEL || gpt-6.1-terra (model-table.ts)
         // OpenAI params come from openAiChatParams (Ask Mindy's B2 helper): a GPT-5/6 model gets
         // max_completion_tokens + reasoning_effort and no temperature. Raw temperature/max_tokens
         // would be a 400 there, and this route falls silently to Groq on any non-OK response.
-        // gpt-4o / gpt-4o-mini get the same temperature + max_tokens as before.
+        // A non-reasoning model (e.g. gpt-4o-mini via the env override) gets temperature + max_tokens.
         const params = (provider: 'openai' | 'groq', model: string): Record<string, unknown> =>
           provider === 'openai'
             ? openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS })
