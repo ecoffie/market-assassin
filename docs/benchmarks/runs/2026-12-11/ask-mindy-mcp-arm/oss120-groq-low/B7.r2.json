@@ -1,0 +1,22 @@
+{
+ "id": "B7",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-groq-low",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "Subject: Introducing Larkspur Field Services – Your SDVOSB Partner for Facility & Grounds Support\n\nDear Small‑Business Office Team,\n\nI hope you’re doing well. My name is [Your Name] and I lead business development for **Larkspur Field Services, LLC**, a Service‑Disabled Veteran‑Owned Small Business (SDVOSB) headquartered in Fayetteville, NC.\n\nWe specialize in comprehensive facilities operations and maintenance—including HVAC, electrical, plumbing, grounds care, snow removal, and minor construction/renovation projects up to $2 million. Our core strengths are:\n\n* **Rapid 24‑hour emergency response** within a 60‑mile radius of Fort Bragg  \n* **OSHA‑30 certified supervisors** ensuring safety and compliance on every job  \n* Proven performance on government contracts (e.g., county facilities maintenance, regional hospital HVAC replacement, and base grounds‑maintenance subcontract work) with a solid bonding capacity of $3 M per project and $8 M aggregate.\n\nWe would welcome the opportunity to discuss how Larkspur can support Fort Bragg’s facility‑support needs, especially in the areas of preventative maintenance, emergency repairs, and grounds upkeep. Please let us know a convenient time for a brief call or meeting, or feel free to reach out directly at **info@larkspur.example.com** or **[Phone Number]**.\n\nThank you for your consideration. We look forward to the possibility of serving the Army’s mission‑critical infrastructure.\n\nRespectfully,\n\n[Your Full Name]  \nBusiness Development Manager  \nLarkspur Field Services, LLC  \ninfo@larkspur.example.com  \n[Phone Number]  \n[Company Website – if applicable]",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Groq"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19739,
+ "output_tokens": 368,
+ "cost_usd": 0.00370315,
+ "seconds": 1,
+ "error": null
+}

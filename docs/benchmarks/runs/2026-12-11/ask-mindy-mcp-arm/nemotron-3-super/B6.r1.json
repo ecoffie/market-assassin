@@ -1,0 +1,25 @@
+{
+ "id": "B6",
+ "run": 1,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "nemotron-3-super",
+ "model": "nvidia/nemotron-3-super-120b-a12b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "\n\nFor the Department of Defense in FY2026, the statutory goal for SDVOSB set-aside contracts is **5%** of eligible contracting dollars. The actual SDVOSB set-aside spending reported is **0.2%**, leaving a gap of **4.8 percentage points** below the goal.  \n\n*(Note: This “set-aside indicator” measures only contracts awarded through SDVOSB set-aside vehicles; SDVOSBs also win full‑and‑open contracts, which are not captured here. The goal stems from 15 U.S.C. 644(g) and was raised to 5% starting FY2025 by Pub. L. 118‑31, §863.)*  \n\nTo help you identify where to start looking for opportunities near Fort Bragg, **what products or services do you offer?** (For example: IT services, facilities maintenance, logistics, construction, medical supplies, etc.)  \n\nOnce you tell me what you sell, I can search for current, upcoming, and likely‑to‑recompete opportunities that match your offering and your SDVOSB status in that area.",
+ "tool_calls": [
+  {
+   "tool": "get_sba_goaling_share",
+   "args": {
+    "agency": "Department of Defense"
+   },
+   "result_excerpt": "{\"agency\":\"Department of Defense\",\"fiscal_year\":2026,\"total_obligated\":455626446647.26,\"spending_scope\":\"REQUESTED\",\"recipient_small_business_share\":19.4,\"goals\":[{\"key\":\"small_business\",\"category\":\"Small Business (prime): combined set-aside-code share\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":23,\"actual_setaside_pct\":null,\"gap_pct\":null,\"meets_goal\":null,\"status_label\":\"Set-aside indicator unavailable (unknown, not below the 23% goal)\"},{\"key\":\"sdb_8a\",\"category\":\"8(a) / SDB\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":5,\"actual_setaside_pct\":null,\"gap_pct\":null,\"meets_goal\":null,\"status_label\":\"Set-aside indicator unavailable (unknown, not below the 5% goal)\"},{\"key\":\"sdvosb\",\"category\":\"SDVOSB\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":5,\"actual_setaside_pct\":0.2,\"gap_pct\":-4.8,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 5% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"wosb\",\"category\":\"WOSB / EDWOSB\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":5,\"actual_setaside_pct\":0.1,\"gap_pct\":-4.9,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 5% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"hubzone\",\"category\":\"HUBZone\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":3,\"actual_setaside_pct\":null,\"gap_pct\":null,\"meets_goal\":null,\"status_label\":\"Set-aside indicator unavailable (unknown, not below the 3% goal)\"}],\"_meta\":{\"grounded\":true,\"degraded\":false,\"fiscal_year\":2026,\"small_business_setaside_share\":null,\"recipient_small_business_share\":19.4,\"meets_small_business_goal\":null,\"basis\":\"SET-ASIDE INDICATOR: set-aside-CODE obligations (USASpending) vs. statutory government-wide goals — a FLOOR on true small-business achievement, NOT the official SBA Scorecard (small firms also win full-and-open dollars this does not count). The Small Business (prime) row is the COMBINED set-aside-code share (every set-aside program summed). recipient_small_business_share is a separate, broader read of who won (small-business recipients, set-aside or not). Neither share is the 23% goaling figure (different eligible-dollar base). toptier_code 097 on a Navy row is the DoD parent, not a claim the dollars are all of DoD.\",\"goal_source\":\"15 U.S.C. 644(g). The SDVOSB goal is 3% through FY2024 and 5% from FY2025 (Pub. L. 118-31, FY2024 NDAA, §863).\",\"incomplete_reason\":\"Set-aside buckets 8(a), HUBZone unavailable from USASpending; the combined set-aside share is unknown (not zero).\",\"result_state\":\"partial\",\"ignored_args\":[]}}\nMindy credits: 80545 remaining · this call used 10 credits."
+  }
+ ],
+ "rounds": 1,
+ "input_tokens": 60414,
+ "output_tokens": 2884,
+ "cost_usd": 0.005684649999999999,
+ "seconds": 14,
+ "error": null
+}

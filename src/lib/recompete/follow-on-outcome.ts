@@ -83,6 +83,42 @@ export function followOnOutcome(
   return { status: 'lost', ...base, label: `Lost to ${who}`, basis: `verified follow-on ${link.piid ?? '(no contract number)'} (${link.data_source}) is held by a different UEI` };
 }
 
+/** Most contract numbers looked up in one query; parents past it are "not looked up", never "no link". */
+export const FOLLOW_ON_LOOKUP_LIMIT = 200;
+
+/**
+ * The verified follow-on lookup with its own status, so an outcome's basis says what actually happened:
+ *   ok      = the query ran for `looked_up`;
+ *   skipped = no verified source (today) or no contract numbers, so nothing was queried;
+ *   failed  = the query errored, so nothing is known.
+ * A parent outside `looked_up` (past FOLLOW_ON_LOOKUP_LIMIT) was not looked up.
+ */
+export type FollowOnLookup = { status: 'ok' | 'skipped' | 'failed'; rows: FollowOnLinkRow[]; looked_up: string[] };
+
+const piidKey = (p: unknown): string => (typeof p === 'string' ? p.trim() : '');
+
+export async function lookupVerifiedFollowOns(
+  client: Pick<SupabaseClient, 'from'> | (() => Pick<SupabaseClient, 'from'>),
+  piids: readonly (string | null | undefined)[],
+  verifiedSources: readonly string[] = VERIFIED_FOLLOW_ON_SOURCES,
+): Promise<FollowOnLookup> {
+  const keys = [...new Set(piids.map(piidKey).filter(Boolean))];
+  if (!verifiedSources.length || !keys.length) return { status: 'skipped', rows: [], looked_up: [] };
+  const looked_up = keys.slice(0, FOLLOW_ON_LOOKUP_LIMIT);
+  try {
+    const c = typeof client === 'function' ? client() : client;
+    const { data, error } = await c
+      .from('recompete_opportunities')
+      .select(FOLLOW_ON_LINK_SELECT)
+      .in('predecessor_piid', looked_up)
+      .in('data_source', [...verifiedSources]);
+    if (error || !Array.isArray(data)) return { status: 'failed', rows: [], looked_up: [] };
+    return { status: 'ok', rows: data as unknown as FollowOnLinkRow[], looked_up };
+  } catch {
+    return { status: 'failed', rows: [], looked_up: [] };
+  }
+}
+
 /**
  * Follow-on rows for these parent contract numbers, from VERIFIED sources only. With no verified source (today) it returns
  * [] without touching the database, so the dark display costs nothing. A query error is unknown (empty), never a claim.
@@ -92,30 +128,28 @@ export async function loadVerifiedFollowOns(
   piids: readonly (string | null | undefined)[],
   verifiedSources: readonly string[] = VERIFIED_FOLLOW_ON_SOURCES,
 ): Promise<FollowOnLinkRow[]> {
-  const keys = [...new Set(piids.map((p) => (typeof p === 'string' ? p.trim() : '')).filter(Boolean))];
-  if (!verifiedSources.length || !keys.length) return [];
-  try {
-    const c = typeof client === 'function' ? client() : client;
-    const { data, error } = await c
-      .from('recompete_opportunities')
-      .select(FOLLOW_ON_LINK_SELECT)
-      .in('predecessor_piid', keys.slice(0, 200))
-      .in('data_source', [...verifiedSources]);
-    if (error || !Array.isArray(data)) return [];
-    return data as unknown as FollowOnLinkRow[];
-  } catch {
-    return [];
-  }
+  return (await lookupVerifiedFollowOns(client, piids, verifiedSources)).rows;
 }
 
-/** Outcomes for a list of parents in one load (one query at most). */
+/**
+ * Outcomes for a list of parents in one load (one query at most). The basis is accurate about the lookup (Reviewer A,
+ * #3236): a failed query reads "follow-on lookup failed" and a parent past the per-query limit reads "not looked up",
+ * never "no verified follow-on link". Every one of them is still unknown.
+ */
 export async function outcomesFor<T extends { piid?: string | null; incumbent_uei?: string | null }>(
   client: Pick<SupabaseClient, 'from'> | (() => Pick<SupabaseClient, 'from'>),
   parents: readonly T[],
   verifiedSources: readonly string[] = VERIFIED_FOLLOW_ON_SOURCES,
 ): Promise<FollowOnOutcome[]> {
-  const rows = await loadVerifiedFollowOns(client, parents.map((p) => p.piid), verifiedSources);
-  return parents.map((p) => followOnOutcome(p, rows, verifiedSources));
+  const lookup = await lookupVerifiedFollowOns(client, parents.map((p) => p.piid), verifiedSources);
+  const looked = new Set(lookup.looked_up.map((k) => k.toUpperCase()));
+  return parents.map((p) => {
+    if (lookup.status === 'failed' && piidKey(p.piid)) return unknownOutcome('follow-on lookup failed');
+    if (lookup.status === 'ok' && piidKey(p.piid) && !looked.has(piidKey(p.piid).toUpperCase())) {
+      return unknownOutcome(`not looked up: more than ${FOLLOW_ON_LOOKUP_LIMIT} contracts in one request`);
+    }
+    return followOnOutcome(p, lookup.rows, verifiedSources);
+  });
 }
 
 /** Host rule for MCP tools that return follow_on_outcome. */

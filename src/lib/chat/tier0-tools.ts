@@ -40,25 +40,16 @@ const defaultVaultDeps: VaultRetrievalDeps = {
 
 // The subset of the Supabase client surface these tools use. Kept structural so
 // tests can pass a stub without importing the real client.
+type Tier0Result = { data: unknown[] | null; error: { message?: string } | null; count?: number | null };
+/** The query surface Tier-0 tools use (a structural slice of the Supabase builder). */
+export interface Tier0Query extends PromiseLike<Tier0Result> {
+  eq(col: string, val: string): Tier0Query;
+  order(col: string, opts: { ascending: boolean; nullsFirst?: boolean }): Tier0Query;
+  limit(n: number): PromiseLike<Tier0Result>;
+  range(from: number, to: number): PromiseLike<Tier0Result>;
+}
 export interface Tier0Db {
-  from(table: string): {
-    select(cols: string): {
-      eq(col: string, val: string): {
-        order(
-          col: string,
-          opts: { ascending: boolean; nullsFirst?: boolean },
-        ): {
-          limit(n: number): Promise<{ data: unknown[] | null; error: { message?: string } | null }>;
-          eq(col: string, val: string): {
-            order(
-              col: string,
-              opts: { ascending: boolean; nullsFirst?: boolean },
-            ): { limit(n: number): Promise<{ data: unknown[] | null; error: { message?: string } | null }> };
-          };
-        };
-      };
-    };
-  };
+  from(table: string): { select(cols: string, opts?: { count?: 'exact' }): Tier0Query };
 }
 
 // OpenAI/Groq-compatible tool (function) definitions. NOTE: `parameters` never
@@ -154,8 +145,13 @@ const PIPELINE_STAGES = new Set(['tracking', 'pursuing', 'bidding', 'submitted',
 
 /** Items returned to the model (deadline-first). The total is counted separately and never capped. */
 export const PIPELINE_ITEM_CAP = 25;
-/** Rows in scope read for the visibility rule + counts. A full page leaves the counts unknown. */
-const PIPELINE_SCAN_CAP = 2000;
+/**
+ * #3240: PostgREST returns at most 1,000 rows per response, whatever `.limit()` asks for, so the scan pages with
+ * `.range()` in windows well under that cap, ordered by deadline then id so pages do not overlap or skip.
+ */
+export const PIPELINE_PAGE_SIZE = 500;
+/** Rows in scope read for the visibility rule + counts. Rows past it leave the counts unknown (null), never a floor. */
+export const PIPELINE_SCAN_CAP = 5000;
 
 /**
  * Pure. total / showing / stage_counts / active_total / completed_total for get_my_pipeline.
@@ -230,16 +226,40 @@ export function makeTier0Tools(
     if (scope.kind === 'unavailable') return unavailable;
     // Scope unchanged: client workspace = that workspace's pursuits (pipeline GET's asClient branch); otherwise the
     // signed-in user's own rows. (The page also ORs in team-workspace rows; widening that here is an access review.)
-    const q = scope.kind === 'client'
-      ? db.from('user_pipeline').select(cols).eq('workspace_id', scope.workspaceId)
-      : db.from('user_pipeline').select(cols).eq('user_email', boundEmail);
-    // All rows in scope (archived included): the page de-dupes BEFORE hiding archived rows, and the order matters.
-    const { data, error } = await q.order('response_deadline', { ascending: true, nullsFirst: false }).limit(PIPELINE_SCAN_CAP);
-
-    if (error) {
-      return { ok: false, error: 'pipeline_unavailable', count: 0, items: [], ...workspaceNote };
+    const page = (from: number) => {
+      const q = scope.kind === 'client'
+        ? db.from('user_pipeline').select(cols, { count: 'exact' }).eq('workspace_id', scope.workspaceId)
+        : db.from('user_pipeline').select(cols, { count: 'exact' }).eq('user_email', boundEmail);
+      return q.order('response_deadline', { ascending: true, nullsFirst: false }).order('id', { ascending: true })
+        .range(from, from + PIPELINE_PAGE_SIZE - 1);
+    };
+    // All rows in scope (archived included): the page de-dupes BEFORE hiding archived rows, so de-dupe must see the
+    // complete set. Paged (#3240); a failed page fails the tool rather than returning a partial list.
+    const all: PipelineRow[] = [];
+    const seenIds = new Set<string>();
+    let exactCount: number | null = null;
+    let lastPageShort = false;
+    for (let from = 0; from < PIPELINE_SCAN_CAP; from += PIPELINE_PAGE_SIZE) {
+      const { data, error, count } = await page(from);
+      if (error) {
+        return { ok: false, error: 'pipeline_unavailable', count: 0, items: [], ...workspaceNote };
+      }
+      if (typeof count === 'number') exactCount = count;
+      const rowsOnPage = (data || []) as PipelineRow[];
+      for (const r of rowsOnPage) {
+        // A row that moved between pages while paging is counted once.
+        const id = typeof r.id === 'string' ? r.id : null;
+        if (id && seenIds.has(id)) continue;
+        if (id) seenIds.add(id);
+        all.push(r);
+      }
+      if (rowsOnPage.length < PIPELINE_PAGE_SIZE || (exactCount !== null && all.length >= exactCount)) {
+        lastPageShort = true;
+        break;
+      }
     }
-    const all = (data || []) as PipelineRow[];
+    // Complete only when every row in scope was read: the exact count when PostgREST gives it, else a short last page.
+    const complete = exactCount !== null ? all.length >= exactCount : lastPageShort;
     const visible = visiblePipelineRows(all);
     const inStage = stage ? visible.filter((r) => r.stage === stage) : visible;
     // Soonest deadline first, nulls last (the de-dupe keeps first-seen order; re-sort to be exact).
@@ -249,8 +269,8 @@ export function makeTier0Tools(
       return da - dbb;
     });
     const rows = sorted.slice(0, PIPELINE_ITEM_CAP);
-    // A full scan page means rows may exist past it: counts are then unknown (null), never a floor read as a total.
-    const totals = pipelineTotals(rows.length, all.length >= PIPELINE_SCAN_CAP ? null : pipelineCounts(inStage), scope.kind === 'client' ? 'client' : 'own');
+    // Rows may exist past what was read: counts are then unknown (null), never a floor read as a total.
+    const totals = pipelineTotals(rows.length, complete ? pipelineCounts(inStage) : null, scope.kind === 'client' ? 'client' : 'own');
     if (rows.length === 0) {
       return {
         ok: true,

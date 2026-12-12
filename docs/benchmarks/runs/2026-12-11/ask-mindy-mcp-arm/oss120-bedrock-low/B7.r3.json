@@ -1,0 +1,22 @@
+{
+ "id": "B7",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-bedrock-low",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "Subject: Introducing Larkspur Field Services – Your SDVOSB Partner for Facilities Support at Fort Bragg  \n\nDear Small‑Business Office,  \n\nI hope you’re doing well. My name is [Your Name], Business Development Manager for Larkspur Field Services LLC, a Service‑Disabled Veteran‑Owned Small Business (SDVOSB) headquartered in Fayetteville, NC.  \n\nWe specialize in the full‑spectrum of facilities support—HVAC, electrical, plumbing, grounds maintenance, snow removal, and minor construction/renovation projects up to $2 M. Our team of 42 skilled professionals can respond 24 hours a day, reaching Fort Bragg within 60 miles, and we maintain a $3 M single/ $8 M aggregate bonding capacity.  \n\nRecent work that reflects our capabilities includes:  \n\n* **County‑government facilities maintenance** (2021‑2024) – $1.2 M  \n* **Regional hospital HVAC replacement** (2023) – $640 K  \n* **Sub‑contractor on base grounds maintenance** (2022‑2023) – $310 K  \n\nOur OSHA‑30‑certified supervisors and rapid‑response model ensure mission‑critical facilities stay operational with minimal downtime.  \n\nWe would welcome the opportunity to discuss how Larkspur can support Fort Bragg’s facilities‑maintenance needs and to learn about upcoming small‑business set‑aside opportunities. Please feel free to contact me directly at [Your Phone] or info@larkspur.example.com.  \n\nThank you for your time and consideration. I look forward to the possibility of working together.  \n\nRespectfully,  \n\n[Your Name]  \nBusiness Development Manager  \nLarkspur Field Services LLC  \nPhone: [Your Phone]  \nEmail: info@larkspur.example.com  \nWebsite: www.larkspur.example.com  ",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Amazon Bedrock"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19340,
+ "output_tokens": 428,
+ "cost_usd": 0.0031578,
+ "seconds": 8,
+ "error": null
+}

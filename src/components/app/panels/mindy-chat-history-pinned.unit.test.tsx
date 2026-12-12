@@ -82,6 +82,9 @@ import MindyChatPanel from './MindyChatPanel';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+// #3025 P1-2: the live region is append-only; each result is its own entry, so a newer one never replaces an unspoken one.
+const announcements = (el: HTMLElement) => [...el.querySelectorAll('[data-testid="chat-history-status-item"]')].map((n) => n.textContent);
+const lastAnnouncement = (el: HTMLElement) => announcements(el).at(-1) ?? '';
 const titlesIn = (el: HTMLElement, section: 'pinned' | 'recents') =>
   [...el.querySelectorAll(`[data-testid="chat-history-${section}"] [data-testid="chat-history-row"]`)].map((r) => r.querySelector('span')?.textContent);
 const header = (el: HTMLElement, section: 'pinned' | 'recents') =>
@@ -316,17 +319,18 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     await tick();
     expect(el.querySelector('[data-testid="chat-history-pin-error"]')).toBeNull(); // row hidden in collapsed Recents
     const status = el.querySelector('[data-testid="chat-history-status"]')!;
-    expect(status.getAttribute('role')).toBe('status');
+    expect(status.getAttribute('role')).toBe('log');
+    expect(status.getAttribute('aria-relevant')).toBe('additions');
     expect(status.getAttribute('aria-live')).toBe('polite');
     expect(status.closest('[data-testid="chat-history-row"]')).toBeNull();
-    expect(status.textContent).toBe("Couldn't pin SBA 8(a) basics. Try again.");
+    expect(lastAnnouncement(el)).toBe("Couldn't pin SBA 8(a) basics. Try again.");
   });
 
   it('a successful pin is announced', async () => {
     const el = await mount();
     await act(async () => { pinBtn(el, 'Navy cyber recompetes').click(); });
     await tick();
-    expect(el.querySelector('[data-testid="chat-history-status"]')?.textContent).toBe('Pinned Navy cyber recompetes.');
+    expect(lastAnnouncement(el)).toBe('Pinned Navy cyber recompetes.');
   });
 
   it('a list GET that started before a delete and answers after it does not bring the deleted row back', async () => {
@@ -364,7 +368,7 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     expect(patches[1]).toEqual(patches[0]); // the SAME request: setting a pin state is idempotent
     expect(listCalls).toBe(before);
     expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics');
-    expect(el.querySelector('[data-testid="chat-history-status"]')?.textContent).toBe('Pinned SBA 8(a) basics.');
+    expect(lastAnnouncement(el)).toBe('Pinned SBA 8(a) basics.');
   });
 
   it('a gateway 504 is ambiguous: the PATCH is retried, never reported as a failure when it went through', async () => {
@@ -395,7 +399,7 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     await tick();
     expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics');
     expect(el.querySelector('[data-testid="chat-history-pin-error"]')).toBeNull();
-    expect(el.querySelector('[data-testid="chat-history-status"]')?.textContent).toBe('Pinned SBA 8(a) basics.');
+    expect(lastAnnouncement(el)).toBe('Pinned SBA 8(a) basics.');
   });
 
   it('a successful retry persists: a later REAL panel refresh keeps the row pinned', async () => {
@@ -423,13 +427,13 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     patchCallGate = new Promise<void>((r) => { releasePatch = r; });
     holdPatchCall = 3;                                            // the user's new attempt stays in flight
     await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
-    const status = el.querySelector('[data-testid="chat-history-status"]')!;
     await act(async () => { releaseList(); });
     await tick();
-    expect(status.textContent).toBe('');                          // NOT "Pinned SBA..." before any server confirmation
+    // NOT "Pinned SBA..." before any server confirmation: only the first attempt's result is in the log.
+    expect(announcements(el)).toEqual(["Couldn't confirm the change to SBA 8(a) basics. Try again."]);
     await act(async () => { releasePatch(); });
     await tick();
-    expect(status.textContent).toBe("Couldn't pin SBA 8(a) basics. Try again.");
+    expect(announcements(el)).toEqual(["Couldn't confirm the change to SBA 8(a) basics. Try again.", "Couldn't pin SBA 8(a) basics. Try again."]);
   });
 
   it('unconfirmed twice but committed: the refresh moves the row to Pinned and keyboard focus goes with it', async () => {
@@ -460,7 +464,7 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     expect(patches).toHaveLength(2);
     expect(listCalls).toBe(before + 1);
     expect(titlesIn(el, 'recents')).toContain('SBA 8(a) basics');
-    expect(el.querySelector('[data-testid="chat-history-status"]')?.textContent).toBe("Couldn't confirm the change to SBA 8(a) basics. Try again.");
+    expect(lastAnnouncement(el)).toBe("Couldn't confirm the change to SBA 8(a) basics. Try again.");
   });
 
   it('an ambiguous attempt stays pending through the retry: no early result, no overlapping click', async () => {
@@ -471,16 +475,15 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     const el = await mount();
     await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
     await tick();
-    const status = el.querySelector('[data-testid="chat-history-status"]')!;
     const pending = pinBtn(el, 'SBA 8(a) basics');
     expect(pending.getAttribute('aria-disabled')).toBe('true');
-    expect(status.textContent).toBe('');
+    expect(lastAnnouncement(el)).toBe('');
     await act(async () => { pending.click(); });
     expect(patches).toHaveLength(2); // original + retry, nothing from the click
     await act(async () => { release(); });
     await tick();
     expect(titlesIn(el, 'recents')).toContain('SBA 8(a) basics');
-    expect(status.textContent).toBe("Couldn't confirm the change to SBA 8(a) basics. Try again."); // first attempt was ambiguous
+    expect(lastAnnouncement(el)).toBe("Couldn't confirm the change to SBA 8(a) basics. Try again."); // first attempt was ambiguous
     expect(pinBtn(el, 'SBA 8(a) basics').getAttribute('aria-disabled')).toBeNull();
   });
 
@@ -501,32 +504,45 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Pin conversation');
   });
 
-  it('two identical failures in a row are both announced (the live region is cleared between attempts)', async () => {
+  it('two identical failures in a row are both announced (each is a new log entry)', async () => {
     patchResult = 'http500';
     const el = await mount();
-    const status = el.querySelector('[data-testid="chat-history-status"]')!;
     await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
     await tick();
-    expect(status.textContent).toBe("Couldn't pin SBA 8(a) basics. Try again.");
+    expect(lastAnnouncement(el)).toBe("Couldn't pin SBA 8(a) basics. Try again.");
     let release!: () => void;
     patchGate = new Promise<void>((r) => { release = r; });
     await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
-    expect(status.textContent).toBe('');
+    expect(announcements(el)).toHaveLength(1); // nothing new while the retry runs, and the first result is not wiped
     await act(async () => { release(); });
     await tick();
-    expect(status.textContent).toBe("Couldn't pin SBA 8(a) basics. Try again.");
+    expect(announcements(el)).toEqual(["Couldn't pin SBA 8(a) basics. Try again.", "Couldn't pin SBA 8(a) basics. Try again."]);
+  });
+
+  it('#3025 P1-2: overlapping results on two rows both reach the live region, in the order they happened', async () => {
+    patchQueue = ['ok', 'http500'];
+    let release!: () => void;
+    patchCallGate = new Promise<void>((r) => { release = r; });
+    holdPatchCall = 1; // hold A's PATCH
+    const el = await mount();
+    await act(async () => { pinBtn(el, 'Navy cyber recompetes').click(); }); // A: pending
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });        // B: fails at once
+    await tick();
+    expect(announcements(el)).toEqual(["Couldn't pin SBA 8(a) basics. Try again."]);
+    await act(async () => { release(); });                                     // A's late success
+    await tick();
+    expect(announcements(el)).toEqual(["Couldn't pin SBA 8(a) basics. Try again.", 'Pinned Navy cyber recompetes.']);
   });
 
   it('failures on two different rows announce different strings (each names its conversation)', async () => {
     patchResult = 'http500';
     const el = await mount();
-    const status = el.querySelector('[data-testid="chat-history-status"]')!;
     await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
     await tick();
-    const first = status.textContent;
+    const first = lastAnnouncement(el);
     await act(async () => { pinBtn(el, 'Navy cyber recompetes').click(); });
     await tick();
-    expect(status.textContent).not.toBe(first);
-    expect(status.textContent).toBe("Couldn't pin Navy cyber recompetes. Try again.");
+    expect(lastAnnouncement(el)).not.toBe(first);
+    expect(lastAnnouncement(el)).toBe("Couldn't pin Navy cyber recompetes. Try again.");
   });
 });

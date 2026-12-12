@@ -1,0 +1,22 @@
+{
+ "id": "B5",
+ "run": 1,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-bedrock-low",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**LARKSPUR FIELD SERVICES, LLC**  \n*Service‑Disabled Veteran‑Owned Small Business (SDVOSB)*  \nFayetteville, North Carolina | 42 Employees | info@larkspur.example.com  \n\n---\n\n### Core Competencies  \n\n- **Facilities Operations & Maintenance** – HVAC, electrical, and plumbing systems ensuring peak performance and compliance.  \n- **Grounds Maintenance & Snow Removal** – Year‑round landscaping, lawn care, and rapid snow/ice mitigation for mission‑critical sites.  \n- **Minor Construction & Renovation** – Turnkey projects up to **$2 M** for upgrades, repairs, and compliance‑driven modifications.  \n\n---\n\n### Differentiators for Army Facilities  \n\n| What We Offer | Why It Matters to the Army |\n|---------------|----------------------------|\n| **24‑Hour Emergency Response** – Deploy within **60 mi** of Fayetteville, guaranteeing same‑day support for critical system failures. | Minimizes downtime of essential services on installations, preserving mission readiness. |\n| **OSHA‑30 Certified Supervisors** – All field leads hold the highest safety credential. | Ensures compliance with Army safety standards and reduces on‑site incident risk. |\n| **SDVOSB Status** – Certified Service‑Disabled Veteran‑Owned Small Business. | Aligns with Army’s small‑business goals and set‑aside programs, providing a proven path to meet socioeconomic objectives. |\n| **Robust Bonding Capacity** – $3 M single, $8 M aggregate. | Demonstrates financial stability and the ability to secure large‑scale contracts. |\n| **Proven Regional Track Record** – Successful work for county facilities, a regional hospital, and base grounds maintenance. | Shows experience delivering on complex, mission‑critical environments similar to Army installations. |\n\n---\n\n### Relevant Past Performance (Synthetic)\n\n| Agency / Customer | Period | Scope of Work | Contract Value |\n|-------------------|--------|---------------|----------------|\n| County Government Facilities | 2021‑2024 | Comprehensive facilities maintenance (HVAC, electrical, plumbing, grounds) | **$1.2 M** |\n| Regional Hospital | 2023 | Full HVAC system replacement and commissioning | **$640 K** |\n| Prime Contractor (Base Grounds Maintenance) | 2022‑2023 | Subcontracted landscaping, snow removal, and minor repairs on a military installation | **$310 K** |\n\n*All projects delivered on schedule, within budget, and with no safety incidents.*\n\n---\n\n### NAICS Codes  \n\n- **561210** – Facilities Support Services  \n- **238220** – Plumbing, Heating, and Air‑Conditioning Contractors  \n- **561730** – Landscaping Services  \n\nThese codes map directly to the Army’s procurement categories for facilities management, utilities, and grounds upkeep.\n\n---\n\n### Bonding & Financial Assurance  \n\n- **Single‑Project Bond:** $3 M  \n- **Aggregate Bond Capacity:** $8 M  \n\nOur bonding levels satisfy the Army’s standard requirements for contracts up to $2 M, and provide additional assurance for larger multi‑site or multi‑year efforts.\n\n---\n\n### Contact Information  \n\n**Primary Point of Contact**  \n- **Name:** (Insert Contact Name)  \n- **Title:** Business Development Manager  \n- **Phone:** (Insert Phone)  \n- **Email:** info@larkspur.example.com  \n\nWe stand ready to support Army facilities with responsive, high‑quality services that protect infrastructure, enhance safety, and sustain mission readiness.",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Amazon Bedrock"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19340,
+ "output_tokens": 753,
+ "cost_usd": 0.0033528,
+ "seconds": 6,
+ "error": null
+}

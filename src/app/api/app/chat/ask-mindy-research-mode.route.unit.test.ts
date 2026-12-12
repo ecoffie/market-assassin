@@ -8,6 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { plannerResponse, answerStream, isPlannerCall, readSse, chatRequest, withinMs, type SseEvent } from './__fixtures__/route-harness';
+import { RESEARCH_UNAVAILABLE_MESSAGE } from '@/lib/ask-mindy/research-mode';
 
 const h = vi.hoisted(() => ({
   runMcpTool: vi.fn(),
@@ -369,7 +370,7 @@ describe('research mode in the chat route', () => {
       throw Object.assign(new Error('credit'), { status: 400, error: { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } } });
     });
     const ev = await ask(Q);
-    expect(text(ev)).toMatch(/could not finish this research/);
+    expect(text(ev)).toBe(RESEARCH_UNAVAILABLE_MESSAGE);
     expect(await savedTrace()).toMatchObject({
       stop: 'error',
       usage: { input: 700, output: 30 },
@@ -399,6 +400,29 @@ describe('research mode in the chat route', () => {
     expect(await modelsFor('research-opus-5.5')).toEqual(['claude-opus-5-5']);
     process.env.VERCEL_ENV = 'production';
     expect(await modelsFor('research-sonnet-5.5')).toEqual(['claude-opus-5-5']);
+  });
+
+  it('a research failure is recorded and alerted through the provider-event path (2026-12-04/05: 782 failures, found days later)', async () => {
+    flagOn();
+    h.create.mockImplementation(async () => { throw Object.assign(new Error('overloaded'), { status: 529, error: { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } } }); });
+    await ask(Q);
+    const { recordProviderEvent } = await import('@/lib/chat/provider-events');
+    expect(recordProviderEvent).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'research_failure', provider: 'anthropic', model: 'claude-opus-5-5', status: 529, userEmail: EMAIL,
+    }));
+    const call = (recordProviderEvent as unknown as { mock: { calls: Array<[{ detail: string }]> } }).mock.calls.at(-1)![0];
+    expect(call.detail).toMatch(/^overloaded_error: Overloaded/);
+  });
+
+  it('a provider refusal for billing (credit_balance_too_low) is recorded as research_quota and tells the customer the truth, not "did not respond"', async () => {
+    flagOn();
+    h.create.mockImplementation(async () => { throw Object.assign(new Error('credit'), { status: 400, error: { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } } }); });
+    const ev = await ask(Q);
+    const { recordProviderEvent } = await import('@/lib/chat/provider-events');
+    expect(recordProviderEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'research_quota', provider: 'anthropic', status: 400 }));
+    expect(text(ev)).toBe(RESEARCH_UNAVAILABLE_MESSAGE);
+    expect(text(ev)).not.toMatch(/did not respond|credit|billing/i);
+    expect(ev.find((e) => e.type === 'turn_failed')).toMatchObject({ reason: 'provider_quota' });
   });
 
   it('a deliverable request in Research Mode carries the deliver-now rule (Codex pre-check on #2114)', async () => {

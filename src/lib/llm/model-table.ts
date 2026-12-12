@@ -165,3 +165,48 @@ export function jobSlots(job: string): ModelSlot[] {
   const entry = modelJob(job);
   return [entry.primary, ...entry.fallbacks];
 }
+
+// ── Retirement check ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Models with an announced shutdown (OpenAI deprecations page; tasks/gpt-4o-retirement-dependencies-2026-11-15.md).
+ * Data, not a switch: nothing here changes routing. Cite the provider's deprecations page when adding an entry.
+ */
+export const RETIRING_MODELS: Readonly<Record<string, { shutdown: string }>> = {
+  'gpt-4o': { shutdown: '2027-01-14' },
+  'gpt-4o-mini': { shutdown: '2027-01-14' },
+};
+
+export interface RetiringSlotRow {
+  /** `COLLECTION.slot` for a named slot, `job:slotId` for a slot defined inline in one job. */
+  key: string;
+  provider: ModelProvider;
+  /** The code default (env overrides are not applied: this reports what runs when the variable is unset). */
+  model: string;
+  env?: string;
+  shutdown: string;
+  /** MODEL_TABLE jobs that use the slot, in table order (empty for a slot only code paths reach, e.g. the downgrade). */
+  jobs: string[];
+}
+
+/** Every code default (all named slots + every slot in MODEL_TABLE) still on a model in RETIRING_MODELS. */
+export function retiringModelReport(): RetiringSlotRow[] {
+  const named = new Map<ModelSlot, string>();
+  for (const [coll, slots] of [['CALL_LLM_SLOTS', CALL_LLM_SLOTS], ['ASK_MINDY_SLOTS', ASK_MINDY_SLOTS], ['CALL_SITE_SLOTS', CALL_SITE_SLOTS]] as const) {
+    for (const [name, slot] of Object.entries(slots)) named.set(slot, `${coll}.${name}`);
+  }
+  const rows = new Map<string, { slot: ModelSlot; jobs: string[] }>();
+  for (const [slot, key] of named) rows.set(key, { slot, jobs: [] });
+  for (const j of MODEL_TABLE) {
+    for (const slot of [j.primary, ...j.fallbacks]) {
+      const key = named.get(slot) ?? `${j.job}:${slot.id}`;
+      const row = rows.get(key) ?? { slot, jobs: [] };
+      if (!row.jobs.includes(j.job)) row.jobs.push(j.job);
+      rows.set(key, row);
+    }
+  }
+  return [...rows].flatMap(([key, { slot, jobs }]) => {
+    const r = RETIRING_MODELS[slot.default];
+    return r ? [{ key, provider: slot.provider, model: slot.default, ...(slot.env ? { env: slot.env } : {}), shutdown: r.shutdown, jobs }] : [];
+  });
+}

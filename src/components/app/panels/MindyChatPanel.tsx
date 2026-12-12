@@ -74,6 +74,9 @@ interface CitedSource {
   document_id: string | null;
 }
 
+/** Pin results kept in the screen-reader log (#3025 P1-2). */
+const HISTORY_ANNOUNCE_KEEP = 5;
+
 /**
  * Where a citation chip goes. A Knowledge Base doc opens the KB; a SAM.gov notice (doc_type 'sam_notice') is
  * NEVER a KB doc, even when an older saved answer carries its notice id in document_id: it opens its SAM.gov
@@ -284,8 +287,18 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   const focusFollowRef = useRef<string | null>(null);
   const historyAsideRef = useRef<HTMLElement | null>(null);
   // Pin results for screen readers. Lives outside the rows, so it is announced even when the row's section is
-  // collapsed or the row moved; the inline per-row message is visual only (no second announcement).
-  const [historyStatus, setHistoryStatus] = useState('');
+  // collapsed or the row moved; the inline per-row message is visual only (no second announcement), so this region
+  // is the ONLY spoken channel. #3025 P1-2: it is an append-only log (role="log", aria-relevant="additions"), one
+  // entry per result. Replacing a single text could drop a result the screen reader had not spoken yet (B's
+  // failure overwritten by A's late success). A new entry is a DOM addition, so a repeated identical message is
+  // still announced. The last HISTORY_ANNOUNCE_KEEP entries are kept; removing older ones is not announced.
+  const [historyAnnouncements, setHistoryAnnouncements] = useState<Array<{ id: number; text: string }>>([]);
+  const historyAnnounceSeq = useRef(0);
+  const announceHistory = useCallback((text: string) => {
+    historyAnnounceSeq.current += 1;
+    const id = historyAnnounceSeq.current;
+    setHistoryAnnouncements(prev => [...prev, { id, text }].slice(-HISTORY_ANNOUNCE_KEEP));
+  }, []);
   const [loadingSession, setLoadingSession] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   // History delete is permanent, so the row asks first (same step as the Map's Ask Mindy history).
@@ -734,8 +747,6 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     pinPendingRef.current.add(sid);
     setPinPending(new Set(pinPendingRef.current));
     setPinError(null);
-    // Clear the live region first: an identical message twice in a row is no DOM change, so it is not re-announced.
-    setHistoryStatus('');
     const optimistic = pinned ? new Date().toISOString() : null;
     notePinChange(sid, optimistic, true);
     followFocus(sid);
@@ -779,7 +790,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     if (out.saved) {
       const serverPinnedAt = out.saved.pinned_at ?? null;
       settle(serverPinnedAt);
-      setHistoryStatus(serverPinnedAt ? `Pinned ${label}.` : `Unpinned ${label}.`);
+      announceHistory(serverPinnedAt ? `Pinned ${label}.` : `Unpinned ${label}.`);
       return;
     }
     settle(before);
@@ -788,7 +799,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     // Spoken message names the conversation, so overlapping failures on different rows never collapse into one
     // unchanged string. Still unknown after the retry: say so, and refresh the list to show what the server holds.
     if (unconfirmed) {
-      setHistoryStatus(`Couldn't confirm the change to ${label}. Try again.`);
+      announceHistory(`Couldn't confirm the change to ${label}. Try again.`);
       // When the refresh shows the requested state did land, drop the stale "couldn't confirm" so it does not
       // invite a click that undoes the change, and say what actually happened.
       void loadSessions({ beforeApply: () => followFocus(sid) }).then((fresh) => {
@@ -797,13 +808,13 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
         const row = fresh?.find(s => s.id === sid);
         if (row && !!row.pinned_at === pinned) {
           setPinError(prev => (prev?.id === sid ? null : prev));
-          setHistoryStatus(pinned ? `Pinned ${label}.` : `Unpinned ${label}.`);
+          announceHistory(pinned ? `Pinned ${label}.` : `Unpinned ${label}.`);
         }
       });
     } else {
-      setHistoryStatus(out.serverMessage ? `${out.serverMessage} (${label})` : `${pinned ? "Couldn't pin" : "Couldn't unpin"} ${label}. Try again.`);
+      announceHistory(out.serverMessage ? `${out.serverMessage} (${label})` : `${pinned ? "Couldn't pin" : "Couldn't unpin"} ${label}. Try again.`);
     }
-  }, [email, sessions, notePinChange, followFocus, loadSessions]);
+  }, [email, sessions, notePinChange, followFocus, loadSessions, announceHistory]);
 
   // After a pin/unpin render: put focus back on the moved row's pin control, or — when the row is not rendered
   // (its section is collapsed, or it sits past "Show more") — on its section header, never on <body>.
@@ -950,7 +961,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
               + New chat
             </button>
           </div>
-          <div role="status" aria-live="polite" data-testid="chat-history-status" className="sr-only">{historyStatus}</div>
+          <div role="log" aria-live="polite" aria-relevant="additions" data-testid="chat-history-status" className="sr-only">
+            {historyAnnouncements.map(a => <p key={a.id} data-testid="chat-history-status-item">{a.text}</p>)}
+          </div>
           <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-0.5">
             {sessions.length === 0 ? (
               <>

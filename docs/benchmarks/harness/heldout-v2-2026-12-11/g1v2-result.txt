@@ -1,0 +1,25 @@
+system                       crit  all  runs(crit)   inv fail  dims     recs supp  cost
+haiku-5.5-medium              255  354  {'1': 86, '2': 82, '3': 87}   0   0/24 71/96    32/35 0.91  $0.22
+haiku-5.5-medium+depth        227  321  {'1': 71, '2': 77, '3': 79}   7   0/24 73/96    25/33 0.76  $0.22
+haiku-5.5-medium+harness2     335  431  {'1': 110, '2': 115, '3': 110}   1   0/24 81/96    33/36 0.92  $0.48
+luna-6-medium                  69  182  {'1': 20, '2': 18, '3': 31}  15   0/24 42/96    13/22 0.59  $0.04
+luna-6-medium+depth            75  195  {'1': 22, '2': 19, '3': 34}   1   0/24 43/96    17/22 0.77  $0.07
+luna-6-medium+harness2        204  342  {'1': 73, '2': 62, '3': 69}   1   0/24 73/96    22/23 0.96  $0.16
+opus-5.5-high                  93  127  {'1': 93}        1   0/8 27/32    14/17 0.82  $3.36
+
+haiku-5.5-medium crit > natural PASS
+haiku-5.5-medium crit > depth PASS
+haiku-5.5-medium beats natural >=2/3 runs (3) PASS
+haiku-5.5-medium dims >= natural PASS
+haiku-5.5-medium invented <= natural FAIL
+haiku-5.5-medium supported share >= natural PASS
+haiku-5.5-medium completion >=95% PASS
+luna-6-medium crit > natural PASS
+luna-6-medium crit > depth PASS
+luna-6-medium beats natural >=2/3 runs (3) PASS
+luna-6-medium dims >= natural PASS
+luna-6-medium invented <= natural PASS
+luna-6-medium supported share >= natural PASS
+luna-6-medium completion >=95% PASS
+G1v2 NOT MET
+judge cost 18.77 9.71

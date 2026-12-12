@@ -1,0 +1,17 @@
+{
+ "id": "B7",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gpt-oss-20b-high",
+ "model": "openai/gpt-oss-20b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**Subject:** Introducing LARKSPUR FIELD SERVICES – SDVOSB & Experienced Facilities Partner for Fort Bragg  \n\nDear Small Business Office at Fort Bragg,\n\nI hope this message finds you well.  \n\nMy name is **[Your Name]**, **[Title]** of **LARKSPUR FIELD SERVICES LLC**. We are a Service‑Disabled Veteran‑Owned Small Business located in Fayetteville, NC, with a team of 42 professionals and an $8 million bonding capacity.  \n\nOur core competencies include:\n\n- Facilities operations & maintenance (HVAC, electrical, plumbing)  \n- Grounds maintenance & snow removal  \n- Minor construction & renovation under $2 million  \n\nWe have a proven record of delivering quality services in the public sector, with projects such as:\n\n- County government facilities maintenance (2021‑2024, $1.2 M)  \n- Regional hospital HVAC replacement (2023, $640 k)  \n- Subcontractor for base grounds maintenance (2022‑2023, $310 k)  \n\nKey differentiators:\n\n- 24‑hour emergency response within 60 miles of Fayetteville  \n- OSHA 30‑certified supervisors  \n\nWe would be delighted to discuss how LARKSPUR can support Fort Bragg’s facilities, maintenance, and ground‑support needs.  If you have any upcoming projects or would like a brief introductory call, please let me know a convenient time, or feel free to call me at **[Your Phone]**.  \n\nThank you for your time and consideration.  \n\n**Best regards,**  \n[Your Name]  \n[Title]  \nLARKSPUR FIELD SERVICES LLC  \nFayetteville, NC  \ninfo@larkspur.example.com  \n[Phone]",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 19331,
+ "output_tokens": 1132,
+ "cost_usd": 0.00073745,
+ "seconds": 10,
+ "error": null
+}

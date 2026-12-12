@@ -1,0 +1,31 @@
+{
+ "id": "B6",
+ "run": 1,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-groq-low",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**What the law says**\n\n* **Statutory goal for SDVOSBs:** 5 % of all federal contracting dollars are required to go to Service‑Disabled Veteran‑Owned Small Businesses (SDVOSBs). The goal rose from 3 % (through FY 2024) to 5 % starting FY 2025 (Pub. L. 118‑31, FY 2024 NDAA, § 863).\n\n**What’s happening today (DoD snapshot, FY 2026)**  \n\n| Category | Statutory goal | Actual set‑aside share (USASpending) | Gap |\n|----------|----------------|--------------------------------------|-----|\n| SDVOSB   | 5 %            | 0.2 %                               | ‑4.8 % |\n\nThe current set‑aside‑code share for SDVOSBs is **well below the 5 % target**.\n\n---\n\n## Where to start\n\n1. **Identify the buyers that are actively seeking SDVOSB participation** – many agencies publish “SDVOSB‑only” set‑aside notices or forecast upcoming work.  \n2. **Search the Opportunity Map for open and upcoming opportunities** that match your capabilities and are marked as SDVOSB‑eligible. This gives you a concrete list of *where the money is* right now (open solicitations), what is *coming back* (recompetes), and what is *coming soon* (forecasts).  \n\n**Next step you can take now:**  \n\n- **Run a market‑hunt** with the keyword that describes your core service (e.g., “logistics support,” “facility management,” “cybersecurity”) and filter for **SDVOSB set‑aside**.  \n- The result will be broken into three horizons—**Open now**, **Coming back**, and **Coming soon**—so you can see immediate opportunities and plan ahead.  \n\nWould you like me to run that opportunity‑map search for a specific capability or region (e.g., “logistics support near Fort Bragg” or “IT services”) to show you the current openings?",
+ "tool_calls": [
+  {
+   "tool": "get_sba_goaling_share",
+   "args": {
+    "agency": "Department of Defense"
+   },
+   "tool_error": false,
+   "result_excerpt": "{\"agency\":\"Department of Defense\",\"fiscal_year\":2026,\"total_obligated\":455626446647.26,\"spending_scope\":\"REQUESTED\",\"recipient_small_business_share\":19.4,\"goals\":[{\"key\":\"small_business\",\"category\":\"Small Business (prime): combined set-aside-code share\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":23,\"actual_setaside_pct\":5.3,\"gap_pct\":-17.7,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 23% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"sdb_8a\",\"category\":\"8(a) / SDB\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":5,\"actual_setaside_pct\":1.2,\"gap_pct\":-3.8,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 5% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"sdvosb\",\"category\":\"SDVOSB\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":5,\"actual_setaside_pct\":0.2,\"gap_pct\":-4.8,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 5% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"wosb\",\"category\":\"WOSB / EDWOSB\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":5,\"actual_setaside_pct\":0.1,\"gap_pct\":-4.9,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 5% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"hubzone\",\"category\":\"HUBZone\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":3,\"actual_setaside_pct\":0.05,\"gap_pct\":-2.9,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 3% statutory goal (not SBA Scorecard achievement)\"}],\"_meta\":{\"grounded\":true,\"degraded\":false,\"fiscal_year\":2026,\"small_business_setaside_share\":5.3,\"recipient_small_business_share\":19.4,\"meets_small_business_goal\":false,\"basis\":\"SET-ASIDE INDICATOR: set-aside-CODE obligations (USASpending) vs. statutory government-wide goals — a FLOOR on true small-business achievement, NOT the official SBA Scorecard (small firms also win full-and-open dollars this does not count). The Small Business (prime) row is the COMBINED set-aside-code share (every set-aside program summed). recipient_small_business_share is a separate, broader read of who won (small-business recipients, set-aside or not). Neither share is the 23% goaling figure (different eligible-dollar base). toptier_code 097 on a Navy row is the DoD parent, not a claim the dollars are all of DoD.\",\"goal_source\":\"15 U.S.C. 644(g). The SDVOSB goal is 3% through FY2024 and 5% from FY2025 (Pub. L. 118-31, FY2024 NDAA, §863).\",\"result_state\":\"results\",\"ignored_args\":[]}}\nMindy credits: 75785 remaining · this call used 10 credits."
+  }
+ ],
+ "rounds": 1,
+ "served_by": [
+  "Groq"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 39836,
+ "output_tokens": 544,
+ "cost_usd": 0.00738812,
+ "seconds": 3,
+ "error": null
+}

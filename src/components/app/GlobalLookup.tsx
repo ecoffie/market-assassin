@@ -109,9 +109,10 @@ export default function GlobalLookup({ email }: { email: string | null }) {
       setResolving(true);
       setHint(null);
       try {
-        const awardRes = await fetch(`/api/app/award-detail?piid=${encodeURIComponent(q)}`);
+        // announced=1: a DoD-announced award USASpending has not published yet still opens the award drawer.
+        const awardRes = await fetch(`/api/app/award-detail?piid=${encodeURIComponent(q)}&announced=1`);
         const awardData = await awardRes.json().catch(() => null);
-        if (awardData?.success && awardData?.detail) {
+        if (awardData?.success && (awardData?.detail || awardData?.announced?.award)) {
           setOpenPiid(q.toUpperCase());
           return;
         }

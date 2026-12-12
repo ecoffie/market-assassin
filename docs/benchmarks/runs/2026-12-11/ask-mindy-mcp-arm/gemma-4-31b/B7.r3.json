@@ -1,0 +1,32 @@
+{
+ "id": "B7",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gemma-4-31b",
+ "model": "google/gemma-4-31b-it",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "Since I couldn't retrieve a specific current contact name for the Small Business Office, I have provided a professional template below. \n\n**Pro Tip:** Fort Bragg has been renamed to **Fort Liberty**. Using the current name in your outreach demonstrates that your company is current and attentive to the installation's environment.\n\n***\n\n**Subject:** Capability Introduction: Larkspur Field Services | Facilities O&M & Grounds Maintenance | SDVOSB\n\n**Dear [Name of Small Business Professional or \"Fort Liberty Small Business Office\"],**\n\nMy name is [Your Name] with Larkspur Field Services, a Service-Disabled Veteran-Owned Small Business (SDVOSB) based right here in Fayetteville. \n\nWe specialize in comprehensive facilities operations and maintenance—including HVAC, electrical, and plumbing—as well as grounds maintenance and minor construction projects. Because we are local to the Fayetteville area, we are able to provide a **24-hour emergency response** for any requirements within a 60-mile radius, ensuring minimal downtime for critical installation infrastructure.\n\nWe have a proven track record of delivering reliable results, including previous experience as a subcontractor for base grounds maintenance and larger-scale HVAC and facility projects for county and healthcare clients. Our supervisors are OSHA 30 certified, and we maintain a bonding capacity of $3M single / $8M aggregate to support projects up to $2M.\n\nI have attached our Capability Statement for your records. We would appreciate the opportunity to be included in any upcoming market research or sources-sought notices for the following NAICS:\n*   **561210** (Facilities Support Services)\n*   **238220** (Plumbing, Heating, and AC Contractors)\n*   **561730** (Landscaping Services)\n\nAre you available for a brief 10-minute introductory call or meeting next week to discuss how Larkspur can support Fort Liberty’s current facility requirements?\n\nBest regards,\n\n[Your Name]\n[Your Title]\nLarkspur Field Services LLC\n[Your Phone Number]\ninfo@larkspur.example.com",
+ "tool_calls": [
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Liberty"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 77360 remaining · this call used 5 credits."
+  },
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Bragg"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 77355 remaining · this call used 5 credits."
+  }
+ ],
+ "rounds": 2,
+ "input_tokens": 72617,
+ "output_tokens": 1290,
+ "cost_usd": 0.00700992,
+ "seconds": 17,
+ "error": null
+}

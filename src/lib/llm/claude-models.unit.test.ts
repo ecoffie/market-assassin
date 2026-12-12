@@ -24,18 +24,12 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/**
- * Admin routes are HIGH risk (src/lib/release/risk-tier.ts), so the admin briefing sender's model swap ships in its own
- * PR. Remove this entry in that PR; nothing else may be added here.
- */
-const PENDING_HIGH_RISK_SWAP = [join('src', 'app', 'api', 'admin', 'send-all-briefings', 'route.ts')];
-
 describe('retired Claude models', () => {
   it('no source file or script sends a retired Claude model (each request fails)', () => {
     // A quoted string literal is a model a call can send; a mention in a comment (history) is not.
     const offenders: string[] = [];
     for (const f of [...walk('src'), ...walk('scripts')]) {
-      if (f.endsWith(join('llm', 'claude-models.ts')) || PENDING_HIGH_RISK_SWAP.includes(f)) continue;
+      if (f.endsWith(join('llm', 'claude-models.ts'))) continue;
       const text = readFileSync(f, 'utf8');
       for (const id of RETIRED_CLAUDE_MODELS) if (text.includes(`'${id}'`) || text.includes(`"${id}"`)) offenders.push(`${f}: ${id}`);
     }

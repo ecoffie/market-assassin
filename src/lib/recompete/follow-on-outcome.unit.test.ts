@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import {
-  followOnOutcome, loadVerifiedFollowOns, outcomesFor, unknownOutcome, UNKNOWN_OUTCOME_LABEL, FOLLOW_ON_OUTCOME_RULE,
+  followOnOutcome, loadVerifiedFollowOns, outcomesFor, unknownOutcome, UNKNOWN_OUTCOME_LABEL, FOLLOW_ON_OUTCOME_RULE, FOLLOW_ON_LOOKUP_LIMIT,
   type FollowOnLinkRow,
 } from './follow-on-outcome';
 import { VERIFIED_FOLLOW_ON_SOURCES } from './unverified-follow-on';
@@ -102,5 +102,40 @@ describe('copy', () => {
     const texts = [UNKNOWN_OUTCOME_LABEL, unknownOutcome('x').label];
     for (const t of texts) expect(t.toLowerCase()).not.toMatch(/not recompeted|no follow-on|\b0\b|none/);
     expect(FOLLOW_ON_OUTCOME_RULE).toMatch(/Never say "not recompeted", "no follow-on" or zero for unknown/);
+  });
+});
+
+describe('basis says what the lookup actually did (Reviewer A, #3236 note 2)', () => {
+  const verified = [V2];
+
+  it('a failed query: every parent is unknown with basis "follow-on lookup failed"', async () => {
+    const builder: Record<string, unknown> = {};
+    for (const m of ['select', 'in']) builder[m] = () => builder;
+    builder.then = (resolve: (v: unknown) => unknown) => resolve({ data: null, error: { message: 'boom' } });
+    const outs = await outcomesFor({ from: () => builder } as never, [parent], verified);
+    expect(outs[0]).toMatchObject({ status: 'unknown', basis: 'follow-on lookup failed' });
+  });
+
+  it('a thrown query is the same', async () => {
+    const outs = await outcomesFor({ from: () => { throw new Error('network'); } } as never, [parent], verified);
+    expect(outs[0]).toMatchObject({ status: 'unknown', basis: 'follow-on lookup failed' });
+  });
+
+  it('parents past the per-query limit read "not looked up", never "no verified follow-on link"', async () => {
+    const { client, calls } = fakeClient([]);
+    const many = Array.from({ length: FOLLOW_ON_LOOKUP_LIMIT + 2 }, (_, i) => ({ piid: `P${i}`, incumbent_uei: 'X' }));
+    const outs = await outcomesFor(client, many, verified);
+    const inCall = calls.find((c) => c.method === 'in' && c.args[0] === 'predecessor_piid');
+    expect((inCall!.args[1] as string[]).length).toBe(FOLLOW_ON_LOOKUP_LIMIT);
+    expect(outs[0].basis).toBe('no verified follow-on link for this contract');
+    expect(outs[FOLLOW_ON_LOOKUP_LIMIT].basis).toMatch(/^not looked up/);
+    expect(outs[FOLLOW_ON_LOOKUP_LIMIT + 1]).toMatchObject({ status: 'unknown' });
+  });
+
+  it('today (no verified source): the basis still says no source is verified, and nothing is queried', async () => {
+    const { client, from } = fakeClient([link()]);
+    const outs = await outcomesFor(client, [parent]);
+    expect(outs[0].basis).toBe('no follow-on source is verified yet');
+    expect(from).not.toHaveBeenCalled();
   });
 });
