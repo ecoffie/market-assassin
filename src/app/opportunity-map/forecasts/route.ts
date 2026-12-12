@@ -98,6 +98,7 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
   .more:hover{background:var(--wash)}
   .loading,.empty,.signin{text-align:center;padding:56px 20px;color:var(--sub)}
   .empty h3{font-size:19px;color:var(--ink);margin-bottom:8px}
+.gapnote{color:var(--sub);margin-left:8px}
   .signin a{color:var(--jan);font-weight:700;text-decoration:none}
   ${ACCOUNT_MENU_CSS}
 </style><style>${LOGIN_MODAL_CSS}</style></head><body>
@@ -148,7 +149,7 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
   function h(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
   var list=document.getElementById('flist'), countEl=document.getElementById('fcount');
   var t=tok(), em=email();
-  var LIMIT=30, offset=0, total=0, loading=false, acc=[];
+  var LIMIT=30, offset=0, total=0, loading=false, acc=[], hasMore=false, coverage=null, gaps=[];
 
   // Seed the filters from URL params (so "see them on the map → forecasts" can carry a scope).
   var P=new URLSearchParams(location.search);
@@ -190,9 +191,20 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
     return '/api/forecasts?'+qs.join('&');
   }
   function render(){
-    if(!acc.length){ list.innerHTML='<div class="empty"><h3>No forecasts match</h3><p>Try a broader NAICS prefix or clear a filter.</p></div>'; countEl.innerHTML=''; return; }
-    countEl.innerHTML='<b>'+total.toLocaleString()+'</b> forecast'+(total===1?'':'s')+' match'+(total===1?'es':'')+' — showing '+acc.length;
-    list.innerHTML=acc.map(cardHtml).join('') + (acc.length<total?'<button class="more" id="fmore">Load more ('+(total-acc.length).toLocaleString()+' more)</button>':'');
+    // #1673: an empty list for a buyer with no forecast publisher is a coverage gap, not a measured zero; a total
+    // that did not come back is unknown, never 0. Coverage comes from the canonical Forecast plan (/api/forecasts discovery).
+    if(!acc.length){
+      list.innerHTML=(coverage==='unestablished')
+        ? '<div class="empty" data-coverage="unestablished"><h3>No published forecasts for this buyer</h3><p>Mindy doesn&rsquo;t hold a forecast feed for the agency you picked, so this is a coverage gap, not zero planned buying. Try another agency, or check Open now and Coming back on the map.</p></div>'
+        : '<div class="empty"><h3>No forecasts match</h3><p>Try a broader NAICS prefix or clear a filter.</p></div>';
+      countEl.innerHTML=''; return;
+    }
+    var gapNote=(coverage==='partial'&&gaps.length)?' <span class="gapnote" data-coverage="partial">Not covered: '+gaps.map(function(g){return h(String((g&&(g.label||g.requested))||g));}).join(', ')+'</span>':'';
+    countEl.innerHTML=(typeof total==='number'
+      ? '<b>'+total.toLocaleString()+'</b> forecast'+(total===1?'':'s')+' match'+(total===1?'es':'')+' — showing '+acc.length
+      : 'Count unavailable — showing '+acc.length)+gapNote;
+    var more=(typeof total==='number')?(acc.length<total):hasMore;
+    list.innerHTML=acc.map(cardHtml).join('') + (more?'<button class="more" id="fmore">Load more'+(typeof total==='number'?' ('+(total-acc.length).toLocaleString()+' more)':'')+'</button>':'');
     var mb=document.getElementById('fmore'); if(mb)mb.onclick=function(){ offset+=LIMIT; load(true); };
   }
   function load(append){
@@ -202,7 +214,9 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
       .then(function(r){ if(r.status===401)throw {code:401}; return r.json(); })
       .then(function(d){ loading=false;
         if(!d||!d.success){ list.innerHTML='<div class="empty"><h3>Couldn\\u2019t load forecasts</h3><p>Please try again.</p></div>'; return; }
-        total=(d.pagination&&d.pagination.total)||0;
+        total=(d.pagination&&typeof d.pagination.total==='number')?d.pagination.total:null;
+        hasMore=!!(d.pagination&&d.pagination.hasMore);
+        coverage=(d.discovery&&d.discovery.coverage)||null; gaps=(d.discovery&&d.discovery.coverage_gaps)||[];
         acc=acc.concat(d.forecasts||[]);
         render();
       })
