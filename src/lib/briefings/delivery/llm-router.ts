@@ -66,6 +66,7 @@ function getTaskRoutes(task: BriefingTask): RouteCandidate[] {
 }
 
 async function generateWithAnthropic(
+  task: BriefingTask,
   model: string,
   prompt: string,
   maxTokens: number
@@ -107,6 +108,8 @@ async function generateWithAnthropic(
 
   void recordLlmUsage({
     tool: 'briefing_generate',
+    // Which briefing (daily / weekly / pursuit): the effective-model report splits briefing jobs by it.
+    job: `briefing_${task}`,
     userEmail: null,
     provider: 'claude',
     model,
@@ -125,6 +128,7 @@ async function generateWithAnthropic(
  * Uses OpenAI-compatible API format.
  */
 async function generateWithGroq(
+  task: BriefingTask,
   model: string,
   systemPrompt: string,
   userPrompt: string,
@@ -172,6 +176,8 @@ async function generateWithGroq(
 
   void recordLlmUsage({
     tool: 'briefing_generate',
+    // Which briefing (daily / weekly / pursuit): the effective-model report splits briefing jobs by it.
+    job: `briefing_${task}`,
     userEmail: null,
     provider: 'groq',
     model: data.model || model,
@@ -184,6 +190,7 @@ async function generateWithGroq(
 }
 
 async function generateWithOpenAI(
+  task: BriefingTask,
   model: string,
   systemPrompt: string,
   userPrompt: string,
@@ -233,6 +240,8 @@ async function generateWithOpenAI(
 
   void recordLlmUsage({
     tool: 'briefing_generate',
+    // Which briefing (daily / weekly / pursuit): the effective-model report splits briefing jobs by it.
+    job: `briefing_${task}`,
     userEmail: null,
     provider: 'openai',
     model: data.model || model,
@@ -262,13 +271,13 @@ export async function generateBriefingJson(
       let text: string;
       switch (attempt.provider) {
         case 'groq':
-          text = await generateWithGroq(attempt.model, systemPrompt, userPrompt, maxTokens);
+          text = await generateWithGroq(task, attempt.model, systemPrompt, userPrompt, maxTokens);
           break;
         case 'anthropic':
-          text = await generateWithAnthropic(attempt.model, prompt, maxTokens);
+          text = await generateWithAnthropic(task, attempt.model, prompt, maxTokens);
           break;
         case 'openai':
-          text = await generateWithOpenAI(attempt.model, systemPrompt, userPrompt, maxTokens);
+          text = await generateWithOpenAI(task, attempt.model, systemPrompt, userPrompt, maxTokens);
           break;
         default:
           throw new Error(`Unknown provider: ${attempt.provider}`);

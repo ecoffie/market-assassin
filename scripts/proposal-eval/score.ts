@@ -58,7 +58,7 @@ Respond with JSON only: { "score": <0-100>, "issues": ["short issue", ...] }. 90
 async function judge(label: string, draft: string, noticeBody: string): Promise<{ score: number; issues: string[] }> {
   const user = `SECTION: ${label}\n\nNOTICE (excerpt):\n${noticeBody.slice(0, 4000)}\n\nDRAFT:\n${draft}\n\nScore it. JSON only.`;
   try {
-    const { text } = await callLLM({ system: JUDGE_SYSTEM, user, json: true, maxTokens: 500, temperature: 0, job: 'referee' });
+    const { text } = await callLLM({ system: JUDGE_SYSTEM, user, json: true, maxTokens: 500, temperature: 0, job: 'referee', tool: 'proposal_eval_judge' });
     const parsed = JSON.parse(text.replace(/```json|```/g, '').trim());
     return { score: Math.max(0, Math.min(100, Number(parsed.score) || 0)), issues: Array.isArray(parsed.issues) ? parsed.issues.slice(0, 5) : [] };
   } catch (e) {
