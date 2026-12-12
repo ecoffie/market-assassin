@@ -109,7 +109,7 @@ async function main() {
   }
 
   console.log('\nparent rolls up its children (child ⊂ parent, never the reverse):');
-  for (const pKey of ['NAVY', 'DHS', 'HHS', 'DOI', 'USDA', 'GSA']) {
+  for (const pKey of ['NAVY', 'DHS', 'HHS', 'DOI', 'USDA', 'GSA', 'Treasury']) {
     const kids = childrenOfForecastParent(pKey);
     if (!kids.length) continue;
     const parent = await countFor(pKey);
@@ -121,7 +121,7 @@ async function main() {
   console.log('\nsibling exclusivity (pairwise AND count — no row in two children of one parent):');
   // Counted PAIRWISE in SQL, never by collecting ids: PostgREST caps a select at 1,000 rows, so
   // gathering ids would measure the page, not the corpus, and report a fake zero.
-  for (const pKey of ['NAVY', 'DHS', 'HHS', 'DOI', 'GSA']) {
+  for (const pKey of ['NAVY', 'DHS', 'HHS', 'DOI', 'GSA', 'Treasury']) {
     const kids = childrenOfForecastParent(pKey);
     let overlaps = 0;
     for (let i = 0; i < kids.length; i++) {

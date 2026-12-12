@@ -238,7 +238,7 @@ export interface ForecastChildIdentity {
 }
 
 /**
- * The 15 shipped child identities. Values are COPIED FROM MEASURED EVIDENCE (the audit queries),
+ * The 20 shipped child identities. Values are COPIED FROM MEASURED EVIDENCE (the audit queries),
  * never reconstructed from memory. Re-derive with `npm run verify:forecast-agency` before editing.
  */
 export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
@@ -264,6 +264,17 @@ export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
     anchor: { kind: 'bureau_component', components: ['USSS'] },
     coverage: 'represented', confidence: 'deterministic', auditedRows: 59 },
 
+  // MEASURED 2026-12-12T16:05:40Z (read-only, Eric's local session): ICE = exact "ICE" (1) plus 10 "ICE/…" office
+  // paths (165), 166 rows total; USCIS = "USCIS" (116). No other DHS bureau starts with ICE or USCIS.
+  { key: 'ICE', label: 'U.S. Immigration and Customs Enforcement', parent: 'DHS', parentSourceAgency: 'DHS',
+    aliases: ['ICE', 'IMMIGRATION AND CUSTOMS ENFORCEMENT', 'US IMMIGRATION AND CUSTOMS ENFORCEMENT', 'U S IMMIGRATION AND CUSTOMS ENFORCEMENT'],
+    anchor: { kind: 'bureau_component', components: ['ICE'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 166 },
+  { key: 'USCIS', label: 'U.S. Citizenship and Immigration Services', parent: 'DHS', parentSourceAgency: 'DHS',
+    aliases: ['USCIS', 'CITIZENSHIP AND IMMIGRATION SERVICES', 'US CITIZENSHIP AND IMMIGRATION SERVICES', 'U S CITIZENSHIP AND IMMIGRATION SERVICES'],
+    anchor: { kind: 'bureau_component', components: ['USCIS'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 116 },
+
   // ── HHS — source-native "HHS <COMPONENT>" ─────────────────────────────────────────────
   { key: 'CMS', label: 'Centers for Medicare & Medicaid Services', parent: 'HHS', parentSourceAgency: 'HHS',
     aliases: ['CMS', 'CENTERS FOR MEDICARE AND MEDICAID SERVICES', 'CENTERS FOR MEDICARE MEDICAID SERVICES', 'MEDICARE AND MEDICAID'],
@@ -273,6 +284,22 @@ export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
     aliases: ['NIH', 'NATIONAL INSTITUTES OF HEALTH', 'NATIONAL INSTITUTE OF HEALTH'],
     anchor: { kind: 'bureau_exact', values: ['HHS NIH'] },
     coverage: 'represented', confidence: 'deterministic', auditedRows: 34 },
+  // MEASURED 2026-12-12T16:05:40Z: bureau "HHS FDA" (1,033 rows), "HHS CDC" (560 rows).
+  { key: 'FDA', label: 'Food and Drug Administration', parent: 'HHS', parentSourceAgency: 'HHS',
+    aliases: ['FDA', 'FOOD AND DRUG ADMINISTRATION', 'US FOOD AND DRUG ADMINISTRATION', 'U S FOOD AND DRUG ADMINISTRATION'],
+    anchor: { kind: 'bureau_exact', values: ['HHS FDA'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 1033 },
+  { key: 'CDC', label: 'Centers for Disease Control and Prevention', parent: 'HHS', parentSourceAgency: 'HHS',
+    aliases: ['CDC', 'CENTERS FOR DISEASE CONTROL AND PREVENTION', 'CENTERS FOR DISEASE CONTROL', 'CENTER FOR DISEASE CONTROL'],
+    anchor: { kind: 'bureau_exact', values: ['HHS CDC'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 560 },
+
+  // ── Treasury — source-native bureau name ──────────────────────────────────────────────
+  // MEASURED 2026-12-12T16:05:40Z: bureau "INTERNAL REVENUE SERVICE" (71 rows).
+  { key: 'IRS', label: 'Internal Revenue Service', parent: 'Treasury', parentSourceAgency: 'Treasury',
+    aliases: ['IRS', 'INTERNAL REVENUE SERVICE', 'THE INTERNAL REVENUE SERVICE'],
+    anchor: { kind: 'bureau_exact', values: ['INTERNAL REVENUE SERVICE'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 71 },
 
   // ── DOI / USDA / GSA — source-native bureau name ──────────────────────────────────────
   { key: 'FWS', label: 'U.S. Fish and Wildlife Service', parent: 'DOI', parentSourceAgency: 'DOI',
