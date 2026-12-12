@@ -115,8 +115,8 @@ export function openRouterJudgeClient(apiKey = process.env.OPENROUTER_API_KEY, f
     const choice = j.choices?.[0];
     const text = String(choice?.message?.content ?? '').trim().replace(/^```(?:json)?\s*/, '').replace(/```$/, '');
     const u = j.usage;
-    const usage = u ? { input_tokens: u.prompt_tokens ?? 0, output_tokens: u.completion_tokens ?? 0, ...(typeof u.cost === 'number' ? { cost_usd: u.cost } : {}) } : undefined;
-    return { content: [{ type: 'text', text }], stop_reason: choice?.finish_reason === 'length' ? 'max_tokens' : 'end_turn', usage };
+    const usage = u ? { input_tokens: u.prompt_tokens ?? 0, output_tokens: u.completion_tokens ?? 0, ...(typeof u.cost === 'number' && Number.isFinite(u.cost) ? { cost_usd: u.cost } : {}) } : undefined;
+    return { content: [{ type: 'text', text }], stop_reason: choice?.finish_reason === 'length' ? 'max_tokens' : choice?.finish_reason === 'content_filter' ? 'refusal' : 'end_turn', usage };
   };
   return { messages: { create } } as unknown as Client;
 }

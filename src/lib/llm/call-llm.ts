@@ -181,6 +181,9 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
           // eval: luna ran past the briefing ceiling). It is a cap, not a spend: unused tokens cost nothing.
           ? openAiChatParams(cfg.model, { temperature: temp, maxTokens: max * 2 })
           : { ...(p === 'groq70b' || p === 'groq8b' ? groqChatParams(cfg.model, max) : { max_tokens: max }), temperature: temp }),
+        // grok-3 (retired 2026-05-15) answered with no reasoning; grok-4.3 defaults to 'low' when this is omitted, which
+        // spends part of the token ceiling and adds latency on the last fallback. Only the grok slot on grok-4.3 sends it.
+        ...(p === 'grok' && /^grok-4\.3\b/i.test(cfg.model) ? { reasoning_effort: 'none' } : {}),
         ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
       }),
     });

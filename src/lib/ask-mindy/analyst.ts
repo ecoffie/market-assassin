@@ -6,6 +6,7 @@
  * one-line reason for each excluded record. It returns structured decisions. Software then enforces that
  * every pursuit cites a record that passed (evaluator check 2 cannot be talked around).
  */
+import { truncatedCall } from '@/lib/llm/truncation';
 import Anthropic from '@anthropic-ai/sdk';
 import type { CandidateRecord, RecordCheck } from './evidence-checks';
 
@@ -240,7 +241,9 @@ export async function runAnalyst(
     output_config: { effort: 'high', format: { type: 'json_schema', schema: ANALYST_SCHEMA as unknown as Record<string, unknown> } },
     messages: [{ role: 'user', content: buildAnalystPrompt(input) }],
   }, { timeout: opts.timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS, maxRetries: 0 });
-  if (msg.stop_reason === 'refusal' || msg.stop_reason === 'max_tokens') throw new Error(`analyst stopped: ${msg.stop_reason}`);
+  // #2970: a call cut off at max_tokens still cost its tokens. The error carries them, so the caller logs the spend.
+  if (msg.stop_reason === 'max_tokens') throw truncatedCall('ask_mindy.analyst', 'intelligence_gate_analyst_truncated', model, msg.usage, 8000);
+  if (msg.stop_reason === 'refusal') throw new Error(`analyst stopped: ${msg.stop_reason}`);
   const text = msg.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('');
   const parsed = JSON.parse(text) as AnalystDecision;
   const { decision, dropped } = enforceDecision(parsed, input.checks);
