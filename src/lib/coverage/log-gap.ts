@@ -9,7 +9,19 @@
  *   · Dark until the migration exists: a missing function/table turns the logger off for this instance (one warn).
  *   · Bounded: at most MAX_GAPS_PER_CALL increments per call, deduplicated by key.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { after } from 'next/server';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+
+/**
+ * Non-demand scope. Evals, replays and other non-customer callers run inside withoutDemandLogging(), so their requests
+ * never reach the demand log (a recurring eval would otherwise cross the >= 3 distinct days backlog rule on its own).
+ */
+const suppress = new AsyncLocalStorage<true>();
+export function withoutDemandLogging<T>(fn: () => T): T {
+  return suppress.run(true, fn);
+}
+export const demandLoggingSuppressed = (): boolean => suppress.getStore() === true;
 
 export type CoverageDomain = 'forecast';
 export type CoverageSurface = 'mcp' | 'api_forecasts' | 'maps' | 'find';
@@ -32,7 +44,8 @@ export function normalizeGapToken(raw: string): string | null {
   // spaces…). Counting digits instead of stripping a fixed separator list cannot be dodged by a new separator.
   // Agency codes stay readable: "FPI-1542", "Region 10", "FY2026" carry at most 6 digits.
   const digits = (s.match(/\d/g) ?? []).length;
-  if (/@/.test(s) || digits >= 7 || /\d{6,}/.test(s) || s.length > MAX_TOKEN) return REDACTED;
+  const urlish = /https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(com|gov|mil|org|net|io|us|edu)\b/i.test(s);
+  if (/@/.test(s) || urlish || digits >= 7 || /\d{6,}/.test(s) || s.length > MAX_TOKEN) return REDACTED;
   const t = s.toUpperCase().replace(/[^A-Z0-9&/ ]+/g, ' ').replace(/\s+/g, ' ').trim();
   return t ? t.slice(0, MAX_TOKEN) : null;
 }
@@ -75,6 +88,15 @@ export function gapIncrements(domain: CoverageDomain, surface: CoverageSurface, 
  * Record the coverage gaps one response reported. Never awaited by callers; never throws.
  * Returns the in-flight promise only so tests (and a route's waitUntil, if it has one) can settle it.
  */
+/** The denominator: one per served request, so gap-rate = gap hits / requests is real and D4 needs served traffic. */
+export const REQUEST_ROW = { p_gap_kind: 'request', p_token: '*', p_reason: 'served' } as const;
+
+/**
+ * Record one served forecast request and the coverage gaps it reported. Never awaited by callers; never throws.
+ * Inside a request scope the write is handed to Next's after(), so it completes after the response instead of being
+ * cut off when a serverless function returns. Outside one (scripts, tests) it runs as a plain promise.
+ * Returns the in-flight promise only so tests can settle it.
+ */
 export function logCoverageGaps(
   domain: CoverageDomain,
   surface: CoverageSurface,
@@ -82,12 +104,11 @@ export function logCoverageGaps(
   client?: RpcClient | null,
 ): Promise<void> {
   try {
-    if (disabled) return Promise.resolve();
-    const rows = gapIncrements(domain, surface, gaps);
-    if (!rows.length) return Promise.resolve();
+    if (disabled || demandLoggingSuppressed()) return Promise.resolve();
+    const rows = [{ p_domain: domain, ...REQUEST_ROW, p_surface: surface, p_hits: 1 }, ...gapIncrements(domain, surface, gaps)];
     const db = client ?? defaultClient();
     if (!db) return Promise.resolve();
-    return Promise.all(rows.map((r) => Promise.resolve(db.rpc('log_coverage_gap', r)).then(
+    const work = Promise.all(rows.map((r) => Promise.resolve(db.rpc('log_coverage_gap', r)).then(
       (res) => {
         const err = (res as { error?: { code?: string; message?: string } | null })?.error;
         if (err && isMissingObject(err) && !disabled) {
@@ -97,6 +118,8 @@ export function logCoverageGaps(
       },
       () => { /* network failure: demand logging is best-effort */ },
     ))).then(() => undefined, () => undefined);
+    try { after(work); } catch { /* no request scope (script / test): the plain promise still runs */ }
+    return work;
   } catch {
     return Promise.resolve();
   }
