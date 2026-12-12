@@ -8,22 +8,38 @@
  * shows up as a failure, never as another provider's briefing.
  *
  * Writes: nothing to product tables; the briefing router records its own cost rows in llm_usage_log
- * (tool briefing_generate). Accounts: pass internal or test accounts only (no customer emails in shared output).
+ * (tool briefing_generate).
+ *
+ * Accounts (Eric, 2026-12-12): internal govcongiants.com accounts or support test accounts only, NEVER customers.
+ * They are read from a LOCAL, UNTRACKED file, ~/.config/mindy-evals/weekly-briefing-accounts.txt (one address per
+ * line; a non-internal support test account is marked "# support-test"), never from the command line, so no address
+ * reaches shell history, logs, PRs or chat. The output names accounts account_1, account_2, ... only.
  *
  * Usage (needs OPENAI_API_KEY + Supabase read access in .env.local):
- *   BRIEFING_WEEKLY_PRIMARY_MODEL=gpt-4o-mini npx tsx --env-file=.env.local scripts/eval-weekly-briefing-model.mts --emails a@x,b@y --out weekly-4o-mini.json
- *   BRIEFING_WEEKLY_PRIMARY_MODEL=gpt-6-luna  npx tsx --env-file=.env.local scripts/eval-weekly-briefing-model.mts --emails a@x,b@y --out weekly-luna.json
+ *   BRIEFING_WEEKLY_PRIMARY_MODEL=gpt-4o-mini npx tsx --env-file=.env.local scripts/eval-weekly-briefing-model.mts --out weekly-4o-mini.json
+ *   BRIEFING_WEEKLY_PRIMARY_MODEL=gpt-6-luna  npx tsx --env-file=.env.local scripts/eval-weekly-briefing-model.mts --out weekly-luna.json
  */
 import { writeFileSync } from 'node:fs';
+import { loadEvalAccounts } from '../src/lib/evals/eval-accounts';
 
 const argv = process.argv.slice(2);
 const arg = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
-const emails = (arg('--emails') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const outPath = arg('--out') ?? 'weekly-briefing-eval.json';
 
 async function main() {
-  if (!emails.length || !process.env.OPENAI_API_KEY) {
-    console.error('usage: BRIEFING_WEEKLY_PRIMARY_MODEL=<model> ... --emails a@x,b@y [--out file] (needs OPENAI_API_KEY)');
+  if (argv.includes('--emails')) {
+    console.error('--emails is no longer accepted: list the accounts in ~/.config/mindy-evals/weekly-briefing-accounts.txt');
+    process.exit(2);
+  }
+  if (!process.env.OPENAI_API_KEY) {
+    console.error('usage: BRIEFING_WEEKLY_PRIMARY_MODEL=<model> ... [--out file] (needs OPENAI_API_KEY)');
+    process.exit(2);
+  }
+  let emails: string[];
+  try {
+    emails = loadEvalAccounts('weekly-briefing');
+  } catch (e) {
+    console.error((e as Error).message);
     process.exit(2);
   }
   for (const k of ['GROQ_API_KEY', 'ANTHROPIC_API_KEY', 'BRIEFING_ANTHROPIC_API_KEY']) delete process.env[k];
@@ -43,7 +59,8 @@ async function main() {
         opportunities: b?.opportunities.length ?? 0,
         teaming_plays: b?.teamingPlays.length ?? 0,
         ms: Date.now() - started,
-        briefing: b,
+        // The briefing's id and userId carry the address: replaced, so the output file holds no address.
+        briefing: b ? { ...b, id: `weekly-account_${i + 1}`, userId: `account_${i + 1}` } : null,
       });
       console.log(`account_${i + 1}: ${b ? `${b.opportunities.length} opps, ${b.teamingPlays.length} plays` : 'no briefing'} in ${Date.now() - started}ms`);
     } catch (e) {
