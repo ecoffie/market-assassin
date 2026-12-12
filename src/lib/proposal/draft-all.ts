@@ -29,6 +29,7 @@ import { getSectionMeta } from './sections';
 import { safeParseJSON } from '@/lib/utils/safe-parse-json';
 import { callLLM } from '@/lib/llm/call-llm';
 import { isCapStatementSection, type SectionType, type DraftResult } from './types';
+import type { UserSection } from './user-sections';
 
 const MAX_INPUT_CHARS = 40000;
 const PARALLEL_BATCH_SIZE = 3;
@@ -50,6 +51,8 @@ export interface DraftAllOpts {
   noticePoc?: NoticePocSet | null;
   /** Compliance matrix — each section is told which requirements it must cover. */
   requirements?: ComplianceReq[];
+  /** The user's edited sections: never redrafted, and every other section is written from them. */
+  userSections?: UserSection[];
 }
 
 export interface DraftAllResult {
@@ -189,6 +192,7 @@ async function renderSectionsInBatches(
           rfpAgency: opts.rfpAgency,
           noticePoc: opts.noticePoc,
           requirements: opts.requirements,
+          userSections: opts.userSections,
         };
         // TIER 2 (gated off via PROPOSAL_MULTIPASS): requirement-heavy sections draft
         // as multi-pass volumes; otherwise the normal single-pass draft.
@@ -218,7 +222,7 @@ async function renderSectionsInBatches(
  */
 export async function generateAllSections(opts: DraftAllOpts): Promise<DraftAllResult> {
   const startTime = Date.now();
-  const sectionTypes = opts.sectionTypes || (() => {
+  const requested = opts.sectionTypes || (() => {
     // Auto-pick based on first content signal: if source mentions
     // "Sources Sought" / "RFI" / "market research", use LOI/response
     // sections; otherwise full RFP set.
@@ -226,6 +230,12 @@ export async function generateAllSections(opts: DraftAllOpts): Promise<DraftAllR
     const isCapStmt = lower.includes('sources sought') || lower.includes('request for information') || /\brfi\b/.test(lower);
     return isCapStmt ? DEFAULT_CAP_STMT_SECTIONS : DEFAULT_RFP_SECTIONS;
   })();
+  // A section the user edited is theirs: it is context for the others, never overwritten.
+  const userEdited = new Set((opts.userSections || []).map(s => s.sectionType as string));
+  const sectionTypes = requested.filter(s => !userEdited.has(s));
+  if (sectionTypes.length === 0) {
+    return { sections: [], outline: [], totalProcessingMs: Date.now() - startTime, errors: [] };
+  }
 
   console.log(`[proposal/draft-all] Outlining ${sectionTypes.length} sections...`);
   const outline = await generateOutline(opts.sourceText, sectionTypes);

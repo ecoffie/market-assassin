@@ -21,6 +21,7 @@ import { alignRequirement, priorityOf, type ReqPriority } from '@/lib/proposal/s
 import { Zap, Gauge, PenLine, Search, FileText, ClipboardList, AlertTriangle, Sparkles, CheckCircle2, X, FolderArchive, BookOpen, Scale, Check, Circle } from 'lucide-react';
 import ClosedSection from '@/components/app/ClosedSection';
 import { splitByDue } from '@/lib/app/split-by-due';
+import { collectUserEditedSections } from '@/lib/proposal/user-sections';
 
 interface ProposalsPanelProps {
   email: string | null;
@@ -151,6 +152,8 @@ interface SectionDraft {
   targetWords: number;
   generatedAt: number;
   profileGrounded?: boolean;
+  /** The user typed or pasted into this section — later drafts use it and never overwrite it. */
+  userEdited?: boolean;
 }
 
 interface ChecklistItemState {
@@ -1010,7 +1013,9 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
         headers: { 'Content-Type': 'application/json' },
         // pipelineId is TELEMETRY ONLY and may legitimately be null (drafting from an
         // uploaded RFP with no pursuit) — the server omits it rather than inventing one.
-        body: JSON.stringify({ text: uploadedRfp.text, fileName: uploadedRfp.fileName, sectionType, pipelineId: activePursuitId || undefined, requirements: compliance.map(c => ({ id: c.id, requirement: c.requirement, category: CATEGORY_LABELS[c.category]?.label || c.category, section: c.section })) }),
+        body: JSON.stringify({ text: uploadedRfp.text, fileName: uploadedRfp.fileName, sectionType, pipelineId: activePursuitId || undefined, requirements: compliance.map(c => ({ id: c.id, requirement: c.requirement, category: CATEGORY_LABELS[c.category]?.label || c.category, section: c.section })),
+          // The user's edited text of the OTHER sections is the source of truth for this draft.
+          userSections: collectUserEditedSections(drafts, currentSectionTabs, sectionType) }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -1034,7 +1039,7 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
     } finally {
       setDraftLoading(null);
     }
-  }, [email, uploadedRfp, getAuthHeaders, compliance]);
+  }, [email, uploadedRfp, getAuthHeaders, compliance, drafts, currentSectionTabs]);
 
   // Draft ALL sections at once via the two-pass /draft-all endpoint.
   // Content Reaper pattern #2 — outline + parallel write. Takes
@@ -1073,6 +1078,9 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
           // #5: send the compliance matrix so each drafted section is told which
           // requirements it must cover. Empty when no matrix yet — drafting still works.
           requirements: compliance.map(c => ({ id: c.id, requirement: c.requirement, category: CATEGORY_LABELS[c.category]?.label || c.category, section: c.section })),
+          // Sections the user edited are kept as written (the server skips them) and every
+          // other section is drafted from them.
+          userSections: collectUserEditedSections(drafts, currentSectionTabs),
         }),
       });
       const data = await res.json();
@@ -1119,7 +1127,7 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
       draftAllAbortRef.current = null;
       setDraftAllLoading(false);
     }
-  }, [email, uploadedRfp, getAuthHeaders, currentSectionTabs, compliance]);
+  }, [email, uploadedRfp, getAuthHeaders, currentSectionTabs, compliance, drafts]);
 
   // Stop a running "Draft all" — aborts the fetch so it's genuinely cancelled.
   // Sections already returned before Stop stay in place (nothing to undo); the
@@ -1138,6 +1146,7 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
           ...existing,
           draft: text,
           wordCount: text.split(/\s+/).filter(Boolean).length,
+          userEdited: true,
         },
       };
     });
@@ -1157,9 +1166,9 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
     setDrafts(prev => {
       const existing = prev[sectionType];
       const wordCount = text.split(/\s+/).filter(Boolean).length;
-      if (existing) return { ...prev, [sectionType]: { ...existing, draft: text, html, wordCount } };
+      if (existing) return { ...prev, [sectionType]: { ...existing, draft: text, html, wordCount, userEdited: true } };
       const target = [...RFP_SECTION_TABS, ...LOI_RESPONSE_SECTION_TABS].find(t => t.id === sectionType)?.targetWords || 300;
-      return { ...prev, [sectionType]: { draft: text, html, wordCount, targetWords: target, generatedAt: 0 } };
+      return { ...prev, [sectionType]: { draft: text, html, wordCount, targetWords: target, generatedAt: 0, userEdited: true } };
     });
   }, []);
 
