@@ -34,6 +34,7 @@ import { runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, co
 import type { Baseline, SuiteContext, SuiteRun } from '../../src/lib/evals/types';
 import { historyRow, appendHistory, historyPath } from '../../src/lib/evals/history';
 import { deployedShaFor } from '../../src/lib/evals/deployed-sha';
+import { fileTraceSink } from '../../src/lib/evals/traces';
 
 const argv = process.argv.slice(2);
 const arg = (k: string, d?: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
@@ -102,7 +103,8 @@ const results: SuiteRun[] = [];
 for (const config of configs.length ? configs : [null]) {
   const spentBefore = spend.spentUsd();
   const unmeasuredBefore = spend.unmeasuredCalls();
-  const run = await runSuite(suite, ctxFor(config), { runs, only, sha, fingerprint: fingerprints[config ?? 'default'] });
+  // Loop 2 step 1: every traced case run is written to <out>/traces/ (re-judge without a new answer call).
+  const run = await runSuite(suite, ctxFor(config), { runs, only, sha, fingerprint: fingerprints[config ?? 'default'], traceSink: fileTraceSink(outDir) });
   results.push(run);
   // A config can be a model id with a slash (openai/gpt-4o-mini): never a path separator in a file name,
   // and hash-disambiguate sanitized names so e.g. `openai/gpt-4o-mini` and `openai_gpt-4o-mini` never collide.

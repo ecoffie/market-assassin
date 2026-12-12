@@ -30,7 +30,7 @@ import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '@/lib/chat/staging
 import { turnUsage, r10Score, judgeFamilyConflict } from '@/lib/chat/eval/eval-run';
 import { costOf } from '@/lib/llm/usage-cost';
 import { normalizeUsage } from '@/lib/llm/usage-normalize';
-import type { CaseOutcome, EvalCase, Suite, SuiteContext } from '../types';
+import type { CaseOutcome, CaseTrace, EvalCase, Suite, SuiteContext } from '../types';
 import { checkTrajectory, type TrajectoryExpect } from '../trajectory';
 import { allowedEvalHost as allowedHost } from '../hosts';
 import { RESEARCH_SYSTEM_STATIC } from '@/lib/ask-mindy/research-mode';
@@ -105,8 +105,11 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     ctx.addSpend(isUnmeasuredUsage(spend) ? null : spend.cost_usd);
     const notices = (turn.usage.at(-1)?.notices as string[] | undefined) ?? [];
     if (!turn.error && !notices.includes(`staging_model_config:${config}`)) turn.error = `staging config ${config} not honored (no staging_model_config notice; is ASK_MINDY_TRACE_EVENTS on for this preview?)`;
+    lastAsked = traceOfTurn(message, extra.history ?? [], turn);
     return turn;
   }
+  /** The turn the current case asked (one ask per case run), for the harness's per-case trace. */
+  let lastAsked: CaseTrace | null = null;
 
   const measured = (c: AskMindyCase, t: ChatTurn): Pick<CaseOutcome, 'id' | 'cost_usd' | 'ttft_ms' | 'latency_ms' | 'error'> => {
     const u = turnUsage(t.usage);
@@ -119,7 +122,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     };
   };
 
-  return {
+  const suite: Suite<AskMindyCase> = {
     name: 'ask-mindy',
     kind: 'model',
     description: 'Ask Mindy end to end on a preview (R10, competition, benchmark, P2 trajectory), deterministic grades first, optional cross-family judge.',
@@ -215,5 +218,24 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
       const g = gradeCompetition(p, { answer: t.answer, evidence: evidenceText(t.evidence), tools: t.evidence.map((e) => e.tool), actions: t.actions }, { profileTrade: ctx.args['profile-trade'] ?? null });
       return { ...m, pass: g.pass, failures: g.checks.filter((x) => x.pass === false).map((x) => `${x.check}: ${x.detail}`) };
     },
+  };
+  // Loop 2 step 1: every run that asked a question carries the turn it got, so the harness can save it (re-judge
+  // without a new answer call). A run that asked nothing (an orphaned follow-up) carries none.
+  const gradeCase = suite.runCase.bind(suite);
+  suite.runCase = async (c, ctx) => {
+    lastAsked = null;
+    const out = await gradeCase(c, ctx);
+    return lastAsked ? { ...out, trace: lastAsked } : out;
+  };
+  return suite;
+}
+
+/** The trace of one asked turn: what was sent, every tool call with its arguments and result excerpt, the answer. */
+export function traceOfTurn(message: string, history: Array<{ role: 'user' | 'assistant'; content: string }>, t: ChatTurn): CaseTrace {
+  return {
+    turns: [...history, { role: 'user', content: message }],
+    tool_calls: t.evidence.map((e) => ({ tool: e.tool, status: e.status, error_category: e.error_category ?? null, args: e.args ?? null, result_excerpt: e.result_excerpt, truncated: e.truncated })),
+    answer: t.answer,
+    meta: { engine: t.engine, actions: t.actions, error: t.error, usage: t.usage, timing: t.timing ?? null },
   };
 }

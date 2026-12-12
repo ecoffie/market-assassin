@@ -47,6 +47,33 @@ export interface CaseOutcome {
   ttft_ms?: number | null;
   latency_ms?: number | null;
   error?: string | null;
+  /**
+   * The run's full trace (loop 2 step 1): what was asked, every tool call with its arguments and result, the answer.
+   * runSuite hands it to the trace sink (scripts/eval/run.mts writes `<outDir>/traces/`) and drops it from the run
+   * JSON, so a case can be re-judged later without a new answer call. Never committed.
+   */
+  trace?: CaseTrace;
+}
+
+/** One run of one case, as asked and answered. */
+export interface CaseTrace {
+  /** The conversation sent: earlier turns (a follow-up's parent) then the asked message last. */
+  turns: Array<{ role: 'user' | 'assistant'; content: string }>;
+  tool_calls: Array<{ tool: string; status: string; error_category?: string | null; args?: Record<string, unknown> | null; result_excerpt?: string; truncated?: boolean }>;
+  answer: string;
+  /** Suite-specific extras (engine, actions, usage notices, ...). */
+  meta?: Record<string, unknown>;
+}
+
+/** A traced run as written to disk: the trace plus its grade, so failures can be read and re-judged. */
+export interface CaseTraceFile extends CaseTrace {
+  schema: 1;
+  suite: string;
+  case_id: string;
+  config: string | null;
+  run: number;
+  sha: string | null;
+  outcome: Pick<CaseOutcome, 'pass' | 'failures' | 'axes' | 'score' | 'max' | 'error'>;
 }
 
 export interface SuiteContext {
@@ -105,6 +132,8 @@ export interface CaseResult extends CaseOutcome {
   held_out: boolean;
   runs: number;
   passes: number;
+  /** Where this case's run traces were written (sink-relative paths). Absent when the suite records none. */
+  traces?: string[];
 }
 
 export interface SuiteRun {

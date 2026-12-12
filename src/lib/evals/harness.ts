@@ -6,7 +6,10 @@
  * A regression on a BLOCKER case makes `--compare` exit non-zero; other regressions are reported (and fail under
  * `--strict`, which model-config comparisons use: #2970's "no regression on any scenario").
  */
-import type { Baseline, CaseOutcome, CaseResult, EvalCase, Suite, SuiteContext, SuiteRun } from './types';
+import type { Baseline, CaseOutcome, CaseResult, CaseTraceFile, EvalCase, Suite, SuiteContext, SuiteRun } from './types';
+
+/** Receives each traced run (loop 2 step 1). Returns where it was stored, or null when it could not be. */
+export type TraceSink = (file: CaseTraceFile) => string | null;
 import { buildRunFingerprint, canonicalJson, markPartial, type RunFingerprint } from './fingerprint';
 
 /**
@@ -44,7 +47,7 @@ function canonicalCase(c: EvalCase): string {
 export async function runSuite<C extends EvalCase>(
   suite: Suite<C>,
   ctx: SuiteContext,
-  opts: { runs?: number; only?: ReadonlySet<string> | null; sha?: string | null; now?: () => Date; fingerprint?: RunFingerprint | null } = {},
+  opts: { runs?: number; only?: ReadonlySet<string> | null; sha?: string | null; now?: () => Date; fingerprint?: RunFingerprint | null; traceSink?: TraceSink } = {},
 ): Promise<SuiteRun> {
   const runs = Math.max(1, opts.runs ?? suite.defaultRuns ?? (suite.kind === 'model' ? 3 : 1));
   const results: CaseResult[] = [];
@@ -53,15 +56,28 @@ export async function runSuite<C extends EvalCase>(
     if (c.retired) continue;
     if (opts.only && !opts.only.has(c.id)) continue;
     const outs: CaseOutcome[] = [];
+    const traces: string[] = [];
     for (let i = 0; i < runs; i++) {
       if (ctx.overBudget()) { stopped = `${ctx.budgetStopReason?.() ?? `budget reached ($${ctx.spentUsd().toFixed(4)})`} before ${c.id} run ${i + 1}`; break; }
+      let out: CaseOutcome;
       try {
-        outs.push(await suite.runCase(c, ctx));
+        out = await suite.runCase(c, ctx);
       } catch (e) {
-        outs.push({ id: c.id, pass: null, failures: [], error: e instanceof Error ? e.message : String(e) });
+        out = { id: c.id, pass: null, failures: [], error: e instanceof Error ? e.message : String(e) };
       }
+      // Loop 2 step 1: the full trace goes to the sink (re-judgeable without a new answer call), never the run JSON.
+      if (out.trace) {
+        const { trace, ...rest } = out;
+        const where = opts.traceSink?.({
+          ...trace, schema: 1, suite: suite.name, case_id: c.id, config: ctx.config, run: i + 1, sha: opts.sha ?? null,
+          outcome: { pass: rest.pass, failures: rest.failures, axes: rest.axes, score: rest.score, max: rest.max, error: rest.error ?? null },
+        });
+        if (where) traces.push(where);
+        out = rest;
+      }
+      outs.push(out);
     }
-    if (outs.length) results.push(aggregate(c, outs, runs));
+    if (outs.length) results.push({ ...aggregate(c, outs, runs), ...(traces.length ? { traces } : {}) });
     if (stopped) break;
   }
   // A stopped run graded only part of the frozen case list: its fingerprint says which (#3034 item 1).
