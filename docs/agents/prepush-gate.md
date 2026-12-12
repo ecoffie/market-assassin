@@ -69,7 +69,9 @@ A push is blocked when an added line or file holds any of these:
 - **secret files:** an added `.env*` file (except `.env.example`, `.sample`, `.template`), `*.pem`, `*.p12`, `*.key` or `id_rsa`-style keys;
 - **customer email:** an email address outside the allowlist.
 
-Allowed emails are our own domains, example/test/invalid domains, obvious placeholders (`acme.*`, `a.com`), `.gov`/`.mil` and noreply addresses. The email rule skips test files: in a week of main, all 269 email hits there were deliberate placeholder people. It still applies to `__fixtures__/`, where scraped pages can hold real addresses (0 hits there that week). The credential rules apply everywhere.
+Allowed emails are our own domains, example/test/invalid domains, obvious placeholders (`acme.*`, `a.com`), `.gov`/`.mil` and noreply addresses.
+
+**Government staff addresses (#3326).** `.gov`/`.mil` are allowed as domains, but a personal-looking local part on them (two or more name tokens split by `.`, `_` or `-`, none of them a role word: `jane.doe@`, `john.q.smith.civ@`) is a real federal employee and blocks the push **everywhere, test files and `docs/research/**` included**. Role mailboxes pass (`osbp@`, `whs.osbp@`, `contracting.officer@`, `afmc.sb.workflow@`; list in `ROLE_WORDS`). Single-token personal mailboxes (`jdoe@`) are not caught. The one exemption is published public-record source data the product serves, matched by `PUBLIC_RECORD_DATA` (`data/imports/*.csv|json`, `src/data/*.json`, top level only); widening it is a HIGH-tier change. A fictional person in a test uses `example.com`, or carries `secret-scan: allow`. The email rule skips test files: in a week of main, all 269 email hits there were deliberate placeholder people. It still applies to `__fixtures__/`, where scraped pages can hold real addresses (0 hits there that week). The credential rules apply everywhere.
 
 Renames and copies are scanned as a delete plus an add (`--no-renames`). A file renamed to `.env.local`, or renamed and edited to add a key, is never skipped.
 

@@ -10,7 +10,8 @@
  * Slack/OpenAI/Anthropic keys, Slack webhooks, private keys, a database URL with a password), an added secret-bearing
  * FILE (.env*, *.pem, *.key, id_rsa), or an email address outside the allowlist (customer PII).
  * Allowed: example/test/invalid domains, obvious placeholders (acme.*, a.com), our own domains, public government
- * domains (.gov / .mil) and noreply addresses. The EMAIL rule skips test files (deliberate placeholder people, measured:
+ * domains (.gov / .mil) and noreply addresses, EXCEPT a personal-looking .gov/.mil staff address (#3326,
+ * personalGovAddress), which is flagged everywhere, tests and docs/research included, outside PUBLIC_RECORD_DATA. The EMAIL rule skips test files (deliberate placeholder people, measured:
  * 269 of 269 email hits in a week of main were in tests) but NOT __fixtures__ (scraped pages can hold real addresses;
  * 0 email lines there in that week). The CREDENTIAL rules apply everywhere. A reviewed exception carries `secret-scan: allow` on the same line, visible in the diff.
  * GATE_BASE_REF overrides origin/main ONLY together with GATE_REPLAY_EVAL=1 (the gate's own replay eval); set alone it is
@@ -57,6 +58,43 @@ const ALLOW_MARKER = 'secret-scan: allow';
  * real provider; a deliberate freemail fixture carries the allow marker. */
 export const PERSONAL_MAIL = /@(gmail|googlemail|yahoo|ymail|outlook|hotmail|live|msn|icloud|me|mac|aol|proton|protonmail|gmx|zoho)\.[a-z.]+$/i;
 
+/** Government STAFF addresses (#3326). `.gov` / `.mil` stay allowed as DOMAINS, but a personal-looking local part on
+ * them is a real federal employee (#3202 committed two DOE staff addresses; the old rule let every .gov through and
+ * skipped tests). Personal = two or more name tokens split by `.`, `_` or `-`, at least one of 2+ letters, and NO token
+ * is a role word: `jane.doe@`, `john.q.public.civ@`, `doe_jane@` are flagged; `osbp@`, `whs.osbp@`,
+ * `contracting.officer@`, `small.business@`, `a.b@` pass. Not caught (no shape to go on): single-token personal
+ * mailboxes such as `jdoe@`. Applies in test files too; a reviewed line carries `secret-scan: allow`. */
+const GOV_SUFFIXES = ['.gov', '.mil'];
+const STAFF_SUFFIX_TOKENS = new Set(['civ', 'mil', 'ctr', 'contractor', 'fn', 'jr', 'sr', 'ii', 'iii', 'iv']);
+export const ROLE_WORDS = new Set([
+  'osbp', 'osdbu', 'osbdu', 'osdbuc', 'sbo', 'sbs', 'sbp', 'sbsp', 'omwi', 'small', 'business', 'smallbusiness', 'smallbiz',
+  'contracting', 'contracts', 'contract', 'officer', 'officers', 'specialist', 'procurement', 'procurements', 'acquisition',
+  'acquisitions', 'acq', 'purchasing', 'purchase', 'buyer', 'buyers', 'vendor', 'vendors', 'vendorservices', 'supplier',
+  'suppliers', 'industry', 'outreach', 'liaison', 'contact', 'contacts', 'info', 'information', 'inquiries', 'inquiry',
+  'questions', 'question', 'help', 'helpdesk', 'support', 'service', 'services', 'desk', 'team', 'office', 'program',
+  'programs', 'admin', 'administrator', 'webmaster', 'web', 'foia', 'press', 'media', 'public', 'affairs', 'pao', 'policy',
+  'director', 'directorate', 'mailbox', 'org', 'group', 'rfp', 'rfi', 'rfq', 'sources', 'sought', 'proposals', 'proposal',
+  'bids', 'bid', 'solicitation', 'solicitations', 'forecast', 'forecasts', 'events', 'registration', 'grants', 'grant',
+  'mentor', 'protege', 'veterans', 'vetbiz', 'hubzone', 'sbir', 'sttr', 'center', 'general', 'mail', 'noreply', 'reply',
+  'sb', 'mbx', 'workflow', 'quotations', 'quotes', 'quote', 'resource', 'resources', 'gethelp', 'smallbusinessprogram', 'staff',
+  'test', 'tester', 'dryrun',
+]);
+
+export function personalGovAddress(addr) {
+  const [local = '', domain = ''] = addr.toLowerCase().split('@');
+  if (!GOV_SUFFIXES.some((s) => domain.endsWith(s))) return false;
+  const tokens = local.split(/[._-]+/).map((t) => t.replace(/\d+$/, '')).filter((t) => t && !STAFF_SUFFIX_TOKENS.has(t));
+  if (tokens.length < 2 || !tokens.every((t) => /^[a-z]+$/.test(t))) return false;
+  if (!tokens.some((t) => t.length >= 2)) return false;
+  return !tokens.some((t) => ROLE_WORDS.has(t));
+}
+
+/** Published PUBLIC-RECORD source data the product serves (agency forecast POCs, DoD command directories). These are
+ * government-published contact lists, not customer PII, and a 1,000-line import cannot carry a per-line marker. The
+ * staff-address rule skips ONLY these paths; customer-email and credential rules still apply. Adding a path here is a
+ * HIGH-tier change. NOT here on purpose: docs/research/**, tasks/**, docs/benchmarks/** (scraped or model output). */
+export const PUBLIC_RECORD_DATA = /^(data\/imports\/[^/]+\.(csv|json)|src\/data\/[^/]+\.json)$/;
+
 export function emailAllowed(addr) {
   const [local, domain = ''] = addr.toLowerCase().split('@');
   if (/^(no-?reply|noreply\+.*|donotreply)$/.test(local)) return true;
@@ -70,7 +108,11 @@ export function scanLine(file, line) {
   if (line.includes(ALLOW_MARKER)) return [];
   const out = [];
   for (const [name, re] of SECRET_PATTERNS) if (re.test(line)) out.push(name);
-  for (const m of line.match(EMAIL) ?? []) if (PERSONAL_MAIL.test(m) || (!FIXTURE_PATH.test(file) && !emailAllowed(m))) out.push(`email address (${m.replace(/^(.).*@/, '$1***@')})`);
+  for (const m of line.match(EMAIL) ?? []) {
+    const masked = m.replace(/^(.).*@/, '$1***@');
+    if (PERSONAL_MAIL.test(m) || (!FIXTURE_PATH.test(file) && !emailAllowed(m))) out.push(`email address (${masked})`);
+    else if (personalGovAddress(m) && !PUBLIC_RECORD_DATA.test(file)) out.push(`government staff email (${masked})`);
+  }
   return out;
 }
 
@@ -133,6 +175,18 @@ function selfTest() {
   check(scanLine('docs/notes.md', 'customer jane@' + 'gmail.com').length === 1, 'a personal email in docs is caught');
   check(scanLine('src/a.unit.test.ts', 'sk_live_' + 'abcdefghijklmnop1234').length === 1, 'credential rules still apply in tests');
   check(scanLine('src/a.ts', 'x@' + 'widgets-inc.com // secret-scan: allow').length === 0, 'the allow marker is honoured');
+  // #3326: government staff addresses. Each personal case PASSED on the pre-change script.
+  const staff = (f, l) => scanLine(f, l).filter((w) => w.startsWith('government staff email')).length;
+  check(staff('src/a.unit.test.ts', 'x jane.doe@' + 'hq.dhs.gov') === 1, 'a .gov staff address is flagged in a .test.ts file');
+  check(staff('docs/research/study/contacts.csv', '"Jane Doe","jane.doe@' + 'hq.dhs.gov",DHS') === 1, 'a .gov staff address is flagged in docs/research/**/*.csv');
+  check(staff('src/a.ts', 'call john.q.smith.civ@' + 'army.mil') === 1, 'a .mil staff address with a .civ suffix is flagged');
+  check(staff('tests/x.json', 'doe_jane@' + 'energy.gov') === 1, 'an underscore staff address is flagged');
+  check(scanLine('src/a.unit.test.ts', 'osbp@' + 'hq.dhs.gov').length === 0, 'osbp@hq.dhs.gov passes');
+  check(scanLine('docs/research/study/contacts.csv', 'osbp@' + 'hq.dhs.gov,whs.osbp@' + 'mail.mil,contracting.officer@' + 'gsa.gov,small.business@' + 'nasa.gov,a.b@' + 'x.gov').length === 0, 'role mailboxes and placeholders pass');
+  check(scanLine('src/a.unit.test.ts', 'jane.doe@' + 'hq.dhs.gov // secret-scan: allow').length === 0, 'a marked staff address passes');
+  check(scanLine('data/imports/forecasts-refresh.csv', 'jane.doe@' + 'hq.dhs.gov').length === 0, 'published public-record source data is exempt');
+  check(staff('data/imports/nested/forecasts.csv', 'jane.doe@' + 'hq.dhs.gov') === 1 && staff('tasks/audit.json', 'jane.doe@' + 'hq.dhs.gov') === 1, 'the public-record exemption is narrow');
+  check(scanLine('src/a.ts', 'jane.doe@' + 'example.com, someone@army.mil').length === 0, 'non-government and single-token addresses are unchanged');
   check(scanLine('src/a.ts', 'const STRIPE_KEY = process.env.STRIPE_SECRET_KEY; // sk_test_ placeholder').length === 0, 'env reads and test-key prefixes pass');
   const diff = ['+++ b/src/x.ts', '@@ -0,0 +10,2 @@', '+ok line', '+leak sk_live_' + 'abcdefghijklmnop1234', '+++ b/README.md', '@@ -1 +1 @@', '-old', '+new'].join('\n');
   const f = scanDiff(diff, ['.env.local', '.env.example', 'certs/server.pem']);
