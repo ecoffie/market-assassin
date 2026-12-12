@@ -24,6 +24,7 @@ const partFrom = new Function(`
   function toRow(p){ return p; } function unplacedToRow(u){ return u; }
   ${fn('_partFrom')}
   return _partFrom;`)() as (m: string, dv: Record<string, unknown>, tt: unknown) => Record<string, unknown>;
+const truthOf = new Function(`${fn('_truthOf')}\n  return _truthOf;`)() as (d: Record<string, unknown>) => Record<string, unknown>;
 
 // The two aggregation expressions, as written in the client.
 const listedSubtract = (p: { unplacedTotal: number | null; unplaced: unknown[] }) =>
@@ -36,6 +37,14 @@ describe('map client: unknown unplaced total (#1701)', () => {
     expect(partFrom('forecast', { pins: [], unplaced: [{ id: 'u1' }], unplacedTotal: null }, null).unplacedTotal).toBeNull();
     expect(partFrom('forecast', { pins: [], unplaced: [], unplacedTotal: 7 }, null).unplacedTotal).toBe(7);
     expect(partFrom('open', { pins: [] }, null).unplacedTotal).toBe(0);
+  });
+
+  it('the real fetch path (market truth via _truthOf) keeps null too — the browser never sees a fake 0', () => {
+    const resp = { pins: [], unplaced: [{ id: 'u1' }], unplacedTotal: null, totalForFilters: 188 };
+    expect(truthOf(resp).unplacedTotal).toBeNull();
+    expect(partFrom('forecast', { pins: [] }, truthOf(resp)).unplacedTotal).toBeNull();
+    expect(partFrom('forecast', { pins: [] }, truthOf({ ...resp, unplacedTotal: 5 })).unplacedTotal).toBe(5);
+    expect(partFrom('open', { pins: [] }, truthOf({ pins: [] })).unplacedTotal).toBe(0);
   });
 
   it('the aggregation counts only the listed rows when the unplaced total is unknown', () => {

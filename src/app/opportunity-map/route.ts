@@ -2719,7 +2719,9 @@ const VIEWPORT_JS = `<script>
   // Market truth of one COUNTED response — everything in it the bbox never enters.
   function _truthOf(d){
     return { discovery:d.discovery, totalForFilters:d.totalForFilters, unmappedForFilters:d.unmappedForFilters,
-      marketTotalForFilters:d.marketTotalForFilters, unplaced:d.unplaced||[], unplacedTotal:d.unplacedTotal||0 };
+      marketTotalForFilters:d.marketTotalForFilters, unplaced:d.unplaced||[],
+      // null = the unplaced COUNT failed (unknown) — keep it null so the client never subtracts a fake 0 (#1701).
+      unplacedTotal:(typeof d.unplacedTotal==='number'?d.unplacedTotal:(d.unplacedTotal===null?null:0)) };
   }
   // Build a horizon part from a pins response + its market truth. Built fresh every paint (toRow is
   // cheap), so cached objects are never mutated by render().
