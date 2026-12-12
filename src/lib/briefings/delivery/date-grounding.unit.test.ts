@@ -65,6 +65,8 @@ describe('weekly generator wiring', () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('./weekly-briefing-generator.ts', import.meta.url), 'utf8');
     expect(src).toMatch(/groundBriefingDates\(\s*\{ opportunities: aiResponse\.opportunities[\s\S]*?userPrompt,/);
+    // The production weekly path (generateWeeklyDeepDiveFromContracts) is grounded too, before the overlay reads it.
+    expect(src).toMatch(/groundBriefingDates\(\s*\{ opportunities: data\.opportunities[\s\S]*?prompt,[\s\S]*?Object\.assign\(data, dated\.briefing\);\s*analyzed = overlayOpportunityAnalysis/);
     const prompt = src.slice(src.indexOf('const SYSTEM_PROMPT'), src.indexOf('ANALYSIS DEPTH'));
     expect(dateKeys(prompt).size).toBe(0);
   });

@@ -593,6 +593,16 @@ Return ONLY valid JSON.`;
         teamingPlays?: WeeklyTeamingPlay[];
         marketSignals?: WeeklyMarketSignal[];
       }>(generated.text);
+      // Every date the model writes must be in the records it was given (the #3278 eval caught invented dates).
+      const dated = groundBriefingDates(
+        { opportunities: data.opportunities, teamingPlays: data.teamingPlays, marketSignals: data.marketSignals },
+        prompt,
+        [...dateKeys(weekOfDate), ...dateKeys(new Date().toISOString())],
+      );
+      if (dated.dropped || dated.redacted) {
+        console.warn(`[WeeklyBriefingGen] date grounding: dropped ${dated.dropped} key dates, redacted ${dated.redacted} dates not in the source data (${provider}/${model})`);
+      }
+      Object.assign(data, dated.briefing);
       analyzed = overlayOpportunityAnalysis(
         grounded,
         Array.isArray(data.opportunities) ? data.opportunities : [],
