@@ -24,10 +24,11 @@ import { keywordCandidates, isDistinctiveKeyword } from '@/lib/market/keyword-sa
 import { isKnownNaicsCode, isKnownPscCode } from '@/lib/codes/validate-market-codes';
 // Shared with /welcome/company so the page can never be stricter than this route.
 import { MIN_DESCRIPTION_CHARS } from '@/lib/profile/company-setup-input';
+import { GROQ_LARGE_MODEL, groqChatParams } from '@/lib/llm/groq-models';
 
 // Groq API configuration
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = 'llama-3.3-70b-versatile';
+const GROQ_MODEL = GROQ_LARGE_MODEL;
 
 // Common NAICS codes with descriptions for the AI to reference
 const NAICS_REFERENCE = `
@@ -396,7 +397,7 @@ Return ONLY valid JSON, no other text.`;
           },
         ],
         temperature: 0.3,
-        max_tokens: 1500,
+        ...groqChatParams(GROQ_MODEL, 1500),
       }),
     });
 

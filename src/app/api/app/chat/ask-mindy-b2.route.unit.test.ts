@@ -236,6 +236,35 @@ describe('B2: whole-request token budget', () => {
     expect(bodies.some((b) => b.model === 'gpt-6.1-terra')).toBe(true);
   });
 
+  it('CHAT_ANSWER_REASONING_EFFORT sets the answer step\'s effort on a reasoning model; the planner stays at none', async () => {
+    vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.1-terra');
+    vi.stubEnv('CHAT_ANSWER_REASONING_EFFORT', 'low');
+    const bodies: Array<Record<string, unknown>> = [];
+    const orig = globalThis.fetch as unknown as (u: string, i: { body: string }) => Promise<Response>;
+    vi.stubGlobal('fetch', vi.fn(async (u: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return orig(u, init); }));
+    state.plannerCalls = [{ id: 'c1', function: { name: 'search_sam_opportunities', arguments: '{}' } }];
+    await ask('What janitorial opportunities are open in Florida right now?');
+    const terra = bodies.filter((b) => b.model === 'gpt-6.1-terra');
+    const answer = terra.filter((b) => b.stream === true);
+    const planner = terra.filter((b) => b.stream !== true);
+    expect(answer.length).toBeGreaterThan(0);
+    expect(planner.length).toBeGreaterThan(0);
+    for (const b of answer) expect(b).toMatchObject({ reasoning_effort: 'low' });
+    for (const b of planner) expect(b).toMatchObject({ reasoning_effort: 'none' });
+  });
+
+  it('an unrecognised CHAT_ANSWER_REASONING_EFFORT is ignored (answer stays at none)', async () => {
+    vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.1-terra');
+    vi.stubEnv('CHAT_ANSWER_REASONING_EFFORT', 'turbo');
+    const bodies: Array<Record<string, unknown>> = [];
+    const orig = globalThis.fetch as unknown as (u: string, i: { body: string }) => Promise<Response>;
+    vi.stubGlobal('fetch', vi.fn(async (u: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return orig(u, init); }));
+    await ask('How do I write a capability statement?');
+    const answer = bodies.filter((b) => b.model === 'gpt-6.1-terra' && b.stream === true);
+    expect(answer.length).toBeGreaterThan(0);
+    for (const b of answer) expect(b).toMatchObject({ reasoning_effort: 'none' });
+  });
+
   it('Ask Mindy honours CHAT_OPENAI_MODEL (step-2 env): plans and answers on terra, luna answers on failure; PROPOSAL_CHAT_OPENAI_MODEL has no effect', async () => {
     vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.1-terra'); vi.stubEnv('CHAT_ANSWER_FALLBACKS', 'openai:gpt-6-luna');
     vi.stubEnv('PROPOSAL_CHAT_OPENAI_MODEL', 'gpt-4o-mini');
@@ -319,6 +348,68 @@ describe('B2: staging usage trace', () => {
     expect((await ask('How do I write a capability statement?')).events.some((e) => e.type === 'trace_usage')).toBe(true);
     vi.stubEnv('VERCEL_ENV', 'production');
     expect((await ask('How do I write a capability statement?')).events.some((e) => e.type === 'trace_usage')).toBe(false);
+  });
+});
+
+describe('Benchmark: preview-only Claude answer arm', () => {
+  function anthropicSse(text: string) {
+    const ev = (e: Record<string, unknown>) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`;
+    return [
+      ev({ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 900, output_tokens: 1, cache_read_input_tokens: 100 } } }),
+      ev({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }),
+      ev({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } }),
+      ev({ type: 'content_block_stop', index: 0 }),
+      ev({ type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 42 } }),
+      ev({ type: 'message_stop' }),
+    ].join('');
+  }
+  const anthropicBodies: Array<{ url: string; body: Record<string, unknown> }> = [];
+  beforeEach(() => {
+    anthropicBodies.length = 0;
+    vi.stubEnv('ANTHROPIC_API_KEY', 'ak');
+    const orig = globalThis.fetch as unknown as (u: string, i: { body: string }) => Promise<Response>;
+    vi.stubGlobal('fetch', vi.fn(async (u: string | URL, init: { body: string }) => {
+      const url = String(u);
+      if (!url.includes('api.anthropic.com')) return orig(url, init);
+      const body = JSON.parse(init.body);
+      anthropicBodies.push({ url, body });
+      if (body.stream) return new Response(anthropicSse('Claude answered from the records.'), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+      return new Response(JSON.stringify({ id: 'p', type: 'message', role: 'assistant', model: body.model, content: [{ type: 'text', text: 'No tools needed.' }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 } }), { status: 200 });
+    }));
+  });
+
+  it('opus-5.5-high on a traced preview: Claude plans and answers at high effort, the answer streams, usage is costed', async () => {
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.resetModules();
+    const { POST } = await import('./route');
+    const res = await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'opus-5.5-high' }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never);
+    const raw = await res.text();
+    const events = raw.split('\n').filter((l) => l.startsWith('data:')).map((l) => JSON.parse(l.slice(5)));
+    const planner = anthropicBodies.filter((b) => !b.body.stream);
+    const answer = anthropicBodies.filter((b) => b.body.stream);
+    expect(planner.length).toBeGreaterThan(0);
+    for (const p of planner) {
+      expect(p.body).toMatchObject({ model: 'claude-opus-5-5', output_config: { effort: 'high' }, tool_choice: { type: 'auto' } });
+      expect(p.body).not.toHaveProperty('temperature');
+    }
+    expect(answer).toHaveLength(1);
+    expect(answer[0].body).toMatchObject({ model: 'claude-opus-5-5', thinking: { type: 'adaptive' }, output_config: { effort: 'high' } });
+    expect(answer[0].body).not.toHaveProperty('temperature');
+    expect(state.answerModels).toEqual([]); // no OpenAI/Groq answer call
+    expect(events.filter((e) => e.type === 'token').map((e) => e.content).join('')).toContain('Claude answered from the records.');
+    const usage = events.find((e) => e.type === 'trace_usage');
+    expect(usage.answer).toMatchObject({ provider: 'anthropic', model: 'claude-opus-5-5', fallback: false, finish_reason: 'stop', usage: { prompt_tokens: 1000, completion_tokens: 42, cached_input_tokens: 100 } });
+  });
+
+  it('is never reachable on production: the header is ignored and CHAT_ANSWER_FALLBACKS cannot name Claude', async () => {
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('CHAT_ANSWER_FALLBACKS', 'anthropic:claude-opus-5-5');
+    state.failModels = new Set(['gpt-4o']);
+    vi.resetModules();
+    const { POST } = await import('./route');
+    await (await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'opus-5.5-high' }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never)).text();
+    expect(anthropicBodies).toEqual([]);
+    expect(state.answerModels).toEqual(['gpt-4o']);
   });
 });
 
@@ -572,5 +663,31 @@ describe('B2: tool-call markup never reaches the customer (2026-11-25)', () => {
     const text = events.filter((e) => e.type === 'token').map((e) => e.content).join('');
     expect(text).toBe('Watch it for now.  I can look it up as an award.');
     expect(raw).not.toContain('<invoke');
+  });
+});
+
+describe('per-account trace on production (ASK_MINDY_TRACE_ACCOUNTS, scheduled regression)', () => {
+  const Q = 'How do I write a capability statement?';
+  const traced = async () => (await ask(Q)).events.some((e) => e.type === 'trace_usage');
+  it('production: the verified email listed exactly gets trace events; nobody else does', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', '');
+    vi.stubEnv('ASK_MINDY_TRACE_ACCOUNTS', ` ${ME.toUpperCase()} `);
+    expect(await traced()).toBe(true);
+    vi.stubEnv('ASK_MINDY_TRACE_ACCOUNTS', 'regression@example.com');
+    expect(await traced()).toBe(false);
+  });
+  it('a wildcard never turns it on for everyone; empty is off', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('ASK_MINDY_TRACE_ACCOUNTS', '*');
+    expect(await traced()).toBe(false);
+    vi.stubEnv('ASK_MINDY_TRACE_ACCOUNTS', '');
+    expect(await traced()).toBe(false);
+  });
+  it('the staging model selector stays env-only: a trace account cannot switch models on production', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('ASK_MINDY_TRACE_ACCOUNTS', ME);
+    const src = (await import('node:fs')).readFileSync((await import('node:path')).join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
+    expect(src).toMatch(/stagingModelConfig\(request\.headers\.get\(STAGING_CONFIG_HEADER\), TRACE_EVENTS\)/);
   });
 });

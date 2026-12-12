@@ -7,14 +7,18 @@ import type Stripe from 'stripe';
 
 vi.mock('@/lib/stripe', () => ({ getStripe: () => { throw new Error('no live Stripe'); } }));
 vi.mock('@/lib/mcp/credits', () => ({ applyCreditOnce: vi.fn() }));
-vi.mock('@/lib/stripe/resolve-customer', () => ({
-  resolveStripeCustomerByEmail: vi.fn(async (_s: unknown, email: string) => {
-    const map: Record<string, string[]> = { 'me@x.com': ['cus_me', 'cus_me_dup'], 'alt@x.com': ['cus_alt'] };
-    const ids = map[email] ?? [];
-    const all = ids.map((id) => ({ id }));
-    return { customer: all[0] ?? null, all };
-  }),
-}));
+vi.mock('@/lib/stripe/resolve-customer', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/stripe/resolve-customer')>();
+  return {
+    ...actual,
+    resolveStripeCustomerByEmail: vi.fn(async (_s: unknown, email: string) => {
+      const map: Record<string, string[]> = { 'me@x.com': ['cus_me', 'cus_me_dup'], 'alt@x.com': ['cus_alt'] };
+      const ids = map[email] ?? [];
+      const all = ids.map((id) => ({ id }));
+      return { customer: all[0] ?? null, all };
+    }),
+  };
+});
 
 const { upgradeTrialNow, listTrialUpgradeOffers, isTrialUpgradeEligible, trialUpgradeIdempotencyKey } = await import('./trial-upgrade');
 const { EARLY_UPGRADE_FLAG } = await import('@/lib/mcp/trial-upgrade-bonus');
@@ -59,13 +63,13 @@ describe('upgradeTrialNow', () => {
   it('ends the trial now, with no proration, refusing to leave an unpaid invoice, and stamps the flag', async () => {
     const { stripe, update } = fakeStripe(sub());
     const r = await upgradeTrialNow(stripe, ['me@x.com'], 'sub_abc', new Date(120_000));
-    expect(r).toMatchObject({ ok: true, status: 'upgraded', amountCharged: 149, bonusCredits: 500 });
+    expect(r).toMatchObject({ ok: true, status: 'upgraded', amountCharged: 149, bonusCredits: 1000 });
     expect(update).toHaveBeenCalledTimes(1);
     const [id, params, options] = update.mock.calls[0] as unknown as [string, Record<string, unknown>, Record<string, unknown>];
     expect(id).toBe('sub_abc');
     expect(params).toMatchObject({
       trial_end: 'now', proration_behavior: 'none', payment_behavior: 'error_if_incomplete',
-      metadata: { [EARLY_UPGRADE_FLAG]: '500' },
+      metadata: { [EARLY_UPGRADE_FLAG]: '1000' },
     });
     expect(options).toEqual({ idempotencyKey: trialUpgradeIdempotencyKey('sub_abc', new Date(120_000)) });
   });

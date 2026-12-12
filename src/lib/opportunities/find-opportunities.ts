@@ -5,6 +5,9 @@
  * independent envelopes. One horizon failure never becomes a market-wide zero.
  * Does NOT change map viewport APIs. Cross-class dedupe is intentionally absent.
  */
+import { CURRENT_END_LABEL, CURRENT_END_NOTE, OPTIONS_RUN_TO_RULE } from '@/lib/recompete/current-end-label';
+import { recompeteTiming, compactRecompeteTiming, FOLLOW_ON_TIMING_FIND_RULE } from '@/lib/recompete/recompete-timing';
+import { outcomesFor, compactFollowOnOutcome, FOLLOW_ON_OUTCOME_RULE } from '@/lib/recompete/follow-on-outcome';
 import { forecastLinkFields } from '@/lib/forecasts/forecast-link';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { forecastSyncClock } from '@/lib/forecasts/query';
@@ -18,8 +21,10 @@ import {
 import { dedupeForecasts, type ForecastIdentityLike } from '@/lib/forecasts/forecast-identity';
 import { classifySearchFailure } from './search-failure';
 import { recompeteRowAnnotations } from '@/lib/recompete/annotate';
+import { withholdUnverifiedFollowOn } from '@/lib/recompete/unverified-follow-on';
 import { parseAwardLineage, NOT_ORDER_UNDER_VEHICLE_OR } from '@/lib/recompete/award-lineage';
-import { dedupeRecompeteRows, type DedupeableRecompeteRow } from '@/lib/recompete/dedupe-orders';
+import { dedupeRecompeteRows, recompeteNaturalKey, type DedupeableRecompeteRow } from '@/lib/recompete/dedupe-orders';
+import { evidenceMarket, evidenceGroupsEnabled, openEvidenceSummary, type EvidenceCountsScope, type EvidenceTotals } from './evidence-group-map';
 import {
   interpretMarket,
   evidenceWhy,
@@ -31,10 +36,15 @@ import {
   OPEN_FETCH_CAP,
   classifyOpenRecord,
   type OpenRelevanceClass,
+  marketTextPhrases,
   openEvidenceWhy,
   openEvidenceCounts,
   openRetrievalPsc,
 } from '@/lib/opportunities/open-relevance';
+import { canonicalListingKey } from './canonical-listing';
+import { isJunkCity } from './geocode-open-opps';
+import { DOMESTIC_COUNTRY_SPELLINGS } from '@/lib/discovery/apply';
+import { jsRegex, phraseRegex } from '@/lib/discovery/matcher';
 // Canonical Mindy Discovery (2026-09-22, Phase B): MCP is the first production consumer.
 // Meaning + eligibility come from the plan; this file owns only MCP surface policy + presentation.
 import {
@@ -76,13 +86,16 @@ import {
   holderSignalWhy,
   buyerNameWhy,
   relatedCodeWhy,
+  purchaseTypeFor,
+  productNote,
   companyCodeWhy,
   type ComingBackClass,
   type MatchBasis,
 } from '@/lib/opportunities/match-evidence';
 // IMI Workstream C (2026-09-22): region (multi-state) + acquisition-stage intent.
 import { normalizeStateCode } from '@/lib/utils/us-states';
-import { competitionFactsFor, competitionCounts, orderCompetedFirst, usaspendingCompetitionLookup, type CompetitionLookup, type CompetitionClass, type CompetitionFacts } from './competition-facts';
+import { regionForToken } from '@/lib/geo/named-regions';
+import { classifyCompetition, competitionCounts, rankWindowCompetedFirst, compactCompetition, usaspendingCompetitionLookup, type CompetitionLookup, type CompetitionClass, type CompetitionFacts } from './competition-facts';
 import {
   parseStageGroup,
   stageOrExpr,
@@ -92,6 +105,8 @@ import {
   ACQUISITION_STAGE_GROUPS,
   type AcquisitionStageGroup,
 } from '@/lib/opportunities/acquisition-stage';
+import { SET_ASIDE_PLAIN_MEANING } from '@/lib/opportunities/set-aside-glossary';
+import { respondEarlyFor, respondEarlySummary, HOST_RULES_RESPOND_EARLY, type RespondEarly, type RespondEarlySummary } from '@/lib/opportunities/respond-early';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -125,6 +140,11 @@ export interface FindOpportunitiesInput {
   } | null;
   horizons?: Partial<Record<HorizonKey, boolean>> | null;
   limit_per_horizon?: number | null;
+  /**
+   * Paging: 0-based index of the first row to return in EACH horizon, within that horizon's ranked window
+   * (see HorizonResult.page). Use page.next_offset from the previous call with the same query.
+   */
+  offset_per_horizon?: number | null;
   advanced?: {
     naics?: string | null;
     psc?: string | null;
@@ -193,6 +213,8 @@ export interface HorizonItemBase {
   match_basis?: MatchBasis[];
   /** Company-anchored FIND only (input.uei). Separate from relevance. */
   eligibility?: EligibilityVerdict;
+  /** Open now only: early-stage notice (sources sought / RFI / presolicitation), from the structured notice_type. */
+  respond_early?: RespondEarly;
 }
 
 export type HorizonItem = HorizonItemBase & Record<string, unknown>;
@@ -207,6 +229,20 @@ export interface HorizonResult {
    * compare it with matched_count. Absent when the horizon did not rank rows (unavailable / empty paths).
    */
   window_size?: number;
+  /**
+   * Paging within the ranked window. has_more = more ranked rows remain (call again with next_offset).
+   * When matched_count exceeds window_size, rows beyond the window are reachable only by narrowing the query.
+   */
+  page?: { offset: number; limit: number; returned: number; window_size: number; has_more: boolean; next_offset: number | null };
+  /** Internal: fetch positions one page advances (when not the returned count). Removed before output. */
+  page_advance?: number;
+  /**
+   * matched_count is a LOWER BOUND, not an exact total: a company-anchored union holds rows outside the anchored
+   * count, so the true union total is unknown. Rendered "N+" (never a confident exact number).
+   */
+  matched_count_floor?: true;
+  /** Internal: the count find_shape classifies on (the anchored count, unchanged by the floor). Removed before output. */
+  shape_count?: number | null;
   items: HorizonItem[];
   source: string;
   as_of: string | null;
@@ -217,6 +253,17 @@ export interface HorizonResult {
   allowed_handoffs: HandoffKey[];
   semantics_note: string | null;
   evidence_counts?: EvidenceCounts | null;
+  /**
+   * Open now only (C2, 2026-11-14). What evidence_counts covers: the classified candidate window (rows, deadline order,
+   * DIRECT and RELATED only). `covers_full_result` is true only when that window is the whole matched result.
+   */
+  evidence_counts_scope?: EvidenceCountsScope | null;
+  /**
+   * Open now only (C2). Full-result groups (rows): direct + related + other === total when complete. When the window is
+   * not the whole result the groups are null with a reason (never 0). Computed from rows already classified; no extra
+   * query. Groups come from labelOpenRow: DIRECT_MATCH → direct, RELATED_MARKET_CANDIDATE → related, else other.
+   */
+  evidence_totals?: EvidenceTotals | null;
   /** Coming Soon only: forecast publisher coverage when it is not complete (canonical plan). */
   coverage?: { state: 'partial' | 'unestablished'; gaps: ForecastCoverageGap[] };
   /** Coming Soon only: cross-listed copies of the same forecast listing removed from the window (forecast-identity.ts). */
@@ -313,7 +360,14 @@ export interface FindOpportunitiesResult {
   company?: FindCompanySummary;
   horizons: Record<HorizonKey, HorizonResult>;
   summary: {
-    open_now: { status: HorizonStatus; matched_count: number | null };
+    open_now: {
+      status: HorizonStatus;
+      matched_count: number | null;
+      /** matched_count is a lower bound (the union outran the anchored count): shown with "+", never as exact. */
+      matched_count_floor?: true;
+      /** C2, flag OPEN_EVIDENCE_GROUPS only: the same object as horizons.open_now.evidence_totals (null groups + reason when not complete). */
+      evidence_totals?: EvidenceTotals | null;
+    };
     coming_back: {
       status: HorizonStatus;
       matched_count: number | null;
@@ -323,6 +377,8 @@ export interface FindOpportunitiesResult {
       holder_signal: number | null;
     };
     coming_soon: { status: HorizonStatus; matched_count: number | null };
+    /** Early-stage Open items among those RETURNED (presentation only; never a market-wide count). */
+    respond_early: RespondEarlySummary;
     headline: string;
     claim_hygiene: string;
   };
@@ -364,7 +420,11 @@ export const HOST_RULES_FIND_FIRST_VALUE = [
   'COMING SOON PARTIAL: if coming_soon status is partial, its count covers only the buyers with a forecast publisher. Name the buyers listed in coverage.gaps as not measured — never say they have zero upcoming buys.',
   'COMPETITION: a Coming back item may carry `competition`, read from that award\'s own USASpending record. Use competition.label for how the current award was made, in preference to set_aside_type. not_competed rows (for example "Not competed · AbilityOne" or "8(a) sole source") are not equally realistic targets: rank them after competed and not-established rows in every list, short list or table (items already arrive in that order; never open a list with a not-competed row), and say why in plain words (an AbilityOne award goes to a nonprofit that employs people with disabilities without competition; an 8(a) sole-source award goes to one 8(a) firm without competition). unknown means not established: say "not established", never "full and open". competition describes the CURRENT award only; never say the follow-on cannot be won.',
   'BODY-ONLY: an Open now item with match_location "description" or "statement_of_work" mentions the words only in the notice body, not in its title or codes. Never present it as core demand for what they sell or count it as a fit without reading the notice; title and code matches come first.',
+  `CURRENT END: a Coming back item's current_end (relevant_date_label "current_end") is when the current period of performance ends — show it as "${CURRENT_END_LABEL} <date>" and say once: "${CURRENT_END_NOTE}" ${OPTIONS_RUN_TO_RULE} Never call it the re-bid, recompete or solicitation date, and never estimate one; capture_start_date is a suggested start, not a re-bid date either.`,
   'HOLDER_SIGNAL: a Coming back row labelled HOLDER_SIGNAL matched only on the incumbent\'s NAME (the company name contains the search words). It is NOT a direct match and NOT demand for this work — never count it with DIRECT_MATCH. At most say the holder\'s name suggests related work worth checking; the contract itself (see naics_code / psc_code) may be something else entirely.',
+  FOLLOW_ON_TIMING_FIND_RULE,
+  FOLLOW_ON_OUTCOME_RULE,
+  SET_ASIDE_PLAIN_MEANING,
 ] as const;
 
 /** Added to host_rules ONLY for a company-anchored call (input.uei). The beginner first turn is unchanged. */
@@ -383,7 +443,7 @@ export const FIND_FIRST_VALUE_SECTIONS = {
   },
   coming_back: {
     display_title: 'Coming back',
-    provenance_label: 'Contracts likely to recompete — not a live solicitation number',
+    provenance_label: `Contracts likely to recompete — not a live solicitation number. Dates are "${CURRENT_END_LABEL}", not re-bid dates`,
   },
   coming_soon: {
     display_title: 'Coming soon',
@@ -420,11 +480,12 @@ export const HOST_RULES_REGION = [
 
 export function buildFindPresentation(
   companyAnchored = false,
-  extra: { stage?: boolean; regionUnresolved?: boolean } = {},
+  extra: { stage?: boolean; regionUnresolved?: boolean; respondEarly?: boolean } = {},
 ): FindOpportunitiesResult['presentation'] {
   return {
     host_rules: [
       ...HOST_RULES_FIND_FIRST_VALUE,
+      ...(extra.respondEarly ? HOST_RULES_RESPOND_EARLY : []),
       ...(companyAnchored ? HOST_RULES_COMPANY_ANCHORED : []),
       ...(extra.stage ? HOST_RULES_STAGE : []),
       ...(extra.regionUnresolved ? HOST_RULES_REGION : []),
@@ -458,6 +519,14 @@ function finiteOrNull(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Paging offset: a non-negative integer, capped inside the largest ranked window (OPEN_FETCH_CAP). */
+export const MAX_OFFSET_PER_HORIZON = OPEN_FETCH_CAP - 25;
+function clampOffset(n: unknown): number {
+  const v = Number(n);
+  if (!Number.isFinite(v) || v < 0) return 0;
+  return Math.min(Math.floor(v), MAX_OFFSET_PER_HORIZON);
+}
+
 function clampLimit(n: unknown): number {
   const v = Number(n);
   if (!Number.isFinite(v)) return 5;
@@ -473,11 +542,40 @@ function moneyLabel(n: unknown): string | null {
   return `$${Math.round(v)}`;
 }
 
-function locLabel(city: string | null | undefined, state: string | null | undefined): string | null {
-  const c = (city || '').trim();
-  const s = (state || '').trim();
+export function locLabel(city: string | null | undefined, state: string | null | undefined): string | null {
+  const rawCity = (city || '').trim();
+  const rawState = (state || '').trim();
+  const c = isJunkCity(rawCity) ? '' : rawCity;
+  const s = isJunkCity(rawState) ? '' : rawState;
   if (c && s) return `${c}, ${s}`;
   return s || c || null;
+}
+
+/**
+ * Collapse same-solicitation Open-now siblings to one listing (same canonical key as Opportunity Map and
+ * lookup_solicitation), keeping the latest notice by posted_date -> updated_at -> response_deadline.
+ * Placeholder solicitation strings ("N/A", "NONE", "0", etc.) fall back to notice_id inside canonicalListingKey.
+ */
+export function collapseOpenSiblings<T extends Record<string, unknown>>(rows: T[]): T[] {
+  const isNewer = (candidate: T, current: T): boolean => {
+    for (const col of ['posted_date', 'updated_at', 'response_deadline'] as const) {
+      const a = String(candidate[col] ?? '').trim();
+      const b = String(current[col] ?? '').trim();
+      if (a !== b) return a > b;
+    }
+    return false;
+  };
+  const byKey = new Map<string, T>();
+  for (const r of rows) {
+    const key = canonicalListingKey({
+      notice_id: (r.notice_id as string | null | undefined) ?? null,
+      solicitation_number: (r.solicitation_number as string | null | undefined) ?? null,
+    });
+    if (!key) continue;
+    const cur = byKey.get(key);
+    if (!cur || isNewer(r, cur)) byKey.set(key, r);
+  }
+  return [...byKey.values()];
 }
 
 function unavailable(source: string, handoffs: HandoffKey[], message: string, unsupported: string[] = []): HorizonResult {
@@ -599,7 +697,10 @@ export function resolveRegion(input: Pick<FindOpportunitiesInput, 'location' | '
   const unresolved: string[] = [];
   for (const t of tokens) {
     const code = normalizeStateCode(t);
+    // A named region ("New England") is its states (src/lib/geo/named-regions.ts), never "not a US state".
+    const region = code ? null : regionForToken(t);
     if (code) { if (!states.includes(code)) states.push(code); }
+    else if (region) { for (const st of region.states) if (!states.includes(st)) states.push(st); }
     else if (!unresolved.includes(t)) unresolved.push(t);
   }
   return { requested: tokens, states, unresolved };
@@ -689,10 +790,9 @@ function interpretQuery(input: FindOpportunitiesInput, company: CompanyAnchorRes
   const policy = mcpDiscoveryPolicy(input);
   const plan = buildDiscoveryPlan(mcpDiscoveryInput(input, company?.anchor), policy);
   const basePlan = plan.company ? buildDiscoveryPlan(mcpDiscoveryInput(input, null), policy) : null;
-  const keywordText = plan.intent.residualKind === 'keyword' ? plan.intent.residual.replace(/^"|"$/g, '') : '';
-  const primaryAgency = String(input.agency || '').trim() || plan.buyers[0]?.requested || null;
   // Presentation + evidence labelling: the SAME capability the plan retrieved with, plus the buyer.
-  const market = interpretMarket(keywordText, primaryAgency);
+  // ONE derivation (evidence-group-map.ts evidenceMarket): the same keyword residual + primary buyer C2 uses.
+  const market = evidenceMarket(plan, input.agency);
   const recompeteMonths = policy.recompete.windowMonths ?? 18;
   const elig = eligibilityLabel(plan);
   return {
@@ -826,11 +926,33 @@ export function labelOpenRow(
 export type OpenMatchLocation = 'codes' | 'title' | 'description' | 'statement_of_work';
 export const OPEN_LOCATION_TIER: Record<OpenMatchLocation, number> = { codes: 0, title: 0, description: 1, statement_of_work: 2 };
 
-export function openMatchLocation(row: Record<string, unknown>, plan: DiscoveryPlan, label: OpenLabel): OpenMatchLocation | null {
-  if (label.cls !== 'DIRECT_MATCH' || plan.matcher.mode !== 'lexical') return null;
+function phraseHitIn(text: string, phrase: string): boolean {
+  const trimmed = phrase.trim();
+  return !!trimmed && jsRegex(phraseRegex(trimmed)).test(text);
+}
+
+export function openMatchLocation(
+  row: Record<string, unknown>,
+  plan: DiscoveryPlan,
+  label: OpenLabel,
+  cap?: MarketInterpretation['capability'] | null,
+): OpenMatchLocation | null {
+  if (label.cls !== 'DIRECT_MATCH') return null;
+  if (plan.matcher.mode !== 'lexical' && plan.matcher.mode !== 'exact_phrase') return null;
   if (label.basis.includes('buy_side_code')) return 'codes';
-  const eligible = plan.matcher.alternatives.flatMap((a) => a.eligible);
-  const hitIn = (v: unknown) => typeof v === 'string' && !!v && eligible.some((c) => conceptHit(c, v));
+  const eligible = plan.matcher.mode === 'lexical' ? plan.matcher.alternatives.flatMap((a) => a.eligible) : [];
+  const exactPhrase = plan.matcher.mode === 'exact_phrase' ? plan.matcher.phrase : null;
+  const directPhrases = cap && cap.kind !== 'literal' ? marketTextPhrases(cap) : [];
+  const blob = [row.title, row.description, row.department, row.solicitation_number]
+    .map((v) => (typeof v === 'string' ? v : ''))
+    .join(' | ');
+  const hitIn = (v: unknown) => {
+    if (typeof v !== 'string' || !v) return false;
+    if (exactPhrase && phraseHitIn(v, exactPhrase)) return true;
+    if (eligible.some((c) => conceptHit(c, v, blob))) return true;
+    if (directPhrases.some((p) => phraseHitIn(v, p))) return true;
+    return false;
+  };
   if (hitIn(row.title)) return 'title';
   if (hitIn(row.description)) return 'description';
   return 'statement_of_work';
@@ -901,6 +1023,7 @@ async function queryOpenNow(
   client: SupabaseClient,
   p: InterpretedQuery,
   limit: number,
+  offset = 0,
   attempt = 0,
 ): Promise<HorizonResult> {
   const source = 'sam_opportunities';
@@ -925,19 +1048,21 @@ async function queryOpenNow(
   try {
     const cap = p.market.capability;
     const COLS =
-      'notice_id, title, department, sub_tier, naics_code, psc_code, description, set_aside_code, set_aside_description, notice_type, response_deadline, ui_link, solicitation_number, pop_state, pop_city, pop_country, office_address, map_lat, updated_at';
+      'notice_id, title, department, sub_tier, naics_code, psc_code, description, set_aside_code, set_aside_description, notice_type, posted_date, response_deadline, ui_link, solicitation_number, pop_state, pop_city, pop_country, office_address, map_lat, updated_at';
 
     // Candidate window: deadline-ordered, capped (OPEN_FETCH_CAP measured), then ranked.
-    const fetchCap = Math.max(limit, OPEN_FETCH_CAP);
+    const fetchCap = Math.max(limit + offset, OPEN_FETCH_CAP);
     const { data, count, error } = await inStage(applyOpenPlan(client.from(source).select(COLS, { count: 'exact' }), p.plan))
       .order('response_deadline', { ascending: true, nullsFirst: false })
+      // Tie-break only: rows sharing a deadline keep one order, so pages never repeat or skip a row.
+      .order('notice_id', { ascending: true })
       .limit(fetchCap);
     if (error) {
       // A timed-out search is "too long", with an actionable message; still unavailable, never zero (search-failure.ts).
       const f = classifySearchFailure(error);
       const cols = OPEN_TIMEOUT_RETRY_COLUMNS[attempt];
       if (f.code === 'search_too_long' && cols && p.narrowOpenPlan) {
-        const narrowed = await queryOpenNow(client, { ...p, plan: p.narrowOpenPlan(cols) }, limit, attempt + 1);
+        const narrowed = await queryOpenNow(client, { ...p, plan: p.narrowOpenPlan(cols) }, limit, offset, attempt + 1);
         if (narrowed.narrowed_search || narrowed.error?.class === 'search_too_long') return narrowed;
         const skipped = OPEN_TEXT_COLS.filter((c) => !cols.includes(c));
         return {
@@ -980,39 +1105,99 @@ async function queryOpenNow(
     if (p.basePlan) {
       const base = await inStage(applyOpenPlan(client.from(source).select(COLS), p.basePlan))
         .order('response_deadline', { ascending: true, nullsFirst: false })
+        .order('notice_id', { ascending: true })
         .limit(fetchCap);
       if (!base.error) baseRows = (base.data || []) as Array<Record<string, unknown>>;
     }
-    const rows = inRegion(unionRows(baseRows, (data || []) as Array<Record<string, unknown>>, 'notice_id'), 'pop_state', p, 'pop_country');
+    const primaryRows = (data || []) as Array<Record<string, unknown>>;
+    const rawRows = unionRows(baseRows, primaryRows, 'notice_id');
+    // On capped searches (> fetchCap matching notices), an original notice can land inside the
+    // deadline window while its qualifying amendment sits past the cap. Pull qualifying siblings
+    // for in-window solicitations before collapsing so the latest notice always wins.
+    const primaryCapped = primaryRows.length >= fetchCap && (count == null || count > primaryRows.length);
+    const baseCapped = !!baseRows && baseRows.length >= fetchCap;
+    let expandedRows = rawRows;
+    if (primaryCapped || baseCapped) {
+      const sols = Array.from(new Set(
+        rawRows
+          .map((r) => String(r.solicitation_number ?? '').trim())
+          .filter((s) => s.length > 0 && canonicalListingKey({ solicitation_number: s }).startsWith('sol:')),
+      ));
+      if (sols.length > 0) {
+        const extra: Array<Record<string, unknown>> = [];
+        for (let i = 0; i < sols.length; i += 150) {
+          const batch = sols.slice(i, i + 150);
+          const { data: sibs, error: sibErr } = await inStage(
+            applyOpenPlan(client.from(source).select(COLS), p.plan),
+          ).in('solicitation_number', batch);
+          if (!sibErr && Array.isArray(sibs)) extra.push(...(sibs as Array<Record<string, unknown>>));
+        }
+        if (extra.length > 0) expandedRows = unionRows(rawRows, extra, 'notice_id');
+      }
+    }
+    const inScopeRows = inRegion(expandedRows, 'pop_state', p, 'pop_country');
+    const rows = collapseOpenSiblings(inScopeRows);
     if (!rows.length) {
       const e = emptyHorizon(source, OPEN_HANDOFFS, consumed, unsupported, asOf, stage ? `No matching open ${STAGE_GROUP_LABEL[stage]} notices under these filters.` : 'No matching open solicitations under these filters.', unmapped);
       return stageInfo ? { ...e, stage: { ...stageInfo, returned_by_signal: { structured_notice_type: 0, title_keyword: 0 } } } : e;
     }
 
-    // Stage 5 ranking: MCP evidence tier (surface labelling) → canonical breadth → score → deadline.
+    // Stage 5 ranking: MCP evidence tier (surface labelling) → canonical breadth → score → retained deadline.
     const scores = new Map(rankRecords(p.plan, rows, ['title', 'description', 'department']).map((s) => [s.row, s]));
     const anchor = p.company?.anchor ?? null;
+    const deadlineKey = (r: Record<string, unknown>) => String(r.response_deadline ?? '').trim() || '\uffff';
     const ranked = rows
       .map((r, i) => {
         const label = labelOpenRow(r, p.plan, cap, anchor);
-        const loc = openMatchLocation(r, p.plan, label);
+        const loc = openMatchLocation(r, p.plan, label, cap);
         return { i, row: r, cls: label.cls, label, loc, s: scores.get(r) };
       })
       .sort((a, b) => a.label.tier - b.label.tier
         || (a.loc ? OPEN_LOCATION_TIER[a.loc] : 0) - (b.loc ? OPEN_LOCATION_TIER[b.loc] : 0)
         || (b.s?.breadth ?? 0) - (a.s?.breadth ?? 0)
         || (b.s?.score ?? 0) - (a.s?.score ?? 0)
+        || deadlineKey(a.row).localeCompare(deadlineKey(b.row))
         || a.i - b.i);
     const evidence_counts: EvidenceCounts = openEvidenceCounts(ranked);
     if (p.company) evidence_counts.COMPANY_REGISTERED_CODE = ranked.filter((x) => x.label.tier === OPEN_TIER.COMPANY_CODE).length;
-    const sliced = ranked.slice(0, limit);
+    // C2: full-result groups ONLY when the classified window is the whole result (no extra query, never 0 for unknown).
+    // Under a company anchor the rows are a UNION (anchored + base). The anchored count is normally a superset, but a
+    // statement-timeout retry narrows only the anchored query's text columns while the base query still searches every
+    // column, so base rows can exceed it ("0 open now (… 2 related-market)"; Release Bay 2026-12-06). The total then
+    // covers at least every row shown (a floor), never fewer than the split it heads.
+    // When the union holds rows the anchored window did not return, the true total is unknown: flag it as a floor
+    // so it is rendered "N+", never as an exact number (Codex on #3084).
+    const anchoredIds = new Set(primaryRows.map((r) => String(r.notice_id)));
+    const unionExceedsAnchored = !!p.basePlan && rows.some((r) => !anchoredIds.has(String(r.notice_id)));
+    const fullAnchoredWindow = count != null && primaryRows.length >= count;
+    const fullWindowComplete = fullAnchoredWindow && (!p.basePlan || (!unionExceedsAnchored && !baseCapped));
+    const openMatched = count == null
+      ? null
+      : fullWindowComplete
+        ? rows.length
+        : p.basePlan
+          ? Math.max(count, rows.length)
+          : count;
+    if (fullWindowComplete) {
+      unmapped = rows.filter((r) => r.map_lat == null).length;
+    }
+    const evidence = openEvidenceSummary({ classes: ranked.map((x) => x.cls), matchedCount: openMatched, windowLimit: fetchCap, companyUnion: !!p.basePlan });
+    const sliced = ranked.slice(offset, offset + limit);
     const phrase = p.searchText || 'this work';
 
     const items: HorizonItem[] = sliced.map(({ row: r, cls, label, loc }) => {
       const office = r.office_address as { city?: string; state?: string } | null;
       const eligibility = eligibilityFor(p.company, 'notice', r);
-      const st = String(r.pop_state || office?.state || '');
-      const city = String(r.pop_city || office?.city || '');
+      const popState = isJunkCity(r.pop_state as string) ? '' : String(r.pop_state).trim();
+      const popCity = isJunkCity(r.pop_city as string) ? '' : String(r.pop_city).trim();
+      const popCountry = isJunkCity(r.pop_country as string) ? '' : String(r.pop_country).trim();
+      const foreignCountry = !!popCountry && !DOMESTIC_COUNTRY_SPELLINGS.some((s) => s === popCountry.toUpperCase());
+      const hasKnownPop = !!(popState || popCity || foreignCountry);
+      const officeState = hasKnownPop || isJunkCity(office?.state) ? '' : String(office?.state).trim();
+      const officeCity = hasKnownPop || isJunkCity(office?.city) ? '' : String(office?.city).trim();
+      const st = popState || (foreignCountry ? popCountry : officeState);
+      const city = popCity || officeCity;
+      const early = respondEarlyFor(r.notice_type);
       return {
         horizon: 'open_now',
         title: String(r.title || 'Untitled opportunity'),
@@ -1022,19 +1207,21 @@ async function queryOpenNow(
         relevant_date_label: 'response_deadline',
         value_label: null,
         source,
-        why_this_matched: loc === 'description' || loc === 'statement_of_work' ? BODY_ONLY_WHY(phrase, loc) : openWhy(label, phrase, r),
+        why_this_matched: (loc === 'description' || loc === 'statement_of_work' ? BODY_ONLY_WHY(phrase, loc) : openWhy(label, phrase, r)) + productNote(r.psc_code),
         identity: { kind: 'notice_id', id: String(r.notice_id || '') },
         evidence_class: cls === 'WEAK_NON_MARKET' ? undefined : cls,
         match_basis: label.basis,
         ...(loc ? { match_location: loc } : {}),
         ...(eligibility ? { eligibility } : {}),
         ...(stage ? { acquisition_stage: stageMatchFor(r, stage) } : {}),
+        ...(early ? { respond_early: early } : {}),
         notice_id: String(r.notice_id || ''),
         solicitation_number: String(r.solicitation_number || '') || null,
         response_deadline: (r.response_deadline as string) || null,
         set_aside: (r.set_aside_description as string) || (r.set_aside_code as string) || null,
         sam_url: (r.ui_link as string) || null,
         notice_type: (r.notice_type as string) || null,
+        purchase_type: purchaseTypeFor(r.psc_code),
         naics_code: (r.naics_code as string) || null,
         psc_code: (r.psc_code as string) || null,
         sub_agency: (r.sub_tier as string) || null,
@@ -1047,7 +1234,10 @@ async function queryOpenNow(
 
     return {
       status: 'grounded',
-      matched_count: count ?? null,
+      matched_count: openMatched,
+      ...(unionExceedsAnchored && openMatched != null ? { matched_count_floor: true as const } : {}),
+      // find_shape keeps classifying on the anchored count it always used (the floor must not flip broad/specific).
+      ...(p.basePlan ? { shape_count: count ?? null } : {}),
       returned_count: items.length,
       window_size: ranked.length,
       items,
@@ -1062,6 +1252,8 @@ async function queryOpenNow(
         'Canonical discovery eligibility (word-bounded). Ranked DIRECT_MATCH → RELATED_MARKET_CANDIDATE → other, then by how many of the query’s concepts a notice carries, then deadline. Geography: place-of-performance state when SAM records one; the buying-office state only when it does not (work performed in another state or territory is never shown).'
         + (p.company ? ' Company-anchored: rows recalled only by the company’s registered PSC/NAICS rank after related-market rows and are never DIRECT_MATCH. eligibility is a separate screen.' : ''),
       evidence_counts,
+      // Release control: OPEN_EVIDENCE_GROUPS (literal 'true'). Off = output byte-identical to before C2.
+      ...(evidenceGroupsEnabled() ? { evidence_counts_scope: evidence.scope, evidence_totals: evidence.totals } : {}),
       ...(p.company ? { eligibility_counts: eligibilityCounts(items, p.company) } : {}),
       ...(stageInfo ? { stage: { ...stageInfo, returned_by_signal: stageSignalCounts(items) } } : {}),
     };
@@ -1111,6 +1303,7 @@ async function queryComingBack(
   p: InterpretedQuery,
   limit: number,
   competitionLookup: CompetitionLookup | null = null,
+  offset = 0,
 ): Promise<HorizonResult> {
   const source = 'recompete_opportunities';
   if (p.plan.status !== 'ok') return blockedHorizon(source, BACK_HANDOFFS, p.plan);
@@ -1126,7 +1319,14 @@ async function queryComingBack(
       'contract_id,piid,incumbent_name,incumbent_uei,awarding_agency,awarding_sub_agency,naics_code,naics_description,psc_code,psc_description,description,potential_total_value,total_obligation,period_of_performance_current_end,place_of_performance_state,place_of_performance_city,set_aside_type,recompete_likelihood,map_lat,last_synced_at,contract_type';
 
     // MCP surface policy (unchanged): soonest-ending first; wider window only for related-market.
-    const baseCap = Math.max(limit, related ? 200 : limit);
+    // PAGING (Reviewer B, #2284): every page must come from the same ranking, whatever the offset.
+    //   - related-market / company-anchored: ONE fixed ranked window (200 / OPEN_FETCH_CAP), ranked once
+    //     and sliced, like Open and Coming soon. The window never grows with the offset.
+    //   - ordinary: a page is the rows at fetch positions [offset, offset + limit) in end-date order,
+    //     ranked WITHIN that page. Page 1 is exactly the pre-paging output (fetch `limit`, rank), later
+    //     pages never re-rank earlier rows, and next_offset advances by `limit` fetch positions.
+    const pageLocal = !related && !p.basePlan;
+    const baseCap = related ? 200 : pageLocal ? limit + offset : limit;
     // Company-anchored: registered codes can admit hundreds of rows ahead of the text matches in
     // end-date order, so the anchored window is wider (OPEN_FETCH_CAP) and the base plan is unioned.
     const fetchCap = p.basePlan ? Math.max(baseCap, OPEN_FETCH_CAP) : baseCap;
@@ -1138,6 +1338,7 @@ async function queryComingBack(
     const { data, count, error } = await applyRecompetePlan(client.from(source).select(COLS, { count: 'exact' }), p.plan)
       .or(NOT_ORDER_UNDER_VEHICLE_OR)
       .order('period_of_performance_current_end', { ascending: true })
+      .order('contract_id', { ascending: true })
       .limit(fetchCap);
     if (error) return unavailable(source, BACK_HANDOFFS, error.message, unsupported);
 
@@ -1160,13 +1361,17 @@ async function queryComingBack(
       const base = await applyRecompetePlan(client.from(source).select(COLS), p.basePlan)
         .or(NOT_ORDER_UNDER_VEHICLE_OR)
         .order('period_of_performance_current_end', { ascending: true })
+        .order('contract_id', { ascending: true })
         .limit(baseCap);
       if (!base.error) baseRows = (base.data || []) as Array<Record<string, unknown>>;
     }
     // Belt and braces: the same rule in JS (parseAwardLineage), so a row the SQL predicate let
     // through can still never become an individual Coming Back item.
     const unioned = inRegion(unionRows(baseRows, (data || []) as Array<Record<string, unknown>>, 'contract_id'), 'place_of_performance_state', p);
-    const lineageOk = unioned.filter((r) => parseAwardLineage(r as { contract_id?: string; contract_type?: string }).award_kind !== 'order_under_vehicle');
+    // withholdUnverifiedFollowOn: a stored follow-on link never reaches a Coming back item, and a corrupt NAICS reads as unknown (#3153).
+    const lineageOk = unioned
+      .filter((r) => parseAwardLineage(r as { contract_id?: string; contract_type?: string }).award_kind !== 'order_under_vehicle')
+      .map(withholdUnverifiedFollowOn);
     // The same award can sit under a legacy April id AND its CONT_AWD_ id (dedupe-orders.ts) —
     // e.g. definitive contract 36C10X23C0057. One award, one Coming Back item.
     const { rows: rawRows, collapsed: duplicatesCollapsed } = dedupeRecompeteRows(lineageOk as Array<Record<string, unknown> & DedupeableRecompeteRow>);
@@ -1196,9 +1401,9 @@ async function queryComingBack(
       const sa = scores.get(a.row); const sb2 = scores.get(b.row);
       return (sb2?.breadth ?? 0) - (sa?.breadth ?? 0) || a.i - b.i; // then soonest end (fetch order)
     });
-    const sliced = classified.slice(0, limit);
-
-    if (!sliced.length) {
+    // Empty only when nothing was ranked. A page past the end of a non-empty window is grounded with no
+    // rows (see page.has_more), never "no matching recompetes".
+    if (!classified.length) {
       const excluded = ordersExcluded === null ? null : ordersExcluded + ordersDroppedInJs;
       const msg = excluded
         ? 'No standalone future recompetes under these filters — only task/delivery orders under existing vehicles matched, and those are not re-competed on their own.'
@@ -1207,9 +1412,49 @@ async function queryComingBack(
       return { ...empty, orders_excluded: excluded };
     }
 
+    // Rank competed and unknown/not-established rows ahead of not_competed rows WITHIN each evidence
+    // tier BEFORE paging (#3176). For windowed queries (!pageLocal), this runs over the ranked window
+    // prior to slicing so page 1 never opens with not_competed when competed/unknown rows exist later
+    // in the same tier. For ordinary page-local queries, it runs over the page's rows.
+    const toCompetitionCandidate = (c: (typeof classified)[number]) => ({
+      ...c,
+      contract_id: String(c.row.contract_id || ''),
+      evidence_class: c.cls ?? 'COMPANY_CODE',
+      competition_class: (c.row.competition_class as string | null) ?? null,
+      competition_type: (c.row.competition_type as string | null) ?? null,
+      set_aside_type: (c.row.set_aside_type as string | null) ?? null,
+      hint: {
+        agency: (c.row.awarding_agency as string) || null,
+        recipient: (c.row.incumbent_name as string) || null,
+      },
+    });
+    let sliced: typeof classified;
+    let pageAdvance: number | undefined;
+    let competitionFacts = new Map<string, CompetitionFacts>();
+    if (pageLocal) {
+      // Fetch position of each award: its FIRST row in the SQL order (a collapsed twin keeps its first slot).
+      const pos = new Map<string, number>();
+      ((data || []) as Array<Record<string, unknown>>).forEach((r, j) => {
+        const k = recompeteNaturalKey(r as DedupeableRecompeteRow) ?? `id:${String(r.contract_id)}`;
+        if (!pos.has(k)) pos.set(k, j);
+      });
+      const posOf = (r: Record<string, unknown>) => pos.get(recompeteNaturalKey(r as DedupeableRecompeteRow) ?? `id:${String(r.contract_id)}`) ?? Infinity;
+      const pageRows = classified.filter((c) => { const j = posOf(c.row); return j >= offset && j < offset + limit; });
+      const rankedPage = await rankWindowCompetedFirst(pageRows.map(toCompetitionCandidate), 0, pageRows.length, competitionLookup);
+      sliced = rankedPage.ordered;
+      competitionFacts = rankedPage.facts;
+      pageAdvance = limit;
+    } else {
+      const rankedWindow = await rankWindowCompetedFirst(classified.map(toCompetitionCandidate), offset, limit, competitionLookup);
+      sliced = rankedWindow.ordered.slice(offset, offset + limit);
+      competitionFacts = rankedWindow.facts;
+    }
+
     const phraseBack = p.searchText || 'this work';
     // Same corrected row as get_expiring_contracts (annotate.ts). Orders never reach here.
-    const items: HorizonItem[] = sliced.map(({ row: r, cls, basis }) => {
+    // Outcome from VERIFIED follow-on links only (#3153 guard); none verified today, so unknown and no query.
+    const outcomes = await outcomesFor(client, sliced.map(({ row }) => row as { piid?: string | null; incumbent_uei?: string | null }));
+    const items: HorizonItem[] = sliced.map(({ row: r, cls, basis }, rowIndex) => {
       const a = recompeteRowAnnotations(r as Parameters<typeof recompeteRowAnnotations>[0]);
       return {
       horizon: 'coming_back',
@@ -1231,7 +1476,7 @@ async function queryComingBack(
           ? holderSignalWhy(phraseBack, r as { incumbent_name?: string; naics_code?: string; psc_code?: string })
           : basis[0] === 'buyer_name' ? buyerNameWhy(phraseBack)
           : basis[0] === 'related_market_code' ? relatedCodeWhy(phraseBack, r as { naics_code?: string; naics_description?: string })
-          : evidenceWhy(cls, phraseBack),
+          : evidenceWhy(cls, phraseBack) + productNote(r.psc_code),
       identity: { kind: 'contract_id', id: String(r.contract_id || '') },
       ...(cls ? { evidence_class: cls } : {}),
       match_basis: basis,
@@ -1241,13 +1486,19 @@ async function queryComingBack(
       incumbent_name: (r.incumbent_name as string) || null,
       incumbent_uei: (r.incumbent_uei as string) || null,
       current_end: (r.period_of_performance_current_end as string) || null,
+      // Follow-on timing from the end date and today (recompete-timing.ts, T6 benchmark); notes are in host_rules once.
+      follow_on_timing: compactRecompeteTiming(recompeteTiming((r.period_of_performance_current_end as string) || null, Date.now())),
+      follow_on_outcome: compactFollowOnOutcome(outcomes[rowIndex]),
       potential_total_value: a.potential_total_value,
       ceiling_basis: a.ceiling_basis,
       total_obligation: r.total_obligation ?? null,
-      recompete_likelihood: (r.recompete_likelihood as string) || null,
+      // The read-time correction (annotate.ts): one-time construction is not_recurring, never the DB's 'high'.
+      recompete_likelihood: a.recompete_likelihood ?? ((r.recompete_likelihood as string) || null),
+      ...(a.recompete_likelihood_basis ? { recompete_likelihood_basis: a.recompete_likelihood_basis } : {}),
       set_aside_type: (r.set_aside_type as string) || null,
       naics_code: (r.naics_code as string) || null,
       psc_code: (r.psc_code as string) || null,
+      purchase_type: purchaseTypeFor(r.psc_code),
       description: (r.description as string) || null,
       awarding_sub_agency: (r.awarding_sub_agency as string) || null,
       // Structured place of performance for the shared fit scorer (#2252); null = USASpending reported none.
@@ -1257,24 +1508,19 @@ async function queryComingBack(
       };
     });
 
-    // How each returned award was competed — from its own USASpending record, never inferred.
-    // A not-competed award (AbilityOne mandatory source, 8(a) sole source…) is not an equally
-    // actionable recompete. Failure or budget → 'unknown', never "competed".
+    // Attach the competition facts already resolved during pre-paging ranking (never inferred;
+    // any row whose lookup was skipped by wall-clock budget reads as 'unknown' / Not established).
     let competitionCountsOut: Record<CompetitionClass, number> | null = null;
     if (competitionLookup && items.length) {
-      const facts = await competitionFactsFor(items.map((i) => String(i.contract_id || '')), competitionLookup);
-      // Compact on the item ({class, label}): the full facts would push a 25-row result past the chat's
+      // Compact on the item (compactCompetition: class, label, offers, set_aside, current/potential end): the full facts would push a 25-row result past the chat's
       // 60K evidence budget (measured: FL janitorial 51K → 63K, Coming back cut from 25 rows to 12).
       const all: CompetitionFacts[] = [];
       for (const it of items) {
-        const f = facts.get(String(it.contract_id || ''));
-        if (f) { it.competition = { class: f.class, label: f.label }; all.push(f); }
+        const id = String(it.contract_id || '');
+        const f = competitionFacts.get(id) ?? (id ? classifyCompetition(null) : undefined);
+        if (f) { it.competition = compactCompetition(f); all.push(f); }
       }
       competitionCountsOut = competitionCounts(all);
-      // Within each evidence class, rows whose current award was competed (or not established) come before
-      // rows whose current award was not competed. Stable, so soonest-end order is kept inside each group.
-      // Why: answers list rows in tool order; a not-competed row ending soonest led the FL janitorial short list.
-      items.splice(0, items.length, ...orderCompetedFirst(items));
     }
 
     const note = related
@@ -1287,7 +1533,9 @@ async function queryComingBack(
       // Row count minus duplicate-id rows collapsed in the fetched window (never below the true distinct count).
       matched_count: count == null ? null : Math.max(count - duplicatesCollapsed, items.length),
       returned_count: items.length,
-      window_size: classified.length,
+      // Ordinary shape: paging runs over fetch positions, so the window is every matching standalone row.
+      window_size: pageLocal ? (count ?? (data || []).length) : classified.length,
+      ...(pageAdvance !== undefined ? { page_advance: pageAdvance } : {}),
       items,
       source,
       as_of: asOf,
@@ -1297,7 +1545,7 @@ async function queryComingBack(
       error: null,
       allowed_handoffs: BACK_HANDOFFS,
       semantics_note: note + ' DIRECT_MATCH requires buy-side evidence (description / PSC / NAICS). HOLDER_SIGNAL rows matched only on the holder\'s name.' + orderNote
-        + (competitionCountsOut ? ' competition {class,label} = how the CURRENT award was made, from its USASpending record (source_url): not_competed covers AbilityOne mandatory-source and 8(a) sole-source awards; unknown = not established, never assume competed. It does not decide how the follow-on will be bought.' : ''),
+        + (competitionCountsOut ? ' competition {class,label,offers,set_aside,current_end,potential_end} = how the CURRENT award was made, from its USASpending record (source_url); offers/set_aside null = not reported on the record (never zero); potential_end later than current_end = options remain, so current_end is not the contract\'s end: not_competed covers AbilityOne mandatory-source and 8(a) sole-source awards; unknown = not established, never assume competed. It does not decide how the follow-on will be bought.' : ''),
       evidence_counts,
       orders_excluded: ordersExcluded === null ? null : ordersExcluded + ordersDroppedInJs,
       ...(competitionCountsOut ? { competition_counts: competitionCountsOut } : {}),
@@ -1336,6 +1584,7 @@ async function queryComingSoon(
   client: SupabaseClient,
   p: InterpretedQuery,
   limit: number,
+  offset = 0,
 ): Promise<HorizonResult> {
   const source = 'agency_forecasts';
   if (p.plan.status !== 'ok') return blockedHorizon(source, SOON_HANDOFFS, p.plan);
@@ -1380,7 +1629,11 @@ async function queryComingSoon(
     const COLS =
       'id, title, description, department, source_agency, naics_code, naics_description, set_aside_type, estimated_value_min, estimated_value_max, estimated_value_range, anticipated_quarter, fiscal_year, anticipated_award_date, solicitation_date, pop_state, pop_city, map_lat, status, last_synced_at, updated_at, source_url, external_id, contracting_office, incumbent_name';
 
-    const { data, count, error } = await applyForecastPlan(client.from(source).select(COLS, { count: 'exact' }), p.plan).limit(Math.max(limit, p.basePlan ? OPEN_FETCH_CAP : 200));
+    // PAGING (Reviewer B, #2284): ONE fixed ranked window (200, or OPEN_FETCH_CAP when company-anchored),
+    // ranked once and sliced. It never grows with the offset, so every page comes from the same ranking;
+    // past the window, has_more is false and the page is grounded with no rows.
+    const SOON_WINDOW = p.basePlan ? OPEN_FETCH_CAP : 200;
+    const { data, count, error } = await applyForecastPlan(client.from(source).select(COLS, { count: 'exact' }), p.plan).order('id', { ascending: true }).limit(SOON_WINDOW);
     if (error) return unavailable(source, SOON_HANDOFFS, error.message, unsupported);
 
     let unmapped: number | null = null;
@@ -1392,7 +1645,7 @@ async function queryComingSoon(
     type Row = Record<string, unknown>;
     let baseRows: Row[] | null = null;
     if (p.basePlan) {
-      const base = await applyForecastPlan(client.from(source).select(COLS), p.basePlan).limit(Math.max(limit, 200));
+      const base = await applyForecastPlan(client.from(source).select(COLS), p.basePlan).order('id', { ascending: true }).limit(200);
       if (!base.error) baseRows = (base.data || []) as Row[];
     }
     // The same listing ingested twice (`GW-L:FHWA-2026-167` + legacy `FHWA_2026_167`) is ONE forecast —
@@ -1414,6 +1667,7 @@ async function queryComingSoon(
       return da.localeCompare(db);
     });
     const forecastWindow = rows.length;
+    rows.splice(0, offset);
     rows.splice(limit);
 
     // Partial coverage: the count measures ONLY the covered buyers; the missing ones are named, never zero.
@@ -1425,7 +1679,8 @@ async function queryComingSoon(
       : null;
     if (partial) unsupported.push(`forecast publisher not established for: ${gaps.map((x) => x.requested).join(', ')}`);
 
-    if (!rows.length) {
+    // Empty only when nothing was ranked; a page past the end of a non-empty window is grounded with no rows.
+    if (!forecastWindow) {
       const empty = emptyHorizon(
         source,
         SOON_HANDOFFS,
@@ -1533,7 +1788,7 @@ export function classifyFindShape(horizons: Record<HorizonKey, HorizonResult>): 
   const open = horizons.open_now;
   if (open.status === 'grounded' && open.items.length > 0) {
     const top = open.items[0];
-    const matched = open.matched_count;
+    const matched = open.shape_count !== undefined ? open.shape_count : open.matched_count;
     // Narrow open set or imminent deadline → UNDERSTAND journey.
     if (closesWithinDays(top.relevant_date, 30)) return 'specific';
     if (typeof matched === 'number' && matched > 0 && matched <= 8) return 'specific';
@@ -1632,19 +1887,49 @@ export function comingBackHostClaim(
   return `I found ${ev.DIRECT_MATCH} coming-back contracts with direct ${p} evidence.` + holder;
 }
 
-export function headlineFor(horizons: Record<HorizonKey, HorizonResult>): string {
+/**
+ * C2 slice 2 (flag OPEN_EVIDENCE_GROUPS only): the Open headline names what its split covers. Complete totals give the
+ * full-result groups including "other"; otherwise the window counts are labelled as the window, so a 2,341-row result
+ * never reads as "269 direct · 38 related-market" of 2,341. null = no C2 wording (the existing headline applies).
+ */
+export function openEvidenceHeadline(h: HorizonResult, label: string): string | null {
+  const t = h.evidence_totals;
+  const scope = h.evidence_counts_scope;
+  const n = h.matched_count;
+  // A floored count is a lower bound: more rows exist than were counted, so the groups can't be the full-result split.
+  const floor = h.matched_count_floor === true;
+  if (t?.complete && !floor) {
+    if (t.total === 0) return null;
+    return `${t.total.toLocaleString()} ${label} (${t.direct} direct · ${t.related} related-market · ${t.other} other)`;
+  }
+  const ev = h.evidence_counts;
+  if (!t || !scope || !ev || scope.rows_classified === 0) return null;
+  // A company-anchored union merges two separately capped queries, so its window is NOT "the first N by deadline"
+  // (a late base-plan row can be in while an earlier anchored row is out): name it as the rows reviewed (Codex on #3072).
+  const window = !t.complete && t.reason === 'company_union'
+    ? `split over the ${scope.rows_classified.toLocaleString()} rows reviewed`
+    : `first ${scope.rows_classified.toLocaleString()} by deadline`;
+  return `${n == null ? 'unknown number of' : `${n.toLocaleString()}${floor ? '+' : ''}`} ${label} (${window}: ${ev.DIRECT_MATCH} direct · ${ev.RELATED_MARKET_CANDIDATE} related-market)`;
+}
+
+export function headlineFor(horizons: Record<HorizonKey, HorizonResult>, opts: { evidenceGroups?: boolean } = {}): string {
   const part = (key: HorizonKey, label: string) => {
     const h = horizons[key];
     if (h.status === 'unavailable') return `${label} unavailable`;
     if (h.status === 'empty') return `0 ${label}`;
     const n = h.matched_count;
     const ev = h.evidence_counts;
+    if (key === 'open_now' && opts.evidenceGroups) {
+      const c2 = openEvidenceHeadline(h, label);
+      if (c2) return c2;
+    }
+    const plus = h.matched_count_floor ? '+' : ''; // a lower bound, never shown as an exact total
     if (ev && (ev.DIRECT_MATCH + ev.RELATED_MARKET_CANDIDATE + (ev.HOLDER_SIGNAL ?? 0)) > 0) {
-      return `${n == null ? '?' : n.toLocaleString()} ${label} (${ev.DIRECT_MATCH} direct · ${ev.RELATED_MARKET_CANDIDATE} related-market${ev.HOLDER_SIGNAL ? ` · ${ev.HOLDER_SIGNAL} holder-name only` : ''})`;
+      return `${n == null ? '?' : `${n.toLocaleString()}${plus}`} ${label} (${ev.DIRECT_MATCH} direct · ${ev.RELATED_MARKET_CANDIDATE} related-market${ev.HOLDER_SIGNAL ? ` · ${ev.HOLDER_SIGNAL} holder-name only` : ''})`;
     }
     if (n == null) return `${label} count unknown`;
     if (h.status === 'partial' && h.coverage) return `${n.toLocaleString()} ${label} (partial — not measured: ${h.coverage.gaps.map((g) => g.requested).join(', ')})`;
-    return `${n.toLocaleString()} ${label}`;
+    return `${n.toLocaleString()}${plus} ${label}`;
   };
   return [
     part('open_now', 'open now'),
@@ -1718,6 +2003,7 @@ export async function findOpportunities(
           holder_signal: null,
         },
         coming_soon: { status: 'unavailable', matched_count: null },
+        respond_early: { returned_count: 0, notice_ids: [] },
         headline: 'query required',
         claim_hygiene:
           'Counts are per-horizon matches under this query — not unique procurements across horizons.',
@@ -1741,6 +2027,7 @@ export async function findOpportunities(
   ).filter((k) => hz[k] !== false);
 
   const limit = clampLimit(input.limit_per_horizon);
+  const offset = clampOffset(input.offset_per_horizon);
   // Company-anchored FIND: resolve BEFORE the plan so registered codes can widen recall. A failed
   // lookup never blocks FIND — it runs unanchored and every item's eligibility says why it is UNKNOWN.
   const uei = String(input.uei || '').trim();
@@ -1761,10 +2048,17 @@ export async function findOpportunities(
       );
     }
     const h = key === 'open_now'
-      ? await queryOpenNow(client, interpreted, limit)
+      ? await queryOpenNow(client, interpreted, limit, offset)
       : key === 'coming_back'
-        ? await queryComingBack(client, interpreted, limit, deps.competitionLookup === undefined ? usaspendingCompetitionLookup : deps.competitionLookup)
-        : await queryComingSoon(client, interpreted, limit);
+        ? await queryComingBack(client, interpreted, limit, deps.competitionLookup === undefined ? usaspendingCompetitionLookup : deps.competitionLookup, offset)
+        : await queryComingSoon(client, interpreted, limit, offset);
+    if (typeof h.window_size === 'number') {
+      // A horizon that pages by fetch position (Coming back, ordinary shape) says how far a page advances.
+      const advance = h.page_advance ?? h.items.length;
+      const hasMore = offset + advance < h.window_size;
+      h.page = { offset, limit, returned: h.items.length, window_size: h.window_size, has_more: hasMore, next_offset: hasMore ? offset + advance : null };
+    }
+    delete h.page_advance;
     return annotateHorizon(key, h, interpreted);
   };
 
@@ -1783,6 +2077,7 @@ export async function findOpportunities(
 
   const horizons = { open_now, coming_back, coming_soon };
   const shape = classifyFindShape(horizons);
+  for (const h of Object.values(horizons)) delete h.shape_count; // internal: classification only
   const grounded = Object.values(horizons).some((h) => h.status === 'grounded');
   const degraded = Object.values(horizons).some((h) => h.status === 'unavailable' || h.status === 'partial');
   const mi = interpreted.market;
@@ -1797,6 +2092,7 @@ export async function findOpportunities(
     ? 'Related-market rows are labeled RELATED_MARKET_CANDIDATE and are not confirmed capability demand. '
     : '';
 
+  const respondEarly = respondEarlySummary(open_now.items);
   return {
     query_summary: {
       query: interpreted.searchText,
@@ -1822,10 +2118,16 @@ export async function findOpportunities(
         .join(' '),
     horizons,
     summary: {
-      open_now: { status: open_now.status, matched_count: open_now.matched_count },
+      open_now: {
+        status: open_now.status,
+        matched_count: open_now.matched_count,
+        ...(open_now.matched_count_floor ? { matched_count_floor: true as const } : {}),
+        ...(evidenceGroupsEnabled() ? { evidence_totals: open_now.evidence_totals ?? null } : {}),
+      },
       coming_back: comingBackSummary(coming_back),
       coming_soon: { status: coming_soon.status, matched_count: coming_soon.matched_count },
-      headline: headlineFor(horizons),
+      respond_early: respondEarly,
+      headline: headlineFor(horizons, { evidenceGroups: evidenceGroupsEnabled() }),
       claim_hygiene:
         relatedNote +
         'Counts are per-horizon matches under this query — not unique procurements across horizons. Do not call combined raw rows unique opportunities. ' +
@@ -1853,6 +2155,7 @@ export async function findOpportunities(
     presentation: buildFindPresentation(!!company, {
       stage: !!interpreted.stage && interpreted.stage !== 'invalid',
       regionUnresolved: !!interpreted.region?.unresolved.length,
+      respondEarly: respondEarly.returned_count > 0,
     }),
   };
 }

@@ -18,7 +18,11 @@ import { useScrollToAnchor } from '../useScrollToAnchor';
 import { ProposalsHome, NewProposalStart, NewProposalReady } from '@/components/app/proposal/ProposalHome';
 import { ProposalStepTracker, MoreMenu, proposalStep, type ProposalStep, type MoreMenuItem } from '@/components/app/proposal/ProposalSteps';
 import { alignRequirement, priorityOf, type ReqPriority } from '@/lib/proposal/section-alignment';
+import { createSectionAutosave, sectionSaveLabel, type SectionAutosave, type SectionSaveState } from '@/lib/proposal/section-autosave';
 import { Zap, Gauge, PenLine, Search, FileText, ClipboardList, AlertTriangle, Sparkles, CheckCircle2, X, FolderArchive, BookOpen, Scale, Check, Circle } from 'lucide-react';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
+import { collectUserEditedSections } from '@/lib/proposal/user-sections';
 
 interface ProposalsPanelProps {
   email: string | null;
@@ -149,6 +153,8 @@ interface SectionDraft {
   targetWords: number;
   generatedAt: number;
   profileGrounded?: boolean;
+  /** The user typed or pasted into this section — later drafts use it and never overwrite it. */
+  userEdited?: boolean;
 }
 
 interface ChecklistItemState {
@@ -1008,7 +1014,9 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
         headers: { 'Content-Type': 'application/json' },
         // pipelineId is TELEMETRY ONLY and may legitimately be null (drafting from an
         // uploaded RFP with no pursuit) — the server omits it rather than inventing one.
-        body: JSON.stringify({ text: uploadedRfp.text, fileName: uploadedRfp.fileName, sectionType, pipelineId: activePursuitId || undefined, requirements: compliance.map(c => ({ id: c.id, requirement: c.requirement, category: CATEGORY_LABELS[c.category]?.label || c.category, section: c.section })) }),
+        body: JSON.stringify({ text: uploadedRfp.text, fileName: uploadedRfp.fileName, sectionType, pipelineId: activePursuitId || undefined, requirements: compliance.map(c => ({ id: c.id, requirement: c.requirement, category: CATEGORY_LABELS[c.category]?.label || c.category, section: c.section })),
+          // The user's edited text of the OTHER sections is the source of truth for this draft.
+          userSections: collectUserEditedSections(drafts, currentSectionTabs, sectionType) }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -1032,7 +1040,7 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
     } finally {
       setDraftLoading(null);
     }
-  }, [email, uploadedRfp, getAuthHeaders, compliance]);
+  }, [email, uploadedRfp, getAuthHeaders, compliance, drafts, currentSectionTabs]);
 
   // Draft ALL sections at once via the two-pass /draft-all endpoint.
   // Content Reaper pattern #2 — outline + parallel write. Takes
@@ -1071,6 +1079,9 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
           // #5: send the compliance matrix so each drafted section is told which
           // requirements it must cover. Empty when no matrix yet — drafting still works.
           requirements: compliance.map(c => ({ id: c.id, requirement: c.requirement, category: CATEGORY_LABELS[c.category]?.label || c.category, section: c.section })),
+          // Sections the user edited are kept as written (the server skips them) and every
+          // other section is drafted from them.
+          userSections: collectUserEditedSections(drafts, currentSectionTabs),
         }),
       });
       const data = await res.json();
@@ -1117,13 +1128,45 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
       draftAllAbortRef.current = null;
       setDraftAllLoading(false);
     }
-  }, [email, uploadedRfp, getAuthHeaders, currentSectionTabs, compliance]);
+  }, [email, uploadedRfp, getAuthHeaders, currentSectionTabs, compliance, drafts]);
 
   // Stop a running "Draft all" — aborts the fetch so it's genuinely cancelled.
   // Sections already returned before Stop stay in place (nothing to undo); the
   // request in flight is dropped and the UI unlocks immediately.
   const cancelDraftAll = useCallback(() => {
     draftAllAbortRef.current?.abort();
+  }, []);
+
+  // Plain-text section edits autosave through the Word-style editor's save path
+  // (POST /api/app/proposal/drafts). The status shown next to the actions comes from
+  // the real save result — it only says Saved after the server accepted the edit.
+  const [sectionSaveState, setSectionSaveState] = useState<SectionSaveState>('idle');
+  const sectionSaveFileName = uploadedRfp?.fileName || restoredDraftFile || 'untitled RFP';
+  const sectionSaveCtx = useRef({ email, fileName: sectionSaveFileName });
+  sectionSaveCtx.current = { email, fileName: sectionSaveFileName };
+  // Each queued edit carries the email and file name it was typed under, so a switch of proposal
+  // can never send old text to the new proposal's file. Pending edits are flushed at the switch.
+  useEffect(() => () => { sectionAutosaveRef.current?.flush(); }, [email, sectionSaveFileName]);
+  const sectionAutosaveRef = useRef<SectionAutosave | null>(null);
+  useEffect(() => {
+    const autosave = createSectionAutosave({
+      onState: setSectionSaveState,
+      save: async (id, text, { email: who, fileName }) => {
+        if (!who) return false;
+        const label = [...RFP_SECTION_TABS, ...LOI_RESPONSE_SECTION_TABS].find(t => t.id === id)?.label || id;
+        const res = await authedFetch(`/api/app/proposal/drafts?email=${encodeURIComponent(who)}`, who, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          // Plain text is now the truth for this section, so no stale editor html is kept.
+          body: JSON.stringify({ section: id, label, fileName, html: '', text }),
+        });
+        if (!res.ok) return false;
+        const data = await res.json().catch(() => null);
+        return data?.success === true;
+      },
+    });
+    sectionAutosaveRef.current = autosave;
+    return () => { autosave.flush(); autosave.dispose(); sectionAutosaveRef.current = null; };
   }, []);
 
   const updateDraftText = useCallback((sectionType: SectionType, text: string) => {
@@ -1135,11 +1178,14 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
         [sectionType]: {
           ...existing,
           draft: text,
+          html: undefined,
           wordCount: text.split(/\s+/).filter(Boolean).length,
+          userEdited: true,
         },
       };
     });
-  }, []);
+    if (drafts[sectionType]) sectionAutosaveRef.current?.edit(sectionType, text, { email: sectionSaveCtx.current.email ?? '', fileName: sectionSaveCtx.current.fileName });
+  }, [drafts]);
 
   // Word-style editor (2026-11-17). Edits arrive as text + html; generatedAt is kept so the editor
   // does not rebuild a section from text under the user's caret. A section typed from scratch is
@@ -1152,13 +1198,20 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
   const [view, setView] = useState<'home' | 'new' | 'tools'>('home');
   const onEditorSectionChange = useCallback((id: string, text: string, html: string) => {
     const sectionType = id as SectionType;
+    // The Word-style editor owns this section from here; an older plain-text save must not
+    // be retried over it.
+    sectionAutosaveRef.current?.discard(id);
     setDrafts(prev => {
       const existing = prev[sectionType];
       const wordCount = text.split(/\s+/).filter(Boolean).length;
-      if (existing) return { ...prev, [sectionType]: { ...existing, draft: text, html, wordCount } };
+      if (existing) return { ...prev, [sectionType]: { ...existing, draft: text, html, wordCount, userEdited: true } };
       const target = [...RFP_SECTION_TABS, ...LOI_RESPONSE_SECTION_TABS].find(t => t.id === sectionType)?.targetWords || 300;
-      return { ...prev, [sectionType]: { draft: text, html, wordCount, targetWords: target, generatedAt: 0 } };
+      return { ...prev, [sectionType]: { draft: text, html, wordCount, targetWords: target, generatedAt: 0, userEdited: true } };
     });
+  }, []);
+
+  const onEditorSectionSaved = useCallback((id: string) => {
+    sectionAutosaveRef.current?.discard(id);
   }, []);
 
   const copyDraftToClipboard = useCallback((sectionType: SectionType) => {
@@ -1754,6 +1807,7 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
         sections={currentSectionTabs}
         drafts={drafts}
         onSectionChange={onEditorSectionChange}
+        onSectionSaved={onEditorSectionSaved}
         onDraftSection={(id) => generateDraft(id as SectionType)}
         draftingSection={draftLoading}
         canDraft={!!uploadedRfp?.text?.trim()}
@@ -2014,7 +2068,20 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
                       const STAGE_RANK: Record<string, number> = { bidding: 0, pursuing: 1, submitted: 2, tracking: 3 };
                       const rank = (o: PipelineOpportunity) => STAGE_RANK[o.stage || 'tracking'] ?? 4;
                       const deadline = (o: PipelineOpportunity) => o.response_deadline ? new Date(o.response_deadline).getTime() : Infinity;
-                      const sorted = [...opportunities].sort((a, b) => rank(a) - rank(b) || deadline(a) - deadline(b));
+                      const allSorted = [...opportunities].sort((a, b) => rank(a) - rank(b) || deadline(a) - deadline(b));
+                      // Pursuits whose response deadline has passed move to a collapsed list at the
+                      // bottom (owner, 2026-12-03). No deadline → stays in the main list.
+                      const { upcoming: sorted, closed: pastDue } = splitByDue(allSorted, (o) => o.response_deadline);
+                      const closedBlock = (rows: PipelineOpportunity[]) => (
+                        <ClosedSection
+                          count={rows.length}
+                          label="Past due"
+                          className="!mt-0 border-t border-surface px-2 py-2"
+                          bodyClassName="mt-1"
+                        >
+                          {rows.map(renderRow)}
+                        </ClosedSection>
+                      );
 
                       const renderRow = (opp: PipelineOpportunity) => {
                         const nt = noticeTypeLabel(opp.notice_type);
@@ -2051,12 +2118,19 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
                               <div className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wider text-slate-600 border-t border-surface">All saved ({rest.length}) — type to search</div>
                             )}
                             {rest.map(renderRow)}
+                            {closedBlock(pastDue)}
                           </>
                         );
                       }
                       const filtered = sorted.filter(matches);
-                      if (filtered.length === 0) return <div className="px-3 py-3 text-xs text-faint">No pursuit matches “{pursuitSearch}”.</div>;
-                      return filtered.map(renderRow);
+                      const filteredPast = pastDue.filter(matches);
+                      if (filtered.length === 0 && filteredPast.length === 0) return <div className="px-3 py-3 text-xs text-faint">No pursuit matches “{pursuitSearch}”.</div>;
+                      return (
+                        <>
+                          {filtered.map(renderRow)}
+                          {closedBlock(filteredPast)}
+                        </>
+                      );
                     })()}
                   </div>
                 </>
@@ -3465,7 +3539,20 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
                       </>
                     )}
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {current && (
+                      <span role="status" aria-live="polite" className="text-xs text-faint">
+                        {sectionSaveState === 'error' ? (
+                          <button
+                            type="button"
+                            onClick={() => sectionAutosaveRef.current?.retry()}
+                            className="text-red-400 underline hover:text-red-300"
+                          >
+                            {sectionSaveLabel(sectionSaveState)}
+                          </button>
+                        ) : sectionSaveLabel(sectionSaveState)}
+                      </span>
+                    )}
                     {current && (
                       <>
                         <button
@@ -3533,7 +3620,7 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
           })()}
 
           <p className="text-xs text-faint mt-3">
-            Edits live in this session only. Use Export Package below to bundle the package as a Word doc.
+            Section edits save automatically to your account. Use Export Package below to bundle the package as a Word doc.
           </p>
         </section>
       )}

@@ -1,0 +1,31 @@
+{
+ "id": "B7",
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "opus-5.5-high",
+ "model": "anthropic/claude-opus-5.5",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "Here's a draft you can send:\n\n---\n\n**Subject:** Introduction \u2013 Larkspur Field Services, Fayetteville facilities maintenance and minor construction\n\nDear [Small Business Professional name],\n\nI'm reaching out to introduce Larkspur Field Services LLC, a facilities services company based in Fayetteville, a few miles from Fort Bragg. We'd like to support the installation's facilities and grounds requirements.\n\nSince 2017, our 42-person team has provided:\n\n- **Facilities operations and maintenance:** HVAC, electrical and plumbing\n- **Grounds maintenance and snow removal**\n- **Minor construction and renovation:** projects under $2 million, with bonding of $3 million per project and $8 million aggregate\n\nRecent work includes a three-year county government facilities maintenance contract worth $1.2 million (2021\u20132024), a $640,000 HVAC replacement at a regional hospital (2023), and grounds maintenance on a military base as a subcontractor (2022\u20132023). We offer 24-hour emergency response within 60 miles of Fayetteville, and our supervisors are OSHA 30 certified.\n\nOur NAICS codes are 561210, 238220 and 561730. [Insert SDVOSB certification statement \u2014 see note 2.]\n\nI'd welcome 15 minutes to learn how your office prefers small businesses to engage, and whether any upcoming facilities, grounds or minor construction needs fit our capabilities. Our capability statement is attached.\n\nThank you for your time.\n\n[Your name]\n[Title], Larkspur Field Services LLC\n[Phone] | info@larkspur.example.com\n[UEI / CAGE]\n\n---\n\n**Before you send:**\n\n1. **Who to send it to:** I couldn't find this office in Mindy's small business office directory under \"Fort Bragg\" or the Army's installation contracting command, so I didn't fill in a name or email. Fort Bragg's contracting is usually handled by the Army contracting office on the installation, and that office has a small business specialist. Get the current name and address from the installation's contracting or small business webpage, or from your local APEX Accelerator. Don't guess an address.\n2. **SDVOSB status:** Your capability statement lists SDVOSB as the company describes itself. Since 2023, federal SDVOSB set-asides require certification from the SBA through its VetCert program. If you're certified, say \"SBA-certified SDVOSB.\" If not, leave the status out or say certification is in progress. A small business office will check this.\n3. **The base grounds subcontract:** I described it as \"a military base\" because your statement doesn't name the base or the prime contractor. If you can name them and have permission, that will be your strongest proof for an Army reader.\n4. **Reminder:** Your file says Larkspur is a synthetic test company, so swap in real details before using this as a template.\n\nIf you'd like, I can look up who's currently winning facilities and grounds contracts at Fort Bragg, or which ones are coming up for re-bid. That would let you mention something specific in the email.",
+ "tool_calls": [
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Bragg"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 82405 remaining \u00b7 this call used 5 credits."
+  },
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Mission and Installation Contracting Command"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 82400 remaining \u00b7 this call used 5 credits."
+  }
+ ],
+ "rounds": 2,
+ "input_tokens": 115118,
+ "output_tokens": 1669,
+ "cost_usd": 0.49385200000000007,
+ "seconds": 22,
+ "error": null
+}

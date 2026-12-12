@@ -4,13 +4,14 @@ import { isProEmail, proRequiredResponse } from '@/lib/access/require-pro';
 import { logToolError, ToolNames, AIProviders, classifyError } from '@/lib/tool-errors';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
 import type { LoiFields } from '@/lib/proposal/loi-fields';
-import { LOI_FIELDS_KEYS } from '@/lib/proposal/loi-fields';
+import { LOI_FIELDS_KEYS, dropPlaceholderRecipients } from '@/lib/proposal/loi-fields';
+import { GROQ_LARGE_MODEL, groqChatParams, groqModelFromEnv } from '@/lib/llm/groq-models';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = process.env.PROPOSAL_GROQ_MODEL || 'llama-3.3-70b-versatile';
+const GROQ_MODEL = groqModelFromEnv(process.env.PROPOSAL_GROQ_MODEL, GROQ_LARGE_MODEL);
 
 // Same cap as the compliance route — 50K chars (~12K tokens) is plenty for a
 // Sources Sought / RFI notice, which is short relative to a full RFP.
@@ -38,7 +39,7 @@ Return ONLY valid JSON in this exact shape, no prose, no markdown fences:
   "agencyAttention": "string — person to address the letter to, if named",
   "agencyAddress": { "street": "", "city": "", "state": "", "zip": "" },
   "submissionDeadline": "string — response due date/time exactly as written (e.g. 'June 5, 2026 2:00 PM CDT')",
-  "submissionMethod": "string — how/where to submit, e.g. 'Email: jeremy.hendrick@us.af.mil & stephen.shanks.1@us.af.mil'",
+  "submissionMethod": "string — how/where to submit, e.g. 'Email: contracting.officer@agency.example & contract.specialist@agency.example'",
   "pageLimit": "string — e.g. '5-page limit' if stated",
   "requestedContent": ["bullet list of WHAT the response must contain — relevant experience, business size status, bonding, security, etc."],
   "requiredAttachments": ["e.g. 'Capability statement', 'References'"],
@@ -105,7 +106,8 @@ function sanitizeFields(raw: unknown): LoiFields {
   for (const k of Object.keys(out) as (keyof LoiFields)[]) {
     if (!LOI_FIELDS_KEYS.includes(k)) delete (out as Record<string, unknown>)[k as string];
   }
-  return out;
+  // The prompt's example recipients (.example) echoed back are NOT a submission destination.
+  return dropPlaceholderRecipients(out as Record<string, unknown>) as LoiFields;
 }
 
 export async function POST(request: NextRequest) {
@@ -162,7 +164,7 @@ export async function POST(request: NextRequest) {
           },
         ],
         temperature: 0.1,
-        max_tokens: 2000,
+        ...groqChatParams(GROQ_MODEL, 2000),
         response_format: { type: 'json_object' },
       }),
     });

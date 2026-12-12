@@ -28,6 +28,7 @@ import {
   type MarketFilter,
 } from '@/lib/market/keyword-coverage';
 import { MARKET_SPEND_WINDOW } from '@/lib/utils/usaspending-helpers';
+import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agency-filter';
 
 export const USASPENDING_CATEGORY_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_category';
 
@@ -200,11 +201,11 @@ export function buildSpendingFilters(opts: {
     filters.place_of_performance_locations = [{ country: 'USA', state: opts.state }];
   }
 
-  // Buying department (matches annual-obligations' shape). USASpending ANDs its filters,
-  // so this narrows the market to that agency — exactly what a saved search scoped to
-  // "DEFENSE" means. Omitted when no agency, so existing callers are unchanged.
+  // Buying department or military subtier (matches annual-obligations / awards-search).
+  // USASpending treats Army / Navy / Air Force / Space Force as tier:'subtier' under DoD;
+  // sending them as tier:'toptier' returned empty arrays for every category (#3179).
   if (opts.agency) {
-    filters.agencies = [{ type: 'awarding', tier: 'toptier', name: opts.agency }];
+    filters.agencies = [usaSpendingAwardingAgencyFilter(opts.agency)];
   }
   // Set-aside eligibility (mirrors agency-spending-detail's set_aside buckets).
   if (opts.setAsideCodes?.length) {
@@ -280,15 +281,31 @@ export async function fetchSpendingCategory(
   }
 
   const payload = (await response.json().catch(() => null)) as CategoryResult | null;
-  if (!payload?.results) return fail('returned no results array');
+  if (!Array.isArray(payload?.results)) return fail('returned no results array');
 
-  return payload.results.slice(0, limit).map((row, idx) => ({
-    name: row.name || row.code || `Unknown ${category}`,
-    amount: typeof row.amount === 'number' ? row.amount : 0,
-    // USAspending category results don't always include a count — 0 means "unknown",
-    // and the UI shows "—" rather than claiming zero awards.
-    count: 0,
-    rank: idx + 1,
-    uei: row.uei ?? null,
-  }));
+  const rows: SpendRow[] = [];
+  const slice = payload.results.slice(0, limit);
+  for (let idx = 0; idx < slice.length; idx++) {
+    const row = slice[idx] as unknown;
+    if (!row || typeof row !== 'object' || Array.isArray(row)) {
+      return fail('returned unusable row');
+    }
+    const rec = row as { name?: unknown; code?: unknown; amount?: unknown; uei?: unknown };
+    const rawName = typeof rec.name === 'string' && rec.name.trim()
+      ? rec.name
+      : (typeof rec.code === 'string' && rec.code.trim() ? rec.code : '');
+    if (!rawName || typeof rec.amount !== 'number' || !Number.isFinite(rec.amount)) {
+      return fail('returned unusable row');
+    }
+    rows.push({
+      name: rawName,
+      amount: rec.amount,
+      // USAspending category results don't always include a count — 0 means "unknown",
+      // and the UI shows "—" rather than claiming zero awards.
+      count: 0,
+      rank: idx + 1,
+      uei: typeof rec.uei === 'string' ? rec.uei : null,
+    });
+  }
+  return rows;
 }

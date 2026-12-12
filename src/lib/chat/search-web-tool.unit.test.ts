@@ -160,10 +160,89 @@ describe('search_web corrections (Agent 4 re-review of #2204)', () => {
 
 describe('chat route wiring for the search_web guard', () => {
   const route = readFileSync(join(__dirname, '../../app/api/app/chat/route.ts'), 'utf8');
-  it('feeds the attached documents and every find_my_documents result into the guard, with attribution', () => {
-    expect(route).toMatch(/const turnDocumentTexts: string\[\] = documentContext\?\.block \? \[documentContext\.block\] : \[\];/);
-    expect(route).toMatch(/documentText: \(\) => turnDocumentTexts\.join\('\\n'\),/);
+  it('feeds the attached documents, connected files and every find_my_documents result into the guard, with attribution', () => {
+    expect(route).toMatch(/const turnDocumentTexts: string\[\] = \[documentContext\?\.block, connectedFiles\?\.block\]\.filter\(\(t\): t is string => !!t\);/);
+    // + every pursuit document text read this turn (#2091: search_my_pursuit_documents excerpts are guarded too)
+    expect(route).toMatch(/documentText: \(\) => \[\.\.\.turnDocumentTexts, \.\.\.pursuitDocTexts\]\.join\('\\n'\),/);
     expect(route).toMatch(/attribution: \{ callerKey: callerKeyFor\(auth\.email\), sessionId: turnSessionId \},/);
     expect(route).toMatch(/return myDocs\.execute\(a\)\.then\(\(r\) => \{\n\s+try \{ turnDocumentTexts\.push\(JSON\.stringify\(r\)\); \}/);
   });
 });
+
+describe('no contact details leave while private excerpts are in context', () => {
+  const excerpt = 'Questions to the CO: j.sample@agency.example, 202-555-0147.';
+  it('a query carrying an email or phone from a SHORT excerpt is refused (contact_detail)', () => {
+    expect(privacyRefusal('j.sample@agency.example contract', { documentText: excerpt })).toBe('contact_detail');
+    expect(privacyRefusal('call 202 555 0147 about recompete', { documentText: excerpt })).toBe('contact_detail');
+    expect(privacyRefusal('DSN 312 roofing office', { documentText: excerpt })).toBe('contact_detail');
+  });
+  it('a general phrase still passes, and with no private text in context nothing changes', () => {
+    expect(privacyRefusal('Fort Bragg roofing recompete', { documentText: excerpt })).toBeNull();
+    expect(privacyRefusal('j.sample@agency.example contract', { documentText: '' })).toBeNull();
+  });
+  it('the tool refuses before any outside call', async () => {
+    const search = vi.fn();
+    const tool = makeSearchWebTool({ documentText: () => excerpt, search } as never);
+    const out = await tool.execute({ query: 'email j.sample@agency.example about the RFP' });
+    expect(out).toMatchObject({ ok: false, refused: true, error: 'query_refused' });
+    expect(search).not.toHaveBeenCalled();
+  });
+});
+
+describe('private pursuit documents need a real session', () => {
+  it('the chat route grants document reads only for a session, never an email-action token', () => {
+    const route = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
+    expect(route).toContain("{ pursuitDocs, strongAuth: auth.method === 'session' }");
+    expect(route).not.toContain('{ pursuitDocs, strongAuth: true }');
+    const authSrc = readFileSync(join(process.cwd(), 'src/lib/api-auth.ts'), 'utf8');
+    expect(authSrc).toMatch(/return \{ authenticated: true, email: email\.toLowerCase\(\), method: 'token' \};/);
+  });
+});
+
+describe('web search is OFF for the rest of a conversation that read private documents', () => {
+  const deps = () => ({ isConfigured: () => true, search: vi.fn(async () => ({ results: [{ title: 't', url: 'https://x.example', snippet: 's' }] })) });
+  it('same turn: after a document read, even a short confidential project name never leaves', async () => {
+    const d = deps();
+    let readPrivateDocs = false;
+    const tool = makeSearchWebTool({ deps: d as never, disabled: () => readPrivateDocs });
+    readPrivateDocs = true; // search_my_pursuit_documents just returned documents this turn
+    const out = await tool.execute({ query: 'Project Bluefin' });
+    expect(out).toMatchObject({ ok: false, disabled: true, available: false });
+    expect(String((out as { note: string }).note)).toMatch(/Web search is off in chats that read your private documents/);
+    expect(d.search).not.toHaveBeenCalled();
+  });
+  it('follow-up turn: the conversation already read documents, so search is off from the first call', async () => {
+    const d = deps();
+    const tool = makeSearchWebTool({ deps: d as never, disabled: () => true });
+    expect(await tool.execute({ query: 'GAO report on facility maintenance' })).toMatchObject({ disabled: true });
+    expect(d.search).not.toHaveBeenCalled();
+  });
+  it('the chat route keeps it on the CONVERSATION: an earlier read (persisted trace) or this turn\'s read, failing closed', () => {
+    const route = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
+    expect(route).toContain('if (await sessionHasReadPrivateDocs(sessionId)) privateDocsReadFlag.read = true;');
+    expect(route).toContain('if ((kept ?? []).length > 0) privateDocsReadFlag.read = true;');
+    expect(route).toContain('disabled: () => privateDocsReadFlag.read,');
+    expect(route).toContain("trace: privateDocsReadFlag.read ? { ...turnTrace, private_docs_read: true } : turnTrace,");
+    // A DB error throws into hasPrivateDocsMarker, which answers TRUE (fail closed; private-docs-marker.unit.test.ts).
+    expect(route).toMatch(/\.eq\('trace->>private_docs_read', 'true'\)[\s\S]{0,80}\.limit\(1\);\s*\n\s*if \(error\) throw new Error/);
+    expect(route).toContain('return hasPrivateDocsMarker(sessionId, {');
+    expect(route).toContain('kvGet: (key) => kv.get(key),');
+  });
+});
+
+describe('the private-docs flag is stored before the client can send a follow-up', () => {
+  it('a turn that read private documents persists BEFORE "done" and the stream close (both paths)', () => {
+    const route = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
+    const main = route.indexOf('if (privateDocsReadFlag.read) await persistTurn();');
+    expect(main).toBeGreaterThan(-1);
+    const doneAfterMain = route.indexOf("send({ type: 'done' });", main);
+    const closeAfterMain = route.indexOf('closeStream();', main);
+    expect(doneAfterMain).toBeGreaterThan(main);
+    expect(route.slice(main, doneAfterMain)).not.toContain('closeStream();');
+    expect(closeAfterMain).toBeGreaterThan(doneAfterMain);
+    const rm = route.indexOf('if (privateDocsReadFlag.read) await persistRm();');
+    expect(rm).toBeGreaterThan(-1);
+    expect(route.slice(rm, route.indexOf("send({ type: 'done' });", rm))).not.toContain('closeStream();');
+  });
+});
+

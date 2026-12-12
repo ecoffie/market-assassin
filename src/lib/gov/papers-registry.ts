@@ -16,7 +16,7 @@ const MD_MLS_PROBLEM = `# The MLS Problem in Public Procurement
 
 ### Your bid notices are public by law. Getting them is not free.
 
-**A GovCon Giants / Mindy white paper for public procurement officials and city leadership**
+**A Mindy white paper, published by GovCon Giants AI, for public procurement officials and city leadership**
 Draft — August 2026
 
 ---
@@ -136,9 +136,9 @@ Cities have more room here than most assume.
 
 ## Our position
 
-**Mindy publishes municipal, county and district solicitations on a free public map.** Cities post at no cost. Businesses search at no cost. No subscription, no per-document charge, no login between a public notice and the public that paid for it.
+**Our plan is a free public map of municipal, county and district solicitations.** It is not live yet: today Mindy covers federal opportunities. The aim is that cities post at no cost and businesses search at no cost, with no subscription, no per-document charge and no login between a public notice and the public that paid for it.
 
-We are onboarding cities one at a time, and publishing what we learn as we go — including bid counts and local award share, which currently exist nowhere as public statistics.
+We intend to bring cities on one at a time and publish what we learn, including bid counts and local award share, which currently exist nowhere as public statistics.
 
 **One commitment, stated plainly, because the obvious question about a free service is what happens once it has the inventory:** public bid notices posted to Mindy remain free to find, free to search, and free to receive. If we ever build paid products, they will not be a toll on access to public procurement information. That is the arrangement this paper argues against, and we are not interested in becoming the next version of it.
 
@@ -164,7 +164,7 @@ Zillow Group Form S-1 and subsequent public filings; industry reporting on ListH
 
 ---
 
-*GovCon Giants · Mindy — getmindy.ai*
+*Mindy · published by GovCon Giants AI — getmindy.ai*
 
 ## The access layer, in its own words
 
@@ -250,8 +250,6 @@ Cite these as evidence that **the demand is real and already at scale.** We are 
 
 We are arguing that the layer serving that demand meters access to public records, and that the city publishing the notice absorbs the cost in a thinner bidder pool.
 
-*Note: third-party sources claim ~1,400 agencies for DemandStar while the company's own page says "hundreds." Use their number.*
-
 ---
 
 ## 7. The consolidation, dated
@@ -266,8 +264,6 @@ Three private-equity-backed groups now hold most of the layer. Every major platf
 
 **This is a market being assembled, not a set of independent local services.**
 
-*Date every claim — these names change. Periscope became SOVRA in 2024; DemandStar became Euna OpenBids in 2025. Use current names with the former name in parentheses on first mention.*
-
 ---
 
 ## The block, compressed to three sentences
@@ -276,28 +272,13 @@ For when you need the argument in a paragraph rather than a page:
 
 > One major bid-distribution service tells governments it is **"free for governments"** while charging vendors **$5 per document** and up to **$2,699 a year** for access to those same public notices. Its own FAQ poses the obvious question — **"Isn't that public information?"** — and its terms of use separately prohibit **"commercial data aggregation."** A competing network sells the arrangement to suppliers as **"exclusively on BidNet Direct — giving suppliers first access to bids they won't find anywhere else."**
 
----
-
-## Usage rules
-
-**Do use:** anything above. It is published, quoted accurately, and attributed to the source.
-
-**Handle with counsel:** the *BidPrime v. DemandStar and Ramsey County* litigation (Minn. Dist. Ct., Case No. 62-CV-20-4751). Ramsey County's November 2020 stipulated injunction is documented. **The final disposition as to DemandStar is not publicly documented** — never imply an adverse finding against the company. It is the most vivid material available and the only piece carrying real risk; the quotes above make the argument without it.
-
-**Never:** characterize any company as acting unlawfully. The argument is structural, not accusatory — the layer produces bad outcomes for cities while every participant behaves rationally within it. That framing is both more accurate and more persuasive to a procurement audience, who will have working relationships with these vendors.
-
-**Always:** verify pricing before publishing. These are live commercial pages and rates change.
-
----
-
-*GovCon Giants · Mindy — internal evidence reference*
 `;
 
 const MD_90887_FRONT_DOORS = `# 90,887 Front Doors
 
 ### Federal contracting has one place to look. State and local government has ninety thousand.
 
-**A GovCon Giants / Mindy white paper for public procurement officials and city leadership**
+**A Mindy white paper, published by GovCon Giants AI, for public procurement officials and city leadership**
 Draft — August 2026
 
 ---
@@ -415,9 +396,9 @@ Three things make that tractable:
 
 ## Where we fit
 
-**Mindy publishes municipal, county and district solicitations on a free public map.** Cities post at no cost. Businesses search at no cost. No subscription, no per-document charge, no login between a public notice and the public that paid for it.
+**Our plan is a free public map of municipal, county and district solicitations.** It is not live yet: today Mindy covers federal opportunities. The aim is that cities post at no cost and businesses search at no cost, with no subscription, no per-document charge and no login between a public notice and the public that paid for it.
 
-We are building the front door that the structure never produced — one city at a time, and publishing what we learn as we go.
+We intend to build the front door that the structure never produced, one city at a time, and to publish what we learn.
 
 ---
 
@@ -446,14 +427,14 @@ DemandStar / Euna OpenBids published supplier pricing and terms of use (accessed
 
 ---
 
-*GovCon Giants · Mindy — getmindy.ai*
+*Mindy · published by GovCon Giants AI — getmindy.ai*
 `;
 
 const MD_WHO_ISNT_BIDDING = `# Who Isn't Bidding on Your City's Contracts
 
 ### The number one reason firms don't bid is that they never heard about it — and it costs you on every award
 
-**A GovCon Giants / Mindy white paper for mayors, councils and city administrators**
+**A Mindy white paper, published by GovCon Giants AI, for mayors, councils and city administrators**
 Draft — August 2026
 
 ---
@@ -576,9 +557,9 @@ In rough order of cost:
 
 ## Where we fit
 
-**Mindy publishes municipal, county and district solicitations on a free public map.** Cities post at no cost. Businesses search at no cost. There is no subscription between a public notice and the public that paid for it.
+**Our plan is a free public map of municipal, county and district solicitations.** It is not live yet: today Mindy covers federal opportunities. The aim is that cities post at no cost and businesses search at no cost, with no subscription between a public notice and the public that paid for it.
 
-We are onboarding cities one at a time and publishing what we learn — including bid counts and local award share, which currently exist nowhere as public statistics.
+We intend to bring cities on one at a time and publish what we learn, including bid counts and local award share, which currently exist nowhere as public statistics.
 
 ---
 
@@ -602,14 +583,14 @@ DemandStar / Euna OpenBids published supplier pricing and terms of use (2026). *
 
 ---
 
-*GovCon Giants · Mindy — getmindy.ai*
+*Mindy · published by GovCon Giants AI — getmindy.ai*
 `;
 
 const MD_BIDDER_POOL_SHRINKING = `# The Bidder Pool Is Shrinking
 
 ### Your own commissioned research names the highest-return fix. Seventy percent of states aren't using it.
 
-**A GovCon Giants / Mindy white paper for state departments of transportation and federal highway program leadership**
+**A Mindy white paper, published by GovCon Giants AI, for state departments of transportation and federal highway program leadership**
 Draft — August 2026
 
 ---
@@ -739,9 +720,9 @@ The lowest-cost interventions are the ones that reduce that friction:
 
 ## Where we fit
 
-**Mindy publishes public solicitations on a free public map** — including state, county, municipal and district work. Agencies post at no cost. Contractors search at no cost. No subscription, no per-document charge, no login between a public notice and the firms that would bid on it.
+**Our plan is a free public map of public solicitations**, including state, county, municipal and district work. It is not live yet: today Mindy covers federal opportunities. The aim is that agencies post at no cost and contractors search at no cost, with no subscription, no per-document charge and no login between a public notice and the firms that would bid on it.
 
-**Public bid notices posted to Mindy stay free to find, free to search and free to receive.** An access toll between an agency's letting and its market is a cost the agency pays without receiving the revenue.
+**When agencies can post to Mindy, their bid notices will stay free to find, free to search and free to receive.** An access toll between an agency's letting and its market is a cost the agency pays without receiving the revenue.
 
 ---
 
@@ -770,7 +751,7 @@ Open Contracting Partnership (April 2025) — two-to-three bids observation; cro
 
 ---
 
-*GovCon Giants · Mindy — getmindy.ai*
+*Mindy · published by GovCon Giants AI — getmindy.ai*
 `;
 
 export const INSTITUTE_PAPERS: Array<{ meta: PaperMeta; markdown: string }> = [

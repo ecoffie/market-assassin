@@ -27,6 +27,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getMIApiHeaders } from '@/components/app/authHeaders';
 import { getSupabase } from '@/lib/supabase/client';
+import { clearStoredSupabaseSession } from '@/lib/supabase/stored-session';
 import { isChatgptResource } from '@/lib/mcp/oauth/resources';
 
 /**
@@ -122,9 +123,18 @@ export default function AuthorizePage() {
     setError(null);
     try {
       const supabase = getSupabase();
+      let signOutError: Error | null = null;
       if (supabase) {
-        const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
-        if (signOutError) throw signOutError;
+        try {
+          const { error } = await supabase.auth.signOut({ scope: 'local' });
+          if (error) signOutError = error;
+        } catch (err) {
+          signOutError = err instanceof Error ? err : new Error('signOut failed');
+        } finally {
+          // Always clear Mindy's stored Supabase session locally so a refresh outage
+          // cannot leave the previous account signed in on this device (#3082 / #3059).
+          clearStoredSupabaseSession();
+        }
       }
       for (const key of [
         'mi_beta_email',
@@ -135,6 +145,7 @@ export default function AuthorizePage() {
       ]) {
         localStorage.removeItem(key);
       }
+      if (signOutError) throw signOutError;
       setStage('signin');
     } catch {
       // Never resume consent with a stale identity after a failed sign-out.
@@ -238,7 +249,7 @@ export default function AuthorizePage() {
               </p>
             ) : (
               <p className="mt-2 text-sm text-slate-400">
-                Allow this app to connect to your Mindy account? It can search SAM, pull playbooks, financials &amp; pricing, and{' '}
+                Allow this app to connect to your Mindy account? It can search SAM, pull award history, contacts &amp; pricing, and{' '}
                 <strong className="text-slate-300">spend your credits</strong> on your behalf.
               </p>
             )}

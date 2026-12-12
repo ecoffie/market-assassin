@@ -27,7 +27,7 @@ interface DashboardData {
     dailyFrequencyConfigured: number;
     weeklyFrequencyConfigured: number;
     postBetaPaidDailyEligible: number;
-    postBetaFreeWeeklyFallback: number;
+    postBetaFreeWeeklyFallback: number | null;
     briefingsProfileIncomplete: number;
     briefingsProfileIncompleteEmails: string[];
     briefingsEnabled: number;
@@ -44,7 +44,7 @@ interface DashboardData {
     eligibleTotal: number;
     eligibleWithNaics: number;
     explicitWeeklyUsers: number;
-    freeFallbackUsers: number;
+    freeFallbackUsers: number | null;
     processedFreeFallback: number;
     eligibleWithCustomNaics: number;
     eligibleWithDefaultNaicsOnly: number;
@@ -526,6 +526,13 @@ export default function AdminDashboard() {
           sessionStorage.removeItem('adminAuth');
           sessionStorage.removeItem('adminPassword');
           setError('Invalid password');
+          return;
+        }
+        if (res.status === 503) {
+          // Metrics unavailable (e.g. the private account registry can't be read): show UNKNOWN, never stale or 0.
+          const body = await res.json().catch(() => ({} as { message?: string }));
+          setData(null);
+          setError(body.message || 'Metrics unavailable right now.');
           return;
         }
         throw new Error(`HTTP ${res.status}`);

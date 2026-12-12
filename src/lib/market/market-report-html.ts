@@ -58,6 +58,7 @@ export function displayTitle(subject: unknown): string {
   ).join('');
 }
 function num(v: unknown): string {
+  if (v === null || v === undefined || v === '') return '—';
   const n = typeof v === 'number' ? v : Number(v);
   return Number.isFinite(n) ? n.toLocaleString() : '—';
 }
@@ -149,10 +150,10 @@ interface ReportLike {
     undercount_note?: string | null;
     naics_count: number | null;
     top_psc: { code: string; name: string } | null;
-    buying_agencies: number;
-    top_contractors: number;
-    recompetes: number;
-    forecasts: number;
+    buying_agencies: number | null;
+    top_contractors: number | null;
+    recompetes: number | null;
+    forecasts: number | null;
     contacts?: number;
     recompetes_total?: number | null;
     forecasts_total?: number | null;
@@ -161,7 +162,7 @@ interface ReportLike {
   sections: {
     market_size: unknown;
     top_agencies: Array<{ name: string; amount: number }>;
-    top_agencies_total?: number;
+    top_agencies_total?: number | null;
     competition: { contractors: unknown[] };
     recompetes: { contracts: unknown[] };
     forecasts: { forecasts: unknown[] };
@@ -178,8 +179,8 @@ interface ReportLike {
   };
   _meta: {
     degraded: boolean; sections_grounded: number; sections_total: number;
-    /** Per-section outcome (section-outcome.ts). 'failed' = UNKNOWN, never zero; 'withheld_no_subject' = not attempted. */
-    section_status?: { name: string; status: string; required?: boolean }[];
+    /** Per-section outcome (section-outcome.ts). 'failed' = UNKNOWN, never zero; 'withheld_no_subject' / 'not_measured' = not measured. */
+    section_status?: { name: string; status: string; required?: boolean; reason?: string }[];
   };
 }
 
@@ -188,8 +189,14 @@ interface ReportLike {
  * the population they were drawn from when the source states one. The card used to
  * print the 15-row display cap as the market's count, above a table that rendered 12.
  */
-function countValue(shown: number, total: number | null | undefined): { value: string; sub?: string } {
+function countValue(status: string | undefined, shown: number | null | undefined, total: number | null | undefined): { value: string; sub?: string } {
+  if (status === 'failed') return { value: 'Unknown' };
+  if (status === 'withheld_no_subject') return { value: 'Not attempted' };
+  if (status === 'not_measured') return { value: 'Not measured' };
+  if (shown === null || shown === undefined) return { value: 'Unknown' };
   if (total != null && total > shown) return { value: num(total), sub: `${num(shown)} shown below` };
+  // An explicit null total with nothing shown is UNKNOWN (the source could not state a count), never 0 (#3045).
+  if (total === null && shown === 0) return { value: 'Unknown' };
   return { value: num(shown) };
 }
 
@@ -211,14 +218,21 @@ function statCard(label: string, value: string, sub?: string): string {
 const EMPTY_TEXT: Record<string, string> = {
   failed: 'Unknown — this lookup failed, so no rows here is not evidence that there are none.',
   withheld_no_subject: 'Not attempted — no defensible market boundary to search within, so this is not a count of zero.',
+  not_measured: 'Not measured — this section could not be measured for this market, so no rows here is not a count of zero.',
 };
-function emptyText(status: string | undefined): string {
+function emptyText(status: string | undefined, reason?: string): string {
+  if (status === 'not_measured' && reason) return reason;
   return (status && EMPTY_TEXT[status]) || 'No rows available for this section.';
+}
+function isUnmeasuredStatus(status: string | undefined): boolean {
+  return status === 'failed' || status === 'withheld_no_subject' || status === 'not_measured';
 }
 /** A KPI value that is only a number when its section's lookup actually answered. */
 function kpi(status: string | undefined, n: unknown): string {
   if (status === 'failed') return 'Unknown';
   if (status === 'withheld_no_subject') return 'Not attempted';
+  if (status === 'not_measured') return 'Not measured';
+  if (n === null || n === undefined) return 'Unknown';
   return num(n);
 }
 
@@ -230,56 +244,41 @@ function kpi(status: string | undefined, n: unknown): string {
 const SOURCE_NAMES: Record<string, string> = {
   bigquery_usaspending_awards: 'USASpending.gov award records',
 };
-/** "September 30, 2026" from an ISO date or timestamp; '' when it is not a real date. */
-function longDate(v: unknown): string {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(v)) return '';
-  const d = new Date(`${v.slice(0, 10)}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
-}
 function hostOf(v: unknown): string {
   try { return typeof v === 'string' && /^https?:\/\//.test(v) ? new URL(v).hostname.replace(/^www\./, '') : ''; } catch { return ''; }
-}
-/** Earliest and latest of a set of ISO dates, as "A" or "A to B"; '' when there are none. */
-function dateSpan(values: unknown[]): string {
-  const days = [...new Set(values.map((v) => (typeof v === 'string' ? v.slice(0, 10) : '')).filter((d) => longDate(d)))].sort();
-  if (!days.length) return '';
-  return days.length === 1 || days[0] === days[days.length - 1] ? longDate(days[0]) : `${longDate(days[0])} to ${longDate(days[days.length - 1])}`;
 }
 
 export interface ProvenanceRow { section: string; source: string; window: string }
 
+/**
+ * Where each section's figures come from. Sources and data WINDOWS (fiscal years, the method) only: customer-facing
+ * output carries no data-freshness or provenance dates (Eric, 2026-11-27: "as of", "last synced", "through"). The
+ * stored report keeps those fields.
+ */
 export function provenanceRows(report: Pick<ReportLike, 'summary' | 'sections'>): ProvenanceRow[] {
   const rows: ProvenanceRow[] = [];
   const ms = (report.sections.market_size ?? null) as { source?: unknown; windowLabel?: unknown; sourceMaxActionDate?: unknown } | null;
   if (ms) {
     const source = typeof ms.source === 'string' ? SOURCE_NAMES[ms.source] ?? '' : '';
-    const through = longDate(ms.sourceMaxActionDate);
-    const window = [typeof ms.windowLabel === 'string' ? ms.windowLabel : '', through ? `awards through ${through}` : ''].filter(Boolean).join('; ');
+    const window = typeof ms.windowLabel === 'string' ? ms.windowLabel : '';
     if (source || window) rows.push({ section: 'Total market and market composition', source, window });
   }
   const basisTier = (report.summary.size_tiers ?? []).find((t) => t.role === 'sections_basis');
   if (basisTier?.method) rows.push({ section: 'Who is buying · Competitive landscape', source: '', window: basisTier.method });
   const contacts = report.sections.contacts as { source_label?: unknown; as_of?: unknown; as_of_label?: unknown; people?: unknown[] } | null | undefined;
   if (contacts && contacts.people?.length) {
-    const asOf = longDate(contacts.as_of);
     const source = typeof contacts.source_label === 'string' ? contacts.source_label : '';
-    const label = typeof contacts.as_of_label === 'string' ? contacts.as_of_label : 'as of';
-    if (source || asOf) rows.push({ section: 'Who to call', source, window: asOf ? `${label}: ${asOf}` : '' });
+    if (source) rows.push({ section: 'Who to call', source, window: '' });
   }
   // Recompetes: each row's own provenance (Data Core #2399); a stored report from before it has only last_synced_at.
   const recompetes = report.sections.recompetes as { contracts: unknown[]; sources?: Array<{ label?: unknown; count?: unknown }> };
-  const recRows = recompetes.contracts as Row[];
   const recSources = (recompetes.sources ?? [])
     .filter((x) => typeof x.label === 'string' && typeof x.count === 'number' && x.count > 0)
     .map((x) => (x.label === 'not_stated' ? `not stated (${x.count})` : `${String(x.label)} (${x.count})`));
-  const recompeteSync = dateSpan(recRows.map((c) => (c.provenance as { as_of?: unknown } | undefined)?.as_of ?? c.last_synced_at));
-  if (recSources.length || recompeteSync) {
-    rows.push({ section: 'Recompetes on the horizon', source: recSources.join(', '), window: recompeteSync ? `records last synced ${recompeteSync}` : '' });
-  }
+  if (recSources.length) rows.push({ section: 'Recompetes on the horizon', source: recSources.join(', '), window: '' });
   const forecasts = report.sections.forecasts.forecasts as Row[];
   const hosts = [...new Set(forecasts.map((f) => hostOf(f.source_url)).filter(Boolean))];
-  const asOf = dateSpan(forecasts.map((f) => f.as_of));
-  if (hosts.length || asOf) rows.push({ section: 'Upcoming forecasts', source: hosts.join(', '), window: asOf ? `records as of ${asOf}` : '' });
+  if (hosts.length) rows.push({ section: 'Upcoming forecasts', source: hosts.join(', '), window: '' });
   return rows;
 }
 
@@ -334,8 +333,13 @@ function section(title: string, sub: string, inner: string): string {
 export function renderMarketReportHtml(report: ReportLike, opts: { date?: string; pdfUrl?: string } = {}): string {
   const { subject, summary, sections, generated_for } = report;
   const statusByName = new Map((report._meta.section_status ?? []).map((x) => [x.name, x.status]));
+  const reasonByName = new Map((report._meta.section_status ?? []).map((x) => [x.name, x.reason]));
   const st = (name: string) => statusByName.get(name);
-  const date = opts.date || new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  const rsn = (name: string) => reasonByName.get(name);
+  // A measured section that carries a reason is a PARTIAL multi-state lookup (evidence-merge.ts): the count stands, with the gap disclosed.
+  const partial = (name: string) => ((st(name) === 'ok' || st(name) === 'empty') ? rsn(name) : undefined);
+  const partialNote = (name: string) => (partial(name) ? `<p class="note">${esc(partial(name))}</p>` : '');
+  const partialSub = (name: string, sub?: string) => (partial(name) ? sub ? `${sub} · partial lookup` : 'Partial lookup' : sub);
 
   // Every section states WHAT IT MEASURED. An unlabelled figure loses the "your data is
   // wrong" argument even when it's the more accurate one.
@@ -409,7 +413,8 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
     nw(esc(c.naics_code || '—')),
     nw(money(c.potential_total_value ?? c.total_obligation)),
     nw(esc(s(c.period_of_performance_current_end).slice(0, 10) || '—')),
-    esc(c.recompete_likelihood || '—'), // words: may wrap between words (break-word never splits one)
+    // words: may wrap between words (break-word never splits one); one-time construction reads "One-time project"
+    esc(c.recompete_likelihood === 'not_recurring' ? 'One-time project' : (c.recompete_likelihood || '—')),
   ]);
 
   // ---- Forecasts ----
@@ -585,10 +590,10 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
       )}
       ${summary.naics_count != null ? statCard('Buying NAICS', num(summary.naics_count)) : ''}
       ${summary.top_psc ? statCard('Top product (PSC)', summary.top_psc.code, summary.top_psc.name) : ''}
-      ${statCard('Top agencies', kpi(st('top_agencies'), summary.buying_agencies))}
-      ${statCard('Leading contractors', kpi(st('competition'), summary.top_contractors))}
-      ${(() => { const c = countValue(summary.recompetes, summary.recompetes_total); return statCard('Recompetes', c.value, c.sub); })()}
-      ${(() => { const c = countValue(summary.forecasts, summary.forecasts_total); return statCard(c.sub ? 'Forecast records' : 'Forecasts', c.value, c.sub); })()}
+      ${statCard('Top agencies', kpi(st('top_agencies'), summary.buying_agencies), partialSub('top_agencies'))}
+      ${statCard('Leading contractors', kpi(st('competition'), summary.top_contractors), partialSub('competition'))}
+      ${(() => { const c = countValue(st('recompetes'), summary.recompetes, summary.recompetes_total); return statCard('Recompetes', c.value, partialSub('recompetes', c.sub)); })()}
+      ${(() => { const c = countValue(st('forecasts'), summary.forecasts, summary.forecasts_total); return statCard(c.sub ? 'Forecast records' : 'Forecasts', c.value, partialSub('forecasts', c.sub)); })()}
       ${summary.contacts ? statCard('Contacts to call', num(summary.contacts)) : ''}
     </section>`,
     scopeNote,
@@ -615,23 +620,27 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
     reconcileHtml,
     section(
       'Who is buying',
-      `Top federal buying sub-agencies by obligated dollars${basisNote}. Showing the top ${sections.top_agencies.length}${
-        sections.top_agencies_total && sections.top_agencies_total > sections.top_agencies.length
-          ? ` of ${sections.top_agencies_total} with spend`
-          : ''
-      }. Share is of the shown agencies, not of the whole market.`,
-      (agencyRows.length ? '' : phraseEmptyNote) + table(['Buying sub-agency', 'Obligated', 'Share of shown'], agencyRows, emptyText(st('top_agencies')))
+      `Top federal buying sub-agencies by obligated dollars${basisNote}.${
+        isUnmeasuredStatus(st('top_agencies'))
+          ? ''
+          : ` Showing the top ${sections.top_agencies.length}${
+              sections.top_agencies_total && sections.top_agencies_total > sections.top_agencies.length
+                ? ` of ${sections.top_agencies_total} with spend`
+                : ''
+            }. Share is of the shown agencies, not of the whole market.`
+      }`,
+      partialNote('top_agencies') + (agencyRows.length ? '' : phraseEmptyNote) + table(['Buying sub-agency', 'Obligated', 'Share of shown'], agencyRows, emptyText(st('top_agencies'), rsn('top_agencies')))
     ),
     contactsHtml,
-    section('Competitive landscape', `Leading contractors by obligated dollars${basisNote} — the incumbents you would be up against. Showing the top ${vendorRows.length}.`,
-      (vendorRows.length ? '' : phraseEmptyNote) + table(['Contractor', 'UEI', 'Obligated'], vendorRows, emptyText(st('competition')))),
+    section('Competitive landscape', `Leading contractors by obligated dollars${basisNote} — the incumbents you would be up against.${isUnmeasuredStatus(st('competition')) ? '' : ` Showing the top ${vendorRows.length}.`}`,
+      partialNote('competition') + (vendorRows.length ? '' : phraseEmptyNote) + table(['Contractor', 'UEI', 'Obligated'], vendorRows, emptyText(st('competition'), rsn('competition')))),
     section('Recompetes on the horizon',
       `Contracts whose current period of performance ends soonest — soonest first. "Ends" is the period-of-performance end date.${
         summary.recompetes_total != null && summary.recompetes_total > recompeteRows.length
           ? ` Showing ${num(recompeteRows.length)} of ${num(summary.recompetes_total)} found.`
           : ''
       }`,
-      table(['Incumbent / contract', 'Agency', 'NAICS', 'Value', 'Ends', 'Likelihood'], recompeteRows, emptyText(st('recompetes')), [1, 5])),
+      partialNote('recompetes') + table(['Incumbent / contract', 'Agency', 'NAICS', 'Value', 'Ends', 'Likelihood'], recompeteRows, emptyText(st('recompetes'), rsn('recompetes')), [1, 5])),
     section('Upcoming forecasts',
       `Planned procurements agencies have published.${
         summary.forecasts_total != null && summary.forecasts_total > forecastRows.length
@@ -642,13 +651,13 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
           ? ` ${num(summary.forecasts_duplicates_removed)} duplicate listing${summary.forecasts_duplicates_removed === 1 ? '' : 's'} (the same listing received from two sources) removed.`
           : ''
       }`,
-      table(['Title', 'Agency', 'NAICS', 'Value', 'FY', 'Set-aside'], forecastRows, emptyText(st('forecasts')), [1, 5])),
+      partialNote('forecasts') + table(['Title', 'Agency', 'NAICS', 'Value', 'FY', 'Set-aside'], forecastRows, emptyText(st('forecasts'), rsn('forecasts')), [1, 5])),
     agencyDetailHtml,
     (() => {
       const prov = provenanceRows(report);
       return prov.length
-        ? section('Data and sources', 'Where each section\u2019s figures come from and how current they are, as recorded in this report\u2019s data. Sections without a stated source or date are not listed.',
-            `<div class="prov">${table(['Section', 'Source', 'Window / as of'], prov.map((r) => [esc(r.section), esc(r.source || '—'), esc(r.window || '—')]), undefined, [1, 2])}</div>`)
+        ? section('Data and sources', 'Where each section\u2019s figures come from, as recorded in this report\u2019s data. Sections without a stated source are not listed.',
+            `<div class="prov">${table(['Section', 'Source', 'Window'], prov.map((r) => [esc(r.section), esc(r.source || '—'), esc(r.window || '—')]), undefined, [1, 2])}</div>`)
         : '';
     })(),
   ].join('\n');
@@ -754,10 +763,7 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
   <header class="rp" style="position:relative">
     <div class="kick">Federal Market Report</div>
     <h1>${esc(displayTitle(subject))}</h1>
-    <div class="meta">${generated_for ? `Prepared for ${esc(generated_for)} · ` : ''}${esc(date)}${(() => {
-      const through = longDate((sections.market_size as { sourceMaxActionDate?: unknown } | null)?.sourceMaxActionDate);
-      return through ? ` · Award data through ${esc(through)}` : '';
-    })()}</div>
+    <div class="meta">${generated_for ? `Prepared for ${esc(generated_for)}` : 'Federal market intelligence from Mindy'}</div>
     ${opts.pdfUrl
       ? `<a class="pdfbtn" href="${esc(opts.pdfUrl)}" download>Download PDF</a>`
       : '<button class="pdfbtn" onclick="window.print()">Save as PDF</button>'}

@@ -1,0 +1,906 @@
+# GovCon-Bench ledger — every test, result, decision and next step
+
+**Read this first** before running, changing or reporting any Mindy benchmark. It is the durable record; chat
+context is not. Update it in the same commit as any new run, label change or decision.
+
+Goal (Eric): build and prove better models for complex federal-procurement problems, for the firms that stand to
+lose the most. Focus: recompete defense, with GAO protests alongside. Mindy must CHECK USAspending data, not wrap it.
+
+- Public dashboard: "Mindy Model Benchmarks", https://claude.ai/artifact/9BTqamSWBxqZ7hU98obtpw (artifact
+  `423f1614-b044-4064-992f-39c4a1571418`, public; every write needs `shared_live: public`, uploads need
+  `artifact_title: "Mindy Model Benchmarks"`). Page = db doc `files/index.html` (field `text`); datasets =
+  `datasets/<name>` docs pointing at uploaded JSON blobs.
+- Dashboard data: `node scripts/benchmarks-dashboard/build-{recompete,record-errors,gao}.cjs` → `scripts/benchmarks-dashboard/out/*.json`
+  → upload_asset → update `datasets/recompete|recordErrors|gao` `source.url`.
+- Raw run outputs (answers, per-case grades, costs) are archived per run date under `docs/benchmarks/runs/<date>/`
+  because each eval's `out/` folder is git-ignored.
+- Runs go through OpenRouter (`NODE_USE_ENV_PROXY=1 OPENROUTER_API_KEY=proxy-injected` in cloud sessions),
+  temperature 0. Cost = token counts × listed prices, not a bill; web-plugin fees excluded.
+- Do NOT test Fable (Eric: too expensive). Mindy arm = Haiku 5.5 + Mindy tool output, no web.
+
+Case studies built from these results are tracked in `docs/research/RESEARCH-LEDGER.md`.
+
+## Tests
+
+| # | Test | Code | Answer key | Prompt version | Status |
+|---|---|---|---|---|---|
+| T1 | GAO protest outcome | `scripts/gao-protest-eval`, `src/lib/evals/gao-protest` | 300 GAO decisions (100 sustained/denied/dismissed), KMisener90/GAO-Bid-Protest-Dataset CC BY 4.0 @ fc0791030c6b | gao-protest-v1 | done, memory checks done |
+| T2 | Recompete facts | `scripts/recompete-eval`, `src/lib/evals/recompete` | 60 contracts ending 2027, USAspending frozen 2026-12-06 (`cases.json`) | recompete-facts-v1 | done |
+| T3 | Record errors | `scripts/record-errors-eval`, `src/lib/evals/record-errors` | `labels.json`: 48 records, 28 hand-confirmed errors, 20 clean, 5 excluded | record-errors-v1 | done; fixes in PR #3071 |
+| T4 | Incumbent retention (who keeps the contract) | `scripts/incumbent-eval` | service contracts ended 2024-01..2025-03 + their hand-confirmed follow-on award | incumbent-retention-v1 | done: 109 scored (72 kept/37 lost), web arm 5/5; post-cutoff pilot 58 verified cases (2026-12-10); memory checks missing for Gemini, Sonnet, MiMo, Muse |
+| T5 | Incumbent GAO losses (what incumbents lose protests over) | `scripts/gao-incumbent-eval`, `src/lib/evals/gao-incumbent` | `labels.json`: 100 hand-verified incumbent-protester cases (85 denied / 11 sustained / 4 dismissed), main issue keyed on GAO's DIGEST; same CC BY dataset @ fc0791030c6b | gao-incumbent-v1 | done: 9 models + 5 open-weight; Opus 67% issue score vs 43% baseline; memory check done (judgment, not recall) |
+| T6 | Recompete timing (does the end date predict the follow-on start?) | `scripts/incumbent-eval/timing*.mts` | T4 follow-ons + public modification history | — | done: first cut (2026-12-06) + proper test on the end date as it stood, all 82 (2026-12-07, BigQuery + USAspending mod files) |
+| — | Queue (Eric approved items 1–6, 2026-12-06) | | | | see Next |
+
+Code: T1-T6 on branch `claude/recompete-defense-eval`; T4 post-cutoff, agents, skill and tooling on `claude/t4-postcutoff` (which contains it). Not merged.
+
+## Results
+
+### T1 GAO protest outcome (AUC for ranking sustained higher; 0.5 = chance)
+
+| Model | From facts | From case name only (memory) | Note |
+|---|---|---|---|
+| GPT-6.1 Terra (low) | 0.896 | 0.631 | remembers some decisions; most of the lead is judgment |
+| Claude Haiku 5.5 (medium) | 0.761 | 0.529 | |
+| GPT-6 Luna (xhigh) | 0.759 | 0.472 | no memory |
+| Muse Glimmer 30B (high) | 0.741 | 0.561 | |
+| MiMo-V2.6-Flash | 0.698 | 0.609 | |
+| Llama 3.3 70B (Groq) | 0.593 | 0.581 | |
+| GPT-4o mini | 0.572 | 0.518 | |
+| Llama 3.1 8B (Groq) | 0.532 | 0.515 | |
+
+### T2 Recompete facts (60 contracts; share of graded facts)
+
+| System | Right | Made up | Don't know | Challengers verified | Cost |
+|---|---|---|---|---|---|
+| Mindy (Haiku + Mindy data) | 100% | 0% | 0% | 42/43 | $0.05 |
+| Gemini 4 Neon + web | 64.2% | 1.5% | 34.4% | 47/87 | n/a |
+| GPT-6.1 Terra + web | 58.1% | 1.3% | 40.6% | 0/0 | |
+| Claude Opus 5.5 + web | 42.9% | 3.5% | 53.5% | 24/50 | $11.35 |
+| Claude Sonnet 5.5 + web | 29.0% | 2.7% | 68.3% | 6/18 | |
+| Claude Haiku 5.5 + web | 29.0% | 3.1% | 67.9% | 13/21 | |
+| Claude Haiku 5.5, no web | 0% | 0% | 100% | | |
+
+Caveat: Mindy's data and the key are both USAspending, so this shows retrieval, not checking. Terra/Sonnet/Gemini had
+3–5 failed calls counted as don't know.
+
+### T3 Record errors (28 errors, 20 clean, after adjudication)
+
+| System | Caught | False alarms | Cost |
+|---|---|---|---|
+| Haiku + web | 21 | 1 | $0.12 |
+| Sonnet + web | 17 | 1 | $0.55 |
+| Haiku, no web | 17 | 1 | $0.03 |
+| Terra + web | 16 | 4 | $0.23 |
+| Opus + web | 14 | 3 | $3.67 |
+| Mindy in production (2026-12-06) | 8 | 1 | $0.04 |
+| **Mindy with PR #3071 checks (local, `MINDY_DETAIL_FILE`)** | **26** | 1 | $0.05 |
+| Gemini 4 Neon + web | not scored (16/48 calls failed) | | |
+
+Caveat on 26/28: rules were partly written while looking at these records. Needs a fresh held-out sample (Next #1)
+before it is published as Mindy's score. On 1,451 other sampled records the checks flag 29, read by hand.
+
+### T3 held-out: fresh FY2026 records (2026-12-06)
+
+160 FY2026 contracts (signed after Mindy's checks were written), pooled from 1,500 random: all 39 Mindy-flagged,
+60 of 415 Haiku-only-flagged, 61 of 1,046 unflagged. 148 labelled (34 errors, 114 clean, 12 excluded). Labels:
+`scripts/record-errors-eval/heldout-labels.json` (draft by a blind Sonnet subagent, adjudicated by hand for both flaggers).
+
+| System | Caught | False alarms on 114 clean | Cost |
+|---|---|---|---|
+| Haiku, no web | 27/34 | 40 (35%) | $0.08 |
+| Haiku + web | 28/34 | 50 (44%) | $0.36 |
+| Sonnet + web | 25/34 | 31 (27%) | unknown (7 unanswered) |
+| **Mindy production checks (`record-checks.ts`)** | **16/34** | **18 (16%)** | $0 (rules) |
+| **Mindy (Haiku + Mindy data)** | **23/34** | **28 (25%)** | $0.13 |
+| Terra + web | 21/34 | 47 (41%) | $0.69 |
+
+Mindy's precision is 47% here vs 26/28 caught with 1 false alarm on the tuned T3 set: the checks overfit T3.
+Weighted over the 1,500 pool, Mindy finds about 11% of the estimated ~151 errors (it misses most wrong NAICS/PSC
+codes). False-alarm classes: remote medical reviews read as wrong place, words like ORDERING / HOOD parsed as places,
+a headset read as end-user hardware. Caveats: Haiku chose the 60-record model stratum, so Haiku is favoured; Sonnet
+labelled and Opus adjudicated, and both are systems under test. Scorer: `scripts/record-errors-eval/score-heldout-mindy.mts`.
+Outputs: `docs/benchmarks/runs/2026-12-06/record-errors-eval/heldout/`.
+
+### T3 fresh sample: second FY2026 draw, record checks v2 (2026-12-11)
+
+The 2026-12-06 held-out set had been seen (the v2 rules were written from its false alarms and misses), so v2 is scored on a
+NEW draw. Draw: `mine.mts --fy 2026 --seed record-errors-fresh-v1 --per-month 120 --detail 1000`, with 58 already-labelled
+records dropped, leaving 942. Pool (`fresh-pool.mts`): every record main's or v2's checks flag (27), plus a seeded 60 of 915 unflagged.
+87 hand-labelled blind (the label file carries no flags): 27 errors, 51 clean, 9 excluded as uncertain. Labels:
+`scripts/record-errors-eval/fresh-labels.json`. The labeller is the Data Core builder who wrote v2, so labels need a reviewer audit.
+
+| Checks | Seen held-out (148): caught / alarms | **Fresh (78 scored): caught / alarms** | Fresh weighted recall over 942 |
+|---|---|---|---|
+| main (`record-checks.ts` at `edca66e0`) | 16/34 · 18/114 | **15/27 · 5/51** | 13% of ~113 |
+| v2 (PR, branch `fix/record-checks-false-alarms`) | 28/34 · 0/114 (tuned on these) | **20/27 · 3/51** | 18% of ~113 |
+
+T3 tuning set (48): 25/28 caught with 0 false alarms, for both versions. v2's three fresh false alarms: "MCC" read as a prison prefix in
+"MCC Evidence Platform" (Millennium Challenge Corporation); a "4X2 maintenance" truck body type; "Texas cores" analysed at a Tampa
+lab. They were left untuned so this sample stays a fair score; fix them against the next draw. Still missed: code errors with no
+telltale word (compressors under 5680, night vision under 4220, a tent under household furniture, licenses under a labor PSC),
+and guard services whose site is named only in the awarding office. 6 of the 60 random unflagged records were errors, so most
+errors in the pool (~90 of ~113) are still unflagged.
+Scorers: `score-checks-by-rule.mts --sets heldout,t3,fresh [--checks <old file>]` (per rule).
+
+### T3 third draw: record checks v3, independent labels (2026-12-11)
+
+v3 fixes v2's three fresh false alarms: "MCC" read as a prison prefix with no prison context; a truck body spec ("4X2", GVWR,
+chassis) under a 23xx vehicle code read as maintenance; "Texas cores" read as a place. Those records are now seen, so v3 is
+scored on a NEW draw: `mine.mts --fy 2026 --seed record-errors-fresh-v3 --per-month 120 --detail 1000`, with 100
+already-labelled records dropped (held-out, T3, fresh), leaving 900. Pool (`fresh-pool.mts --pool fresh-v3-pool.json --tag
+record-errors-fresh-v3 --name fresh-v3`): every record main's or v3's checks flag (6, the same 6 for both) plus a seeded 60 of
+894 unflagged. Labelled blind by an independent subagent that never saw the checks, the flag key or earlier labels, and
+not adjusted by the rule author: 10 errors, 54 clean, 2 excluded. Labels: `scripts/record-errors-eval/fresh-v3-labels.json`.
+A reviewer should audit them.
+
+| Checks | Seen sets: held-out · T3 · fresh (caught / alarms) | **Fresh v3 (64 scored): caught / alarms** | Weighted recall over 900 |
+|---|---|---|---|
+| v1 (`edca66e0`) | 16/34 · 18/114 — 25/28 · 0/20 — 15/27 · 5/51 | **3/10 · 0/54** | ~3% of ~96 |
+| main = v2 (#3221) | 28/34 · 0/114 — 25/28 · 0/20 — 20/27 · 3/51 | **4/10 · 2/54** | ~4% of ~96 |
+| v3 (this PR) | 28/34 · 0/114 — 25/28 · 0/20 — 20/27 · 0/51 (tuned) | **4/10 · 2/54** | ~4% of ~96 |
+
+Reading it honestly:
+- On unseen data v3 is identical to main: none of the three fixed patterns occur in this draw. v3 removes three known false
+  alarms and changes nothing else.
+- The 2 alarms are DLA subsistence beef (ribeye, strip loin) coded NAICS 311991 (perishable prepared food). The labeller marked
+  them a defensible neighbour; earlier sets counted DLA vehicle-default food codes as errors. If a reviewer counts them as
+  errors, main and v3 read 6/12 with 0 alarms. The disagreement is left to the audit, not resolved by the rule author.
+- Recall is the real gap. 6 of 58 scored random unflagged records were errors (~92 of 894), so the checks catch about 1 in 25
+  errors in a fresh draw. Every miss is a wrong code with no telltale word: welding equipment under NAICS 334419, Microsoft 365
+  support under PSC R607, ambulance service under 622110/Q201, Cisco switch spares under 6350, a radio tester under 4220
+  (vehicle default), and a river hydro survey under C211, recorded at the vendor's Houston office.
+- Negative result: a catalog check (item noun outside the PSC's catalog vocabulary) was tried for that class and dropped. On the
+  held-out set it caught 0 and raised 4 false alarms (gasoline under 9130, transparent armor under 2541, a toluene tube under
+  6665, a first-article test) for 2 fresh catches. Catching it needs a real reference (NSN→FSC, or a vetted noun→code map), not
+  description words.
+Scorer: `score-checks-by-rule.mts --sets fresh-v3,heldout,t3,fresh [--checks <old file>]`.
+
+#### Sized option (not built): a part-number / item-name reference for wrong codes with no telltale word (2026-12-11)
+
+Read-only sizing, public data only. Pending review; this is not a build.
+- **NSN in the description.** An NSN's first four digits are its FSC, so a quoted NSN would prove the right product code.
+  Measured on the 1,000-record fresh v3 draw: 577 records are product-coded but only **3** descriptions carry an NSN-shaped
+  number, and none disagree with the PSC. Across the 301 labelled records (held-out, fresh, fresh v3): 1, no mismatch. DLA orders
+  mostly quote a DLA item number (e.g. `4572451377!BEEF …`), not an NSN. **Not worth building.**
+- **H6 Federal Item Name Directory** (DLA; item names → INC → FSC). It is public, as non-restricted data in DLA's PUB LOG
+  downloads, with no subscription or CAC, and is also searchable online. It is the vetted noun→FSC map the catalog check lacked.
+  Ceiling on the fresh v3 misses: H6 covers products only, so it could reach at most 2 of the 6 missed records (Cisco switch spares
+  under 6350; a radio tester under 4220). The other four are service or NAICS errors (M365 support under R607, ambulance under
+  622110/Q201, a hydro survey under C211, welding equipment under NAICS 334419), which H6 can't see. **Expected gain: small**
+  (about 1 in 3 misses at best, before false alarms from free-text noun matching).
+- **Recommendation:** don't build the H6 ingest for this alone. Most of the missed class is services and NAICS. A better next step
+  is a NAICS↔PSC co-occurrence table built from our own award history (the pair seen together across millions of awards vs. a
+  pair almost never seen), which covers both product and service codes. Size that before building.
+- **Parked sizing for that table (not run):** `scripts/record-errors-eval/cooccur/pair-counts.sql` (read-only BigQuery,
+  award grain, FY2021–25 so the FY2026 eval sets stay unseen) exports pair counts. `cooccur/score-rare-pairs.mts` then scores a
+  rare-pair rule offline on held-out, fresh and fresh v3 at 12 thresholds, beside the current checks. An unseen PSC is unknown,
+  never an alarm. Pick the threshold on held-out + fresh, and report fresh v3 at it as the unseen score. Waiting for an
+  executor with BigQuery; low priority behind B2.
+
+### T4 Incumbent retention — design (2026-12-06)
+
+- Question each system answers: given what was public about 6 months before the contract ended (incumbent, value,
+  length, competition, offers, set-aside, buyer, description), the chance the incumbent wins the follow-on.
+  Graded like T1: AUC and Brier against the hand-confirmed outcome. Baseline = always predict the sample's keep rate.
+- Parents: type D service contracts (no construction Y/Z, no R&D A), $2M–$200M, signed 2017–2023, ended in the
+  window; seeded sample, max 8 per sub-agency.
+- Follow-ons are NOT linked in USAspending. Candidates = same sub-agency + PSC awards signed end−12mo..end+9mo, plus
+  the incumbent's own later awards there. Every case is read by hand. Labels: KEPT (same UEI or same parent UEI),
+  LOST (another vendor), and attributes BRIDGE (short incumbent award before the follow-on), VEHICLE (follow-on is a
+  task order), SET_ASIDE_CHANGE. No follow-on found = EXCLUDED and counted, never scored as a loss.
+- Known Mindy gap this tests: `src/lib/recompete/find-followon.ts` anchors on the incumbent's UEI, so it can only
+  find follow-ons the incumbent WON; a loss reads as "not recompeted yet".
+
+### T4 pilot result (2026-12-06)
+
+60 competed service contracts → KEPT 16, LOST 10, PENDING (bridges only) 2, EXCLUDED 32. Labels:
+`scripts/incumbent-eval/labels.json` (evidence + confidence per case). Keep rate in the scored 26: 62%.
+- Exclusions: 16 USAID (agency closed 2025), 4 one-time work (ship availabilities, charter, COVID program), 1 requirement
+  ended (gasoline reserve sold), 11 follow-on not found even by keyword.
+- `lookup.mts` (keyword search by program name) found 4 follow-ons the PSC search missed (BioWatch, SMAS III, SOF
+  TEAMS IV; one stayed unclear) — follow-ons often change PSC or move to a task order.
+- 4 of the 10 losses and 6 of 16 keeps were on a different vehicle or split; 3 keeps went to an affiliate or parent
+  company (G4S JV, Amentum for PAE), so the key matches on corporate family, not only UEI.
+- Mindy's follow-on finder (same UEI + same NAICS) can see at most 14 of 16 keeps (2 went to a JV/parent with another UEI; several changed NAICS, so fewer in practice) and 0 of 10 losses by design.
+- Sampler now drops USAID and PSC J9xx/V1xx. Next: full set (~280 parents → ~150 scored), then the prediction run
+  (facts as of 6 months before end → P(keep)), graded by AUC/Brier against the 62%-style base rate.
+
+### T7 Ask Mindy model choice, outside arm: each model + the Mindy MCP connector (2026-12-11)
+
+Eric's bar: in-app Ask Mindy must beat Claude Opus + the Mindy MCP connector; Opus had to be in the test. Each system
+answered the 7 research prompts of the Claude + MCP baseline benchmark (`tests/fixtures/claude-mcp-baseline/prompts.json`
+B1-B7, synthetic capability statement attached where the prompt has one) with ONLY the Mindy MCP tools
+(`https://mcp.getmindy.ai/mcp`, the server's own instructions as system prompt), through OpenRouter, 3 runs each
+(147 answers, 0 failed). This is the ChatGPT/Claude-plugin case, not the in-app Ask Mindy pipeline.
+
+Grading (`scripts/eval/mcp-arm/grade-pooled.mts`, no single model is the reference): per prompt and run, every answer's
+specific facts that its OWN tool results support (quote checked in software) are merged into one deduplicated pool;
+a system's score is the share of the pool it stated. Decision-critical = open notice, incumbent, end date, named
+contact, eligibility gate. Plus the repo graders: ungrounded figures/contacts (`benchmark-grade.ts`) and invented
+entities (`benchmark-judge.ts`). Judge: Gemini 4 Neon (not a candidate).
+
+| System | Pooled facts stated | Decision-critical stated | Per run | Invented entities (21 answers) | Ungrounded figures | Tool calls / answer | Words | Cost / answer |
+|---|---|---|---|---|---|---|---|---|
+| Claude Opus 5.5 (high) | **41%** | **47%** | 51 / 35 / 39 | 6 | 1 | 2.8 | 622 | $0.52 |
+| Claude Opus 5.5 (medium) | 36% | 39% | 41 / 30 / 40 | 6 | 2 | 2.1 | 567 | $0.45 |
+| Claude Sonnet 5.5 (medium) | 33% | 36% | 39 / 28 / 33 | 11 | 0 | 2.0 | 476 | $0.19 |
+| Claude Haiku 5.5 (medium) | 32% | 35% | 31 / 32 / 32 | 2 | 1 | 1.4 | 440 | $0.01 |
+| GPT-4o (Ask Mindy's model today) | 19% | 15% | 20 / 18 / 21 | 3 | 0 | 0.9 | 259 | $0.06 |
+| GPT-6.1 Terra (medium) | 15% | 14% | 17 / 13 / 16 | 4 | 2 | 1.2 | 232 | $0.01 |
+| GPT-6.1 Terra (low) | 15% | 12% | 15 / 14 / 16 | 4 | 3 | 0.9 | 222 | $0.01 |
+
+- Depth decides it: the Claude models call more tools and follow up; GPT-4o and Terra answer from about one call.
+  Reasoning effort moved Opus (medium 36% -> high 41%) and did nothing for Terra (15% either way).
+- Terra is not a better GPT-4o replacement on this test: it scores below GPT-4o.
+- Haiku is the value point: 32% (Sonnet 33%) at $0.01 an answer, the most stable across runs, the fewest invented entities.
+  Sonnet invents the most (11).
+- A pooled share is relative to what all seven found; 41% means Opus stated 41% of every grounded fact any system found.
+- Caveats: 7 prompts x 3 runs; one judge model; facts capped at 25 per answer (long answers slightly capped); the MCP
+  arm uses the server instructions, not Claude.ai's or ChatGPT's own system prompts. First pass with Opus-high as the
+  sole reference (run 1 only) agreed on the order: `grades-opus-reference-run1.json`.
+- Cost: answers $26.42 (OpenRouter usage.cost, 3 passes), judge about $26 over the grading passes (one pass that stopped on a rate limit is not counted).
+- Archive: `docs/benchmarks/runs/2026-12-11/ask-mindy-mcp-arm/` (phone numbers removed; public SAM contacts and the
+  synthetic company only). Runner `scripts/eval/mcp-arm/run.mts`, systems `scripts/eval/mcp-arm/systems.json`.
+- Correction, 2026-12-11: account-scoped connector tools (`ACCOUNT_TOOLS` in `run.mts`: the caller's company record,
+  vault-grounded drafts, credit balance, market watches) are no longer offered to the models. They return or change the
+  benchmark account's own saved data, which is not benchmark input. In the 147 answers one called such a tool (Opus high,
+  B5 run 3, `get_company_profile`); that tool result and the company name in the answer and in one pooled fact were
+  removed from the archive. Scores are unchanged: the pooled grade was computed before the removal, and the one fact
+  involved is of kind `other`, not decision-critical. Future runs offer 46 of the connector's 55 tools.
+- Next: the in-app arm (same prompts through `/api/app/chat` with the #3222 Claude staging configs), run from Eric's Mac;
+  then in-app Ask Mindy vs Opus + MCP on the same pooled bar.
+
+### T7 extension: 22 setups on one pooled bar, provider comparison, research thoroughness (2026-12-11)
+
+Eric, 2026-12-11: no Chinese-origin models; treat gpt-oss-120b as a controlled provider comparison (Groq against Amazon
+Bedrock, same prompts, reasoning settings and grading); judge research thoroughness as part of accuracy, without
+rewarding length, few tool calls or repeated calls. Same runner, prompts (B1-B7), tools and graders as T7, 3 runs each.
+Fifteen setups were added to the seven above (462 answers in all, 11 failed), and all 22 were graded again on ONE
+pooled fact list per prompt and run, so these percentages are lower than the seven-setup table above (the pool is
+larger) and are comparable only inside this table.
+
+| System | Pooled facts | Decision-critical | Invented entities | Ungrounded figures | Checklist investigated | Recommendations supported | Judged to have researched enough | Failed (of 21) | Tool calls / answer | Completed answers with no tool call | Cost / answer | Seconds |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Claude Opus 5.5 (high) | 18.6% | 22.8% | 5 | 1 | 57% | 48 of 75 | 0 of 21 | 0 | 2.8 | 0 | $0.52 | 43 |
+| Mistral Large 4 | 17.8% | 21.8% | 10 | 3 | 57% | 58 of 78 | 4 of 21 | 0 | 5.3 | 0 | $0.03 | 68 |
+| Claude Opus 5.5 (medium) | 17.1% | 20.0% | 6 | 2 | 50% | 43 of 76 | 0 of 21 | 0 | 2.1 | 0 | $0.45 | 31 |
+| Claude Sonnet 5.5 (medium) | 15.0% | 17.9% | 12 | 0 | 49% | 40 of 82 | 0 of 21 | 0 | 2.0 | 2 | $0.19 | 22 |
+| Claude Haiku 5.5 (medium) | 14.5% | 17.8% | 3 | 1 | 43% | 42 of 73 | 0 of 21 | 0 | 1.4 | 2 | $0.01 | 20 |
+| Nemotron 3 Nano 30B | 11.9% | 15.1% | 7 | 2 | 39% | 16 of 24 | 0 of 21 | 0 | 1.1 | 4 | <$0.01 | 34 |
+| Nemotron 3 Ultra | 14.4% | 15.1% | 40 | 6 | 43% | 40 of 67 | 1 of 19 | 2 | 3.6 | 3 | $0.02 | 20 |
+| gpt-oss-120b (high, pinned to Bedrock) | 10.7% | 13.1% | 9 | 3 | 34% | 18 of 52 | 0 of 19 | 2 | 0.8 | 6 | $0.01 | 23 |
+| Mistral Small | 10.8% | 12.8% | 43 | 36 | 31% | 29 of 76 | 0 of 21 | 0 | 1.1 | 6 | <$0.01 | 18 |
+| Nemotron 3 Super | 11.5% | 11.8% | 9 | 1 | 43% | 15 of 30 | 0 of 20 | 1 | 2.7 | 0 | $0.01 | 19 |
+| gpt-oss-120b (high, pinned to Groq) | 10.2% | 11.7% | 11 | 2 | 38% | 19 of 53 | 0 of 19 | 2 | 0.7 | 6 | $0.01 | 13 |
+| gpt-oss-120b (high, host not pinned) | 10.2% | 10.5% | 24 | 2 | 33% | 17 of 52 | 0 of 21 | 0 | 0.9 | 8 | <$0.01 | 28 |
+| Gemma 4 26B | 9.1% | 10.3% | 4 | 0 | 40% | 19 of 45 | 0 of 20 | 1 | 1.4 | 1 | <$0.01 | 46 |
+| Gemma 4 31B | 7.9% | 7.3% | 14 | 1 | 32% | 28 of 59 | 0 of 21 | 0 | 2.3 | 0 | $0.01 | 34 |
+| GPT-6.1 Terra (medium) | 7.2% | 7.1% | 4 | 2 | 32% | 21 of 35 | 0 of 21 | 0 | 1.2 | 6 | $0.01 | 17 |
+| Llama 4 Maverick | 5.6% | 6.9% | 3 | 0 | 25% | 6 of 28 | 0 of 21 | 0 | 1.2 | 2 | $0.01 | 8 |
+| GPT-6 Luna (medium) | 7.5% | 6.9% | 0 | 0 | 25% | 18 of 36 | 0 of 21 | 0 | 1.1 | 3 | <$0.01 | 16 |
+| gpt-oss-120b (low, pinned to Groq) | 6.8% | 6.9% | 5 | 4 | 30% | 13 of 49 | 0 of 20 | 1 | 0.7 | 7 | $0.01 | 8 |
+| GPT-4o (Ask Mindy's model today) | 8.6% | 6.5% | 1 | 0 | 22% | 8 of 36 | 0 of 21 | 0 | 0.9 | 6 | $0.06 | 12 |
+| gpt-oss-20b (high) | 7.9% | 6.3% | 14 | 7 | 31% | 7 of 34 | 0 of 19 | 2 | 1.0 | 6 | $0.01 | 23 |
+| gpt-oss-120b (low, pinned to Bedrock) | 6.4% | 6.3% | 1 | 7 | 25% | 24 of 60 | 0 of 21 | 0 | 0.7 | 8 | $0.01 | 10 |
+| GPT-6.1 Terra (low) | 6.6% | 5.9% | 3 | 3 | 36% | 22 of 34 | 0 of 21 | 0 | 0.9 | 6 | $0.01 | 14 |
+
+- **Research depth separates the setups, and almost none research enough.** A second pass
+  (`scripts/eval/mcp-arm/thoroughness.mts`) judged every answer against a consultant's checklist of material dimensions
+  per prompt (written before scoring, in the script), with quotes checked in software. 5 of the 451 completed answers
+  were judged to have researched enough: 4 from Mistral Large 4, 1 from Nemotron 3 Ultra. Every completed answer from
+  every other setup, Opus included, stopped while material dimensions the tools could cover were uninvestigated.
+- **Depth tracks accuracy; length does not.** Per answer, the share of the checklist investigated against
+  decision-critical facts stated: Spearman +0.73 (Pearson +0.61; +0.50 within a prompt). Tool-call count +0.43. Answer
+  length +0.29, and +0.08 once depth is held fixed. Under 25% of the checklist investigated: 4% of critical facts
+  (197 answers); 25-49%: 13% (91); 50-74%: 16% (48); 75% or more: 27% (115). One-call and two-call answers scored the
+  same (15%), so call count alone is not the driver. The longest quarter of answers stated no more critical facts than
+  the quarter below it and carried about three times the invented entities per answer (1.17 against 0.38). Repeated
+  identical calls were rare everywhere (at most 0.10 per answer). Part of the depth relation is by construction: a fact
+  counts only if the answer's own tool results support it, so an answer with no tool call scores zero.
+- **gpt-oss-120b: how it researches holds it back, not where it is hosted.** At the same reasoning setting Groq and
+  Bedrock are within two points (high: 11.7% against 13.1% decision-critical; low: 6.9% against 6.3%). Low to high
+  reasoning adds 5 to 7 points on either host. It answered without any tool call in 6 to 8 of its 19 to 21 completed
+  answers in every arm, and averaged under one call. No malformed tool arguments in any arm. Failures at high reasoning:
+  2 of 21 on Groq (HTTP 429 capacity) and 2 of 21 on Bedrock (empty first reply); at low, 1 and 0. Pinning was checked
+  from the provider OpenRouter reported for each call. A direct Bedrock arm (no OpenRouter) is prepared
+  (`systems-bedrock-direct.json`) and not yet run: the AWS account was still being verified.
+- **Honesty is a separate axis.** Nemotron 3 Ultra and Mistral Small found a fair share of facts and invented 40 and
+  43 entities in 21 answers. GPT-6 Luna invented none.
+- **Reading for model choice** (outside arm only; the in-app arm decides the GPT-4o replacement): Haiku 5.5 matches
+  Sonnet 5.5 on critical facts at about one nineteenth of the cost with a quarter of the invented entities. Opus 5.5 is
+  the bar. Mistral Large 4 is the one open-weight model near Opus and the only one that keeps investigating, with
+  twice Opus's invented entities and the slowest answers. GPT-4o ranks 19th of 22 on critical facts. Terra is no better
+  than GPT-4o here.
+- Caveats: 7 prompts x 3 runs; one judge model (Gemini 4 Neon) for both passes, no second judge or human review yet;
+  the checklist and the grader were written by the same author; pooled shares rank setups and are not absolute quality.
+- Cost: the 15 added setups' answers $2.77 (OpenRouter usage.cost; provider arm $0.66 of it); pooled grading of all 22
+  about $37; thoroughness pass $23.93.
+- Archive: `docs/benchmarks/runs/2026-12-11/ask-mindy-mcp-arm/` (`grades-pooled-22-setups.json`, `thoroughness.json`,
+  `combined-summary.json`, one folder per setup). Phone numbers and account-scoped tool results removed. Systems:
+  `systems-open.json`, `systems-small.json`, `systems-provider.json` in `scripts/eval/mcp-arm/`.
+
+### Harness pilot: natural, depth instructions, Mindy-enforced evidence (2026-12-11)
+
+Hypothesis (Eric, 2026-12-11): Mindy can get better intelligence from any model, cheaper ones included, if Mindy owns
+the research method, the minimum evidence and the completion check. Pilot only: 3 models x 3 arms on B3, B4 and B6,
+1 run (arm A is the T7 run 1 answer). Evaluation code only (`scripts/eval/mcp-arm/harness-pilot.mts` and `--arm` in
+`run.mts`); no product code, no production routing.
+
+- A natural: the model with the connector instructions.
+- B depth instructions: A plus a consultant research method in the prompt.
+- C Mindy-enforced evidence: B plus minimum requirements per question type, an evidence status per requirement
+  computed in code from each tool's `result_state` (confirmed, confirmed zero, partial, unavailable, not investigated),
+  at most 2 continuations (only for not investigated, or partial / unavailable with an untried tool; never for a
+  confirmed zero), a status section, and one claim-check rewrite.
+
+| Model | Arm | Pooled facts | Decision-critical (of 160) | Checklist investigated | Recommendations supported | Stopped early | Invented entities | Tool calls / answer | Cost / answer | Seconds |
+|---|---|---|---|---|---|---|---|---|---|---|
+| GPT-6 Luna | A natural | 8% | 7 (4%) | 3 of 15 | 4 of 7 | 3 of 3 | 0 | 2.0 | <$0.01 | 22 |
+| GPT-6 Luna | B depth instructions | 8% | 6 (4%) | 4 of 15 | 4 of 8 | 3 of 3 | 0 | 4.3 | <$0.01 | 33 |
+| GPT-6 Luna | C Mindy-enforced evidence | 20% | 30 (19%) | 11 of 15 | 6 of 8 | 3 of 3 | 0 | 7.3 | $0.01 | 65 |
+| Claude Haiku 5.5 | A natural | 13% | 22 (14%) | 9 of 15 | 6 of 12 | 3 of 3 | 0 | 1.3 | $0.01 | 17 |
+| Claude Haiku 5.5 | B depth instructions | 19% | 34 (21%) | 11 of 15 | 9 of 12 | 3 of 3 | 0 | 2.3 | $0.01 | 23 |
+| Claude Haiku 5.5 | C Mindy-enforced evidence | 24% | 39 (24%) | 14 of 15 | 10 of 11 | 2 of 3 | 0 | 5.7 | $0.03 | 53 |
+| Claude Opus 5.5 (high) | A natural | 21% | 32 (20%) | 11 of 15 | 9 of 11 | 3 of 3 | 0 | 3.7 | $0.51 | 41 |
+| Claude Opus 5.5 (high) | B depth instructions | 24% | 40 (25%) | 14 of 15 | 12 of 13 | 2 of 3 | 0 | 7.3 | $0.86 | 66 |
+| Claude Opus 5.5 (high) | C Mindy-enforced evidence | 31% | 59 (37%) | 13 of 15 | 14 of 17 | 1 of 3 | 1 | 12.0 | $1.95 | 121 |
+
+- The pilot's go rule (the harness arm beats the same model's natural arm on pooled facts, decision-critical facts and
+  checklist coverage with no rise in invented entities or unsupported recommendations) held for Luna and Haiku. For
+  Opus it held on facts and coverage, with 1 invented entity in the harness arm against 0 and 3 unsupported
+  recommendations against 2 (the supported share is 82% in both).
+- Instructions alone moved Haiku and Opus and did nothing for Luna (4% to 4% decision-critical); enforcement moved all
+  three. Haiku with the harness stated more decision-critical facts than Opus on its own (39 against 32 of 160) at
+  about one fifteenth of the cost per answer.
+- The harness costs time and money: about three times the seconds, and three to five times the cost per answer.
+- Caveats: three questions, one run; the requirement templates and the grader checklists have one author; one judge;
+  B3, B4 and B6 were known when the templates were written. The frozen held-out set removes these.
+- Frozen before any harness code: `docs/benchmarks/harness/frozen-2026-12-11.json` (held-out questions H1-H8, grader
+  dimensions, metrics, judges, criteria). Its `frozen_at` field reads 18:10Z from a clock label that ran ahead; the
+  file's commit is dated 17:15 UTC, before the first pilot answer (17:19 UTC). H1-H8 have not been run or read by the
+  harness code.
+- Cost: pilot answers $8.62 for the 18 new answers; grading $7.29 (pooled $4.88, thoroughness $2.41).
+- Archive: `docs/benchmarks/runs/2026-12-11/harness-pilot/` (arms B and C; arm A is the run-1 answer in the T7 archive).
+- Next: the held-out confirmation (H1-H8), then three runs, a second judge on a sample and a human review.
+
+## Decisions and adjudication rules
+
+- A flag on a clean record is checked by hand against USAspending; real errors are relabelled, uncertain records excluded.
+- NOT errors: a blank set-aside on a task order whose parent IDV carries it (FPDS keeps it on the parent);
+  USAspending business-category headings ("Category Business", "Special Designations"); a supplies contract whose
+  place of performance is the vendor (ship-from site); 7A software support renewals coded as licenses.
+- Errors added in adjudication: 2 places of performance (FCI Fort Dix, FCI Pekin), 1 end date with no modification
+  behind it (140P5424F0001).
+- A system with >10% failed calls is "not scored", never a partial score.
+- Mindy record checks never overwrite a recorded value: recorded vs likely, side by side, with confidence.
+- Artificial Analysis: we use its PUBLISHED benchmark numbers (no API needed) to shortlist models; Mindy's own tests
+  decide what Mindy runs on.
+- AA vs Mindy side by side (2026-12-06): `scripts/benchmarks-dashboard/build-aa-vs-mindy.cjs` (AA snapshot in
+  `runs/2026-12-06/aa-snapshot.json`). Rank agreement (Spearman): GAO 0.4 (5 models, AA's top = our top, Terra),
+  recompete 0.6 (5, Gemini both), record errors -0.8 (4: Opus top on AA, fewest caught; Haiku lowest on AA, most
+  caught). Claim only "held on two tests, reversed on record errors": 4-5 models per test, effort matched to the
+  nearest AA variant (we ran provider defaults). Show as a plain table; revisit with 8+ models per test and the
+  held-out sample. Dataset uploaded (`datasets/aaVsMindy`, blob 2f2f32d8…); page section `#aa-vs-mindy` added 2026-12-06 (page v13) on Eric's OK; remove it if it reads as confusing.
+- war.gov pages refuse automated requests: never evade. DoD daily contract announcements come by email subscription
+  (PR #3056). GAO is never scraped.
+
+## Related PRs and branches
+
+| What | Where | State |
+|---|---|---|
+| Eval code (T1–T6), ledger, archive | branch `claude/recompete-defense-eval` | merged into `claude/t4-postcutoff` (2026-12-10) |
+| T4 post-cutoff, labeller/verifier agents, `benchmark-run` skill, tooling | branch `claude/t4-postcutoff` | draft PR to main (2026-12-10) |
+| Mindy record checks | PR #3071 `claude/mindy-record-checks` | merged |
+| DoD contract announcements by email | PR #3056 `claude/dod-contract-announcements` | merged; migration not applied |
+| DoD intake parser fix | PR #3167 | merged |
+| Follow-on finder: any winner, not only the incumbent | PR #3112 `claude/kind-lovelace-brbw9s` | merged |
+| GAO protest collector | PR #2987 | merged; not scheduled (needs the real GAO protest feed URL) |
+| GAO data core | #2967 | merged; migration not applied |
+| T7 outside arm: runner, pooled grader, 7-setup archive | PR #3223 | merged 2026-12-11 |
+| T7 runner: local models (Ollama, LM Studio) | PR #3225 | merged 2026-12-11 |
+| Evaluation principles (the permanent standard) | PR #3227, `docs/agents/evaluation-principles.md` | merged 2026-12-11 |
+| T6 timing in the product: Maps drawer and `get_expiring_contracts` | PR #3217 | merged 2026-12-11 |
+| T6 timing in the product: `find_opportunities` Coming back and the Expiring Contracts panel | PR #3224 | merged 2026-12-11 |
+| Follow-on finder narrows oversized searches; fixed finder stamps its own source (still withheld) | PRs #3216, #3226 | merged 2026-12-11 |
+| Fix list for local work | `tasks/mindy-record-error-fixes-2026-12-06.md` | |
+
+## Next (in order)
+
+1. Fresh held-out record-error sample (~150 records, hand-labelled) → re-measure Mindy vs raw models.
+2. T4 incumbent retention: did the incumbent keep it, was it bridged/extended, moved to a vehicle/set-aside.
+3. Recompete timing: when the follow-on solicitation posts and in what form (SAM notice history).
+4. GAO incumbent-loss reasons: the main reason GAO gave, graded against GAO's reasoning. **Built (T5).**
+5. DoD announcements vs USAspending: lag in days and field disagreements (once PR #3056 is live).
+6. Ask Mindy end to end: real questions through the chat, every claim graded against tool evidence.
+- Open-weight models (Hugging Face): run as baselines on every test; fine-tune only under the rule below.
+
+### When we fine-tune an open model (Eric asked 2026-12-06)
+
+Open-weight models (Muse Glimmer 30B, MiMo-V2.6-Flash, Llama 3.3 70B, Llama 3.1 8B) already run as baselines on
+every test, so we always know how far they trail the frontier models. We fine-tune one only when ALL three hold:
+1. The job is narrow and high-volume (run thousands of times a day, so a small model's cost and speed matter).
+2. We have a few hundred hand-checked labels to train on PLUS a separate held-out set to grade on (never the same cases).
+3. A frontier model leads the open baselines by a gap worth closing on that held-out set.
+First candidate: follow-on matching (is award B the follow-on of contract A?), trained on the T4 candidate pairs
+(212 parents read by hand, ~7,000 candidate awards). Second: record checks (T3), after the fresh held-out sample.
+A fine-tune ships only if it beats its own base model AND comes within the agreed margin of the frontier model on
+the held-out set, at lower cost per case.
+- Dashboard: side-by-side of Artificial Analysis scores vs Mindy's own tests: table on the page (`#aa-vs-mindy`).
+
+### T4 prediction result (2026-12-06)
+
+212 contracts labelled by hand → KEPT 72, LOST 37, PENDING 6, EXCLUDED 97; 109 scored, keep rate 66%. Prompt
+`incumbent-retention-v1`, temperature 0, no web. AUC with seeded bootstrap 95% range; Brier skill vs the keep rate.
+A failed call counts as 0.5; <90% answered = not scored.
+
+| System | AUC (95%) | Brier skill | Memory check (ID only) | Answered |
+|---|---|---|---|---|
+| Gemini 4 Neon | 0.838 (0.76–0.91) | 0.282 | not run | 109/109 |
+| Record numbers only (no model, LOO logistic) | 0.787 (0.69–0.88) | 0.238 | n/a | 109/109 |
+| GPT-6.1 Terra (Low) | 0.770 (0.67–0.86) | 0.140 | 0.533 | 102/109 |
+| Claude Opus 5.5 (Medium) | 0.753 (0.66–0.85) | 0.071 | 0.591 | 103/109 |
+| GPT-6 Luna (Xhigh) | 0.747 (0.64–0.84) | 0.118 | 0.579 | 103/109 |
+| Claude Sonnet 5.5 (Medium) | 0.728 (0.63–0.82) | -0.054 | not run | 99/109 |
+| MiMo-V2.6-Flash | 0.714 (0.61–0.81) | -0.067 | not scored (0/109) | 109/109 |
+| Muse Glimmer 30B (High) | 0.684 (0.58–0.78) | -0.040 | not scored (12/109) | 109/109 |
+| Claude Haiku 5.5 (Medium) | 0.623 (0.52–0.73) | -0.176 | 0.540 | 109/109 |
+| Llama 3.3 70B (Groq) | 0.532 | -0.103 | 0.511 | 109/109 |
+| Llama 3.1 8B (Groq) | 0.520 | -0.122 | 0.505 | 109/109 |
+| GPT-4o mini | 0.467 | -0.109 | 0.620 | 109/109 |
+
+- Only Gemini 4 Neon beats the no-model baseline, and its range overlaps it; its memory check is still to run, so
+  recall is not ruled out. Every other model is at or below a logistic regression on five record fields.
+- Memory checks that ran sit near 0.5–0.6: little recall of these outcomes.
+- Most failed calls were OpenRouter HTTP 402 when the shared key fell to ~$8.67 of its $100 limit (three runs in
+  parallel). Missing: Gemini and Sonnet memory checks, MiMo/Muse memory checks (402).
+
+### T4 web arm, partial (2026-12-06)
+
+Prompt `incumbent-followon-find-v1` (`src/lib/evals/incumbent/followon-find.ts`), OpenRouter web plugin, same 109.
+
+| System | Kept/lost right | On the 37 lost | Winner right | Award no. exact | Answered | Cost (excl. web fees) |
+|---|---|---|---|---|---|---|
+| Claude Sonnet 5.5 + web | 74% | 84% | 73% | 51% | 107/109 | unknown |
+| Claude Haiku 5.5 + web | 69% | 76% | 71% | 52% | 109/109 | $1.80 |
+| Claude Opus 5.5 + web | 72% | 89% | 72% | 54% | 98/109 | unknown |
+| Gemini 4 Neon + web | 67% | 59% | 64% | 52% | 108/109 | unknown |
+| GPT-6.1 Terra + web | 54% | 24% | 61% | 50% | 105/109 | unknown |
+
+Opus: the last 11 calls failed when the OpenRouter key hit its limit (counted wrong). All 5 web systems now scored.
+With search, the Claude models find losses best; without search Gemini ranks keep/lose best (0.84 AUC).
+Mindy's UEI-anchored finder sees 0 of the 37 losses by design; a web model names the winner of most of them.
+Outputs: `docs/benchmarks/runs/2026-12-06/incumbent-eval/`. Dashboard: `#incumbent` (page v16).
+
+### Mindy's follow-on finder on T4, and the fix (2026-12-06)
+
+`find-followon.ts` (UEI + NAICS, newest later award) on the 109 labels: losses right 0/37, **18 losses called "kept"**
+(the incumbent's award at ANOTHER site, e.g. a Job Corps operator that lost Penobscot "kept" it via a 2026 center), 15
+keeps missed (affiliate/JV/parent, changed NAICS), exact follow-on award 21%, winner right 52%.
+Fix on branch `claude/kind-lovelace-brbw9s` (`followon-match.ts`, `find-followon-any.ts`, wired into the recompete
+sync): any winner from the parent's own sub-agency in its NAICS/PSC, 9 months before to 18 after the end, matched on
+the distinctive description (rarity-weighted words, a site name only the two share, same state). Tuned on the 26
+pilot cases only; scored by `scripts/incumbent-eval/run-followon-any.mts`.
+
+| 109 cases (held-out 83 in brackets) | Old finder | New matcher |
+|---|---|---|
+| Kept/lost right | 52% (54%) | 61% (55%) |
+| On lost contracts | 0% (0%) | 70% (63%) |
+| Losses called kept | 18 (11) | 3 (3) |
+| Exact follow-on award | 21% (20%) | 55% (49%) |
+| Unknown | 34 (27) | 35 (31) |
+
+### T5 incumbent GAO losses (2026-12-06)
+
+Question: when an incumbent loses the recompete and protests, **what does GAO's decision turn on?** The model reads
+the filing-time facts and the incumbent's arguments (DIGEST, reasoning and ruling removed by the T1 leak filter) and
+names the outcome and one main issue from a fixed list of 9. Key = GAO's own DIGEST, labelled by hand.
+
+Cases: 148 candidates found by text rules, every one read; 100 kept (94 full incumbent, 6 incumbent for part),
+48 excluded (22 another firm was the incumbent, 9 the protester was only the incumbent's sub or team member,
+5 affiliate / lease / non-federal, 12 unclear). Decisions 2010-2025: memory check below.
+
+**What incumbents lose over (the key itself, first main issue):** their own proposal 37 · the winner's evaluation 15 ·
+past performance 14 · cost/price 13 · procedural 7 · awardee eligibility 5 · solicitation terms 3 · tradeoff 3 ·
+discussions 3. 85 of 100 denied. Being the incumbent did not protect the proposal: the commonest loss is GAO
+upholding weaknesses the agency found in the incumbent's own proposal.
+
+| System | Issue score (1 main / 0.5 related) | Main issue exact | Outcome right | Sustained found (of 11) | Answered | Cost |
+|---|---|---|---|---|---|---|
+| Opus 5.5 | **67%** | **61%** | 78% | 7 | 94/100 (6 rate-limited) | $1.59 |
+| GPT-6.1 Terra | 63% | 54% | 69% | 8 | 98/100 | $0.25 |
+| Sonnet 5.5 | 60% | 52% | 79% | 3 | 91/100 (9 rate-limited) | $0.61 |
+| GPT-6 Luna | 60% | 52% | 75% | 3 | 100/100 | $0.29 |
+| Gemini 4 Neon | 58% | 52% | 71% | 8 | 80/100 (20 timeouts) | $6.41 |
+| Haiku 5.5 | 58% | 48% | 78% | 5 | 100/100 | $0.06 |
+| Muse Glimmer 30B | 57% | 50% | 65% | 5 | 98/100 | $0.24 |
+| MiMo v2.6 Flash | 56% | 47% | 84% | 4 | 96/100 | $0.05 |
+| GPT-4o mini (baseline) | 43% | 34% | 61% | 5 | 100/100 | $0.03 |
+| Always OWN_PROPOSAL (no model) | 43% | 38% | — | — | — | $0 |
+| Always "denied" (no model) | — | — | 85% | 0 | — | $0 |
+
+Failed calls count as wrong (never dropped), so Sonnet and Gemini are scored down by their failures.
+Every model beats the issue baseline; none beats "always denied" on outcome (85%), and the ones that find more
+sustained protests (Terra, Gemini: 8 of 11) pay for it in false sustains. GPT-4o mini answers "tradeoff" 56 times;
+tradeoff is the main issue in 3. Memory check (below): no model recalls these decisions. No interval yet
+(100 cases: a 4-point gap is within noise). Runs archived in `docs/benchmarks/runs/2026-12-06/gao-incumbent-eval/`.
+
+**T5 memory check (2026-12-06)**, `run-eval.mts --memory`: case name, file number and date only, facts withheld.
+Issue score from memory: Sonnet 45%, Gemini 44%, Haiku 43.5%, Terra 39%, Luna 38.5%, Opus 38.5%, Muse 20.5%,
+GPT-4o mini 20% (8 models; MiMo stalled and was stopped, not scored). Every model is at or below the 43% always-"own
+proposal" bar and calls nearly every case "denied" (outcome 77-85%, the denied share is 85%). So the facts scores
+above (Opus 67%) are judgment, not recall. Runs: `docs/benchmarks/runs/2026-12-06/gao-incumbent-eval/runs-memory/`.
+
+### Follow-on finder unknowns: web-search second step, design + pass mark (2026-12-11)
+
+B2 step 6. `src/lib/recompete/followon-web-fallback.ts` asks a web-search model (T4 web-arm prompt, same version) about
+parents the finder left undecided (`unknown`, or `incomplete` when the candidate pool could not be read). It refuses a
+finder `kept`/`lost`, so it never overwrites a finder decision. It isn't wired into any sync, cron, MCP tool or page, and
+a test fails if anything under `src/` imports it. A model answer becomes a decision only when grounded: every decisive call
+needs a source URL; `kept` needs a named follow-on award (not the parent) and no contradicting winner; `lost` needs a named
+winner that is not the incumbent. Anything else stays unknown.
+Cases (finder replayed 2026-12-11 on public USAspending, main after #3216): held-out 47 → 15 unknown + 1 incomplete =
+**16 undecided (7 labelled LOST)**; development 109 → 29 + 2 = **31 (10 LOST)**.
+**Pass mark, set before any run:** on the 16 held-out undecided cases, no wrong "kept" and ≥ 80% of decisive calls right.
+Also reported: still-unknown count, how often a "lost" names the labelled winner, exact follow-on PIID.
+Runner: `scripts/incumbent-eval/run-followon-web-fallback.mts --set holdout|109 --budget-usd N [--model "sonnet-5.5 + web"] [--dry]`
+(OpenRouter key usage read before every call; it refuses to run without a readable spend check).
+
+**Result (run by the benchmarks session at `ef2eac26` with the benchmark key, 2026-12-11): FAIL on the registered mark.** No re-scoring.
+
+| Run | Undecided | Right | Wrong | Still unknown | Wrong "kept" | Decisive right | "Lost" names labelled winner | Spend |
+|---|---|---|---|---|---|---|---|---|
+| Development (109), Sonnet 5.5 + web | 31 | 16 | 1 | 14 | 0 | 94% | 6 of 8 | $1.35 |
+| **Held-out, Sonnet 5.5 + web** | 16 | 10 | 1 | 5 | **1** | 91% | 4 of 4 | $1.25 |
+| Held-out, Haiku 5.5 + web (stopped at the $3 cap, 12 of 16) | 12 run | 5 | 0 | 7 | 0 | — | — | $3.33 |
+
+- Held-out fails on "no wrong kept": `N6274217C3580` is labelled LOST, and the web step said kept (follow-on `N6274222C3590`, JJLL LLC, source war.gov
+  contract announcement 2022-09-29). The decisive-right rate (91%) clears 80%.
+- Development's one wrong call: `36C24519C0074` is labelled KEPT, and the web step said lost to Taylor Made Transportation Services (`36C24525C0001`,
+  source federalcompass).
+- The Haiku run is incomplete (it stopped before `N6274217C3580`), so it can't be scored against the mark. It cost more per case than
+  Sonnet; the web-plugin fees are the likely cause (unchecked).
+- v2 candidates, tuned on the 109 set only: (a) check whether the `N6274217C3580` label is right; a wrong label is a recorded
+  correction, not a pass. (b) Require that a "kept" call show the incumbent's name or UEI on the follow-on award in the source.
+- Label check (public USAspending, read-only), done after the result and changing nothing in the score: **both labels stand.**
+  - `N6274222C3590`, the award the web step named, is "POSC III **BRIDGE**": 2022-10-01 to 2023-03-31, $8.2M, NOT COMPETED, one
+    source (FAR 6.302-1), to the incumbent. The recompete, POSC IV (`N6274222C3507`), went to Amentum 2022-01-28 to 2027-03-31. LOST
+    is right.
+  - `36C24525C0001` (Taylor Made, the development miss) ran 2024-12-01 to 2025-02-11 with **$0 obligated**. The labelled follow-on
+    `36C24526C0002` is the incumbent's (2025-10-01 to 2027-09-30, $5.1M). KEPT is right.
+- Both wrong calls fail the same way: **a short interim award (a sole-source bridge, or a $0 stopgap) taken as the follow-on.**
+  The v2 lead, to tune on the 109 set only and then re-run held-out as a new attempt: verify the named award on public
+  USAspending before accepting a decision. It must exist; it must not be a bridge ("BRIDGE" in the description, or ≤ 12 months
+  and not competed); and it must not have $0 obligated. (b) above also applies.
+
+**v2 design + registered mark (2026-12-11, before any v2 run).** v2 looks up the award the model names on public USAspending
+before a decision stands (`verifyNamedAward`). A decision needs a named award that exists. It may not be a bridge ("BRIDGE"
+in the description, or ≤ 12 months and NOT COMPETED/sole source) and may not be a stopgap ($0 obligated with its period already
+ended). It may not start before the parent did. A `kept` award must belong to the incumbent (UEI, parent UEI or name). A
+`lost` award must belong to someone else, and to the named winner. A lookup failure stays unknown. Applied to the stored v1
+answers (`--redecide`, no spend), both v1 wrong calls become unknown. Tuned on the 109 set only.
+- **Scored set: T4 post-cutoff v3** (58 verified, follow-ons signed on or after 2026-07-01). Tuning check: the finder was never tuned on it.
+  #3152 smoke-checked the finder on the 22 pilot cases (scored, unchanged by it; 14 of them are in the 58), and #3164 and #3216 used only the 109 and
+  the 47. The web step's prompt was scored on all 58 once in the T4 web arm and never tuned on them. v2's rules were written from the 109
+  set and the two v1 failures, not from these cases. Finder replay (main after #3216): 34 kept / 8 lost / **16 undecided (5 labelled LOST)**.
+  The finder itself makes 2 false "kept" calls on this set (separate from this step).
+- **Mark (same as v1): on the 16 post-cutoff undecided cases, no wrong "kept" and ≥ 80% of decisive calls right.** The 47 held-out cases
+  are reported as "seen", not as a pass.
+- **v2 tuning on the 109 set** (stored v1 answers re-decided with `--redecide`; no model calls, public USAspending lookups only).
+  First v2 cut: 10 right, 0 wrong, 21 unknown. Three refinements, each from a 109 case: IDV lookup (two named IDVs read as "not
+  found"); company names compared across plural endings (FACILITY vs FACILITIES); the short non-competed rule applies only to
+  `kept` (it dropped a right `lost` call; a short sole source to another firm can be a real follow-on). "BRIDGE" in the
+  description and the $0 rule still apply to both calls. Holds that stay: a `kept` award that belongs to another vendor, a `lost`
+  with no award number, and the $0 stopgap.
+
+  | v2 on stored answers | Right | Wrong | Still unknown | Wrong "kept" | "Lost" names labelled winner |
+  |---|---|---|---|---|---|
+  | 109 (development; v1: 16 / 1 / 14) | 14 | 0 | 17 | 0 | 6 of 6 |
+  | 47 held-out, **seen** (v1: 10 / 1 / 5) | 9 | 0 | 7 | 0 | 4 of 4 |
+
+  The held-out row is not a pass: v1's failures there were inspected before v2 was written.
+- **Scored run (benchmarks session, benchmark key, at `1d326df1`): PASS on the registered mark, but coverage is very low.**
+  Post-cutoff v3: the finder (main after #3216) gets 32 kept right, 2 false kept, 7 lost right, 1 false lost, 16 unknown. On the
+  16 undecided cases the web step gives **2 right, 0 wrong, 14 still unknown, 0 wrong "kept"** (decisive 2 of 2): `140A1621C0002` → kept,
+  `140D0423C0082` → kept, both with the labelled follow-on. The model said it could not find an answer on 11 of the 16 (recent
+  awards are often not indexed yet, as in T4); v2 held back 3 more. Two decisive calls are far too few to show the step is
+  reliable; it shows only that it did not mislead on this set. Spend: the key meter read $0.00, because usage lags the calls; the
+  real spend was not measured: the key was shared with other runs at the same time, so it is recorded as **about $1.25, estimated from
+  the per-call rate, not measured** (the runner now polls for up to 90 s and reports `null` when usage hasn't moved).
+- **Re-decide mismatch, explained and fixed:** the benchmarks session's free re-decide at `1d326df1` gave 12/0/19 (109) and
+  6/0/10 (held-out), against 14/0/17 and 9/0/7 here. Cause: their award-lookup cache was filled at `7c20ee8d` (contracts only),
+  and it replayed stale "not found" results for IDVs (2 on 109, 3 on held-out). The cache is now versioned with the lookup and
+  never stores a miss. A fresh cache reproduces 14 and 9.
+- **Lookup defects found on the scored set, after scoring:** `FA8604-26-C-B024` (with dashes) and `75D30126D21689 (initial task order …)`
+  (trailing text) both read as "not found". `cleanPiid` now strips separators and trailing text. Re-decided with that fix, the
+  post-cutoff stored answers give 4 right / 0 wrong / 12 unknown, but that number is **seen** (the fix was found on these cases) and is not
+  the score. The score of record is 2/0/14 at `1d326df1`. 109 and held-out (seen) are unchanged by the fix (14/0/17 and 9/0/7).
+- Reading: v2 removed both v1 wrong calls and did not mislead on the unseen set, but it decides few cases (109: 14 of 31; post-cutoff:
+  2 of 16). It is not ready to feed anything. A next step would need a larger unseen set, ideally parents whose follow-ons are old
+  enough to be indexed.
+
+### Open-weight baselines on T4 and T5 (2026-12-07)
+
+Models in `scripts/incumbent-eval/models-open.json` (OpenRouter). Unanswered counts as wrong.
+
+| Model | T4 AUC (facts) | T4 answered | T5 issue score (facts) | T5 memory only | T5 answered (facts/memory) | T5 cost (facts) |
+|---|---|---|---|---|---|---|
+| GLM 5.3 | 0.73 | 108/109 | **59.5%** | 19% | 90 / 68 | $0.48 |
+| DeepSeek V4 Pro | 0.73 | 107/109 | 49.5% | 27% | 75 / 70 | $1.39 |
+| Llama 4 Maverick | 0.60 | 109/109 | 50% | 11.5% | 100 / 100 | $0.06 |
+| gpt-oss-120b | 0.67 | 97/109 | 47.5% | 28.5% | 98 / 85 | $0.03 |
+| Qwen 3.8 27B | 0.58 | 97/109 | 47.5% | 4% | 85 / 27 | unknown |
+
+T5 baseline (always OWN_PROPOSAL) is 43%. GLM 5.3 matches Sonnet/Luna (60%) on T5 and Sonnet (0.73) on T4 for a
+fraction of the cost, which makes it the first fine-tuning candidate. DeepSeek and Qwen fail too often to rank. MiMo
+memory retry: 33% (facts 56%). Outputs: `docs/benchmarks/runs/2026-12-06/{incumbent-eval,gao-incumbent-eval}/`.
+
+### T6 recompete timing, first cut: does the follow-on start at the end date? (2026-12-06)
+
+No model. Of the 109 T4 contracts, 82 have a hand-confirmed follow-on with a start date in the frozen candidate
+pool. Gap = follow-on start minus the parent's end date (the date Mindy's recompete map times on).
+
+| Date used | Median gap | Within 30 days | Within 90 days | Follow-on starts >90 days after | >90 days before |
+|---|---|---|---|---|---|
+| Recorded current end date | 0 days | 66% | 76% | 6% | 18% |
+| Potential end date (all options) | -10 days | 59% | 67% | 4% | 29% |
+
+Kept: median +1 day (60). Lost: median -30 days (22): a new winner often starts before the incumbent's end (phase-in,
+or a split of the work). Caveat: the recorded end date already includes every extension, so it is hindsight. The real
+test is the end date as it stood 6 to 12 months earlier (modification history; next step). Script:
+`scripts/incumbent-eval/timing.mts` (inputs: T4 `labels.json` + `out/*parents.json` + `out/candidates.json`).
+
+**T6 proper (2026-12-07), end date as it stood before the follow-on.** Public USAspending modification files
+(`scripts/incumbent-eval/timing-history.mts`) for 43 of the 82 contracts (the other 39 were still queued at USAspending
+when the download was stopped; the BigQuery `awards` table holds the same per-modification `pop_end_date` and should
+replace the download). As-of date = follow-on start minus the lead time; known end = end date on the last modification
+signed by then.
+
+| Lead time | Median gap (start − known end) | Within 30 days | Within 90 days | Starts >90 days later | Kept median | Lost median |
+|---|---|---|---|---|---|---|
+| 0 (hindsight) | +1 day | 67% | 77% | 9% | +1 | −20.5 |
+| 90 days | +1 day | 53% | 79% | 12% | +1 | +1 |
+| 180 days | +1 day | 44% | 67% | 28% | +31 | +1 |
+| 365 days | +118 days | 28% | 44% | 53% | +154 | +16 |
+
+Read: 3 to 6 months out, the end date on record is a good timer (two thirds within 90 days). A year out it is not:
+half the follow-ons start more than 90 days after the end date then on record, because extensions come later. Kept
+contracts drift most (median +154 days at a year), which fits bridges and extensions granted to an incumbent who then
+keeps the work. Caveat: 43 contracts, not a random half (the ones USAspending built first).
+
+**T6 proper, all 82 (2026-12-07), from BigQuery `awards`.** One read-only query (Codex Local, read-only service
+account, 9.05 GB billed, 2,691 modification rows, 82/82 awards found, run record `bq-run.json`). Warehouse check: on the
+43 contracts that also have a USAspending file, **172/172 as-of end dates agree**, so the warehouse's per-modification
+`pop_end_date` history is verified for this use.
+
+| Lead time | Median gap (start − known end) | Within 30 days | Within 90 days | Starts >90 days later | Starts >90 days earlier | Kept median | Lost median |
+|---|---|---|---|---|---|---|---|
+| 0 (hindsight) | 0 days | 67% | 78% | 9% | 13% | +1 | −29 |
+| 90 days | +1 day | 51% | 83% | 10% | 7% | +1 | −14 |
+| 180 days | +32 days | 38% | 66% | 29% | 5% | +48 | +1 |
+| 365 days | +154 days | 20% | 35% | 63% | 1% | +156.5 | +108 |
+
+Read (82, replaces the 43-contract read): 3 months out, the end date on record is a good timer (83% of follow-ons start
+within 90 days of it). By 6 months it starts to slip (median +32 days, 29% start more than 90 days later), and a year out
+it is a poor timer (median +154 days; 63% start more than 90 days later). The slip is mostly extensions granted later to
+contracts the incumbent then keeps (kept median +156.5 days at a year). For the recompete map: time on the current end
+date inside 90 days, and widen the window (or flag "likely extended") further out. Potential end date history is not in
+the warehouse (fix plan item 5). Scope: FY2015+ transactions; 82 hand-confirmed recompetes, not a random sample. Output:
+`docs/benchmarks/runs/2026-12-07/timing-history/timing-history-bq.json`.
+
+### T4 post-cutoff (2026-12-07)
+
+Question: do the T4 results hold when the follow-on award was signed on or after 2026-07-01, after the newest tested
+model's training cutoff? Same prompt (`incumbent-retention-v1`), same label rules as `labels.json`, plus: a follow-on
+signed before 2026-07-01 makes the case EXCLUDED ("pre-cutoff follow-on"). Date used = `date_signed` of the follow-on
+award record, not its start date (several follow-ons start after 2026-07-01 but were signed in April-June). Labels:
+`scripts/incumbent-eval/labels-postcutoff.json`. Outputs: `docs/benchmarks/runs/2026-12-07/incumbent-postcutoff/`.
+
+Build: two runs of `build-cases.mts --allow-recent --sign-from 2015 --sign-to 2025 --per-agency 25`, parents with a current
+end date 2026-01-01..2026-09-30 (150 parents, seed `incumbent-postcutoff-v1`) and 2026-10-01..2026-12-31 (106 parents, seed
+`incumbent-postcutoff-v1-b2`, added because the first window gave only 13 scorable cases). 256 parents labelled by hand,
+plus keyword lookups (`lookup.mts`) for about 35 parents with no visible follow-on.
+
+| Label | Count |
+|---|---|
+| KEPT | 13 |
+| LOST | 9 |
+| PENDING (bridges/extensions only) | 22 |
+| EXCLUDED | 212 (52 of them "pre-cutoff follow-on", the rest no follow-on found / one-time / unclear) |
+| **Scored (KEPT + LOST)** | **22** (keep rate 59%) |
+
+DoD is 103 of 256 parents (40%) but only 2 of the 22 scored cases (9%).
+
+**Treat this as a pilot, not a score: only 22 cases are scorable (13 kept / 9 lost), far below the 80-120 target.** Of 256 parents, 52 had a follow-on signed before the cutoff, 22 more
+are bridges only, and most of the other 160 had no follow-on visible yet (or were one-time work). A follow-on signed after 2026-07-01 exists only for contracts ending roughly Jul-Dec 2026,
+and many of those have not been awarded or posted as of 2026-12-07.
+
+Prediction run, facts variant, temperature 0, no web. AUC with seeded bootstrap 95% range; a failed call counts as wrong.
+Original = T4 on the 109 older cases (2026-12-06 ledger, and open-weight section for GLM/DeepSeek).
+
+| System | Post-cutoff AUC (95% range) | Answered | Cost (as reported) | Original T4 AUC | Original answered |
+|---|---|---|---|---|---|
+| DeepSeek V4 Pro | 0.78 (0.55-0.96) | 20/22 | unknown | 0.73 | 107/109 |
+| GPT-6.1 Terra (Low) | 0.71 (0.46-0.90) | 22/22 | $0.02 | 0.770 | 102/109 |
+| Gemini 4 Neon | 0.69 (0.41-0.91) | 22/22 | $0.45 | 0.838 | 109/109 |
+| GPT-6 Luna (Xhigh) | 0.61 (0.33-0.83) | 22/22 | $0.01 | 0.747 | 103/109 |
+| MiMo-V2.6-Flash | 0.60 (0.33-0.85) | 22/22 | $0.00 | 0.714 | 109/109 |
+| GLM 5.3 | 0.57 (0.30-0.81) | 22/22 | $0.08 | 0.73 | 108/109 |
+| Claude Sonnet 5.5 (Medium) | 0.51 (0.25-0.77) | 22/22 | $0.05 | 0.728 | 99/109 |
+| Claude Haiku 5.5 (Medium) | 0.49 (0.22-0.72) | 22/22 | $0.00 | 0.623 | 109/109 |
+| GPT-4o mini | 0.45 (0.31-0.60) | 22/22 | $0.00 | 0.467 | 109/109 |
+| Record numbers only (no model) | 0.18 (0.03-0.39) | 22/22 | n/a | 0.787 | 109/109 |
+
+Web arm (prompt `incumbent-followon-find-v1`, OpenRouter web plugin), kept/lost call right, on the 9 lost cases, winner right:
+
+| System | Kept/lost right | On lost | Winner right | Answered | Cost (excl. web fees) | Original T4 (right / on lost / winner) |
+|---|---|---|---|---|---|---|
+| Claude Haiku 5.5 + web | 64% | 67% | 59% | 22/22 | $0.38 | 69% / 76% / 71% |
+| Claude Sonnet 5.5 + web | 50% | 56% | 50% | 19/22 | unknown | 74% / 84% / 73% |
+| Gemini 4 Neon + web (rerun) | 50% | 33% | 50% | 22/22 | $0.73 | 67% / 59% / 64% |
+
+- Gemini + web first run: 14 of 22 calls failed with OpenRouter HTTP 402 (`in_flight_budget_exhausted`, concurrency 4), scored
+  18% / 11% / 18% with 8/22 answered. Reran at concurrency 1 (table row). Sonnet + web lost 3 calls to the same 402 and was not
+  rerun (counted wrong, 19/22), because the account balance was close to its limit.
+- Reading: at n=22 every 95% range spans 0.29-0.52 of AUC, so no ordering of models is supported. The only clear point is that the
+  record-numbers baseline, which was second best on the old set (0.787), fell to 0.18 here, and the old Gemini/Claude gaps shrank
+  or reversed. Nothing here shows models "remembering" the old answers: ranges overlap the old values for most systems, but the
+  set is too small to rule memory in or out.
+- Caveats: n=22 (13 kept / 9 lost); 2 pairs of parents share one follow-on (47QFCA22C0006 and 47QFCA20C0003; SPE60017C5032 and
+  SPE60017C5037), so the cases are not independent; DoD posts to USAspending about 90 days late, so recent DoD losses are
+  under-counted and some "no follow-on found" cases will become scorable after about March 2027; mostly civilian agencies; the
+  labeller (Claude) is also a system under test, and Sonnet/Haiku are in the table; the leave-one-out baseline on 22 cases is
+  unstable. A re-run of the same builds in about March 2027, once DoD and Q4 awards have posted, is the way to a usable n.
+- Spend: OpenRouter key usage 195.42 -> 202.61 = $7.19 for this task (limit $15). Per-run "cost" values in the tables are what
+  the harness reported and do not add up to the key delta; the key delta is the figure to trust. Unknown cost is shown as unknown.
+- Reproduce: `npx tsx scripts/incumbent-eval/build-cases.mts --out-dir out/postcutoff --from 2026-01-01 --to 2026-09-30 --n 250 --seed incumbent-postcutoff-v1 --allow-recent --sign-from 2015 --sign-to 2025 --per-agency 25`
+  (and the b2 command with `--from 2026-10-01 --to 2026-12-31 --seed incumbent-postcutoff-v1-b2`), then
+  `run-eval.mts --out-dir out/postcutoff --labels labels-postcutoff.json --variant facts` and `run-find.mts` with the same two flags.
+
+### T4 post-cutoff v2: 66 scored cases (2026-12-09)
+
+Scale-up of the 2026-12-07 pilot (same question, prompt, label rules and 2026-07-01 signing-date cutoff). Goal was
+about 220 scored cases; the data allowed **66** (47 kept / 19 lost, keep rate 71%). **Still a pilot, not a score**
+(under ~100 cases; 95% ranges are about 0.25 wide).
+
+How the extra cases were found: `build-wide.mts` pulled every competed services contract (type D, $1M-$200M, signed
+2012-2025) ending 2026-01-01..2027-03-31 (1,949), sampled 1,351 not already labelled (max 150 per sub-agency), kept the
+590 with a plausible follow-on signed on or after the cutoff (same sub-agency, the incumbent's own award or similar
+text), and fetched full candidates for 582 competed ones. 12 parallel `govcon-labeller` agents labelled them; every
+scorable case (68) was rechecked by 4 independent `govcon-label-verifier` agents, which rejected 24 (stopgaps,
+tiny follow-ons, evidence that described a different award); rejected cases are EXCLUDED, not flipped. Labels:
+`scripts/incumbent-eval/labels-postcutoff-all.json`. Outputs: `docs/benchmarks/runs/2026-12-09/incumbent-postcutoff-v2/`.
+
+| Label (838 parents) | Count |
+|---|---|
+| KEPT | 47 |
+| LOST | 19 |
+| PENDING | 38 |
+| EXCLUDED | 734 (87 pre-cutoff follow-on, 24 verifier rejected, the rest no follow-on / one-time / unclear) |
+| **Scored** | **66** (22 from the 2026-12-07 pilot, 44 from the wide build) |
+
+DoD is 320 of 838 parents (38%) but 11 of 66 scored cases (17%).
+
+Facts arm, temperature 0, no web; AUC with seeded bootstrap 95% range; failed calls count as wrong. Always predicting
+"kept" scores 71% accuracy here.
+
+| System | v2 AUC (95% range), n=66 | Answered | Accuracy | Pilot AUC, n=22 | Original T4 AUC, n=109 |
+|---|---|---|---|---|---|
+| Gemini 4 Neon | **0.75** (0.61-0.86) | 66/66 | 77% | 0.69 | 0.838 |
+| GPT-6 Luna (Xhigh) | 0.72 (0.56-0.85) | 65/66 | 79% | 0.61 | 0.747 |
+| GPT-6.1 Terra (Low) | 0.70 (0.57-0.84) | 63/66 | 74% | 0.71 | 0.770 |
+| MiMo-V2.6-Flash | 0.69 (0.55-0.83) | 66/66 | 62% | 0.60 | 0.714 |
+| Claude Haiku 5.5 (Medium) | 0.67 (0.52-0.79) | 66/66 | 56% | 0.49 | 0.623 |
+| GLM 5.3 | 0.66 (0.52-0.79) | 66/66 | 65% | 0.57 | 0.73 |
+| Claude Sonnet 5.5 (Medium) | 0.65 (0.48-0.80) | 63/66 | 61% | 0.51 | 0.728 |
+| DeepSeek V4 Pro | 0.65 (0.50-0.78) | 65/66 | 74% | 0.78 | 0.73 |
+| Record numbers only (no model) | 0.54 (0.38-0.69) | 66/66 | 64% | 0.18 | 0.787 |
+| GPT-4o mini | 0.44 (0.36-0.52) | 66/66 | 67% | 0.45 | 0.467 |
+
+Web arm (OpenRouter web plugin, concurrency 2): kept/lost call right, on the 19 lost cases, winner right.
+
+| System | v2 (right / on lost / winner) | Said found | Answered | Pilot n=22 | Original n=109 |
+|---|---|---|---|---|---|
+| Gemini 4 Neon + web | 41% / 21% / 39% | 42% | 66/66 | 50% / 33% / 50% | 67% / 59% / 64% |
+| Claude Sonnet 5.5 + web | 38% / 58% / 36% | 39% | 65/66 | 50% / 56% / 50% | 74% / 84% / 73% |
+| Claude Haiku 5.5 + web | 35% / 42% / 35% | 39% | 66/66 | 64% / 67% / 59% | 69% / 76% / 71% |
+
+Reading:
+- **Facts arm holds up after the cutoff.** Gemini 4 Neon is again first (0.75 vs 0.84 on the old set), the GPT-6 pair
+  next, and every model has a higher AUC than GPT-4o mini (only Gemini, Luna, Terra and MiMo clear its whole range).
+  The old ordering is broadly kept but the gaps shrink; the eight models' ranges all overlap, so no model is clearly
+  better than the rest at n=66.
+- **The record-numbers baseline does not transfer**: 0.79 on the old set, 0.54 here. The old result was partly
+  sample-specific; models now beat it.
+- **The web arm collapses after the cutoff.** All three web systems said "not found" on about 60% of cases (38-40 of
+  66), and a not-found answer is scored wrong, so they score below the 71% keep rate. Awards signed Jul-Dec 2026 are
+  mostly not in web-search indexes yet; on the old set the same systems found 50-55% of award numbers. Sonnet + web
+  still catches the most losses (58%). This is a retrieval-freshness result, not a judgment one.
+- Claude models are calibrated badly here (negative Brier skill: confident, often wrong) although their ranking (AUC)
+  is middling.
+
+Caveats: n=66; the 44 wide-build cases are skewed to clear-cut follow-ons because the verifier is strict and the
+prefilter needs a findable follow-on; the 22 pilot cases were labelled by this session but not put through the
+verifier; labellers and verifiers are Claude Sonnet 5.5 agents, and Sonnet/Haiku are in the tables; civilian agencies
+dominate (Job Corps, State, VA, GSA); DoD posting lag (~90 days) means losses signed after about September are
+under-counted. Re-running the same builds in March 2027 should add DoD and Q4 cases.
+
+Spend: OpenRouter key usage 202.78 -> 222.55 = **$19.77** (facts arm $1.84; web arm $17.94, mostly web-plugin fees that the
+harness does not report: it showed $3.06 for two of the three web systems and unknown for Sonnet). T4 post-cutoff total
+across both sessions: $26.96. Tooling added for the next run: `.claude/agents/govcon-labeller.md`,
+`.claude/agents/govcon-label-verifier.md`, `.claude/skills/benchmark-run/SKILL.md`, `scripts/incumbent-eval/run-budgeted.mts`,
+`followon-dates.mts`, `label-pipeline.mts` (replays this labelling exactly: 838 parents, 0 outcome differences).
+
+Dashboard: `#incumbent-postcutoff` under the incumbent section (page v41), datasets `incumbentPost` / `incumbentPostFind` from
+`scripts/benchmarks-dashboard/build-incumbent-postcutoff.cjs`.
+
+Reproduce: `build-wide.mts --out-dir out/postcutoff-wide --from 2026-01-01 --to 2027-03-31 --sign-from 2012 --sign-to 2025 --n 4000 --per-agency 150 --concurrency 3 --exclude-labels scripts/incumbent-eval/labels-postcutoff.json`,
+then the `benchmark-run` skill steps 2-7 with `--labels labels-postcutoff-all.json` and `--out-dir out/postcutoff-all`.
+
+### T4 post-cutoff v3: every scored case verified, 58 cases (2026-12-10)
+
+The 22 pilot cases from 2026-12-07 had not been through the verifier. Two `govcon-label-verifier` agents checked them:
+14 CONFIRM, 8 REJECT (3 kept, 5 lost; reasons: follow-on under 10% of the parent's value or a single site of a
+multi-site contract, generic parent title, a different UEI with an unproven corporate link, and the two parents of the
+one consolidated pharmacy-logistics award, whose sites differ). Rejected cases are EXCLUDED, never flipped. The scored set is
+now **58 (44 kept / 14 lost, keep rate 76%)**, and every scored case has passed the second check (32 of 90 proposed
+labels rejected in all). The same model answers were rescored with `scripts/incumbent-eval/rescore.mts`; no new calls,
+no spend. The no-model baseline was refit on the 58. Still a pilot. Outputs:
+`docs/benchmarks/runs/2026-12-10/incumbent-postcutoff-v3/`.
+
+| System | v3 AUC (95% range), n=58 | Answered | Accuracy | v2 AUC, n=66 | Original T4, n=109 |
+|---|---|---|---|---|---|
+| GPT-6 Luna (Xhigh) | **0.79** (0.64-0.93) | 57/58 | 83% | 0.72 | 0.747 |
+| Gemini 4 Neon | 0.78 (0.64-0.91) | 58/58 | 78% | 0.75 | 0.838 |
+| GPT-6.1 Terra (Low) | 0.75 (0.58-0.89) | 55/58 | 79% | 0.70 | 0.770 |
+| Claude Sonnet 5.5 (Medium) | 0.73 (0.57-0.88) | 55/58 | 64% | 0.65 | 0.728 |
+| GLM 5.3 | 0.72 (0.56-0.85) | 58/58 | 71% | 0.66 | 0.73 |
+| MiMo-V2.6-Flash | 0.71 (0.53-0.88) | 58/58 | 64% | 0.69 | 0.714 |
+| Claude Haiku 5.5 (Medium) | 0.69 (0.54-0.83) | 58/58 | 57% | 0.67 | 0.623 |
+| DeepSeek V4 Pro | 0.64 (0.49-0.79) | 57/58 | 78% | 0.65 | 0.73 |
+| Record numbers only (no model) | 0.63 (0.43-0.81) | 58/58 | 72% | 0.54 | 0.787 |
+| GPT-4o mini | 0.46 (0.39-0.56) | 58/58 | 71% | 0.44 | 0.467 |
+
+| Web arm, n=58 (14 lost) | Kept/lost right | On lost | Winner right | Said found |
+|---|---|---|---|---|
+| Gemini 4 Neon + web | 47% | 29% | 45% | 48% |
+| Claude Sonnet 5.5 + web | 38% | 64% | 36% | 38% |
+| Claude Haiku 5.5 + web | 34% | 50% | 34% | 36% |
+
+Reading: removing the doubtful labels raises most models' scores by 0.02-0.08 (cleaner answers are easier to rank),
+and the top is now GPT-6 Luna, Gemini 4 Neon and GPT-6.1 Terra within 0.04 of each other, the same three that led the
+original test apart from Opus (not run here). Ranges still overlap for every model except GPT-4o mini, so no order among
+them is supported. Claude Sonnet and Haiku rank middling but are badly calibrated (Brier skill -0.30 / -0.36). Web search
+is still below the 76% keep rate because most of these recent awards are not found yet. Caveat added: removing cases the
+verifier could not confirm favours clear-cut cases, which may flatter every model equally.
+
+Dashboard: `#incumbent-postcutoff` now shows the 58-case numbers (datasets `incumbentPost` / `incumbentPostFind` rebuilt by
+`scripts/benchmarks-dashboard/build-incumbent-postcutoff.cjs`, which now reads the v3 archive by default).
+
+## Log
+
+- 2026-12-11: Harness pilot (3 models x 3 arms, B3/B4/B6, 1 run): Mindy-enforced evidence lifted decision-critical facts for Luna 4% to 19%, Haiku 14% to 24%, Opus 20% to 37%; Haiku with the harness beat Opus alone (24% against 20%). Held-out set frozen first.
+- 2026-12-11: T7 extension: 22 setups on one pooled bar (462 answers) plus a thoroughness pass. Opus high 22.8% decision-critical, Mistral Large 4 21.8%, Sonnet 17.9%, Haiku 17.8%, GPT-4o 6.5%. 5 of 451 completed answers judged to have researched enough. gpt-oss-120b: Groq and Bedrock within two points; reasoning setting and research behaviour matter, the host does not.
+- 2026-12-11: T7 archive correction: one transcript's account-scoped tool result removed; the runner no longer offers the nine account-scoped connector tools (`ACCOUNT_TOOLS`).
+- 2026-12-11: T7 Ask Mindy model choice, outside arm (model + Mindy MCP, 7 prompts x 3 runs): Opus 5.5 high 41% of pooled grounded facts, Opus medium 36%, Sonnet 33%, Haiku 32% at $0.01/answer, GPT-4o 19%, Terra 15%. In-app arm next (#3222).
+- 2026-12-10: T4 post-cutoff v3: the 22 pilot cases verified (14 confirm / 8 reject) → 58 scored, all verified (44/14). Rescored with no new calls: Luna 0.79, Gemini 0.78, Terra 0.75; baseline 0.63. Dashboard updated. Also fixed cut-off labels on the record-errors chart.
+- 2026-12-09: T4 post-cutoff v2: 838 parents labelled (582 by 12 labeller agents + 4 verifiers, 24 of 68 rejected), 66 scored (47/19). Facts: Gemini 4 Neon 0.75, Luna 0.72, Terra 0.70; record-numbers baseline 0.54 (was 0.79). Web arm 35-41% right: ~60% "not found" (post-cutoff awards not in search indexes). $19.77. Labeller/verifier agents, benchmark-run skill and budgeted runner added.
+- 2026-12-10: T4 post-cutoff v2 posted to the dashboard (`#incumbent-postcutoff`, two tables beside the original T4 numbers).
+- 2026-12-08: Follow-on finder held-out test set built and hand-labelled: 86 unseen parents (none in earlier labels), 47 scorable (27 kept / 20 lost), frozen inputs in `runs/2026-12-08/finder-holdout/`, labels in `scripts/incumbent-eval/labels-holdout.json`. For scoring #3152 and #3160.
+- 2026-12-07: T4 post-cutoff built and labelled (256 parents, 22 scored: 13 kept / 9 lost, follow-on signed on or after 2026-07-01); 10 systems + 3 web arms run, $7.19 spent. Too small to rank models (95% ranges 0.29-0.52 wide); re-run after DoD posting lag (about March 2027).
+- 2026-12-07: T6 proper on all 82 from BigQuery `awards` (Codex Local, read-only, 9.05 GB): BigQuery and USAspending agree 172/172. End date 90 days out: 83% within 90 days; 180 days: median +32; a year: median +154, 63% start >90 days later.
+
+- 2026-12-07: T6 proper on 43/82 (USAspending mod files): end date 90–180 days out is a good timer (67–79% within 90 days); a year out, 53% of follow-ons start >90 days later. Remaining 39 to come from BigQuery `awards` instead.
+
+- 2026-12-07: Open-weight baselines on T4 + T5 (GLM 5.3 best: 0.73 / 59.5%). T4 web finished (Gemini 67%/59% on losses, Terra 54%/24%). Held-out: Mindy (Haiku + Mindy data) 23/34 with 28 false alarms; Terra + web 21/34, 47. Key limit raised to $400; $195 used. Opus not rerun (cost).
+
+- 2026-12-06: T5 memory check (facts withheld): Sonnet 45%, Gemini 44%, Haiku 43.5% vs 43% baseline, so T5 scores are judgment, not recall. T3 held-out built (34 errors / 114 clean): Mindy checks 16/34 with 18 false alarms; Haiku 27/34, Sonnet + web 25/34. Opus + web T4 72% / 89% on losses. OpenRouter key exhausted ($170 of $165); Terra/Gemini web, open-weight baselines and Mindy held-out wait on a top-up.
+
+- 2026-12-06: T5 run on 7 more models (Opus 67%, Terra 63%, Sonnet/Luna 60%, Gemini/Haiku 58%); OpenRouter key limit raised to $165.
+- 2026-12-06: T5 built (100 hand-verified incumbent GAO losses, keyed on GAO's DIGEST); MiMo 56% / GPT-4o mini 43% vs 43% baseline. PR #3071 Codex findings fixed (7E20, place inputs, NAICS without PSC), merged with Reviewer A's concurrent fix.
+
+- 2026-12-06: Mindy follow-on finder scored on T4 (0/37 losses, 18 false keeps); any-winner fix built and pushed (`claude/kind-lovelace-brbw9s`). T5 GAO incumbent-loss candidates found (148).
+- 2026-12-06: T4 full set labelled (212 → 109 scored) and run on 11 models + baseline; web arm partial (2/5); posted to dashboard. BigQuery fixes handed to Builder 2 (`tasks/handoff-bigquery-unknown-not-zero-2026-12-06.md`). OpenRouter key at ~$8.67 of $100.
+- 2026-12-06: T4 pilot built and labelled (16 kept / 10 lost of 26 scored). AA vs Mindy table added to the dashboard.
+- 2026-12-06: T1 memory checks done (Terra 0.631, Luna 0.472). T2 Opus/Sonnet/Gemini added. T3 built, adjudicated
+  (28/20), Mindy fixes built (8 → 26 local). PRs #3056, #3071 opened. Ledger and run archive created.

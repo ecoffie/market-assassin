@@ -39,6 +39,30 @@ npm run db -- cron_jobs --select job_name,cron_expr,enabled --eq enabled=true
 **Env var is in prod:** `vercel env ls production | grep -i <VAR>`. Remember a var only binds on
 a build *after* `vercel env add` — trigger a fresh deploy.
 
+**Ask Mindy answer changes: the Claude + Mindy MCP baseline is the release bar** (Eric, 2026-11-27: "anything about
+Claude MCP should be a baseline benchmark … we don't have to copy but we can learn from them"). For every PR that
+changes Ask Mindy answers, the same fixed prompts answered by Claude with the Mindy MCP connector are the reference.
+**Hard gates** (block release): wrong or invented facts; a fact the baseline found, with tool support, that Ask Mindy
+misses; the dates policy; sourcing and attribution. **Soft signals** (reported, not blocking): structure, tone, length,
+approach. Each run writes `tasks/ask-mindy-vs-claude-mcp-<date>.md` with a learnings section. Design:
+`tasks/claude-mcp-baseline-benchmark-design.md`. **Built** (runner, graders, judge, report: #2636 #2637 #2642 #2655
+#2658). Run R1–R10 from `verify-ask-mindy` and run the full baseline against the preview for the reviewed SHA:
+
+```bash
+npx tsx scripts/ask-mindy-baseline.mts --set claude-mcp-baseline \
+  --host "$REVIEWED_PREVIEW_URL" --email "$INTERNAL_TEST_ACCOUNT" \
+  --judge --commit "$REVIEWED_PR_SHA" --flags "$REVIEWED_PREVIEW_FLAGS" \
+  --report "$LOCAL_REPORT_PATH"
+```
+
+Use the full reviewed SHA and a share-safe preview URL. Review the local report for private data before saving it
+as the PR's release artifact. For the normal gate, confirm every hard check ran and inspect the report as well as the exit
+status. Report any unavailable check as `BLOCKED` in the PR Proof with the affected prompts, reason and next step.
+
+**Until the operator transcripts are recorded**, run the same command with the judge and report enabled. B-prompts are
+graded absolutely. Record baseline-supported missed facts as `BLOCKED (baseline transcripts unavailable)` and attach a
+manual Claude + MCP side-by-side for the changed behavior. The manual comparison is interim evidence.
+
 **Panel renders what the API returns** (rendered rows == API rows): `/verify-panel <name>`.
 
 **Backfill/drainer progress:** `/backfill-status <job>` (drained vs stalled vs progressing).
@@ -50,11 +74,18 @@ a build *after* `vercel env add` — trigger a fresh deploy.
 Referencing a command that doesn't exist is worse than referencing none — the model burns turns
 looking for it. **If you add or remove one, update this table in the same commit.**
 
+`/verify-mindy` is a Claude Code command. It only opens `.cursor/skills/mindy-verification/SKILL.md`.
+Cursor, Codex and Grok read that skill directly. That file is the one procedure. Do not add another wrapper.
+
 | Invoke | Kind | Does |
 |---|---|---|
+| `/verify-mindy` | command | Customer-behavior verification for Ask Mindy, App/Map, Data Core, and Design/Output. Opens `.cursor/skills/mindy-verification/SKILL.md`. Read-only by default. A green CI run is not a pass. |
 | `/verify-prod` | command | Proves everything the latest ship touched is live |
 | `/verify-panel` | command | Rendered rows == API rows (the facet-bug class) |
 | `/backfill-status` | command | Drained vs progressing vs stalled |
+| `npx tsx scripts/release/flag-set.ts NAME VALUE --env <production/preview/development> --approval "<PR / Agent 4 verdict ref + approval message link>" [--replace] [--allow-star] [--operator <role>]` | script | **Production is changed by Eric or a named human operator (CLAUDE.md never-list); agents use `preview` and `development`.** For production the script asks for the variable name to be typed back at a terminal and refuses with no TTY. That is an accident guard against a mistyped `--env`, not an access control (a pseudo-terminal passes it): the never-list is enforced by keeping production-capable Vercel credentials out of agent environments. Sets ONE Vercel env var from a checkout whose `.vercel/project.json` names market-assassin. Refuses an existing var without `--replace`, `*` for any `*_ALLOWLIST`/`*_ACCOUNTS` without `--allow-star`, a missing approval, and an email in the approval (cite references, not people: the ledger is public). Value on stdin. `--replace` uses the CLI's in-place update when it exists; otherwise rm then add, and a failed add prints and records `REMOVED, NOT RE-ADDED`. A change the listing cannot confirm is recorded `UNCONFIRMED`, never dropped. Appends a public-safe line to `docs/ops/flag-ledger.md` (value only for booleans/integers; lists = count; secrets never). Reports NOT LIVE until the next build. Never redeploys. |
+| `npm run q -- <name> [--param k=v] [--json]` · `npm run q -- --list` | script | Named READ-ONLY query packs (`scripts/queries/*.sql` Postgres in a READ ONLY transaction with a 60 s timeout; `*.bq.sql` BigQuery with a 20 GB bytes cap). Parameters bind, never interpolate; a pack that is not a single SELECT/WITH is refused before it runs. Seeded: buyers-by-state, outcome-loop-coverage, paywall-drift, sol-id-fill-by-month, dup-txn-ids. Add a pack instead of pasting SQL into chat. |
+| `npx tsx scripts/verify-migration.ts --table T [--migration X.sql] [--expect-rows N] [--expect-columns a,b] [--expect-policies N] [--public]` | script | READ-ONLY post-apply check for one table (READ ONLY transaction, `DATABASE_URL`): exists · expected columns + types · RLS on · policy count · `has_table_privilege` for anon/authenticated (expected none unless `--public`; Supabase's default grants mean a migration that only enables RLS fails here — add `REVOKE ALL … FROM anon, authenticated`) · row count · the `schema_migrations` row with the on-disk checksum. Exits 1 on any mismatch. Apply runbook: `npm run migrate -- --go --only X.sql && npx tsx scripts/verify-migration.ts --table T --migration X.sql` (a runner "ok" is not proof — CLAUDE.md safety rule 2). |
 | `npm run ledger:audit` | script | Re-greps every fix's proof anchor in the ledger (`docs/repair-ledger/*.md` + the frozen `docs/REPAIR-LEDGER.md` archive) against the code — catches REVERTS (a stale preview that only LOOKS reverted is not flagged; it checks the code). `--ref main` audits what ships. Add a ledger row in the SAME commit as every non-trivial fix. |
 | `npm run verify:search` | script | ORACLE test for every search surface — hits the LIVE DB + asserts CORRECTNESS vs ground truth (not just non-empty): a real term returns notices that genuinely contain it; a garbage term returns 0 (no fabrication); a code-like term word-boundary-matches (M7 ≠ M776); **Andre's multi-word query "cyber cloud compliance network server"** returns many rows (regression guard — it once returned 0) and the top-10 match MORE terms than the bottom-10 (ranking works); location "FL" is genuinely pop-OR-office FL. Exits non-zero on any mismatch. `-- --json` machine-readable. |
 | `npm run verify:beginner-try` | script | SAM-cache oracle for `/try`. Never calls USASpending. Pinned regressions (lidar sentence, fix doors, janitorial, HVAC≠Dale Carnegie, vague follow-up, garbage empty) plus a reverse sample: distinctive nouns taken from live `sam_opportunities` titles, wrapped in beginner sentences. If the cache has the noun, `/try` must not return empty/follow-up. `-- --sample 250` (default) · `-- --pinned` · `-- --json`. |
@@ -78,3 +109,5 @@ A number/label on screen looks wrong → diagnose in THIS order before touching 
 3. **UI RENDER?** Data is right, presentation wrong → the component. Apply standing UI standards (counts at top · names not codes · chips clickable · spinner on load · legible contrast · vertical bars · no dead empty-state · jargon defined).
 Then: `/ui-fix` (render) → `/verify-panel` (prove) → `/deploy` → `/verify-prod`. Or hand the whole
 loop to the **fix-and-ship** agent, which owns symptom → cause → fix → proof → live in one shot.
+
+The assignment and pull-request loop that uses these recipes is `docs/agents/engineering-workflow.md`.

@@ -1,0 +1,75 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`briefings: resolved chain per task > defaults 1`] = `
+{
+  "daily": [
+    "openai gpt-4o-mini {"response_format":{"type":"json_object"},"max_completion_tokens":500}",
+    "groq openai/gpt-oss-120b {"temperature":0.7,"max_tokens":1524,"reasoning_effort":"low","response_format":{"type":"json_object"}}",
+    "anthropic claude-haiku-5-5 {"max_tokens":2548,"output_config":{"effort":"low"}}",
+  ],
+  "pursuit": [
+    "openai gpt-4o-mini {"response_format":{"type":"json_object"},"max_completion_tokens":500}",
+    "groq openai/gpt-oss-120b {"temperature":0.7,"max_tokens":1524,"reasoning_effort":"low","response_format":{"type":"json_object"}}",
+    "anthropic claude-opus-5-5 {"max_tokens":2548,"output_config":{"effort":"low"}}",
+  ],
+  "weekly": [
+    "openai gpt-4o-mini {"response_format":{"type":"json_object"},"max_completion_tokens":500}",
+    "groq openai/gpt-oss-120b {"temperature":0.7,"max_tokens":1524,"reasoning_effort":"low","response_format":{"type":"json_object"}}",
+    "anthropic claude-sonnet-5-5 {"max_tokens":2548,"output_config":{"effort":"low"}}",
+  ],
+}
+`;
+
+exports[`briefings: resolved chain per task > openai only 1`] = `
+{
+  "daily": [
+    "openai gpt-4o-mini {"response_format":{"type":"json_object"},"max_completion_tokens":500}",
+  ],
+  "pursuit": [
+    "openai gpt-4o-mini {"response_format":{"type":"json_object"},"max_completion_tokens":500}",
+  ],
+  "weekly": [
+    "openai gpt-4o-mini {"response_format":{"type":"json_object"},"max_completion_tokens":500}",
+  ],
+}
+`;
+
+exports[`briefings: resolved chain per task > overrides 1`] = `
+{
+  "daily": [
+    "openai gpt-env-daily-primary {"response_format":{"type":"json_object"},"max_completion_tokens":500}",
+    "groq llama-env-daily-groq {"temperature":0.7,"max_tokens":500,"response_format":{"type":"json_object"}}",
+    "anthropic claude-env-daily-fallback {"max_tokens":500}",
+  ],
+  "pursuit": [
+    "openai gpt-env-pursuit-fallback {"response_format":{"type":"json_object"},"max_completion_tokens":500}",
+    "groq openai/gpt-oss-120b {"temperature":0.7,"max_tokens":1524,"reasoning_effort":"low","response_format":{"type":"json_object"}}",
+    "anthropic claude-env-pursuit-primary {"max_tokens":500}",
+  ],
+  "weekly": [
+    "openai gpt-env-weekly-primary {"response_format":{"type":"json_object"},"max_completion_tokens":500}",
+    "groq llama-env-weekly-groq {"temperature":0.7,"max_tokens":500,"response_format":{"type":"json_object"}}",
+    "anthropic claude-env-weekly-fallback {"max_tokens":500}",
+  ],
+}
+`;
+
+exports[`briefings: resolved chain per task > retired groq 1`] = `
+{
+  "daily": [
+    "openai gpt-4o-mini {"response_format":{"type":"json_object"},"max_completion_tokens":500}",
+    "groq openai/gpt-oss-120b {"temperature":0.7,"max_tokens":1524,"reasoning_effort":"low","response_format":{"type":"json_object"}}",
+    "anthropic claude-haiku-5-5 {"max_tokens":2548,"output_config":{"effort":"low"}}",
+  ],
+  "pursuit": [
+    "openai gpt-4o-mini {"response_format":{"type":"json_object"},"max_completion_tokens":500}",
+    "groq openai/gpt-oss-120b {"temperature":0.7,"max_tokens":1524,"reasoning_effort":"low","response_format":{"type":"json_object"}}",
+    "anthropic claude-opus-5-5 {"max_tokens":2548,"output_config":{"effort":"low"}}",
+  ],
+  "weekly": [
+    "openai gpt-4o-mini {"response_format":{"type":"json_object"},"max_completion_tokens":500}",
+    "groq openai/gpt-oss-120b {"temperature":0.7,"max_tokens":1524,"reasoning_effort":"low","response_format":{"type":"json_object"}}",
+    "anthropic claude-sonnet-5-5 {"max_tokens":2548,"output_config":{"effort":"low"}}",
+  ],
+}
+`;

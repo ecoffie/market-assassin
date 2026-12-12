@@ -26,6 +26,7 @@ import { fiscalYearTimePeriod, latestCompleteFiscalYear } from '@/lib/utils/fisc
 import { DOD_SUBTIER_ALIASES } from '@/lib/usaspending/awarding-agency-filter';
 import {
   identityEstablishedEqual,
+  identityKey,
   resolveIdentitySpendingGrain,
   type CommandSpendingStatus,
   type RequestedIdentity,
@@ -38,7 +39,7 @@ const CONTRACT_AWARD_TYPES = ['A', 'B', 'C', 'D'];
 // WOSB/EDWOSB include their SOLE-SOURCE codes (WOSBSS, EDWOSBSS), as admin set-aside-stats and the map
 // already do — the bucket used to count only the competed codes, understating WOSB (VA report 2026-11-22).
 // VA's veteran codes (VSA "Veteran Set Aside" / veteran sole source) are deliberately NOT in SDVOSB: they
-// are Veteran-Owned (VOSB), a wider group, and counting them would overstate SDVOSB against its 3% goal.
+// are Veteran-Owned (VOSB), a wider group, and counting them would overstate SDVOSB against its goal (3% through FY2024, 5% from FY2025).
 // SBA is "Total Small Business Set-Aside (FAR 19.5)": TOTAL means the whole requirement was set aside, as
 // opposed to SBP "Partial". It is NOT an aggregate of all set-asides. The old label "Small Business (total
 // set-aside)" read as one (0.6% beside a 9.4% combined share for VA FY2026). The combined share is
@@ -71,11 +72,22 @@ export interface AgencySpendingDetailInput {
 /** amount / pct_of_total are null when that bucket's lookup FAILED (unknown, never $0). */
 export interface SetAsideSlice { label: string; codes: string[]; amount: number | null; pct_of_total: number | null }
 export interface SubAgencySlice { name: string; amount: number; pct_of_total: number }
-export type SubAgencyStructure = 'breakdown' | 'single_self_named' | 'none' | 'unavailable' | 'not_applicable';
+export type SubAgencyStructure =
+  | 'breakdown'
+  | 'single_self_named'
+  | 'sub_agency_scoped'
+  | 'sub_agency_not_supported'
+  | 'none'
+  | 'unavailable'
+  | 'not_applicable';
 
 export interface NestedSpending {
   scope: SpendingScope;
   scope_name: string | null;
+  /** USASpending agency filter tier used for these figures ('subtier' for sub-agencies/services, 'toptier' for departments). */
+  scope_tier?: 'toptier' | 'subtier' | null;
+  /** Parent toptier department when scoped to (or checked under) a sub-agency. */
+  parent_agency?: string | null;
   total: number | null;
 }
 
@@ -93,13 +105,17 @@ export interface AgencySpendingDetailResult {
   /** null = the sub-agency lookup FAILED (unknown, never "none"); [] = see sub_agency_structure. */
   sub_agencies: SubAgencySlice[] | null;
   /**
-   * breakdown          — component sub-agencies listed.
-   * single_self_named  — USASpending files every award under ONE sub-agency named like the department
-   *                      (VA: "Department of Veterans Affairs", $90.61B FY2026, confirmed live 2026-11-22);
-   *                      spending splits by contracting OFFICE, not sub-agency. Not an empty breakdown.
-   * none               — the lookup succeeded and returned no rows.
-   * unavailable        — the lookup failed (sub_agencies null).
-   * not_applicable     — a command/service request whose own spend is not established (parent-service path).
+   * breakdown                — component sub-agencies listed.
+   * single_self_named        — USASpending files every award under ONE sub-agency named like the department
+   *                            (VA: "Department of Veterans Affairs", $90.61B FY2026, confirmed live 2026-11-22);
+   *                            spending splits by contracting OFFICE, not sub-agency. Not an empty breakdown.
+   * sub_agency_scoped        — the requested entity is itself a USASpending awarding sub-agency (e.g. U.S. Coast Guard
+   *                            under DHS); all figures are scoped to this sub-agency, with no further sub-agency tier.
+   * sub_agency_not_supported — the requested entity is a recognized component under a parent department, but USASpending
+   *                            does not report it as a separate awarding sub-agency for this fiscal year.
+   * none                     — the lookup succeeded and returned no rows.
+   * unavailable              — the lookup failed (sub_agencies null).
+   * not_applicable           — a command/service request whose own spend is not established (parent-service path).
    */
   sub_agency_structure: SubAgencyStructure;
   set_aside_breakdown: SetAsideSlice[];
@@ -289,6 +305,45 @@ export function classifySubAgencies(
   return { sub_agencies: [], sub_agency_structure: 'none' };
 }
 
+function subAgencyIdentityKey(s: string): string {
+  return identityKey((s || '').replace(/&/g, ' AND '));
+}
+
+/**
+ * Match a recognized sub-agency (e.g. "U.S. Coast Guard") against the parent department's live
+ * USASpending awarding_subagency rows. Exact case-insensitive match or unique identity-key match
+ * only — never substring, and never the parent's own self-named row (so a component under VA
+ * can never borrow VA's department-wide dollars).
+ */
+export function matchAwardingSubAgency(
+  displayName: string,
+  parentName: string,
+  rows: Array<{ name?: string | null; amount?: number | null }>,
+): { name: string; amount: number | null } | null {
+  const target = displayName.trim();
+  if (!target) return null;
+  const targetLower = target.toLowerCase();
+  const targetKey = subAgencyIdentityKey(target);
+  const parentLower = parentName.trim().toLowerCase();
+
+  const candidates = rows
+    .filter((r) => {
+      const name = String(r.name ?? '').trim();
+      if (!name) return false;
+      if (name.toLowerCase() === parentLower || identityEstablishedEqual(name, parentName)) return false;
+      return true;
+    })
+    .map((r) => ({ name: String(r.name).trim(), amount: typeof r.amount === 'number' && Number.isFinite(r.amount) ? r.amount : null }));
+
+  const exact = candidates.filter((c) => c.name.toLowerCase() === targetLower);
+  if (exact.length === 1) return exact[0];
+  if (exact.length > 1) return null;
+
+  if (!targetKey) return null;
+  const byKey = candidates.filter((c) => subAgencyIdentityKey(c.name) === targetKey);
+  return byKey.length === 1 ? byKey[0] : null;
+}
+
 export async function getAgencySpendingDetail(input: AgencySpendingDetailInput): Promise<AgencySpendingDetailResult> {
   const trace: string[] = [];
   const fy = input.fiscalYear || latestCompleteFiscalYear();
@@ -304,6 +359,8 @@ export async function getAgencySpendingDetail(input: AgencySpendingDetailInput):
   }
 
   let resolved: { name: string; toptierCode: string; subAgency?: string } | null = null;
+  let subAgencyResolvedFromParent = false;
+  let subAgencyParentToptier: { name: string; toptierCode: string } | null = null;
   try {
     if (grain.serviceFetch) {
       const list = await agencyList();
@@ -315,6 +372,13 @@ export async function getAgencySpendingDetail(input: AgencySpendingDetailInput):
       }
     } else if (grain.toptierName) {
       resolved = await resolveToptier(grain.toptierName);
+    } else if (grain.established && grain.spendingScope === 'NOT_ESTABLISHED') {
+      if (grain.identity.parent) {
+        const parent = await resolveToptier(grain.identity.parent);
+        if (parent && !parent.subAgency) {
+          subAgencyParentToptier = { name: parent.name, toptierCode: parent.toptierCode };
+        }
+      }
     } else if (!grain.established) {
       resolved = await resolveToptier(input.agency || '');
     }
@@ -330,13 +394,73 @@ export async function getAgencySpendingDetail(input: AgencySpendingDetailInput):
   }
 
   if (grain.established && grain.spendingScope === 'NOT_ESTABLISHED') {
-    trace.push(`command spend NOT_ESTABLISHED for "${grain.displayName}" — not borrowing parent dollars`);
-    return emptyResult(fy, window, trace, {
-      agency: grain.displayName,
-      requested_identity: grain.identity,
-      spending: { scope: 'NOT_ESTABLISHED', scope_name: null, total: null },
-      command_spending: { status: 'NOT_ESTABLISHED' },
-    });
+    if (subAgencyParentToptier && grain.displayName) {
+      let parentSubRows: CategoryRow[];
+      try {
+        parentSubRows = await spendingByCategory('awarding_subagency', subAgencyParentToptier.name, window);
+      } catch (e) {
+        trace.push(`subagency lookup under ${subAgencyParentToptier.name} failed: ${e instanceof Error ? e.message : String(e)}`);
+        return emptyResult(fy, window, trace, {
+          agency: grain.displayName,
+          toptier_code: subAgencyParentToptier.toptierCode,
+          sub_agencies: null,
+          sub_agency_structure: 'unavailable',
+          requested_identity: grain.identity,
+          spending: {
+            scope: 'NOT_ESTABLISHED',
+            scope_name: null,
+            scope_tier: null,
+            parent_agency: subAgencyParentToptier.name,
+            total: null,
+          },
+          command_spending: { status: 'NOT_ESTABLISHED' },
+          degraded: true,
+        });
+      }
+      const matchedSub = matchAwardingSubAgency(grain.displayName, subAgencyParentToptier.name, parentSubRows);
+      if (matchedSub) {
+        resolved = {
+          name: subAgencyParentToptier.name,
+          toptierCode: subAgencyParentToptier.toptierCode,
+          subAgency: matchedSub.name,
+        };
+        subAgencyResolvedFromParent = true;
+        trace.push(`matched awarding sub-agency "${matchedSub.name}" under ${subAgencyParentToptier.name} (${subAgencyParentToptier.toptierCode})`);
+      } else {
+        trace.push(`"${grain.displayName}" is not a separate USASpending awarding sub-agency under ${subAgencyParentToptier.name} for FY${fy}`);
+        return emptyResult(fy, window, trace, {
+          agency: grain.displayName,
+          toptier_code: subAgencyParentToptier.toptierCode,
+          sub_agencies: [],
+          sub_agency_structure: 'sub_agency_not_supported',
+          requested_identity: grain.identity,
+          spending: {
+            scope: 'NOT_ESTABLISHED',
+            scope_name: null,
+            scope_tier: null,
+            parent_agency: subAgencyParentToptier.name,
+            total: null,
+          },
+          command_spending: { status: 'NOT_ESTABLISHED' },
+        });
+      }
+    } else {
+      trace.push(`command spend NOT_ESTABLISHED for "${grain.displayName}" — not borrowing parent dollars`);
+      return emptyResult(fy, window, trace, {
+        agency: grain.displayName,
+        sub_agencies: [],
+        sub_agency_structure: 'sub_agency_not_supported',
+        requested_identity: grain.identity,
+        spending: {
+          scope: 'NOT_ESTABLISHED',
+          scope_name: null,
+          scope_tier: null,
+          parent_agency: grain.identity.parent,
+          total: null,
+        },
+        command_spending: { status: 'NOT_ESTABLISHED' },
+      });
+    }
   }
 
   if (!resolved) {
@@ -361,7 +485,7 @@ export async function getAgencySpendingDetail(input: AgencySpendingDetailInput):
 
   const [totalRows, subRows, recipientSbRows, ...bucketRows] = await Promise.all([
     spendingByCategory('awarding_agency', resolved.name, window, undefined, sub).catch((e) => { trace.push(`total: ${e.message}`); return null; }),
-    parentService
+    parentService || subAgencyResolvedFromParent
       ? Promise.resolve([] as CategoryRow[])
       : spendingByCategory('awarding_subagency', resolved.name, window, undefined, sub).catch((e) => { trace.push(`subagency: ${e.message}`); return null; }),
     spendingByCategory('awarding_agency', resolved.name, window, undefined, sub, ['small_business']).catch((e) => { trace.push(`recipient_sb: ${e.message}`); return null; }),
@@ -388,7 +512,7 @@ export async function getAgencySpendingDetail(input: AgencySpendingDetailInput):
   const identityFields = grain.established
     ? {
         requested_identity: grain.identity,
-        command_spending: { status: grain.commandSpending } as { status: CommandSpendingStatus },
+        command_spending: { status: subAgencyResolvedFromParent ? ('NOT_APPLICABLE' as const) : grain.commandSpending } as { status: CommandSpendingStatus },
       }
     : {
         requested_identity: {
@@ -399,12 +523,31 @@ export async function getAgencySpendingDetail(input: AgencySpendingDetailInput):
         command_spending: { status: 'NOT_APPLICABLE' as const },
       };
 
+  const spendingScope: SpendingScope = subAgencyResolvedFromParent
+    ? 'REQUESTED'
+    : grain.established
+      ? grain.spendingScope
+      : 'REQUESTED';
+  const spendingScopeName = subAgencyResolvedFromParent
+    ? displayName
+    : grain.established
+      ? grain.spendingScopeName
+      : displayName;
+  const spendingMeta = {
+    scope: spendingScope,
+    scope_name: spendingScopeName || displayName,
+    scope_tier: (sub ? 'subtier' : 'toptier') as 'toptier' | 'subtier',
+    ...(sub ? { parent_agency: resolved.name } : {}),
+  };
+
   if (totalRows === null) {
     return emptyResult(fy, window, trace, {
       agency: displayName,
       toptier_code: resolved.toptierCode,
+      sub_agencies: null,
+      sub_agency_structure: 'unavailable',
       ...identityFields,
-      spending: { scope: grain.established ? grain.spendingScope : 'REQUESTED', scope_name: grain.spendingScopeName || displayName, total: null },
+      spending: { ...spendingMeta, total: null },
       degraded: true,
     });
   }
@@ -412,7 +555,9 @@ export async function getAgencySpendingDetail(input: AgencySpendingDetailInput):
   const total = (totalRows || []).reduce((s, r) => s + (r.amount || 0), 0);
   const pct = (n: number) => (total > 0 ? Math.round((n / total) * 1000) / 10 : 0);
 
-  const { sub_agencies, sub_agency_structure } = classifySubAgencies(subRows, resolved.name, parentService, pct);
+  const { sub_agencies, sub_agency_structure } = subAgencyResolvedFromParent
+    ? { sub_agencies: [] as SubAgencySlice[], sub_agency_structure: 'sub_agency_scoped' as SubAgencyStructure }
+    : classifySubAgencies(subRows, resolved.name, parentService, pct);
 
   // A small nonzero bucket keeps two decimals (VA VOSB is 0.034%): one decimal printed it as "0.0%".
   const bucketPct = (n: number) => {
@@ -440,9 +585,6 @@ export async function getAgencySpendingDetail(input: AgencySpendingDetailInput):
     ? null
     : Math.round((recipientAmount / total) * 1000) / 10;
 
-  const spendingScope: SpendingScope = grain.established ? grain.spendingScope : 'REQUESTED';
-  const spendingScopeName = grain.established ? grain.spendingScopeName : displayName;
-
   return {
     agency: displayName,
     toptier_code: resolved.toptierCode,
@@ -458,8 +600,7 @@ export async function getAgencySpendingDetail(input: AgencySpendingDetailInput):
     recipient_small_business_share: recipientShare,
     ...identityFields,
     spending: {
-      scope: spendingScope,
-      scope_name: spendingScopeName,
+      ...spendingMeta,
       total,
     },
     degraded: false,

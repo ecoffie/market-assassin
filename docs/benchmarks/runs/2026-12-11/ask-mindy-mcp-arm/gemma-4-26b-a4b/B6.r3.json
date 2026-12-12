@@ -1,0 +1,25 @@
+{
+ "id": "B6",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gemma-4-26b-a4b",
+ "model": "google/gemma-4-26b-a4b-it",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "For the Department of Defense (the primary buyer near Fort Liberty/Fort Bragg), the statutory goal for **SDVOSB** contracts is **5%** (starting in FY2025 per the FY2024 NDAA). \n\nBased on recent spending indicators, the current actual set-aside share for SDVOSBs in the DoD is quite low (approximately **0.2%**). This indicates a significant gap between the current set-aside obligations and the mandated goal, which may represent an opportunity for qualified SDVOSBs to demonstrate how they can support the mission.\n\nTo show you exactly where the money is and where you should start, I need to know your industry. \n\n**What do you sell?**",
+ "tool_calls": [
+  {
+   "tool": "get_sba_goaling_share",
+   "args": {
+    "agency": "Department of Defense"
+   },
+   "result_excerpt": "{\"agency\":\"Department of Defense\",\"fiscal_year\":2026,\"total_obligated\":455626446647.26,\"spending_scope\":\"REQUESTED\",\"recipient_small_business_share\":19.4,\"goals\":[{\"key\":\"small_business\",\"category\":\"Small Business (prime): combined set-aside-code share\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":23,\"actual_setaside_pct\":5.3,\"gap_pct\":-17.7,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 23% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"sdb_8a\",\"category\":\"8(a) / SDB\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":5,\"actual_setaside_pct\":1.2,\"gap_pct\":-3.8,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 5% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"sdvosb\",\"category\":\"SDVOSB\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":5,\"actual_setaside_pct\":0.2,\"gap_pct\":-4.8,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 5% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"wosb\",\"category\":\"WOSB / EDWOSB\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":5,\"actual_setaside_pct\":0.1,\"gap_pct\":-4.9,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 5% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"hubzone\",\"category\":\"HUBZone\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":3,\"actual_setaside_pct\":0.05,\"gap_pct\":-2.9,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 3% statutory goal (not SBA Scorecard achievement)\"}],\"_meta\":{\"grounded\":true,\"degraded\":false,\"fiscal_year\":2026,\"small_business_setaside_share\":5.3,\"recipient_small_business_share\":19.4,\"meets_small_business_goal\":false,\"basis\":\"SET-ASIDE INDICATOR: set-aside-CODE obligations (USASpending) vs. statutory government-wide goals — a FLOOR on true small-business achievement, NOT the official SBA Scorecard (small firms also win full-and-open dollars this does not count). The Small Business (prime) row is the COMBINED set-aside-code share (every set-aside program summed). recipient_small_business_share is a separate, broader read of who won (small-business recipients, set-aside or not). Neither share is the 23% goaling figure (different eligible-dollar base). toptier_code 097 on a Navy row is the DoD parent, not a claim the dollars are all of DoD.\",\"goal_source\":\"15 U.S.C. 644(g). The SDVOSB goal is 3% through FY2024 and 5% from FY2025 (Pub. L. 118-31, FY2024 NDAA, §863).\",\"result_state\":\"results\",\"ignored_args\":[]}}\nMindy credits: 76205 remaining · this call used 10 credits."
+  }
+ ],
+ "rounds": 1,
+ "input_tokens": 49280,
+ "output_tokens": 1888,
+ "cost_usd": 0.0018478319040000002,
+ "seconds": 36,
+ "error": null
+}

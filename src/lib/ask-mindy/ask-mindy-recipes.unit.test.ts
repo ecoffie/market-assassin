@@ -9,14 +9,14 @@ import { isMcpTool, toolParameters } from '@/lib/mcp/tool-registry';
 afterEach(() => vi.unstubAllEnvs());
 
 describe('recipe contracts', () => {
-  it('declares all ten spec recipes', () => {
-    expect(RECIPE_IDS).toHaveLength(10);
+  it('declares the ten spec recipes plus Capability Statement v1', () => {
+    expect(RECIPE_IDS).toHaveLength(11);
     for (const id of RECIPE_IDS) expect(RECIPES[id].id).toBe(id);
   });
 
   it('builds the three high-priority recipes first; the rest are declared, not implemented', () => {
     const built = RECIPE_IDS.filter(isImplemented);
-    expect(built.sort()).toEqual(['opportunity_deep_dive', 'profile_setup', 'where_to_start']);
+    expect(built.sort()).toEqual(['capability_statement', 'opportunity_deep_dive', 'profile_setup', 'where_to_start']);
   });
 
   it('every step tool is a real MCP tool, and every arg a step can produce is a real parameter of it', () => {

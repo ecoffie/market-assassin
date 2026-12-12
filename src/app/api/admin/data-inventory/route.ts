@@ -30,7 +30,9 @@ import { FORECAST_SOURCE_AGENCY_CODES } from '@/lib/forecasts/agency-identity';
 import { CONTACT_KIND_GOVERNMENT, CONTACT_KIND_VENDOR } from '@/lib/gov-contacts/contact-kind';
 import { readAllPages } from '@/lib/paged-read';
 import { CHANGE_FIELD_LABEL, classifyLeaderboardMovement, type RankRow } from '@/lib/data-core/observation';
+import { readUeiCoverage, UEI_COVERAGE_BASIS, UEI_COVERAGE_KEYS } from '@/lib/data-core/uei-coverage';
 import { AWARDS_INGEST_STALE_DAYS, classifyFreshness, resolveAwardsIngestClocks } from '@/lib/awards-ingest/clocks';
+import { describeLaggardDebt, openLaggardDebt } from '@/lib/awards-ingest/laggard-debt';
 import {
   computeTotals,
   countUpstreamPublishers,
@@ -82,6 +84,7 @@ const CRON_JOBS = {
   contractorJobs: ['sync-contractor-jobs'],
   research: ['snapshot-multisite-nih', 'snapshot-multisite-darpa', 'snapshot-multisite-nsf'],
   gao: ['institute-gao-sync'],
+  gaoProtests: ['sync-gao-protests'],
   legislation: ['institute-legislation-sync'],
   dodSbir: ['sync-dod-sbir'],
   budgetIntel: ['sync-budget-intel'],
@@ -200,6 +203,8 @@ export async function GET(request: NextRequest) {
         ['events', hc('sam_events')],
         ['dodaac', hc('dodaac_directory')],
         ['dibbs', hc('dibbs_rfqs')],
+        ['gaoProtests', hc('gao_protest_decisions')],
+        ['gaoProtestsDecisionFound', hc('gao_protest_decisions', (q) => q.eq('text_status', 'decision_found'))],
         ['grants', hc('grants_cache')],
         ['jobPostings', hc('contractor_job_postings')],
         ['jobPostingsJsearch', hc('contractor_job_postings', (q) => q.eq('source', 'jsearch'))],
@@ -247,6 +252,8 @@ export async function GET(request: NextRequest) {
         ['forecasts', edgeValue(sb, 'agency_forecasts', 'updated_at')],
         ['events', edgeValue(sb, 'sam_events', 'extracted_at')],
         ['dibbs', edgeValue(sb, 'dibbs_rfqs', 'synced_at')],
+        ['gaoProtests', edgeValue(sb, 'gao_protest_decisions', 'loaded_at')],
+        ['gaoProtestsPubMax', edgeValue(sb, 'gao_protest_decisions', 'published_date')],
         ['grants', edgeValue(sb, 'grants_cache', 'synced_at')],
         ['jobPostings', edgeValue(sb, 'contractor_job_postings', 'last_seen_at')],
         ['dodaac', edgeValue(sb, 'dodaac_directory', 'updated_at')],
@@ -325,10 +332,14 @@ export async function GET(request: NextRequest) {
   // notes, so the warehouse's data date is read without scanning 65M BigQuery rows.
   const awardClocks = resolveAwardsIngestClocks({ notes: bqAwardsRow?.notes, lastBuilt: bqAwardsBuilt });
   const awardFreshness = classifyFreshness({ clocks: awardClocks, now: now.toISOString() });
+  // An uncovered laggard cohort (#3142) is a known hole recorded by the failed weekly run. While it is open the
+  // warehouse cannot read CURRENT, even when the clocks of an earlier run are still inside their window.
+  const laggardDebt = openLaggardDebt(bqAwardsRow?.notes, awardClocks);
   const awardState: FreshnessState =
-    awardFreshness.status === 'healthy' ? 'CURRENT'
-      : awardFreshness.status === 'unmeasured' ? 'UNKNOWN'
-        : 'STALE'; // upstream_stale and ingest_broken both mean the data is behind
+    laggardDebt ? 'STALE'
+      : awardFreshness.status === 'healthy' ? 'CURRENT'
+        : awardFreshness.status === 'unmeasured' ? 'UNKNOWN'
+          : 'STALE'; // upstream_stale and ingest_broken both mean the data is behind
 
   // ── Control-plane helpers ─────────────────────────────────────────────────────
   const instances = controlPlane.instances ?? [];
@@ -528,7 +539,9 @@ export async function GET(request: NextRequest) {
           runAgeDays: awardFreshness.runAgeDays,
           staleAfterDays: AWARDS_INGEST_STALE_DAYS,
         },
+        ...(laggardDebt ? { laggardDebt } : {}),
         detail: [
+          ...(laggardDebt ? [describeLaggardDebt(laggardDebt)] : []),
           `ingest: ${awardFreshness.status}`
             + (awardFreshness.sourceAgeDays != null ? ` · source ${awardFreshness.sourceAgeDays}d behind` : '')
             + (awardFreshness.runAgeDays != null ? ` · last run ${awardFreshness.runAgeDays}d ago` : ''),
@@ -756,6 +769,16 @@ export async function GET(request: NextRequest) {
         detail: e.gaoPubMin && e.gaoPubMax ? `publication range ${e.gaoPubMin} → ${e.gaoPubMax}` : undefined }),
       surface: { state: 'customer_readable', tools: ['get_agency_intel', 'understand_customer'], note: 'reached as cited evidence behind sourced pain points' },
       upstreams: ['gao'], provenance: 'GAO reports RSS → institute_sources. Every row carries the GAO document number and URL.',
+    },
+    {
+      key: 'gao_protest_decisions', label: 'GAO bid protest decisions (published)', kind: 'source_corpus',
+      stored: c.gaoProtests, unit: 'decisions',
+      breakdown: [{ label: 'with the decision text located ("Matter of:")', count: c.gaoProtestsDecisionFound }],
+      headlineContribution: c.gaoProtests,
+      freshness: fresh({ asOf: e.gaoProtests, cadenceHours: 24, basis: 'MAX(gao_protest_decisions.loaded_at)', jobs: CRON_JOBS.gaoProtests,
+        detail: `Seeded from the KMisener90 CC-BY dataset (2009-05-04 → 2025-12-22); sync-gao-protests adds newly published decisions from gao.gov, one request per run. Newest published: ${e.gaoProtestsPubMax ?? 'unmeasured'}. Unmeasured until migration 20261204_gao_protest_decisions.sql is applied.` }),
+      surface: { state: 'internal_only', tools: [], note: 'no reader yet; planned for proposal evaluation' },
+      upstreams: ['gao'], provenance: 'Published GAO bid protest decisions only (unpublished dismissals are absent). Dataset rows cite repo + commit; collector rows cite gao.gov and the fetch date.',
     },
     {
       key: 'gao_historical', label: 'GAO testimonies — historical (1993–2000)', kind: 'source_corpus',
@@ -1031,7 +1054,7 @@ async function measureObservation(sb: Sb) {
   const hc = (t: string, f?: (q: Sb) => Sb) => headCount(sb, t, f);
   const TRACKED = Object.keys(CHANGE_FIELD_LABEL);
 
-  const [rcTotal, rcByField, rcFirst, rcLast, rcLatest, series, lbTotal, icRows] = await Promise.all([
+  const [rcTotal, rcByField, rcFirst, rcLast, rcLatest, series, lbTotal, icRows, ueiRows] = await Promise.all([
     hc('recompete_changes'),
     Promise.all(TRACKED.map(async (f) => ({ field: f, label: CHANGE_FIELD_LABEL[f], count: await hc('recompete_changes', (q) => q.eq('field', f)) }))),
     edgeValue(sb, 'recompete_changes', 'observed_at', { asc: true }),
@@ -1065,6 +1088,15 @@ async function measureObservation(sb: Sb) {
           { maxRows: 20_000 },
         );
         return res.error || !res.exhausted ? null : res.rows;
+      } catch { return null; }
+    })(),
+    // Customer UEI coverage: the latest 30 days of the four stored keys (a read failure → null = unknown, never 0).
+    (async () => {
+      try {
+        // truncation-ok: a deliberate latest-window read (4 keys × ~30 days); only the newest stored day is used.
+        const { data, error } = await sb.from('daily_metric_snapshots').select('snapshot_date, metric_key, value')
+          .in('metric_key', Object.values(UEI_COVERAGE_KEYS)).order('snapshot_date', { ascending: false }).limit(120);
+        return error ? null : (data as Array<{ snapshot_date: string; metric_key: string; value: number }>);
       } catch { return null; }
     })(),
   ]);
@@ -1154,6 +1186,10 @@ async function measureObservation(sb: Sb) {
       lastChanged: icRows[0]?.changed_at ?? null,
       latest: icRows.slice(0, 3).map((r) => ({ agency: r.canonical_agency, changeType: r.change_type, value: r.new_value, at: r.changed_at })),
       basis: 'Changes to GAO-backed strategic intelligence (agency_pain_points_db). A different kind of change from procurement movement — never added to it.',
+    } : null,
+    ueiCoverage: ueiRows ? {
+      ...readUeiCoverage(ueiRows),
+      basis: UEI_COVERAGE_BASIS,
     } : null,
   };
 }

@@ -1,0 +1,17 @@
+{
+ "id": "B5",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "mistral-small",
+ "model": "mistralai/mistral-small-2603",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "Here is a tailored **Capability Statement** for **Larkspur Field Services LLC**, framed for **Army facilities buyers**. All claims are grounded in the synthetic data you provided.\n\n---\n\n**LARKSPUR FIELD SERVICES LLC**\n*Service-Disabled Veteran-Owned Small Business (SDVOSB)*\n\n**Headquarters:**\nFayetteville, North Carolina\n**Contact:** info@larkspur.example.com\n**Website:** [Not provided]\n**UEI:** [Not provided]\n**CAGE Code:** [Not provided]\n\n---\n\n### **Core Competencies for Army Facilities**\nLarkspur Field Services LLC delivers **reliable, responsive, and mission-ready facilities support** to Army installations, ensuring operational readiness and compliance with federal standards. Our expertise spans:\n\n- **Facilities Operations & Maintenance**\n  HVAC systems, electrical, and plumbing for barracks, administrative buildings, and medical facilities.\n  *Relevant NAICS:* 561210 (Facilities Support Services)\n\n- **Grounds Maintenance & Snow Removal**\n  Landscape upkeep, irrigation, and seasonal snow/ice management for high-traffic areas.\n  *Relevant NAICS:* 561730 (Landscaping Services)\n\n- **Minor Construction & Renovation**\n  Capital improvement projects under $2M, including ADA compliance upgrades and facility refreshes.\n  *Relevant NAICS:* 238220 (Plumbing, Heating, and Air-Conditioning Contractors)\n\n---\n\n### **Why Choose Larkspur for Army Work?**\n✅ **SDVOSB-Certified** – Prioritized access to Army set-aside opportunities.\n✅ **Proven Past Performance** – Experience maintaining critical facilities for government and healthcare clients.\n✅ **Emergency-Ready** – 24-hour response within 60 miles of Fayetteville, NC (home to Fort Bragg).\n✅ **Compliance-Focused** – OSHA 30-certified supervisors ensure safety and adherence to Army standards.\n\n---\n\n### **Past Performance Highlights**\n*(Synthetic examples for credibility)*\n- **County Government Facilities Maintenance** (2021–2024)\n  $1.2M contract for HVAC, electrical, and plumbing upkeep across 12 buildings.\n- **Regional Hospital HVAC Replacement** (2023)\n  $640K project delivering 24/7 climate control for patient care areas.\n- **Subcontractor Support on Army Base Grounds Maintenance** (2022–2023)\n  $310K contribution to prime contractor’s landscaping and snow removal operations.\n\n---\n### **Differentiators for Army Buyers**\n🔹 **Local Presence** – Fayetteville, NC, proximity to Fort Bragg enables rapid mobilization.\n🔹 **Bonded & Insured** – Single $3M / Aggregate $8M bonding capacity meets Army contract requirements.\n🔹 **Small Business Agility** – Streamlined decision-making for quick turnaround on urgent tasks.\n\n---\n### **Contact Us**\n**Business Development:**\n[Your Name]\ninfo@larkspur.example.com\n(910) 555-01XX\n\n---\n**Note:** This statement is based on synthetic data provided for demonstration. Replace placeholder details (UEI, CAGE, contact names, etc.) with your actual credentials before use.",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 26104,
+ "output_tokens": 921,
+ "cost_usd": 0.00099276,
+ "seconds": 7,
+ "error": null
+}

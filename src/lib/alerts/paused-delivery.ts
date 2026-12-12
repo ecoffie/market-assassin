@@ -2,7 +2,7 @@
  * Preserve an explicit unsubscribe across writers that exist to SAVE TARGETING
  * or REFRESH PAID STATE — not to turn mail back on.
  *
- * Reproduced 2026-09-13 on Adam.Sokolowski01@gmail.com: he clicked Unsubscribe
+ * Reproduced 2026-09-13 on <customer email>: he clicked Unsubscribe
  * (GET /api/alerts/unsubscribe → alerts_enabled=false, alert_frequency=paused)
  * then a later targeting save re-enabled daily mail because:
  *   • POST /api/alerts/save-profile always wrote alerts_enabled=true

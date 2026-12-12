@@ -9,38 +9,16 @@
  * - user_briefing_profile (alert configs)
  * - user_alert_settings (MA Premium alerts)
  * - user_search_history (OH searches)
- * - purchases from SHOP database (shop.govcongiants.com)
+ * - purchases from our own records (purchases_canonical; both webhooks write there. The shop is no longer used.)
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { isExcludedFromMetrics } from '@/lib/mindy/campaign-exclusions';
+import { loadOwnPurchases } from '@/lib/billing/legacy-tool-buyers';
+import { metricsRegistryUnavailable } from '@/lib/mindy/metrics-registry-guard';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
-const SHOP_ADMIN_PASSWORD = 'admin123'; // shop uses different password
-
-interface ShopPurchase {
-  id: string;
-  email: string;
-  productId: string;
-  productName: string;
-  amountPaid: number;
-  createdAt: string;
-}
-
-async function fetchShopPurchases(): Promise<ShopPurchase[]> {
-  try {
-    const res = await fetch('https://shop.govcongiants.com/api/admin/purchases-report?days=365', {
-      headers: { 'x-admin-password': SHOP_ADMIN_PASSWORD },
-      next: { revalidate: 0 },
-    });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return data.purchases || [];
-  } catch {
-    return [];
-  }
-}
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -49,6 +27,8 @@ export async function GET(request: NextRequest) {
   if (password !== ADMIN_PASSWORD) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const registryGate = metricsRegistryUnavailable(); // never a fallback number on a registry outage
+  if (registryGate) return registryGate;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -90,7 +70,7 @@ async function readAllRows<T>(
 }
 
   // Fetch shop purchases in parallel with local queries
-  const shopPurchasesPromise = fetchShopPurchases();
+  const shopPurchasesPromise = loadOwnPurchases(getSupabase());
 
   // Get leads (free users)
   const { data: leadsRaw, error: leadsError } = await readAllRows<Record<string, unknown>>((from, to) => getSupabase()
@@ -106,18 +86,18 @@ async function readAllRows<T>(
     .order('created_at', { ascending: false })
     .range(from, to));
 
-  // Get shop purchases (actual Stripe transactions from SHOP database)
-  const shopPurchases = await shopPurchasesPromise;
+  // Purchases from our own records (purchases_canonical). A failed read is reported as unknown, never zero purchases.
+  const shopReport = await shopPurchasesPromise;
+  const ownPurchases = shopReport.ok ? shopReport.purchases : [];
 
-  // Convert shop purchases to standard format
-  const purchases = shopPurchases.map(p => ({
+  const purchases = ownPurchases.map(p => ({
     email: p.email,
-    product_name: p.productName,
+    product_name: p.productName ?? null,
     product_id: p.productId,
-    amount: p.amountPaid,
-    created_at: p.createdAt,
+    amount: p.amountCents == null ? null : p.amountCents / 100,
+    created_at: String(p.createdAt ?? ''),
   }));
-  const purchasesError = shopPurchases.length === 0 ? { message: 'No purchases from shop or fetch failed' } : null;
+  const purchasesError = shopReport.ok ? null : { message: `purchases unavailable (${shopReport.reason}): purchase counts are unknown, not zero` };
 
   // The real per-user profile+alert config all lives in user_notification_settings now.
   // Both user_briefing_profile and user_alert_settings are dead tables (never existed /
@@ -262,14 +242,19 @@ async function readAllRows<T>(
     p.access_recompete || p.access_contractor_db || p.access_content_standard || p.access_content_full_fix
   ) || [];
 
+  // Every number derived from purchases is UNKNOWN when the purchase records could not be read: null, never a computed 0 or
+  // "everyone is free" (Reviewer B on #2833). Profile-flag counts (paying_customers) do not depend on the shop.
+  const shopKnown = shopReport.ok;
+  const k = <T,>(v: T): T | null => (shopKnown ? v : null);
   return NextResponse.json({
+    purchase_records: shopKnown ? 'available' : 'unavailable',
     summary: {
       total_leads: leads?.length || 0,
       total_profiles: profiles?.length || 0,
-      total_purchases: purchases?.length || 0,
-      unique_buyers: purchaseEmails.size,
-      free_users: freeUsers.length,
-      oh_free_users: ohFreeUsers.length,
+      total_purchases: k(purchases?.length || 0),
+      unique_buyers: k(purchaseEmails.size),
+      free_users: k(freeUsers.length),
+      oh_free_users: k(ohFreeUsers.length),
       users_with_searches: uniqueSearchUsers.size,
       users_with_alert_config: briefingProfiles?.length || 0,
       users_with_ma_alerts: alertSettings?.length || 0,
@@ -289,45 +274,45 @@ async function readAllRows<T>(
         tier: 'free',
         description: 'Free users - 5 SAM opps/week',
         alert_limit: 5,
-        count: ohFreeUsers.length,
-        emails: ohFreeUsers.slice(0, 20),
+        count: k(ohFreeUsers.length),
+        emails: k(ohFreeUsers.slice(0, 20)),
       },
       oh_pro: {
         tier: 'pro',
         description: 'OH Pro buyers - 15 SAM opps/week',
         alert_limit: 15,
-        count: ohProBuyers.length,
-        emails: ohProBuyers,
+        count: k(ohProBuyers.length),
+        emails: k(ohProBuyers),
       },
       any_paid_tool: {
         tier: 'pro',
         description: 'Other paid tools (Recompete, ContractorDB, etc) - 15 SAM opps/week',
         alert_limit: 15,
-        count: proTierBuyers.length,
-        emails: proTierBuyers,
+        count: k(proTierBuyers.length),
+        emails: k(proTierBuyers),
       },
       ma_standard: {
         tier: 'ma_standard',
         description: 'MA Standard buyers - 15 SAM opps/week, briefings $29/mo',
         alert_limit: 15,
         briefings_included: false,
-        count: maBuyers.length,
-        emails: maBuyers,
+        count: k(maBuyers.length),
+        emails: k(maBuyers),
       },
       ma_premium: {
         tier: 'ma_premium',
         description: 'MA Premium / Ultimate Bundle - 15 SAM opps + FREE briefings, AI recs $49/mo',
         alert_limit: 15,
         briefings_included: true,
-        count: maPremiumBuyers.length,
-        emails: maPremiumBuyers,
+        count: k(maPremiumBuyers.length),
+        emails: k(maPremiumBuyers),
       },
     },
     // Total paying customers (from actual purchases)
-    total_paying_customers: purchaseEmails.size,
+    total_paying_customers: k(purchaseEmails.size),
     // All customers who get 15 opps (any purchase)
-    pro_tier_total: ohProBuyers.length + proTierBuyers.length + maBuyers.length + maPremiumBuyers.length,
-    purchases_by_product: (() => {
+    pro_tier_total: k(ohProBuyers.length + proTierBuyers.length + maBuyers.length + maPremiumBuyers.length),
+    purchases_by_product: k((() => {
       const byProduct: Record<string, string[]> = {};
       purchases?.forEach(p => {
         const product = p.product_name || p.product_id || 'unknown';
@@ -341,12 +326,12 @@ async function readAllRows<T>(
         count: emails.length,
         emails,
       }));
-    })(),
-    all_buyers: [...purchasesByEmail.entries()].map(([email, purchases]) => ({
+    })()),
+    all_buyers: k([...purchasesByEmail.entries()].map(([email, purchases]) => ({
       email,
       total_spent: purchases.reduce((sum, p) => sum + p.amount, 0),
       purchases: purchases.map(p => p.product),
-    })),
+    }))),
     raw: {
       leads: leads?.slice(0, 50),
       profiles: profiles?.slice(0, 50),

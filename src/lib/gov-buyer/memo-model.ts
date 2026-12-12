@@ -17,7 +17,8 @@
  * is "the lookup failed".
  */
 
-import type { MarketResearchResult, ScoredEntity } from '@/lib/gov-buyer/market-research';
+import { RULE_OF_TWO_EXCLUSION_LABEL, type MarketResearchResult, type RuleOfTwoExclusion, type ScoredEntity } from '@/lib/gov-buyer/market-research';
+import { measuredCapableDepth } from '@/lib/gov-buyer/capable-depth';
 import type { AcquisitionContext } from '@/lib/gov-buyer/acquisition-context';
 import type { CompetitionDepth } from '@/lib/analytics/competition-depth';
 
@@ -27,6 +28,31 @@ export const TIER_LABEL: Record<string, string> = {
   emerging: 'Emerging',
   registered_only: 'Registered Only',
 };
+
+/**
+ * §3's reconciliation line (Reviewer A on #2859): the tier tallies include capable-tier firms that are NOT counted
+ * (size for the NAICS, certification), so say how many count and why the rest do not, next to the tallies.
+ */
+export function ruleOfTwoCountLine(r: Pick<MarketResearchResult, 'capableDepth' | 'ruleOfTwoExclusions' | 'query' | 'dataDegraded'>): string {
+  const depth = measuredCapableDepth(r);
+  if (depth === null) return 'Counted toward the Rule of Two: not measured (award history unavailable).';
+  const ex = r.ruleOfTwoExclusions;
+  const parts = ex
+    ? (Object.keys(RULE_OF_TWO_EXCLUSION_LABEL) as RuleOfTwoExclusion[])
+        .filter((k) => (ex[k] ?? 0) > 0)
+        .map((k) => `${ex[k]} ${RULE_OF_TWO_EXCLUSION_LABEL[k]}`)
+    : [];
+  return `Counted toward the Rule of Two: ${depth} (capable tier, small for NAICS ${r.query.naics}` +
+    `${r.query.setAside && !/^(small business|sba|sb|small)$/i.test(r.query.setAside) ? `, ${r.query.setAside} certification not known to be expired` : ''}).` +
+    (parts.length ? ` Not counted: ${parts.join('; ')}.` : '');
+}
+
+/** The per-firm Rule-of-Two cell: Counted, Not counted (reason), or — for firms outside the capable tiers. */
+export function ruleOfTwoCell(b: Pick<ScoredEntity, 'countsTowardRuleOfTwo' | 'ruleOfTwoExclusion'>): string {
+  if (b.countsTowardRuleOfTwo) return 'Counted';
+  if (b.ruleOfTwoExclusion) return `Not counted: ${RULE_OF_TWO_EXCLUSION_LABEL[b.ruleOfTwoExclusion]}`;
+  return '—';
+}
 
 export function usd(n: number | null): string {
   if (n === null || n === undefined) return 'Not measured';
@@ -95,6 +121,59 @@ function requirementLines(req: RequirementInput): string[] {
  * failed or was not requested, the history/signals sections are omitted with a
  * stated reason instead of appearing empty.
  */
+/**
+ * The Procurement History lead (gov-buyer audit 2026-11-30 #6). The query reads ACTIVE contracts (still in their period
+ * of performance), so they are never called "prior". When the matching total exceeds the rows read, the incumbent count
+ * and combined ceiling describe the rows read, and say so, instead of sitting beside the total as if they covered it.
+ */
+export function historyLead(h: Pick<AcquisitionContext['history'], 'totalMatching' | 'distinctIncumbents' | 'totalValue' | 'aggregateBasis'>): string {
+  const n = h.totalMatching;
+  const head = `${n.toLocaleString()} active contract${n === 1 ? '' : 's'} (still in their period of performance) matching this scope ${n === 1 ? 'was' : 'were'} identified in the federal award record.`;
+  const inc = `${h.distinctIncumbents.toLocaleString()} distinct incumbent${h.distinctIncumbents === 1 ? '' : 's'}`;
+  if (h.aggregateBasis && !h.aggregateBasis.complete) {
+    const r = h.aggregateBasis.rowsRead;
+    return `${head} The ${r.toLocaleString()} ending soonest were read for this memo: they are held by ${inc}` +
+      (h.totalValue !== null ? `, with a combined ceiling of ${usd(h.totalValue)}` : '') +
+      `. These figures cover those ${r.toLocaleString()} contracts, not all ${n.toLocaleString()}.`;
+  }
+  return `${head} They are held by ${inc}.` + (h.totalValue !== null ? ` Combined ceiling value: ${usd(h.totalValue)}.` : '');
+}
+
+/**
+ * The Finding's lead, driven by the engine's three-valued ruleOfTwoDetermination, never the deprecated boolean
+ * (gov-buyer audit 2026-11-30 #1): `ruleOfTwoMet` is null when the award-history lookup degraded and false when the
+ * evaluation was partial, and both used to print "Rule of Two is NOT MET" in a memo a contracting officer files.
+ * The count is capableDepth (active + capable), the basis of the determination; emerging firms are named separately.
+ */
+export function findingLead(r: Pick<MarketResearchResult, 'capableDepth' | 'marketDepth' | 'ruleOfTwoDetermination' | 'dataDegraded' | 'sampleCoverage' | 'sizeStatusCoverage' | 'smallStatusException' | 'eligiblePopulation'>): string {
+  // A DEGRADED lookup assessed nobody's capability: every firm fell to "registered only" for lack of evidence, so a
+  // capable count of 0 and an "emerging, without proven performance" split are UNKNOWN, not findings (rule 5). Lead
+  // with the registered population (SAM registration, independent of award history) and no capability numbers.
+  if (r.dataDegraded && r.ruleOfTwoDetermination !== 'met') {
+    const pop = r.eligiblePopulation;
+    const registered = typeof pop === 'number'
+      ? `SAM lists ${pop} active registered small business${pop === 1 ? '' : 'es'} eligible for this requirement; their award history (capability) could not be assessed because the award-history lookup was unavailable.`
+      : 'The award history (capability) of the registered small businesses for this requirement could not be assessed because the award-history lookup was unavailable.';
+    return `${registered} The Rule of Two is UNDETERMINED. This is not a finding that fewer than two capable small businesses exist. Re-run the analysis or extend market research (sources sought / RFI) before making a set-aside decision.`;
+  }
+  const n = r.capableDepth;
+  const emerging = Math.max(0, r.marketDepth - r.capableDepth);
+  const found = `Market research identified ${n} small business${n === 1 ? '' : 'es'} with demonstrated capability (recent relevant award history) for this requirement`
+    + (emerging > 0 ? `, plus ${emerging} emerging firm${emerging === 1 ? '' : 's'} with limited or no award history in this NAICS that ${emerging === 1 ? 'does' : 'do'} not count toward the Rule of Two` : '')
+    + '.';
+  if (r.ruleOfTwoDetermination === 'met') {
+    return `${found} Based on this analysis, the Rule of Two is MET — there is a reasonable expectation of receiving offers from two or more responsible small business concerns at fair market prices.`;
+  }
+  if (r.ruleOfTwoDetermination === 'not_met') {
+    return `${found} Every eligible firm was evaluated. Based on this analysis, the Rule of Two is NOT MET — there is not a reasonable expectation of receiving offers from two or more responsible small business concerns at fair market prices.`;
+  }
+  const reasons: string[] = [];
+  if (r.sampleCoverage === null || r.sampleCoverage === undefined || r.sampleCoverage < 1) reasons.push('not every eligible firm could be evaluated');
+  if ((r.smallStatusException ?? 0) > 0 || (r.sizeStatusCoverage ?? 1) < 1) reasons.push("some firms' size status for this NAICS is an SBA exception or not stated");
+  if (!reasons.length) reasons.push('the evidence is incomplete');
+  return `${found} The Rule of Two is UNDETERMINED: ${reasons.join('; ')}. This is not a finding that fewer than two capable small businesses exist. Re-run the analysis or extend market research (sources sought / RFI) before making a set-aside decision.`;
+}
+
 export function buildMemoModel(input: {
   research: MarketResearchResult;
   ctx: AcquisitionContext | null;
@@ -103,10 +182,13 @@ export function buildMemoModel(input: {
   includeEmerging: boolean;
   /** OBS-009 competition depth, scoped to this requirement. Null when not measured. */
   competition?: CompetitionDepth | null;
+  /** Clock for "Date prepared" (tests). */
+  now?: Date;
 }): MemoModel {
   const { research: r, ctx, req, preparedBy, includeEmerging } = input;
   const competition = input.competition ?? null;
-  const today = new Date(r.dataAsOf);
+  // The date the memo is prepared, never the data's sync date (no data-freshness dates in customer output).
+  const today = input.now ?? new Date();
 
   const scope = [
     `NAICS ${req.naics}`,
@@ -126,11 +208,7 @@ export function buildMemoModel(input: {
   // 2 — Finding (the determination)
   sections.push({
     heading: '2. Finding',
-    lead:
-      `Market research identified ${r.marketDepth} qualified small business${r.marketDepth === 1 ? '' : 'es'} ` +
-      `with demonstrated capability for this requirement. Based on this analysis, the Rule of Two is ` +
-      `${r.ruleOfTwoMet ? 'MET' : 'NOT MET'} — there ${r.ruleOfTwoMet ? 'is a reasonable expectation' : 'is not a reasonable expectation'} ` +
-      `of receiving offers from two or more responsible small business concerns at fair market prices.`,
+    lead: findingLead(r),
     paragraphs: [],
   });
 
@@ -140,7 +218,8 @@ export function buildMemoModel(input: {
     paragraphs: [
       `Active Performer (won relevant work recently): ${r.counts.active_performer}`,
       `Capable (registered, qualified, some history): ${r.counts.capable}`,
-      `Emerging (qualified, registered, limited past performance): ${r.counts.emerging}`,
+      `Emerging (registered; limited or no award history in this NAICS): ${r.counts.emerging}`,
+      ruleOfTwoCountLine(r),
       `Registered Only (registered, no relevant award history — shown for completeness, excluded from the depth count): ${r.registeredOnlyCount}`,
       `The market-depth count above ${includeEmerging ? 'includes' : 'excludes'} Emerging firms. ` +
       `Emerging firms are qualified, registered small businesses building past performance; they are ` +
@@ -154,14 +233,15 @@ export function buildMemoModel(input: {
     heading: `4. Identified Businesses (top ${listed.length} by capability)`,
     paragraphs: [],
     table: {
-      headers: ['Business', 'State', 'Tier', '5yr Federal $', 'Awards', 'Certifications'],
+      headers: ['Business', 'State', 'Tier', 'Rule of Two', '5yr Federal $', 'Awards', 'Certifications'],
       rows: listed.map((b: ScoredEntity) => [
         b.legalBusinessName,
         b.state || '—',
         TIER_LABEL[b.tier] || b.tier,
-        // A firm with no award history shows "—", never $0.
-        b.awardCount > 0 ? usd(b.totalObligated) : '—',
-        b.awardCount ? String(b.awardCount) : '—',
+        ruleOfTwoCell(b),
+        // A firm with no award history shows "—", never $0; unknown activity (degraded lookup) says so.
+        b.awardCount == null ? 'Unknown' : b.awardCount > 0 && b.totalObligated != null ? usd(b.totalObligated) : '—',
+        b.awardCount == null ? 'Unknown' : b.awardCount ? String(b.awardCount) : '—',
         b.certifications.join(', ') || '—',
       ]),
       caption: r.businesses.length > 50
@@ -198,12 +278,7 @@ export function buildMemoModel(input: {
     const h = ctx.history;
     sections.push({
       heading: '5. Procurement History',
-      paragraphs: [
-        `${h.totalMatching} prior contract${h.totalMatching === 1 ? '' : 's'} matching this scope ` +
-        `${h.totalMatching === 1 ? 'was' : 'were'} identified in the federal award record, held by ` +
-        `${h.distinctIncumbents} distinct incumbent${h.distinctIncumbents === 1 ? '' : 's'}.` +
-        (h.totalValue !== null ? ` Combined ceiling value: ${usd(h.totalValue)}.` : ''),
-      ],
+      paragraphs: [historyLead(h)],
       table: {
         headers: ['Incumbent', 'Work', 'Ceiling', 'Contract Ends', 'Set-Aside'],
         rows: h.contracts.slice(0, 25).map((c) => [
@@ -219,7 +294,7 @@ export function buildMemoModel(input: {
         'Contract end dates are the current period-of-performance end in the award record. No recompete ' +
         'or solicitation date is estimated from them.',
         `Set-aside is recorded on ${h.setAsideCoverage.withSetAside} of ${h.setAsideCoverage.total} ` +
-        'matched rows. "Not recorded" means the award record does not carry a set-aside value for that ' +
+        `${h.aggregateBasis?.complete === false ? 'rows read' : 'matched rows'}. "Not recorded" means the award record does not carry a set-aside value for that ` +
         'contract — it does not mean the contract was unrestricted.',
         ...(h.note ? [h.note] : []),
       ],
@@ -330,8 +405,7 @@ export function buildMemoModel(input: {
     datePrepared: today.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
     scope,
     dataSources:
-      'SAM.gov entity registrations, USASpending.gov award history, and the federal award record. ' +
-      `Data as of ${today.toLocaleDateString()}.`,
+      'SAM.gov entity registrations, USASpending.gov award history, and the federal award record.',
     sections,
     closing:
       'This determination was generated to support acquisition planning. The contracting officer ' +

@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import Link from 'next/link';
-import { getMIApiHeaders } from '@/components/app/authHeaders';
+import { getMIApiHeaders, hasMIAuth } from '@/components/app/authHeaders';
 import {
   GALLERY_CATEGORIES,
   GALLERY_EXAMPLE_PARAM,
@@ -35,6 +35,8 @@ const si = (i: number) => ({ ['--i' as string]: i }) as CSSProperties;
 
 /** The `?example=` id the page was opened with (null on the server, so the first paint matches). */
 const noSubscribe = () => () => {};
+/** Open a new Claude chat with the text prefilled (cards and the composer share this). */
+const claudeNewChatUrl = (text: string) => `https://claude.ai/new?q=${encodeURIComponent(text)}`;
 const readExampleParam = () => new URLSearchParams(window.location.search).get(GALLERY_EXAMPLE_PARAM);
 
 export default function Gallery({ items }: { items: GalleryItem[] }) {
@@ -45,10 +47,14 @@ export default function Gallery({ items }: { items: GalleryItem[] }) {
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/mcp/gallery/prompts', { headers: getMIApiHeaders(), cache: 'no-store' })
+    // No sign-in token → the prompts route can only say 401. Skip the request (no failed
+    // request in a signed-out visitor's console) and show "Sign in to see the prompt".
+    const headers = getMIApiHeaders();
+    const req = hasMIAuth(headers) ? fetch('/api/mcp/gallery/prompts', { headers, cache: 'no-store' }) : Promise.resolve(null);
+    req
       .then(async (r) => {
         if (!alive) return;
-        if (!r.ok) return setPrompts({ status: 'signed-out' });
+        if (!r || !r.ok) return setPrompts({ status: 'signed-out' });
         const d = await r.json().catch(() => null);
         setPrompts(d?.prompts ? { status: 'ready', prompts: d.prompts } : { status: 'signed-out' });
       })
@@ -187,21 +193,36 @@ function Card({ item, big = false, seed, onOpen }: { item: GalleryItem; big?: bo
   );
 }
 
-/** The sticky "already inside your AI" prompt bar. Types prompt openings, never full prompts. */
+/**
+ * The sticky "already inside your AI" prompt bar. Types prompt openings, never full prompts.
+ * The animation pauses while the bar is hovered, focused or has a text selection inside it, so a
+ * visitor can select and copy the shown starter; its button opens that starter in Claude.
+ */
 function Composer() {
   const [text, setText] = useState('');
+  const [idx, setIdx] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const hold = useRef({ hover: false, focus: false });
   useEffect(() => {
     const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (reduce) {
       setText(GALLERY_STARTERS[0] + '…');
       return;
     }
-    let idx = 0;
+    const selecting = () => {
+      const sel = document.getSelection?.();
+      return !!sel && !sel.isCollapsed && !!rootRef.current?.contains(sel.anchorNode);
+    };
+    let i = 0;
     let pos = 0;
     let phase: 'type' | 'hold' | 'erase' = 'type';
     let timer: ReturnType<typeof setTimeout>;
     const tick = () => {
-      const full = GALLERY_STARTERS[idx] + '…';
+      if (hold.current.hover || hold.current.focus || selecting()) {
+        timer = setTimeout(tick, 250);
+        return;
+      }
+      const full = GALLERY_STARTERS[i] + '…';
       if (phase === 'type') {
         pos++;
         setText(full.slice(0, pos));
@@ -215,7 +236,8 @@ function Composer() {
         setText(full.slice(0, pos));
         if (pos === 0) {
           phase = 'type';
-          idx = (idx + 1) % GALLERY_STARTERS.length;
+          i = (i + 1) % GALLERY_STARTERS.length;
+          setIdx(i);
         }
         timer = setTimeout(tick, pos === 0 ? 300 : 16);
       }
@@ -224,7 +246,16 @@ function Composer() {
     return () => clearTimeout(timer);
   }, []);
   return (
-    <div className="cmp" role="region" aria-label="Try Mindy in your AI">
+    <div
+      ref={rootRef}
+      className="cmp"
+      role="region"
+      aria-label="Try Mindy in your AI"
+      onMouseEnter={() => (hold.current.hover = true)}
+      onMouseLeave={() => (hold.current.hover = false)}
+      onFocus={() => (hold.current.focus = true)}
+      onBlur={() => (hold.current.focus = false)}
+    >
       <a className="cmp-top" href="/mcp">
         Connect Mindy MCP to generate <span aria-hidden="true">›</span>
       </a>
@@ -244,8 +275,8 @@ function Composer() {
             <span>Claude · ChatGPT</span>
           </span>
         </span>
-        <a className="cmp-go" href="/mcp">
-          Generate in Claude
+        <a className="cmp-go" href={claudeNewChatUrl(GALLERY_STARTERS[idx])} target="_blank" rel="noopener noreferrer">
+          Try this in Claude
         </a>
       </div>
     </div>
@@ -254,13 +285,17 @@ function Composer() {
 
 function Detail({ item, prompts, onClose }: { item: GalleryItem; prompts: PromptState; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Clear the "Copied" reset on unmount so it never fires after the sheet (or the page) is gone.
+  useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
   const text = prompts.status === 'ready' ? prompts.prompts[item.id] : null;
   const copy = async () => {
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 1800);
     } catch {
       /* the prompt is visible and selectable */
     }
@@ -284,9 +319,20 @@ function Detail({ item, prompts, onClose }: { item: GalleryItem; prompts: Prompt
           {prompts.status === 'ready' && text ? (
             <>
               <p className="mg-prompt">{text}</p>
-              <button type="button" className="mp-btn mp-btn--primary mp-btn--sm" onClick={copy}>
-                {copied ? 'Copied' : 'Copy prompt'}
-              </button>
+              <div className="mg-acts">
+                <button type="button" className="mp-btn mp-btn--primary mp-btn--sm" onClick={copy}>
+                  {copied ? 'Copied' : 'Copy prompt'}
+                </button>
+                <a className="mp-btn mp-btn--secondary mp-btn--sm" href={claudeNewChatUrl(text)} target="_blank" rel="noopener noreferrer">
+                  Open in Claude
+                </a>
+                <a className="mp-btn mp-btn--secondary mp-btn--sm" href={`https://chatgpt.com/?q=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">
+                  Open in ChatGPT
+                </a>
+              </div>
+              <p className="mg-hint">
+                Connect Mindy in that AI first, or it can&apos;t run the prompt. <Link className="mp-link" href="/mcp/setup">How to connect ›</Link>
+              </p>
             </>
           ) : (
             <div className="mg-locked">
@@ -307,6 +353,9 @@ function Detail({ item, prompts, onClose }: { item: GalleryItem; prompts: Prompt
           <div className="mg-sheet-next">
             <Link className="mp-link" href="/mcp">Connect your AI ›</Link>
             <Link className="mp-link" href="/mcp/pricing">See plans &amp; pricing ›</Link>
+            <button type="button" className="mp-btn mp-btn--secondary mp-btn--sm mg-close" onClick={onClose}>
+              Close
+            </button>
           </div>
         </div>
       </div>
@@ -321,6 +370,7 @@ function Preview({ item, large = false }: { item: GalleryItem; large?: boolean }
         <b>Mindy</b>
         <span>{item.docTitle}</span>
       </span>
+      <span className="mg-doc-ex" data-testid="gallery-example-tag">Example output (illustrative)</span>
       <span className="mg-doc-body">
         <Body p={item.preview} />
       </span>
@@ -755,6 +805,7 @@ const CSS = `
 .mg-doc{display:flex;flex-direction:column;box-shadow:0 14px 34px color-mix(in srgb,var(--mp-ink) 16%,transparent);background:var(--mp-surface);color:var(--mp-ink);font-family:var(--mp-font-sans);text-align:left}
 .mg-doc-bar{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 14px;background:var(--mp-navy);color:var(--mp-surface);font-size:12px}
 .mg-doc-bar b{letter-spacing:.04em}
+.mg-doc-ex{display:block;padding:3px 14px;font:600 10px/1.4 Inter,system-ui,sans-serif;letter-spacing:.02em;color:var(--mp-ink);background:var(--mp-wash);border-bottom:1px solid var(--mp-line)}
 .mg-doc-bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mg-doc-body{display:block;padding:14px;font-size:13.5px;line-height:1.4;flex:1}
 .mg-doc--lg .mg-doc-body{padding:20px;font-size:14px}
@@ -920,7 +971,10 @@ const CSS = `
 .mg-blur{display:grid;gap:8px}
 .mg-blur i{display:block;height:10px;background:var(--mp-wash)}
 .mg-fine2{margin:auto 0 0;color:var(--mp-muted);font:400 13px/1.5 var(--mp-font-sans)}
-.mg-sheet-next{display:flex;gap:8px 20px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--mp-hair);font:600 14px var(--mp-font-sans)}
+.mg-sheet-next{display:flex;gap:8px 20px;flex-wrap:wrap;align-items:center;padding-top:12px;border-top:1px solid var(--mp-hair);font:600 14px var(--mp-font-sans)}
+.mg-acts{display:flex;gap:8px;flex-wrap:wrap}
+.mg-hint{margin:0;color:var(--mp-muted);font:400 13px/1.5 var(--mp-font-sans)}
+.mg-close{margin-left:auto}
 .mg-x{position:absolute;top:12px;right:12px;width:34px;height:34px;border-radius:50%;border:1px solid var(--mp-line);background:var(--mp-surface);color:var(--mp-ink);font-size:20px;line-height:1;cursor:pointer;z-index:1}
 @media (prefers-reduced-motion:reduce){.mg *{animation:none!important}.vid .ping{display:none}}
 `;

@@ -120,7 +120,74 @@ export const PHYSICAL_SECURITY_RE =
  * "Direct match — the record itself establishes relevance". Neither record mentions janitorial work;
  * 561210 is Facilities Support Services, part of the Facilities & Maintenance family.
  */
-const PHRASE_PRESET: Array<{ match: RegExp; name: string; directNaics?: string[]; alsoDirect?: Array<{ match: RegExp; naics: string[] }>; relatedReason?: string }> = [
+/**
+ * Road/bridge work needs BOTH a road word and a civil-works word (Agent 4 review 2026-11-23). A road word alone is not
+ * road construction: "highway safety data analytics", "highway patrol radios", "pavement condition sensors" and "highway
+ * traffic management software" keep their own market. The buyer's NAME never counts — "Federal Highway Administration
+ * IT support" / "FHWA …" is stripped of the agency before either test.
+ */
+const ROAD_WORK_WORD = /\b(?:highways?|roadways?|roads?|bridges?|pavements?|paving)\b/i;
+const CIVIL_WORKS_WORD = /\b(?:construction|civil|repairs?|rehabilitation|maintenance|replacement|resurfacing|paving|repaving)\b/i;
+const ROAD_AGENCY_NAME = /\bfederal\s+highway\s+administration\b|\bfhwa\b/gi;
+// The civil-works word must sit NEAR the road word (within two words, either order): "highway repair",
+// "repair of the bridge", "road and bridge construction". Anywhere-in-the-phrase pinned "highway traffic management
+// software maintenance" to road construction (Codex pre-check on the #2377 refresh).
+const ROAD_SRC = ROAD_WORK_WORD.source, CIVIL_SRC = CIVIL_WORKS_WORD.source;
+const ROAD_NEAR_CIVIL = new RegExp(`${ROAD_SRC}(?:\\W+\\w+){0,2}?\\W+${CIVIL_SRC}|${CIVIL_SRC}(?:\\W+\\w+){0,2}?\\W+${ROAD_SRC}`, 'i');
+// Words that make "maintenance"/"repair" describe a SYSTEM, not pavement: "highway software maintenance",
+// "bridge monitoring system repair". These keep their own market (IT / equipment), never the road pin.
+// "it support"/"it services" is NOT here: this list is case-insensitive, so it read the pronoun ("the agency it
+// services", "It services the bridge") as IT. IT_ACRONYM handles the acronym (Codex on #3051, issue #3068).
+const NOT_CIVIL_WORKS_WORDS = /\b(?:software|systems?|data|analytics|applications?|apps?|cyber\w*|sensors?|radios?)\b/i;
+// "IT" as the ACRONYM: uppercase anywhere, or lowercase "it" directly beside an IT work noun ("it maintenance",
+// "highway it maintenance", "it help desk"). The plain pronoun ("we do road repair, can you find it") must not veto.
+// Nouns that are never verbs: "it maintenance", "it equipment".
+const IT_NOUN = '(?:maintenance|modernization|infrastructure|operations|help\\s*desk|helpdesk|staffing|consulting|department|solutions|equipment|hardware|systems?|security)';
+// Nouns that are also verbs after the pronoun: "it services", "it supports", "it contracts", "it projects".
+const IT_NOUN_OR_VERB = '(?:support|services|contracts?|projects?)';
+// A pronoun + verb has an object or ends a relative clause: "It services the bridge", "the agency it services".
+const VERB_OBJECT = '(?:the|a|an|our|their|its|his|her|this|that|these|those|all|every|each)\\b';
+const IT_ACRONYM = new RegExp(
+  '\\bIT\\b'
+  + `|\\bit\\s+${IT_NOUN}\\b`
+  + `|\\bit\\s+${IT_NOUN_OR_VERB}\\b(?!\\s+${VERB_OBJECT})(?<!\\b(?:the|a|an|our|their|that|this)\\s+\\w+\\s+it\\s+\\w+(?=\\s*[.!?]?\\s*$))`
+  // A capitalised "It" is the acronym only where a sentence starts ("It maintenance for the highway department") and
+  // only before a noun that is never a verb. Mid-sentence ("Can It help desk staff find…") it is the pronoun, and
+  // "It contracts for road repair" / "It services the bridge" keep their road pin.
+  + `|(?:^|[.!?;:]\\s+)It\\s+${IT_NOUN}\\b`,
+);
+// "network" only in its IT sense: a ROAD network ("road network maintenance", any spacing) is civil work and keeps the
+// pin. Network HARDWARE is IT beside any word: "bridge network cable replacement", "network switch replacement for
+// highway offices" (Codex on #3044, issue #3068).
+const IT_NETWORK = /(?<!\b(?:road|roadway|highway|street|bridge|transportation)\s+)\bnetwork\s+(?:security|equipment|infrastructure|monitoring|administration|operations|engineering)\b|\bnetwork\s+(?:switch(?:es)?|routers?|firewalls?|cables?|cabling|hardware|access\s+points?)\b|\b(?:network|wireless|wi-?fi)\s+access\s+points?\b|\b(?:computer|data|IT|wireless|fiber|telecom\w*|ethernet|LAN|local\s+area)\s+networks?\b/i;
+const NOT_CIVIL_WORKS = { test: (s: string) => NOT_CIVIL_WORKS_WORDS.test(s) || IT_ACRONYM.test(s) || IT_NETWORK.test(s) };
+export function namesRoadBridgeWork(phrase: string): boolean {
+  const s = phrase.replace(ROAD_AGENCY_NAME, ' ');
+  if (NOT_CIVIL_WORKS.test(s)) return false;
+  // 'paving' is both a road word and a work word on its own (unchanged behaviour).
+  return ROAD_WORK_WORD.test(s) && CIVIL_WORKS_WORD.test(s) && (ROAD_NEAR_CIVIL.test(s) || /\bpaving\b/i.test(s));
+}
+
+const PHRASE_PRESET: Array<{
+  match: RegExp | ((phrase: string) => boolean); name: string; directNaics?: string[]; alsoDirect?: Array<{ match: RegExp; naics: string[] }>; relatedReason?: string;
+  /** A sub-market of the preset, pinned to its OWN codes, with no related family (the preset's other codes are not retrieved). */
+  pin?: { source: string; naics: string[]; psc: string[] };
+}> = [
+  /**
+   * ROAD / BRIDGE work (Agent 4, 2026-11-23 — RBA benchmark "bridge and highway heavy civil construction", VA/MD/DC).
+   * Before this row the phrase fell to the generic Construction preset (236/237/238) and every Coming-back DIRECT_MATCH
+   * was a building, roof, HVAC or electrical job (236220, 238160, 238210, 237110) while 237310 road/bridge recompetes in
+   * VA went unreturned. It must precede Construction. Codes from Mindy's own crosswalk (src/data/psc-naics-crosswalk.json):
+   * NAICS 237310 "Highway, Street, and Bridge Construction" → top road/bridge PSCs Y1LB (construction), Z2LB (repair or
+   * alteration), Z1LB (maintenance) of highways/roads/streets/bridges; Z1LB/Z2LB cross back almost only to 237310.
+   * Y1BD (runways) is excluded — airfield work is not what was asked. EVERY road word needs a civil-works word beside
+   * it (namesRoadBridgeWork), so "bridge contract" or "highway safety data analytics" never lands here.
+   */
+  {
+    match: namesRoadBridgeWork,
+    name: 'Construction',
+    pin: { source: 'Highway, Street & Bridge Construction', naics: ['237310'], psc: ['Y1LB', 'Z1LB', 'Z2LB'] },
+  },
   { match: /\bconstruction\b/i, name: 'Construction' },
   {
     match: /\bjanitorial\b|\bcustodial\b/i,
@@ -297,7 +364,22 @@ export function interpretCapability(phrase: string): CapabilityInterpretation {
   }
 
   for (const row of PHRASE_PRESET) {
-    if (!row.match.test(requested)) continue;
+    if (!(typeof row.match === 'function' ? row.match(requested) : row.match.test(requested))) continue;
+    if (row.pin) {
+      return {
+        requested,
+        kind: 'industry_preset',
+        direct: {
+          source: row.pin.source,
+          naics: [...row.pin.naics],
+          psc: [...row.pin.psc],
+          terms: uniqueFold([row.pin.source, requested]),
+          reason: `Customer phrase names road/bridge work: “${row.pin.source}” (NAICS ${row.pin.naics.join(', ')}; PSC ${row.pin.psc.join(', ')}), not all of “${row.name}”.`,
+        },
+        related_market: null,
+        excluded,
+      };
+    }
     const preset = getIndustryPreset(row.name);
     if (!preset) continue;
     const reason = `Customer phrase maps to the “${preset.name}” industry preset.`;

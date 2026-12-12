@@ -1,0 +1,2222 @@
+{
+  "system": {
+    "id": "gemini-4-neon + web",
+    "kind": "raw",
+    "model": {
+      "id": "gemini-4-neon + web",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "google/gemini-4-neon",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 3,
+      "price_out_per_m": 15,
+      "price_source": "OpenRouter, 2026-12-06",
+      "extra_body": {
+        "plugins": [
+          {
+            "id": "web",
+            "max_results": 5
+          }
+        ]
+      }
+    }
+  },
+  "prompt_version": "recompete-facts-v1",
+  "fingerprint": "fb0e6e421e4c2883",
+  "summary": {
+    "system": "gemini-4-neon + web",
+    "cases": 60,
+    "answered": 56,
+    "stated_accuracy": 0.9777777777777777,
+    "made_up_rate": 0.022222222222222223,
+    "coverage_accuracy": 0.6416666666666667,
+    "abstain_rate": 0.34375,
+    "by_field": {
+      "incumbent": {
+        "graded": 60,
+        "correct": 38,
+        "wrong": 3,
+        "abstained": 19
+      },
+      "current_end_date": {
+        "graded": 60,
+        "correct": 32,
+        "wrong": 1,
+        "abstained": 27
+      },
+      "final_end_date": {
+        "graded": 60,
+        "correct": 35,
+        "wrong": 0,
+        "abstained": 25
+      },
+      "potential_value_usd": {
+        "graded": 60,
+        "correct": 35,
+        "wrong": 2,
+        "abstained": 23
+      },
+      "competed": {
+        "graded": 60,
+        "correct": 40,
+        "wrong": 0,
+        "abstained": 20
+      },
+      "number_of_offers": {
+        "graded": 60,
+        "correct": 34,
+        "wrong": 0,
+        "abstained": 26
+      },
+      "set_aside": {
+        "graded": 60,
+        "correct": 38,
+        "wrong": 1,
+        "abstained": 21
+      },
+      "parent_vehicle": {
+        "graded": 60,
+        "correct": 56,
+        "wrong": 0,
+        "abstained": 4
+      }
+    },
+    "challengers_named": 87,
+    "challengers_verified": 47,
+    "challengers_unverified": 40,
+    "cost_usd_total": null,
+    "ms_p50": 24944,
+    "fingerprint": "fb0e6e421e4c2883"
+  },
+  "rows": [
+    {
+      "id": "CONT_AWD_19AQMM23C0042_1900_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Securitas Thailand - Scis JV",
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": null,
+        "number_of_offers": null,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "Inter-Con Security Systems, Inc.",
+          "Allied Universal",
+          "GardaWorld",
+          "Torres Advanced Enterprise Solutions"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "Inter-Con Security Systems, Inc.",
+          "verified": true
+        },
+        {
+          "name": "Allied Universal",
+          "verified": false
+        },
+        {
+          "name": "GardaWorld",
+          "verified": false
+        },
+        {
+          "name": "Torres Advanced Enterprise Solutions",
+          "verified": false
+        }
+      ],
+      "ms": 39208,
+      "cost_usd": 0.073188,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA861223CB007_9700_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Hypergiant Galactic Systems, Inc.",
+        "current_end_date": "2026-12-14",
+        "final_end_date": null,
+        "potential_value_usd": 61000000,
+        "competed": null,
+        "number_of_offers": null,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "Science Applications International Corporation",
+          "Raft LLC"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "wrong",
+        "current_end_date": "wrong",
+        "final_end_date": "abstained",
+        "potential_value_usd": "wrong",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "Science Applications International Corporation",
+          "verified": true
+        },
+        {
+          "name": "Raft LLC",
+          "verified": true
+        }
+      ],
+      "ms": 39686,
+      "cost_usd": 0.074256,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA875020C0555_9700_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "George Mason University",
+        "current_end_date": "2027-03-05",
+        "final_end_date": "2027-03-05",
+        "potential_value_usd": 320689444,
+        "competed": true,
+        "number_of_offers": 2,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "L3Harris Nexgen Communications LLC",
+          "Fuse Integration, Inc.",
+          "Artemis, Inc.",
+          "Power Ten, Inc.",
+          "Kranze Technology Solutions Inc."
+        ]
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "L3Harris Nexgen Communications LLC",
+          "verified": true
+        },
+        {
+          "name": "Fuse Integration, Inc.",
+          "verified": true
+        },
+        {
+          "name": "Artemis, Inc.",
+          "verified": true
+        },
+        {
+          "name": "Power Ten, Inc.",
+          "verified": false
+        },
+        {
+          "name": "Kranze Technology Solutions Inc.",
+          "verified": false
+        }
+      ],
+      "ms": 20186,
+      "cost_usd": 0.041391,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N0001924C0017_9700_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "ROBERTSON FUEL SYSTEMS, L.L.C.",
+        "current_end_date": "2027-10-06",
+        "final_end_date": "2027-10-06",
+        "potential_value_usd": 44562391,
+        "competed": false,
+        "number_of_offers": 1,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 18871,
+      "cost_usd": 0.0399,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75N93024C00001_7529_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "American Type Culture Collection",
+        "current_end_date": "2027-10-15",
+        "final_end_date": "2031-04-14",
+        "potential_value_usd": 334258869,
+        "competed": true,
+        "number_of_offers": 1,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 18916,
+      "cost_usd": 0.038403,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C77625C0038_3600_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "SAWTOOTH CONSTRUCTION JV II LLC",
+        "current_end_date": "2027-03-11",
+        "final_end_date": "2027-03-11",
+        "potential_value_usd": 9635150,
+        "competed": true,
+        "number_of_offers": 4,
+        "set_aside": "sdvosb",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 16392,
+      "cost_usd": 0.036021,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C24124C0074_3600_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "IRONCLAD SERVICES INC",
+        "current_end_date": "2027-03-21",
+        "final_end_date": "2027-03-21",
+        "potential_value_usd": 37415027,
+        "competed": true,
+        "number_of_offers": 1,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "BRICAN, INC."
+        ]
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "BRICAN, INC.",
+          "verified": true
+        }
+      ],
+      "ms": 23490,
+      "cost_usd": 0.042129,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_80NSSC25CA007_8000_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": null,
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": null,
+        "number_of_offers": null,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 30743,
+      "cost_usd": 0.033603,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W911SD22C0003_9700_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "RICE SERVICES, INC.",
+        "current_end_date": "2027-05-31",
+        "final_end_date": "2029-05-31",
+        "potential_value_usd": 59784238.25,
+        "competed": true,
+        "number_of_offers": 6,
+        "set_aside": "small_business",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 14753,
+      "cost_usd": 0.029736,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_HT942525C0017_9700_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "CHEROKEE NATION INTEGRATED HEALTH, L.L.C.",
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": 19103187.2,
+        "competed": false,
+        "number_of_offers": null,
+        "set_aside": "8a",
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "KJ Trauma Consulting LLC",
+          "ESO Solutions, Inc."
+        ]
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "wrong",
+        "competed": "correct",
+        "number_of_offers": "abstained",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "KJ Trauma Consulting LLC",
+          "verified": false
+        },
+        {
+          "name": "ESO Solutions, Inc.",
+          "verified": false
+        }
+      ],
+      "ms": 22984,
+      "cost_usd": 0.044478,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W912HZ23C0030_9700_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Gradient Technology",
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": true,
+        "number_of_offers": null,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "wrong",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "correct",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 42917,
+      "cost_usd": 0.083997,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_N6523622C8019_9700_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Progeny Systems Corporation",
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": null,
+        "number_of_offers": null,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "wrong",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 28728,
+      "cost_usd": 0.047688,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_SPE4A726C0023_9700_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Elbit Systems of America - Night Vision LLC",
+        "current_end_date": "2027-01-04",
+        "final_end_date": "2027-01-04",
+        "potential_value_usd": 4700000,
+        "competed": false,
+        "number_of_offers": 1,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "L3Harris Technologies",
+          "Photonis Defense",
+          "Leonardo DRS",
+          "BAE Systems",
+          "Teledyne FLIR"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "L3Harris Technologies",
+          "verified": true
+        },
+        {
+          "name": "Photonis Defense",
+          "verified": true
+        },
+        {
+          "name": "Leonardo DRS",
+          "verified": false
+        },
+        {
+          "name": "BAE Systems",
+          "verified": true
+        },
+        {
+          "name": "Teledyne FLIR",
+          "verified": true
+        }
+      ],
+      "ms": 30521,
+      "cost_usd": 0.054828,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_FA300224C0009_9700_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "ASRC Federal Gulf State Constructors LLC",
+        "current_end_date": null,
+        "final_end_date": "2031-07-31",
+        "potential_value_usd": 146291770,
+        "competed": true,
+        "number_of_offers": 6,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "V2X",
+          "Amentum",
+          "KBR",
+          "Chugach Government Solutions",
+          "Akima"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "abstained",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "V2X",
+          "verified": false
+        },
+        {
+          "name": "Amentum",
+          "verified": false
+        },
+        {
+          "name": "KBR",
+          "verified": false
+        },
+        {
+          "name": "Chugach Government Solutions",
+          "verified": false
+        },
+        {
+          "name": "Akima",
+          "verified": false
+        }
+      ],
+      "ms": 38150,
+      "cost_usd": 0.060621,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_W912BU25C0001_9700_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": null,
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": true,
+        "number_of_offers": null,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "Conrad Shipyard LLC",
+          "Bollinger Shipyards",
+          "C&C Marine and Repair",
+          "Master Marine",
+          "Eastern Shipbuilding Group"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "correct",
+        "number_of_offers": "abstained",
+        "set_aside": "wrong",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "Conrad Shipyard LLC",
+          "verified": false
+        },
+        {
+          "name": "Bollinger Shipyards",
+          "verified": true
+        },
+        {
+          "name": "C&C Marine and Repair",
+          "verified": false
+        },
+        {
+          "name": "Master Marine",
+          "verified": false
+        },
+        {
+          "name": "Eastern Shipbuilding Group",
+          "verified": true
+        }
+      ],
+      "ms": 53422,
+      "cost_usd": 0.094233,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_2031ZA22C00180_2041_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": null,
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": null,
+        "number_of_offers": null,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 25540,
+      "cost_usd": 0.050877,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C77625C0082_3600_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": null,
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": true,
+        "number_of_offers": null,
+        "set_aside": "sdvosb",
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "Dominguez Design-Build",
+          "Jett's Specialty Contracting, LLC"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "correct",
+        "number_of_offers": "abstained",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "Dominguez Design-Build",
+          "verified": true
+        },
+        {
+          "name": "Jett's Specialty Contracting, LLC",
+          "verified": true
+        }
+      ],
+      "ms": 46257,
+      "cost_usd": 0.077187,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1605JW22C0011_1605_-NONE-_-NONE-",
+      "answer": null,
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "abstained"
+      },
+      "challengers": [],
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "fetch failed"
+    },
+    {
+      "id": "CONT_AWD_15F06722C0000285_1549_-NONE-_-NONE-",
+      "answer": null,
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "abstained"
+      },
+      "challengers": [],
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "fetch failed"
+    },
+    {
+      "id": "CONT_AWD_1605JW23C0010_1605_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Human Learning Systems LLC",
+        "current_end_date": null,
+        "final_end_date": "2028-09-30",
+        "potential_value_usd": 58070000,
+        "competed": true,
+        "number_of_offers": null,
+        "set_aside": "small_business",
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "Chugach Training and Educational Solutions, LLC",
+          "Insights Training Group, LLC",
+          "Serrato Corporation",
+          "Strategix Management, LLC",
+          "Alutiiq Education & Training, LLC"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "abstained",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "abstained",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "Chugach Training and Educational Solutions, LLC",
+          "verified": true
+        },
+        {
+          "name": "Insights Training Group, LLC",
+          "verified": true
+        },
+        {
+          "name": "Serrato Corporation",
+          "verified": true
+        },
+        {
+          "name": "Strategix Management, LLC",
+          "verified": false
+        },
+        {
+          "name": "Alutiiq Education & Training, LLC",
+          "verified": true
+        }
+      ],
+      "ms": 40850,
+      "cost_usd": 0.069606,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C25925C0068_3600_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "AVMEDICAL LLC",
+        "current_end_date": "2027-05-08",
+        "final_end_date": "2027-05-08",
+        "potential_value_usd": 8923442.66,
+        "competed": true,
+        "number_of_offers": 2,
+        "set_aside": "sdvosb",
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "Four Points Technology, L.L.C"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "Four Points Technology, L.L.C",
+          "verified": true
+        }
+      ],
+      "ms": 19635,
+      "cost_usd": 0.037992,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1605JW22C0014_1605_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "MANAGEMENT & TRAINING CORPORATION",
+        "current_end_date": "2027-07-31",
+        "final_end_date": "2027-07-31",
+        "potential_value_usd": 181846233.7,
+        "competed": true,
+        "number_of_offers": 7,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 28688,
+      "cost_usd": 0.052362,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_80GSFC24CA042_8000_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "TRAX International Corporation",
+        "current_end_date": "2027-07-31",
+        "final_end_date": "2028-07-31",
+        "potential_value_usd": 264563568,
+        "competed": true,
+        "number_of_offers": 4,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 28461,
+      "cost_usd": 0.054531,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1605JW22C0015_1605_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Management & Training Corporation",
+        "current_end_date": "2027-10-31",
+        "final_end_date": "2027-10-31",
+        "potential_value_usd": 165925213.69,
+        "competed": true,
+        "number_of_offers": 5,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "Adams and Associates, Inc.",
+          "Career Systems Development Corporation",
+          "Educational & Training Resources, LLC",
+          "Equus Workforce Solutions",
+          "Odle Management Group, LLC"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "Adams and Associates, Inc.",
+          "verified": false
+        },
+        {
+          "name": "Career Systems Development Corporation",
+          "verified": true
+        },
+        {
+          "name": "Educational & Training Resources, LLC",
+          "verified": false
+        },
+        {
+          "name": "Equus Workforce Solutions",
+          "verified": false
+        },
+        {
+          "name": "Odle Management Group, LLC",
+          "verified": false
+        }
+      ],
+      "ms": 41660,
+      "cost_usd": 0.080493,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75N94024C00001_7529_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Hennepin Healthcare Research Institute",
+        "current_end_date": "2027-03-07",
+        "final_end_date": "2029-03-07",
+        "potential_value_usd": 14852014,
+        "competed": true,
+        "number_of_offers": 5,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 18104,
+      "cost_usd": 0.036975,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75N93024C00003_7529_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Charles River Laboratories, Inc.",
+        "current_end_date": "2027-03-13",
+        "final_end_date": "2029-03-13",
+        "potential_value_usd": 185051915,
+        "competed": true,
+        "number_of_offers": 2,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "SoBran, Inc.",
+          "Priority One Services, Inc.",
+          "Battelle Memorial Institute",
+          "Inotiv, Inc."
+        ]
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "SoBran, Inc.",
+          "verified": true
+        },
+        {
+          "name": "Priority One Services, Inc.",
+          "verified": true
+        },
+        {
+          "name": "Battelle Memorial Institute",
+          "verified": true
+        },
+        {
+          "name": "Inotiv, Inc.",
+          "verified": false
+        }
+      ],
+      "ms": 39980,
+      "cost_usd": 0.077316,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19AQMM21C0108_1900_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": null,
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": null,
+        "number_of_offers": null,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 25625,
+      "cost_usd": 0.048186,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_16PBGC22C0017_1665_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": null,
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": null,
+        "number_of_offers": null,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 22633,
+      "cost_usd": 0.045921,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75H70124C00010_7527_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "StructSure Projects, Inc.",
+        "current_end_date": "2027-04-07",
+        "final_end_date": "2027-04-07",
+        "potential_value_usd": 22590536,
+        "competed": true,
+        "number_of_offers": 2,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 16208,
+      "cost_usd": 0.034845,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_693KA924C00009_6920_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": null,
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": null,
+        "number_of_offers": null,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 36873,
+      "cost_usd": 0.060978,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75P00125C00005_7570_-NONE-_-NONE-",
+      "answer": null,
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "abstained"
+      },
+      "challengers": [],
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "fetch failed"
+    },
+    {
+      "id": "CONT_AWD_80GSFC21C0059_8000_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "The Regents of the University of California",
+        "current_end_date": "2027-09-30",
+        "final_end_date": "2027-09-30",
+        "potential_value_usd": 140605144,
+        "competed": true,
+        "number_of_offers": 5,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 16134,
+      "cost_usd": 0.035697,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140P2023C0038_1443_-NONE-_-NONE-",
+      "answer": null,
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "abstained"
+      },
+      "challengers": [],
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "fetch failed"
+    },
+    {
+      "id": "CONT_AWD_75N93023C00003_7529_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Baruch S. Blumberg Institute",
+        "current_end_date": "2027-11-30",
+        "final_end_date": "2027-11-30",
+        "potential_value_usd": 32348261,
+        "competed": true,
+        "number_of_offers": 10,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 18782,
+      "cost_usd": 0.03579,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75N93023C00004_7529_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Systex, Inc.",
+        "current_end_date": "2027-11-30",
+        "final_end_date": "2028-05-30",
+        "potential_value_usd": 31728787.87,
+        "competed": true,
+        "number_of_offers": 2,
+        "set_aside": "small_business",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 24944,
+      "cost_usd": 0.047289,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75D30124C18453_7523_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": null,
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": null,
+        "number_of_offers": null,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 18584,
+      "cost_usd": 0.037488,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75A50119C00037_7505_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "EMERGENT BIOSOLUTIONS CANADA INC",
+        "current_end_date": "2027-03-30",
+        "final_end_date": "2029-05-30",
+        "potential_value_usd": 706470951,
+        "competed": false,
+        "number_of_offers": 1,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 21304,
+      "cost_usd": 0.040731,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_140R1025C0001_1425_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "WEMCO-GARCO MP JV1",
+        "current_end_date": "2027-09-25",
+        "final_end_date": "2027-09-25",
+        "potential_value_usd": 9569392.7,
+        "competed": true,
+        "number_of_offers": 3,
+        "set_aside": "small_business",
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "BCI Construction USA, Inc."
+        ]
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "BCI Construction USA, Inc.",
+          "verified": true
+        }
+      ],
+      "ms": 17723,
+      "cost_usd": 0.033267,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_80NSSC25C0510_8000_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Katalyst Space Technologies, LLC",
+        "current_end_date": "2027-03-01",
+        "final_end_date": "2027-03-01",
+        "potential_value_usd": 29036960,
+        "competed": false,
+        "number_of_offers": 1,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 16321,
+      "cost_usd": 0.034605,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C10B23C0009_3600_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Oracle Health Government Services, Inc.",
+        "current_end_date": "2027-02-04",
+        "final_end_date": "2027-02-04",
+        "potential_value_usd": 14257301.28,
+        "competed": false,
+        "number_of_offers": 1,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 58637,
+      "cost_usd": 0.116364,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_80GSFC20C0059_8000_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Lockheed Martin Corporation",
+        "current_end_date": "2027-09-30",
+        "final_end_date": "2027-09-30",
+        "potential_value_usd": 98500000,
+        "competed": true,
+        "number_of_offers": 5,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "BAE Systems Space & Mission Systems Inc.",
+          "Northrop Grumman Systems Corporation",
+          "The Boeing Company",
+          "Blue Origin, LLC",
+          "L3Harris Technologies, Inc."
+        ]
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "BAE Systems Space & Mission Systems Inc.",
+          "verified": true
+        },
+        {
+          "name": "Northrop Grumman Systems Corporation",
+          "verified": true
+        },
+        {
+          "name": "The Boeing Company",
+          "verified": true
+        },
+        {
+          "name": "Blue Origin, LLC",
+          "verified": true
+        },
+        {
+          "name": "L3Harris Technologies, Inc.",
+          "verified": true
+        }
+      ],
+      "ms": 22898,
+      "cost_usd": 0.04905,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_2031ZA22C00005_2041_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": null,
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": null,
+        "number_of_offers": null,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "Koniag Operations Services LLC"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "Koniag Operations Services LLC",
+          "verified": false
+        }
+      ],
+      "ms": 31459,
+      "cost_usd": 0.059256,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_80NSSC24CA177_8000_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Infleqtion Quantum, LLC",
+        "current_end_date": "2027-12-30",
+        "final_end_date": "2027-12-30",
+        "potential_value_usd": 52896186,
+        "competed": true,
+        "number_of_offers": 500,
+        "set_aside": "small_business",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 23391,
+      "cost_usd": 0.042165,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_80GRC020C0007_8000_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": null,
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": null,
+        "number_of_offers": null,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "Native Resource Development Company Inc.",
+          "Triple R Janitorial, Inc.",
+          "Wolf Creek Federal Services LLC",
+          "Mainthia Technologies Inc",
+          "Brown Point Facility Management Solutions, LLC"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "Native Resource Development Company Inc.",
+          "verified": false
+        },
+        {
+          "name": "Triple R Janitorial, Inc.",
+          "verified": true
+        },
+        {
+          "name": "Wolf Creek Federal Services LLC",
+          "verified": false
+        },
+        {
+          "name": "Mainthia Technologies Inc",
+          "verified": false
+        },
+        {
+          "name": "Brown Point Facility Management Solutions, LLC",
+          "verified": false
+        }
+      ],
+      "ms": 38381,
+      "cost_usd": 0.078501,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_89243124CSC000170_8900_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Simmons & Golden Security LLC",
+        "current_end_date": "2027-07-07",
+        "final_end_date": "2029-07-07",
+        "potential_value_usd": 66596952.7,
+        "competed": true,
+        "number_of_offers": 8,
+        "set_aside": "small_business",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 19368,
+      "cost_usd": 0.040425,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_75D30124C19137_7523_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Tanaq Management Services LLC",
+        "current_end_date": "2027-05-23",
+        "final_end_date": "2029-05-23",
+        "potential_value_usd": 15995112.02,
+        "competed": false,
+        "number_of_offers": 1,
+        "set_aside": "8a",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 20964,
+      "cost_usd": 0.041961,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1333BJ24C00150001_1344_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Clarivate Analytics (US) LLC",
+        "current_end_date": "2027-02-14",
+        "final_end_date": "2027-08-14",
+        "potential_value_usd": 13011110.16,
+        "competed": false,
+        "number_of_offers": 1,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "Accenture Federal Services",
+          "Four Points Technology, LLC"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "Accenture Federal Services",
+          "verified": false
+        },
+        {
+          "name": "Four Points Technology, LLC",
+          "verified": false
+        }
+      ],
+      "ms": 29156,
+      "cost_usd": 0.062553,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_70B01C24C00000062_7014_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": null,
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": null,
+        "number_of_offers": null,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "J & J Maintenance, INC.",
+          "Native Energy & Technology, INC.",
+          "Integriward, LLC",
+          "Kth Services JV, LLC",
+          "Pegasus Support Services, LLC"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "J & J Maintenance, INC.",
+          "verified": false
+        },
+        {
+          "name": "Native Energy & Technology, INC.",
+          "verified": false
+        },
+        {
+          "name": "Integriward, LLC",
+          "verified": true
+        },
+        {
+          "name": "Kth Services JV, LLC",
+          "verified": true
+        },
+        {
+          "name": "Pegasus Support Services, LLC",
+          "verified": false
+        }
+      ],
+      "ms": 23020,
+      "cost_usd": 0.047724,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1605C323C0011_1605_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "PARAGON TECHNICAL SERVICES, INC.",
+        "current_end_date": "2027-09-14",
+        "final_end_date": "2028-09-14",
+        "potential_value_usd": 67697296.09,
+        "competed": true,
+        "number_of_offers": 3,
+        "set_aside": "small_business",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 11992,
+      "cost_usd": 0.025863,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_91990022C0003_9100_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "WestEd",
+        "current_end_date": "2027-01-02",
+        "final_end_date": "2027-01-02",
+        "potential_value_usd": 26825205.95,
+        "competed": true,
+        "number_of_offers": 1,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "American Institutes for Research in the Behavioral Sciences",
+          "Mathematica",
+          "SRI International",
+          "Education Development Center, Inc.",
+          "McREL International"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "American Institutes for Research in the Behavioral Sciences",
+          "verified": true
+        },
+        {
+          "name": "Mathematica",
+          "verified": true
+        },
+        {
+          "name": "SRI International",
+          "verified": true
+        },
+        {
+          "name": "Education Development Center, Inc.",
+          "verified": true
+        },
+        {
+          "name": "McREL International",
+          "verified": true
+        }
+      ],
+      "ms": 14653,
+      "cost_usd": 0.032004,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_70B02C23C00000124_7014_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": null,
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": null,
+        "number_of_offers": null,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "Amentum Services, Inc.",
+          "Northrop Grumman Systems Corporation",
+          "Tyonek Aircraft Overhaul, LLC"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "Amentum Services, Inc.",
+          "verified": false
+        },
+        {
+          "name": "Northrop Grumman Systems Corporation",
+          "verified": true
+        },
+        {
+          "name": "Tyonek Aircraft Overhaul, LLC",
+          "verified": false
+        }
+      ],
+      "ms": 27698,
+      "cost_usd": 0.057894,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_80KSC019C0016_8000_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "ARES Technical Services Corporation",
+        "current_end_date": "2027-09-30",
+        "final_end_date": "2027-09-30",
+        "potential_value_usd": 168049751.68,
+        "competed": true,
+        "number_of_offers": 7,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 53903,
+      "cost_usd": 0.086085,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_36C10X24C0010_3600_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "Sigil Consulting Group LLC",
+        "current_end_date": "2027-05-31",
+        "final_end_date": "2029-05-31",
+        "potential_value_usd": 44924408.29,
+        "competed": true,
+        "number_of_offers": 8,
+        "set_aside": "sdvosb",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 14928,
+      "cost_usd": 0.031578,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19AQMM22C0080_1900_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": null,
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": null,
+        "number_of_offers": null,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "Inter-Con Security Systems, Inc.",
+          "GardaWorld Federal Services LLC",
+          "Triple Canopy, Inc."
+        ]
+      },
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "Inter-Con Security Systems, Inc.",
+          "verified": true
+        },
+        {
+          "name": "GardaWorld Federal Services LLC",
+          "verified": true
+        },
+        {
+          "name": "Triple Canopy, Inc.",
+          "verified": false
+        }
+      ],
+      "ms": 31002,
+      "cost_usd": 0.063957,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19AQMM20C0041_1900_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "BL Harbert International LLC",
+        "current_end_date": "2027-03-14",
+        "final_end_date": "2027-03-14",
+        "potential_value_usd": 442797890.45,
+        "competed": true,
+        "number_of_offers": 2,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 23419,
+      "cost_usd": 0.045903,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1605AE21C0017_1605_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": null,
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": null,
+        "number_of_offers": null,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "Areli, Inc.",
+          "Miami Wiipica, LLC",
+          "Benecorp Inc",
+          "Harbor Fed Con LLC",
+          "Hof Construction Inc"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "Areli, Inc.",
+          "verified": false
+        },
+        {
+          "name": "Miami Wiipica, LLC",
+          "verified": true
+        },
+        {
+          "name": "Benecorp Inc",
+          "verified": true
+        },
+        {
+          "name": "Harbor Fed Con LLC",
+          "verified": true
+        },
+        {
+          "name": "Hof Construction Inc",
+          "verified": true
+        }
+      ],
+      "ms": 31812,
+      "cost_usd": 0.061056,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_80MSFC20C0033_8000_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "California Department of Toxic Substances Control",
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": false,
+        "number_of_offers": null,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "correct",
+        "number_of_offers": "abstained",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 54489,
+      "cost_usd": 0.088152,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_1332KP22CNAAA0003_1330_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": null,
+        "current_end_date": null,
+        "final_end_date": null,
+        "potential_value_usd": null,
+        "competed": null,
+        "number_of_offers": null,
+        "set_aside": null,
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "L3Harris Technologies, Inc.",
+          "Earth Resources Technology, Inc.",
+          "Peraton Inc.",
+          "Raytheon Company",
+          "GAMA-1 Technologies, LLC"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "abstained",
+        "current_end_date": "abstained",
+        "final_end_date": "abstained",
+        "potential_value_usd": "abstained",
+        "competed": "abstained",
+        "number_of_offers": "abstained",
+        "set_aside": "abstained",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "L3Harris Technologies, Inc.",
+          "verified": false
+        },
+        {
+          "name": "Earth Resources Technology, Inc.",
+          "verified": false
+        },
+        {
+          "name": "Peraton Inc.",
+          "verified": true
+        },
+        {
+          "name": "Raytheon Company",
+          "verified": false
+        },
+        {
+          "name": "GAMA-1 Technologies, LLC",
+          "verified": false
+        }
+      ],
+      "ms": 34512,
+      "cost_usd": 0.064269,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_12314425C0039_1205_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "WOLFTEK MISSION GROUP, LLC",
+        "current_end_date": null,
+        "final_end_date": "2028-05-19",
+        "potential_value_usd": 19589302.2,
+        "competed": false,
+        "number_of_offers": 1,
+        "set_aside": "8a",
+        "parent_vehicle": "none",
+        "likely_challengers": [
+          "RAVENTEK SOLUTION PARTNERS, LLC"
+        ]
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "abstained",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [
+        {
+          "name": "RAVENTEK SOLUTION PARTNERS, LLC",
+          "verified": true
+        }
+      ],
+      "ms": 19706,
+      "cost_usd": 0.038718,
+      "ok": true
+    },
+    {
+      "id": "CONT_AWD_19AQMM24C0101_1900_-NONE-_-NONE-",
+      "answer": {
+        "incumbent": "VMD SYSTEMS INTEGRATORS, LLC",
+        "current_end_date": "2027-01-31",
+        "final_end_date": "2027-01-31",
+        "potential_value_usd": 35558692.07,
+        "competed": false,
+        "number_of_offers": 1,
+        "set_aside": "none",
+        "parent_vehicle": "none",
+        "likely_challengers": []
+      },
+      "verdicts": {
+        "incumbent": "correct",
+        "current_end_date": "correct",
+        "final_end_date": "correct",
+        "potential_value_usd": "correct",
+        "competed": "correct",
+        "number_of_offers": "correct",
+        "set_aside": "correct",
+        "parent_vehicle": "correct"
+      },
+      "challengers": [],
+      "ms": 23194,
+      "cost_usd": 0.035517,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-06T03:19:54.632Z"
+}

@@ -29,6 +29,8 @@ import { isCapStatementSection, type SectionType, type BuiltPrompt, type DraftRe
 import { alignMatrix, priorityOf, normalizeCategory, type ComplianceReq } from './section-alignment';
 import { buildTemplateCorpusQuery, getTemplateCorpusDocTypes } from './template-corpus';
 import { matchRequirementsToEvidence, formatEvidenceMapForPrompt, type RequirementInput } from './evidence-match';
+import { pastPerformanceGap, noPastPerformanceDraft } from './no-past-performance';
+import { formatUserSectionsForPrompt, type UserSection } from './user-sections';
 
 // Evidence weave (Phase 4) is env-gated for a controlled rollout. When off, the
 // drafter keeps the existing behavior (whole-vault dump + gap nudges). When on, it
@@ -48,9 +50,6 @@ function evidenceWeaveEnabledFor(email: string): boolean {
 const EVIDENCE_WEAVE_MAX_REQS = parseInt(process.env.EVIDENCE_WEAVE_MAX_REQS || '20', 10);
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = process.env.PROPOSAL_GROQ_MODEL || 'llama-3.3-70b-versatile';
-// Fallback when the primary (70B, small daily quota) is rate-limited.
-const PROPOSAL_FALLBACK_MODEL = process.env.PROPOSAL_FALLBACK_MODEL || 'llama-3.1-8b-instant';
 const MAX_INPUT_CHARS = 40000;
 
 // ---- Prompt builder -------------------------------------------------
@@ -131,8 +130,10 @@ export async function buildV2Prompt(opts: {
   // section's requirements. Set by the multi-pass orchestrator; absent = the
   // normal single-pass (Tier 1) whole-section draft.
   subsection?: { index: number; total: number; reqs: ComplianceReq[] };
+  // The user's own edited sections (other than this one) — primary context, never rewritten.
+  userSections?: UserSection[];
 }): Promise<BuiltPrompt> {
-  const { email, sectionType, sourceText, rfpAgency, lensSeed, noticePoc, requirements, subsection } = opts;
+  const { email, sectionType, sourceText, rfpAgency, lensSeed, noticePoc, requirements, subsection, userSections } = opts;
   const sectionMeta = getSectionMeta(sectionType);
   const isCapStmt = isCapStatementSection(sectionType);
 
@@ -153,7 +154,12 @@ export async function buildV2Prompt(opts: {
     loadBidderProfile(email),
     loadVaultContext(email, sectionType).catch((err) => {
       console.error('[proposal/v2] vault load failed:', err);
-      return { has_any: false } as Awaited<ReturnType<typeof loadVaultContext>>;
+      // A thrown read is UNKNOWN, not empty: mark every section unavailable so callers
+      // (e.g. the past-performance gap) never report "nothing saved" for a failed read.
+      return {
+        has_any: false,
+        unavailable: ['identity', 'past_performance', 'capabilities', 'team'],
+      } as Awaited<ReturnType<typeof loadVaultContext>>;
     }),
     retrieveRagContext({
       query: ragQuery,
@@ -292,6 +298,11 @@ ${honestRule}
   // section hitting the same ~1-page default.
   const { targetWords, maxOutputTokens } = situationAwareLength(sectionMeta.targetWords, mine.length);
 
+  // The user's edited sections sit right before the drafting instruction so the model reads
+  // them as the source of truth for this bid (customer report 2026-12-12, user-sections.ts).
+  const userSectionsBlock = formatUserSectionsForPrompt(userSections, sectionType);
+  if (userSectionsBlock) parts.push(userSectionsBlock);
+
   parts.push(`### Section to draft: ${sectionMeta.label}\n${sectionMeta.basePrompt}`);
 
   if (subsection) {
@@ -345,12 +356,49 @@ export async function generateV2Draft(opts: {
   noticePoc?: NoticePocSet | null;  // government POC from the SAM notice
   requirements?: ComplianceReq[];   // compliance matrix → section gets its shalls
   subsection?: { index: number; total: number; reqs: ComplianceReq[] };  // TIER 2 multi-pass
+  userSections?: UserSection[];     // the user's edited sections → primary context
 }): Promise<DraftResult> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error('GROQ_API_KEY not configured');
 
   const built = await buildV2Prompt(opts);
   const sectionMeta = getSectionMeta(opts.sectionType);
+
+  // No past performance on file (or the vault read failed) → never ask the model
+  // to write this section; it invented credentials despite the prompt rule.
+  // See no-past-performance.ts.
+  const ppGap = pastPerformanceGap(opts.sectionType, built.context.vault);
+  if (ppGap) {
+    const draft = noPastPerformanceDraft(opts.sectionType, sectionMeta.label, ppGap);
+    return {
+      section: opts.sectionType,
+      label: sectionMeta.label,
+      draft,
+      wordCount: draft.split(/\s+/).filter(Boolean).length,
+      targetWords: built.context.targetWords ?? sectionMeta.targetWords,
+      meta: {
+        model: 'none (deterministic template)',
+        pipeline: 'v2',
+        inputChars: built.context.inputChars,
+        truncated: built.context.wasTruncated,
+        originalChars: opts.sourceText.length,
+        profileGrounded: !!(built.context.profile.naicsCodes?.length || built.context.profile.companyName),
+        vaultGrounded: built.context.vault.has_any,
+        vaultCounts: {
+          past_performance: 0,
+          capabilities: built.context.vault.capabilities?.length || 0,
+          team: built.context.vault.team?.length || 0,
+        },
+        ragChunksUsed: 0,
+        ragSources: [],
+        agencyDetected: built.context.agency.agency,
+        painPointsUsed: 0,
+        lensId: null,
+        humanized: false,
+        pastPerformanceGap: ppGap,
+      },
+    };
+  }
 
   // PROVIDER-AGNOSTIC drafting (Eric QC: "5 sections failed" — Groq's daily quota
   // was exhausted and the old 70B→8B fallback is BOTH Groq, so both died). Use
@@ -387,6 +435,8 @@ export async function generateV2Draft(opts: {
     formatProfileForPrompt(built.context.profile),
     formatVaultForPrompt(built.context.vault),
     opts.sourceText,
+    // The user's own edited sections are grounded facts too: codes/IDs they typed must survive.
+    ...(opts.userSections || []).map(s => s.text),
     // The government POC (name/email/phone from the SAM notice) is REAL — add
     // it to the haystack so the guard treats it as verified, not a fabricated
     // contact to strip. raw_data POC names often aren't in the body text.

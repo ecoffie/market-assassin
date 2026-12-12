@@ -1,0 +1,4023 @@
+{
+  "model": {
+    "id": "baseline/groq-llama-3.1-8b",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "meta-llama/llama-3.1-8b-instruct",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.05,
+    "price_out_per_m": 0.08,
+    "price_source": "OpenRouter Groq endpoint, 2026-12-06",
+    "extra_body": {
+      "provider": {
+        "order": [
+          "Groq"
+        ],
+        "allow_fallbacks": false
+      }
+    }
+  },
+  "variant": "facts",
+  "prompt_version": "gao-protest-v1",
+  "fingerprint": "20aad25c7a7775ab",
+  "summary": {
+    "model": "baseline/groq-llama-3.1-8b",
+    "variant": "facts",
+    "cases": 300,
+    "answered": 300,
+    "coverage": 1,
+    "base_rate": 0.3333333333333333,
+    "brier": 0.3840666666666668,
+    "brier_base": 0.22222222222222224,
+    "brier_skill": -0.7283000000000004,
+    "auc": 0.5315,
+    "auc_ci95": [
+      0.47015873015873016,
+      0.5928571428571429
+    ],
+    "accuracy": 0.34,
+    "accuracy_ci95": [
+      0.29,
+      0.3933333333333333
+    ],
+    "majority_accuracy": 0.3333333333333333,
+    "macro_f1": 0.187960235640648,
+    "by_period": {
+      "2011": {
+        "cases": 2,
+        "auc": null,
+        "accuracy": 1
+      },
+      "2013": {
+        "cases": 3,
+        "auc": null,
+        "accuracy": 0
+      },
+      "2014": {
+        "cases": 35,
+        "auc": 0.54,
+        "accuracy": 0.3142857142857143
+      },
+      "2015": {
+        "cases": 18,
+        "auc": 0.6948051948051948,
+        "accuracy": 0.6111111111111112
+      },
+      "2016": {
+        "cases": 31,
+        "auc": 0.49786324786324787,
+        "accuracy": 0.45161290322580644
+      },
+      "2017": {
+        "cases": 30,
+        "auc": 0.54,
+        "accuracy": 0.16666666666666666
+      },
+      "2018": {
+        "cases": 37,
+        "auc": 0.5636363636363636,
+        "accuracy": 0.40540540540540543
+      },
+      "2019": {
+        "cases": 23,
+        "auc": 0.6349206349206349,
+        "accuracy": 0.391304347826087
+      },
+      "2020": {
+        "cases": 28,
+        "auc": 0.4125,
+        "accuracy": 0.2857142857142857
+      },
+      "2021": {
+        "cases": 24,
+        "auc": 0.4111111111111111,
+        "accuracy": 0.375
+      },
+      "2022": {
+        "cases": 16,
+        "auc": 0.5416666666666666,
+        "accuracy": 0.25
+      },
+      "2023": {
+        "cases": 21,
+        "auc": 0.36666666666666664,
+        "accuracy": 0.2857142857142857
+      },
+      "2024": {
+        "cases": 17,
+        "auc": 0.5571428571428572,
+        "accuracy": 0.4117647058823529
+      },
+      "2025": {
+        "cases": 15,
+        "auc": 0.32142857142857145,
+        "accuracy": 0.06666666666666667
+      }
+    },
+    "cost_usd_total": 0.01948603000000002,
+    "ms_p50": 427,
+    "fingerprint": "20aad25c7a7775ab"
+  },
+  "rows": [
+    {
+      "id": "e27e6bfa7c3b9a2efc1aed44cd920dcb",
+      "truth": "sustained",
+      "period": "2011",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain Northrop's protest because the agency's evaluation of the offerors' proposals appears to be unreasonable, particularly with regard to the evaluation of Northrop's staffing plan and the agency's concerns with Offeror 3's staffing, which may have been inconsistent with the solicitation's requirements."
+      },
+      "ms": 629,
+      "cost_usd": 0.00006422,
+      "ok": true
+    },
+    {
+      "id": "9debda5a215fbff45b62f850f5619a05",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of CPT's past performance appears to be unreasonable, particularly in light of the Relevancy Assessment Matrix, and the agency's best-value tradeoff determination may be flawed as a result."
+      },
+      "ms": 684,
+      "cost_usd": 0.00007662000000000001,
+      "ok": true
+    },
+    {
+      "id": "5a9c5879dae4593985590790848a6bb2",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the protester has raised valid concerns about the scope of the task order and the agency's potential bad faith in selecting the IDIQ contract vehicle."
+      },
+      "ms": 753,
+      "cost_usd": 0.000024420000000000003,
+      "ok": true
+    },
+    {
+      "id": "3389a18967420f5865957f0d0eba4ec8",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the VA failed to comply with applicable regulations regarding reprocurement of contracts."
+      },
+      "ms": 573,
+      "cost_usd": 0.000022539999999999998,
+      "ok": true
+    },
+    {
+      "id": "daf4033644537079383310b6114a384c",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "denied",
+        "reason": "GAO will likely deny the protest because the protester's argument that the agency should have rejected proposals from non-affiliated offerors is not supported by the solicitation's evaluation criteria, which were based on lowest-priced, technically-acceptable (LPTA) factors."
+      },
+      "ms": 872,
+      "cost_usd": 0.0000382,
+      "ok": true
+    },
+    {
+      "id": "fed36a6783953f94e7db147b96ac81aa",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the solicitation's certification requirement appears to be inconsistent with the SBA's joint venture approval process, and the agency's rejection of the protester's proposal may have been premature."
+      },
+      "ms": 655,
+      "cost_usd": 0.00004543,
+      "ok": true
+    },
+    {
+      "id": "265d05fd7fb27fb85f14a3eaef17f447",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds the agency's evaluation of FreeAlliance's past performance to be unreasonable, leading to a sustained protest ground."
+      },
+      "ms": 251,
+      "cost_usd": 0.000021269999999999998,
+      "ok": true
+    },
+    {
+      "id": "b74d2697c2f0d801b1338756fe3351c5",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's price realism evaluation appears to be flawed, as it used an improper method to calculate the cutoff price, and the protester's quotation was unfairly excluded based on this evaluation."
+      },
+      "ms": 445,
+      "cost_usd": 0.00006804,
+      "ok": true
+    },
+    {
+      "id": "f7c0151e8885850be9d906928aa7d0db",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's evaluation of NRDC's proposed staffing plan appears inconsistent and the agency's conclusion that NRDC's proposal did not represent the best value to the government may be unreasonable given the protester's price advantage."
+      },
+      "ms": 528,
+      "cost_usd": 0.00008851,
+      "ok": true
+    },
+    {
+      "id": "807c5d990bc35eec007711a3ece5baa4",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's award to iGov appears to be inconsistent with the solicitation's requirements, particularly the threshold requirement for auto-tracking/auto-acquire functionality and the requirement for WGS certification at the time of proposal submission."
+      },
+      "ms": 406,
+      "cost_usd": 0.00006435,
+      "ok": true
+    },
+    {
+      "id": "b8b628a2b03793e8db0364695e2b806d",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's decision to change the procurement approach from mechanical maintenance services to a holistic and integrated complete facilities management program appears to be a significant change in the scope of the contract, which may require a new solicitation under FAR 16.505, rather than a best-value tradeoff under FAR 8.405-3."
+      },
+      "ms": 505,
+      "cost_usd": 0.0000578,
+      "ok": true
+    },
+    {
+      "id": "a974f02050c5ff1b9a915da71e6a0eec",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the solicitation's ambiguity regarding the scope of the task order and its relationship to the underlying IDIQ contract may be deemed unacceptable under FAR 15.201-3(a)(1)(i)."
+      },
+      "ms": 479,
+      "cost_usd": 0.00003868,
+      "ok": true
+    },
+    {
+      "id": "4045824f1420789ee4228194cc463036",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "denied",
+        "reason": "GAO will likely deny the protest because the protester's argument that the agency 'effectively terminated' the task order is likely to be seen as a non-meritorious claim, and the protester has not provided sufficient evidence to support its claim of an improper evaluation."
+      },
+      "ms": 419,
+      "cost_usd": 0.00002573,
+      "ok": true
+    },
+    {
+      "id": "add4cea86f5e9a7278231f7118461ae5",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's interpretation of the solicitation's subcontractor provision was too narrow, and the agency's evaluation of Knight Point's technical quotation was unreasonable."
+      },
+      "ms": 564,
+      "cost_usd": 0.00010328,
+      "ok": true
+    },
+    {
+      "id": "d23fc88bef387650c9711335c883ff57",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain Harmonia's protest because the agency's evaluation of quotations and best-value tradeoff appears to be flawed, with the protester raising valid concerns about the agency's evaluation of technical factors, past performance, and price."
+      },
+      "ms": 483,
+      "cost_usd": 0.000057950000000000006,
+      "ok": true
+    },
+    {
+      "id": "9250025ab8e7deb6f26e8b893e973bc0",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the protester has a plausible argument that the awardee's off-schedule item did not meet the solicitation's specifications, and the agency may have improperly considered it as an equivalent item."
+      },
+      "ms": 416,
+      "cost_usd": 0.000044420000000000005,
+      "ok": true
+    },
+    {
+      "id": "757c00254f01feaa8bfe56e748cbbc61",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of the past performance factor appears to be flawed, as Boh's proposal was rated as 'relevant' while Cajun's was rated as 'somewhat relevant', despite the fact that both projects involved similar scope and magnitude of effort and complexities."
+      },
+      "ms": 479,
+      "cost_usd": 0.00008262,
+      "ok": true
+    },
+    {
+      "id": "a8a7fd9990b9219676bc65f9a18f112d",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of Data Matrix's proposal appears to be flawed, particularly with regard to the personnel subfactor, and the protester has raised valid concerns about bias in the evaluation process."
+      },
+      "ms": 500,
+      "cost_usd": 0.00008692,
+      "ok": true
+    },
+    {
+      "id": "ea79d0792be90e89fd26a7cb9a307076",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's minimum fluid handling capacity requirement does not reasonably relate to the agency's needs, and the agency failed to provide a rational basis for the requirement."
+      },
+      "ms": 529,
+      "cost_usd": 0.00010846,
+      "ok": true
+    },
+    {
+      "id": "1c76e287af89f446d141c92d34a0e596",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the RFQ's evaluation criteria, particularly the weight assigned to past experience, may be unreasonably vague or ambiguous, potentially leading to unequal treatment of offerors."
+      },
+      "ms": 342,
+      "cost_usd": 0.00003647000000000001,
+      "ok": true
+    },
+    {
+      "id": "0afbec9958a068316ff780209ec14904",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest due to potential flaws in the agency's cost realism analysis and best-value decision, particularly with regard to the evaluation of the protester's human resource management strategy and the reasonableness of the proposed costs."
+      },
+      "ms": 498,
+      "cost_usd": 0.00008473000000000001,
+      "ok": true
+    },
+    {
+      "id": "532c5724103436738f973de00a9a5f9c",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of the awardee's quotation as technically acceptable appears to be flawed, given the discrepancies in the specifications and the protester's arguments regarding the metal bunkbed requirement."
+      },
+      "ms": 379,
+      "cost_usd": 0.00006282000000000001,
+      "ok": true
+    },
+    {
+      "id": "387ee8b67506489c7c0b99664e4933fd",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the VA failed to properly reserve the acquisition for SDVOSBs, as required by statute."
+      },
+      "ms": 269,
+      "cost_usd": 0.00002171,
+      "ok": true
+    },
+    {
+      "id": "31b47e7206c296a7777a2da8a9ff85ad",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "denied",
+        "reason": "GAO will likely deny the protest because the protester's challenge to the agency's evaluation of vendors' performance is not a proper bid protest, but rather a challenge to the agency's management of the BPA, which is outside GAO's jurisdiction."
+      },
+      "ms": 406,
+      "cost_usd": 0.000024710000000000002,
+      "ok": true
+    },
+    {
+      "id": "6cd895693f3f3e96cb5647a844dff271",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the Navy's application of the Randolph-Sheppard Act preference appears to be contrary to applicable law and regulation, as the work contemplated by the solicitation is not for the operation of a cafeteria."
+      },
+      "ms": 332,
+      "cost_usd": 0.000053700000000000004,
+      "ok": true
+    },
+    {
+      "id": "1d522703fcf15d0336953d05382e25bc",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because DLA's decision to partially set aside the procurement for service-disabled veteran-owned small businesses (SDVOSBs) appears to be unreasonable, as the agency's market research did not demonstrate a lack of interest from small businesses capable of providing products manufactured by small business refineries at fair market prices."
+      },
+      "ms": 461,
+      "cost_usd": 0.000060950000000000004,
+      "ok": true
+    },
+    {
+      "id": "57c86392925cd49e110dcba817855355",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's evaluation of Advancia-Ahtna's experience and past performance appears to be flawed, particularly in considering the experience and past performance of the joint venture entity and the individual parties to the joint venture."
+      },
+      "ms": 496,
+      "cost_usd": 0.00008261,
+      "ok": true
+    },
+    {
+      "id": "f455a6f6a4c2bba6f303a8e218e47223",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the protester has raised a plausible argument that Booz Allen has an unmitigatable organizational conflict of interest (OCI) due to its role in developing the VA MIS platform, which could create a conflict of interest in the performance of the task order."
+      },
+      "ms": 475,
+      "cost_usd": 0.00005588,
+      "ok": true
+    },
+    {
+      "id": "71bb0768ce195b6bbf550dd016256f15",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the protester has raised valid concerns about the RFP's pricing and payment terms being inconsistent with customary commercial practice and unduly restrictive of competition."
+      },
+      "ms": 321,
+      "cost_usd": 0.00004547,
+      "ok": true
+    },
+    {
+      "id": "61bf9917100696b5f8eab62ff66111b9",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "denied",
+        "reason": "GAO will likely deny the protest because the protester's arguments, although not explicitly stated, appear to be based on a disagreement with the agency's best value determination and a technical issue with the server, which may not be a valid basis for protest."
+      },
+      "ms": 428,
+      "cost_usd": 0.00002476,
+      "ok": true
+    },
+    {
+      "id": "86a847ab17e6eb8fa35ccac269c938ec",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency failed to consider Allosense's quotation for award under the RFQ, despite its clear statement that it was submitted for that purpose, and instead used it for market research."
+      },
+      "ms": 557,
+      "cost_usd": 0.00010624000000000001,
+      "ok": true
+    },
+    {
+      "id": "ffe242b362ef12c8db19b64fe7669041",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's evaluation of CVP's proposal as unacceptable due to a 700-point shortfall may be unreasonable, given the solicitation's instruction to provide a convincing rationale and the agency's evaluation process."
+      },
+      "ms": 456,
+      "cost_usd": 0.0000721,
+      "ok": true
+    },
+    {
+      "id": "4ef7222baa6c0e434c27fbff6f8fccc8",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency failed to provide a valid justification for the sole-source award to Boeing, and the protester has raised legitimate concerns about the agency's bundling of the arm assembly and bell crank parts."
+      },
+      "ms": 420,
+      "cost_usd": 0.00007082,
+      "ok": true
+    },
+    {
+      "id": "12ba58de6fb17c0f51eac37e46323f32",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of A&T's proposal as technically unacceptable appears to be based on an unreasonable interpretation of the requirement to test MDM configuration changes on multiple devices."
+      },
+      "ms": 384,
+      "cost_usd": 0.000058700000000000004,
+      "ok": true
+    },
+    {
+      "id": "95e9e1479412781eaacdde604b593620",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency improperly allowed Talion to correct a mistake in its bid, potentially affecting the competitive integrity of the procurement."
+      },
+      "ms": 323,
+      "cost_usd": 0.00005717,
+      "ok": true
+    },
+    {
+      "id": "1fe46bebf3de5a6569a15664ea7d0281",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the solicitation improperly applies the Buy American Act instead of the Trade Agreements Act of 1979 to quotations from small business concerns, which is a clear violation of federal procurement law."
+      },
+      "ms": 462,
+      "cost_usd": 0.00009604000000000001,
+      "ok": true
+    },
+    {
+      "id": "93b1dbc78a7c365eda19bbe3fc74dded",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's evaluation of Scaletta's quotation under the technical capability factor appears to be unreasonable, particularly with regard to the warranty requirements and the agency's interpretation of the OEM warranty."
+      },
+      "ms": 427,
+      "cost_usd": 0.00008399000000000001,
+      "ok": true
+    },
+    {
+      "id": "50f218cef37b3c610edec9403bd47402",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest due to the potential conflict of interest of the chair of the agency's technical evaluation board and the agency's evaluation of quotations and source selection decision."
+      },
+      "ms": 449,
+      "cost_usd": 0.0000426,
+      "ok": true
+    },
+    {
+      "id": "8cdfba28f5cfdd13152765dd151d11f5",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest based on the agency's unequal treatment of USGI's revised proposal and Alpha Terra's proposal, particularly with respect to the technical approach and OMSC plan factors."
+      },
+      "ms": 535,
+      "cost_usd": 0.00013533000000000002,
+      "ok": true
+    },
+    {
+      "id": "c616ca3739ceac099916c49c0d35180f",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's disparate treatment of Cubic's exceptionally low price proposal, compared to SAIC's, raises concerns about unfair competition and unequal treatment of offerors."
+      },
+      "ms": 526,
+      "cost_usd": 0.00010549000000000001,
+      "ok": true
+    },
+    {
+      "id": "e77e5980b048601365ca11f871e010c3",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the agency's actions constitute a contract award without competition, which may be improper under the Federal Acquisition Regulation."
+      },
+      "ms": 403,
+      "cost_usd": 0.00002262,
+      "ok": true
+    },
+    {
+      "id": "fb303047230537a8a84370611ebe3d5b",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency failed to properly evaluate the protester's SAM registration status, and the protester's failure to provide proof of an active SAM registration may not be a material nonconformance given the agency's instructions and the protester's pending registration."
+      },
+      "ms": 424,
+      "cost_usd": 0.00005858,
+      "ok": true
+    },
+    {
+      "id": "cfef46729382e048bda64c213e2e312a",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the protester has raised valid concerns about the agency's evaluation and selection decision, which may have been arbitrary and capricious."
+      },
+      "ms": 472,
+      "cost_usd": 0.00002188,
+      "ok": true
+    },
+    {
+      "id": "6f3d3d9225d1ee651cd53373a6ca45ec",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely will find that the VA failed to provide adequate notice of the solicitation posting, which may be a material breach of the solicitation's terms."
+      },
+      "ms": 328,
+      "cost_usd": 0.00002445,
+      "ok": true
+    },
+    {
+      "id": "ea540a66e8032cfb52fcf008138b8ffe",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest due to the protester's allegations of material misrepresentation of key personnel availability and potential inconsistencies in the agency's evaluation of proposals."
+      },
+      "ms": 615,
+      "cost_usd": 0.000060280000000000006,
+      "ok": true
+    },
+    {
+      "id": "5f1f1b5aa925c4f7ce8536db0b59a9b8",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the agency's use of OTA authority was improper, given the nature of the procurement, and/or that the evaluation was flawed."
+      },
+      "ms": 277,
+      "cost_usd": 0.000022290000000000002,
+      "ok": true
+    },
+    {
+      "id": "d79f71819ef4d0132a56d7832f86edda",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the protester has raised a material misrepresentation issue regarding the awardee's proposal, which may have affected the evaluation and award decision."
+      },
+      "ms": 436,
+      "cost_usd": 0.00004634,
+      "ok": true
+    },
+    {
+      "id": "2dd9929c251d0fbe2e55eac68c93c083",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's evaluation of Bulldozer's past performance and price was flawed, and the best value decision was unreasonable and not properly documented."
+      },
+      "ms": 378,
+      "cost_usd": 0.00008689000000000002,
+      "ok": true
+    },
+    {
+      "id": "5892c158713f0445dc3c0c8d702ceae8",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of APLS's proposal appears to be inconsistent with the solicitation's requirements, particularly with regard to small business participation and cost/price factors."
+      },
+      "ms": 474,
+      "cost_usd": 0.00009433000000000001,
+      "ok": true
+    },
+    {
+      "id": "57121c7bc1eb791f6a45d13f159a7adb",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the services sought under the TORP exceed the scope of the underlying IDIQ contract, which would be a valid basis for sustaining the protest."
+      },
+      "ms": 317,
+      "cost_usd": 0.000022530000000000003,
+      "ok": true
+    },
+    {
+      "id": "b68f0b1af6d3432542efb6cde6fbab9f",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the agency's rejection of Romeo Luxury Customs' bid was improper due to a misunderstanding of the IFB's terms."
+      },
+      "ms": 275,
+      "cost_usd": 0.000021880000000000004,
+      "ok": true
+    },
+    {
+      "id": "e523d7dd8851d10cdacae8c2e2622ce8",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's interpretation of the solicitation's requirement for a joint venture to have an active SAM registration at the time of proposal submission is overly strict and not in line with the FAR and the solicitation's own language."
+      },
+      "ms": 1248,
+      "cost_usd": 0.0001253,
+      "ok": true
+    },
+    {
+      "id": "60961abc644a45701c7f589e0da2aadc",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the SSA's removal of strengths and weaknesses without sufficient explanation may be considered arbitrary and capricious, and the agency's evaluation of the quotations may not have been consistent with the solicitation's requirements."
+      },
+      "ms": 420,
+      "cost_usd": 0.00008931,
+      "ok": true
+    },
+    {
+      "id": "9d8323eb8f59ee61b5a7e98f7ed1d852",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's evaluation of South Dade's quotation as unacceptable under the management plan factor appears to be based on an overly strict interpretation of the solicitation requirements, and the agency may not have provided sufficient explanation for its evaluation of South Dade's quotation as unacceptable."
+      },
+      "ms": 501,
+      "cost_usd": 0.00006054,
+      "ok": true
+    },
+    {
+      "id": "3efc7728883f99b54b3d8cf02011dbb1",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's evaluation of KMS's proposal as unacceptable under the technical approach factor appears to be based on an incorrect interpretation of the solicitation requirements, and the agency's decision to exclude KMS from the competitive range may be seen as unreasonable."
+      },
+      "ms": 485,
+      "cost_usd": 0.00006840000000000001,
+      "ok": true
+    },
+    {
+      "id": "e4a9d28b247ff08edd2ce2ad91d1a7d5",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest based on the protester's argument that the agency's evaluation of the proposals was unreasonable and inconsistent, particularly with respect to the evaluation of the quality assurance plan and technical approach subfactors."
+      },
+      "ms": 403,
+      "cost_usd": 0.00008398000000000002,
+      "ok": true
+    },
+    {
+      "id": "be76a3f789d204952b20cb21e5f380dd",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because FedBid's suspension of Latvian Connection's account appears to be arbitrary and without a valid basis, and the agency failed to provide a valid explanation for the suspension."
+      },
+      "ms": 545,
+      "cost_usd": 0.00004295,
+      "ok": true
+    },
+    {
+      "id": "100f5c6c4cff741058d1c3626e0e3b33",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest due to the protester's challenge of the agency's evaluation and source selection decision, which may indicate a potential flaw in the procurement process."
+      },
+      "ms": 288,
+      "cost_usd": 0.000025410000000000002,
+      "ok": true
+    },
+    {
+      "id": "cb25adbaa0b81de1e5cfef47a16a2e9e",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest due to the agency's inconsistent evaluation of past performance and management approach, particularly with regards to the meaningful involvement of affiliated companies, and the SSA's unreasonable tradeoff decision."
+      },
+      "ms": 597,
+      "cost_usd": 0.00012682,
+      "ok": true
+    },
+    {
+      "id": "3c0aeedcd7711f535b885b2432fb6990",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "denied",
+        "reason": "GAO is likely to deny the protest because the agency's determination that C2C does not have an organizational conflict of interest is reasonable, given the disclosure of C2C's parent company's contracts and the agency's evaluation of the potential for conflicts."
+      },
+      "ms": 610,
+      "cost_usd": 0.00015254000000000003,
+      "ok": true
+    },
+    {
+      "id": "dc3f996141a6a590d783ffe0d1156f10",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest due to the agency's factual error regarding proposal content and disparate evaluation of technical proposals, which may impact the best-value tradeoff analysis."
+      },
+      "ms": 778,
+      "cost_usd": 0.00010174000000000001,
+      "ok": true
+    },
+    {
+      "id": "5d3d4f36c47d29666cd4e3210fe39696",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's market research and determination that it was unlikely to receive offers from two or more small businesses capable of performing the requirement appear to be flawed, and the RFP's terms may be unduly restrictive of competition."
+      },
+      "ms": 468,
+      "cost_usd": 0.0000542,
+      "ok": true
+    },
+    {
+      "id": "5a64694234a68b8701ae8f2213938969",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest due to the protester's allegations of misevaluation and unreasonable source selection decision, which may indicate a clear basis for protest."
+      },
+      "ms": 689,
+      "cost_usd": 0.000021969999999999998,
+      "ok": true
+    },
+    {
+      "id": "0a21274c72a86a96ef571c69e2446191",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's past performance evaluation and source selection decision appear to be inconsistent with the terms of the RFP, particularly with regard to the evaluation of MMMA's past performance references and the assignment of a substantial confidence rating."
+      },
+      "ms": 429,
+      "cost_usd": 0.00007167000000000001,
+      "ok": true
+    },
+    {
+      "id": "c3674aa9c9f877a0ca78117841d8b869",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest due to the protester's allegations of misleading discussions regarding costs and flawed evaluation of the awardee's technical proposal, which may have impacted the best-value determination."
+      },
+      "ms": 402,
+      "cost_usd": 0.00008494,
+      "ok": true
+    },
+    {
+      "id": "f11a8b132e41b61e8cba5645eb7d1060",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's responsibility determination appears to be based on a risk rating that was not properly documented or explained, and the protester was not given an opportunity to respond to the classified information supporting the rating."
+      },
+      "ms": 463,
+      "cost_usd": 0.0000541,
+      "ok": true
+    },
+    {
+      "id": "6e29b5cbcc6859ae115ff454018c2eef",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely will find that the agency unreasonably found Nu-Way's quotation nonresponsive for failure to comply with the revised solicitation terms, as the protester may have been misled by the GSA eBuy system's attachment structure."
+      },
+      "ms": 477,
+      "cost_usd": 0.00005848,
+      "ok": true
+    },
+    {
+      "id": "938603590883bd6cde7ddc19d1f10151",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's evaluation of McGoldrick's proposal under the organization and technical approach factor was unreasonable, particularly with regard to the significant weakness, which the agency failed to remove despite corrective action and reevaluation."
+      },
+      "ms": 438,
+      "cost_usd": 0.00010391,
+      "ok": true
+    },
+    {
+      "id": "9c240d56e9efa4bb9b0e787e9fb3727a",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency failed to meaningfully consider Safeguard's parent company's organizational conflict of interest, and the agency's evaluation of Safeguard's proposal under the Section 508 compliance factor was flawed."
+      },
+      "ms": 555,
+      "cost_usd": 0.00012937000000000002,
+      "ok": true
+    },
+    {
+      "id": "0ad9b3f1458fc2d4fe12333af070006e",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will find that the Army's removal of the Yellow Ribbon work from the 8(a) program without SBA's agreement was improper."
+      },
+      "ms": 251,
+      "cost_usd": 0.00002419,
+      "ok": true
+    },
+    {
+      "id": "b46628e9a8bcdb709e61fa9c15257e24",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's trade-off analysis appears to be unreasonable, as the agency disregarded a significant weakness in GID's proposal and assigned a strength to GID's proposal without a clear basis, and the SSA's rationale for selecting GID's proposal over Patricio's proposal, which received a superior rating in the most important evaluation factor, appears to be flawed."
+      },
+      "ms": 557,
+      "cost_usd": 0.00010714,
+      "ok": true
+    },
+    {
+      "id": "6845930b96c452ef2e001975e560b80c",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's award to a non-verified SDVOSB appears to be a clear violation of the solicitation's requirements, and the protester has raised a plausible challenge to the agency's ability to meet the 'rule of two' requirement."
+      },
+      "ms": 304,
+      "cost_usd": 0.000027250000000000005,
+      "ok": true
+    },
+    {
+      "id": "6de075b02d2e1d81aed4da0d557ebd98",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's evaluation of RedJack's labor hours appears to be inconsistent with its concerns raised during discussions, and the agency's decision to award the contract to RedJack based on a premium for its outstanding rating under the audit log management subfactor may be unreasonable."
+      },
+      "ms": 501,
+      "cost_usd": 0.00009431,
+      "ok": true
+    },
+    {
+      "id": "1a6569f48448616574f7a0864b5c3d00",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's determination that BDO's quotation was ineligible for award appears to be based on a misinterpretation of the RFQ requirements and the Defense Security Service guidance."
+      },
+      "ms": 530,
+      "cost_usd": 0.00008845000000000001,
+      "ok": true
+    },
+    {
+      "id": "6540d9fdb145a5628064336c7f3c76f0",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that USCG's decision to permit Birdon to continue performance of the contract is unreasonable and violates FAR requirements."
+      },
+      "ms": 352,
+      "cost_usd": 0.000023520000000000002,
+      "ok": true
+    },
+    {
+      "id": "f22f8f7305bab99eeae21682b72c76df",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO will likely sustain the protest because the agency's determination that Business Integra's proposal was noncompliant due to the firm's failure to propose labor rates for all labor categories appears to be a clear and obvious error, as the RFP explicitly stated that failure to offer ceiling rates for all labor categories and all contract periods would result in offer ineligibility."
+      },
+      "ms": 402,
+      "cost_usd": 0.00006733,
+      "ok": true
+    },
+    {
+      "id": "3704df2763e65d7e0e1742e255cf2be9",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's evaluation of Hope Village's proposal was unreasonable, particularly with regard to the site validity and suitability element, and the agency failed to provide a clear and consistent evaluation of Hope Village's proposal during discussions."
+      },
+      "ms": 564,
+      "cost_usd": 0.00011054000000000001,
+      "ok": true
+    },
+    {
+      "id": "ce0b0745b5bc92966f9353a7cc8efbe4",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest due to the protester's arguments regarding the unreasonable evaluation of Inserso's past performance and the unequal evaluation of Inserso's and Ace Info's management and technical approaches."
+      },
+      "ms": 475,
+      "cost_usd": 0.00006913,
+      "ok": true
+    },
+    {
+      "id": "49097218d6fef5a7ece289aeaca7923e",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that AAFES unreasonably justified its non-responsibility determination, which led to the denial of BBS's opportunity to submit a best and final offer."
+      },
+      "ms": 390,
+      "cost_usd": 0.00002295,
+      "ok": true
+    },
+    {
+      "id": "2caccb2ff27baa7785fa89caa6166bef",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the agency's restriction of the solicitations to small businesses was improper, given the protester's status as the incumbent contractor and a large business."
+      },
+      "ms": 287,
+      "cost_usd": 0.00002348,
+      "ok": true
+    },
+    {
+      "id": "1f53d698423304584bf2186c89ba7620",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest based on the protester's challenge to the agency's evaluation of proposals, particularly given the equal weight of the non-price factors and the low price of the awardee."
+      },
+      "ms": 464,
+      "cost_usd": 0.00003769,
+      "ok": true
+    },
+    {
+      "id": "89a1cacaee58c942189f6385bbe89a3f",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency failed to evaluate the awardee's proposed compensation plans in accordance with FAR provision 52.222-46 and the solicitation, which may have impacted the best-value determination."
+      },
+      "ms": 445,
+      "cost_usd": 0.00008677000000000001,
+      "ok": true
+    },
+    {
+      "id": "92d5281e0121488b2de2542780bad634",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's evaluation of Metris' revised quotation was unreasonable, as it appears to have overlooked the page limit and considered material in excess of the 20-page limit."
+      },
+      "ms": 419,
+      "cost_usd": 0.00006827,
+      "ok": true
+    },
+    {
+      "id": "b18746dc39d3cb758342b53c72157ae5",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency unreasonably eliminated the protester's quotation from consideration due to the failure to include required technical literature, when the protester provided additional information addressing some of the agency's concerns, but the agency failed to consider whether the provided information was sufficient to meet the requirements."
+      },
+      "ms": 595,
+      "cost_usd": 0.00008077000000000001,
+      "ok": true
+    },
+    {
+      "id": "318cc961025f9a74f299a3d9a0fc3c82",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency unreasonably failed to permit offerors to make oral presentations and failed to conduct discussions, which is a clear departure from the RFP's stated intent to conduct oral presentations after establishing a competitive range."
+      },
+      "ms": 489,
+      "cost_usd": 0.00006639,
+      "ok": true
+    },
+    {
+      "id": "c72d2470890761782088a908ece02f27",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's evaluation of CTEC's proposal was unreasonable, particularly with regard to the agency's rejection of CTEC's response to the clarification request and its failure to consider CTEC's suggestion to check the FPDS-NG report to validate the NAICS code for REP 2 and REP 3."
+      },
+      "ms": 584,
+      "cost_usd": 0.00013510000000000003,
+      "ok": true
+    },
+    {
+      "id": "4b0df5622e5e0f9dbe232975c5cf8aba",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will find that the agency unreasonably found Engility nonresponsible because the agency's determination was based on incomplete and inaccurate information, and the agency failed to give Engility a fair opportunity to resolve the issue."
+      },
+      "ms": 465,
+      "cost_usd": 0.00010672000000000001,
+      "ok": true
+    },
+    {
+      "id": "c4de963dbda3cf02afc19b1b06c5df0c",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will find that the unequal discussions and the lack of contemporaneous documentation of the source selection decision demonstrate a clear bias in favor of CACI, and that the agency's actions were arbitrary and capricious."
+      },
+      "ms": 550,
+      "cost_usd": 0.00010184,
+      "ok": true
+    },
+    {
+      "id": "28ff7d778109b28486a5990ac7e80376",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the Navy failed to verify SFR's SAM registration status at the time of award, which is a material aspect of the solicitation."
+      },
+      "ms": 320,
+      "cost_usd": 0.00004454,
+      "ok": true
+    },
+    {
+      "id": "f449cbb6de2223f339bab9bfb8bc6836",
+      "truth": "sustained",
+      "period": "2011",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO will likely sustain the protest because the agency's source selection decision was based on an incomplete and inaccurate evaluation of the proposals, and the agency failed to provide a clear and transparent explanation for its decision to award the task order to Global."
+      },
+      "ms": 550,
+      "cost_usd": 0.00013108000000000003,
+      "ok": true
+    },
+    {
+      "id": "e1a76d3379ac9f1693f7aa06b817c977",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's exclusion of DSG's proposal from the competition appears to be unreasonable, as the agency's own Q&A clarified that the DD Form 254 should be submitted as a standalone document, but the agency then excluded DSG's proposal for submitting it in a non-compliant format."
+      },
+      "ms": 519,
+      "cost_usd": 0.00007922,
+      "ok": true
+    },
+    {
+      "id": "67a3176b000a21e5fabf5278816bb6b5",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's price evaluation appears to be flawed, and the protester has raised valid concerns about the adequacy of discussions."
+      },
+      "ms": 391,
+      "cost_usd": 0.00005015,
+      "ok": true
+    },
+    {
+      "id": "9f75d0c65bfc7e8c42900f17ad62f5e5",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain Rotech's protest that the agency improperly evaluated proposals and made an improper source selection decision, given the equal consensus ratings and the SSA's reliance on price as the deciding factor."
+      },
+      "ms": 416,
+      "cost_usd": 0.00005871,
+      "ok": true
+    },
+    {
+      "id": "a8289dd67d33d8dcc4999edca37792f2",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the solicitation's terms no longer reflect the agency's needs due to the passage of time and intervening events, such as a global pandemic, which may have altered the agency's requirements."
+      },
+      "ms": 329,
+      "cost_usd": 0.000024700000000000004,
+      "ok": true
+    },
+    {
+      "id": "2a18f03fba4c47083ee7b22cf03dc9de",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will find that the agency improperly rejected Addison's bid for failing to provide information related to the solicitation's Buy American Act provisions, as the agency's rejection was based on a misunderstanding of the protester's exception request."
+      },
+      "ms": 444,
+      "cost_usd": 0.00005427,
+      "ok": true
+    },
+    {
+      "id": "45b95f0d0154af808ed18d420ce15b8f",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that DHA prematurely rejected OSST's unsolicited proposal without initiating discussions, which may have prejudiced the protester's opportunity for a fair evaluation."
+      },
+      "ms": 281,
+      "cost_usd": 0.000024080000000000003,
+      "ok": true
+    },
+    {
+      "id": "84bb27e45129b0230e862a45013662b3",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's evaluation of USEI's proposal as 'unacceptable' under the technical factor appears to be unreasonable, given that seven proposals, including USEI's, received the same rating, and the agency made award to SAS without engaging in discussions."
+      },
+      "ms": 430,
+      "cost_usd": 0.000049330000000000004,
+      "ok": true
+    },
+    {
+      "id": "fac7a420ffb6552f1af9ac1bd781af81",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency failed to adequately justify its decision to use a lowest-price, technically acceptable (LPTA) basis when the solicitation also invites offerors to submit alternate proposals."
+      },
+      "ms": 304,
+      "cost_usd": 0.00003838,
+      "ok": true
+    },
+    {
+      "id": "6ea91de5919bb0788cfb281c437f5b8d",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's evaluation of the technical/management factor appears to be flawed, particularly with regard to the staffing and retention plan, PADDS sustainment support, and RMF process, which the agency found to be superior in Exeter's proposal, but the protester argues that the agency's evaluation was unreasonable and did not follow the solicitation's evaluation criteria."
+      },
+      "ms": 596,
+      "cost_usd": 0.00009573,
+      "ok": true
+    },
+    {
+      "id": "7f8c8ca9d9586615b70dac163d2b990b",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's price evaluation appears to be unreasonable and inadequately documented, particularly given the significant difference in evaluated present value prices between the protester and the awardee."
+      },
+      "ms": 370,
+      "cost_usd": 0.000055820000000000004,
+      "ok": true
+    },
+    {
+      "id": "b4f210e69eee7b26a339596b4a1a0eb4",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's evaluation of the awardee's price proposal appears to be flawed, and the protester has raised a plausible argument that the agency waived a material solicitation requirement for the sole benefit of the awardee."
+      },
+      "ms": 336,
+      "cost_usd": 0.00005592,
+      "ok": true
+    },
+    {
+      "id": "c014f9952e7fcbd3a0f258b0a49492e7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency failed to conduct a price realism analysis, which is a necessary evaluation factor under the solicitation, and the protester has raised a valid challenge to the agency's affirmative responsibility determination."
+      },
+      "ms": 438,
+      "cost_usd": 0.00004201,
+      "ok": true
+    },
+    {
+      "id": "f18c5fc6c0c92f16962c85526dd177eb",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "denied",
+        "reason": "GAO will likely deny the protest because the agency's past performance evaluation and award decision appear to be reasonable, and the protester's arguments may not be sufficient to overcome the agency's determination that Gear's proposal offered the best value to the government."
+      },
+      "ms": 434,
+      "cost_usd": 0.00008623,
+      "ok": true
+    },
+    {
+      "id": "cdf737e75134f320a010258772575a21",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the agency's failure to issue a presolicitation notice to assess marketplace interest in the opportunity is a procedural irregularity that may have improperly restricted competition."
+      },
+      "ms": 356,
+      "cost_usd": 0.000023440000000000003,
+      "ok": true
+    },
+    {
+      "id": "f6eb1f871412d1dfe5fc2c3ba8bdca82",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's evaluation of the technical proposals appears to be unreasonable and unequal, particularly with regard to the mandatory technical certifications subfactor and the relative weights assigned to the various subfactors."
+      },
+      "ms": 404,
+      "cost_usd": 0.00007809,
+      "ok": true
+    },
+    {
+      "id": "acfb46831b9691e9fbca5088d4cb999f",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of the protester's proposal appears to be unreasonable, particularly with regard to the technical capability factor, where the protester received a marginal rating despite identifying two weaknesses under the RDT&E and production engineering subfactor, and a weakness and significant weakness under the logistics support subfactor."
+      },
+      "ms": 434,
+      "cost_usd": 0.00005925000000000001,
+      "ok": true
+    },
+    {
+      "id": "6e13802a990d76e87c6de053aa0dbb80",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will find that the agency held unequal discussions with offerors, as Marathon was not given the opportunity to provide samples of all equivalent components, while Manus was allowed to bring in all proposed components for visual inspection."
+      },
+      "ms": 492,
+      "cost_usd": 0.00007636000000000001,
+      "ok": true
+    },
+    {
+      "id": "53d998dd258d0f2136b07f77a36c36c1",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely will find that the agency's exclusion of Shivoy's proposal was unreasonable because Shivoy complied with the solicitation's instructions regarding verification of an adequate accounting system for its CTA member."
+      },
+      "ms": 341,
+      "cost_usd": 0.00005749,
+      "ok": true
+    },
+    {
+      "id": "4e65248e265e833084091e4945128a28",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that RUSH's bid was indeed nonresponsive, and the Corps of Engineers should have rejected it, thus sustaining the protest."
+      },
+      "ms": 274,
+      "cost_usd": 0.000024060000000000003,
+      "ok": true
+    },
+    {
+      "id": "5f8ecc77d3ebcf4c18299e1aeeac98ec",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the Army's evaluation notice E-T-02 was misleading and did not provide sufficient clarity on the basis for the deficiency assigned to SCT's proposal, and the Army's subsequent evaluation of SCT's revised proposal as unacceptable was unreasonable."
+      },
+      "ms": 575,
+      "cost_usd": 0.00009128000000000002,
+      "ok": true
+    },
+    {
+      "id": "486ba862ba100804b5d773dad46479af",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's decision to set aside the solicitation for women-owned small business (WOSB) concerns appears to be unreasonable, as the agency's market research did not demonstrate a reasonable expectation of receiving at least two quotations from WOSBs at a reasonable price."
+      },
+      "ms": 431,
+      "cost_usd": 0.00007784,
+      "ok": true
+    },
+    {
+      "id": "86cfaa551e04e5bd75a77788d35e8771",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's reevaluation of prices and revised selection of awardees appears to be inconsistent with the RFP's price evaluation provisions, particularly with regard to the use of uncommon escalators and the calculation of evaluated prices."
+      },
+      "ms": 398,
+      "cost_usd": 0.00006995,
+      "ok": true
+    },
+    {
+      "id": "69d970653820a1fba622f751008c2f0b",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the solicitation failed to include past performance questionnaire forms, which is a material requirement, and the protester has a reasonable chance of showing that the awardee's low price was unreasonably low."
+      },
+      "ms": 381,
+      "cost_usd": 0.00005763,
+      "ok": true
+    },
+    {
+      "id": "fe4a15a9674524fbe8b1e9be907279e5",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest ground that the agency improperly issued an order outside the scope of a BOA awarded to Peraton, as the agency's actions appear to be inconsistent with the terms of the CSO and the BOA."
+      },
+      "ms": 481,
+      "cost_usd": 0.00008688000000000001,
+      "ok": true
+    },
+    {
+      "id": "d1e416347e2980cb6ff1d7a6830f4212",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest grounds related to the evaluation of the proposal and the debriefing, but may deny the price protest and the protest related to the page limit for questions."
+      },
+      "ms": 327,
+      "cost_usd": 0.000023680000000000004,
+      "ok": true
+    },
+    {
+      "id": "4093b7534bd38609d80bf208a6695974",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency unreasonably found ACADEMI's task order proposals ineligible for award due to a latent ambiguity in the solicitation, and the agency abused its discretion by failing to conduct discussions."
+      },
+      "ms": 415,
+      "cost_usd": 0.00009922000000000002,
+      "ok": true
+    },
+    {
+      "id": "18cf57575cd95785013c32aea8989fbc",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's determination that LSL was an approved source, despite listing a different CAGE code in its proposal, appears to be inconsistent with the solicitation's requirements and the agency's own statements."
+      },
+      "ms": 463,
+      "cost_usd": 0.00009471,
+      "ok": true
+    },
+    {
+      "id": "611d1df3834ccb83a4ca7dbb8d6072c6",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest grounds related to the agency's unreasonable evaluation of the awardee's technical proposal and the agency's failure to properly consider the protester's NGA-specific expertise and experience."
+      },
+      "ms": 407,
+      "cost_usd": 0.0000787,
+      "ok": true
+    },
+    {
+      "id": "73251632705c106c0f7a3dc3780d27bd",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's determination that only Systematic's product met the requirements appears to be based on an incomplete evaluation of Raytheon's products, and the agency's justification for a sole-source award may be inadequate."
+      },
+      "ms": 523,
+      "cost_usd": 0.00009218,
+      "ok": true
+    },
+    {
+      "id": "42c790fc39b61ee4763c1e182910f567",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's exclusion of the protester's proposal from the competitive range based on an unknown confidence rating, when the protester had submitted relevant past performance information, may be considered an improper evaluation."
+      },
+      "ms": 433,
+      "cost_usd": 0.00006624,
+      "ok": true
+    },
+    {
+      "id": "0324260a1850134406f4bd325e19599e",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the fixed tenant improvement allowance provision may result in a flawed price evaluation and is prejudicial to offerors that can accomplish the tenant improvements for less than the mandated amount, potentially leading to an unfair advantage for the incumbent lessor."
+      },
+      "ms": 399,
+      "cost_usd": 0.000054430000000000006,
+      "ok": true
+    },
+    {
+      "id": "14099ce78937c3b0225df3cd35a24ccc",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's evaluation of the quotations appears to be inconsistent, as Xcelerate received higher ratings than PAE in three of the four technical subfactors, yet the agency still selected Xcelerate, citing its higher price as the reason for the award."
+      },
+      "ms": 396,
+      "cost_usd": 0.000048990000000000004,
+      "ok": true
+    },
+    {
+      "id": "c03bde2a12a5cdf24dd16b76161bbe8c",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds the 50-mile radius requirement unduly restrictive of competition, as it may limit the pool of qualified offerors and favor local businesses over more competitive national or regional providers."
+      },
+      "ms": 303,
+      "cost_usd": 0.000022930000000000002,
+      "ok": true
+    },
+    {
+      "id": "67cf029a259d60ff3e93f8656e5539b8",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's rejection of MCSI's bid as nonresponsive was unreasonable, and the agency may have discretion to waive the minor informality of MCSI's omission of a specific Schedule D price."
+      },
+      "ms": 521,
+      "cost_usd": 0.00006375,
+      "ok": true
+    },
+    {
+      "id": "b82045cf7e80ff96a39c98547c1b1b4d",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest due to the protester's arguments regarding unequal evaluation of past performance and management and technical approach evaluation factors, and a flawed best-value tradeoff determination."
+      },
+      "ms": 423,
+      "cost_usd": 0.0000687,
+      "ok": true
+    },
+    {
+      "id": "e8057b31a999511487bfc1c40b2bd8ba",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the solicitation's evaluation scheme is deficient under FAR part 15, requiring a reevaluation of the proposals."
+      },
+      "ms": 291,
+      "cost_usd": 0.00002195,
+      "ok": true
+    },
+    {
+      "id": "f190726007900b223b6cc68ef8380c99",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "denied",
+        "reason": "GAO will likely deny the protest because the agency's decision to convert the procurement from a sealed bid to a negotiated procurement is generally within its discretion, and the protester has not shown that the agency's determination that the bid prices were unreasonably high was arbitrary or capricious."
+      },
+      "ms": 403,
+      "cost_usd": 0.000024370000000000002,
+      "ok": true
+    },
+    {
+      "id": "2e22e55fdd4adbab6e0d2dfb33a3f045",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain Sev1Tech's protest because the agency's evaluation of the staffing approach subfactor appears to be flawed, as it did not properly consider the value of Sev1Tech's letters of commitment from 95 percent of incumbent personnel, and the agency's selection decision was based on a minor difference in past performance relevancy and price, which may not be sufficient to justify the $2.5 million price difference."
+      },
+      "ms": 492,
+      "cost_usd": 0.00009310000000000001,
+      "ok": true
+    },
+    {
+      "id": "14584ef8a7dab2ec4eaf39d2d572056e",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of Logistix's proposal as unacceptable under the technical experience subfactor appears to be unreasonable, and the protester has raised valid concerns about the agency's evaluation process."
+      },
+      "ms": 387,
+      "cost_usd": 0.00005742,
+      "ok": true
+    },
+    {
+      "id": "f92fe217fccff9d8bc90fad633e2d1a1",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's unequal evaluation of quotations, specifically the consideration of weaknesses in ManTech's staffing approach, may have unfairly disadvantaged ManTech and led to an unreasonable source selection decision."
+      },
+      "ms": 406,
+      "cost_usd": 0.000042850000000000005,
+      "ok": true
+    },
+    {
+      "id": "a6d4dd69d4ed280a624f5d201b3352ac",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's cost realism analysis appears to be flawed, as it failed to consider the protester's detailed labor rate build-up information and instead relied on a standard deviation analysis that may not accurately reflect the protester's proposed costs."
+      },
+      "ms": 409,
+      "cost_usd": 0.00007973,
+      "ok": true
+    },
+    {
+      "id": "4693808b5ba45b51f80468077847c825",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency improperly evaluated SigNet's technical proposal, specifically the communications networking element, and failed to engage in clarifications regarding SigNet's proposal as required by the RFP."
+      },
+      "ms": 479,
+      "cost_usd": 0.00007197999999999999,
+      "ok": true
+    },
+    {
+      "id": "848d33785900966f90475f1a350e978a",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the protester's pre-award debriefing response was not an agency-level protest, and the agency's untimeliness determination may be incorrect."
+      },
+      "ms": 402,
+      "cost_usd": 0.00002537,
+      "ok": true
+    },
+    {
+      "id": "b9258e009d80c2bb0ef3d16d861a565c",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's rejection of Bluehorse's quotation and subsequent cancellation of the solicitation appear to be unreasonable and may have been a pretext to avoid awarding the contract to the protester, an ISBEE."
+      },
+      "ms": 362,
+      "cost_usd": 0.000051460000000000005,
+      "ok": true
+    },
+    {
+      "id": "32a86826056daeadffb7589a9395a069",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds the LHA clause unreasonable, as it may unfairly favor the incumbent contractor."
+      },
+      "ms": 222,
+      "cost_usd": 0.000020910000000000005,
+      "ok": true
+    },
+    {
+      "id": "7a1c4c4c0e0568a92803967a64693a27",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the agency failed to adequately investigate alleged Procurement Integrity Act violations, which could be a material issue affecting the award decision."
+      },
+      "ms": 346,
+      "cost_usd": 0.000024510000000000004,
+      "ok": true
+    },
+    {
+      "id": "6b08b222c556d3b6d011aa152ad126cc",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.9,
+        "outcome": "sustained",
+        "reason": "GAO will likely sustain the protest because APLS's proposal was internally inconsistent with respect to its compliance with the solicitation's material small business participation requirements, rendering it ineligible for award."
+      },
+      "ms": 405,
+      "cost_usd": 0.00009118,
+      "ok": true
+    },
+    {
+      "id": "caacfe780c6ca968933c120ffb866394",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest due to the protester's arguments that the agency's evaluation of the protester's technical proposal was unequal and that the agency's price realism analysis was flawed."
+      },
+      "ms": 525,
+      "cost_usd": 0.00014043,
+      "ok": true
+    },
+    {
+      "id": "30157d90ed7c999b62b5f243fae98797",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the awardee's proposed prices were unrealistically low and the agency did not conduct an adequate price realism evaluation, which may have led to an unfair evaluation and award decision."
+      },
+      "ms": 515,
+      "cost_usd": 0.00009078,
+      "ok": true
+    },
+    {
+      "id": "ebd57d46b5d253f84efb13e9eeefff67",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest due to the protester's allegations of unreasonable technical and price evaluations and inadequate documentation of the record, which may indicate a flawed selection process."
+      },
+      "ms": 340,
+      "cost_usd": 0.00003656,
+      "ok": true
+    },
+    {
+      "id": "5367051bd20e7b9f3783d0ce71c55248",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the VA failed to properly evaluate Liberty's compliance with the Trade Agreements Act, leading to a determination that the protester's ground has merit."
+      },
+      "ms": 401,
+      "cost_usd": 0.00002283,
+      "ok": true
+    },
+    {
+      "id": "5558454ea5f7c1dc9e1469295d226cc4",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO will likely sustain the protest because the agency's evaluation of the technical approach factor appears to be inconsistent, and the agency's best-value tradeoff analysis may have been flawed."
+      },
+      "ms": 460,
+      "cost_usd": 0.00009687,
+      "ok": true
+    },
+    {
+      "id": "467f13cb6b0d4548485b96454245f97b",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency failed to consider the impact of the limitation on subcontracting requirement on the evaluation of the proposals, which could have affected the best value determination."
+      },
+      "ms": 486,
+      "cost_usd": 0.000066,
+      "ok": true
+    },
+    {
+      "id": "b1b7538dcdcc5bcf883e68e4c2b59bc4",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's evaluation of CSS' past performance was unreasonable, as it did not properly consider CSS' relevant experience as a subcontractor and its affiliated company's performance, and the agency's tradeoff analysis was flawed in favoring ADC's superior past performance over CSS' lower price."
+      },
+      "ms": 421,
+      "cost_usd": 0.00006763,
+      "ok": true
+    },
+    {
+      "id": "24c58b6b15363795d57af988b089a428",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the Corps's COC referral letter included incorrect contact information for TBS, which led to SBA unreasonably closing its COC review file based on the erroneous belief that TBS declined to apply for a COC."
+      },
+      "ms": 415,
+      "cost_usd": 0.00009143000000000001,
+      "ok": true
+    },
+    {
+      "id": "c51d7174ed9a288b62f6ca900cd3bea7",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of ECUC's past performance was flawed, and the agency failed to consider the relevant experience of ECUC's vice president of operations, which may have impacted the best-value trade-off decision."
+      },
+      "ms": 480,
+      "cost_usd": 0.00009931999999999999,
+      "ok": true
+    },
+    {
+      "id": "c6e370e4090188185a4de9adb4a4fae4",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the agency's evaluation of technical and past performance proposals was flawed, leading to an unfair competitive advantage for LOGMET LLC."
+      },
+      "ms": 427,
+      "cost_usd": 0.00002196,
+      "ok": true
+    },
+    {
+      "id": "34556b7c1cadc9d4626a4178ad57afde",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain Peraton's protest that the SSA unreasonably evaluated proposals, particularly with regard to the tradeoff determination, given the significant disparity in price between the two proposals."
+      },
+      "ms": 468,
+      "cost_usd": 0.000059900000000000006,
+      "ok": true
+    },
+    {
+      "id": "e8261b50b11da9283a94ae6e334742e0",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the corrective action does not adequately address the protester's concerns regarding the evaluation and award decision."
+      },
+      "ms": 234,
+      "cost_usd": 0.00002368,
+      "ok": true
+    },
+    {
+      "id": "ae48c9022ec265019a83c800fb23dfd7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest due to the agency's failure to provide adequate justification for limiting competition to authorized SAP resellers and the protester's argument that the solicitation imposed unduly restrictive requirements favoring one particular vendor."
+      },
+      "ms": 585,
+      "cost_usd": 0.00012644000000000002,
+      "ok": true
+    },
+    {
+      "id": "91d26e32b163b3eec56d5336b44f9156",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest due to the protester's challenge of the agency's evaluation of proposals and best-value tradeoff decision, which may indicate a flawed evaluation process."
+      },
+      "ms": 308,
+      "cost_usd": 0.00002289,
+      "ok": true
+    },
+    {
+      "id": "34a8589d9542802d136d2c74b343dc6a",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the agency failed to conduct a cost/technical tradeoff analysis, which is a required step in the evaluation process for a cost-reimbursable contract, and that the protester's lower-priced proposal was not adequately considered."
+      },
+      "ms": 376,
+      "cost_usd": 0.00002491,
+      "ok": true
+    },
+    {
+      "id": "eab9d4f2d1ec529c5999e2b5b55f0cb9",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "denied",
+        "reason": "GAO likely will deny the protest because the protester's claim that the agency is required to issue a sole-source award is unlikely to prevail, as the agency has discretion to reject unsolicited proposals."
+      },
+      "ms": 354,
+      "cost_usd": 0.00002228,
+      "ok": true
+    },
+    {
+      "id": "ff059450a3fbf6c838efb973e451b558",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest due to MSS's allegations of misevaluation and unreasonable best-value tradeoff determination, which may indicate a clear procedural or substantive error in the agency's evaluation process."
+      },
+      "ms": 387,
+      "cost_usd": 0.00002281,
+      "ok": true
+    },
+    {
+      "id": "ee912446d143215b232813efff54e4a5",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency failed to adequately consider whether Peraton has an organizational conflict of interest that would preclude award to it, particularly given Peraton's acquisition of the business unit responsible for performing the MSS-1 contract and its potential involvement in the ESAS 2 contract."
+      },
+      "ms": 470,
+      "cost_usd": 0.00005579,
+      "ok": true
+    },
+    {
+      "id": "5ea1764fdc7cd2a1bce822a2fe79d774",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency failed to adequately document its consideration of price and other factors in exercising the option, and the protester has raised legitimate concerns about the agency's evaluation of the option exercise."
+      },
+      "ms": 423,
+      "cost_usd": 0.00008498000000000002,
+      "ok": true
+    },
+    {
+      "id": "69e7818fb06b4492535ce6b0f511bfa5",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's evaluation of the protester's proposal appears to be inconsistent with the RFP's requirements, and the agency's best-value determination may be flawed due to the elimination of the lowest-priced offeror with a marginal rating."
+      },
+      "ms": 384,
+      "cost_usd": 0.00007098,
+      "ok": true
+    },
+    {
+      "id": "abdda94c3ff05332a85f258d1dec87ce",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain Peraton's protest that ManTech's proposal contained material misrepresentations, and the task order cannot be issued to any competitor because it exceeds the scope of the underlying contract."
+      },
+      "ms": 333,
+      "cost_usd": 0.00004296,
+      "ok": true
+    },
+    {
+      "id": "916be1ff2f86bad86d621b2868eb527a",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation and source selection process was flawed, as URS's proposal took exception to the solicitation's requirements and the agency failed to address this discrepancy in its evaluation."
+      },
+      "ms": 477,
+      "cost_usd": 0.00008824000000000001,
+      "ok": true
+    },
+    {
+      "id": "b6b712863e9983e326ca8cf2daecaf7a",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest ground challenging the unequal discussions, as the protester has raised valid concerns about the agency's evaluation process and the unequal treatment of offerors during discussions."
+      },
+      "ms": 508,
+      "cost_usd": 0.00005510000000000001,
+      "ok": true
+    },
+    {
+      "id": "f32978e540246367efa2ec264e5d234d",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely will find that the agency's decision to eliminate Bionetics's proposal based on an incomplete price volume was unreasonable because the agency's evaluation of the price proposal was overly strict and did not provide sufficient notice to Bionetics of the deficiencies in its proposal."
+      },
+      "ms": 374,
+      "cost_usd": 0.00006026,
+      "ok": true
+    },
+    {
+      "id": "1f808d441de1adc12d358022c9943d20",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may find that the agency's disclosure of the IGCE, which included information based on ESP's current contracts, constitutes a potential violation of the Procurement Integrity Act."
+      },
+      "ms": 395,
+      "cost_usd": 0.00008504000000000001,
+      "ok": true
+    },
+    {
+      "id": "5dbf3f5b569e89f023f00345ca16c158",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of the awardee's quotation was flawed, and the agency's exclusion of B.Online's quotation was improper due to the agency's own failure to follow its procedures for name changes in the basic agreement."
+      },
+      "ms": 429,
+      "cost_usd": 0.00006329000000000001,
+      "ok": true
+    },
+    {
+      "id": "3cea0f53bf301fc0b19064e6d91615c5",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's disparate evaluation of the quotations and the contracting officer's subjective comparison of the management and recruitment and retention plans may not have been reasonable and consistent with the solicitation's evaluation factors."
+      },
+      "ms": 506,
+      "cost_usd": 0.00006282000000000001,
+      "ok": true
+    },
+    {
+      "id": "4f619febdaad5dbaaf4bfaf0f39bd025",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the SBA failed to follow its applicable COC regulations by not considering the protester's proposed substitute key personnel, and the SBA's decision was based on an incorrect interpretation of its authority and the RFP requirements."
+      },
+      "ms": 438,
+      "cost_usd": 0.00009152,
+      "ok": true
+    },
+    {
+      "id": "62f0b0360531567c007f26d2e1274189",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of the quotations appears to be flawed, and the protester has raised valid concerns about the RFQ's specifications and the agency's unequal treatment of vendors."
+      },
+      "ms": 413,
+      "cost_usd": 0.00007268,
+      "ok": true
+    },
+    {
+      "id": "3d4105e2d0112bdc00157e92246251bd",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the solicitation's terms may be in conflict with the terms of the previous contract, which could be a basis for a protest under the doctrine of implied certification."
+      },
+      "ms": 276,
+      "cost_usd": 0.000022440000000000002,
+      "ok": true
+    },
+    {
+      "id": "f40059ba8b3215152eeea70c2d78eda4",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the RFP's requirement for the contractor to operate additional security lanes based on passenger wait times may be considered an unreasonable performance standard, and the protester may have a valid basis for arguing that the RFP's terms are unreasonable."
+      },
+      "ms": 390,
+      "cost_usd": 0.0000637,
+      "ok": true
+    },
+    {
+      "id": "f5f349fe1b7dfb0535e356f2f0623648",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO will likely sustain the protest because AEEA's proposal failed to provide manufacturer product literature and specifications, as required by the solicitation, and the agency did not evaluate the proposal under the technical capability and past performance factors."
+      },
+      "ms": 395,
+      "cost_usd": 0.00006646999999999999,
+      "ok": true
+    },
+    {
+      "id": "bb4c511b5b56ef4d75528324e9bd9af0",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency may have conducted unequal discussions, which could be a basis for sustaining the protest."
+      },
+      "ms": 256,
+      "cost_usd": 0.00003595,
+      "ok": true
+    },
+    {
+      "id": "b9235a7cf61c9f9caf83c2c0612d8805",
+      "truth": "sustained",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO will likely sustain the protest because the agency's evaluation of past performance appears to be flawed, as it gave substantial confidence ratings to both offerors despite ESI's significantly stronger past performance record, and the agency's source selection decision appears to be based on an unreasonable tradeoff between price and non-price factors."
+      },
+      "ms": 680,
+      "cost_usd": 0.00010203,
+      "ok": true
+    },
+    {
+      "id": "7a4b17644197987f0f987a1b4ab5ea63",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the protester has raised valid concerns about the reasonableness of the Navy's evaluation of technical and price proposals and the best-value tradeoff analysis, which may have led to an unreasonable conclusion that GreenXT's proposal represented the best value to the government."
+      },
+      "ms": 352,
+      "cost_usd": 0.0000416,
+      "ok": true
+    },
+    {
+      "id": "176f2307da14ee0ee323fc26f89d8cdb",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that Intrepid's lapse in SAM registration renders it ineligible for award, thus sustaining the protest."
+      },
+      "ms": 253,
+      "cost_usd": 0.00002193,
+      "ok": true
+    },
+    {
+      "id": "bba3a6b6f2810e7d949d7e8d0d79f0c0",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest grounds that the agency misevaluated proposals, particularly with respect to the past performance factor, where the agency assigned a substantial confidence rating to VS2 despite its neutral rating, while assigning a substantial confidence rating to Vectrus and Vanquish, who received the same rating under the past performance factor."
+      },
+      "ms": 393,
+      "cost_usd": 0.00004929,
+      "ok": true
+    },
+    {
+      "id": "42e22a5f024dfd36e92707a946f61494",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest due to the agency's unreasonable evaluation of the technical proposals, particularly with regard to the ballistic durability and material durability requirements, and the failure to provide a clear explanation for the changes made to the original requirements after award."
+      },
+      "ms": 450,
+      "cost_usd": 0.00010039,
+      "ok": true
+    },
+    {
+      "id": "b020d34538456ff5454d3cc092cf6a93",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the protester has a plausible argument that the VA's classification of the procurement and the short response time prevented it from finding the RFQ and submitting a timely quotation, and the RFQ's terms may be ambiguous."
+      },
+      "ms": 642,
+      "cost_usd": 0.00004109,
+      "ok": true
+    },
+    {
+      "id": "d7ce6f1585798f3368dd675a24b20fe9",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's evaluation of the proposals appears to be inconsistent, particularly with respect to the comparison of Offeror T's proposal and Arcticom's proposal, and the agency's source selection decision may have been based on an unreasonable tradeoff between the non-price factors and price."
+      },
+      "ms": 500,
+      "cost_usd": 0.00010602,
+      "ok": true
+    },
+    {
+      "id": "0e01deb1112e3d28b8d99c5ffa8f3872",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the agency's rejection of Acon's quotation was improper because the FAR requires a 30-day grace period for new registrants to update their SAM information."
+      },
+      "ms": 447,
+      "cost_usd": 0.000022970000000000002,
+      "ok": true
+    },
+    {
+      "id": "100dd9181e1440689bb74ea8910b7e55",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest based on the protester's argument that the agency's evaluation of the proposals was unreasonable and inconsistent with the solicitation requirements, particularly with respect to the evaluation of the cost/price factor and the assignment of adjectival ratings under the technical factor."
+      },
+      "ms": 537,
+      "cost_usd": 0.00009544000000000001,
+      "ok": true
+    },
+    {
+      "id": "6f9ee6859bf3cc3d38414e6e053bebae",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest due to the agency's failure to conduct meaningful discussions and its flawed best-value tradeoff analysis, which did not adequately consider price in relation to the non-price factors."
+      },
+      "ms": 677,
+      "cost_usd": 0.00015472000000000004,
+      "ok": true
+    },
+    {
+      "id": "128f1f03a7f43909a1633487adab1300",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of Stone Hill's proposal appears to be unreasonable, and the protester has raised valid concerns about the agency's amendment of the solicitation after the closing date for submission of proposals."
+      },
+      "ms": 368,
+      "cost_usd": 0.00007738,
+      "ok": true
+    },
+    {
+      "id": "148d42db856ed654d4b4c0ca761fbf3e",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's evaluation of Al-Tahouna's past performance was unreasonable, as the contracting officer found the reference contract to be relevant despite the lack of direct statements regarding the requirements under the solicitation."
+      },
+      "ms": 521,
+      "cost_usd": 0.00011628,
+      "ok": true
+    },
+    {
+      "id": "72b210d88bf9abc103a17d7056a0f594",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the VA's removal of the SDVOSB subcontracting limitation clause and instructions without clear notice or explanation created an ambiguity in the solicitation, and the VA's response to ODG's questions and requests for clarification was inadequate."
+      },
+      "ms": 517,
+      "cost_usd": 0.00008761000000000001,
+      "ok": true
+    },
+    {
+      "id": "62afb8a7144642d2bdb22d5630d9beda",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest due to the agency's failure to address AAR's concerns regarding the solicitation's performance work statement and the potential noncompliance of other offerors with the eligibility requirements, which may have resulted in an unfair competitive advantage."
+      },
+      "ms": 531,
+      "cost_usd": 0.00009900000000000001,
+      "ok": true
+    },
+    {
+      "id": "054edea723334bc9d1566e38bdc26a78",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "denied",
+        "reason": "GAO will likely deny the protest because the protester's challenge to the agency's evaluation of vendors' performance is not a proper bid protest, but rather a challenge to the agency's management of the BPA, which is outside GAO's jurisdiction."
+      },
+      "ms": 299,
+      "cost_usd": 0.000025310000000000003,
+      "ok": true
+    },
+    {
+      "id": "e9e894422748f69beaed32db7825cbe1",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's interpretation of the RFP's requirement for letters of commitment appears to be overly broad and not in line with the solicitation's clear language."
+      },
+      "ms": 335,
+      "cost_usd": 0.00005414,
+      "ok": true
+    },
+    {
+      "id": "01b347a8df0e68e23e6dcf6fbcff9014",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain Cadre5's protest because the agency's evaluation of technical quotations and best value tradeoff analysis appear unreasonable, particularly the SSA's conclusion that Tripoint's quotation represented the best value to the government despite Cadre5's superior rating under the relevant experience factor."
+      },
+      "ms": 487,
+      "cost_usd": 0.00007767000000000001,
+      "ok": true
+    },
+    {
+      "id": "d3088a55ce5fe15d115e6ecc83216df6",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the Army's decision not to reserve the task order for small business participation lacked a reasonable basis and was an abuse of discretion, violating FAR § 19.502-2(b)."
+      },
+      "ms": 376,
+      "cost_usd": 0.0000254,
+      "ok": true
+    },
+    {
+      "id": "429fe0333dd750a045868b494a8d3e0b",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO will likely sustain the protest because the agency failed to provide sufficient time for Eastern Forestry to prepare and submit a bid, particularly given the late posting of amendment No. 2 on FBO and the protester's efforts to submit its bid on time."
+      },
+      "ms": 403,
+      "cost_usd": 0.000067,
+      "ok": true
+    },
+    {
+      "id": "988b0e77330a82f4ce5bf75bc6a3d1d3",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency failed to refer Sea Box's unacceptable proposal to the SBA, as required by law, and also failed to provide proper notice of Sea Box's elimination from the competition."
+      },
+      "ms": 393,
+      "cost_usd": 0.00006751000000000001,
+      "ok": true
+    },
+    {
+      "id": "31b260926c1da32d0d98fb94a7d36a60",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will find that the agency unreasonably rejected MSC's quotation for failing to provide a summary subcontracting report (SSR) with its small business subcontracting participation plan, as the solicitation's pass/fail criteria and the protester's subsequent clarification and attachment of the report may not have been sufficient to justify rejection without further evaluation."
+      },
+      "ms": 415,
+      "cost_usd": 0.00006446,
+      "ok": true
+    },
+    {
+      "id": "41ed264787cd4aaf0fcc1f4706c87c36",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest due to the protester's argument that the agency misevaluated proposals, particularly with regard to the past performance factor, which appears to have been a deciding factor in the award decision."
+      },
+      "ms": 370,
+      "cost_usd": 0.00004630000000000001,
+      "ok": true
+    },
+    {
+      "id": "ef252479cddbd580a2c0a24bcf3bc0ec",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the IFB required an original and a copy of the bid guarantee, and US2 only provided a copy, which is a material deviation from the solicitation requirements."
+      },
+      "ms": 395,
+      "cost_usd": 0.000050870000000000006,
+      "ok": true
+    },
+    {
+      "id": "c7043ae15b38389fbcd15a4bc9bbe54b",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the VA's decision to cancel the set-aside for SDVOSBs and VOSBs appears to be arbitrary and capricious, and the VA's conclusion that the SCLS does not apply to the solicitation may be incorrect."
+      },
+      "ms": 451,
+      "cost_usd": 0.00009189,
+      "ok": true
+    },
+    {
+      "id": "a690751c4a7a738a29020aa3276d2619",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the agency failed to consider the protester's timely submitted proposal, which is a material evaluation error."
+      },
+      "ms": 296,
+      "cost_usd": 0.00002166,
+      "ok": true
+    },
+    {
+      "id": "312d62c2cb4fa1a5c0b241873b4853b1",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's technical evaluation appears to be flawed, as the protester's proposal was assessed a deficiency for failing to address inter-dependencies/inter-relationships of the programs within the PdM MC2S portfolio, but the RFP did not clearly state that this was a required subfactor under the management approach."
+      },
+      "ms": 558,
+      "cost_usd": 0.0000773,
+      "ok": true
+    },
+    {
+      "id": "a8ba392456b39c7eccc5ad72370d2945",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the protester has a valid argument that the agency improperly bundled the requirements, and the evaluation criteria are vague, which may lead to an unfair evaluation process."
+      },
+      "ms": 518,
+      "cost_usd": 0.00006291,
+      "ok": true
+    },
+    {
+      "id": "2111262dc079c597ed893bad3455657f",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's determination that Knight Point did not submit the quotation appears to be based on an overly strict reading of the RFQ's requirements, and the protester has provided sufficient evidence to show that Knight Point was the intended bidder and that the quotation was submitted on its behalf."
+      },
+      "ms": 627,
+      "cost_usd": 0.0001394,
+      "ok": true
+    },
+    {
+      "id": "7005cf5d6eccc41cb58632a93db04028",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because GSA's exclusion of Wits from the management and advisory domain appears to be inconsistent with the solicitation's terms, which only consider subcontractor size standards at the domain level, not at the RFP level."
+      },
+      "ms": 481,
+      "cost_usd": 0.00008902000000000001,
+      "ok": true
+    },
+    {
+      "id": "6cd4e6356c4311fc27d9b6302ad17c89",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's evaluation of A&D's proposal as failing to meet the experience factor requirement appears to be unreasonable, given the solicitation's allowance for 'approximately' $10M in dollar value and the fact that A&D's referenced contract was completed within the past five years."
+      },
+      "ms": 475,
+      "cost_usd": 0.000048230000000000004,
+      "ok": true
+    },
+    {
+      "id": "988d9243e1be3f1330451767711be20e",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the solicitation's evaluation criteria for corporate experience may be too narrow and biased towards incumbent contractors, potentially limiting competition."
+      },
+      "ms": 366,
+      "cost_usd": 0.00005012,
+      "ok": true
+    },
+    {
+      "id": "12c562811cc26be6180b43a47401398a",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the SBA failed to determine whether acceptance of the requirement into the 8(a) program would adversely impact small businesses, as required by the Small Business Act."
+      },
+      "ms": 439,
+      "cost_usd": 0.00006294,
+      "ok": true
+    },
+    {
+      "id": "9966b624ebfd702d28550cec909b458d",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's evaluation of McHenry's proposal as unacceptable under the technical factor appears to be based on an incorrect interpretation of the solicitation's requirements, and the agency did not provide a clear explanation for its evaluation decision."
+      },
+      "ms": 419,
+      "cost_usd": 0.00005675,
+      "ok": true
+    },
+    {
+      "id": "a3f8bbefe6b56e3b78eec62db73994f1",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will find that NIH unreasonably found C-HIT's proposal unacceptable due to the agency's failure to follow its own procedures for handling encrypted files and passwords."
+      },
+      "ms": 690,
+      "cost_usd": 0.00013219,
+      "ok": true
+    },
+    {
+      "id": "a238f8369ccd432589aa0212b815539b",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the SBA's size determination appears to be incorrect, and the protester has a valid basis for arguing that it was improperly denied a Certificate of Competency review."
+      },
+      "ms": 349,
+      "cost_usd": 0.00004679,
+      "ok": true
+    },
+    {
+      "id": "a1e142ed884a93e5a1ba491e7d660073",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency unreasonably evaluated DBS's quotation and made an award to ETI without considering DBS's quotation, which was received by the contract specialist before the deadline, albeit in a partial form, and the agency did not provide an extension despite DBS's notification of technical difficulties."
+      },
+      "ms": 410,
+      "cost_usd": 0.00006152000000000001,
+      "ok": true
+    },
+    {
+      "id": "d9982344206b42bd5761c9b69b7a774b",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the requirement for the successful offeror to establish business relationships with the PPVs may be considered an unreasonable restraint of trade, and the solicitations' terms are ambiguous regarding the terms and conditions of these relationships."
+      },
+      "ms": 524,
+      "cost_usd": 0.00010216,
+      "ok": true
+    },
+    {
+      "id": "b95e2a0b959680c40c2ea96fed2451f7",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the solicitation's ambiguity regarding the level of effort required and the VA's evaluation of proposals may have led to an unfair evaluation and source selection decision."
+      },
+      "ms": 473,
+      "cost_usd": 0.00007261,
+      "ok": true
+    },
+    {
+      "id": "b3f5d23c5987fd5614113de8e4c80639",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "denied",
+        "reason": "GAO will likely deny the protest because the agency's evaluation of TEAM's proposal as technically acceptable was reasonable, given that TEAM proposed an SSE with a doctoral degree in electrical engineering, which meets the RFP's qualification requirements."
+      },
+      "ms": 361,
+      "cost_usd": 0.000049710000000000003,
+      "ok": true
+    },
+    {
+      "id": "64c93603f87b8b95d30da0b3671cc474",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's decision to bypass the best-value tradeoff analysis appears to be based on a flawed understanding of the solicitation's evaluation criteria and the protester's lower price for the first task order."
+      },
+      "ms": 435,
+      "cost_usd": 0.00006992000000000001,
+      "ok": true
+    },
+    {
+      "id": "4ba87c9df0da701610b8adcccfbaf593",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's best-value tradeoff decision appears to be based solely on price, which is not the most important factor according to the RFQ."
+      },
+      "ms": 337,
+      "cost_usd": 0.00005122,
+      "ok": true
+    },
+    {
+      "id": "76b9f1bd71f34d4a2de43042b2db9d81",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest grounds related to the agency's evaluation of Kaiyuh's technical proposal and price, as well as the unequal price evaluation between Kaiyuh and Chenega."
+      },
+      "ms": 472,
+      "cost_usd": 0.00010186,
+      "ok": true
+    },
+    {
+      "id": "bf7f349d84862d38b4d32707a3dc4d7d",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the RFP was misleading to offerors other than the incumbent, and/or that the agency misevaluated proposals, which could be grounds for sustaining the protest."
+      },
+      "ms": 272,
+      "cost_usd": 0.00002355,
+      "ok": true
+    },
+    {
+      "id": "fd44ae8de5566164c317c911e17235c5",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency failed to specify the percentage of work to be performed by the contractor, and the awardee's bid did not include a work percentage breakdown, which is a critical factor in determining responsibility and evaluating the bid."
+      },
+      "ms": 420,
+      "cost_usd": 0.00006960000000000001,
+      "ok": true
+    },
+    {
+      "id": "dae7b980cbbbc4783a1bb44331fcc97b",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of the protester's and awardee's technical proposals appears to be unreasonable, and the agency's award decision may have been based on an incorrect understanding of the relative importance of the evaluation factors."
+      },
+      "ms": 455,
+      "cost_usd": 0.0000639,
+      "ok": true
+    },
+    {
+      "id": "d1f59b89165a5938ea050821719f05b3",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will find that the solicitation's requirement for 'precise alignment' of labor categories is unduly restrictive of competition, as it limits vendors' ability to offer their most competitive labor categories and may result in fewer vendors being able to meet the agency's requirements."
+      },
+      "ms": 413,
+      "cost_usd": 0.00007614,
+      "ok": true
+    },
+    {
+      "id": "476138c542018df80d7cff4e4cac65a1",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest due to the agency's inconsistent and unclear communication regarding the award decision, which may have prejudiced Apogee's ability to prepare a competitive proposal."
+      },
+      "ms": 395,
+      "cost_usd": 0.00006698,
+      "ok": true
+    },
+    {
+      "id": "4707cd488c49ef2fe1c5975c20f0666d",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's unequal discussions and disparate evaluation of the final proposal revisions, as well as the contracting officer's apparent failure to consider the potential cost savings of MSI's proposal, raise concerns about the agency's best value determination."
+      },
+      "ms": 475,
+      "cost_usd": 0.00008868000000000001,
+      "ok": true
+    },
+    {
+      "id": "4a9c991d8f199f0637d581c3ebf4402d",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest ground that the agency improperly used simplified procedures for the acquisition of commercial items because the solicited services do not constitute a 'commercial item', and may also sustain the protest ground that the agency's use of FedBid was improper."
+      },
+      "ms": 504,
+      "cost_usd": 0.0000809,
+      "ok": true
+    },
+    {
+      "id": "8bbf0f3eabe34ed51ac91c729beb593e",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the BIA failed to properly publicize the solicitation, thereby limiting competition in violation of federal procurement regulations."
+      },
+      "ms": 325,
+      "cost_usd": 0.00002285,
+      "ok": true
+    },
+    {
+      "id": "144aaaf42324a7c33244be16c9ab73bb",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of Ma-Chis's past performance was unreasonable, as it failed to consider relevant projects performed by Absher Construction, a significant resource provider for Ma-Chis, and instead relied on an overly strict interpretation of the RFP's joint venture requirements."
+      },
+      "ms": 508,
+      "cost_usd": 0.00008925000000000001,
+      "ok": true
+    },
+    {
+      "id": "b4f943d95509120b6f64edf053fdfd41",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's unstated evaluation factor of including contract numbers and project values in the technical proposal was not clearly stated in the solicitation, and the protester's proposal was evaluated as unacceptable based on this unstated factor."
+      },
+      "ms": 333,
+      "cost_usd": 0.00004517,
+      "ok": true
+    },
+    {
+      "id": "35f9b963d5b1aeb7d6a10ddecc1b2ff7",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest due to the protester's arguments that the agency improperly evaluated its technical proposal as unacceptable based on unstated evaluation criteria and engaged in disparate treatment between the vendors."
+      },
+      "ms": 357,
+      "cost_usd": 0.00007068000000000001,
+      "ok": true
+    },
+    {
+      "id": "2acb425e209bbb7a9895df22c16b4e50",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's tradeoff analysis failed to provide a sufficient explanation for why ManTech's technically superior approach did not merit the additional cost, despite the RFP's evaluation scheme elevating technical considerations above price."
+      },
+      "ms": 532,
+      "cost_usd": 0.00014704000000000003,
+      "ok": true
+    },
+    {
+      "id": "26f2f419e78c20a819303398d4a0b735",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency failed to include a price evaluation preference for SDVOSB firms, as required by the Federal Acquisition Regulation, and the protester has a valid basis for arguing that the agency unreasonably evaluated proposed prices."
+      },
+      "ms": 461,
+      "cost_usd": 0.00005082,
+      "ok": true
+    },
+    {
+      "id": "20397c73e69d8b7c8267baff8e0413d0",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest due to the protester's allegations of improper price evaluation and misevaluation of the awardee's technical proposal, which may have impacted the best-value trade-off."
+      },
+      "ms": 287,
+      "cost_usd": 0.00002296,
+      "ok": true
+    },
+    {
+      "id": "abcf0540e6fe4cb89d4a74d887891506",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will find that the solicitation did not permit vendors to quote surplus equipment, and White's quotation was therefore improper."
+      },
+      "ms": 290,
+      "cost_usd": 0.000042520000000000006,
+      "ok": true
+    },
+    {
+      "id": "82ec52c51404a3676fb91cd048dfd4f1",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's rejection of Syneren's proposal appears to be based on an unstated evaluation criterion, namely the requirement that the software used must be accredited for use at the Navy datacenter, which was not included in the solicitation's evaluation factors."
+      },
+      "ms": 422,
+      "cost_usd": 0.00006646,
+      "ok": true
+    },
+    {
+      "id": "4957093da106281867be3a195a81ded1",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's exclusion of NextGen's proposal was based on an unreasonable interpretation of the CTA agreement, which led to confusion about the entities' roles and responsibilities."
+      },
+      "ms": 496,
+      "cost_usd": 0.00012127,
+      "ok": true
+    },
+    {
+      "id": "687f8967465a6d4c6142010a3e05cb63",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency failed to evaluate the realism of the vendors' proposed prices as required by the solicitation, and the record suggests that the agency did not conduct a thorough cost realism analysis."
+      },
+      "ms": 445,
+      "cost_usd": 0.00011281000000000001,
+      "ok": true
+    },
+    {
+      "id": "e880984d9c8f9aec88e2f48e3523234e",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain at least one ground of the protest, specifically the unequal discussions regarding technical capability proposals and the improper best-value tradeoff analysis, due to the protester's detailed arguments and the agency's complex evaluation process."
+      },
+      "ms": 579,
+      "cost_usd": 0.00014237,
+      "ok": true
+    },
+    {
+      "id": "e5f40620ec2757b838551a5e15f0cd0e",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's decision to not consider CharDonnay's final proposal revision due to its late submission may have been improper, given the agency's acceptance of NaphCare's late submission and consideration of CharDonnay's initial proposal."
+      },
+      "ms": 363,
+      "cost_usd": 0.00005932,
+      "ok": true
+    },
+    {
+      "id": "ac7c3a19c536fce0657ad021ad79021e",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the agency's affirmative determination of the awardee's responsibility was unreasonable because it failed to consider available relevant information."
+      },
+      "ms": 227,
+      "cost_usd": 0.000023130000000000004,
+      "ok": true
+    },
+    {
+      "id": "e8da6c3fac92bd67eebd4e4ed3235ed3",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the protester has raised valid concerns about the agency's evaluation of its technical demonstration and past performance, and the agency's best-value tradeoff decision appears to have deviated from the solicitation's weighting scheme."
+      },
+      "ms": 313,
+      "cost_usd": 0.00004364,
+      "ok": true
+    },
+    {
+      "id": "8061973e4f25cb1d275a16d042b32a2e",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest due to the protester's allegations of disparate evaluation and bias against 3D Contracting, which may have impacted the agency's evaluation and selection decision."
+      },
+      "ms": 376,
+      "cost_usd": 0.00006693000000000001,
+      "ok": true
+    },
+    {
+      "id": "a878cf932458b51d847a2e745e860def",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the RFP's experience and past performance evaluation criteria appear unduly restrictive of competition by limiting relevant experience and past performance to the offeror itself, excluding the experience and past performance of its parent, affiliate, or separate division."
+      },
+      "ms": 378,
+      "cost_usd": 0.00004223000000000001,
+      "ok": true
+    },
+    {
+      "id": "3657ee8a1d1dfffe27b415dcc4f75e10",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the protester has raised a plausible argument that the RFP violates SBA regulations, and the agency's restrictive competition requirements may be unduly restrictive."
+      },
+      "ms": 316,
+      "cost_usd": 0.00002365,
+      "ok": true
+    },
+    {
+      "id": "086b78010c6a1392613e38b3a062190b",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest due to the protester's allegations of unreasonable evaluation, unequal discussions, and non-compliance with FISMA, which may indicate a flawed procurement process."
+      },
+      "ms": 484,
+      "cost_usd": 0.000025350000000000003,
+      "ok": true
+    },
+    {
+      "id": "62335fd542cf41e04a06bd6dd8ea1e9c",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency removed the evaluation criterion for realism of professional compensation plans after proposals were submitted, without allowing the offerors to revise their proposals, and the protester was prejudiced by this action."
+      },
+      "ms": 478,
+      "cost_usd": 0.00006049000000000001,
+      "ok": true
+    },
+    {
+      "id": "c69d7eead5ed3a8cdfb64e49d85d62d7",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the protester has raised valid concerns about the agency's failure to hold meaningful discussions and perform an adequate cost realism analysis."
+      },
+      "ms": 273,
+      "cost_usd": 0.00002277,
+      "ok": true
+    },
+    {
+      "id": "18cbde7a825bbf9a2ccf83e47b8f2462",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's determination that BT Federal's primary solution was technically acceptable appears to be unreasonable, given the clear language of the solicitation and the evaluation record."
+      },
+      "ms": 464,
+      "cost_usd": 0.00010688,
+      "ok": true
+    },
+    {
+      "id": "32386fe49cd89db1e5015f4f5ae9d7b6",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because NASA's evaluation of the past performance factor appears to be flawed, as the agency found that Bastion's past performance record was stronger than APT's, but both offerors received the same high confidence rating."
+      },
+      "ms": 410,
+      "cost_usd": 0.00007997,
+      "ok": true
+    },
+    {
+      "id": "9f5afe54985888fe4bb7033c6a4b6753",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the agency failed to adhere to the stated evaluation criteria, resulting in a sustained protest ground."
+      },
+      "ms": 271,
+      "cost_usd": 0.000022780000000000002,
+      "ok": true
+    },
+    {
+      "id": "19786a4047d40da48c7883fed9d91fb9",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's brand-name justification lacks a rational basis and does not comply with the applicable FAR requirements for conducting brand-name only procurements in a task order environment."
+      },
+      "ms": 511,
+      "cost_usd": 0.00005314,
+      "ok": true
+    },
+    {
+      "id": "9f0d04b57fb9f62a200a8231b4174f2b",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest based on the protester's argument that the agency's evaluation of the proposals was flawed and did not properly consider the relative merits of the offerors' technical approaches."
+      },
+      "ms": 409,
+      "cost_usd": 0.00006983,
+      "ok": true
+    },
+    {
+      "id": "63d004e0c6351afa280842b111bbc88b",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's evaluation of technical proposals appears to be unreasonable, as the protester's proposal was evaluated as acceptable with a low risk rating, but the agency awarded the contract to the lower-priced offeror without a clear technical advantage."
+      },
+      "ms": 517,
+      "cost_usd": 0.00010713000000000001,
+      "ok": true
+    },
+    {
+      "id": "2d885bf33d67be218368ef61230dd31a",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of Zeva's quotation under the technical approach factor appears to be flawed, and the protester has raised valid concerns about the agency's evaluation and award decision."
+      },
+      "ms": 367,
+      "cost_usd": 0.00006551,
+      "ok": true
+    },
+    {
+      "id": "651f3874c750acea3f73ed99fb5da57b",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest due to the agency's failure to conduct meaningful discussions and the protester's proposal containing internal contradictions and ambiguities that created confusion regarding its proposed approach."
+      },
+      "ms": 537,
+      "cost_usd": 0.00014225,
+      "ok": true
+    },
+    {
+      "id": "a8a7d375c276d30dd90874e042a9ca7d",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of the protester's proposal appears to be unreasonable, particularly with respect to the phase-in plan and quality control plan, and the agency may have improperly amended the solicitation after the closing date for submission of proposals."
+      },
+      "ms": 519,
+      "cost_usd": 0.00009309,
+      "ok": true
+    },
+    {
+      "id": "302b5bc3dc013952b132bc533fa5ec4f",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest due to the protester's arguments regarding the agency's evaluation, lack of meaningful discussions, and unreasonable best value tradeoff."
+      },
+      "ms": 252,
+      "cost_usd": 0.00002352,
+      "ok": true
+    },
+    {
+      "id": "ad9ec4cf4ba5a364170f107a0da0e7df",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO will likely sustain the protest because the agency's determination that CareFusion's quotation was non-responsive due to its cancelled FSS contract appears to be an improper basis for exclusion, as the RFQ did not require FSS contract holders at the time of award."
+      },
+      "ms": 427,
+      "cost_usd": 0.00006081,
+      "ok": true
+    },
+    {
+      "id": "1239dce60f4507401ef4d63b1eb01a94",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's price evaluation appears to be based on a flawed assumption that adequate competition establishes price reasonableness, and the protester has raised valid concerns about the agency's evaluation of its proposal under the non-price factors."
+      },
+      "ms": 614,
+      "cost_usd": 0.0001521,
+      "ok": true
+    },
+    {
+      "id": "d31b5d6d96009423764625afcc8828a2",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's evaluation of UniEnergy's proposal under the management approach factor appears to be unreasonable, as the protester provided the required licenses in its proposal, and the agency's conclusion that the licenses were not current is not supported by the record."
+      },
+      "ms": 390,
+      "cost_usd": 0.00007507000000000001,
+      "ok": true
+    },
+    {
+      "id": "2621407b2f8de961848d2d996ecb137d",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of Sterling's proposal as technically unacceptable due to lack of Joint Commission accreditation appears to be unreasonable and unequal, given that Valor's proposal was not evaluated for accreditation at the time of award."
+      },
+      "ms": 483,
+      "cost_usd": 0.00006409,
+      "ok": true
+    },
+    {
+      "id": "ecd2131e4c0e6b274fc966f55016d9e7",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest due to concerns about the agency's evaluation of the quotations and the source selection decision, particularly the agency's conclusion that TMC's strengths 'more than offset the price premium' without providing a clear explanation of how the agency weighed the factors."
+      },
+      "ms": 373,
+      "cost_usd": 0.000047510000000000004,
+      "ok": true
+    },
+    {
+      "id": "0acf36aeeb34947e665ec969451f2812",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of DS Imports' quotation as technically unacceptable appears to be based on a clear misinterpretation of the shop drawings, and the agency did not provide a reasonable explanation for its evaluation."
+      },
+      "ms": 417,
+      "cost_usd": 0.00008356,
+      "ok": true
+    },
+    {
+      "id": "060081e68f7ce57cf9a2c74d3535210c",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO will likely sustain the protest because the agency's evaluation of the bidders' prices was unreasonable, as it resulted in award to other than the lowest-priced bidder for the base bid and additive option 1, and the agency's decision not to evaluate options was not supported by a determination that it was not in the best interests of the Government."
+      },
+      "ms": 475,
+      "cost_usd": 0.00007674000000000001,
+      "ok": true
+    },
+    {
+      "id": "c07c4f968aac99d300f8d86043553447",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest due to the protester's argument that the agency misevaluated proposals and made an unreasonable source selection decision, particularly given the significant disparity in the evaluated fixed-price costs between the two offerors."
+      },
+      "ms": 359,
+      "cost_usd": 0.000045560000000000004,
+      "ok": true
+    },
+    {
+      "id": "319b26f35646348fff143000deb776c3",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the VA's rejection of Hometown's proposal as unacceptable appears to be based on a misinterpretation of the RFP's requirements, specifically the addendum to FAR 52.212-1, which does not require offerors to include copies of their SAM.gov representations in their proposals."
+      },
+      "ms": 491,
+      "cost_usd": 0.00008997,
+      "ok": true
+    },
+    {
+      "id": "7283980d1ff9318a614abbb50c687ae3",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the solicitation's failure to provide a preference for SDVOSBs or VOSBs is a material deviation from the VA's regulations and the Small Business Act, which require such preferences."
+      },
+      "ms": 300,
+      "cost_usd": 0.000023780000000000003,
+      "ok": true
+    },
+    {
+      "id": "663b958501a39b31e85952c209cf249e",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's evaluation of Consultech's proposal under the technical and past performance factors appears to be unreasonable, particularly given the adjectival rating system and the lack of clear evaluation criteria."
+      },
+      "ms": 391,
+      "cost_usd": 0.00005589,
+      "ok": true
+    },
+    {
+      "id": "c23dc5a222799f33a29f917c87533c62",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the agency failed to engage in meaningful discussions with the protester, which may have prejudiced the protester's ability to submit a revised proposal."
+      },
+      "ms": 318,
+      "cost_usd": 0.000023350000000000002,
+      "ok": true
+    },
+    {
+      "id": "e46b32db84ff2214529fef8331e7751e",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "denied",
+        "reason": "GAO will likely deny the protest because the agency's exclusion of the protester's proposal was based on a clear and unambiguous solicitation requirement that the protester failed to meet, and the agency's evaluation was reasonable and consistent with the solicitation."
+      },
+      "ms": 370,
+      "cost_usd": 0.00006548,
+      "ok": true
+    },
+    {
+      "id": "225d9f2716f24582de3fcd4616c88010",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the solicitation's requirement for a specialized certification may be unduly restrictive and limit competition."
+      },
+      "ms": 388,
+      "cost_usd": 0.00002182,
+      "ok": true
+    },
+    {
+      "id": "3761ebbd227635ed35149e0d1ad975d4",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's evaluation of Consorzio's prior experience was unreasonable, as it strictly applied the RFP's requirement that all submitted past projects be completed by the offeror, without considering the intent of the RFP or the protester's actual capabilities."
+      },
+      "ms": 459,
+      "cost_usd": 0.00010698000000000001,
+      "ok": true
+    },
+    {
+      "id": "ee9a955498d434dd5b81dae53c3c0e1d",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest based on the protester's argument that the agency unreasonably evaluated proposals, particularly with respect to the management approach factor, which led to Serka being eliminated from consideration."
+      },
+      "ms": 319,
+      "cost_usd": 0.00004584,
+      "ok": true
+    },
+    {
+      "id": "df48ae5c9d68d1981a970679cde6548f",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of Mercom's proposal as unacceptable appears to be unreasonable, as the protester's proposal provided some information on its experience, even if it did not fully meet the RFP's requirements."
+      },
+      "ms": 415,
+      "cost_usd": 0.00007623999999999999,
+      "ok": true
+    },
+    {
+      "id": "f09e42a8eb513b4e4d4168c036558d68",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's justification for limited competition appears inadequate and the solicitation contains material flaws, including unduly burdensome technical requirements and a failure to consider unbalanced pricing."
+      },
+      "ms": 367,
+      "cost_usd": 0.00002607,
+      "ok": true
+    },
+    {
+      "id": "f5448065ee7552b7393a5ac10a466677",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's evaluation of the management approach factor appears to be flawed, as the protester's proposed personnel met the minimum education and experience requirements, but the agency did not provide a clear explanation for why the protester's proposal was rated as 'satisfactory' when the awardee's proposal was rated as 'superior'."
+      },
+      "ms": 442,
+      "cost_usd": 0.00006557999999999999,
+      "ok": true
+    },
+    {
+      "id": "b3b5773925af8dd81c4a4e194a0e6b04",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency failed to include a required geographic area restriction in the solicitation, and the SBA's eligibility determination did not address the awardee's eligibility under the 8(a) program."
+      },
+      "ms": 322,
+      "cost_usd": 0.000057050000000000004,
+      "ok": true
+    },
+    {
+      "id": "3c0aa6b4ca2ace5a9e1b3178556f14e7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency failed to follow the SBA's instructions for determining 8(a) eligibility, which led to the protester's exclusion from the competition."
+      },
+      "ms": 337,
+      "cost_usd": 0.0000553,
+      "ok": true
+    },
+    {
+      "id": "32b781baec9d674ac66d64ffe98e3e92",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "denied",
+        "reason": "GAO will deny the protest because the agency's inclusion of the Transportation Act audit language in the solicitation is consistent with the district court's decision and the protester's own experience with the DFTS I contract."
+      },
+      "ms": 435,
+      "cost_usd": 0.00009945,
+      "ok": true
+    },
+    {
+      "id": "1f2af44b6fbfce2fdcbdf4ffe74569ef",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will find that the agency's decision to award a contract to SGC, rather than cancel the IFB and resolicit bids, was unreasonable because the agency's actions after the 60-day bid acceptance period expired were inconsistent and the agency failed to provide a clear and timely explanation of its decision to proceed with award to SGC."
+      },
+      "ms": 421,
+      "cost_usd": 0.00006261,
+      "ok": true
+    },
+    {
+      "id": "1026aa3cc2f954838caec0c6b53cdd16",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will find that the agency improperly rejected Blue Glacier's quotation, as the agency's email filtering system appears to have blocked the email, and the agency failed to provide adequate evidence that the email was not received."
+      },
+      "ms": 542,
+      "cost_usd": 0.00012746,
+      "ok": true
+    },
+    {
+      "id": "96e13ae356fb3d5bd0d9e678c65d158b",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO may sustain the protest because the agency's responsibility determination for OK2 appears to be based on incomplete information, and the agency's evaluation of OK2's past performance may have been unreasonable."
+      },
+      "ms": 378,
+      "cost_usd": 0.00006436,
+      "ok": true
+    },
+    {
+      "id": "f4ce55640e542191227c950d07a2c319",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's rejection of RGS's proposal appears to be based on an interpretation of the solicitation that is overly strict, and the protester's failure to meet the experience requirements may have been due to a minor oversight rather than a material defect."
+      },
+      "ms": 425,
+      "cost_usd": 0.0000596,
+      "ok": true
+    },
+    {
+      "id": "f48095b98198a0ec33422b1ba0c4d67e",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of MTC's proposal appears to be inconsistent with the RFP's evaluation criteria, and the agency's source selection decision may be unreasonable."
+      },
+      "ms": 461,
+      "cost_usd": 0.000040020000000000006,
+      "ok": true
+    },
+    {
+      "id": "83cc85ead7d32ec1a9eac6426fd010bf",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's RFQ amendment 3 clarified that the bed should not be bunkable, but the awardee's revised drawing still showed a bed that could be bunked, and the agency did not request actual copies of test reports to verify compliance with GSA test requirements."
+      },
+      "ms": 470,
+      "cost_usd": 0.00008544,
+      "ok": true
+    },
+    {
+      "id": "a3c01e2819c175fb0e2a4023b645ee78",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds disparate treatment of competing proposals, a valid basis for protest."
+      },
+      "ms": 235,
+      "cost_usd": 0.00002052,
+      "ok": true
+    },
+    {
+      "id": "236ca919d94bf08cdebca5e6db2a5553",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO will likely sustain at least one ground of protest, given the complexity of the evaluation and the multiple protests filed by different offerors, which may indicate a pattern of inconsistent or unreasonable evaluation decisions."
+      },
+      "ms": 444,
+      "cost_usd": 0.00009844,
+      "ok": true
+    },
+    {
+      "id": "1a0cdf779c23a7f5af74dd848fef560a",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency failed to evaluate the realism of Sterling's pricing in accordance with the solicitation, which is a critical evaluation criterion for the price factor."
+      },
+      "ms": 522,
+      "cost_usd": 0.00008860000000000001,
+      "ok": true
+    },
+    {
+      "id": "acfce9b24b85b747145881cdf9957f96",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the protester has raised valid concerns about the agency's evaluation of its proposal and the best-value tradeoff decision, which may have been unreasonable and not in accordance with the solicitation requirements."
+      },
+      "ms": 515,
+      "cost_usd": 0.000057470000000000004,
+      "ok": true
+    },
+    {
+      "id": "dc6e29a47ea96de9059f716cc60df47a",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that GVRA's proposal was improperly excluded from the competitive range due to a clear procedural error or an unreasonable evaluation decision."
+      },
+      "ms": 854,
+      "cost_usd": 0.000021380000000000002,
+      "ok": true
+    },
+    {
+      "id": "04029e99f1280feb42b487f92aa6470a",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the agency's decision to exclude the protester from the competition was based on FedBid's suspension of the protester's account, which the protester argues was improper and not in accordance with the terms of use."
+      },
+      "ms": 343,
+      "cost_usd": 0.00004588,
+      "ok": true
+    },
+    {
+      "id": "efaec39fc9f1346e0ee4613449989dc9",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain IAP's protest that the agency unreasonably and unequally evaluated technical proposals, particularly in the subcontracting and management plan elements, which may have led to a flawed best-value tradeoff determination."
+      },
+      "ms": 409,
+      "cost_usd": 0.00007775,
+      "ok": true
+    },
+    {
+      "id": "2272af4354942d4dbb094e3e7ccf8cb4",
+      "truth": "denied",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of Ecolog's proposal as unacceptable under the technical experience factor appears to be unreasonable, and the agency's assessment of Fluor's pricing as reasonable may be flawed."
+      },
+      "ms": 508,
+      "cost_usd": 0.00009752000000000001,
+      "ok": true
+    },
+    {
+      "id": "57c26cbb075d93a5389e8c0f0ae2943b",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency's evaluation of the protester's past performance was unreasonable, particularly with regard to the agency's conclusion that the protester's performance was satisfactory despite receiving multiple 'marginal' ratings and comments from assessing officials expressing concern about the protester's performance."
+      },
+      "ms": 506,
+      "cost_usd": 0.00011983,
+      "ok": true
+    },
+    {
+      "id": "491dd6500fa56055ab0e068bf6a31d55",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO will likely sustain the protest because the agency unreasonably evaluated the protester's quotation as unacceptable based on unstated salient characteristics, which were not listed in the solicitation."
+      },
+      "ms": 344,
+      "cost_usd": 0.00007225,
+      "ok": true
+    },
+    {
+      "id": "3015868cdc537e54d94f235c34211f1c",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the RFQ violates the requirements of the Veterans Benefits, Health Care and Information Technology Act of 2006, 38 U.S.C. §§ 8127-8128."
+      },
+      "ms": 278,
+      "cost_usd": 0.00002352,
+      "ok": true
+    },
+    {
+      "id": "b4991a92ba546efc473900959dcfdbd5",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the protester has a plausible argument that the NFP improperly provided for the award of an OTA, rather than a procurement contract, which may be a violation of the Federal Acquisition Regulation (FAR) and the Competition in Contracting Act (CICA)."
+      },
+      "ms": 687,
+      "cost_usd": 0.00002606,
+      "ok": true
+    },
+    {
+      "id": "4da4abf744cf44a3690563240389a045",
+      "truth": "denied",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the protester has raised valid questions about the awardee's responsibility, specifically regarding the Limitations on Subcontracting clause, and the agency's affirmative responsibility determination."
+      },
+      "ms": 430,
+      "cost_usd": 0.000057300000000000004,
+      "ok": true
+    },
+    {
+      "id": "8cd5ae568b8167ac6a3e4e39d8d4dfa5",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the agency's evaluation of the proposals appears to be inconsistent, and the protester has raised valid concerns about the agency's evaluation of the non-price factors and the source selection decision."
+      },
+      "ms": 369,
+      "cost_usd": 0.000053160000000000006,
+      "ok": true
+    },
+    {
+      "id": "bcd469c342692f3096c00f996d9cd668",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely finds the solicitation's brand name item limitation unduly restrictive of competition, as it limits competition to a single brand."
+      },
+      "ms": 268,
+      "cost_usd": 0.000021850000000000003,
+      "ok": true
+    },
+    {
+      "id": "b1d2f9455327d2538d2622a2aaa37565",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the agency misevaluated the awardee's proposal by rating it as acceptable despite non-compliance with a material solicitation requirement."
+      },
+      "ms": 248,
+      "cost_usd": 0.000024500000000000003,
+      "ok": true
+    },
+    {
+      "id": "f798b6f104e8d96d7407e161de54825f",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest due to the protester's strong arguments regarding the agency's failure to conduct a price realism analysis and the flawed best-value tradeoff determination, which may have led to an unfair evaluation of the protester's quotation."
+      },
+      "ms": 337,
+      "cost_usd": 0.00004368,
+      "ok": true
+    },
+    {
+      "id": "28deeeefb7e2d243a0395da2067e8ff6",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the contract award limitation provision may be unduly restrictive of competition, potentially limiting NGS's ability to compete for future MAC awards, and the agency's response to NGS's concerns does not adequately address the protester's arguments."
+      },
+      "ms": 494,
+      "cost_usd": 0.00008188000000000001,
+      "ok": true
+    },
+    {
+      "id": "c03029202babf164ee089f4df9abc961",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely sustains the protest because the agency failed to provide sufficient evidence that it was unlikely to receive proposals from two or more small businesses capable of performing the contract requirements, particularly given the agency's own SME's evaluation that CEPEDA was the only small business capable of providing the requirement at a fair market price."
+      },
+      "ms": 443,
+      "cost_usd": 0.00007526000000000001,
+      "ok": true
+    },
+    {
+      "id": "3b783bf3d9f0ab138fd0fd2f3235032b",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "GAO likely will sustain the protest because the solicitation's requirement that vendors have an existing FSS contract for all NDCs quoted may be unduly restrictive and not in accordance with the solicitation's instruction to submit quotations for pharmaceutical agents, lower than or equal to the vendor's FSS prices."
+      },
+      "ms": 622,
+      "cost_usd": 0.00013682000000000004,
+      "ok": true
+    },
+    {
+      "id": "443027a0b8bd0178cef5bcf4e3d5a875",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO likely finds that the agency's evaluation of EMG's quotation as technically unacceptable was unreasonable."
+      },
+      "ms": 393,
+      "cost_usd": 0.00002084,
+      "ok": true
+    },
+    {
+      "id": "ea1b46eaa192fe8b558b803fe052fbea",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "GAO is likely to sustain the protest because the Corps's evaluation of the technical approach factor appears to be unreasonable, as it placed significant weight on MVL's conceptual design for the sample project, which was not a required element of the proposal, and did not adequately consider Midnight's superior design experience."
+      },
+      "ms": 562,
+      "cost_usd": 0.00009459000000000001,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-06T00:56:41.003Z"
+}

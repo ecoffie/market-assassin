@@ -395,6 +395,30 @@ describe('lookupSolicitation blinds A–G (stub corpus)', () => {
     expect(result.items[0].not_biddable).toBe(false);
   });
 
+  it('#3262: a pasted SAM.gov link resolves exactly like the bare notice id (KNOWN_ID, RESOLVED_SOLICITATION)', async () => {
+    const bare = await lookupSolicitation({ query: OPEN_ID, client: makeDb() as never, now: NOW });
+    expect(bare.intent).toBe('KNOWN_ID');
+    expect(bare.items[0].kind).toBe('RESOLVED_SOLICITATION');
+    for (const link of [
+      `https://sam.gov/workspace/contract/opp/${OPEN_ID}/view`,
+      `https://sam.gov/opp/${OPEN_ID}/view`,
+      `Can you look at this one? https://sam.gov/opp/${OPEN_ID}/view.`,
+    ]) {
+      expect(classifySolicitationIntent(link)).toBe('KNOWN_ID');
+      const r = await lookupSolicitation({ query: link, client: makeDb() as never, now: NOW });
+      expect(r.intent).toBe('KNOWN_ID');
+      expect(r.items).toHaveLength(1);
+      expect(r.items[0].kind).toBe('RESOLVED_SOLICITATION');
+      expect(r.items[0].notice_id).toBe(bare.items[0].notice_id);
+    }
+  });
+
+  it('#3262: a link to a notice Mindy does not hold is an honest KNOWN_ID none_found, never a keyword match', async () => {
+    const r = await lookupSolicitation({ query: 'https://sam.gov/opp/0123456789abcdef0123456789abcdef/view', client: makeDb() as never, now: NOW });
+    expect(r.intent).toBe('KNOWN_ID');
+    expect(r.items).toEqual([]);
+  });
+
   it('F. MASA vs Masan stay separate candidates', async () => {
     const result = await lookupSolicitation({
       query: 'What happened with MASA?',

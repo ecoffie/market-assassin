@@ -40,17 +40,18 @@ import { logToolError, recordToolSuccess, ToolNames, classifyError, AIProviders 
 import { safeParseJSON } from '@/lib/utils/safe-parse-json';
 import { fiscalYearTimePeriod } from '@/lib/utils/fiscal-year';
 import { callLLM } from '@/lib/llm/call-llm';
+import { GROQ_LARGE_MODEL } from '@/lib/llm/groq-models';
 import { findPredecessorAward, summarizePredecessor } from '@/lib/usaspending/find-predecessor';
-import { recordLlmUsage } from '@/lib/llm/usage-cost';
 import { hasPaidProductTier } from '@/lib/access/tier-rank';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { CALL_SITE_SLOTS, resolveSlot } from '@/lib/llm/model-table';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 export const maxDuration = 30;
 
-const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = 'llama-3.3-70b-versatile';
+// Error-log label only: the model that answers comes from callLLM's reasoning chain (result.model).
+const GROQ_MODEL = GROQ_LARGE_MODEL;
 
 interface AnalystOutput {
   recommendation: 'pursue' | 'watch' | 'skip';
@@ -294,6 +295,7 @@ export async function POST(request: NextRequest) {
   // is the fallback; the chain handles 429/failure.
   let content: string | undefined;
   let usage: { prompt_tokens?: number; completion_tokens?: number } | undefined;
+  let modelUsed: string | null = null;
   try {
     const result = await callLLM({
       system: 'You are a federal contracting BD analyst. You return only valid JSON in the exact shape requested — no markdown, no prose, no code fences.',
@@ -304,12 +306,14 @@ export async function POST(request: NextRequest) {
       job: 'reasoning',
       // Low volume (per pursuit), high stakes (a wrong call misleads a bid
       // decision) → opt up to gpt-4o. Groq stays the cheap fallback.
-      openaiModel: 'gpt-4o',
+      openaiModel: resolveSlot(CALL_SITE_SLOTS.bidNoBid),
+      // callLLM logs every successful call itself (#2970); a second recordLlmUsage here counted each run twice.
+      tool: 'bid_no_bid',
+      userEmail: email,
     });
     content = result.text;
     usage = result.usage as { prompt_tokens?: number; completion_tokens?: number } | undefined;
-    // Track cost per user/tool (#37). Fire-and-forget.
-    recordLlmUsage({ userEmail: email, tool: 'bid_no_bid', job: 'reasoning', provider: result.provider, model: result.model, usage }).catch(() => {});
+    modelUsed = result.model ?? null;
   } catch (err) {
     await logToolError({
       tool: ToolNames.ANALYST,
@@ -361,7 +365,7 @@ export async function POST(request: NextRequest) {
     recommendation: analysis,
     score,
     recommendation_label: analysis.recommendation,
-    model_used: GROQ_MODEL,
+    model_used: modelUsed,
     prompt_tokens: usage?.prompt_tokens ?? null,
     completion_tokens: usage?.completion_tokens ?? null,
     generated_at: new Date().toISOString(),
@@ -384,6 +388,6 @@ export async function POST(request: NextRequest) {
     cached: false,
     analysis,
     generated_at: cacheRow.generated_at,
-    model: GROQ_MODEL,
+    model: modelUsed,
   });
 }

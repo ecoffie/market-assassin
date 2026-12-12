@@ -87,12 +87,14 @@ describe('chat route wiring (source assertions)', () => {
   it('applies the private-data provider allow-list to the planner and the answer fallback', () => {
     expect(code).toMatch(/resolved\.filter\(\(t\) => providerApprovedForPrivate\(t\.provider\)\)/);
     // B2: every answer model (primary and fallbacks) passes the same allow-list.
-    expect(code).toMatch(/resolveAnswerChain\(modelEnv, \{ primaryModel: staging\?\.config\.answerPrimary \?\? chatModel \}\)\s*\.filter\(\(t\) => \{\s*if \(providerApprovedForPrivate\(t\.provider\)\) return true;/);
+    expect(code).toMatch(/resolveAnswerChain\(modelEnv, \{ primaryModel: staging\?\.config\.answerPrimary \?\? chatModel, primaryProvider: staging\?\.config\.answerProvider \}\)\s*\.filter\(\(t\) => \{\s*if \(providerApprovedForPrivate\(t\.provider\)\) return true;/);
   });
 
-  it('streams verification traces only behind ASK_MINDY_TRACE_EVENTS', () => {
+  it('streams verification traces only behind ASK_MINDY_TRACE_EVENTS (preview) or an exact trace account', () => {
     expect(code).toMatch(/process\.env\.ASK_MINDY_TRACE_EVENTS === 'true' && process\.env\.VERCEL_ENV !== 'production'/);
-    expect(code).toMatch(/if \(TRACE_EVENTS\) \{/);
+    expect(code).toMatch(/const traceTurn = TRACE_EVENTS \|\| traceAccountEnabled\(auth\.authenticated \? auth\.email : null\);/);
+    expect(code).toMatch(/if \(traceTurn\) \{/);
+    expect(code).not.toMatch(/if \(TRACE_EVENTS\) \{/);
   });
 
   it('the system prompt does not advertise capabilities chat currently blocks', () => {
@@ -117,3 +119,22 @@ describe('chat route wiring (source assertions)', () => {
   });
 });
 
+
+describe('resolveAnswerReasoningEffort (CHAT_ANSWER_REASONING_EFFORT)', () => {
+  it('unset = undefined, sent as none (production default unchanged)', async () => {
+    const { resolveAnswerReasoningEffort, openAiChatParams } = await import('./planner-config');
+    expect(resolveAnswerReasoningEffort({})).toBeUndefined();
+    expect(openAiChatParams('gpt-6.1-terra', { temperature: 0.3, maxTokens: 10, reasoningEffort: resolveAnswerReasoningEffort({}) })).toMatchObject({ reasoning_effort: 'none' });
+  });
+  it('accepts none, low and medium (trimmed, any case); anything else is ignored', async () => {
+    const { resolveAnswerReasoningEffort } = await import('./planner-config');
+    expect(resolveAnswerReasoningEffort({ CHAT_ANSWER_REASONING_EFFORT: 'low' })).toBe('low');
+    expect(resolveAnswerReasoningEffort({ CHAT_ANSWER_REASONING_EFFORT: ' Medium ' })).toBe('medium');
+    expect(resolveAnswerReasoningEffort({ CHAT_ANSWER_REASONING_EFFORT: 'none' })).toBe('none');
+    for (const v of ['high', 'turbo', '', 'minimal']) expect(resolveAnswerReasoningEffort({ CHAT_ANSWER_REASONING_EFFORT: v })).toBeUndefined();
+  });
+  it('a non-reasoning model ignores it', async () => {
+    const { openAiChatParams } = await import('./planner-config');
+    expect(openAiChatParams('gpt-4o', { temperature: 0.3, maxTokens: 10, reasoningEffort: 'low' })).toEqual({ temperature: 0.3, max_tokens: 10 });
+  });
+});

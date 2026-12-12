@@ -10,6 +10,9 @@
  * `answerPrimary` deliberately names a model that does not exist, so the provider returns a
  * real error and the route's REAL fallback path is exercised end to end.
  */
+import { DEFAULT_ANSWER_FALLBACK, type ReasoningEffort } from './planner-config';
+import type { ClaudeEffort } from './anthropic-answer';
+
 export const STAGING_CONFIG_HEADER = 'x-ask-mindy-staging-config';
 export const FORCED_FAILURE_MODEL = 'mindy-staging-forced-failure';
 
@@ -20,6 +23,32 @@ export interface StagingModelConfig {
   answerPrimary?: string;
   /** Treat the request as an over-budget user's (planner + answer = LLM_OPENAI_MODEL || gpt-4o-mini). */
   overBudget?: boolean;
+  /**
+   * Eval (#2970): reasoning effort for the ANSWER step only, on a reasoning-family model. The planner keeps 'none'
+   * (gpt-6-luna function calling on Chat Completions works only with 'none'). Absent = 'none', as in production.
+   */
+  answerReasoningEffort?: ReasoningEffort;
+  /**
+   * Eval (#2970, step 2D caching): skip the per-turn intent filter (filterToolsForTurn) so the planner sees the same
+   * offered tool list, in the same order, on every turn: a stable prompt prefix for provider caching. Policy and
+   * phase filters still apply. Measures cached tokens against the default; never a production behaviour.
+   */
+  fixedToolOrder?: boolean;
+  /**
+   * Benchmark (2026-12-11, Eric: in-app Ask Mindy vs Claude Opus + the Mindy MCP connector): the answer primary's
+   * provider. 'anthropic' sends `answerPrimary` to Claude through anthropic-answer.ts. Preview-only by construction:
+   * no production setting can select it.
+   */
+  answerProvider?: 'anthropic';
+  /** Claude effort (output_config.effort) for the Claude planner AND the Claude answer in this config. */
+  claudeEffort?: ClaudeEffort;
+}
+
+/** The eval answer fallback: the code default, so a fallback-answered item is visible (trace_usage.answer.fallback). */
+const EVAL_FALLBACK = `${DEFAULT_ANSWER_FALLBACK.provider}:${DEFAULT_ANSWER_FALLBACK.model}`;
+
+function claudeArm(name: string, model: string, effort: ClaudeEffort): Record<string, StagingModelConfig> {
+  return { [name]: { env: { CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_MODEL: model, CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerProvider: 'anthropic', answerPrimary: model, claudeEffort: effort } };
 }
 
 export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>> = {
@@ -37,6 +66,26 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   'over-budget-terra': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: 'openai:gpt-6-luna', CHAT_BUDGET_DOWNGRADE: 'true' }, overBudget: true },
   // Independent-provider fallback: the answer primary fails for real, Groq gpt-oss-120b must answer.
   'fallback-groq': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: 'groq:openai/gpt-oss-120b' }, answerPrimary: FORCED_FAILURE_MODEL },
+  // Eval candidates (#2970 step 2A): planner and answer on the named model, planner at reasoning 'none', the answer
+  // step at the named effort. The runner treats any fallback-answered item as invalid for the candidate.
+  'terra-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
+  'luna-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
+  'luna-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium' },
+  'terra-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium' },
+  // Benchmark Claude arms: Claude plans (CHAT_CLAUDE_ENABLED) and answers on the named model at the named effort.
+  // If the Claude planner fails, the OpenAI primary (gpt-4o) plans that turn: trace_usage.planner shows it, and the
+  // runner must count such an item as invalid for the arm, like a fallback-answered one.
+  ...claudeArm('opus-5.5-medium', 'claude-opus-5-5', 'medium'),
+  ...claudeArm('opus-5.5-high', 'claude-opus-5-5', 'high'),
+  ...claudeArm('sonnet-5.5-medium', 'claude-sonnet-5-5', 'medium'),
+  ...claudeArm('haiku-5.5-medium', 'claude-haiku-5-5', 'medium'),
+  // Benchmark research arms (preview only): Research Mode (production's main path: Opus at the production effort) on
+  // another Claude model. Only the research model changes; the preview must have ASK_MINDY_RESEARCH_MODE on.
+  'research-opus-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-opus-5-5' } },
+  'research-sonnet-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-sonnet-5-5' } },
+  'research-haiku-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-haiku-5-5' } },
+  // Eval (#2970 step 2D): the current model selection with a fixed tool list, compared with `current`.
+  'current-fixed-tools': { env: {}, fixedToolOrder: true },
 };
 
 export function stagingModelConfig(headerValue: string | null, traceEnabled: boolean): { name: string; config: StagingModelConfig } | null {

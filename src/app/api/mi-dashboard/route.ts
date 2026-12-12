@@ -14,6 +14,7 @@ import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/works
 import { saveSnapshot, readSnapshot, freshMeta, degradedMeta } from '@/lib/resilience/last-good';
 import { normalizeStateCode } from '@/lib/utils/us-states';
 import { buildSearchOr, rankSearchResults, queryWords } from '@/lib/mi-dashboard/search';
+import { noticeIdFromSamLink } from '@/lib/sam/sam-link';
 
 // Lazy initialization to avoid build-time errors
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -265,7 +266,7 @@ export async function GET(request: NextRequest) {
     // keywords. Reading only naics_codes made Today's Intel a strict subset of the
     // alert email: an opp the alert found via a PSC code or a keyword had no way to
     // appear here, so users clicked through from an alert and saw nothing.
-    // (marketresearch@xcelligen.com, 2026-08-04: 12 NAICS / 24 PSC / 40 keywords →
+    // (<customer email>, 2026-08-04: 12 NAICS / 24 PSC / 40 keywords →
     // 76 opps since Jul 28 matched PSC-but-not-NAICS, 53 still biddable, all invisible.)
     let userNaicsCodes: string[] = [];
     let userStates: string[] = [];
@@ -312,10 +313,15 @@ export async function GET(request: NextRequest) {
     //  - active   (default): biddable now — active flag + deadline in the future
     //  - inactive: the archive — closed/expired (recompete intel, old SOW/PWS mining)
     //  - all      : everything we have
+    // A pasted SAM.gov link (or bare notice id) names ONE notice: look it up exactly, whatever
+    // its status, instead of keyword-matching the URL text ("sam.gov", "opp", "view").
+    const linkedNoticeId = noticeIdFromSamLink(search);
     let query = supabase
       .from('sam_opportunities')
       .select('*', { count: 'exact' });
-    if (status === 'inactive') {
+    if (linkedNoticeId) {
+      // Exact notice lookup — no active/deadline gate, so a closed notice is still found.
+    } else if (status === 'inactive') {
       // Closed: explicitly inactive OR the deadline has passed.
       query = query.or(`active.eq.false,response_deadline.lt.${new Date().toISOString()}`);
     } else if (status === 'all') {
@@ -326,7 +332,9 @@ export async function GET(request: NextRequest) {
     }
 
     // Apply filters
-    if (search) {
+    if (linkedNoticeId) {
+      query = query.eq('notice_id', linkedNoticeId);
+    } else if (search) {
       // Word-boundary for code-like terms ("M7" ≠ "M776"); ILIKE for phrases.
       query = query.or(buildSearchOr(search));
     }
@@ -679,7 +687,7 @@ export async function GET(request: NextRequest) {
     // the single-weak-term body matches (a valve notice mentioning "server") sink. This is
     // the industry standard (Google / Postgres FTS / Elasticsearch: OR the terms, then rank).
     // rankSearchResults is a no-op for a single-word search, keeping the fetch/freshness order.
-    if (search && queryWords(search).length > 1) {
+    if (search && !linkedNoticeId && queryWords(search).length > 1) {
       orderedCanonical = rankSearchResults(orderedCanonical, search);
     }
 

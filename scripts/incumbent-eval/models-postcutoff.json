@@ -1,0 +1,114 @@
+{
+  "note": "T4 post-cutoff facts-arm set (2026-12-07): no Opus. Gemini 4 Neon, GPT-6.1 Terra (low), GPT-6 Luna (xhigh), Claude Sonnet 5.5, Claude Haiku 5.5, MiMo-V2.6-Flash, GLM 5.3, DeepSeek V4 Pro, GPT-4o mini baseline. Copied from models-openrouter.json, models-extra.json and models-open.json.",
+  "models": [
+    {
+      "id": "google/gemini-4-neon",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "google/gemini-4-neon",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 3,
+      "price_out_per_m": 15,
+      "price_source": "OpenRouter, 2026-12-06"
+    },
+    {
+      "id": "openai/gpt-6.1-terra (low)",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "openai/gpt-6.1-terra",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 1,
+      "price_out_per_m": 5,
+      "price_source": "OpenRouter, 2026-12-06",
+      "extra_body": {
+        "reasoning": {
+          "effort": "low"
+        }
+      }
+    },
+    {
+      "id": "openai/gpt-6-luna (xhigh)",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "openai/gpt-6-luna",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 0.1,
+      "price_out_per_m": 0.5,
+      "price_source": "OpenRouter, 2026-12-06",
+      "extra_body": {
+        "reasoning": {
+          "effort": "xhigh"
+        }
+      }
+    },
+    {
+      "id": "anthropic/claude-sonnet-5.5 (medium)",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "anthropic/claude-sonnet-5.5",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 2,
+      "price_out_per_m": 10,
+      "price_source": "OpenRouter, 2026-12-06",
+      "extra_body": {
+        "reasoning": {
+          "effort": "medium"
+        }
+      }
+    },
+    {
+      "id": "anthropic/claude-haiku-5.5 (medium)",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "anthropic/claude-haiku-5.5",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 0.1,
+      "price_out_per_m": 0.5,
+      "price_source": "OpenRouter, 2026-12-06 (prompts up to 100K tokens)",
+      "extra_body": {
+        "reasoning": {
+          "effort": "medium"
+        }
+      }
+    },
+    {
+      "id": "xiaomi/mimo-v2.6-flash",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "xiaomi/mimo-v2.6-flash",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 0.14,
+      "price_out_per_m": 0.28,
+      "price_source": "OpenRouter, 2026-12-06"
+    },
+    {
+      "id": "open/glm-5.3",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "z-ai/glm-5.3",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 0.0697,
+      "price_out_per_m": 1.4,
+      "price_source": "OpenRouter, 2026-12-06"
+    },
+    {
+      "id": "open/deepseek-v4-pro",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "deepseek/deepseek-v4-pro-0813",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 0.1307,
+      "price_out_per_m": 4.4,
+      "price_source": "OpenRouter, 2026-12-06"
+    },
+    {
+      "id": "baseline/openai-gpt-4o-mini",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "openai/gpt-4o-mini",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "price_in_per_m": 0.15,
+      "price_out_per_m": 0.6,
+      "price_source": "OpenRouter OpenAI endpoint, 2026-12-06",
+      "extra_body": {
+        "provider": {
+          "order": [
+            "OpenAI"
+          ],
+          "allow_fallbacks": false
+        }
+      }
+    }
+  ]
+}

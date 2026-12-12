@@ -27,7 +27,10 @@ const clientSrc = readFileSync(join(__dirname, 'route.ts'), 'utf8');
 describe('every horizon reports what it cannot draw', () => {
   it('Open reports unmappedForFilters', () => {
     expect(openSrc).toContain('unmappedForFilters');
-    expect(openSrc).toContain("is('map_lat', null)");
+    // Since 2026-10-25 Open tallies mapped vs locationless LISTINGS in one walk (open-market-count.ts).
+    const lib = readFileSync(join(__dirname, '../../lib/opportunities/open-market-count.ts'), 'utf8');
+    expect(lib).toContain('if (r.map_lat != null) mapped.add(key);');
+    expect(lib).toContain('unmapped: all.size - mapped.size');
   });
   it('Awarded reports unmappedForFilters (33,127 rows were invisible)', () => {
     expect(recompeteSrc).toContain('unmappedForFilters');
@@ -94,7 +97,8 @@ describe('client aggregation', () => {
   it('does NOT double-count forecast rows already surfaced in the list', () => {
     // forecast `unplaced` rows are concat'd into OPPS and counted in TOTAL; counting them again
     // as "not shown on map" would report the same rows twice.
-    expect(clientSrc).toContain("unmappedTot+=Math.max(0,(p.unmappedTotal||0)-(p.unplacedTotal||0))");
+    // #1701: an unknown unplaced total (null) subtracts the rows actually listed, never 0.
+    expect(clientSrc).toContain("unmappedTot+=Math.max(0,(p.unmappedTotal||0)-(typeof p.unplacedTotal==='number'?p.unplacedTotal:(p.unplaced?p.unplaced.length:0)))");
   });
   it('one UNKNOWN horizon makes the whole figure unknown (never silently 0)', () => {
     expect(clientSrc).toContain('unmappedUnknown=true');

@@ -45,7 +45,7 @@
 const PLACEHOLDER_NAME_RE = /^(telephone|phone|fax|tel|facsimile)\s*:?\s*[\d().\-\s+]{6,}$/i;
 
 // The same defect with an EMAIL payload instead of digits:
-// "ELECTRONIC MAIL: AUSTIN.SHATTO@DLA.MIL" — 873 rows, every one an address, never a person.
+// "ELECTRONIC MAIL: JANE.DOE@AGENCY.EXAMPLE" — 873 rows, every one an address, never a person.
 // Matched as a whole PREFIX label, so a person whose name merely contains "mail" is unaffected.
 const EMAIL_LABEL_NAME_RE = /^electronic\s*mail\s*:/i;
 
@@ -104,8 +104,8 @@ export function placeholderNameFilter<T extends { not: (c: string, op: string, v
 /**
  * Remove an embedded email address WITHOUT eating a surname fused to the domain.
  *
- * SAM writes both shapes. "Tamara Feist-Hatfield@va.gov" is a NAME with the domain stuck to
- * it — the local part IS the surname. "alicia.l.wargo.civ@us.navy.mil" is a real address whose
+ * SAM writes both shapes. "Jane Doe-Smith@agency.example" is a NAME with the domain stuck to
+ * it — the local part IS the surname. "<government contact email>" is a real address whose
  * local part is a dotted machine token. Deleting the whole match indiscriminately turned the
  * first into "Tamara", destroying a real person's surname (caught by running this over the
  * live corpus, not by a unit test).
@@ -140,8 +140,8 @@ export function isUsableContactName(fullname: string | null | undefined): boolea
  * intact for provenance and for the person-identity work that will consume it later.
  *
  * SAM frequently concatenates the phone/DSN/email onto the name. Measured 2026-09-15:
- * 25,731 government rows (12.8%) end in a phone number — "Stephen Weaver6142923131",
- * "Jennifer Payne614-692-1629", "Natalya RadykDSN312-850-4033" — and 1,776 embed an address.
+ * 25,731 government rows (12.8%) end in a phone number — "Jane Doe5555550100",
+ * "Jane Doe555-555-0100", "Pat CoeDSN000-000-0000" — and 1,776 embed an address.
  * Those rendered verbatim as the buyer's name.
  *
  * Recovery is safe here, and that was MEASURED rather than assumed: stripping a trailing digit
@@ -158,7 +158,7 @@ export function displayContactName(fullname: string | null | undefined): string 
   // leave a bare "Telephone:" that no longer matches the placeholder shape.
   if (!isUsableContactName(raw)) return null;
 
-  // SAM's structured contact block: "<NAME>, <OFFICE>, PHONE (215)737-0543, EMAIL x@y.mil"
+  // SAM's structured contact block: "<NAME>, <OFFICE>, PHONE (215)737-0543, EMAIL <government contact email>"
   // (154 rows, one consistent shape). Cut at the first contact KEYWORD after a comma — a
   // whole-token match, so a surname like "EMAILY" is untouched by the \b.
   const blockCut = raw.replace(/,\s*(PHONE|EMAIL|DSN|FAX|COMM)\b.*$/i, '');
@@ -171,11 +171,11 @@ export function displayContactName(fullname: string | null | undefined): string 
     ? stripAddress(blockCut).replace(/[\r\n]+/g, ' ')
     : stripAddress(blockCut)                             // an embedded address
         .replace(/[\r\n]+/g, ' ')                        // "name\r\nphone\r\nemail"
-        .replace(/DSN[\s:().\-]*\d[\d\s().\-]*$/i, ' ')   // "RadykDSN312-850-4033" (often unspaced)
+        .replace(/DSN[\s:().\-]*\d[\d\s().\-]*$/i, ' ')   // "CoeDSN000-000-0000" (often unspaced)
         .replace(/[+]?\d[\d\s().+\-]*$/, ' ');           // a trailing phone run, leading "+1" included
 
   // Trailing punctuation is trimmed ONLY when a strip actually happened, so the residue of a
-  // removed phone number goes ("Angela Haden(445)737-4366" -> "Angela Haden(" -> "Angela Haden")
+  // removed phone number goes ("John Roe(555)555-0100" -> "John Roe(" -> "John Roe")
   // while a legitimate parenthetical survives intact. Measured: an unconditional trim turned
   // "HYONTONG YANG (Rio)" into "HYONTONG YANG (Rio" — damaging a real name to tidy a fake one.
   const cleaned = collapse(

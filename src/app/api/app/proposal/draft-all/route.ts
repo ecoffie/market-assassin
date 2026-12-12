@@ -20,14 +20,16 @@ import { generateAllSections } from '@/lib/proposal/draft-all';
 import { archiveContent } from '@/lib/archive/persist';
 import type { SectionType } from '@/lib/proposal/types';
 import type { ComplianceReq } from '@/lib/proposal/section-alignment';
+import { sanitizeUserSections, sanitizeUserSectionIds } from '@/lib/proposal/user-sections';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { GROQ_LARGE_MODEL, groqModelFromEnv } from '@/lib/llm/groq-models';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;  // Tier 1: situation-aware sections run longer (up to ~5K words each)
 
-const GROQ_MODEL = process.env.PROPOSAL_GROQ_MODEL || 'llama-3.3-70b-versatile';
+const GROQ_MODEL = groqModelFromEnv(process.env.PROPOSAL_GROQ_MODEL, GROQ_LARGE_MODEL);
 
 interface RequestBody {
   text?: string;
@@ -35,6 +37,8 @@ interface RequestBody {
   rfpAgency?: string | null;
   sectionTypes?: SectionType[];
   requirements?: Array<{ id?: string; requirement?: string; category?: string; section?: string }>;
+  /** The user's edited sections — kept as written and used as context for the rest. */
+  userSections?: unknown;
 }
 
 export async function POST(request: NextRequest) {
@@ -80,6 +84,8 @@ export async function POST(request: NextRequest) {
       requirements: Array.isArray(body.requirements)
         ? body.requirements.filter(r => r?.requirement).map(r => ({ id: r.id, requirement: r.requirement!, category: (r.category as ComplianceReq['category']) || 'other', section: r.section }))
         : undefined,
+      userSections: sanitizeUserSections(body.userSections),
+      userEditedIds: sanitizeUserSectionIds(body.userSections),
     });
 
     // Auto-library archive of each section (fire-and-forget batch)

@@ -33,6 +33,7 @@ import {
   MAX_DOCS_PER_SESSION, type ChatDocsDb,
 } from '@/lib/vault/chat-store';
 import { vaultDocFeatureLive } from '@/lib/vault/flags';
+import { captureVaultEpoch, extendVaultEpoch, type VaultEpoch } from '@/lib/vault/write-fence';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -58,15 +59,17 @@ function db(): any {
 }
 
 type Gate =
-  | { ok: true; caller: string; ownerEmail: string; sessionId: string; sessionExists: boolean; sb: ChatDocsDb & ReturnType<typeof db> }
+  | { ok: true; caller: string; ownerEmail: string; sessionId: string; sessionExists: boolean; epoch?: VaultEpoch; sb: ChatDocsDb & ReturnType<typeof db> }
   | { ok: false; response: Response };
 
 /** Flag, strong auth, entitlement, strict acting scope and conversation ownership — every method. */
-async function gate(request: NextRequest): Promise<Gate> {
+async function gate(request: NextRequest, opts: { writes?: boolean } = {}): Promise<Gate> {
   if (!vaultDocFeatureLive('uploads')) return { ok: false, response: notFound() };
   const email = (request.nextUrl.searchParams.get('email') || '').trim().toLowerCase();
   const sessionId = (request.nextUrl.searchParams.get('session_id') || '').trim();
   if (!email) return { ok: false, response: json({ success: false, error: 'email_required' }, 400) };
+  // A writing request records the deletion epoch before auth and every slow step below.
+  let epoch = opts.writes ? await captureVaultEpoch(email) : undefined;
   const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
   if (!auth.authenticated || !auth.email) return { ok: false, response: json({ success: false, error: auth.error || 'Unauthorized' }, 401) };
   const caller = auth.email.toLowerCase();
@@ -78,12 +81,14 @@ async function gate(request: NextRequest): Promise<Gate> {
   const owner = await resolveVaultWriteOwner(caller, request);
   if (!owner) return { ok: false, response: json({ success: false, error: 'workspace_unconfirmed', message: WORKSPACE_UNCONFIRMED_NOTE }, 409) };
 
+  if (epoch) epoch = await extendVaultEpoch(epoch, owner.ownerEmail);
+
   const sb = db();
   const { data: session, error: sessionErr } = await sb.from('mindy_chat_sessions').select('id, user_email').eq('id', sessionId).maybeSingle();
   if (sessionErr) return { ok: false, response: json({ success: false, error: 'session_unavailable' }, 503) };
   const sessionOwner = String((session as { user_email?: string } | null)?.user_email || '').trim().toLowerCase();
   if (session && sessionOwner !== caller) return { ok: false, response: notFound() };
-  return { ok: true, caller, ownerEmail: owner.ownerEmail, sessionId, sessionExists: !!session, sb };
+  return { ok: true, caller, ownerEmail: owner.ownerEmail, sessionId, sessionExists: !!session, ...(epoch ? { epoch } : {}), sb };
 }
 
 function storeFailure(reason: 'unavailable' | 'error') {
@@ -97,7 +102,7 @@ export async function POST(request: NextRequest) {
   if (declared > MAX_UPLOAD_BYTES + 64 * 1024) {
     return json({ success: false, error: 'file_too_large', message: `Files can be up to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.` }, 413);
   }
-  const g = await gate(request);
+  const g = await gate(request, { writes: true });
   if (!g.ok) return g.response;
 
   let form: FormData;
@@ -127,6 +132,7 @@ export async function POST(request: NextRequest) {
       source: 'ask_mindy',
       chatSessionId: g.sessionId,
       allowedExts: ASK_MINDY_UPLOAD_EXTS,
+      ...(g.epoch ? { epoch: g.epoch } : {}),
     },
     {
       db: g.sb,

@@ -18,8 +18,9 @@ export interface AwardDetail {
   recipientCongressionalDistrict: string;
   recipientUei: string;
   // $ trajectory — obligated (spent) → ceiling (the real prize size)
-  obligated: number;
-  currentValue: number;
+  /** null = NOT REPORTED by USASpending (total_obligation absent), never $0 (CLAUDE.md rule 5; audit 2026-11-29). */
+  obligated: number | null;
+  currentValue: number | null;
   ceiling: number;                 // award API `base_and_all_options` — the potential max (0 = not reported)
   /**
    * Which award-API field established `ceiling`. 'not_reported' means USASpending gave no
@@ -49,9 +50,28 @@ export interface AwardDetail {
   multipleOrSingleAward?: string | null;
   /** Latest transaction's set-aside description, as reported. Null when not reported. */
   setAsideDescription?: string | null;
+  /**
+   * How this award was competed, classified from THIS record's latest_transaction_contract_data (competition-facts.ts):
+   * extent competed, set-aside, offers received (null = not reported, never 1 or 0), other-than-full-and-open reason.
+   */
+  competition?: CompetitionFacts;
+  /** Place of performance as reported (city, state code, country). Null when not reported. */
+  popCity?: string | null;
+  popState?: string | null;
+  popCountry?: string | null;
+  /** True when the recipient is a reporting placeholder (e.g. MISCELLANEOUS FOREIGN AWARDEES), not a company. */
+  recipientMasked?: boolean;
+  /**
+   * Mindy's checks of this record against itself (record-checks.ts): codes vs the work described, place of
+   * performance vs the site named, placeholder recipients and offer counts. Recorded values are never changed;
+   * `issues` shows recorded vs likely. `passed_through` lists the fields shown exactly as reported, unverified.
+   */
+  recordChecks?: RecordChecks;
 }
 
 import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
+import { classifyCompetition, type CompetitionFacts } from '@/lib/opportunities/competition-facts';
+import { checkAwardRecord, isMaskedRecipient, type RecordChecks } from '@/lib/usaspending/record-checks';
 
 export type AwardCeilingSource =
   | 'base_and_all_options'
@@ -127,6 +147,13 @@ function usaspendingHeaders(): Record<string, string> {
 }
 
 /** PIID → generated_internal_id, distinguishing a confirmed miss from an upstream failure. */
+/** A reported dollar amount: a finite number (0 included), else null (absent / not a number). */
+export function reportedAmount(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
 export async function resolvePiidToIdChecked(piid: string, fetcher: typeof fetch = fetch): Promise<AwardLookup<string>> {
   const clean = (piid || '').trim();
   if (!clean) return { state: 'not_found' };
@@ -183,9 +210,10 @@ export async function fetchAwardDetailChecked(generatedId: string, fetcher: type
     const d: any = await res.json();
     const loc = d.recipient?.location || {};
     const pop = d.period_of_performance || {};
-    const obligated = Number(d.total_obligation || 0);
+    const obligated = reportedAmount(d.total_obligation);
     const { ceiling, ceilingSource } = resolveAwardCeiling(d);
-    return { state: 'found', value: {
+    const ppop = d.place_of_performance || {};
+    const value: AwardDetail = {
       awardId: d.piid || d.fain || d.uri || generatedId,
       generatedId,
       description: d.description || '',
@@ -195,7 +223,7 @@ export async function fetchAwardDetailChecked(generatedId: string, fetcher: type
       recipientCongressionalDistrict: loc.congressional_code || '',
       recipientUei: d.recipient?.recipient_uei || '',
       obligated,
-      currentValue: Number(d.total_obligation || 0),
+      currentValue: obligated,
       ceiling,
       ceilingSource,
       parentIdvId: d.parent_award?.generated_unique_award_id || null,
@@ -216,7 +244,27 @@ export async function fetchAwardDetailChecked(generatedId: string, fetcher: type
       usaSpendingUrl: `https://www.usaspending.gov/award/${encodeURIComponent(generatedId)}`,
       multipleOrSingleAward: d.latest_transaction_contract_data?.multiple_or_single_award_description || null,
       setAsideDescription: d.latest_transaction_contract_data?.type_set_aside_description || null,
-    } };
+      competition: classifyCompetition(d.latest_transaction_contract_data ? {
+        extent_competed: d.latest_transaction_contract_data.extent_competed ?? null,
+        extent_competed_description: d.latest_transaction_contract_data.extent_competed_description ?? null,
+        type_set_aside_description: d.latest_transaction_contract_data.type_set_aside_description ?? null,
+        other_than_full_and_open_description: d.latest_transaction_contract_data.other_than_full_and_open_description ?? null,
+        number_of_offers_received: d.latest_transaction_contract_data.number_of_offers_received ?? null,
+        business_categories: Array.isArray(d.recipient?.business_categories) ? d.recipient.business_categories : null,
+      } : null),
+      popCity: ppop.city_name || null,
+      popState: ppop.state_code || null,
+      popCountry: ppop.country_name || null,
+    };
+    value.recipientMasked = isMaskedRecipient(value.recipientName);
+    value.recordChecks = checkAwardRecord({
+      description: value.description, naicsCode: value.naicsCode, naicsDescription: value.naicsDescription,
+      pscCode: value.pscCode, pscDescription: value.pscDescription, recipientName: value.recipientName,
+      recipientCity: value.recipientCity, recipientState: value.recipientState, popCity: value.popCity, popState: value.popState,
+      awardingOffice: value.awardingOffice,
+      offersReceived: reportedAmount(d.latest_transaction_contract_data?.number_of_offers_received),
+    });
+    return { state: 'found', value };
   } catch (err) {
     return { state: 'unavailable', reason: `detail error: ${(err as Error)?.message || String(err)}` };
   }

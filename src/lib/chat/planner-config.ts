@@ -13,6 +13,9 @@
  *     alone strains it), so it is no longer used for the tool round.
  *   - Every planner failure and every fallback is recorded (tool_errors + ops alert).
  */
+import { ASK_MINDY_SLOTS, RETIRING_MODELS, resolveSlot } from '@/lib/llm/model-table';
+import { refusalReason } from '@/lib/llm/model-makers';
+
 export type PlannerProvider = 'openai' | 'anthropic';
 
 export interface PlannerTarget {
@@ -45,7 +48,15 @@ function parseTargets(raw: string | undefined): PlannerTarget[] {
       const i = s.indexOf(':');
       return i > 0 ? { provider: s.slice(0, i) as PlannerProvider, model: s.slice(i + 1) } : null;
     })
-    .filter((t): t is PlannerTarget => !!t && (t.provider === 'openai' || t.provider === 'anthropic'));
+    .filter((t): t is PlannerTarget => !!t && (t.provider === 'openai' || t.provider === 'anthropic'))
+    .filter((t) => allowedFallback(t, 'CHAT_PLANNER_FALLBACKS'));
+}
+
+/** Allowed makers only (model-makers.ts): a refused fallback is logged and dropped, never called. */
+function allowedFallback(t: { provider: string; model: string }, source: string): boolean {
+  const reason = refusalReason(t.model);
+  if (reason) console.warn(`[model-guard] refused ${source} entry ${t.provider}:${t.model} (${reason}); dropped`);
+  return !reason;
 }
 
 /**
@@ -61,15 +72,29 @@ export function budgetDowngradeActive(env: Env, overBudget: boolean): boolean {
   return overBudget && env.CHAT_BUDGET_DOWNGRADE === 'true';
 }
 
+/**
+ * Code defaults for Ask Mindy's OpenAI models (values in src/lib/llm/model-table.ts, ASK_MINDY_SLOTS), used when the env var is unset (it is unset in Production, so these
+ * are what runs). ONE constant each: the planner chain and the chat route both resolve through resolveChatModel, so a
+ * default can never be changed in one place and left on the old model in another.
+ * Retirement: see RETIRING_MODELS / defaultsOnRetiringModels below. Choosing replacements is Eric's decision
+ * (tasks/gpt-4o-retirement-dependencies-2026-11-15.md rows A1–A4); this file only names them.
+ */
+/** A1: planner + answer primary for normal users (env CHAT_OPENAI_MODEL). */
+export const DEFAULT_CHAT_MODEL: string = ASK_MINDY_SLOTS.chat.default;
+/** A2: planner + answer primary for an over-budget user with CHAT_BUDGET_DOWNGRADE=true (env LLM_OPENAI_MODEL). */
+export const DEFAULT_DOWNGRADE_MODEL: string = ASK_MINDY_SLOTS.downgrade.default;
+
+/** The OpenAI planner/answer primary model for a turn. */
+export function resolveChatModel(env: Env, downgrade: boolean): string {
+  return resolveSlot(downgrade ? ASK_MINDY_SLOTS.downgrade : ASK_MINDY_SLOTS.chat, env);
+}
+
 export function resolvePlannerChain(env: Env, opts: { overBudget: boolean }): PlannerTarget[] {
   const downgrade = budgetDowngradeActive(env, opts.overBudget);
-  const openaiPrimary: PlannerTarget = {
-    provider: 'openai',
-    model: downgrade ? env.LLM_OPENAI_MODEL || 'gpt-4o-mini' : env.CHAT_OPENAI_MODEL || 'gpt-4o',
-  };
+  const openaiPrimary: PlannerTarget = { provider: 'openai', model: resolveChatModel(env, downgrade) };
   const chain: PlannerTarget[] = [];
   const claudeEnabled = env.CHAT_CLAUDE_ENABLED === 'true' && !!env.ANTHROPIC_API_KEY && !downgrade;
-  if (claudeEnabled) chain.push({ provider: 'anthropic', model: env.CHAT_CLAUDE_MODEL || 'claude-sonnet-5' });
+  if (claudeEnabled) chain.push({ provider: 'anthropic', model: resolveSlot(ASK_MINDY_SLOTS.claudePlanner, env) });
   chain.push(openaiPrimary);
   for (const t of parseTargets(env.CHAT_PLANNER_FALLBACKS)) chain.push(t);
 
@@ -104,21 +129,39 @@ export function anthropicSupportsForcedToolChoice(model: string): boolean {
  * provider:model, providers openai|groq) replaces the default fallbacks when set; set it to
  * the literal 'none' for no fallback. Groq runs only when listed explicitly.
  */
-export type AnswerProvider = 'openai' | 'groq';
+/** 'anthropic' is reachable ONLY as a staging config's answer primary (preview benchmark); CHAT_ANSWER_FALLBACKS accepts openai|groq. */
+export type AnswerProvider = 'openai' | 'groq' | 'anthropic';
 export interface AnswerTarget { provider: AnswerProvider; model: string }
 
-export const DEFAULT_ANSWER_FALLBACK: AnswerTarget = { provider: 'openai', model: 'gpt-4o-mini' };
+/** A3: the answer fallback when CHAT_ANSWER_FALLBACKS is unset. */
+export const DEFAULT_ANSWER_FALLBACK: AnswerTarget = { provider: 'openai', model: ASK_MINDY_SLOTS.answerFallback.default };
+
+/** Models with an announced shutdown: one list, kept in model-table.ts (retiringModelReport checks every slot). */
+export { RETIRING_MODELS } from '@/lib/llm/model-table';
+
+export interface RetiringDefault { row: 'A1' | 'A2' | 'A3'; name: string; model: string; shutdown: string }
+
+/** Code defaults that still point at a model with an announced shutdown (empty once every replacement has landed). */
+export function defaultsOnRetiringModels(): RetiringDefault[] {
+  const defaults: Array<Omit<RetiringDefault, 'shutdown'>> = [
+    { row: 'A1', name: 'DEFAULT_CHAT_MODEL', model: DEFAULT_CHAT_MODEL },
+    { row: 'A2', name: 'DEFAULT_DOWNGRADE_MODEL', model: DEFAULT_DOWNGRADE_MODEL },
+    { row: 'A3', name: 'DEFAULT_ANSWER_FALLBACK', model: DEFAULT_ANSWER_FALLBACK.model },
+  ];
+  return defaults.flatMap((d) => (RETIRING_MODELS[d.model] ? [{ ...d, shutdown: RETIRING_MODELS[d.model].shutdown }] : []));
+}
 
 export const ANSWER_ENDPOINTS: Record<AnswerProvider, string> = {
   openai: 'https://api.openai.com/v1/chat/completions',
   groq: 'https://api.groq.com/openai/v1/chat/completions',
+  anthropic: 'https://api.anthropic.com/v1/messages', // called through the SDK (anthropic-answer.ts), listed for completeness
 };
 
 export function answerKey(env: Env, t: AnswerTarget): string | undefined {
-  return t.provider === 'openai' ? env.OPENAI_API_KEY : env.GROQ_API_KEY;
+  return t.provider === 'openai' ? env.OPENAI_API_KEY : t.provider === 'anthropic' ? env.ANTHROPIC_API_KEY : env.GROQ_API_KEY;
 }
 
-export function resolveAnswerChain(env: Env, opts: { primaryModel: string }): AnswerTarget[] {
+export function resolveAnswerChain(env: Env, opts: { primaryModel: string; primaryProvider?: AnswerProvider }): AnswerTarget[] {
   const raw = env.CHAT_ANSWER_FALLBACKS;
   const fallbacks: AnswerTarget[] = raw === 'none'
     ? []
@@ -127,9 +170,10 @@ export function resolveAnswerChain(env: Env, opts: { primaryModel: string }): An
         const i = s.indexOf(':');
         return i > 0 ? { provider: s.slice(0, i) as AnswerProvider, model: s.slice(i + 1) } : null;
       }).filter((t): t is AnswerTarget => !!t && (t.provider === 'openai' || t.provider === 'groq') && !!t.model)
+        .filter((t) => allowedFallback(t, 'CHAT_ANSWER_FALLBACKS'))
       : [DEFAULT_ANSWER_FALLBACK];
   const seen = new Set<string>();
-  return [{ provider: 'openai' as const, model: opts.primaryModel }, ...fallbacks].filter((t) => {
+  return [{ provider: opts.primaryProvider ?? 'openai', model: opts.primaryModel }, ...fallbacks].filter((t) => {
     const k = `${t.provider}:${t.model}`;
     if (seen.has(k)) return false;
     seen.add(k);
@@ -150,7 +194,30 @@ export function isReasoningFamily(model: string): boolean {
   return /^(gpt-5|gpt-6|o\d)/i.test(model);
 }
 
-export function openAiChatParams(model: string, opts: { temperature: number; maxTokens: number }): Record<string, unknown> {
-  if (isReasoningFamily(model)) return { max_completion_tokens: opts.maxTokens, reasoning_effort: 'none' };
+export type ReasoningEffort = 'none' | 'low' | 'medium';
+
+/**
+ * `reasoningEffort` defaults to 'none'. Only the ANSWER step may pass another value: from a preview staging config
+ * (#2970), or in any environment from CHAT_ANSWER_REASONING_EFFORT (resolveAnswerReasoningEffort below). The answer
+ * call sends no tools, so the gpt-6-luna function-calling limit above does not apply to it. The planner always sends
+ * 'none'.
+ */
+export function openAiChatParams(model: string, opts: { temperature: number; maxTokens: number; reasoningEffort?: ReasoningEffort }): Record<string, unknown> {
+  if (isReasoningFamily(model)) return { max_completion_tokens: opts.maxTokens, reasoning_effort: opts.reasoningEffort ?? 'none' };
   return { temperature: opts.temperature, max_tokens: opts.maxTokens };
+}
+
+const REASONING_EFFORTS: ReadonlySet<string> = new Set<ReasoningEffort>(['none', 'low', 'medium']);
+
+/**
+ * Answer-step reasoning effort from CHAT_ANSWER_REASONING_EFFORT ('none' | 'low' | 'medium'). Unset or any other value
+ * returns undefined, which openAiChatParams sends as 'none' (today's behaviour). It applies only when the answer model
+ * is a reasoning model (gpt-5/gpt-6/o-series); other models ignore it. The benchmarks found effort matters as much as
+ * the model (GPT-6.1 Terra with reasoning off answered wrongly instead of declining on 77% of its misses; at low effort
+ * 42%), so a switch to a reasoning model is a settings change only: CHAT_OPENAI_MODEL plus this. Setting it is a
+ * production env change (Eric's approval).
+ */
+export function resolveAnswerReasoningEffort(env: Env): ReasoningEffort | undefined {
+  const v = env.CHAT_ANSWER_REASONING_EFFORT?.trim().toLowerCase();
+  return v && REASONING_EFFORTS.has(v) ? (v as ReasoningEffort) : undefined;
 }

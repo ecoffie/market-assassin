@@ -1,4 +1,6 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { withRefreshOutageGuard } from './refresh-outage-fetch';
+import { resolveFallbackAuth } from './storage-auth-lock';
 
 // Supabase client configuration
 // These should be set in your environment variables
@@ -24,7 +26,18 @@ export function getSupabase(): SupabaseClient | null {
     // clients fought over the session token, so a save could send a stale/invalid
     // token and 401 even right after sign-in (Eric QC 2026-06-16: profile wouldn't
     // save). One instance only.
-    supabaseInstance = createClient(supabaseUrl, supabaseAnonKey);
+    // withRefreshOutageGuard: a 5xx/429/408 on the SDK's own token refresh must not delete the
+    // stored session (supabase-js does that for any non-retryable refresh error). See the module.
+    const fallbackAuth = resolveFallbackAuth();
+    // Wrap both outside (aborts Retry-After sleep immediately on lease expiry) and inside
+    // (re-checks lease right before dispatching the network request after any Retry-After delay).
+    const guardedFetch = fallbackAuth
+      ? fallbackAuth.wrapFetch(withRefreshOutageGuard(fallbackAuth.wrapFetch()))
+      : withRefreshOutageGuard();
+    supabaseInstance = createClient(supabaseUrl, supabaseAnonKey, {
+      ...(fallbackAuth ? { auth: { lock: fallbackAuth.lock, storage: fallbackAuth.storage } } : {}),
+      global: { fetch: guardedFetch },
+    });
   }
 
   return supabaseInstance;

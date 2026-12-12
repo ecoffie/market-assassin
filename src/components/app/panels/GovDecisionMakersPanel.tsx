@@ -8,11 +8,14 @@
  */
 
 import MindyLoader from '@/components/app/MindyLoader';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Star, Contact, Check, Plus } from 'lucide-react';
 import type { AppTier } from '../UnifiedSidebar';
 import { authedFetch } from '../authHeaders';
 import { mapLinkForBuyer } from '@/lib/maps/map-links';
+import TabAskBox from '@/components/app/TabAskBox';
+import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
+import { decisionMakersAskAdapter, type DecisionMakersAskParams } from '@/lib/app/tab-ask-adapters/decision-makers';
 
 interface Props {
   email: string | null;
@@ -36,6 +39,8 @@ interface Contact {
   derivedOffice: string | null; // DoDAAC-decoded office (NAVSUP WSS, DLA Aviation…)
   dodaac: string | null;
   instrumentType: string | null; // BPA / IDIQ / OTA / Purchase Order / RFQ…
+  buyerType?: 'federal_government' | 'mo_contractor' | 'unknown';
+  buyerTypeNote?: string;
 }
 
 export default function GovDecisionMakersPanel({ email }: Props) {
@@ -63,6 +68,12 @@ export default function GovDecisionMakersPanel({ email }: Props) {
   // agencies"). 'targets' scope filters contacts to any target agency.
   const [targetAgencies, setTargetAgencies] = useState<string[]>([]);
   const [scope, setScope] = useState<'targets' | 'all'>('all');
+  // Ask Mindy (OFF unless NEXT_PUBLIC_TAB_ASK=on). Both refs stay unset when the feature is off.
+  // skipAutoLoad: the ask/clear already loaded (or restored) the list, so the agency/scope effect
+  // must not fire a second request. keepSubAgency: a restored sub-agency must survive the agency
+  // effect's reset.
+  const skipAutoLoad = useRef(false);
+  const keepSubAgency = useRef<string | null>(null);
 
   useEffect(() => {
     if (!email) return;
@@ -126,7 +137,9 @@ export default function GovDecisionMakersPanel({ email }: Props) {
   // don't carry office, so we can't filter the rows by office).
   useEffect(() => {
     setOfficeDetail([]);
-    setSubAgency('');
+    const kept = keepSubAgency.current;
+    keepSubAgency.current = null;
+    setSubAgency(kept ?? '');
     setSubAgencies([]);
     setOfficeRosters([]);
     setOpenRoster(null);
@@ -166,23 +179,31 @@ export default function GovDecisionMakersPanel({ email }: Props) {
     }
   }, [email, agency, openRoster]);
 
-  const load = useCallback(async () => {
-    if (!email) return;
+  // The tab's ONE list load (GET /api/app/federal-contacts) for explicit filters. Resolves to the rows
+  // it showed, or null when the load failed (unknown — never reported as 0). The search box, the
+  // dropdowns and Ask Mindy all go through it.
+  const fetchContacts = useCallback(async (f: { search: string; agency: string; subAgency: string; scope: 'targets' | 'all' }): Promise<TabAskCount> => {
+    if (!email) return null;
+    let count: TabAskCount = null;
     setLoading(true); setError(null);
     try {
       const p = new URLSearchParams({ email });
-      if (search.trim()) p.set('search', search.trim());
-      if (agency) p.set('agency', agency);
-      if (subAgency) p.set('subAgency', subAgency);
+      if (f.search.trim()) p.set('search', f.search.trim());
+      if (f.agency) p.set('agency', f.agency);
+      if (f.subAgency) p.set('subAgency', f.subAgency);
       // In 'targets' scope we filter client-side across the user's agencies, so
       // pull a wider window to ensure all targets are represented.
-      p.set('limit', scope === 'targets' && !agency ? '400' : '100');
+      p.set('limit', f.scope === 'targets' && !f.agency ? '400' : '100');
       const res = await authedFetch(`/api/app/federal-contacts?${p}`, email);
       const d = await res.json();
       if (d.success) {
-        setContacts(d.contacts || []);
+        const rows: Contact[] = d.contacts || [];
+        setContacts(rows);
         setTotal(d.total || 0);
         setEmailableTotal(typeof d.emailableTotal === 'number' ? d.emailableTotal : null);
+        // `total` is the route's people count (exact when it fetched everything, else approximate);
+        // a missing total is unknown, so it never claims the page is the whole list.
+        count = { shown: rows.length, more: typeof d.total !== 'number' || d.total > rows.length };
       } else {
         setError(d.error || 'Search failed');
         setContacts([]);
@@ -192,10 +213,61 @@ export default function GovDecisionMakersPanel({ email }: Props) {
       setContacts([]);
     }
     setLoading(false);
-  }, [email, search, agency, subAgency, scope]);
+    return count;
+  }, [email]);
+
+  const load = useCallback(
+    () => fetchContacts({ search, agency, subAgency, scope }),
+    [fetchContacts, search, agency, subAgency, scope],
+  );
 
   // Initial load + reload when agency / sub-agency / scope changes.
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [agency, subAgency, scope]);
+  useEffect(() => {
+    if (skipAutoLoad.current) { skipAutoLoad.current = false; return; }
+    load();
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [agency, subAgency, scope]);
+
+  // ── Ask Mindy on this tab (OFF unless NEXT_PUBLIC_TAB_ASK=on) ────────────────────────────────
+  // The question becomes THIS tab's agency + search filters and reloads THIS tab's table; Clear puts
+  // back exactly what was on screen before the first question (filters + rows), without a request.
+  const tabAskOn = isTabAskEnabled();
+  const [askSnapshot, setAskSnapshot] = useState<null | {
+    search: string; agency: string; subAgency: string; scope: 'targets' | 'all';
+    rows: Contact[]; total: number; emailableTotal: number | null;
+  }>(null);
+
+  const handleTabAsk = async (p: DecisionMakersAskParams): Promise<TabAskCount> => {
+    if (!askSnapshot) {
+      setAskSnapshot({ search, agency, subAgency, scope, rows: contacts, total, emailableTotal });
+    }
+    // Answers cover every agency the question names (or all agencies), not only My Targets, so the
+    // count Mindy reports is the rows the table shows.
+    const next = { search: p.search, agency: p.agency, subAgency: '', scope: 'all' as const };
+    // The effect would reload on these changes; this ask loads once, below.
+    if (next.agency !== agency || subAgency !== '' || scope !== 'all') skipAutoLoad.current = true;
+    setSearch(next.search);
+    setAgency(next.agency);
+    setSubAgency('');
+    setScope('all');
+    return fetchContacts(next);
+  };
+
+  const clearTabAsk = () => {
+    if (!askSnapshot) return;
+    const s = askSnapshot;
+    if (s.agency !== agency || s.subAgency !== subAgency || s.scope !== scope) skipAutoLoad.current = true;
+    if (s.agency !== agency && s.subAgency) keepSubAgency.current = s.subAgency;
+    setSearch(s.search);
+    setAgency(s.agency);
+    setSubAgency(s.subAgency);
+    setScope(s.scope);
+    setContacts(s.rows);
+    setTotal(s.total);
+    setEmailableTotal(s.emailableTotal);
+    setError(null);
+    setAskSnapshot(null);
+  };
 
   // Scope to the user's target agencies (My Target List) when 'targets' is on
   // and no single agency is explicitly selected. Normalized match so "DEPT OF
@@ -216,9 +288,13 @@ export default function GovDecisionMakersPanel({ email }: Props) {
         </p>
       </div>
 
+      {tabAskOn && (
+        <TabAskBox adapter={decisionMakersAskAdapter} onAsk={handleTabAsk} onClear={clearTabAsk} />
+      )}
+
       {/* Search + filters */}
       <div className="space-y-4">
-        <div className="flex gap-3">
+        <div data-tip="decision-makers-search" className="flex gap-3">
           <input
             value={search}
             onChange={e => setSearch(e.target.value)}
@@ -262,11 +338,17 @@ export default function GovDecisionMakersPanel({ email }: Props) {
               step"). The later steps now render disabled, which is what makes
               the hierarchy legible BEFORE you commit to a guess. */}
           <select
+            data-tip="decision-makers-agency"
             value={agency}
             onChange={e => { setAgency(e.target.value); setSubAgency(''); if (e.target.value) setScope('all'); }}
             className="px-3 py-2 bg-surface border border-hairline rounded-lg text-white text-sm focus:border-emerald-500 outline-none max-w-xs"
           >
             <option value="">All agencies</option>
+            {/* An agency Mindy asked for that is not spelled like a directory value still shows as the
+                selected filter (the request carries it either way). Only reachable with Ask Mindy on. */}
+            {tabAskOn && agency && !agencies.some(a => a.name === agency) && (
+              <option value={agency}>{agency}</option>
+            )}
             {agencies.map(a => (
               <option key={a.name} value={a.name}>
                 {a.name}{a.count ? ` (${a.count.toLocaleString()})` : ''}
@@ -331,7 +413,7 @@ export default function GovDecisionMakersPanel({ email }: Props) {
         <div className="bg-ground border border-emerald-500/20 rounded-xl p-4">
           <div className="flex items-baseline justify-between mb-1">
             <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-white"><Contact className="h-4 w-4 shrink-0" strokeWidth={2} /> Full contact rosters by buying office</h3>
-            <span className="text-xs text-faint">{officeRosters.length} offices · 100% list</span>
+            <span className="text-xs text-faint">{officeRosters.length} offices · full rosters</span>
           </div>
           <p className="text-[11px] text-faint mb-3">The complete people list for a specific contracting office — not an agency sample. Click an office to see everyone.</p>
           <div className="flex flex-wrap gap-2">
@@ -356,7 +438,13 @@ export default function GovDecisionMakersPanel({ email }: Props) {
                     <span className="min-w-0 flex-1">
                       <span className="block text-slate-200 truncate">{c.contact_fullname || '—'}</span>
                       <span className="block text-faint truncate">
-                        {c.roleCategory && <span className="text-emerald-400/80">{c.roleCategory} · </span>}
+                        {c.buyerType === 'mo_contractor' ? (
+                          <span className="text-orange-300" title={c.buyerTypeNote || 'M&O contractor procurement office, not a federal contracting officer'}>M&amp;O contractor procurement · </span>
+                        ) : c.buyerType === 'unknown' && c.buyerTypeNote ? (
+                          <span className="text-slate-300" title={c.buyerTypeNote}>DOE site (verify affiliation) · </span>
+                        ) : c.roleCategory ? (
+                          <span className="text-emerald-400/80">{c.roleCategory} · </span>
+                        ) : null}
                         {c.contact_email || c.contact_phone || 'no contact info'}
                       </span>
                     </span>
@@ -403,10 +491,26 @@ export default function GovDecisionMakersPanel({ email }: Props) {
                 <tr key={c.id} className="border-t border-surface hover:bg-surface/30">
                   <td className="px-4 py-3 text-white font-medium">{c.contact_fullname || '—'}</td>
                   <td className="px-4 py-3">
+                    {c.buyerType === 'mo_contractor' && (
+                      <span
+                        className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold mr-1.5 bg-orange-500/20 text-orange-300"
+                        title={c.buyerTypeNote || 'M&O contractor procurement office, not a federal contracting officer'}
+                      >
+                        M&amp;O contractor procurement
+                      </span>
+                    )}
+                    {c.buyerType === 'unknown' && c.buyerTypeNote && (
+                      <span
+                        className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold mr-1.5 bg-slate-500/20 text-slate-300"
+                        title={c.buyerTypeNote}
+                      >
+                        DOE site (verify affiliation)
+                      </span>
+                    )}
                     {c.role ? (
-                      <div>
+                      <div className={c.buyerType === 'mo_contractor' || c.buyerType === 'unknown' ? 'mt-0.5' : undefined}>
                         {/* Real role category badge (Eric: who to call for what). */}
-                        {c.roleCategory && (
+                        {c.roleCategory && c.buyerType !== 'mo_contractor' && (
                           <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold mr-1.5 ${
                             c.roleCategory === 'Contracting Officer' ? 'bg-emerald-500/20 text-emerald-300'
                             : c.roleCategory === 'Small Business' ? 'bg-amber-500/20 text-amber-300'
@@ -418,9 +522,9 @@ export default function GovDecisionMakersPanel({ email }: Props) {
                       </div>
                     ) : c.pocLabel ? (
                       <span className="text-faint italic" title="SAM point-of-contact designation, not a job title">{c.pocLabel} POC</span>
-                    ) : (
+                    ) : c.buyerType !== 'mo_contractor' && c.buyerType !== 'unknown' ? (
                       <span className="text-slate-600">—</span>
-                    )}
+                    ) : null}
                   </td>
                   <td className="px-4 py-3 text-ink-soft">
                     {c.department_ind_agency || '—'}
@@ -439,6 +543,7 @@ export default function GovDecisionMakersPanel({ email }: Props) {
                           Links via DoDAAC; the name auto-fills from the directory. */}
                       {c.dodaac && c.derivedOffice && (
                         <button
+                          data-tip="decision-makers-track"
                           onClick={() => trackOffice(c)}
                           disabled={trackedOffices.has(c.dodaac)}
                           className="inline-flex shrink-0 items-center gap-1 text-[11px] px-1.5 py-0.5 rounded border border-hairline text-muted hover:text-emerald-400 hover:border-emerald-600 disabled:opacity-50 disabled:cursor-default"

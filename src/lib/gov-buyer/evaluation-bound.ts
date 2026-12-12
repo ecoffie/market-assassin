@@ -101,7 +101,10 @@ export function uniqueUeis(ueis: readonly string[]): string[] {
   return out;
 }
 
-export function evaluationCap(limit: number | undefined, fallback = 200): number {
+/** Default evaluation sample size when a caller does not ask for a wider window. */
+export const DEFAULT_EVALUATION_LIMIT = 200;
+
+export function evaluationCap(limit: number | undefined, fallback = DEFAULT_EVALUATION_LIMIT): number {
   const n = typeof limit === 'number' && Number.isFinite(limit) ? Math.floor(limit) : fallback;
   return Math.max(1, n);
 }

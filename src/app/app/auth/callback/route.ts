@@ -7,8 +7,33 @@ import { logToolError, ToolNames, ErrorTypes } from '@/lib/tool-errors';
  * Preserve OAuth callback URLs while letting the browser Supabase client
  * exchange the code and persist the session.
  */
+/**
+ * Mindy iOS/Android app: OAuth ran in the SYSTEM browser (Google blocks WebView sign-in), so the
+ * result is handed back to the app instead of landing in Safari/Chrome. `native=1` is added by
+ * src/lib/supabase/auth.ts only inside the app, whose OAuth client uses PKCE: Supabase returns a
+ * one-time `?code=`, never tokens. The code is lifted OUT of the destination and passed alone to
+ * /app/auth/native-return, which deep-links `ai.getmindy.app://auth?to=<dest>&code=<code>`. The code
+ * is useless without the code_verifier held in the app's own WebView (src/lib/native/oauth-pkce.ts).
+ */
+function finish(
+  request: NextRequest,
+  native: boolean,
+  dest: URL,
+  opts?: { liftPkceCode?: boolean },
+): NextResponse {
+  if (!native) return NextResponse.redirect(dest);
+  dest.searchParams.delete('native');
+  const code = opts?.liftPkceCode ? dest.searchParams.get('code') : null;
+  if (opts?.liftPkceCode) dest.searchParams.delete('code');
+  const bounce = new URL('/app/auth/native-return', request.url);
+  bounce.searchParams.set('to', `${dest.pathname}${dest.search}`);
+  if (code) bounce.searchParams.set('code', code);
+  return NextResponse.redirect(bounce);
+}
+
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
+  const native = requestUrl.searchParams.get('native') === '1';
 
   // ── ENTERPRISE OAUTH FAILURE DETECTION ──────────────────────────────────────────────
   // Entra/Google append ?error=&error_description= to THIS redirect URI on a denial. The
@@ -49,7 +74,7 @@ export async function GET(request: NextRequest) {
     dest.searchParams.set('reason', failure.kind);
     dest.searchParams.set('provider', failure.provider);
     if (failure.code) dest.searchParams.set('code', failure.code);
-    return NextResponse.redirect(dest);
+    return finish(request, native, dest);
   }
   // ⚠️ THIS LINE IS THE REPORTED BUG (2026-08-25). It read:
   //     searchParams.get('next') || '/app/onboarding'
@@ -68,10 +93,10 @@ export async function GET(request: NextRequest) {
   const redirectUrl = new URL(next, request.url);
 
   requestUrl.searchParams.forEach((value, key) => {
-    if (key !== 'next') {
+    if (key !== 'next' && key !== 'native') {
       redirectUrl.searchParams.set(key, value);
     }
   });
 
-  return NextResponse.redirect(redirectUrl);
+  return finish(request, native, redirectUrl, { liftPkceCode: true });
 }

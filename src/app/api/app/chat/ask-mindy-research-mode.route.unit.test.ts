@@ -8,6 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { plannerResponse, answerStream, isPlannerCall, readSse, chatRequest, withinMs, type SseEvent } from './__fixtures__/route-harness';
+import { RESEARCH_UNAVAILABLE_MESSAGE } from '@/lib/ask-mindy/research-mode';
 
 const h = vi.hoisted(() => ({
   runMcpTool: vi.fn(),
@@ -18,6 +19,7 @@ const h = vi.hoisted(() => ({
   capUsed: 0,
   afterFns: [] as Array<() => unknown>,
   inserts: [] as Array<Record<string, unknown>>,
+  genOpts: null as null | { provenance?: () => unknown[] },
 }));
 
 vi.mock('@supabase/supabase-js', () => {
@@ -51,12 +53,18 @@ vi.mock('@/lib/ask-mindy/research-caps-deps', () => ({
   },
 }));
 vi.mock('next/server', async (orig) => ({ ...(await orig<typeof import('next/server')>()), after: (fn: () => unknown) => { h.afterFns.push(fn); } }));
+// Captures create_document's options (provenance) while keeping the real tool.
+vi.mock('@/lib/chat/generate-document-tool', async (orig) => {
+  const real = await orig<typeof import('@/lib/chat/generate-document-tool')>();
+  return { ...real, makeGenerateDocumentTool: (opts: Parameters<typeof real.makeGenerateDocumentTool>[0]) => { h.genOpts = opts as never; return real.makeGenerateDocumentTool(opts); } };
+});
 vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { create: (...a: unknown[]) => h.create(...a) }; } }));
 
-const ENV_KEYS = ['OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ASK_MINDY_INTELLIGENCE_GATE', 'ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODE', 'ASK_MINDY_RESEARCH_MODE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODEL'] as const;
+const ENV_KEYS = ['OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ASK_MINDY_TRACE_EVENTS', 'VERCEL_ENV', 'ASK_MINDY_RESEARCH_EFFORT', 'ASK_MINDY_INTELLIGENCE_GATE', 'ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODE', 'ASK_MINDY_RESEARCH_MODE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODEL', 'VAULT_GENERATED_FILES'] as const;
 const saved: Record<string, string | undefined> = {};
 const openaiCalls: string[] = [];
 const openaiTools: string[] = [];
+const openaiSystems: string[] = [];
 const EMAIL = 'erika@example.com';
 const Q = 'Give me a full assessment of Ridgeline Digital.';
 type Block = Record<string, unknown>;
@@ -67,7 +75,7 @@ beforeEach(() => {
   process.env.OPENAI_API_KEY = 'sk-test';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'srk-test';
   for (const k of ENV_KEYS.slice(2)) delete process.env[k];
-  openaiCalls.length = 0; openaiTools.length = 0; h.inserts.length = 0; h.overBudget = false; h.capUsed = 0; h.afterFns.length = 0;
+  openaiCalls.length = 0; openaiTools.length = 0; openaiSystems.length = 0; h.inserts.length = 0; h.overBudget = false; h.capUsed = 0; h.afterFns.length = 0; h.genOpts = null;
   h.runMcpTool.mockReset();
   h.runMcpTool.mockImplementation(async (name: string) => ({ result: { ok: true, grounded: true, tool: name, note: 'obligated $1.2M' }, credits: 0 }));
   h.runGate.mockReset(); h.extract.mockReset(); h.extract.mockImplementation(async () => 'digital marketing');
@@ -80,6 +88,7 @@ beforeEach(() => {
     openaiCalls.push(String(url));
     const body = JSON.parse(String(init.body || '{}')) as Record<string, unknown>;
     for (const t of ((body.tools as Array<{ function?: { name?: string } }>) || [])) openaiTools.push(String(t.function?.name));
+    for (const m of ((body.messages as Array<{ role?: string; content?: unknown }>) || [])) if (m.role === 'system') openaiSystems.push(String(m.content));
     return isPlannerCall(body) ? plannerResponse([]) : answerStream(['Existing path answer.']);
   }));
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -116,7 +125,11 @@ describe('research mode in the chat route', () => {
     expect(h.create).toHaveBeenCalledTimes(2);
     const first = h.create.mock.calls[0][0] as { model: string; system: string; tools: Array<{ name: string }> };
     expect(first.model).toBe('claude-opus-5-5');
-    expect(first.system).toContain('IDENTITY FIRST');
+    expect(JSON.stringify(first.system)).toContain('IDENTITY FIRST');
+    const sys = first.system as unknown as Array<{ text: string; cache_control?: unknown }>;
+    expect(sys[0].cache_control).toEqual({ type: 'ephemeral' });
+    expect(sys[0].text).not.toMatch(/Today is/);
+    expect(sys[1].text).toMatch(/Today is/);
     const names = first.tools.map((t) => t.name);
     expect(names).toEqual(expect.arrayContaining(['find_opportunities', 'search_contractors', 'search_web', 'read_web_page']));
     for (const t of ['lookup_sam_entity', 'get_contractor_award_history', 'get_solicitation_incumbent', 'get_solicitation_documents', 'get_buying_offices']) expect(names).toContain(t);
@@ -212,7 +225,8 @@ describe('research mode in the chat route', () => {
     expect(h.create).not.toHaveBeenCalled();
     expect(openaiCalls.length).toBeGreaterThan(0);
     const t = text(ev);
-    expect(t.startsWith("You've used today's 10 in-depth research answers, so this one is a standard answer. In-depth research resets tomorrow.")).toBe(true);
+    expect(t.startsWith("You've used today's 10 research answers on the beta. Standard answers are unlimited; research answers reset tomorrow.")).toBe(true);
+    expect(ev.some((e) => e.type === 'mode')).toBe(false);
     expect(t).toContain('Existing path answer.');
     const trace = await savedTrace();
     expect(JSON.stringify(trace)).toContain('research_cap:reached:10/10:pro_monthly');
@@ -322,5 +336,104 @@ describe('research mode in the chat route', () => {
   it('ordinary turns register no keep-alive', async () => {
     await ask(Q);
     expect(h.afterFns).toHaveLength(0);
+  });
+
+  it("a research report's provenance sees the research results (record links, ids and read dates for its sources)", async () => {
+    flagOn();
+    process.env.VAULT_GENERATED_FILES = 'true';
+    await ask(Q);
+    expect(h.genOpts?.provenance).toBeTypeOf('function');
+    // Both research calls (find_opportunities, search_contractors) are records create_document can date and link.
+    const recs = h.genOpts!.provenance!() as Array<{ retrievedAt: string }>;
+    expect(recs).toHaveLength(2);
+    for (const r of recs) expect(r.retrievedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
+  it('a research turn is labelled beta: a mode event before the answer, and the label in the saved trace; standard turns carry none', async () => {
+    flagOn();
+    const ev = await ask(Q);
+    const mode = ev.find((e) => e.type === 'mode') as Record<string, unknown> | undefined;
+    expect(mode).toEqual({ type: 'mode', mode: 'research', beta: true, label: 'Research · Beta' });
+    expect(ev.findIndex((e) => e.type === 'mode')).toBeLessThan(ev.findIndex((e) => e.type === 'token'));
+    expect(await savedTrace()).toMatchObject({ engine: 'research_mode', beta: true, label: 'Research · Beta' });
+    h.inserts.length = 0;
+    delete process.env.ASK_MINDY_RESEARCH_MODE;
+    const std = await ask(Q);
+    expect(std.some((e) => e.type === 'mode')).toBe(false);
+  });
+
+  it('a provider failure mid-run is traced with its class and the usage it had already cost', async () => {
+    flagOn();
+    let step = 0;
+    h.create.mockImplementation(async () => {
+      if (++step === 1) return { content: [{ type: 'tool_use', id: 'tu1', name: 'find_opportunities', input: { query: 'x' } }], stop_reason: 'tool_use', usage: { input_tokens: 700, output_tokens: 30, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } };
+      throw Object.assign(new Error('credit'), { status: 400, error: { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } } });
+    });
+    const ev = await ask(Q);
+    expect(text(ev)).toBe(RESEARCH_UNAVAILABLE_MESSAGE);
+    expect(await savedTrace()).toMatchObject({
+      stop: 'error',
+      usage: { input: 700, output: 30 },
+      error: { class: 'credit_balance_too_low', status: 400, steps: 1, call_count: 1 },
+    });
+  });
+
+  it('benchmark: a research staging config picks the research model on a traced preview only', async () => {
+    flagOn();
+    const withHeader = (name: string) => {
+      const r = chatRequest({ message: Q, email: EMAIL });
+      return new Request(r.url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-ask-mindy-staging-config': name }, body: JSON.stringify({ message: Q, email: EMAIL }) });
+    };
+    const modelsFor = async (name: string) => {
+      h.create.mockClear();
+      vi.resetModules(); // the trace gate is read when the route module loads
+      const { POST } = await import('./route');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await withinMs(readSse(await POST(withHeader(name) as any)), 5000, 'chat stream');
+      return [...new Set(h.create.mock.calls.map((c) => (c[0] as { model: string; output_config?: { effort?: string } }).model))];
+    };
+    // Production (no trace gate): the header is ignored, Opus runs.
+    expect(await modelsFor('research-haiku-5.5')).toEqual(['claude-opus-5-5']);
+    process.env.ASK_MINDY_TRACE_EVENTS = 'true'; process.env.VERCEL_ENV = 'preview';
+    expect(await modelsFor('research-haiku-5.5')).toEqual(['claude-haiku-5-5']);
+    expect(await modelsFor('research-sonnet-5.5')).toEqual(['claude-sonnet-5-5']);
+    expect(await modelsFor('research-opus-5.5')).toEqual(['claude-opus-5-5']);
+    process.env.VERCEL_ENV = 'production';
+    expect(await modelsFor('research-sonnet-5.5')).toEqual(['claude-opus-5-5']);
+  });
+
+  it('a research failure is recorded and alerted through the provider-event path (2026-12-04/05: 782 failures, found days later)', async () => {
+    flagOn();
+    h.create.mockImplementation(async () => { throw Object.assign(new Error('overloaded'), { status: 529, error: { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } } }); });
+    await ask(Q);
+    const { recordProviderEvent } = await import('@/lib/chat/provider-events');
+    expect(recordProviderEvent).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'research_failure', provider: 'anthropic', model: 'claude-opus-5-5', status: 529, userEmail: EMAIL,
+    }));
+    const call = (recordProviderEvent as unknown as { mock: { calls: Array<[{ detail: string }]> } }).mock.calls.at(-1)![0];
+    expect(call.detail).toMatch(/^overloaded_error: Overloaded/);
+  });
+
+  it('a provider refusal for billing (credit_balance_too_low) is recorded as research_quota and tells the customer the truth, not "did not respond"', async () => {
+    flagOn();
+    h.create.mockImplementation(async () => { throw Object.assign(new Error('credit'), { status: 400, error: { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } } }); });
+    const ev = await ask(Q);
+    const { recordProviderEvent } = await import('@/lib/chat/provider-events');
+    expect(recordProviderEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'research_quota', provider: 'anthropic', status: 400 }));
+    expect(text(ev)).toBe(RESEARCH_UNAVAILABLE_MESSAGE);
+    expect(text(ev)).not.toMatch(/did not respond|credit|billing/i);
+    expect(ev.find((e) => e.type === 'turn_failed')).toMatchObject({ reason: 'provider_quota' });
+  });
+
+  it('a deliverable request in Research Mode carries the deliver-now rule (Codex pre-check on #2114)', async () => {
+    flagOn();
+    await ask('Give me a 90-day plan as a PDF');
+    const first = h.create.mock.calls[0][0] as { system: unknown };
+    expect(JSON.stringify(first.system)).toContain('DELIVERABLE REQUESTED');
+  });
+
+  it('standard answers carry the least-competition / where-to-start method too', async () => {
+    await ask('Where can I find opportunities where no one is bidding? I want to sell HVAC where there is the least competition.');
+    expect(openaiSystems.join('\n')).toContain('LEAST COMPETITION / WHERE TO START');
   });
 });

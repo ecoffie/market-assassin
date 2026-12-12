@@ -22,6 +22,7 @@ const state: {
   answerMessages: Array<Array<{ role: string; content: string }>>;
   inserts: Array<{ table: string; row: Record<string, unknown> }>;
   allowedToolNames: unknown;
+  authMethod: string | undefined;
   incumbent: unknown;
   /** sam_opportunities lookups by solicitation number / notice id (mentioned-notice.ts). */
   mentionLookups: unknown[];
@@ -67,7 +68,7 @@ const failCardTurn = vi.fn(async (p: { turnId: string; claimToken: string; reaso
 });
 const charges = () => completeCardTurn.mock.calls.filter(([p]) => p.credits > 0).length;
 
-vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: async (_r: unknown, email: string) => ({ authenticated: true, email }) }));
+vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: async (_r: unknown, email: string) => ({ authenticated: true, email, method: state.authMethod }) }));
 vi.mock('@/lib/access/resolve-access', () => ({ hasProAccess: async () => state.pro }));
 vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => null, loadBidderProfileResult: async () => ({ status: 'empty' as const, profile: {} }), formatProfileForPrompt: () => '' }));
 vi.mock('@/lib/llm/usage-cost', () => ({ isUserOverBudget: async () => false, recordLlmUsage: async () => {} }));
@@ -158,7 +159,7 @@ beforeEach(() => {
       _meta: { grounded_notice: true, grounded_incumbent: false, degraded: false, notice_source: 'cache', incumbent_finding: 'candidate_not_confirmed' },
     },
     recordError: false, sessions: {}, answer: 'The response deadline is 2026-12-04 (SAM.gov notice W912PL26Q0042).', answerFails: false, finishReason: 'stop',
-    plannerMessages: [], answerMessages: [], inserts: [], allowedToolNames: null, mentionLookups: [], toolRound: null,
+    plannerMessages: [], answerMessages: [], inserts: [], allowedToolNames: null, authMethod: 'session', mentionLookups: [], toolRound: null,
   });
   turns.clear(); tokenSeq = 0;
   claimCardTurn.mockClear(); completeCardTurn.mockClear(); failCardTurn.mockClear();
@@ -198,6 +199,68 @@ async function post(body: Record<string, unknown>) {
 }
 const TURN = '0a0a0a0a-1111-4222-8333-444444444444';
 const card = { context: { kind: 'opportunity', notice_id: NID }, turn_id: TURN };
+
+describe('production-route acceptance allowlist (MAP_CARD_CHAT_ALLOWLIST, global flag OFF)', () => {
+  beforeEach(() => { vi.stubEnv('MAP_CARD_CHAT_ENABLED', ''); vi.spyOn(console, 'info').mockImplementation(() => {}); });
+
+  it('a session-verified synthetic account on the list gets a card answer, charged once, with an audit line', async () => {
+    vi.stubEnv('MAP_CARD_CHAT_ALLOWLIST', `other@example.com, ${ME.toUpperCase()}`);
+    const { res, events } = await post(card);
+    expect(res.status).toBe(200);
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+    expect(charges()).toBe(1);
+    const audit = vi.mocked(console.info).mock.calls.find((c) => c[0] === '[card-chat:allowlist]');
+    expect(audit).toBeTruthy();
+    expect(JSON.parse(String(audit![1]))).toMatchObject({ email: ME, notice_id: NID, turn_id: TURN });
+  });
+  it('replay of a saved answer stays free on the allowlist path', async () => {
+    vi.stubEnv('MAP_CARD_CHAT_ALLOWLIST', ME);
+    await post(card);
+    const { events } = await post({ ...card, replay_only: true });
+    expect(events.some((e) => e.type === 'replayed')).toBe(true);
+    expect(charges()).toBe(1);
+  });
+  it('an ordinary account NOT on the list is refused exactly as today (403 pro_required, no turn)', async () => {
+    vi.stubEnv('MAP_CARD_CHAT_ALLOWLIST', 'tester@example.com');
+    const { res } = await post(card);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: 'pro_required' });
+    expect(claimCardTurn).not.toHaveBeenCalled();
+  });
+  it('a signed-link (query token) identity never qualifies, even when listed', async () => {
+    vi.stubEnv('MAP_CARD_CHAT_ALLOWLIST', ME);
+    state.authMethod = 'token';
+    const { res } = await post(card);
+    expect(res.status).toBe(403);
+    expect(claimCardTurn).not.toHaveBeenCalled();
+  });
+  it('a real (non-example.com) address in the variable is ignored', async () => {
+    vi.stubEnv('MAP_CARD_CHAT_ALLOWLIST', 'customer@realco.com');
+    const { res } = await (async () => { vi.resetModules(); const { POST } = await import('./route');
+      const req = new Request('https://getmindy.ai/api/app/chat', { method: 'POST', body: JSON.stringify({ email: 'customer@realco.com', message: 'When is it due?', ...card }) });
+      return { res: await POST(req as never) }; })();
+    expect(res.status).toBe(403);
+    expect(claimCardTurn).not.toHaveBeenCalled();
+  });
+  it.each([undefined, 'false'])('global flag %s and unset allowlist preserve free and Pro behavior', async (flag) => {
+    vi.stubEnv('MAP_CARD_CHAT_ENABLED', flag);
+    vi.stubEnv('MAP_CARD_CHAT_ALLOWLIST', undefined);
+
+    const free = await post(card);
+    expect(free.res.status).toBe(403);
+    expect(await free.res.json()).toMatchObject({ error: 'pro_required' });
+    expect(fetch).not.toHaveBeenCalled();
+
+    state.pro = true;
+    const pro = await post(card);
+    expect(pro.res.status).toBe(200);
+    expect(pro.events.some((event) => event.type === 'token')).toBe(true);
+    expect(state.allowedToolNames).toBeNull();
+    expect(claimCardTurn).not.toHaveBeenCalled();
+    expect(completeCardTurn).not.toHaveBeenCalled();
+    expect(console.info).not.toHaveBeenCalledWith('[card-chat:allowlist]', expect.anything());
+  });
+});
 
 describe('access', () => {
   it('flag off: a free account with context is refused exactly as before (403 pro_required)', async () => {
@@ -749,5 +812,29 @@ describe('C2: answer first, AbilityOne by category, OSBP/OSDBU fallback', () => 
   it('other work gets no AbilityOne caveat', async () => {
     await post({ message: 'Which agencies buy HVAC services in Texas?' });
     expect(system(state.answerMessages[0])).not.toContain('AbilityOne Program category');
+  });
+});
+
+describe('deliverables are delivered, never only offered (Agent 4 S3)', () => {
+  beforeEach(() => { state.pro = true; vi.stubEnv('MAP_CARD_CHAT_ENABLED', ''); });
+  const sys = (msgs: Array<{ role: string; content: string }>) => msgs.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+  it('"Give me a 90-day plan as a PDF" → planner and answer get the deliver-now note with dated phases', async () => {
+    await post({ message: 'Give me a 90-day plan as a PDF', history: [{ role: 'user', content: 'Structured cabling in New England' }, { role: 'assistant', content: 'Open now: W912PL26Q0042 …' }] });
+    const answer = sys(state.answerMessages[0]);
+    expect(answer).toContain('DELIVERABLE REQUESTED');
+    expect(answer).toContain('It is a dated plan');
+    expect(answer).toContain('NEVER offer a deliverable without delivering it');
+    expect(sys(state.plannerMessages[0])).toContain('DELIVERABLE REQUESTED');
+  });
+  it('an ordinary question gets no deliverable note', async () => {
+    await post({ message: 'Which agencies buy HVAC in Texas?' });
+    expect(sys(state.answerMessages[0])).not.toContain('DELIVERABLE REQUESTED');
+  });
+  it('a caller who CAN create files (VAULT_GENERATED_FILES) gets no "cannot attach files" note: create_document owns it', async () => {
+    vi.stubEnv('VAULT_GENERATED_FILES', 'true');
+    await post({ message: 'Give me a 90-day plan as a PDF' });
+    expect(sys(state.answerMessages[0])).not.toContain('DELIVERABLE REQUESTED');
+    expect(sys(state.answerMessages[0])).not.toContain('cannot create or attach files');
+    expect(sys(state.plannerMessages[0])).not.toContain('DELIVERABLE REQUESTED');
   });
 });

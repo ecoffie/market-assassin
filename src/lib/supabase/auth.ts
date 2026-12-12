@@ -1,7 +1,12 @@
 'use client';
 
 import { getSupabase } from './client';
+import { isNativeApp, openInSystemBrowser, withNativeFlag } from '@/lib/native/platform';
+import { getNativeOAuthClient } from '@/lib/native/oauth-pkce';
+import { unregisterStoredNativePush } from '@/lib/native/push-lifecycle';
+import { getMIApiHeaders } from '@/components/app/authHeaders';
 import type { User, Session } from '@supabase/supabase-js';
+import { clearStoredSupabaseSession } from './stored-session';
 
 export interface AuthResult {
   success: boolean;
@@ -74,6 +79,13 @@ export async function signIn(email: string, password: string): Promise<AuthResul
  * Sign out the current user
  */
 export async function signOut(): Promise<{ success: boolean; error?: string }> {
+  if (typeof window !== 'undefined' && isNativeApp()) {
+    await unregisterStoredNativePush({
+      storage: window.localStorage,
+      getHeaders: (email) => getMIApiHeaders(email, { 'Content-Type': 'application/json' }),
+    });
+  }
+
   const supabase = getSupabase();
 
   if (!supabase) {
@@ -82,6 +94,8 @@ export async function signOut(): Promise<{ success: boolean; error?: string }> {
 
   try {
     const { error } = await supabase.auth.signOut();
+    // Always clear the stored session locally (supabase-js skips it when its own refresh fails; Codex on #3059).
+    clearStoredSupabaseSession();
 
     if (error) {
       return { success: false, error: error.message };
@@ -89,6 +103,7 @@ export async function signOut(): Promise<{ success: boolean; error?: string }> {
 
     return { success: true };
   } catch {
+    clearStoredSupabaseSession();
     return { success: false, error: 'An unexpected error occurred' };
   }
 }
@@ -181,10 +196,22 @@ export async function signInWithGoogle(redirectTo?: string): Promise<{ success: 
   }
 
   try {
-    const { error } = await supabase.auth.signInWithOAuth({
+    // Inside the Mindy iOS/Android app, Google refuses WebView sign-in, so the
+    // provider page opens in the system browser and /app/auth/callback?native=1
+    // deep-links a one-time PKCE code back into the app (src/lib/native/).
+    const native = isNativeApp();
+    const baseRedirect = redirectTo || `${window.location.origin}/app/auth/callback`;
+    // In the app, the PKCE client (src/lib/native/oauth-pkce.ts) so only a one-time code is handed back.
+    // Fail closed if the native PKCE client is unavailable — never fall back to the implicit-flow main client.
+    const oauthClient = native ? getNativeOAuthClient() : supabase;
+    if (!oauthClient) {
+      return { success: false, error: 'Supabase not configured' };
+    }
+    const { data, error } = await oauthClient.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: redirectTo || `${window.location.origin}/app/auth/callback`,
+        redirectTo: native ? withNativeFlag(baseRedirect) : baseRedirect,
+        skipBrowserRedirect: native,
         queryParams: {
           access_type: 'offline',
           prompt: 'consent',
@@ -194,6 +221,10 @@ export async function signInWithGoogle(redirectTo?: string): Promise<{ success: 
 
     if (error) {
       return { success: false, error: error.message };
+    }
+
+    if (native && data?.url) {
+      await openInSystemBrowser(data.url);
     }
 
     return { success: true };
@@ -213,10 +244,22 @@ export async function signInWithMicrosoft(redirectTo?: string): Promise<{ succes
   }
 
   try {
-    const { error } = await supabase.auth.signInWithOAuth({
+    // Inside the Mindy iOS/Android app, Google refuses WebView sign-in, so the
+    // provider page opens in the system browser and /app/auth/callback?native=1
+    // deep-links a one-time PKCE code back into the app (src/lib/native/).
+    const native = isNativeApp();
+    const baseRedirect = redirectTo || `${window.location.origin}/app/auth/callback`;
+    // In the app, the PKCE client (src/lib/native/oauth-pkce.ts) so only a one-time code is handed back.
+    // Fail closed if the native PKCE client is unavailable — never fall back to the implicit-flow main client.
+    const oauthClient = native ? getNativeOAuthClient() : supabase;
+    if (!oauthClient) {
+      return { success: false, error: 'Supabase not configured' };
+    }
+    const { data, error } = await oauthClient.auth.signInWithOAuth({
       provider: 'azure',
       options: {
-        redirectTo: redirectTo || `${window.location.origin}/app/auth/callback`,
+        redirectTo: native ? withNativeFlag(baseRedirect) : baseRedirect,
+        skipBrowserRedirect: native,
         scopes: 'email profile openid',
         // Force Microsoft to show the account picker EVERY time. Without this,
         // Microsoft silently reuses whichever account is already active in the
@@ -231,6 +274,10 @@ export async function signInWithMicrosoft(redirectTo?: string): Promise<{ succes
 
     if (error) {
       return { success: false, error: error.message };
+    }
+
+    if (native && data?.url) {
+      await openInSystemBrowser(data.url);
     }
 
     return { success: true };
@@ -250,10 +297,22 @@ export async function signInWithApple(redirectTo?: string): Promise<{ success: b
   }
 
   try {
-    const { error } = await supabase.auth.signInWithOAuth({
+    // Inside the Mindy iOS/Android app, Google refuses WebView sign-in, so the
+    // provider page opens in the system browser and /app/auth/callback?native=1
+    // deep-links a one-time PKCE code back into the app (src/lib/native/).
+    const native = isNativeApp();
+    const baseRedirect = redirectTo || `${window.location.origin}/app/auth/callback`;
+    // In the app, the PKCE client (src/lib/native/oauth-pkce.ts) so only a one-time code is handed back.
+    // Fail closed if the native PKCE client is unavailable — never fall back to the implicit-flow main client.
+    const oauthClient = native ? getNativeOAuthClient() : supabase;
+    if (!oauthClient) {
+      return { success: false, error: 'Supabase not configured' };
+    }
+    const { data, error } = await oauthClient.auth.signInWithOAuth({
       provider: 'apple',
       options: {
-        redirectTo: redirectTo || `${window.location.origin}/app/auth/callback`,
+        redirectTo: native ? withNativeFlag(baseRedirect) : baseRedirect,
+        skipBrowserRedirect: native,
         // Apple only returns name on the FIRST authorization; email is always
         // present (may be a private relay address the user chose to share).
         scopes: 'name email',
@@ -262,6 +321,10 @@ export async function signInWithApple(redirectTo?: string): Promise<{ success: b
 
     if (error) {
       return { success: false, error: error.message };
+    }
+
+    if (native && data?.url) {
+      await openInSystemBrowser(data.url);
     }
 
     return { success: true };

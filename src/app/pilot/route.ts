@@ -140,7 +140,7 @@ const BODY = `
     <p class="lede">We agree on these up front, so the pilot is judged on outcomes your office already cares about &mdash; not on activity.</p>
     <div class="metrics">
       <div class="metric"><h3>Qualified suppliers surfaced</h3><p>Capable firms identified beyond your current channels for this requirement.</p><div class="how">count vs. your existing list</div></div>
-      <div class="metric"><h3>New entrants reached</h3><p>Qualified firms that haven't bid with you before &mdash; the population the government has been losing.</p><div class="how">share that are first-time bidders</div></div>
+      <div class="metric"><h3>New entrants reached</h3><p>Qualified firms that haven't bid with you before &mdash; the population the government has been losing.</p><div class="how">counted against the supplier list you share with us</div></div>
       <div class="metric"><h3>Change in competition</h3><p>Movement in qualified participation for the requirement against the baseline we set in week 1.</p><div class="how">baseline vs. pilot</div></div>
     </div>
 
@@ -186,6 +186,7 @@ const BODY = `
 `;
 
 const HTML = govPage({
+  canonical: 'https://getmindy.ai/pilot',
   title: 'Pilot Program — Mindy for Government',
   description:
     'Run a discovery pilot on one real requirement. Mindy surfaces the qualified small businesses your current channels are missing and measures the difference in competition. No procurement change required.',

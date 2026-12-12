@@ -8,7 +8,7 @@
 -- Hand-run in Supabase SQL editor → confirm "Success. No rows returned"
 -- Then verify with the SELECTs at the bottom.
 --
--- Runbook: projects/edc-mbda-partnerships/EXECUTION-RUNBOOK.md
+-- Runbook: kept in the private repo
 
 -- ── 1. Organization ─────────────────────────────────────────────────────────
 INSERT INTO organizations (name, slug, org_type, tab_label, brand_color, tier)

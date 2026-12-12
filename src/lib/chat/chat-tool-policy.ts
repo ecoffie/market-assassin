@@ -52,6 +52,10 @@ const CHAT_OVERRIDES: Readonly<Record<string, ChatToolPolicy>> = {
     decision: 'allowed_write',
     reason: "Saves a NEW generated document (PDF + Word) to the acting scope's own Vault; never overwrites (a revision is a new version row). Non-billable. Offered only when VAULT_GENERATED_FILES is on for the verified caller.",
   },
+  create_email_draft: {
+    decision: 'allowed_write',
+    reason: "Saves an email DRAFT in the caller's own connected Gmail/Outlook (connected apps Slice B). Never sends: the customer reviews and sends it. Offered only when CONNECTED_APPS is on for the verified caller; scope re-resolved per call.",
+  },
   update_market_schedule: {
     decision: 'allowed_write',
     reason: 'Renames or changes the cadence/enabled state of the session user\'s own alert; reversible.',
@@ -85,6 +89,20 @@ const CHAT_OVERRIDES: Readonly<Record<string, ChatToolPolicy>> = {
     reason: 'Reads one public page (https, SSRF-guarded, pinned, 3/turn) whose URL came from this turn\'s search results or the customer; research mode only (ASK_MINDY_RESEARCH_MODE).',
   },
 
+  // ── Chat-local static directory (not an MCP tool yet; catalog change deferred) ──
+  get_lab_supplier_info: {
+    decision: 'allowed_read',
+    reason: 'National-lab and FFRDC supplier directory: static curated file (src/data/national-lab-suppliers.json), official lab/DOE/NSF/operator sources only.',
+  },
+  lookup_govcon_rules: {
+    decision: 'allowed_read',
+    reason: 'Read-only lookup of the rules register (kb_rule_claims): rule entries plus OTA consortium status rows, each with today\'s checkClaims use (as_written / not_currently_confirmed) and source URLs; no verification dates.',
+  },
+  search_dibbs_rfqs: {
+    decision: 'allowed_read',
+    reason: 'Read-only search of the stored DLA DIBBS RFQs (dibbs_rfqs). The sync is off (Apify cost), so every result says in words that the listings are not being updated; no freshness dates.',
+  },
+
   // ── Chat-specific exceptions ──
   verify_m_scale: {
     decision: 'blocked_chat_exception',
@@ -110,7 +128,7 @@ const CHAT_OVERRIDES: Readonly<Record<string, ChatToolPolicy>> = {
 };
 
 /** The chat-only private tools (session-email-bound). Read-only. */
-export const CHAT_PRIVATE_READ_TOOLS: ReadonlySet<string> = new Set(['get_my_pipeline', 'search_my_vault', 'find_my_documents']);
+export const CHAT_PRIVATE_READ_TOOLS: ReadonlySet<string> = new Set(['get_my_pipeline', 'search_my_vault', 'find_my_documents', 'search_my_pursuit_documents']);
 
 /**
  * Decide what chat may do with a tool.

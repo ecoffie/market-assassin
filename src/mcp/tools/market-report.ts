@@ -19,9 +19,11 @@
  * `deliverable.url` (/reports/<id>) — the link Sue actually sends a client. Saving is
  * best-effort: if storage is down the caller still gets the full JSON + inline HTML,
  * just without a link (they paid credits for this call — never lose the result).
- * PDF = the hosted page's Save-as-PDF (server-side HTML→PDF would need Chromium in
- * the lambda; puppeteer is a devDependency). See tasks/one-shot-tools-plan.md.
+ * PDF = /reports/<id>/pdf (the hosted page's renderer + the shared Chromium path). New links carry an
+ * expiry (deliverable.expires_at; null = no expiry recorded).
+ * See tasks/one-shot-tools-plan.md.
  */
+import { termOfArtNaicsCodes } from '@/lib/market/sector-expansions';
 import { keywordCoverage, codeMarketSize, marketKeywords, type KeywordCoverage } from '@/lib/market/keyword-coverage';
 import { detectUndercount } from '@/lib/market/undercount-signal';
 import { resolveMarketScope, filtersForScope, fetchSpendingCategory, buildSpendingFilters } from '@/lib/market/spend-query';
@@ -116,13 +118,15 @@ function normalizeAgencyToToptier(v: string): string {
  * buckets in agency-spending-detail.ts). Returns undefined for an unknown/blank value
  * so the report just skips the filter rather than fabricating a scope.
  */
-function setAsideToUsaspendingCodes(v: string | undefined): string[] | undefined {
+export function setAsideToUsaspendingCodes(v: string | undefined): string[] | undefined {
   const k = (v || '').trim().toUpperCase();
   if (!k) return undefined;
   const MAP: Record<string, string[]> = {
     SB: ['SBA', 'SBP'], SMALL: ['SBA', 'SBP'], 'SMALL BUSINESS': ['SBA', 'SBP'],
     '8A': ['8A', '8AN'], '8(A)': ['8A', '8AN'],
-    SDVOSB: ['SDVOSBC', 'SDVOSBS'],
+    SDVOSB: ['SDVOSBC', 'SDVOSBS'], SDVOSB_ONLY: ['SDVOSBC', 'SDVOSBS'], // map filter keys
+    VOSB: ['VSA', 'VSS'], // VA-only Veteran-Owned (SAM.gov)
+    VSB: ['VSB'],         // Very Small Business (USASpending) — not veteran
     WOSB: ['WOSB', 'EDWOSB'], EDWOSB: ['WOSB', 'EDWOSB'],
     HZ: ['HZC', 'HZS'], HUBZONE: ['HZC', 'HZS'],
   };
@@ -187,7 +191,7 @@ export interface MarketReportSummary {
    * disclosure that the headline is national while the sections are not.
    */
   total_market_basis?: {
-    source: 'lead_naics_code' | 'keyword_description_match' | 'explicit_code';
+    source: 'lead_naics_code' | 'keyword_description_match' | 'explicit_code' | 'psc_term_of_art';
     window: string | null;
     state_scoped: boolean;
     requested_state: string | null;
@@ -209,11 +213,11 @@ export interface MarketReportSummary {
   undercount_note: string | null;
   naics_count: number | null;
   top_psc: { code: string; name: string } | null;
-  buying_agencies: number;
-  top_contractors: number;
-  /** Rows SHOWN (after identity dedupe). */
-  recompetes: number;
-  forecasts: number;
+  buying_agencies: number | null;
+  top_contractors: number | null;
+  /** Rows SHOWN (after identity dedupe), or null when failed/unmeasured (unknown, never 0). */
+  recompetes: number | null;
+  forecasts: number | null;
   contacts: number;
   /**
    * The population the shown rows were drawn from — null when the source states no
@@ -307,16 +311,15 @@ export interface MarketReportResult {
     market_size: KeywordCoverage | { basis: string; total_market: number; top_psc: unknown } | null;
     top_agencies: TopAgency[];
     /** Total buying agencies with spend BEFORE the top-10 display cap — so the
-     *  truncation is explicit, not a silent .slice(). Equals top_agencies.length
-     *  when nothing was cut. */
-    top_agencies_total: number;
-    competition: { contractors: unknown[]; count: number };
+     *  truncation is explicit, not a silent .slice(). Null when failed/unmeasured (never 0). */
+    top_agencies_total: number | null;
+    competition: { contractors: unknown[]; count: number | null };
     recompetes: {
-      contracts: unknown[]; count: number;
+      contracts: unknown[]; count: number | null;
       /** Distinct row source labels with counts (contracts[i].provenance); "not_stated" = no evidence on the row. */
       sources?: Array<{ label: RecompeteSourceLabel | 'not_stated'; count: number }>;
     };
-    forecasts: { forecasts: unknown[]; count: number };
+    forecasts: { forecasts: unknown[]; count: number | null };
     /** Who to call — the market's #1 buyer's office + a few real contacts. */
     contacts: MarketReportContacts | null;
     agency_detail: unknown | null;
@@ -328,7 +331,8 @@ export interface MarketReportResult {
    * client. `url` is null when the report could not be saved (storage unavailable or
    * no verified caller); the html is still valid.
    */
-  deliverable: { html: string; url: string | null; report_id: string | null };
+  /** expires_at: when the hosted link stops working (ISO). Null = no expiry recorded, or no link at all. */
+  deliverable: { html: string; url: string | null; report_id: string | null; expires_at: string | null };
   _meta: {
     grounded: boolean;
     degraded: boolean;
@@ -347,9 +351,11 @@ export interface MarketReportResult {
     /** A pure function of publication_state (see credit-integrity.ts). */
     billing_outcome?: 'billable_success' | 'billable_no_result' | 'nonbillable_system_failure';
     /** Per-section outcome so a missing section states WHY it is missing. */
-    section_status?: { name: string; status: SectionStatus; required: boolean }[];
+    section_status?: { name: string; status: SectionStatus; required: boolean; reason?: string }[];
     /** Sections whose query FAILED — unknown, never an established zero. */
     sections_failed?: string[];
+    /** Sections that were NOT measured (withheld, no scope, unconfirmed count, or inconsistent empty). Never zero. */
+    sections_not_measured?: string[];
     /** Operator-readable diagnostic when the deliverable is withheld. */
     deliverable_withheld_reason?: string | null;
   };
@@ -503,9 +509,18 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
     !keyword && naicsCodes.length
       ? await runSection(codeMarketSize({ naics: naicsCodes[0], strict: true }), (m) => !!m && (m.totalMarket ?? 0) > 0)
       : { status: 'empty', value: null };
-  const marketSize = keyword ? coverage : codeSizeOutcome.value;
+  // TERM-OF-ART PSC PIN (2026-11-22): when the keyword is a pinned term of art ("hospital construction"),
+  // the market IS those PSCs — "what was bought" — scoped to the named agency. The keyword's description
+  // match (which fell to generic construction trades) is NOT the market, so it is neither the headline
+  // nor the required measurement.
+  const pinnedPsc = coverage?.pinnedPscCodes?.length ? coverage.pinnedPscCodes : null;
+  const pinnedOutcome: SectionOutcome<Awaited<ReturnType<typeof codeMarketSize>>> = pinnedPsc
+    ? await runSection(codeMarketSize({ pscCodes: pinnedPsc, agency: agency || undefined, strict: true }), (m) => !!m && typeof m.totalMarket === 'number' && m.totalMarket > 0)
+    : { status: 'empty', value: null };
+  const pinnedSize = pinnedPsc ? pinnedOutcome.value : null;
+  const marketSize = pinnedPsc ? pinnedSize : keyword ? coverage : codeSizeOutcome.value;
   /** The outcome of the REQUIRED market measurement for THIS report's axis. */
-  const requiredMeasurement: SectionOutcome<unknown> = keyword ? coverageOutcome : codeSizeOutcome;
+  const requiredMeasurement: SectionOutcome<unknown> = pinnedPsc ? pinnedOutcome : keyword ? coverageOutcome : codeSizeOutcome;
 
   // Resolve the market scope through the SHARED decision (src/lib/market/spend-query),
   // so this report's "Who is buying" is the IDENTICAL query the in-app FPDS
@@ -513,9 +528,10 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
   // drifted until their totals couldn't be reconciled (PR #245) — a client-facing
   // report that disagrees with our own panel is indefensible. A NAICS list scopes to
   // the UNION of all codes (the saved search's full market).
-  const scope = keyword || naicsCodes.length || pscIn
-    ? (await guard(resolveMarketScope({ keyword, naicsCodes, pscCode: pscIn || undefined, coverage }))).value
-    : null;
+  const scopeR = keyword || naicsCodes.length || pscIn
+    ? await guard(resolveMarketScope({ keyword, naicsCodes, pscCode: pscIn || undefined, coverage }))
+    : { value: null, degraded: false, status: 'not_measured' as SectionStatus, outcome: { status: 'not_measured' as SectionStatus, value: null } };
+  const scope = scopeR.value;
 
   /**
    * Headline and sections must share ONE basis or the report contradicts itself
@@ -543,6 +559,10 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
   // The keyword axis's subject boundary (see the recompetes section below): the ~90% coverage set.
   const subjectNaicsSet: string[] = naicsCodes.length
         ? naicsCodes
+        // A pinned term of art carries its own curated industry codes (hospital construction → 236220);
+        // the description-match coverage set (generic trades) is not this market.
+        : pinnedPsc && termOfArtNaicsCodes(keyword)?.length
+          ? termOfArtNaicsCodes(keyword)!
         // Use the ~90% COVERAGE SET, not the full measured tail. The tail of a
         // multi-trade family carries long-tail noise — a construction family
         // measures 187 NAICS, of which 314910 textiles (0.004%) and 339112/339113
@@ -572,11 +592,15 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
   })();
   const isUnion = scopedFilterSets.length > 1;
 
+  const unmeasuredScopeSection = scopeR.status === 'failed'
+    ? { value: null, degraded: true, status: 'failed' as SectionStatus, outcome: { status: 'failed' as SectionStatus, value: null, failure: scopeR.outcome.failure } }
+    : { value: null, degraded: false, status: 'not_measured' as SectionStatus, outcome: { status: 'not_measured' as SectionStatus, value: null } };
+
   // Fan out the remaining sections in parallel — each independently guarded.
   const [agenciesR, competitionR, recompetesR, forecastsR, agencyDetailR, sbaR] = await Promise.all([
     scopedFilterSets.length
       ? guard(unionSpendingCategory('awarding_subagency', scopedFilterSets, 10), (rows) => rows.some((r) => r.amount > 0))
-      : Promise.resolve({ value: null, degraded: false, status: 'empty' as SectionStatus, outcome: { status: 'empty' as SectionStatus, value: null } }),
+      : Promise.resolve(unmeasuredScopeSection),
     // Leading contractors from the SAME scoped filter set(s) (USASpending recipient
     // category), so they're the top firms in the exact market — and reconcile with
     // agencies. Unions across the filter sets for a "A OR B" market (Cyber).
@@ -587,7 +611,7 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
           })),
           (v) => v.contractors.length > 0,
         )
-      : Promise.resolve({ value: null, degraded: false, status: 'empty' as SectionStatus, outcome: { status: 'empty' as SectionStatus, value: null } }),
+      : Promise.resolve(unmeasuredScopeSection),
     // Recompetes honor the FULL NAICS union + agency (queryExpiringContracts takes a list).
     //
     // ⚠️ RC-2 (2026-09-22): on the KEYWORD axis `resolveMarketScope` returns
@@ -618,6 +642,8 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
         naics: subjectNaics.length ? undefined : primaryNaics,
         agency: agency || undefined,
         state,
+        // The report's Recompetes section counts the WHOLE market, near-term included (as before #2305's default).
+        months_min: 0,
         limit: 15,
       }), (v) => (v.contracts?.length ?? 0) > 0);
     })(),
@@ -630,12 +656,14 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
     // renovation"), the literal is not a usable title filter (it matched 0 forecasts while VA publishes
     // construction forecasts); the measured subject NAICS set scopes it instead, as for recompetes.
     (() => {
-      const literalMeasuredNothing = Boolean(coverage?.identityResolvedVia?.length);
+      // A PSC pin defines the market whether or not the literal phrase also matched: scope by the term's curated
+      // NAICS and drop the literal title filter, which would keep only forecasts that spell the exact phrase.
+      const curatedScope = Boolean(coverage?.identityResolvedVia?.length) || Boolean(pinnedPsc);
       const forecastNaics = naicsCodes.length
         ? naicsCodes.join(',')
-        : (literalMeasuredNothing && subjectNaicsSet.length ? subjectNaicsSet.join(',') : primaryNaics);
+        : (curatedScope && subjectNaicsSet.length ? subjectNaicsSet.join(',') : primaryNaics);
       return guard(agencyForecasts({
-        keyword: keyword && !literalMeasuredNothing ? keyword : undefined,
+        keyword: keyword && !curatedScope ? keyword : undefined,
         naics: forecastNaics,
         agency: agency || undefined,
         state, set_aside: setAside, limit: 15,
@@ -672,7 +700,10 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
    * the cross-listed copies removed above — so it is labelled "records", not listings.
    */
   const recompetesTotal: number | null =
-    recompetesR.status === 'ok' ? (recompetesR.value?._meta?.total ?? null) : recompetesR.status === 'empty' ? 0 : null;
+    recompetesR.status === 'ok' ? (recompetesR.value?._meta?.total ?? null)
+      // An empty list whose own count is unknown (total null, set only with result_state not_reported) is UNKNOWN, never 0 (#3045).
+      : recompetesR.status === 'empty' ? (recompetesR.value?._meta?.total === null ? null : 0)
+      : null;
   const forecastsTotal: number | null =
     forecastsR.status === 'ok' ? (forecastsR.value?._meta?.total ?? null) : forecastsR.status === 'empty' ? 0 : null;
 
@@ -686,8 +717,8 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
   const toPeople = (rows: Awaited<ReturnType<typeof queryFederalContacts>>['contacts']) => rows
     .filter((c) => (c.contact_email || '').includes('@'))
     .map((c) => ({
-      // The roster appends phone/DSN junk to the name on 12.8% of rows ("Stephen
-      // Weaver6142923131", "Natalya RadykDSN312-850-4033"). This cleaner used to live ONLY
+      // The roster appends phone/DSN junk to the name on 12.8% of rows ("Jane
+      // Doe0000000000", "Pat CoeDSN000-000-0000"). This cleaner used to live ONLY
       // here, so the report showed clean names while every other surface showed the raw
       // pollution. It is now the shared contract.
       name: displayContactName(c.contact_fullname) || '',
@@ -751,7 +782,8 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
    * can see the gap the keyword leaves, never to be quoted as the market size.
    */
   const sizeTiers: MarketSizeTier[] | null = await (async () => {
-    if (!keyword || !coverage) return null;
+    // A pinned market is measured by PSC; the keyword tiers describe a different (description-match) market.
+    if (!keyword || !coverage || pinnedPsc) return null;
     const expanded = marketKeywords(keyword);
     // Do not treat coverage.allNaics[0] as the surrounding industry. That is Senses /
     // identity. Size tiers stay on the keyword measurements.
@@ -845,7 +877,9 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
    * customer seeing both figures without labels reads a contradiction.
    */
   const totalMarketBasis = (() => {
-    const source = dominantSize?.totalMarket
+    const source = pinnedPsc
+      ? (pinnedSize ? ('psc_term_of_art' as const) : null)
+      : dominantSize?.totalMarket
       ? ('lead_naics_code' as const)
       : coverage?.totalMarket
         ? ('keyword_description_match' as const)
@@ -856,7 +890,8 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
     return {
       source,
       /** Measurement window for THIS number — not the sections' window. */
-      window: coverage?.windowLabel
+      window: (pinnedPsc ? pinnedSize?.windowLabel : null)
+        ?? coverage?.windowLabel
         ?? (dominantSize && 'windowLabel' in dominantSize ? dominantSize.windowLabel : null)
         ?? (marketSize && 'windowLabel' in marketSize ? (marketSize as { windowLabel?: string }).windowLabel ?? null : null),
       /**
@@ -866,7 +901,8 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
       state_scoped: false,
       requested_state: state ?? null,
       // Nor is it agency-scoped: keywordCoverage / codeMarketSize ignore the agency (VA report 2026-11-22).
-      agency_scoped: false,
+      // The PSC-pinned headline IS measured for the named agency (codeMarketSize agency filter).
+      agency_scoped: Boolean(pinnedPsc && agency),
       requested_agency: agency || null,
       /** What resolved identity when the literal phrase measured nothing (RC-1). */
       identity_resolved_via: coverage?.identityResolvedVia ?? null,
@@ -874,21 +910,70 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
   })();
 
 
+  const totalMarketValue: number | null = pinnedPsc
+    ? (pinnedSize?.totalMarket ?? null)
+    : dominantSize?.totalMarket
+    ?? coverage?.totalMarket
+    ?? (marketSize && 'totalMarket' in marketSize ? marketSize.totalMarket : marketSize && 'total_market' in marketSize ? (marketSize as { total_market: number }).total_market : null);
+
+  // CLAUDE.md Rule 5 ("Unknown is never zero"):
+  // 1) For an unfiltered explicit NAICS/PSC scope whose market total is > 0, an empty category
+  //    breakdown cannot legitimately mean zero buying agencies or zero contractors — mark it
+  //    `not_measured` with a reason rather than reporting 0 (#3179).
+  // 2) An empty recompete list whose source count is null (result_state: 'not_reported') is
+  //    `not_measured` (unknown count), never an established 0 (#3045 / #3179).
+  const unfilteredCodeMarket = !keyword && (scope?.basis === 'naics' || scope?.basis === 'psc') && !agency && !state && !setAsideCodes;
+  const hasPositiveTotal = typeof totalMarketValue === 'number' && totalMarketValue > 0;
+
+  const agenciesStatus: SectionStatus =
+    agenciesR.status === 'empty' && unfilteredCodeMarket && hasPositiveTotal ? 'not_measured' : agenciesR.status;
+  const competitionStatus: SectionStatus =
+    competitionR.status === 'empty' && unfilteredCodeMarket && hasPositiveTotal ? 'not_measured' : competitionR.status;
+  const recompetesStatus: SectionStatus =
+    recompetesR.status === 'empty' && recompetesR.value?._meta?.total === null ? 'not_measured' : recompetesR.status;
+  const forecastsStatus: SectionStatus = forecastsR.status;
+
+  /** Only a completed query that defensibly measured rows (or zero rows) carries a numeric count; failed/unmeasured = null. */
+  const measuredCount = (status: SectionStatus, count: number): number | null =>
+    status === 'ok' || status === 'empty' ? count : null;
+
+  const reasonFor = (
+    name: string,
+    status: SectionStatus,
+    outcome: SectionOutcome<unknown>,
+    inconsistentEmpty?: boolean,
+  ): string | undefined => {
+    if (status === 'ok' || status === 'empty') return undefined;
+    if (status === 'failed') {
+      return outcome.failure?.kind === 'timeout'
+        ? 'Lookup timed out before returning data; count is unknown, not zero.'
+        : 'Upstream lookup failed; count is unknown, not zero.';
+    }
+    if (status === 'withheld_no_subject') {
+      return 'Not attempted — no defensible market boundary to search within, so this is not a count of zero.';
+    }
+    if (inconsistentEmpty) {
+      return `Not measured — market total is positive, so an empty ${name === 'top_agencies' ? 'agency' : 'contractor'} breakdown cannot be treated as zero.`;
+    }
+    if (name === 'recompetes' && recompetesR.value?._meta?.total === null) {
+      return 'Not measured — source could not confirm the match count; count is unknown, not zero.';
+    }
+    return 'Not measured — no market scope available to query for this section.';
+  };
+
   const summary: MarketReportSummary = {
     subject,
     axis,
     size_tiers: sizeTiers,
     undercount_note: undercountNote,
     // Dominant keyword → the lead code's total (same basis as every section below).
-    total_market: dominantSize?.totalMarket
-      ?? coverage?.totalMarket
-      ?? (marketSize && 'totalMarket' in marketSize ? marketSize.totalMarket : marketSize && 'total_market' in marketSize ? (marketSize as { total_market: number }).total_market : null),
-    naics_count: coverage?.naicsCount ?? null,
-    top_psc: coverage?.topPsc ?? (marketSize && 'topPsc' in marketSize ? (marketSize as { topPsc: { code: string; name: string } | null }).topPsc : null),
-    buying_agencies: topAgencies.length,
-    top_contractors: contractors.length,
-    recompetes: contracts.length,
-    forecasts: forecasts.length,
+    total_market: totalMarketValue,
+    naics_count: pinnedPsc ? null : (coverage?.naicsCount ?? null),
+    top_psc: pinnedPsc ? (pinnedSize?.topPsc ?? null) : coverage?.topPsc ?? (marketSize && 'topPsc' in marketSize ? (marketSize as { topPsc: { code: string; name: string } | null }).topPsc : null),
+    buying_agencies: measuredCount(agenciesStatus, topAgencies.length),
+    top_contractors: measuredCount(competitionStatus, contractors.length),
+    recompetes: measuredCount(recompetesStatus, contracts.length),
+    forecasts: measuredCount(forecastsStatus, forecasts.length),
     contacts: contactsSection?.people.length ?? 0,
     recompetes_total: recompetesTotal,
     forecasts_total: forecastsTotal,
@@ -917,7 +1002,7 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
     ? [...coverage.allNaics].sort((a, b) => b.amount - a.amount)[0]
     : null;
   const reconciliation: MarketReconciliation | null =
-    coverage && biggest && !scope?.rankedByDominantNaics
+    coverage && biggest && !pinnedPsc && !scope?.rankedByDominantNaics
       && coverage.totalMarket > 0 && coverage.naicsCount > 1 && coverage.topCodePct < 0.9
       ? {
           single_naics: biggest.code,
@@ -933,10 +1018,10 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
   const sections: MarketReportResult['sections'] = {
     market_size: marketSize as MarketReportResult['sections']['market_size'],
     top_agencies: topAgencies,
-    top_agencies_total: agenciesWithSpend.length,
-    competition: { contractors, count: contractors.length },
-    recompetes: { contracts, count: contracts.length, sources: recompeteSourceSummary(contracts.map((c) => c.provenance as RecompeteProvenance)) },
-    forecasts: { forecasts, count: forecasts.length },
+    top_agencies_total: measuredCount(agenciesStatus, agenciesWithSpend.length),
+    competition: { contractors, count: measuredCount(competitionStatus, contractors.length) },
+    recompetes: { contracts, count: measuredCount(recompetesStatus, contracts.length), sources: recompeteSourceSummary(contracts.map((c) => c.provenance as RecompeteProvenance)) },
+    forecasts: { forecasts, count: measuredCount(forecastsStatus, forecasts.length) },
     contacts: contactsSection,
     agency_detail: agencyDetailR.value ?? null,
     set_aside_gap: sbaR.value ?? null,
@@ -945,20 +1030,25 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
   // A section is "grounded" ONLY when it returned usable evidence. A FAILED
   // section is unknown — it must never be counted, and must never be reported
   // as an established zero.
-  const sectionStatuses: { name: string; status: SectionStatus; required: boolean }[] = [
+  const sectionEntry = (
+    name: string,
+    status: SectionStatus,
+    required: boolean,
+    reason?: string,
+  ): { name: string; status: SectionStatus; required: boolean; reason?: string } =>
+    reason ? { name, status, required, reason } : { name, status, required };
+
+  const marketStatus: SectionStatus = summary.total_market ? 'ok' : requiredMeasurement.status;
+  const sectionStatuses = [
     // REQUIRED: the measurement that establishes the market itself.
-    {
-      name: 'market_measurement',
-      status: summary.total_market ? 'ok' : requiredMeasurement.status,
-      required: true,
-    },
+    sectionEntry('market_measurement', marketStatus, true, reasonFor('market_measurement', marketStatus, requiredMeasurement)),
     // OPTIONAL enrichment: attributes OF the market, not the market itself.
-    { name: 'top_agencies', status: agenciesR.status, required: false },
-    { name: 'competition', status: competitionR.status, required: false },
-    { name: 'recompetes', status: recompetesR.status, required: false },
-    { name: 'forecasts', status: forecastsR.status, required: false },
-    { name: 'agency_detail', status: agencyDetailR.status, required: false },
-    { name: 'sba_goaling', status: sbaR.status, required: false },
+    sectionEntry('top_agencies', agenciesStatus, false, reasonFor('top_agencies', agenciesStatus, agenciesR.outcome, agenciesStatus === 'not_measured' && agenciesR.status === 'empty')),
+    sectionEntry('competition', competitionStatus, false, reasonFor('competition', competitionStatus, competitionR.outcome, competitionStatus === 'not_measured' && competitionR.status === 'empty')),
+    sectionEntry('recompetes', recompetesStatus, false, reasonFor('recompetes', recompetesStatus, recompetesR.outcome)),
+    sectionEntry('forecasts', forecastsStatus, false, reasonFor('forecasts', forecastsStatus, forecastsR.outcome)),
+    sectionEntry('agency_detail', agencyDetailR.status, false, reasonFor('agency_detail', agencyDetailR.status, agencyDetailR.outcome)),
+    sectionEntry('sba_goaling', sbaR.status, false, reasonFor('sba_goaling', sbaR.status, sbaR.outcome)),
   ];
   /**
    * ONE definition of grounded: a section whose status is `ok`. This used to be a
@@ -972,6 +1062,9 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
   const sectionsGrounded = sectionStatuses.filter((x) => x.status === 'ok').length;
   const sectionsTotal = sectionStatuses.length;
   const sectionsFailed = sectionStatuses.filter((x) => x.status === 'failed').map((x) => x.name);
+  const sectionsNotMeasured = sectionStatuses
+    .filter((x) => x.status === 'not_measured' || x.status === 'withheld_no_subject')
+    .map((x) => x.name);
   /** The REQUIRED measurement failed — the market itself is unknown. */
   const requiredFailed = !summary.total_market && requiredMeasurement.status === 'failed';
 
@@ -1026,7 +1119,7 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
     basis,
     reconciliation,
     sections,
-    deliverable: { html: '', url: null, report_id: null },
+    deliverable: { html: '', url: null, report_id: null, expires_at: null },
     _meta: {
       grounded: sectionsGrounded > 0,
       degraded,
@@ -1051,6 +1144,8 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
       section_status: sectionStatuses,
       /** Sections whose query FAILED (unknown, never an established zero). */
       sections_failed: sectionsFailed,
+      /** Sections that were NOT measured (withheld, no scope, unconfirmed count, or inconsistent empty). */
+      ...(sectionsNotMeasured.length ? { sections_not_measured: sectionsNotMeasured } : {}),
       deliverable_withheld_reason: deliverableWorthy
         ? null
         : requiredFailed
@@ -1099,16 +1194,18 @@ export async function publishMarketReport(result: MarketReportResult, input: Mar
   // Best-effort: a storage failure must not lose the report the caller paid for.
   if (input.userEmail && deliverableWorthy) {
     const { deliverable: _omit, ...payload } = result; // store the payload; HTML re-renders on view
-    const id = await saveMarketReport({
+    const saved = await saveMarketReport({
       ownerEmail: input.userEmail,
       subject: result.subject,
       clientName: input.client_name?.trim() || null,
       params: reportParams(input),
       payload: payload as unknown as Record<string, unknown>,
     });
+    const id = saved?.id ?? null;
     if (id) {
       result.deliverable.report_id = id;
       result.deliverable.url = `${SITE_URL.replace(/\/$/, '')}/reports/${id}`;
+      result.deliverable.expires_at = saved?.expires_at ?? null;
       result._meta.saved = true;
     }
   }
@@ -1120,11 +1217,20 @@ export async function publishMarketReport(result: MarketReportResult, input: Mar
   return result;
 }
 
+/** " The link expires on <date>." ('' when there is no expiry). */
+export function linkExpiryNote(expiresAt: string | null | undefined): string {
+  if (!expiresAt) return '';
+  const d = new Date(expiresAt);
+  if (Number.isNaN(d.getTime())) return '';
+  const day = d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  return ` The link expires on ${day}.`;
+}
+
 export async function generateMarketReport(input: MarketReportInput): Promise<MarketReportResult> {
   return publishMarketReport(await gatherMarketEvidence(input), input);
 }
 
-function buildHint(r: MarketReportResult): NonNullable<MarketReportResult['_ai_hint']> {
+export function buildHint(r: MarketReportResult): NonNullable<MarketReportResult['_ai_hint']> {
   if (r._meta.degraded && r._meta.sections_grounded === 0) {
     return {
       summary: `A market report for "${r.subject}" could not be assembled — upstream sources errored.`,
@@ -1140,12 +1246,16 @@ function buildHint(r: MarketReportResult): NonNullable<MarketReportResult['_ai_h
     };
   }
   const dollars = r.summary.total_market ? `$${Math.round(r.summary.total_market).toLocaleString()}` : 'an unstated total';
+  const agenciesPhrase = r.summary.buying_agencies === null ? 'buying agencies: unknown' : `${r.summary.buying_agencies} top buying agencies`;
+  const contractorsPhrase = r.summary.top_contractors === null ? 'leading contractors: unknown' : `${r.summary.top_contractors} leading contractors`;
+  const recompetesPhrase = r.summary.recompetes === null || (r.summary.recompetes === 0 && r.summary.recompetes_total === null) ? 'recompetes: count unknown' : `${r.summary.recompetes} recompetes`;
+  const forecastsPhrase = r.summary.forecasts === null || (r.summary.forecasts === 0 && r.summary.forecasts_total === null) ? 'forecasts: count unknown' : `${r.summary.forecasts} forecasts`;
   return {
-    summary: `Market report for "${r.subject}": ${dollars} across ${r.summary.naics_count ?? 'several'} NAICS, ${r.summary.buying_agencies} top buying agencies, ${r.summary.top_contractors} leading contractors, ${r.summary.recompetes} recompetes, ${r.summary.forecasts} forecasts.${
-      r.deliverable.url ? ` Shareable report: ${r.deliverable.url}` : ''
+    summary: `Market report for "${r.subject}": ${dollars} ${r.summary.total_market_basis?.source === 'psc_term_of_art' && r.summary.top_psc ? `in PSC ${r.summary.top_psc.code} and related facility PSCs` : `across ${r.summary.naics_count ?? 'several'} NAICS`}, ${agenciesPhrase}, ${contractorsPhrase}, ${recompetesPhrase}, ${forecastsPhrase}.${
+      r.deliverable.url ? ` Shareable report: ${r.deliverable.url}${linkExpiryNote(r.deliverable.expires_at)}` : ''
     }`,
     how_to_use: r.deliverable.url
-      ? `Use the structured sections for facts. Give the user deliverable.url (${r.deliverable.url}) — a hosted, client-ready page they can send straight to a client, with a Save-as-PDF button. deliverable.html is the same report inline. Every figure traces to a returned section.`
+      ? `Use the structured sections for facts. Give the user deliverable.url (${r.deliverable.url}) — a hosted, client-ready page they can send straight to a client, with a Download PDF link.${linkExpiryNote(r.deliverable.expires_at)} Say when the link expires if you share it. deliverable.html is the same report inline. Every figure traces to a returned section.`
       : 'Use the structured sections for facts; hand deliverable.html to the client as the report. No hosted link was created for this run — do NOT invent a report URL. Every figure traces to a returned section.',
     key_caveats: 'Only cite sections that returned rows. NAICS totals are contract obligations (FY window), not budget authority. Place-of-performance/agency filters are as labeled.',
   };

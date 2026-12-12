@@ -8,11 +8,12 @@
  *   3. success → atomic debit; failure → debit 0
  * Every outcome writes a mcp_call_log row. Free tools (get_balance) skip billing.
  */
-import { isApprovedAmbassador } from '@/lib/ambassadors/store';
+import { refundAmbassadorCall, reserveAmbassadorCall, type AmbassadorReservation } from '@/lib/ambassadors/store';
 import { creditsFor, isMcpTool, isProprietaryTool, PROPRIETARY_TOOLS, runMcpTool, type McpToolContext } from './tool-registry';
 import { getBalance, debitCredits, logCall, type CallStatus } from './credits';
 import { isFreeDocumentContinuation } from './doc-continuation';
 import { resolvePayer, debitResolvedPayer, isChargeable, getPoolBalance, type PayerResolution } from './payer';
+import { alertDebitFailed } from './debit-failure-alert';
 import { recordSearchAxes } from '@/lib/search-history';
 import { AUTORECHARGE_SIGNAL_FLOOR } from './autorecharge';
 import { mcpFlags } from './flags';
@@ -74,11 +75,32 @@ export async function runMeteredTool(
 
   // Per-call price, decided before anything runs: equal to the tool's credit price except
   //   - a verified get_solicitation_documents continuation, which is free (doc-continuation.ts), and
-  //   - an APPROVED Mindy Ambassador (owner decision 2026-11-12: "free Pro, truly unlimited").
-  //     Their calls run and are logged like anyone's, with 0 credits charged. Approval lives in the
-  //     `ambassadors` table (src/lib/ambassadors/store.ts); a read error bills normally.
-  const ambassador = await isApprovedAmbassador(ctx.userEmail);
-  const cost = ambassador || isFreeDocumentContinuation(name, args, ctx.userEmail) ? 0 : creditsFor(name);
+  //   - an APPROVED Mindy Ambassador within their monthly cap (owner decisions 2026-11-12 "free
+  //     Pro" and 2026-11-16 "max at 5,000"). Their covered calls run and are logged like anyone's,
+  //     with 0 credits charged; past the cap they bill normally. Approval and the usage counter live
+  //     in Vercel KV (src/lib/ambassadors/store.ts); any read error bills normally.
+  const listPrice = creditsFor(name);
+  const freeContinuation = isFreeDocumentContinuation(name, args, ctx.userEmail);
+  // A call that is already free never counts against an ambassador's cap. A covered call RESERVES
+  // its price on the month's counter now (atomic, so parallel calls cannot overshoot the cap) and
+  // the reservation is refunded below unless the call ends as a successful free call
+  // (Reviewer B on #2084).
+  const reservation = freeContinuation ? null : await reserveAmbassadorCall(ctx.userEmail, listPrice);
+  const usage = { keep: false };
+  try {
+    return await meterCall(name, args, ctx, { listPrice, cost: reservation || freeContinuation ? 0 : listPrice, reservation, usage });
+  } finally {
+    if (reservation && !usage.keep) await refundAmbassadorCall(reservation);
+  }
+}
+
+async function meterCall(
+  name: string,
+  args: Record<string, unknown>,
+  ctx: MeteredContext,
+  pricing: { listPrice: number; cost: number; reservation: AmbassadorReservation | null; usage: { keep: boolean } },
+): Promise<MeteredOutcome> {
+  const { listPrice, cost, reservation, usage } = pricing;
 
   // Credit integrity — refuse a call that cannot perform its paid job BEFORE anything
   // else (tier gate, paywall capture, payer lookup): an invalid request is not a sale.
@@ -191,9 +213,27 @@ export async function runMeteredTool(
   if (cost > 0) {
     // Gate on the RESOLVED payer's balance. With no pools this is getBalance(), the
     // exact call this line made before.
-    const balance = payer.kind === 'pool'
-      ? await getPoolBalance(payer.poolId!)
-      : await getBalance(ctx.userEmail);
+    //
+    // A balance READ failure is not a zero balance: refuse with billing_unavailable
+    // (retryable, nothing run, nothing charged, no paywall attempt) instead of showing a
+    // paying customer the "buy credits" refusal.
+    let balance: number;
+    try {
+      balance = payer.kind === 'pool'
+        ? await getPoolBalance(payer.poolId!)
+        : await getBalance(ctx.userEmail);
+    } catch (err) {
+      console.error('[mcp/metered] balance read failed:', err instanceof Error ? err.message : err);
+      await logCall({ userEmail: ctx.userEmail, toolName: name, status: 'failed', creditsCharged: 0, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: blockedOutcome('billing_unavailable') });
+      return {
+        ok: false,
+        error: {
+          code: 'billing_unavailable',
+          message: 'We could not check your credit balance just now, so this request did not run. Nothing was charged. Please try again in a moment.',
+        },
+        creditsCharged: 0,
+      };
+    }
     if (balance < cost && payer.kind === 'pool') {
       // A pooled member's calls bill the TEAM pool, and nothing ever falls back to their
       // personal balance. So the personal paywall (buy credits for yourself) would sell
@@ -279,9 +319,19 @@ export async function runMeteredTool(
   // "it didn't throw"). Computed once; written on every row below.
   const telemetry = classifyCallOutcome(result);
 
-  // 3) Free tool → success, no billing. (Free tools never trip auto-recharge.)
+  // 3) Free tool or waived-price call → no billing. (Never trips auto-recharge.)
+  // - Genuinely free tools (basePrice <= 0, e.g. get_balance): log 'failed' when degraded so status-based
+  //   monitoring sees the outage (Codex on #2998).
+  // - Priced tools waived to 0 (approved Ambassadors or free document continuations): log the same status as
+  //   paid callers ('success' when billable, 'uncharged' when degraded+ungrounded / nonbillable) so Ambassador
+  //   telemetry never skews 'failed' rates relative to other callers (#3074).
   if (cost <= 0) {
-    await logCall({ userEmail: ctx.userEmail, toolName: name, status: 'success', creditsCharged: 0, latencyMs, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: telemetry });
+    const freeStatus: CallStatus = listPrice <= 0
+      ? (telemetry.outcome === 'degraded' ? 'failed' : 'success')
+      : (isBillable(classifyBillingOutcome(result)) ? 'success' : 'uncharged');
+    // Only a successful free call keeps its ambassador reservation; degraded/non-billable exits refund it.
+    if (freeStatus === 'success' && reservation) usage.keep = true;
+    await logCall({ userEmail: ctx.userEmail, toolName: name, status: freeStatus, creditsCharged: 0, latencyMs, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: telemetry });
     return { ok: true, result, creditsCharged: 0, balance: null, needsRecharge: false };
   }
 
@@ -310,7 +360,13 @@ export async function runMeteredTool(
     await logCall({ userEmail: ctx.userEmail, toolName: name, status: 'uncharged', creditsCharged: 0, latencyMs, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: telemetry });
     // Report the balance of the payer that WOULD have paid — a pooled member's personal
     // balance is not the number that governs their calls.
-    const payerBalance = payer.kind === 'pool' ? await getPoolBalance(payer.poolId!) : await getBalance(ctx.userEmail);
+    // The result is already produced; a failed balance re-read must not discard it.
+    // null = unknown (the transport omits the credit footer), never a fabricated 0.
+    const payerBalance = await (payer.kind === 'pool' ? getPoolBalance(payer.poolId!) : getBalance(ctx.userEmail))
+      .catch((err: unknown) => {
+        console.error('[mcp/metered] post-call balance read failed:', err instanceof Error ? err.message : err);
+        return null;
+      });
     return { ok: true, result, creditsCharged: 0, balance: payerBalance, needsRecharge: false, funding: poolFunding(payer) };
   }
 
@@ -319,7 +375,15 @@ export async function runMeteredTool(
   // `cost` except for a `billable_candidate` outcome, which bills the tool's reduced price
   // (CANDIDATE_CREDITS — e.g. capability_market_match 10 instead of 50).
   const charge = creditsForOutcome(name, billingOutcome, cost);
-  const debit = await debitResolvedPayer(
+  // A failed DEBIT must not discard a result that already exists. If the RPC errors
+  // (timeout, connection reset) the result is delivered, nothing is claimed as charged,
+  // and the row is logged `uncharged` + error_code `debit_failed` so it can be
+  // reconciled against mcp_credit_ledger (the RPC may have committed before the error;
+  // the ledger is the source of truth for that). Without this the exception escaped,
+  // the customer lost the finished result, and a retry re-ran the upstream work.
+  let debit: Awaited<ReturnType<typeof debitResolvedPayer>>;
+  try {
+    debit = await debitResolvedPayer(
     ctx.userEmail, charge,
     // ChatGPT-originated personal debits are ATTRIBUTED (p_channel) so auto-recharge can
     // exclude them: a balance ChatGPT drained must never charge the user's card. Only the
@@ -332,6 +396,14 @@ export async function runMeteredTool(
     },
     payer,
   );
+  } catch (err) {
+    console.error('[mcp/metered] debit failed after tool success:', name, err instanceof Error ? err.message : err);
+    // A debit outage would otherwise make every paid call free with no signal (Reviewer A, #1972): post a deduped ops
+    // alert (one per tool per hour) so it is seen and reconciled. Never throws; bounded so the result is not held up.
+    await alertDebitFailed({ toolName: name, error: err instanceof Error ? err.message : String(err), charge, payer: payer.kind, channel: ctx.channel ?? null });
+    await logCall({ userEmail: ctx.userEmail, toolName: name, status: 'uncharged', creditsCharged: 0, latencyMs, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: { ...telemetry, errorCode: 'debit_failed' } });
+    return { ok: true, result, creditsCharged: 0, balance: null, needsRecharge: false, funding: poolFunding(payer) };
+  }
   // Auto-recharge is a PERSONAL card mandate. A low POOL must never trigger it: that
   // would charge an individual's card for their employer's shared allowance.
   const recharge = (bal: number) => debit.payer === 'personal' && bal < AUTORECHARGE_SIGNAL_FLOOR;

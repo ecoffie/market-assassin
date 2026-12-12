@@ -8,6 +8,8 @@ import { LCB_CLAIM_QUESTIONS as Q } from '@/lib/events/lazy-contractors-blueprin
 type State = 'before' | 'open' | 'after';
 
 const SIGN_IN_HREF = `/app?next=${encodeURIComponent('/lazy-contractors-blueprint/claim')}`;
+/** There is no free account: newcomers start the 14-day trial first (owner decision, 2026-11-27). */
+const TRIAL_HREF = '/pricing';
 
 export default function ClaimForm({ initialState, credits }: { initialState: State; credits: number }) {
   // Read the browser's Mindy session after mount (localStorage), so server and client render the same first frame.
@@ -30,8 +32,10 @@ export default function ClaimForm({ initialState, credits }: { initialState: Sta
   if (initialState === 'after') {
     return (
       <div className="mp-panel">
-        <p className="mp-label">The live event has ended</p>
-        <p className="mp-standfirst" style={{ marginTop: 10 }}>This bonus was for live attendees only.</p>
+        <p className="mp-label">The claim window has closed</p>
+        <p className="mp-standfirst" style={{ marginTop: 10 }}>
+          New to Mindy? <a className="mp-link" href="/pricing#plans">Start a 14-day free trial</a>.
+        </p>
       </div>
     );
   }
@@ -90,8 +94,9 @@ export default function ClaimForm({ initialState, credits }: { initialState: Sta
     return (
       <div className="mp-panel" style={{ display: 'grid', gap: 14 }}>
         <p className="mp-label">Sign in to claim</p>
-        <p className="mp-standfirst">Sign in to Mindy (or create your free account) with the email you registered with. You&apos;ll come right back here.</p>
+        <p className="mp-standfirst">Already use Mindy? Sign in to your account. You&apos;ll come right back here.</p>
         <div><ButtonLink href={SIGN_IN_HREF}>Sign in to claim {credits} credits</ButtonLink></div>
+        <p className="mp-meta">New to Mindy? First <a className="mp-link" href={TRIAL_HREF}>start your 14-day free trial</a>, then come back to this page and sign in.</p>
       </div>
     );
   }
@@ -157,7 +162,7 @@ export default function ClaimForm({ initialState, credits }: { initialState: Sta
         {status === 'sending' ? 'Adding your credits…' : `Claim ${credits} credits`}
       </Button>
       {needsSignIn && <a className="mp-link" href={SIGN_IN_HREF}>Sign in with a different email</a>}
-      <p className="mp-meta">One claim per registered email.</p>
+      <p className="mp-meta">One claim per Mindy account.</p>
     </form>
   );
 }

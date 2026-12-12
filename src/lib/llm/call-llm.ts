@@ -12,6 +12,11 @@
  * Use: const text = await callLLM({ system, user, json: true, maxTokens });
  */
 import { recordLlmUsage } from './usage-cost';
+import { normalizeUsage, type TokenUsage as NormalizedUsage } from './usage-normalize';
+import { groqChatParams } from './groq-models';
+import { allowedOrDefault } from './model-makers';
+import { isReasoningFamily, openAiChatParams } from '@/lib/chat/planner-config';
+import { CALL_LLM_SLOTS, jobSlots, resolveSlot, type CallLlmSlotId } from './model-table';
 
 // Per-JOB chains (Eric: Claude's limits hit fast + it's pricey — use it ONLY for
 // low-volume high-value calls, NEVER bulk extraction). The job determines which
@@ -40,7 +45,8 @@ export interface LlmOpts {
   // exactly which providers ever see their data. Default 'standard' = today's
   // behavior (non-PII: SAM notices, agency data, public RFP text).
   dataClass?: 'standard' | 'sensitive';
-  // Cost attribution (usage-cost.ts). Optional — when set, every successful call
+  // Cost attribution (usage-cost.ts). Every successful call is logged (unnamed → 'untagged'); name it so the call
+  // is attributable. Originally: when set, every successful call
   // is logged to llm_usage_log with its real token cost so per-user / per-tool
   // spend becomes MEASURED, not estimated. `tool` = the feature (e.g. 'chat',
   // 'proposal_draft', 'briefing'); `userEmail` = who to bill it to (null for
@@ -49,24 +55,25 @@ export interface LlmOpts {
   userEmail?: string | null;
 }
 
-export type Provider = 'groq70b' | 'groq8b' | 'claude' | 'openai' | 'grok';
+export type Provider = CallLlmSlotId;
 
 // EXTRACTION = high volume (every doc, chunked) → cheap/fast only, NO Claude.
 //   The cache absorbs most of these anyway.
-// DRAFTING   = low volume (user-triggered) → Groq quality, Claude as fallback.
+// DRAFTING   = low volume (user-triggered) → Claude for quality.
 // REFEREE    = once per proposal, must differ from drafter → Claude first.
+//
+// Groq is OUTAGE COVER in every chain, after the provider that answers today. Groq shut down the Llama models these
+// chains used to lead with on 2026-08-16 (groq-models.ts), so since then every extraction call failed twice on Groq
+// before OpenAI answered, and every drafting fallback skipped straight past Groq to OpenAI. Putting OpenAI ahead of
+// Groq keeps the model that answers in production unchanged; Groq's gpt-oss replacements now answer only when the
+// providers ahead of it fail.
+// Order per job lives in model-table.ts (MODEL_TABLE, jobs llm.*), with the reasons for each order.
+const chainFor = (job: LlmJob) => jobSlots(`llm.${job}`).map((slot) => slot.id as Provider);
 const JOB_CHAINS: Record<LlmJob, Provider[]> = {
-  extraction: ['groq8b', 'groq70b', 'openai', 'grok'],   // no Claude — bulk
-  // Drafting leads with Claude for QUALITY (Eric QC: Groq wrote "Agile sprints"
-  // for a construction job). Low volume — user-triggered per section — so
-  // Claude's limits are fine; Groq 70B is the fast fallback.
-  drafting:   ['claude', 'groq70b', 'openai', 'grok'],
-  referee:    ['claude', 'openai', 'groq70b'],            // Claude OK — 1x/proposal
-  // REASONING = user-facing RFP extraction/judgment (chat, bid-gates) where Groq
-  // is too weak BUT Claude isn't scalable at $149/mo (Eric: a user could run a
-  // $200 Claude bill). GPT-4o-mini is near-Claude quality at ~20-40x lower cost →
-  // the default. Groq is the cheap fallback; Claude is a last resort only.
-  reasoning:  ['openai', 'groq70b', 'claude'],
+  extraction: chainFor('extraction'), // no Claude — bulk
+  drafting: chainFor('drafting'),     // Claude first for quality (low volume)
+  referee: chainFor('referee'),       // Claude OK — 1x/proposal
+  reasoning: chainFor('reasoning'),   // OpenAI first; Claude, then Groq
 };
 const DEFAULT_CHAIN: Provider[] = JOB_CHAINS.extraction;
 
@@ -112,7 +119,8 @@ function hasKey(p: Provider): boolean {
   }
 }
 
-interface TokenUsage { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
+/** Normalized usage (usage-cost.ts) + the total. prompt_tokens is the whole prompt, cache counts included. */
+type TokenUsage = NormalizedUsage & { total_tokens?: number };
 interface CallResult { text: string; provider: Provider; model?: string; usage?: TokenUsage }
 
 async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { retry: true } | null> {
@@ -120,7 +128,7 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
   const temp = opts.temperature ?? 0.3;
   try {
     if (p === 'claude') {
-      const model = process.env.LLM_CLAUDE_MODEL || 'claude-haiku-4-5-20251001';
+      const model = resolveSlot(CALL_LLM_SLOTS.claude);
       // New-generation Claude (Sonnet 5 / Opus 4.7+ / Fable 5) REJECTS any
       // non-default temperature/top_p/top_k with a 400. Older models (Haiku 4.5,
       // Sonnet/Opus 4.x) still accept temperature. So only send `temperature` on
@@ -140,16 +148,17 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
       if (res.status === 429 || res.status === 529 || res.status === 400) return { retry: true };
       if (!res.ok) return { retry: true };
       const j = await res.json();
-      // Anthropic usage shape → normalize to {prompt,completion,total}.
-      const u = j.usage ? { prompt_tokens: j.usage.input_tokens, completion_tokens: j.usage.output_tokens, total_tokens: (j.usage.input_tokens || 0) + (j.usage.output_tokens || 0) } : undefined;
+      // Anthropic usage shape → normalized (input_tokens excludes cache reads/writes; normalizeUsage adds them back).
+      const nu = normalizeUsage(j.usage);
+      const u = nu ? { ...nu, total_tokens: (nu.prompt_tokens || 0) + (nu.completion_tokens || 0) } : undefined;
       return { text: j.content?.[0]?.text || '', provider: p, model, usage: u };
     }
     // OpenAI-compatible providers (Groq, OpenAI, Grok all share the schema).
     const cfg = {
-      groq70b: { url: 'https://api.groq.com/openai/v1/chat/completions', key: process.env.GROQ_API_KEY, model: process.env.PROPOSAL_GROQ_MODEL || 'llama-3.3-70b-versatile' },
-      groq8b: { url: 'https://api.groq.com/openai/v1/chat/completions', key: process.env.GROQ_API_KEY, model: 'llama-3.1-8b-instant' },
-      openai: { url: 'https://api.openai.com/v1/chat/completions', key: process.env.OPENAI_API_KEY, model: opts.openaiModel || process.env.LLM_OPENAI_MODEL || 'gpt-4o-mini' },
-      grok: { url: 'https://api.x.ai/v1/chat/completions', key: process.env.GROK_API_KEY, model: process.env.LLM_GROK_MODEL || 'grok-3' },
+      groq70b: { url: 'https://api.groq.com/openai/v1/chat/completions', key: process.env.GROQ_API_KEY, model: resolveSlot(CALL_LLM_SLOTS.groq70b) },
+      groq8b: { url: 'https://api.groq.com/openai/v1/chat/completions', key: process.env.GROQ_API_KEY, model: resolveSlot(CALL_LLM_SLOTS.groq8b) },
+      openai: { url: 'https://api.openai.com/v1/chat/completions', key: process.env.OPENAI_API_KEY, model: opts.openaiModel ? allowedOrDefault(opts.openaiModel, resolveSlot(CALL_LLM_SLOTS.openai), 'callLLM openaiModel') : resolveSlot(CALL_LLM_SLOTS.openai) },
+      grok: { url: 'https://api.x.ai/v1/chat/completions', key: process.env.GROK_API_KEY, model: resolveSlot(CALL_LLM_SLOTS.grok) },
     }[p]!;
     const res = await fetch(cfg.url, {
       method: 'POST',
@@ -157,7 +166,12 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
       body: JSON.stringify({
         model: cfg.model,
         messages: [{ role: 'system', content: opts.system }, { role: 'user', content: opts.user }],
-        max_tokens: max, temperature: temp,
+        // A GPT-5/6/o-series model on the openai slot takes the reasoning-family shape (max_completion_tokens +
+        // reasoning_effort 'none', no temperature): sent max_tokens + temperature it returns a 400 and the chain fell
+        // through to Groq without saying so. Every other model keeps max_tokens + temperature, unchanged.
+        ...(p === 'openai' && isReasoningFamily(cfg.model)
+          ? openAiChatParams(cfg.model, { temperature: temp, maxTokens: max })
+          : { ...(p === 'groq70b' || p === 'groq8b' ? groqChatParams(cfg.model, max) : { max_tokens: max }), temperature: temp }),
         ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
       }),
     });
@@ -165,7 +179,9 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
     if ([429, 413, 400, 403, 401, 503].includes(res.status)) return { retry: true };
     if (!res.ok) return { retry: true };
     const j = await res.json();
-    return { text: j.choices?.[0]?.message?.content || '', provider: p, model: cfg.model, usage: j.usage };
+    // OpenAI-compatible usage → normalized (cached_tokens / reasoning_tokens kept; null when not reported).
+    const ou = normalizeUsage(j.usage);
+    return { text: j.choices?.[0]?.message?.content || '', provider: p, model: cfg.model, usage: ou ? { ...ou, total_tokens: j.usage?.total_tokens ?? (ou.prompt_tokens || 0) + (ou.completion_tokens || 0) } : undefined };
   } catch {
     return { retry: true };
   }
@@ -199,18 +215,17 @@ export async function callLLM(opts: LlmOpts): Promise<{ text: string; provider: 
   for (const p of chain) {
     const r = await callProvider(p, opts);
     if (r && 'text' in r && r.text) {
-      // Cost attribution — log the real token cost when a `tool` is provided.
+      // Cost attribution: EVERY successful call is logged (#2970). A caller that names no `tool` is logged as
+      // 'untagged' instead of not at all: 9 of 22 call sites passed none, so their spend was invisible.
       // Fire-and-forget: recordLlmUsage swallows its own errors and never blocks.
-      if (opts.tool) {
-        void recordLlmUsage({
-          userEmail: opts.userEmail ?? null,
-          tool: opts.tool,
-          job: opts.job,
-          provider: r.provider,
-          model: r.model,
-          usage: r.usage,
-        });
-      }
+      void recordLlmUsage({
+        userEmail: opts.userEmail ?? null,
+        tool: opts.tool || 'untagged',
+        job: opts.job ?? 'extraction',
+        provider: r.provider,
+        model: r.model,
+        usage: r.usage,
+      });
       return r;
     }
     lastErr = `${p} unavailable`;

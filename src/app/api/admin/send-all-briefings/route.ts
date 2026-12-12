@@ -12,13 +12,18 @@
  * accepted and type=all sends daily + weekly only.
  */
 
+import { reportedOffers, offersCompetitionLevel } from '@/lib/opportunities/offers';
 import { NextRequest, NextResponse } from 'next/server';
 import { expandNaicsForBriefing as expandNaicsCodes } from '@/lib/briefings/naics-briefing-expansion';
 import Anthropic from '@anthropic-ai/sdk';
+import { CLAUDE_QUALITY_MODEL, claudeResponseText, claudeShortCallParams } from '@/lib/llm/claude-models';
 import { createClient } from '@supabase/supabase-js';
 import { sendEmail } from '@/lib/send-email';
 import { fetchSamOpportunities, fetchSamOpportunitiesFromCache, SAMOpportunity } from '@/lib/briefings/pipelines/sam-gov';
+import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
 import agencySatData from '@/data/agency-sat-friendliness.json';
+import { MINDY_PREFERENCES_URL } from '@/lib/mindy/email-branding';
+import { recordLlmUsage } from '@/lib/llm/usage-cost';
 
 // Helper: Get SAT "Easy Entry" badge for an agency
 /**
@@ -171,7 +176,8 @@ interface ContractForBriefing {
   daysUntilExpiration: number;
   setAside: string;
   description: string;
-  numberOfBids?: number;
+  /** null = not reported on the award (never 0). */
+  numberOfBids?: number | null;
   competitionLevel?: string;
 }
 
@@ -239,7 +245,7 @@ function getSupabase() {
   // 1. SAM.gov Opportunities for Daily Brief (ACTIVE solicitations)
   const SAM_API_KEY = process.env.SAM_API_KEY || '';
   let samOpportunities: SAMOpportunity[] = [];
-  let samDebug: { keyPresent: boolean; keyPrefix: string; fetchError?: string; totalRecords?: number } = {
+  let samDebug: { keyPresent: boolean; keyPrefix: string; totalRecords?: number } = {
     keyPresent: !!SAM_API_KEY,
     keyPrefix: SAM_API_KEY ? SAM_API_KEY.substring(0, 15) + '...' : 'NO KEY',
   };
@@ -253,12 +259,18 @@ function getSupabase() {
       naicsCodes: expandedNaics.slice(0, 10),
       limit: 50,
     });
+    if (samResult.queryStatus === 'error') {
+      return NextResponse.json({ success: false, error: openSearchFailureReason(samResult.queryError) }, { status: 503 });
+    }
     samOpportunities = samResult.opportunities;
     samDebug.totalRecords = samResult.totalRecords;
     console.log(`[SendAllBriefings] SAM.gov CACHE: ${samOpportunities.length} active opportunities found (total: ${samResult.totalRecords})`);
   } catch (err) {
     console.error('[SendAllBriefings] SAM.gov cache fetch error:', err);
-    samDebug.fetchError = err instanceof Error ? err.message : String(err);
+    return NextResponse.json({
+      success: false,
+      error: openSearchFailureReason({ message: err instanceof Error ? err.message : String(err) }),
+    }, { status: 503 });
   }
 
   // 2. USASpending for Weekly Deep Dive (RECOMPETE intel)
@@ -303,12 +315,9 @@ function getSupabase() {
             const endDate = periodPerf.end_date || award['End Date'] || '';
             const daysUntil = endDate ? Math.ceil((new Date(endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : 180;
 
-            const numberOfBids = parseInt(contractData.number_of_offers_received || '0', 10) || 0;
-            let competitionLevel: 'sole_source' | 'low' | 'medium' | 'high' = 'medium';
-            if (numberOfBids === 0) competitionLevel = 'sole_source';
-            else if (numberOfBids <= 2) competitionLevel = 'low';
-            else if (numberOfBids <= 5) competitionLevel = 'medium';
-            else competitionLevel = 'high';
+            // Not reported → null + 'unknown' — never "0 bids" / sole source (offers.ts).
+            const numberOfBids = reportedOffers(contractData.number_of_offers_received);
+            const competitionLevel = offersCompetitionLevel(numberOfBids);
 
             allContracts.push({
               contractNumber: detail.piid || award['Award ID'],
@@ -319,7 +328,7 @@ function getSupabase() {
               naicsCode: naics,
               expirationDate: endDate,
               daysUntilExpiration: daysUntil,
-              setAside: contractData.extent_competed_description || 'Full & Open',
+              setAside: contractData.type_set_aside_description || 'Not reported',
               description: detail.description || `Federal contract in NAICS ${naics}`,
               numberOfBids,
               competitionLevel,
@@ -516,12 +525,14 @@ Return ONLY valid JSON.`;
 
   try {
     const message = await anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 2000,
+      model: CLAUDE_QUALITY_MODEL,
+      ...claudeShortCallParams(CLAUDE_QUALITY_MODEL, 2000),
       messages: [{ role: 'user', content: prompt }],
     });
+    // Cost attribution (#2970): this direct Claude call logged nothing.
+    void recordLlmUsage({ tool: 'briefing_send', job: 'sam_daily_brief', provider: 'claude', model: CLAUDE_QUALITY_MODEL, usage: message.usage });
 
-    const text = message.content[0].type === 'text' ? message.content[0].text : '';
+    const text = claudeResponseText(message.content);
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (jsonMatch) {
       const data = JSON.parse(jsonMatch[0]);
@@ -889,7 +900,7 @@ function generateDailyEmailHtmlFromSam(briefing: SamDailyBriefing, userEmail?: s
     <div class="footer">
       <p>Generated by <strong>GovCon Giants AI</strong></p>
       <span class="source-badge">Data Source: SAM.gov Opportunities API</span>
-      <p style="margin-top: 12px;"><a href="https://getmindy.ai/alerts/preferences">Manage Preferences</a> | <a href="https://shop.govcongiants.com/briefings">View All Briefings</a></p>
+      <p style="margin-top: 12px;"><a href="${MINDY_PREFERENCES_URL}">Manage Preferences</a> | <a href="https://shop.govcongiants.com/briefings">View All Briefings</a></p>
     </div>
   </div>
 </body>
@@ -976,17 +987,20 @@ DISPLACEMENT ANGLES TO IDENTIFY:
 - 8(a) → unrestricted transitions
 - M&A integration friction
 - Performance issues (low numberOfBids = vulnerable)
+- numberOfBids null / competitionLevel "unknown" means the offer count was NOT REPORTED: say "offers not reported", never "0 bids", "sole source" or "1 bidder"
 - Contracts with competitionLevel "sole_source" or "low" are high priority
 
 Return ONLY valid JSON with exactly 5 opportunities, 2 teaming plays, and 3 must-watch items.`;
 
   const message = await anthropic.messages.create({
-    model: 'claude-sonnet-4-20250514',
-    max_tokens: 4000,
+    model: CLAUDE_QUALITY_MODEL,
+    ...claudeShortCallParams(CLAUDE_QUALITY_MODEL, 4000),
     messages: [{ role: 'user', content: prompt }],
   });
+  // Cost attribution (#2970): this direct Claude call logged nothing.
+  void recordLlmUsage({ tool: 'briefing_send', job: 'daily_brief', provider: 'claude', model: CLAUDE_QUALITY_MODEL, usage: message.usage });
 
-  const text = message.content[0].type === 'text' ? message.content[0].text : '';
+  const text = claudeResponseText(message.content);
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   const data = JSON.parse(jsonMatch?.[0] || '{}');
 
@@ -1278,12 +1292,14 @@ CRITICAL REQUIREMENTS:
 Return ONLY valid JSON with ALL required fields populated.`;
 
   const message = await anthropic.messages.create({
-    model: 'claude-sonnet-4-20250514',
-    max_tokens: 6000,
+    model: CLAUDE_QUALITY_MODEL,
+    ...claudeShortCallParams(CLAUDE_QUALITY_MODEL, 6000),
     messages: [{ role: 'user', content: prompt }],
   });
+  // Cost attribution (#2970): this direct Claude call logged nothing.
+  void recordLlmUsage({ tool: 'briefing_send', job: 'weekly_deep_dive', provider: 'claude', model: CLAUDE_QUALITY_MODEL, usage: message.usage });
 
-  const text = message.content[0].type === 'text' ? message.content[0].text : '';
+  const text = claudeResponseText(message.content);
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   const data = JSON.parse(jsonMatch?.[0] || '{}');
 

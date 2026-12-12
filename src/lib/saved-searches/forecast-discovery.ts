@@ -22,11 +22,12 @@ import type { SavedSearchFilters } from './types';
 /**
  * The saved keys that shape the Forecast horizon — the keys the map client sends to
  * /api/app/forecast-map (opportunity-map/route.ts `_buildOppUrl`, m==='forecast'): q, agency, naics,
- * state. It also sends `setAside`, which the canonical Forecast builder does not read. It never sends
- * `psc` for Forecast, so a saved PSC must not reach the builder here either: the builder would
- * crosswalk it to NAICS and the alert would watch a different market than the restored map shows.
+ * state, and `setAside` (the checkbox; the client sends `_merge(setAside, setAsideMulti)`, applied as a surface
+ * filter: forecast-set-aside-filter.ts). It never sends `psc` for Forecast, so a saved PSC must not reach the
+ * builder here either: the builder would crosswalk it to NAICS and the alert would watch a different market than
+ * the restored map shows.
  */
-export const SAVED_SEARCH_FORECAST_KEYS = ['q', 'agency', 'naics', 'state'] as const;
+export const SAVED_SEARCH_FORECAST_KEYS = ['q', 'agency', 'naics', 'state', 'setAside'] as const;
 
 /**
  * Saved filters that already define a market on their own, so an exclusion-only `q` ("-computers")
@@ -72,10 +73,19 @@ export function savedSearchHasSurfaceScope(filters: SavedSearchFilters): boolean
 }
 
 /** One saved search → the canonical Forecast request (plan + applier) under SAVED_SEARCH_POLICY. */
+/**
+ * The set-aside a restored map sends to Forecast: the client merges the single and multi-select fields
+ * (`_merge(FILT.setAside, FILT.setAsideMulti)` in opportunity-map/route.ts). Null when neither is saved.
+ */
+export function savedSetAside(filters: SavedSearchFilters): string | null {
+  const parts = [savedValue(filters, 'setAside'), savedValue(filters, 'setAsideMulti')].filter((v): v is string => !!v && !!v.trim());
+  return parts.length ? parts.join(',') : null;
+}
+
 export function savedSearchForecastRequest(filters: SavedSearchFilters, ctx?: PlanContext): MapsForecastRequest {
   const allowed = new Set<string>(SAVED_SEARCH_FORECAST_KEYS);
   return forecastDiscoveryRequest(
-    (k) => (allowed.has(k) ? savedValue(filters, k) : null),
+    (k) => (!allowed.has(k) ? null : k === 'setAside' ? savedSetAside(filters) : savedValue(filters, k)),
     SAVED_SEARCH_POLICY,
     { ctx: ctx ?? contextFor(), hasSurfaceScope: savedSearchHasSurfaceScope(filters) },
   );

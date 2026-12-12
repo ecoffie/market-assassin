@@ -124,11 +124,16 @@ export async function POST(request: NextRequest) {
       success: true,
       url: report.deliverable.url,
       report_id: report.deliverable.report_id,
+      // When the hosted link stops working (null = no expiry recorded).
+      expires_at: report.deliverable.expires_at ?? null,
       subject: report.subject,
       summary: report.summary,
       // The UI surfaces the honest-gap note when an axis came back thin.
       degraded: report._meta?.degraded ?? false,
       sections_grounded: report._meta?.sections_grounded ?? null,
+      sections_failed: report._meta?.sections_failed ?? [],
+      sections_not_measured: report._meta?.sections_not_measured ?? [],
+      section_status: report._meta?.section_status ?? [],
     });
   } catch (err) {
     console.error('[market-report] generate failed:', err);

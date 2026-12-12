@@ -5,7 +5,7 @@
  * both assumed. Answers: what MCP is in plain terms, why a GovCon user wants Mindy
  * inside their AI agent, what it unlocks (the four tool layers, grounded in the real
  * catalog), the no-fabrication contract (the trust moat), who it's for → CTAs to
- * Connect (/mcp) and See pricing (/mcp/pricing). Copy sourced from
+ * Connect (/mcp) and Credit plans for AI agents (/mcp/pricing). Copy sourced from
  * docs/marketing/MCP-WHITEPAPER.md; tool names are the real, live ones.
  *
  * Server component (no interactivity) — matches the /mcp dark design system so it
@@ -33,7 +33,7 @@ const LAYERS: { k: string; title: string; blurb: string; tools: { n: string; d: 
     tools: [
       { n: 'search_sam_opportunities', d: 'Open solicitations by keyword / NAICS / set-aside' },
       { n: 'get_expiring_contracts', d: 'Contracts expiring soon — your recompete targets' },
-      { n: 'get_agency_forecasts', d: 'Planned buys 6–18 months before they hit SAM' },
+      { n: 'get_agency_forecasts', d: 'Planned buys before they hit SAM' },
       { n: 'get_solicitation_documents', d: 'The full RFP — SOW/PWS and attachments as text' },
     ],
   },
@@ -53,7 +53,7 @@ const LAYERS: { k: string; title: string; blurb: string; tools: { n: string; d: 
     title: 'Agency & award intelligence',
     blurb: 'The buyer beneath the department label — the specific buying office, its budget trend, its set-aside behavior, and the named people who actually buy.',
     tools: [
-      { n: 'search_federal_contacts', d: 'Named POCs at a specific buying office (~167K rows)' },
+      { n: 'search_federal_contacts', d: 'Named POCs at a specific buying office' },
       { n: 'get_sba_goaling_share', d: 'Small-business goals vs. actual set-aside obligations' },
       { n: 'search_agency_opps_by_office', d: 'Opportunities anchored to one buying office' },
       { n: 'get_agency_intel', d: 'The buyer brief — priorities, spend and angles' },
@@ -64,7 +64,6 @@ const LAYERS: { k: string; title: string; blurb: string; tools: { n: string; d: 
     title: 'Proprietary & proposal',
     blurb: 'The moat — 8 years of GovCon coaching no public API holds, plus a full stateless bid loop: bid/no-bid → compliance matrix → draft → independent referee.',
     tools: [
-      { n: 'get_winning_playbook', d: 'Grounded "how to win this" coaching — the moat' },
       { n: 'evaluate_bid_decision', d: 'The 5-gate / 10-factor bid/no-bid, scored' },
       { n: 'extract_compliance_matrix', d: 'Every shall/must + Section L/M/C requirement' },
       { n: 'referee_proposal_compliance', d: 'An independent model reviews the draft vs. the matrix' },
@@ -111,7 +110,10 @@ export default function McpAboutPage() {
               Start 14-day free trial
             </Link>
             <Link href="/mcp/pricing" className="rounded-none border border-(--mp-line) bg-(--mp-surface) px-5 py-2.5 text-sm font-medium text-(--mp-ink) transition hover:bg-(--mp-wash)">
-              See pricing
+              Credit plans for AI agents
+            </Link>
+            <Link href="/mcp/setup" className="rounded-none border border-(--mp-line) bg-(--mp-surface) px-5 py-2.5 text-sm font-medium text-(--mp-ink) transition hover:bg-(--mp-wash)">
+              Step-by-step setup guide
             </Link>
           </div>
           <p className="mx-auto mt-3 text-[12px] text-(--mp-muted)">No API key — you sign in through your browser. 14-day free trial.</p>
@@ -150,10 +152,8 @@ export default function McpAboutPage() {
           </p>
           <ul className="mt-5 grid gap-3 sm:grid-cols-2">
             {[
-              ['The winning-playbook corpus', '8 years of course, proposal-template & podcast content that answers "how do I actually win this" — no public API has it.'],
               ['Office-level buying contacts', 'The named contracting officers & small-business POCs at a specific buying office — not the whole-department firehose.'],
-              ['A curated SBLO teaming roster', 'The Small Business Liaison at 200 primes, re-researched and verified — so an agent knows who to call to team.'],
-              ['The podcast lesson corpus', 'Real lessons from real contractor & agency guests, matched by topic, agency, or set-aside.'],
+              ['A curated SBLO teaming roster', 'The Small Business Liaison at major primes, re-researched and verified — so an agent knows who to call to team.'],
             ].map(([t, d]) => (
               <li key={t} className="rounded-none border border-(--mp-line) bg-(--mp-wash) p-4">
                 <div className="text-[13.5px] font-semibold text-(--mp-navy)">{t}</div>
@@ -217,7 +217,7 @@ export default function McpAboutPage() {
               Start 14-day free trial
             </Link>
             <Link href="/mcp/pricing" className="rounded-none border border-(--mp-line) bg-(--mp-surface) px-6 py-3 text-sm font-medium text-(--mp-ink) transition hover:bg-(--mp-wash)">
-              See pricing
+              Credit plans for AI agents
             </Link>
           </div>
           <p className="mx-auto mt-4 text-[12px] text-(--mp-muted)">14-day free trial of Pro or Team. Already a member? <Link href="/mcp" className="underline underline-offset-2">Connect your agent</Link>.</p>

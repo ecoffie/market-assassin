@@ -7,6 +7,7 @@
  */
 import { queryForecastsWithFallback, type ForecastRow, type ForecastSourceFreshness } from '@/lib/forecasts/query';
 import { mcpFlags } from '@/lib/mcp/flags';
+import { SET_ASIDE_PLAIN_MEANING } from '@/lib/opportunities/set-aside-glossary';
 import { resolveForecastAgencies } from '@/lib/forecasts/agency-identity';
 import type { ForecastCoverage, ForecastCoverageGap } from '@/lib/discovery/plan';
 
@@ -58,6 +59,8 @@ export interface ForecastsToolResult {
     /** Every requested agency the forecast data cannot answer for, with the reason. Never counted as zero. */
     coverage_gaps?: ForecastCoverageGap[];
     result_state?: 'unavailable';
+    /** Plain meaning of set-aside labels (e.g. Full and Open = anyone may compete, not "open now"). Only with rows. */
+    set_aside_meaning?: string;
     /** Freshness per agency among the returned rows (stalest first). Each row also carries as_of + source_url, scoped by source_link_scope: no publisher gives a per-forecast URL, so it is a listing page, a whole-feed file, a related solicitation, or null — never the record. */
     sources: ForecastSourceFreshness[];
     /** Agencies whose newest returned row is older than 45 days (or of unknown age). */
@@ -120,6 +123,7 @@ export async function agencyForecasts(input: ForecastsToolInput): Promise<Foreca
       snapshot_at: res.snapshot_at ?? null,
       coverage,
       ...(gaps.length ? { coverage_gaps: gaps } : {}),
+      ...(grounded ? { set_aside_meaning: SET_ASIDE_PLAIN_MEANING } : {}),
       ...(res.served_from === 'last_good' ? { billing_outcome: 'nonbillable_system_failure' as const } : {}),
     },
   };
@@ -127,7 +131,7 @@ export async function agencyForecasts(input: ForecastsToolInput): Promise<Foreca
     const top = res.forecasts[0];
     result._ai_hint = {
       summary: res.served_from === 'last_good'
-        ? `Live forecast lookup errored; these ${res.forecasts.length} results are a saved answer from ${res.snapshot_at}. Say so; do not present them as current.`
+        ? `Live forecast lookup errored; these ${res.forecasts.length} results are a saved answer from an earlier lookup and may be out of date. Say so in words (no date); do not present them as current.`
         : res.degraded
         ? 'Forecast lookup errored — retry; do not state there are no forecasts.'
         : grounded

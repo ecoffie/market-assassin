@@ -5,7 +5,7 @@
  * Rules (Eric, 2026-11-17), enforced here, never trusted to the model:
  *   - GROUNDING: the engine validator (src/lib/documents/validate.ts) decides. LABEL, DON'T REFUSE: Ask
  *     Mindy runs one tool round per turn, so an uncited or unsupported fact is repaired on the FIRST call
- *     by demoteUncitedFacts (→ "Unverified — no source"; decision-critical ones omitted) and saved.
+ *     by demoteUncitedFacts (→ "Unverified: no source"; decision-critical ones omitted) and saved.
  *     Structural errors and unknown values are refused with the exact allowed values. Common source-kind
  *     names are normalized first (uploaded_file → upload, fpds → usaspending, sam.gov → sam_notice).
  *   - ASSUMPTIONS NEVER HARDEN: a revision whose model re-emits a prior ASSUMPTION as a fact is refused
@@ -24,7 +24,9 @@ import { DOC_SCHEMA, labeledUnits, type DocModel } from '@/lib/documents/model';
 import { validateDocModel, demoteUncitedFacts, repairDocModelStructure, hardenedAssumptions, repeatedSentences, fixtureMarkers, neverAnAssumption, citedObservationAsAssumption, BLOCK_TYPE_VALUES, CLAIM_VALUES, SOURCE_KIND_VALUES } from '@/lib/documents/validate';
 import { renderDocument } from '@/lib/documents';
 import { modelHasTables } from '@/lib/documents/render-spreadsheet';
+import { captureVaultEpoch, extendVaultEpoch, type VaultEpoch } from '@/lib/vault/write-fence';
 import { saveGeneratedDocument, type GeneratedDb, type GeneratedFormat } from '@/lib/vault/generated';
+import { htbnHeadingMissing, HTBN_HEADING } from '@/lib/ask-mindy/how-they-buy-now';
 import type { VaultStorage, VaultUploadInput } from '@/lib/vault/upload';
 import { detectProhibitedMarkings, markingRefusalMessage } from '@/lib/vault/marking-detect';
 import { vaultEmailFor, WORKSPACE_UNCONFIRMED_NOTE, type ChatActingScope } from './chat-acting-scope';
@@ -39,12 +41,13 @@ const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 
 const str = { type: 'string' };
 const cites = { type: 'array', items: { type: 'string' }, description: 'Source ids from doc_model.sources that support this statement.' };
-const claim = { type: 'string', enum: [...CLAIM_VALUES], description: "fact = cites a source; assumption = a planning premise (add origin if uncited); recommendation; unverified; context = only in a role 'about' section, no numbers." };
+const claim = { type: 'string', enum: [...CLAIM_VALUES], description: "fact = a statement about the world; cites a source; assumption = a planning premise (add origin if uncited); recommendation = a suggested action or a service offer (a figure in it cites); unverified; context = text about the DOCUMENT (how to read it, method, coverage), only in a role 'about' section, with no numbers, dates or company names. A heading or section intro is never a block: use a section heading (level 2 for a sub-heading)." };
 
 /** The document schema the model fills, with every allowed value stated (live failure 2026-11-17: guessed source kinds were refused). */
 const DOC_MODEL_SCHEMA = {
   type: 'object',
   properties: {
+    kind: { type: 'string', enum: ['report', 'capability_statement'], description: "Document type. 'capability_statement' renders the ONE-PAGE capability statement layout (see the tool description); omit for every other document." },
     title: str,
     subtitle: str,
     preparedFor: str,
@@ -64,7 +67,8 @@ const DOC_MODEL_SCHEMA = {
         properties: {
           id: str,
           heading: str,
-          role: { type: 'string', enum: ['about'], description: "Only for a short 'how to read / method / limitations' section." },
+          level: { type: 'integer', enum: [1, 2], description: "1 = a main section (default); 2 = a sub-heading inside the main section before it. Every sub-heading is a level-2 section with its own heading, never a short paragraph inside another section." },
+          role: { type: 'string', enum: ['about'], description: "For 'How to read this' and 'Sources and coverage' (method, limitations): general method text is claim 'context' (no numbers, dates, company names, awards, incumbents, set-asides, eligibility, certifications or competition); a line naming where facts come from is a fact citing that source." },
           blocks: {
             type: 'array',
             items: {
@@ -105,7 +109,7 @@ export const CREATE_DOCUMENT_TOOL_DEF = {
   function: {
     name: CREATE_DOCUMENT,
     description:
-      "Create a document file — a client-ready PDF and an editable Word file (and Excel/CSV when the model has tables or the user asks for a spreadsheet) — and save it privately to the user's Vault. CALL THIS whenever the user asks to create, make, write up, export, download or save a document, report, PDF, Word file, Excel, spreadsheet, CSV, capability statement, brief or deliverable. Build it from the content already prepared in this conversation — INCLUDING the user's uploaded company material (capabilities, approach, company facts) and any rewrite you just gave them — not only the market research; do not run new searches first unless the user asks for new research. The user's own description of their company from their upload is a 'fact' that cites the upload: declare a source { kind: 'upload', recordId: <the upload's document_id>, label: <file name> } and cite it; never label it an assumption and never leave it out. Certifications, contract awards, past performance and eligibility may appear ONLY when the uploaded text states them, as facts citing the upload — never invented and never as assumptions. Label every block (an uncited fact is saved labeled \"Unverified — no source\"). Every declared source should be cited by at least one block. Write for a busy small-business owner who is not an AI expert: short sentences, plain English, no jargon without a one-line gloss in parentheses, concrete next steps. CHOOSING LENGTH: (1) If the user asks for a short strategy / capture / pursuit brief, use EXACTLY these body headings in order — 'About the company', 'Where demand is', 'How you fit', 'Next 30 days' — plus an optional role-'about' section 'How to read this'; keep each section to at most 3 short paragraphs or 1 table + 3 bullets. (2) If the user asks for a market research report, comprehensive report, full report, deep dive, or similar, DO NOT force that short brief shape — build a professional multi-section research report with a cover subtitle and an executive summary. ORDER: lead with the answer — the executive summary states the top prioritized opportunities and the recommended moves in plain English, followed by a 'Priority opportunities and recommendations' section (ranked; each with the buyer, why it fits, and the next step) — THEN the supporting evidence: agency/buyer analysis, contractor/competition tables, contract history when researched, then citations, assumptions and limits. PROCUREMENT PATHWAYS: when the conversation's tool results cover them, include a section on how the work is actually bought — contract vehicles / IDIQs / GWACs and who holds them now (current holders and incumbents), open sources-sought / RFI / pre-solicitation notices, forecasts, recompete and expiration timing, and the set-asides in play. Omit what was not researched or say plainly that it was not checked; never fill a gap with a guess. WHAT IT MEANS: do not stop at data. Turn the evidence into business meaning — where to compete, which buyers to approach first, which vehicles to get on, which incumbents to displace or team with, what drives the demand, and concrete next actions with a time frame; label these 'recommendation' and tie each to the facts that support it. CITATIONS: one source per underlying record when the tool results provide a record URL or id — a USAspending award page (usaspending.gov/award/...), a SAM.gov notice link, a vehicle or solicitation number — with kind, url and recordId filled in; a generic search-page URL (usaspending.gov/search) is only the fallback for an aggregate figure that has no record. Every figure cites the source it came from. Prefer real tables over long prose. PERCENT COLUMNS: format 'pct' (tables and charts) shows a value of 1 or less as a fraction (0.284 → 28.4%) and a value above 1 as percentage points (40.93 → 40.9%); state shares consistently in one style per column, and store a share under 1% as a fraction (0.005, not 0.5). IDS: give every section and block its own unique id (sec-exec-summary, sec-vehicles, blk-top-agencies-table); a repeated id is repaired by renaming, so never rely on one. Never invent federal dollars, award counts, or agency rankings; only include figures that appear in this conversation's tool results, and label estimates vs verified facts clearly. Title the document with the company or market name (not a bare 'Report'). To revise a document Mindy made earlier, pass its document_id as revises_document_id: a new version is saved and the old one is kept.",
+      "Create a document file — a client-ready PDF and an editable Word file (and Excel/CSV when the model has tables or the user asks for a spreadsheet) — and save it privately to the user's Vault. CALL THIS whenever the user asks to create, make, write up, export, download or save a document, report, PDF, Word file, Excel, spreadsheet, CSV, capability statement, brief or deliverable. Build it from the content already prepared in this conversation — INCLUDING the user's uploaded company material (capabilities, approach, company facts) and any rewrite you just gave them — not only the market research; do not run new searches first unless the user asks for new research. The user's own description of their company from their upload is a 'fact' that cites the upload: declare a source { kind: 'upload', recordId: <the upload's document_id>, label: <file name> } and cite it; never label it an assumption and never leave it out. A file picked from a connected Google Drive or OneDrive is declared the same way ({ kind: 'upload', label: <file name> }). The company's own claims from its file, in a document prepared FOR that company (its report, capability statement, leave-behind), are facts citing the file, written AS THE FILE STATES THEM: no \"<Company> states\", no brackets, no \"reportedly\", same word (\"funded\" stays \"funded\"), never rounded or combined with Mindy figures; in a third-party email or teaming note attribute in plain words (\"<Company> has funded <the figure as the file writes it>\"). SAM beats the file on status; an eligibility claim only the file makes (8(a), HUBZone, SDVOSB, WOSB) is left out of the document and flagged in the chat answer. Doubts go in the chat, never the document. Certifications, contract awards, past performance and eligibility may appear ONLY when the uploaded text states them, as facts citing the upload — never invented and never as assumptions. Label every block (an uncited fact is saved labeled \"Unverified: no source\"). Every declared source should be cited by at least one block. LABELS (an uncited 'fact' is shown to the customer as unverified, so never label framing as a fact): a heading or sub-heading is a section heading (level 2 for a sub-heading), never a paragraph; a section intro is not needed (the heading says it) — if you keep one, it is a recommendation or it cites; 'How to read this', method and coverage text goes in a role-'about' section labeled context, and context may not mention a number, a date, a company name, awards, incumbents, set-asides, eligibility, certifications or competition (any of those makes it a claim); a coverage line that names where facts come from (\"Registration facts come from the SAM registration record\") is a fact citing that source; a suggested action or an offer of help (e.g. a review by GovCon Giants) is a recommendation; every page read on the open web (the company's site, LinkedIn, an agency page) that a statement relies on is declared as a source { kind: 'web', url, label } and cited. OUTREACH AND ACTION PLANS: a script, email or 'what to say' opens with the buyer's own buy (requirement, who won, amount, end date) and a cited buyer problem turned into what the company delivers; one real proof point (leave [brackets] when the number is not in the conversation, never invent one); two small reply-sized questions; credentials (UEI, CAGE, certifications, NAICS) last, under the signature; under 150 words; no em dashes; never open with a certification. An action plan uses these sections in order: Dates that matter (opportunity dates only), The pitch in three lines, Who buys this work here, Who to talk to and what to say (every named contact cites its source with the citation marker, i.e. cites the notice or official page declared in sources; no 'from the notice...' prose in the table or body; never an inferred email; its 'why they matter' cell names that record and the record's own date, e.g. 'primary contact on the office's newest notice (W91ZRS27QA001, Oct 28, 2026)', preferring the newest notice; a contact only on a notice older than 180 days is marked 'confirm before reaching out'; never a data-freshness date), The plan week by week (only events a source confirms), What to say on every call, Emails to send, Sources. DATES: no data-freshness dates ('as of', 'data through', 'retrieved'); deadlines, contract end dates and registration expiry stay. Write for a busy small-business owner who is not an AI expert: short sentences, plain English, no jargon without a one-line gloss in parentheses, concrete next steps. CAPABILITY STATEMENT: pass kind 'capability_statement'. Title it '<Company name> Capability Statement'; subtitle = the one-line value statement (what the company does, for whom, with its strongest proof). Use exactly these sections, in this order, short: 'Core Competencies' (bullets, at most 8), 'Past Performance' (a table Agency | Work | Value, at most 4 rows; a value only when an award record or the upload states it), 'Differentiators' (bullets, at most 5), 'Company Data' (bullets written 'Label: value': UEI, CAGE, NAICS with the primary first, PSC, certifications and set-asides, contract vehicles held; each cites the SAM registration or the upload, and a line with no source is left out), 'Point of Contact' (bullets 'Name: …', 'Phone: …', 'Email: …', 'Website: …', citing the upload). No 'How to read this' section, no executive summary, no dates. It prints on one page, so keep every bullet to one or two lines. CHOOSING LENGTH: (1) If the user asks for a short strategy / capture / pursuit brief, use EXACTLY these body headings in order — 'About the company', 'Where demand is', 'How you fit', 'Next 30 days' — plus an optional role-'about' section 'How to read this'; keep each section to at most 3 short paragraphs or 1 table + 3 bullets. (2) If the user asks for a market research report, comprehensive report, full report, deep dive, or similar, DO NOT force that short brief shape — build a professional multi-section research report with a cover subtitle and an executive summary. A MARKET OR COMPANY REPORT (or leave-behind) carries the HOW THEY BUY NOW section, in this order: Summary (the answer and the ranked moves), then a level-1 section titled exactly 'How They Buy Now' (2 to 4 cited shifts in how the government buys, each with what it means for this client; never folded into the Summary or renamed), Where the client stands, What the buyers are dealing with (GAO/IG, cited), the new Department of War structure (required for any DoW buyer, or say Portfolio Acquisition Executives do not own this work), Where the money is moving (From | To | What it means), Pathways (all eight doors marked fit, possible or not applicable, each not applicable with a one-sentence client-tied reason, plus one consortium line: join one with its sponsor and first move, or no consortium with the reason), Readiness checklist (always SBA profile keywords; talent test: can a contracting officer verify the record in four minutes), Action plan, How GovCon Giants helps, Sources. Never promise awards, revenue or dates; no em dashes; every sentence must fail the swap test (still true with another client's name means rewrite or cut). ORDER: lead with the answer — the executive summary states the top prioritized opportunities and the recommended moves in plain English, followed by a 'Priority opportunities and recommendations' section (ranked; each with the buyer, why it fits, and the next step) — THEN the supporting evidence: agency/buyer analysis, contractor/competition tables, contract history when researched, then citations, assumptions and limits. PROCUREMENT PATHWAYS: when the conversation's tool results cover them, include a section on how the work is actually bought — contract vehicles / IDIQs / GWACs and who holds them now (current holders and incumbents), open sources-sought / RFI / pre-solicitation notices, forecasts, recompete and expiration timing, and the set-asides in play. Omit what was not researched or say plainly that it was not checked; never fill a gap with a guess. WHAT IT MEANS: do not stop at data. Turn the evidence into business meaning — where to compete, which buyers to approach first, which vehicles to get on, which incumbents to displace or team with, what drives the demand, and concrete next actions with a time frame; label these 'recommendation' and tie each to the facts that support it. CITATIONS: one source per underlying record when the tool results provide a record URL or id — a USAspending award page (usaspending.gov/award/...), a SAM.gov notice link, a vehicle or solicitation number — with kind, url and recordId filled in; a generic search-page URL (usaspending.gov/search) is only the fallback for an aggregate figure that has no record. Every figure cites the source it came from. Prefer real tables over long prose. PERCENT COLUMNS: format 'pct' (tables and charts) shows a value of 1 or less as a fraction (0.284 → 28.4%) and a value above 1 as percentage points (40.93 → 40.9%); state shares consistently in one style per column, and store a share under 1% as a fraction (0.005, not 0.5). IDS: give every section and block its own unique id (sec-exec-summary, sec-vehicles, blk-top-agencies-table); a repeated id is repaired by renaming, so never rely on one. Never invent federal dollars, award counts, or agency rankings; only include figures that appear in this conversation's tool results, and label estimates vs verified facts clearly. Title the document with the company or market name (not a bare 'Report'). To revise a document Mindy made earlier, pass its document_id as revises_document_id: a new version is saved and the old one is kept.",
     parameters: {
       type: 'object',
       properties: {
@@ -146,6 +150,11 @@ export interface GenerateDocumentDeps {
   callerEmail: string;
   request: VaultUploadInput['request'];
   chatSessionId: string | null;
+  /**
+   * Deletion epoch captured by the route BEFORE it authorized the caller and did its slow work. Without it the tool
+   * captures at execute(), which cannot see a deletion that finished earlier in the same turn.
+   */
+  epoch?: VaultEpoch;
   render?: typeof renderDocument;
   today?: () => string;
   /**
@@ -154,6 +163,12 @@ export interface GenerateDocumentDeps {
    * `fmp_writeup_invalid` and save nothing.
    */
   federalMarketProfile?: boolean;
+  /**
+   * Research mode loops, so a create_document refusal can be fixed in the next step. When true, a report missing its
+   * "How They Buy Now" section is refused ONCE with the fix; a second attempt is saved with a warning (a report is
+   * never lost). The standard path runs one tool round, so there it is saved with the warning only.
+   */
+  retryForHeading?: boolean;
   /**
    * PAE section required when defenseBuyersAppear; optional requiredSnippets from
    * host-extracted tool JSON (FmpWriteupContext.requiredSnippets).
@@ -262,11 +277,13 @@ export function makeGenerateDocumentTool(deps: GenerateDocumentDeps) {
     return (data as Row[]).filter((r) => baseName(r.original_filename) === base);
   }
 
+  let headingRefused = false;
   async function execute(args: Record<string, unknown>): Promise<Record<string, unknown>> {
     // The tool's OWN flag check (saveGeneratedDocument has none): not enabled for this verified caller
     // ('true' or allowlisted) behaves exactly like off — nothing is rendered, read or saved.
     if (!vaultDocEnabledFor('generate', deps.callerEmail)) return { ok: false, error: 'not_available', note: 'Creating documents is not available here.' };
     if (!owner) return { ok: false, error: 'workspace_unavailable', note: WORKSPACE_UNCONFIRMED_NOTE };
+    const epoch = deps.epoch ? await extendVaultEpoch(deps.epoch, owner) : await captureVaultEpoch(deps.callerEmail, owner);
     const raw = args?.doc_model;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'invalid_document', note: 'doc_model must be an object.' };
 
@@ -289,7 +306,7 @@ export function makeGenerateDocumentTool(deps: GenerateDocumentDeps) {
     // One call, one answer (Ask Mindy runs ONE tool round per turn, so a "fix and call again" retry is
     // unreachable live — 2026-11-17 production test). Repair shape first (duplicate ids / missing table
     // columns — live 2026-11-19 comprehensive report failures), then unsupported facts: uncited facts
-    // are saved labeled "Unverified — no source" and decision-critical ones are omitted. Anything the
+    // are saved labeled "Unverified: no source" and decision-critical ones are omitted. Anything the
     // repair cannot fix — unknown values / empty content — is refused with the exact allowed values.
     // Diagnostics (no content): what came in, what the repair changed and why, and declared sources nothing cites.
     const structured = repairDocModelStructure(model);
@@ -337,6 +354,16 @@ export function makeGenerateDocumentTool(deps: GenerateDocumentDeps) {
       structure_repairs: structured.changes.length,
     };
     console.info('[create_document] diagnostics', JSON.stringify(diagnostics));
+    // Market or company report without its literal "How They Buy Now" section (production retest 2026-11-27).
+    const headingMissing = htbnHeadingMissing(model.sections);
+    if (headingMissing && deps.retryForHeading && !headingRefused) {
+      headingRefused = true;
+      return {
+        ok: false,
+        error: 'missing_how_they_buy_now',
+        note: `Nothing was saved. A market or company report needs a level-1 section titled exactly "${HTBN_HEADING}" right after the Summary, holding the cited shifts in how the government buys and what each means for this client (move them there if they sit in the Summary or under another heading; add no new facts). Call create_document again with that section.`,
+      };
+    }
     // Method boilerplate repeated across sections is reported, never a reason to refuse or cut.
     const repeats = repeatedSentences(model);
 
@@ -427,7 +454,7 @@ export function makeGenerateDocumentTool(deps: GenerateDocumentDeps) {
     let version: number | null = null;
     const save = async (format: GeneratedFormat, bytes: Buffer, filename: string, parentId: string | null) => {
       const saved = await saveGeneratedDocument(
-        { callerEmail: deps.callerEmail, request: deps.request, format, filename, bytes, docModel: model, text, parentId, chatSessionId: deps.chatSessionId },
+        { callerEmail: deps.callerEmail, request: deps.request, format, filename, bytes, docModel: model, text, parentId, chatSessionId: deps.chatSessionId, epoch },
         { db: deps.db, storage: deps.storage, resolveScope: async () => deps.scope },
       );
       if (!saved.ok) return saved;
@@ -488,16 +515,18 @@ export function makeGenerateDocumentTool(deps: GenerateDocumentDeps) {
       ...(spreadsheetNote ? { spreadsheet_note: spreadsheetNote } : {}),
       ...(repeats.length ? { repeated_sentences: repeats.length } : {}),
       ...(fmpWarnings.length ? { fmp_warnings: fmpWarnings } : {}),
+      ...(headingMissing ? { missing_section: HTBN_HEADING } : {}),
       ...(deps.requestedSections?.length ? { requested_sections: { requested: deps.requestedSections.map((r) => (r.key === 'named' ? r.label : r.key)), added: requestedAdded, missing: requestedMissing } } : {}),
       ...(provenance ? { source_provenance: provenance } : {}),
       diagnostics,
-      note: 'Saved privately to the Vault (Documents → Generated). Under this answer the user gets an "Open document" card (on the Map the report also opens in a reading pane beside the chat). Tell them they can read it there, open Export in the report for PDF/Word/Excel/CSV, ask you for changes (a new version is saved, the old one is kept), or find it under Documents → Generated. Do not paste download links or list format buttons in the chat text.'
-        + (unverified.length ? ` ${unverified.length} statement(s) are labeled "Unverified — no source"; say so.` : '')
+      note: 'Saved privately to My Documents (Vault → Documents → Generated; "My Documents" in the app sidebar). With this answer the user gets an "Open document" card with a "Saved to My Documents" link (never say whether the card is above or below the answer: it differs by screen; on the Map the report also opens in a reading pane beside the chat). Tell them they can read it there, open Export in the report for PDF/Word/Excel/CSV, ask you for changes (a new version is saved, the old one is kept), or find it any time under My Documents in the sidebar. Do not paste download links or list format buttons in the chat text.'
+        + (unverified.length ? ` ${unverified.length} statement(s) are labeled "Unverified: no source"; say so.` : '')
         + (omitted.length ? ` ${omitted.length} decision-critical statement(s) without a source were left out; say so.` : '')
         + (uncitedSources.some((s) => s.kind === 'upload')
           ? ` Warning: the uploaded file(s) ${uncitedSources.filter((s) => s.kind === 'upload').map((s) => `"${s.label}"`).join(', ')} were declared as sources but NO block cites them, so the document does not include their content. Tell the user plainly and offer to make a new version that includes it.`
           : uncitedSources.length ? ` Note: ${uncitedSources.length} declared source(s) are not cited by any block.` : '')
-        + requestedSectionsMissingNote(requestedMissing),
+        + requestedSectionsMissingNote(requestedMissing)
+        + (headingMissing ? ` Warning: this report has no section titled "${HTBN_HEADING}"; tell the user and offer a new version with it.` : ''),
     };
   }
 

@@ -31,6 +31,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { authedFetch } from '../../authHeaders';
+import { reconcilePopupSpend } from '@/lib/market/tmr-set-aside';
 
 // Mirrors the AgencyTableRow shape from MarketResearchPanel. We accept
 // a loose subset here so the modal stays decoupled from the parent's
@@ -43,8 +44,8 @@ export interface TriageAgencyCard {
   parentAgency?: string;
   officeId?: string;
   location?: string;
-  totalSpending?: number;
-  setAsideSpending?: number;
+  totalSpending?: number | null;
+  setAsideSpending?: number | null;
   contractCount?: number;
   satRatio?: number;
   satContractCount?: number;
@@ -56,6 +57,18 @@ export interface TriageAgencyCard {
   uniqueVendorCount?: number;     // Vendor diversity: distinct primes winning here
   smallBizPercent?: number | null; // SBA Goaling small-biz share (fetched client-side)
   topPrimes?: Array<{ name: string; share?: number }>; // Top 3 incumbents (client lookup)
+  /** The row's own server-signed snapshot; sent with Track. Total spend + incumbents come only from it. */
+  target_snapshot?: string | null;
+  /** Rollups: the tier-specific total a saved target stores (null when not established). */
+  savedTotalSpending?: number | null;
+  /** Row's own award-sample total (null when unsampled, e.g. `cat:` rows). */
+  sampledTotalSpending?: number | null;
+  /** How totalSpending was measured (only 'agency_category' is a complete total). */
+  totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
+  /** Server-derived scope label (e.g. "NAICS 541512" or "this keyword search"). */
+  spend_scope_label?: string | null;
+  /** True when spending was distributed by a static formula rather than sampled from awards. */
+  isEstimated?: boolean;
 }
 
 interface StartTrackingModalProps {
@@ -70,8 +83,16 @@ interface StartTrackingModalProps {
   onAction?: (action: 'track' | 'defer' | 'skip', officeName: string) => void;
 }
 
-function formatMoney(n: number | undefined): string {
-  if (!n || n <= 0) return '—';
+/** The office-name heading. Blank strings fall through so the card never shows an empty title. */
+export function triageCardTitle(card: TriageAgencyCard): string {
+  return [card.contractingOffice, card.name, card.subAgency, card.parentAgency]
+    .map((v) => (v || '').trim())
+    .find(Boolean) || 'Unnamed office';
+}
+
+function formatMoney(n: number | null | undefined): string {
+  // Unknown is never zero (align with formatRowCurrency: established $0 renders "$0").
+  if (n === null || n === undefined || !Number.isFinite(n)) return '—';
   if (n >= 1_000_000_000) return `$${(n / 1_000_000_000).toFixed(1)}B`;
   if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
@@ -108,6 +129,8 @@ export default function StartTrackingModal({
 
   const current = agencies[index];
   const remaining = agencies.length - index;
+  // Guard on `open` so the unconditionally mounted closed modal never runs reconciliation / logs warnings on table render.
+  const popupSpend = useMemo(() => (open && current ? reconcilePopupSpend(current) : null), [open, current]);
 
   const submit = useCallback(async (action: 'track' | 'defer' | 'skip') => {
     if (!current || !email || submitting) return;
@@ -128,12 +151,14 @@ export default function StartTrackingModal({
           track_payload: action === 'track' ? {
             office_code: current.officeId || null,
             location: current.location || null,
-            set_aside_spending: current.setAsideSpending || 0,
+            set_aside_spending: popupSpend?.setAsideSpending ?? null, // null = not established / inconsistent; never send a fabricated 0
             contract_count: current.contractCount || 0,
             sat_ratio: current.satRatio || 0,
             pain_point_count: current.painPointCount || 0,
             open_opp_count: current.openOppCount || 0,
             upcoming_event_count: current.upcomingEventCount || 0,
+            // This card's own server-signed snapshot (Total spend + incumbents come only from it).
+            target_snapshot: current.target_snapshot ?? null,
           } : undefined,
         }),
       });
@@ -164,7 +189,7 @@ export default function StartTrackingModal({
     } finally {
       setSubmitting(null);
     }
-  }, [current, email, naicsCode, submitting, trackedCount, showCelebration, onAction]);
+  }, [current, popupSpend, email, naicsCode, submitting, trackedCount, showCelebration, onAction]);
 
   // Keyboard shortcuts: 1 track, 2 defer, 3 skip, Esc close
   useEffect(() => {
@@ -181,12 +206,36 @@ export default function StartTrackingModal({
   }, [open, submit, onClose]);
 
   const moneyDisplay = useMemo(() => {
-    if (!current) return { total: '—', setAside: '—' };
+    if (!current || !popupSpend) {
+      return {
+        total: '—',
+        totalLabel: 'Not established in this market',
+        setAside: '—',
+        setAsideLabel: 'Not established for this buyer',
+      };
+    }
+    const scope = current.spend_scope_label || 'this market';
+    const totalLabel = popupSpend.totalStatus === 'unknown'
+      ? `Not established in ${scope}`
+      : popupSpend.totalStatus === 'verified'
+        ? `All contracts in ${scope}`
+        : popupSpend.totalStatus === 'sampled'
+          ? `Sampled from awards in ${scope}`
+          : `Unverified total in ${scope}`;
+    const setAsideLabel = popupSpend.setAsideInconsistent
+      ? 'Not established — exceeds displayed total'
+      : popupSpend.setAsideSpending === null
+        ? 'Not established for this buyer'
+        : 'Your business type only';
     return {
-      total: formatMoney(current.totalSpending),
-      setAside: formatMoney(current.setAsideSpending),
+      // A rollup shows its tier-specific amount (what Track saves); rejected tier checks show only
+      // the row's own sample or "—" (unknown), never the rejected merged category total.
+      total: formatMoney(popupSpend.totalSpending),
+      totalLabel,
+      setAside: formatMoney(popupSpend.setAsideSpending),
+      setAsideLabel,
     };
-  }, [current]);
+  }, [current, popupSpend]);
 
   if (!open) return null;
 
@@ -199,7 +248,7 @@ export default function StartTrackingModal({
         {/* Header — progress + close */}
         <div className="flex items-center justify-between border-b border-surface px-6 py-4">
           <div>
-            <h2 className="text-lg font-bold text-white">Start Tracking Targets</h2>
+            <h2 className="text-lg font-bold text-ink">Start Tracking Targets</h2>
             <p className="mt-0.5 text-xs text-faint">
               {isDone
                 ? `Done — ${trackedCount} tracked · ${deferredCount} deferred · ${skippedCount} skipped`
@@ -209,7 +258,7 @@ export default function StartTrackingModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-faint hover:bg-surface hover:text-slate-200"
+            className="rounded-lg p-1.5 text-faint hover:bg-surface hover:text-ink"
             aria-label="Close triage"
           >
             ✕
@@ -228,7 +277,7 @@ export default function StartTrackingModal({
         {isDone ? (
           <div className="flex flex-col items-center px-6 py-12 text-center">
             <div className="mb-4 text-5xl">🎯</div>
-            <h3 className="text-xl font-bold text-white">You&apos;re all caught up</h3>
+            <h3 className="text-xl font-bold text-ink">You&apos;re all caught up</h3>
             <p className="mt-2 max-w-md text-sm text-muted">
               {trackedCount === 0
                 ? "You didn't track anything this round. Come back when you want to add starter targets."
@@ -247,9 +296,11 @@ export default function StartTrackingModal({
             <div className="px-6 py-5 space-y-4">
               {/* Agency identity */}
               <div>
-                <div className="text-lg font-bold text-white">
-                  {current.contractingOffice || current.name}
-                </div>
+                {/* text-ink, never text-white: the bg-black scrim resets --color-white
+                    to #fff in the light theme, so text-white here is white-on-white. */}
+                <h3 data-testid="triage-office-heading" className="text-lg font-bold text-ink">
+                  {triageCardTitle(current)}
+                </h3>
                 <div className="mt-1 text-xs text-muted">
                   {[current.subAgency, current.parentAgency]
                     .filter(Boolean)
@@ -279,13 +330,13 @@ export default function StartTrackingModal({
               <div className="grid grid-cols-3 gap-3">
                 <div className="rounded-lg border border-surface bg-ground-deep/50 p-3">
                   <div className="text-[10px] uppercase tracking-wider text-faint">Total Spend</div>
-                  <div className="mt-1 text-xl font-bold text-white">{moneyDisplay.total}</div>
-                  <div className="mt-0.5 text-[10px] text-slate-600">All contracts in your NAICS</div>
+                  <div data-testid="triage-total-spend" className="mt-1 text-xl font-bold text-ink">{moneyDisplay.total}</div>
+                  <div data-testid="triage-total-spend-label" className="mt-0.5 text-[10px] text-faint">{moneyDisplay.totalLabel}</div>
                 </div>
                 <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
                   <div className="text-[10px] uppercase tracking-wider text-emerald-300">Set-Aside Spend</div>
-                  <div className="mt-1 text-xl font-bold text-emerald-400">{moneyDisplay.setAside}</div>
-                  <div className="mt-0.5 text-[10px] text-emerald-300/60">Your business type only</div>
+                  <div data-testid="triage-set-aside-spend" className="mt-1 text-xl font-bold text-emerald-400">{moneyDisplay.setAside}</div>
+                  <div data-testid="triage-set-aside-spend-label" className="mt-0.5 text-[10px] text-emerald-300/60">{moneyDisplay.setAsideLabel}</div>
                 </div>
                 {/* Small Biz % tile — the real accessibility signal.
                     Source: SBA Goaling Report FY23 (parent agency level).
@@ -309,7 +360,7 @@ export default function StartTrackingModal({
                       ? `${Math.round(current.smallBizPercent * 100)}%`
                       : '—'}
                   </div>
-                  <div className="mt-0.5 text-[10px] text-slate-600">
+                  <div className="mt-0.5 text-[10px] text-faint">
                     {current.smallBizPercent != null
                       ? 'of agency spend to small biz (SBA FY23)'
                       : 'No SBA Goaling data for parent'}
@@ -400,11 +451,11 @@ export default function StartTrackingModal({
                   title="Track — add to My Target List (Press 1)"
                 >
                   {submitting === 'track' ? '…' : (
-                    <>Track <span className="ml-1 text-[10px] text-emerald-200">(1)</span></>
+                    <>Track <span className="ml-1 text-[10px] text-white/80">(1)</span></>
                   )}
                 </button>
               </div>
-              <p className="mt-3 text-center text-[10px] text-slate-600">
+              <p className="mt-3 text-center text-[10px] text-faint">
                 Use keys 1 / 2 / 3 to triage faster · Esc to close · {remaining} {remaining === 1 ? 'office' : 'offices'} remaining
               </p>
             </div>

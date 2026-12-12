@@ -18,7 +18,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { verifyAdminPassword } from '@/lib/admin-auth';
-import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
+import { advocateStatus } from '@/lib/mindy/advocate-accounts';
+import { compStatus, isInternalTestAccount } from '@/lib/mindy/campaign-exclusions';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,10 +33,10 @@ const ENTITLED_TIERS = new Set(['lifetime', '1_year', '6_month', 'subscription',
 // Owning the Ultimate Giant bundle is the MINIMUM requirement for permanent tool
 // access — past buyers still had to buy it regardless of other spend (Eric, 2026-06-29).
 const ULTIMATE_BUNDLE_VALUES = new Set(['ultimate', 'ultimate-govcon-bundle', 'complete']);
-const COMP_TESTIMONIAL = new Set([
-  'aj@cypherintel.com', 'pa.joof@pjaygroup.com', 'dare2dreaminc615@gmail.com',
-  'olga@olaexecutiveconsulting.com', 'tavinalford@gmail.com',
-]);
+// ⚠️ Imported, NEVER re-listed here. This used to be a hardcoded copy, and it drifted from
+// the shared set, so `flags.comp` read FALSE for people added to the shared set later, and
+// the offer engine below told staff to pitch a paid plan to them. A duplicated list does not
+// fail loudly; it just quietly recommends selling to people we comped on purpose.
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -50,7 +51,7 @@ function isInternal(email: string) {
 function isTest(email: string) {
   const d = email.split('@')[1] || '';
   return email.includes('healthcheck') || d.endsWith('.govcongiants.com') || d.endsWith('.govcongiants.org')
-    || d === 'govcongiants.test' || /(^|[^a-z])test/.test(email) || email === 'coffietest@gmail.com';
+    || d === 'govcongiants.test' || /(^|[^a-z])test/.test(email) || isInternalTestAccount(email);
 }
 
 /** Sum a customer's real, live, non-refunded paid charges. */
@@ -86,8 +87,9 @@ async function stripeLifetimePaid(stripe: Stripe, email: string) {
   };
 }
 
-function recommendedOffer(paidUsd: number, ownsUltimate: boolean, flags: { advocate: boolean; comp: boolean; internal: boolean; test: boolean }) {
+function recommendedOffer(paidUsd: number, ownsUltimate: boolean, flags: { advocate: boolean | null; comp: boolean | null; internal: boolean; test: boolean }) {
   if (flags.internal || flags.test) return { tier: 'internal_test', label: 'Internal / test account', action: 'Not a customer — no offer' };
+  if (flags.advocate === null || flags.comp === null) return { tier: 'unknown', label: 'Comp/advocate registry unavailable', action: 'Do not make an offer until the registry is configured' };
   if (flags.advocate) return { tier: 'advocate', label: 'Advocate (intentional comp)', action: 'Keep complimentary Pro' };
   if (flags.comp) return { tier: 'comp', label: 'Comp / testimonial', action: 'Keep complimentary' };
   // Founders = EITHER/OR: owns Ultimate Giant OR paid >= $4,997.
@@ -126,6 +128,9 @@ export async function GET(request: NextRequest) {
       // product_id, NOT bundle — no `bundle` column in this instance (see
       // founders-seats.ts). Selecting it 400'd the whole query, so `data` came
       // back null and BOTH ultimate signals below were silently lost.
+      // (The waiver must sit within two lines of the select — the audit only scans that far.)
+      // truncation-ok: one user_email, feeding a BOOLEAN (owns the Ultimate bundle), not a
+      // population metric. One customer with 1,000 purchase rows is not a real state.
       supabase.from('purchases').select('product_id, product_name').eq('user_email', email),
     ]);
 
@@ -156,8 +161,9 @@ export async function GET(request: NextRequest) {
     const ownsUltimate = ultimateSignals.length > 0;
 
     const flags = {
-      advocate: isAdvocateAccount(email),
-      comp: COMP_TESTIMONIAL.has(email),
+      // null = the private registry is unavailable (shown as unknown, never as "no").
+      advocate: advocateStatus(email),
+      comp: compStatus(email),
       internal: isInternal(email),
       test: isTest(email),
     };

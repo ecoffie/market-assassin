@@ -1,0 +1,1687 @@
+{
+ "about": "T5 GAO incumbent-loss reasons: hand labels. Each case is a GAO protest where the protester was the incumbent and lost the follow-on award. main_issue = the issue category(ies) GAO's DIGEST turns on (any one earns full credit); related_issues = other issues GAO ruled on (half credit). Labelled by hand from GAO's own DIGEST, 2026-12-06. Source: KMisener90/GAO-Bid-Protest-Dataset (CC BY 4.0) at commit fc0791030c6bcc2d4c4368a777ab58df4f198f6d; DIGEST text is GAO's.",
+ "issues": {
+  "OWN_PROPOSAL": "agency's evaluation of the incumbent's own technical/management/staffing proposal (weaknesses, unacceptable, ineligible)",
+  "AWARDEE_PROPOSAL": "agency's evaluation of the winner's technical proposal or acceptability",
+  "PAST_PERFORMANCE": "past performance or corporate experience evaluation (either offeror)",
+  "COST_PRICE": "cost realism, price realism or reasonableness, cost adjustments",
+  "TRADEOFF": "best-value tradeoff / source selection decision",
+  "DISCUSSIONS_EQUAL_TREATMENT": "discussions, clarifications, unequal exchanges or disparate treatment",
+  "SOLICITATION_TERMS": "solicitation terms: amendments, unstated criteria, ambiguity, set-aside, evaluation scheme",
+  "AWARDEE_ELIGIBILITY": "awardee eligibility: OCI, responsibility, bait-and-switch, key personnel compliance, misrepresentation",
+  "PROCEDURAL": "jurisdiction, interested party, timeliness, academic, or no competitive prejudice"
+ },
+ "counts": {
+  "cases": 100,
+  "excluded": 48
+ },
+ "labels": {
+  "ac6905b268f8c5f882e53285a45e7369": {
+   "case_name": "Development InfoStructure, LLC--d/b/a Devis",
+   "b_number": "B-422776.2",
+   "published_date": "2025-09-15",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Because the instant procurement, as well as the incumbent effort being performed by Devis, were funded from development assistance funds, the program office requested and obtained emergency waivers to continue the incumbent contract with reduced staffing and to proceed with award under the RFQ with ",
+   "main_issue": [
+    "SOLICITATION_TERMS"
+   ],
+   "related_issues": [],
+   "gao_digest": "1. Protest challenging agency's decision to amend the solicitation, in the face of changed requirements, is denied where the agency followed applicable Federal Supply Schedule (FSS) procedures. 2. Protest challenging agency's failure to conduct additional market research and analysis in deciding not to set the procurement aside for small business concerns is dismissed for failure to state a valid basis of protest where set-asides conducted under the FSS program are discretionary."
+  },
+  "8c8437b5d81d5104c2f22d61615ae685": {
+   "case_name": "ITegrity Inc.",
+   "b_number": "B-422694,B-422694.2",
+   "published_date": "2024-09-26",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "While ITegrity is the incumbent contractor, the current RFQ requirements expand the scope of the incumbent A&A contract by also requiring A&A services for systems other than NOAA’s NWS systems.",
+   "main_issue": [
+    "OWN_PROPOSAL",
+    "AWARDEE_PROPOSAL",
+    "DISCUSSIONS_EQUAL_TREATMENT"
+   ],
+   "related_issues": [
+    "TRADEOFF"
+   ],
+   "gao_digest": "Protest that the agency unreasonably and unequally evaluated quotations and performed a flawed best-value tradeoff analysis is denied where the record shows the agency evaluated quotations in accordance with the solicitation’s terms and on an equal basis."
+  },
+  "01b347a8df0e68e23e6dcf6fbcff9014": {
+   "case_name": "Cadre5, LLC",
+   "b_number": "B-422616",
+   "published_date": "2024-08-28",
+   "outcome": "sustained",
+   "incumbent": "full",
+   "incumbent_evidence": "The agency received timely quotations from four vendors, including Cadre5, which is the incumbent contractor, and Tripoint.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest challenging the agency's evaluation of protester's quotation under the technical understanding factor is sustained where the agency's evaluation documentation was inadequate to support the reasonableness of the agency's evaluation."
+  },
+  "63fbcb904df22672339e04ef639d256c": {
+   "case_name": "Southern Hog Control, LLC",
+   "b_number": "B-422307",
+   "published_date": "2024-04-17",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The agency received four quotations, including those of 3 Squared and Southern Hog, the incumbent contractor.",
+   "main_issue": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest that the agency unreasonably evaluated the awardee’s quotation is denied where the record shows that the agency evaluated the awardee’s quotation in accordance with the solicitation terms."
+  },
+  "b5e9f8c873047d1f46c29055d3862141": {
+   "case_name": "Done By Native, LLC",
+   "b_number": "B-422270",
+   "published_date": "2024-03-29",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The protester, the incumbent contractor, argues that DOS misevaluated its quotation as unacceptable and improperly awarded the contract to Global at its higher price.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest that agency misevaluated protester’s technical quotation as unacceptable is denied where the record shows the evaluation was reasonable and consistent with the solicitation evaluation criteria."
+  },
+  "cf8c7cd60db11e0d8795314bccf0fa04": {
+   "case_name": "Federal Management Systems, Inc.",
+   "b_number": "B-422222,B-422222.2",
+   "published_date": "2024-03-06",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "DISA received timely quotations from three vendors, including the incumbent FMS and Peridot.",
+   "main_issue": [
+    "OWN_PROPOSAL",
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "TRADEOFF",
+    "DISCUSSIONS_EQUAL_TREATMENT"
+   ],
+   "gao_digest": "1. Protest challenging the evaluation of quotations is denied where the record shows that the evaluation was reasonable and consistent with the solicitation’s stated evaluation criteria. 2. In conducting best-value tradeoff, agency properly considered bases for underlying evaluation ratings, and not just the ratings themselves. 3. Agency did not treat protester disparately in best-value tradeoff where bases for finding favorable aspects of awardee’s quotation were not included in protester’s quotation."
+  },
+  "7a4b17644197987f0f987a1b4ab5ea63": {
+   "case_name": "ELS, Inc.",
+   "b_number": "B-421989,B-421989.2",
+   "published_date": "2023-12-21",
+   "outcome": "dismissed",
+   "incumbent": "full",
+   "incumbent_evidence": "ELS, the incumbent contractor, challenges the reasonableness of the Navy’s evaluation of technical and price proposals and asserts that the agency conducted a flawed best-value tradeoff analysis.",
+   "main_issue": [
+    "PROCEDURAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest that the agency unreasonably evaluated technical and price proposals is dismissed for lack of jurisdiction, where the dollar amount of the task order is below the threshold for GAO jurisdiction, notwithstanding that the agency’s evaluated cost for the awardee exceeded that threshold."
+  },
+  "d11fb64221a0bcb4f28cdf5d0e868647": {
+   "case_name": "Aurora Industries, LLC",
+   "b_number": "B-419448.4,B-419448.5",
+   "published_date": "2023-11-16",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "ATF received proposals from five offerors, including Aurora--the incumbent--and BGS.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [
+    "COST_PRICE",
+    "DISCUSSIONS_EQUAL_TREATMENT",
+    "PROCEDURAL"
+   ],
+   "gao_digest": "1. Protest that agency unreasonably found proposal ineligible for award is denied where the evaluation was consistent with the solicitation and procurement law and regulation. 2. Protest that the agency unreasonably failed to conduct clarifications with the protester to rectify errors in the protester’s price proposal is denied where the proposal defects could not have been cured through clarifications. 3. Protester is not an interested party to challenge the agency’s evaluation of the protester’s technical proposal or the eligibility of the awardee’s proposal where the protester would not be in line for award even if its allegations were sustained."
+  },
+  "e376ba8b67acf56e0dd855a8ccdf1403": {
+   "case_name": "DirectViz Solutions, LLC",
+   "b_number": "B-421598,B-421598.4",
+   "published_date": "2023-07-19",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The Army received timely proposals from 11 offerors, including DVS, the incumbent contractor.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [
+    "DISCUSSIONS_EQUAL_TREATMENT"
+   ],
+   "gao_digest": "1. Protest challenging the agency’s rejection of the protester’s proposal as unacceptable is denied where each proposal was to include a video; the agency was unable to view the entirety of the protester’s video during its evaluation; and the agency was not legally required to allow the protester to resubmit its video. 2. Protest challenging the agency’s decision to exclude the protester from interchanges is denied where the agency’s exclusion of the protester’s proposal was in accordance with the terms of the solicitation."
+  },
+  "c72890fb1fe1249dada40b8631e50148": {
+   "case_name": "Systems and Proposal Engineering Company",
+   "b_number": "B-421494",
+   "published_date": "2023-06-07",
+   "outcome": "denied",
+   "incumbent": "partial",
+   "incumbent_evidence": "The RFP explained that its requirement consolidates two previous task orders--SPEC is the incumbent contractor for one of those task orders, and RMC’s subcontractor, ICF Incorporated, LLC, is the incumbent contractor for the other task order.",
+   "main_issue": [
+    "COST_PRICE",
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "TRADEOFF"
+   ],
+   "gao_digest": "1. Protest challenging the agency’s technical and cost realism evaluation of the awardee’s proposal is denied where the record shows that the agency’s evaluation was reasonable and consistent with the terms of the solicitation and applicable procurement law and regulation. 2. Protest challenging the agency’s best-value tradeoff decision to select a lower technically rated proposal at a lower cost is denied where the record shows that the agency’s decision was reasonable and consistent with the terms of the solicitation."
+  },
+  "62335fd542cf41e04a06bd6dd8ea1e9c": {
+   "case_name": "ODL Services",
+   "b_number": "B-421537,B-421537.2,B-421537.3",
+   "published_date": "2023-05-25",
+   "outcome": "dismissed",
+   "incumbent": "full",
+   "incumbent_evidence": "The protester is the incumbent contractor for these services.",
+   "main_issue": [
+    "PROCEDURAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "1. Protest challenging evaluation of proposals is dismissed where the agency’s proposed partial corrective action renders the protest academic. 2. Protest challenging award of bridge contract is dismissed as abandoned where the protester did not rebut or respond to the agency’s arguments submitted in its agency report. 3. Protest challenging the agency’s refusal to permit proposal revisions following a solicitation amendment is dismissed as untimely where the amendment notified offerors that the agency would not accept proposal revisions. Moreover, any solicitation ambiguity introduced by the amendment was patent, not latent, and the protester’s subsequent challenge of that ambiguity is also untimely."
+  },
+  "2345cf863807e366fdb744f1f5623721": {
+   "case_name": "American Electronics, Inc.",
+   "b_number": "B-421306,B-421306.2",
+   "published_date": "2023-02-15",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "American, the incumbent contractor, argues that its task order proposal was misevaluated and that the Navy failed to conduct a reasonable cost-technical tradeoff in selecting StraCon’s higher-priced proposal.",
+   "main_issue": [
+    "SOLICITATION_TERMS"
+   ],
+   "related_issues": [
+    "TRADEOFF"
+   ],
+   "gao_digest": "Protest that agency evaluated task order proposals contrary to the terms of the solicitation by weighting and rating three elements under the technical factor, and failed to make a proper best-value tradeoff is denied where the record demonstrates that the evaluation and tradeoff were reasonable and consistent with the solicitation."
+  },
+  "27c1dd039695abf60d1ffb1c0cfcc548": {
+   "case_name": "AT&T Corporation",
+   "b_number": "B-421195,B-421195.2",
+   "published_date": "2023-01-17",
+   "outcome": "sustained",
+   "incumbent": "full",
+   "incumbent_evidence": "The agency received five proposals for the first task order, including proposals from AT&T, the incumbent, and Lumen.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [
+    "TRADEOFF"
+   ],
+   "gao_digest": "Protest challenging source selection authority’s rationale for removing 33 strengths assigned by lower-level evaluators is sustained where the rationale is not meaningfully explained in the contemporaneous record."
+  },
+  "8ca5360e84f94da7b13d5b4c9297a952": {
+   "case_name": "Ahtna Professional Services, Inc.",
+   "b_number": "B-421164,B-421164.2",
+   "published_date": "2023-01-11",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The agency received eight proposals by the closing date for receipt of proposals, including proposals from APSI, which is the incumbent contractor for the services, and IWJV.",
+   "main_issue": [
+    "OWN_PROPOSAL",
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "AWARDEE_ELIGIBILITY"
+   ],
+   "gao_digest": "1. Protest challenging the agency’s evaluation of proposals is denied where the evaluation was reasonable and in accordance with the terms of the solicitation. 2. Protest alleging awardee engaged in impermissible “bait and switch” is dismissed where protester fails to demonstrate awardee “baited” the agency by proposing key personnel the awardee knew or should have known to be unavailable to perform the contract."
+  },
+  "34556b7c1cadc9d4626a4178ad57afde": {
+   "case_name": "Peraton, Inc.",
+   "b_number": "B-420918.2,B-420918.3",
+   "published_date": "2022-12-08",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Peraton, Inc., the incumbent contractor, of Herndon, Virginia, protests the issuance of a task order to Leidos, Inc., of Reston, Virginia, under request for task order proposals (RFTOP) No.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [
+    "TRADEOFF"
+   ],
+   "gao_digest": "1. Protest that the agency unreasonably evaluated the protester’s proposal is denied where the record shows that the evaluation was consistent with the content of the firm’s proposal, and with the terms of the solicitation. 2. Protest that the source selection authority failed to exercise her independent judgment is denied where the record shows that, even though she relied on other agency officials, the selection authority performed the tradeoff determination. 3. Protest that the tradeoff determination was unreasonable is denied where the record shows that the selection authority’s comparisons were meaningful and reasonably based on the evaluation judgments."
+  },
+  "50d868071ce8af7efc692641e148267b": {
+   "case_name": "HamHed, LLC",
+   "b_number": "B-420245.4,B-420245.5,B-420245.6,B-420245.7",
+   "published_date": "2022-11-18",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The current protest is the latest in a series of protests filed by HamHed, the incumbent contractor, challenging awards made by the agency under RFQ No.",
+   "main_issue": [
+    "OWN_PROPOSAL",
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "PROCEDURAL"
+   ],
+   "gao_digest": "1. Protest challenging the agency’s evaluation of quotations is denied where the evaluation was reasonable and in accordance with the terms of the solicitation. 2. Protest challenging the agency’s decision to use in-house services during the pendency of the protest is dismissed as that decision involves the exercise of the agency’s business judgment and executive branch policy, and thus, is not a matter for our consideration."
+  },
+  "542fd7b0be3029f763e9996a5eec26f6": {
+   "case_name": "SimVentions, Inc.",
+   "b_number": "B-420967,B-420967.2",
+   "published_date": "2022-11-21",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "SimVentions characterizes itself as the “incumbent contractor” for these services, Protest at 2;",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [
+    "PROCEDURAL"
+   ],
+   "gao_digest": "1. Protest is denied where agency’s assessment of multiple weaknesses, deficiencies, and associated risks provided a reasonable basis, consistent with the terms of the solicitation, for the agency’s determination that protester’s proposal was technically unacceptable and, therefore, ineligible for award. 2. Protester’s speculation regarding the content of the awardee’s proposal, and the agency’s evaluation thereof, fails to comply with requirement that protest grounds be factually and legally sufficient."
+  },
+  "501007d14bf33db37017d55bc8fc274f": {
+   "case_name": "Calhoun International, LLC",
+   "b_number": "B-421047",
+   "published_date": "2022-11-14",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Four offerors, including Preting and the incumbent Calhoun, submitted timely proposals by the RTOP’s April 14 closing date.",
+   "main_issue": [
+    "PROCEDURAL"
+   ],
+   "related_issues": [
+    "OWN_PROPOSAL"
+   ],
+   "gao_digest": "Protest that the agency’s evaluation of protester’s technical proposal was improper is denied where the protester fails to establish it was competitively prejudiced by the alleged evaluation error."
+  },
+  "d90c075b921cdca84943dc5557a6750c": {
+   "case_name": "Air Borealis Limited Partnership",
+   "b_number": "B-420637,B-420637.2",
+   "published_date": "2022-06-29",
+   "outcome": "denied",
+   "incumbent": "partial",
+   "incumbent_evidence": "Air Borealis is the incumbent contractor for zone 5;",
+   "main_issue": [
+    "OWN_PROPOSAL",
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest challenging the agency’s technical evaluation is denied where the evaluation was reasonable and consistent with the terms of the solicitation."
+  },
+  "39c0a4f781b5372a8cc863670ad1c931": {
+   "case_name": "EBS Supply, Inc.",
+   "b_number": "B-420604",
+   "published_date": "2022-06-02",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The agency received four quotations by the submission due date, including those from EBS, the incumbent contractor, and RRC.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest that the agency unreasonably evaluated the protester’s quotation as technically unacceptable is denied where the record shows that the evaluation was reasonable in light of the protester’s failure to submit an adequately written quotation."
+  },
+  "f875e15cbace1454a7984e50fbcb82e0": {
+   "case_name": "XL Associates, Inc.",
+   "b_number": "B-420078,B-420078.2",
+   "published_date": "2021-11-19",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "XLA, which is the incumbent contractor for the requirement, argues that the agency’s evaluation of quotations and source selection decision were unreasonable.",
+   "main_issue": [
+    "OWN_PROPOSAL",
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest challenging the agency’s evaluation of quotations is denied where the evaluation was reasonable and consistent with the terms of the solicitation and stated evaluation criteria."
+  },
+  "526b114eb400143082732034ceb3dbdd": {
+   "case_name": "SOC LLC",
+   "b_number": "B-419977,B-419977.2",
+   "published_date": "2021-10-15",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "SOC, the incumbent contractor, asserts that the agency:  failed to properly evaluate technical proposals;",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [
+    "DISCUSSIONS_EQUAL_TREATMENT",
+    "COST_PRICE"
+   ],
+   "gao_digest": "1. Agency reasonably assessed a significant weakness in protester’s technical proposal with regard to protester’s proposed performance of maintenance requirements. 2. In conducting discussions, the agency was not required to advise protester that its price was substantially higher than that of its competitors where protester’s price was not considered to be unreasonably high. 3. Agency’s evaluation of offerors’ proposed prices was reasonable and consistent with the terms of the solicitation. 4. Where agency properly evaluated protester’s proposal, conducted meaningful discussions, and properly applied the solicitation’s terms in evaluating offerors’ prices, protester is not an interested party to further challenge the agency’s source selection process because it is not next in line for award."
+  },
+  "c32f780a0f2be9ca53f04c66ef024520": {
+   "case_name": "INNOVIM, LLC",
+   "b_number": "B-419912,B-419912.2",
+   "published_date": "2021-09-21",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The protester, who is also the incumbent here, contends that the agency unreasonably evaluated its technical proposal.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest challenging the evaluation of the protester’s technical proposal is denied where there is no basis to conclude that the agency’s evaluation was unreasonable."
+  },
+  "499a001780b21ab0d76807453e7f5891": {
+   "case_name": "CDIC, Inc.",
+   "b_number": "B-419254,B-419254.2",
+   "published_date": "2021-01-11",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Both CDIC, the incumbent contractor, and Council Rock submitted proposals in response to the solicitation.",
+   "main_issue": [
+    "COST_PRICE"
+   ],
+   "related_issues": [
+    "AWARDEE_ELIGIBILITY"
+   ],
+   "gao_digest": "1. Protest asserting that agency did not reasonably adjust the awardee’s indirect costs as part of its cost realism evaluation is denied where agency reasonably adjusted the costs using the audited rates of a contractor performing similar work. 2. Protest asserting that awardee engaged in a “bait and switch” of proposed key personnel is denied where the protester has not shown that the awardee did not reasonably expect to provide the proposed personnel."
+  },
+  "764182e0a0af2f38e3d508af8d24916b": {
+   "case_name": "Datapath, Inc.",
+   "b_number": "B-419323.3,B-419323.4",
+   "published_date": "2021-01-15",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The past performance evaluator noted that Datapath was the incumbent contractor currently performing the requirement, which was listed as the first of the five past performance references in its TEP.",
+   "main_issue": [
+    "PAST_PERFORMANCE"
+   ],
+   "related_issues": [
+    "DISCUSSIONS_EQUAL_TREATMENT"
+   ],
+   "gao_digest": "1. Protest that agency misevaluated protester’s and successful vendor’s past performance is denied where record demonstrated that the evaluation was reasonable and consistent with the solicitation’s evaluation criteria. 2. Protest that agency’s past performance evaluation reflected disparate treatment is denied where the record did not demonstrate that the protester’s past performance record was equivalent to the successful vendor’s."
+  },
+  "19510242ca14e6171ace5c3169d15f90": {
+   "case_name": "U.S. Information Technologies Corporation",
+   "b_number": "B-419265",
+   "published_date": "2020-11-17",
+   "outcome": "dismissed",
+   "incumbent": "full",
+   "incumbent_evidence": "The protester is the incumbent contractor for these services.",
+   "main_issue": [
+    "PROCEDURAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "1. GAO does not have jurisdiction to hear a protest challenging the issuance of a task order valued below the jurisdictional threshold, based on the additional value of the option to extend services under Federal Acquisition Regulation clause 52.217-8, where the solicitation did not request pricing for the option and the agency did not include the option in the award. 2. Argument that the awardee should have quoted a higher price does not provide a basis to find that the value of the task order was higher than the awarded price. 3. Argument that a task order might have been modified to an amount over the jurisdictional threshold is dismissed where the protester does not establish that the modification in fact took place."
+  },
+  "3a35f926d9625696c0528a0057a4f2cf": {
+   "case_name": "Federal Conference.com",
+   "b_number": "B-418465.2,B-418465.3",
+   "published_date": "2020-11-16",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "FedCon, the incumbent contractor, alleges that the agency unreasonably evaluated TechTrans’s proposal as technically acceptable.",
+   "main_issue": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest that the agency unreasonably evaluated the awardee’s proposal is denied where the record shows that the evaluation was reasonable and consistent with the terms of the solicitation."
+  },
+  "e021d7b364efc9c06c00011bd103e940": {
+   "case_name": "Phoenix Management, Inc.",
+   "b_number": "B-418724",
+   "published_date": "2020-08-14",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "As relevant to this protest, the RFP included a Collective Bargaining Agreement (CBA) with the incumbent contractor, Phoenix, indicating that current employees were covered by the CBA.",
+   "main_issue": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "COST_PRICE"
+   ],
+   "gao_digest": "1. Protest that contracting agency improperly evaluated awardee’s proposal as technically acceptable is denied where the record shows the evaluation was reasonable and consistent with the terms of the solicitation. 2. Protest challenging an agency’s evaluation of the offerors’ price proposals, and alleging that it was based on an incorrect independent government estimate (IGE), is denied where the IGE was not the sole basis for the agency’s evaluation of price, and the agency reasonably concluded that both offerors’ prices were reasonable and realistic."
+  },
+  "e462b57609702cc13b9f99be9936b821": {
+   "case_name": "Netizen Corporation",
+   "b_number": "B-418281,B-418281.2,B-418281.3",
+   "published_date": "2020-02-20",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The Corps received proposals from multiple offerors, to include Netizen, the incumbent contractor, and BreakPoint, by the September 25 submission deadline.",
+   "main_issue": [
+    "PAST_PERFORMANCE",
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "COST_PRICE"
+   ],
+   "gao_digest": "1. Challenge to the agency’s evaluation of the awardee’s corporate experience is denied where the record shows that the evaluation was reasonable and consistent with the solicitation’s standards for relevancy. 2. Allegation that the agency failed to conduct a price realism analysis is denied because the protester has not alleged or demonstrated that the awardee’s price was unrealistic."
+  },
+  "fe0bee935618306b11b3a869fe67bba2": {
+   "case_name": "RELI Group, Inc.",
+   "b_number": "B-418005",
+   "published_date": "2019-12-23",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "RELI, the incumbent contractor, filed this protest with our Office on September 23.",
+   "main_issue": [
+    "COST_PRICE",
+    "TRADEOFF"
+   ],
+   "related_issues": [],
+   "gao_digest": "1. Protest that agency conducted improper price realism analysis of awardee’s proposal is denied where the protester provides no basis to conclude that the price realism analysis was unreasonable or inconsistent with the terms of the solicitation. 2. Protest challenging the agency’s best-value tradeoff decision is denied where the agency looked beyond the adjectival ratings to conclude that the protester’s proposal was essentially equal to the awardee’s proposal under the non-price evaluation factors, and therefore reasonably made award to the lower-priced offeror."
+  },
+  "1ff8ca3daf28fb8fef45432e9cc80dac": {
+   "case_name": "Cherokee Nation Technology Solutions, LLC",
+   "b_number": "B-411140",
+   "published_date": "2015-05-22",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Cherokee, the incumbent contractor, challenges the agency’s evaluation of its proposal under the technical and past performance factors, as well as the agency’s best value tradeoff decision.",
+   "main_issue": [
+    "OWN_PROPOSAL",
+    "PAST_PERFORMANCE"
+   ],
+   "related_issues": [
+    "TRADEOFF"
+   ],
+   "gao_digest": "1. Protest challenging the agency’s evaluation of the technical and past performance factors is denied where the agency evaluation was reasonable and consistent with the terms of the solicitation. 2. Protest challenging agency’s selection of a lower-rated, lower-priced proposal for award is denied where the record shows that the agency evaluation was consistent with the solicitation’s best value award criteria."
+  },
+  "0a21274c72a86a96ef571c69e2446191": {
+   "case_name": "K-MAR Industries, Inc.",
+   "b_number": "B-411262,B-411262.2",
+   "published_date": "2015-06-23",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The agency received 10 proposals in response to the RFP, including from K-MAR (the incumbent) and MMMA.",
+   "main_issue": [
+    "PAST_PERFORMANCE"
+   ],
+   "related_issues": [
+    "TRADEOFF"
+   ],
+   "gao_digest": "Protest of an agency’s past performance evaluation and source selection decision is denied where the record demonstrates that the evaluation and selection decision were reasonable and consistent with the terms of the solicitation."
+  },
+  "64fca34104c26adef646a64fe179a847": {
+   "case_name": "Torres Advanced Enterprise Solutions, LLC",
+   "b_number": "B-403036",
+   "published_date": "2010-08-18",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Torres is the incumbent contractor providing\nsecurity services at COS Kalsu.",
+   "main_issue": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "PAST_PERFORMANCE"
+   ],
+   "gao_digest": "1. Protest challenging the issuance of a task order is denied where the agency reasonably concluded that the awardee was technically acceptable. 2. Protest challenging agency's failure to consider an inspector general report issued by a different agency concerning the awardee's performance on another contract is denied where the solicitation did not provide for the evaluation of past performance."
+  },
+  "9d4d9dddebe4efb5bafaf7e0e31eae69": {
+   "case_name": "Illustrious Consultants",
+   "b_number": "B-416914",
+   "published_date": "2018-12-28",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The protester is the current incumbent.",
+   "main_issue": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "SOLICITATION_TERMS"
+   ],
+   "gao_digest": "Protest challenging the agency’s evaluation of awardee’s quotation is denied where the evaluation was reasonable and consistent with the solicitation’s requirements, and where it was not clear from the solicitation that the protester’s more restrictive interpretation of the solicitation was intended by the agency."
+  },
+  "e98df4d528f47c651741d3e869c41158": {
+   "case_name": "TWD & Associates, Inc.",
+   "b_number": "B-416834,B-416834.2,B-416834.3",
+   "published_date": "2018-12-26",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "TWD, the incumbent contractor, challenges various aspects of the agency's source selection process, including the agency's technical evaluation, past performance evaluation, and cost realism evaluation.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [
+    "PAST_PERFORMANCE",
+    "COST_PRICE"
+   ],
+   "gao_digest": "1. Protest challenging the agency's assessment of various strengths and weaknesses in protester's technical proposal is denied where protest fails to establish that the agency's evaluation was unreasonable. 2. Protester's assertion that its prior ratings as the incumbent contractor entitled it to a substantial confidence past performance rating, rather than a satisfactory confidence rating, is denied. 3. Cost realism evaluation was reasonable where the agency upwardly adjusted protester's labor rates for failing to adequately substantiate rates that were based on decreasing current employees' salaries."
+  },
+  "0afbec9958a068316ff780209ec14904": {
+   "case_name": "Arctic Slope Mission Services LLC",
+   "b_number": "B-417244",
+   "published_date": "2019-04-08",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The protester is the\nincumbent contractor for both of the previous contracts.",
+   "main_issue": [
+    "COST_PRICE"
+   ],
+   "related_issues": [
+    "OWN_PROPOSAL"
+   ],
+   "gao_digest": "1. Protest challenging the agency's evaluation of the protester's proposed costs for realism is denied where the agency reasonably made upward adjustments to protester's proposed costs based on actual rates from its incumbent effort during which it experienced recruitment and retention performance problems. 2. Protest that the agency should have assigned protester's proposal multiple strengths and a higher technical rating reflects the protester's disagreement with the agency's evaluation judgment, and provides no basis for sustaining the protest. 3. Protest that the agency improperly failed to conduct a comparative evaluation of proposals when making best-value selection decision is denied where the proposal selected for award was highest-rated technically and lowest-priced."
+  },
+  "e27e6bfa7c3b9a2efc1aed44cd920dcb": {
+   "case_name": "Northrop Grumman Systems Corporation",
+   "b_number": "B-405647",
+   "published_date": "2011-12-09",
+   "outcome": "sustained",
+   "incumbent": "full",
+   "incumbent_evidence": "Six offerors, including ICF and Northrop, the incumbent contractor, responded to the RFTOP by the May 2 closing date.",
+   "main_issue": [
+    "PAST_PERFORMANCE",
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "1. Agency’s evaluation of the awardee’s experience is not supported by the record where the agency credited the awardee with the experience of a corporate affiliate, even though the affiliate had not been proposed to meaningfully participate in the performance of the task order. 2. Protest is sustained where the agency unreasonably evaluated the protester’s proposal under several evaluation criteria."
+  },
+  "119c52e2765a18bf117bea1871146b02": {
+   "case_name": "DynCorp International LLC; AAR Supply Chain, Inc.",
+   "b_number": "B-415873,B-415873.2,B-415873.3,B-415873.4",
+   "published_date": "2018-04-12",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The Air Force received proposals from four offerors, including JLS, AAR, and DynCorp (the incumbent COMBS II contractor).",
+   "main_issue": [
+    "PAST_PERFORMANCE"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protests of an agency's past performance evaluations are denied where the record shows that the evaluations and source selection decision were reasonable, well documented, and consistent with the terms of the solicitation."
+  },
+  "6f2655ecadf2ef7c8a4bc15cab52a34d": {
+   "case_name": "Jardon and Howard Technologies, Inc.",
+   "b_number": "B-414979,B-414979.2",
+   "published_date": "2017-10-27",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "JHT, the incumbent contractor, argues that WHS misevaluated the quotations and made an unreasonable source selection decision.",
+   "main_issue": [
+    "OWN_PROPOSAL",
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "TRADEOFF"
+   ],
+   "gao_digest": "Protest that agency misevaluated protester’s and intervenor’s quotations for administrative and litigation support services is denied where contemporaneous record shows that agency evaluated both quotations reasonably, and made a rational source selection decision in favor of awardee’s lower-priced quotation."
+  },
+  "51624728f8b93f4342b36c5366871601": {
+   "case_name": "Empirical Concept, Inc.",
+   "b_number": "B-415213",
+   "published_date": "2017-12-05",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The protester, the incumbent contractor providing these services, challenges the evaluation of quotations and the selection decision.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest challenging the agency’s evaluation of the protester’s quotation is denied where the record shows that the evaluation was reasonable and consistent with the terms of the solicitation."
+  },
+  "05ed51dfcd220b056cdbfa997a8124b2": {
+   "case_name": "Family Health International",
+   "b_number": "B-414621",
+   "published_date": "2017-07-28",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Family Health is the incumbent contractor for the requirement.",
+   "main_issue": [
+    "OWN_PROPOSAL",
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest challenging the agency's technical evaluation of proposals is denied where the evaluation was reasonable and consistent with the stated evaluation criteria."
+  },
+  "017e858ad1d75f9e686c9d8feb03301a": {
+   "case_name": "Language Select LLP, dba United Language Group",
+   "b_number": "B-415097,B-415097.2",
+   "published_date": "2017-11-14",
+   "outcome": "sustained",
+   "incumbent": "full",
+   "incumbent_evidence": "The SSA received quotations from four vendors, including CII and the incumbent vendor, Language Select.",
+   "main_issue": [
+    "DISCUSSIONS_EQUAL_TREATMENT"
+   ],
+   "related_issues": [
+    "PAST_PERFORMANCE"
+   ],
+   "gao_digest": "1. Protest that agency held unfair discussions with one vendor in competition among Federal Supply Schedule vendors for issuance of single blanket purchase agreement is sustained where agency asked only awardee to provide information about role of affiliated company in performance of services. 2. Protest that agency misevaluated awardee's quotation by attributing to awardee corporate experience and past performance of affiliate, and by minimizing significance of reported termination for cause of similar contract, is sustained where agency lacked basis to conclude that affiliate's resources would be used in performance of services or that affiliate would be involved in performance, and failed to document reasonable basis for agency's evaluation of termination for cause."
+  },
+  "0666e40b4273fc8b4080ec2d5ccf68f2": {
+   "case_name": "Equifax Information Services, LLC",
+   "b_number": "B-414907",
+   "published_date": "2017-10-16",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Equifax Information Services, LLC (Equifax), of Lanham, Maryland, the incumbent contractor, protests the establishment of a blanket purchase agreement (BPA) with Experian Information Solutions (Experian), of Costa Mesa, California, under request for quotations (RFQ) No.",
+   "main_issue": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest challenging an agency’s evaluation of an awardee’s quotation is denied where the awardee’s quotation met the solicitation’s technical requirements and the agency’s evaluation was reasonable and consistent with the stated evaluation criteria."
+  },
+  "41781b96c5032dcbc7c1f403ec955d29": {
+   "case_name": "MSN Services, LLC",
+   "b_number": "B-414900,B-414900.2,B-414900.3,B-414900.4",
+   "published_date": "2017-10-04",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "MSN, the incumbent contractor, challenges various aspects of the agency's evaluation of quotations as well as the agency's source selection decision.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [
+    "PROCEDURAL"
+   ],
+   "gao_digest": "Protest challenging the agency's evaluation of the protester's quotation is denied where the record shows it was consistent with the solicitation and applicable statutes and regulations; allegations concerning the evaluation of the awardee's quotation need not be addressed because the record shows that the protester was not prejudiced by any errors in this regard."
+  },
+  "53c5639bf9e5f314dfc8710d7fc2070a": {
+   "case_name": "Centerra Group, LLC",
+   "b_number": "B-414800,B-414800.2",
+   "published_date": "2017-09-21",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Only SOC and Centerra (the incumbent) submitted proposals, which were evaluated by an integrated project team (IPT) as follows:\nSOC\nCenterra\nApproach & Staffing Plan\nGood\nGood\nPast Performance\nGood\nExcellent\nSmall Business Participation Plan\nSatisfactory\nExcellent\nTotal Proposed Price\n$202,942,951\n$",
+   "main_issue": [
+    "OWN_PROPOSAL",
+    "PAST_PERFORMANCE",
+    "COST_PRICE"
+   ],
+   "related_issues": [
+    "TRADEOFF"
+   ],
+   "gao_digest": "Protest challenging the agency's technical, past performance, and price evaluations is denied where the evaluations and source selection decision were reasonable and consistent with the terms of the solicitation."
+  },
+  "baef96c59b2f3540c829d04c8c48af1f": {
+   "case_name": "Synergy Solutions, Inc.",
+   "b_number": "B-413974.3",
+   "published_date": "2017-06-15",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The agency received timely proposals from ten offerors, including Synergy, the incumbent contractor, and TUVA, by the closing date.",
+   "main_issue": [
+    "COST_PRICE"
+   ],
+   "related_issues": [
+    "PROCEDURAL",
+    "PAST_PERFORMANCE"
+   ],
+   "gao_digest": "1. Protest that the agency's cost realism evaluation of the awardee's proposed costs was unreasonable is denied where the agency's evaluation was reasonable and supported by the record. 2. Protest challenging portions of the agency's evaluation of proposals is dismissed as untimely where the protester could have and should have raised the protest grounds during the prior protest. 3. Protest challenging agency's technical and past performance evaluation is denied, where the agency evaluated the proposals in accordance with the terms of the solicitation."
+  },
+  "db39596cc3da29e492ada770ffd7cc3e": {
+   "case_name": "LOUI Consulting Group, Inc.",
+   "b_number": "B-413703.9",
+   "published_date": "2017-08-28",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The agency received six quotations by the February 18 closing date and evaluated those of LOUI, the incumbent, and Systems Plus as follows:\nFactor\nSystems Plus\nLOUI\nTechnical Approach\nAcceptable\nAcceptable\nPast Performance\nSubstantial Confidence\nSubstantial Confidence\nPrice\n$30,896,179\n$36,210,097\nA",
+   "main_issue": [
+    "PAST_PERFORMANCE"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest challenging the agency’s evaluation of the awardee’s past performance is denied, where the agency’s evaluation was reasonable and consistent with the terms of the solicitation."
+  },
+  "f51730d4f7ab1ac5e5c62aed1501c283": {
+   "case_name": "Epsilon Systems Solutions, Inc.",
+   "b_number": "B-414410,B-414410.2",
+   "published_date": "2017-06-06",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The protester, the incumbent contractor, challenges the agency's evaluation and award decision.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [
+    "COST_PRICE",
+    "TRADEOFF"
+   ],
+   "gao_digest": "1. Protest challenging the agency's evaluation under the technical capability factor and management approach factor is denied where the evaluation was reasonable and in accordance with the solicitation's evaluation criteria. 2. Protest alleging that the agency failed to adjust the awardee's cost for risk assigned to its proposal is denied where the presence of some risk in a proposal does not necessarily require an agency to upwardly adjust the proposal costs. 3. Protest challenging the agency's best-value decision is denied where the agency reasonably concluded that the awardee provided the highest-rated, lowest-priced proposal."
+  },
+  "92d5281e0121488b2de2542780bad634": {
+   "case_name": "IDIS, Corp.",
+   "b_number": "B-414429,B-414429.2",
+   "published_date": "2017-06-12",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "IDIS, the incumbent contractor, argues that the agency’s evaluation of Metris’ quotation was unreasonable.",
+   "main_issue": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "SOLICITATION_TERMS"
+   ],
+   "gao_digest": "Protest challenging the agency’s evaluation of the awardee’s technical acceptability is denied where the solicitation did not require the agency to conduct its evaluation as alleged by the protester, and where the agency did not consider pages in excess of the solicitation’s page limit."
+  },
+  "cd6d80ebe577eb24bed42ead957b9bcd": {
+   "case_name": "Raytheon Company",
+   "b_number": "B-413981",
+   "published_date": "2017-01-17",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Raytheon asserts that it is the incumbent contractor, and protests that the agency unreasonably evaluated Leidos’s technical approach, failed to properly evaluate Leidos’s proposed costs, and performed a flawed best-value tradeoff.",
+   "main_issue": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "COST_PRICE"
+   ],
+   "gao_digest": "1. Protest that agency unreasonably evaluated awardee’s technical proposal is denied where agency reasonably considered awardee’s innovative technical approach and concluded that it was superior to protester’s approach. 2. Agency reasonably determined that awardee’s proposed rates were realistic where those rates reflected the awardee’s proposed technical approach of [redacted]."
+  },
+  "78f77c34e46e8ab0301950b2958f0660": {
+   "case_name": "Global Science & Technology, Inc.",
+   "b_number": "B-413765,B-413765.2",
+   "published_date": "2016-12-22",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Global is the agency’s incumbent contractor for this requirement.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [
+    "PAST_PERFORMANCE"
+   ],
+   "gao_digest": "1. Protest challenging a weakness assessed to the protester’s technical proposal is denied where the record shows the weakness reflected a reasonable concern regarding the protester’s ability to meet a solicitation requirement for data that was the same or similar to what the agency currently receives, notwithstanding the protester’s status as the incumbent. 2. Protest challenging the weight given to the past performance of the awardee’s subcontractor is denied where the solicitation provided that subcontractor past performance would be weighted relative to the amount of effort the subcontractor would perform and where the record shows the evaluation was consistent with the amount of work the awardee’s subcontractor was proposed to perform."
+  },
+  "f18c5fc6c0c92f16962c85526dd177eb": {
+   "case_name": "RELYANT Global, LLC",
+   "b_number": "B-413741",
+   "published_date": "2016-11-21",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The protester’s past performance references included the incumbent contract, valued at $8.681 million, and two other contracts with a contract value lower than the IGE for this requirement.",
+   "main_issue": [
+    "PAST_PERFORMANCE"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest that agency unreasonably evaluated past performance is denied where the record shows that the evaluation was reasonable and consistent with the solicitation criteria."
+  },
+  "72e7f5392abf8e54060ccba78abb287e": {
+   "case_name": "Readiness Management Support, L.C.",
+   "b_number": "B-413207,B-413207.2",
+   "published_date": "2016-09-07",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "RMS, the incumbent contractor, primarily challenges the agency’s technical capability evaluation and cost evaluation.",
+   "main_issue": [
+    "TRADEOFF"
+   ],
+   "related_issues": [
+    "OWN_PROPOSAL",
+    "COST_PRICE"
+   ],
+   "gao_digest": "Protest challenging the agency’s evaluation and the selection of higher-rated, higher-cost proposal is denied where the record shows that the agency’s evaluation and selection decision were reasonable and consistent with the solicitation."
+  },
+  "10f61d371a8759f6da0abd621f18c98f": {
+   "case_name": "Science Applications International Corporation",
+   "b_number": "B-413112,B-413112.2",
+   "published_date": "2016-08-17",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The Army received proposals from four offerors, including SAIC (the incumbent) and BRTRC, and after discussions, the final revised proposals of SAIC and BRTRC were evaluated as follows:\nPast Performance\nPhase-In & Management Approach\nTechnical Approach\nProposed Cost/Price\nEvaluated Cost/Price\nSAIC\nS",
+   "main_issue": [
+    "OWN_PROPOSAL",
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest of an agency’s technical evaluation is denied where the evaluation was reasonable and consistent with the terms of the solicitation."
+  },
+  "9f75d0c65bfc7e8c42900f17ad62f5e5": {
+   "case_name": "Rotech Healthcare, Inc.",
+   "b_number": "B-413024,B-413024.2,B-413024.3",
+   "published_date": "2016-08-17",
+   "outcome": "sustained",
+   "incumbent": "full",
+   "incumbent_evidence": "(Rotech), of Orlando, Florida, the incumbent contractor, protests the award of contracts by the Department of Veterans Affairs (VA) to Lincare, Inc.",
+   "main_issue": [
+    "PAST_PERFORMANCE"
+   ],
+   "related_issues": [
+    "DISCUSSIONS_EQUAL_TREATMENT"
+   ],
+   "gao_digest": "1. Protest of awardee’s past performance rating is sustained where solicitation provided for evaluation of offerors’ performance on contracts similar in size, scope, and complexity to solicited effort, and evaluators failed to consider and document similarity of the awardee’s contracts. 2. Protester’s contention that the agency reopened discussions with only the awardee is sustained where, after receipt of final proposal revisions, the awardee was offered an opportunity to revise its proposed price but the protester was not."
+  },
+  "9c902deabf274e73b8aa98a4497cf317": {
+   "case_name": "CliftonLarsonAllen, LLP",
+   "b_number": "B-412938,B-412938.2",
+   "published_date": "2016-07-11",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "DOI’s Evaluation\nDOI received quotations from three vendors, including incumbent CLA and Kearney, which were evaluated by the agency’s source selection evaluation team using adjectival rating schemes set forth in the RFQ.",
+   "main_issue": [
+    "OWN_PROPOSAL",
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "DISCUSSIONS_EQUAL_TREATMENT"
+   ],
+   "gao_digest": "Protest challenging the agency’s evaluation of the protester’s and awardee’s technical proposals is denied where the evaluation was reasonable and consistent with the stated evaluation criteria, and reflected equal treatment of the vendors."
+  },
+  "1a0cdf779c23a7f5af74dd848fef560a": {
+   "case_name": "Valor Healthcare, Inc.",
+   "b_number": "B-412960,B-412960.2",
+   "published_date": "2016-07-15",
+   "outcome": "sustained",
+   "incumbent": "full",
+   "incumbent_evidence": "Valor is the incumbent contractor for the requirement.",
+   "main_issue": [
+    "COST_PRICE"
+   ],
+   "related_issues": [
+    "OWN_PROPOSAL"
+   ],
+   "gao_digest": "1. Protest that the agency failed to evaluate the realism of the awardee’s pricing is sustained where the record does not show that the agency conducted a price realism analysis comparing the awardee’s pricing with its proposed technical approach, as required by the solicitation. 2. Protest that the agency unreasonably evaluated the protester’s proposal is denied where the record reflects that the evaluation was reasonable and consistent with the terms of the solicitation and applicable procurement statutes and regulations."
+  },
+  "148d42db856ed654d4b4c0ca761fbf3e": {
+   "case_name": "Trade Links General Trading and Contracting, WLL",
+   "b_number": "B-412364.3,B-412364.5",
+   "published_date": "2016-07-01",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Trade Links’s proposal was assigned an overall substantial confidence rating based on its past performance on the incumbent contract.",
+   "main_issue": [
+    "TRADEOFF"
+   ],
+   "related_issues": [
+    "OWN_PROPOSAL"
+   ],
+   "gao_digest": "Protest challenging agency’s evaluation and selection of lower-rated, lower-priced proposal is denied where the record shows that the agency’s evaluation and selection were reasonable and consistent with the solicitation."
+  },
+  "2e420b7eeabba2684c1de2dca74956bc": {
+   "case_name": "AAR Airlift Group, Inc.",
+   "b_number": "B-412789.2,B-412790.2",
+   "published_date": "2016-06-02",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "AAR, the incumbent contractor for these services, challenges the agency’s evaluation of technical proposals and argues that the agency failed to engage in meaningful discussions with it regarding price.",
+   "main_issue": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "DISCUSSIONS_EQUAL_TREATMENT"
+   ],
+   "gao_digest": "1. Protest that contracting agency unreasonably evaluated proposals--that were in line for award ahead of protester’s proposal--as technically acceptable is denied where the record shows that the evaluation was reasonable and consistent with the solicitation’s stated evaluation criteria. 2. Protest that discussions were not meaningful with regard to the protester’s proposed price, which was higher than the prices of the other competitors, is denied where the agency never considered the protester’s price to be excessive or unreasonably high."
+  },
+  "b46628e9a8bcdb709e61fa9c15257e24": {
+   "case_name": "Patricio Enterprises Inc.",
+   "b_number": "B-412740,B-412740.3,B-412740.4",
+   "published_date": "2016-05-26",
+   "outcome": "sustained",
+   "incumbent": "full",
+   "incumbent_evidence": "Specifically, the SSEB found that Patricio’s proposal demonstrated that since Patricio is the incumbent contractor, its transition plan had the benefit of ensuring a short transition time, minimizing contract overlap and associated costs, and retaining a high rate of institutional knowledge.",
+   "main_issue": [
+    "PAST_PERFORMANCE"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest challenging an agency’s evaluation of the protester’s past performance is sustained where the agency applied a mechanical formula in assessing past performance that resulted in an unreasonable distinction between the two offerors."
+  },
+  "f9114cc58d5622221a3a1c8945059bcf": {
+   "case_name": "Odyssey Marketing Group, Inc.",
+   "b_number": "B-412695,B-412695.2",
+   "published_date": "2016-04-21",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The Army received initial proposals from six offerors, including Odyssey, the incumbent contractor, by the closing date of April 23.",
+   "main_issue": [
+    "PROCEDURAL"
+   ],
+   "related_issues": [
+    "COST_PRICE"
+   ],
+   "gao_digest": "1. Protest challenging the evaluation of the offerors’ prices is denied where the evaluation was consistent with the terms of the solicitation, and where, in any event, the protester’s allegations concerning the price evaluation do not demonstrate any possibility of prejudice to the protester. 2. Protest challenging the evaluation of the protester’s and awardee’s proposals is denied where the protester would not be in line for award ahead of a third offeror, even if the protester’s allegations had merit."
+  },
+  "c4de963dbda3cf02afc19b1b06c5df0c": {
+   "case_name": "SRA International, Inc.",
+   "b_number": "B-410973,B-410973.2",
+   "published_date": "2015-04-08",
+   "outcome": "sustained",
+   "incumbent": "full",
+   "incumbent_evidence": "The agency received seven proposals, including those of CACI and SRA (the incumbent contractor), by the August 14 closing date.",
+   "main_issue": [
+    "DISCUSSIONS_EQUAL_TREATMENT"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest that agency held unequal discussions in a best-value procurement is sustained where the record shows that prior to the source selection decision, the agency engaged in discussions with only the awardee and allowed only the awardee to submit a final proposal modification."
+  },
+  "7a48288458fdd02bf9182f409d974730": {
+   "case_name": "Dell Services Federal Government, Inc.",
+   "b_number": "B-412340,B-412340.2,B-412340.3",
+   "published_date": "2016-01-20",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The Next Generation Data Center will replace the agency’s current virtual data center, for which Dell is the incumbent contractor.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [
+    "SOLICITATION_TERMS"
+   ],
+   "gao_digest": "1. Protest that agency unreasonably considered whether protester’s proposal addressed cloud-related requirements under certain “sub-domain requirements” that did not specifically mention the cloud is denied where the record shows that the purpose of the procurement was to transition to a majority cloud-based facility, and the solicitation specifically instructed offerors to address how they would fulfill each of the sub-domain requirements while meeting the solicitation’s “Statement of Objectives,” which emphasized the importance of cloud-based computing. 2. Protest that awardee improperly shifted costs into unevaluated contract line item numbers (CLIN) for transition in order to artificially lower its evaluated price is denied where the protester failed to identify with specificity any particular operational costs that were improperly classified, and in any case, even if the unevaluated CLINS were included in the awardee’s price, it would still be lower than the protester’s price. 3. Protest that agency unreasonably failed to consider the impending corporate restructuring of the awardee’s parent is denied where there is no indication that the awardee planned to rely on the resources of its corporate parent, and no indication that the restructuring would have any effect on the awardee’s performance."
+  },
+  "20d8a9dc39e63e0852d151d6411504be": {
+   "case_name": "ManTech Systems Engineering Corp.",
+   "b_number": "B-412132",
+   "published_date": "2015-12-23",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "ManTech is the incumbent contractor for these services.",
+   "main_issue": [
+    "COST_PRICE"
+   ],
+   "related_issues": [
+    "SOLICITATION_TERMS"
+   ],
+   "gao_digest": "Protest that the agency’s cost risk analysis, which discussed potential agency actions to mitigate potential unsuccessful task order performance, resulted in a fundamental change to the task order requirements, is denied where the record shows that the agency did not modify the task order requirements and the cost risk analysis was a discussion of the cost risks the agency could potentially face if the awardee failed to perform as required under the task order."
+  },
+  "a2fcb02dbd7cd17b2159c4c069b47386": {
+   "case_name": "Quantech Services, Inc.",
+   "b_number": "B-408227.8,B-408227.9",
+   "published_date": "2015-12-02",
+   "outcome": "denied",
+   "incumbent": "partial",
+   "incumbent_evidence": "On March 12, the Air Force received proposals from nine of the ten PASS II contractors, including Odyssey and Quantech (which is one of two incumbent contractors for the current effort).",
+   "main_issue": [
+    "COST_PRICE"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest challenging the agency’s cost realism analysis and adjustments to the protester’s proposed costs is denied where the record shows that the agency performed a reasonable cost evaluation."
+  },
+  "7f2a4ef7e48d9d40aeaca9c433e4b689": {
+   "case_name": "Computer Sciences Corporation",
+   "b_number": "B-410994,B-410994.2",
+   "published_date": "2015-04-10",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "CSC, the incumbent contractor, challenges the agency’s determination that CSC’s proposal contained multiple weaknesses and deficiencies.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Agency reasonably evaluated protester’s proposal as containing multiple deficiencies for failing to meet various solicitation requirements, properly concluded that the proposal was unacceptable and, consistent with the terms of the solicitation, excluded the proposal from further consideration for award."
+  },
+  "87fbdbe53101c8ea4cc967c69d8739f7": {
+   "case_name": "INDUS Technology, Inc.",
+   "b_number": "B-411919,B-411919.2,B-411919.3",
+   "published_date": "2015-11-20",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Additionally, as INDUS was the incumbent on the current contract and no ratings had yet been entered into CPARS, the past performance team obtained a past performance evaluation from the contracting officer.",
+   "main_issue": [
+    "DISCUSSIONS_EQUAL_TREATMENT"
+   ],
+   "related_issues": [
+    "PAST_PERFORMANCE",
+    "COST_PRICE"
+   ],
+   "gao_digest": "1. Protest that the agency engaged in unequal treatment with respect to the past performance evaluations of offerors is denied, where the offerors were not similarly situated with respect to the magnitude and reason for cost overruns. 2. Protest that the agency engaged in unequal treatment with respect to its cost realism analysis is denied, where the agency’s cost evaluation approach was reasonably based on the unique circumstances of each offeror’s cost history."
+  },
+  "100dd9181e1440689bb74ea8910b7e55": {
+   "case_name": "Trandes Corporation",
+   "b_number": "B-411742,B-411742.2,B-411742.3",
+   "published_date": "2015-10-13",
+   "outcome": "sustained",
+   "incumbent": "full",
+   "incumbent_evidence": "The agency received proposals from Trandes (the incumbent) and Honeywell, which were evaluated by the agency’s technical evaluation team (TET) and cost evaluation team (CET).",
+   "main_issue": [
+    "AWARDEE_ELIGIBILITY"
+   ],
+   "related_issues": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "gao_digest": "1. Protest that the issuance of a task order was inconsistent with the terms of a solicitation is sustained where the agency’s source selection was based on a proposal that failed to satisfy a material solicitation requirement concerning key personnel. 2. Protest challenging the agency’s analysis of whether the awardee had an organizational conflict of interest is denied where the protester does not allege “hard facts” that indicate the existence of a conflict."
+  },
+  "ff59e0b1657fff6a18ecd5b07fb3d324": {
+   "case_name": "Savantage Financial Services, Inc.",
+   "b_number": "B-411647,B-411647.2",
+   "published_date": "2015-09-17",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Four quotes were received by DFAS, including those from CSCI and Savantage, the incumbent contractor.",
+   "main_issue": [
+    "OWN_PROPOSAL",
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "TRADEOFF"
+   ],
+   "gao_digest": "Protest challenging various aspects of the agency’s evaluation of quotations and best value award determination is denied where the record shows the agency’s evaluation and award decision were reasonable."
+  },
+  "3db85a9185a183061f07257748290a1e": {
+   "case_name": "Bannum, Inc.",
+   "b_number": "B-407079.2,B-407079.3",
+   "published_date": "2015-07-14",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Bannum, as the incumbent contractor, proposed the renovation of its existing leased facility and the construction of another building on the same site.",
+   "main_issue": [
+    "AWARDEE_ELIGIBILITY"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest that awardee does not meet solicitation's definitive responsibility criterion for residential reentry center zoning approval is denied where record shows contracting officer reasonably determined awardee satisfied this criterion."
+  },
+  "3de6600d08a26873338fa8e6bfa9f2db": {
+   "case_name": "ViON Corporation; EMC Corporation",
+   "b_number": "B-409985.4,B-409985.5,B-409985.6,B-409985.7,B-409985.8",
+   "published_date": "2015-04-03",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "ViON is the incumbent ESS contractor.",
+   "main_issue": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "AWARDEE_ELIGIBILITY"
+   ],
+   "gao_digest": "1. Protest challenging agency’s evaluation of awardee’s proposal is denied where record shows evaluation was reasonable and consistent with terms of solicitation. 2. Protest alleging agency failed to investigate potential organizational conflict of interest is denied where protester failed to present hard facts indicating existence of conflict."
+  },
+  "80dcd3fecf5b82f0ff9ab43094862f5f": {
+   "case_name": "B&B Medical Services, Inc.",
+   "b_number": "B-409705.2",
+   "published_date": "2015-04-17",
+   "outcome": "denied",
+   "incumbent": "partial",
+   "incumbent_evidence": "B&B was the incumbent contractor for the Huntington and Louisville locations.",
+   "main_issue": [
+    "COST_PRICE"
+   ],
+   "related_issues": [],
+   "gao_digest": "1. Protest that awardee’s price was unrealistically low is denied where agency’s price realism determination was based on a comparison of prices among offerors and with the government estimate, and the agency reasonably concluded that the awardee’s overall price, which was approximately only 4.7% lower than the protester’s, was realistic. 2. In a fixed price acquisition, awardee’s individual contract line item number price of $0.00 was compliant with the solicitation where awardee’s proposal indicated a commitment to furnish the item in question."
+  },
+  "25c82664b9f981b0c0f6596096b235df": {
+   "case_name": "Omega Apparel, Inc.",
+   "b_number": "B-409715",
+   "published_date": "2014-07-22",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Four offerors submitted proposals by the July 29 2013 closing date, including Califashions and Omega (the prior incumbent).",
+   "main_issue": [
+    "TRADEOFF"
+   ],
+   "related_issues": [
+    "OWN_PROPOSAL"
+   ],
+   "gao_digest": "Protest challenging an agency’s selection decision is denied where the record shows that the evaluation and selection decision were reasonable and in accordance with the evaluation criteria."
+  },
+  "3c0aeedcd7711f535b885b2432fb6990": {
+   "case_name": "MAXIMUS Federal Services, Inc.",
+   "b_number": "B-410359",
+   "published_date": "2014-12-17",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Proposals\nC2C and Maximus (the incumbent here) submitted proposals in response to the RFP, and, as instructed by the solicitation, provided their most recent annual conflict of interest certifications and updated disclosure statements.",
+   "main_issue": [
+    "AWARDEE_ELIGIBILITY"
+   ],
+   "related_issues": [
+    "OWN_PROPOSAL",
+    "PAST_PERFORMANCE"
+   ],
+   "gao_digest": "1. Protest that an awardee has an impaired objectivity organizational conflict of interest is denied where the agency’s contracting officer investigated the awardee’s relationship with its parent organization, and reasonably concluded that no conflict exists. 2. Protest of an agency’s technical and past performance evaluations is denied where the evaluations were reasonable and consistent with the solicitation’s evaluation criteria."
+  },
+  "caacfe780c6ca968933c120ffb866394": {
+   "case_name": "Hickory Ground Solutions, LLC",
+   "b_number": "B-410404,B-410404.2",
+   "published_date": "2014-12-19",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Hickory was the incumbent on the predecessor contract.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [
+    "DISCUSSIONS_EQUAL_TREATMENT",
+    "COST_PRICE"
+   ],
+   "gao_digest": "1. Protest that agency improperly evaluated the protester’s technical proposal is denied where the evaluation was reasonable and in accordance with the solicitation’s evaluation criteria. 2. Protest that agency treated offerors unequally is denied where differences in evaluation were reasonable and supported by the record. 3. Protest challenging agency’s price realism analysis of awardee’s proposal is denied where the protester has not demonstrated that the agency’s analysis was unreasonable."
+  },
+  "2c922f467016885d472fdfc921b95480": {
+   "case_name": "Avaya Government Solutions, Inc.",
+   "b_number": "B-410387",
+   "published_date": "2014-12-15",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The solicitation is a follow-on to an ongoing contract for which Avaya, the protester, is the incumbent.",
+   "main_issue": [
+    "SOLICITATION_TERMS"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest that agency introduced unstated evaluation criteria is denied where agency’s evaluation was reasonable and consistent with the terms of the solicitation."
+  },
+  "7fe6883051ba3230bc787918cacab0cb": {
+   "case_name": "American Auto Logistics LP",
+   "b_number": "B-409207",
+   "published_date": "2014-01-30",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "AAL, the incumbent contractor for this work, challenges the agency’s evaluation of IAL’s past performance and the tradeoff decision.",
+   "main_issue": [
+    "PAST_PERFORMANCE"
+   ],
+   "related_issues": [
+    "TRADEOFF"
+   ],
+   "gao_digest": "Protest that agency improperly evaluated awardee’s past performance and declined to pay a price premium for protester’s superior past performance is denied, where the agency’s evaluation and tradeoff decision were reasonable and consistent with the solicitation."
+  },
+  "87fa679d374dd0395fe190f62b0dc5dd": {
+   "case_name": "SunGard Data Systems, Inc.",
+   "b_number": "B-410025",
+   "published_date": "2014-10-10",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "SunGard, the incumbent contractor, challenges the agency’s evaluation and award decision.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [
+    "SOLICITATION_TERMS"
+   ],
+   "gao_digest": "1. Protest challenging the agency’s evaluation of the protester’s transition approach is denied where the record shows that the agency reasonably downgraded this aspect of the proposal because the protester failed to submit sufficient detail. 2. Protest challenging the agency’s evaluation of the awardee’s proposal, which in effect alleges a latent ambiguity in the solicitation, is denied where the protester fails to demonstrate it was prejudiced by any ambiguity. 3. Protest asserting that the agency failed to conduct a security review of the awardee’s software and hardware is denied where the protester fails to demonstrate it was prejudiced by the agency’s actions."
+  },
+  "ff8cacd3d8b4fd617253058c91055765": {
+   "case_name": "Arrington Dixon & Associates, Inc.",
+   "b_number": "B-409981,B-409981.2",
+   "published_date": "2014-10-03",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "ADA, the incumbent contractor, challenges the agency’s evaluation of the quotations, conduct of discussions, and the best value award decision.",
+   "main_issue": [
+    "COST_PRICE"
+   ],
+   "related_issues": [
+    "DISCUSSIONS_EQUAL_TREATMENT"
+   ],
+   "gao_digest": "1. Protester’s challenge to the agency’s price realism analysis of awardees’ fixed‑price labor rates is denied where the analysis was reasonable and in accordance with the solicitation’s evaluation criteria. 2. Protester’s allegation that the agency engaged in unequal exchanges with vendors is denied where our review of the record shows that the exchanges were equal. 3. Protester’s challenge to the agency’s evaluation of assumptions made in an awardee’s technical quotation is denied where the protester has not demonstrated that the awardee’s assumptions took material exception to the solicitation’s requirements and the agency reasonably concluded that the awardee had agree to comply with all the terms and conditions set forth in the solicitation."
+  },
+  "0306808e6717c0e489f7292b3935b16f": {
+   "case_name": "Erickson Helicopters, Inc.",
+   "b_number": "B-409903,B-409903.2",
+   "published_date": "2014-09-05",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The agency received seven proposals, including Erickson’s (the incumbent) and AAR’s, by the October 11, 2013 closing date.",
+   "main_issue": [
+    "PAST_PERFORMANCE"
+   ],
+   "related_issues": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "gao_digest": "Protest challenging the evaluation of offerors’ past performance and the awardee’s technical acceptability is denied where the agency’s evaluation was reasonable and consistent with the terms of the solicitation."
+  },
+  "a856ec74801cbb9c4982f0a14aa5eec1": {
+   "case_name": "Bowhead Science and Technology, LLC",
+   "b_number": "B-409871",
+   "published_date": "2014-08-26",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Bowhead is the incumbent contractor for the requirement, and has been a vendor under the SeaPort‑e contract since 2008.",
+   "main_issue": [
+    "PAST_PERFORMANCE"
+   ],
+   "related_issues": [
+    "COST_PRICE",
+    "OWN_PROPOSAL"
+   ],
+   "gao_digest": "Protest challenging the agency’s evaluation of the protester’s proposal under the past performance factor and cost/price factor is denied where the information the protester claims the agency should have considered under both factors was not presented or referenced by the protester; the agency had no obligation to seek out and favorably consider information the protester could have, but did not include in its proposal."
+  },
+  "1de80d9220ab35966763e82721a5d108": {
+   "case_name": "Sigmatech, Inc.",
+   "b_number": "B-409837,B-409837.2,B-409837.3",
+   "published_date": "2014-08-22",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The solicitation identified Sigmatech as the incumbent contractor for the requirement.",
+   "main_issue": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "SOLICITATION_TERMS"
+   ],
+   "gao_digest": "Protest that award was improper because agency allegedly failed to adhere to evaluation rating definitions in evaluation worksheets, and because awardee allegedly failed to provide information described in solicitation’s quotation preparation instructions, is denied where record reflects that agency’s evaluation was reasonable and consistent with solicitation’s evaluation criteria."
+  },
+  "180cbd515b86bb9480b7c200d9cd7e7a": {
+   "case_name": "System Integration and Development, Inc.",
+   "b_number": "B-408865.2,B-408865.3",
+   "published_date": "2014-07-10",
+   "outcome": "denied",
+   "incumbent": "partial",
+   "incumbent_evidence": "Currently, SID is the incumbent contractor for the WDS, and ECS Federal (which along with Strongbridge Corporation comprises the joint venture AQA) is the current contractor for the WHISARD.",
+   "main_issue": [
+    "PAST_PERFORMANCE"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest that agency acted improperly in considering the past performance of the joint venture partners, rather than limiting the evaluation to only the joint venture itself, is denied; solicitation prohibition on considering past performance of subcontractors did not apply to joint venture partners, and there is nothing improper in an agency considering the past performance of the entities that make up a joint venture in the absence of a solicitation provision that prohibits the agency from doing so."
+  },
+  "e0d55b52a1897caa9a386d6b50933b77": {
+   "case_name": "Call Henry, Inc.",
+   "b_number": "B-409217,B-409217.2",
+   "published_date": "2014-02-10",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Eight proposals were received, including proposals from Call Henry (the incumbent contractor) and Wolf Creek.",
+   "main_issue": [
+    "PROCEDURAL"
+   ],
+   "related_issues": [
+    "AWARDEE_ELIGIBILITY"
+   ],
+   "gao_digest": "Protest that awardee’s proposed safety manager did not meet solicitation experience requirements does not furnish basis for questioning the award where record demonstrates that the protester was not prejudiced by the evaluation since, even had the awardee received a weakness under the relevant evaluation factor, as did the protester for its non-compliant safety manager, the protester would not have had a substantial chance of receiving the award."
+  },
+  "7e0bc1bbc291283b88d7670aeabee9a1": {
+   "case_name": "CACI Technologies, Inc.",
+   "b_number": "B-409147,B-409147.2",
+   "published_date": "2014-01-27",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The Army received proposals from two vendors--CACI (the incumbent) and DRS.",
+   "main_issue": [
+    "COST_PRICE"
+   ],
+   "related_issues": [],
+   "gao_digest": "In a task order competition, agency’s cost realism analysis is unobjectionable where the agency adjusted awardee’s evaluated costs upward consistent with salary survey data that was consistent with the firm’s ceiling rates under its indefinite-delivery/indefinite-quantity contract."
+  },
+  "2dd9929c251d0fbe2e55eac68c93c083": {
+   "case_name": "Gulf Civilization General Trading & Contracting Company",
+   "b_number": "B-417586",
+   "published_date": "2019-08-23",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The agency received multiple quotations by the March 29 deadline, to include quotations from Gulf, the incumbent contractor, and Bulldozer.",
+   "main_issue": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "TRADEOFF"
+   ],
+   "gao_digest": "1. Protest challenging agency’s evaluation of awardee’s quotation is denied where the agency’s evaluation was reasonable and consistent with the terms of the solicitation. 2. Protest challenging agency’s source selection decision is denied where agency reasonably determined that protester’s higher-priced quotation was not worth the associated price premium and the agency’s decision was appropriately documented."
+  },
+  "3704df2763e65d7e0e1742e255cf2be9": {
+   "case_name": "Hope Village, Inc.",
+   "b_number": "B-414342.2,B-414342.3,B-414342.4",
+   "published_date": "2019-02-21",
+   "outcome": "sustained",
+   "incumbent": "full",
+   "incumbent_evidence": "The protester, which is the incumbent contractor for the requirement, challenges the evaluation of the proposals, conduct of discussions, source selection decision, and the agency's responsibility determination.",
+   "main_issue": [
+    "AWARDEE_ELIGIBILITY"
+   ],
+   "related_issues": [
+    "OWN_PROPOSAL",
+    "DISCUSSIONS_EQUAL_TREATMENT"
+   ],
+   "gao_digest": "1. Protest challenging agency's evaluation of protester's proposal as unacceptable under technical/management factor and conduct of discussions is denied where the record provides no basis on which to conclude that discussions were not meaningful and where the evaluation was reasonable and consistent with the terms of the solicitation. 2. Protest arguing awardee failed to provide sufficient proof of right to use the proposed facility as required by the solicitation is sustained where the awardee provided a letter of intent, which was not listed as a form of acceptable evidence of right to use, and the record contains no indication that the agency assessed the validity of the offeror's right to use as required by the solicitation."
+  },
+  "611d1df3834ccb83a4ca7dbb8d6072c6": {
+   "case_name": "OGSystems, LLC",
+   "b_number": "B-417026,B-417026.2,B-417026.3,B-417026.4",
+   "published_date": "2019-01-22",
+   "outcome": "sustained",
+   "incumbent": "partial",
+   "incumbent_evidence": "OGS is the incumbent for \"much of the work\" covered by the FOPR.",
+   "main_issue": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "COST_PRICE",
+    "AWARDEE_ELIGIBILITY"
+   ],
+   "gao_digest": "1. Protest challenging the evaluation of the awardee's technical proposal is sustained where the agency did not adequately document its basis for concluding that the risks assigned to the awardee's proposal were resolved and where the record does not support other aspects of the evaluation. 2. Protest alleging that the awardee's proposal took exception to the requirement to propose a fixed price is denied where the assumptions set forth in the awardee's price proposal do not improperly condition its commitment to perform at a fixed price. 3. Protest that the awardee engaged in an improper bait and switch scheme is denied where the record does not show that the awardee misrepresented its intention to provide personnel identified in its proposal. 4. Protest challenging agency's the tradeoff decision is sustained where the agency did not adequately explain why it concluded that the awardee's lower-rated proposal would be able to provide the same level of benefits as the protester's higher-rated proposal."
+  },
+  "b874e617c7f039894dd8e69c8d500dd6": {
+   "case_name": "Knowlogy Corporation",
+   "b_number": "B-416208.3",
+   "published_date": "2018-12-20",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Knowlogy, the incumbent contractor, challenges the agency’s evaluation of its proposal under the staffing and past performance factors, as well as the agency’s award decision.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [
+    "PAST_PERFORMANCE"
+   ],
+   "gao_digest": "Protest challenging the agency’s evaluation of protester’s proposal under staffing and past performance evaluation factors is denied where the record shows that the evaluation was reasonable and consistent with the terms of the solicitation."
+  },
+  "21a5a9c341c3abe42d772aa1a387f0b2": {
+   "case_name": "Interactive Government Holdings, Inc.",
+   "b_number": "B-417133",
+   "published_date": "2019-01-24",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The protester, the incumbent contractor, alleges that the agency unreasonably evaluated A-Team’s proposal and improperly made its source selection decision.",
+   "main_issue": [
+    "COST_PRICE"
+   ],
+   "related_issues": [
+    "AWARDEE_PROPOSAL",
+    "TRADEOFF"
+   ],
+   "gao_digest": "1. Protest that the agency should have conducted a price realism evaluation is denied where the solicitation neither required nor permitted the agency to reject a proposal on the basis of an unrealistically low price. 2. Protest that the agency unreasonably evaluated the awardee’s proposal is denied where the evaluation was consistent with the solicitation’s terms and conditions, as well as applicable procurement statutes and regulations. 3. Protest that the source selection decision was unreasonable is denied where the record shows that the agency determined that the proposals were technically equivalent and the protester’s advantage under the past performance factor was outweighed by the vastly lower price proposed by the awardee."
+  },
+  "866979a43d17355755f7f3ec40d72b98": {
+   "case_name": "MIRACORP, Inc.",
+   "b_number": "B-416917",
+   "published_date": "2019-01-02",
+   "outcome": "dismissed",
+   "incumbent": "full",
+   "incumbent_evidence": "MIRACORP, which is the incumbent contractor for the requirement, challenges the agency's evaluation and award decision.",
+   "main_issue": [
+    "PROCEDURAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protester is not an interested party to challenge issuance of a delivery order set aside for participants in the Small Business Administration's 8(a) program where the delivery order was issued under a multiple-award contract not initially set aside for 8(a) competition, and where the protester had graduated from the 8(a) program, and therefore, was not an 8(a) program participant eligible for award on the date specified in the solicitation for receipt of quotations."
+  },
+  "9de2f383979fe24d2e3c1ab4d5362031": {
+   "case_name": "Network Security Systems Plus, Inc.",
+   "b_number": "B-416755",
+   "published_date": "2018-12-06",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "NSSPlus, the incumbent contractor, challenges the evaluation of technical and cost proposals, and contends that the Navy’s best-value tradeoff decision was unreasonable.",
+   "main_issue": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "COST_PRICE"
+   ],
+   "gao_digest": "1. Protest that the agency misevaluated the awardee’s proposal is denied, where the agency reasonably considered information within the evaluation team’s personal knowledge concerning dates of performance. 2. Protest that the agency conducted a faulty cost realism analysis is denied, where the record shows that the agency reasonably considered the awardee’s forward pricing rate proposal and supporting documentation."
+  },
+  "0e36868bd4c98ccece9bd5c1e7f9c27f": {
+   "case_name": "Valbin Corporation",
+   "b_number": "B-416680",
+   "published_date": "2018-11-09",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Eight offerors, including Leidos and incumbent Valbin, submitted proposals by the March 5 closing date.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest challenging the agency's evaluation of protester's technical proposal is denied where the evaluation was reasonable and consistent with the stated evaluation criteria, adequately documented, and without prejudice to the protester as a result of the alleged errors."
+  },
+  "ed09b5b1892a84c3123a16cafd403496": {
+   "case_name": "Torres Advanced Enterprise Solutions, LLC",
+   "b_number": "B-415930,B-415930.2",
+   "published_date": "2018-04-23",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Torres Advanced Enterprise Solutions, LLC (Torres), of Falls Church, Virginia, the incumbent, protests the award of a contract to G4S Secure Integration LLC (G4S), of Omaha, Nebraska, by the Department of State (DoS), under request for proposals No.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [],
+   "gao_digest": "Protest challenging the agency's evaluation is denied where the agency reasonably determined that the protester's proposal was unacceptable."
+  },
+  "fa2eb9417fb8174ac9fd0123b6ad83f2": {
+   "case_name": "Roco Rescue, Inc.",
+   "b_number": "B-416382",
+   "published_date": "2018-08-09",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Roco, the incumbent contractor, argues that the agency unreasonably evaluated proposals and conducted inadequate discussions.",
+   "main_issue": [
+    "OWN_PROPOSAL",
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "DISCUSSIONS_EQUAL_TREATMENT",
+    "PROCEDURAL"
+   ],
+   "gao_digest": "Protest challenging the agency’s evaluation of proposals is denied where the record shows that the evaluation was consistent with the solicitation and applicable statutes and regulations; remaining allegations concerning the adequacy of discussions need not be addressed because the record shows that the protester was not prejudiced by any errors in this regard."
+  },
+  "d04e04adf2ce34ae5618875c715d61b7": {
+   "case_name": "Metro Productions Government Services, LLC",
+   "b_number": "B-416203,B-416203.2",
+   "published_date": "2018-07-06",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "Metro is the incumbent contractor.",
+   "main_issue": [
+    "AWARDEE_PROPOSAL"
+   ],
+   "related_issues": [
+    "TRADEOFF"
+   ],
+   "gao_digest": "1. Protest challenging the agency’s evaluation of awardees’ technical proposal is denied where the evaluation was reasonable and consistent with the stated evaluation criteria. 2. Agency’s selection of a lower-rated, lower-priced proposal for award instead of a higher-rated, higher-priced proposal is unobjectionable, where the agency’s award decision was reasonable, and adequately documented the rationale for the tradeoff."
+  },
+  "5a652b9c844e381ec74bec168db7eb94": {
+   "case_name": "Chenega Healthcare Services, LLC",
+   "b_number": "B-416158",
+   "published_date": "2018-06-04",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "CHS, the incumbent contractor for the services at issue, challenges its exclusion from the competition because one of its proposed key personnel subsequently became unavailable after the submission of proposals, but prior to award.",
+   "main_issue": [
+    "OWN_PROPOSAL"
+   ],
+   "related_issues": [
+    "DISCUSSIONS_EQUAL_TREATMENT",
+    "AWARDEE_ELIGIBILITY"
+   ],
+   "gao_digest": "1. Protest that the agency was required to consider proposed substitute key person for a follow-on procurement based on the agency's prior approval of the proposed substitute on the incumbent contract is denied where the agency elected to proceed without discussions and the initial proposal was technically unacceptable due to the unavailability of the initially proposed key person. 2. Protest that the agency was required to engage in discussions before rejecting the protester's proposal as technically unacceptable is denied where the agency was under no obligation to conduct discussions regarding the protester's technically unacceptable proposal."
+  },
+  "0cf7943c298c6e72c6628322399af524": {
+   "case_name": "LOGC2, Inc.",
+   "b_number": "B-416075",
+   "published_date": "2018-06-05",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "The protester, the incumbent contractor, challenges the agency's evaluation and award decision.",
+   "main_issue": [
+    "COST_PRICE"
+   ],
+   "related_issues": [
+    "OWN_PROPOSAL",
+    "AWARDEE_ELIGIBILITY"
+   ],
+   "gao_digest": "1. Protest that the agency failed to reasonably evaluate the awardee's costs is denied where the record shows that the agency reasonably evaluated the awardee's proposed costs, taking into account the awardee's technical approach and individual cost elements. 2. Protest that the agency failed to reasonably evaluate the offerors' proposals under the technical/risk factor is denied where the agency's evaluation was reasonable in accordance with the solicitation criteria. 3. Protest that the agency did not meaningfully consider whether task orders held by awardee's subcontractor created an impaired objectivity and unequal access to information organizational conflict of interest (OCI) is denied where the agency reasonably investigated awardee's potential OCI and the protester does not show that the agency's conclusions were unreasonable."
+  },
+  "340a7ba9950b254da0e04bf4e0177586": {
+   "case_name": "Louis Berger Power, LLC",
+   "b_number": "B-416059",
+   "published_date": "2018-05-24",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "LBP is the lead member of the joint venture that is the current incumbent contractor for these requirements at Bagram, while ISI was the incumbent contractor for the requirements immediately before the current contract.",
+   "main_issue": [
+    "AWARDEE_ELIGIBILITY"
+   ],
+   "related_issues": [
+    "COST_PRICE",
+    "AWARDEE_PROPOSAL"
+   ],
+   "gao_digest": "1. Protest that the awardee made material misrepresentations in connection with requesting a waiver of a mandatory site visit and that the agency’s waiver was otherwise unreasonable is denied where the record does not establish any material misrepresentation and the protester otherwise cannot establish any competitive prejudice. 2. Protest alleging that the agency should have excluded the awardee’s quotation based on its unreasonably low price is denied where the solicitation did not contemplate a price realism evaluation. 3. Protest challenging the agency’s evaluation of the awardee’s technical quotation as technically acceptable is denied where the record shows that the agency’s evaluation was reasonable and in accordance with the terms of the solicitation."
+  },
+  "1686f469cd2696b66d369d4b5785f4e4": {
+   "case_name": "ACLC, LLC",
+   "b_number": "B-417141",
+   "published_date": "2019-03-05",
+   "outcome": "denied",
+   "incumbent": "full",
+   "incumbent_evidence": "ACLC, the incumbent contractor, primarily challenges the agency’s evaluation of 1Prospect’s proposal under the RFP’s past and present performance factor, as well as the Army’s best-value tradeoff determination.",
+   "main_issue": [
+    "PAST_PERFORMANCE"
+   ],
+   "related_issues": [
+    "TRADEOFF"
+   ],
+   "gao_digest": "Protest challenging an evaluation of past performance, as well as the agency’s best-value tradeoff decision, is denied where the record shows that the agency’s evaluation and award decision were reasonable and consistent with the terms of the solicitation."
+  }
+ },
+ "excluded": {
+  "2272af4354942d4dbb094e3e7ccf8cb4": {
+   "case_name": "Ecolog Deutschland GmbH",
+   "reason": "other_firm_incumbent"
+  },
+  "f1dd7f094b1605b8d7b8155631574ba5": {
+   "case_name": "Cloud Alliance, Inc.",
+   "reason": "incumbent_was_sub_or_team"
+  },
+  "d54dfba0fa70e19a75823e763151c57f": {
+   "case_name": "OBXtek, Inc.",
+   "reason": "unclear"
+  },
+  "7f8c8ca9d9586615b70dac163d2b990b": {
+   "case_name": "RTD Middleburg Heights, LLC",
+   "reason": "affiliate_or_lease_or_nonfederal"
+  },
+  "ac0ae407a43d11cc8259a0dee86ad1ec": {
+   "case_name": "Superior Optical Labs, Inc.",
+   "reason": "unclear"
+  },
+  "2caec331c071c22e51a6d091de55fc91": {
+   "case_name": "Lumen Technologies Government Solutions, Inc.",
+   "reason": "unclear"
+  },
+  "ddce404938801a02f77c725bbf0e6a32": {
+   "case_name": "Cybermedia Technologies, Inc.",
+   "reason": "incumbent_was_sub_or_team"
+  },
+  "ac910f57174d4de0d61b2c7010274258": {
+   "case_name": "Technica LLC",
+   "reason": "other_firm_incumbent"
+  },
+  "731bfac90d2bbf53d5cad773251412f9": {
+   "case_name": "Strategic Operational Solutions, Inc.",
+   "reason": "other_firm_incumbent"
+  },
+  "14ce8c1f12b34fcef4e668719301ce75": {
+   "case_name": "Unitec Distribution Systems",
+   "reason": "other_firm_incumbent"
+  },
+  "f7fc4445905333751306b8b11fd2f85c": {
+   "case_name": "Clear Global Solutions, LLC",
+   "reason": "incumbent_was_sub_or_team"
+  },
+  "3a9c3c7ca73828d2ba7eb55520c7db31": {
+   "case_name": "Hoover Properties",
+   "reason": "other_firm_incumbent"
+  },
+  "94f270e04873a022433241857716c9e5": {
+   "case_name": "VSolvit, LLC",
+   "reason": "other_firm_incumbent"
+  },
+  "12aa0b34196c6f88e6b63dd94e28fe33": {
+   "case_name": "ProSecure LLC",
+   "reason": "other_firm_incumbent"
+  },
+  "d5a3bfc7de640deae99df343cc26111d": {
+   "case_name": "Quantech Services, Inc.",
+   "reason": "unclear"
+  },
+  "679ced35b5d30a1148fc82f47dbdfef8": {
+   "case_name": "IPT Associates, LLC",
+   "reason": "unclear"
+  },
+  "daf4033644537079383310b6114a384c": {
+   "case_name": "Akima Support Operations, LLC",
+   "reason": "affiliate_or_lease_or_nonfederal"
+  },
+  "3d206aae4fee5ead11ef56bb751470a0": {
+   "case_name": "Applied Research Solutions",
+   "reason": "unclear"
+  },
+  "1bec40f424c87ac40e928918c7996865": {
+   "case_name": "Design Industry LLC",
+   "reason": "affiliate_or_lease_or_nonfederal"
+  },
+  "684691a0370f42c53c99325b822c2d6a": {
+   "case_name": "Castro & Company, LLC",
+   "reason": "other_firm_incumbent"
+  },
+  "198da004e31ff494007f4bb8ee4b675b": {
+   "case_name": "Orbital Sciences Corporation",
+   "reason": "other_firm_incumbent"
+  },
+  "ee8f6ccc5c5d0fd5b9f540da7cd521c8": {
+   "case_name": "Katmai Health Services, LLC",
+   "reason": "other_firm_incumbent"
+  },
+  "d0659837a3f19f2aa8252945c3a4ea36": {
+   "case_name": "Right Direction Technology Solutions, LLC",
+   "reason": "incumbent_was_sub_or_team"
+  },
+  "7066f650de60a7cb0b23d7d76864738c": {
+   "case_name": "ASRC Communications, Ltd.",
+   "reason": "other_firm_incumbent"
+  },
+  "548035722bc4e08e130b23086bb5357f": {
+   "case_name": "Davis Strategic Innovations, Inc.",
+   "reason": "other_firm_incumbent"
+  },
+  "dc86e81f40c89ed83f6ebc24fa5380e5": {
+   "case_name": "XLA Associates, Inc.",
+   "reason": "incumbent_was_sub_or_team"
+  },
+  "71fa2f1e1e709d9238d553af4ad030d4": {
+   "case_name": "Akira Technologies, Inc.; Team ASSIST",
+   "reason": "other_firm_incumbent"
+  },
+  "18128baedc39fcb2f02e2ea24cb8b754": {
+   "case_name": "Shivoy, Inc.",
+   "reason": "other_firm_incumbent"
+  },
+  "901e668671d204e987d41aed47c82883": {
+   "case_name": "Bannum Inc.",
+   "reason": "other_firm_incumbent"
+  },
+  "9ced2651e74a61d2607d8639746116ab": {
+   "case_name": "L&J Building Maintenance, LLC",
+   "reason": "other_firm_incumbent"
+  },
+  "cb19e52ef71ae5fd7dac62042b927552": {
+   "case_name": "CenterScope Technologies, Inc.",
+   "reason": "incumbent_was_sub_or_team"
+  },
+  "9ec8de26b1110f45b26179dd58751748": {
+   "case_name": "Charles F. Day & Associates, LLC",
+   "reason": "unclear"
+  },
+  "060be20d9e011028bb6310e0b5e16a4b": {
+   "case_name": "Federal Builders, LLC-The James R. Belk Trust",
+   "reason": "affiliate_or_lease_or_nonfederal"
+  },
+  "bf7f349d84862d38b4d32707a3dc4d7d": {
+   "case_name": "MT&H Systems, LLC",
+   "reason": "unclear"
+  },
+  "2ab24dbd56e6da91bb3489f342293c92": {
+   "case_name": "Lewis-Price & Associates, Inc.",
+   "reason": "unclear"
+  },
+  "00cecfc536b0e72e7d8602076a6ead13": {
+   "case_name": "K and V Limousine Service, LLC",
+   "reason": "other_firm_incumbent"
+  },
+  "37a6b5620d155b08b09c32d17d3268b9": {
+   "case_name": "JRS Staffing Services",
+   "reason": "other_firm_incumbent"
+  },
+  "e98072bf355c023c45d3d0535ab88c92": {
+   "case_name": "The Panther Brands, LLC",
+   "reason": "affiliate_or_lease_or_nonfederal"
+  },
+  "f076dc3e1f95b93241e66eaaa592050f": {
+   "case_name": "FEDSYNC BEI, LLC",
+   "reason": "unclear"
+  },
+  "0698aa1d12bbb7f5115efd2495a576c3": {
+   "case_name": "Solution One Industries, Inc.",
+   "reason": "incumbent_was_sub_or_team"
+  },
+  "cb25adbaa0b81de1e5cfef47a16a2e9e": {
+   "case_name": "Universal Protection Service, LP dba Allied Universal Security Services",
+   "reason": "other_firm_incumbent"
+  },
+  "2e22e55fdd4adbab6e0d2dfb33a3f045": {
+   "case_name": "Sev1Tech, Inc.",
+   "reason": "unclear"
+  },
+  "e26808714ea36e4f8c316dab9a4aed57": {
+   "case_name": "M7 Aerospace, LLC",
+   "reason": "other_firm_incumbent"
+  },
+  "50d9a6735d3372eb8f58d361f5031258": {
+   "case_name": "CDO Technologies, Inc.",
+   "reason": "incumbent_was_sub_or_team"
+  },
+  "303490da021fb8031b97de962eaeb4f8": {
+   "case_name": "Skyline Ultd, Inc.",
+   "reason": "incumbent_was_sub_or_team"
+  },
+  "d086b48dc6a496760f3b299f3f7bf765": {
+   "case_name": "Systems Kinetics Integration, Inc.",
+   "reason": "other_firm_incumbent"
+  },
+  "1c5e9d33efb5b636530cf7343d07886b": {
+   "case_name": "Horizon Industries, Ltd.",
+   "reason": "other_firm_incumbent"
+  },
+  "b7e851a8b8a50cebe530df7bc2ac7adb": {
+   "case_name": "ZemiTek, LLC; Integrated Federal Solutions, Inc.",
+   "reason": "unclear"
+  }
+ }
+}

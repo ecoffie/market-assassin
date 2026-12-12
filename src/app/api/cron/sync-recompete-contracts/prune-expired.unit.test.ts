@@ -16,7 +16,8 @@ describe('sync-recompete cron prunes expired rows', () => {
     // Still an UPDATE that FLAGS (never a delete) — the count option is how we read the
     // affected-row total; matching loosely here keeps the test on the BEHAVIOUR, not the
     // exact argument list.
-    expect(route).toMatch(/update\(\{ quality_flag: 'expired' \}/);
+    expect(route).toContain("let nextFlag = 'expired'");
+    expect(route).toContain('update({ quality_flag: nextFlag })');
     expect(route).not.toMatch(/\.delete\(\)[\s\S]{0,120}quality_flag/);
     expect(route).toContain("lt('period_of_performance_current_end', todayStr)");
   });
@@ -42,9 +43,11 @@ describe('sync-recompete cron prunes expired rows', () => {
 });
 
 describe('sync-recompete cron captures follow-ons for expiring contracts', () => {
-  it('looks up each expiring row\'s successor via findFollowOnAward (UEI-anchored) before pruning', () => {
-    expect(route).toContain('findFollowOnAward');
-    expect(route).toContain(".not('incumbent_uei', 'is', null)"); // only rows we can anchor
+  it('looks up each expiring row\'s successor with ANY winner before pruning, and counts failed lookups apart', () => {
+    expect(route).toContain('findFollowOnAnyWinner');
+    expect(route).not.toContain('findFollowOnAward'); // UEI-anchored: could never see a loss
+    expect(route).toContain("found.status === 'failed'");
+    expect(route).toContain('followOnLookupsFailed');
   });
   it('upserts a captured follow-on as a live row, counts it, and is fail-soft (never blocks prune)', () => {
     expect(route).toContain("upsert(followOn, { onConflict: 'contract_id' })");
@@ -52,7 +55,17 @@ describe('sync-recompete cron captures follow-ons for expiring contracts', () =>
     // the whole capture block is wrapped so a column-missing / network error can't kill the cron
     expect(route).toContain("failed['__followon_capture__']");
   });
-  it('bounds the number of lookups per run (USASpending is ~1 call each)', () => {
+  it('bounds follow-on attempts per run', () => {
     expect(route).toContain('FOLLOWON_CAP');
+  });
+});
+
+describe('sync-recompete cron: an unknown amount never erases a known one', () => {
+  it('loads total_obligation and carries known amounts forward BEFORE the diff and upsert', () => {
+    expect(route).toContain("'total_obligation', 'psc_code'");
+    const carry = route.indexOf('carryKnownAmounts(c,');
+    expect(carry).toBeGreaterThan(-1);
+    expect(carry).toBeLessThan(route.indexOf('diffContracts(existing, incoming'));
+    expect(route).toContain('incoming.map((c) => preserveRicherEnrichment(');
   });
 });

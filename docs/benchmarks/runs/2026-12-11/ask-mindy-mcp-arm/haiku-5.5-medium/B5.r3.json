@@ -1,0 +1,17 @@
+{
+ "id": "B5",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "haiku-5.5-medium",
+ "model": "anthropic/claude-haiku-5.5",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "# Capability Statement: Larkspur Field Services LLC\n\n*Draft for Army facilities buyers. Based only on the company file you provided. Items marked \"owner-asserted\" come from the company's own description and have not been verified against public records.*\n\n**Headline:** Facilities operations, maintenance, and minor renovation for government sites in North Carolina, with 24-hour emergency response within 60 miles of Fayetteville.\n\n**Who we are**\nLarkspur Field Services LLC is a Fayetteville, North Carolina company founded in 2017 with 42 employees. We maintain building systems, keep grounds and access routes clear, and perform minor construction and renovation under $2 million. (Owner-asserted.)\n\n**Core capabilities**\n- **Facilities operations and maintenance:** HVAC, electrical, and plumbing\n- **Grounds maintenance and snow removal**\n- **Minor construction and renovation** under $2 million\n- **Emergency response:** 24-hour response within 60 miles of Fayetteville (owner-asserted)\n- **Supervision:** OSHA 30-certified supervisors (owner-asserted)\n\n**Relevant past performance**\n- County government facilities maintenance, 2021\u20132024, $1.2M\n- Regional hospital HVAC replacement, 2023, $640K\n- Subcontractor on base grounds maintenance, 2022\u20132023, $310K (subcontract to a prime)\n\n*Note: none of these projects is listed as Army work. Do not describe them as Army past performance.*\n\n**Company data**\n- Headquarters: Fayetteville, NC\n- Founded: 2017 \u00b7 Employees: 42\n- NAICS: 561210 (Facilities Support Services), 238220 (Plumbing, Heating and Air-Conditioning Contractors), 561730 (Landscaping Services)\n- Bonding: $3M single / $8M aggregate\n- Socioeconomic status: SDVOSB (as the company describes itself; not yet verified)\n\n**Why buyers should consider us**\n- Trades under one roof (HVAC, electrical, plumbing) for facilities maintenance and small renovation, which can reduce the number of vendors a site manager needs to coordinate.\n- Bonding capacity that fits small-to-mid facilities and minor construction task orders.\n- Local presence for emergency calls within 60 miles.\n\n**Claims to avoid until verified**\n- The SDVOSB status. Confirm it in SAM.gov and the VA's VetCert database before printing it.\n- Any Army-specific experience, installation contracts, or vehicle access.\n- \"24-hour response\" as a performance record. Describe it as a stated capability until you can show response times.\n\n**Contact**\ninfo@larkspur.example.com. This address uses a placeholder domain, so replace it with your real contact before sending.\n\n**Before you send this**\n1. Verify the SDVOSB certification in SAM.gov.\n2. Replace the placeholder contact.\n3. Add any Army or DoD past performance you can document. Even one small Army task order would strengthen the statement with Army facilities buyers.\n\nIf you'd like, I can search for open or upcoming Army facilities maintenance solicitations in North Carolina so the statement can be tailored to a specific buyer.",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 38004,
+ "output_tokens": 2088,
+ "cost_usd": 0.0048444,
+ "seconds": 11,
+ "error": null
+}

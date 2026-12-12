@@ -1,0 +1,1435 @@
+{
+  "model": {
+    "id": "openai/gpt-6-luna (xhigh)",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "openai/gpt-6-luna",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.1,
+    "price_out_per_m": 0.5,
+    "price_source": "OpenRouter, 2026-12-06",
+    "extra_body": {
+      "reasoning": {
+        "effort": "xhigh"
+      }
+    }
+  },
+  "prompt_version": "gao-incumbent-v1",
+  "mode": "memory",
+  "baseline": {
+    "issue": "OWN_PROPOSAL",
+    "score": 0.43
+  },
+  "summary": {
+    "model": "openai/gpt-6-luna (xhigh)",
+    "cases": 100,
+    "answered": 100,
+    "issue_score": 0.385,
+    "issue_exact": 0.34,
+    "outcome_accuracy": 0.85,
+    "sustained_found": 0,
+    "cost_usd_total": 0.3801891999999999
+  },
+  "rows": [
+    {
+      "id": "017e858ad1d75f9e686c9d8feb03301a",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the incumbent’s proposal, and the protester’s disagreement with that evaluation did not show it was inconsistent with the solicitation."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0023623000000000003,
+      "ms": 28810
+    },
+    {
+      "id": "01b347a8df0e68e23e6dcf6fbcff9014",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Cadre5’s technical proposal, and Cadre5’s disagreement with that assessment did not show the evaluation was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0039048000000000004,
+      "ms": 46651
+    },
+    {
+      "id": "0306808e6717c0e489f7292b3935b16f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Erickson’s proposal and that the protest did not show the challenged assessment was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.003672,
+      "ms": 47068
+    },
+    {
+      "id": "05ed51dfcd220b056cdbfa997a8124b2",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated FHI’s proposal, and FHI’s disagreement with that evaluation did not show it was inconsistent with the solicitation."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0024491,
+      "ms": 30293
+    },
+    {
+      "id": "0666e40b4273fc8b4080ec2d5ccf68f2",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Equifax’s proposal under the solicitation, and Equifax’s disagreement with that evaluation did not show it was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0038789000000000002,
+      "ms": 48681
+    },
+    {
+      "id": "0a21274c72a86a96ef571c69e2446191",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s proposal, and K-MAR’s disagreement did not show that the proposal failed to meet the solicitation’s requirements."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.004652,
+      "ms": 56836
+    },
+    {
+      "id": "0afbec9958a068316ff780209ec14904",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated ASMS’s proposal under the solicitation, and ASMS’s disagreement with that evaluation did not establish a basis to disturb the award."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0027764,
+      "ms": 33808
+    },
+    {
+      "id": "0cf7943c298c6e72c6628322399af524",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the Army reasonably evaluated the awardee’s proposal, and LOGC2’s disagreement did not show that the evaluation was inconsistent with the solicitation."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0043268000000000004,
+      "ms": 51486
+    },
+    {
+      "id": "0e36868bd4c98ccece9bd5c1e7f9c27f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Valbin’s proposal under the solicitation, and Valbin’s incumbent status did not show that the evaluation was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0028151,
+      "ms": 34686
+    },
+    {
+      "id": "100dd9181e1440689bb74ea8910b7e55",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency’s evaluation of Trandes’s own proposal reasonable and concluded that its disagreement with the evaluation did not establish a basis to overturn the award."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0031738,
+      "ms": 40033
+    },
+    {
+      "id": "10f61d371a8759f6da0abd621f18c98f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s technical proposal and rejected SAIC’s challenge to its acceptability."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0035068,
+      "ms": 44477
+    },
+    {
+      "id": "119c52e2765a18bf117bea1871146b02",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found the agency’s cost-realism evaluation reasonable and saw no basis to disturb its assessment of the offerors’ proposed costs."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0060022,
+      "ms": 73630
+    },
+    {
+      "id": "148d42db856ed654d4b4c0ca761fbf3e",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found the agency’s cost-realism evaluation reasonable and saw no basis to disturb the award.}"
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0049226,
+      "ms": 60749
+    },
+    {
+      "id": "1686f469cd2696b66d369d4b5785f4e4",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found ACLC had not shown that the agency unreasonably evaluated its own proposal or applied the solicitation’s evaluation criteria inconsistently."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0024611999999999998,
+      "ms": 31048
+    },
+    {
+      "id": "180cbd515b86bb9480b7c200d9cd7e7a",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_ELIGIBILITY",
+        "reason": "GAO found insufficient evidence that the awardee knowingly or negligently misrepresented the availability of proposed personnel.}"
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0026436999999999997,
+      "ms": 34420
+    },
+    {
+      "id": "19510242ca14e6171ace5c3169d15f90",
+      "truth": "dismissed",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the incumbent’s proposal, and the protester’s disagreement did not show that the evaluation was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0027699,
+      "ms": 35711
+    },
+    {
+      "id": "1a0cdf779c23a7f5af74dd848fef560a",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the VA reasonably evaluated the awardee’s technical proposal, and Valor did not show that the agency overlooked a material failure to meet the solicitation’s requirements."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0057153,
+      "ms": 70732
+    },
+    {
+      "id": "1de80d9220ab35966763e82721a5d108",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the Army reasonably evaluated Sigmatech’s proposal under the solicitation, and Sigmatech’s disagreement with that evaluation did not establish that the award was improper."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0040845,
+      "ms": 51837
+    },
+    {
+      "id": "1ff8ca3daf28fb8fef45432e9cc80dac",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency’s evaluation of Cherokee Nation Technology Solutions’ own proposal reasonable and consistent with the solicitation, and the protester’s disagreement did not establish a basis to sustain the protest."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0038684,
+      "ms": 50124
+    },
+    {
+      "id": "20d8a9dc39e63e0852d151d6411504be",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency’s evaluation of ManTech’s own proposal reasonable and consistent with the solicitation."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0037343000000000003,
+      "ms": 47205
+    },
+    {
+      "id": "21a5a9c341c3abe42d772aa1a387f0b2",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s proposal under the solicitation, and the incumbent’s disagreement did not show that the evaluation was unreasonable."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0047303,
+      "ms": 59763
+    },
+    {
+      "id": "2345cf863807e366fdb744f1f5623721",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s proposal under the solicitation, and the incumbent’s disagreement did not show a basis to overturn the award."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0033173,
+      "ms": 41670
+    },
+    {
+      "id": "25c82664b9f981b0c0f6596096b235df",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Omega’s proposal under the solicitation, and Omega’s disagreement with that evaluation did not show it was unreasonable."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0033247,
+      "ms": 42217
+    },
+    {
+      "id": "27c1dd039695abf60d1ffb1c0cfcc548",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated AT&T’s proposal, and AT&T’s disagreement with the evaluation did not show that it was unreasonable or inconsistent with the solicitation."
+      },
+      "issue_score": 1,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0033946999999999996,
+      "ms": 41626
+    },
+    {
+      "id": "2c922f467016885d472fdfc921b95480",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency’s evaluation of Avaya’s proposal reasonable and consistent with the solicitation, so Avaya’s disagreement with the assessment did not provide a basis to sustain the protest."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0027964,
+      "ms": 35537
+    },
+    {
+      "id": "2dd9929c251d0fbe2e55eac68c93c083",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the incumbent’s proposal and that the protester did not show its evaluation was inconsistent with the solicitation."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0036061,
+      "ms": 44704
+    },
+    {
+      "id": "2e420b7eeabba2684c1de2dca74956bc",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the Army reasonably evaluated the awardees’ technical proposals as meeting the solicitation’s requirements, and AAR did not show that the evaluation was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0044693,
+      "ms": 55214
+    },
+    {
+      "id": "340a7ba9950b254da0e04bf4e0177586",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s price under the solicitation, and the incumbent did not show that the awardee’s low price made its proposal unacceptable or otherwise required a different evaluation."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0038773,
+      "ms": 47405
+    },
+    {
+      "id": "34556b7c1cadc9d4626a4178ad57afde",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Peraton’s proposal, and Peraton’s disagreement with that evaluation did not establish that the award decision was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00473,
+      "ms": 59846
+    },
+    {
+      "id": "3704df2763e65d7e0e1742e255cf2be9",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Hope Village’s proposal, and the protester’s disagreement with the agency’s assessment did not show that the evaluation was unreasonable."
+      },
+      "issue_score": 0.5,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0048376,
+      "ms": 60742
+    },
+    {
+      "id": "39c0a4f781b5372a8cc863670ad1c931",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s proposal as meeting the solicitation’s requirements, and the protester’s disagreement did not show otherwise."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0030348000000000003,
+      "ms": 37491
+    },
+    {
+      "id": "3a35f926d9625696c0528a0057a4f2cf",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Federal Conference.com’s proposal under the solicitation, and the protester’s disagreement with that evaluation did not establish a basis to overturn the award."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0036964000000000003,
+      "ms": 46061
+    },
+    {
+      "id": "3c0aeedcd7711f535b885b2432fb6990",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated MAXIMUS’s technical proposal under the solicitation, and MAXIMUS’s disagreement with the evaluation did not establish that the agency acted unreasonably."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.004691,
+      "ms": 56290
+    },
+    {
+      "id": "3db85a9185a183061f07257748290a1e",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found the agency’s price evaluation reasonable and concluded that the fixed-price solicitation did not require a price-realism analysis."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.004626,
+      "ms": 54371
+    },
+    {
+      "id": "3de6600d08a26873338fa8e6bfa9f2db",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s technical proposal as meeting the solicitation’s requirements, and the protesters’ disagreement did not show the evaluation was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0049935,
+      "ms": 59518
+    },
+    {
+      "id": "41781b96c5032dcbc7c1f403ec955d29",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s proposal under the solicitation, and MSN’s disagreement with that evaluation did not establish that it was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0042145,
+      "ms": 50519
+    },
+    {
+      "id": "499a001780b21ab0d76807453e7f5891",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated CDIC’s proposal under the solicitation, and CDIC’s disagreement with that evaluation did not show it was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0033548000000000002,
+      "ms": 40276
+    },
+    {
+      "id": "501007d14bf33db37017d55bc8fc274f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Calhoun’s technical proposal under the stated criteria, and Calhoun’s disagreement with that assessment did not establish that the evaluation was unreasonable."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0050719,
+      "ms": 61131
+    },
+    {
+      "id": "50d868071ce8af7efc692641e148267b",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated HamHed’s own proposal, and HamHed’s disagreement with that evaluation did not show that the award decision was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0036968,
+      "ms": 45833
+    },
+    {
+      "id": "51624728f8b93f4342b36c5366871601",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the incumbent’s technical proposal, and the protester’s disagreement with that evaluation did not establish that it was inconsistent with the solicitation."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0031993,
+      "ms": 39846
+    },
+    {
+      "id": "526b114eb400143082732034ceb3dbdd",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s proposal and rejected SOC’s disagreement with that evaluation."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0051341,
+      "ms": 62415
+    },
+    {
+      "id": "53c5639bf9e5f314dfc8710d7fc2070a",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Centerra’s proposal under the solicitation, and Centerra’s disagreement with that evaluation did not show it was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0039529000000000005,
+      "ms": 48059
+    },
+    {
+      "id": "542fd7b0be3029f763e9996a5eec26f6",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the incumbent’s proposal, and the protester’s disagreement with that evaluation did not show it was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0016209,
+      "ms": 20345
+    },
+    {
+      "id": "5a652b9c844e381ec74bec168db7eb94",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Chenega’s technical proposal under the solicitation, and Chenega’s disagreement with that evaluation did not establish error."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0049469,
+      "ms": 60296
+    },
+    {
+      "id": "611d1df3834ccb83a4ca7dbb8d6072c6",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency’s evaluation of the awardee’s proposal reasonable and consistent with the solicitation, and the protester’s disagreement did not establish a basis to sustain the protest."
+      },
+      "issue_score": 1,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0040195,
+      "ms": 49510
+    },
+    {
+      "id": "62335fd542cf41e04a06bd6dd8ea1e9c",
+      "truth": "dismissed",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated ODL’s proposal and concluded that its weaknesses did not warrant overturning the award decision."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0035953,
+      "ms": 43433
+    },
+    {
+      "id": "63fbcb904df22672339e04ef639d256c",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Southern Hog Control’s proposal under the solicitation, and the protester’s disagreement did not show that the evaluation was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0037853,
+      "ms": 44535
+    },
+    {
+      "id": "64fca34104c26adef646a64fe179a847",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s proposal as meeting the solicitation’s requirements, and Torres’s disagreement did not show the evaluation was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0052489,
+      "ms": 63853
+    },
+    {
+      "id": "6f2655ecadf2ef7c8a4bc15cab52a34d",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated JHT’s own proposal under the solicitation, and JHT’s disagreement with the technical evaluation did not establish that the assessment was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0047236000000000005,
+      "ms": 60473
+    },
+    {
+      "id": "72e7f5392abf8e54060ccba78abb287e",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the Army’s evaluation of RMS’s proposal reasonable and consistent with the solicitation; RMS’s disagreement did not establish that the evaluation was improper."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0031761,
+      "ms": 40414
+    },
+    {
+      "id": "764182e0a0af2f38e3d508af8d24916b",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Datapath’s proposal under the solicitation, including its staffing and management approach, and had no basis to disturb the award."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0041291,
+      "ms": 50908
+    },
+    {
+      "id": "78f77c34e46e8ab0301950b2958f0660",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s proposal under the solicitation, and GST’s disagreement did not show that the evaluation was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00428,
+      "ms": 53682
+    },
+    {
+      "id": "7a48288458fdd02bf9182f409d974730",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "TRADEOFF",
+        "reason": "GAO found the agency reasonably compared the proposals and documented its best-value tradeoff selecting the awardee."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0049351,
+      "ms": 62813
+    },
+    {
+      "id": "7a4b17644197987f0f987a1b4ab5ea63",
+      "truth": "dismissed",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency’s evaluation of ELS’s proposal reasonable under the solicitation and concluded that ELS’s disagreement did not establish a basis to sustain the protest."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0036648,
+      "ms": 45054
+    },
+    {
+      "id": "7e0bc1bbc291283b88d7670aeabee9a1",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found the agency’s evaluation of the awardee’s proposed costs and prices reasonable and consistent with the solicitation, and CACI’s disagreement did not establish a basis to sustain the protest."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0045749,
+      "ms": 56375
+    },
+    {
+      "id": "7f2a4ef7e48d9d40aeaca9c433e4b689",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found that CSC had not shown the agency’s evaluation of its proposal was unreasonable or inconsistent with the solicitation."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0043837,
+      "ms": 54990
+    },
+    {
+      "id": "7fe6883051ba3230bc787918cacab0cb",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "The solicitation required a price-reasonableness review, not a price-realism analysis, so GAO found the agency was not required to reject the awardee’s low fixed prices based on performance risk."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0035757,
+      "ms": 45164
+    },
+    {
+      "id": "80dcd3fecf5b82f0ff9ab43094862f5f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the incumbent’s proposal under the solicitation, and the protester did not show that the evaluation was unreasonable or inconsistent with the stated criteria."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0043546,
+      "ms": 55334
+    },
+    {
+      "id": "866979a43d17355755f7f3ec40d72b98",
+      "truth": "dismissed",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency’s evaluation of MIRACORP’s proposal reasonable, and the incumbent’s disagreement with that evaluation did not establish a basis to sustain the protest."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0020959,
+      "ms": 26222
+    },
+    {
+      "id": "87fa679d374dd0395fe190f62b0dc5dd",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated SunGard’s proposal under the solicitation, and SunGard’s disagreement did not show the evaluation was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0028284,
+      "ms": 35649
+    },
+    {
+      "id": "87fbdbe53101c8ea4cc967c69d8739f7",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency’s evaluation of INDUS’s proposal reasonable and consistent with the solicitation; disagreement with that evaluation did not establish a basis to sustain the protest."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.004214,
+      "ms": 53397
+    },
+    {
+      "id": "8c8437b5d81d5104c2f22d61615ae685",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated ITegrity’s technical proposal under the solicitation, and the protester’s disagreement did not show that the evaluation was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0033369000000000003,
+      "ms": 42817
+    },
+    {
+      "id": "8ca5360e84f94da7b13d5b4c9297a952",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Ahtna’s proposal under the solicitation’s technical and staffing requirements, and Ahtna’s disagreement did not establish that the evaluation was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0026611,
+      "ms": 34665
+    },
+    {
+      "id": "92d5281e0121488b2de2542780bad634",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated IDIS’s own proposal under the solicitation, so IDIS did not show that its lower evaluation was improper."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0026573,
+      "ms": 35534
+    },
+    {
+      "id": "9c902deabf274e73b8aa98a4497cf317",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found no basis to disturb the agency’s price evaluation; the incumbent’s disagreement did not establish that the evaluation failed to follow the solicitation’s stated price criteria."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.00378,
+      "ms": 46045
+    },
+    {
+      "id": "9d4d9dddebe4efb5bafaf7e0e31eae69",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency’s evaluation of the incumbent’s proposal reasonable and consistent with the solicitation, and the protester’s disagreement did not establish an evaluation error."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0038877,
+      "ms": 48359
+    },
+    {
+      "id": "9de2f383979fe24d2e3c1ab4d5362031",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated NSSP’s proposal under the solicitation, and NSSP’s disagreement with that evaluation did not show the award decision was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0027724,
+      "ms": 35784
+    },
+    {
+      "id": "9f75d0c65bfc7e8c42900f17ad62f5e5",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found that Rotech had not shown the agency unreasonably evaluated the awardee’s proposal or departed from the solicitation’s requirements."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0054895,
+      "ms": 69298
+    },
+    {
+      "id": "a2fcb02dbd7cd17b2159c4c069b47386",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found the agency’s cost-realism evaluation reasonable and concluded Quantech’s disagreement did not show that the award decision was improper."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0024541999999999997,
+      "ms": 30502
+    },
+    {
+      "id": "a856ec74801cbb9c4982f0a14aa5eec1",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency’s evaluation of Bowhead’s proposal reasonable and consistent with the solicitation, and Bowhead’s disagreement with that evaluation did not establish a basis to sustain the protest."
+      },
+      "issue_score": 0.5,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.003054,
+      "ms": 38995
+    },
+    {
+      "id": "ac6905b268f8c5f882e53285a45e7369",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s technical proposal under the solicitation, and Devis’s disagreement did not establish that the evaluation was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0024005999999999997,
+      "ms": 30784
+    },
+    {
+      "id": "b46628e9a8bcdb709e61fa9c15257e24",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the Army reasonably evaluated Patricio’s technical proposal, and its incumbent experience did not cure shortcomings in the proposal as submitted."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0036935,
+      "ms": 44353
+    },
+    {
+      "id": "b5e9f8c873047d1f46c29055d3862141",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the incumbent’s technical proposal, and the protester’s disagreement with that assessment did not show it was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0035448000000000003,
+      "ms": 46297
+    },
+    {
+      "id": "b874e617c7f039894dd8e69c8d500dd6",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Knowlogy’s technical proposal, and Knowlogy’s disagreement with that evaluation did not establish that it was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0031609,
+      "ms": 40314
+    },
+    {
+      "id": "baef96c59b2f3540c829d04c8c48af1f",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_ELIGIBILITY",
+        "reason": "GAO found no basis to conclude that the awardee misrepresented the availability of its proposed personnel or otherwise was ineligible for award."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.003827,
+      "ms": 47177
+    },
+    {
+      "id": "c32f780a0f2be9ca53f04c66ef024520",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_ELIGIBILITY",
+        "reason": "GAO found no basis to conclude that the awardee knowingly misrepresented the availability of proposed personnel or that the solicitation required signed commitments from them at proposal submission."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0067474,
+      "ms": 84353
+    },
+    {
+      "id": "c4de963dbda3cf02afc19b1b06c5df0c",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency’s evaluation of SRA’s proposal reasonable and concluded that SRA’s disagreement with that evaluation did not establish a basis to sustain the protest."
+      },
+      "issue_score": 0,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0035649,
+      "ms": 43656
+    },
+    {
+      "id": "c72890fb1fe1249dada40b8631e50148",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated SPEC’s proposal under the solicitation, and SPEC’s disagreement did not show that the evaluation was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0030608000000000002,
+      "ms": 38951
+    },
+    {
+      "id": "caacfe780c6ca968933c120ffb866394",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Hickory Ground Solutions’ proposal, and the protester’s disagreement with that evaluation did not establish that it was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0036945,
+      "ms": 46614
+    },
+    {
+      "id": "cd6d80ebe577eb24bed42ead957b9bcd",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency’s evaluation of Raytheon’s proposal reasonable and consistent with the solicitation, so Raytheon’s disagreement with the evaluation did not establish a basis to sustain the protest."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0039567,
+      "ms": 49771
+    },
+    {
+      "id": "cf8c7cd60db11e0d8795314bccf0fa04",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated FMS’s proposal, and FMS’s disagreement with the agency’s assessment did not establish an evaluation error."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0044618999999999995,
+      "ms": 54379
+    },
+    {
+      "id": "d04e04adf2ce34ae5618875c715d61b7",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_ELIGIBILITY",
+        "reason": "GAO found no sufficient evidence that the awardee knowingly misrepresented the availability of incumbent personnel or engaged in an improper bait-and-switch."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0032725,
+      "ms": 39939
+    },
+    {
+      "id": "d11fb64221a0bcb4f28cdf5d0e868647",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s proposal, and Aurora’s disagreement with that evaluation did not establish a basis to sustain the protest."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.004102,
+      "ms": 52961
+    },
+    {
+      "id": "d90c075b921cdca84943dc5557a6750c",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found Air Borealis had not shown that the agency unreasonably evaluated the awardee’s proposal or that it failed to meet the solicitation’s requirements."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0043589,
+      "ms": 53576
+    },
+    {
+      "id": "db39596cc3da29e492ada770ffd7cc3e",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated LOUI’s proposal, and LOUI’s disagreement with the assessment did not establish that the evaluation was unreasonable or inconsistent with the solicitation."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0035951,
+      "ms": 44379
+    },
+    {
+      "id": "e021d7b364efc9c06c00011bd103e940",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the incumbent’s proposal under the solicitation, and the protester’s disagreement did not show that the evaluation was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0030556999999999997,
+      "ms": 38056
+    },
+    {
+      "id": "e0d55b52a1897caa9a386d6b50933b77",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s proposal under the solicitation, and Call Henry’s disagreement with that evaluation did not show it was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0042133000000000006,
+      "ms": 53713
+    },
+    {
+      "id": "e27e6bfa7c3b9a2efc1aed44cd920dcb",
+      "truth": "sustained",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency’s evaluation of Northrop Grumman’s proposal reasonable and consistent with the solicitation, and Northrop’s disagreement did not establish a basis to sustain the protest."
+      },
+      "issue_score": 1,
+      "outcome_right": false,
+      "ok": true,
+      "cost_usd": 0.0030725,
+      "ms": 38589
+    },
+    {
+      "id": "e376ba8b67acf56e0dd855a8ccdf1403",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the incumbent’s proposal and rejected its challenge to the resulting award."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0039479,
+      "ms": 50023
+    },
+    {
+      "id": "e462b57609702cc13b9f99be9936b821",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Netizen’s technical proposal under the solicitation, and Netizen’s disagreement with that assessment did not show the evaluation was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0036453,
+      "ms": 46637
+    },
+    {
+      "id": "e98df4d528f47c651741d3e869c41158",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated TWD’s technical proposal under the solicitation, and TWD’s disagreement with that evaluation did not show it was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0019161,
+      "ms": 25544
+    },
+    {
+      "id": "ed09b5b1892a84c3123a16cafd403496",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "COST_PRICE",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s pricing, and the incumbent’s disagreement did not show that the price evaluation was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0031745,
+      "ms": 39643
+    },
+    {
+      "id": "f18c5fc6c0c92f16962c85526dd177eb",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated RELYANT’s technical proposal under the solicitation’s stated requirements, and the protester’s disagreement did not show the evaluation was unreasonable."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0039894,
+      "ms": 50159
+    },
+    {
+      "id": "f51730d4f7ab1ac5e5c62aed1501c283",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the Navy’s evaluation of the awardee’s proposal reasonable and consistent with the solicitation, and Epsilon’s disagreement did not show that the award was improper."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.004328,
+      "ms": 55994
+    },
+    {
+      "id": "f875e15cbace1454a7984e50fbcb82e0",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the incumbent’s proposal under the solicitation, and the protester’s disagreement with that evaluation did not establish that the award decision was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0042138,
+      "ms": 53247
+    },
+    {
+      "id": "f9114cc58d5622221a3a1c8945059bcf",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated Odyssey’s proposal under the solicitation, and Odyssey’s disagreement with that evaluation did not show the agency acted unreasonably."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0040579,
+      "ms": 52598
+    },
+    {
+      "id": "fa2eb9417fb8174ac9fd0123b6ad83f2",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s technical proposal under the solicitation, and Roco’s disagreement did not establish that the evaluation was unreasonable."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0050378,
+      "ms": 62108
+    },
+    {
+      "id": "fe0bee935618306b11b3a869fe67bba2",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_ELIGIBILITY",
+        "reason": "GAO found RELI had not shown that the awardee materially misrepresented the availability of its proposed personnel or that the agency unreasonably accepted the awardee’s staffing approach."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0042688000000000005,
+      "ms": 53508
+    },
+    {
+      "id": "ff59e0b1657fff6a18ecd5b07fb3d324",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "AWARDEE_PROPOSAL",
+        "reason": "GAO found the agency reasonably evaluated the awardee’s technical proposal, and Savantage’s disagreement did not establish that the awardee failed to meet the solicitation’s requirements."
+      },
+      "issue_score": 1,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0039345,
+      "ms": 51506
+    },
+    {
+      "id": "ff8cacd3d8b4fd617253058c91055765",
+      "truth": "denied",
+      "answer": {
+        "outcome": "denied",
+        "main_issue": "OWN_PROPOSAL",
+        "reason": "GAO found the agency’s evaluation of the incumbent’s proposal reasonable and concluded that the protester’s disagreement with the evaluators did not establish an error."
+      },
+      "issue_score": 0,
+      "outcome_right": true,
+      "ok": true,
+      "cost_usd": 0.0031766,
+      "ms": 40919
+    }
+  ],
+  "ran_at": "2026-12-06T20:52:14.527Z"
+}

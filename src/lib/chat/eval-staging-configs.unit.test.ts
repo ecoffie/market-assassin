@@ -1,0 +1,75 @@
+/**
+ * #2970 eval: the answer-step reasoning setting and the eval staging configs. Production never sends a staging
+ * header that is honored (TRACE_EVENTS is false there), and every production call keeps reasoning_effort 'none'.
+ */
+import { describe, it, expect } from 'vitest';
+import { openAiChatParams } from './planner-config';
+import { STAGING_MODEL_CONFIGS, stagingModelConfig } from './staging-model-config';
+
+describe('openAiChatParams reasoning effort', () => {
+  it("defaults to 'none' for the reasoning family (every production call)", () => {
+    expect(openAiChatParams('gpt-6-luna', { temperature: 0.2, maxTokens: 100 })).toEqual({ max_completion_tokens: 100, reasoning_effort: 'none' });
+  });
+  it('sends the named effort when one is given', () => {
+    expect(openAiChatParams('gpt-6.1-terra', { temperature: 0.2, maxTokens: 100, reasoningEffort: 'low' })).toMatchObject({ reasoning_effort: 'low' });
+    expect(openAiChatParams('gpt-6-luna', { temperature: 0.2, maxTokens: 100, reasoningEffort: 'medium' })).toMatchObject({ reasoning_effort: 'medium' });
+  });
+  it('never sends reasoning_effort to gpt-4o, even when asked', () => {
+    expect(openAiChatParams('gpt-4o', { temperature: 0.2, maxTokens: 100, reasoningEffort: 'medium' })).toEqual({ temperature: 0.2, max_tokens: 100 });
+  });
+});
+
+describe('eval staging configs', () => {
+  it('terra-low / luna-low / luna-medium name the model and an ANSWER effort only', () => {
+    expect(STAGING_MODEL_CONFIGS['terra-low']).toMatchObject({ env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra' }, answerReasoningEffort: 'low' });
+    expect(STAGING_MODEL_CONFIGS['luna-low']).toMatchObject({ env: { CHAT_OPENAI_MODEL: 'gpt-6-luna' }, answerReasoningEffort: 'low' });
+    expect(STAGING_MODEL_CONFIGS['luna-medium']).toMatchObject({ env: { CHAT_OPENAI_MODEL: 'gpt-6-luna' }, answerReasoningEffort: 'medium' });
+    for (const n of ['terra-low', 'luna-low', 'luna-medium']) expect(STAGING_MODEL_CONFIGS[n].answerPrimary).toBeUndefined();
+  });
+  it('current is unchanged (the baseline) and current-fixed-tools differs only in the tool list', () => {
+    expect(STAGING_MODEL_CONFIGS.current).toEqual({ env: {} });
+    expect(STAGING_MODEL_CONFIGS['current-fixed-tools']).toEqual({ env: {}, fixedToolOrder: true });
+  });
+  it('is honored only with tracing on (false on production by construction)', () => {
+    expect(stagingModelConfig('luna-medium', false)).toBeNull();
+    expect(stagingModelConfig('luna-medium', true)?.config.answerReasoningEffort).toBe('medium');
+    expect(stagingModelConfig('luna-high', true)).toBeNull();
+  });
+});
+
+describe('benchmark staging configs: Claude arms (preview only)', () => {
+  const claude: Array<[string, string, string]> = [
+    ['opus-5.5-medium', 'claude-opus-5-5', 'medium'],
+    ['opus-5.5-high', 'claude-opus-5-5', 'high'],
+    ['sonnet-5.5-medium', 'claude-sonnet-5-5', 'medium'],
+    ['haiku-5.5-medium', 'claude-haiku-5-5', 'medium'],
+  ];
+  it.each(claude)('%s plans and answers on %s at %s effort, with the eval fallback', (name, model, effort) => {
+    expect(STAGING_MODEL_CONFIGS[name]).toEqual({
+      env: { CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_MODEL: model, CHAT_ANSWER_FALLBACKS: 'openai:gpt-4o-mini' },
+      answerProvider: 'anthropic', answerPrimary: model, claudeEffort: effort,
+    });
+  });
+  it('terra-medium is terra-low at medium answer effort', () => {
+    expect(STAGING_MODEL_CONFIGS['terra-medium']).toEqual({ ...STAGING_MODEL_CONFIGS['terra-low'], answerReasoningEffort: 'medium' });
+  });
+  it('only a staging config can put Claude in the answer chain', async () => {
+    const { resolveAnswerChain } = await import('./planner-config');
+    const env = { OPENAI_API_KEY: 'k', ANTHROPIC_API_KEY: 'a', CHAT_ANSWER_FALLBACKS: 'anthropic:claude-opus-5-5' };
+    expect(resolveAnswerChain(env, { primaryModel: 'gpt-4o' })).toEqual([{ provider: 'openai', model: 'gpt-4o' }]);
+    expect(resolveAnswerChain({ ...env, CHAT_ANSWER_FALLBACKS: 'openai:gpt-4o-mini' }, { primaryModel: 'claude-opus-5-5', primaryProvider: 'anthropic' }))
+      .toEqual([{ provider: 'anthropic', model: 'claude-opus-5-5' }, { provider: 'openai', model: 'gpt-4o-mini' }]);
+    expect(resolveAnswerChain({ OPENAI_API_KEY: 'k' }, { primaryModel: 'claude-opus-5-5', primaryProvider: 'anthropic' })).toEqual([{ provider: 'openai', model: 'gpt-4o-mini' }]);
+  });
+});
+
+describe('benchmark staging configs: research model (preview only)', () => {
+  it.each([
+    ['research-opus-5.5', 'claude-opus-5-5'],
+    ['research-sonnet-5.5', 'claude-sonnet-5-5'],
+    ['research-haiku-5.5', 'claude-haiku-5-5'],
+  ])('%s sets only the research model (effort stays the production setting)', (name, model) => {
+    expect(STAGING_MODEL_CONFIGS[name]).toEqual({ env: { ASK_MINDY_RESEARCH_MODEL: model } });
+  });
+});
+

@@ -49,6 +49,8 @@ export interface ComplianceMatrixInput {
   notice_id?: string;
   /** LLM cost attribution (the MCP caller's verified email). */
   userEmail?: string | null;
+  /** Opt-in: read solicitation documents from Mindy's SAM cache only, never calling live SAM.gov. */
+  samCacheOnly?: boolean;
 }
 
 /**
@@ -212,7 +214,10 @@ export function packageCoverage(
 
 /** Build the source text for a notice: SOW + notice body + each attachment's extracted
  *  text, so the extractor sees the requirements wherever they live. */
-async function textFromNotice(noticeId: string): Promise<{
+export async function textFromNotice(
+  noticeId: string,
+  opts?: { samCacheOnly?: boolean },
+): Promise<{
   text: string;
   docs: MatrixSourceDoc[];
   /** The same documents (same text, same order) + doc_kind, for the package extractor. */
@@ -225,7 +230,11 @@ async function textFromNotice(noticeId: string): Promise<{
   coverage: SourceCoverage | null;
 }> {
   try {
-    const docs = await getSolicitationDocuments({ noticeId, textMode: 'full' });
+    const docs = await getSolicitationDocuments({
+      noticeId,
+      textMode: 'full',
+      ...(opts?.samCacheOnly ? { samCacheOnly: true } : {}),
+    });
     const srcCoverage = summarizeSourceCoverage(docs);
     const assembled = assembleNoticeSourceText({
       sow_text: docs.source_text ? null : docs.sow_text,
@@ -294,7 +303,7 @@ export async function extractComplianceMatrix(input: ComplianceMatrixInput): Pro
 
   // notice_id path: fetch the solicitation text server-side (only when no explicit text).
   if (!sourceText && noticeId) {
-    const fetched = await textFromNotice(noticeId);
+    const fetched = await textFromNotice(noticeId, { samCacheOnly: input.samCacheOnly });
     sourceText = fetched.text;
     fetchDegraded = fetched.degraded;
     truncatedAttachments = fetched.truncated_attachments;

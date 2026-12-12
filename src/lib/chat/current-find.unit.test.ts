@@ -64,6 +64,8 @@ describe('classifyFindIntent (mirrors the MCP P2 classes)', () => {
     ['Which security guard contracts are expiring in the next 12 months?', 'OTHER'],
     ['How do I write a capability statement?', 'OTHER'],
     ['Which Navy offices buy facilities support services?', 'OTHER'],
+    ['https://sam.gov/workspace/contract/opp/2fc4214fd3754106ac745bf93a29369e/view', 'KNOWN_ID'],
+    ['what is this? https://sam.gov/opp/2fc4214fd3754106ac745bf93a29369e/view', 'KNOWN_ID'],
   ])('%s -> %s', (q, want) => expect(classifyFindIntent(q)).toBe(want));
 });
 

@@ -1,0 +1,1023 @@
+{
+  "model": {
+    "id": "baseline/openai-gpt-4o-mini",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "openai/gpt-4o-mini",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.15,
+    "price_out_per_m": 0.6,
+    "price_source": "OpenRouter OpenAI endpoint, 2026-12-06",
+    "extra_body": {
+      "provider": {
+        "order": [
+          "OpenAI"
+        ],
+        "allow_fallbacks": false
+      }
+    }
+  },
+  "variant": "id_only",
+  "prompt_version": "incumbent-retention-v1",
+  "fingerprint": "2f18dba81008aade",
+  "summary": {
+    "system": "baseline/openai-gpt-4o-mini",
+    "variant": "id_only",
+    "cases": 109,
+    "answered": 109,
+    "keep_rate": 0.6605504587155964,
+    "auc": 0.6199324324324325,
+    "auc_lo": 0.5505882352941176,
+    "auc_hi": 0.6869225302061123,
+    "brier": 0.218853211009174,
+    "brier_base": 0.2242235502062115,
+    "brier_skill": 0.02395082582582686,
+    "accuracy": 0.6605504587155964,
+    "cost_usd": 0.00439605,
+    "p50_s": 0.915,
+    "fingerprint": "2f18dba81008aade"
+  },
+  "rows": [
+    {
+      "id": "1231ME18C0005",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 1400,
+      "cost_usd": 0.000039,
+      "ok": true
+    },
+    {
+      "id": "1305M319CNFFS0013",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "A.I.S., INC. has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 978,
+      "cost_usd": 0.00004125,
+      "ok": true
+    },
+    {
+      "id": "15DDHQ18C00000009",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "TATITLEK TECHNOLOGIES, LLC has a strong track record and established relationships with the federal agency, increasing their chances of winning the recompete.",
+      "ms": 861,
+      "cost_usd": 0.000044099999999999995,
+      "ok": true
+    },
+    {
+      "id": "15M30019CA3700001",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "AAR Aircraft Services, Inc. has a strong track record and established relationships with the federal agency, increasing their likelihood of winning the recompete.",
+      "ms": 884,
+      "cost_usd": 0.00004275,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0009",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "MINACT, INC has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 1088,
+      "cost_usd": 0.000039599999999999994,
+      "ok": true
+    },
+    {
+      "id": "1605JE22C0001",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 1071,
+      "cost_usd": 0.000038849999999999996,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0013",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 856,
+      "cost_usd": 0.000039450000000000003,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0016",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The incumbent has a strong track record and established relationships, but competition may be significant.",
+      "ms": 701,
+      "cost_usd": 0.00003645,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0037",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "PARSONS GOVERNMENT SERVICES INC. has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 938,
+      "cost_usd": 0.00004245,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0003",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "ADAMS AND ASSOCIATES INC has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 863,
+      "cost_usd": 0.000041099999999999996,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0004",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 1038,
+      "cost_usd": 0.000038849999999999996,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0006",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "ADAMS AND ASSOCIATES INC has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 762,
+      "cost_usd": 0.000041099999999999996,
+      "ok": true
+    },
+    {
+      "id": "1630J219C0001",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 857,
+      "cost_usd": 0.000038700000000000006,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0001",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 1136,
+      "cost_usd": 0.000039599999999999994,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0002",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "SERRATO CORPORATION has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 1074,
+      "cost_usd": 0.00004034999999999999,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0003",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "ADAMS AND ASSOCIATES INC has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 833,
+      "cost_usd": 0.000041099999999999996,
+      "ok": true
+    },
+    {
+      "id": "1630J519C0002",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 865,
+      "cost_usd": 0.000038700000000000006,
+      "ok": true
+    },
+    {
+      "id": "1630J619C0001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 935,
+      "cost_usd": 0.000039599999999999994,
+      "ok": true
+    },
+    {
+      "id": "1630J619C0006",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 896,
+      "cost_usd": 0.000038849999999999996,
+      "ok": true
+    },
+    {
+      "id": "16PBGC20C0011",
+      "kept": true,
+      "p_keep": 0.75,
+      "reason": "BAE Systems has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 1046,
+      "cost_usd": 0.00004005,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0012",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "G4S SECURE INTEGRATION LLC has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 981,
+      "cost_usd": 0.000043349999999999997,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0115",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "G4S SECURE INTEGRATION LLC has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 890,
+      "cost_usd": 0.000043349999999999997,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0220",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "G4S SECURE INTEGRATION LLC has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 803,
+      "cost_usd": 0.000043349999999999997,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0237",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "NETCENTRIC TECHNOLOGY, LLC has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 984,
+      "cost_usd": 0.000041849999999999994,
+      "ok": true
+    },
+    {
+      "id": "2032H818C00021",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "AMENTUM SERVICES, INC. has a strong track record and established relationships with the federal agency, increasing their likelihood of winning the recompete.",
+      "ms": 1006,
+      "cost_usd": 0.000041700000000000004,
+      "ok": true
+    },
+    {
+      "id": "20342821C00001",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 878,
+      "cost_usd": 0.000039,
+      "ok": true
+    },
+    {
+      "id": "2082AA19C00001",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "ASPEN DISTRIBUTION INC has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 762,
+      "cost_usd": 0.000041099999999999996,
+      "ok": true
+    },
+    {
+      "id": "24322619C0007",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 991,
+      "cost_usd": 0.000038700000000000006,
+      "ok": true
+    },
+    {
+      "id": "28321318C00060088",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "LIFEBRIDGE HEALTH, INC. has a strong track record and established relationships with the federal agency, increasing their chances of winning the recompete.",
+      "ms": 1093,
+      "cost_usd": 0.000043799999999999994,
+      "ok": true
+    },
+    {
+      "id": "36C10G18C0106",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 1330,
+      "cost_usd": 0.0000393,
+      "ok": true
+    },
+    {
+      "id": "36C10G20C0004",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "MILLIMAN, INC. has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 830,
+      "cost_usd": 0.000041700000000000004,
+      "ok": true
+    },
+    {
+      "id": "36C24519C0074",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "RTW MANAGEMENT LLC has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 1129,
+      "cost_usd": 0.000039599999999999994,
+      "ok": true
+    },
+    {
+      "id": "47QFCA18C0040",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 1300,
+      "cost_usd": 0.000038700000000000006,
+      "ok": true
+    },
+    {
+      "id": "47QFWA18C0008",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "CAE USA INC. has a strong track record and established relationships with the federal agency, increasing their chances of winning the recompete.",
+      "ms": 1172,
+      "cost_usd": 0.00004034999999999999,
+      "ok": true
+    },
+    {
+      "id": "50310219C0091",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "INFOTREND INCORPORATED has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 875,
+      "cost_usd": 0.00004245,
+      "ok": true
+    },
+    {
+      "id": "693JK419C500009",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "Bering Global Solutions, LLC has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 742,
+      "cost_usd": 0.000041099999999999996,
+      "ok": true
+    },
+    {
+      "id": "693KA818C00010",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 902,
+      "cost_usd": 0.000038700000000000006,
+      "ok": true
+    },
+    {
+      "id": "697DCK18C00026",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "CULPEPPER & ASSOCIATES SECURITY SERVICES INC has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 1079,
+      "cost_usd": 0.0000435,
+      "ok": true
+    },
+    {
+      "id": "70B03C20C00000007",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 1010,
+      "cost_usd": 0.00003975,
+      "ok": true
+    },
+    {
+      "id": "70CTD018C00000001",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "U.S. BANCORP has a strong track record and established relationships with the federal agency, increasing their likelihood of winning the recompete.",
+      "ms": 1213,
+      "cost_usd": 0.0000426,
+      "ok": true
+    },
+    {
+      "id": "70FA2019C00000001",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 796,
+      "cost_usd": 0.000039,
+      "ok": true
+    },
+    {
+      "id": "70LGLY18CGLB00003",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 803,
+      "cost_usd": 0.000039599999999999994,
+      "ok": true
+    },
+    {
+      "id": "70LGLY20CGLB00002",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "T47 INTERNATIONAL, INC. has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 1069,
+      "cost_usd": 0.0000414,
+      "ok": true
+    },
+    {
+      "id": "70RHAD18C00000003",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 858,
+      "cost_usd": 0.000039,
+      "ok": true
+    },
+    {
+      "id": "70Z02320CM0200600",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 978,
+      "cost_usd": 0.000038849999999999996,
+      "ok": true
+    },
+    {
+      "id": "75A50119C00079",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "Deloitte Consulting LLP has a strong track record and established relationships with the federal agency, increasing their likelihood of winning the recompete.",
+      "ms": 1166,
+      "cost_usd": 0.00004065,
+      "ok": true
+    },
+    {
+      "id": "75D30119C05226",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 789,
+      "cost_usd": 0.00003975,
+      "ok": true
+    },
+    {
+      "id": "75D30122C14933",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "Ginkgo Bioworks has a strong track record and established relationships with the federal agency, increasing their likelihood of winning the recompete.",
+      "ms": 761,
+      "cost_usd": 0.0000414,
+      "ok": true
+    },
+    {
+      "id": "75FCMC18C0036",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "RELI GROUP INC has a strong track record and established relationships with the federal agency, increasing their chances of winning the recompete.",
+      "ms": 930,
+      "cost_usd": 0.0000402,
+      "ok": true
+    },
+    {
+      "id": "75FCMC18C0055",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "THIRDPACKET TECHNOLOGIES LLC has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 911,
+      "cost_usd": 0.0000426,
+      "ok": true
+    },
+    {
+      "id": "75FCMC20C0001",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "ANALYTICA LLC has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 884,
+      "cost_usd": 0.0000402,
+      "ok": true
+    },
+    {
+      "id": "75H71119C00001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 889,
+      "cost_usd": 0.000038700000000000006,
+      "ok": true
+    },
+    {
+      "id": "75N90019C00009",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 814,
+      "cost_usd": 0.000039450000000000003,
+      "ok": true
+    },
+    {
+      "id": "75N91019C00001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "WESTAT, INC. has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 1059,
+      "cost_usd": 0.0000402,
+      "ok": true
+    },
+    {
+      "id": "75N91019C00008",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The Emmes Company, LLC has a strong track record and established relationships with the federal agency, increasing their likelihood of winning the recompete.",
+      "ms": 899,
+      "cost_usd": 0.000041849999999999994,
+      "ok": true
+    },
+    {
+      "id": "75N93018C00014",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "CHARLES RIVER LABORATORIES, INC. has a strong track record and established relationships with the federal agency, increasing their likelihood of winning the recompete.",
+      "ms": 983,
+      "cost_usd": 0.000045299999999999997,
+      "ok": true
+    },
+    {
+      "id": "75N94019C00013",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "LEIDOS, INC. has a strong track record and established relationships with the federal agency, increasing their likelihood of winning the recompete.",
+      "ms": 737,
+      "cost_usd": 0.000040799999999999996,
+      "ok": true
+    },
+    {
+      "id": "75N95019C00023",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 787,
+      "cost_usd": 0.000039,
+      "ok": true
+    },
+    {
+      "id": "75N96018C00006",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 851,
+      "cost_usd": 0.00003975,
+      "ok": true
+    },
+    {
+      "id": "75Q80119C00006",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 1010,
+      "cost_usd": 0.0000402,
+      "ok": true
+    },
+    {
+      "id": "80AFRC18C0024",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 1004,
+      "cost_usd": 0.000039,
+      "ok": true
+    },
+    {
+      "id": "80GSFC17C0015",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "AXIENT LLC has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 768,
+      "cost_usd": 0.00003885,
+      "ok": true
+    },
+    {
+      "id": "80JSC019C0007",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "PRAETORIAN STANDARD, INC. has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 874,
+      "cost_usd": 0.000043049999999999996,
+      "ok": true
+    },
+    {
+      "id": "89233119CNA000072",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "KING AEROSPACE, INC. has a strong track record and established relationships with the federal agency, increasing their chances of winning the recompete.",
+      "ms": 846,
+      "cost_usd": 0.000043049999999999996,
+      "ok": true
+    },
+    {
+      "id": "89243118CSC000013",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "GOLDEN SVCS, LLC has a strong performance history and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 915,
+      "cost_usd": 0.00004155,
+      "ok": true
+    },
+    {
+      "id": "91990019C0043",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 1051,
+      "cost_usd": 0.0000384,
+      "ok": true
+    },
+    {
+      "id": "91990019C0045",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 699,
+      "cost_usd": 0.0000384,
+      "ok": true
+    },
+    {
+      "id": "91990019C0046",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 807,
+      "cost_usd": 0.0000384,
+      "ok": true
+    },
+    {
+      "id": "91990019C0048",
+      "kept": true,
+      "p_keep": 0.75,
+      "reason": "WESTAT, INC. has a strong track record and established relationships with the federal agency, increasing their likelihood of winning the recompete.",
+      "ms": 840,
+      "cost_usd": 0.00004065,
+      "ok": true
+    },
+    {
+      "id": "91990019C0049",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "NCS Pearson Inc. has a strong track record and established relationships with the federal agency, increasing their likelihood of winning the recompete.",
+      "ms": 950,
+      "cost_usd": 0.00004094999999999999,
+      "ok": true
+    },
+    {
+      "id": "91990019C0051",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 794,
+      "cost_usd": 0.0000384,
+      "ok": true
+    },
+    {
+      "id": "95332A20C0002",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 863,
+      "cost_usd": 0.000038549999999999995,
+      "ok": true
+    },
+    {
+      "id": "FA255019CA012",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "Lockwood Hills Federal LLC has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 717,
+      "cost_usd": 0.0000402,
+      "ok": true
+    },
+    {
+      "id": "FA300218C0003",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "V2X SYSTEMS LLC has a strong performance history and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 918,
+      "cost_usd": 0.000040799999999999996,
+      "ok": true
+    },
+    {
+      "id": "FA461018C0001",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "Valiant Technical Services Inc. has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 1038,
+      "cost_usd": 0.00004094999999999999,
+      "ok": true
+    },
+    {
+      "id": "FA481417C0002",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 1478,
+      "cost_usd": 0.000038549999999999995,
+      "ok": true
+    },
+    {
+      "id": "FA489019CA004",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 785,
+      "cost_usd": 0.000038849999999999996,
+      "ok": true
+    },
+    {
+      "id": "FA489019CA005",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "RIVERTECH LLC has a strong performance history and established relationships with the contracting agency, increasing their chances of winning the recompete.",
+      "ms": 838,
+      "cost_usd": 0.00003975,
+      "ok": true
+    },
+    {
+      "id": "FA820120C0005",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 995,
+      "cost_usd": 0.0000384,
+      "ok": true
+    },
+    {
+      "id": "FA860119CA033",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 966,
+      "cost_usd": 0.00003825,
+      "ok": true
+    },
+    {
+      "id": "H9223919C0002",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 762,
+      "cost_usd": 0.000039149999999999996,
+      "ok": true
+    },
+    {
+      "id": "H9223919C0004",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 857,
+      "cost_usd": 0.000039,
+      "ok": true
+    },
+    {
+      "id": "H9821019C0004",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "A-TEAM SOLUTIONS LLC has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 1004,
+      "cost_usd": 0.00004094999999999999,
+      "ok": true
+    },
+    {
+      "id": "HDEC0821C0040",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "DAK PROFESSIONAL SERVICES, LLC has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 1001,
+      "cost_usd": 0.000041700000000000004,
+      "ok": true
+    },
+    {
+      "id": "HDTRA117C0027",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 938,
+      "cost_usd": 0.000038549999999999995,
+      "ok": true
+    },
+    {
+      "id": "HDTRA117C0039",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "K2 GROUP, INC. has a strong track record and established relationships with the contracting agency, increasing their chances of winning the recompete.",
+      "ms": 867,
+      "cost_usd": 0.00004125,
+      "ok": true
+    },
+    {
+      "id": "HE125419C1006",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "CUSTODIAL ENTERPRISES GMBH has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 801,
+      "cost_usd": 0.000043799999999999994,
+      "ok": true
+    },
+    {
+      "id": "HHSF223201710133C",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 917,
+      "cost_usd": 0.000038849999999999996,
+      "ok": true
+    },
+    {
+      "id": "HHSM500201700044C",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "CAPITOL BRIDGE, LLC has a strong performance history and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 867,
+      "cost_usd": 0.000041700000000000004,
+      "ok": true
+    },
+    {
+      "id": "HHSN261201800001C",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "WESTAT, INC. has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 1212,
+      "cost_usd": 0.0000402,
+      "ok": true
+    },
+    {
+      "id": "HHSN272201800009C",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "CHARLES RIVER LABORATORIES, INC. has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 877,
+      "cost_usd": 0.000044699999999999996,
+      "ok": true
+    },
+    {
+      "id": "HQ014718C0012",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "SERCO INC has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 943,
+      "cost_usd": 0.000038549999999999995,
+      "ok": true
+    },
+    {
+      "id": "HQ042320C0002",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 658,
+      "cost_usd": 0.000038549999999999995,
+      "ok": true
+    },
+    {
+      "id": "HQ072721C0006",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 949,
+      "cost_usd": 0.00003825,
+      "ok": true
+    },
+    {
+      "id": "HR001118C0151",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "CHENEGA INFINITY, LLC has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 978,
+      "cost_usd": 0.00004155,
+      "ok": true
+    },
+    {
+      "id": "HR001118C0152",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "GENTECH ASSOCIATES INC has a strong track record and established relationships with the contracting agency, increasing their likelihood of winning the recompete.",
+      "ms": 964,
+      "cost_usd": 0.0000414,
+      "ok": true
+    },
+    {
+      "id": "HSCG2317CP1C006",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 817,
+      "cost_usd": 0.000039,
+      "ok": true
+    },
+    {
+      "id": "HTC71120CC002",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "VGS AIRCRAFT SERVICES, INC. has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 779,
+      "cost_usd": 0.00004275,
+      "ok": true
+    },
+    {
+      "id": "N0018919CZ065",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "SERCO INC has a strong track record and established relationships with the contracting agency, increasing their likelihood of winning the recompete.",
+      "ms": 925,
+      "cost_usd": 0.000039149999999999996,
+      "ok": true
+    },
+    {
+      "id": "N0042118C0010",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "Peraton Inc. has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 945,
+      "cost_usd": 0.000039450000000000003,
+      "ok": true
+    },
+    {
+      "id": "N4215821CS001",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "IMIA, LLC has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 1004,
+      "cost_usd": 0.0000393,
+      "ok": true
+    },
+    {
+      "id": "SP330018C5001",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "Valiant Technical Services Inc. has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 768,
+      "cost_usd": 0.00004094999999999999,
+      "ok": true
+    },
+    {
+      "id": "SPE60320C5002",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 687,
+      "cost_usd": 0.00003825,
+      "ok": true
+    },
+    {
+      "id": "W52P1J19C5009",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 924,
+      "cost_usd": 0.000039,
+      "ok": true
+    },
+    {
+      "id": "W56KGY18C0008",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "NAVQSYS, LLC has a strong track record and established relationships with the agency, increasing their likelihood of winning the recompete.",
+      "ms": 933,
+      "cost_usd": 0.00004034999999999999,
+      "ok": true
+    },
+    {
+      "id": "W81XWH18C0337",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a strong track record and established relationships within the federal contracting environment.",
+      "ms": 602,
+      "cost_usd": 0.00003705,
+      "ok": true
+    },
+    {
+      "id": "W900KK19C0017",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "NOVA TECHNOLOGIES has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 931,
+      "cost_usd": 0.00004155,
+      "ok": true
+    },
+    {
+      "id": "W911S720C0003",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "DAWSON TECHNICAL, INC. has a strong track record and established relationships with the contracting agency, increasing their chances of winning the recompete.",
+      "ms": 928,
+      "cost_usd": 0.00004365,
+      "ok": true
+    },
+    {
+      "id": "W911SD19C0004",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong track record and established relationships with the agency, increasing their chances of winning the recompete.",
+      "ms": 960,
+      "cost_usd": 0.000038700000000000006,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-06T05:32:23.999Z"
+}

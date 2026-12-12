@@ -6,6 +6,8 @@ import { loadDodaacNames } from '@/lib/gov-contacts/dodaac-directory';
 import { saveSnapshot, readSnapshot, freshMeta, degradedMeta, isUpstreamOutage } from '@/lib/resilience/last-good';
 import { getVocabulary } from '@/lib/market/vocabulary';
 import { resolveForecastAgencies, forecastAgencyOrExpr } from '@/lib/forecasts/agency-identity';
+import { mapsForecastRequest, mapsForecastDiscoveryMeta } from '@/lib/opportunities/maps-forecast-discovery';
+import { forecastListTotal } from '@/lib/forecasts/list-total';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -73,6 +75,16 @@ function getUserEmail(request: NextRequest): string | null {
  *   GET /api/forecasts?mode=coverage       - Coverage dashboard (admin only)
  *   GET /api/forecasts?mode=sources        - Source health status (admin only)
  */
+/** Canonical Forecast coverage for the list's params, or null if the plan cannot be built (never a guess). */
+function forecastListDiscovery(searchParams: URLSearchParams) {
+  try {
+    return mapsForecastDiscoveryMeta(mapsForecastRequest((k) => searchParams.get(k)).plan);
+  } catch (err) {
+    console.error('[forecasts] canonical coverage failed:', (err as Error).message);
+    return null;
+  }
+}
+
 export async function GET(request: NextRequest) {
   const startTime = Date.now();
   const { searchParams } = new URL(request.url);
@@ -615,6 +627,8 @@ export async function GET(request: NextRequest) {
     const vocabFor = (code: string | null | undefined) => vocabByCode.get(String(code || '').trim()) || [];
 
     // Build response
+    const listDiscovery = forecastListDiscovery(searchParams);
+    const listTotal = forecastListTotal(count, listDiscovery?.coverage);
     const response = {
       success: true,
       query: {
@@ -625,12 +639,20 @@ export async function GET(request: NextRequest) {
         fiscalYear,
         search,
       },
+      // #1673: a count that did not come back is UNKNOWN (null), never 0, and so is the count for a buyer whose
+      // forecast coverage is unestablished (the query "succeeds" with 0, but nothing was measured). hasMore then falls
+      // back to "a full page".
       pagination: {
-        total: count || 0,
+        total: listTotal,
         limit,
         offset,
-        hasMore: (count || 0) > offset + limit,
+        hasMore: typeof listTotal === 'number' ? listTotal > offset + limit : (forecasts?.length ?? 0) >= limit,
       },
+      // #1673: the canonical Forecast coverage for this request (the SAME block the Maps Forecast horizon and MCP
+      // read). coverage 'unestablished' = no requested buyer has a forecast publisher we hold: an empty list is a
+      // coverage gap, not a measured zero. 'partial' names the uncovered buyers in coverage_gaps. Additive: the rows
+      // above are unchanged.
+      discovery: listDiscovery,
       forecasts: [
         ...(forecasts?.map(f => ({
           id: f.id,

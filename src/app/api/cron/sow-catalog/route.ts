@@ -22,10 +22,15 @@ import { createClient } from '@supabase/supabase-js';
 import { attachmentUrls, scanAttachmentsForSow } from '@/lib/sam/sow-detect';
 import { getSowDrainKeys, hasDedicatedSowKeys } from '@/lib/sam/utils';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
+import { reportCronOutcome } from '@/lib/cron-self-report';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
+
+// Fired by exactly ONE cron_jobs row.
+const CRON_JOB_NAME = 'sow-catalog';
+
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function sb(): any {
@@ -91,7 +96,10 @@ export async function GET(request: NextRequest) {
     .eq('active', true)
     .order('id', { ascending: true })
     .limit(limit);
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  if (error) {
+    await reportCronOutcome(CRON_JOB_NAME, 'error', `queue read failed: ${error.message}`);
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
 
   let phase = 'active';
   // Active drained → recover inactive (recompete corpus). newest-expired first
@@ -114,7 +122,7 @@ export async function GET(request: NextRequest) {
     : countQ.is('sow_checked_at', null);
   const { count: remainingTotal } = await countQ;
 
-  let processed = 0, sowFound = 0, withText = 0, failed = 0, skippedUnreached = 0;
+  let processed = 0, sowFound = 0, withText = 0, failed = 0, skippedUnreached = 0, oversizeSkipped = 0;
   let allKeysExhausted = false;
   const checkedAt = new Date().toISOString();
 
@@ -151,6 +159,7 @@ export async function GET(request: NextRequest) {
       processed++;
       if (scan.hasSowDoc) sowFound++;
       if (scan.text) withText++;
+      oversizeSkipped += scan.oversizeSkipped;  // stamped, text not extracted (over MAX_ATTACHMENT_BYTES)
     } catch {
       // An unexpected throw (not a fetch failure — those are swallowed inside the scan) → do NOT stamp;
       // leave for retry. (The old code stamped here, which is how transient failures became permanent.)
@@ -159,12 +168,44 @@ export async function GET(request: NextRequest) {
   }
 
   const remaining = Math.max(0, (remainingTotal || 0) - processed);
+
+  // TERMINAL SELF-REPORT. This is the platform's most-dispatched blind job: 965 of its
+  // 2,633 runs in the preceding 30 days were recorded `dispatched` with http_status NULL,
+  // because the attachment scan routinely outlives the dispatcher's 12s ack — so the body
+  // below reached a closed connection on more than a third of runs.
+  //
+  // EXECUTION vs ADVANCEMENT stay separate, and this route already distinguishes them in
+  // its own counters. `allKeysExhausted` means every SAM key 429'd and the run stopped
+  // early — it completed, but the queue did not move, which is an error, not a success.
+  // A run that claimed rows and stamped NONE is partial. `sowFound === 0` is NOT: plenty
+  // of notices genuinely have no SOW document, and calling that partial would cry wolf
+  // daily.
+  const claimed = (rows || []).length;
+  await reportCronOutcome(
+    CRON_JOB_NAME,
+    allKeysExhausted
+      ? 'error'
+      : claimed > 0 && processed === 0
+        ? 'partial'
+        : failed > 0 || skippedUnreached > 0
+          ? 'partial'
+          : 'success',
+    allKeysExhausted
+      ? `every SAM key exhausted (429) — ${processed}/${claimed} stamped`
+      : claimed > 0 && processed === 0
+        ? `0 of ${claimed} claimed rows stamped`
+        : failed > 0 || skippedUnreached > 0
+          ? `${failed} failed, ${skippedUnreached} unreachable of ${claimed} claimed`
+          : undefined,
+  );
+
   return NextResponse.json({
     success: true,
     mode: resweep ? 'resweep' : 'catalog',
     phase,                 // 'active' (biddable now) or 'inactive' (recompete corpus)
     processed, sowFound, withText, failed,
     skippedUnreached,      // rows NOT stamped because the check couldn't reach SAM (retry, not "no SOW")
+    oversizeSkipped,       // attachments over the size cap: row stamped, scope text not extracted
     allKeysExhausted,      // EVERY SAM key 429'd → run stopped early; unstamped rows retry after reset
     keysAvailable: samKeys.length,
     // Which quota this run spent. If this reads false in production the backfill is

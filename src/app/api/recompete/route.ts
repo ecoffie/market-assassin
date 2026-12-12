@@ -30,8 +30,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { createClient } from '@supabase/supabase-js';
+import { outcomesFor } from '@/lib/recompete/follow-on-outcome';
 import { groupRecompetesByVehicle } from '@/lib/recompete/vehicle-grouping';
 import { parseNaicsCodes, naicsOrExpression } from '@/lib/recompete/query';
+import { federalToday, addMonthsIso } from '@/lib/dates/federal-day';
 import { saveSnapshot, readSnapshot, freshMeta, degradedMeta } from '@/lib/resilience/last-good';
 import { getVocabulary } from '@/lib/market/vocabulary';
 import { getNaics } from '@/lib/codes/lookup';
@@ -230,16 +232,24 @@ export async function GET(request: NextRequest) {
   }
 }
 
+
 // Build the last-good snapshot key from a filter's query params. Shared by the
 // happy path (save), the returned-error path, and the thrown-error guard above.
 function recompeteSnapshotKey(sp: URLSearchParams): string {
-  return `recompete:${new URLSearchParams({
+  const entries: Record<string, string> = {
     naics: sp.get('naics') || '', agency: sp.get('agency') || '', state: sp.get('state') || '',
-    months: sp.get('months') || '18', minValue: sp.get('minValue') || '', maxValue: sp.get('maxValue') || '',
+    months: sp.get('months') || '18', monthsMin: sp.get('monthsMin') || '',
+    minValue: sp.get('minValue') || '', maxValue: sp.get('maxValue') || '',
     incumbent: sp.get('incumbent') || '', setAside: sp.get('setAside') || '',
+    eligibleFor: sp.get('eligibleFor') || '',
     likelihood: sp.get('likelihood') || '', limit: sp.get('limit') || '50', offset: sp.get('offset') || '0',
     sort: sp.get('sort') || 'value', order: sp.get('order') || 'desc',
-  }).toString()}`;
+  };
+  // Only include countNearTerm when explicitly requested so existing KV snapshots for
+  // callers omitting countNearTerm stay reachable on deploy.
+  const countNearTerm = sp.get('countNearTerm') || '';
+  if (countNearTerm) entries.countNearTerm = countNearTerm;
+  return `recompete:${new URLSearchParams(entries).toString()}`;
 }
 
 async function handleRecompeteGet(request: NextRequest) {
@@ -253,6 +263,8 @@ async function handleRecompeteGet(request: NextRequest) {
   const agencyParam = searchParams.get('agency');
   const stateParam = searchParams.get('state');
   const monthsParam = searchParams.get('months') || '18';
+  const monthsMinParam = searchParams.get('monthsMin');
+  const countNearTermParam = searchParams.get('countNearTerm');
   const minValueParam = searchParams.get('minValue');
   const maxValueParam = searchParams.get('maxValue');
   const incumbentParam = searchParams.get('incumbent');
@@ -322,9 +334,152 @@ async function handleRecompeteGet(request: NextRequest) {
     });
   }
 
-  const monthsAhead = parseInt(monthsParam, 10) || 18;
-  const maxDate = new Date();
-  maxDate.setMonth(maxDate.getMonth() + monthsAhead);
+  // No upper cap (as on main): months=72 means 72.
+  const monthsAhead = Math.max(parseInt(monthsParam, 10) || 18, 1);
+  const parsedMonthsMin = monthsMinParam !== null && monthsMinParam !== '' ? Number(monthsMinParam) : NaN;
+  const explicitMonthsMin = Number.isFinite(parsedMonthsMin) && parsedMonthsMin >= 0
+    ? Math.floor(parsedMonthsMin)
+    : undefined;
+  // PANEL-ONLY contract: an omitted monthsMin means 0 (every date, exactly as on main), so no outside caller changes.
+  // The Recompetes panel opts in by sending monthsMin=3 (parity with get_expiring_contracts #2305 and Coming back
+  // alerts). Whenever a positive monthsMin leaves a near-term window out, the response carries the exact count of the
+  // excluded records under the same filters (null on failure, never a fabricated 0).
+  // A positive monthsMin must be strictly less than months.
+  if (explicitMonthsMin !== undefined && explicitMonthsMin > 0 && explicitMonthsMin >= monthsAhead) {
+    return NextResponse.json(
+      { success: false, error: 'monthsMin must be less than months (it hides contracts ending within monthsMin months of today)' },
+      { status: 400 },
+    );
+  }
+  const effectiveMonthsMin = explicitMonthsMin ?? 0;
+  const nearTermDefault = effectiveMonthsMin > 0 && effectiveMonthsMin < monthsAhead;
+  let explicitCountNearTerm: number | undefined;
+  if (countNearTermParam !== null && countNearTermParam !== '') {
+    const trimmed = countNearTermParam.trim();
+    if (!/^\d+$/.test(trimmed) || Number(trimmed) <= 0) {
+      return NextResponse.json(
+        { success: false, error: 'countNearTerm must be a positive integer' },
+        { status: 400 },
+      );
+    }
+    if (effectiveMonthsMin > 0) {
+      return NextResponse.json(
+        { success: false, error: 'countNearTerm cannot be combined with a nonzero monthsMin (near_term already reports the excluded count)' },
+        { status: 400 },
+      );
+    }
+    explicitCountNearTerm = Number(trimmed);
+    if (explicitCountNearTerm >= monthsAhead) {
+      return NextResponse.json(
+        { success: false, error: 'countNearTerm must be less than months (near-term window must be strictly narrower than months)' },
+        { status: 400 },
+      );
+    }
+  }
+  // Opt-in fresh near-term count for Show-all calls (monthsMin=0&countNearTerm=3): avoids
+  // carrying a potentially stale pre-sync count across same-day data updates (#3100).
+  const shouldCountNearTerm = explicitCountNearTerm !== undefined;
+
+  // One Eastern-day clock (federalToday) and clamped calendar-month math (addMonthsIso) shared across
+  // ALL callers — including callers omitting monthsMin, monthsMin=0, monthsMin>0, ?stats=true,
+  // RecompetesPanel, and MCP get_expiring_contracts (src/lib/recompete/query.ts).
+  // Decision (#3100): Jan 31 + 1 month clamps to Feb 28/29 (and Jan 31 + 3 months to Apr 30) rather
+  // than JS Date.setMonth rolling into March/May, so omitting monthsMin matches monthsMin=0 and
+  // get_expiring_contracts with zero gap day between (today, today+3mo) and [today+3mo, today+N].
+  const now = new Date();
+  const todayStr = federalToday(now);
+  const maxStr = addMonthsIso(todayStr, monthsAhead);
+  const afterStr = effectiveMonthsMin > 0 ? addMonthsIso(todayStr, effectiveMonthsMin) : todayStr;
+  const nearTermEndStr = addMonthsIso(todayStr, effectiveMonthsMin); // the excluded window (today, today+monthsMin)
+  const countNearTermEndStr = shouldCountNearTerm ? addMonthsIso(todayStr, explicitCountNearTerm!) : '';
+
+  // Shared non-date filter builder so the main list and the near-term excluded count
+  // always evaluate the exact same filter predicate.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function applySharedFilters(query: any, applyQualityFilter: boolean) {
+    // Data-quality quarantine: hide rows flagged with corrupt values (implausible
+    // $2.8T / round-number placeholders) — they'd sort to the top of the value view
+    // and look fake on stage. Reversible; nothing deleted. (migration 20260619)
+    if (applyQualityFilter) query = query.is('quality_flag', null);
+
+    // NAICS filter. Accepts a COMMA-SEPARATED list ("236220,541512") and ORs across
+    // the codes — a user profile carries 3-5 codes, and sending only the first one
+    // hid most of their market. Prefix rule per code is unchanged (541 matches 541512).
+    // Semantics live in the shared lib so this route, briefings and the MCP tool agree.
+    if (naicsCodes.length > 1) {
+      query = query.or(naicsOrExpression(naicsCodes));
+    } else if (naicsCodes.length === 1) {
+      const code = naicsCodes[0];
+      query = code.length < 6
+        ? query.like('naics_code', `${code}%`)
+        : query.eq('naics_code', code);
+    } else if (naicsParam) {
+      // Non-numeric value: preserve the previous (0-row) behaviour rather than
+      // silently widening an existing caller's result set.
+      query = naicsParam.length < 6
+        ? query.like('naics_code', `${naicsParam}%`)
+        : query.eq('naics_code', naicsParam);
+    }
+
+    // Agency filter
+    if (agencyParam) {
+      const agencyNames = normalizeAgencyName(agencyParam);
+      // Use ilike for partial matching
+      query = query.or(
+        agencyNames.map((name) => `awarding_agency.ilike.%${name}%`).join(',')
+      );
+    }
+
+    // State filter
+    if (stateParam) {
+      query = query.eq('place_of_performance_state', stateParam.toUpperCase());
+    }
+
+    // Value filters
+    if (minValueParam) {
+      const minValue = parseFloat(minValueParam);
+      if (!isNaN(minValue)) {
+        query = query.gte('total_obligation', minValue);
+      }
+    }
+    if (maxValueParam) {
+      const maxValue = parseFloat(maxValueParam);
+      if (!isNaN(maxValue)) {
+        query = query.lte('total_obligation', maxValue);
+      }
+    }
+
+    // Incumbent search
+    if (incumbentParam) {
+      query = query.ilike('incumbent_name', `%${incumbentParam}%`);
+    }
+
+    // Set-aside filter
+    if (setAsideParam) {
+      query = query.ilike('set_aside_type', `%${setAsideParam}%`);
+    }
+
+    // ELIGIBILITY narrowing (opt-in). The `.is.null` branch is NOT optional:
+    // set_aside_type is unknown on ~65% of rows, and unknown must never be read
+    // as ineligible. Measured on a real 3-NAICS profile: eligible-only returned
+    // 333 rows, eligible-OR-null returned 1,184 — excluding nulls would hide 851
+    // real contracts behind a filter that merely LOOKS precise.
+    const eligibleFor = (eligibleForParam || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (eligibleFor.length) {
+      const inList = eligibleFor.map((v) => `"${v.replace(/"/g, '')}"`).join(',');
+      query = query.or(`set_aside_type.in.(${inList}),set_aside_type.is.null`);
+    }
+
+    // Likelihood filter
+    if (likelihoodParam && ['high', 'medium', 'low'].includes(likelihoodParam)) {
+      query = query.eq('recompete_likelihood', likelihoodParam);
+    }
+
+    return query;
+  }
 
   // Build a freshly-filtered query each call — lets us PAGE (PostgREST caps each
   // response at 1000) without reusing a consumed builder. All filters below are
@@ -334,99 +489,39 @@ async function handleRecompeteGet(request: NextRequest) {
   // 500 the WHOLE query (column does not exist) → the panel silently falls back to
   // stale static data. So we make it optional + self-healing (see the retry below).
   function buildBaseQuery(applyQualityFilter = true) {
-  let query = supabase
-    .from('recompete_opportunities')
-    // truncation-ok: consumed by the documented GROUP_FETCH_CAP=6000 paging loop below;
-    // pagination.capped flags a truncated total to the UI (see the vehicle-rollup notes).
-    .select('*');
-
-  // Filter: contracts expiring in the future
-  query = query
-    .gt('period_of_performance_current_end', new Date().toISOString().split('T')[0])
-    .lte('period_of_performance_current_end', maxDate.toISOString().split('T')[0]);
-
-  // Data-quality quarantine: hide rows flagged with corrupt values (implausible
-  // $2.8T / round-number placeholders) — they'd sort to the top of the value view
-  // and look fake on stage. Reversible; nothing deleted. (migration 20260619)
-  if (applyQualityFilter) query = query.is('quality_flag', null);
-
-  // NAICS filter. Accepts a COMMA-SEPARATED list ("236220,541512") and ORs across
-  // the codes — a user profile carries 3-5 codes, and sending only the first one
-  // hid most of their market. Prefix rule per code is unchanged (541 matches 541512).
-  // Semantics live in the shared lib so this route, briefings and the MCP tool agree.
-  if (naicsCodes.length > 1) {
-    query = query.or(naicsOrExpression(naicsCodes));
-  } else if (naicsCodes.length === 1) {
-    const code = naicsCodes[0];
-    query = code.length < 6
-      ? query.like('naics_code', `${code}%`)
-      : query.eq('naics_code', code);
-  } else if (naicsParam) {
-    // Non-numeric value: preserve the previous (0-row) behaviour rather than
-    // silently widening an existing caller's result set.
-    query = naicsParam.length < 6
-      ? query.like('naics_code', `${naicsParam}%`)
-      : query.eq('naics_code', naicsParam);
+    const query = supabase
+      .from('recompete_opportunities')
+      // truncation-ok: consumed by the documented GROUP_FETCH_CAP=6000 paging loop below;
+      // pagination.capped flags a truncated total to the UI (see the vehicle-rollup notes).
+      .select('*')
+      .lte('period_of_performance_current_end', maxStr);
+    // Same split as get_expiring_contracts (src/lib/recompete/query.ts, #3045 item 4): with a monthsMin the list's lower
+    // bound is INCLUSIVE, so a contract ending exactly monthsMin out is listed (alerts list lead >= 3 months) and the
+    // near-term count below (end < today+monthsMin) leaves it out. Without one, contracts ending today stay out.
+    const bounded = effectiveMonthsMin > 0
+      ? query.gte('period_of_performance_current_end', afterStr)
+      : query.gt('period_of_performance_current_end', afterStr);
+    return applySharedFilters(bounded, applyQualityFilter);
   }
 
-  // Agency filter
-  if (agencyParam) {
-    const agencyNames = normalizeAgencyName(agencyParam);
-    // Use ilike for partial matching
-    query = query.or(
-      agencyNames.map((name) => `awarding_agency.ilike.%${name}%`).join(',')
-    );
-  }
-
-  // State filter
-  if (stateParam) {
-    query = query.eq('place_of_performance_state', stateParam.toUpperCase());
-  }
-
-  // Value filters
-  if (minValueParam) {
-    const minValue = parseFloat(minValueParam);
-    if (!isNaN(minValue)) {
-      query = query.gte('total_obligation', minValue);
+  // Exact count of near-term records in (today, windowEndStr) under the same filters.
+  // Returns null (unknown, never 0) if the count query fails or Supabase omits the count.
+  async function countNearTermWindow(applyQualityFilter: boolean, windowEndStr: string): Promise<number | null> {
+    try {
+      const q = applySharedFilters(
+        supabase
+          .from('recompete_opportunities')
+          .select('contract_id', { count: 'exact', head: true })
+          .gt('period_of_performance_current_end', todayStr)
+          .lt('period_of_performance_current_end', windowEndStr),
+        applyQualityFilter,
+      );
+      const { count, error: countErr } = await q;
+      if (countErr || typeof count !== 'number') return null;
+      return count;
+    } catch {
+      return null;
     }
-  }
-  if (maxValueParam) {
-    const maxValue = parseFloat(maxValueParam);
-    if (!isNaN(maxValue)) {
-      query = query.lte('total_obligation', maxValue);
-    }
-  }
-
-  // Incumbent search
-  if (incumbentParam) {
-    query = query.ilike('incumbent_name', `%${incumbentParam}%`);
-  }
-
-  // Set-aside filter
-  if (setAsideParam) {
-    query = query.ilike('set_aside_type', `%${setAsideParam}%`);
-  }
-
-  // ELIGIBILITY narrowing (opt-in). The `.is.null` branch is NOT optional:
-  // set_aside_type is unknown on ~65% of rows, and unknown must never be read
-  // as ineligible. Measured on a real 3-NAICS profile: eligible-only returned
-  // 333 rows, eligible-OR-null returned 1,184 — excluding nulls would hide 851
-  // real contracts behind a filter that merely LOOKS precise.
-  const eligibleFor = (eligibleForParam || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (eligibleFor.length) {
-    const inList = eligibleFor.map((v) => `"${v.replace(/"/g, '')}"`).join(',');
-    query = query.or(`set_aside_type.in.(${inList}),set_aside_type.is.null`);
-  }
-
-  // Likelihood filter
-  if (likelihoodParam && ['high', 'medium', 'low'].includes(likelihoodParam)) {
-    query = query.eq('recompete_likelihood', likelihoodParam);
-  }
-
-  return query;
   }
 
   // Sorting
@@ -467,6 +562,7 @@ async function handleRecompeteGet(request: NextRequest) {
     return { rows, error: null };
   }
 
+  let usedQualityFilter = true;
   let { rows: allFiltered, error } = await fetchAllFiltered(true);
   // The quality_flag quarantine is NON-ESSENTIAL — if the filtered query errors for
   // ANY reason (most commonly: migration 20260619 hasn't run so the column is
@@ -477,6 +573,7 @@ async function handleRecompeteGet(request: NextRequest) {
   // unfiltered query ALSO fails — a genuine table/connection problem.)
   if (error) {
     console.warn('[recompete] filtered query failed — retrying without quality_flag:', error.message);
+    usedQualityFilter = false;
     ({ rows: allFiltered, error } = await fetchAllFiltered(false));
   }
   // The same award can sit in the table under two contract_ids (a re-parented order whose
@@ -615,7 +712,7 @@ async function handleRecompeteGet(request: NextRequest) {
   // MINDY-007 reach: derive naics_description on the raw members too (same free
   // getNaics fill as the vehicles above), so both response arrays are consistent —
   // a consumer reading `contracts` instead of `vehicles` gets the description too.
-  const pageContracts = pageGroups.flatMap((g) => g.members).map((m) => {
+  const pageContractsBase = pageGroups.flatMap((g) => g.members).map((m) => {
     const row = m as { naics_code?: string; naics_description?: string | null };
     const code = String(row.naics_code || '').trim();
     return {
@@ -623,6 +720,17 @@ async function handleRecompeteGet(request: NextRequest) {
       naics_description: row.naics_description ?? (code ? getNaics(code)?.title ?? null : null),
     };
   });
+  // Kept / lost to a named winner / unknown, from VERIFIED follow-on links only (#3153 guard, follow-on-outcome.ts).
+  // No verified source today: every row is unknown and no query runs.
+  const pageOutcomes = await outcomesFor(supabase, pageContractsBase as Array<{ piid?: string | null; incumbent_uei?: string | null }>);
+  const pageContracts = pageContractsBase.map((c, i) => ({ ...c, follow_on_outcome: pageOutcomes[i] }));
+
+  const nearTermExcluded = nearTermDefault
+    ? await countNearTermWindow(usedQualityFilter, nearTermEndStr)
+    : undefined;
+  const nearTermShowAllCount = shouldCountNearTerm
+    ? await countNearTermWindow(usedQualityFilter, countNearTermEndStr)
+    : undefined;
 
   const payload = {
     success: true,
@@ -631,12 +739,30 @@ async function handleRecompeteGet(request: NextRequest) {
       agency: agencyParam,
       state: stateParam,
       months: monthsAhead,
+      monthsMin: effectiveMonthsMin,
       minValue: minValueParam,
       maxValue: maxValueParam,
       incumbent: incumbentParam,
       setAside: setAsideParam,
       likelihood: likelihoodParam,
     },
+    near_term: nearTermDefault
+      ? {
+          months: effectiveMonthsMin,
+          excluded_count: nearTermExcluded ?? null,
+          excluded_count_basis: 'records' as const,
+          include_with: 'monthsMin=0',
+        }
+      : null,
+    ...(shouldCountNearTerm
+      ? {
+          near_term_count: {
+            months: explicitCountNearTerm!,
+            count: nearTermShowAllCount ?? null,
+            count_basis: 'records' as const,
+          },
+        }
+      : {}),
     pagination: {
       limit,
       offset,

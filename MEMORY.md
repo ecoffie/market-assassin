@@ -156,10 +156,10 @@ useEffect(() => {
 
 #### The Problem
 
-Kevin Wayne Johnson (`thejohnsonleadershipgroup@gmail.com`) was not receiving daily briefings despite being a paying customer ($99/mo). Investigation revealed:
+Customer E was not receiving daily briefings despite being a paying customer ($99/mo). Investigation revealed:
 
 1. **Previous state filter fix** (commit `57b114d`) added NULL `pop_state` support
-2. **Real root cause:** Kevin's keywords ("Leadership Training", "Leadership development", "Management training", etc.) matched **zero** SAM opportunities
+2. **Real root cause:** Customer E's keywords ("Leadership Training", "Leadership development", "Management training", etc.) matched **zero** SAM opportunities
 3. The keyword filter was a **hard filter** — if keywords provided, only return matching results (even if 0)
 4. Result: Users with specific keywords were skipped with "no opportunities found"
 
@@ -222,9 +222,9 @@ return {
 
 #### Verification
 
-1. Restored Kevin's original keywords (10 leadership-related terms)
+1. Restored customer E's original keywords (10 leadership-related terms)
 2. Deleted his "skipped" `briefing_log` record
-3. Triggered test briefing: `curl -sL "https://tools.govcongiants.org/api/cron/send-briefings-fast?test=true&email=thejohnsonleadershipgroup@gmail.com"`
+3. Triggered test briefing: `curl -sL "https://tools.govcongiants.org/api/cron/send-briefings-fast?test=true&email=customer E, address removed"`
 4. Result: `{"success":true,"briefingsSent":1}` — confirms NAICS fallback working
 
 #### Key Insight
@@ -832,7 +832,7 @@ For users without NAICS codes set:
 
 #### Documentation Updated
 - `tasks/lessons.md` — 5 new lessons (two-table problem, fallback NAICS, auto-enrollment, snapshot pipeline, testing checklist)
-- `docs/ecosystem.md` — Market Intel pipeline diagram, cron schedule
+- `docs/ecosystem.md` — Market Intel pipeline diagram, cron schedule (planned)
 - `CLAUDE.md` — New endpoints, bug prevention rules
 
 #### Key Takeaways

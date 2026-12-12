@@ -30,6 +30,7 @@
  * Schedule: 13/15/17/19 UTC daily (timezone coverage)
  */
 
+import { unsubscribeUrl as signedUnsubscribeUrl } from '@/lib/email/unsubscribe';
 import { NextRequest, NextResponse } from 'next/server';
 import { eligibleSetAsidesCombined } from '@/lib/market/set-aside-eligibility';
 import { loadVaultEligibility } from '@/lib/market/vault-eligibility';
@@ -191,7 +192,7 @@ async function fetchDataForUser(
   // EMPTY PROFILE = GENERIC ALERTS, AND THAT MUST NOT BE SILENT.
   // A user with no NAICS and no keywords gets FALLBACK_NAICS (IT / consulting /
   // engineering / admin). If that is not their business, every alert they
-  // receive is someone else's. pa.joof@pjaygroup.com took 99 of them over four
+  // receive is someone else's. <customer email> took 99 of them over four
   // months before anyone noticed, and nothing in the system said a word.
   //
   // Deliberately NOT changed to "send nothing": 280 active users currently have
@@ -294,7 +295,7 @@ async function sendAlertEmail(
   const showSetupNudges = shouldShowAlertSetupNudges(user);
   const primaryCtaUrl = showSetupNudges ? mindySetupUrl : MINDY_APP_URL;
   const primaryCtaLabel = showSetupNudges ? 'Set Up Mindy — Free →' : 'Open Mindy Dashboard →';
-  const unsubscribeUrl = `${MINDY_SITE_URL}/api/alerts/unsubscribe?email=${encodeURIComponent(email)}`;
+  const unsubscribeUrl = signedUnsubscribeUrl(email, 'notification');
 
   const opportunitiesHtml = opportunities.slice(0, 15).map((opp, i) => {
     const daysUntil = getDaysUntil(opp.responseDeadline);

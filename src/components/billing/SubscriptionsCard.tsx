@@ -14,6 +14,7 @@ import {
   TRIAL_UPGRADE_ENDPOINT, TRIAL_UPGRADE_SUCCESS_TEXT, TRIAL_UPGRADE_TITLE,
   canOfferTrialUpgrade, trialUpgradeChargeNote,
 } from '@/lib/billing/trial-upgrade-offer';
+import { teamPoolCreditsLine, type TeamPoolCopyInput as TeamPool } from '@/lib/billing/team-pool-copy';
 
 type Sub = {
   id: string;
@@ -23,6 +24,8 @@ type Sub = {
   amount: number | null;
   interval: string | null;
   currentPeriodEnd: string | null;
+  /** Stripe trial_end; during a trial Stripe's current period IS the trial, so currentPeriodEnd is the fallback. */
+  trialEnd?: string | null;
   cancelAtPeriodEnd: boolean;
   billedTo: string;
   trialUpgradeEligible?: boolean;
@@ -32,8 +35,10 @@ type Data = {
   plan: 'free' | 'pro' | 'team' | 'enterprise' | null;
   planLabel: string | null;
   subscriptions: Sub[] | null;
-  /** Pro plans only: does this access carry a recurring monthly MCP allowance? */
+  /** Pro plans (and Team pools): does this access carry a recurring monthly MCP allowance? */
   monthlyMcpCredits?: 'included' | 'not_included' | 'unknown' | null;
+  /** Set when this person's MCP calls bill a Team pool (src/lib/mcp/credit-account.ts). */
+  teamPool?: TeamPool | null;
 };
 
 const fmt = (iso: string | null) =>
@@ -51,7 +56,7 @@ export default function SubscriptionsCard({ email, upgradeHref = '/pricing' }: {
   const [failed, setFailed] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  // "Upgrade now, get +500 credits": confirm step, then POST; refresh the list after.
+  // "Upgrade now, get the 1,000-credit upgrade bonus": confirm step, then POST; refresh the list after.
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [upgrading, setUpgrading] = useState<string | null>(null);
   const [upgradeMsg, setUpgradeMsg] = useState<string | null>(null);
@@ -66,7 +71,7 @@ export default function SubscriptionsCard({ email, upgradeHref = '/pricing' }: {
         const r = await authedFetch(`/api/app/billing/subscriptions?email=${encodeURIComponent(email)}`, email);
         const j = await r.json();
         if (off) return;
-        if (r.ok && j?.success) setData({ plan: j.plan, planLabel: j.planLabel, subscriptions: j.subscriptions, monthlyMcpCredits: j.monthlyMcpCredits ?? null });
+        if (r.ok && j?.success) setData({ plan: j.plan, planLabel: j.planLabel, subscriptions: j.subscriptions, monthlyMcpCredits: j.monthlyMcpCredits ?? null, teamPool: j.teamPool ?? null });
         else setFailed(true);
       } catch {
         if (!off) setFailed(true);
@@ -139,7 +144,12 @@ export default function SubscriptionsCard({ email, upgradeHref = '/pricing' }: {
               <p className="text-[11px] uppercase tracking-[0.08em] text-slate-500">Mindy plan</p>
               <p className="text-[14px] font-semibold text-slate-100">{data?.planLabel ?? 'Unknown'}</p>
               {/* Only when it is ESTABLISHED as absent; 'unknown' renders nothing. */}
-              {data?.plan === 'pro' && data.monthlyMcpCredits === 'not_included' && (
+              {data?.teamPool && teamPoolCreditsLine(data.teamPool) && (
+                <p className="mt-0.5 text-[12px] text-slate-400" data-testid="team-pool-monthly-credits">
+                  {teamPoolCreditsLine(data.teamPool)}
+                </p>
+              )}
+              {!data?.teamPool && data?.plan === 'pro' && data.monthlyMcpCredits === 'not_included' && (
                 <p className="mt-0.5 text-[12px] text-slate-400" data-testid="monthly-mcp-credits-not-included">
                   Monthly MCP credits: not included with this access.
                 </p>
@@ -152,11 +162,14 @@ export default function SubscriptionsCard({ email, upgradeHref = '/pricing' }: {
 
           {subs === null ? (
             <p className="text-[12px] text-amber-300">We couldn&apos;t check your paid subscriptions right now. Refresh to try again.</p>
+          ) : subs.length === 0 && data?.plan === 'free' ? (
+            <p className="text-[12px] text-slate-400" data-testid="nothing-to-cancel">You&apos;re on the free plan, so there&apos;s nothing to cancel. Credit top-ups are one-time and don&apos;t renew.</p>
           ) : subs.length === 0 ? (
             <p className="text-[12px] text-slate-500">No paid subscriptions. Credit top-ups are one-time and don&apos;t renew.</p>
           ) : (
             subs.map((s) => {
-              const date = fmt(s.currentPeriodEnd);
+              const trialing = s.status === 'trialing';
+              const date = fmt(trialing ? (s.trialEnd ?? s.currentPeriodEnd) : s.currentPeriodEnd);
               const price = s.amount != null ? `$${s.amount.toLocaleString()}${s.interval ? `/${s.interval === 'month' ? 'mo' : s.interval === 'year' ? 'yr' : s.interval}` : ''}` : null;
               const ok = s.status === 'active' || s.status === 'trialing';
               return (
@@ -172,7 +185,7 @@ export default function SubscriptionsCard({ email, upgradeHref = '/pricing' }: {
                         <span data-status-color className={`rounded-full px-2 py-0.5 font-medium ${ok && !s.cancelAtPeriodEnd ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>
                           {s.cancelAtPeriodEnd ? 'Cancelling' : statusLabel(s.status)}
                         </span>
-                        {date && <span className="text-slate-500">{s.cancelAtPeriodEnd ? `Ends ${date}` : `Renews ${date}`}</span>}
+                        {date && <span className="text-slate-500">{s.cancelAtPeriodEnd ? `Ends ${date}` : trialing ? `Trial ends ${date}` : `Renews ${date}`}</span>}
                       </p>
                       {email && s.billedTo !== email.toLowerCase() && (
                         <p className="mt-1 text-[11px] text-slate-500">Billed to {s.billedTo}</p>
@@ -228,8 +241,8 @@ export default function SubscriptionsCard({ email, upgradeHref = '/pricing' }: {
           )}
 
           {hasPaidPlanWithoutSub && (
-            <p className="text-[12px] text-slate-500">
-              Your {data?.planLabel} access isn&apos;t a personal subscription here (it comes from a team, bundle or grant), so there&apos;s nothing to cancel.{' '}
+            <p className="text-[12px] text-slate-400" data-testid="nothing-to-cancel">
+              Your {data?.planLabel} access isn&apos;t a subscription you pay for here (it&apos;s lifetime access, or it comes from a team, bundle or grant), so there&apos;s nothing to cancel.{' '}
               <a href="mailto:admin@getmindy.ai" className="text-emerald-300 underline underline-offset-2">Questions? Contact support</a>
             </p>
           )}

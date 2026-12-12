@@ -24,7 +24,7 @@
 -- that step 1 does not select is DROPPED with its data; any row the weekly MERGE added after the
 -- archive was cut is ROLLED BACK. The two ASSERTs in step 0 refuse both before anything is written.
 -- Column list, order and typing are owned by src/lib/awards-ingest/awards-schema.ts (AWARDS_COLUMNS,
--- 58 columns) and asserted by src/lib/awards-ingest/awards-schema-parity.unit.test.ts.
+-- 67 columns) and asserted by src/lib/awards-ingest/awards-schema-parity.unit.test.ts.
 
 -- awards-schema-guard: v1
 -- 0a) Destructive-rebuild guard. Refuse if the LIVE awards table has any column this rebuild would
@@ -46,7 +46,10 @@ ASSERT NOT EXISTS (
       'set_aside', 'pop_state', 'pop_city', 'pop_country', 'description', 'exec_1_name',
       'exec_1_amount', 'exec_2_name', 'exec_2_amount', 'exec_3_name', 'exec_3_amount', 'exec_4_name',
       'exec_4_amount', 'exec_5_name', 'exec_5_amount', 'solicitation_identifier', 'ordering_period_end_date', 'award_or_idv_flag',
-      'idv_type_code', 'multiple_or_single_award_idv_code', 'parent_award_agency_id', 'parent_award_single_or_multiple_code'
+      'idv_type_code', 'multiple_or_single_award_idv_code', 'parent_award_agency_id', 'parent_award_single_or_multiple_code',
+      'extent_competed_code', 'extent_competed', 'solicitation_procedures_code', 'number_of_offers_received',
+      'fair_opportunity_limited_sources_code', 'fair_opportunity_limited_sources', 'other_than_full_and_open_competition_code',
+      'type_of_set_aside_code', 'fed_biz_opps_code'
     )
 ) AS 'awards has a column this rebuild would DROP — add it to awards-schema.ts AND build-derived.sql step 1 before rebuilding';
 
@@ -66,6 +69,84 @@ IF EXISTS (
       AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030
   ) AS 'awards_raw is OLDER than awards (MAX action_date) — rebuilding would roll back the weekly MERGEs; load a fresher archive first';
 END IF;
+
+-- awards-txn-dedupe-report: v1
+-- 0b) Duplicate-key REPORT (2026-11-30), written BEFORE the 0c guard so a 0c refusal is diagnosable without a rerun
+--     (awards_raw is dropped at the end of every build, so it cannot be inspected afterwards). One row:
+--       conflicted_keys / conflicted_rows   keys whose copies differ on a business column (exactly what 0c refuses)
+--       duplicate_keys                      keys with more than one copy at all (what step 1 collapses)
+--       sample                              up to 5 conflicted keys with the columns that differ between their copies
+--     The excluded columns are the same 10 the 0c guard excludes; their names are the CSV header tokens
+--     load-to-bq.sh turns into the awards_raw schema (gsub("\\W"; "_")), and step 1 below already reads them.
+CREATE OR REPLACE TABLE `market-assasin.usaspending.awards_raw_dup_report` AS
+WITH fp AS (
+  SELECT contract_transaction_unique_key AS txn_key, TO_JSON_STRING(t) AS row_json, FARM_FINGERPRINT(TO_JSON_STRING(t)) AS business_fp
+  FROM (
+    SELECT * EXCEPT (
+        highly_compensated_officer_1_name, highly_compensated_officer_1_amount,
+        highly_compensated_officer_2_name, highly_compensated_officer_2_amount,
+        highly_compensated_officer_3_name, highly_compensated_officer_3_amount,
+        highly_compensated_officer_4_name, highly_compensated_officer_4_amount,
+        highly_compensated_officer_5_name, highly_compensated_officer_5_amount)
+    FROM `market-assasin.usaspending.awards_raw`
+    WHERE recipient_uei IS NOT NULL
+      AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030
+      AND NULLIF(contract_transaction_unique_key, '') IS NOT NULL
+  ) AS t
+), per_key AS (
+  SELECT txn_key, COUNT(*) AS copies, COUNT(DISTINCT business_fp) AS versions FROM fp GROUP BY txn_key HAVING COUNT(*) > 1
+), sample_keys AS (
+  SELECT txn_key FROM per_key WHERE versions > 1 ORDER BY txn_key LIMIT 5
+), cells AS (
+  -- Column names are \w-only (load-to-bq.sh sanitises the header), so '$.<name>' is a safe JSON path.
+  SELECT fp.txn_key, col, JSON_VALUE(fp.row_json, CONCAT('$.', col)) AS val
+  FROM fp JOIN sample_keys USING (txn_key), UNNEST(REGEXP_EXTRACT_ALL(fp.row_json, r'"(\w+)":')) AS col
+), differing AS (
+  SELECT txn_key, col FROM cells GROUP BY txn_key, col HAVING COUNT(DISTINCT IFNULL(val, '<null>')) > 1
+)
+SELECT
+  CURRENT_TIMESTAMP() AS reported_at,
+  (SELECT COUNT(*) FROM per_key) AS duplicate_keys,
+  (SELECT COUNT(*) FROM per_key WHERE versions > 1) AS conflicted_keys,
+  (SELECT IFNULL(SUM(copies), 0) FROM per_key WHERE versions > 1) AS conflicted_rows,
+  ARRAY(
+    SELECT AS STRUCT txn_key, ARRAY_AGG(col ORDER BY col) AS differing_columns
+    FROM differing GROUP BY txn_key ORDER BY txn_key
+  ) AS sample;
+
+-- Print it in the job output too (the build log), not only in the table.
+SELECT * FROM `market-assasin.usaspending.awards_raw_dup_report`;
+
+-- awards-txn-dedupe: v2
+-- 0c) Conflicting-duplicate guard (2026-11-29, widened 2026-11-30 on Reviewer B's should-fix).
+--     `contract_transaction_unique_key` is unique per transaction at the source, but awards_raw is a
+--     `bq load` of EVERY csv.gz under the staging bucket, so two overlapping archive files land the same
+--     transaction twice. Copies that AGREE on every business column are collapsed in step 1. Copies that
+--     differ on ANY business column (recipient, parent, NAICS, PSC, office, description, amounts, dates, …)
+--     are two versions of one transaction, and the archive carries no load time to say which is current,
+--     so refuse before anything is written rather than keep one by a rule that cannot know (same stance as
+--     the 1c cleanup, #2796). Only the highly_compensated_* columns are excluded: they are the one place copies
+--     legitimately differ in fill, and step 1 keeps the most complete copy.
+ASSERT NOT EXISTS (
+  SELECT contract_transaction_unique_key
+  FROM (
+    SELECT contract_transaction_unique_key, FARM_FINGERPRINT(TO_JSON_STRING(t)) AS business_fp
+    FROM (
+      SELECT * EXCEPT (
+        highly_compensated_officer_1_name, highly_compensated_officer_1_amount,
+        highly_compensated_officer_2_name, highly_compensated_officer_2_amount,
+        highly_compensated_officer_3_name, highly_compensated_officer_3_amount,
+        highly_compensated_officer_4_name, highly_compensated_officer_4_amount,
+        highly_compensated_officer_5_name, highly_compensated_officer_5_amount)
+      FROM `market-assasin.usaspending.awards_raw`
+      WHERE recipient_uei IS NOT NULL
+        AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030
+        AND NULLIF(contract_transaction_unique_key, '') IS NOT NULL
+    ) AS t
+  )
+  GROUP BY contract_transaction_unique_key
+  HAVING COUNT(DISTINCT business_fp) > 1
+) AS 'awards_raw holds two copies of one contract_transaction_unique_key that differ on a business column — remove the stale archive file before rebuilding';
 
 -- 1) Typed awards table (the workhorse — every contractor query hits this)
 CREATE OR REPLACE TABLE `market-assasin.usaspending.awards`
@@ -133,10 +214,49 @@ SELECT
   CAST(NULLIF(idv_type_code, '') AS STRING) AS idv_type_code,
   CAST(NULLIF(multiple_or_single_award_idv_code, '') AS STRING) AS multiple_or_single_award_idv_code,
   CAST(NULLIF(parent_award_agency_id, '') AS STRING) AS parent_award_agency_id,
-  CAST(NULLIF(parent_award_single_or_multiple_code, '') AS STRING) AS parent_award_single_or_multiple_code
+  CAST(NULLIF(parent_award_single_or_multiple_code, '') AS STRING) AS parent_award_single_or_multiple_code,
+  -- FPDS competition fields (awards-schema.ts COMPETITION_COLUMNS). Byte-equal to the weekly MERGE's
+  -- competitionSelectExpr() — asserted by awards-schema-parity.unit.test.ts. Empty → NULL, never 0.
+  CAST(NULLIF(extent_competed_code, '') AS STRING) AS extent_competed_code,
+  CAST(NULLIF(extent_competed, '') AS STRING) AS extent_competed,
+  CAST(NULLIF(solicitation_procedures_code, '') AS STRING) AS solicitation_procedures_code,
+  SAFE_CAST(NULLIF(number_of_offers_received, '') AS INT64) AS number_of_offers_received,
+  CAST(NULLIF(fair_opportunity_limited_sources_code, '') AS STRING) AS fair_opportunity_limited_sources_code,
+  CAST(NULLIF(fair_opportunity_limited_sources, '') AS STRING) AS fair_opportunity_limited_sources,
+  CAST(NULLIF(other_than_full_and_open_competition_code, '') AS STRING) AS other_than_full_and_open_competition_code,
+  CAST(NULLIF(type_of_set_aside_code, '') AS STRING) AS type_of_set_aside_code,
+  CAST(NULLIF(fed_biz_opps_code, '') AS STRING) AS fed_biz_opps_code
 FROM `market-assasin.usaspending.awards_raw`
 WHERE recipient_uei IS NOT NULL
-  AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030;
+  AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030
+-- One row per transaction key (0c proved every copy of a key agrees on every business column). A blank/NULL
+-- key is never collapsed: those rows have no identity to merge on and are kept exactly as before.
+-- Keeper = the copy with the MOST executive-compensation fields filled (the same rule as the 1c cleanup, #2796):
+-- exec_* are filled ONLY by this rebuild (MERGE-exempt), so keeping an emptier copy would erase them. The final
+-- fingerprint makes the choice deterministic between copies that fill the same number of fields.
+QUALIFY NULLIF(contract_transaction_unique_key, '') IS NULL
+  OR ROW_NUMBER() OVER (
+    PARTITION BY contract_transaction_unique_key
+    ORDER BY
+      (IF(NULLIF(highly_compensated_officer_1_name, '') IS NULL, 0, 1) + IF(NULLIF(highly_compensated_officer_1_amount, '') IS NULL, 0, 1)
+     + IF(NULLIF(highly_compensated_officer_2_name, '') IS NULL, 0, 1) + IF(NULLIF(highly_compensated_officer_2_amount, '') IS NULL, 0, 1)
+     + IF(NULLIF(highly_compensated_officer_3_name, '') IS NULL, 0, 1) + IF(NULLIF(highly_compensated_officer_3_amount, '') IS NULL, 0, 1)
+     + IF(NULLIF(highly_compensated_officer_4_name, '') IS NULL, 0, 1) + IF(NULLIF(highly_compensated_officer_4_amount, '') IS NULL, 0, 1)
+     + IF(NULLIF(highly_compensated_officer_5_name, '') IS NULL, 0, 1) + IF(NULLIF(highly_compensated_officer_5_amount, '') IS NULL, 0, 1)) DESC,
+      action_date, modification_number,
+      FARM_FINGERPRINT(CONCAT(
+        IFNULL(highly_compensated_officer_1_name, ''), '|', IFNULL(highly_compensated_officer_1_amount, ''), '|',
+        IFNULL(highly_compensated_officer_2_name, ''), '|', IFNULL(highly_compensated_officer_2_amount, ''), '|',
+        IFNULL(highly_compensated_officer_3_name, ''), '|', IFNULL(highly_compensated_officer_3_amount, ''), '|',
+        IFNULL(highly_compensated_officer_4_name, ''), '|', IFNULL(highly_compensated_officer_4_amount, ''), '|',
+        IFNULL(highly_compensated_officer_5_name, ''), '|', IFNULL(highly_compensated_officer_5_amount, '')))
+  ) = 1;
+
+-- 1b) The rebuilt table carries each transaction key once. If this fires the QUALIFY above regressed.
+ASSERT (
+  SELECT COUNTIF(txn_id IS NOT NULL AND txn_id != '') - COUNT(DISTINCT NULLIF(txn_id, ''))
+  FROM `market-assasin.usaspending.awards`
+) = 0 AS 'awards rebuild produced a duplicated txn_id';
 
 -- 2) Recipient rollup (one row per UEI)
 CREATE OR REPLACE TABLE `market-assasin.usaspending.recipients`

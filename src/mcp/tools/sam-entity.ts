@@ -137,6 +137,8 @@ export interface SamEntityResult {
    * warning, never "registered". Present whenever `entity` is.
    */
   registration_readiness?: RegistrationPurposeReadiness;
+  /** Present whenever `entity` is. Rules the host must follow when it repeats this record. */
+  host_rules?: string[];
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
     grounded: boolean;
@@ -148,6 +150,12 @@ export interface SamEntityResult {
     source?: 'sam_live' | 'local_registry';
     /** When the local row was last refreshed from SAM. Present only for source='local_registry'. */
     as_of?: string | null;
+    /**
+     * When Mindy's copy of this registration (status, expiry, days left) was taken from SAM.gov:
+     * the mirror row's synced_at, or the stored SAM response's fetched_at. null = unknown, never
+     * "today". Present whenever `entity` is. A renewal made after this date does not show yet.
+     */
+    registration_as_of?: string | null;
     source_note?: string;
     /**
      * Whether a live placeholder negative was checked against the stored SAM extract.
@@ -224,6 +232,17 @@ function pickUniqueEntity(
   return { entity: null, status: 'not_found' };
 }
 
+/** The one host rule for any expiry / renewal statement (sam-expiry-as-of-date, 2026-12-10). */
+export const SAM_EXPIRY_AS_OF_RULE =
+  'When you state the SAM registration expiry or days left, say it is per Mindy\'s copy of SAM.gov as of ' +
+  '_meta.registration_as_of (or "date of Mindy\'s copy unknown" when it is null), and add that a recent renewal ' +
+  'may not show yet, so the company should check SAM.gov. Never present it as checked today.';
+
+/** Mirror rows are dated by synced_at; SAM responses by the stored copy's fetched_at. Unknown stays null. */
+function registrationAsOf(entity: SAMEntity, fromMirror: boolean, mirrorAsOf: string | null): string | null {
+  return fromMirror ? mirrorAsOf : entity.recordAsOf ?? null;
+}
+
 export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?: boolean } = {}): Promise<SamEntityResult> {
   const uei = String(input.uei ?? '').trim().toUpperCase();
   const name = String(input.name ?? '').trim();
@@ -236,6 +255,8 @@ export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?:
   let degraded = false;
   let usedLocal = false;
   let localAsOf: string | null = null;
+  // Each mirror hit's own synced_at, so the picked entity is dated by ITS row, not the first hit's.
+  const localAsOfByUei = new Map<string, string | null>();
   let lookupStatus: SamEntityResult['_meta']['lookup_status'] = mode === 'empty' ? 'empty' : 'not_found';
   // Name-miss evidence (Monarch #14): count every source consulted before asserting absence.
   let liveLegalHits = 0;
@@ -255,6 +276,7 @@ export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?:
       } else if (mode === 'name') {
         const looked = await lookupLocalEntitiesByName(name, limit, state);
         if (looked.status === 'found') {
+          for (const h of looked.hits) localAsOfByUei.set(String(h.entity.ueiSAM || '').toUpperCase(), h.asOf);
           matches = looked.hits.map((h) => h.entity);
           localHits = looked.hits.length;
           localStatus = 'ok';
@@ -346,6 +368,7 @@ export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?:
       } else {
         const looked = await lookupLocalEntitiesByName(name, limit, state);
         if (looked.status === 'found') {
+          for (const h of looked.hits) localAsOfByUei.set(String(h.entity.ueiSAM || '').toUpperCase(), h.asOf);
           localHits = looked.hits.length;
           localStatus = 'ok';
           const liveUeis = new Set(matches.map((m) => String(m.ueiSAM || '').toUpperCase()).filter(Boolean));
@@ -497,6 +520,7 @@ export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?:
     ...(entity?.certificationStatus ? { certification_status: entity.certificationStatus } : {}),
     ...(certificationNote(entity?.certificationStatus) ? { certification_note: certificationNote(entity?.certificationStatus) } : {}),
     ...(registrationReadiness ? { registration_readiness: registrationReadiness } : {}),
+    ...(entity ? { host_rules: [SAM_EXPIRY_AS_OF_RULE] } : {}),
     _meta: {
       grounded, degraded, match_count: matchCount, mode,
       // Where the answer came from. A consumer must not present a cached row as a live SAM
@@ -506,14 +530,17 @@ export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?:
       // Shared vocabulary with get_contractor_profile (resolution) and award history (match_status).
       match_status: lookupStatus === 'found' ? 'unique' : lookupStatus,
       ...(entity ? { certification_cross_check: certCrossCheck } : {}),
+      ...(entity ? { registration_as_of: registrationAsOf(entity, usedLocal, localAsOfByUei.has(String(entity.ueiSAM || '').toUpperCase())
+        ? localAsOfByUei.get(String(entity.ueiSAM || '').toUpperCase()) ?? null
+        : localAsOf) } : {}),
       ...(entity ? {
         points_of_contact_source: pocSource,
         ...(pocSource === 'sam_api_cache' ? { points_of_contact_as_of: pocAsOf } : {}),
         ...(pocSource !== 'none' ? { points_of_contact_label: REGISTERED_POC_LABEL } : {}),
       } : {}),
       ...(opts.cacheOnly
-        ? { as_of: localAsOf, source_note: 'Served from Mindy\'s SAM cache (research mode: no live SAM call). Registration details are as of the date shown, not re-verified just now.' }
-        : usedLocal ? { as_of: localAsOf, source_note: 'Live SAM was unavailable; served from Mindy\'s local SAM mirror. Registration details are as of the date shown, not re-verified just now.' } : {}),
+        ? { as_of: localAsOf, source_note: 'Served from Mindy\'s SAM cache (research mode: no live SAM call). Registration details may be out of date (not re-verified just now); confirm on SAM.gov before relying on them.' }
+        : usedLocal ? { as_of: localAsOf, source_note: 'Live SAM was unavailable; served from Mindy\'s local SAM mirror. Registration details may be out of date (not re-verified just now); confirm on SAM.gov before relying on them.' } : {}),
       ...(reconciliation ? { reconciliation } : {}),
     },
   };

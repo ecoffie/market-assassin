@@ -113,7 +113,7 @@ const BODY = `
     <h1>Help more qualified small businesses <span class="hl">discover</span> your opportunities.</h1>
     <p class="sub">Mindy helps public agencies reach qualified small businesses beyond traditional procurement channels &mdash; using AI-powered supplier intelligence, not another posting board.</p>
     <div class="cta-row">
-      <a class="btn primary" href="/pilot">Apply for Pilot &rarr;</a>
+      <a class="btn primary" href="/contact-sales">Apply for Pilot &rarr;</a>
       <a class="btn ghost" href="#how">See how it works</a>
     </div>
     <div class="heroline">
@@ -138,7 +138,7 @@ const BODY = `
   <div class="wrap">
     <span class="eyebrow">The Competition Gap</span>
     <h2 style="margin-top:14px">The dollars are flowing. The supplier base is shrinking.</h2>
-    <p class="lede">Federal agencies exceeded the 23% small-business goal &mdash; a record 28.4%, or $178.6 billion, in FY2023. But that headline hides where the money actually goes: to a smaller and smaller pool of the same firms.</p>
+    <p class="lede">Federal agencies exceeded the 23% small-business goal &mdash; 28.78%, or $183.27 billion, in FY2024 (SBA). But that headline hides where the money actually goes: to a smaller and smaller pool of the same firms.</p>
     <div class="stats">
       <div class="stat"><div class="fig">&minus;38%</div><div class="cap">decline in small businesses providing common products and services to the federal government, 2010&ndash;2019.</div><div class="src">Bipartisan Policy Center, 2021</div></div>
       <div class="stat"><div class="fig">&minus;79%</div><div class="cap">decline in <b>new</b> small-business entrants into federal contracting, 2005&ndash;2019.</div><div class="src">CSIS + SBA, via BPC 2021</div></div>
@@ -170,7 +170,7 @@ const BODY = `
         <div class="step"><span class="dot"></span> Agency defines the requirement</div>
         <div class="step"><span class="dot"></span> Mindy identifies qualified suppliers &mdash; including new entrants</div>
         <div class="step"><span class="dot"></span> Suppliers discover the opportunity</div>
-        <div class="out">Result: more competition. Better procurement outcomes.</div>
+        <div class="out">The aim: more competition. The pilot measures whether it happens.</div>
       </div>
     </div>
   </div>
@@ -183,7 +183,7 @@ const BODY = `
     <div class="steps">
       <div class="card"><div class="n">01</div><h3>Map the real market</h3><p>Mindy reads federal award history, capability signals, and registration data to build a live picture of which firms can actually deliver a given requirement &mdash; not just who happens to be watching the board.</p></div>
       <div class="card"><div class="n">02</div><h3>Surface qualified suppliers</h3><p>For any requirement, Mindy identifies capable small businesses by what they've done and what they can do &mdash; including new entrants who've never been in your pipeline.</p></div>
-      <div class="card"><div class="n">03</div><h3>Close the discovery gap</h3><p>Those suppliers get pointed to the opportunity, so the right firms respond. More qualified bids, broader participation, measurable competition &mdash; on the requirements you choose.</p></div>
+      <div class="card"><div class="n">03</div><h3>Close the discovery gap</h3><p>The aim is that those suppliers see the opportunity and the right firms respond, on the requirements you choose. The pilot measures whether participation actually broadens.</p></div>
     </div>
   </div>
 </section>
@@ -207,7 +207,7 @@ const BODY = `
       <h2>Run a discovery pilot on one real requirement.</h2>
       <p>Pick a solicitation. We'll show you the qualified suppliers your current channels are missing &mdash; and measure the difference in competition. No procurement change required to start.</p>
       <div class="cta-row">
-        <a class="btn primary" href="/pilot">Apply for Pilot &rarr;</a>
+        <a class="btn primary" href="/contact-sales">Apply for Pilot &rarr;</a>
         <a class="btn ghost" href="/pilot">See the pilot details</a>
       </div>
       <div class="fineprint">A program of The Mindy Institute for Public Procurement</div>
@@ -217,6 +217,7 @@ const BODY = `
 `;
 
 const HTML = govPage({
+  canonical: 'https://getmindy.ai/gov',
   title: 'Mindy for Government — A Discovery Problem, Not a Posting Problem',
   description:
     "Public agencies don't have a posting problem — they have a discovery problem. Mindy helps agencies reach qualified small businesses beyond traditional procurement channels using AI-powered supplier intelligence.",

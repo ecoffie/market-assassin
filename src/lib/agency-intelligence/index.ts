@@ -15,6 +15,7 @@ import { fetchAgencySpendingPatterns, fetchNAICSSpending, fetchSubtierAgencies }
 import { batchVerify, quickVerify } from './verifier';
 import agencyPainPointsJson from '@/data/agency-pain-points.json';
 import { resolveAgency } from '@/lib/strategic-intel/agency-resolver';
+import { currentFederalFiscalYear } from '@/lib/contractor/award-history-shape';
 import { isUnsupportedBudgetClaim } from '@/lib/strategic-intel/unsupported-budget-claim';
 import { isCurrentLegacyGao, legacyGaoDateLabel } from './legacy-gao-currency';
 import { labelHistoricalGaoPainPoint } from '@/lib/strategic-intel/legacy-gao-painpoints';
@@ -49,7 +50,8 @@ export async function syncAllSources(
   bySource: Record<string, number>;
   errors: string[];
 }> {
-  const { verify = false, dryRun = false, fiscalYear = new Date().getFullYear() } = options;
+  // Labels the sync (passed to the toptier label fetcher). Query windows choose their own year in each fetcher.
+  const { verify = false, dryRun = false, fiscalYear = currentFederalFiscalYear() } = options;
 
   console.log(`[AgencyIntel] Starting full sync for FY${fiscalYear}...`);
 
@@ -188,23 +190,11 @@ async function storeIntelligence(items: AgencyIntelligence[]): Promise<number> {
   return insertedCount;
 }
 
-/**
- * Get intelligence for a specific agency
- */
-export async function getAgencyIntelligence(
+async function queryAgencyIntelligenceWithStatus(
   agencyName: string,
   types?: string[],
   opts: { includeUnsupportedAttribution?: boolean; includeHistoricalGao?: boolean } = {},
-): Promise<AgencyIntelligence[]> {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!supabaseUrl || !supabaseKey) {
-    return [];
-  }
-
-  const supabase = createClient(supabaseUrl, supabaseKey);
-
+): Promise<{ rows: AgencyIntelligence[]; failed: boolean }> {
   // ⚠️ AGENCY IDENTITY IS NEVER A SUBSTRING. (Potato 0B, 2026-09-13)
   //
   // This used to be `.or(agency_name.ilike.%${agencyName}%,parent_agency.ilike.%...%)`.
@@ -228,7 +218,16 @@ export async function getAgencyIntelligence(
   // an honest empty beats another agency's intelligence. (`parent_agency` is
   // dropped from the filter because it is 100% NULL in this table — measured.)
   const resolution = resolveAgency({ agencyName });
-  if (!resolution.resolved || !resolution.canonicalAgency) return [];
+  if (!resolution.resolved || !resolution.canonicalAgency) return { rows: [], failed: false };
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!supabaseUrl || !supabaseKey) {
+    return { rows: [], failed: true };
+  }
+
+  const supabase = createClient(supabaseUrl, supabaseKey);
 
   // ⚠️ AGENCY-SPECIFIC READ → the QUARANTINED view, never the base table.
   //
@@ -250,19 +249,36 @@ export async function getAgencyIntelligence(
     query = query.in('intelligence_type', types);
   }
 
-  const { data, error } = await query.limit(100);
+  try {
+    const { data, error } = await query.limit(100);
 
-  if (error) {
-    console.error('[AgencyIntel] Query error:', error.message);
-    return [];
+    if (error) {
+      console.error('[AgencyIntel] Query error:', error.message);
+      return { rows: [], failed: true };
+    }
+
+    // ⚠️ A 1998 GAO testimony is not current buyer intelligence. Legacy GovInfo GAO
+    // rows are judged by their GOVERNMENT publication_date — never `fiscal_year`, which
+    // the fetcher stamped with the fetch year (all 445 read 2026). See legacy-gao-currency.ts.
+    // `includeHistoricalGao` is the explicit opt-in for historical research.
+    const rows = (data || []) as AgencyIntelligence[];
+    return { rows: opts.includeHistoricalGao ? rows : rows.filter((r) => isCurrentLegacyGao(r)), failed: false };
+  } catch (err) {
+    console.error('[AgencyIntel] Query threw:', err);
+    return { rows: [], failed: true };
   }
+}
 
-  // ⚠️ A 1998 GAO testimony is not current buyer intelligence. Legacy GovInfo GAO
-  // rows are judged by their GOVERNMENT publication_date — never `fiscal_year`, which
-  // the fetcher stamped with the fetch year (all 445 read 2026). See legacy-gao-currency.ts.
-  // `includeHistoricalGao` is the explicit opt-in for historical research.
-  const rows = (data || []) as AgencyIntelligence[];
-  return opts.includeHistoricalGao ? rows : rows.filter((r) => isCurrentLegacyGao(r));
+/**
+ * Get intelligence for a specific agency
+ */
+export async function getAgencyIntelligence(
+  agencyName: string,
+  types?: string[],
+  opts: { includeUnsupportedAttribution?: boolean; includeHistoricalGao?: boolean } = {},
+): Promise<AgencyIntelligence[]> {
+  const { rows } = await queryAgencyIntelligenceWithStatus(agencyName, types, opts);
+  return rows;
 }
 
 /**
@@ -297,7 +313,9 @@ export async function getIntelligenceForBriefing(
     .from('agency_intelligence_agency_safe')
     .select('*')
     .in('agency_name', canonical)
-    .gte('fiscal_year', new Date().getFullYear() - 1)
+    // Tolerant: rows labelled by the old calendar-year default (e.g. FY2025/2026) must not drop out when labels
+    // move to the federal FY. currentFederalFiscalYear() − 2 = 2025 in November 2026.
+    .gte('fiscal_year', currentFederalFiscalYear() - 2)
     .order('verified', { ascending: false })
     .order('updated_at', { ascending: false })
     .limit(limit);
@@ -354,6 +372,10 @@ export interface UnifiedAgencyIntel {
     institute_source_id: string | null;
   }>;
   hasSourcedIntelligence?: boolean;
+  /** The cited-findings (GAO / IG) read FAILED: an empty citation list means unknown, never "none on file". */
+  sourcedReadFailed?: boolean;
+  /** The legacy GovInfo (agency_intelligence) query FAILED: unread legacy rows may exist, so withheld counts cannot be exact. */
+  legacyReadFailed?: boolean;
 }
 
 /**
@@ -378,6 +400,7 @@ export async function getUnifiedAgencyIntelligence(
   // 1. Shared sourced-first reader (institute_sources + agency_pain_points_db + legacy JSON)
   try {
     const bundle = await getAgencySourcedIntelligence(agencyName);
+    if (bundle.meta.sourcedReadFailed) result.sourcedReadFailed = true;
     if (bundle.painPoints.length > 0 || bundle.priorities.length > 0) {
       result.painPoints = bundle.painPoints.map(formatPainPointForDisplay);
       result.priorities = bundle.priorities.map(formatPainPointForDisplay);
@@ -388,6 +411,7 @@ export async function getUnifiedAgencyIntelligence(
     }
   } catch (err) {
     console.error('[getUnifiedAgencyIntelligence] sourced reader failed:', err);
+    result.sourcedReadFailed = true;
   }
 
   // 2. Fallback: static JSON alone if reader returned nothing
@@ -404,7 +428,9 @@ export async function getUnifiedAgencyIntelligence(
   }
 
   // 3. Legacy agency_intelligence table (GovInfo GAOREPORTS etc.) — labeled, not authoritative
-  const allDbRecords = await getAgencyIntelligence(agencyName, undefined, { includeHistoricalGao: true });
+  const legacyQuery = await queryAgencyIntelligenceWithStatus(agencyName, undefined, { includeHistoricalGao: true });
+  if (legacyQuery.failed) result.legacyReadFailed = true;
+  const allDbRecords = legacyQuery.rows;
   const dbRecords = allDbRecords.filter((r) => isCurrentLegacyGao(r));
   const withheld = allDbRecords.length - dbRecords.length;
   if (withheld > 0) result.historicalGaoWithheld = withheld;
@@ -450,7 +476,9 @@ export async function getUnifiedAgencyIntelligence(
     }
   }
 
-  if (result.sources.length === 0) {
+  // A failed cited-findings or legacy GovInfo read is returned (with its failure flag), never collapsed to null:
+  // null reads as "nothing on file", which a failed read does not establish.
+  if (result.sources.length === 0 && !result.sourcedReadFailed && !result.legacyReadFailed) {
     return null;
   }
 

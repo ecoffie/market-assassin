@@ -11,6 +11,7 @@ import { NextRequest } from 'next/server';
 type Op = { table: string; ops: Array<[string, unknown[]]> };
 const updates: Array<{ table: string; values: unknown; filters: Array<[string, unknown[]]> }> = [];
 let dodaac = { newest: '2026-11-06T09:00:31Z', total: 4902, inWindow: 4901 };
+let samEntities = { newest: '2026-11-27T01:00:00Z', total: 966321, inWindow: 904116 };
 
 const DATA_SOURCES = [
   { key: 'dodaac_directory', name: 'DoDAAC directory', category: 'reference', refresh_cadence: 'as-published', last_built: '2026-06-01', is_active: true, notes: 'Office code → office name' },
@@ -33,7 +34,13 @@ function resolve(q: Op): { data: unknown; error: null; count?: number | null } {
     if (head) return { data: null, error: null, count: has('gte') ? dodaac.inWindow : dodaac.total };
     return { data: { updated_at: dodaac.newest }, error: null };
   }
-  if (q.table === 'federal_contacts') return { data: { updated_at: new Date().toISOString() }, error: null };
+  if (q.table === 'sam_entities') {
+    const sel = arg('select') as unknown[];
+    const head = (sel?.[1] as { head?: boolean } | undefined)?.head;
+    if (head) return { data: null, error: null, count: has('gte') ? samEntities.inWindow : samEntities.total };
+    return { data: { synced_at: samEntities.newest }, error: null };
+  }
+    if (q.table === 'federal_contacts') return { data: { updated_at: new Date().toISOString() }, error: null };
   return { data: null, error: null };
 }
 
@@ -64,6 +71,21 @@ vi.mock('@/lib/events/event-currency-live', () => ({
   },
 }));
 
+// #1850: the stored /forecasts summary. Default: built an hour ago (healthy).
+const fsum = vi.hoisted(() => ({ value: undefined as unknown, throws: false }));
+vi.mock('@vercel/kv', () => ({
+  kv: {
+    get: async () => {
+      if (fsum.throws) throw new Error('KV down');
+      return fsum.value !== undefined ? fsum.value : forecastSummary(3_600_000);
+    },
+  },
+}));
+function forecastSummary(ageMs: number, extra: Record<string, unknown> = {}) {
+  return { version: 'v1', builtAt: new Date(Date.now() - ageMs).toISOString(), total: 36000, truncated: false,
+    agencies: [], naics: [], fiscalYears: [], setAsides: [], sources: [], lastSynced: null, ...extra };
+}
+
 const { GET } = await import('./route');
 const call = (qs: string) => GET(new NextRequest(`https://getmindy.ai/api/cron/check-data-freshness?password=pw&notify=false&${qs}`));
 
@@ -71,9 +93,12 @@ beforeEach(() => {
   process.env.ADMIN_PASSWORD = 'pw';
   updates.length = 0;
   dodaac = { newest: '2026-11-06T09:00:31Z', total: 4902, inWindow: 4901 };
+  samEntities = { newest: '2026-11-27T01:00:00Z', total: 966321, inWindow: 904116 };
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-11-17T13:05:00Z'));
   drift.value = null;
+  fsum.value = undefined;
+  fsum.throws = false;
 });
 
 describe('?stamp= cannot advance a freshness stamp without evidence', () => {
@@ -139,5 +164,57 @@ describe('event currency (R6) is a live check', () => {
     const body = await (await call('')).json();
     expect(body.eventCurrency.status).toBe('unmeasured');
     expect(body.stale.find((s: { key: string }) => s.key === 'sam_events_currency')?.refreshWith).toContain('statement timeout');
+  });
+});
+
+describe('parked producers never alert (ops alert audit 2026-11-29, noise #1)', () => {
+  it('DIBBS (sync-dibbs disabled 2026-11-02) is reported under parked, never in stale', async () => {
+    const body = await (await call('')).json();
+    expect(body.stale.map((s: { key: string }) => s.key)).not.toContain('dibbs_rfqs_data');
+    expect(body.parked).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'dibbs_rfqs_data', since: '2026-11-02' })]));
+  });
+});
+
+describe('sam_entities freshness is judged by coverage across both writers (false 94-day alarm, 2026-11-29)', () => {
+  it('production shape (904,116 of 966,321 synced in the window) raises no alert and reports the coverage', async () => {
+    const body = await (await call('')).json();
+    expect(body.stale.map((s: { key: string }) => s.key)).not.toContain('sam_entities_registrations');
+    expect(body.coverage.sam_entities_registrations).toMatchObject({ label: 'coverage', status: 'fresh' });
+  });
+  it('one fresh row on an otherwise stale table is still flagged as coverage', async () => {
+    samEntities = { newest: '2026-11-17T01:00:00Z', total: 966321, inWindow: 12 };
+    const body = await (await call('')).json();
+    const row = body.stale.find((s: { key: string; cadence?: string }) => s.key === 'sam_entities_registrations');
+    expect(row?.cadence).toBe('coverage');
+    expect(row?.refreshWith).toMatch(/12 of 966,321 rows/);
+  });
+});
+
+describe('/forecasts summary watchdog (#1850)', () => {
+  const findings = async () => {
+    const body = await (await call('')).json();
+    return { status: body.forecastSummary, rows: (body.stale as Array<{ key: string; name: string; ageDays: number }>).filter((x) => x.key === 'seo_forecast_summary') };
+  };
+  it('a summary built an hour ago raises nothing', async () => {
+    expect(await findings()).toEqual({ status: 'ok', rows: [] });
+  });
+  it('a summary artificially aged past 3 days alerts, 11 days before the noindex cutoff', async () => {
+    fsum.value = forecastSummary(3 * 86_400_000 + 60_000);
+    const f = await findings();
+    expect(f.status).toBe('problem');
+    expect(f.rows).toHaveLength(1);
+    expect(f.rows[0]).toMatchObject({ ageDays: 3 });
+    expect(f.rows[0].name).toMatch(/3\.0 days old/);
+  });
+  it('missing, truncated, or unreadable all alert (unknown is never fresh)', async () => {
+    fsum.value = null;
+    expect((await findings()).rows[0].name).toMatch(/missing/);
+    fsum.value = forecastSummary(60_000, { truncated: true });
+    expect((await findings()).rows[0].name).toMatch(/truncated/);
+    fsum.value = undefined;
+    fsum.throws = true;
+    const f = await findings();
+    expect(f.status).toBe('unreadable');
+    expect(f.rows[0].name).toMatch(/could not be read/);
   });
 });

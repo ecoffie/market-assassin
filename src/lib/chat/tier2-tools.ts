@@ -31,6 +31,7 @@ import {
   getYearlyTotalsForRecipient,
   getSetAsideHistoryForRecipient,
   getRecipientByUei,
+  capableTotalsBasis,
   findCapableSmallBusinesses,
   recipientSlug,
   type RollupProfile,
@@ -112,17 +113,16 @@ export const TIER2_TOOL_DEFS = [
     function: {
       name: 'find_capable_contractors',
       description:
-        'Find federal contractors who have won work in a given NAICS or PSC (product/service) code — useful for finding teaming partners, subcontractors, or scouting the competition in a market. Call this when the user asks who does a kind of work, who to team with, or who the players are in a NAICS/PSC.',
+        'Find federal contractors who have won work in a given NAICS or PSC (product/service) code — useful for finding teaming partners, subcontractors, or scouting the competition in a market. Call this when the user asks who does a kind of work, who to team with, or who the players are in a NAICS/PSC. Pass naics, psc, or both: a PSC alone is enough, so never guess a NAICS the user did not give. For a ranking by total dollars across a keyword, state or NAICS prefix, use search_contractors instead.',
       parameters: {
         type: 'object',
         properties: {
-          naics: { type: 'string', description: 'A 6-digit NAICS code, e.g. "541512".' },
-          psc: { type: 'string', description: 'Optional Product/Service Code for a sharper match, e.g. "D307".' },
+          naics: { type: 'string', description: 'A 6-digit NAICS code, e.g. "541512". Give naics, psc, or both.' },
+          psc: { type: 'string', description: 'A Product/Service Code, e.g. "D307" or "J065". Enough on its own when the user names a PSC.' },
           small_business_only: { type: 'boolean', description: 'Optional: only return firms that have won set-aside work.' },
           state: { type: 'string', description: 'Optional 2-letter state to scope to firms HQ\'d there, e.g. "FL".' },
           limit: { type: 'number', description: 'Optional max number of contractors to return (1–200, default 50). Results come from a cached BigQuery rollup, so returning more has no per-call cost.' },
         },
-        required: ['naics'],
         additionalProperties: false,
       },
     },
@@ -593,7 +593,9 @@ export function makeTier2Tools(email: string) {
       }
       res = await findCapableSmallBusinesses({ naics, psc, setAsideOnly, state, limit, liveBq: true });
     }
-    const snapKey = { v: 1, naics, psc, setAsideOnly, state, limit };
+    const snapKey = { v: 2, naics, psc, setAsideOnly, state, limit };
+    // What the totals cover and who is excluded: firms UNDER the cutoff, never "the largest firms".
+    const basis = capableTotalsBasis({ naics, psc, state });
     if (res.rows.length === 0) {
       // BigQuery could not answer (quota, budget, outage): that is UNKNOWN, never "none found".
       // Serve the last successful answer for the same query, labelled with its date, if we have one.
@@ -603,22 +605,25 @@ export function makeTier2Tools(email: string) {
           // A saved answer during an outage is free (Eric's rule: failed/incomplete answers are never charged).
           return { ...snap.value, degraded: true, served_from: 'last_good', snapshot_at: snap.fetchedAt,
             _meta: { billing_outcome: 'nonbillable_system_failure' },
-            note: `The contractor data source is unavailable right now. These results are a saved answer from ${snap.fetchedAt}; they may be out of date.` };
+            note: `The contractor data source is unavailable right now. These results are a saved answer from an earlier lookup; they may be out of date.` };
         }
         return { ok: false, error: 'source_unavailable', degraded: true, count: 0, items: [],
           note: 'The contractor data source is unavailable right now, so Mindy cannot say whether capable contractors exist. This is NOT "none found". Retry shortly.' };
       }
-      return { ok: true, count: 0, items: [], note: `No contractors found for ${psc ? `PSC ${psc}` : `NAICS ${naics}`}${setAsideOnly ? ' (set-aside only)' : ''}${inState}.` };
+      return { ok: true, count: 0, items: [], ...basis, note: `No contractors found for ${psc ? `PSC ${psc}` : `NAICS ${naics}`}${setAsideOnly ? ' (set-aside only)' : ''}${inState} under the cutoff. ${basis.cutoff_note}` };
     }
     const answer = {
       ok: true,
       count: res.rows.length,
       total: res.total,
+      ...basis,
       items: res.rows.map((r) => ({
         name: r.recipient_name,
         uei: r.recipient_uei,
         state: r.recipient_state ?? null,
         total_obligated: r.total_obligated,
+        total_obligated_basis: basis.total_obligated_basis,
+        idv_direct_obligated: r.idv_direct_obligated ?? null,
         award_count: r.award_count,
         wins_set_asides: r.won_set_aside,
         why: r.match_reason,

@@ -6,14 +6,32 @@
 name: decision-chain
 
 on:
+  schedule:
+    # live-smoke only, and only while the repo variable LIVE_SMOKE_SCHEDULE is 'on'. verify and maps-account-prod
+    # do not run on this event.
+    - cron: '30 13 * * *'
+  workflow_dispatch:
+    inputs:
+      allow_writes:
+        description: 'Also run P1-1 (generate_market_report: 100+ credits, writes a market_reports row and a public /reports link)'
+        type: boolean
+        default: false
   pull_request:
+    # labeled/unlabeled: the allowlist ratchet reads the PR's labels from the event payload, and a re-run reuses the
+    # ORIGINAL payload, so without these a reviewer's `allowlist-growth-reviewed` label was only seen after the next push.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main]
   deployment_status:
 
+# Only PR runs supersede each other. Every non-PR run gets its own group.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
-    if: github.event_name != 'deployment_status'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +58,11 @@ jobs:
           RUN_LIVE_BQ_TESTS: '1'
         run: npm run test:unit
 
+      # Data-integrity gates (docs/agents/data-integrity.md): unknown-is-never-zero, swallowed errors, rank-then-filter,
+      # 1,000-row truncation. Each baselines existing debt; only NEW violations fail. Static, no network.
+      - name: Data-integrity gates
+        run: node scripts/data-integrity-gates.mjs
+
       # BigQuery safety: an ordinary build must make zero live BigQuery calls. CI has no KV,
       # so every cache miss exercises the guard (src/lib/bigquery/guard.ts). Credentials are
       # absent here too, but the gate checks the guard, not the missing credentials: a client
@@ -58,6 +81,14 @@ jobs:
       # test in the unit suite pins the rebuild's column list; this pins WHO may rebuild).
       - name: Awards destructive-writer audit
         run: node scripts/audit-awards-schema-writers.mjs --self-test && node scripts/audit-awards-schema-writers.mjs
+
+      # Repeated agent mistakes. Each self-test fails on the real past case; the gate fails only on a new one.
+      - name: Repeated-mistake guards
+        run: |
+          node scripts/audit-test-clock.mjs --self-test && node scripts/audit-test-clock.mjs
+          node scripts/audit-view-shape.mjs --self-test && node scripts/audit-view-shape.mjs
+          node scripts/audit-doc-paths.mjs --self-test && node scripts/audit-doc-paths.mjs
+          node scripts/audit-mrr-idv-fixtures.mjs --self-test && node scripts/audit-mrr-idv-fixtures.mjs
 
       - name: Maps account chrome (source)
         run: npm run verify:maps-account
@@ -83,8 +114,14 @@ jobs:
 
   # The PRD's "confirmed live signal". Not a merge gate — a truth gate.
   # A defect closes on this, never on a green PR.
+  #
+  # It calls the DEPLOYED MCP with MCP_LIVE_TOKEN, so every run spends real credits on the account that owns that
+  # token (75 per run without P1-1; see the test file header). That account must be a dedicated test account, never
+  # the free reviewer account demo@getmindy.ai. The daily schedule therefore stays OFF until Eric names the account
+  # and sets the repo variable LIVE_SMOKE_SCHEDULE=on; a manual dispatch runs it once on demand.
+  # Fail closed: MCP_LIVE_REQUIRED=1 makes a missing URL or token fail the run instead of skipping every test.
   live-smoke:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'schedule' && vars.LIVE_SMOKE_SCHEDULE == 'on') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -97,4 +134,6 @@ jobs:
         env:
           MCP_LIVE_URL: ${{ secrets.MCP_LIVE_URL }}
           MCP_LIVE_TOKEN: ${{ secrets.MCP_LIVE_TOKEN }}
-        run: npm run test:chain:live
+          MCP_LIVE_REQUIRED: '1'
+          MCP_LIVE_ALLOW_WRITES: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_writes && '1' || '' }}
+        run: npx vitest run --config vitest.live.config.ts src/mcp/decision-chain/*.live.test.ts

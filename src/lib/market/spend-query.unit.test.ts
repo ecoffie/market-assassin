@@ -57,6 +57,17 @@ describe('buildSpendingFilters — the canonical filter', () => {
     expect(f.naics_codes).toBeUndefined();
     expect(f.keywords).toEqual(['drones']);
   });
+
+  it('#3179: military departments use USASpending tier:subtier instead of tier:toptier (civilian departments stay toptier)', () => {
+    const army = buildSpendingFilters({ naicsCodes: ['484230'], agency: 'Department of the Army' });
+    expect(army.agencies).toEqual([{ type: 'awarding', tier: 'subtier', name: 'Department of the Army' }]);
+
+    const navy = buildSpendingFilters({ naicsCodes: ['484230'], agency: 'Navy' });
+    expect(navy.agencies).toEqual([{ type: 'awarding', tier: 'subtier', name: 'Department of the Navy' }]);
+
+    const va = buildSpendingFilters({ naicsCodes: ['484230'], agency: 'Department of Veterans Affairs' });
+    expect(va.agencies).toEqual([{ type: 'awarding', tier: 'toptier', name: 'Department of Veterans Affairs' }]);
+  });
 });
 
 describe('resolveMarketScope', () => {

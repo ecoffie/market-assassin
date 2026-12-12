@@ -4,10 +4,12 @@ import {
   isCardChatEnabled, cardChatTurnCredits, parseOpportunityContext, cardChatAccess, isBillableTurn,
   toolBillingOutcome, unbillableToolReason,
   buildOpportunityContextBlock, describeDeadline, CARD_CHAT_TOOLS, type OpportunityRecord,
+  cardChatGate, parseCardChatAllowlist, CARD_CHAT_ALLOWLIST_MAX,
 } from './card-chat';
 import { listMcpTools } from '@/lib/mcp/tool-registry';
 import { TIER0_TOOL_NAMES } from './tier0-tools';
 import { chatToolPolicy, isChatOfferable } from './chat-tool-policy';
+import { LOOKUP_RULES } from './rules-lookup-tool';
 
 const NID = '6ba812a7e0284f79bc44c4932777c340';
 const ctx = { kind: 'opportunity' as const, noticeId: NID };
@@ -118,14 +120,14 @@ describe('buildOpportunityContextBlock — facts only from the record', () => {
     notice_id: NID, title: 'Janitorial Services, Building 12', solicitation_number: 'W912PL26Q0042',
     department: 'DEPT OF DEFENSE', sub_tier: 'DEPT OF THE ARMY', office: 'W071 ENDIST LOS ANGELES',
     notice_type: 'Solicitation', set_aside_description: 'Total Small Business Set-Aside (FAR 19.5)',
-    naics_code: '561720', psc_code: 'S201', posted_date: '2026-11-01', response_deadline: '2026-12-04T17:00:00Z',
+    naics_code: '561720', psc_code: 'S201', posted_date: '2015-11-01', response_deadline: '2015-12-04T17:00:00Z',
     pop_city: null, pop_state: 'CA', description: 'Provide janitorial services for Building 12.',
     sow_text: 'COVER PAGE. ' + 'filler text '.repeat(3000) + ' The contractor shall provide 3 references of similar value within $500,000. ' + 'more filler '.repeat(3000),
     ui_link: 'https://sam.gov/opp/' + NID + '/view', active: true,
   };
   it('carries the record facts and labels the source', () => {
     const { block, source } = buildOpportunityContextBlock(rec, 'How many references do they want?');
-    for (const f of ['W912PL26Q0042', 'DEPT OF THE ARMY', '561720', '2026-12-04T17:00:00Z', 'Total Small Business Set-Aside', 'CA']) expect(block).toContain(f);
+    for (const f of ['W912PL26Q0042', 'DEPT OF THE ARMY', '561720', '2015-12-04T17:00:00Z', 'Total Small Business Set-Aside', 'CA']) expect(block).toContain(f);
     expect(block).toMatch(/not a source of the user|this is a source, not the user's words/);
     expect(source).toEqual({ label: 'SAM.gov notice W912PL26Q0042', url: rec.ui_link });
   });
@@ -167,36 +169,37 @@ describe('buildOpportunityContextBlock — facts only from the record', () => {
 
 describe('describeDeadline — time zones are converted in code, never by the model', () => {
   it('a UTC evening deadline reads as the right Eastern time (the live-check miss: 23:00 UTC is 6:00 PM ET, not 11 PM)', () => {
-    const d = describeDeadline('2026-11-27T23:00:00+00:00')!;
+    const d = describeDeadline('2015-11-27T23:00:00+00:00')!;
     expect(d).toContain('6:00 PM Eastern');
-    expect(d).toContain('2026-11-27 23:00 UTC');
+    expect(d).toContain('2015-11-27 23:00 UTC');
     expect(d).toContain('do not convert time zones yourself');
   });
   it('follows daylight saving (summer is UTC-4)', () => {
     expect(describeDeadline('2026-07-01T16:00:00Z')).toContain('12:00 PM Eastern');
   });
   it('crosses midnight into the previous Eastern day', () => {
-    expect(describeDeadline('2026-12-05T03:30:00Z')).toContain('Dec 4, 2026, 10:30 PM Eastern');
+    expect(describeDeadline('2015-12-05T03:30:00Z')).toContain('Dec 4, 2015, 10:30 PM Eastern');
   });
   it('date-only, unparseable and empty values are not invented', () => {
-    expect(describeDeadline('2026-12-04')).toBe('2026-12-04');
+    expect(describeDeadline('2015-12-04')).toBe('2015-12-04');
     expect(describeDeadline('soon')).toBe('soon');
     expect(describeDeadline(null)).toBeNull();
   });
   it('the context block carries the Eastern reading', () => {
     const { block } = buildOpportunityContextBlock({
       notice_id: NID, title: 't', solicitation_number: 'S1', department: null, sub_tier: null, office: null, notice_type: null,
-      set_aside_description: null, naics_code: null, psc_code: null, posted_date: null, response_deadline: '2026-11-27T23:00:00+00:00',
+      set_aside_description: null, naics_code: null, psc_code: null, posted_date: null, response_deadline: '2015-11-27T23:00:00+00:00',
       pop_city: null, pop_state: null, description: null, sow_text: null, ui_link: null, active: true,
     }, 'when is it due');
-    expect(block).toMatch(/Response deadline: 2026-11-27T23:00:00\+00:00 \(= .*6:00 PM Eastern/);
+    expect(block).toMatch(/Response deadline: 2015-11-27T23:00:00\+00:00 \(= .*6:00 PM Eastern/);
   });
 });
 
 describe('CARD_CHAT_TOOLS — a narrowing list of real, chat-allowed tools', () => {
   it('every name is a registered tool and passes the chat tool policy', () => {
-    // find_my_documents is a private tool registered by the chat route when VAULT_ASK_MINDY_UPLOADS is on.
-    const registered = new Set<string>([...listMcpTools().map((d) => String((d.function as { name?: string }).name)), ...TIER0_TOOL_NAMES, FIND_MY_DOCUMENTS]);
+    // find_my_documents is a private tool registered by the chat route when VAULT_ASK_MINDY_UPLOADS is on;
+    // lookup_govcon_rules is a chat-private tool registered by the chat route on both engines.
+    const registered = new Set<string>([...listMcpTools().map((d) => String((d.function as { name?: string }).name)), ...TIER0_TOOL_NAMES, FIND_MY_DOCUMENTS, LOOKUP_RULES]);
     for (const n of CARD_CHAT_TOOLS) {
       expect(registered.has(n), n).toBe(true);
       expect(isChatOfferable(chatToolPolicy(n, true)), n).toBe(true);
@@ -206,6 +209,37 @@ describe('CARD_CHAT_TOOLS — a narrowing list of real, chat-allowed tools', () 
     for (const n of ['schedule_market_search', 'delete_market_schedule', 'generate_market_report', 'draft_proposal', 'add_contacts_to_crm']) {
       expect(CARD_CHAT_TOOLS.has(n)).toBe(false);
     }
+  });
+});
+
+describe('cardChatGate (production-route acceptance allowlist)', () => {
+  const S = { email: 'tester@example.com', authMethod: 'session' };
+  it('global flag on: everyone, via global (allowlist irrelevant)', () => {
+    expect(cardChatGate({ email: 'x@realco.com', authMethod: 'token' }, { MAP_CARD_CHAT_ENABLED: 'true' })).toEqual({ enabled: true, via: 'global' });
+  });
+  it('flag off + listed + session → allowlist', () => {
+    expect(cardChatGate(S, { MAP_CARD_CHAT_ALLOWLIST: ' Tester@Example.com ,b@example.com' })).toEqual({ enabled: true, via: 'allowlist' });
+  });
+  it('flag off + not listed → off', () => {
+    expect(cardChatGate(S, { MAP_CARD_CHAT_ALLOWLIST: 'b@example.com' }).enabled).toBe(false);
+  });
+  it('signed-link token, missing method or missing email never qualify', () => {
+    const env = { MAP_CARD_CHAT_ALLOWLIST: 'tester@example.com' };
+    expect(cardChatGate({ ...S, authMethod: 'token' }, env).enabled).toBe(false);
+    expect(cardChatGate({ ...S, authMethod: undefined }, env).enabled).toBe(false);
+    expect(cardChatGate({ email: null, authMethod: 'session' }, env).enabled).toBe(false);
+  });
+  it('only synthetic example.com entries are honoured; lookalike domains rejected', () => {
+    const r = parseCardChatAllowlist('a@example.com,c@realco.com,d@example.com.evil.io,e@notexample.com,junk');
+    expect([...r.emails]).toEqual(['a@example.com']);
+    expect(r.rejected).toBe(4);
+    expect(cardChatGate({ email: 'c@realco.com', authMethod: 'session' }, { MAP_CARD_CHAT_ALLOWLIST: 'c@realco.com' }).enabled).toBe(false);
+  });
+  it(`caps the list at ${CARD_CHAT_ALLOWLIST_MAX}`, () => {
+    const raw = Array.from({ length: 15 }, (_, i) => `t${i}@example.com`).join(',');
+    const r = parseCardChatAllowlist(raw);
+    expect(r.emails.size).toBe(CARD_CHAT_ALLOWLIST_MAX);
+    expect(r.rejected).toBe(5);
   });
 });
 
@@ -229,3 +263,24 @@ describe('buildOpportunityContextBlock origin (plain chat, mentioned-notice.ts)'
     expect(block).toContain('KELI.BARISH@DLA.MIL');
   });
 });
+
+describe('cardOpenItemForGate (Reviewer B on #2437): open only if ACTIVE and the deadline has not passed', () => {
+  const NOW = new Date('2015-11-20T12:00:00Z');
+  const rec = (o: Record<string, unknown> = {}) => ({ notice_id: 'n1', title: 't', solicitation_number: 'S1', department: 'Navy', sub_tier: null, office: null, notice_type: 'Solicitation', set_aside_description: null, naics_code: '561720', psc_code: 'S201', posted_date: '2015-11-01', response_deadline: '2015-12-04', archive_date: null, pop_city: null, pop_state: 'CA', description: null, sow_text: null, ui_link: null, active: true, ...o }) as never;
+  it('an active notice before its deadline is open (with its state)', async () => {
+    const { cardOpenItemForGate } = await import('./selected-notice');
+    expect(cardOpenItemForGate(rec(), NOW)).toMatchObject({ notice_id: 'n1', pop_state: 'CA' });
+  });
+  it('inactive, archived, past its deadline, or missing/unparseable deadline is NOT open (context only)', async () => {
+    const { cardOpenItemForGate } = await import('./selected-notice');
+    expect(cardOpenItemForGate(rec({ active: false }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ active: null }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ archive_date: '2015-11-10' }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ response_deadline: '2015-11-19' }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ response_deadline: NOW.toISOString() }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ response_deadline: null }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ response_deadline: '' }), NOW)).toBeNull();
+    expect(cardOpenItemForGate(rec({ response_deadline: 'not-a-date' }), NOW)).toBeNull();
+  });
+});
+

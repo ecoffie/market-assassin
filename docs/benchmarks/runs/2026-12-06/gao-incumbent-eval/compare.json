@@ -1,0 +1,151 @@
+{
+  "prompt_version": "gao-incumbent-v1",
+  "mode": "facts",
+  "baseline": {
+    "issue": "OWN_PROPOSAL",
+    "score": 0.43
+  },
+  "runs": [
+    {
+      "model": "xiaomi/mimo-v2.6-flash",
+      "cases": 100,
+      "answered": 96,
+      "issue_score": 0.56,
+      "issue_exact": 0.47,
+      "outcome_accuracy": 0.84,
+      "sustained_found": 0.36363636363636365,
+      "cost_usd_total": 0.04564994000000001
+    },
+    {
+      "model": "baseline/openai-gpt-4o-mini",
+      "cases": 100,
+      "answered": 100,
+      "issue_score": 0.43,
+      "issue_exact": 0.34,
+      "outcome_accuracy": 0.61,
+      "sustained_found": 0.45454545454545453,
+      "cost_usd_total": 0.027895199999999995
+    },
+    {
+      "model": "google/gemini-4-neon",
+      "cases": 100,
+      "answered": 80,
+      "issue_score": 0.58,
+      "issue_exact": 0.52,
+      "outcome_accuracy": 0.71,
+      "sustained_found": 0.7272727272727273,
+      "cost_usd_total": 6.411941999999997
+    },
+    {
+      "model": "anthropic/claude-sonnet-5.5 (medium)",
+      "cases": 100,
+      "answered": 91,
+      "issue_score": 0.6,
+      "issue_exact": 0.52,
+      "outcome_accuracy": 0.79,
+      "sustained_found": 0.2727272727272727,
+      "cost_usd_total": 0.6114060000000001
+    },
+    {
+      "model": "openai/gpt-6.1-terra (low)",
+      "cases": 100,
+      "answered": 98,
+      "issue_score": 0.63,
+      "issue_exact": 0.54,
+      "outcome_accuracy": 0.69,
+      "sustained_found": 0.7272727272727273,
+      "cost_usd_total": 0.25149
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5 (medium)",
+      "cases": 100,
+      "answered": 100,
+      "issue_score": 0.58,
+      "issue_exact": 0.48,
+      "outcome_accuracy": 0.78,
+      "sustained_found": 0.45454545454545453,
+      "cost_usd_total": 0.055798900000000005
+    },
+    {
+      "model": "meta/muse-glimmer-30b (high)",
+      "cases": 100,
+      "answered": 98,
+      "issue_score": 0.57,
+      "issue_exact": 0.5,
+      "outcome_accuracy": 0.65,
+      "sustained_found": 0.45454545454545453,
+      "cost_usd_total": 0.24475739999999996
+    },
+    {
+      "model": "anthropic/claude-opus-5.5 (medium)",
+      "cases": 100,
+      "answered": 94,
+      "issue_score": 0.67,
+      "issue_exact": 0.61,
+      "outcome_accuracy": 0.78,
+      "sustained_found": 0.6363636363636364,
+      "cost_usd_total": 1.5903960000000006
+    },
+    {
+      "model": "openai/gpt-6-luna (xhigh)",
+      "cases": 100,
+      "answered": 100,
+      "issue_score": 0.595,
+      "issue_exact": 0.52,
+      "outcome_accuracy": 0.75,
+      "sustained_found": 0.2727272727272727,
+      "cost_usd_total": 0.28510949999999985
+    },
+    {
+      "model": "open/deepseek-v4-pro",
+      "cases": 100,
+      "answered": 75,
+      "issue_score": 0.495,
+      "issue_exact": 0.43,
+      "outcome_accuracy": 0.59,
+      "sustained_found": 0.45454545454545453,
+      "cost_usd_total": 1.3863322934000002
+    },
+    {
+      "model": "open/qwen3.8-27b",
+      "cases": 100,
+      "answered": 85,
+      "issue_score": 0.475,
+      "issue_exact": 0.4,
+      "outcome_accuracy": 0.7,
+      "sustained_found": 0.09090909090909091,
+      "cost_usd_total": 1.1858557199999997
+    },
+    {
+      "model": "open/glm-5.3",
+      "cases": 100,
+      "answered": 90,
+      "issue_score": 0.595,
+      "issue_exact": 0.51,
+      "outcome_accuracy": 0.77,
+      "sustained_found": 0.2727272727272727,
+      "cost_usd_total": 0.4747063911999999
+    },
+    {
+      "model": "open/gpt-oss-120b",
+      "cases": 100,
+      "answered": 98,
+      "issue_score": 0.475,
+      "issue_exact": 0.37,
+      "outcome_accuracy": 0.8,
+      "sustained_found": 0.45454545454545453,
+      "cost_usd_total": 0.025672230000000004
+    },
+    {
+      "model": "open/llama-4-maverick",
+      "cases": 100,
+      "answered": 100,
+      "issue_score": 0.5,
+      "issue_exact": 0.38,
+      "outcome_accuracy": 0.76,
+      "sustained_found": 0.36363636363636365,
+      "cost_usd_total": 0.06309804999999997
+    }
+  ],
+  "updated_at": "2026-12-07T00:00:03.448Z"
+}

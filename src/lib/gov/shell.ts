@@ -12,6 +12,7 @@
  * Every statistic on these pages is real and sourced in the footer — no modeled or projected
  * figures.
  */
+import { GOV_ATTRIBUTION_JS, govAnalyticsHead } from './gov-analytics';
 import { mpRawBodyClose, mpRawBodyOpen, mpRawHeadHtml } from '@/lib/public-site/html';
 import { shareImageMetaTags } from '@/lib/seo/share-image';
 
@@ -91,7 +92,7 @@ export function govTop(active: GovNavActive): string {
       ${link('/institute', 'Research Backlog', 'institute')}
       ${link('/pilot', 'Pilot Program', 'pilot')}
       ${link('/gov/apex', 'For APEX Accelerators', 'partners')}
-      <a class="topcta" href="/pilot">Apply for Pilot</a>
+      <a class="topcta" href="/contact-sales">Apply for Pilot</a>
     </nav></div></div>`;
 }
 
@@ -136,6 +137,7 @@ ${opts.canonical ? `<link rel="canonical" href="${opts.canonical}">` : ''}
 <meta property="og:description" content="${opts.description}">
 ${shareImageMetaTags()}
 ${mpRawHeadHtml()}
+${govAnalyticsHead()}
 <style>${GOV_CSS}</style>
 </head><body>
 ${mpRawBodyOpen()}
@@ -143,5 +145,6 @@ ${govTop(opts.active)}
 ${opts.body}
 ${govFooter()}
 ${mpRawBodyClose()}
+<script>${GOV_ATTRIBUTION_JS}</script>
 </body></html>`;
 }

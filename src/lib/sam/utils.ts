@@ -381,7 +381,9 @@ export function incrementRateLimit(apiType: string): void {
  */
 export async function checkCache(
   apiType: string,
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  /** Filled on a hit with the row's fetched_at: when this copy was taken from SAM.gov. */
+  meta?: { fetchedAt?: string | null }
 ): Promise<unknown | null> {
   const supabase = getSupabaseClient();
   if (!supabase) return null;
@@ -395,7 +397,7 @@ export async function checkCache(
     // maybeSingle returns {data: null, error: null} + 200 for the same miss.
     const { data, error } = await supabase
       .from('sam_api_cache')
-      .select('response_data, expires_at, hit_count')
+      .select('response_data, expires_at, hit_count, fetched_at')
       .eq('cache_key', cacheKey)
       .maybeSingle();
 
@@ -415,6 +417,7 @@ export async function checkCache(
       .eq('cache_key', cacheKey);
 
     console.log(`[SAM Cache HIT] ${apiType}:${cacheKey}`);
+    if (meta) meta.fetchedAt = typeof data.fetched_at === 'string' ? data.fetched_at : null;
     return data.response_data;
   } catch (err) {
     console.error('[SAM Cache Error]', err);
@@ -492,14 +495,16 @@ export async function makeSAMRequest<T>(
     useCache?: boolean;
     bypassRateLimit?: boolean;
   } = {}
-): Promise<{ data: T | null; error: SAMError | null; fromCache: boolean }> {
+): Promise<{ data: T | null; error: SAMError | null; fromCache: boolean; fetchedAt?: string | null }> {
   const { useCache = true, bypassRateLimit = false } = options;
 
-  // 1. Check cache first
+  // 1. Check cache first. `fetchedAt` says when the answer was taken from SAM.gov: a cache hit can be
+  // up to cacheTTLHours old (30 days for entities), so a caller must not present it as checked today.
   if (useCache) {
-    const cached = await checkCache(config.apiType, params);
+    const meta: { fetchedAt?: string | null } = {};
+    const cached = await checkCache(config.apiType, params, meta);
     if (cached) {
-      return { data: cached as T, error: null, fromCache: true };
+      return { data: cached as T, error: null, fromCache: true, fetchedAt: meta.fetchedAt ?? null };
     }
   }
 
@@ -570,7 +575,7 @@ export async function makeSAMRequest<T>(
       await storeInCache(config.apiType, params, data, config.cacheTTLHours);
     }
 
-    return { data: data as T, error: null, fromCache: false };
+    return { data: data as T, error: null, fromCache: false, fetchedAt: new Date().toISOString() };
 
   } catch (err) {
     console.error(`[SAM API Error] ${config.apiType}:`, err);

@@ -20,7 +20,9 @@ const USEFUL_OR_SELF_GUARDED = new Set([
   'get_expiring_contracts', 'search_idv_contracts', 'search_past_contracts',
   'search_federal_contacts', 'get_federal_event_series',
   'get_balance', 'list_market_schedules', 'verify_m_scale',
+  'get_company_profile', // free read of the caller's own Vault; no args by design
   'evaluate_bid_decision', // scored=false: returns the gate/factor framework
+  'find_capable_contractors', // naics or psc; neither → { ok:false, error:'naics_or_psc_required' } → not billed
   'one_click_proposal', // hidden; not exercised empty because it creates a job
 ]);
 
@@ -55,6 +57,8 @@ describe('REQUIRED_ONE_OF', () => {
     expect(preflightPaidInput('match_company_to_pathways', { cai: { summary: 'x' } })).toBeNull();
     expect(preflightPaidInput('match_company_to_pathways', { cai: {} })?.code).toBe('invalid_input');
     expect(preflightPaidInput('get_current_acquisition_intelligence', { naics: ['541512'] })).toBeNull();
+    // The handler accepts a PSC alone, so the schema must not force a NAICS (hosts invented one, 2026-12-11).
+    expect(tools.find((t) => t.name === 'find_capable_contractors')?.parameters?.required ?? []).toEqual([]);
   });
 
   it('names the wrong key and the right one in the refusal', () => {

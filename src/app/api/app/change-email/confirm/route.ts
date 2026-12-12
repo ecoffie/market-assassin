@@ -14,9 +14,11 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { twoFactorSecret, SIGN_IN_UNAVAILABLE } from '@/lib/auth/two-factor-secret';
 import { createHash } from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import { reKeyAccountEmail } from '@/lib/mindy/rekey-account-email';
+import { captureVaultEpoch } from '@/lib/vault/write-fence';
 import { updateStripeCustomerEmail } from '@/lib/mindy/stripe-rekey-email';
 import { createMIAuthSessionToken } from '@/lib/two-factor-session';
 import { sendEmail } from '@/lib/send-email';
@@ -32,11 +34,16 @@ function getSupabase() {
 }
 
 function hashToken(token: string) {
-  const secret = process.env.TWO_FACTOR_SECRET || process.env.ADMIN_PASSWORD || 'mindy-change-email';
+  const secret = twoFactorSecret();
+  if (!secret) throw new Error('TWO_FACTOR_SECRET missing');
   return createHash('sha256').update(`${token}:${secret}`).digest('hex');
 }
 
 export async function POST(request: NextRequest) {
+  // Fail closed before any work when the signing secret is missing (no code/token issued or accepted).
+  if (!twoFactorSecret()) {
+    return NextResponse.json({ success: false, error: SIGN_IN_UNAVAILABLE }, { status: 503 });
+  }
   let body: { token?: string };
   try {
     body = await request.json();
@@ -73,12 +80,21 @@ export async function POST(request: NextRequest) {
 
   const oldEmail = row.old_email as string;
   const newEmail = row.new_email as string;
+  // Both addresses, before the status writes and the collision lookup, so a Vault deletion that finishes
+  // while this runs is detected under the write fences.
+  const vaultEpoch = await captureVaultEpoch(oldEmail, newEmail);
 
   await sb.from('email_change_log').update({ status: 'verified', verified_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', row.id);
 
   // 1) Move the account data + Auth user.
   await sb.from('email_change_log').update({ status: 'executing', updated_at: new Date().toISOString() }).eq('id', row.id);
-  const reKey = await reKeyAccountEmail(oldEmail, newEmail, 'execute');
+  const reKey = await reKeyAccountEmail(oldEmail, newEmail, 'execute', { epoch: vaultEpoch });
+
+  if (reKey.fence) {
+    // Nothing was moved. Retryable: the link stays usable and the old address keeps working.
+    await sb.from('email_change_log').update({ status: 'failed', steps: reKey.steps, error: 'vault write fence', updated_at: new Date().toISOString() }).eq('id', row.id);
+    return NextResponse.json({ success: false, error: reKey.fence.error }, { status: reKey.fence.status });
+  }
 
   if (reKey.collision) {
     await sb.from('email_change_log').update({ status: 'blocked_collision', steps: reKey.steps, updated_at: new Date().toISOString() }).eq('id', row.id);

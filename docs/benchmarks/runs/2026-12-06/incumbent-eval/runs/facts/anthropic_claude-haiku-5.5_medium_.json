@@ -1,0 +1,1020 @@
+{
+  "model": {
+    "id": "anthropic/claude-haiku-5.5 (medium)",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-haiku-5.5",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.1,
+    "price_out_per_m": 0.5,
+    "price_source": "OpenRouter, 2026-12-06 (prompts up to 100K tokens)",
+    "extra_body": {
+      "reasoning": {
+        "effort": "medium"
+      }
+    }
+  },
+  "variant": "facts",
+  "prompt_version": "incumbent-retention-v1",
+  "fingerprint": "4f2d84966ccef02e",
+  "summary": {
+    "system": "anthropic/claude-haiku-5.5 (medium)",
+    "variant": "facts",
+    "cases": 109,
+    "answered": 109,
+    "keep_rate": 0.6605504587155964,
+    "auc": 0.62256006006006,
+    "auc_lo": 0.5192156862745098,
+    "auc_hi": 0.7299382716049383,
+    "brier": 0.2636559633027521,
+    "brier_base": 0.2242235502062115,
+    "brier_skill": -0.1758620495495491,
+    "accuracy": 0.5321100917431193,
+    "cost_usd": 0.022438500000000014,
+    "p50_s": 2.785,
+    "fingerprint": "4f2d84966ccef02e"
+  },
+  "rows": [
+    {
+      "id": "1231ME18C0005",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "The incumbent won under full and open competition with only one offer, which suggests a thin market and some incumbent advantage, but the record doesn't show whether the follow-on was re-competed with more bidders or whether it went to a different firm.",
+      "ms": 2908,
+      "cost_usd": 0.000221,
+      "ok": true
+    },
+    {
+      "id": "1305M319CNFFS0013",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "The incumbent has held the work for about five years and the follow-on is likely a set-aside recompete, but with only three offers at the original award and no sign of a sole-source bridge, retention is roughly a coin flip.",
+      "ms": 2718,
+      "cost_usd": 0.0002392,
+      "ok": true
+    },
+    {
+      "id": "15DDHQ18C00000009",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "The incumbent is an 8(a) firm with an Alaska Native Corporation parent, which can support a sole-source or set-aside follow-on, but the original award drew 10 offers and guard-services recompetes are often won on price by other 8(a) firms, so keeping the work is far from assured.",
+      "ms": 3199,
+      "cost_usd": 0.0002742,
+      "ok": true
+    },
+    {
+      "id": "15M30019CA3700001",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The incumbent is a large, established aircraft maintenance provider that won a full-and-open competition with five offers, and incumbents in comparable recompetes usually retain the work, though the follow-on could be restructured or re-bid to a new winner.",
+      "ms": 2707,
+      "cost_usd": 0.000183,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0009",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "Job Corps center operation recompetes are competitive, with seven offers here, and operators often lose centers to rivals, so the incumbent's retention odds are roughly a coin flip, somewhat below even.",
+      "ms": 2725,
+      "cost_usd": 0.0002239,
+      "ok": true
+    },
+    {
+      "id": "1605JE22C0001",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "The incumbent has held this Job Corps operations work since 2021, but the award was a small-business set-aside won in a competitive field of six offers, and the short 2-year term suggests a re-procurement where incumbency gives only a moderate edge.",
+      "ms": 3135,
+      "cost_usd": 0.0002102,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0013",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "The incumbent won a full-and-open award that drew only one offer, which points to a niche capability with few rivals, so it has a fair chance of retaining the work if it is recompeted. Against that, the record gives no evidence of the follow-on's structure, scope changes, or whether it was recompeted, so this estimate stays near even.",
+      "ms": 3354,
+      "cost_usd": 0.000284,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0016",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "The incumbent is a niche joint apprenticeship trust fund, and the original full-and-open award drew only one offer, which suggests a thin market where the incumbent may be the only capable bidder. Recompetes often attract new entrants, though, so the outcome is uncertain.",
+      "ms": 2978,
+      "cost_usd": 0.000269,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0037",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Parsons is a large, well-established AEC services incumbent on a full-and-open award with four offers, so retention is plausible, but the record gives no performance or recompete signals, so this is close to the general base rate for recompetes.",
+      "ms": 2687,
+      "cost_usd": 0.0001917,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0003",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Job Corps center operations recompetes often change operators, but a single-offer original award and an unknown follow-on record leave the incumbent's chance of retaining the work near even.",
+      "ms": 3159,
+      "cost_usd": 0.0002449,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0004",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "Job Corps center operations are recompeted often and incumbents win only about half the time, with three offers and full and open competition, so the incumbent's odds are roughly even, with no award-specific evidence either way.",
+      "ms": 2948,
+      "cost_usd": 0.00019319999999999998,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0006",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "Job Corps center operations are frequently recompeted among a small pool of specialized operators, and with four full-and-open offers at the original award, incumbency gives only a moderate edge over rival operators.",
+      "ms": 2542,
+      "cost_usd": 0.00020830000000000002,
+      "ok": true
+    },
+    {
+      "id": "1630J219C0001",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "MTC is a large, established Job Corps operator with a full-and-open award of six offers, but Job Corps center recompetes often change operators, so the outcome is close to a coin flip.",
+      "ms": 2635,
+      "cost_usd": 0.00021419999999999998,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0001",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "Job Corps center operations recompetes often change hands, and this record shows seven offers and a small-business set-aside, so the incumbent faces real competition, though its performance history and corporate-family ties give it a meaningful chance of keeping the work.",
+      "ms": 2818,
+      "cost_usd": 0.0002451,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0002",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "Job Corps center operations recompetes often change operators, and this one drew 10 offers in a small-business set-aside, but incumbents with a solid record keep a meaningful share of such work.",
+      "ms": 2583,
+      "cost_usd": 0.0001994,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0003",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "Incumbent incumbency and a long performance history favor retention, but this is a full-and-open recompete with eight offers, and Job Corps center contracts have frequently changed hands, so the outcome is close to a coin flip.",
+      "ms": 2619,
+      "cost_usd": 0.00017319999999999998,
+      "ok": true
+    },
+    {
+      "id": "1630J519C0002",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "Arbor E&T is a major, established Job Corps operator with strong incumbency on comparable centers, but DOL frequently recompetes and reassigns Job Corps centers to other operators, and seven offers were received at award, so retention is roughly a coin flip.",
+      "ms": 2477,
+      "cost_usd": 0.0002196,
+      "ok": true
+    },
+    {
+      "id": "1630J619C0001",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Job Corps center operations are frequently rebid with real turnover, but an 8(a) set-aside tied to an Alaska Native corporation parent gives the incumbent family a durable position in the set-aside pool, so the odds are near even.",
+      "ms": 3036,
+      "cost_usd": 0.0002705,
+      "ok": true
+    },
+    {
+      "id": "1630J619C0006",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "Job Corps center operations recompetes frequently change hands among several bidders, and the 2025 program disruption and likely bridge extensions add uncertainty about whether a new award goes to the incumbent, so I put retention somewhat below even odds.",
+      "ms": 2811,
+      "cost_usd": 0.00022380000000000002,
+      "ok": true
+    },
+    {
+      "id": "16PBGC20C0011",
+      "kept": true,
+      "p_keep": 0.3,
+      "reason": "Incumbent won a full and open competition with three offers, but a recompete with a new solicitation and a five-year gap since award leaves substantial room for a competitor to win, and no follow-on award is shown.",
+      "ms": 843,
+      "cost_usd": 0.0000822,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0012",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "The incumbent is a large, established guard provider with a corporate family that is well positioned for State Department local guard work, but the award was full and open with four offers, so the recompete is contestable and the base rate for incumbent retention on such services is only moderate.",
+      "ms": 2865,
+      "cost_usd": 0.00019219999999999998,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0115",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "The incumbent has held a State Department local guard contract for about six years, but the award was competed with only two offers, and embassy guard recompetes often rebid or split, so retention is roughly a coin flip, with some upside from the incumbent's corporate family (G4S is now part of Allied Universal).",
+      "ms": 2755,
+      "cost_usd": 0.000235,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0220",
+      "kept": true,
+      "p_keep": 0.42,
+      "reason": "Incumbent retention on State Department Local Guard Program recompetes is moderate, since four bidders competed at award and the contract ran about six years, so a recompete could plausibly go to a different guard firm, but the incumbent's experience and corporate family give it a real chance.",
+      "ms": 2831,
+      "cost_usd": 0.0002184,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0237",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "The incumbent has held the work for about 6.5 years and its corporate family counts toward the win, but the recompete drew 7 offers and the set-aside rules could cut against an ASRC-affiliated firm, so the outcome is close to a coin flip.",
+      "ms": 3309,
+      "cost_usd": 0.0002746,
+      "ok": true
+    },
+    {
+      "id": "2032H818C00021",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Incumbent retention on full-and-open recompetes is roughly a coin flip, and with only two offers at award the outcome is uncertain. The corporate-family clause (Amentum Holdings) slightly raises the chance, but the record shows no evidence of performance quality or recompete strategy.",
+      "ms": 2880,
+      "cost_usd": 0.0001953,
+      "ok": true
+    },
+    {
+      "id": "20342821C00001",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "CliftonLarsonAllen is a large, established federal audit firm and incumbents in full-and-open professional audit recompetes often retain the work, but the three-offeror 2021 competition and the usual churn at recompete leave the outcome close to even.",
+      "ms": 2683,
+      "cost_usd": 0.000182,
+      "ok": true
+    },
+    {
+      "id": "2082AA19C00001",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Incumbent Aspen Distribution held a full-and-open storage and drayage contract with only three offers at award, so retention is plausible but far from assured given the typical churn in competed logistics recompetes.",
+      "ms": 2229,
+      "cost_usd": 0.0001626,
+      "ok": true
+    },
+    {
+      "id": "24322619C0007",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Incumbents on small-business services recompetes retain work roughly half the time, and this record shows no evidence of performance problems or a strong follow-on position, though a seven-offer field and the wide gap between the 2019 start and the 2024 end suggest a competitive recompete.",
+      "ms": 3017,
+      "cost_usd": 0.00021009999999999998,
+      "ok": true
+    },
+    {
+      "id": "28321318C00060088",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "The incumbent had a sole-offer award under SAP with no set-aside, so a follow-on could draw only a few bidders with a real chance of a rival or a set-aside, though a single-offer history often means little competition and an incumbent edge; the incumbent's identity as a health system rather than a janitorial firm adds uncertainty.",
+      "ms": 2813,
+      "cost_usd": 0.0002268,
+      "ok": true
+    },
+    {
+      "id": "36C10G18C0106",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "Incumbent retention on a small-business SDVOSB set-aside recompete is uncertain: the JV must still qualify for the follow-on's set-aside, the record has only three offers at award, and policy-support work is often re-solicited to new vehicles or winners.",
+      "ms": 3070,
+      "cost_usd": 0.00020769999999999998,
+      "ok": true
+    },
+    {
+      "id": "36C10G20C0004",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "Milliman is a established actuarial firm that won this full-and-open VA award against only one other offeror, so incumbency and specialized know-how favor a renewal, but the thin original field and the chance of a rebid or bundled re-solicitation leave substantial room for a different winner.",
+      "ms": 2274,
+      "cost_usd": 0.0001656,
+      "ok": true
+    },
+    {
+      "id": "36C24519C0074",
+      "kept": true,
+      "p_keep": 0.25,
+      "reason": "Incumbent RTW Management won a full and open small-business set-aside in 2019, but follow-on shuttle transportation work at a VA facility is frequently recompeted and often goes to a different small business, and the record gives no sign the incumbent will be retained.",
+      "ms": 1075,
+      "cost_usd": 0.0000927,
+      "ok": true
+    },
+    {
+      "id": "47QFCA18C0040",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "The incumbent won this small-business set-aside with only one offer, which hints at a thin competitive field, but a follow-on recompete could draw more bidders and the incumbent may lose ground on size status or performance.",
+      "ms": 2327,
+      "cost_usd": 0.00015580000000000002,
+      "ok": true
+    },
+    {
+      "id": "47QFWA18C0008",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "CAE USA's deep knowledge of the F-16 MTT system and its two-offer full-and-open history favor retention, but a GSA-run recompete with a rival bidder pool leaves a real chance of a change in vendor.",
+      "ms": 2448,
+      "cost_usd": 0.0001726,
+      "ok": true
+    },
+    {
+      "id": "50310219C0091",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "Incumbent retention on a recompete is uncertain: the work is a small-business set-aside with eight offers at award, and the cloud e-discovery pilot may be re-scoped or re-competed, so the incumbent's odds are near even but below half.",
+      "ms": 2468,
+      "cost_usd": 0.000201,
+      "ok": true
+    },
+    {
+      "id": "693JK419C500009",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "The incumbent faces a re-competition on an 8(a) set-aside, where its continued eligibility (including any graduation or size issues) is uncertain and five offerors competed the original award, so retention is plausible but far from assured.",
+      "ms": 2557,
+      "cost_usd": 0.000219,
+      "ok": true
+    },
+    {
+      "id": "693KA818C00010",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "The incumbent faces a competitive SDVOSB set-aside with four offers, and its parent-company affiliation could complicate size and status eligibility on recompete, so retention is uncertain but not unlikely.",
+      "ms": 2730,
+      "cost_usd": 0.0002223,
+      "ok": true
+    },
+    {
+      "id": "697DCK18C00026",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "The incumbent kept this work through its option years, which is a positive signal, but guard-service recompetes often change hands, the original field had 8 offers, and a follow-on could be set aside or restructured.",
+      "ms": 3330,
+      "cost_usd": 0.000214,
+      "ok": true
+    },
+    {
+      "id": "70B03C20C00000007",
+      "kept": false,
+      "p_keep": 0.3,
+      "reason": "This is a small 8(a) janitorial recompete with eight competing offers, so the incumbent has no sole-source advantage. It must also still be eligible under the 8(a) program when the follow-on is set aside, and the record gives no sign of a sole-source bridge or a strong past-performance edge.",
+      "ms": 2446,
+      "cost_usd": 0.0002118,
+      "ok": true
+    },
+    {
+      "id": "70CTD018C00000001",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "The incumbent won a full-and-open award with three offers, and the record shows no signal about the follow-on structure, so retention is roughly a coin flip tilted down because recompetes of fee-processing work often draw new bidders or move to a different vehicle.",
+      "ms": 2966,
+      "cost_usd": 0.0002095,
+      "ok": true
+    },
+    {
+      "id": "70FA2019C00000001",
+      "kept": false,
+      "p_keep": 0.3,
+      "reason": "The work was competed among 11 offers under an 8(a) set-aside, which signals a crowded field and a re-competition that is not guaranteed to favor the incumbent, though 8(a) follow-ons sometimes go sole-source back to the same firm.",
+      "ms": 2866,
+      "cost_usd": 0.0001994,
+      "ok": true
+    },
+    {
+      "id": "70LGLY18CGLB00003",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "Incumbents on recompeted service contracts often keep the work, but this 8(a) set-aside JV faces eligibility and program-graduation risk, and the follow-on may be re-set-aside or opened to other firms, so the outcome is close to a coin flip.",
+      "ms": 2979,
+      "cost_usd": 0.0002396,
+      "ok": true
+    },
+    {
+      "id": "70LGLY20CGLB00002",
+      "kept": false,
+      "p_keep": 0.3,
+      "reason": "The contract was an 8(a) set-aside that drew 28 offers, so the market is crowded, and the incumbent's 8(a) eligibility or size status may have changed by the follow-on, which makes retention less likely than a typical recompete.",
+      "ms": 2779,
+      "cost_usd": 0.0002062,
+      "ok": true
+    },
+    {
+      "id": "70RHAD18C00000003",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "Incumbent PAE (Amentum family) faces a full-and-open recompete with four offers in the prior round, and the record offers no signal of a sole-source or bridge extension, so the base rate for incumbent retention is moderate rather than strong.",
+      "ms": 3053,
+      "cost_usd": 0.00026880000000000003,
+      "ok": true
+    },
+    {
+      "id": "70Z02320CM0200600",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "The contract was an 8(a) set-aside with a single offer, which points to a thin competitive field that may favor the incumbent, but 8(a) eligibility and graduation rules, and the possibility of a re-scoped or differently set-aside follow-on, make retention uncertain.",
+      "ms": 2554,
+      "cost_usd": 0.000203,
+      "ok": true
+    },
+    {
+      "id": "75A50119C00079",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "Deloitte is a large, well-entrenched ASPR/BARDA services provider and it was the sole offeror on the original full-and-open award, which suggests a strong position; however, the follow-on is likely to draw more competition, and the record doesn't show whether the incumbent's performance was strong.",
+      "ms": 3076,
+      "cost_usd": 0.0001907,
+      "ok": true
+    },
+    {
+      "id": "75D30119C05226",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "ORAU has held this NIOSH dose reconstruction work for many years and has deep institutional knowledge, and a bridge extension would also count as keeping the work, but the 2-offer full-and-open history means a rival could win the recompete.",
+      "ms": 2751,
+      "cost_usd": 0.0002162,
+      "ok": true
+    },
+    {
+      "id": "75D30122C14933",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "The incumbent was the sole offeror on a full-and-open award and likely holds the unique airport genomic surveillance capability, which favors a follow-on, but the work may be recompeted, consolidated, or dropped, and Ginkgo's financial and program uncertainties add risk.",
+      "ms": 3155,
+      "cost_usd": 0.0002798,
+      "ok": true
+    },
+    {
+      "id": "75FCMC18C0036",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "The incumbent has run this CMS accuracy-review work since 2018 and was competed under the 8(a) program with three offers, which favors continuity, but 8(a) eligibility, graduation rules, and a competitive recompete leave a substantial chance the work goes to another firm.",
+      "ms": 2713,
+      "cost_usd": 0.00021,
+      "ok": true
+    },
+    {
+      "id": "75FCMC18C0055",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "The incumbent held a large 8(a) set-aside through 2023, but 8(a) eligibility can lapse on graduation and the follow-on is a fresh competition with several likely bidders, so retention is uncertain.",
+      "ms": 2953,
+      "cost_usd": 0.0002019,
+      "ok": true
+    },
+    {
+      "id": "75FCMC20C0001",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "The incumbent is an 8(a) firm and the original award was a competed 8(a) set-aside with 10 offers, so a follow-on could go to another 8(a) firm or be recompeted, and the incumbent's continued 8(a) eligibility is uncertain. Incumbents on recompeted services work keep it only some of the time.",
+      "ms": 2996,
+      "cost_usd": 0.0002453,
+      "ok": true
+    },
+    {
+      "id": "75H71119C00001",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "The incumbent won a full-and-open competition against six other offerors, but emergency physician staffing recompetes often move to specialized staffing firms or set-aside vehicles, and the follow-on is not shown.",
+      "ms": 2917,
+      "cost_usd": 0.0002051,
+      "ok": true
+    },
+    {
+      "id": "75N90019C00009",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Incumbent retention on a small-business set-aside recompete with only two offers in the original award is roughly a coin flip, and the record gives no signal of performance problems or of a consolidation that would move the work.",
+      "ms": 2677,
+      "cost_usd": 0.0002164,
+      "ok": true
+    },
+    {
+      "id": "75N91019C00001",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "Westat is a large, established NCI support contractor and incumbents in services recompetes often win, but this was a full-and-open award with only two offers, so the follow-on is far from assured and a rival could take it.",
+      "ms": 2432,
+      "cost_usd": 0.0001567,
+      "ok": true
+    },
+    {
+      "id": "75N91019C00008",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The original award drew only one offer under full and open competition, which points to a niche market where the incumbent has a strong position, though NIH often re-solicits such work and a new vendor could win.",
+      "ms": 2925,
+      "cost_usd": 0.00017130000000000002,
+      "ok": true
+    },
+    {
+      "id": "75N93018C00014",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "Full-and-open facility support recompetes with only two offers at award often change hands, and no follow-on or bridge is shown, though a bridge extension to the incumbent or its strong animal-care expertise would raise the odds.",
+      "ms": 2659,
+      "cost_usd": 0.0002051,
+      "ok": true
+    },
+    {
+      "id": "75N94019C00013",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Leidos is a large, established NIH software incumbent and the prior award drew only two offers, which favors an incumbent win, but the follow-on's structure and rival bids are unknown, so this stays near a coin flip.",
+      "ms": 2670,
+      "cost_usd": 0.0001741,
+      "ok": true
+    },
+    {
+      "id": "75N95019C00023",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "The incumbent won an 8(a) competed award against 12 offers, but follow-ons for 8(a) work often go to a different eligible firm, and the incumbent may have lost 8(a) eligibility or been displaced in a fresh competition.",
+      "ms": 3161,
+      "cost_usd": 0.000193,
+      "ok": true
+    },
+    {
+      "id": "75N96018C00006",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The incumbent won the original award as the sole offeror, which points to a strong, specialized position in this repository work, but a full recompete can draw new bidders, so the outcome is not certain.",
+      "ms": 2862,
+      "cost_usd": 0.0001746,
+      "ok": true
+    },
+    {
+      "id": "75Q80119C00006",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "The incumbent AIR is a large, established research contractor with a full-and-open competition history of seven offers, but a six-month-prior record gives no signal on recompete outcome, and AHRQ may bridge or re-scope the work, so the base rate for incumbent retention on services recompetes applies.",
+      "ms": 2808,
+      "cost_usd": 0.0001974,
+      "ok": true
+    },
+    {
+      "id": "80AFRC18C0024",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "The incumbent has five years of performance on this protective services work, which is an advantage, but the recompete is a set-aside that drew three offers and follow-on awards for guard services often change hands, so retention is roughly a coin flip tilted toward the loss side.",
+      "ms": 2424,
+      "cost_usd": 0.0002018,
+      "ok": true
+    },
+    {
+      "id": "80GSFC17C0015",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "Incumbent recompetes on NASA safety and mission assurance services are often retained, but the set-aside eligibility and a field of only three original offerors leave substantial room for a rival to win.",
+      "ms": 2655,
+      "cost_usd": 0.000219,
+      "ok": true
+    },
+    {
+      "id": "80JSC019C0007",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "Incumbent protective-services recompetes retain the work roughly half the time, and the SDVOSB set-aside keeps the incumbent eligible, but four competing offers and possible size-standard or set-aside changes at the follow-on add real uncertainty.",
+      "ms": 2634,
+      "cost_usd": 0.0002162,
+      "ok": true
+    },
+    {
+      "id": "89233119CNA000072",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "Incumbent aviation maintenance work recompeted full and open with four offers, so incumbency helps but a new award to a different firm is a real possibility, and the follow-on award is not shown.",
+      "ms": 4112,
+      "cost_usd": 0.0001516,
+      "ok": true
+    },
+    {
+      "id": "89243118CSC000013",
+      "kept": true,
+      "p_keep": 0.42,
+      "reason": "Incumbents on DOE protective-force recompetes often keep the work, but this small-business set-aside drew four offers and the follow-on is not shown, so a change of contractor or a protest-driven delay is plausible.",
+      "ms": 2786,
+      "cost_usd": 0.0001989,
+      "ok": true
+    },
+    {
+      "id": "91990019C0043",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "The incumbent ETS is a major NAEP contractor and the award was a two-offer full-and-open competition, so incumbency gives a real but not decisive edge, and NCES's budget and staffing turmoil around the 2025 expiration adds uncertainty about whether the follow-on is awarded cleanly.",
+      "ms": 3246,
+      "cost_usd": 0.0002841,
+      "ok": true
+    },
+    {
+      "id": "91990019C0045",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "ETS has held NAEP work for decades and the two-offer competition suggests a thin field, but NCES recompetes are often split among vendors, and the 2025 NCES budget and staffing cuts could delay or restructure the follow-on.",
+      "ms": 3427,
+      "cost_usd": 0.0002955,
+      "ok": true
+    },
+    {
+      "id": "91990019C0046",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "ETS is a long-standing NAEP contractor with strong domain fit, but the award was a full-and-open competition with only two offers, and the 2025 IES restructuring and possible delays or cancellations of the follow-on add real uncertainty.",
+      "ms": 2667,
+      "cost_usd": 0.0002041,
+      "ok": true
+    },
+    {
+      "id": "91990019C0048",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "Westat has held NAEP support work for years and is a dominant NCES contractor, which favors renewal, but the award was full and open with only two offers and the follow-on competition is unobserved, so there is real risk of a loss.",
+      "ms": 2876,
+      "cost_usd": 0.0002061,
+      "ok": true
+    },
+    {
+      "id": "91990019C0049",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Pearson has long held NAEP scoring and distribution work and its incumbency in this logistics-heavy niche is strong, but the award was contested by only two offerors and the follow-on award is not shown, so the outcome is close to a coin flip.",
+      "ms": 2898,
+      "cost_usd": 0.0002514,
+      "ok": true
+    },
+    {
+      "id": "91990019C0051",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "ETS has long held NAEP platform work and a sole-source bridge or extension is plausible, but the full-and-open competition with only two offers at award and the risk of a recompete split or loss to a rival keep this near even.",
+      "ms": 2604,
+      "cost_usd": 0.0002182,
+      "ok": true
+    },
+    {
+      "id": "95332A20C0002",
+      "kept": true,
+      "p_keep": 0.3,
+      "reason": "The incumbent won under full and open competition with only one offer, and its Chinese parent company (China Minsheng Investment Corp.) creates foreign-ownership and data-security scrutiny for a program handling volunteer health records, which makes a recompete loss more likely than a simple renewal.",
+      "ms": 2755,
+      "cost_usd": 0.0002379,
+      "ok": true
+    },
+    {
+      "id": "FA255019CA012",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "The incumbent is an 8(a) firm backed by an Alaska Native Corporation, which can support sole-source or re-award follow-ons, but the original competition drew six offers and 8(a) eligibility and size or graduation rules leave room for a different winner.",
+      "ms": 3298,
+      "cost_usd": 0.0002637,
+      "ok": true
+    },
+    {
+      "id": "FA300218C0003",
+      "kept": false,
+      "p_keep": 0.52,
+      "reason": "The incumbent, V2X, is a large facilities and base-operations sustainment provider with a long on-site record at Sheppard AFB, which favors a renewal. However, the original award drew four offers under full and open competition, so the recompete is contested and the work could move to a rival.",
+      "ms": 2741,
+      "cost_usd": 0.0002124,
+      "ok": true
+    },
+    {
+      "id": "FA461018C0001",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Incumbent retention on a small-business set-aside recompete with three offers is uncertain, and the follow-on may be bundled into a larger vehicle or awarded to a different firm, so the incumbent's odds sit near a coin flip.",
+      "ms": 2336,
+      "cost_usd": 0.00019030000000000002,
+      "ok": true
+    },
+    {
+      "id": "FA481417C0002",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "Incumbent Akima Support Operations has held this small-business set-aside civil engineering work for about seven years, which favors retention, but the follow-on could go to another small business after a recompete, and the record gives no details on performance or size status.",
+      "ms": 3347,
+      "cost_usd": 0.0002588,
+      "ok": true
+    },
+    {
+      "id": "FA489019CA004",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "The incumbent won a competitive 8(a) set-aside with 13 offers, so retention is possible but not assured, and the follow-on may be re-competed with eligibility changes (such as 8(a) graduation or size status) that could shift the award to another firm.",
+      "ms": 2900,
+      "cost_usd": 0.0002511,
+      "ok": true
+    },
+    {
+      "id": "FA489019CA005",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Incumbents on services recompetes often retain the work, but this was a small business set-aside with three offers and no visible signal of incumbent strength, so the outcome is close to a coin flip.",
+      "ms": 2967,
+      "cost_usd": 0.00021040000000000002,
+      "ok": true
+    },
+    {
+      "id": "FA820120C0005",
+      "kept": false,
+      "p_keep": 0.5,
+      "reason": "Incumbents in services recompetes often retain work, but this was a competitive small-business set-aside with six offers, so the follow-on could easily go to a new small firm, and the record doesn't show performance quality or the recompete strategy.",
+      "ms": 2649,
+      "cost_usd": 0.00018769999999999998,
+      "ok": true
+    },
+    {
+      "id": "FA860119CA033",
+      "kept": false,
+      "p_keep": 0.42,
+      "reason": "Incumbents in competitive small-business set-asides keep the work roughly half the time, and the 10 offers at award signal a crowded field, so the incumbent's advantage is moderate rather than decisive.",
+      "ms": 2658,
+      "cost_usd": 0.00017380000000000002,
+      "ok": true
+    },
+    {
+      "id": "H9223919C0002",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "Incumbent won a competed 8(a) set-aside with eight offers, so it has a performance advantage, but the follow-on will likely be re-competed among firms that may now meet eligibility rules, and recompetes for services often change hands.",
+      "ms": 2434,
+      "cost_usd": 0.000173,
+      "ok": true
+    },
+    {
+      "id": "H9223919C0004",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "The incumbent won a competitive SDVOSB set-aside with eight offers, and incumbents on small-business recompetes win follow-ons roughly half the time, so keeping the work is plausible but far from assured.",
+      "ms": 1984,
+      "cost_usd": 0.00015780000000000001,
+      "ok": true
+    },
+    {
+      "id": "H9821019C0004",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "Incumbent retention on a competitive SDVOSB set-aside recompete is uncertain: 12 offers were received, the follow-on is unseen, and the incumbent must still hold SDVOSB status and win against a large field, so I estimate roughly a one-in-three chance it keeps the work.",
+      "ms": 2785,
+      "cost_usd": 0.00021280000000000002,
+      "ok": true
+    },
+    {
+      "id": "HDEC0821C0040",
+      "kept": false,
+      "p_keep": 0.3,
+      "reason": "Incumbent small-business services contracts with many competing offers in an SDVOSB set-aside are often recompeted and lost, and nothing in the record shows a strong incumbent advantage such as past performance or a sole-source path.",
+      "ms": 2509,
+      "cost_usd": 0.0001791,
+      "ok": true
+    },
+    {
+      "id": "HDTRA117C0027",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "SAIC is a large, established DTRA advisory incumbent with an eight-year track record on a full-and-open award, which favors retention, but a competitive recompete with three original offerors leaves substantial room for a new winner.",
+      "ms": 3021,
+      "cost_usd": 0.0001727,
+      "ok": true
+    },
+    {
+      "id": "HDTRA117C0039",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Incumbents on multi-year DTRA technical support work often retain it, but this was a competitive SDVOSB set-aside with seven offers, and the follow-on could be restructured or re-set-aside, so a new winner is quite plausible.",
+      "ms": 2943,
+      "cost_usd": 0.000188,
+      "ok": true
+    },
+    {
+      "id": "HE125419C1006",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "A two-offer full-and-open custodial contract with a foreign (German GmbH) incumbent leaves real uncertainty; recompetes often change hands, and a possible set-aside or restructuring of the follow-on would lower the incumbent's odds further.",
+      "ms": 2754,
+      "cost_usd": 0.0002036,
+      "ok": true
+    },
+    {
+      "id": "HHSF223201710133C",
+      "kept": true,
+      "p_keep": 0.42,
+      "reason": "The incumbent has a meaningful advantage from performing the work, but a small-business set-aside with only two offers at award suggests a competitive recompete where a new firm could win, and the follow-on award is not visible here.",
+      "ms": 2369,
+      "cost_usd": 0.00017480000000000002,
+      "ok": true
+    },
+    {
+      "id": "HHSM500201700044C",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "The 2017 award was an 8(a) set-aside, so a follow-on could be restricted to 8(a) firms, and the incumbent may have graduated or lost eligibility by 2023, while five competing offers at award suggest a contested recompete.",
+      "ms": 2678,
+      "cost_usd": 0.00021869999999999998,
+      "ok": true
+    },
+    {
+      "id": "HHSN261201800001C",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Westat is a well-established NCI research contractor with a long-running occupational and environmental cancer program, which favors renewal, but the original full-and-open award drew only two offers and NIH recompetes of this type often change hands.",
+      "ms": 2176,
+      "cost_usd": 0.0001582,
+      "ok": true
+    },
+    {
+      "id": "HHSN272201800009C",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "The incumbent won under full and open competition but was the only offeror, which suggests few capable rhesus breeders, and the record shows no sign of a competing supplier, though a recompete could still draw new bidders.",
+      "ms": 2866,
+      "cost_usd": 0.0002327,
+      "ok": true
+    },
+    {
+      "id": "HQ014718C0012",
+      "kept": false,
+      "p_keep": 0.3,
+      "reason": "The contract was a small-business set-aside, and Serco Inc. (a subsidiary of a large UK parent) may not be eligible for a small-business follow-on, so the incumbent's odds depend on whether the recompete was unrestricted or it was recertified as small.",
+      "ms": 2573,
+      "cost_usd": 0.0001874,
+      "ok": true
+    },
+    {
+      "id": "HQ042320C0002",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "The incumbent is a small business on a small-business set-aside with only two offers received, so a sustainment recompete could plausibly go either way, and the record gives no signal of a follow-on decision or a shift to a different vehicle.",
+      "ms": 3139,
+      "cost_usd": 0.0001829,
+      "ok": true
+    },
+    {
+      "id": "HQ072721C0006",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "The single offer on a small-business set-aside suggests a thin field, which favors incumbent retention, but DMEA recompetes often attract new entrants and the follow-on's set-aside status and structure are unknown.",
+      "ms": 2475,
+      "cost_usd": 0.0001896,
+      "ok": true
+    },
+    {
+      "id": "HR001118C0151",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "The incumbent is an 8(a) firm and the follow-on may be re-set-aside or re-competed among 8(a) firms, where 11 offers at award signal a crowded field, so the incumbent has a reasonable but not dominant chance of keeping the work.",
+      "ms": 2945,
+      "cost_usd": 0.00023380000000000002,
+      "ok": true
+    },
+    {
+      "id": "HR001118C0152",
+      "kept": true,
+      "p_keep": 0.3,
+      "reason": "The contract was an 8(a) set-aside that drew 13 offers, so the follow-on will likely be competed again among a broad field, and the incumbent may face graduation or size-status limits that weaken its eligibility and odds of retention.",
+      "ms": 2964,
+      "cost_usd": 0.0002031,
+      "ok": true
+    },
+    {
+      "id": "HSCG2317CP1C006",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "Incumbent-held small business healthcare services work with 23 offers at the original competition suggests a crowded field, and such recompetes are won by incumbents roughly 40% of the time, so I estimate a modest edge against keeping it.",
+      "ms": 2728,
+      "cost_usd": 0.0002081,
+      "ok": true
+    },
+    {
+      "id": "HTC71120CC002",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "The incumbent won a full-and-open award with five offers, and recompetes of this kind often go to a new bidder, so a base-rate estimate around 40% fits without any follow-on award data.",
+      "ms": 2898,
+      "cost_usd": 0.0001776,
+      "ok": true
+    },
+    {
+      "id": "N0018919CZ065",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Serco is a large incumbent with a five-year record on this work, but full and open competition drew 11 offers, so a recompete is likely to be contested and incumbency alone gives only a moderate chance of retention.",
+      "ms": 1952,
+      "cost_usd": 0.0001525,
+      "ok": true
+    },
+    {
+      "id": "N0042118C0010",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Peraton won this full-and-open award against only one other offeror and holds the incumbent advantage on a Navy engineering support recompete, but large-contractor recompetes frequently change hands, so the outcome is close to even.",
+      "ms": 2938,
+      "cost_usd": 0.0001843,
+      "ok": true
+    },
+    {
+      "id": "N4215821CS001",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Full-and-open shipyard preservation work with three offers at award is a contested recompete, but the incumbent's corporate parent (ManTech) also counts toward the family, which gives it a reasonable chance of retaining the work.",
+      "ms": 2561,
+      "cost_usd": 0.0001675,
+      "ok": true
+    },
+    {
+      "id": "SP330018C5001",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "The incumbent held a five-year, full-and-open DLA 3PL hazardous materials contract with three offers at award, so retention is plausible but far from assured, and the record shows no sole-source extension or bridge signal either way.",
+      "ms": 2827,
+      "cost_usd": 0.0001663,
+      "ok": true
+    },
+    {
+      "id": "SPE60320C5002",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "The incumbent won a single-offer SAP award for niche OCONUS fuel storage, so it has a strong position as the established provider, but a recompete could draw new bidders and the follow-on outcome isn't visible here.",
+      "ms": 2716,
+      "cost_usd": 0.00016690000000000002,
+      "ok": true
+    },
+    {
+      "id": "W52P1J19C5009",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "Facilities HVAC base awards are often recompeted at the end of their option periods, and this one drew only three offers in a full and open competition, so the incumbent faces real rivals; a follow-on award to the incumbent or its family is plausible but less likely than not.",
+      "ms": 2720,
+      "cost_usd": 0.00017559999999999999,
+      "ok": true
+    },
+    {
+      "id": "W56KGY18C0008",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "Incumbent retention on small-business services recompetes is historically well under even odds, and with five offers in the original competition and no follow-on information, there is no strong signal that NAVQSYS would win again.",
+      "ms": 2623,
+      "cost_usd": 0.0001915,
+      "ok": true
+    },
+    {
+      "id": "W81XWH18C0337",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "The Henry M. Jackson Foundation is a strong, established incumbent in Maryland military medical research lab support, but this was a full-and-open award with three offers, so recompetes often change hands and the follow-on outcome isn't visible here.",
+      "ms": 2832,
+      "cost_usd": 0.00019869999999999998,
+      "ok": true
+    },
+    {
+      "id": "W900KK19C0017",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Incumbent continuity on a long-running SOF training support series favors retention, but the SDVOSB set-aside, four competing offers at the prior award, and possible re-scoping or a new vehicle leave the outcome uncertain.",
+      "ms": 2941,
+      "cost_usd": 0.0002959,
+      "ok": true
+    },
+    {
+      "id": "W911S720C0003",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Incumbent services recompetes are kept roughly half the time, and this full-and-open award drew only two offers, so the follow-on could draw a different field, though the incumbent's familiarity with the CDTF O&M base work helps it.",
+      "ms": 2838,
+      "cost_usd": 0.0001692,
+      "ok": true
+    },
+    {
+      "id": "W911SD19C0004",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "The incumbent won a single-offer SAP award for local refuse work at West Point, which points to a thin market where it has an advantage, but a rebid could draw new bidders or a set-aside that would shift the outcome.",
+      "ms": 2904,
+      "cost_usd": 0.000189,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-06T05:23:25.061Z"
+}

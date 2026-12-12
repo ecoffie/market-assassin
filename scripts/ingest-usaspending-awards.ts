@@ -46,7 +46,7 @@
 import { config } from 'dotenv';
 config({ path: '.env.local' });
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { bqQuery, BQ_TABLES } from '@/lib/bigquery/client';
@@ -68,12 +68,24 @@ import {
   LAGGARD_CONTINUITY_SLACK_DAYS,
   MAX_LAGGARD_EXTENSION_DAYS,
   resolveIdvIdentityColumnsMode,
+  resolveCompetitionColumnsMode,
+  COMPETITION_COLUMNS,
+  COMPETITION_COLUMNS_REQUIRED,
   awardsColumnsQuery,
   IDV_IDENTITY_REQUIRED,
   resolveIngestWindowStart,
+  planLaggardCatchUps,
+  type LaggardCatchUp,
   buildLaggardWeeklyCountsSql,
   resolveDenseFrontier,
   encodeAwardsIngestClocks,
+  encodeAdvancement,
+  buildLaggardDebt,
+  writeLaggardDebt,
+  type LaggardDebtStore,
+  MAX_LAGGARD_CATCHUP_DAYS,
+  dodLagDays,
+  type AwardsIngestAdvancement,
   formatStagingLoadFailure,
   loadCsvsIntoStaging,
   pipelineOutcome,
@@ -139,17 +151,19 @@ async function currentWatermarks(): Promise<{ global: string; dod: string | null
 }
 
 /**
- * Does the live `awards` schema already carry the IDV identity columns? Reads names AND data
- * types (see merge-sql.ts `resolveIdvIdentityColumnsMode`): refuses on a partial DDL, a type
- * mismatch or a missing legacy column.
+ * Which optional column groups does the live `awards` schema carry — the 7 IDV identity columns
+ * and the 9 competition columns (tasks/competition-fields/)? Reads names AND data types once (see
+ * merge-sql.ts `resolveIdvIdentityColumnsMode` / `resolveCompetitionColumnsMode`): refuses on a
+ * partial DDL of either group, a type mismatch or a missing legacy column.
  *
  * A failed or empty metadata read is UNMEASURED:
- *   * while IDV_IDENTITY_REQUIRED is false → the legacy 41-column MERGE (valid against either
- *     schema — the new columns are simply left NULL/unchanged), with a warning (#1658 behaviour);
- *   * once IDV_IDENTITY_REQUIRED is true → the ingest REFUSES. Falling back to 41 columns then
- *     would silently stop writing columns the product depends on.
+ *   * while neither group is REQUIRED → the legacy 41-column MERGE (valid against any of the
+ *     schemas — the new columns are simply left NULL/unchanged), with a warning (#1658 behaviour);
+ *   * once IDV_IDENTITY_REQUIRED or COMPETITION_COLUMNS_REQUIRED is true → the ingest REFUSES.
+ *     Falling back to 41 columns then would silently stop writing columns the product depends on.
  */
-async function idvIdentityColumnsPresent(): Promise<boolean> {
+async function optionalColumnGroupsPresent(): Promise<{ idv: boolean; competition: boolean }> {
+  const anyRequired = IDV_IDENTITY_REQUIRED || COMPETITION_COLUMNS_REQUIRED;
   let live: Array<{ name: string; dataType: string }>;
   try {
     const rows = await bqQuery<{ column_name: string; data_type: string }>({
@@ -158,20 +172,23 @@ async function idvIdentityColumnsPresent(): Promise<boolean> {
     live = (rows ?? []).map((r) => ({ name: r.column_name, dataType: r.data_type }));
   } catch (error) {
     const why = error instanceof Error ? error.message : String(error);
-    if (IDV_IDENTITY_REQUIRED) {
-      throw new Error(`awards schema read failed (${why}) and IDV identity columns are REQUIRED — refusing to run the legacy MERGE`, { cause: error });
+    if (anyRequired) {
+      throw new Error(`awards schema read failed (${why}) and IDV identity / competition columns are REQUIRED — refusing to run the legacy MERGE`, { cause: error });
     }
     log(`WARNING: awards schema read failed (${why}) — using the legacy MERGE`);
-    return false;
+    return { idv: false, competition: false };
   }
   if (live.length === 0) {
-    if (IDV_IDENTITY_REQUIRED) {
-      throw new Error('INFORMATION_SCHEMA returned no columns for awards and IDV identity columns are REQUIRED — refusing to run');
+    if (anyRequired) {
+      throw new Error('INFORMATION_SCHEMA returned no columns for awards and IDV identity / competition columns are REQUIRED — refusing to run');
     }
     log('WARNING: INFORMATION_SCHEMA returned no columns for awards — using the legacy MERGE');
-    return false;
+    return { idv: false, competition: false };
   }
-  return resolveIdvIdentityColumnsMode(live) === 'present';
+  return {
+    idv: resolveIdvIdentityColumnsMode(live) === 'present',
+    competition: resolveCompetitionColumnsMode(live) === 'present',
+  };
 }
 
 async function main() {
@@ -188,6 +205,9 @@ async function main() {
   // window) and (DoD's own watermark − continuity slack). See src/lib/awards-ingest/ingest-window.ts.
   let startDate: string;
   let windowAnchor = 'explicit --from';
+  // Capped laggards are pulled ALONE for [frontier − slack, window start) — see planLaggardCatchUps.
+  let catchUps: LaggardCatchUp[] = [];
+  let uncoveredLaggards: Array<{ cohort: string; reason: string }> = [];
   if (fromArg) {
     startDate = fromArg;
   } else {
@@ -200,18 +220,32 @@ async function main() {
     startDate = window.startDate;
     windowAnchor = window.anchor;
     if (window.cappedLaggards.length > 0) {
-      log(`WARNING: laggard cohort(s) ${window.cappedLaggards.join(', ')} end more than ${MAX_LAGGARD_EXTENSION_DAYS} days before the weekly window — NOT re-pulled here (bounded weekly run); run the one-time --from backfill (tasks/idv-vehicle-foundation/README.md step 3)`);
+      const plan = planLaggardCatchUps({
+        window,
+        laggardMaxes: { [DOD_AWARDING_AGENCY_CODE]: watermarks.dod },
+        laggardSlackDays: LAGGARD_CONTINUITY_SLACK_DAYS,
+      });
+      catchUps = plan.catchUps;
+      uncoveredLaggards = plan.uncovered;
+      log(`laggard cohort(s) ${window.cappedLaggards.join(', ')} end more than ${MAX_LAGGARD_EXTENSION_DAYS} days before the weekly window — catching up with a cohort-only pull`);
+      for (const c of catchUps) log(`  catch-up ${c.cohort} (${c.agency.name}): action_date ${c.startDate} → ${c.endDate} (${c.days} days)`);
+      for (const u of uncoveredLaggards) log(`ERROR: laggard ${u.cohort} NOT caught up: ${u.reason} — this run will end NON-GREEN before the clock stamp`);
     }
     if (window.unmeasuredLaggards.length > 0) {
       log(`WARNING: laggard cohort(s) ${window.unmeasuredLaggards.join(', ')} have no measurable dense frontier — window anchored on the global watermark only`);
     }
   }
-  const writeIdvIdentity = await idvIdentityColumnsPresent();
+  const hasUncoveredLaggards = uncoveredLaggards.length > 0;
+  const optionalGroups = await optionalColumnGroupsPresent();
+  const writeIdvIdentity = optionalGroups.idv;
+  const writeCompetition = optionalGroups.competition;
 
   log(`BQ awards watermark (current MAX action_date): ${watermark}`);
   log(`DoD (${DOD_AWARDING_AGENCY_CODE}) dense frontier: ${watermarks.dod ?? 'UNMEASURED'} · window anchor: ${windowAnchor}`);
   log(`IDV identity columns (${IDV_IDENTITY_COLUMNS.map((c) => c.target).join(', ')}): ` +
     (writeIdvIdentity ? 'present in awards — MERGE will write them' : 'absent from awards — MERGE keeps the legacy 41 columns'));
+  log(`competition columns (${COMPETITION_COLUMNS.map((c) => c.target).join(', ')}): ` +
+    (writeCompetition ? 'present in awards — MERGE will write them' : 'absent from awards — MERGE leaves them out'));
   log(`today: ${today}`);
   log(`staleness: ${Math.round((Date.parse(today) - Date.parse(watermark)) / 86400000)} days behind`);
   log(`award types: ${IDV_ONLY ? 'IDV only (--idv-only)' : 'contracts + IDVs'}`);
@@ -230,9 +264,24 @@ async function main() {
     file_format: 'csv',
   };
 
-  log('bulk-download request that WOULD be POSTed to USASpending:');
+  const catchUpRequests = catchUps.map((c) => ({
+    label: `catch-up ${c.cohort}`,
+    body: {
+      filters: {
+        prime_award_types: [...CONTRACT_AWARD_TYPES, ...IDV_AWARD_TYPES],
+        agencies: [c.agency],
+        date_type: 'action_date',
+        date_range: { start_date: c.startDate, end_date: c.endDate },
+      },
+      columns: [],
+      file_format: 'csv',
+    },
+  }));
+  const requests = [{ label: 'main window', body: downloadRequest }, ...catchUpRequests];
+
+  log(`bulk-download request(s) that WOULD be POSTed to USASpending (${requests.length}):`);
   log('  ' + USASPENDING_BULK);
-  log('  ' + JSON.stringify(downloadRequest));
+  for (const r of requests) log(`  [${r.label}] ` + JSON.stringify(r.body));
   log(`staging table: ${BQ_TABLES.awards.replace('awards`', STAGING_TABLE + '`')}`);
   log(`MERGE key: txn_id (transaction grain — measured unique)`);
 
@@ -243,62 +292,69 @@ async function main() {
   }
 
   // ── APPLY path — real download → bq load staging → MERGE on txn_id ──────────────────────────
-  // 1. POST the bulk-download request → get { status_url, file_url }.
-  log('requesting USASpending bulk-download…');
-  const dlResp = await fetch(USASPENDING_BULK, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(downloadRequest),
-  });
-  if (!dlResp.ok) throw new Error(`bulk-download request failed: ${dlResp.status} ${await dlResp.text()}`);
-  const dl = await dlResp.json() as { status_url: string; file_url: string; file_name: string };
-  log(`job queued: ${dl.file_name}`);
-
-  // 2. Poll status_url until status==='finished' (or 'failed'). USASpending generates the zip
-  //    server-side; a 100-day correction window can exceed 20 minutes (measured ~51 min).
+  // 1–3. For each request (the main window, then any laggard catch-up): POST → poll → fetch zip →
+  //      classify + validate every member. Any failure aborts before staging (nothing written).
   const pollMinutes = parseAcquisitionPollMinutes(process.env[BQ_AWARDS_ACQUISITION_POLL_MINUTES_ENV]);
-  const pollResult = await pollBulkDownloadUntilReady({
-    statusUrl: dl.status_url,
-    initialFileUrl: dl.file_url,
-    maxIterations: maxPollIterations(pollMinutes),
-    pollMinutesForTimeoutMessage: pollMinutes,
-    fetchStatus: async (statusUrl) => {
-      const resp = await fetch(statusUrl);
-      if (!resp.ok) {
-        throw new Error(`bulk-download status failed: ${resp.status}`);
-      }
-      return resp.json() as Promise<{ status: string; total_rows?: number; file_url?: string; message?: string }>;
-    },
-    log: (message) => log(message),
-  });
-  const fileUrl = pollResult.fileUrl;
-  const totalRows = pollResult.totalRows;
-  log(`download ready: ${totalRows} transactions`);
-
-  // Classify the complete archive before staging so an unsupported sibling cannot disappear
-  // behind a contracts-only filename filter.
   const work = mkdtempSync(join(tmpdir(), 'awards-ingest-'));
   try {
-    const zipPath = join(work, 'awards.zip');
-    const buf = Buffer.from(await (await fetch(fileUrl)).arrayBuffer());
-    writeFileSync(zipPath, buf);
-    const memberPaths = execFileSync('unzip', ['-Z1', zipPath], { encoding: 'utf8' })
-      .split(/\r?\n/)
-      .filter(Boolean);
-    const members = classifyMembers(memberPaths);
-    execFileSync('unzip', ['-o', '-q', zipPath, '-d', work]);
-    const acquiredAt = new Date().toISOString();
-    const contractPaths = members
-      .filter((member) => member.kind === 'contracts')
-      .map((member) => member.path);
-    const csvValidations = await Promise.all(contractPaths.map(async (path) => ({
-      path,
-      ...await validateCsvFile(join(work, path)),
-    })));
-    const plan = buildPipelinePlan({ members, csvValidations });
-    if (plan.status !== 'ready') {
-      throw new Error(`${plan.status}: ${plan.reason}`);
+    const acquire = async (label: string, body: unknown, dir: string): Promise<{ csvs: string[]; rows: number }> => {
+      log(`[${label}] requesting USASpending bulk-download…`);
+      const dlResp = await fetch(USASPENDING_BULK, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      if (!dlResp.ok) throw new Error(`[${label}] bulk-download request failed: ${dlResp.status} ${await dlResp.text()}`);
+      const dl = await dlResp.json() as { status_url: string; file_url: string; file_name: string };
+      log(`[${label}] job queued: ${dl.file_name}`);
+      // USASpending generates the zip server-side; a 100-day correction window can exceed 20 minutes (measured ~51 min).
+      const pollResult = await pollBulkDownloadUntilReady({
+        statusUrl: dl.status_url,
+        initialFileUrl: dl.file_url,
+        maxIterations: maxPollIterations(pollMinutes),
+        pollMinutesForTimeoutMessage: pollMinutes,
+        fetchStatus: async (statusUrl) => {
+          const resp = await fetch(statusUrl);
+          if (!resp.ok) {
+            throw new Error(`[${label}] bulk-download status failed: ${resp.status}`);
+          }
+          return resp.json() as Promise<{ status: string; total_rows?: number; file_url?: string; message?: string }>;
+        },
+        log: (message) => log(`[${label}] ${message}`),
+      });
+      log(`[${label}] download ready: ${pollResult.totalRows} transactions`);
+      // Classify the complete archive before staging so an unsupported sibling cannot disappear
+      // behind a contracts-only filename filter.
+      mkdirSync(dir, { recursive: true });
+      const zipPath = join(dir, 'awards.zip');
+      const buf = Buffer.from(await (await fetch(pollResult.fileUrl)).arrayBuffer());
+      writeFileSync(zipPath, buf);
+      const memberPaths = execFileSync('unzip', ['-Z1', zipPath], { encoding: 'utf8' })
+        .split(/\r?\n/)
+        .filter(Boolean);
+      const members = classifyMembers(memberPaths);
+      execFileSync('unzip', ['-o', '-q', zipPath, '-d', dir]);
+      const contractPaths = members
+        .filter((member) => member.kind === 'contracts')
+        .map((member) => member.path);
+      const csvValidations = await Promise.all(contractPaths.map(async (path) => ({
+        path,
+        ...await validateCsvFile(join(dir, path)),
+      })));
+      const plan = buildPipelinePlan({ members, csvValidations });
+      if (plan.status !== 'ready') {
+        throw new Error(`[${label}] ${plan.status}: ${plan.reason}`);
+      }
+      return { csvs: plan.loadablePaths.map((path) => join(dir, path)), rows: Number(pollResult.totalRows) || 0 };
+    };
+
+    const csvs: string[] = [];
+    let totalRows = 0;
+    for (const [i, r] of requests.entries()) {
+      const got = await acquire(r.label, r.body, join(work, `req-${i}`));
+      csvs.push(...got.csvs);
+      totalRows += got.rows;
     }
-    const csvs = plan.loadablePaths.map((path) => join(work, path));
-    log(`unzipped ${csvs.length} CSV file(s)`);
+    const acquiredAt = new Date().toISOString();
+    log(`unzipped ${csvs.length} CSV file(s) from ${requests.length} download(s)`);
 
     // 4. bq load with a deterministic all-STRING schema (mirrors load-to-bq.sh raw landing).
     //    Typed casts happen only in the MERGE below. First CSV --replace's staging; siblings
@@ -371,12 +427,19 @@ async function main() {
       : 'txn_id, unbounded (an existing match has a NULL fiscal_year)'}`
       + ` · staged keys ${mergePlan.stagedKeys} · already present ${mergePlan.locatedKeys} (${mergePlan.locatedRows} rows)`
       + ` · rows after MUST equal ${mergePlan.expectedRowsAfter}`);
+    if (mergePlan.locatedRows > mergePlan.locatedKeys) {
+      // Not a refusal: the MERGE updates every copy and adds none (the ASSERT holds the count), but an
+      // existing duplicate keeps double-counting obligations until the reviewed cleanup removes it.
+      log(`WARNING: ${mergePlan.locatedRows - mergePlan.locatedKeys} pre-existing duplicate awards row(s) share a staged txn_id`
+        + ' (tasks/awards-warehouse-duplicate-txn-2026-11-28.md) — this MERGE neither adds nor removes them');
+    }
     log('MERGE staging → awards on txn_id (transactional, identity-asserted)…');
     const mergeSql = buildAwardsMergeScript({
       awardsTable: BQ_TABLES.awards,
       stagingFq,
       plan: mergePlan,
       idvIdentityColumns: writeIdvIdentity,
+      competitionColumns: writeCompetition,
     });
     try {
       execFileSync('bq', ['--project_id=' + PROJECT, `--job_id=${jobIds.script}`, 'query', '--nouse_legacy_sql'],
@@ -393,6 +456,67 @@ async function main() {
 
     const after = await currentWatermark();
     log(`MERGE complete. Awards source max is now ${after} (was ${watermark}). Loaded ~${totalRows} transactions.`);
+
+    // ADVANCEMENT RECORD (2026-11-29, src/lib/awards-ingest/advancement.ts): what this run actually changed, written
+    // BEFORE the gates below so a run that later fails still records it. check-data-freshness alerts on zero
+    // advancement / a DoD lag over the cap. Weekly incremental runs only (a --from/--to backfill is not the weekly
+    // signal). A failed write is logged loudly and never undoes the MERGE; once this run stamps its clocks, the watchdog
+    // reports the missing record (missing_record), so the failure is never silent.
+    if (!fromArg && !IDV_ONLY) {
+      try {
+        const frontierAfter = (await currentWatermarks()).dod;
+        const advancement: AwardsIngestAdvancement = {
+          runAt: mergedAt,
+          window: { from: startDate, to: endDate },
+          rowsInserted: mergePlan.expectedRowsAfter - mergePlan.locatedRows,
+          rowsUpdated: mergePlan.locatedRows,
+          maxActionDateBefore: watermark,
+          maxActionDateAfter: after,
+          dodFrontier: frontierAfter,
+          dodLagDays: dodLagDays(today, frontierAfter),
+          catchUps: catchUps.map((c) => ({ cohort: c.cohort, from: c.startDate, to: c.endDate })),
+        };
+        log(`advancement: inserted ${advancement.rowsInserted} · updated ${advancement.rowsUpdated} · max ${watermark} → ${after} · DoD frontier ${frontierAfter ?? 'UNMEASURED'} (${advancement.dodLagDays ?? '?'} days)`);
+        const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+        const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+        if (!url || !key) throw new Error('Supabase env missing');
+        const { createClient } = await import('@supabase/supabase-js');
+        const sbAdv = createClient(url, key);
+        const ADV_TABLE = 'data_sources'; // a constant: the wiring tests anchor on the clock stamp's literal .from() call below
+        const { data: row, error: readErr } = await sbAdv.from(ADV_TABLE).select('notes').eq('key', 'bq_awards').limit(1).maybeSingle();
+        if (readErr || !row) throw new Error(readErr?.message || 'data_sources[bq_awards] missing');
+        const { data: upd, error: updErr } = await sbAdv.from(ADV_TABLE)
+          .update({ notes: encodeAdvancement(row.notes, advancement) }).eq('key', 'bq_awards').select('key').limit(1).maybeSingle();
+        if (updErr || !upd) throw new Error(updErr?.message || 'advancement update touched no row');
+      } catch (e) {
+        log(`ERROR: advancement record NOT written (${e instanceof Error ? e.message : e}) — if this run stamps its clocks, the watchdog reports missing_record`);
+      }
+    }
+
+    // LAGGARD DEBT (#3142): an uncovered cohort is a known hole. The run ends NON-GREEN at the capped-laggard gate below
+    // (before any clock stamp); this is the lasting trace, written HERE so a later gate failure cannot skip it. It goes on
+    // the existing data_sources[bq_awards] notes (versioned block, src/lib/awards-ingest/laggard-debt.ts), which the admin
+    // inventory reads. A failed write is logged loudly and never replaces the throw.
+    if (hasUncoveredLaggards) {
+      try {
+        const debt = buildLaggardDebt({
+          uncovered: uncoveredLaggards,
+          laggardMaxes: { [DOD_AWARDING_AGENCY_CODE]: watermarks.dod },
+          windowStart: startDate,
+          slackDays: LAGGARD_CONTINUITY_SLACK_DAYS,
+          maxCatchUpDays: MAX_LAGGARD_CATCHUP_DAYS,
+          runAt: new Date().toISOString(),
+        });
+        const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+        const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+        if (!url || !key) throw new Error('Supabase env missing');
+        const { createClient } = await import('@supabase/supabase-js');
+        await writeLaggardDebt(createClient(url, key) as unknown as LaggardDebtStore, debt); // structural slice of the client; the full generic type is too deep for tsc
+        log(`laggard debt recorded on data_sources[bq_awards]: cohort ${debt.cohorts[0].cohort} frontier ${debt.cohorts[0].frontier ?? 'UNMEASURED'} (${debt.cohorts[0].daysUncovered ?? '?'} days uncovered)`);
+      } catch (e) {
+        log(`ERROR: laggard debt record NOT written (${e instanceof Error ? e.message : e}) — the run still ends non-green at the capped-laggard gate`);
+      }
+    }
 
     // IDV-only history backfill: run once per fiscal year, so the (heavy, ~full-table) recipients
     // rebuild is deferred to the next weekly run instead of repeating it per FY. Any IDV txn this
@@ -433,6 +557,14 @@ async function main() {
     if (gate.verdict === 'fail') {
       const outcome = pipelineOutcome({ lastCompleted: 'rebuild_recipients', failedAt: 'stamp_clocks' });
       throw new Error(`${outcome.status}: awards completeness gate FAILED — not published as healthy/current: ${gate.failures.join(' | ')}`);
+    }
+
+    // CAPPED-LAGGARD GATE (2026-11-29): a laggard cohort that this run could not catch up is a known
+    // hole growing behind the window. The MERGE above is kept (it is correct for what it loaded), but
+    // the run ends NON-GREEN here and the clocks are not stamped — never silently current.
+    if (uncoveredLaggards.length > 0) {
+      const outcome = pipelineOutcome({ lastCompleted: 'rebuild_recipients', failedAt: 'stamp_clocks' });
+      throw new Error(`${outcome.status}: laggard cohort(s) not caught up — ${uncoveredLaggards.map((u) => `${u.cohort}: ${u.reason}`).join(' | ')}`);
     }
 
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

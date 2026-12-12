@@ -5,7 +5,7 @@
  */
 export const GALLERY_PROMPTS: Record<string, string> = {
   'capability-statement':
-    'Build a one-page capability statement for my company from my SAM registration and federal award history: core competencies, differentiators, past performance, NAICS codes and certifications. [paste your UEI]',
+    'Build a one-page capability statement for my company from my SAM registration and federal award history: core competencies, differentiators, past performance, NAICS codes and certifications. If I also have commercial or state and local work that is not in SAM, include it too, and save each project to my company record with save_past_performance. [paste your UEI] [list any other work: client, what you did, when, value]',
   'money-map':
     'Show me on a map where the federal facilities maintenance work is in Florida: what is open now, what contracts are coming back up for bid, and what agencies plan to buy.',
   'where-the-money-is':
@@ -56,6 +56,8 @@ export const GALLERY_PROMPTS: Record<string, string> = {
     "Give me a one-page brief on VA Sunshine Healthcare: what it buys most, what it is struggling with, how much goes to small businesses, what is open right now, and who I should call first.",
   'past-performance':
     "Write proposal-ready past performance summaries from my federal award history: the agency, the work, the value and the result for each contract. [paste your UEI]",
+  'resume-capability-statement':
+    "Build my capability statement from my resume. I have no company past performance yet, so write up the relevant work I did at past or current jobs as my experience, say which employer each job was with, and do not claim it as my company's contracts. [paste your resume]",
   'price-to-win':
     "What does the government pay per hour on GSA schedules for a site manager, HVAC technician, custodial lead and grounds worker? Give me low, typical and high rates so I can price to win.",
   'capture-plan':

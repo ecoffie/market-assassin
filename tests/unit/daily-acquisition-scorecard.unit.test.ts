@@ -686,6 +686,19 @@ describe('the script and the workflow stay read-only', () => {
     expect(privileges).toContain('SELECT route FROM public.cron_jobs');
     expect(privileges).toContain('SELECT error FROM public.cron_job_runs');
     expect(privileges).toContain('scorecard_institute_resolution');
+    expect(privileges).toContain('NOSUPERUSER');
+    expect(privileges).toContain('supabaseMigrationRole(admin)');
+    expect(privileges).toContain('FORCE ROW LEVEL SECURITY');
+    expect(privileges).toContain('service_role_full_access');
+    const migration = readFileSync(join(process.cwd(), 'supabase/migrations/20261119_scorecard_reader.sql'), 'utf8');
+    for (const table of ['cron_jobs', 'cron_job_runs']) {
+      expect(migration).toContain(`CREATE POLICY scorecard_reader_select\n  ON public.${table}\n  FOR SELECT\n  TO scorecard_reader\n  USING (true);`);
+    }
+    const alterRoleStatements = migration.match(/^ALTER ROLE\b[^;]*;/gm) ?? [];
+    expect(alterRoleStatements.length).toBeGreaterThan(0);
+    for (const statement of alterRoleStatements) {
+      expect(statement).not.toMatch(/\b(NO)?(SUPERUSER|REPLICATION|BYPASSRLS|CREATEDB|CREATEROLE)\b/);
+    }
     expect(workflow).not.toContain('SCORECARD_JWT_SECRET');
     expect(workflow).not.toContain('SCORECARD_READONLY_JWT');
     expect(workflow).not.toContain('SCORECARD_DATABASE_URL:');
@@ -827,19 +840,33 @@ describe('the script and the workflow stay read-only', () => {
 
 describe('the read-only credential', () => {
   it('the migration creates a login with no password and keeps rollback out of the applied SQL', () => {
-    const sql = readFileSync(join(process.cwd(), 'supabase/migrations/20261119_scorecard_reader.sql'), 'utf8');
-    const applied = sql.split('-- ROLLBACK —')[0];
+    const applied = readFileSync(join(process.cwd(), 'supabase/migrations/20261119_scorecard_reader.sql'), 'utf8');
+    const rollback = readFileSync(join(process.cwd(), 'supabase/rollbacks/20261119_scorecard_reader.down.sql'), 'utf8');
+    // Statements only: no comments and no string literals (the assertion block names privileges such as 'UPDATE').
+    const statements = applied.replace(/--[^\n]*/g, '').replace(/'(?:[^']|'')*'/g, "''");
     expect(applied).toContain('CREATE ROLE scorecard_reader LOGIN NOINHERIT');
     expect(applied).not.toContain('GRANT scorecard_reader TO authenticator');
     expect(applied).not.toMatch(/PASSWORD\s+'[^']+'/i);
     expect(applied).toContain('PASSWORD %L');
-    expect(applied).not.toMatch(/\bDROP\b/i);
-    expect(applied).not.toMatch(/\bDELETE\b/i);
-    expect(applied).not.toMatch(/\bTRUNCATE\b/i);
-    expect(applied).not.toMatch(/\bUPDATE\b/i);
+    const drops = statements.match(/\bDROP\b[^;]*/gi) || [];
+    expect(drops.map((d) => d.replace(/\s+/g, ' ').trim())).toEqual([
+      'DROP POLICY IF EXISTS scorecard_reader_select ON public.data_source_instances',
+      'DROP POLICY IF EXISTS scorecard_reader_select ON public.institute_sources',
+      'DROP POLICY IF EXISTS scorecard_reader_select ON public.cron_jobs',
+      'DROP POLICY IF EXISTS scorecard_reader_select ON public.cron_job_runs',
+    ]);
+    expect(statements).not.toMatch(/\bDELETE\b/i);
+    expect(statements).not.toMatch(/\bTRUNCATE\b/i);
+    expect(statements).not.toMatch(/\bUPDATE\b/i);
     expect(applied).toContain('INSERT INTO public.scorecard_credential_audit');
-    expect(applied).not.toMatch(/INSERT\s+INTO\s+(?!public\.scorecard_credential_audit)/i);
-    expect(sql).toContain('DROP ROLE IF EXISTS scorecard_reader');
+    expect(statements).not.toMatch(/INSERT\s+INTO\s+(?!public\.scorecard_credential_audit)/i);
+    expect(applied).toContain('pg_advisory_xact_lock');
+    expect(applied.indexOf('pg_advisory_xact_lock')).toBeLessThan(applied.indexOf('SELECT count(*)::integer INTO recent'));
+    expect(applied).toContain('scorecard privilege assertion failed');
+    expect(rollback).toContain("EXECUTE format('DROP ROLE %I', r)");
+    expect(rollback).not.toMatch(/^\s*DROP TABLE/im);
+    expect(rollback).toMatch(/^BEGIN;/m);
+    expect(rollback).toMatch(/^COMMIT;/m);
     expect(applied).toContain('CONNECTION LIMIT 3');
     expect(applied).toContain('default_transaction_read_only = on');
     expect(applied).toContain("statement_timeout = '20s'");

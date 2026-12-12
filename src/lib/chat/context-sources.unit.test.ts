@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import {
   sourceFromToolResult, renderedStub, citationsFromSources, ledgerFromSources, parseLedger, referencedNumbers,
-  resolveReferences, ledgerNotes, safeLabel, signLedger, resolveRevisionTarget, LEDGER_MAX_ITEMS, type LedgerEntry,
+  resolveReferences, ledgerNotes, safeLabel, signLedger, resolveRevisionTarget, LEDGER_MAX_ITEMS,
+  PRIVATE_SOURCE_TOOLS, toolLabel, verifiedSourcesForEmailDraft, type LedgerEntry,
 } from './context-sources';
+import { CHAT_PRIVATE_READ_TOOLS } from './chat-tool-policy';
+import { recipientIsCited } from '@/lib/connected-apps/email-draft';
 
 const savedKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 beforeAll(() => { process.env.SUPABASE_SERVICE_ROLE_KEY = 'unit-test-key'; delete process.env.CHAT_LEDGER_SECRET; });
@@ -42,6 +45,41 @@ describe('sourceFromToolResult', () => {
   it('a private tool result carries its owner scope and never its search arguments', () => {
     const s = sourceFromToolResult({ tool: 'get_my_pipeline', toolCallId: 'c', status: 'success', content: '{"ok":true}', argsRedacted: { stage: 'bidding' }, owner, retrievedAt: at });
     expect(s).toMatchObject({ kind: 'account_record', owner, query: null });
+  });
+  it('search_my_pursuit_documents is a private account_record with owner scope, user_supplied trust, and account citation', () => {
+    const content = JSON.stringify({ ok: true, excerpts: [{ filename: 'RFP.pdf', text: 'Email proposals to private-poc@vendor.example' }] });
+    const s = sourceFromToolResult({
+      tool: 'search_my_pursuit_documents',
+      toolCallId: 'p1',
+      status: 'success',
+      content,
+      argsRedacted: { pursuit_title: 'Secret Pursuit', question: 'page limit' },
+      owner: { email: 'coach@example.com', scope: 'client:w1' },
+      retrievedAt: at,
+    });
+    expect(s).toMatchObject({
+      kind: 'account_record',
+      trust: 'user_supplied',
+      owner: { email: 'coach@example.com', scope: 'client:w1' },
+      label: 'Your pursuit documents',
+      query: null,
+    });
+    // UI citation marks it as account data, never verified federal data
+    expect(citationsFromSources([s])[0]).toMatchObject({ title: 'Your pursuit documents', doc_type: 'mindy_account_data' });
+    // Ledger preserves private scope so another workspace scope cannot resurface it
+    const ledger = ledgerFromSources([s]);
+    expect(parseLedger(ledger, 'own')).toBeNull();
+    expect(parseLedger(ledger, 'client:w1')?.entries).toHaveLength(1);
+    // Email-draft verifiedSources excludes private pursuit documents
+    const verified = verifiedSourcesForEmailDraft([s]);
+    expect(verified).toEqual([]);
+    expect(recipientIsCited('private-poc@vendor.example', verified)).toBe(false);
+  });
+  it('every tool in CHAT_PRIVATE_READ_TOOLS is registered in PRIVATE_SOURCE_TOOLS with a label', () => {
+    for (const tool of CHAT_PRIVATE_READ_TOOLS) {
+      expect(PRIVATE_SOURCE_TOOLS.has(tool), `${tool} must be in PRIVATE_SOURCE_TOOLS`).toBe(true);
+      expect(toolLabel(tool)).toBeTruthy();
+    }
   });
 });
 
@@ -194,15 +232,14 @@ describe('source dates say what they mean (never a bare "as of")', () => {
     expect(sourceDateLabel('get_agency_intel', { _meta: { as_of: '2026-09-30' } })).toBe('source dated 2026-09-30');
     expect(sourceDateLabel('get_agency_intel', { _meta: {} })).toBeNull();
   });
-  it('the citation chip carries the label, and an older saved bare date is labelled too', () => {
+  it('the citation chip shows the source name only (no data-freshness date, Eric 2026-11-27); the ledger keeps the date', () => {
     const mk = (tool: string, content: string) => sourceFromToolResult({ tool, toolCallId: 'x', status: 'success', content, owner, retrievedAt: at });
     const chips = citationsFromSources([
       mk('get_buying_offices', JSON.stringify({ ok: true, _meta: { as_of: '2026-09-30', data_current_through: '2026-11-20', window: 'FY2024–FY2026' } })),
       mk('lookup_sam_entity', JSON.stringify({ ok: true, _meta: { as_of: '2026-08-25' } })),
     ]);
-    expect(chips[0].title).toMatch(/· FY2024–FY2026 · data through 2026-11-20$/);
-    expect(chips[1].title).toMatch(/· SAM registration record from 2026-08-25$/);
-    for (const c of chips) expect(c.title).not.toMatch(/as of/);
+    for (const c of chips) expect(c.title).not.toMatch(/as of|data through|record from|dated|\d{4}-\d{2}-\d{2}/);
+    expect(chips[1].title).toBe(mk('lookup_sam_entity', '{"ok":true}').label);
     expect(labelledSourceDate('2026-11-20')).toBe('source dated 2026-11-20');
     expect(labelledSourceDate('data through 2026-11-20')).toBe('data through 2026-11-20');
   });

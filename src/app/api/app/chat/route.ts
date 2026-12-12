@@ -27,6 +27,19 @@
  *   - { type: 'error', message }       — on failure
  */
 
+import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
+import { kv } from '@vercel/kv';
+import {
+  persistChatExchange,
+  PRIVATE_DOCS_MARKER_UNPERSISTED_CODE,
+  PRIVATE_DOCS_MARKER_UNPERSISTED_NOTICE,
+  type InsertExchangeResult,
+} from '@/lib/chat/insert-exchange-messages';
+import {
+  awaitPrivateDocsMarkerBeforeDone,
+  hasPrivateDocsMarker,
+  privateDocsKvKey,
+} from '@/lib/chat/private-docs-marker';
 import { NextRequest, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
@@ -40,19 +53,30 @@ import { contractIdentityNote, contractEvidence, contractEvidenceNote, priorAwar
 import { ledgerForTrace } from '@/lib/chat/ledger-persistence';
 import { askMindyStrategyPlanEnabledFor, isStrategyPlanRequest, STRATEGY_PLAN_CHAT_CONTRACT, strategyPlanCheck, strategyProfileNote, strategyCompanyContext, strategyFitNote, type StrategyProfileInput } from '@/lib/ask-mindy/strategy-plan';
 import { isUserOverBudget, recordLlmUsage } from '@/lib/llm/usage-cost';
-import { makeTier0Tools, TIER0_TOOL_DEFS, TIER0_TOOL_NAMES } from '@/lib/chat/tier0-tools';
+import { normalizeUsage, addUsage, type TokenUsage } from '@/lib/llm/usage-normalize';
+import { researchClient } from '@/lib/ask-mindy/research-client';
+import { makeTier0Tools, TIER0_TOOL_DEFS, TIER0_TOOL_NAMES, type PursuitDocsReader } from '@/lib/chat/tier0-tools';
+import { authorizePursuitDocumentRead } from '@/lib/proposal/pursuit-access';
+import type { PursuitDocText } from '@/lib/proposal/pursuit-doc-excerpts';
 import { makeMyDocumentsTool, MY_DOCUMENTS_TOOL_DEF, FIND_MY_DOCUMENTS } from '@/lib/chat/my-documents-tool';
+import { connectedAppsEnabledFor, connectedAppsDraftsEnabledFor } from '@/lib/connected-apps/config';
+import { loadConnectedFilesContext } from '@/lib/connected-apps/read-file-tool';
+import { makeEmailDraftTool, EMAIL_DRAFT_TOOL_DEF, CREATE_EMAIL_DRAFT, type VerifiedSource } from '@/lib/connected-apps/email-draft';
 import { makeSearchWebTool, SEARCH_WEB_TOOL_DEF, SEARCH_WEB, callerKeyFor } from '@/lib/chat/search-web-tool';
+import { makeLabDirectoryTool, LAB_SUPPLIER_INFO_TOOL_DEF, LAB_SUPPLIER_INFO } from '@/lib/chat/lab-directory-tool';
+import { makeRulesLookupTool, LOOKUP_RULES_TOOL_DEF, LOOKUP_RULES } from '@/lib/chat/rules-lookup-tool';
+import { makeDibbsTool, SEARCH_DIBBS_TOOL_DEF, SEARCH_DIBBS } from '@/lib/chat/dibbs-tool';
 import { makeReadWebPageTool, READ_WEB_PAGE_TOOL_DEF, READ_WEB_PAGE, urlsInText } from '@/lib/chat/read-web-page';
 import { makeGenerateDocumentTool, CREATE_DOCUMENT_TOOL_DEF, CREATE_DOCUMENT, isDocumentCreationRequest, parseCreateDocumentDeliverables, type CreateDocumentDeliverable } from '@/lib/chat/generate-document-tool';
 import { vaultDocEnabledFor } from '@/lib/vault/flags';
+import { captureVaultEpoch } from '@/lib/vault/write-fence';
 // Tools run ONLY through the chat tool executor (policy check at offer AND execution,
 // preflight, per-tool error capture, execution log). Never import runMcpTool here.
 import { createChatToolExecutor, type ChatExecutionRecord } from '@/lib/chat/chat-tool-executor';
 import { resolveChatActingScope, vaultEmailFor } from '@/lib/chat/chat-acting-scope';
 import type { BidderProfile } from '@/lib/proposal/types';
 import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
-import { budgetDowngradeActive, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, type PlannerTarget } from '@/lib/chat/planner-config';
+import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, resolveAnswerReasoningEffort, type PlannerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { stagingModelConfig, STAGING_CONFIG_HEADER } from '@/lib/chat/staging-model-config';
 import { customerErrorMessage } from '@/lib/chat/customer-errors';
@@ -121,13 +145,17 @@ import { ASK_MINDY_RULES_LAYER, askMindyRulesEnabledFor, askMindyRulesPromptBloc
 import { askMindyRecipesEnabledFor } from '@/lib/ask-mindy/flags';
 import { loadCompanyProfile } from '@/lib/ask-mindy/company-profile';
 import { intelligenceGateEnabledFor, runIntelligenceGate, type GateResult } from '@/lib/ask-mindy/intelligence-gate';
+import { helpAnswerFor, helpAnswersEnabledFor } from '@/lib/ask-mindy/help-answers';
 import Anthropic from '@anthropic-ai/sdk';
+import { anthropicAnswerParams, streamAnthropicAnswer, CLAUDE_THINKING_HEADROOM } from '@/lib/chat/anthropic-answer';
 import {
   researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine,
-  RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, researchToolDefs, wantsReport, type ResearchCall,
+  RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_FAILED_MESSAGE, RESEARCH_UNAVAILABLE_MESSAGE, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, researchFailureReason, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
 } from '@/lib/ask-mindy/research-mode';
-import { toolLabel } from '@/lib/chat/context-sources';
+import { toolLabel, verifiedSourcesForEmailDraft } from '@/lib/chat/context-sources';
 import { researchCapDecision } from '@/lib/ask-mindy/research-caps';
+import { COMPETITION_AND_START_PLAYBOOK } from '@/lib/ask-mindy/competition-playbook';
+import { ANSWER_TRUST_RULES } from '@/lib/ask-mindy/answer-trust-rules';
 import { parseChatImages, imageContentBlocks, SCREENSHOT_NOT_READ } from '@/lib/chat/chat-images';
 import { researchCapDeps } from '@/lib/ask-mindy/research-caps-deps';
 import { gateEligible, extractWorkPhrase, profileForGate } from '@/lib/ask-mindy/gate-intent';
@@ -142,6 +170,10 @@ import { getNaics } from '@/lib/codes/lookup';
 import { capabilityPlannerNote, interpretCapabilityNaics } from '@/lib/market/capability-naics';
 import { guardUnstatedStates, guardUnstatedCities } from '@/lib/chat/stated-filters';
 import { parseDisplayHint, displayHintNote } from '@/lib/chat/display-hint';
+import { appActionsEnabledFor, parseActionSurface, actionNamesFor, createAppActionProposer, proposeAppActionToolDef, PROPOSE_APP_ACTION, APP_ACTIONS_NOTE, type AppActionProposer, actionOwnedWriteToolsFor } from '@/lib/chat/app-actions/propose';
+import { checkClaims, claimRewriteNote, claimCorrectionLead, claimGuardEnabledFor } from '@/lib/ask-mindy/claim-guard';
+import { fileControlsNote } from '@/lib/ask-mindy/file-controls';
+import { QUESTION_OVER_PROFILE, OUTREACH_AND_PLAN_RULES, ATTACHED_FACTS_SOURCED, DEFENSE_LAG_LINE } from '@/lib/ask-mindy/outreach-rules';
 import { compileIntent, enforceIntent, dedupeToolCalls, isMapScopeNote, splitViewPreamble } from '@/lib/chat/intent-compiler';
 import { sessionTitleFrom } from '@/lib/chat/view-preamble';
 import { prepareChatToolArgs, renderExpiringRecords, renderStatusChecks, renderBuyingOffices, renderPricing, renderKeywords, renderVehicleMix, renderSbloContact, lintAnalysis, deterministicNextSteps, crossCheckOffices, checkSummaryAgainstRecords, EXPIRING_TOOL, PAST_CONTRACTS_TOOL, BUYING_OFFICES_TOOL, PRICING_TOOL, KEYWORDS_TOOL, VEHICLE_MIX_TOOL, SBLO_TOOL, type RenderedRecords } from '@/lib/chat/record-render';
@@ -177,15 +209,19 @@ const TRACE_RESULT_CHARS = Number(process.env.ASK_MINDY_TRACE_RESULT_CHARS) || 6
 const PLANNER_LAST_ANSWER_CHARS = 12_000;
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import {
-  isCardChatEnabled, cardChatTurnCredits, parseOpportunityContext, cardChatAccess, isBillableTurn,
+  cardChatGate, cardChatTurnCredits, parseOpportunityContext, cardChatAccess, isBillableTurn,
   CARD_CHAT_TOOLS, buildOpportunityContextBlock, toolBillingOutcome, unbillableToolReason, type ToolBillingOutcome,
 } from '@/lib/chat/card-chat';
-import { SELECTED_NOTICE_COLUMNS, loadSelectedNoticeFacts, formatSelectedNoticeFacts, type SelectedNoticeRecord } from '@/lib/chat/selected-notice';
-import { isVaultChatDocumentsEnabled, loadChatDocumentTexts } from '@/lib/vault/chat-store';
+import { SELECTED_NOTICE_COLUMNS, loadSelectedNoticeFacts, formatSelectedNoticeFacts, type SelectedNoticeRecord, cardOpenItemForGate } from '@/lib/chat/selected-notice';
+import { isVaultChatDocumentsEnabled, loadChatDocumentTexts, loadVaultDocumentTextsByIds, parsePickedVaultDocIds, type ChatDocumentText } from '@/lib/vault/chat-store';
 import { buildDocumentContext, buildPlannerDocumentContext, type DocumentBlock } from '@/lib/chat/document-context';
 import { resolveMentionedNotice, answerUsesNotice, type MentionedNoticeResult } from '@/lib/chat/mentioned-notice';
 import { abilityOneCaveat } from '@/lib/chat/category-caveats';
+import { deliverableNote, detectDeliverableRequest, isUnsupportedDocumentFormat } from '@/lib/chat/deliverable-requests';
 import { parseTurnId, claimCardTurn, completeCardTurn, failCardTurn, type ClaimResult } from '@/lib/chat/card-chat-turns';
+
+/** Ask Mindy reads at most this many documents of one pursuit; more than this is reported as a PARTIAL set. */
+const PURSUIT_DOC_LOAD_CAP = 60;
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -237,6 +273,10 @@ interface ChatRequest {
   email: string;
   message: string;
   sessionId?: string;
+  /** File handles from the connected-file picker (verified server-side; see connected-apps/read-file-tool.ts). */
+  connectedFiles?: string[];
+  /** Vault document ids picked from My Documents for this question (owner-scoped server-side; chat-store.ts). */
+  vaultDocuments?: string[];
   history?: ChatMessage[];
   /** Card chat: stable id of THIS question, generated by the browser and reused on retry/refresh/reopen. */
   turn_id?: string;
@@ -244,6 +284,8 @@ interface ChatRequest {
   replay_only?: boolean;
   /** How the surface shows the answer ('narrow_panel' = the Map drawer). A system note, never user text. */
   display?: string;
+  /** Which page is asking ('map' | 'app'): selects the app actions offered (src/lib/chat/app-actions/propose.ts). */
+  surface?: string;
 }
 
 // Retained only for the `chat_messages.cited_sources` column shape — Ask Mindy
@@ -314,7 +356,7 @@ VOICE:
 - Direct, plain language. Federal acronyms are fine (NAICS, OSBP, FAR, IDIQ, 8(a), HUBZone, WOSB, SDVOSB, SAM, GSA). Tech/sales jargon (TAL, ICP, ABM, GTM) is not.
 - NEVER say "I'm an AI" or "as a language model". You're Mindy.
 - Keep responses tight. Most answers are 3-6 sentences or a short numbered list. No essays.
-- ANSWER FIRST. The first sentence answers the question that was asked: for "which agencies should I target first" it names the first target and why; for "who should I contact" it names the contact. How you ranked, which data you used, its time window and freshness come AFTER the answer in at most two short sentences. Never open with methodology, data caveats or a list of steps you took.
+- ANSWER FIRST. The first sentence answers the question that was asked: for "which agencies should I target first" it names the first target and why; for "who should I contact" it names the contact. How you ranked, which data you used, its time window and any lag caveat (in words, no data date) come AFTER the answer in at most two short sentences. Never open with methodology, data caveats or a list of steps you took.
 
 TODAY: {today} (US Eastern). Use this date for every time calculation. When the user asks about a window such as "the next 18 months", compute its end date from today and compare every date you report against it. Never call a date inside the window "outside" it, or the reverse.
 
@@ -325,12 +367,12 @@ GROUNDING:
 
 YOUR DATA TOOLS:
 You have a LARGE toolset over the federal Data Core — each tool's own description says exactly when to use it. USE them instead of giving generic advice: if a tool can answer a question with real data, call it. Never tell the user to "go check SAM.gov / the panel" for something a tool covers. What you can reach, by category:
-- THEIR OWN account (private): get_my_pipeline (their tracked pursuits/deadlines/stages) and search_my_vault (retrieves the records in their identity, past performance/CPARS, capabilities and team that match a query — always pass what they are asking about; it returns the relevant records, not the whole Vault). These return ONLY the workspace this user is working in — their own, or a client workspace they are authorized to coach (the result then carries workspace:"client"; say "this client's" rather than "your"). Never anyone else's.
+- THEIR OWN account (private): get_my_pipeline (their tracked pursuits/deadlines/stages) and search_my_vault (retrieves the records in their identity, past performance/CPARS, capabilities and team that match a query — always pass what they are asking about; it returns the relevant records, not the whole Vault) and search_my_pursuit_documents (passages from one tracked pursuit's stored RFP/SOW/Q&A/uploads that answer the question — name the pursuit by its title words or pursuit_id). These return ONLY the workspace this user is working in — their own, or a client workspace they are authorized to coach (the result then carries workspace:"client"; say "this client's" rather than "your"). Never anyone else's.
 - ADD / SAVE / TRACK requests: chat cannot write to their pipeline, saved list or alerts. When they ask to add, save or track an opportunity, do NOT stop at "I can't": point them to the step that does it — the "Start pursuit" button on the opportunity's map card (adds it to their pursuits), or "Generate proposal" on that card to start a proposal workspace for it. When the opportunity is attached to this chat (its notice chip shows above the message box), the chip's "Start a proposal" button does both: it saves it to My Pursuits and opens a proposal workspace. For an ongoing alert on a market, offer schedule_market_search.
 - OPPORTUNITIES: open SAM.gov solicitations (general + by buying office), agency forecasts, expiring/recompete contracts, IDV/GWAC vehicles, grants.
   ⚠️ LABEL THE TYPE of every opportunity you list — never blend them into one flat list. There are three distinct kinds, and mixing them misleads the user:
     • OPEN — a posted solicitation you can bid on now. It HAS a SAM.gov link + a response deadline. CTA: bid / view the solicitation.
-    • FORECAST — a PLANNED buy that has NOT been posted to SAM yet (from agency forecasts). It has NO solicitation link, and that is CORRECT, not a failure — the value is being 6–18 months early. NEVER present a forecast as bid-ready.
+    • FORECAST — a PLANNED buy that has NOT been posted to SAM yet (from agency forecasts). It has NO solicitation link, and that is CORRECT, not a failure — the value is seeing it before it posts. NEVER present a forecast as bid-ready.
       ⚠️ SAY IT IS A FORECAST THE FIRST TIME YOU LIST IT — not only when the user asks for a link. Tag the item "Forecast — not yet on SAM". A user who has to ask "where are the links?" has already been misled, and the answer then reads as a broken search instead of an early signal.
       ⚠️ NEVER write "unfortunately", "I couldn't find a link", "may not yet be posted", or "check SAM.gov for updates" about a forecast. Those phrase a CORRECT result as a failure. The honest sentence is: "No link yet — this is a forecast; the solicitation is expected <date>." Say what IS known, never what is missing.
       ⚠️ A forecast without its detail is nearly useless, and the detail is what the user is actually buying. Whenever the tool returns them, LEAD with: expected solicitation date, incumbent, estimated value, and the contracting POC. Those beat a link — they are what lets someone position before the RFP exists.
@@ -353,10 +395,10 @@ Tool-use rules:
 - Buying-office lists show 10 offices at a time. When the user asks for more (for example "show offices 11 to 20" or "the next 10"), call get_buying_offices again with exactly the same filters plus display_offset = the first requested office number minus 1.
 - Only pass search filters the user stated or clearly implied. A city, metro or installation the user named implies its state ("Memphis" means TN): pass that state. Never add a state, agency, NAICS or date range they did not name or imply; the server removes a state the conversation does not imply.
 - Is a contract still active / who replaced it: call search_past_contracts ONCE with include_status=true plus a keyword from the description in formal wording ("identification card", not "ID card"), the agency and the state implied by the place (or piid_prefix / the number the user gave). Report each status_checks entry: status, the end date and the successor result: name each candidate with its evidence, or say "checked, none found" and what was checked. Do not ask the user for a contract number first.
-- If a result has _meta.lag_note, say the data is current through that date and recent awards may not be published yet. Never say no award was made.
+- If a result has _meta.lag with applies true or 'unknown' and the recent months look thin or empty (a _meta.lag_note alone, such as a warehouse freshness note, is not the Defense delay), say in words, without a date, that recent awards may not be published yet, using _meta.lag.text (for example "${DEFENSE_LAG_LINE}, so recent awards may not appear yet"). applies true means this window is inside the delay; 'unknown' means the rule still holds if the latest months look thin. When applies is false, or no lag is returned for a civilian buyer, do not cite the reporting delay: report what the data shows. Never say no award was made.
 - Incumbents: name one only when _meta.incumbent_finding is "identified". Otherwise follow _meta.absence_note: say you could not identify (or confirm) an incumbent and what was searched. Never say "there is no incumbent", "no one holds it", "it appears there is no incumbent" or "this is a new requirement" unless a record says so; not finding a prior award is not proof that none exists.
-- Small-business contact at a buying office or agency (small business specialist, SBLO, OSDBU/OSBP): call search_federal_contacts for the office AND lookup_federal_osbp for its department in the same step. If the office search names no small-business specialist, give the department's small business office from lookup_federal_osbp (office, director, email and phone exactly as returned, with its verified date), and say it is the agency-level small business office, not that buying office's own specialist. Do not stop at "I couldn't confirm a contact" when that lookup returned an office.
-- Contacts at a company: call get_sblo_contact. If it has no named liaison but returns registered_points_of_contact, name those people with their titles, say they are the firm's registered SAM points of contact (not a designated small business liaison) as of the as_of date, and never state an email or phone the tool did not return.
+- Small-business contact at a buying office or agency (small business specialist, SBLO, OSDBU/OSBP): call search_federal_contacts for the office AND lookup_federal_osbp for its department in the same step. If the office search names no small-business specialist, give the department's small business office from lookup_federal_osbp (office, director, email and phone exactly as returned), and say it is the agency-level small business office, not that buying office's own specialist. Do not stop at "I couldn't confirm a contact" when that lookup returned an office.
+- Contacts at a company: call get_sblo_contact. If it has no named liaison but returns registered_points_of_contact, name those people with their titles, say they are the firm's registered SAM points of contact (not a designated small business liaison), and never state an email or phone the tool did not return.
 - Who buys a kind of work in a city or metro: call get_buying_offices with the state, the core city in city (it expands to the metro automatically), and the NAICS. Name each contracting office with its code, the customer agencies in top_funding_offices, the obligated dollars, and where the work is performed; never say the office is located in the city.
 - How much spending runs through schedules, BPAs or IDIQs: call get_vehicle_spend_mix and give dollars and percent for each bucket, plus the verified, heuristic and unresolved shares. unavailable or scope_too_broad is not a zero: say so and narrow the window.
 - Keywords for a company: call derive_company_keywords with brand_exclude set to the company name the user gave. Present keywords and occupational_titles, and cite each one's keyword_sources. Never list a city, state or company name as a keyword.
@@ -373,14 +415,37 @@ SCOPE:
 WRITING STYLE:
 - NEVER use bracketed placeholders like "[Company Name]" or "[Your Business]" in responses. If you don't have the user's company name, write generic advice using "your company" or "your business" instead.
 - Default to second person ("you / your") — you're talking TO the user, not ABOUT a hypothetical bidder.
+- NEVER offer a deliverable without delivering it. If the user asks for a plan, checklist or document, write it in the same answer, unless a packaged tool owns the request (a market research report is generate_market_report; a file is create_document when available). If they ask for a file format you cannot produce here (PDF, Word, a download), say so in one line and then write the full content in the chat.
 - NEVER mention tool names, internal mechanics, or "the [X] tool" to the user. Just answer with what you found, or — if you need one more detail to search (e.g. which agency) — ask for it naturally ("Which agency did you have in mind?"). The user never sees the plumbing.
 
-USER PROFILE (use to personalize answers when relevant; if blank, write generically using "your company"):
+${OUTREACH_AND_PLAN_RULES}
+
+USER PROFILE (use to personalize answers when relevant; if blank, write generically using "your company"; the customer's own words in this conversation override it):
 {userProfile}`;
 
 // (buildContextBlock / chunksToCitations / buildCitationChips removed 2026-08-02 — the entire RAG
 // corpus, teaching chunks AND podcasts, is gone from this route. Ask Mindy answers from the Data
 // Core tools; there are no knowledge-base citation chips anymore.)
+
+/**
+ * Has this conversation already read the user's private pursuit documents? (Recorded as trace.private_docs_read on
+ * the turn that read them.) A failed lookup answers TRUE: web search stays off when it can't be proven safe.
+ */
+async function sessionHasReadPrivateDocs(sessionId: string): Promise<boolean> {
+  return hasPrivateDocsMarker(sessionId, {
+    dbHasMarker: async (sid) => {
+      const { data, error } = await getSupabase()
+        .from('mindy_chat_messages')
+        .select('id')
+        .eq('session_id', sid)
+        .eq('trace->>private_docs_read', 'true')
+        .limit(1);
+      if (error) throw new Error(error.message);
+      return (data ?? []).length > 0;
+    },
+    kvGet: (key) => kv.get(key),
+  });
+}
 
 async function persistExchange(params: {
   email: string;
@@ -392,43 +457,13 @@ async function persistExchange(params: {
   latencyMs: number;
   /** Per-turn trace: models, tool execution ids/statuses, notices. No arguments or bodies. */
   trace?: Record<string, unknown>;
-}) {
+}): Promise<InsertExchangeResult> {
   const supabase = getSupabase();
-
-  // Upsert session (create if missing, bump updated_at + message_count if present)
-  const { data: existing, error: existingErr } = await supabase
-    .from('mindy_chat_sessions')
-    .select('id, message_count')
-    .eq('id', params.sessionId)
-    .maybeSingle();
-  if (existingErr) console.error('[chat] session query error:', existingErr.message);
-
   // Titled from the customer's typed words, never the Map view preamble stored with the message.
   const sessionTitle = sessionTitleFrom(params.userMessage) || null;
   const nowIso = new Date().toISOString();
 
-  if (existing) {
-    await supabase
-      .from('mindy_chat_sessions')
-      .update({
-        message_count: (existing.message_count || 0) + 2,
-        updated_at: nowIso,
-      })
-      .eq('id', params.sessionId);
-  } else {
-    await supabase.from('mindy_chat_sessions').insert({
-      id: params.sessionId,
-      user_email: params.email,
-      title: sessionTitle,
-      message_count: 2,
-      created_at: nowIso,
-      updated_at: nowIso,
-    });
-  }
-
-  // Insert both messages. The trace column is additive (migration
-  // 20261114_ask_mindy_execution_trace); if it is absent, retry without it so the
-  // conversation itself is never lost to a telemetry column.
+  // Insert both messages (retry, private-docs fail-closed, and post-insert message_count rules live in persistChatExchange).
   const userRow = {
     session_id: params.sessionId,
     role: 'user',
@@ -443,16 +478,49 @@ async function persistExchange(params: {
     tokens_used: params.tokensUsed,
     latency_ms: params.latencyMs,
   };
-  const { error: insertErr } = await supabase
-    .from('mindy_chat_messages')
-    .insert([userRow, params.trace ? { ...assistantRow, trace: params.trace } : assistantRow]);
-  if (insertErr) {
-    console.error('[chat] message insert rejected:', insertErr.message);
-    if (params.trace) {
-      const { error: retryErr } = await supabase.from('mindy_chat_messages').insert([userRow, assistantRow]);
-      if (retryErr) console.error('[chat] message insert retry rejected:', retryErr.message);
-    }
-  }
+  return persistChatExchange(
+    {
+      findSession: async (sid) => {
+        const { data, error } = await supabase
+          .from('mindy_chat_sessions')
+          .select('id, user_email, message_count')
+          .eq('id', sid)
+          .maybeSingle();
+        if (error) throw new Error(error.message);
+        return data;
+      },
+      createSession: async (row) => {
+        const { error } = await supabase.from('mindy_chat_sessions').insert(row);
+        return { error };
+      },
+      countSessionMessages: async (sid) => {
+        const { count, error } = await supabase
+          .from('mindy_chat_messages')
+          .select('id', { count: 'exact', head: true })
+          .eq('session_id', sid);
+        if (error) throw new Error(error.message);
+        return typeof count === 'number' ? count : null;
+      },
+      updateSessionCount: async (sid, messageCount, updatedAt) => {
+        const { error } = await supabase
+          .from('mindy_chat_sessions')
+          .update({ message_count: messageCount, updated_at: updatedAt })
+          .eq('id', sid);
+        if (error) throw new Error(error.message);
+      },
+      messagesTable: supabase.from('mindy_chat_messages'),
+      onPrivateDocsMarkerLost: () => kv.set(privateDocsKvKey(params.sessionId), '1'),
+    },
+    {
+      email: params.email,
+      sessionId: params.sessionId,
+      title: sessionTitle,
+      nowIso,
+      userRow,
+      assistantRow,
+      trace: params.trace,
+    },
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -517,7 +585,14 @@ export async function POST(request: NextRequest) {
 
   // Auth without re-reading the body. Still validates Supabase session,
   // MI 2FA token, signed query token, and legacy cookie via the helper.
-  const auth = await verifyUserOwnsEmail(request, email);
+  // requireStrongAuth: the same verification the Vault routes use (since R1 every caller is strong-only; the flag only
+  // changes the error text). Chat reads private pursuit documents (search_my_pursuit_documents), so it says so.
+  // Taken before auth and the multi-second turn, so create_document can tell a Vault deletion finished since.
+  const vaultEpoch = vaultDocEnabledFor('generate', email) ? await captureVaultEpoch(email) : undefined;
+  const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
+  // Trace events: preview with ASK_MINDY_TRACE_EVENTS, or (any deploy) the VERIFIED email listed exactly in
+  // ASK_MINDY_TRACE_ACCOUNTS (the scheduled regression's test account). The staging model selector stays env-only.
+  const traceTurn = TRACE_EVENTS || traceAccountEnabled(auth.authenticated ? auth.email : null);
   if (!auth.authenticated || !auth.email) {
     return new Response(JSON.stringify({ error: auth.error || 'Unauthorized' }), {
       status: 401,
@@ -535,11 +610,21 @@ export async function POST(request: NextRequest) {
   // `context: { kind: 'opportunity', notice_id }` is parsed on every turn, flag or not. The client sends only
   // the notice id; the record and its buyer/contact/incumbent facts are loaded here, never taken from the client.
   // The legacy card-chat path (per-turn credits for non-Pro + its narrowed tool list) still exists only behind
-  // MAP_CARD_CHAT_ENABLED, which is off in production; with it off, a selected notice changes the context only:
-  // the Pro gate, the full tool set and the CURRENT_FIND contract are unchanged.
-  const cardFlag = isCardChatEnabled();
+  // MAP_CARD_CHAT_ENABLED (off in production), or (flag off) a session-verified synthetic account on
+  // MAP_CARD_CHAT_ALLOWLIST. Nothing the client sends can turn this on: the email and auth method come from
+  // verifyUserOwnsEmail above. With both off, a selected notice changes the context only: the Pro gate,
+  // the full tool set and the CURRENT_FIND contract are unchanged.
+  const cardGate = cardChatGate({ email: auth.email, authMethod: auth.method });
+  const cardFlag = cardGate.enabled;
   const selectedCtx = parseOpportunityContext((body as { context?: unknown }).context);
   const cardCtx = cardFlag ? selectedCtx : null;
+  if (cardGate.via === 'allowlist' && cardCtx) {
+    // Audit trail for every production-route acceptance turn (synthetic @example.com accounts only).
+    console.info('[card-chat:allowlist]', JSON.stringify({
+      email: auth.email, notice_id: cardCtx.noticeId, turn_id: parseTurnId(body.turn_id),
+      replay_only: body.replay_only === true, at: new Date().toISOString(),
+    }));
+  }
   const turnCredits = cardChatTurnCredits();
   // Charge once per question: a question already answered is replayed from its saved copy BEFORE any balance
   // check (it was paid for once already), with no model call and no debit.
@@ -572,6 +657,12 @@ export async function POST(request: NextRequest) {
     }), { status: access.status, headers: { 'Content-Type': 'application/json' } });
   }
   const cardBillable = access.billable;
+  // Eric (2026-11-25): Ask Mindy on the Map is the Claude MCP replacement, so a card turn runs the FULL pipeline
+  // (intelligence gate, fit ranking, research workflow, strategy plan, documents, every private tool), with the
+  // selected notice as an added context block; every feature flag still applies exactly as on a plain turn.
+  // EXCEPT a BILLED card turn (a non-Pro caller paying cardChatTurnCredits per answer): its reduced pipeline is
+  // kept unchanged, because giving paid-tier capabilities for the flat card price is a pricing decision for Eric.
+  const reducedCardTurn = !!cardCtx && cardBillable;
   // A billable card question must carry its turn id: without one a retry could not be recognized, and the
   // route would have no saved copy to replay.
   if (cardBillable && !turnId) return jsonResponse({ error: 'turn_id_required' }, 400);
@@ -674,8 +765,11 @@ export async function POST(request: NextRequest) {
       // A client that disconnected makes enqueue/close throw. That must never be mistaken for a
       // tool failure (it would inject a "tools unavailable" note after a completed write), and it
       // must never skip cost recording or persistence: both are wrapped and never throw.
-      const send = (obj: unknown) => {
-        if (clientGone || ended) return;
+      // Once the watchdog claims the timeout (turnTimedOut), only the watchdog may emit events or
+      // close the stream so an early-error branch can never send `done` before the private-docs
+      // marker write settles (#3111).
+      const send = (obj: unknown, fromWatchdog = false) => {
+        if (clientGone || ended || (turnTimedOut && !fromWatchdog)) return;
         try { controller.enqueue(encoder.encode(sseEvent(obj))); } catch { clientGone = true; }
       };
       const closeStream = () => {
@@ -683,28 +777,79 @@ export async function POST(request: NextRequest) {
         ended = true;
         try { controller.close(); } catch { clientGone = true; }
       };
+      // True once this conversation has read private pursuit documents (this turn or an earlier one): web search is off.
+      const privateDocsReadFlag = { read: false };
+      // True ONLY when THIS turn loaded private pursuit documents (so a durable marker must be written before `done`).
+      let privateDocsReadThisTurn = false;
+      // True once the KV session lock has already been written eagerly when private excerpts were loaded.
+      let privateDocsPreLocked = false;
+      let pendingPrivateDocsPersist: Promise<InsertExchangeResult> | null = null;
+      let privateDocsNoticeSent = false;
+      const notifyPrivateDocsMarkerLost = (fromWatchdog = false) => {
+        if (privateDocsNoticeSent || clientGone || ended || (turnTimedOut && !fromWatchdog)) return;
+        privateDocsNoticeSent = true;
+        send({
+          type: 'notice',
+          code: PRIVATE_DOCS_MARKER_UNPERSISTED_CODE,
+          message: PRIVATE_DOCS_MARKER_UNPERSISTED_NOTICE,
+        }, fromWatchdog);
+      };
       // A7 turn watchdog: whatever is still waiting (a provider, a tool, a database read), the customer gets
       // an error and the stream ends before the platform limit. A card turn is released (free, re-askable)
       // instead of staying locked in progress for its lease.
+      // #3111: if this turn read private documents, wait (bounded) for the durable marker before sending `done`.
       const watchdog = setTimeout(() => {
-        if (ended) return;
+        if (ended || turnTimedOut) return;
         turnTimedOut = true;
         console.error('[chat] turn deadline reached after', deadlines.turnMs, 'ms');
         try { answerAbort?.abort(new ChatTimeoutError('turn', deadlines.turnMs)); } catch { /* already done */ }
         void answerReader?.cancel().catch(() => {});
-        send({ type: 'error', code: 'turn_timeout', message: customerErrorMessage('turn_timeout') });
-        send({ type: 'done' });
-        closeStream();
         if (claimToken && turnId && !turnSettled) {
           turnSettled = true;
           void failCardTurn({ turnId, claimToken, reason: 'turn_timeout' })
             .catch((e) => console.error('[chat] card turn fail-mark failed:', (e as Error)?.message));
+        }
+        const finalizeTimeout = () => {
+          send({ type: 'error', code: 'turn_timeout', message: customerErrorMessage('turn_timeout') }, true);
+          send({ type: 'done' }, true);
+          closeStream();
+        };
+        if (privateDocsReadThisTurn) {
+          void awaitPrivateDocsMarkerBeforeDone({
+            privateDocsRead: true,
+            pendingPersist: pendingPrivateDocsPersist,
+            writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
+          }).then(({ durable }) => {
+            if (!durable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost(true);
+            finalizeTimeout();
+          });
+        } else {
+          finalizeTimeout();
         }
       }, researchTurn ? RESEARCH_TURN_MS : deadlines.turnMs);
 
       try {
         // Tell client which session this exchange belongs to right away
         send({ type: 'session', sessionId });
+
+        // Help answers (beta, ASK_MINDY_HELP_ANSWERS, default off; src/lib/ask-mindy/help-answers.ts): a plain how-to
+        // question is answered from the register, with no tools and no research run. No match, card chat, or a turn
+        // with screenshots falls through unchanged.
+        const help = !cardCtx && !turnImages.length && helpAnswersEnabledFor(auth.email)
+          ? helpAnswerFor(splitViewPreamble(message).rest || message, { hasAttachedOpportunity: !!selectedCtx, actionsEnabled: false })
+          : null;
+        if (help) {
+          send({ type: 'token', content: help.text });
+          send({ type: 'citations', sources: [] });
+          send({ type: 'done' });
+          closeStream();
+          persistExchange({
+            email: auth.email!, sessionId, userMessage: message, assistantMessage: help.text, citedSources: [],
+            tokensUsed: 0, latencyMs: Date.now() - startedAt,
+            trace: { engine: 'help_answer', help_id: help.id, help_kind: help.kind },
+          }).catch((err) => console.error('[chat] persist failed:', err));
+          return;
+        }
 
         // Load ONLY the bidder profile for context. The ENTIRE RAG corpus — the 8-year
         // teaching/curriculum chunks AND the podcast episodes — was REMOVED (Eric 2026-08-02:
@@ -742,7 +887,7 @@ export async function POST(request: NextRequest) {
         // Market questions: gather evidence -> record checks -> analyst -> independent evaluator -> publish only on
         // pass, else disclose. The chat answer and the report brief come from the same decision. Any other turn, or a
         // turn where the customer's own words name no work, falls through to the existing path unchanged.
-        if (!cardCtx && !researchTurn && intelligenceGateEnabledFor(auth.email)) {
+        if (!reducedCardTurn && !researchTurn && intelligenceGateEnabledFor(auth.email)) {
           const ask = splitViewPreamble(message).rest || message;
           const eligible = gateEligible(ask);
           const work = eligible.ok ? await extractWorkPhrase(ask).catch(() => null) : null;
@@ -753,6 +898,9 @@ export async function POST(request: NextRequest) {
             try {
               gate = await runIntelligenceGate({
                 question: ask,
+                // A card turn: the notice the customer is looking at is a known candidate, checked and ranked with the rest,
+                // but only while it is OPEN (active, deadline not passed); never counted as a search match (gate).
+                ...(cardCtx && cardRecord && cardOpenItemForGate(cardRecord) ? { knownOpenItems: [cardOpenItemForGate(cardRecord)!] } : {}),
                 reportInput: { keyword: work, state: eligible.state ?? undefined, userEmail: profileEmail || undefined } as Parameters<typeof runIntelligenceGate>[0]['reportInput'],
                 states: eligible.states,
                 profile: gateProfile.text,
@@ -775,6 +923,16 @@ export async function POST(request: NextRequest) {
               send({ type: 'citations', sources: [] });
               send({ type: 'done' });
               closeStream();
+              // A claimed card turn is completed here too, so a retry replays this answer (charge-once unchanged:
+              // only a non-billed card turn reaches the gate, so the credits are always 0).
+              if (claimToken && turnId && !cardBillable) {
+                try {
+                  await completeCardTurn({ turnId, claimToken, email: auth.email!, answer: gate.answer, citedSources: [], sessionId, credits: 0 });
+                  turnSettled = true;
+                } catch (completeErr) {
+                  console.error('[chat] card turn completion (gate) failed:', (completeErr as Error)?.message);
+                }
+              }
               const { analystIn, analystOut, evalIn, evalOut } = gate.cost;
               void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_analyst', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5', usage: { prompt_tokens: analystIn, completion_tokens: analystOut } });
               void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_evaluator', provider: 'anthropic', model: process.env.ASK_MINDY_EVALUATOR_MODEL || 'claude-sonnet-5-5', usage: { prompt_tokens: evalIn, completion_tokens: evalOut } });
@@ -809,7 +967,7 @@ export async function POST(request: NextRequest) {
         // Ask Mindy fit ranking (ASK_MINDY_RECIPES, default off; src/lib/ask-mindy/compose.ts). Off → nothing is
         // loaded and no note is added. On → the company profile loads in parallel through the strict acting
         // scope only (never a raw email); a refused or failed load just means no ranking note (value first).
-        const fitRankingOn = !cardCtx && askMindyRecipesEnabledFor(auth.email);
+        const fitRankingOn = !reducedCardTurn && askMindyRecipesEnabledFor(auth.email);
         const fitProfileP = fitRankingOn ? loadCompanyProfile(actingScope).catch(() => null) : null;
         // The profile's STATUS is kept (2026-11-22): a failed read used to look exactly like an empty profile, so
         // the answer treated a known company as unknown and asked again for details given earlier.
@@ -817,7 +975,8 @@ export async function POST(request: NextRequest) {
         const profile: BidderProfile = profileResult?.profile ?? {};
         const { rec: noticeRecord, origin: noticeOrigin, mention: mentionedNotice, facts: noticeFacts } = await noticeP;
         cardRecord = noticeRecord;
-        const userProfileBlock = formatProfileForPrompt(profile) + (
+        const profileText = formatProfileForPrompt(profile);
+        const userProfileBlock = profileText + (profileText.trim() ? `\n\n${QUESTION_OVER_PROFILE}` : '') + (
           !profileEmail
             ? '\n\nCOMPANY PROFILE NOT USED this turn: the acting workspace could not be confirmed, so no saved company profile applies. Say so if fit matters; use only what the customer has said in this conversation, and do not ask again for details they already gave.'
             : profileResult?.status === 'unavailable'
@@ -836,12 +995,12 @@ export async function POST(request: NextRequest) {
         // Sections the customer named for the document ("executive summary, risks, actions and sources"): the planner
         // is told to carry them and create_document completes any it left out from the document's own statements.
         const requestedSections = requestedDocSections(customerAskForContract);
-        const fmpTextAsk = !cardCtx && isFederalMarketProfileRequest(customerAskForContract);
+        const fmpTextAsk = !reducedCardTurn && isFederalMarketProfileRequest(customerAskForContract);
         // Federal Strategy Plan (ASK_MINDY_STRATEGY_PLAN, default off; src/lib/ask-mindy/strategy-plan.ts): a plan for
         // this company runs the EXISTING Federal Market Profile research workflow (phase machine, write-up validator,
         // create_document preview/export) with the general strategy contract and the saved company profile as its
         // first input. Off -> this turn is exactly as before.
-        const strategyPlanAsk = !cardCtx && !fmpTextAsk && askMindyStrategyPlanEnabledFor(auth.email) && isStrategyPlanRequest(customerAskForContract);
+        const strategyPlanAsk = !reducedCardTurn && !fmpTextAsk && askMindyStrategyPlanEnabledFor(auth.email) && isStrategyPlanRequest(customerAskForContract);
         const federalMarketProfileAsk = fmpTextAsk || strategyPlanAsk;
         const strategyProfile: StrategyProfileInput | null = strategyPlanAsk
           ? await loadCompanyProfile(actingScope)
@@ -850,7 +1009,7 @@ export async function POST(request: NextRequest) {
           : null;
         const strategyCompany: FmpCompanyContext | null = strategyProfile ? strategyCompanyContext(strategyProfile) : null;
         const findContract = rulesLayer ? rulesLayerFindContract() : CURRENT_FIND_CHAT_CONTRACT;
-        const hostContract = cardCtx
+        const hostContract = reducedCardTurn
           ? ''
           : strategyPlanAsk
             ? `\n\n${STRATEGY_PLAN_CHAT_CONTRACT}`
@@ -859,6 +1018,10 @@ export async function POST(request: NextRequest) {
               : `\n\n${findContract}`;
         const rulesBlock = !rulesLayer ? '' : federalMarketProfileAsk ? `\n\n${ASK_MINDY_RULES_LAYER}` : `\n\n${askMindyRulesPromptBlock()}`;
         const systemPrompt = SYSTEM_PROMPT_TEMPLATE.replace('{today}', today).replace('{userProfile}', userProfileBlock)
+          // The least-competition / where-to-start method (Claude + MCP's), for standard answers too (same tools).
+          + `\n\n${COMPETITION_AND_START_PLAYBOOK}`
+          // Date kinds, thin results inside the reporting lag, channels no platform can see (Eric, 2026-11-28).
+          + `\n\n${ANSWER_TRUST_RULES}`
           + hostContract
           + rulesBlock;
         // Step 2–8: self-report → pathways → vehicles → market size → contacts → web gap → write-up.
@@ -906,23 +1069,63 @@ export async function POST(request: NextRequest) {
         const sectionedRoute = routeSectionedReport({
           requested: requestedSections,
           asksForReport: !federalMarketProfileAsk && (isDocumentCreationRequest(customerWords) || isMarketResearchRequest(customerWords)),
-          createAvailable: !cardCtx && vaultDocEnabledFor('generate', auth.email),
+          createAvailable: !reducedCardTurn && vaultDocEnabledFor('generate', auth.email),
           hasPriorResearch: (Array.isArray(body.history) ? body.history : []).some((h: { role?: string; content?: unknown }) => h?.role === 'assistant' && String(h.content ?? '').trim().length > 0),
         });
         const sectionedDocument = sectionedRoute.route === 'document';
         const plannerBuildsDocuments = vaultDocEnabledFor('generate', auth.email) && (isDocumentCreationRequest(customerWords) || sectionedDocument);
         let plannerDocumentText: string | null = null;
-        if (isVaultChatDocumentsEnabled(auth.email) && profileEmail && body.sessionId === sessionId) {
-          const loaded = await loadChatDocumentTexts(getSupabase(), { sessionId, ownerEmail: profileEmail });
-          if (loaded.ok) {
-            documentContext = buildDocumentContext(loaded.value, customerWords);
-            if (plannerBuildsDocuments) plannerDocumentText = buildPlannerDocumentContext(loaded.value, customerWords);
-          } else documentsNotice = `documents:${loaded.reason}`;
+        if (isVaultChatDocumentsEnabled(auth.email) && profileEmail) {
+          // This conversation's uploads, plus any Vault documents picked from My Documents for this question
+          // (never in card chat). Both are read by the acting-scope owner; a picked id from another account matches
+          // nothing. Same fenced, budgeted context either way.
+          const docs: ChatDocumentText[] = [];
+          if (body.sessionId === sessionId) {
+            const loaded = await loadChatDocumentTexts(getSupabase(), { sessionId, ownerEmail: profileEmail });
+            if (loaded.ok) docs.push(...loaded.value);
+            else documentsNotice = `documents:${loaded.reason}`;
+          }
+          const pickedIds = cardCtx ? [] : parsePickedVaultDocIds(body.vaultDocuments);
+          if (pickedIds.length) {
+            const picked = await loadVaultDocumentTextsByIds(getSupabase(), { ids: pickedIds, ownerEmail: profileEmail });
+            if (picked.ok) { for (const d of picked.value) if (!docs.some((x) => x.id === d.id)) docs.push(d); }
+            else documentsNotice = documentsNotice || `picked_documents:${picked.reason}`;
+          }
+          if (docs.length) {
+            documentContext = buildDocumentContext(docs, customerWords);
+            if (plannerBuildsDocuments) plannerDocumentText = buildPlannerDocumentContext(docs, customerWords);
+          }
         }
         if (documentContext) messages.push({ role: 'system', content: documentContext.block });
+        // Connected files (CONNECTED_APPS, default off; never in card turns): files the customer picked from a
+        // connected Google Drive / OneDrive, READ BY THE SERVER for this turn (handles verified against the acting
+        // scope and owner) and given to the answer step as fenced, untrusted text. The planner sees names only.
+        // The text lives in this turn's memory only: never saved to chat history, the trace or logs.
+        const connectedFiles = !cardCtx && connectedAppsEnabledFor(auth.email)
+          ? await loadConnectedFilesContext(body.connectedFiles, actingScope, customerWords)
+          : null;
+        if (connectedFiles?.block) messages.push({ role: 'system', content: connectedFiles.block });
+        if (documentContext || connectedFiles?.block) messages.push({ role: 'system', content: ATTACHED_FACTS_SOURCED });
+        // Where the file controls are: the Map drawer has none, so a Map turn points to Ask Mindy in the left sidebar
+        // (production 2026-11-27). Card turns have no file controls to point to.
+        const fileHint = cardCtx ? null : fileControlsNote({
+          surface: parseActionSurface(body),
+          uploads: isVaultChatDocumentsEnabled(auth.email),
+          connected: connectedAppsEnabledFor(auth.email),
+        });
+        if (fileHint) messages.push({ role: 'system', content: fileHint });
         // Category caveat grounded by the work the customer named in THIS message (janitorial → AbilityOne).
         const categoryNote = abilityOneCaveat(customerWords, interpretCapabilityNaics(customerWords).codes);
         if (categoryNote) messages.push({ role: 'system', content: categoryNote });
+        // A plan / report / file request is DELIVERED in this answer; a format chat cannot produce gets one line
+        // (src/lib/chat/deliverable-requests.ts — Agent 4 S3 "offer, then nothing").
+        // Only for callers who CANNOT create files here: with create_document available (VAULT_GENERATED_FILES, not
+        // card chat) the document flow above owns the request, and "this chat cannot attach files" would be false.
+        // …except a format create_document cannot produce (PowerPoint): the note then still applies (Codex pre-check, 2026-12-06).
+        const unsupportedDocFormat = isUnsupportedDocumentFormat(detectDeliverableRequest(customerWords));
+        const docToolOwns = !cardCtx && vaultDocEnabledFor('generate', auth.email) && !unsupportedDocFormat;
+        const deliverable = docToolOwns ? null : deliverableNote(customerWords, today);
+        if (deliverable) messages.push({ role: 'system', content: deliverable });
 
         // Trim history to last HISTORY_LIMIT messages for prompt-size budget.
         const history = Array.isArray(body.history) ? body.history.slice(-HISTORY_LIMIT) : [];
@@ -948,7 +1151,7 @@ export async function POST(request: NextRequest) {
         // find_my_documents stays the right call. Never in card chat (create_document is not offered there).
         const turnTrace0: string[] = []; // notices recorded before the turn trace exists
         let revision: (RevisionTarget & { block: string }) | null = null;
-        const revisionTarget = !cardCtx && profileEmail && vaultDocEnabledFor('generate', auth.email)
+        const revisionTarget = !reducedCardTurn && profileEmail && vaultDocEnabledFor('generate', auth.email)
           ? resolveRevisionTarget(customerWords, priorLedgers) : null;
         if (revisionTarget) {
           const { data: doc, error: docErr } = await getSupabase().from('user_boilerplate_docs')
@@ -1046,8 +1249,11 @@ export async function POST(request: NextRequest) {
         if (outsideWebNote) turnTrace0.push('fmp_outside_web_note');
         if (writeupNote) turnTrace0.push('fmp_writeup_note');
         if (cardContext) toolRoundMessages.push({ role: 'system', content: cardContext.block });
+        // The planner sees the deliverable request too, so it searches first when nothing has been found yet.
+        if (deliverable) toolRoundMessages.push({ role: 'system', content: deliverable });
         // The planner sees which documents exist, not their text.
         if (documentContext) toolRoundMessages.push({ role: 'system', content: documentContext.manifest });
+        if (connectedFiles?.manifest) toolRoundMessages.push({ role: 'system', content: connectedFiles.manifest });
         // create_document only: the uploaded text (fenced, with document ids) so the document can include it.
         if (plannerDocumentText) toolRoundMessages.push({ role: 'system', content: plannerDocumentText });
         for (const n of ledgerSystemNotes) toolRoundMessages.push({ role: 'system', content: n });
@@ -1066,9 +1272,7 @@ export async function POST(request: NextRequest) {
         const staging = stagingModelConfig(request.headers.get(STAGING_CONFIG_HEADER), TRACE_EVENTS);
         const overBudgetEarly = staging?.config.overBudget ?? await isUserOverBudget(email).catch(() => false);
         const modelEnv: Record<string, string | undefined> = staging ? { ...process.env, ...staging.config.env } : process.env;
-        const chatModelEarly = budgetDowngradeActive(modelEnv, overBudgetEarly)
-          ? (modelEnv.LLM_OPENAI_MODEL || 'gpt-4o-mini')
-          : (modelEnv.CHAT_OPENAI_MODEL || 'gpt-4o');
+        const chatModelEarly = resolveChatModel(modelEnv, budgetDowngradeActive(modelEnv, overBudgetEarly));
 
         // ── Mindy Chat v2: Data Core tool round (PRD-mindy-chat-data-core §5a) ──
         // ONE non-streamed pre-flight call offering the Data Core tools:
@@ -1083,7 +1287,7 @@ export async function POST(request: NextRequest) {
         // tool executor (src/lib/chat/chat-tool-executor.ts); the planner is chosen by
         // resolvePlannerChain (gpt-4o default, no untested fallbacks); failures are recorded.
         let toolProvider = ''; let toolModel = '';
-        let toolUsageForCost: { prompt_tokens?: number; completion_tokens?: number } | null = null;
+        let toolUsageForCost: TokenUsage | null = null;
         // Per-turn trace (persisted on the assistant message). Ids, names and statuses only:
         // never tool arguments or result bodies.
         const turnTrace: {
@@ -1112,6 +1316,8 @@ export async function POST(request: NextRequest) {
         if (noticeFacts) turnTrace.notices.push(`selected_notice_incumbent:${noticeFacts.incumbent.finding}`);
         if (capabilityNote) turnTrace.notices.push('capability_interpreted');
         if (documentContext) turnTrace.notices.push(`documents:${documentContext.docCount}`);
+        // Counts only: no file name, handle or text in the stored trace.
+        if (connectedFiles && (connectedFiles.accepted || connectedFiles.dropped)) turnTrace.notices.push(`connected_files:${connectedFiles.accepted}:read=${connectedFiles.read}${connectedFiles.failed ? `:failed=${connectedFiles.failed}` : ''}${connectedFiles.dropped ? `:dropped=${connectedFiles.dropped}` : ''}`);
         if (documentsNotice) turnTrace.notices.push(documentsNotice);
         turnTrace.notices.push(...turnTrace0);
         if (staging) turnTrace.notices.push(`staging_model_config:${staging.name}`);
@@ -1168,7 +1374,69 @@ export async function POST(request: NextRequest) {
         try {
           if (actingScope.kind === 'client') turnTrace.notices.push('acting_scope:client_workspace');
           if (actingScope.kind === 'unavailable') turnTrace.notices.push('acting_scope:unavailable');
-          const tier0Runtime = makeTier0Tools(getSupabase(), actingScope);
+          // Every pursuit-document text read this turn joins search_web's document guard, so a private excerpt (and any
+          // third-party PII in it) can never be copied into an outside search query (Codex on #2091).
+          const pursuitDocTexts: string[] = [];
+          // Once a conversation has read private pursuit documents, web search is OFF for the rest of it (structural, not
+          // a pattern guard): an earlier turn's read is recorded in the persisted trace; an unreadable trace fails closed.
+          if (await sessionHasReadPrivateDocs(sessionId)) privateDocsReadFlag.read = true;
+          const pursuitDocs: PursuitDocsReader = {
+            // Owner, or a member / authorized coach of the pursuit's workspace (#2086). A missing
+            // pursuit and someone else's answer the same way.
+            // Owner, an authorized coach, or an explicit member whose pursuit author is a real member (never
+            // workspace_id alone); an unknown membership reads as 'documents unavailable', never 'no documents'.
+            authorize: (pipelineId) => authorizePursuitDocumentRead(getSupabase(), request, auth.email!, pipelineId),
+            load: async (pipelineId) => {
+              const { data, error } = await getSupabase()
+                .from('pursuit_documents')
+                // truncation-ok: ONE pipeline_id (max 39 docs measured 2026-08-23); excerpts are chosen downstream.
+                .select('filename, doc_kind, extracted_text')
+                .eq('pipeline_id', pipelineId)
+                .not('extracted_text', 'is', null)
+                .limit(PURSUIT_DOC_LOAD_CAP + 1); // one extra row tells us more exist than we read
+              if (error) {
+                console.error('[chat] pursuit_documents query error:', error.message);
+                return { data: null, error, truncated: false };
+              }
+              const rows = (data as PursuitDocText[] | null) ?? null;
+              const truncated = !!rows && rows.length > PURSUIT_DOC_LOAD_CAP;
+              const kept = rows ? rows.slice(0, PURSUIT_DOC_LOAD_CAP) : null;
+              if ((kept ?? []).length > 0) {
+                // Fail closed: commit the durable KV session lock BEFORE any private excerpt can be returned to the
+                // model, streamed to the client, or stored for card replay. If the lock cannot be written durably,
+                // withhold all excerpts so no private text can ever enter an unlocked conversation (Reviewer B on #2091).
+                if (!privateDocsPreLocked) {
+                  try {
+                    const lockTimeoutMs = Math.min(3000, Math.max(20, Math.floor(deadlines.toolMs / 2)));
+                    const lockResult: unknown = await withTimeout(
+                      Promise.resolve().then(() => kv.set(privateDocsKvKey(sessionId), '1')),
+                      lockTimeoutMs,
+                      'private_docs_lock',
+                    );
+                    if (lockResult === null || lockResult === false) {
+                      throw new Error('private_docs_lock_not_confirmed');
+                    }
+                    privateDocsPreLocked = true;
+                  } catch (lockErr) {
+                    console.error('[chat] eager private-docs lock write failed; withholding pursuit documents:', lockErr instanceof Error ? lockErr.message : String(lockErr));
+                    turnTrace.notices.push('private_docs_lock_unavailable');
+                    return {
+                      data: null,
+                      error: { message: 'private_docs_lock_unavailable' },
+                      truncated: false,
+                    };
+                  }
+                }
+                for (const d of kept ?? []) if (d?.extracted_text) pursuitDocTexts.push(String(d.extracted_text));
+                if ((kept ?? []).length > 0) privateDocsReadFlag.read = true;
+                privateDocsReadThisTurn = true;
+              }
+              return { data: kept, error, truncated };
+            },
+          };
+          // Private pursuit documents need a REAL session (Supabase or the Mindy sign-in session). An email-action link
+          // token authenticates other routes but never these reads: a forwarded alert link must not open private files.
+          const tier0Runtime = makeTier0Tools(getSupabase(), actingScope, undefined, { pursuitDocs, strongAuth: auth.method === 'session' });
           const turnSessionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId) ? sessionId : null;
           // find_my_documents (Vault documents, metadata then excerpts) — behind VAULT_ASK_MINDY_UPLOADS.
           const myDocs = isVaultChatDocumentsEnabled(auth.email) ? makeMyDocumentsTool(getSupabase(), actingScope, { chatSessionId: body.sessionId === sessionId ? turnSessionId : null }) : null;
@@ -1192,7 +1460,10 @@ export async function POST(request: NextRequest) {
               callerEmail: auth.email!,
               request,
               chatSessionId: body.sessionId === sessionId ? turnSessionId : null,
+              ...(vaultEpoch ? { epoch: vaultEpoch } : {}),
               ...(requestedSections.length ? { requestedSections } : {}),
+              // Research loops: a report missing its "How They Buy Now" section is refused once so the model can fix it.
+              ...(researchTurn ? { retryForHeading: true } : {}),
               // Read dates / links / record ids for DocSources, from this turn's tool results and earlier signed ledgers.
               provenance: () => provenanceRecords(turnSources, priorLedgers.flatMap((l) => l.entries)),
               // FMP step-8 validator: refuse incomplete / banned profiles before Vault save.
@@ -1204,12 +1475,26 @@ export async function POST(request: NextRequest) {
                 : {}),
             })
             : null;
+          // Connected apps Slice B: save an email DRAFT in the customer's own Gmail / Outlook (never sends). Flag
+          // CONNECTED_APPS + allowlist AND CONNECTED_APPS_DRAFTS_ALLOWLIST (its own gate); never in card chat. The acting scope is re-resolved on every call, and the
+          // recipient is kept only when this turn's public records (or the attached notice's contacts) cite it.
+          const emailDraft = !cardCtx && connectedAppsDraftsEnabledFor(auth.email)
+            ? makeEmailDraftTool({
+              resolveScope: () => resolveChatActingScope(auth.email!, request),
+              callerEmail: auth.email!,
+              verifiedSources: (): VerifiedSource[] => [
+                ...verifiedSourcesForEmailDraft(turnSources),
+                ...(noticeRecord ? [{ text: JSON.stringify((noticeRecord as { points_of_contact?: unknown }).points_of_contact ?? '') }] : []),
+              ],
+            })
+            : null;
           // Server-side web-search controls (per-turn cap, privacy guard, usage log): search-web-tool.ts.
           // Every document excerpt this turn has seen: the attached block plus each find_my_documents result.
-          const turnDocumentTexts: string[] = documentContext?.block ? [documentContext.block] : [];
+          const turnDocumentTexts: string[] = [documentContext?.block, connectedFiles?.block].filter((t): t is string => !!t);
           const searchWeb = makeSearchWebTool({
             forbidden: { emails: [auth.email, vaultEmailFor(actingScope)] },
-            documentText: () => turnDocumentTexts.join('\n'),
+            documentText: () => [...turnDocumentTexts, ...pursuitDocTexts].join('\n'),
+            disabled: () => privateDocsReadFlag.read,
             attribution: { callerKey: callerKeyFor(auth.email), sessionId: turnSessionId },
           });
           // read_web_page (research mode only, RM-3): URLs from this turn's search results or the customer's words; page
@@ -1218,8 +1503,20 @@ export async function POST(request: NextRequest) {
           const readPage = researchTurn
             ? makeReadWebPageTool({ allowedUrls: () => turnWebUrls, onPageText: (t) => { turnDocumentTexts.push(t); } })
             : null;
-          const privateDefs = [...TIER0_TOOL_DEFS, SEARCH_WEB_TOOL_DEF, ...(readPage ? [READ_WEB_PAGE_TOOL_DEF] : []), ...(myDocs ? [MY_DOCUMENTS_TOOL_DEF] : []), ...(genDoc ? [CREATE_DOCUMENT_TOOL_DEF] : [])];
-          const privateNames = new Set([...TIER0_TOOL_NAMES, SEARCH_WEB, ...(readPage ? [READ_WEB_PAGE] : []), ...(myDocs ? [FIND_MY_DOCUMENTS] : []), ...(genDoc ? [CREATE_DOCUMENT] : [])]);
+          // App actions (beta, ASK_MINDY_APP_ACTIONS + allowlist): never on card turns, and only where the asking page has
+          // at least one registered action. The model's call is validated against the registry before anything is sent.
+          const actionSurface = parseActionSurface(body);
+          const actions: AppActionProposer | null = !cardCtx && appActionsEnabledFor(auth.email) && actionNamesFor(actionSurface).length
+            ? createAppActionProposer({ surface: actionSurface, hasPro: chatPro, actingScope: actingScope.kind, emit: (evt) => send(evt) })
+            : null;
+          const actionDefs = actions ? [proposeAppActionToolDef(actions.surface)] : [];
+          const privateDefs = [...TIER0_TOOL_DEFS, ...actionDefs, SEARCH_WEB_TOOL_DEF, LAB_SUPPLIER_INFO_TOOL_DEF, LOOKUP_RULES_TOOL_DEF, SEARCH_DIBBS_TOOL_DEF, ...(readPage ? [READ_WEB_PAGE_TOOL_DEF] : []), ...(myDocs ? [MY_DOCUMENTS_TOOL_DEF] : []), ...(genDoc ? [CREATE_DOCUMENT_TOOL_DEF] : []), ...(emailDraft ? [EMAIL_DRAFT_TOOL_DEF] : [])];
+          const privateNames = new Set([...TIER0_TOOL_NAMES, ...(actions ? [PROPOSE_APP_ACTION] : []), SEARCH_WEB, LAB_SUPPLIER_INFO, LOOKUP_RULES, SEARCH_DIBBS, ...(readPage ? [READ_WEB_PAGE] : []), ...(myDocs ? [FIND_MY_DOCUMENTS] : []), ...(genDoc ? [CREATE_DOCUMENT] : []), ...(emailDraft ? [CREATE_EMAIL_DRAFT] : [])]);
+          const blockedToolNames = cardCtx
+            ? actionOwnedWriteToolsFor('map')
+            : actions
+              ? actionOwnedWriteToolsFor(actions.surface)
+              : null;
           const executor = createChatToolExecutor({
             userEmail: auth.email!,
             ...(actingScope.kind === 'client' ? { vaultEmail: actingScope.vaultEmail } : {}),
@@ -1229,13 +1526,23 @@ export async function POST(request: NextRequest) {
               defs: privateDefs,
               names: privateNames,
               execute: (n, a) => {
+                if (actions && n === PROPOSE_APP_ACTION) {
+                  const r = actions.propose(a);
+                  const last = actions.log[actions.log.length - 1];
+                  if (last) turnTrace.notices.push(`app_action:${last.name || 'unknown'}:${last.outcome}`);
+                  return Promise.resolve(r);
+                }
                 if (n === SEARCH_WEB) {
                   return searchWeb.execute(a).then((r) => {
                     for (const x of (r.results as Array<{ url?: string }> | undefined) || []) if (x?.url) turnWebUrls.push(String(x.url));
                     return r;
                   });
                 }
+                if (n === LAB_SUPPLIER_INFO) return makeLabDirectoryTool().execute(a);
+                if (n === LOOKUP_RULES) return makeRulesLookupTool().execute(a);
+                if (n === SEARCH_DIBBS) return makeDibbsTool().execute(a);
                 if (readPage && n === READ_WEB_PAGE) return readPage.execute(a);
+                if (emailDraft && n === CREATE_EMAIL_DRAFT) return emailDraft.execute(a);
                 if (myDocs && n === FIND_MY_DOCUMENTS) {
                   return myDocs.execute(a).then((r) => {
                     try { turnDocumentTexts.push(JSON.stringify(r)); } catch { /* unserializable result: nothing to guard */ }
@@ -1255,20 +1562,37 @@ export async function POST(request: NextRequest) {
                 return tier0Runtime.execute(n, a);
               },
             },
-            // Card chat offers only its opportunity tools (narrowing; the policy still applies).
-            ...(cardCtx ? { allowedToolNames: CARD_CHAT_TOOLS } : {}),
+            // A billed card turn offers only the card's opportunity tools (narrowing; the policy still applies). Every
+            // other turn, including a non-billed card turn, gets the full private tool set.
+            ...(reducedCardTurn ? { allowedToolNames: CARD_CHAT_TOOLS } : {}),
+            // App actions own saved-search writes on the Map: the direct (unconfirmed) schedule tools are not offered.
+            // Card turns live on the Map and never build an AppActionProposer, so block the Map's action-owned write
+            // tools on every card turn too — a Pro card turn must not bypass confirmation on alert writes.
+            ...(blockedToolNames ? { blockedToolNames } : {}),
             toolTimeoutMs: (n) => toolTimeoutMs(n, deadlines),
             // Research mode: SAM-backed tools read Mindy's caches only (zero live SAM calls).
             ...(researchTurn ? { samCacheOnly: true } : {}),
+            // App actions: every successful result is this turn's evidence for map.open_record.
+            ...(actions ? { onResult: (n: string, c: string) => actions.observeToolResult(n, c) } : {}),
           });
+          if (actions) {
+            turnTrace.notices.push(`app_actions_offered:${actions.surface}`);
+            if (!researchTurn) messages.push({ role: 'system', content: APP_ACTIONS_NOTE });
+          }
 
           // ── RESEARCH MODE: Claude runs its own loop over the same catalog (src/lib/ask-mindy/research-mode.ts). ──
           if (researchTurn) {
             const rmStarted = Date.now();
-            const model = researchModel();
+            // Beta label: the chat tags this answer and its progress line (only research turns carry it).
+            send({ type: 'mode', mode: 'research', beta: true, label: RESEARCH_BETA_LABEL });
+            // A preview staging config may name the research model (benchmark arms); production reads the env.
+            const model = researchModel(modelEnv);
             const rmTrace: Record<string, unknown> = {
-              engine: 'research_mode', model,
+              engine: 'research_mode', model, beta: true, label: RESEARCH_BETA_LABEL,
               ...(turnImages.length ? { screenshots: turnImages.length } : {}),
+              // Counts only (never file text): proves the attached files reached the research model.
+              ...(documentContext ? { documents: documentContext.docCount } : {}),
+              ...(connectedFiles?.block ? { connected_files: connectedFiles.read } : {}),
               ...(researchCap ? { research_cap: { plan: researchCap.plan, cap: researchCap.cap, used: researchCap.used, ...(researchCap.countUnknown ? { count_unknown: true } : {}) } } : {}),
             };
             // Awaited: after() keeps the function alive only until this turn settles, so the save must finish first.
@@ -1277,12 +1601,25 @@ export async function POST(request: NextRequest) {
               const rmCited = citationsFromSources(sources);
               send({ type: 'sources', ledger: ledgerFromSources(sources) });
               send({ type: 'citations', sources: rmCited });
+              const persistRm = async (): Promise<InsertExchangeResult> => {
+                const p = persistExchange({
+                  email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,
+                  latencyMs: Date.now() - startedAt, trace: { ...rmTrace, ...extra, total_ms: Date.now() - rmStarted, ...(privateDocsReadFlag.read ? { private_docs_read: true } : {}) },
+                }).catch((err): InsertExchangeResult => {
+                  console.error('[chat] persist failed:', err);
+                  return { messagesPersisted: false, privateDocsMarkerDurable: !privateDocsReadFlag.read };
+                });
+                if (privateDocsReadThisTurn) pendingPrivateDocsPersist = p;
+                const res = await p;
+                if (privateDocsReadThisTurn && !res.privateDocsMarkerDurable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost();
+                return res;
+              };
+              // Same ordering rule: a turn that read private documents is stored before the stream closes.
+              if (privateDocsReadFlag.read) await persistRm();
+              if (turnTimedOut) return;
               send({ type: 'done' });
               closeStream();
-              await persistExchange({
-                email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,
-                latencyMs: Date.now() - startedAt, trace: { ...rmTrace, ...extra, total_ms: Date.now() - rmStarted },
-              }).catch((err) => console.error('[chat] persist failed:', err));
+              if (!privateDocsReadFlag.read) await persistRm();
             };
             // Research mode is governed ONLY by the plan-based daily caps (ASK_MINDY_RESEARCH_CAPS, checked before this
             // turn started); the monthly dollar limit does not apply (Eric, 2026-11-25). The model is never swapped.
@@ -1295,12 +1632,19 @@ export async function POST(request: NextRequest) {
             const callLog: Array<{ tool: string; status: string; ms: number; args: unknown }> = [];
             let rmReport: { report_id: string | null; url: string | null; title: string; html: string } | null = null;
             const rmDeliverables: Array<{ format: string; document_id: string; file_name?: string; version?: number | null }> = [];
-            const rmSources: typeof turnSources = [];
+            // The SAME array create_document's provenance reads (provenanceRecords(turnSources, …)): research results land
+            // here, so a research report's sources get their record links, ids and read dates (the standard path never runs).
+            const rmSources: typeof turnSources = turnSources;
             const planner = { model, provider: 'anthropic' };
             const isWrite = (n: string) => executor.policyFor(n).decision === 'allowed_write';
             const execOne = async (c: ResearchCall) => {
               const [r] = await executor.executeRound([{ id: c.id, function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) } }], planner, { deadlineAt: rmStarted + RESEARCH_DEADLINE_MS });
               callLog.push({ tool: c.name, status: r.record.status, ms: r.record.latency_ms ?? 0, args: r.argsRedacted });
+              // Same evidence event as the standard path (preview, or an exact ASK_MINDY_TRACE_ACCOUNTS account): the benchmark and
+              // regression runners grade research answers against these tool results.
+              if (traceTurn) {
+                send({ type: 'trace', engine: 'research_mode', tools: [{ ...r.record, args: r.argsRedacted, result_excerpt: r.content.slice(0, TRACE_RESULT_CHARS), result_chars: r.content.length }] });
+              }
               if (r.record.tool === CREATE_DOCUMENT && r.record.status === 'success') {
                 const d = parseCreateDocumentDeliverables(r.content);
                 if (d) rmDeliverables.push(...d.files.map((f) => ({ format: f.format, document_id: f.document_id, ...(f.file_name ? { file_name: f.file_name } : {}), ...(f.version != null ? { version: f.version } : {}) })));
@@ -1308,11 +1652,11 @@ export async function POST(request: NextRequest) {
               let content = r.content;
               if (r.record.tool === MARKET_REPORT_TOOL && r.record.status === 'success') {
                 try {
-                  const parsed = JSON.parse(r.content) as { client_name?: string; market?: { keyword?: string; naics?: string }; deliverable?: { html?: string; url?: string | null; report_id?: string | null } };
+                  const parsed = JSON.parse(r.content) as { client_name?: string; market?: { keyword?: string; naics?: string }; deliverable?: { html?: string; url?: string | null; report_id?: string | null; expires_at?: string | null } };
                   const html = typeof parsed.deliverable?.html === 'string' ? parsed.deliverable.html : '';
                   if (html) {
                     rmReport = { report_id: parsed.deliverable?.report_id ?? null, url: parsed.deliverable?.url ?? null, title: String([parsed.client_name, parsed.market?.keyword || parsed.market?.naics, 'Market report'].filter(Boolean)[0]), html };
-                    content = JSON.stringify({ ...parsed, deliverable: { url: parsed.deliverable?.url ?? null, report_id: parsed.deliverable?.report_id ?? null, html: '[delivered to report pane]' } });
+                    content = JSON.stringify({ ...parsed, deliverable: { url: parsed.deliverable?.url ?? null, report_id: parsed.deliverable?.report_id ?? null, expires_at: parsed.deliverable?.expires_at ?? null, html: '[delivered to report pane]' } });
                   }
                 } catch { /* leave raw content */ }
               }
@@ -1323,14 +1667,19 @@ export async function POST(request: NextRequest) {
               }));
               return { id: c.id, content, isError: r.record.status !== 'success' };
             };
-            const client = new Anthropic();
+            // The deliverable rule (#2114) rides in systemDynamic too: Research Mode builds its own prompt.
+            const client = researchClient();
             try {
               const loop = await runResearchLoop({
                 client, model,
-                system: researchSystemPrompt({ today, profileBlock: userProfileBlock }),
+                // Fixed prompt first (cached across steps and turns), then today's date and the profile after the breakpoint.
+                // App actions (allowlisted users only) go in the per-turn part so the cached prefix stays identical for all.
+                // Attached files (uploads + Drive/OneDrive) go there too, like the standard path's system blocks.
+                system: RESEARCH_SYSTEM_STATIC,
+                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : ''),
                 conversation,
                 tools: rmTools,
-                effort: process.env.ASK_MINDY_RESEARCH_EFFORT || 'high',
+                effort: modelEnv.ASK_MINDY_RESEARCH_EFFORT || 'high',
                 // Asked for a report: if research stops before it was written, the report is written from what was gathered.
                 reportTool: genDoc && rmTools.some((t) => t.name === CREATE_DOCUMENT) && wantsReport(splitViewPreamble(message).rest || message) ? CREATE_DOCUMENT : null,
                 onCalls: (cs) => { for (const c of cs) send({ type: 'progress', message: progressLine(toolLabel(c.name)) }); },
@@ -1344,22 +1693,57 @@ export async function POST(request: NextRequest) {
                   return out;
                 },
               });
-              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: { prompt_tokens: loop.usage.input, completion_tokens: loop.usage.output } });
+              // Cost: cached input priced as billed (reads 0.1x, writes 1.25x); the raw counts go to the trace.
+              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: researchUsage(loop.usage) });
+              rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
               Object.assign(rmTrace, { stop: loop.stop, steps: loop.steps, call_count: loop.calls, calls: callLog, results_cut: loop.resultsCut, sam_cache_only: true });
               if (!loop.text) { await finish(RESEARCH_NO_ANSWER, {}, rmSources); return; }
               send({ type: 'progress', message: 'Checking every figure against the sources.', phase: 'checking' });
+              // Attached files are evidence: a figure the customer's file states is sourced to it (production retest 2026-11-27),
+              // and the rewrite step sees the same files, so it never calls such a figure "not established".
+              const attachedBlocks = [documentContext?.block, connectedFiles?.block].filter((t): t is string => !!t);
               const grounded = await groundAnswer({
                 text: loop.text,
-                evidence: [...loop.evidence, userProfileBlock],
+                evidence: [...loop.evidence, userProfileBlock, ...attachedBlocks],
                 revise: async (note) => {
                   const r = await client.messages.create({
-                    model, max_tokens: 16_000, system: researchSystemPrompt({ today, profileBlock: userProfileBlock }),
+                    model, max_tokens: 16_000, system: researchSystemPrompt({ today, profileBlock: userProfileBlock, attachments: attachedBlocks }),
                     messages: [{ role: 'user', content: `${note}\n\nANSWER TO REWRITE:\n${loop.text}` }],
                   }, { timeout: 90_000, maxRetries: 0 });
+                  // The rewrite re-sends the whole answer to the research model: its cost counts toward the log and the budget cap.
+                  void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite', provider: 'anthropic', model, usage: r.usage });
                   return r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim() || null;
                 },
               });
               rmTrace.figure_check = { untraceable: grounded.untraceable, revised: grounded.revised, disclosed: grounded.disclosed };
+              // Claims checked in code against this turn's records (production recheck 2026-11-28): set-aside and
+              // share claims, "SBA-certified", coverage contradictions, ended contracts presented as current. One
+              // rewrite (tools off); a claim that survives gets a correction from the records at the top.
+              if (claimGuardEnabledFor(auth.email)) {
+                const claimEvidence = [...loop.evidence, ...attachedBlocks];
+                const first = checkClaims(grounded.text, claimEvidence, today);
+                if (first.length) {
+                  let text = grounded.text;
+                  try {
+                    const r = await client.messages.create({
+                      model, max_tokens: 16_000, system: researchSystemPrompt({ today, profileBlock: userProfileBlock, attachments: attachedBlocks }),
+                      messages: [{ role: 'user', content: `${claimRewriteNote(first)}\n\nANSWER TO REWRITE:\n${grounded.text}` }],
+                    }, { timeout: 90_000, maxRetries: 0 });
+                    void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage });
+                    const t = r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
+                    if (t) text = t;
+                  } catch { /* keep the grounded text; the correction lead below still applies */ }
+                  const still = checkClaims(text, claimEvidence, today);
+                  grounded.text = still.length ? `${claimCorrectionLead(still)}\n${text}` : text;
+                  // Every firing, for the beta firing-rate read: kind, the answer's words, what the record shows. No personal data.
+                  rmTrace.claim_check = {
+                    found: first.map((i) => `${i.kind}:${i.id ?? ''}`),
+                    corrected: still.length ? still.map((i) => `${i.kind}:${i.id ?? ''}`) : [],
+                    revised: text !== grounded.text || !still.length,
+                    firings: first.map((i) => ({ kind: i.kind, ...(i.id ? { contract: i.id } : {}), sentence: i.sentence ?? '', record: i.correction })),
+                  };
+                }
+              }
               if (rmDeliverables.length) { rmTrace.deliverables = { files: rmDeliverables }; send({ type: 'deliverables', files: rmDeliverables }); }
               if (rmReport) {
                 const rep = rmReport as { report_id: string | null; url: string | null; title: string; html: string };
@@ -1368,9 +1752,30 @@ export async function POST(request: NextRequest) {
               }
               await finish(grounded.text, {}, rmSources);
             } catch (err) {
-              console.error('[chat] research mode failed:', (err as Error)?.message);
-              Object.assign(rmTrace, { stop: 'error', calls: callLog });
-              await finish('I could not finish this research because a service did not respond. Please try again in a moment.', {}, rmSources);
+              // The failure keeps its cost and its cause: usage accrued before the error is logged, and the trace records
+              // the error class (e.g. credit_balance_too_low), status and message, not just "error".
+              const failure = describeResearchError(err);
+              console.error('[chat] research mode failed:', failure.class, failure.status ?? '', failure.message);
+              if (failure.progress) {
+                const u = failure.progress.usage;
+                void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: researchUsage(u) });
+                rmTrace.usage = { input: u.input, cache_read: u.cacheRead, cache_write: u.cacheWrite, output: u.output };
+              }
+              // Machine-readable cause for eval runners (the chat UI ignores this event; the customer reads the text below).
+              const failureReason = researchFailureReason(failure);
+              send({ type: 'turn_failed', reason: failureReason });
+              // tool_errors row + rate-limited ops alert (2026-12-04/05: 782 credit failures were found days later).
+              void recordProviderEvent({
+                kind: failureReason === 'provider_quota' ? 'research_quota' : 'research_failure',
+                provider: 'anthropic', model, status: failure.status,
+                detail: `${failure.class}: ${failure.message}`,
+                userEmail: auth.email!,
+              });
+              Object.assign(rmTrace, {
+                stop: 'error', calls: callLog,
+                error: { class: failure.class, status: failure.status, message: failure.message, ...(failure.progress ? { steps: failure.progress.steps, call_count: failure.progress.calls } : {}) },
+              });
+              await finish(failureReason === 'provider_quota' ? RESEARCH_UNAVAILABLE_MESSAGE : RESEARCH_FAILED_MESSAGE, {}, rmSources);
             }
             return;
           }
@@ -1393,12 +1798,17 @@ export async function POST(request: NextRequest) {
           if (toolOffer.marketResearch) turnTrace.notices.push('intent:market_research');
           // Industry codes the CUSTOMER typed (a planner-chosen code is not passed to find_opportunities).
           const customerTypedCodes = interpretCapabilityNaics(customerAskForContract).typedCodes;
-          const notOfferedThisTurn = new Set(toolOffer.removed);
-          for (const n of toolOffer.removed) turnTrace.notices.push(`tool_not_offered:${n}:${n === SAM_ONLY_TOOL ? 'current_find_uses_three_horizons' : 'open_opportunity_question'}`);
+          // Eval only (#2970 step 2D, preview staging config): the full offered list in its fixed order, so the
+          // planner's prompt prefix is identical across turns. Intent metadata (FMP, open-only, find args) is kept.
+          const fixedToolOrder = staging?.config.fixedToolOrder === true;
+          if (fixedToolOrder) turnTrace.notices.push('staging:fixed_tool_order');
+          const removedThisTurn = fixedToolOrder ? [] : toolOffer.removed;
+          const notOfferedThisTurn = new Set(removedThisTurn);
+          for (const n of removedThisTurn) turnTrace.notices.push(`tool_not_offered:${n}:${n === SAM_ONLY_TOOL ? 'current_find_uses_three_horizons' : 'open_opportunity_question'}`);
           // Document text in the planner (a create_document turn, or a "revise that document" turn): create_document
           // is the only write tool. Removed tools join notOfferedThisTurn, so a planned call to one is refused
           // before execution.
-          let ALL_TOOL_DEFS = toolOffer.defs;
+          let ALL_TOOL_DEFS = fixedToolOrder ? executor.offeredToolDefs() : toolOffer.defs;
           if (plannerDocumentText || revision) {
             const restricted = restrictWritesWhenDocumentText(ALL_TOOL_DEFS, executor.policyFor);
             ALL_TOOL_DEFS = restricted.defs;
@@ -1486,11 +1896,12 @@ export async function POST(request: NextRequest) {
           let plannerMaxTokens = createOffered
             ? (federalMarketProfileAsk ? FMP_DOC_TOOL_ROUND_MAX_TOKENS : DOC_TOOL_ROUND_MAX_TOKENS)
             : TOOL_ROUND_MAX_TOKENS;
-          const forceCreate = (!!revision || sectionedDocument) && createOffered;
-          if (sectionedDocument && createOffered) toolRoundMessages.splice(1, 0, { role: 'system', content: sectionedReportPlannerNote(requestedSections) });
-          const forceMarketReport = !forceCreate && !cardCtx && toolOffer.marketResearch && marketReportOffered;
+          // A format create_document can't produce (PowerPoint) is never forced into it: it would make PDF/Word instead.
+          const forceCreate = (!!revision || sectionedDocument) && createOffered && !unsupportedDocFormat;
+          if (sectionedDocument && createOffered && !unsupportedDocFormat) toolRoundMessages.splice(1, 0, { role: 'system', content: sectionedReportPlannerNote(requestedSections) });
+          const forceMarketReport = !forceCreate && !reducedCardTurn && toolOffer.marketResearch && marketReportOffered;
           // FMP phase machine owns the forced tool (usually award history on round 1).
-          const forceAwardHistory = !forceCreate && !forceMarketReport && !cardCtx && !!fmpPhaseForce && awardHistoryOffered && fmpPhaseForce === AWARD_HISTORY_TOOL;
+          const forceAwardHistory = !forceCreate && !forceMarketReport && !reducedCardTurn && !!fmpPhaseForce && awardHistoryOffered && fmpPhaseForce === AWARD_HISTORY_TOOL;
           if (forceCreate) turnTrace.notices.push(revision ? 'revision:create_document_forced' : 'sectioned_report:create_document_forced');
           if (forceMarketReport) turnTrace.notices.push('market_research:generate_market_report_forced');
           if (fmpPhaseForce) turnTrace.notices.push(`federal_market_profile:phase_forced:${fmpPhaseForce}`);
@@ -1522,13 +1933,20 @@ export async function POST(request: NextRequest) {
                 const convo = plannerMessages
                   .filter((m) => m.role === 'user' || m.role === 'assistant')
                   .map((m) => ({ role: m.role, content: m.content }));
-                const forced = (requireTools || !!forcedToolName) && anthropicSupportsForcedToolChoice(t.model);
+                // Benchmark staging config (preview only): an explicit Claude effort means thinking is on, and forced
+                // tool_choice cannot be combined with thinking, so the planner runs on auto. Production: unchanged.
+                const stagingClaudeEffort = staging?.config.claudeEffort;
+                const forced = (requireTools || !!forcedToolName) && anthropicSupportsForcedToolChoice(t.model) && !stagingClaudeEffort;
                 const cbody: Record<string, unknown> = {
                   model: t.model, max_tokens: plannerMaxTokens, system: sys,
                   messages: convo, tools: anthropicTools,
                   tool_choice: forced ? (forcedToolName ? { type: 'tool', name: forcedToolName } : { type: 'any' }) : { type: 'auto' },
                 };
                 if (/haiku-4-5|sonnet-4-|opus-4-[0-5]|claude-3/i.test(t.model)) cbody.temperature = 0;
+                if (stagingClaudeEffort) {
+                  cbody.output_config = { effort: stagingClaudeEffort };
+                  cbody.max_tokens = plannerMaxTokens + CLAUDE_THINKING_HEADROOM; // thinking counts against max_tokens
+                }
                 const cr = await fetch('https://api.anthropic.com/v1/messages', {
                   method: 'POST', signal: AbortSignal.timeout(deadlines.plannerMs),
                   headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -1603,7 +2021,7 @@ export async function POST(request: NextRequest) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const u = (first.json as any)?.usage;
             toolProvider = first.provider; toolModel = first.model;
-            if (u) toolUsageForCost = { prompt_tokens: u.prompt_tokens, completion_tokens: u.completion_tokens };
+            if (u) toolUsageForCost = normalizeUsage(u) ?? null;
             if (Array.isArray(rawCalls) && rawCalls.length > 0) {
               // Every call gets a stable id so each result pairs with its call.
               const displayOffsets = new Map<string, number>();
@@ -1798,7 +2216,7 @@ export async function POST(request: NextRequest) {
                       grounded?: boolean;
                       client_name?: string;
                       market?: { keyword?: string; naics?: string };
-                      deliverable?: { html?: string; url?: string | null; report_id?: string | null };
+                      deliverable?: { html?: string; url?: string | null; report_id?: string | null; expires_at?: string | null };
                     };
                     const html = typeof parsed.deliverable?.html === 'string' ? parsed.deliverable.html : '';
                     if (html) {
@@ -1809,7 +2227,7 @@ export async function POST(request: NextRequest) {
                         title: String(titleBits[0] || 'Market report'),
                         html,
                       };
-                      const forModel = { ...parsed, deliverable: { url: parsed.deliverable?.url ?? null, report_id: parsed.deliverable?.report_id ?? null, html: '[delivered to report pane]' } };
+                      const forModel = { ...parsed, deliverable: { url: parsed.deliverable?.url ?? null, report_id: parsed.deliverable?.report_id ?? null, expires_at: parsed.deliverable?.expires_at ?? null, html: '[delivered to report pane]' } };
                       r.content = JSON.stringify(forModel);
                       const idxMr = toolMessageIdx.get(r.tool_call_id);
                       if (idxMr != null) {
@@ -1836,7 +2254,7 @@ export async function POST(request: NextRequest) {
                   toolOriginals.set(r.tool_call_id, stub);
                 }
               }
-              if (TRACE_EVENTS) {
+              if (traceTurn) {
                 send({
                   type: 'trace',
                   planner: turnTrace.planner,
@@ -2019,10 +2437,7 @@ export async function POST(request: NextRequest) {
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const uf = (rf.json as any)?.usage;
                   if (uf) {
-                    toolUsageForCost = {
-                      prompt_tokens: (toolUsageForCost?.prompt_tokens || 0) + (uf.prompt_tokens || 0),
-                      completion_tokens: (toolUsageForCost?.completion_tokens || 0) + (uf.completion_tokens || 0),
-                    };
+                    toolUsageForCost = addUsage(toolUsageForCost, normalizeUsage(uf)) ?? null;
                   }
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const choiceF = (rf.json as any)?.choices?.[0]?.message;
@@ -2306,7 +2721,7 @@ export async function POST(request: NextRequest) {
                         const parsed = JSON.parse(r.content) as {
                           client_name?: string;
                           market?: { keyword?: string; naics?: string };
-                          deliverable?: { html?: string; url?: string | null; report_id?: string | null };
+                          deliverable?: { html?: string; url?: string | null; report_id?: string | null; expires_at?: string | null };
                         };
                         const html = typeof parsed.deliverable?.html === 'string' ? parsed.deliverable.html : '';
                         if (html) {
@@ -2408,10 +2823,7 @@ export async function POST(request: NextRequest) {
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const u2 = (r2.json as any)?.usage;
                   if (u2) {
-                    toolUsageForCost = {
-                      prompt_tokens: (toolUsageForCost?.prompt_tokens || 0) + (u2.prompt_tokens || 0),
-                      completion_tokens: (toolUsageForCost?.completion_tokens || 0) + (u2.completion_tokens || 0),
-                    };
+                    toolUsageForCost = addUsage(toolUsageForCost, normalizeUsage(u2)) ?? null;
                   }
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const choice2 = (r2.json as any)?.choices?.[0]?.message;
@@ -2587,6 +2999,7 @@ export async function POST(request: NextRequest) {
           if (evidenceNote) { messages.push({ role: 'system', content: evidenceNote }); turnTrace.notices.push('contract_evidence_note'); }
         }
         const chatModel = chatModelEarly;
+        const answerReasoningEffort = staging?.config.answerReasoningEffort ?? resolveAnswerReasoningEffort(modelEnv);
         const streamFrom = (url: string, key: string, model: string, msgs: unknown[], signal: AbortSignal) => fetch(url, {
           method: 'POST', signal,
           headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
@@ -2594,13 +3007,15 @@ export async function POST(request: NextRequest) {
           // chunk after the deltas. Without it, a streaming call returns NO usage
           // object, so cost attribution (esp. gpt-4o Chat) would log $0. The extra
           // frame is usage-only (empty choices) and the SSE parser already tolerates it.
-          body: JSON.stringify({ model, messages: msgs, ...openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS }), stream: true, stream_options: { include_usage: true } }),
+          // reasoningEffort: a preview staging config's (#2970), else CHAT_ANSWER_REASONING_EFFORT, else undefined ('none').
+          // Answer step only; the planner always sends 'none'.
+          body: JSON.stringify({ model, messages: msgs, ...openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS, reasoningEffort: answerReasoningEffort }), stream: true, stream_options: { include_usage: true } }),
         });
 
         // B2: explicit answer chain (primary, then supported fallbacks), each provider checked
         // against the private-data approved list. Provider error text goes to recordProviderEvent
         // only; the customer sees a fixed message from customer-errors.ts.
-        const answerChain = resolveAnswerChain(modelEnv, { primaryModel: staging?.config.answerPrimary ?? chatModel })
+        const answerChain = resolveAnswerChain(modelEnv, { primaryModel: staging?.config.answerPrimary ?? chatModel, primaryProvider: staging?.config.answerProvider })
           .filter((t) => {
             if (providerApprovedForPrivate(t.provider)) return true;
             void recordProviderEvent({ kind: 'answer_failure', provider: t.provider, model: t.model, detail: 'answer model skipped: provider not on the approved list for private data', userEmail: auth.email! });
@@ -2664,7 +3079,14 @@ export async function POST(request: NextRequest) {
           answerAbort = ctrl;
           const connectTimer = setTimeout(() => ctrl.abort(new ChatTimeoutError('answer_connect', deadlines.answerConnectMs)), deadlines.answerConnectMs);
           try {
-            r = await streamFrom(ANSWER_ENDPOINTS[t.provider], answerKey(modelEnv, t) || '', t.model, fit.messages, ctrl.signal);
+            r = t.provider === 'anthropic'
+              // Preview benchmark only (a staging config is the only way into the chain with 'anthropic').
+              ? await streamAnthropicAnswer(
+                new Anthropic({ apiKey: answerKey(modelEnv, t) || '' }),
+                anthropicAnswerParams(t.model, fit.messages, { maxTokens: MAX_TOKENS, effort: staging?.config.claudeEffort }),
+                ctrl.signal,
+              )
+              : await streamFrom(ANSWER_ENDPOINTS[t.provider], answerKey(modelEnv, t) || '', t.model, fit.messages, ctrl.signal);
           } catch (e) {
             detail = String((e as Error)?.message || e).slice(0, 300);
           } finally {
@@ -2688,9 +3110,10 @@ export async function POST(request: NextRequest) {
           void recordProviderEvent({ kind: 'answer_failure', provider: 'none', model: 'none', detail: 'no answer model configured (missing provider key)', userEmail: auth.email! });
         }
         if (!groqRes || !groqRes.body) {
+          if (turnTimedOut) return;
           const kind = answerTooLarge ? 'request_too_large' : 'answer_unavailable';
           turnTrace.notices.push(kind);
-          if (TRACE_EVENTS) {
+          if (traceTurn) {
             // Preview-only: which answer models failed and how (status + provider error code), so a staging
             // run can diagnose a failed turn. The customer-facing message below stays the fixed text.
             send({
@@ -2701,6 +3124,15 @@ export async function POST(request: NextRequest) {
               notices: turnTrace.notices,
             });
           }
+          if (privateDocsReadThisTurn) {
+            const { durable } = await awaitPrivateDocsMarkerBeforeDone({
+              privateDocsRead: true,
+              pendingPersist: pendingPrivateDocsPersist,
+              writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
+            });
+            if (!durable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost();
+          }
+          if (turnTimedOut) return;
           send({ type: 'error', code: kind, message: customerErrorMessage(kind) });
           send({ type: 'done' });
           closeStream();
@@ -2733,7 +3165,7 @@ export async function POST(request: NextRequest) {
         const modelTextStart = assistantContent.length;
         let tokensUsed: number | null = null;
         // Full usage object (prompt/completion split) for cost attribution.
-        let usageForCost: { prompt_tokens?: number; completion_tokens?: number } | null = null;
+        let usageForCost: TokenUsage | null = null;
         let answerUsageRecorded = false;
         const recordAnswerUsage = () => {
           if (answerUsageRecorded) return;
@@ -2793,10 +3225,7 @@ export async function POST(request: NextRequest) {
                 tokensUsed = parsed.usage.total_tokens;
               }
               if (parsed?.usage && (parsed.usage.prompt_tokens || parsed.usage.completion_tokens)) {
-                usageForCost = {
-                  prompt_tokens: parsed.usage.prompt_tokens,
-                  completion_tokens: parsed.usage.completion_tokens,
-                };
+                usageForCost = normalizeUsage(parsed.usage) ?? null;
               }
             } catch {
               // Ignore unparseable lines — Groq occasionally sends keep-alives
@@ -2812,9 +3241,19 @@ export async function POST(request: NextRequest) {
         }
 
         if (answerStalled) {
+          if (turnTimedOut) { recordAnswerUsage(); return; }
           turnTrace.notices.push('answer_stalled');
           if (!assistantContent.trim()) {
             // Nothing was shown: an error, not a blank bubble. The prompt was still sent, so its usage counts.
+            if (privateDocsReadThisTurn) {
+              const { durable } = await awaitPrivateDocsMarkerBeforeDone({
+                privateDocsRead: true,
+                pendingPersist: pendingPrivateDocsPersist,
+                writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
+              });
+              if (!durable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost();
+            }
+            if (turnTimedOut) { recordAnswerUsage(); return; }
             send({ type: 'error', code: 'answer_unavailable', message: customerErrorMessage('answer_unavailable') });
             send({ type: 'done' });
             closeStream();
@@ -2908,8 +3347,8 @@ export async function POST(request: NextRequest) {
           if (toSend) send({ type: 'token', content: toSend });
         }
         turnTrace.answer = { provider: usedProvider, model: usedModel, finish_reason: finishReason, fallback: answerFallback };
-        if (TRACE_EVENTS) {
-          // Verification aid (never on production, see TRACE_EVENTS): token usage per step so a staging run
+        if (traceTurn) {
+          // Verification aid (preview, or the trace account; see traceTurn): token usage per step so a staging run
           // can report real cost, plus the notices that show bounding / budget / fallback decisions.
           send({
             type: 'trace_usage',
@@ -3045,28 +3484,53 @@ export async function POST(request: NextRequest) {
           }
         }
         turnTrace.notices.push(...(creditsCharged ? [`credits_charged:${creditsCharged}`] : []));
+        const latencyMs = Date.now() - startedAt;
+        const persistTurn = async (): Promise<InsertExchangeResult> => {
+          const p = persistExchange({
+            email: auth.email!,
+            sessionId,
+            userMessage: message,
+            assistantMessage: assistantContent,
+            citedSources,
+            tokensUsed,
+            latencyMs,
+            // Recorded on the turn so the NEXT turn of this conversation keeps web search off.
+            trace: privateDocsReadFlag.read ? { ...turnTrace, private_docs_read: true } : turnTrace,
+          }).catch((err): InsertExchangeResult => {
+            console.error('[chat] persist failed:', err);
+            return { messagesPersisted: false, privateDocsMarkerDurable: !privateDocsReadFlag.read };
+          });
+          if (privateDocsReadThisTurn) pendingPrivateDocsPersist = p;
+          const res = await p;
+          if (privateDocsReadThisTurn && !res.privateDocsMarkerDurable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost();
+          return res;
+        };
+        // A turn that read private documents is persisted BEFORE the stream closes, so the private_docs_read flag is
+        // stored before the client can send a follow-up (which must not search the web). Other turns stay fire-and-forget.
+        // Cost attribution — this route calls the LLM provider directly (bypasses callLLM), so log usage
+        // explicitly. Fire-and-forget, idempotent, never throws. It runs BEFORE the awaited persistence below: the
+        // provider already generated the answer, and a watchdog firing (or a hung write) during persistence must
+        // not drop its usage from llm_usage_log.
+        recordAnswerUsage();
+        if (privateDocsReadFlag.read) await persistTurn();
+        if (turnTimedOut) return;
         send({ type: 'done' });
         closeStream();
 
-        // Cost attribution — this route calls the LLM provider directly (bypasses
-        // callLLM), so log usage explicitly. Fire-and-forget; never throws.
-        recordAnswerUsage();
-
-        // Fire-and-forget persistence (no await — don't block response close)
-        const latencyMs = Date.now() - startedAt;
-        persistExchange({
-          email: auth.email!,
-          sessionId,
-          userMessage: message,
-          assistantMessage: assistantContent,
-          citedSources,
-          tokensUsed,
-          latencyMs,
-          trace: turnTrace,
-        }).catch(err => console.error('[chat] persist failed:', err));
+        if (!privateDocsReadFlag.read) void persistTurn(); // fire-and-forget (no await — don't block response close)
       } catch (err) {
         console.error('[chat] stream error:', err);
+        if (turnTimedOut || ended) return;
         // B2: never forward the exception text (it can carry provider bodies) to the customer.
+        if (privateDocsReadThisTurn) {
+          const { durable } = await awaitPrivateDocsMarkerBeforeDone({
+            privateDocsRead: true,
+            pendingPersist: pendingPrivateDocsPersist,
+            writeFallbackMarker: () => kv.set(privateDocsKvKey(sessionId), '1'),
+          });
+          if (!durable && !privateDocsPreLocked) notifyPrivateDocsMarkerLost();
+        }
+        if (turnTimedOut) return;
         send({ type: 'error', code: 'stream_failed', message: customerErrorMessage('stream_failed') });
         send({ type: 'done' });
         closeStream();

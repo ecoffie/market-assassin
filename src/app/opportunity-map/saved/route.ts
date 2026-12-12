@@ -28,6 +28,9 @@ import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-
 import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
+import { MAP_DIALOG_SCRIPT } from '../map-dialog';
+import { isTabAskEnabled } from '@/lib/app/tab-ask';
+import { applyWatchlistTabAsk } from './tab-ask-bridge';
 
 export const dynamic = 'force-dynamic';
 
@@ -238,7 +241,28 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
   function h(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
   function esc(s){ return h(s); }
 
-  if(!t||!em){ bodyEl.innerHTML=${JSON.stringify(signedOutStateHtml({ title: 'Sign in to see your Morning Brief', body: 'See what is new in the markets you watch, and manage the searches that feed it.' }))}; return; }
+  if(!t||!em){
+    var SIGNIN=${JSON.stringify(signedOutStateHtml({ title: 'Sign in to see your Morning Brief', body: 'See what is new in the markets you watch, and manage the searches that feed it.' }))};
+    // SIGNED OUT (option A, 2026-10-10): show the watches THIS BROWSER saved, so a declined alerts
+    // offer never loses them. Ownership = the stored anon id; nothing here can subscribe to email.
+    var aid=''; try{ aid=localStorage.getItem('mindy_anon_id')||''; }catch(e){ aid=''; }
+    if(!/^anon:[0-9a-f-]{36}$/i.test(aid)){ bodyEl.innerHTML=SIGNIN; return; }
+    fetch('/api/app/map-watch',{headers:{'x-mindy-anon-id':aid}}).then(function(r){ return r.json(); }).then(function(d){
+      // A refusal or server error is a FAILURE, not "nothing saved" — never show the empty sign-in state for it.
+      if(!d||!d.success) throw new Error('watch list failed');
+      var ws=d.watches||[];
+      if(!ws.length){ bodyEl.innerHTML=SIGNIN; return; }
+      var hz=function(f){ var h=(f&&f.horizons)||null; if(!h) return ''; var on=[]; if(h.open!==false)on.push('Open Now'); if(h.recompete)on.push('Coming Back'); if(h.forecast)on.push('Coming Soon'); return on.join(' \u00b7 '); };
+      bodyEl.innerHTML='<div class="anonwatch" style="max-width:720px;margin:28px auto;padding:0 16px">'
+        +'<h2 style="font-size:20px;margin:0 0 6px">Saved on this browser</h2>'
+        +'<p style="color:#5b6672;margin:0 0 14px;font-size:14.5px">Alerts are off. <a href="#" onclick="return window.__mapsSignIn()">Sign in</a> to keep these on your account \u2014 they move over with alerts still off, and you choose which ones email you.</p>'
+        +ws.map(function(w){ return '<div class="aw" style="border:1px solid #e6eaef;border-radius:10px;padding:12px 14px;margin:8px 0;display:flex;justify-content:space-between;gap:12px;align-items:center">'
+          +'<div><div style="font-weight:600">'+esc(w.name||'Saved search')+'</div><div style="color:#6b7787;font-size:13px">'+esc(hz(w.filters))+(hz(w.filters)?' \u00b7 ':'')+'Alerts off</div></div>'
+          +'<a href="/opportunity-map?ss='+encodeURIComponent(w.id)+'" style="white-space:nowrap;font-weight:600">Open on map \u2192</a></div>'; }).join('')
+        +'<p style="color:#6b7787;margin:14px 0 0;font-size:13px">These are kept only for this browser. If this browser\u2019s data is cleared before you sign in, Mindy can\u2019t tell they were yours and can\u2019t recover them.</p></div>';
+    }).catch(function(){ bodyEl.innerHTML='<div class="signin" style="text-align:center;padding:70px 20px">Couldn\u2019t load the searches saved on this browser. <a href="#" onclick="location.reload();return false">Try again</a> or <a href="#" onclick="return window.__mapsSignIn()">sign in</a>.</div>'; });
+    return;
+  }
   function hdrs(){ return {'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em}; }
 
   // Friendly first-name greeting derived SAFELY from the email local-part (never a hardcoded name).
@@ -475,10 +499,11 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
       var edit=menu&&menu.querySelector('[data-act="edit"]');
       if(edit)edit.onclick=function(){ closeMenus();
         var cur=(r&&r.name)||'';
-        var nn=prompt('Rename this saved search:',cur);
-        if(nn==null)return; nn=String(nn).trim(); if(!nn||nn===cur)return;
-        fetch('/api/app/saved-searches',{method:'PATCH',headers:hdrs(),body:JSON.stringify({email:em,id:id,name:nn})})
-          .then(function(res){return res.json();}).then(function(d){ if(d&&d.success){ if(r)r.name=nn; renderRows(); } }).catch(function(){});
+        window.__mdDialog({title:'Rename saved search',input:{label:'Name',value:cur,maxLength:80},okLabel:'Save',cancelLabel:'Cancel'},function(res){
+          if(!res)return; var nn=String(res.value||'').trim(); if(!nn||nn===cur)return;
+          fetch('/api/app/saved-searches',{method:'PATCH',headers:hdrs(),body:JSON.stringify({email:em,id:id,name:nn})})
+            .then(function(res){return res.json();}).then(function(d){ if(d&&d.success){ if(r)r.name=nn; renderRows(); } }).catch(function(){});
+        });
       };
       // Run market report → generate the whole-market report for THIS saved search, inline (the PEEK).
       var report=menu&&menu.querySelector('[data-act="report"]'), box=row.querySelector('.rptbox');
@@ -499,9 +524,11 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
       // Delete → DELETE /api/app/saved-searches
       var del=menu&&menu.querySelector('[data-act="delete"]');
       if(del)del.onclick=function(){ closeMenus();
-        if(!confirm('Delete this saved search?'))return;
-        fetch('/api/app/saved-searches?email='+encodeURIComponent(em)+'&id='+encodeURIComponent(id),{method:'DELETE',headers:hdrs()})
-          .then(function(){ SEARCHES=SEARCHES.filter(function(x){return String(x.id)!==id;}); delete BRIEF[id]; renderRows(); }).catch(function(){});
+        window.__mdDialog({title:'Delete this saved search?',message:'You will stop getting alerts for '+((r&&r.name)?('\u201c'+r.name+'\u201d'):'this search')+'. This cannot be undone.',okLabel:'Delete',cancelLabel:'Keep it',danger:true},function(ok){
+          if(!ok)return;
+          fetch('/api/app/saved-searches?email='+encodeURIComponent(em)+'&id='+encodeURIComponent(id),{method:'DELETE',headers:hdrs()})
+            .then(function(){ SEARCHES=SEARCHES.filter(function(x){return String(x.id)!==id;}); delete BRIEF[id]; renderRows(); }).catch(function(){});
+        });
       };
     });
   }
@@ -568,11 +595,11 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
     // "Open full report" that opens the hosted /reports/<id> page in a new tab, plus a quiet
     // copy-share-link (the flywheel). The card stops trying to BE the report.
     var s=d.summary||{};
-    var ag=(s.buying_agencies)||0, rc=(s.recompetes)||0, fc=(s.forecasts)||0;
+    var ag=s.buying_agencies, rc=s.recompetes, fc=s.forecasts;
     var parts=[];
-    parts.push(ag+' '+(ag===1?'agency':'agencies'));
-    parts.push(rc+' '+(rc===1?'recompete':'recompetes'));
-    parts.push(fc+' '+(fc===1?'forecast':'forecasts'));
+    parts.push(ag==null?'agencies unknown':(ag+' '+(ag===1?'agency':'agencies')));
+    parts.push(rc==null?'recompetes unknown':(rc+' '+(rc===1?'recompete':'recompetes')));
+    parts.push(fc==null?'forecasts unknown':(fc+' '+(fc===1?'forecast':'forecasts')));
     var deg = d.degraded ? '<div class="rptwarn">\\u26a0 One data axis came back thin for this search, so the report notes it rather than showing a fabricated number.</div>' : '';
     var hasUrl = !!d.url;
     box.innerHTML='<div class="top"></div><div class="in">'
@@ -611,11 +638,17 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 })();
 </script>
 ${ACCOUNT_MENU_JS}
+${MAP_DIALOG_SCRIPT}
 ${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'see your Morning Brief';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/saved');}return false;};${'</script>'}</body></html>`;
 
 export async function GET(request?: Request) {
   // ?shell=app — shown inside the signed-in app (/app?panel=watchlist|saved): hides only .zhead/.zrail.
   const shell = request ? isAppShellRequest(new URL(request.url)) : false;
   const html = shell ? applyAppShell(PAGE, SUBPAGE_APP_SHELL_CSS) : PAGE;
+  // Ask Mindy on this tab (NEXT_PUBLIC_TAB_ASK, default off): only inside the app, where the box lives.
+  // Off — or outside the app shell — the page is served exactly as before.
+  if (shell && isTabAskEnabled()) {
+    return new NextResponse(applyWatchlistTabAsk(html), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+  }
   return new NextResponse(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }

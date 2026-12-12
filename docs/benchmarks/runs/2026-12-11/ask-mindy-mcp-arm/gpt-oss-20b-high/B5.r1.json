@@ -1,0 +1,17 @@
+{
+ "id": "B5",
+ "run": 1,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gpt-oss-20b-high",
+ "model": "openai/gpt-oss-20b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**LARKSPUR FIELD SERVICES LLC**  \n*Synthetic Test Company – not a real business*  \nFayetteville, North Carolina | 42 employees | SDVOSB  \nBonding: Single $3 M / Aggregate $8 M  \n\n---\n\n### 1. Company Overview  \nLarkspur Field Services, founded in 2017, specializes in comprehensive facilities support for Army installations and other federal properties. With a dedicated workforce of 42 employees and headquarters in Fayetteville, North Carolina, we bring expertise in HVAC, electrical, plumbing, grounds maintenance, snow removal, and minor construction/renovation projects under $2 million.\n\n### 2. Core Competencies  \n| Service | Description |\n|---------|-------------|\n| **Facilities Operations & Maintenance** | HVAC, electrical, plumbing, building systems, preventive and corrective maintenance |\n| **Grounds Maintenance & Snow Removal** | Seasonal landscaping, turf management, snow clearing, debris removal |\n| **Minor Construction & Renovation** | Projects under $2 million, including interior fit‑outs, fixture upgrades, and small‑scale repairs |\n\n### 3. Past Performance (Synthetic Examples)  \n| Client | Scope | Year | Value |\n|--------|-------|------|-------|\n| County Government Facilities | Full‑service maintenance (HVAC, plumbing, electrical) | 2021‑2024 | $1.2 M |\n| Regional Hospital | Complete HVAC replacement | 2023 | $640 K |\n| Army Base (subcontractor) | Grounds maintenance | 2022‑2023 | $310 K |\n\n*Note: These examples are illustrative and derived from the information provided. Verify each past‑performance reference prior to use.*\n\n### 4. Differentiators  \n* 24‑hour emergency response capability within 60 mi of Fayetteville  \n* Supervisors hold OSHA 30 certification – ensuring compliance and safety  \n\n### 5. Socioeconomic Status  \nService‑Disabled Veteran‑Owned Small Business (SDVOSB) – qualifies for set‑aside opportunities and E‑Trade benefits.\n\n### 6. NAICS Codes  \n* **561210** – Facilities Support Services  \n* **238220** – Plumbing, Heating & Air‑Conditioning Contractors  \n* **561730** – Landscaping Services  \n\n### 7. Contact Information  \n**Email:** info@larkspur.example.com  \n**Phone:** (Insert phone number)  \n**Address:** (Insert full address)  \n\n---\n\n**Prepared for:** Army Facilities Buyers  \n**Prepared by:** Larkspur Field Services LLC\n\n> **Draft Capability Statement** – Please review for accuracy and compliance with Army solicitation requirements before use.",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 19739,
+ "output_tokens": 1982,
+ "cost_usd": 0.00406915,
+ "seconds": 4,
+ "error": null
+}

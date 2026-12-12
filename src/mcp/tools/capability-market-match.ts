@@ -521,7 +521,8 @@ async function capabilityMarketMatchInner(
   const expiringOutcome =
     marketVerified && leadNaics
       ? await guardedWithDeadline(
-          expiringContracts({ naics: leadNaics, limit: 10 }),
+          // Full market (near-term included), as before #2305's list default.
+          expiringContracts({ naics: leadNaics, months_min: 0, limit: 10 }),
           budgetLeft(),
           'recompetes',
         )
@@ -557,6 +558,9 @@ async function capabilityMarketMatchInner(
     }
   }
 
+  if (competitorsValue?._meta?.degraded && !sectionsFailed.includes('competitors')) {
+    sectionsFailed.push('competitors');
+  }
   const rawCompetitorRows = competitorsValue?.contractors ?? [];
   const competitorRows = filterCompetitorsFabricatedRelevance(rawCompetitorRows, lead);
   const competitorDerivation = describeCompetitorDerivation({

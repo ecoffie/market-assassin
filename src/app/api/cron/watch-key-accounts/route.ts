@@ -11,11 +11,8 @@
  * shortly after the daily alert batch — and alerts ONLY when something is
  * wrong. Silence means healthy.
  *
- * Written 2026-08-04 after marketresearch@xcelligen.com (Xcelligen — most
- * active user, actively sending feedback) reported that alert opportunities
- * didn't appear in Today's Intel. Root cause was a matching mismatch
- * (mi-dashboard read NAICS only; daily-alerts reads NAICS + PSC + keywords),
- * but the deeper problem was that nothing would have told us. This closes that.
+ * The watchdog was added after a targeting mismatch let daily alerts and
+ * Today's Intel disagree. A per-account check exposes that failure.
  *
  * Checks per account:
  *   1. Today's daily alert actually sent, with a non-zero opportunity count
@@ -50,7 +47,6 @@ export const maxDuration = 60;
  * (a profile wipe, a bad migration, an onboarding overwrite).
  */
 interface WatchedAccount {
-  email: string;
   label: string;
   minNaics: number;
   minPsc: number;
@@ -61,10 +57,8 @@ interface WatchedAccount {
 
 const WATCHED: WatchedAccount[] = [
   {
-    email: 'marketresearch@xcelligen.com',
-    label: 'Xcelligen (most active user, active feedback)',
-    // Baseline 2026-08-04: 12 NAICS / 24 PSC / 40 keywords.
-    // Floors sit well under baseline so normal editing doesn't page us.
+    label: 'Watched key account',
+    // Floors allow routine targeting edits without triggering an alert.
     minNaics: 4,
     minPsc: 6,
     minKeywords: 8,
@@ -103,6 +97,12 @@ export async function GET(request: NextRequest) {
 
   const dry = request.nextUrl.searchParams.get('dry') === '1';
 
+  const watchEmail = process.env.WATCH_KEY_ACCOUNT_EMAIL?.trim();
+  if (!watchEmail) {
+    console.error('[watch-key-accounts] WATCH_KEY_ACCOUNT_EMAIL is missing. Skipping watchdog checks.');
+    return NextResponse.json({ error: 'Watch account is not configured' }, { status: 503 });
+  }
+
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -112,7 +112,8 @@ export async function GET(request: NextRequest) {
   const checked: Record<string, unknown>[] = [];
 
   for (const acct of WATCHED) {
-    const { email, label } = acct;
+    const { label } = acct;
+    const email = watchEmail;
     const snapshot: Record<string, unknown> = { email, label };
 
     // ---- 1. Did today's daily alert send? -------------------------------
@@ -275,7 +276,7 @@ export async function GET(request: NextRequest) {
     await sendOpsAlert({
       subject: `Key account issue: ${findings.length} finding${findings.length === 1 ? '' : 's'}${critical.length ? ` (${critical.length} critical)` : ''}`,
       html: `<p>The key-account watchdog found problems this morning:</p><ul>${rows}</ul>
-             <p>Checked: ${WATCHED.map(w => w.email).join(', ')}</p>`,
+             <p>Checked: ${watchEmail}</p>`,
     });
   }
 

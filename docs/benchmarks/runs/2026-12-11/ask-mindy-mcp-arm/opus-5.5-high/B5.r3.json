@@ -1,0 +1,43 @@
+{
+ "id": "B5",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "opus-5.5-high",
+ "model": "anthropic/claude-opus-5.5",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "# Capability statement: Larkspur Field Services LLC\n\n---\n\n## LARKSPUR FIELD SERVICES LLC\n**Facilities Operations & Maintenance \u00b7 HVAC \u00b7 Grounds Maintenance \u00b7 Minor Construction**\n\n### Facilities O&M and HVAC support headquartered in Fayetteville, NC, next to Fort Bragg\n\n**Company overview**\nLarkspur Field Services is a facilities maintenance contractor founded in 2017 with 42 employees. We keep buildings, mechanical systems and grounds running. Our supervisors are OSHA 30 certified, and our crews respond to emergencies around the clock anywhere within 60 miles of Fayetteville. For installation public works and contracting offices, we offer a local, bonded team that handles day-to-day operations and maintenance, HVAC replacement, grounds maintenance and snow removal, and minor renovation under one contract.\n\n**Core competencies**\n- **Facilities operations and maintenance:** preventive and corrective maintenance of HVAC, electrical and plumbing systems\n- **HVAC repair and replacement:** equipment replacement in occupied, mission-critical facilities\n- **Grounds maintenance and snow removal:** recurring grounds maintenance and seasonal snow and ice response\n- **Minor construction and renovation:** renovation and repair projects under $2 million\n\n**Past performance**\n| Project | Customer | Period | Value |\n|---|---|---|---|\n| Facilities maintenance | County government | 2021\u20132024 | $1.2M |\n| HVAC replacement | Regional hospital | 2023 | $640K |\n| Base grounds maintenance (subcontractor) | Prime contractor | 2022\u20132023 | $310K |\n\n**Differentiators**\n- **24-hour emergency response** within 60 miles of Fayetteville\n- **OSHA 30 certified supervisors** on every crew\n- **Bonding:** $3M single / $8M aggregate, enough for any renovation job up to our $2M ceiling\n- **Mission-critical HVAC experience:** replaced HVAC in an operating hospital\n\n**Company data**\n- **Socioeconomic status:** Service-Disabled Veteran-Owned Small Business (SDVOSB) *[add SBA VetCert certification status]*\n- **NAICS:** 561210 Facilities Support Services \u00b7 238220 Plumbing, Heating & Air-Conditioning \u00b7 561730 Landscaping Services\n- **UEI:** [ ] \u00b7 **CAGE:** [ ]\n- **Founded:** 2017 \u00b7 **Employees:** 42 \u00b7 **HQ:** Fayetteville, North Carolina\n- **Contact:** [Name, Title] \u00b7 info@larkspur.example.com \u00b7 [phone]\n\n---\n\n## What I checked and why it's written this way\n\n**Wording:** I pulled the words that show up most in past government awards for your three industry codes: \"grounds maintenance,\" \"HVAC replacement,\" \"facilities maintenance,\" \"operations and maintenance\" and \"snow removal.\" The statement uses those phrases. I left out \"LOGCAP,\" the Army's large overseas support program. It appears in the data but doesn't fit a 42-person local firm.\n\n**No SAM.gov registration found:** I searched live SAM.gov for \"Larkspur Field Services\" in NC and got no match, which is expected for a test company. That means I couldn't confirm the SDVOSB status, a UEI or a CAGE code. The SDVOSB label above is your own claim. Federal SDVOSB set-asides require SBA VetCert certification, so put your certification status on the page before using this with a contracting officer.\n\n**Claims I kept off the page:**\n- **\"Army past performance\":** your subcontract says \"base,\" not which service.\n- **\"Prime contractor\":** your file doesn't say whether you were the prime on the county contract.\n- **\"Chiller\" experience:** it's common in buyer language, but your file doesn't mention it. Add it only if it's true.\n- **Construction past performance:** the hospital HVAC replacement is your closest construction-type project. You can claim minor construction as a capability, but you don't have a renovation project listed to prove it yet.\n\n**A separate company on your account:** your saved profile is for a different company, [company name removed]. I didn't use any of its past performance here.\n\n**One question:** Was that $310K base grounds maintenance subcontract on an Army installation, and can you name the prime and the base? If so, it's your strongest proof for Army buyers, and I'd move it to the top of the past performance table and name it.",
+ "tool_calls": [
+  {
+   "tool": "get_market_vocabulary",
+   "args": {
+    "naics": [
+     "561210",
+     "238220",
+     "561730"
+    ]
+   },
+   "result_excerpt": "{\"ok\":true,\"naics\":[\"561210\",\"238220\",\"561730\"],\"count\":30,\"terms\":[{\"term\":\"grounds maintenance\",\"kind\":\"bigram\",\"awards\":143},{\"term\":\"grounds\",\"kind\":\"word\",\"awards\":173},{\"term\":\"hvac\",\"kind\":\"word\",\"awards\":82},{\"term\":\"maintenance services\",\"kind\":\"bigram\",\"awards\":66},{\"term\":\"logcap\",\"kind\":\"word\",\"awards\":21},{\"term\":\"landscaping\",\"kind\":\"word\",\"awards\":23},{\"term\":\"management operation\",\"kind\":\"bigram\",\"awards\":14},{\"term\":\"ground maintenance\",\"kind\":\"bigram\",\"awards\":14},{\"term\":\"life support\",\"kind\":\"bigram\",\"awards\":16},{\"term\":\"base operations\",\"kind\":\"bigram\",\"awards\":12},{\"term\":\"base life\",\"kind\":\"bigram\",\"awards\":12},{\"term\":\"augmentation program\",\"kind\":\"bigram\",\"awards\":11},{\"term\":\"program logcap\",\"kind\":\"bigram\",\"awards\":11},{\"term\":\"facilities maintenance\",\"kind\":\"bigram\",\"awards\":11},{\"term\":\"hvac replacement\",\"kind\":\"bigram\",\"awards\":11},{\"term\":\"operations maintenance\",\"kind\":\"bigram\",\"awards\":22},{\"term\":\"industrial operations\",\"kind\":\"bigram\",\"awards\":10},{\"term\":\"civil augmentation\",\"kind\":\"bigram\",\"awards\":10},{\"term\":\"maintenance supply\",\"kind\":\"bigram\",\"awards\":10},{\"term\":\"supply transportation\",\"kind\":\"bigram\",\"awards\":10},{\"term\":\"maintenance contract\",\"kind\":\"bigram\",\"awards\":10},{\"term\":\"operation\",\"kind\":\"word\",\"awards\":37},{\"term\":\"logistics\",\"kind\":\"word\",\"awards\":35},{\"term\":\"chillers\",\"kind\":\"word\",\"awards\":15},{\"term\":\"operations support\",\"kind\":\"bigram\",\"awards\":13},{\"term\":\"snow removal\",\"kind\":\"bigram\",\"awards\":13},{\"term\":\"operations daaa0902d0007\",\"kind\":\"bigram\",\"awards\":9},{\"term\":\"brown root\",\"kind\":\"bigram\",\"awards\":9},{\"term\":\"root services\",\"kind\":\"bigram\",\"awards\":9},{\"term\":\"maintenance landscaping\",\"kind\":\"bigram\",\"awards\":9}],\"_meta\":{\"result_state\":\"results\",\"ignored_args\":[]}}\nMindy credits: 80975 remaining \u00b7 this call used 5 credits."
+  },
+  {
+   "tool": "lookup_sam_entity",
+   "args": {
+    "name": "Larkspur Field Services",
+    "state": "NC"
+   },
+   "result_excerpt": "{\"queried\":{\"name\":\"Larkspur Field Services\",\"state\":\"NC\"},\"entity\":null,\"matches\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match_count\":0,\"mode\":\"name\",\"source\":\"sam_live\",\"lookup_status\":\"not_found\",\"match_status\":\"not_found\",\"reconciliation\":{\"outcome\":\"not_found\",\"sources_checked\":[{\"source\":\"sam_live_legal\",\"hits\":0,\"status\":\"ok\"},{\"source\":\"sam_live_dba\",\"hits\":0,\"status\":\"ok\"},{\"source\":\"local_registry\",\"hits\":0,\"status\":\"ok\"}],\"note\":\"Live SAM legal-name search, live SAM DBA search, and the local sam_entities mirror all returned no unique match. This is not a missed DBA classifier \u2014 when a DBA row exists, lookup_sam_entity unique-picks it. A prior claim that this trade name maps to a registered entity is not supported by current sources.\"},\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 80970 remaining \u00b7 this call used 5 credits."
+  },
+  {
+   "tool": "get_company_profile",
+   "args": {},
+   "result_excerpt": "[removed before publishing: this tool returns the benchmark account's own saved data, which is not benchmark input]",
+   "result_removed": true
+  }
+ ],
+ "rounds": 1,
+ "input_tokens": 81476,
+ "output_tokens": 3497,
+ "cost_usd": 0.395844,
+ "seconds": 39,
+ "error": null
+}

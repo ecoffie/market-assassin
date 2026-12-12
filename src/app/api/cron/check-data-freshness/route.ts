@@ -13,13 +13,19 @@
  * alert instead of rotting unnoticed. NOTE: for that live-sync alert to be
  * timely, the dispatcher should fire this daily — quarterly only is too slow to
  * catch a down sync.
+ *
+ * Also watches the materialized /forecasts summary (#1850, one KV read): missing, invalid, truncated or older
+ * than ~3 days joins the same alert, well before /forecasts noindexes itself at 14 days. A missed or failing
+ * /api/cron/seo-materialize run can no longer silently noindex a sitemap page.
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { classifyLookupFreshness, parseLookupStatus } from '@/lib/awards-ingest/lookup-freshness';
+import { classifyAdvancement, decodeAdvancement } from '@/lib/awards-ingest/advancement';
 import {
   classifyFreshness,
+  decodeAwardsIngestClocks,
   resolveAwardsIngestClocks,
   shouldFailWhenEmailFails,
   type AwardsFreshness,
@@ -27,11 +33,14 @@ import {
 import { staleDaysForCadence } from '@/lib/data-sources/freshness';
 import { TABLE_MEASURED_SOURCES, classifyTableFreshness, isTableMeasured } from '@/lib/data-sources/table-measured';
 import { decideStamp } from '@/lib/data-sources/stamp-guard';
-import { LIVE_SYNC_CHECKS, classifyLiveSync } from '@/lib/data-sources/live-sync-checks';
+import { LIVE_SYNC_CHECKS, classifyCoverage, classifyLiveSync } from '@/lib/data-sources/live-sync-checks';
 import eventsCatalog from '@/data/federal-events-sources.json';
 import { CATALOG_KEY, catalogDateFindings, catalogLinkFindings, type EventCatalog } from '@/lib/events/catalog-freshness';
 import { measureEventDrift } from '@/lib/events/event-currency-live';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+import { kv } from '@vercel/kv';
+import { FORECAST_SUMMARY_KEY } from '@/lib/seo/forecasts-summary';
+import { checkStoredForecastSummary } from '@/lib/seo/forecast-summary-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -106,6 +115,15 @@ export async function GET(request: NextRequest) {
           classification: freshness.status,
         });
       }
+      // The ingest's own ADVANCEMENT record (src/lib/awards-ingest/advancement.ts): a green run that moved nothing,
+      // or a DoD frontier past the cap, is a finding even when the clocks look fresh. A stamped run with no record of
+      // its own is a finding too (missing_record), so a failed write is never silent.
+      for (const f of classifyAdvancement(decodeAdvancement(s.notes), new Date(now), decodeAwardsIngestClocks(s.notes))) {
+        stale.push({
+          key: s.key, name: `${s.name} — ${f.code}`, cadence: s.refresh_cadence, ageDays: -1,
+          refreshWith: f.detail,
+        });
+      }
       continue;
     }
     if (s.key === 'bq_award_lookups') {
@@ -163,21 +181,41 @@ export async function GET(request: NextRequest) {
   // row: if the pipeline has gone quiet past its window the cron is likely down,
   // so we flag it like a stale source and the same alert fires. Closes the gap
   // where a silently-broken daily federal_contacts sync raised no alarm.
+  const parked: Array<{ key: string; name: string; since: string; reason: string; status: string; ageDays: number | null }> = [];
+  const coverage: Record<string, { label: 'coverage'; status: string; fraction: number | null; detail: string }> = {};
   for (const lc of LIVE_SYNC_CHECKS) {
     try {
+      if (lc.coverage) {
+        // Coverage is not a freshness clock. The share of ALL rows inside the window is the verdict.
+        const since = new Date(now - lc.staleDays * 86_400_000).toISOString();
+        const [all, recent] = await Promise.all([
+          sb.from(lc.table).select(lc.column, { count: 'exact', head: true }),
+          sb.from(lc.table).select(lc.column, { count: 'exact', head: true }).gte(lc.column, since),
+        ]);
+        const c = classifyCoverage(lc, { total: all.count ?? null, recent: recent.count ?? null, error: all.error?.message ?? recent.error?.message ?? null });
+        coverage[lc.key] = { label: 'coverage', status: c.status, fraction: c.fraction, detail: c.detail };
+        if (c.status !== 'fresh') {
+          stale.push({ key: lc.key, name: lc.name, cadence: 'coverage', ageDays: -1, refreshWith: `${lc.refreshWith} (${c.status === 'unreadable' ? 'UNREADABLE — not fresh: ' : ''}${c.detail})` });
+        }
+        continue;
+      }
       let q = sb.from(lc.table).select(lc.column);
       if (lc.where) q = q.eq(lc.where.column, lc.where.equals);
+      if (lc.notBeforeDays != null) q = q.gte(lc.column, new Date(now - lc.notBeforeDays * 86_400_000).toISOString());
       const { data: latest, error: readErr } = await q
         .order(lc.column, { ascending: false, nullsFirst: false })
         .limit(1)
         .maybeSingle();
       const v = classifyLiveSync(lc, { error: readErr, timestamp: (latest as Record<string, string> | null)?.[lc.column] ?? null }, now);
-      if (v.status === 'unreadable') {
+      if (lc.parked) {
+        // Deliberately switched off: measured and reported, never alerted (its staleness is expected).
+        parked.push({ key: lc.key, name: lc.name, since: lc.parked.since, reason: lc.parked.reason, status: v.status, ageDays: v.status === 'stale' || v.status === 'fresh' ? v.ageDays : null });
+      } else if (v.status === 'unreadable') {
         stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: -1, refreshWith: `${lc.refreshWith} (UNREADABLE — clock could not be read: ${v.error}; not fresh)` });
       } else if (v.status === 'no_timestamp') {
-        stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: 9999, refreshWith: `${lc.refreshWith} (table empty / no timestamp)` });
+        stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: 9999, refreshWith: `${lc.refreshWith} (${lc.notBeforeDays != null ? `no row in the last ${lc.notBeforeDays}d` : 'table empty / no timestamp'})` });
       } else if (v.status === 'stale') {
-        stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: v.ageDays, refreshWith: `${lc.refreshWith} (threshold ${lc.staleDays}d)` });
+        stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: v.ageDays, refreshWith: `${lc.refreshWith} (threshold ${lc.staleHours != null ? `${lc.staleHours}h, age ${v.ageHours}h` : `${lc.staleDays}d`})` });
       }
     } catch (e) {
       stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: -1, refreshWith: `${lc.refreshWith} (check failed: ${e instanceof Error ? e.message : 'unknown'})` });
@@ -233,6 +271,19 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // /forecasts summary (#1850). An unreadable KV is a finding, never "fresh".
+  const FORECAST_SUMMARY_REFRESH = 'check the latest /api/cron/seo-materialize run (steps.forecasts.run.status); manual rebuild: npm run seo:build-forecast-summary -- --go';
+  let forecastSummaryStatus: 'ok' | 'problem' | 'unreadable' = 'ok';
+  try {
+    for (const p of checkStoredForecastSummary(await kv.get(FORECAST_SUMMARY_KEY), now)) {
+      forecastSummaryStatus = 'problem';
+      stale.push({ key: 'seo_forecast_summary', name: p.message, cadence: 'daily', ageDays: p.ageDays ?? -1, refreshWith: FORECAST_SUMMARY_REFRESH });
+    }
+  } catch (e) {
+    forecastSummaryStatus = 'unreadable';
+    stale.push({ key: 'seo_forecast_summary', name: `/forecasts summary could not be read from KV (${e instanceof Error ? e.message : String(e)}); not fresh`, cadence: 'daily', ageDays: -1, refreshWith: FORECAST_SUMMARY_REFRESH });
+  }
+
   // When sources are overdue, post the refresh checklist to OPS (Slack). The cron runs
   // unattended, so JSON alone is invisible. The refreshes are human-run scrapers; the alert
   // tells Eric exactly which script to run, then ?stamp=<key> marks it done.
@@ -275,7 +326,10 @@ export async function GET(request: NextRequest) {
     staleCount: stale.length,
     stale,
     tableMeasured,
+    parked,
+    coverage,
     eventCurrency,
+    forecastSummary: forecastSummaryStatus,
     eventsCatalog: { lastFullReview: (eventsCatalog as EventCatalog).lastFullReview ?? null, findings: catalogFindings, links: catalogLinks },
     notified,
     message: notifyFailed

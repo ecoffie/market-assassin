@@ -21,6 +21,7 @@
  *    section is materially more expensive than single-pass.
  */
 import { generateV2Draft, sectionAlignedReqs } from './v2';
+import type { UserSection } from './user-sections';
 import type { SectionType, DraftResult } from './types';
 import type { ComplianceReq } from './section-alignment';
 import type { NoticePocSet } from './notice-poc';
@@ -58,6 +59,7 @@ export interface MultiPassOpts {
   lensSeed?: number;
   noticePoc?: NoticePocSet | null;
   requirements?: ComplianceReq[];
+  userSections?: UserSection[];
 }
 
 /**
@@ -89,6 +91,9 @@ export async function generateMultiPassSection(opts: MultiPassOpts): Promise<Dra
   );
 
   const ok = results.filter((r): r is DraftResult => !!r && !!r.draft);
+  // A past-performance gap returns the same fill-in template for every subsection — use it once.
+  const gap = ok.find((r) => r.meta.pastPerformanceGap);
+  if (gap) return gap;
   // Total failure → fall back to a single-pass draft so the user still gets something.
   if (ok.length === 0) return generateV2Draft(opts);
 

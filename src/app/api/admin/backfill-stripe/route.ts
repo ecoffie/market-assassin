@@ -1,8 +1,11 @@
 import { NextResponse } from 'next/server';
+import { timingSafeEqual } from 'node:crypto';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { getStripe } from '@/lib/stripe';
 import { chargeMirrorRow, enrichChargeMetadata } from '@/lib/stripe/charge-sync';
+import { customerMirrorRow, recordRecoveredContactEmail, normalizeRecoverableEmail } from '@/lib/stripe/subscription-mirror';
+import { isInternalBackfillRequest } from '@/lib/stripe/internal-backfill-auth';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -11,13 +14,25 @@ const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const BATCH_SIZE = 100;
 const DELAY_BETWEEN_BATCHES = 1000; // 1 second
 
+function matchesAdminPassword(candidate: string | null | undefined, expected: string | undefined): boolean {
+  if (!candidate || !expected) return false;
+  const a = Buffer.from(candidate);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const password = searchParams.get('password');
+  const headerPw = request.headers.get('x-admin-password');
+  const queryPw = searchParams.get('password');
   const mode = searchParams.get('mode') || 'preview'; // preview | backfill | classify
   const type = searchParams.get('type') || 'all'; // all | customers | charges | subscriptions | classify
 
-  if (password !== process.env.ADMIN_PASSWORD) {
+  const hasValidAdminPw =
+    matchesAdminPassword(headerPw, process.env.ADMIN_PASSWORD) ||
+    matchesAdminPassword(queryPw, process.env.ADMIN_PASSWORD);
+  if (!isInternalBackfillRequest(request) && !hasValidAdminPw) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -115,7 +130,12 @@ export async function GET(request: Request) {
       }
 
       if (type === 'all' || type === 'classify') {
-        await computeAllClassifications(supabase, stats, errors);
+        if (type === 'all' && errors.length > 0) {
+          stats.classifications.errors++;
+          errors.push('Classification skipped: upstream mirror backfill had errors');
+        } else {
+          await computeAllClassifications(supabase, stats, errors);
+        }
       }
     }
 
@@ -383,18 +403,19 @@ async function backfillSubscriptions(supabase: any, stats: any, errors: string[]
 async function backfillSubscriptionsFast(supabase: any, stats: any, errors: string[]) {
   let hasMore = true;
   let startingAfter: string | undefined;
-  const seenCustomers = new Set<string>();
   // Collect all rows, then BULK upsert once at the end — ~365 sequential
   // per-row round-trips was the slow part (~100s); two batched upserts is
   // seconds. (Fixes the residual slowness in the timeout fix.)
-  const customerRows: Record<string, unknown>[] = [];
+  const fullCustomerRows = new Map<string, Record<string, unknown>>();
+  const bareCustomerRows = new Map<string, Record<string, unknown>>();
+  const invoiceEmailsForBare = new Map<string, { email: string; created: number }>();
   const subRows: Record<string, unknown>[] = [];
 
   while (hasMore) {
     const params: Stripe.SubscriptionListParams = {
       limit: BATCH_SIZE,
       status: 'all',
-      expand: ['data.customer'],
+      expand: ['data.customer', 'data.latest_invoice'],
     };
     if (startingAfter) params.starting_after = startingAfter;
 
@@ -406,22 +427,30 @@ async function backfillSubscriptionsFast(supabase: any, stats: any, errors: stri
       const sub = subscription as any;
       const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer?.id;
 
-      // Self-heal the FK: stage a minimal customer row for any referenced
-      // customer (REFERENCES stripe_customers(id)). `customer` is expanded so
-      // this needs no extra API call.
-      if (customerId && !seenCustomers.has(customerId)) {
-        seenCustomers.add(customerId);
-        const cust = typeof sub.customer === 'object' && sub.customer && !sub.customer.deleted ? sub.customer : null;
-        customerRows.push({
-          id: customerId,
-          email: cust?.email || '',
-          name: cust?.name ?? null,
-          phone: cust?.phone ?? null,
-          metadata: cust?.metadata || {},
-          created_at: cust?.created ? new Date(cust.created * 1000).toISOString() : new Date().toISOString(),
-          livemode: cust?.livemode ?? true,
-          deleted: cust?.deleted || false,
-        });
+      // Self-heal the FK: full customers refresh their row; deleted/bare customers only fill the FK
+      // (ignoreDuplicates: true) so nightly sync never wipes a recovered email back to ''.
+      if (customerId) {
+        const isFull = typeof sub.customer === 'object' && sub.customer && !sub.customer.deleted;
+        if (isFull) {
+          fullCustomerRows.set(customerId, customerMirrorRow(sub.customer));
+          bareCustomerRows.delete(customerId);
+          invoiceEmailsForBare.delete(customerId);
+        } else if (!fullCustomerRows.has(customerId)) {
+          if (!bareCustomerRows.has(customerId)) {
+            bareCustomerRows.set(customerId, customerMirrorRow(sub.customer));
+          }
+          const invObj = typeof sub.latest_invoice === 'object' && sub.latest_invoice ? sub.latest_invoice : null;
+          const invEmail = normalizeRecoverableEmail(invObj ? invObj.customer_email : null);
+          const invCreated = typeof invObj?.created === 'number'
+            ? invObj.created
+            : (typeof sub.created === 'number' ? sub.created : 0);
+          if (invEmail) {
+            const prev = invoiceEmailsForBare.get(customerId);
+            if (!prev || invCreated > prev.created) {
+              invoiceEmailsForBare.set(customerId, { email: invEmail, created: invCreated });
+            }
+          }
+        }
       }
 
       stats.subscriptions.fetched++;
@@ -462,9 +491,13 @@ async function backfillSubscriptionsFast(supabase: any, stats: any, errors: stri
     for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
     return out;
   };
-  for (const batch of chunk(customerRows, 500)) {
+  for (const batch of chunk([...fullCustomerRows.values()], 500)) {
     const { error } = await supabase.from('stripe_customers').upsert(batch, { onConflict: 'id' });
     if (error) errors.push(`Customers (fk) batch: ${error.message}`);
+  }
+  for (const batch of chunk([...bareCustomerRows.values()], 500)) {
+    const { error } = await supabase.from('stripe_customers').upsert(batch, { onConflict: 'id', ignoreDuplicates: true });
+    if (error) errors.push(`Customers (bare fk) batch: ${error.message}`);
   }
   for (const batch of chunk(subRows, 500)) {
     const { error } = await supabase.from('stripe_subscriptions').upsert(batch, { onConflict: 'id' });
@@ -475,64 +508,170 @@ async function backfillSubscriptionsFast(supabase: any, stats: any, errors: stri
       stats.subscriptions.inserted += batch.length;
     }
   }
+  // Record deleted-customer invoice emails in reporting-only metadata AFTER subscription rows have
+  // landed so recovery round-trips can never starve the subscription refresh under a tight budget
+  // and canonical stripe_customers.email stays blank for entitlement safety (#2526).
+  for (const [custId, recovered] of invoiceEmailsForBare) {
+    const recorded = await recordRecoveredContactEmail(supabase, custId, recovered.email, 'latest_invoice');
+    if (recorded.error) errors.push(`Customer contact email recovery (${custId}): ${recorded.error}`);
+  }
 }
 
 async function computeAllClassifications(supabase: any, stats: any, errors: string[]) {
-  // Get all customers with email
-  const { data: customers, error: customersErr } = await supabase
-    .from('stripe_customers')
-    .select('id, email')
-    .eq('livemode', true)
-    .eq('deleted', false)
-    .not('email', 'is', null)
-    .not('email', 'eq', '');
+  // Keyset-paginate all customers with email ordered by id so PostgREST's server row cap never
+  // truncates and concurrent row deletions cannot shift offsets and silently skip customers.
+  // Continue until an explicit empty page (never assume a short page is complete, because
+  // PostgREST's max-rows cap can be smaller than PAGE) and guard cursor progress (#3127).
+  const PAGE = 1000;
+  const MAX_CUSTOMER_PAGES = 1000;
+  const customers: Array<{ id: string; email: string }> = [];
+  const seenCustomerIds = new Set<string>();
+  let lastId: string | null = null;
+  for (let pageNum = 0; ; pageNum++) {
+    if (pageNum >= MAX_CUSTOMER_PAGES) {
+      stats.classifications.errors++;
+      errors.push(`Classification customers pagination exceeded ${MAX_CUSTOMER_PAGES} pages (after ${lastId ?? 'start'})`);
+      return;
+    }
+    let q = supabase
+      .from('stripe_customers')
+      .select('id, email')
+      .eq('livemode', true)
+      .eq('deleted', false)
+      .not('email', 'is', null)
+      .not('email', 'eq', '')
+      .order('id', { ascending: true })
+      .limit(PAGE);
+    if (lastId) q = q.gt('id', lastId);
 
-  if (customersErr) {
-    errors.push(`Classification customers read: ${customersErr.message}`);
-    return;
+    const { data: page, error: customersErr } = await q;
+
+    if (customersErr || !page) {
+      stats.classifications.errors++;
+      errors.push(`Classification customers read (after ${lastId ?? 'start'}): ${customersErr?.message ?? 'null data'}`);
+      return;
+    }
+    if (page.length === 0) break;
+
+    const nextLastId = page[page.length - 1]?.id;
+    if (
+      typeof nextLastId !== 'string' ||
+      !nextLastId ||
+      nextLastId === lastId ||
+      seenCustomerIds.has(nextLastId)
+    ) {
+      stats.classifications.errors++;
+      errors.push(`Classification customers pagination cursor did not advance (after ${lastId ?? 'start'})`);
+      return;
+    }
+    for (const row of page) {
+      if (typeof row?.id !== 'string' || !row.id || seenCustomerIds.has(row.id)) {
+        stats.classifications.errors++;
+        errors.push(`Classification customers pagination returned duplicate or invalid id (after ${lastId ?? 'start'})`);
+        return;
+      }
+      seenCustomerIds.add(row.id);
+      customers.push(row);
+    }
+    lastId = nextLastId;
   }
-  if (!customers) return;
 
+  // Group by normalized email because customer_classifications is keyed by lowercased email.
+  // If an email has multiple Stripe customer IDs, we aggregate all of their charges/subscriptions
+  // together and skip the ENTIRE email if ANY customer ID's read fails — preventing an empty
+  // duplicate customer ID from overwriting a paid customer's classification with $0 / none.
+  const byEmail = new Map<string, string[]>();
   for (const customer of customers) {
+    const email = customer.email.trim().toLowerCase();
+    if (!email) continue;
+    const ids = byEmail.get(email);
+    if (ids) ids.push(customer.id);
+    else byEmail.set(email, [customer.id]);
+  }
+
+  for (const [email, customerIds] of byEmail.entries()) {
     try {
       stats.classifications.computed++;
 
-      // Get charges
-      const { data: charges } = await supabase
-        .from('stripe_charges')
-        // truncation-ok: scoped to ONE customer_id — measured 2026-08-23 at a max of 140 charges for
-        // any single customer (stripe_charges is 1,448 rows total).
-        .select('*')
-        .eq('customer_id', customer.id)
-        .eq('livemode', true)
-        .order('created_at', { ascending: false });
+      const allCharges: any[] = [];
+      const allSubscriptions: any[] = [];
+      let primaryCustomerId = customerIds[0];
+      let primaryHasLiveSub = false;
+      let readFailed = false;
 
-      // Get subscriptions
-      const { data: subscriptions } = await supabase
-        .from('stripe_subscriptions')
-        // truncation-ok: scoped to ONE customer_id — stripe_subscriptions is 406 rows total.
-        .select('*')
-        .eq('customer_id', customer.id)
-        .eq('livemode', true);
+      for (const customerId of customerIds) {
+        // Get charges — never coerce a failed/null read to [] (unknown is never zero; doing so
+        // would overwrite a paying customer's classification with $0 spend and briefings_access='none').
+        const { data: charges, error: chargesErr } = await supabase
+          .from('stripe_charges')
+          // truncation-ok: scoped to ONE customer_id — measured 2026-08-23 at a max of 140 charges for
+          // any single customer (stripe_charges is 1,448 rows total).
+          .select('*')
+          .eq('customer_id', customerId)
+          .eq('livemode', true)
+          .order('created_at', { ascending: false });
+
+        if (chargesErr || !charges) {
+          stats.classifications.errors++;
+          errors.push(`Classification ${email} (${customerId}): charges read failed (${chargesErr?.message ?? 'null data'})`);
+          readFailed = true;
+          break;
+        }
+
+        // Get subscriptions — preserve existing classification on read failure.
+        const { data: subscriptions, error: subsErr } = await supabase
+          .from('stripe_subscriptions')
+          // truncation-ok: scoped to ONE customer_id — stripe_subscriptions is 406 rows total.
+          .select('*')
+          .eq('customer_id', customerId)
+          .eq('livemode', true);
+
+        if (subsErr || !subscriptions) {
+          stats.classifications.errors++;
+          errors.push(`Classification ${email} (${customerId}): subscriptions read failed (${subsErr?.message ?? 'null data'})`);
+          readFailed = true;
+          break;
+        }
+
+        const hasLiveSub = subscriptions.some((s: any) => s.status === 'active' || s.status === 'trialing');
+        if (hasLiveSub && !primaryHasLiveSub) {
+          primaryCustomerId = customerId;
+          primaryHasLiveSub = true;
+        } else if (
+          !primaryHasLiveSub &&
+          (charges.length > 0 || subscriptions.length > 0) &&
+          allCharges.length === 0 &&
+          allSubscriptions.length === 0
+        ) {
+          primaryCustomerId = customerId;
+        }
+        allCharges.push(...charges);
+        allSubscriptions.push(...subscriptions);
+      }
+
+      if (readFailed) continue;
+
+      // Sort merged charges descending by created_at so first_charge_at/last_charge_at remain accurate.
+      allCharges.sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')));
 
       // Compute classification
-      const classification = classifyCustomer(charges || [], subscriptions || []);
+      const classification = classifyCustomer(allCharges, allSubscriptions);
 
       // Calculate stats
-      const validCharges = (charges || []).filter((c: any) =>
+      const validCharges = allCharges.filter((c: any) =>
         c.status === 'succeeded' && c.amount > c.amount_refunded
       );
       const totalSpend = validCharges.reduce((sum: number, c: any) =>
         sum + c.amount - c.amount_refunded, 0
       );
 
-      const activeSubscriptions = (subscriptions || []).filter((s: any) =>
+      const activeSubscriptions = allSubscriptions.filter((s: any) =>
         s.status === 'active' || s.status === 'trialing'
       );
 
       const { error } = await supabase.from('customer_classifications').upsert({
-        email: customer.email.toLowerCase(),
-        customer_id: customer.id,
+        email,
+        customer_id: primaryCustomerId,
         classification: classification.type,
         briefings_access: classification.briefingsAccess,
         briefings_expiry: classification.briefingsExpiry,
@@ -543,20 +682,20 @@ async function computeAllClassifications(supabase: any, stats: any, errors: stri
         last_charge_at: validCharges[0]?.created_at,
         has_active_subscription: activeSubscriptions.length > 0,
         subscription_type: classification.subscriptionType,
-        products_purchased: extractProductNames(charges || []),
+        products_purchased: extractProductNames(allCharges),
         classified_at: new Date().toISOString(),
         classification_version: 2,
       });
 
       if (error) {
         stats.classifications.errors++;
-        errors.push(`Classification ${customer.email}: ${error.message}`);
+        errors.push(`Classification ${email}: ${error.message}`);
       } else {
         stats.classifications.inserted++;
       }
     } catch (err) {
       stats.classifications.errors++;
-      errors.push(`Classification ${customer.email}: ${err instanceof Error ? err.message : 'Unknown'}`);
+      errors.push(`Classification ${email}: ${err instanceof Error ? err.message : 'Unknown'}`);
     }
   }
 }
@@ -619,6 +758,14 @@ function classifyCustomer(charges: any[], subscriptions: any[]) {
     return result;
   }
 
+  const isLiveSub = (s: any) => s.status === 'active' || s.status === 'trialing';
+  const isProMemberSub = (s: any) =>
+    s.plan_amount >= 5100 && s.plan_amount <= 5300 && s.plan_interval === 'month';
+  const isMiSub = (s: any) =>
+    s.plan_amount >= 4800 && s.plan_amount <= 5000 && s.plan_interval === 'month';
+  const hasLiveProMember = subscriptions.some((s) => isLiveSub(s) && isProMemberSub(s));
+  const hasLiveMi = subscriptions.some((s) => isLiveSub(s) && isMiSub(s));
+
   // Check for Pro Giant Bundle ($997)
   const proGiantCharges = validCharges.filter(c => {
     const amount = c.amount;
@@ -626,46 +773,44 @@ function classifyCustomer(charges: any[], subscriptions: any[]) {
   });
 
   if (proGiantCharges.length > 0) {
-    result.type = 'pro_giant';
-    result.briefingsAccess = '1_year';
-    result.bundleTier = 'Pro Giant Bundle';
     const purchaseDate = new Date(proGiantCharges[0].created_at);
     purchaseDate.setFullYear(purchaseDate.getFullYear() + 1);
-    result.briefingsExpiry = purchaseDate.toISOString();
+    const bundleStillActive = Number.isFinite(purchaseDate.getTime()) && purchaseDate.getTime() >= Date.now();
+    // An expired 1-year Pro Giant bundle on an earlier ID must never override a live subscription.
+    if (bundleStillActive || (!hasLiveProMember && !hasLiveMi)) {
+      result.type = 'pro_giant';
+      result.briefingsAccess = '1_year';
+      result.bundleTier = 'Pro Giant Bundle';
+      result.briefingsExpiry = purchaseDate.toISOString();
+      return result;
+    }
+  }
+
+  // Prefer live (active/trialing) subscriptions before churned matches so a canceled subscription
+  // on an earlier duplicate Stripe customer ID never overrides an active subscription on a later ID.
+  if (hasLiveProMember) {
+    result.type = 'pro_member_active';
+    result.briefingsAccess = 'subscription';
+    result.subscriptionType = 'pro_member';
     return result;
   }
 
-  // Check for Pro Member subscription ($52/month)
-  const proMemberSub = subscriptions.find(s =>
-    s.plan_amount >= 5100 && s.plan_amount <= 5300 &&
-    s.plan_interval === 'month'
-  );
-
-  if (proMemberSub) {
-    if (proMemberSub.status === 'active' || proMemberSub.status === 'trialing') {
-      result.type = 'pro_member_active';
-      result.briefingsAccess = 'subscription';
-      result.subscriptionType = 'pro_member';
-    } else {
-      result.type = 'pro_member_churned';
-      result.briefingsAccess = 'none';
-      result.subscriptionType = 'pro_member';
-    }
+  if (hasLiveMi) {
+    result.type = 'mi_subscription';
+    result.briefingsAccess = 'subscription';
+    result.subscriptionType = 'mi';
     return result;
   }
 
-  // Check for MI subscription ($49/month)
-  const miSub = subscriptions.find(s =>
-    s.plan_amount >= 4800 && s.plan_amount <= 5000 &&
-    s.plan_interval === 'month'
-  );
+  // No live Pro Member or MI subscription — fall back to churned matches
+  if (subscriptions.some(isProMemberSub)) {
+    result.type = 'pro_member_churned';
+    result.briefingsAccess = 'none';
+    result.subscriptionType = 'pro_member';
+    return result;
+  }
 
-  if (miSub) {
-    if (miSub.status === 'active' || miSub.status === 'trialing') {
-      result.type = 'mi_subscription';
-      result.briefingsAccess = 'subscription';
-      result.subscriptionType = 'mi';
-    }
+  if (subscriptions.some(isMiSub)) {
     return result;
   }
 
