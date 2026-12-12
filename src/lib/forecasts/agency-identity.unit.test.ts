@@ -299,7 +299,7 @@ describe('subagency (child) identities — structured anchors, never alias text'
     }
   });
 
-  it('audited row totals for the 20 children sum to 9,852 (7,586 + ICE 166 + USCIS 116 + FDA 1,033 + CDC 560 + IRS 71 + CMS re-audit +64 + NIH re-audit +256)', () => {
+  it('audited row totals for the 20 children sum to 9,852 (9,532 + CMS re-audit +64 + NIH re-audit +256, 2026-12-12)', () => {
     const sum = FORECAST_CHILD_IDENTITIES.reduce((s, c) => s + c.auditedRows, 0);
     expect(sum).toBe(9852);
   });
