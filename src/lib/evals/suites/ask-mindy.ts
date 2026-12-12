@@ -32,6 +32,7 @@ import { grade, type Scenario } from '@/lib/chat/eval/grade';
 import { gradeCompetition, type CompetitionPrompt } from '@/lib/chat/eval/competition-grade';
 import { evidenceText, loadBenchmarkPrompts, gradeRow, judgeRow, type BenchmarkPrompt } from '@/lib/chat/eval/benchmark-run';
 import { JUDGE_MODEL_DEFAULT } from '@/lib/chat/eval/benchmark-judge';
+import { RESEARCH_ENGINE_NOTICE } from '@/lib/ask-mindy/research-mode';
 import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '@/lib/chat/staging-model-config';
 import { turnUsage, r10Score, judgeFamilyConflict } from '@/lib/chat/eval/eval-run';
 import { costOf } from '@/lib/llm/usage-cost';
@@ -121,6 +122,11 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     ctx.addSpend(isUnmeasuredUsage(spend) ? null : spend.cost_usd);
     const notices = (turn.usage.at(-1)?.notices as string[] | undefined) ?? [];
     if (!turn.error && !notices.includes(`staging_model_config:${config}`)) turn.error = `staging config ${config} not honored (no staging_model_config notice; is ASK_MINDY_TRACE_EVENTS on for this preview?)`;
+    // A research arm only measures research mode if research mode ran: an account off the preview's allowlist (or over
+    // its daily research cap) gets the standard engine, which must never be scored as the research arm.
+    if (!turn.error && config.startsWith('research-') && !notices.includes(RESEARCH_ENGINE_NOTICE)) turn.error = `research config ${config}: research mode did not run (account not on the preview's ASK_MINDY_RESEARCH_MODE_ALLOWLIST, or over its research cap)`;
+    // And the reverse: a standard-path arm answered by research mode measured the wrong model.
+    if (!turn.error && !config.startsWith('research-') && config !== 'current' && notices.includes(RESEARCH_ENGINE_NOTICE)) turn.error = `config ${config}: answered by research mode, not the configured model (preview lacks the staging research skip?)`;
     current = { turn, message };
     return turn;
   }
@@ -221,6 +227,8 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         if (ctx.args.judge && ctx.overBudget()) return { ...m, pass: null, axes, failures: [], error: `judge not run: ${ctx.budgetStopReason?.() ?? 'budget cannot be enforced'}` };
         if (ctx.args.judge) {
           const judgeModel = process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT;
+          // The family rule needs the answering model: an unknown one is ungraded, never judged by a possibly-same family.
+          if (!u.answer_model) return { ...m, pass: null, axes, failures: [], error: 'judge not run: answering model unknown' };
           const clash = judgeFamilyConflict(judgeModel, [u.answer_model]);
           if (clash) return { ...m, pass: null, axes, failures: [], error: clash };
           row = await judgeRow(row, p, { answer: t.answer, evidence: t.evidence }, {
