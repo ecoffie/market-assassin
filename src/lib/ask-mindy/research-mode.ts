@@ -252,6 +252,15 @@ export function researchUsage(u: { input: number; output: number; cacheRead: num
   };
 }
 
+/**
+ * Preview benchmarks only: a staging config that names a STANDARD-path model (terra-low, haiku-5.5-medium, ...) must
+ * measure that model, so research mode is skipped for it even when the account is on the research allowlist.
+ * `research-*` configs and `current` (production's behaviour) keep research. Production never has a staging config.
+ */
+export function researchSkippedForStaging(stagingName: string | null | undefined): boolean {
+  return !!stagingName && stagingName !== 'current' && !stagingName.startsWith('research-');
+}
+
 /** Marks a research turn in its trace_usage notices, so an eval run can tell research mode actually ran. */
 export const RESEARCH_ENGINE_NOTICE = 'engine:research_mode';
 

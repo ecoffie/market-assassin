@@ -149,7 +149,7 @@ import { helpAnswerFor, helpAnswersEnabledFor } from '@/lib/ask-mindy/help-answe
 import Anthropic from '@anthropic-ai/sdk';
 import { anthropicAnswerParams, streamAnthropicAnswer, CLAUDE_THINKING_HEADROOM } from '@/lib/chat/anthropic-answer';
 import {
-  researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine, researchTraceUsage,
+  researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine, researchTraceUsage, researchSkippedForStaging,
   RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_FAILED_MESSAGE, RESEARCH_UNAVAILABLE_MESSAGE, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, researchFailureReason, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
 } from '@/lib/ask-mindy/research-mode';
 import { toolLabel, verifiedSourcesForEmailDraft } from '@/lib/chat/context-sources';
@@ -718,7 +718,9 @@ export async function POST(request: NextRequest) {
   const deadlines = chatDeadlines(process.env);
   // Research mode (ASK_MINDY_RESEARCH_MODE, default off + allowlist): Claude + the Mindy MCP catalog in its own loop.
   // Card chat is unchanged (Eric, 2026-11-25).
-  const researchEligible = !cardCtx && researchModeEnabledFor(auth.email);
+  // Preview benchmark arms (trace gate on): a standard-path staging config measures its own model, never research.
+  const stagingForResearch = TRACE_EVENTS ? stagingModelConfig(request.headers.get(STAGING_CONFIG_HEADER), TRACE_EVENTS)?.name ?? null : null;
+  const researchEligible = !cardCtx && researchModeEnabledFor(auth.email) && !researchSkippedForStaging(stagingForResearch);
   // Daily cap on in-depth answers (plan-based, research-caps.ts). At the cap the turn runs on the standard engine and
   // the answer opens with a plain notice. A cap that cannot be read never blocks research.
   const researchCap = researchEligible ? await researchCapDecision(auth.email!, researchCapDeps).catch(() => null) : null;

@@ -73,6 +73,14 @@ describe('ask-mindy model suite', () => {
     expect(o.error).toMatch(/research mode did not run/);
   });
 
+  it('a standard-path arm answered by research mode is ungraded (wrong model measured)', async () => {
+    const { researchTraceUsage } = await import('@/lib/ask-mindy/research-mode');
+    next = () => turn({ engine: 'research_mode', usage: [researchTraceUsage('claude-opus-5-5', { prompt_tokens: 10, completion_tokens: 10 }, 'end_turn', ['staging_model_config:luna-low'])] });
+    const o = await suite.runCase(r1, ctx('luna-low'));
+    expect(o.pass).toBeNull();
+    expect(o.error).toMatch(/answered by research mode/);
+  });
+
   it('a research turn that reports engine:research_mode is graded and priced from the research model', async () => {
     const { researchTraceUsage } = await import('@/lib/ask-mindy/research-mode');
     next = () => turn({ engine: 'research_mode', usage: [researchTraceUsage('claude-opus-5-5', { prompt_tokens: 50_000, completion_tokens: 2_000, cached_input_tokens: 40_000, cache_write_tokens: 0 }, 'end_turn', ['staging_model_config:research-opus-5.5'])] });
