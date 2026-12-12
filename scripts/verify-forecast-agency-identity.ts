@@ -101,11 +101,15 @@ async function main() {
   for (const c of FORECAST_CHILD_IDENTITIES) {
     const got = await countFor(c.key);
     const parent = await countFor(c.parent);
-    // Exact audited count AND a strict subset of the parent — a child that equals its parent is
-    // the 8,881-row false positive returning.
-    const ok = got === c.auditedRows && got < parent;
+    // GROWTH-TOLERANT, NEVER SILENT (2026-12-12). The corpus grows daily via the sync crons, so an exact
+    // `got === auditedRows` check went red on healthy growth (CMS 80 → 144, NIH 34 → 290) — and a check that is
+    // always red stops being read. The audited count is now a FLOOR: a child that LOST rows below its audit fails
+    // (the anchor broke). The CEILING is unchanged and strict: a child must stay a strict subset of its parent —
+    // a child that equals its parent is the 8,881-row false positive returning. Growth is printed on every run.
+    const ok = got >= c.auditedRows && got < parent;
+    const drift = got - c.auditedRows;
     row(ok, `${c.key} (${c.coverage}/${c.confidence})`,
-      `${got} rows (audited ${c.auditedRows}) · parent ${c.parent}=${parent}${got >= parent ? '  ⚠ NOT A SUBSET' : ''}`);
+      `${got} rows (audited floor ${c.auditedRows}${drift > 0 ? `, +${drift} since audit` : ''}${got < c.auditedRows ? '  ⚠ BELOW AUDIT — anchor lost rows' : ''}) · parent ${c.parent}=${parent}${got >= parent ? '  ⚠ NOT A SUBSET' : ''}`);
   }
 
   console.log('\nparent rolls up its children (child ⊂ parent, never the reverse):');

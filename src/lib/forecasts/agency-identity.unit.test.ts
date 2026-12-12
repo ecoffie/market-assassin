@@ -299,8 +299,8 @@ describe('subagency (child) identities — structured anchors, never alias text'
     }
   });
 
-  it('audited row totals for the 15 children sum to 7,586', () => {
+  it('audited row totals for the 15 children sum to 7,906 (CMS re-audited 80 → 144, NIH 34 → 290 on 2026-12-12)', () => {
     const sum = FORECAST_CHILD_IDENTITIES.reduce((s, c) => s + c.auditedRows, 0);
-    expect(sum).toBe(7586);
+    expect(sum).toBe(7906);
   });
 });
