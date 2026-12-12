@@ -4,7 +4,7 @@ Assignment (coordinating session, Eric approved in chat 2026-12-11: "yes send it
 gpt-4o and gpt-4o-mini use off those models before they shut down on **2027-01-14**. Target: every replacement merged
 and production-checked by **2027-01-07**.
 
-Status: **inventory only. Nothing has changed yet.** Base: `main` at `90fb9294`. Earlier record:
+Status: **inventory, with the production read (2026-12-12) folded in.** Base: `main` at `90fb9294`. Earlier record:
 `tasks/gpt-4o-retirement-dependencies-2026-11-15.md` (rows A1–A7, B1–B8).
 
 ## Where the uses are (code)
@@ -15,7 +15,7 @@ are comments, the planner allow-list (`TOOL_COMPATIBLE_PLANNERS`, data), the pri
 priced, not $0), the context-window regex, and the preview-only staging config `fallback-mini`. Embeddings
 (`text-embedding-3-*`) and Whisper are not retiring.
 
-## What production runs (not filled yet: needs a local read-only step)
+## What production runs (read 2026-12-12 by Eric's local session; outputs on #3273)
 
 A code default runs only when its env var is unset in Production. The 2026-11-15 record says `LLM_OPENAI_MODEL`,
 `CHAT_OPENAI_MODEL` and the `BRIEFING_*` model variables were unset then; that has to be re-read, not assumed.
@@ -44,9 +44,34 @@ A code default runs only when its env var is unset in Production. The 2026-11-15
    rm .env.prod.check
    ```
 
+### Production read, 2026-12-12
+
+**Env** (Vercel dashboard, read-only):
+- **Unset, so the code defaults below run:** `LLM_OPENAI_MODEL`, `PROPOSAL_CHAT_OPENAI_MODEL`, `BRIEFING_WEEKLY_PRIMARY_MODEL`, `BRIEFING_PURSUIT_FALLBACK_MODEL`.
+- **Set, but stored as the Secret type, so their values can't be read:** `CHAT_OPENAI_MODEL`, `LLM_CLAUDE_MODEL`, `BRIEFING_DAILY_PRIMARY_MODEL`. Slots behind them wait for Eric. Logs show the daily briefing answered by `claude-haiku-5-5` from 2026-12-12.
+
+**30-day volume on gpt-4o / gpt-4o-mini:** 10,908 calls, $33.91. Across all models: 24,210 calls, $709.34, of which $661.71 is Opus research mode.
+
+**What the "untagged" rows were** (tagged in #3275 / #3276):
+- `untagged` / extraction (7,451) = the SEO enrichment cron (`seo_enrich`).
+- `untagged` / reasoning on gpt-4o (93) = most likely `scripts/eval-cap-parse.ts` runs, which happen in predeploy (`eval_cap_parse`). This is inferred: no product caller sends untagged reasoning on gpt-4o.
+- `untagged` / reasoning on gpt-4o-mini (35) = the Vault team resume parse (`vault_team_resume`).
+
+| # | Slot | 30-day calls on the retiring model | Env | PR |
+|---|---|---|---|---|
+| 1 | Ask Mindy chat | 698 (`chat` 345 + `chat_tool_round` 353), none since 2026-12-04 | `CHAT_OPENAI_MODEL` set (Secret) | skipped: not running (research mode serves chat) |
+| 2–3 | Ask Mindy downgrade / answer fallback | 734 on gpt-4o-mini (`chat` 371 + `chat_tool_round` 363), none since 2026-11-25 | — | skipped: not running |
+| 4 | callLLM openai | about 9,000 (SEO 7,451, follow-ups 601, evidence match 497, proposal_v2 163, compliance 135, profile 58, referee 36, resume 35, draft 34, others) | unset | #3275 → gpt-6-luna, eval PASS |
+| 5 | Vault parse | 51 | none | #3276 → gpt-6.1-terra |
+| 6 | Bid gates | 6 | none | #3276 |
+| 7 | Bid/no-bid | 203 | none | #3276 |
+| 8 | Proposal chat | 36 | unset | #3277 → gpt-6.1-terra (stacked on #3276) |
+| 9 | Daily briefing | 62 on `gpt-4o-mini-2024-07-18` (through 2026-12-11) | set (Secret); now answering on Haiku 5.5 | waits on Eric |
+| 10–11 | Weekly / pursuit briefing | included in row 9's count | unset | #3278 → gpt-6-luna |
+
 ## Slot table
 
-`volume (30d)` is filled from step 1. In `llm_usage_log`, each slot shows up as these (tool, job, model) rows:
+The original plan table follows. Volumes and PRs are in the production-read table above. In `llm_usage_log`, each slot shows up as these (tool, job, model) rows:
 
 | # | Slot (model-table key) | Code default | Env override | What it serves | Logged as (tool / job) | Volume (30d) | Candidate replacement | How it is tested |
 |---|---|---|---|---|---|---|---|---|
