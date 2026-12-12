@@ -43,13 +43,16 @@ export function readDatasetMeta(json: unknown, file: string): DatasetMeta {
 }
 
 /** Flags that print per-case failures. On a blind set they would make it seen, so they are refused. */
-export const PER_CASE_FLAGS = ['--detail', '--missed', '--alarms', '--rule'] as const;
+export const PER_CASE_FLAGS = ['--detail', '--missed', '--alarms', '--rule', '--piid', '--write-results', '--replay-out'] as const;
+
+/** True when argv carries the flag in either `--flag value` or `--flag=value` form. */
+export const hasFlag = (argv: readonly string[], flag: string): boolean => argv.some((a) => a === flag || a.startsWith(`${flag}=`));
 
 export function perCaseOutputRefusal(meta: DatasetMeta, file: string, argv: readonly string[]): string | null {
   if (meta.status !== 'blind') return null;
-  const used = PER_CASE_FLAGS.filter((f) => argv.includes(f));
+  const used = PER_CASE_FLAGS.filter((f) => hasFlag(argv, f));
   if (!used.length) return null;
-  return `${file} is a BLIND set: ${used.join(', ')} would print per-case failures and make it seen. Score it without them, or mark the set "seen" in its dataset block first.`;
+  return `${file} is a BLIND set: ${used.join(', ')} would print or save per-case results and make it seen. Score it without them, or mark the set "seen" in its dataset block first.`;
 }
 
 /** The banner printed for a non-blind set: its numbers are never a release gate. Null for a blind set. */

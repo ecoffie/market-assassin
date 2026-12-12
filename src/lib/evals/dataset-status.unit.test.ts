@@ -13,6 +13,13 @@ describe('dataset status (Data Core harness rule 2)', () => {
     for (const f of ['--detail', '--missed', '--alarms', '--rule']) expect(perCaseOutputRefusal(meta('blind'), 'x.json', ['--sets', 'a', f])).toMatch(/BLIND set/);
     expect(perCaseOutputRefusal(meta('blind'), 'x.json', ['--sets', 'a'])).toBeNull();
   });
+  it('red check: --write-results, --piid and --replay-out are per-case output too, in both flag forms', () => {
+    for (const f of ['--write-results', '--piid', '--replay-out', '--rule']) {
+      expect(perCaseOutputRefusal(meta('blind'), 'x.json', [f, 'v'])).toMatch(new RegExp(`BLIND set: ${f}`));
+      expect(perCaseOutputRefusal(meta('blind'), 'x.json', [`${f}=v`])).toMatch(new RegExp(`BLIND set: ${f}`));
+    }
+    expect(perCaseOutputRefusal(meta('blind'), 'x.json', ['--rules-version=1', '--details'])).toBeNull();
+  });
   it('seen and dev sets allow per-case output but print a DEV ONLY banner', () => {
     expect(perCaseOutputRefusal(meta('seen'), 'x.json', ['--missed'])).toBeNull();
     expect(datasetBanner(meta('seen'), 'x.json')).toMatch(/^DEV ONLY — x\.json is SEEN/);
