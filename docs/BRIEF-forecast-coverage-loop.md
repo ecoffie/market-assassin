@@ -1,4 +1,4 @@
-# Forecast coverage loop: what we are trying to accomplish
+# Data coverage loop: what we are trying to accomplish (forecast first)
 
 *Brief for planning. Facts checked against `origin/main` on 2026-12-12; no design here on purpose.*
 
@@ -7,6 +7,15 @@
 When a customer asks Mindy about a buyer Mindy holds no procurement forecasts for, Mindy is honest today: it shows a "coverage gap", not zero. That honesty is the floor, not the goal. **We want every gap a customer hits to be recorded as demand, and we want a harness, meaning a loop with LLM ops, that turns the most-requested gaps into real forecast coverage over time.** Each gap should be closed with a verified source adapter that passes the normal review and release process, not by a human remembering to look.
 
 In one line: **customer demand finds the gap → the system closes it → the customer's next question gets a real answer.**
+
+**Scope: all data gaps, with forecast first.** The loop is for every kind of data gap Mindy has, not only forecasts. A gap is any time Mindy has to say "I can't establish this":
+- a horizon or source it doesn't hold (source gap)
+- a name it can't resolve (identity gap)
+- a field that's empty (field gap)
+- a feed that has gone quiet (freshness gap)
+- data that can never be placed (structural gap)
+
+`docs/DATA-GAP-CENSUS-2026-12-12.md` has a first census of these. **Forecast publishers are the first lane** because the signal is already structured (`coverage_gaps`), the fix is well defined (an adapter plus a registry entry), and the gap is large: 35% of FY2025 contract dollars at sub-agency level. The plan should build the demand log, the backlog and the loop so that other gap types plug in later, without building those lanes now.
 
 ## Why now
 
@@ -100,7 +109,7 @@ In one line: **customer demand finds the gap → the system closes it → the cu
 ## Out of scope for this effort
 
 - Changing how gaps are shown to customers (done in #1673).
-- Non-forecast horizons (Open, Coming back).
+- *Building* lanes for non-forecast gaps now. Designing so they can plug in later is in scope.
 - The parked specialty feeds (DIBBS, Grants, SBIR); see `CLAUDE.md`.
 - Paid data sources.
 
@@ -112,7 +121,8 @@ In one line: **customer demand finds the gap → the system closes it → the cu
 4. **What "done" means for one gap:** PR merged, backfill run, or publisher activated? And who owns the human steps (backfill and `--activate`)?
 5. **How the loop proves an adapter is right** before review: fixture tests, a live re-scrape by an independent verifier, or a row-count check against the portal.
 6. **What counts as a real gap versus noise:** typos, unknown names, and one-off requests.
-7. **Whether the same loop should later cover other coverage gaps**, such as unmapped places, unknown agencies in Open, or recompete holes. Design for it, but don't build it now.
+7. **The general gap model.** How should gaps of every kind (source, identity, field, freshness, structural) share one log, backlog and loop, so that the next lanes after forecast plug in without a redesign? The census suggests the next candidates are recompete fields, SBIR coverage and the research sources.
+8. **Identity gaps versus source gaps.** Many sub-agency forecast gaps (ICE, IRS, CDC, FDA…) may only be identity gaps, with the rows already held under the parent. Should the loop check that cheap fix first?
 
 ## How we'll know it works
 
