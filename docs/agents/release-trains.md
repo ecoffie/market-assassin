@@ -3,7 +3,8 @@
 Status:
 - **Eric decided 2026-11-29**, in Release Bay's chat: "agents merge low and medium risk".
 - **Eric approved the CLAUDE.md text 2026-11-30** ("approve the self-merge policy text"). It is in force while the switch is on (see [Switching it on](#switching-it-on)).
-- **Narrowed 2026-12-06** (Release Bay, for Eric; this PR carries his explicit OK): the train runs **LOW only**. MEDIUM now needs Eric's per-PR "merge N" (the rule-15 path, `merge-batch.ts`), like HIGH but with one independent review. This is Eric's current rule; he may widen the train again (for example back to LOW + MEDIUM) by saying so, and this file changes with it. `CLAUDE.md`'s release-train addition still says "LOW or MEDIUM" and must be narrowed with Eric's OK; until then the narrower rule here governs (the stricter rule wins).
+- **Narrowed 2026-12-06** (Release Bay, for Eric, #3078): the train ran **LOW only** and MEDIUM needed Eric's per-PR "merge N".
+- **Restored 2026-12-06, 9:00 AM ET** (Eric reinstated Max as controller with the 2026-12-03 rules; recorded in [Reviewer A's note on #2983](https://github.com/ecoffie/market-assassin/pull/2983#issuecomment-7463732081)), and restated in Eric's research-program project instructions of 2026-12-10: "LOW or MEDIUM: Max, the release controller, merges after one independent approval and a green verify check." The controller again merges **LOW and MEDIUM** after one independent approval. This matches `CLAUDE.md`'s release-train addition ("LOW or MEDIUM").
 - Rule 15 in `CLAUDE.md` is unchanged. Its HIGH requirements and the never-list always win over this policy.
 - Role names in rule 15: "Agent 4" (independent review) means **Reviewer A and Reviewer B**; "Agent 5" (coordinator sequencing) means **Release Bay**.
 - **Eric, 2026-12-04 ("fold it in"):** the reviewer and release roles below replace the earlier "two Grok reviewers / Max" text. Release authority belongs to the assigned Release Bay controller. Advisory reviews do not count toward approval.
@@ -21,7 +22,7 @@ The mechanics (how a train merges, waits for one build and verifies once) are in
 | Tier | Files | Who merges |
 |---|---|---|
 | **HIGH** | payments, Stripe, billing, checkout, pricing (incl. `src/lib/mcp/packages.ts`), credits, entitlements · auth and access control (incl. `cron-request-auth`, `src/app/api/admin/**`, admin UI pages `src/app/admin/**`, `src/lib/admin/**`, login, grants, session, MFA, OAuth, `src/proxy.ts`, middleware) · migrations and migrate scripts · env and flag files · CI gates and their allowlists (`scripts/audit-*`, `*gates*`, `*allowlist*`, `src/test/*.setup.ts`, `vitest.config`, `package.json`) · bulk-write scripts (by name, or any script that adds `--go`/`--apply`) · release tooling (`scripts/release/**`, `src/lib/release/**`, `.github/workflows|actions`, `CODEOWNERS`, `.githooks/**`, pre-push) · the release-authority files (`CLAUDE.md`, this file, `release-and-worktrees.md`, `nightly-team.md`, `self-merge.json`) | A **second reviewer** plus **Eric's explicit OK**, one at a time, never on a train. Agent 4 review and coordinator sequencing apply where rule 15 requires them. |
-| **MEDIUM** | Everything else: product code, API routes, components, any script, non-Markdown docs (some are read by production, e.g. `docs/ops/published-urls.txt`), removed tests, fixtures | One independent review plus **Eric's "merge N"** on the exact SHA; Release Bay merges it per PR (`merge-batch.ts`), never on a train (since 2026-12-06) |
+| **MEDIUM** | Everything else: product code, API routes, components, any script, non-Markdown docs (some are read by production, e.g. `docs/ops/published-urls.txt`), removed tests, fixtures | One independent review, then the **release controller** merges it (train or `merge-batch.ts`), no per-PR Eric step (restored 2026-12-06) |
 | **LOW** | Markdown docs (not `.github/`, not `docs/ops/`, not the release-authority files) · added or changed colocated test files | A train run by the **release controller** (self-merge, below) |
 
 ## HIGH stays whole (an additive-only tier is deferred)
@@ -30,7 +31,7 @@ Decided by Eric, 2026-12-03, after an independent review. A proposal to split of
 
 On the channel PR the whole HIGH tier is called **HIGH-A**.
 
-**Standing instruction for LOW:** the release controller runs trains when the conditions under "Self-merge" hold, without asking Eric, and posts one summary after each batch. MEDIUM is not on the train (since 2026-12-06).
+**Standing instruction for LOW and MEDIUM:** the release controller merges when the conditions under "Self-merge" hold, without asking Eric, and posts one summary after each batch.
 
 ## Who releases (Eric, 2026-12-03; controller updated 2026-12-06)
 
@@ -42,12 +43,11 @@ Eric gives release decisions in Max’s Release Bay chat. GitHub `next:*` labels
 
 [Advisory reviewers and read-only executors](advisory-reviewers.md) may report findings to builders. Counting reviews come from the independently assigned Reviewer A and Reviewer B roles, or from Release Bay where the tier permits one independent review. A session that built or pushed to the PR, and any reviewer from a model family that helped build it, cannot count. For HIGH PRs built by Gemini (AG-1, AG-2 or AG-3), Reviewer B (Codex) is the second reviewer. While Claude is unavailable, AG-2 (Gemini) is the second reviewer for Builder Codex, mixed Claude and Codex, and Cursor-built HIGH PRs. Reviewer B never reviews Codex-built PRs.
 
-**Cross-LLM review before any merge (Eric, 2026-12-12: "before merge anything must pass by a reviewer from another llm").** No PR merges, on any tier and by any route (the LOW train, `merge-batch.ts`, a HIGH release, nightly auto-merge, or a session merging on Eric's "merge N"), unless at least one counting reviewer that runs a **different LLM from every model that wrote the PR** has passed it at the exact head being merged. For a Claude-built PR that means Reviewer A (Grok) or Reviewer B (Gemini or Codex), never a Claude reviewer alone. The review comment names the reviewer's model, and the merge record cites that comment. A PR without such a pass waits. This adds to the rules above and below; it replaces none of them.
+**Cross-LLM review before any merge (Eric, 2026-12-12: "before merge anything must pass by a reviewer from another llm").** No PR merges, on any tier and by any route (the LOW/MEDIUM train, `merge-batch.ts`, a HIGH release, nightly auto-merge, or a session merging on Eric's "merge N"), unless at least one counting reviewer that runs a **different LLM from every model that wrote the PR** has passed it at the exact head being merged. For a Claude-built PR that means Reviewer A (Grok) or Reviewer B (Gemini or Codex), never a Claude reviewer alone. The review comment names the reviewer's model, and the merge record cites that comment. A PR without such a pass waits. This adds to the rules above and below; it replaces none of them.
 
 | Release | Who executes | Eric's part |
 |---|---|---|
-| Train: LOW only | The release controller, **Release Bay**, with `scripts/release/train.ts`; it verifies production | none per PR |
-| MEDIUM, per PR | **Release Bay**, with `scripts/release/merge-batch.ts` | his "merge N" on the exact SHA |
+| Train: LOW and MEDIUM | The release controller, **Release Bay**, with `scripts/release/train.ts`; it verifies production | none per PR |
 | HIGH (HIGH-A), one at a time, never on a train | **Release Bay** | his explicit OK on the exact SHA, typed in the Release Bay chat |
 
 **HIGH release, in order.** Release Bay merges only when all of these hold at the exact head:
@@ -65,13 +65,13 @@ Then Release Bay re-reads the head and checks, merges SHA-guarded, waits for pro
 
 **`scripts/release/merge-batch.ts` is the rule-15 per-PR path, not self-merge.** It merges PRs Eric OK'd one by one, as `N:SHA:TIER` with `--eric-ok N:SHA` per PR (echoed in the report and log), one production build apart, SHA-guarded. The tier is the higher of the declared tier and `classifyRisk()` on the changed files. A batch of more than one PR that contains a HIGH is refused before any merge, so HIGH still runs one at a time. LOW/MEDIUM needs one independent APPROVED review (Reviewer A, Reviewer B or Release Bay) at that SHA; HIGH needs Reviewer A and Reviewer B. It does not read `train.ts` approval records and is never a substitute for the self-merge train below. It counts only comments by OWNER, MEMBER or COLLABORATOR accounts (the repo is public), and prints why each other review was ignored. **Review comment format:** a `## Independent review (Reviewer A|Reviewer B|Release Bay)` heading, then `**Head:** \`<full 40-char sha>\`` and `**Verdict:** APPROVED | CHANGES REQUESTED`. The formats already used on past PRs (`### Verdict: APPROVE`, and delta re-reviews stating `**APPROVED.**` or `**My APPROVE carries to this head.**`) are read too.
 
-## Self-merge (LOW only, since 2026-12-06)
+## Self-merge (LOW and MEDIUM)
 
-Eric's 2026-11-29 "agents merge low and medium risk" was narrowed on 2026-12-06: the train merges **LOW** PRs with no
-Eric step. It does **not** mean the author runs the merge. MEDIUM goes per PR with Eric's "merge N" (see the tier table).
+Eric's 2026-11-29 "agents merge low and medium risk" (briefly narrowed to LOW on 2026-12-06, restored the same day): the
+train merges **LOW and MEDIUM** PRs with no Eric step. It does **not** mean the author runs the merge.
 
 **Who runs it.** Only **Release Bay** runs
-`npx tsx scripts/release/train.ts <PR:SHA:LOW> --approved-by reviewer`. There is no scheduled controller unless Eric
+`npx tsx scripts/release/train.ts <PR:SHA:TIER> --approved-by reviewer` (TIER is LOW or MEDIUM). There is no scheduled controller unless Eric
 re-enables one. Never an authoring session, never a raw merge.
 
 **Approval records.** The controller turns each reviewer's verdict into a record with
@@ -94,8 +94,7 @@ The train refuses a PR unless ALL of these hold:
    - verdict `APPROVED`;
    - its head SHA is the pinned head and the PR's current head;
    - reviewer session ≠ author session;
-   - tier matching the pin. Release Bay pins only LOW. (`train.ts` still accepts a MEDIUM pin; until that is narrowed in
-     code, the rule is enforced by Release Bay's process, not by the script.)
+   - tier matching the pin (LOW or MEDIUM).
 2. `verify` is green on that head (the newest run; skipped runs ignored).
 3. The automated gates pass:
    - the classifier tier is not HIGH;
