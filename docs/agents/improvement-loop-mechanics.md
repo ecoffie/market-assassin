@@ -40,6 +40,11 @@ Rules:
 
 ## 4. Before you push
 
+**Every producer of the output.** The most repeated review finding (8 PRs in 3 lanes, 12-05 to 12-12) is a fix that reaches one path while another path producing the same output stays broken: a fallback, a second generator, a client copy. `CLAUDE.md` rule 9 covers app vs MCP; this covers everything else.
+- Name the output, then search for every producer: `git grep -nE "export (async )?function <verb>\w*<Output>\w*" origin/main -- src scripts`, plus the writers of its table or file and the callers of its fallback.
+- Fix each one, or say in the PR's **Other producers of this output** field why it needs no change.
+- Example: #3292 first grounded dates only in `generateWeeklyBriefing`. `git grep -nE "export (async )?function generate\w*Briefing\w*"` at that head also lists `generateWeeklyDeepDiveFromContracts`, the production weekly path the review found unfixed.
+
 - `npx vitest run <every touched dir>`
 - `npx tsc --noEmit -p tsconfig.json`
 - `node scripts/audit-test-clock.mjs`

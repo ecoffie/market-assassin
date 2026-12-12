@@ -14,6 +14,10 @@
 
 <!-- The smallest change, and why. -->
 
+## Other producers of this output
+
+<!-- Name the output this PR fixes (a table, file, API field, email, page or prompt). List every function, route, cron, fallback or script that produces it, with the git grep you ran and what it returned, or "none found". Say which ones this PR fixes and why each other one needs no change. Example: git grep -nE "export (async )?function generate\w*Briefing\w*" origin/main -- src -->
+
 ## Proof
 
 <!-- Tests, gates, and what was run. Screenshots for UI changes. -->
