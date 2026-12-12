@@ -13,6 +13,10 @@
  * alert instead of rotting unnoticed. NOTE: for that live-sync alert to be
  * timely, the dispatcher should fire this daily — quarterly only is too slow to
  * catch a down sync.
+ *
+ * Also watches the materialized /forecasts summary (#1850, one KV read): missing, invalid, truncated or older
+ * than ~3 days joins the same alert, well before /forecasts noindexes itself at 14 days. A missed or failing
+ * /api/cron/seo-materialize run can no longer silently noindex a sitemap page.
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
@@ -34,6 +38,9 @@ import eventsCatalog from '@/data/federal-events-sources.json';
 import { CATALOG_KEY, catalogDateFindings, catalogLinkFindings, type EventCatalog } from '@/lib/events/catalog-freshness';
 import { measureEventDrift } from '@/lib/events/event-currency-live';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+import { kv } from '@vercel/kv';
+import { FORECAST_SUMMARY_KEY } from '@/lib/seo/forecasts-summary';
+import { checkStoredForecastSummary } from '@/lib/seo/forecast-summary-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -264,6 +271,19 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // /forecasts summary (#1850). An unreadable KV is a finding, never "fresh".
+  const FORECAST_SUMMARY_REFRESH = 'check the latest /api/cron/seo-materialize run (steps.forecasts.run.status); manual rebuild: npm run seo:build-forecast-summary -- --go';
+  let forecastSummaryStatus: 'ok' | 'problem' | 'unreadable' = 'ok';
+  try {
+    for (const p of checkStoredForecastSummary(await kv.get(FORECAST_SUMMARY_KEY), now)) {
+      forecastSummaryStatus = 'problem';
+      stale.push({ key: 'seo_forecast_summary', name: p.message, cadence: 'daily', ageDays: p.ageDays ?? -1, refreshWith: FORECAST_SUMMARY_REFRESH });
+    }
+  } catch (e) {
+    forecastSummaryStatus = 'unreadable';
+    stale.push({ key: 'seo_forecast_summary', name: `/forecasts summary could not be read from KV (${e instanceof Error ? e.message : String(e)}); not fresh`, cadence: 'daily', ageDays: -1, refreshWith: FORECAST_SUMMARY_REFRESH });
+  }
+
   // When sources are overdue, post the refresh checklist to OPS (Slack). The cron runs
   // unattended, so JSON alone is invisible. The refreshes are human-run scrapers; the alert
   // tells Eric exactly which script to run, then ?stamp=<key> marks it done.
@@ -309,6 +329,7 @@ export async function GET(request: NextRequest) {
     parked,
     coverage,
     eventCurrency,
+    forecastSummary: forecastSummaryStatus,
     eventsCatalog: { lastFullReview: (eventsCatalog as EventCatalog).lastFullReview ?? null, findings: catalogFindings, links: catalogLinks },
     notified,
     message: notifyFailed

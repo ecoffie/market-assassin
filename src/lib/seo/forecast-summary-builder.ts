@@ -57,6 +57,8 @@ export function tally(
 export async function buildForecastSummary(
   db: SupabaseClient,
   log: (msg: string) => void = () => {},
+  /** Filled with the number of rows actually read, so a scheduled run can record exact vs transferred. */
+  stats?: { transferred: number | null },
 ): Promise<StoredForecastSummary> {
   const { count, error: countErr } = await db
     .from('agency_forecasts')
@@ -91,6 +93,7 @@ export async function buildForecastSummary(
     if (batch.length < PAGE) break;
   }
   log(`rows transferred: ${rows.length.toLocaleString()}`);
+  if (stats) stats.transferred = rows.length;
   // The decisive check: did we actually see everything the table says exists?
   if (rows.length !== count) {
     truncated = true;
