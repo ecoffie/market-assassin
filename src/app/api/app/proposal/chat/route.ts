@@ -13,6 +13,7 @@
  * Body: { email, message, rfpText?, rfpFileName?, history? }
  * SSE: { type:'token', content } … { type:'done' }
  */
+import { isTruncatedStop, reportTruncation, TRUNCATION_NOTICE } from '@/lib/llm/truncation';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { isProEmail, proRequiredResponse } from '@/lib/access/require-pro';
@@ -327,8 +328,9 @@ export async function POST(request: NextRequest) {
         if (!groqRes.ok || !groqRes.body) {
           // Last resort: non-streaming callLLM (Claude/OpenAI) so chat never dies.
           try {
-            const { text } = await callLLM({ system: SYSTEM_PROMPT, user: messages[messages.length - 1].content, maxTokens: MAX_TOKENS, temperature: TEMPERATURE, job: 'reasoning', dataClass: 'sensitive', tool: 'proposal_chat', userEmail: email });
-            if (text?.trim()) { send({ type: 'token', content: text }); send({ type: 'done' }); controller.close(); return; }
+            const { text, truncated } = await callLLM({ system: SYSTEM_PROMPT, user: messages[messages.length - 1].content, maxTokens: MAX_TOKENS, temperature: TEMPERATURE, job: 'reasoning', dataClass: 'sensitive', tool: 'proposal_chat', userEmail: email });
+            // A cut-off answer keeps its text but never reads as complete (callLLM reported the truncation).
+            if (text?.trim()) { send({ type: 'token', content: truncated ? text + TRUNCATION_NOTICE : text }); send({ type: 'done' }); controller.close(); return; }
           } catch { /* fall to error */ }
           send({ type: 'error', message: 'AI is busy right now — try again in a moment.' });
           send({ type: 'done' });
@@ -342,6 +344,8 @@ export async function POST(request: NextRequest) {
         // Usage (prompt/completion split) for cost attribution, when the provider
         // emits it on the final SSE chunk.
         let usageForCost: TokenUsage | null = null;
+        // finish_reason 'length' = the answer stopped at MAX_TOKENS: it is shown, then marked incomplete (#2970).
+        let finishReason: unknown = null;
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -357,11 +361,16 @@ export async function POST(request: NextRequest) {
               const parsed = JSON.parse(payload);
               const delta = parsed?.choices?.[0]?.delta?.content;
               if (typeof delta === 'string' && delta.length > 0) send({ type: 'token', content: delta });
+              if (parsed?.choices?.[0]?.finish_reason) finishReason = parsed.choices[0].finish_reason;
               if (parsed?.usage && (parsed.usage.prompt_tokens || parsed.usage.completion_tokens)) {
                 usageForCost = normalizeUsage(parsed.usage) ?? null;
               }
             } catch { /* keep-alive line */ }
           }
+        }
+        if (isTruncatedStop(finishReason)) {
+          send({ type: 'token', content: TRUNCATION_NOTICE });
+          void reportTruncation({ site: 'proposal_chat.stream', tool: 'proposal_chat', provider: usedProvider, model: usedModel, handling: 'notice', maxTokens: MAX_TOKENS });
         }
         send({ type: 'done' });
         controller.close();
