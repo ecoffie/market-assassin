@@ -98,7 +98,7 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
   .more:hover{background:var(--wash)}
   .loading,.empty,.signin{text-align:center;padding:56px 20px;color:var(--sub)}
   .empty h3{font-size:19px;color:var(--ink);margin-bottom:8px}
-.gapnote{color:var(--sub);margin-left:8px}
+  .gapnote{color:var(--sub);margin-left:8px}
   .signin a{color:var(--jan);font-weight:700;text-decoration:none}
   ${ACCOUNT_MENU_CSS}
 </style><style>${LOGIN_MODAL_CSS}</style></head><body>
@@ -193,13 +193,16 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
   function render(){
     // #1673: an empty list for a buyer with no forecast publisher is a coverage gap, not a measured zero; a total
     // that did not come back is unknown, never 0. Coverage comes from the canonical Forecast plan (/api/forecasts discovery).
+    var gapNames=(coverage==='partial'&&gaps.length)?gaps.map(function(g){return h(String((g&&(g.label||g.requested))||g));}).join(', '):'';
+    var gapNote=gapNames?' <span class="gapnote" data-coverage="partial">Not covered: '+gapNames+'</span>':'';
     if(!acc.length){
+      // Partial coverage with no rows: the covered buyers have no matches, and the uncovered ones were never measured.
       list.innerHTML=(coverage==='unestablished')
         ? '<div class="empty" data-coverage="unestablished"><h3>No published forecasts for this buyer</h3><p>Mindy doesn&rsquo;t hold a forecast feed for the agency you picked, so this is a coverage gap, not zero planned buying. Try another agency, or check Open now and Coming back on the map.</p></div>'
-        : '<div class="empty"><h3>No forecasts match</h3><p>Try a broader NAICS prefix or clear a filter.</p></div>';
+        : '<div class="empty"'+(gapNames?' data-coverage="partial"':'')+'><h3>No forecasts match</h3><p>Try a broader NAICS prefix or clear a filter.</p>'
+          +(gapNames?'<p class="gapnote" data-coverage="partial">Not covered: '+gapNames+' &mdash; Mindy holds no forecast feed for these buyers, so this is a coverage gap there, not zero planned buying.</p>':'')+'</div>';
       countEl.innerHTML=''; return;
     }
-    var gapNote=(coverage==='partial'&&gaps.length)?' <span class="gapnote" data-coverage="partial">Not covered: '+gaps.map(function(g){return h(String((g&&(g.label||g.requested))||g));}).join(', ')+'</span>':'';
     countEl.innerHTML=(typeof total==='number'
       ? '<b>'+total.toLocaleString()+'</b> forecast'+(total===1?'':'s')+' match'+(total===1?'es':'')+' — showing '+acc.length
       : 'Count unavailable — showing '+acc.length)+gapNote;
