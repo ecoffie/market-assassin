@@ -41,5 +41,23 @@ const wil = await lookupAnnouncedByContractNumber(src, 'W912PM26CA021');
 const where = wil.state === 'found' ? wil.awards.map((a) => a.work_locations).filter(Boolean) : [];
 check('W912PM26CA021: work location without completion clause', where.length > 0 && where.every((w) => !/completion/i.test(String(w))), where.join(' | '));
 
+// (d) corrections: the corrected Shift5 number finds the $99M award with the correction; Vitol carries its correction.
+const s5 = await getAwardDetail({ piid: 'W9128Z27DA001' });
+const s5a = s5.announced_award ?? s5.dod_announcement?.matched ?? null;
+check('W9128Z27DA001: Shift5 $99M award under the corrected number, correction noted', !!s5a && /shift5/i.test(s5a.contractors.map((c) => c.name).join(' ')) && (s5a.announced_amount_usd ?? 0) >= 99e6 && !!s5a.corrections?.length, s5a ? `${s5a.contract_number} corrections=${s5a.corrections?.length ?? 0}` : 'none');
+const vit = await getAwardDetail({ piid: 'SPE60227D0456' });
+const vita = vit.announced_award ?? vit.dod_announcement?.matched ?? null;
+check('SPE60227D0456: Vitol award carries its correction', !!vita?.corrections?.length, `corrections=${vita?.corrections?.length ?? 0}`);
+
+// (e) FA880627CB003: found, and what the stored row holds (diagnostic, read-only).
+const pa = await getAwardDetail({ piid: 'FA880627CB003' });
+const paa = pa.announced_award ?? pa.dod_announcement?.matched ?? null;
+check('FA880627CB003: Parsons award found', !!paa && /parsons/i.test(paa.contractors.map((c) => c.name).join(' ')), paa?.contract_number ?? 'none');
+if (src?.byText) {
+  for (const r of await src.byText(['FA8806-27-C-B003'], 5)) {
+    console.log(`  stored row ${r.id}: parse_status=${r.parse_status} contract_numbers=${JSON.stringify(r.contract_numbers)} primary=${r.primary_contract_number} date=${String(r.announcement_date).slice(0, 10)}`);
+  }
+}
+
 for (const [n, ok, d] of checks) console.log(`${ok ? '✓' : '✗'} ${n}${d ? ` — ${d}` : ''}`);
 process.exit(checks.every(([, ok]) => ok) ? 0 : 1);

@@ -416,6 +416,8 @@ const AWARD_DETAIL_TOOL_DEF = {
       'leaves empty is filled from the announcement and labelled. Never replace a record value; never take an amount from it. ' +
       'If dod_announcement.shared or announced_awards_sharing_number lists more than one announcement, the contract number is ' +
       'shared by different announced awards: show all, pick none. ' +
+      'An announced award may carry corrections (DoD CORRECTION notices, verbatim with their date): state them; a corrected ' +
+      'contract number is the one shown. ' +
       'related_announced_actions are orders or modifications referencing that contract: each amount is that action\'s value, ' +
       'never the award\'s; never present them as the parent award.',
     parameters: {

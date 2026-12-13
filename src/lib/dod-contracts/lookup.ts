@@ -11,7 +11,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getReadClient } from '@/lib/supabase/server-clients';
-import { cleanWorkLocation, completionDate as statedCompletionDate, completionDatePrecision, contractNumbers, hyphenatedContractNumber } from './parse';
+import { cleanWorkLocation, completionDate as statedCompletionDate, completionDatePrecision, contractNumbers, hyphenatedContractNumber, parseCorrection, parseParagraph } from './parse';
 
 /** One award row as stored (Supabase returns numerics as numbers, PGlite as strings, dates as strings or Date). */
 export interface DodAwardDbRow {
@@ -72,6 +72,18 @@ export interface AnnouncedAward {
    * `announcement_date` is always the FIRST post; reposts never move it.
    */
   also_announced_on?: string[];
+  /** DoD CORRECTION paragraphs about this award, oldest first. Present only when DoD published one. */
+  corrections?: AnnouncedCorrection[];
+}
+
+/** A DoD correction to an announced award, as published (text verbatim). */
+export interface AnnouncedCorrection {
+  announced_on: string | null;
+  text: string;
+  /** The number DoD says is correct, when the correction is to the contract number. */
+  correct_contract_number: string | null;
+  /** The number first announced, when the correction names it. */
+  replaced_contract_number: string | null;
 }
 
 export type AnnouncedLookup =
@@ -110,6 +122,11 @@ export interface AnnouncedSearchFilters {
 /** What a source must answer. Both methods throw on any database error (the lookup turns that into `unavailable`). */
 export interface DodAwardsSource {
   byContractNumbers(candidates: string[], limit: number): Promise<DodAwardDbRow[]>;
+  /**
+   * Rows of ANY parse status whose paragraph text contains one of `patterns` (case-insensitive). Optional: finds an award
+   * whose stored contract_numbers missed the number (re-parsed at read time) and DoD CORRECTION paragraphs that name it.
+   */
+  byText?(patterns: string[], limit: number): Promise<DodAwardDbRow[]>;
   search(filters: AnnouncedSearchFilters, fetchLimit: number): Promise<DodAwardDbRow[]>;
 }
 
@@ -275,14 +292,82 @@ export function collapseReposts(awards: AnnouncedAward[]): AnnouncedAward[] {
   return out;
 }
 
-/** Awards whose contract numbers include `piid` (any element, case/space-insensitive), newest first; reposts collapsed. */
+/** A stored row re-read with the CURRENT parser (an older parser version may have missed its contract number). */
+function reparsed(r: DodAwardDbRow): DodAwardDbRow | null {
+  const p = parseParagraph(r.raw_text, r.component, r.ordinal);
+  if (p.parse_status === 'unparsed') return null;
+  return {
+    ...r,
+    parse_status: p.parse_status,
+    contractors: r.parse_status === 'unparsed' || !Array.isArray(r.contractors) || !(r.contractors as unknown[]).length ? p.contractors : r.contractors,
+    multiple_award: r.multiple_award || p.multiple_award,
+    amount_usd: r.amount_usd ?? p.amount_usd,
+    action: r.action ?? p.action,
+    contract_numbers: [...new Set([...(r.contract_numbers ?? []), ...p.contract_numbers])],
+    primary_contract_number: r.primary_contract_number ?? p.primary_contract_number,
+    work_locations: r.work_locations ?? p.work_locations,
+    completion_date: r.completion_date ?? p.completion_date,
+    contracting_activity: r.contracting_activity ?? p.contracting_activity,
+  };
+}
+
+const sameMoney = (a: number | null, b: number | null) => a != null && b != null && Math.abs(a - b) < 1;
+
+/**
+ * Awards whose contract numbers include `piid` (any element, case/space-insensitive), newest first; reposts collapsed.
+ * When the source can search paragraph text, two more cases are read at query time (nothing is written back):
+ *   - a paragraph naming `piid` whose stored contract_numbers missed it is re-parsed with the current parser;
+ *   - a DoD CORRECTION naming `piid` is applied: a corrected contract number brings back the original award under the
+ *     correct number, and every correction is attached to its award as `corrections` (text verbatim, with its date).
+ */
 export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | null, piid: string, limit = 10): Promise<AnnouncedLookup> {
   if (!source) return { state: 'unavailable', reason: 'not_configured' };
   const candidates = contractNumberCandidates(piid);
   if (!candidates.length) return { state: 'none_found' };
   try {
     const rows = await source.byContractNumbers(candidates, boundLimit(limit, 10));
-    const awards = collapseReposts(rows.filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward));
+    const want = new Set(candidates.map(compact));
+    const hit = (n: string | null | undefined) => !!n && want.has(compact(n));
+    const textRows = source.byText ? await source.byText(candidates.filter((c) => c.includes('-')), 25) : [];
+    const seen = new Set(rows.map((r) => r.id));
+    const corrections: Array<{ row: DodAwardDbRow; c: NonNullable<ReturnType<typeof parseCorrection>> }> = [];
+    const extra: DodAwardDbRow[] = [];
+    for (const r of textRows) {
+      const c = parseCorrection(r.raw_text);
+      if (c) { corrections.push({ row: r, c }); continue; }
+      if (seen.has(r.id)) continue;
+      const fixed = reparsed(r);
+      if (fixed && fixed.contract_numbers?.some(hit)) { extra.push(fixed); seen.add(r.id); }
+    }
+    const awards = collapseReposts([...rows, ...extra].filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward));
+
+    for (const { row, c } of corrections.sort((a, b) => String(iso(a.row.announcement_date)).localeCompare(String(iso(b.row.announcement_date))))) {
+      const note: AnnouncedCorrection = {
+        announced_on: iso(row.announcement_date), text: row.raw_text.replace(/\s+/g, ' ').trim(),
+        correct_contract_number: c.correct_contract_number, replaced_contract_number: c.replaced_contract_number,
+      };
+      const amountOf = (a: AnnouncedAward) => a.announced_amount_usd ?? a.shared_ceiling_usd;
+      let targets = awards.filter((a) => sameMoney(amountOf(a), c.amount_usd) || a.contract_numbers.some((n) => n === c.replaced_contract_number));
+      if (c.correct_contract_number && hit(c.correct_contract_number) && !awards.some((a) => hit(a.contract_number))) {
+        // The award was announced under another number: find the original paragraph (same day, firm and amount).
+        const firm = (c.contractor ?? '').split(/\s+/)[0] ?? '';
+        const original = c.original_announcement_date && firm.length >= 3
+          ? (await source.search({ date_from: c.original_announcement_date, date_to: c.original_announcement_date, contractor: firm }, 50))
+              .filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward)
+              .filter((a) => a.action !== 'modification' && sameMoney(amountOf(a), c.amount_usd) && a.contractors.some((f) => f.name.toLowerCase().includes(firm.toLowerCase())))
+          : [];
+        if (original.length === 1) {
+          const o = original[0];
+          const corrected: AnnouncedAward = {
+            ...o, contract_number: c.correct_contract_number,
+            contract_numbers: [c.correct_contract_number, ...o.contract_numbers.filter((n) => n !== c.correct_contract_number)],
+          };
+          awards.push(corrected);
+          targets = [corrected];
+        }
+      }
+      for (const a of targets.length ? targets : awards) a.corrections = [...(a.corrections ?? []), note];
+    }
     return awards.length ? { state: 'found', awards } : { state: 'none_found' };
   } catch (err) {
     return { state: 'unavailable', reason: reasonOf(err) };
@@ -468,6 +553,11 @@ export function supabaseDodAwardsSource(client: SupabaseClient): DodAwardsSource
   };
   return {
     byContractNumbers: (candidates, limit) => finish(base().neq('parse_status', 'unparsed').overlaps('contract_numbers', candidates), limit),
+    byText: (patterns, limit) => {
+      const safe = patterns.map(likeSafe).filter((p) => p.length >= 8);
+      if (!safe.length) return Promise.resolve([]);
+      return finish(base().or(safe.map((p) => `raw_text.ilike.*${p}*`).join(',')), limit);
+    },
     search(f, fetchLimit) {
       let q = base().neq('parse_status', 'unparsed');
       if (f.date_from) q = q.gte('announcement_date', f.date_from);
@@ -492,6 +582,11 @@ export function sqlDodAwardsSource(db: { query<T>(sql: string, params?: unknown[
   return {
     async byContractNumbers(candidates, limit) {
       return (await db.query<DodAwardDbRow>(`${head} AND w.parse_status <> 'unparsed' AND w.contract_numbers && $1::text[] ${order} LIMIT $2`, [candidates, limit])).rows;
+    },
+    async byText(patterns, limit) {
+      const like = patterns.map(likeSafe).filter((p) => p.length >= 8).map((p) => `%${p}%`);
+      if (!like.length) return [];
+      return (await db.query<DodAwardDbRow>(`${head} AND w.raw_text ILIKE ANY($1::text[]) ${order} LIMIT $2`, [like, limit])).rows;
     },
     async search(f, fetchLimit) {
       const sql = `${head} AND w.parse_status <> 'unparsed'

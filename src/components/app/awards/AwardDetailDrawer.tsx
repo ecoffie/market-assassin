@@ -158,6 +158,18 @@ export default function AwardDetailDrawer({
   );
 }
 
+/** DoD CORRECTION notices on an announced award, verbatim with their date. */
+function Corrections({ award }: { award: AnnouncedAward | null | undefined }) {
+  if (!award?.corrections?.length) return null;
+  return (
+    <div className="mt-2 space-y-1" data-testid="award-announcement-corrections">
+      {award.corrections.map((c, i) => (
+        <div key={i} className="text-[11px] text-amber-300">DoD correction, {c.announced_on ?? 'date not stated'}: <span className="text-faint">{c.text}</span></div>
+      ))}
+    </div>
+  );
+}
+
 const FIELD_LABEL: Record<FillField, string> = {
   description: 'Description',
   work_location: 'Work location',
@@ -193,6 +205,7 @@ export function AwardAnnouncementSection({ block }: { block: AwardAnnouncement }
   return (
     <div className="mt-3 border-t border-hairline pt-3" data-testid="award-announcement">
       <div className="text-[10px] uppercase tracking-wider text-sky-300">DoD announcement</div>
+      <Corrections award={block.matched} />
       <dl className="mt-2 space-y-2">
         {block.fields.map((f) => (
           <div key={f.field} data-testid={`award-announcement-${f.field}`}>
@@ -255,6 +268,7 @@ export function AnnouncedAwardCard({ payload, className = '' }: { payload: Annou
           {payload.incomplete_reason || 'Only announced orders or modifications referencing this contract are on file.'}
         </div>
       )}
+      <Corrections award={a} />
       {payload.related.length > 0 && (
         <div className="mt-2 text-[11px] text-faint">
           {payload.related.length} announced order(s) or modification(s) reference this contract. Each amount is that action’s value, not the award’s.

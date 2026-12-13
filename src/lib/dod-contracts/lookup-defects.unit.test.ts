@@ -58,3 +58,51 @@ describe('defect (c): the work location never keeps the completion clause (W912P
     expect(p.completion_date).toBe('2027-04-30');
   });
 });
+
+/** A source that can also search paragraph text (any parse status) and search by day + firm, like production. */
+const textSource = (byNumber: DodAwardDbRow[], byText: DodAwardDbRow[], byDay: DodAwardDbRow[] = []): DodAwardsSource => ({
+  byContractNumbers: async () => byNumber,
+  byText: async () => byText,
+  search: async () => byDay,
+});
+
+describe('defect (d): a DoD CORRECTION is applied (2025-shaped copies of the 2026-10-27 Shift5 and 2026-10-29 Vitol corrections)', () => {
+  const shift5 = row({
+    id: 's5', announcement_date: '2025-10-14', component: 'ARMY', contractors: [{ name: 'Shift5 Inc.', location: 'Arlington, Virginia', small_business: true }],
+    amount_usd: 99000000, contract_numbers: ['W9128Z-26-D-A020'], primary_contract_number: 'W9128Z-26-D-A020', work_locations: null,
+    raw_text: 'Shift5 Inc.,* Arlington, Virginia, was awarded a $99,000,000 firm-fixed-price, indefinite-delivery/indefinite-quantity contract for commercial offerings. Army Contracting Command, Aberdeen Proving Ground, Maryland, is the contracting activity (W9128Z-26-D-A020).',
+  });
+  const correction = row({
+    id: 'c1', announcement_date: '2025-10-27', parse_status: 'unparsed', contractors: [], amount_usd: null, action: null, contract_numbers: [], primary_contract_number: null,
+    raw_text: 'CORRECTION: The $99,000,000 firm-fixed-price, indefinite-delivery/indefinite-quantity contract announced on Oct. 14, 2025, to Shift5 Inc.,* Arlington, Virginia, was announced with the incorrect contract number. The correct contract number is (W9128Z-27-D-A001).',
+  });
+  it('the corrected number finds the original award, under the correct number, with the correction attached', async () => {
+    const r = await resolveAnnouncedForContract(textSource([], [correction], [shift5]), 'W9128Z27DA001');
+    expect(r.announced).toMatchObject({ contract_number: 'W9128Z-27-D-A001', announced_amount_usd: 99000000, announcement_date: '2025-10-14' });
+    expect(r.announced?.contractors[0].name).toBe('Shift5 Inc.');
+    expect(r.announced?.corrections?.[0]).toMatchObject({ announced_on: '2025-10-27', correct_contract_number: 'W9128Z-27-D-A001' });
+    expect(r.announced?.corrections?.[0].text).toMatch(/^CORRECTION:/);
+  });
+  it('a correction about an award already found is attached as a note', async () => {
+    const vitol = row({ id: 'v', announcement_date: '2025-10-23', component: 'DEFENSE LOGISTICS AGENCY', contractors: [{ name: 'Vitol Aviation Co.', location: 'Houston, Texas', small_business: false }], amount_usd: 50000000, contract_numbers: ['SPE602-27-D-0456'], primary_contract_number: 'SPE602-27-D-0456' });
+    const fix = row({ id: 'vc', announcement_date: '2025-10-29', parse_status: 'unparsed', contractors: [], amount_usd: null, action: null, contract_numbers: [], primary_contract_number: null,
+      raw_text: 'CORRECTION: The contract announced on Oct. 23, 2025, to Vitol Aviation Co., Houston, Texas (SPE602-27-D-0456), for jet fuel was announced with an incorrect amount. The correct amount is $50,000,000.' });
+    const r = await resolveAnnouncedForContract(textSource([vitol], [fix]), 'SPE60227D0456');
+    expect(r.announced?.contract_number).toBe('SPE602-27-D-0456');
+    expect(r.announced?.corrections).toHaveLength(1);
+    expect(r.announced?.corrections?.[0].announced_on).toBe('2025-10-29');
+  });
+});
+
+describe('defect (e): an award whose stored contract_numbers missed the number is found (FA8806-27-C-B003, 2026-11-20)', () => {
+  const text = 'Parsons Government Services Inc., Centreville, Virginia, has been awarded a $41,000,000 cost-plus-fixed-fee contract for engineering support. Work will be performed at Kirtland Air Force Base, New Mexico, and is expected to be completed by Oct. 27, 2030. The Air Force Research Laboratory, Kirtland Air Force Base, New Mexico, is the contracting activity (FA8806-27-C-B003). (Awarded on Oct. 28, 2025)';
+  it('the parser reads the closing number before a trailing "(Awarded on ...)" note', () => {
+    expect(parseParagraph(text, 'AIR FORCE', 1).primary_contract_number).toBe('FA8806-27-C-B003');
+  });
+  it('a stored row the old parser left without numbers is re-read and found', async () => {
+    const stored = row({ id: 'p', announcement_date: '2025-11-20', component: 'AIR FORCE', raw_text: text, parse_status: 'unparsed', contractors: [], amount_usd: null, action: null, contract_numbers: [], primary_contract_number: null, work_locations: null, completion_date: null, contracting_activity: null });
+    const r = await resolveAnnouncedForContract(textSource([], [stored]), 'FA880627CB003');
+    expect(r.announced).toMatchObject({ contract_number: 'FA8806-27-C-B003', announced_amount_usd: 41000000, action: 'award' });
+    expect(r.announced?.contractors[0].name).toMatch(/^Parsons Government Services/);
+  });
+});
