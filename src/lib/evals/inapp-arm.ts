@@ -22,10 +22,13 @@ export const NOT_RESEARCH_ERROR = 'not_research_engine: the turn ran on the stan
 
 export interface TurnRecord {
   arm: Arm;
+  /** The question id, as scripts/eval/mcp-arm/thoroughness.mts reads it (`t.id`). */
+  id: string;
   prompt_id: string;
   run: number;
   answer: string;
-  tool_calls: Array<{ tool: string; result_excerpt: string; truncated: boolean }>;
+  /** `args` are the route's REDACTED tool arguments; thoroughness.mts reads them for follow-up linkage. */
+  tool_calls: Array<{ tool: string; args: Record<string, unknown> | null; result_excerpt: string; truncated: boolean }>;
   cost_usd: number | null;
   seconds: number | null;
   /** The answering model(s) the trace reported, joined with '+'; null when no trace_usage arrived. */
@@ -38,31 +41,59 @@ export interface TurnRecord {
 }
 
 type UsageEvent = Record<string, unknown>;
-interface ModelCall { model: string | null; usage: TokenUsage | null }
+/** One reported model call. `requests`, when the trace carries it, is the per-request usage behind an aggregate. */
+interface ModelCall { model: string | null; usage: TokenUsage | null; requests: TokenUsage[] | null }
 
 /** Every model call a trace_usage event reports (the planner, when present, and the answer). */
 export function modelCalls(usage: readonly UsageEvent[]): ModelCall[] {
   const out: ModelCall[] = [];
   for (const e of usage) {
     for (const key of ['planner', 'answer'] as const) {
-      const part = e?.[key] as { model?: unknown; usage?: unknown } | null | undefined;
+      const part = e?.[key] as { model?: unknown; usage?: unknown; requests?: unknown } | null | undefined;
       if (!part) continue;
       out.push({
         model: typeof part.model === 'string' && part.model ? part.model : null,
         usage: part.usage && typeof part.usage === 'object' ? (part.usage as TokenUsage) : null,
+        requests: Array.isArray(part.requests) && part.requests.length && part.requests.every((r) => r && typeof r === 'object')
+          ? (part.requests as TokenUsage[]) : null,
       });
     }
   }
   return out;
 }
 
-/** The turn's cost from its trace: null (unknown) when there is no call, or any call lacks a priced model or usage. */
+/**
+ * True when pricing `usage` as ONE request would put it in a different price tier than a small request of the same
+ * model (a long-context tier, e.g. claude-haiku-5-5 above 100,000 prompt tokens). Research mode reports the SUM of a
+ * turn's requests (researchTraceUsage), so a sum over the threshold says nothing about any single request: pricing it
+ * would charge every token at the long rate (Codex review of 30ccc996: 2 x 60k requests cost $0.013, priced as one
+ * 120k request $0.065). Detected from costOf itself, so the tiers stay defined only in usage-cost.ts.
+ */
+export function aggregateCrossesTier(model: string, usage: TokenUsage): boolean {
+  const prompt = usage.prompt_tokens || 0;
+  const BASE = 10_000;
+  if (prompt <= BASE) return false;
+  const smallRate = costOf(model, { prompt_tokens: BASE, completion_tokens: 0 } as TokenUsage) / BASE;
+  const fullRate = costOf(model, { prompt_tokens: prompt, completion_tokens: 0 } as TokenUsage) / prompt;
+  return fullRate > smallRate * 1.1;
+}
+
+/**
+ * The turn's cost from its trace: null (unknown) when there is no call, a call lacks a priced model or usage, or a
+ * call reports only an aggregate that crosses a price tier. Per-request usage (`requests`), when present, is priced
+ * request by request and summed. Every tier-free model's prices are linear, so its aggregate prices exactly.
+ */
 export function turnCost(usage: readonly UsageEvent[]): number | null {
   const calls = modelCalls(usage);
   if (!calls.length) return null;
   let total = 0;
   for (const c of calls) {
-    if (!c.model || !c.usage || !isPriced(c.model)) return null;
+    if (!c.model || !isPriced(c.model)) return null;
+    if (c.requests) {
+      for (const r of c.requests) total += costOf(c.model, r);
+      continue;
+    }
+    if (!c.usage || aggregateCrossesTier(c.model, c.usage)) return null;
     total += costOf(c.model, c.usage);
   }
   return Number(total.toFixed(5));
@@ -76,11 +107,12 @@ export function turnRecord(o: { arm: Arm; promptId: string; run: number; turn: C
   const error = turn.error ?? (turn.engine !== 'research' ? NOT_RESEARCH_ERROR : null);
   return {
     arm: o.arm,
+    id: o.promptId,
     prompt_id: o.promptId,
     run: o.run,
     // A failed turn is never graded on a partial answer.
     answer: error ? '' : turn.answer,
-    tool_calls: turn.evidence.map((e) => ({ tool: e.tool, result_excerpt: e.result_excerpt ?? '', truncated: e.truncated === true })),
+    tool_calls: turn.evidence.map((e) => ({ tool: e.tool, args: e.args ?? null, result_excerpt: e.result_excerpt ?? '', truncated: e.truncated === true })),
     cost_usd: turnCost(turn.usage),
     seconds: turn.timing ? Number((turn.timing.total_ms / 1000).toFixed(2)) : null,
     model: models.length ? models.join('+') : null,

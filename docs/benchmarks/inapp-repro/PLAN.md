@@ -86,6 +86,10 @@ Optional flags: `--only V1,B3`, `--retry-failed`, and `--bypass` (or `VERCEL_PRO
 
 **Cost** (both arms the same way). Every model call in `trace_usage` (planner when present, answer) is priced with `costOf` / `isPriced` from `src/lib/llm/usage-cost.ts`. In research mode the `answer.usage` is the whole turn's research usage: the loop, harness continuations, the final step, and the figure and claim rewrites. An unpriced model, a call without usage, or a turn without `trace_usage` makes `cost_usd: null`. It is never 0.
 
+**Known blocker for the cost criterion.** Research mode streams only the turn's SUMMED usage. A model with a long-context price tier (claude-haiku-5-5 above 100,000 prompt tokens) cannot be priced from a sum: the sum crossing the threshold says nothing about any single request. Such a turn's cost is therefore null, never the overpriced figure (Codex review of 30ccc996). When the trace carries per-request usage (`answer.requests`), each request is priced and summed. Opus has no tier, so its sum prices exactly.
+
+Until research mode streams per-request usage on the preview, most H turns will have an unknown cost, and §9 criterion 4 will FAIL as unknown. That small trace-only change is a separate PR after #3355 merges, so it doesn't move #3355's reviewed head. The run should wait for it.
+
 **Seconds** are client-measured, from the request to the end of the stream (`timing.total_ms`).
 
 **Failed turns** (error, timeout, standard engine, quota) are written with `error` set and an empty answer. An existing file is never overwritten. A failed one is asked again only with an explicit `--retry-failed` invocation, never silently.
@@ -99,19 +103,18 @@ The grader treats `result_excerpt` as the evidence the answer may be checked aga
 
 ## 7. Grading (same graders as the pilot, unchanged)
 
+Exactly two commands, each run once. `grade-pooled.mts` always writes `<out>/grades-pooled.json`, so V and B are graded in **one** invocation from the combined question file `questions.json`. That file holds V1–V8 and B1–B7 verbatim, and a unit test keeps it identical to both sources. A second invocation would overwrite the first one's grades. `thoroughness.mts` takes `--frozen <file>`: the frozen file supplies the V prompts and their held-out dimensions, and B comes from its built-in fixture.
+
 ```bash
-npx tsx scripts/eval/mcp-arm/grade-pooled.mts <out> --runs 1,2,3 --judge google/gemini-4-neon --prompts docs/benchmarks/harness/frozen-v2-2026-12-11.json
+NODE_USE_ENV_PROXY=1 npx tsx scripts/eval/mcp-arm/grade-pooled.mts <out> --runs 1,2,3 --judge google/gemini-4-neon --prompts docs/benchmarks/inapp-repro/questions.json
 ```
 ```bash
-npx tsx scripts/eval/mcp-arm/grade-pooled.mts <out> --runs 1,2,3 --judge google/gemini-4-neon
-```
-```bash
-npx tsx scripts/eval/mcp-arm/thoroughness.mts <out> --frozen
+NODE_USE_ENV_PROXY=1 npx tsx scripts/eval/mcp-arm/thoroughness.mts <out> --frozen docs/benchmarks/harness/frozen-v2-2026-12-11.json
 ```
 
-The first command grades V1–V8, the second grades B1–B7 (default prompts file), and the third judges investigated dimensions and recommendations.
+The report splits V and B from the per-prompt rows of `grades-pooled.json` and `thoroughness.json`. Turn files carry `id` and each tool call's (redacted) `args`, the fields `thoroughness.mts` reads.
 
-The judge is not one of the arms' models, which avoids self-grading. The judge model and the prompts file hash go in `manifest.json`.
+The judge is not one of the arms' models, which avoids self-grading. `manifest.json` records the sha256 of `questions.json` and `pass-rule.json`.
 
 ## 8. Report (one table per question set, plus pooled)
 
