@@ -27,6 +27,8 @@ import { termOfArtNaicsCodes } from '@/lib/market/sector-expansions';
 import { keywordCoverage, codeMarketSize, marketKeywords, type KeywordCoverage } from '@/lib/market/keyword-coverage';
 import { detectUndercount } from '@/lib/market/undercount-signal';
 import { resolveMarketScope, filtersForScope, fetchSpendingCategory, buildSpendingFilters } from '@/lib/market/spend-query';
+import { MARKET_SPEND_WINDOW_LABEL } from '@/lib/utils/usaspending-helpers';
+import { checkSectionsAgainstTotal, type SectionsWindow, type SectionTotalCheck } from '@/lib/market/section-window';
 import { expiringContracts } from '@/mcp/tools/expiring-contracts';
 import { queryFederalContacts } from '@/lib/gov-contacts/contact-roster';
 import { isValidOfficeCode } from '@/lib/gov-contacts/dodaac-prefix';
@@ -181,6 +183,13 @@ export interface MarketSizeTier {
 }
 
 export interface MarketReportSummary {
+  /**
+   * #3420: the window + source the agency and contractor tables were measured over (the shared spend query,
+   * MARKET_SPEND_WINDOW). Null when those sections were not measured. Distinct from total_market_basis.window.
+   */
+  sections_window?: SectionsWindow | null;
+  /** #3420: a buying sub-agency above the headline total, explained (different window) or flagged (same window). */
+  section_total_check?: SectionTotalCheck | null;
   subject: string;
   axis: 'keyword' | 'naics' | 'agency';
   total_market: number | null;
@@ -980,6 +989,24 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
     forecasts_duplicates_removed: forecastDedupe.removed,
     total_market_basis: totalMarketBasis,
   };
+  // #3420: every money section states its window and source; a section row above the headline total is never silent.
+  const sectionsWindow: SectionsWindow | null = scopedFilterSets.length
+    ? {
+        label: MARKET_SPEND_WINDOW_LABEL,
+        source: 'USASpending.gov award records',
+        scope: [agency ? `awarding agency: ${agency}` : null, state ? `place of performance: ${state}` : null, setAsideCodes ? 'set-aside filter applied' : null]
+          .filter(Boolean).join('; ') || null,
+      }
+    : null;
+  summary.sections_window = sectionsWindow;
+  summary.section_total_check = sectionsWindow
+    ? checkSectionsAgainstTotal({
+        totalMarket: totalMarketValue,
+        headlineWindow: totalMarketBasis?.window ?? null,
+        sectionsWindow,
+        agencyAmounts: topAgencies.map((a) => Number(a.amount)),
+      })
+    : null;
 
   const basis: MarketReportBasis | null = scope
     ? {
