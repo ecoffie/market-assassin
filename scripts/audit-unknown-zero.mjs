@@ -11,8 +11,11 @@
  *   <expression> ?? 0   or   <expression> || 0
  * where the expression's LAST name is count-like (count, total, sum, amount, obligated, spend, dollars, value,
  * revenue, num…, qty, awards, contracts, n) AND the file reads a database or an API (`.from(`, `.rpc(`, `fetch(`,
- * `bqQuery`, `queryCached`, `searchRecipients`, `usaspending`). Scope: src/lib, src/app/api, src/mcp; tests excluded.
+ * `bqQuery`, `queryCached`, `searchRecipients`, `usaspending`). Tests excluded; see SCAN ROOTS below.
  * It is wider than audit-supabase-errors rule B (which only sees a destructured `count`).
+ * SCAN ROOTS: src/lib, src/app/api, src/mcp, src/components, and src/app/opportunity-map. The last is scanned in embedded
+ * mode (quoted/templated script text is code) and also reads template.html, the Map page's real markup + script
+ * (template-html.ts is generated from it and skipped).
  * Also caught: `Number(x.total) || 0` (and parseInt/parseFloat/Math.round… — judged by the ARGUMENT), a coalesce inside a
  * template literal (`${data.total ?? 0}`), and an operator on the line after its expression (`x.total\n  ?? 0`).
  *
@@ -37,12 +40,29 @@
  *       node scripts/audit-unknown-zero.mjs --update-allowlist [--allow-growth]   rewrite from the current set
  *       node scripts/audit-unknown-zero.mjs --self-test   the detector against fixed examples
  */
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const ROOTS = ['src/lib', 'src/app/api', 'src/mcp'];
+const ROOTS = ['src/lib', 'src/app/api', 'src/mcp', 'src/components', 'src/app/opportunity-map'];
+/**
+ * Roots whose browser code is shipped as JavaScript TEXT (the Map page builds its client script as strings in route.ts
+ * and account-menu.ts, and its page markup lives in template.html). Ordinary scanning strips string contents, so a
+ * client fallback like `d.totalInView||0` — the #3263 bug, which undid a correct server fix — was invisible. Here
+ * backticks, single quotes and double quotes are opened so script text in a template literal, a quoted string or an
+ * HTML <script> is scanned as code, and the read check is skipped (the script's data comes from fetches anywhere on the
+ * page). Trade-off: ordinary server code in these files is scanned with its strings as code too. Added 2026-12-12
+ * (issue #3325).
+ */
+const EMBEDDED_SCRIPT_ROOTS = ['src/app/opportunity-map'];
+const EMBEDDED_EXTS = /\.(ts|tsx|mjs|js|html)$/;
+// template-html.ts is generated from template.html (scripts/gen-template-html.mjs; the pre-push gate checks sync). The
+// source .html is scanned instead, so one site is never grandfathered twice.
+const GENERATED_FILES = new Set(['template-html.ts']);
 const ALLOWLIST = 'tests/fixtures/unknown-zero-allowlist.json';
+const SCOPE_WIDEN_REASON = 'grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry.';
+const CLIENT_ROOT = /^src\/(components|app\/opportunity-map)\//;
 const GRANDFATHER_REASON = 'grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry.';
 
 const COUNTISH = /(count|total|sum|amount|obligat|spend|dollars|value|revenue|^num(?!ber)|num_|qty|quantity|awards?$|contracts?$|^n$)/i;
@@ -58,7 +78,7 @@ const SUPPRESS = /\/\/\s*zero-ok:\s*\S.{9,}/;
  * Remove comments and string contents so quoted examples never count. Keeps line structure. Inside a template literal,
  * `${ ... }` expressions are KEPT as code (a `${data.total ?? 0}` in a message is the same fabrication).
  */
-export function stripCode(src) {
+export function stripCode(src, opts = {}) {
   let out = '';
   let i = 0;
   const n = src.length;
@@ -76,15 +96,22 @@ export function stripCode(src) {
     }
     out += '`'; i++;
   };
+  const regexAllowed = () => {
+    // Embedded mode has no string delimiters left to protect (quotes are spaces), and a root-relative URL such as
+    // `href="/pricing"` looks exactly like a regex start: skipping a "regex" there swallowed live script up to the next `/`.
+    if (opts.urlSlashes) return false;
+    const prev = out.replace(/\s+$/, '').slice(-1);
+    return /[(,=:[!&|?{};+\-*%<>~^]|^$/.test(prev);
+  };
   // Copies code until depth returns to 0 on a '}' (depth=0: until end of input).
   const code = (depth) => {
     while (i < n) {
       const c = src[i], d = src[i + 1];
-      if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') i++; continue; }
+      if (c === '/' && d === '/' && !(opts.urlSlashes && src[i - 1] === ':')) { while (i < n && src[i] !== '\n') i++; continue; }
       if (c === '/' && d === '*') { i += 2; while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { out += src[i] === '\n' ? '\n' : ''; i++; } i += 2; continue; }
       // A regex literal (`/"/g`) is skipped whole: its quotes and backticks are not string delimiters. A '/' starts a
       // regex when the previous significant character cannot end an operand.
-      if (c === '/' && d !== '/' && d !== '*' && /[(,=:[!&|?{};+\-*%<>~^]|^$/.test(out.replace(/\s+$/, '').slice(-1))) {
+      if (c === '/' && d !== '/' && d !== '*' && regexAllowed()) {
         let j = i + 1, cls = false;
         while (j < n && src[j] !== '\n') {
           if (src[j] === '\\') { j += 2; continue; }
@@ -125,10 +152,13 @@ export const normalise = (line) => line.trim().replace(/\s+/g, ' ');
  * Findings in one file's source: [{ line, text, expr }], at most one per line. Matched over the whole stripped file, so
  * an operator on the line after its expression (`x.total\n  ?? 0`) is caught; the finding's line is the operator's.
  */
-export function findInSource(src) {
-  if (!READS.test(src)) return [];
+export function findInSource(src, opts = {}) {
+  if (!opts.embeddedScript && !READS.test(src)) return [];
   const raw = src.split('\n');
-  const code = stripCode(src);
+  // Embedded mode: replace every quote and backtick with a space (same length, so lines stay aligned) so script text
+  // held in a template literal, a single- or double-quoted string, or an HTML <script> is code. `//` right after a
+  // colon is a URL, not a comment.
+  const code = stripCode(opts.embeddedScript ? src.replace(/[`'"]/g, ' ') : src, { urlSlashes: opts.embeddedScript });
   const lineAt = (idx) => { let l = 1; for (let k = 0; k < idx; k++) if (code.charCodeAt(k) === 10) l++; return l; };
   const seen = new Set();
   const out = [];
@@ -144,21 +174,25 @@ export function findInSource(src) {
   return out;
 }
 
-function walk(dir, acc = []) {
+function walk(dir, acc = [], exts = /\.(ts|tsx|mjs|js)$/) {
   if (!existsSync(dir)) return acc;
   for (const f of readdirSync(dir)) {
     const p = join(dir, f);
     const st = statSync(p);
-    if (st.isDirectory()) { if (f !== 'node_modules' && f !== '__fixtures__') walk(p, acc); }
-    else if (/\.(ts|tsx|mjs|js)$/.test(f) && !/\.(test|spec)\.(ts|tsx|mjs|js)$/.test(f) && !/\.d\.ts$/.test(f)) acc.push(p);
+    if (st.isDirectory()) { if (f !== 'node_modules' && f !== '__fixtures__') walk(p, acc, exts); }
+    else if (GENERATED_FILES.has(f)) continue;
+    else if (exts.test(f) && !/\.(test|spec)\.(ts|tsx|mjs|js)$/.test(f) && !/\.d\.ts$/.test(f)) acc.push(p);
   }
   return acc;
 }
 
 export function scan(root = process.cwd()) {
   const findings = [];
-  for (const r of ROOTS) for (const f of walk(join(root, r))) {
-    for (const x of findInSource(readFileSync(f, 'utf8'))) findings.push({ file: relative(root, f), ...x });
+  for (const r of ROOTS) {
+    const embeddedScript = EMBEDDED_SCRIPT_ROOTS.includes(r);
+    for (const f of walk(join(root, r), [], embeddedScript ? EMBEDDED_EXTS : undefined)) {
+      for (const x of findInSource(readFileSync(f, 'utf8'), { embeddedScript })) findings.push({ file: relative(root, f), ...x });
+    }
   }
   return findings;
 }
@@ -241,8 +275,48 @@ function selfTest() {
   if (baseCount('origin/main', fake({ __ref: true })) !== 'absent') { bad++; console.error('✗ self-test: allowlist absent on base = absent'); }
   if (!checkAgainstBase(561, 'absent', []).ok) { bad++; console.error('✗ self-test: introducing the allowlist must pass'); }
   if (baseCount('origin/main', fake({})) !== null) { bad++; console.error('✗ self-test: unreadable base = null'); }
+  // Issue #3325: client fallbacks. (1) A component under src/components that fetches and coalesces a count is scanned.
+  const tmp = mkdtempSync(join(tmpdir(), 'uz-'));
+  mkdirSync(join(tmp, 'src/components'), { recursive: true });
+  writeFileSync(join(tmp, 'src/components/Panel.tsx'), "const d = await (await fetch(u)).json(); setTotal(d.count " + '|' + "| 0);\n");
+  const compHits = scan(tmp).filter((f) => f.file === join('src/components', 'Panel.tsx'));
+  if (compHits.length !== 1) { bad++; console.error(`✗ self-test: a component's client fallback must be flagged (got ${compHits.length})`); }
+  // (2) The Map page's client script lives inside template strings: the #3263 form must be flagged there, and only there.
+  const embedded = "const JS = `fetch(u).then(function(d){ var inview = d.totalInView" + '|' + "|0; })`;";
+  if (findInSource(embedded, { embeddedScript: true }).length !== 1) { bad++; console.error('✗ self-test: an embedded-script fallback must be flagged'); }
+  if (findInSource(embedded).length !== 0) { bad++; console.error('✗ self-test: outside embedded roots, template text stays a string'); }
+  mkdirSync(join(tmp, 'src/app/opportunity-map'), { recursive: true });
+  writeFileSync(join(tmp, 'src/app/opportunity-map/route.ts'), embedded + '\n');
+  if (scan(tmp).filter((f) => f.file.startsWith(join('src/app/opportunity-map'))).length !== 1) { bad++; console.error('✗ self-test: the Map route must be scanned in embedded mode'); }
+  // (3) Map script held in a single- or double-quoted string (PIN_JS, ACCOUNT_MENU_JS build the script that way) is scanned.
+  const quotedSingle = "const PIN_JS = '<script>' + 'var n=d.totalInView" + '|' + "|0;' + '</script>';";
+  const quotedDouble = 'const T = "<script>var v=Number(o.valueNum)' + '|' + '|0;</script>";';
+  if (findInSource(quotedSingle, { embeddedScript: true }).length !== 1) { bad++; console.error('✗ self-test: a single-quoted Map script must be scanned'); }
+  if (findInSource(quotedDouble, { embeddedScript: true }).length !== 1) { bad++; console.error('✗ self-test: a double-quoted Map script must be scanned'); }
+  if (findInSource(quotedSingle).length !== 0) { bad++; console.error('✗ self-test: outside embedded roots, quoted text stays a string'); }
+  writeFileSync(join(tmp, 'src/app/opportunity-map/quoted.ts'), quotedSingle + '\n');
+  if (scan(tmp).filter((f) => f.file === join('src/app/opportunity-map', 'quoted.ts')).length !== 1) { bad++; console.error('✗ self-test: a quoted Map script file must be scanned by scan()'); }
+  // Quoting does not hide a URL or HTML from the scan, and does not eat the rest of the line.
+  if (findInSource("const T = '<a href=\"https://x.test/a\">' + 'x</a>' + (d.total" + '|' + "|0);", { embeddedScript: true }).length !== 1) { bad++; console.error('✗ self-test: https:// in a string is not a comment'); }
+  if (findInSource("const T = '<div>' + (d.total" + '|' + "|0) + '</div>';", { embeddedScript: true }).length !== 1) { bad++; console.error('✗ self-test: </div> in a string is not a regex'); }
+  // Root-relative URLs (`href="/pricing"`) must not open a bogus regex that swallows live script up to the next `/`.
+  const rootRel = [
+    '<a href="/opportunity-map">${d.total ' + '|' + '| 0}</a>',
+    "'<a href=\"/map\">' + (d.total " + '|' + "| 0) + '</a>'",
+    'location.href="/pricing"; var n=d.total' + '|' + '|0; location.href="/app";',
+    "fetch('/api').then(d => d.total " + '|' + "| 0); // comment",
+  ];
+  rootRel.forEach((src, k) => { if (findInSource(src, { embeddedScript: true }).length !== 1) { bad++; console.error(`✗ self-test: root-relative URL case ${k} must still flag the fallback: ${src}`); } });
+  // (4) The Map page's real script is template.html (template-html.ts is generated from it and is skipped, so a site is
+  // never grandfathered twice).
+  writeFileSync(join(tmp, 'src/app/opportunity-map/template.html'), '<html><body><script>\nfunction f(o){\n  var v=Number(o.valueNum)' + '|' + '|0;\n}\n</script></body></html>\n');
+  writeFileSync(join(tmp, 'src/app/opportunity-map/template-html.ts'), 'export const T = "<script>var v=Number(o.valueNum)' + '|' + '|0;</script>";\n');
+  const tplHits = scan(tmp).filter((f) => /template/.test(f.file));
+  if (tplHits.length !== 1 || tplHits[0].file !== join('src/app/opportunity-map', 'template.html') || tplHits[0].line !== 3) { bad++; console.error(`✗ self-test: template.html must be scanned (once, at its own line) and template-html.ts skipped (got ${JSON.stringify(tplHits)})`); }
+  rmSync(tmp, { recursive: true, force: true });
+  // The exit check comes LAST so every case above can fail the run (the #3325 cases once ran after it and could not).
   if (bad) process.exit(1);
-  console.log(`✓ unknown-zero self-test: ${cases.length + 3 + ratchet.length + 7} cases`);
+  console.log(`✓ unknown-zero self-test: ${cases.length + 3 + ratchet.length + 7 + 15} cases`);
 }
 
 function readAllowlist() {
@@ -364,7 +438,7 @@ function main() {
   }
   if (args.includes('--update-allowlist')) {
     const reasons = new Map(allow.map((a) => [`${a.file}\u0000${a.pattern}`, a.reason]));
-    const entries = findings.map((f) => ({ file: f.file, pattern: f.text, reason: reasons.get(`${f.file}\u0000${f.text}`) ?? GRANDFATHER_REASON }));
+    const entries = findings.map((f) => ({ file: f.file, pattern: f.text, reason: reasons.get(`${f.file}\u0000${f.text}`) ?? (CLIENT_ROOT.test(f.file) ? SCOPE_WIDEN_REASON : GRANDFATHER_REASON) }));
     if (entries.length > count && !args.includes('--allow-growth')) {
       console.error(`✗ refusing to grow the allowlist from ${count} to ${entries.length}: the ratchet only goes down.`);
       console.error('  Fix the new site(s), mark a true zero with // zero-ok: <reason>, or (detector change only, reviewed) pass --allow-growth.');

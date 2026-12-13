@@ -53,6 +53,13 @@ import { createHash } from 'node:crypto';
  * The model ids a staging config explicitly requests (planner/answer primary, a forced answer primary, answer
  * fallbacks). null when it requests none: the preview's own env then decides, which the harness cannot see.
  */
+
+/** Why a benchmark grade blocks release: each HARD dimension that is worse than the baseline, with what was found. */
+function worseReasons(g: { hard?: Record<string, { verdict: string; ask: string[] }> } | null | undefined, prefix = ''): string[] {
+  return Object.entries(g?.hard ?? {}).filter(([, d]) => d.verdict === 'worse')
+    .map(([k, d]) => `${prefix}${k}: worse than the baseline answer${d.ask?.length ? ` (${d.ask.slice(0, 8).join('; ')})` : ''}`);
+}
+
 export function requestedModels(cfg: { env?: Record<string, string | undefined>; answerPrimary?: string; answerProvider?: string; claudeEffort?: string }): string[] | null {
   const out: string[] = [];
   if (cfg.env?.CHAT_OPENAI_MODEL) out.push(`openai:${cfg.env.CHAT_OPENAI_MODEL}`);
@@ -221,7 +228,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         const detPass = !row.error && !!row.grade && !row.grade.blocks_release;
         const axes: Record<string, boolean> = { deterministic: detPass };
         // Deterministic first: the judge only sees answers the deterministic gates did not already fail.
-        if (!detPass) return { ...m, pass: false, axes, failures: row.error ? [row.error] : Object.entries(row.grade?.hard ?? {}).filter(([, d]) => d.verdict === 'worse').map(([k]) => `${k}: worse than the baseline answer`) };
+        if (!detPass) return { ...m, pass: false, axes, failures: row.error ? [row.error] : worseReasons(row.grade) };
         // An unmeasured chat turn makes the budget unenforceable: never start a paid judge call after it. A judged case
         // whose judge could not run is UNGRADED, never a pass on the deterministic gates alone.
         if (ctx.args.judge && ctx.overBudget()) return { ...m, pass: null, axes, failures: [], error: `judge not run: ${ctx.budgetStopReason?.() ?? 'budget cannot be enforced'}` };
@@ -241,7 +248,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
           }, root);
           if (row.error) return { ...m, pass: null, axes, failures: [], error: row.error };
           axes.judge = !row.grade?.blocks_release;
-          if (!axes.judge) return { ...m, pass: false, axes, failures: ['judge: blocks release (missed decision-critical fact or invented entity)'] };
+          // The reason is kept (which facts were missed, which entities invented): a bare "blocks release" could not be
+          // checked by hand (A1 hand check, 2026-12-12).
+          if (!axes.judge) return { ...m, pass: false, axes, failures: ['judge: blocks release (missed decision-critical fact or invented entity)', ...worseReasons(row.grade, 'judge ')] };
         }
         return { ...m, pass: true, axes, failures: [] };
       }
