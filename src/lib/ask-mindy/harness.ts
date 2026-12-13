@@ -339,6 +339,8 @@ const AGENCY_ONLY = /^(army|navy|air force|marine corps|usace|va|dod|doe|gsa|dla
 export function ungroundedOffices(answer: string, evidence: string): string[] {
   const records = evidence.split(/\n|\}\s*,?\s*\{/).map((r) => ` ${norm(r)} `);
   const out = new Set<string>();
+  // Markdown emphasis and links ("**Fort Bragg**", "[Fort Bragg](url)") must not hide the place an office is tied to.
+  answer = answer.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
   for (const m of answer.matchAll(GENERIC_OFFICE)) {
     const office = m[1];
     const before = answer.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0);
@@ -380,6 +382,11 @@ const FIRST_NAMES = new Set(('james john robert michael mike william bill david 
   + 'daphne tanya tonya monica wanda yolanda latoya keisha darnell tyrone marcus terrence derrick').split(/\s+/));
 
 /** People named in a contact context ("Contact: John Doe", "John Doe, Small Business Specialist") who are in no evidence. */
+/** First and last name together in normalised evidence: "first [middle] last", or "last first [middle]" as contact records list them. */
+function personInEvidence(first: string, last: string, ev: string): boolean {
+  return new RegExp(` ${first} (?:\\S+ )?${last} `).test(ev) || ev.includes(` ${last} ${first} `);
+}
+
 export function ungroundedPeople(answer: string, evidence: string): string[] {
   const ev = ` ${norm(evidence)} `;
   const out = new Set<string>();
@@ -387,15 +394,23 @@ export function ungroundedPeople(answer: string, evidence: string): string[] {
   const person = /\b(?=([A-Z][a-z]+(?:\s+[A-Z]\.)?\s+(?:[A-Z][a-z]+(?:-[A-Z][a-z]+)?|[A-Z]'[A-Z][a-z]+|Mc[A-Z][a-z]+))\b)/g;
   for (const line of answer.split(/\n/)) {
     if (!/(@|\(\d{3}\)|\d{3}[-.]\d{3}[-.]\d{4}|\bcontact\b|\bpoc\b|\bspecialist\b|\bdirector\b|\bofficer\b|\bliaison\b|\bmanager\b|\bchief\b|\bmeet\b|\bask for\b|\bemail\b)/i.test(line)) continue;
+    // A full three-part name ("John Michael Smith") that the evidence holds as one person covers its own words, so the
+    // overlapping pairs inside it ("Michael Smith") are not checked as separate people.
+    const covered: Array<[number, number]> = [];
+    for (const t of line.matchAll(/\b(?=(([A-Z][a-z]+)\s+([A-Z][a-z]+)\s+([A-Z][a-z]+(?:-[A-Z][a-z]+)?))\b)/g)) {
+      if (!FIRST_NAMES.has(t[2].toLowerCase())) continue;
+      const [f, mid, l] = [t[2], t[3], t[4]].map((w) => norm(w));
+      if (personInEvidence(f, l, ev) || ev.includes(` ${l} ${f} ${mid} `)) covered.push([t.index ?? 0, (t.index ?? 0) + t[1].length]);
+    }
     for (const m of line.matchAll(person)) {
+      if (covered.some(([a, b]) => (m.index ?? 0) >= a && (m.index ?? 0) < b)) continue;
       const name = m[1];
       const parts = name.split(/\s+/);
       if (!FIRST_NAMES.has(parts[0].toLowerCase()) || NOT_FIRST.test(parts[0]) || NOT_FIRST.test(parts[parts.length - 1]) || GENERIC.has(norm(parts[parts.length - 1])) || ORG_TAIL.test(norm(parts[parts.length - 1]))) continue;
       const n = norm(name).split(' ').filter((w) => w.length > 1);
       // The person is in the evidence as one name: first and last together (a middle name or initial may differ),
       // or "Last, First" as contact records list them. Names from two different records never combine.
-      const first = n[0], last = n[n.length - 1];
-      if (ev.includes(` ${n.join(' ')} `) || (n.length >= 2 && (new RegExp(` ${first} (?:\\S+ )?${last} `).test(ev) || ev.includes(` ${last} ${first} `)))) continue;
+      if (ev.includes(` ${n.join(' ')} `) || (n.length >= 2 && personInEvidence(n[0], n[n.length - 1], ev))) continue;
       out.add(name);
     }
   }

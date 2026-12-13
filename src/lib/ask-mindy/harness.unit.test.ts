@@ -233,6 +233,15 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedNames('Ask the Fort Wide District.', 'a 12 ft wide gate at the district')).toEqual(['Fort Wide District']);
   });
 
+  it('markdown around the place and full middle names do not change the result (Codex #3370)', async () => {
+    const { ungroundedOffices, ungroundedPeople } = await import('./harness');
+    expect(ungroundedOffices('Contact **Fort Bragg** small business office.', 'Fort Bragg')).toEqual(['Fort Bragg small business office']);
+    expect(ungroundedOffices('Contact [Fort Bragg](https://x.mil) small business office.', 'Fort Bragg')).toEqual(['Fort Bragg small business office']);
+    expect(ungroundedPeople('Contact John Michael Smith, Small Business Specialist.', 'Smith, John Michael')).toEqual([]);
+    expect(ungroundedPeople('Contact John Michael Smith, Small Business Specialist.', 'John Michael Smith')).toEqual([]);
+    expect(ungroundedPeople('Contact John Michael Smith, Small Business Specialist.', 'NAICS 561720')).toContain('John Michael');
+  });
+
   it('harnessViolations carries all three', async () => {
     const { harnessViolations } = await import('./harness');
     const v = harnessViolations('Contact: John Doe at the Fort Bragg Small Business Office via IMCOM.', ev);
