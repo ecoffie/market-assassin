@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { requirementsForV2, statusV2, continuationV2, finalStepV2, promptRequirementsV2 } from './requirements';
+import { requirementsForV2, statusV2, continuationV2, finalStepV2, promptRequirementsV2, claimFixV2 } from './requirements';
 import { namesIn, nameViolations } from './names';
 import { createHarness, harnessEnabledFor, harnessModel, uncitedToolContacts, HARNESS_MAX_CONTINUATIONS } from './index';
 import { runResearchLoop } from '../research-mode';
@@ -269,9 +269,9 @@ describe('review fixes 2: no continuation after the final step', () => {
 
 describe('in-app gate run 2026-12-13 blockers', () => {
   it('general questions count any tool as evidence: a keyword answer is not pushed into a market search', () => {
-    const h = createHarness('Suggest search terms for a court reporting firm');
+    const h = createHarness('How should I think about pricing a court reporting bid');
     expect(h.type).toBe('general');
-    expect(h.onAnswer('Terms: transcription, deposition.', [res('derive_company_keywords', 'results')])).toBeNull();
+    expect(h.onAnswer('Rates run about the market median.', [res('get_pricing_intel', 'results')])).toBeNull();
     expect(h.log.map((x) => x.step)).toEqual(['status', 'claim_check']);
   });
   it('general with no tool call still gets one continuation', () => {
@@ -360,5 +360,33 @@ describe('in-app gate run 2026-12-13 blockers', () => {
     const ev = '{"a":"x.y@army.mil","b":"me@acme.example.com"}';
     expect(uncitedToolContacts('Write to z@other.mil or x.y@army.mil', ev)).toEqual(['x.y@army.mil']);
     expect(uncitedToolContacts('Sign as me@acme.example.com', ev, 'Profile: me@acme.example.com')).toEqual([]);
+  });
+  it('a spending comparison is not a first-value search (gate re-run r10:R9)', () => {
+    expect(requirementsForV2('How much 238220 spending goes through GSA schedules vs Army IDIQs?').type).not.toBe('first_value');
+    expect(requirementsForV2('What share of janitorial spending at the VA is small business?').type).not.toBe('first_value');
+  });
+  it('keyword asks need a keyword tool and say places are not keywords (gate re-run r10:R6)', () => {
+    const q = requirementsForV2('Give me keywords for a court reporting company in Atlanta');
+    expect(q.type).toBe('keywords');
+    expect(q.requirements[0].tools).toContain('derive_company_keywords');
+    expect(q.requirements[0].need).toMatch(/never place names/);
+  });
+  it('first value is offered only find_opportunities', () => {
+    expect(createHarness("Where's the money for fire alarm inspection?").onlyTools).toEqual(['find_opportunities']);
+    expect(createHarness('Which contracts are expiring?').onlyTools).toBeUndefined();
+  });
+  it('first value: terms the customer did not use and a second question get one plain-words fix', () => {
+    const h = createHarness('I sell landscaping and want to sell to the Air Force');
+    const find = [res('find_opportunities', 'results')];
+    const note = h.onAnswer('Open now: grounds work at Dover (NAICS 561730). Which base matters most? Want me to set alerts?', find);
+    expect(note).toMatch(/first-answer check: .*NAICS.*2 questions/);
+    expect(h.onAnswer('Open now: grounds work at Dover. Which base matters most?', find)).toBeNull();
+  });
+  it('first value: a term the customer used is fine', () => {
+    const h = createHarness('Where is the money for NAICS 561730 work?');
+    expect(h.onAnswer('Open now: grounds work under NAICS 561730. Which state?', [res('find_opportunities', 'results')])).toBeNull();
+  });
+  it('an absence claim gets its own fix wording', () => {
+    expect(claimFixV2(['unsupported_absence: the buyer stopped buying'])).toMatch(/Delete each claim, or say the records Mindy searched do not show it/);
   });
 });

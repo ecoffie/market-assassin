@@ -90,16 +90,30 @@ export function plainNumbersIn(text: string): number[] {
   return out;
 }
 
-/** Does an evidence value round to the figure as the answer states it (its unit and decimals)? */
+/**
+ * Does an evidence value round to the figure as the answer states it (its unit and decimals)? Within half a unit of
+ * the last stated decimal, so 38.385 grounds "$38.39" whichever way float rounding lands (gate re-run 2026-12-13, R7).
+ */
 const roundsTo = (e: number, w: { num: number; unit: number; decimals: number }) => {
   const scaled = e / w.unit;
-  return Number(scaled.toFixed(w.decimals)) === w.num || (w.decimals === 0 && Math.trunc(scaled) === w.num);
+  const half = 0.5 * 10 ** -w.decimals + 1e-9;
+  return Math.abs(scaled - w.num) <= half || (w.decimals === 0 && Math.trunc(scaled) === w.num);
 };
+
+/** A JSON field that holds a price or amount: its number is a dollar value at any size ("median": 43.93). */
+const MONEY_KEY = /"([A-Za-z_]*(?:price|rate|amount|value|cost|median|mean|avg|average|min|max|low|high|p\d{2}|obligat|ceiling|total)[A-Za-z_]*)"\s*:\s*(-?\d+(?:\.\d+)?)/gi;
+/** Small amounts in tool results: any JSON money field, and any number with cents (2 or more decimals, e.g. 38.385). */
+export function smallAmountsIn(text: string): number[] {
+  const out: number[] = [];
+  for (const m of text.matchAll(MONEY_KEY)) out.push(Number(m[2]));
+  for (const m of text.matchAll(/(?<![\w.\-/])(\d{1,3})\.(\d{2,6})(?![\w\-/]|\.\d)/g)) out.push(Number(`${m[1]}.${m[2]}`));
+  return out.filter(Number.isFinite);
+}
 
 /** The same check on any free text (research mode's answer): figures stated that the evidence does not contain. */
 export function ungroundedFiguresInText(text: string, evidence: string): string[] {
   // Dollar figures written in the evidence AND plain numbers from tool results (Mindy's own contract values).
-  const evMoney = [...moneyIn(evidence).map((x) => x.num * x.unit), ...plainNumbersIn(evidence)];
+  const evMoney = [...moneyIn(evidence).map((x) => x.num * x.unit), ...plainNumbersIn(evidence), ...smallAmountsIn(evidence)];
   const evDates = datesIn(evidence);
   const bad = new Set<string>();
   for (const w of moneyIn(text)) {
