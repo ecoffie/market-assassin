@@ -367,7 +367,7 @@ const AGENCY_ONLY = /^(army|navy|air force|marine corps|usace|va|dod|doe|gsa|dla
 
 /** Generic office types the answer presents as a specific office that no evidence names. */
 export function ungroundedOffices(answer: string, evidence: string): string[] {
-  const records = joinJsonLines(evidence).split(/\n|\}\s*,?\s*\{/).map((r) => ` ${norm(r)} `);
+  const records = joinJsonLines(evidence).split(/\n|\}\s*,?\s*\{/).map((r) => ` ${expandOfficeAbbrev(norm(r))} `);
   const out = new Set<string>();
   // Markdown emphasis and links ("**Fort Bragg**", "[Fort Bragg](url)") must not hide the place an office is tied to.
   answer = answer.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
@@ -384,13 +384,15 @@ export function ungroundedOffices(answer: string, evidence: string): string[] {
     // Drop sentence words in front of the place ("Contact Fort Bragg ...", "The Fort Bragg ...") so the place is still checked.
     let tiedBefore = before.match(TIED)?.[1]?.replace(/^(?:dear|hello|hi|to|attn)[ \t\u202f]+/i, '');
     while (tiedBefore && /\s/.test(tiedBefore) && NOT_FIRST.test(tiedBefore.split(/\s+/)[0]) && !/^(fort|ft|camp)\b/i.test(tiedBefore)) tiedBefore = tiedBefore.replace(/^\S+\s+/, '');
+    // A lone instruction word ("Contact Small Business Office at Fort Bragg") is no place: read the place after the office.
+    if (tiedBefore && !/\s/.test(tiedBefore.trim()) && NOT_FIRST.test(tiedBefore.trim()) && !/^(fort|ft|camp)$/i.test(tiedBefore.trim())) tiedBefore = undefined;
     const place = tiedBefore || after.match(/^[ \t\u202f]*(?:at|for|of|in|,|–|-)[ \t\u202f]+((?:Fort|Ft\.?|Camp|[A-Z][\w.'’-]*)(?:[ \t\u202f]+[A-Z][\w.'’-]*){0,2})/)?.[1]?.replace(/[.'’-]+$/, '');
     // An office named only by its type ("the Office of Small Business Programs") makes no claim about which one; tied to a
     // place or agency ("Fort Bragg Small Business Office", "Small Business Office at Fort Bragg") it does.
     if (!place || place.length < 3 || AGENCY_ONLY.test(place.trim()) || (NOT_FIRST.test(place.split(/\s+/)[0]) && !/^(fort|ft|camp)\b/i.test(place))) continue;
     // The evidence names this office for this place: both inside ONE record (a line, or one object of a JSON array), so a
     // neighbouring record for another installation never grounds it. A possessive ("Fort Bragg's") is the same place.
-    const o = norm(office), pl = norm(place.replace(/['’]s$/i, ''));
+    const o = norm(office), pl = expandOfficeAbbrev(norm(place.replace(/['’]s$/i, '')));
     if (records.some((r) => r.includes(` ${o} `) && r.includes(` ${pl} `))) continue;
     out.add(tiedBefore ? `${place} ${office}` : `${office} at ${place}`);
   }

@@ -233,6 +233,13 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedNames('Ask the Fort Wide District.', 'a 12 ft wide gate at the district')).toEqual(['Fort Wide District']);
   });
 
+  it('FT in the evidence is Fort; a lone instruction word is not the place (Codex #3370)', async () => {
+    const { ungroundedOffices } = await import('./harness');
+    expect(ungroundedOffices('Contact Fort Bragg small business office.', 'FT BRAGG small business office')).toEqual([]);
+    expect(ungroundedOffices('Contact Small Business Office at Fort Bragg.', 'Fort Bragg')).toEqual(['Small Business Office at Fort Bragg']);
+    expect(ungroundedOffices('Contact Small Business Office at Fort Bragg.', 'Fort Bragg Small Business Office')).toEqual([]);
+  });
+
   it('a following sentence does not join the place; a compound surname is checked whole (Codex #3370)', async () => {
     const { ungroundedOffices, ungroundedPeople } = await import('./harness');
     expect(ungroundedOffices('Contact the small business office at Fort Bragg. Email them for details.', 'Fort Bragg small business office')).toEqual([]);
