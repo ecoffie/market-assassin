@@ -61,6 +61,7 @@ import { safeHost } from '../fingerprint';
 import { isUnmeasuredUsage } from '../history';
 import { createHash } from 'node:crypto';
 import { axesFromChecks, axesFromGates, axesFromR10, enforceCriticalAxes, failedCriticalAxes, mergeAxes } from '../blocker-axes';
+import { CHECKS, applyCheckResults, runChecks } from '../checks/registry';
 
 /**
  * The model ids a staging config explicitly requests (planner/answer primary, a forced answer primary, answer
@@ -221,9 +222,12 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     async runCase(c, ctx) {
       current = null;
       currentCaseId = c.id;
-      // Principle 2 (W5-1): a failed critical deterministic axis fails the case whatever the judge said.
-      const outcome = enforceCriticalAxes(await runOne(c, ctx));
+      const raw = await runOne(c, ctx);
       const sent = current as { turn: ChatTurn; message: string } | null;
+      // W7-1: registered checks (none yet: no outcome changes). No trust table exists yet, so a judge check reads
+      // judge_uncalibrated. Then principle 2 (W5-1): a failed critical deterministic axis fails the case whatever the judge said.
+      const checked = sent && !sent.turn.error && CHECKS.length ? applyCheckResults(raw, await runChecks({ ask: sent.message, answer: sent.turn.answer, evidence: sent.turn.evidence, actions: sent.turn.actions }, CHECKS, null)) : raw;
+      const outcome = enforceCriticalAxes(checked);
       // A case that never reached the chat route (refused host, missing parent) has no trace to write.
       if (!sent) return outcome;
       const config = ctx.config ?? 'current';
