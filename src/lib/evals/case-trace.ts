@@ -44,6 +44,13 @@ export interface CaseTrace {
   latency_ms: number | null;
   error: string | null;
   verdict: { pass: boolean | null; failures: string[]; axes?: Record<string, boolean> };
+  /**
+   * The turn's raw `trace_usage` event(s), as the route sent them: per-step provider, model and token usage, answer
+   * attempts and notices. Kept so a turn whose cost came back unmeasured shows which step reported no usage
+   * (2026-12-12: one terra-low turn stopped a benchmark run and the trace could not say why). Holds model names,
+   * token counts and notice codes only, never tool results.
+   */
+  usage_events?: Array<Record<string, unknown>>;
 }
 
 export function buildCaseTrace(input: {
@@ -62,6 +69,7 @@ export function buildCaseTrace(input: {
     cost_usd: outcome.cost_usd ?? null, ttft_ms: outcome.ttft_ms ?? null, latency_ms: outcome.latency_ms ?? null,
     error: outcome.error ?? turn.error ?? null,
     verdict: { pass: outcome.pass, failures: outcome.failures, ...(outcome.axes ? { axes: outcome.axes } : {}) },
+    usage_events: turn.usage ?? [],
   };
 }
 
