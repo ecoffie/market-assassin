@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no public record of a Department of Defense contract with the identifier **N6117726C2307**. \n\nUnder standard DoD Procurement Instrument Identifier (PIID) formatting rules:\n* **N61177**: Identifies the issuing Navy contracting office (DoDAAC).\n* **26**: Represents the fiscal year of award (**Fiscal Year 2026**, which begins on October 1, 2025).\n* **C**: Indicates a definitive, standalone commercial/non-commercial contract.\n* **2307**: The procurement serial number.\n\nBecause Fiscal Year 2026 has not yet occurred, this contract does not exist. It is likely a fictional placeholder or contains a typographical error in the fiscal year digits (e.g., intended to be FY 2023 or FY 2024).",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00422065,
+ "seconds": 10.518,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D27",
+ "piid": "FA862127CB001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "**CAE USA Inc.** (Arlington, Texas) was awarded DoD contract **FA8621-27-C-B001** [awardtape.com].\n\n* **Total Contract Value:** **$14,800,647** (hybrid firm-fixed-price) [forth.news]\n* **Initial Amount Obligated:** $2,234,180 (Foreign Military Sales funds) [forth.news]\n* **Scope:** Contractor logistics support (CLS), spares management, travel, data, and dislocation for the Taiwan Air Force F-16 Block 20V and Block 70 Mission Training Center Program [forth.news].\n* **Contracting Activity:** Air Force Life Cycle Management Center, Wright-Patterson Air Force Base, Ohio [forth.news].",
+ "extracted": "CAE USA Inc. | $14,800,647 | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.01026045,
+ "seconds": 6.29,
+ "error": null
+}

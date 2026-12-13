@@ -1,0 +1,11 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Valneva USA Inc. | 75386573 | 2026-11-27 | https://www.war.gov/News/Contracts/Contract/Article/4660578/contracts-for-nov-27-2026/",
+ "cost_usd": 0.185176,
+ "seconds": 8.758,
+ "error": null
+}

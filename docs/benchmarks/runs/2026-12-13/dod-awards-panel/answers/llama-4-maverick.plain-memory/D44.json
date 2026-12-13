@@ -1,0 +1,13 @@
+{
+ "id": "D44",
+ "piid": "W912EP27FA003",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-memory",
+ "answer": "I don't have access to real-time or specific government contract data, including details about the contract W912EP27FA003. For the most accurate and up-to-date information, I recommend checking the official government contracting databases such as the USASpending.gov website or the Defense Contract Management Agency's (DCMA) official resources. These platforms provide comprehensive details on government contracts, including contract awards and their respective values.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0001357,
+ "seconds": 2.593,
+ "error": null
+}

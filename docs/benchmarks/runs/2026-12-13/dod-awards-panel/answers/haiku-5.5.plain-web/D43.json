@@ -1,0 +1,13 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "Mehrs Global LLC, of Winter Springs, Florida, is the awardee listed for contract HTC71127DE117, with a value of $26,975,174. The listing describes it as a firm-fixed-price award, so the figure is a fixed price. Mehrs Global LLC, Winter Springs, Florida (HTC71127DE117), was awarded a $26,975,174 firm-fixed-price… The same entry appears in a Contract Briefs roundup. Mehrs Global LLC, Winter Springs, Florida (HTC71127DE117), was awarded a $26,975,174 firm-fixed-price…\n\nThe search results show only a truncated excerpt, so I could not see the full notice. In the ClearanceJobs report, the entry sits within a Navy announcement of a combined $7.1 billion contract to enhance electronic warfare and missile defense capabilities aboard ships. That context suggests a multiple-award vehicle, but the excerpts do not confirm how this specific award relates to it. The \"HTC\" prefix is also unusual for a Navy action, so I'd check the official notice on war.gov or in FPDS before relying on the agency or vehicle details.",
+ "extracted": "Mehrs Global LLC | $26,975,174 | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0227289,
+ "seconds": 8.392,
+ "error": null
+}

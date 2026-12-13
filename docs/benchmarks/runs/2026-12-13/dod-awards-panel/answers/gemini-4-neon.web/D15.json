@@ -1,0 +1,11 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "google/gemini-4-neon",
+ "served_model": "google/gemini-4-neon",
+ "arm": "web",
+ "answer": "Advon Corp. | $22,301,940 | 2026-10-28 | [awardtape.com](https://awardtape.com/awards/w912hn27ca003/)",
+ "cost_usd": 0.041089,
+ "seconds": 22.436,
+ "error": null
+}

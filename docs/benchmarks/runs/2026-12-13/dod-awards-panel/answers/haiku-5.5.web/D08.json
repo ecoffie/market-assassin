@@ -1,0 +1,11 @@
+{
+ "id": "D08",
+ "piid": "N0002427C2133",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "Huntington Ingalls Inc.-Newport News Shipbuilding | 56178573 | 2026-10-13 | https://www.war.gov/News/Contracts/Contract/Article/4624853/contracts-for-oct-13-2026/",
+ "cost_usd": 0.0221785,
+ "seconds": 5.306,
+ "error": null
+}

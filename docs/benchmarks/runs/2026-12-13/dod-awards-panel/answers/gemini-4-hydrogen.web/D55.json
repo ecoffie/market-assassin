@@ -1,0 +1,13 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Sikorsky Aircraft Corp. | $1,800,000,000 | 2026-11-30 | [ebs.publicnow.com](https://ebs.publicnow.com/view/9EBE97A5676EE74B21008632F5A856CC78B707D3)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.028066,
+ "seconds": 22.715,
+ "error": null
+}

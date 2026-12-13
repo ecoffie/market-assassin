@@ -1,0 +1,13 @@
+{
+ "id": "D04",
+ "piid": "W9124D27CA001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Choctaw Premier Services | 22800000 | 2026-10-01 | https://www.war.gov/News/Contracts/Contract/Article/4616977/contracts-for-oct-1-2026/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0409919,
+ "seconds": 5.175,
+ "error": null
+}

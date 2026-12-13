@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of DoD contract **FA880627CB003**. \n\nUnder the Department of Defense contract numbering system (DFARS):\n* **FA8806**: Identifies the contracting office (U.S. Space Force's Space Systems Command, formerly Air Force Space and Missile Systems Center, at Los Angeles AFB).\n* **27**: Identifies the fiscal year of the award (**Fiscal Year 2027**).\n* **C**: Identifies it as a definitive procurement contract.\n* **B003**: The serial identifier.\n\nBecause **Fiscal Year 2027** has not occurred yet, this contract does not exist. \n\nIf this is a typo, it is likely intended to be an earlier fiscal year (such as `FA8806-17-C-...`, `FA8806-21-C-...`, or `FA8806-23-C-...`). If you can verify the year or the program name, I can help identify the awardee and amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0063585,
+ "seconds": 11.229,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D29",
+ "piid": "N3220527C1204",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Pacific Shipyards International, LLC**, of Honolulu, won contract **N3220527C1204** on November 3, 2026, for the overhaul and drydocking of USNS *Grasp*.\n\nThe base award was **$14,428,074**. Including all options, the total contract value is **$14,948,825.29**. ([pubt.io](https://www.pubt.io/view/77C2C1E174BB8F54D3EF6066AD1CAD2143BB0DFC?utm_source=openai))",
+ "extracted": "Pacific Shipyards International, LLC | 14428074 | 2026-11-03 | https://www.pubt.io/view/77C2C1E174BB8F54D3EF6066AD1CAD2143BB0DFC?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0378449,
+ "seconds": 8.213,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D33",
+ "piid": "W912HP27FA004",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "memory",
+ "answer": "",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0,
+ "seconds": 5.172,
+ "error": null
+}

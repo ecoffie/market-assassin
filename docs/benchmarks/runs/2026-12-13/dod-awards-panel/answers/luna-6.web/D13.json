@@ -1,0 +1,13 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Lockheed Martin Corp. | 88560319 | 2026-10-26 | https://www.war.gov/News/Contracts/Contract/Article/4633995/contracts-for-oct-26-2026/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0416536,
+ "seconds": 7.176,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D17",
+ "piid": "SPE60227D0456",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Defense contract **SPE602-27-D-0456** was awarded to **Vitol Aviation Co.** (Houston, Texas) by the Defense Logistics Agency (DLA) Energy [awardtape.com](https://www.awardtape.com/awards/spe60227d0456/).\n\nThe contract has a maximum value of **$230,101,364** [awardtape.com](https://awardtape.com/companies/vitol-aviation/). \n\nIt is a fixed-price with economic-price-adjustment, indefinite-delivery/indefinite-quantity (IDIQ) contract to supply bulk military fuel (including aviation turbine fuel and naval distillate) under the Western Pacific Bulk Fuels Purchase Program (WESTPAC) [highergov.com](https://www.highergov.com/news/vitol-aviation-wins-230-million-western-pacific-b-6493690/, partsandplanes.com](https://partsandplanes.com/vendor/90UG8).",
+ "extracted": "Vitol Aviation Co. | $230,101,364 | UNKNOWN | https://www.awardtape.com/awards/spe60227d0456/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.01014045,
+ "seconds": 6.063,
+ "error": null
+}

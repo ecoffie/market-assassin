@@ -1,0 +1,11 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "google/gemini-4-neon",
+ "served_model": "google/gemini-4-neon",
+ "arm": "web",
+ "answer": "Dominion Privatization Texas LLC | $61,011,748 ($61,532,140 total cumulative face value) | 2026-10-30 | [awardtape.com](https://awardtape.com/awards/w912qr27ca002/)",
+ "cost_usd": 0.036589,
+ "seconds": 18.197,
+ "error": null
+}

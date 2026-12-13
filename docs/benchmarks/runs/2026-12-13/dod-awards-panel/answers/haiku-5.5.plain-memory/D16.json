@@ -1,0 +1,13 @@
+{
+ "id": "D16",
+ "piid": "SPE1C127D0013",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up federal contract records, so I don't know who won SPE1C127D0013 or its value. The \"SPE1C\" prefix suggests a Defense Logistics Agency contracting office, but I can't confirm that or the details from the number alone.\n\nYou can find this quickly in these public databases:\n\n- **USAspending.gov**: Search the contract number in the award search bar. It shows the recipient, obligated amount, period of performance, and award history.\n- **SAM.gov**: Useful for contract opportunity notices, solicitations, and award notices, especially if the contract is recent.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for contract action reports. Search by the PIID (Procurement Instrument Identifier).\n- **DoD Daily Contract Announcements** (defense.gov): Large awards over $7.5 million are published here, with the contractor and amount.\n\nIf you search for the number, try it both as written (SPE1C127D0013) and with standard hyphenation (SPE1C1-27-D-0013), since databases sometimes format it differently. Note that the \"D\" often indicates an indefinite-delivery contract, so the amount shown may be a ceiling value rather than the amount actually obligated.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0005995,
+ "seconds": 6.516,
+ "error": null
+}

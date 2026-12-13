@@ -1,0 +1,13 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "As written, **SPE1C127D0014** parses as **SPE1C1-27-D-0014**—a contract number associated with fiscal year 2027. As of today, I can’t identify an awardee or amount for it. Could you check whether the number was meant to be **SPE1C1-17-D-0014** or another year?",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0008146000000000001,
+ "seconds": 11.008,
+ "error": null
+}

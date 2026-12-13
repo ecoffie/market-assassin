@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of a Department of Defense contract with the identifier **FA830726FB099**. \n\nUnder standard DoD Procurement Instrument Identification (PIID) formatting:\n* **FA8307** designates the contracting office (Air Force Life Cycle Management Center / Cryptologic and Cyber Systems Division at JBSA-Lackland, TX).\n* The following two digits (**26**) designate the **Fiscal Year** in which the action was issued.\n\nBecause Fiscal Year 2026 (October 1, 2025 – September 30, 2026) has not yet occurred, this contract does not exist. \n\nIf this was a typo for a different fiscal year (such as FY20, FY21, FY23, or FY24), please double-check the contract/order number.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0045493,
+ "seconds": 12.482,
+ "error": null
+}

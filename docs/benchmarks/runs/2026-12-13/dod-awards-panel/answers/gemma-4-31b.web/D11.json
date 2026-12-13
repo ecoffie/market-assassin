@@ -1,0 +1,11 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "The Boeing Co. | $80,000,000 | 2026-10-16 | [defensewarroom.com](https://defensewarroom.com/2026/10/16/mq-25a-stingray-contract-boeing/)",
+ "cost_usd": 0.007333105,
+ "seconds": 2.009,
+ "error": null
+}

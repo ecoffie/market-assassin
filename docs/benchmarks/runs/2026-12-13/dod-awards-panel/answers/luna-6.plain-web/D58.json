@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**RAND Corp.** won contract **FA7014-27-D-0001**, with a maximum value of **$345,509,959**. It’s an Air Force IDIQ contract for Project AIR FORCE FFRDC research and support; **$25,000 was obligated at award**. ([publicnow.com](https://www.publicnow.com/view/939CD2656B0DDDE434C5CDF9808F56C21B7EF7AF?utm_source=openai))",
+ "extracted": "RAND Corp. | $345,509,959 | UNKNOWN | https://www.publicnow.com/view/939CD2656B0DDDE434C5CDF9808F56C21B7EF7AF?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.02117295,
+ "seconds": 6.188,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the recipient or award amount for **W912QR27FA007** from the information available to me.\n\nThe number indicates a fiscal-year 2027 delivery order. You can search the exact award ID on [USAspending.gov](https://www.usaspending.gov/) for the recipient and obligated amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0019979999999999998,
+ "seconds": 9.365,
+ "error": null
+}

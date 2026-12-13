@@ -1,0 +1,13 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Pratt & Whitney** won contract **FA8252-27-D-B001** for a ceiling of **$25,193,724** (about **$25.2 million**). The award notice says **no funds were obligated at the time of award**. ([ebs.publicnow.com](https://ebs.publicnow.com/view/A8D2CE9C1B14C23C3D162A902B1FE24257B105DE?utm_source=openai))",
+ "extracted": "Pratt & Whitney | $25,193,724 | UNKNOWN | https://ebs.publicnow.com/view/A8D2CE9C1B14C23C3D162A902B1FE24257B105DE?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020707325,
+ "seconds": 4.905,
+ "error": null
+}

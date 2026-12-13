@@ -1,0 +1,13 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Northrop Grumman Corp. | 29219125 | 2026-10-02 | https://ebs.publicnow.com/view/1528CE21C3BD7C797528E2E9225A9247688DF53E",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0314955,
+ "seconds": 7.004,
+ "error": null
+}

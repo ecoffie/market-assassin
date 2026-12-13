@@ -1,0 +1,13 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The contract was awarded to **Keysight Technologies Inc.** of Colorado Springs, Colorado, for **$11,376,546**. This matches your number once the hyphens are placed in the format the award notice uses (M67854-26-D-5110).\n\n- **Award:** Keysight Technologies Inc., Colorado Springs, Colorado, was awarded an $11,376,546 firm-fixed-price, sole-source, indefinite-delivery/indefinite-quantity contract for the Microwave Radio Test Sets (MRTS).\n- **Scope:** This contract provides calibration, repair, and other operations and maintenance support for the existing inventory of MRTS and for the procurement of new MRTS units.\n- **Term:** The ordering period will be a maximum of four years and is expected to be completed in September 2030.\n- **Funding:** No funds will be obligated at the time of award. Funds will be obligated on individual task and delivery orders as they are issued. The $11.4 million is therefore a ceiling-type figure rather than money committed up front.\n- **Contracting activity:** Marine Corps Systems Command, Quantico, Virginia, is the contracting activity.\n\nThe sole-source basis is consistent with the earlier notice for this number, which is listed as a \"Justification\" notice on FieldRobin, Notice ID: M6785426D5110. The award details come from a ClearanceJobs summary of DoD contract announcements dated October 2, 2026, so you may want to confirm the figure against the official defense.gov announcement or USAspending.gov.",
+ "extracted": "Keysight Technologies Inc. | 11376546 | 2026-10-02 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0354734,
+ "seconds": 9.667,
+ "error": null
+}

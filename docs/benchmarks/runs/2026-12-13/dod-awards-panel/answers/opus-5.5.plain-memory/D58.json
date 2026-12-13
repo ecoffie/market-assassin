@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have any record of contract **FA7014-27-D-0001**, so I can't tell you who won it or its value. I'd rather not guess, since contract details are easy to get wrong.\n\n**What the number tells you (standard DoD contract numbering):**\n- **FA7014** is the contracting office code. FA70xx codes belong to Air Force offices in the National Capital Region, and FA7014 is generally associated with the Air Force District of Washington (AFDW) contracting office.\n- **27** is the fiscal year of award, here FY2027 (which begins October 1, 2026). If that's correct, the award may be very recent or not yet made, and it would fall after my knowledge cutoff.\n- **D** is the instrument type: an indefinite-delivery/indefinite-quantity (IDIQ) contract.\n- **0001** is the sequence number, meaning the first such award from that office that year.\n\n**Where to find the awardee and value:**\n1. **Defense.gov Contract Announcements** (defense.gov/News/Contracts): DoD publishes awards of $7.5 million or more daily, usually with the awardee, ceiling value, and purpose.\n2. **USAspending.gov**: Search the contract number (try it with and without hyphens).\n3. **SAM.gov**: Award notices and the original solicitation.\n4. **FPDS** (now integrated into SAM.gov): Detailed contract action reports, including modifications and obligated amounts.\n\nFor an IDIQ, keep in mind that the announced figure is usually a *ceiling* (the maximum possible value), not the amount actually obligated, which is often much lower and grows as task orders are issued.\n\nIf you double-check the number (e.g., a different year or office code), I'm happy to help interpret what you find.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0159223,
+ "seconds": 9.637,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D04",
+ "piid": "W9124D27CA001",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "cost_usd": 0.00002234,
+ "seconds": 0.33,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**MilSup LLC** won contract FA5004-27-D-0002 on December 1, 2026. The contract has a **maximum value of $25 million**; $15,000 was obligated at award. ([app.prosal.com](https://app.prosal.com/opportunities/9bde8a6860114ac6a68f451f063460ad?utm_source=openai))\n\nIt is an Air Force contract for range training officer and tactical training support at Eielson Air Force Base, Alaska. ([publicnow.com](https://www.publicnow.com/view/13E1CCC8B1825CF0C28D57DF67D65224549BD0D7?utm_source=openai))",
+ "extracted": "MilSup LLC | $25 million | 2026-12-01 | https://app.prosal.com/opportunities/9bde8a6860114ac6a68f451f063460ad?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.044427350000000004,
+ "seconds": 9.717,
+ "error": null
+}

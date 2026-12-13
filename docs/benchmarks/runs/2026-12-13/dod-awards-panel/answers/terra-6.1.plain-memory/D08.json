@@ -1,0 +1,13 @@
+{
+ "id": "D08",
+ "piid": "N0002427C2133",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or amount for **N0002427C2133** from the information available to me. You can search the exact contract number on [USAspending.gov](https://www.usaspending.gov/search/) for the recipient and award amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0017166,
+ "seconds": 7.441,
+ "error": null
+}

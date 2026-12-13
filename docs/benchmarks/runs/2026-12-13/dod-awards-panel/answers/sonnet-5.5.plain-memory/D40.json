@@ -1,0 +1,13 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have reliable information on a contract with that number, and I won't guess at a winner or dollar amount.\n\nThe prefix **HTC711** looks like a Defense Health Agency contracting office identifier (DoDAAC), but I can't confirm that. The rest of the number also doesn't fit the standard PIID format cleanly: the digits \"27\" would normally indicate fiscal year 2027, and the type code is unusual. It may be a typo, a delivery or task order number, or a modification reference.\n\nYou can look it up in these public sources:\n\n- **USAspending.gov**: Search the award ID or PIID. This shows the recipient, obligated amount, and the awarding office.\n- **FPDS.gov** (Federal Procurement Data System): This is the official source for contract action reports.\n- **SAM.gov**: Check Contract Opportunities for the solicitation and award notice, and Contract Data for the awards.\n- **Defense.gov/News/Contracts**: Contracts of $7.5 million or more are announced daily, so it may appear there.\n\nIf you paste the details from the record, such as the vendor, description, or dates, I can help interpret it. If the number is a task order, searching under its parent IDV or contract number may also turn it up.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.007170800000000001,
+ "seconds": 6.543,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "SupplyCore Inc. won the Department of Defense contract SPE8E327D0002 for a maximum value of $80 million. The contract is a firm-fixed-price, indefinite-delivery/indefinite-quantity agreement for supplying facilities maintenance, repair, and operations materials ([highergov.com](https://www.highergov.com/news/supplycore-wins-80-million-dla-north-central-mro-6496755/); [awardtape.com](https://awardtape.com/awards/spe8e327d0002/)).",
+ "extracted": "SupplyCore Inc. | $80 million | UNKNOWN | https://www.highergov.com/news/supplycore-wins-80-million-dla-north-central-mro-6496755/; https://awardtape.com/awards/spe8e327d0002/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0139101,
+ "seconds": 3.078,
+ "error": null
+}

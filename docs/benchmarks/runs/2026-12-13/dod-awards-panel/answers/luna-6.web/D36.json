@@ -1,0 +1,13 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Space Exploration Technologies Corp. | $9,921,992 | 2026-11-10 | https://www.publicnow.com/view/425463F840A96F2E543BFF20171BDBC1CF538C62",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.020960275,
+ "seconds": 4.599,
+ "error": null
+}

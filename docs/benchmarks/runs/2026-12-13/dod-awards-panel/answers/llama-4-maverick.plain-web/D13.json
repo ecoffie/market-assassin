@@ -1,0 +1,13 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Lockheed Martin Corp., specifically the Rotary and Mission Systems division based in Littleton, Colorado, was awarded contract N6600127D0006. The contract is valued at $88,560,319 for the Radiant Mercury program [awardtape.com](https://awardtape.com/awards/n6600127d0006/).",
+ "extracted": "Lockheed Martin Corp., specifically the Rotary and Mission Systems division based in Littleton, Colorado | $88,560,319 | UNKNOWN | https://awardtape.com/awards/n6600127d0006/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00776305,
+ "seconds": 3.146,
+ "error": null
+}

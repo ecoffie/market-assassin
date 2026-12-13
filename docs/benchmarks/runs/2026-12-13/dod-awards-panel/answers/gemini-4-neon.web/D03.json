@@ -1,0 +1,11 @@
+{
+ "id": "D03",
+ "piid": "N4008526C0029",
+ "model": "google/gemini-4-neon",
+ "served_model": "google/gemini-4-neon",
+ "arm": "web",
+ "answer": "Seaward Marine Corporation | $15,264,000 | 2026-10-01 | [dredgewire.com](https://dredgewire.com/seaward-marine-awarded-15-3-million-navy-dredging-contract-in-virginia-beach/)",
+ "cost_usd": 0.057973,
+ "seconds": 27.672,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Valneva USA Inc. won the Department of Defense contract SPE2DP27D0001. The contract is a firm-fixed-price, indefinite-delivery/indefinite-quantity agreement for the Japanese Encephalitis Virus Vaccine, with a maximum value of $75,386,573. The contract was awarded on November 27, 2026, with a performance location in Scotland and an ordering period that ends on May 26, 2028 ([highergov.com](https://www.highergov.com/news/valneva-wins-75-million-dla-japanese-encephalitis-6502426/), [awardtape.com](https://awardtape.com/awards/spe2dp27d0001/)).",
+ "extracted": "Valneva USA Inc. | 75386573 | 2026-11-27 | https://www.highergov.com/news/valneva-wins-75-million-dla-japanese-encephalitis-6502426/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.013455700000000001,
+ "seconds": 2.546,
+ "error": null
+}

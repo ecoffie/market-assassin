@@ -1,0 +1,13 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-memory",
+ "answer": "As of my last update, I don't have real-time or specific contract award details, such as DoD contract N0018927DW001. However, you can find this information through the U.S. Department of Defense's official announcements or government contract databases. Websites like SAM.gov or FPDS.gov often provide detailed award information for U.S. government contracts.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.000819,
+ "seconds": 1.891,
+ "error": null
+}

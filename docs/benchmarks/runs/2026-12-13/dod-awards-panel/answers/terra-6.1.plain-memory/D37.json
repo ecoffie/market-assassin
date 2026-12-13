@@ -1,0 +1,13 @@
+{
+ "id": "D37",
+ "piid": "SPE1C127D0003",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or amount for **SPE1C1-27-D-0003** without access to an award database. You can search the contract number on [USAspending.gov](https://www.usaspending.gov/search).",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0024009,
+ "seconds": 8.756,
+ "error": null
+}

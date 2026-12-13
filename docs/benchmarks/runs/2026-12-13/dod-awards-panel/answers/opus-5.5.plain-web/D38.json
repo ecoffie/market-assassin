@@ -1,0 +1,13 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "The contract went to **TKTMJ**, for about **$42.4 million** ($42,398,851).\n\n- **Winner:** The company's name comes from the headline of a Pulse 2.0 article, \"TKTMJ Wins $42.4 Million Army Corps Construction Contract In Louisiana.\" That article says the contract is identified as W912P8-27-C-A003. I couldn't see the name in the parts of the official announcement I could read, so it's worth checking there.\n- **Amount:** Fiscal 2027 civil expenses funds in the amount of $42,398,851 were obligated at the time of the award.\n- **Contracting agency:** U.S. Army Corps of Engineers, New Orleans, Louisiana, is the contracting activity. The award was listed in the Department of War's contract announcements for November 10, 2026.\n- **Bidding:** Bids were solicited via the internet with four received.\n- **Location and schedule:** Work will be performed in Metairie, Louisiana, with an estimated completion date of Nov. 15, 2027.\n\nThe sources I found describe it only as construction work and don't give the details of the project. The full entry in the November 10, 2026 announcement on War.gov should have the complete description.",
+ "extracted": "TKTMJ | 42398851 | 2026-11-10 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.1056488,
+ "seconds": 11.227,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**RTX Corporation’s Pratt & Whitney Military Engines** won contract **N00019-26-C-0112** for F-35 engine sustainment.\n\nThe original November 2025 award had a **not-to-exceed value of $1,606,190,091**. A later contract action announced on November 25, 2026, was valued at **$2,525,033,340**. ([weaponspecs.com](https://www.weaponspecs.com/news/pratt-whitney-f135-sustainment-uca-2-5-billion-2026/?utm_source=openai))",
+ "extracted": "RTX Corporation’s Pratt & Whitney Military Engines | $2,525,033,340 | 2026-11-25 | https://www.weaponspecs.com/news/pratt-whitney-f135-sustainment-uca-2-5-billion-2026/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0382903,
+ "seconds": 9.695,
+ "error": null
+}

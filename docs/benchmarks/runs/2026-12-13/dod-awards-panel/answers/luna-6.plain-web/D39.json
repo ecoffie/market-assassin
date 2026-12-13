@@ -1,0 +1,13 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Hardwick Tactical Corp.** won contract **SPE1C127D0014**, with a maximum value of **$20,240,482**. It’s a five-year IDIQ contract, so that figure is the ceiling—not necessarily the amount ultimately spent. ([awardtape.com](https://www.awardtape.com/contracts/2026-11-12/?utm_source=openai))",
+ "extracted": "Hardwick Tactical Corp. | $20,240,482 | UNKNOWN | https://www.awardtape.com/contracts/2026-11-12/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.021388975,
+ "seconds": 6.527,
+ "error": null
+}

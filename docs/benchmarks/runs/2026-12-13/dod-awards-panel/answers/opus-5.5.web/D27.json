@@ -1,0 +1,11 @@
+{
+ "id": "D27",
+ "piid": "FA862127CB001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "CAE USA Inc. | 14800647 | 2026-11-02 | https://www.war.gov/News/Contracts/Contract/Article/4639373/contracts-for-nov-2-2026/",
+ "cost_usd": 0.241132,
+ "seconds": 9.672,
+ "error": null
+}

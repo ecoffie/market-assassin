@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is currently **no record of a DoD contract numbered N3220527C1202**. \n\nUnder standard Department of Defense procurement numbering conventions (DFARS 204.16):\n* **N32205**: Identifies the contracting activity (U.S. Navy Military Sealift Command).\n* **27**: Indicates **Fiscal Year 2027** (October 1, 2026 – September 30, 2027).\n* **C**: Denotes a definitive/standalone contract.\n* **1202**: The sequential serial number.\n\nBecause Fiscal Year 2027 has not yet occurred, this contract has not been awarded. \n\nIf this was a typo for a different fiscal year (such as **N32205-17-C-...**, **N32205-21-C-...**, **N32205-22-C-...**, etc.), please verify the year or the name of the contractor/vessel, and I will be happy to look it up for you.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0083447,
+ "seconds": 13.557,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "Boeing Co., St. Louis, Missouri | 80000000 | 2026-10-16 | https://www.war.gov/News/Contracts/Contract/Article/4627497/contracts-for-oct-16-2026/",
+ "cost_usd": 0.0116661,
+ "seconds": 5.24,
+ "error": null
+}

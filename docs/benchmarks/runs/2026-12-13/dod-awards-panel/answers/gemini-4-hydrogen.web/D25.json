@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Dominion Privatization Texas LLC | $61,011,748 | 2026-10-30 | [awardtape.com](https://awardtape.com/awards/w912qr27ca002/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.033202,
+ "seconds": 21.176,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "U.S. Department of Defense contract **N0002427C4414** was awarded to **Vigor Marine LLC** [awardtape.com]. \n\nThe contract details include:\n\n* **Base Award Amount:** **$222,483,603** (firm-fixed-price) [awardtape.com]\n* **Total Potential Value (with options):** Up to **$232,543,042** if all options are exercised [awardtape.com]\n\nThe contract is for the maintenance, modernization, and repair of the guided-missile destroyer **USS *Gridley* (DDG 101)** during its Fiscal Year 2027 Depot Modernization Period (DMP), with work to be performed in Seattle, Washington [awardtape.com].",
+ "extracted": "Vigor Marine LLC | $222,483,603 | UNKNOWN | awardtape.com",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0113233,
+ "seconds": 10.475,
+ "error": null
+}

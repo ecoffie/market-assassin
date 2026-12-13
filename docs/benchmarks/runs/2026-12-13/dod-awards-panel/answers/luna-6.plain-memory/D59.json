@@ -1,0 +1,13 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t identify a winner or award amount for **W912CH27DA015**. The “27” in the contract number suggests a **FY2027** award, which is in the future as of **May 14, 2025**. If you meant a different contract number, send it and I can help check that one.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0002782,
+ "seconds": 3.824,
+ "error": null
+}

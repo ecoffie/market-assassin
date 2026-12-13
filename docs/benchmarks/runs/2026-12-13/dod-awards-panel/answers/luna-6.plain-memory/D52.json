@@ -1,0 +1,13 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an awardee or dollar amount for **N66001-27-D-0009**. The “27” in this contract number indicates FY2027, so it may be a future or planned award rather than a publicly recorded contract. If you meant a different number, share it and I can help identify the award.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0004969,
+ "seconds": 8.051,
+ "error": null
+}

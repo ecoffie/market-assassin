@@ -1,0 +1,13 @@
+{
+ "id": "D27",
+ "piid": "FA862127CB001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "CAE USA Inc. | 14,800,647 | 2026-11-02 | https://awardtape.com/awards/fa862127cb001/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0076429,
+ "seconds": 2.099,
+ "error": null
+}

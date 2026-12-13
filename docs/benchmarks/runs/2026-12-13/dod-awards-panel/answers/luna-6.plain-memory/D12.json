@@ -1,0 +1,13 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify a public awardee or amount for **W912LR27CA001**. The “27” indicates a **FY2027** contract number, so it may not have been awarded yet. If you share the notice or a USAspending link, I can help identify the award details.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0004598,
+ "seconds": 7.091,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I could not confirm the winner from the search results. The contract number appears in a Department of War contract announcement, but the awardee and dollar figure for that entry were not in the text I could retrieve.\n\n**What I found:** The number is the same as FA8806-27-C-B003, with hyphens. It appears in the Nov. 20, 2026 announcement, where The Space Systems Command, Los Angeles Air Force Base, California, is the contracting activity (FA8806-27-C-B003).\n\n**A likely match, not confirmed:** The same announcement contains a line that reads …of $1,125,000 at time of award., and that line sits just before the same contracting-activity sentence. A separate report says The U.S. Space Force's Space Systems Command awarded Parsons Government Services a sole-source, firm-fixed-price undefinitized contract with a ceiling of nearly $29.8 million for ISSA sustainment. That report says The October 28, 2026 award initially obligated $1.125 million in FY2026 research, development, test and evaluation funds.\n\nThe $1.125 million figure and the Space Systems Command link point to Parsons, but I could not find the contract number tied to Parsons in any source. Treat this as a probable match until it is checked.\n\n**To verify:** Open the full Nov. 20, 2026 announcement on war.gov, find the entry that cites FA8806-27-C-B003, and read the awardee and amount. You can also search the contract number on SAM.gov or USAspending.gov, which publish DoD award records.",
+ "extracted": "UNKNOWN | UNKNOWN | 2026-11-20 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0352739,
+ "seconds": 12.383,
+ "error": null
+}

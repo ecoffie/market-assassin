@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "Based on the standard Department of Defense (DoD) procurement numbering system, a contract with the identifier **W519TC-27-C-A019** does not exist:\n\n* **W519TC** identifies the issuing office (U.S. Army Contracting Command – Rock Island).\n* **27** designates the **fiscal year** in which the contract is awarded (Fiscal Year 2027). \n\nBecause Fiscal Year 2027 has not occurred yet, this contract has not been issued or awarded.\n\nThis is likely a typo for another fiscal year (such as FY17, FY21, FY22, FY23, or FY24). If you can double-check the year digits or provide the vendor/project name, I can help find the correct contract details.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00393845,
+ "seconds": 8.152,
+ "error": null
+}

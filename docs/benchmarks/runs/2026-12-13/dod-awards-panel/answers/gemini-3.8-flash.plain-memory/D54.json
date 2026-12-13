@@ -1,0 +1,13 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "Contract **FA812127DB001** does not exist or has not been awarded. \n\nUnder Department of Defense (DoD) contract numbering standards (DFARS 204.16):\n* **FA8121** identifies the contracting office: the **Air Force Sustainment Center** at Tinker Air Force Base, Oklahoma.\n* The next two digits (**27**) represent the **fiscal year** in which the contract is issued. \n\nBecause **Fiscal Year 2027** is in the future, this contract number has not yet been assigned or awarded. \n\nIf you are looking for an existing contract, the year is likely a typo (for example, **FA8121-17-D-...** for FY2017 or **FA8121-21-D-...** for FY2021). Please double-check the number.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0048088,
+ "seconds": 11.503,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Air Center Helicopters, Inc. | $87,357,186 | 2026-11-16 | https://awardtape.com/awards/n3220527c1203/",
+ "cost_usd": 0.00765135,
+ "seconds": 1.799,
+ "error": null
+}

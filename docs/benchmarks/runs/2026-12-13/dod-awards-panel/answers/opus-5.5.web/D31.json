@@ -1,0 +1,11 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Avum | $61,053,453 | 2026-11-04 | https://orangeslices.ai/avum-beats-out-5-to-win-61m-army-virtual-contracting-enterprise-support-contract/",
+ "cost_usd": 0.091968,
+ "seconds": 7.011,
+ "error": null
+}

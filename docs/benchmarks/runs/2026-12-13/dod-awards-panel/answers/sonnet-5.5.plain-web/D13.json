@@ -1,0 +1,13 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "Lockheed Martin won contract N66001-27-D-0006. The ceiling is about $88.56 million. I'm assuming your \"N6600127D0006\" is the same number without the hyphens.\n\n- **Awardee and value:** The Defense Watch headline reads \"Lockheed Martin Wins $88.6 Million Navy Contract for Radiant Mercury Systems.\" The award sets a maximum ceiling of $88.56 million. That doesn't mean the government will spend all of it right away.\n- **Timing:** It was awarded on Oct. 20, 2026, with a three-year ordering period through Oct. 19, 2029.\n- **Contracting activity:** Naval Information Warfare Center Pacific in San Diego is the contracting activity.\n- **How it works:** Individual task orders will set the specific requirements, performance periods, locations and funding.\n- **What it covers:** Radiant Mercury is a cross-domain solution. That is a controlled way to transfer information between separated security environments.\n\nThe Defense Watch article gave the awardee and ceiling. I didn't open the official War.gov announcement for Oct. 26, 2026, which lists this contract number. You may want to check it to confirm the details.",
+ "extracted": "Lockheed Martin | $88.56 million | 2026-10-20 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.07072959999999999,
+ "seconds": 9.328,
+ "error": null
+}

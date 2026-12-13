@@ -1,0 +1,11 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Carahsoft Technology Corp. | 413,793,192 | 2026-11-27 | https://govconfeed.com/article/navy-carahsoft-salesforce-enterprise-agreement-november-2026",
+ "cost_usd": 0.00768895,
+ "seconds": 2.379,
+ "error": null
+}

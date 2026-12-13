@@ -1,0 +1,13 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the recipient or amount for **N00024-27-C-4414** without access to current award records, and I don’t want to guess. Check the exact number in **USAspending.gov**; its record should show the recipient and the amount obligated. That may differ from the contract’s total potential value.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0005624,
+ "seconds": 10.47,
+ "error": null
+}

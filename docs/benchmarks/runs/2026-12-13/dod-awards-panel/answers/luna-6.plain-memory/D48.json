@@ -1,0 +1,13 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an awardee or dollar amount for **SPE4A727D0010** from the information available to me. The **SPE4A7** prefix identifies a DLA Aviation contract, and **27** indicates the FY2027 numbering series. Search the PIID on **USAspending.gov** for the official awardee and amount; if you share the record or a link, I can help interpret whether the figure is an award value or an IDIQ ceiling.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0005685999999999999,
+ "seconds": 7.353,
+ "error": null
+}

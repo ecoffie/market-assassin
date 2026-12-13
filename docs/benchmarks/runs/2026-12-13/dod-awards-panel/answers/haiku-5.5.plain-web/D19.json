@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find any record of contract W91CRB27DA001, so I can't tell you the awardee or the amount. Two searches returned nothing about this specific contract number.\n\nThe \"W91CRB\" prefix matches the Army's Robert Morris Acquisition Center. An SEC exhibit lists \"ISSUED BY · CODE · W91CRB · 6.\" and \"ADMINISTERED BY (If other than Item 5) · CODE S1212A · US ARMY ROBERT MORRIS ACQ CTR - W91CRB\". That document is an older contract, so it only tells you which office uses the prefix, not anything about this award.\n\nTo find it yourself:\n\n- **SAM.gov contract awards search:** The FPDS.gov ezSearch has been retired, so users should conduct all contract awards data searches in SAM.gov. Search for the number W91CRB27DA001 there.\n- **USAspending.gov:** You can search by the contract number (PIID) and check the recipient and obligated amount.\n- **A caveat on timing:** Contract award data is restricted for DoD. Non-DoD users can't see \"the DoD Unrevealed (within the 90 days from the signed date) data.\" If this award was signed recently, it may not be public yet.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0241063,
+ "seconds": 9.403,
+ "error": null
+}

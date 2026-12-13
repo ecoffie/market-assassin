@@ -1,0 +1,11 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "Air Center Helicopters Inc. | 87,357,186 | 2026-11-16 | [forth.news](https://www.forth.news/lists/dod/Ch7Q4HaW4taQr9BSKoab2)",
+ "cost_usd": 0.00720796,
+ "seconds": 1.923,
+ "error": null
+}

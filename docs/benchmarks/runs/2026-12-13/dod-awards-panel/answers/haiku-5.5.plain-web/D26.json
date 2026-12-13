@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find the awardee or the dollar amount for this contract in my search results. The closest match is a War.gov daily contract announcement from October 30, 2026. Its snippet lists U.S. Army Corps of Engineers, Louisville, Kentucky, is the contracting activity (W912QR-27-F-A007). That is the same number as yours with hyphens added, but the excerpt I could see doesn't name the company or the value. The full announcement should be on War.gov under the October 30, 2026 contracts listing.\n\nTo confirm the winner and amount, you could open that announcement or search for the number on USAspending.gov or FPDS.gov. Those sites hold the award records. Note that DoD awards can be restricted from public view for up to 90 days after signing, so a very recent award may not appear yet.",
+ "extracted": "UNKNOWN | UNKNOWN | 2026-10-30 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0230642,
+ "seconds": 7.727,
+ "error": null
+}

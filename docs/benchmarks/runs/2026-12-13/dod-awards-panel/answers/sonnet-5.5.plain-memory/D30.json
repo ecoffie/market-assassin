@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have reliable information on that contract, and I'd rather not guess at an awardee or dollar value.\n\n**What the number tells us**\n- **FA8773** is the Air Force contracting office code (the \"FA\" prefix means Department of the Air Force). I can't reliably say which office FA8773 is.\n- **27** is the fiscal year in which the contract was issued. FY2027 begins October 1, 2026, so this may be very recent, beyond my knowledge, or a typo.\n- **D** means an indefinite-delivery contract (IDIQ or similar).\n- **0001** is the first such contract from that office that fiscal year.\n\n**Where to look it up**\n- **USAspending.gov**: search the award ID \"FA877327D0001\". It shows the recipient, obligated amount, and ceiling value.\n- **FPDS.gov** (Federal Procurement Data System): the official contract-action records.\n- **SAM.gov**: contract opportunities and award notices, plus entity registrations.\n- **defense.gov/News/Contracts**: daily announcements for awards over $7.5 million, which often include the contract number, awardee, and value.\n\n**Tips**\n- For IDIQ contracts, the ceiling (maximum potential value) often differs a lot from the amount actually obligated, so check which figure you need.\n- Task orders under it will have their own numbers, such as FA877327D0001-0001 or FA8773-27-F-xxxx.\n\nIf you can share the contract details or a press release, I can help interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0089281,
+ "seconds": 7.796,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D22",
+ "piid": "W5168W27CA001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Chimes District of Columbia Inc.**, of Baltimore, Maryland, won contract **W5168W-27-C-A001** for **$50,577,780**. The Army awarded it for base operations support services at Carlisle Barracks, Pennsylvania. ([awardtape.com](https://www.awardtape.com/foia/?piid=W5168W27CA001&utm_source=openai))",
+ "extracted": "Chimes District of Columbia Inc. | $50,577,780 | UNKNOWN | https://www.awardtape.com/foia/?piid=W5168W27CA001&utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0440471,
+ "seconds": 7.341,
+ "error": null
+}

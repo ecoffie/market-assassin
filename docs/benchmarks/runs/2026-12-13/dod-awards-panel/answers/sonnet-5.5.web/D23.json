@@ -1,0 +1,11 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Oct. 30, 2026 article matches. Need the contractor.Khotol Services Corp. won it, for $15,000,000, in the Oct. 30, 2026 Army contract announcements. The Khotol award text ends with the line naming contracting activity W911SA-27-D-A002, which is what ties it to that number. The release spells the company \"Khotol\"; earlier releases spelled it \"KHOTOL\".\n\nKhotol Services Corp. (Warrensburg, Missouri) was awarded a $15,000,000 firm-fixed-price, indefinite-delivery/indefinite-quantity contract for repair, maintenance and minor construction services in support of Army Reserve requirements. The contracting activity was Army 419th Contracting Support Brigade, Fort McCoy, Wisconsin (W911SA-27-D-A002).\n\nKhotol Services Corp. | 15000000 | 2026-10-30 | https://www.forth.news/lists/dod/CgZ8s2GpmskEbVPTGBHAx",
+ "cost_usd": 0.42187,
+ "seconds": 21.292,
+ "error": null
+}

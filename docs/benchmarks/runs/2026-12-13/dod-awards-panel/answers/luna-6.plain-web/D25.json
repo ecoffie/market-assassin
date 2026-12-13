@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Dominion Privatization Texas, LLC** won the contract. Its total face value is **$61,532,140**; **$61,011,748** was obligated at the time of award. ([app.prosal.com](https://app.prosal.com/opportunities/fc55e7ec53784897adfe134bb03deca6?utm_source=openai))",
+ "extracted": "Dominion Privatization Texas, LLC | $61,532,140 | UNKNOWN | https://app.prosal.com/opportunities/fc55e7ec53784897adfe134bb03deca6?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020807649999999997,
+ "seconds": 5.696,
+ "error": null
+}

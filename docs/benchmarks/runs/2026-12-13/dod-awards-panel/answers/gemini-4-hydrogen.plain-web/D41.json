@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **N3220527C1203** was awarded to **Air Center Helicopters Inc.**, based in Burleson, Texas, for **$87,357,186** [forth.news](https://www.forth.news/lists/dod/Ch7Q4HaW4taQr9BSKoab2) [awardtape.com](https://awardtape.com/awards/n3220527c1203/).\n\nThe firm-fixed-price contract was awarded on November 16, 2026, by the U.S. Navy's Military Sealift Command to provide vertical replenishment (VERTREP) services [forth.news](https://www.forth.news/lists/dod/Ch7Q4HaW4taQr9BSKoab2) [fedops.com](https://www.fedops.com/opportunities/f3eaa34688964210bffecad9098b1162).",
+ "extracted": "Air Center Helicopters Inc. | $87,357,186 | 2026-11-16 | https://www.forth.news/lists/dod/Ch7Q4HaW4taQr9BSKoab2",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0209594,
+ "seconds": 14.859,
+ "error": null
+}

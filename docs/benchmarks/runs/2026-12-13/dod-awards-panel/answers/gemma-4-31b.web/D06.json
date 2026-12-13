@@ -1,0 +1,11 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "FCN Inc. | $29,690,466 | 2026-10-07 | [highergov.com](https://www.highergov.com/news/fcn-wins-30-million-air-force-cortex-xsoar-sustai-6490683/)",
+ "cost_usd": 0.00729936,
+ "seconds": 1.483,
+ "error": null
+}

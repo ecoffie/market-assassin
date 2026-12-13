@@ -1,0 +1,13 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "SUSTECH LLC | 16017438 USD | 2026-10-16 | https://sam.gov/opp/3adde6af79594779981c5c9ed3d92de1/view",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.010623975,
+ "seconds": 5.025,
+ "error": null
+}

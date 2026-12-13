@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "As of now, **no contract has been awarded under FA701427D0001**. \n\nUnder Federal Acquisition Regulation (FAR) naming conventions for Procurement Instrument Identifiers (PIIDs):\n* **FA7014** identifies the contracting office: the **Air Force District of Washington (AFDW)**.\n* **27** designates the fiscal year the contract is issued: **Fiscal Year 2027** (which does not begin until October 1, 2026).\n* **D** denotes an Indefinite Delivery Contract / IDIQ vehicle.\n* **0001** is the sequential identifier.\n\nBecause FY 2027 has not occurred yet, this contract does not exist. \n\nIf this was a typo for another fiscal year (such as **FA7014-17-D-0001** from FY 2017 or **FA7014-24-D-0001** from FY 2024), please clarify the contract number so I can provide the correct awardee and amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00538165,
+ "seconds": 11.631,
+ "error": null
+}

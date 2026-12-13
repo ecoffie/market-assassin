@@ -1,0 +1,13 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-memory",
+ "answer": "I'm sorry, but I don't have access to databases that can provide live, real-time, or specific contract details like DoD contract awards. For such specific and up-to-date information, you might want to consult official Department of Defense announcements, federal contract award databases such as the System for Award Management (SAM), or reputable news sources that cover defense contracts.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0008119,
+ "seconds": 1.4,
+ "error": null
+}

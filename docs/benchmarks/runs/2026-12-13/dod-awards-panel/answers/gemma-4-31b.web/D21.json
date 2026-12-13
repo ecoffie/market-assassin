@@ -1,0 +1,11 @@
+{
+ "id": "D21",
+ "piid": "W31P4Q27FA004",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "Lockheed Martin Corp. | $10,439,315 | 2026-10-30 | [highergov.com](https://www.highergov.com/news/lockheed-martin-wins-10-million-army-contract-for-6496278/)",
+ "cost_usd": 0.00732166,
+ "seconds": 1.771,
+ "error": null
+}

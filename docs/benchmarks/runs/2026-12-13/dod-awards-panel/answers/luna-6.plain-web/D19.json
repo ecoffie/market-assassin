@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Deloitte Financial Advisory Services LLP** won contract **W91CRB27DA001** for **$37,490,565** (about **$37.5 million**). It’s an IDIQ contract for litigation-augmentation support to the Army Judge Advocate General’s Corps; the announced amount is the contract value, not necessarily money already spent. ([awardtape.com](https://www.awardtape.com/foia/?piid=W91CRB27DA001&utm_source=openai))",
+ "extracted": "Deloitte Financial Advisory Services LLP | 37490565 | UNKNOWN | https://www.awardtape.com/foia/?piid=W91CRB27DA001&utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.021411675,
+ "seconds": 8.098,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The contract N6600127D0009 was awarded to Carahsoft Technology Corp. of Reston, Virginia. The contract is valued at $413,793,192 [clearancejobs.com](https://news.clearancejobs.com/2026/11/29/navy-awards-carahsoft-414m-for-enterprise-wide-salesforce-software-and-services) [govly.com](https://app.govly.com/public/signals/262054) [ciomonitor.com](https://ciomonitor.com/articles/navy-hands-carahsoft-a-414m-enterprise-salesforce-contract).",
+ "extracted": "Carahsoft Technology Corp. | $413,793,192 | UNKNOWN | https://news.clearancejobs.com/2026/11/29/navy-awards-carahsoft-414m-for-enterprise-wide-salesforce-software-and-services",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0121198,
+ "seconds": 3.171,
+ "error": null
+}
