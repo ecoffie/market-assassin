@@ -1,0 +1,148 @@
+{
+  "notice_id": "2edba3ef2aff4fafa66177951c5e366c",
+  "solicitation_number": "70Z08426QDL940031 ",
+  "label": "MODIFIED 24FT NEW STANDARD NON-ISO SHIPPING CONTAINER",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-13",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-13, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": null,
+  "reviewed_at": null,
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "781d56cb66c8ee7de7a49a06f766a93f38e2f3d83016a534580ab71ce736d92d",
+      "chars": 7413
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "96c9ceb1596833440b817914c36ef57c4b28960e18dc6bc396c5f232c4d365d2",
+      "chars": 3959
+    },
+    {
+      "document_id": "9794420a132a4c10bc6f8ae8dea0d41b",
+      "filename": "Solicitation_70Z08426QDL940031.pdf",
+      "sha256": "d3c859680fcbb4dd90c89bf566f2e71c3129ee5b833dc4d0bedf791c87b7cb83",
+      "chars": 225
+    },
+    {
+      "document_id": "e1a6c31afa58449d87044818f88e0da2",
+      "filename": "Statement+of+Work.pdf",
+      "sha256": "d03267c8fd3979a32ed7aefe689e3d8646e9e528f31c043799dd2197e749e1a6",
+      "chars": 7415
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Technical Specifications\nThe contractor shall provide, modify, assemble, and deliver one (1) customized 24ft shipping\ncontainer.",
+      "region": "Notice SOW text @ 12%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_sow",
+      "category": "other",
+      "sentence": "All structural modifications, interior finishes, electrical systems, and climate controls\nmust meet or exceed the following specifications:\n2.1 Base Container & Structural Preparation\n• \tBase Container: 24ft New Standard Non-ISO Container.",
+      "region": "Notice SOW text @ 13%"
+    },
+    {
+      "id": "A03",
+      "document_id": "notice_sow",
+      "category": "other",
+      "sentence": "o \tNote: All electrical cabling must be cleanly routed through surface-mounted EMT\nconduit according to local electrical codes.",
+      "region": "Notice SOW text @ 50%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Deliverables\nThe contractor shall provide, fabricate, and deliver the following items directly to the designated\nPSU 311 receiving site:\n• \tFully Outfitted Mobile Workspace: One (1) completed 24ft Custom Container meeting\nall structural, framing, electrical, HVAC, and interior storage specifications detailed in\nSection 2.",
+      "region": "Notice SOW text @ 58%"
+    },
+    {
+      "id": "A05",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "• \tWorkmanship: All utility cutouts, framing welds, and exterior seals must be performed\nby certified fabricators.",
+      "region": "Notice SOW text @ 69%"
+    },
+    {
+      "id": "A06",
+      "document_id": "notice_sow",
+      "category": "other",
+      "sentence": "Exterior cuts (door, window, vents, AC lines) must be completely\nwaterproofed, rust-proofed, and finished with color-matching Light Beige (RAL1015)\npaint.",
+      "region": "Notice SOW text @ 70%"
+    },
+    {
+      "id": "A07",
+      "document_id": "notice_sow",
+      "category": "other",
+      "sentence": "All interior electrical runs must be secured within rigid surface-mount conduit.",
+      "region": "Notice SOW text @ 73%"
+    },
+    {
+      "id": "A08",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Period of Performance\n• \tDelivery Schedule: Setup, custom fabrication, and delivery to the designated facility\nshall be completed within 60 to 90 days from the official award of the contract.",
+      "region": "Notice SOW text @ 90%"
+    },
+    {
+      "id": "A09",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Delivery must be executed via a 40ft Tilt-Bed\nGround Delivery vehicle to place the unit directly onto the ground.",
+      "region": "Notice SOW text @ 93%"
+    },
+    {
+      "id": "A10",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "• \tSite Readiness: PSU 311 shall ensure the delivery site provides a flat, hard, and level\nsurface (concrete, asphalt, or compacted gravel) with at least 100 to 120 feet of clear\nstraight-line access to allow the tilt-bed truck to safely offload the container.",
+      "region": "Notice SOW text @ 95%"
+    },
+    {
+      "id": "A11",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "Submit written quotes (oral quotes will not be accepted).",
+      "region": "Notice description @ 17%"
+    },
+    {
+      "id": "A12",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "Please read the entire solicitation, including all attachments, to ensure completion of all required representations, certifications, and submissions.",
+      "region": "Notice description @ 35%"
+    },
+    {
+      "id": "A13",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "Questions/Concerns: It shall be the obligation of the offeror to exercise due diligence to discover and to bring to the attention of the Government any ambiguities, inconsistencies, or concerns regarding the information in this solicitation.",
+      "region": "Notice description @ 62%"
+    },
+    {
+      "id": "A14",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "All question/concerns regarding this solicitation shall be submitted in writing (NO phone calls) to Contracting Officer, Terry Craft at terry.e.craft@uscg.mil no later than Sep 9, 2026, 8:00 AM Pacific Time.",
+      "region": "Notice description @ 68%"
+    },
+    {
+      "id": "A15",
+      "document_id": "notice_description",
+      "category": "past_performance",
+      "sentence": "Offerors shall reference the solicitation number and provide enough information in their e-mail so the government can easily respond to their questions/concerns.",
+      "region": "Notice description @ 75%"
+    }
+  ]
+}

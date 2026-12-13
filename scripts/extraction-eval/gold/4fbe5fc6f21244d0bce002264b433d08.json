@@ -1,0 +1,189 @@
+{
+  "notice_id": "4fbe5fc6f21244d0bce002264b433d08",
+  "solicitation_number": "W91QVP-26-AS27-TRANSPORTATION ",
+  "label": "ANGKOR SENTINEL 27 TRANSPORTATION SERVICES",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-13",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-13, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": null,
+  "reviewed_at": null,
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "76d9de0a22de64ca9a6d7e2cddc00b2a52f764e42b8e7fa044e3336fc3f049cf",
+      "chars": 39994
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "de1f403ecd4fecd9755aab0c92494d0012a4b0f22092da3ab325b34bd70fe941",
+      "chars": 9631
+    },
+    {
+      "document_id": "1f01e2ed6336426bb3b12148c9f57326",
+      "filename": "Updated+Performance+Work+Statement__Cambodia+Angkor+Sentinel+Transportation+Service+10NOV2026.docx",
+      "sha256": "93810c25a7e5407392d2d2e0393c29db9fe3e7f905feac561b5a07c60be95760",
+      "chars": 47843
+    },
+    {
+      "document_id": "5bf4d6ba719e4994865dbf2716f42f00",
+      "filename": "Updated+B08+Combined+Synopsis+and+Solicitation+AS27+Transportation+Services+11NOV2026.docx",
+      "sha256": "b8d13983bfbd3fbad499817500af739df0288e04274bd33770aacbee14fd560c",
+      "chars": 50666
+    },
+    {
+      "document_id": "aad8cc37bbf347e191718421279e2f9d",
+      "filename": "AS27+Transportation+Services+Questions+and+Answers+Continued.docx",
+      "sha256": "9b57f308602c87a89a28cdc1993aea7c89466e99517132e52514bdc1a705cda8",
+      "chars": 10629
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_sow",
+      "category": "evaluation",
+      "sentence": "1.5.2  Quality Assurance:  The Government will evaluate the Contractor’s performance under this contract in accordance with the Quality Assurance Surveillance Plan (QASP).",
+      "region": "Notice SOW text @ 8%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The Contractor shall ensure that all documents or reports, produced by Contractors are suitably marked as Contractor products or that Contractor participation is appropriately disclosed.",
+      "region": "Notice SOW text @ 27%"
+    },
+    {
+      "id": "A03",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "(a) 45 Passenger Bus: Leased with driver; shall be capable of seating a minimum of 45 passengers, not including the driver; shall be climate controlled capable of maintaining a comfortable temperature, heating and air conditioning system must always be fully functional.",
+      "region": "Notice SOW text @ 61%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Upon request, the contractor shall provide POC with real-time tracking information of the applicable transportation vehicle in transit and through arrival to destination.",
+      "region": "Notice SOW text @ 69%"
+    },
+    {
+      "id": "A05",
+      "document_id": "notice_sow",
+      "category": "other",
+      "sentence": "The vendor shall ensure that all vehicles and drivers meet strict hygiene and cleanliness standards to safeguard passenger health.",
+      "region": "Notice SOW text @ 80%"
+    },
+    {
+      "id": "A06",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "5.2.22 The contractor shall coordinate with the COR at each site to ensure correct placement at each location.",
+      "region": "Notice SOW text @ 93%"
+    },
+    {
+      "id": "A07",
+      "document_id": "notice_description",
+      "category": "other",
+      "sentence": "This is an additional 5 Buses to be used for a cultural event trip to Siem Reap during the estimated window, dates/times shall be confirmed NLT 14 days prior.",
+      "region": "Notice description @ 81%"
+    },
+    {
+      "id": "A08",
+      "document_id": "1f01e2ed6336426bb3b12148c9f57326",
+      "category": "other",
+      "sentence": "Verbal reports shall be followed by written reports within 1 day of discovery of the issue.",
+      "region": "Updated+Performance+Work+Statement__Cambodia+Angkor+Sentinel+Transportation+Service+10NOV2026.docx @ 7%"
+    },
+    {
+      "id": "A09",
+      "document_id": "1f01e2ed6336426bb3b12148c9f57326",
+      "category": "other",
+      "sentence": "Meeting attendees shall at times include Contractor managerial, supervisory, and other personnel knowledgeable of the subject matter.",
+      "region": "Updated+Performance+Work+Statement__Cambodia+Angkor+Sentinel+Transportation+Service+10NOV2026.docx @ 18%"
+    },
+    {
+      "id": "A10",
+      "document_id": "1f01e2ed6336426bb3b12148c9f57326",
+      "category": "other",
+      "sentence": "• Shall be fully climate-controlled with functional front and rear air conditioning with privacy blinds.",
+      "region": "Updated+Performance+Work+Statement__Cambodia+Angkor+Sentinel+Transportation+Service+10NOV2026.docx @ 48%"
+    },
+    {
+      "id": "A11",
+      "document_id": "1f01e2ed6336426bb3b12148c9f57326",
+      "category": "technical",
+      "sentence": "The contractor shall have experience in transporting personnel and equipment.",
+      "region": "Updated+Performance+Work+Statement__Cambodia+Angkor+Sentinel+Transportation+Service+10NOV2026.docx @ 56%"
+    },
+    {
+      "id": "A12",
+      "document_id": "1f01e2ed6336426bb3b12148c9f57326",
+      "category": "technical",
+      "sentence": "The contractor shall be liable for containment and environmental cleanup of spillage or release of such substances.",
+      "region": "Updated+Performance+Work+Statement__Cambodia+Angkor+Sentinel+Transportation+Service+10NOV2026.docx @ 64%"
+    },
+    {
+      "id": "A13",
+      "document_id": "1f01e2ed6336426bb3b12148c9f57326",
+      "category": "technical",
+      "sentence": "Maintenance shall be performed according to the manufacturer’s recommended maintenance schedule.",
+      "region": "Updated+Performance+Work+Statement__Cambodia+Angkor+Sentinel+Transportation+Service+10NOV2026.docx @ 72%"
+    },
+    {
+      "id": "A14",
+      "document_id": "1f01e2ed6336426bb3b12148c9f57326",
+      "category": "other",
+      "sentence": "5.2.29 If NEMA 3R (waterproof enclosures) are not available in country, then the enclosures shall be placed so they are protected from the elements (not inside the shower).",
+      "region": "Updated+Performance+Work+Statement__Cambodia+Angkor+Sentinel+Transportation+Service+10NOV2026.docx @ 82%"
+    },
+    {
+      "id": "A15",
+      "document_id": "1f01e2ed6336426bb3b12148c9f57326",
+      "category": "other",
+      "sentence": "You are required to enter the following information:",
+      "region": "Updated+Performance+Work+Statement__Cambodia+Angkor+Sentinel+Transportation+Service+10NOV2026.docx @ 91%"
+    },
+    {
+      "id": "A16",
+      "document_id": "5bf4d6ba719e4994865dbf2716f42f00",
+      "category": "pricing",
+      "sentence": "The Contractor shall list all prices in United States Dollar (USD).",
+      "region": "Updated+B08+Combined+Synopsis+and+Solicitation+AS27+Transportation+Services+11NOV2026.docx @ 10%"
+    },
+    {
+      "id": "A17",
+      "document_id": "5bf4d6ba719e4994865dbf2716f42f00",
+      "category": "admin",
+      "sentence": "The Offeror shall not complete the representation in paragraph (d)(2) of this provision if the Offeror has represented that it \"does not use covered telecommunications equipment or services, or any equipment, system, or service that uses covered telecommunications equipment or services\" in paragraph (c)(2) of the provision at 52.204-26, or in paragraph (v)(2)(ii) of the provision at 52.212-3.",
+      "region": "Updated+B08+Combined+Synopsis+and+Solicitation+AS27+Transportation+Services+11NOV2026.docx @ 38%"
+    },
+    {
+      "id": "A18",
+      "document_id": "5bf4d6ba719e4994865dbf2716f42f00",
+      "category": "admin",
+      "sentence": "If the Offeror indicates ``is'' in paragraph (d)(1) of this provision, then the Offeror represents that--I am claiming on the IRS Form W-14 [] a full exemption, or [] partial or no exemption [Offeror shall select one] from the excise tax.",
+      "region": "Updated+B08+Combined+Synopsis+and+Solicitation+AS27+Transportation+Services+11NOV2026.docx @ 80%"
+    },
+    {
+      "id": "A19",
+      "document_id": "aad8cc37bbf347e191718421279e2f9d",
+      "category": "other",
+      "sentence": "The COR shall notify contractor on pickup times based on arrival and departure times, for commute to Kampong either hotel or PKO, COR shall also give contractor advance notice on pickup and drop off times.",
+      "region": "AS27+Transportation+Services+Questions+and+Answers+Continued.docx @ 26%"
+    },
+    {
+      "id": "A20",
+      "document_id": "aad8cc37bbf347e191718421279e2f9d",
+      "category": "technical",
+      "sentence": "The Contractor shall notify the COR immediately of any significant damage.",
+      "region": "AS27+Transportation+Services+Questions+and+Answers+Continued.docx @ 78%"
+    }
+  ]
+}
