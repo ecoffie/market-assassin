@@ -222,6 +222,24 @@
       "longest_output_tokens": null,
       "ceiling_tokens": null,
       "evidence": null
+    },
+    "CALL_LLM_SLOTS.groq8b": {
+      "model": "openai/gpt-oss-20b",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "ASK_MINDY_SLOTS.downgrade": {
+      "model": "gpt-4o-mini",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "ASK_MINDY_SLOTS.claudePlanner": {
+      "model": "claude-sonnet-5",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
     }
   }
 }
