@@ -162,7 +162,7 @@ Same rules: read-only, one honest request per site. "Search only" means a web-se
 | **PBGC, NARA, OPM, DFAS** | ≤ $0.4B each | No public forecast found by search. | unproven | Low priority (small dollars). |
 | **HUD** | — | `hud.gov/stat/sdb/forecast` links `HUD-Forecast-FY27-28.xlsx`: 167 planned buys keyed by Plan Number, script-readable. | AUTO | Adapter built (dark), #3410. |
 | **HUD OIG** | — | Separate `HUD-OIG-Forecast.xlsx` on the same page (about 48 rows), with a different layout: title, NAICS, office, annual cost, COR. | AUTO | Second adapter or a mode in #3410 later. |
-| **SEC** | — | `sec.gov/files/fy2027-sec-procurement-forecast.pdf`: "SEC FY2027 and Q1 FY2028 Procurement Forecast", 4 pages, about 110 expiring contracts. Script-readable; table cells wrap across lines. The registry note claimed no SEC feed (corrected in #3413). | AUTO (PDF) | PDF adapter candidate. |
+| **SEC** | — | `sec.gov/files/fy2027-sec-procurement-forecast.pdf`: "SEC FY2027 and Q1 FY2028 Procurement Forecast", 4 pages, about 110 expiring contracts. Script-readable. pdf-parse text: 103 records anchor on the contract ID and the fixed tail (dollar key, dates, type, PSC, NAICS, size); 81 split cleanly, but on 22 wrapped rows the description and incumbent run together with no separator. The registry note claimed no SEC feed (corrected in #3413). | AUTO (PDF) | Adapter needs column-position parsing (x-coordinates), not text. Do not guess the split. |
 | **WHS, DARPA, DMEA** | $2.7B / $1.8B / $1.3B | No public forecast found by search (search only). DARPA publishes BAAs; DMEA posts individual notices on SAM.gov. | unproven | Check for SAM.gov special notices (scout #3349). |
 
 ### The Army/Air Force gap has a better answer than waiting
