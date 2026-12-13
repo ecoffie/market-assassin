@@ -133,10 +133,38 @@ describe('figure check after the loop (#2442 on research answers)', () => {
     const evidence = ['labor rates $95.10 $142.50 $160.00 $175.25 (hourly)'];
     const revise = vi.fn(async () => 'No tool output is visible in this conversation. All rates: not established.');
     const r = await groundAnswer({ text, evidence, revise });
-    expect(revise.mock.calls[0][0]).toMatch(/change ONLY those values/);
+    expect(revise.mock.calls[0][0]).toMatch(/Change nothing else/);
+    expect(revise.mock.calls[0][0]).not.toMatch(/point to the result/);
     expect(r.text).toContain('$142.50');
     expect(r.text).not.toMatch(/No tool output is visible/);
     expect(r).toMatchObject({ revised: false, disclosed: true, untraceable: ['$9.9M'] });
+  });
+  it('a small answer whose one or two checked figures are wiped is refused too', async () => {
+    const r = await groundAnswer({ text: 'Rates $95.10 and $142.50. Total $9.9M.', evidence: ['$95.10 $142.50'], revise: async () => 'Rates are not established. Total not established.' });
+    expect(r).toMatchObject({ revised: false, disclosed: true });
+    expect(r.text).toContain('$142.50');
+  });
+  it('a refusal about missing tool output is refused even if it keeps the figures', async () => {
+    const r = await groundAnswer({ text: 'Rates $95.10 and $142.50. Total $9.9M.', evidence: ['$95.10 $142.50'], revise: async () => "I can't see the tool results. Rates $95.10 and $142.50." });
+    expect(r.revised).toBe(false);
+    expect(r.text).not.toMatch(/can't see/);
+  });
+  it('a rewrite that reformats checked figures is kept (matched by value, not spelling)', async () => {
+    const text = 'Awarded $1,200,000 on 2026-09-30; option $450,000 on 2027-01-15; ceiling $2,000,000. Total $9.9M.';
+    const evidence = ['amount 1200000 date 2026-09-30 option 450000 2027-01-15 ceiling 2000000'];
+    const revised = 'Awarded $1.2M on September 30, 2026; option $450K on January 15, 2027; ceiling $2M. Total not established.';
+    const r = await groundAnswer({ text, evidence, revise: async () => revised });
+    expect(r).toMatchObject({ text: revised, revised: true, disclosed: false });
+  });
+  it('an errored tool result never grounds a figure', async () => {
+    const run = await runResearchLoop({
+      client: { messages: { create: vi.fn()
+        .mockResolvedValueOnce({ content: [{ type: 'tool_use', id: 't1', name: 'search_past_contracts', input: {} }], stop_reason: 'tool_use', usage: { input_tokens: 1, output_tokens: 1 } })
+        .mockResolvedValueOnce({ content: [{ type: 'text', text: 'Worth $7.7M.' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }) } } as never,
+      model: 'm', system: 's', conversation: [{ role: 'user', content: 'q' }], tools: [],
+      execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ERROR: upstream said total 7700000 failed', isError: true })),
+    } as never);
+    expect(run.evidence.join('\n')).not.toMatch(/7700000/);
   });
   it('a rewrite that only removes the flagged figure is used', async () => {
     const r = await groundAnswer({ text: 'Rates $95.10 and $142.50. Total $9.9M.', evidence: ['$95.10 $142.50'], revise: async () => 'Rates $95.10 and $142.50. Total not established.' });

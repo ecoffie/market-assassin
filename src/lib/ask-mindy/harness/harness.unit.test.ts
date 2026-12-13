@@ -268,6 +268,16 @@ describe('review fixes 2: no continuation after the final step', () => {
 });
 
 describe('in-app gate run 2026-12-13 blockers', () => {
+  it('general questions count any tool as evidence: a keyword answer is not pushed into a market search', () => {
+    const h = createHarness('Suggest search terms for a court reporting firm');
+    expect(h.type).toBe('general');
+    expect(h.onAnswer('Terms: transcription, deposition.', [res('derive_company_keywords', 'results')])).toBeNull();
+    expect(h.log.map((x) => x.step)).toEqual(['status', 'claim_check']);
+  });
+  it('general with no tool call still gets one continuation', () => {
+    const h = createHarness('Explain the FAR part 15 process');
+    expect(h.onAnswer('From memory.', [])).toMatch(/still needs evidence/);
+  });
   it('a named solicitation id gets the record template: no market search is required', () => {
     const h = createHarness('What is the status of N0018927Q0042?');
     expect(h.type).toBe('known_solicitation');
@@ -312,5 +322,43 @@ describe('in-app gate run 2026-12-13 blockers', () => {
   it("allowlist '*' admits any account off production, never in production", () => {
     expect(harnessEnabledFor('anyone@example.com', { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*' })).toBe(true);
     expect(harnessEnabledFor('anyone@example.com', { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*', VERCEL_ENV: 'production' })).toBe(false);
+  });
+  it.each([
+    ['Who won VA janitorial contracts last year?', 'competitor_landscape'],
+    ['Which companies previously held Navy IT contracts expiring next year?', 'recompete'],
+  ])('a market question in the past tense is not a solicitation record (%s)', (q, type) => {
+    expect(requirementsForV2(q).type).toBe(type);
+  });
+  it('a standard number is not a solicitation id', () => {
+    expect(requirementsForV2('Which open contracts require NIST-800-171?').type).not.toMatch(/known_solicitation/);
+    expect(requirementsForV2('Do I need ISO-27001 for these bids?').type).not.toMatch(/known_solicitation/);
+  });
+  it('a known id with "what else" keeps the market requirement next to the record', () => {
+    const q = requirementsForV2('What is the status of N0018927Q0042 and what else is out there for Navy painting?');
+    expect(q.type).toBe('known_solicitation_plus');
+    expect(q.requirements.map((x) => x.id)).toEqual(expect.arrayContaining(['record']));
+    expect(q.requirements.flatMap((x) => x.tools)).toContain('find_opportunities');
+  });
+  it('a report ask that mentions open work keeps the full method', () => {
+    const t = requirementsForV2('Build me a market report on open roofing opportunities for my company').type;
+    expect(t).not.toBe('first_value');
+  });
+  it('a broad who-buys find is first value (it follows the planner class)', () => {
+    expect(requirementsForV2('Who buys landscaping services in the federal government?').type).toBe('first_value');
+  });
+  it('first value with no find and no question back gets one nudge; a question back is accepted', () => {
+    const h = createHarness("Where's the money for fire alarm inspection?");
+    expect(h.onAnswer('Fire alarm work is common at bases.', [])).toMatch(/find_opportunities/);
+    expect(h.onAnswer('Fire alarm work is common at bases.', [])).toBeNull();
+    const h2 = createHarness('Where do I start? I want to sell to the government');
+    expect(h2.onAnswer('Happy to help. What do you sell?', [])).toBeNull();
+  });
+  it('first value rules say to ask what they sell when unknown, and carry the [n] rule', () => {
+    expect(createHarness("Where's the money for fire alarm inspection?").systemAddition).toMatch(/not said what they sell[\s\S]*\[n\]/);
+  });
+  it('citation check: every email on a line counts, and the customer\'s own email is exempt', () => {
+    const ev = '{"a":"x.y@army.mil","b":"me@acme.example.com"}';
+    expect(uncitedToolContacts('Write to z@other.mil or x.y@army.mil', ev)).toEqual(['x.y@army.mil']);
+    expect(uncitedToolContacts('Sign as me@acme.example.com', ev, 'Profile: me@acme.example.com')).toEqual([]);
   });
 });
