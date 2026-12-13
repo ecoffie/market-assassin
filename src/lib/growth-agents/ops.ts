@@ -12,7 +12,7 @@ import {
 } from './core';
 import { readLiveState, stillRelevant, type LiveState } from './live-state';
 import {
-  bumpState, canContact, enqueue, getRow, lastActivityAt, listAllRowsSince, listRows, logOutreach, otherRowSending, readState, recentEventTypes,
+  bumpState, canContact, enqueue, getRow, lastActivityAt, listAllRowsSince, listAllWithStatus, logOutreach, otherRowSending, readState, recentEventTypes,
   setStatusFrom,
   type QueueRow,
 } from './queue';
@@ -44,7 +44,8 @@ export async function sweep(sb: SupabaseClient, stripe: Stripe, opts: { inactive
       const res = await enqueue(sb, {
         workflow: 'recovery', stage: due, customer_email: r.customer_email, stripe_customer: r.stripe_customer,
         source_event_id: `sweep:${due}:${r.id}`,
-        facts: { ...r.facts, stage: due, amount_due: formatMoney(live.amountDueCents, live.currency) ?? r.facts.amount_due },
+        // Live amount only. Unknown stays null (never 0, never an older stored figure that may be stale).
+        facts: { ...r.facts, stage: due, amount_due: formatMoney(live.amountDueCents, live.currency) },
       });
       if (res.inserted) report.queued.push(`${due} ${r.customer_email}`);
     } catch (e) {
@@ -110,7 +111,9 @@ function placeholderValues(row: QueueRow, live: LiveState, portal: string | null
   const f = row.facts as Record<string, unknown>;
   return {
     first_name: (f.first_name as string) || firstNameOf(live.name) || 'there',
-    amount_due: formatMoney(live.amountDueCents, live.currency) ?? (f.amount_due as string) ?? null,
+    // Live Stripe only: when the past-due Mindy amount is unknown the placeholder stays empty and the row blocks,
+    // rather than quoting a stored figure that may be stale or belong to another product.
+    amount_due: formatMoney(live.amountDueCents, live.currency),
     plan: (f.plan as string) ?? null,
     savings: (f.savings as string) ?? null,
     portal_url: portal,
@@ -119,9 +122,12 @@ function placeholderValues(row: QueueRow, live: LiveState, portal: string | null
   };
 }
 
+/** A row the contact gate holds (72-hour cooldown, a hold, the past-due rule): not terminal, try again later. */
+const DEFER = 'defer' as const;
+
 /** Final checks for one row. Returns the filled email, or the reason it must not go out. */
 async function prepare(sb: SupabaseClient, stripe: Stripe, row: QueueRow, withPortal: boolean):
-  Promise<{ ok: true; to: string; subject: string; text: string; html: string } | { ok: false; status: 'suppressed' | 'blocked' | 'closed'; why: string }> {
+  Promise<{ ok: true; to: string; subject: string; text: string; html: string } | { ok: false; status: 'blocked' | 'closed' | typeof DEFER; why: string }> {
   if (!row.customer_email || !row.stripe_customer) return { ok: false, status: 'blocked', why: 'no customer on row' };
   const parsed = parseDraft(row.draft || '');
   if (!parsed) return { ok: false, status: 'blocked', why: 'draft is not "Subject: ...", blank line, body' };
@@ -137,7 +143,14 @@ async function prepare(sb: SupabaseClient, stripe: Stripe, row: QueueRow, withPo
       return { ok: false, status: 'closed', why: `customer active again (${last.toISOString()})` };
     }
   }
-  if (!(await canContact(sb, row.customer_email, row.workflow, live.pastDue))) return { ok: false, status: 'suppressed', why: 'suppression gate' };
+  // The person Stripe bills now must be the person on the row, before any billing-portal link exists. A changed
+  // (or missing) customer email parks the row for a human: never mail a portal link to a former address.
+  if (live.email !== row.customer_email.trim().toLowerCase()) {
+    return { ok: false, status: 'blocked', why: 'recipient_mismatch: the row email is not the Stripe customer\'s current email' };
+  }
+  if (!(await canContact(sb, row.customer_email, row.workflow, live.pastDue))) {
+    return { ok: false, status: DEFER, why: 'contact gate (72-hour cooldown, hold or past-due rule); retry later' };
+  }
   const needsPortal = /\{\{\s*portal_url\s*\}\}/.test(row.draft || '');
   const portal = needsPortal ? (withPortal ? await portalUrl(stripe, row.stripe_customer) : '[billing link]') : null;
   const values = placeholderValues(row, live, portal);
@@ -178,6 +191,7 @@ async function sendClaimed(sb: SupabaseClient, stripe: Stripe, row: QueueRow, re
     throw e;
   }
   if (!prep.ok) {
+    if (prep.status === DEFER) return release(prep.why);
     await setStatusFrom(sb, row.id, 'sending', prep.status, prep.why);
     return { sent: false, status: prep.status, why: prep.why, retry: false };
   }
@@ -262,11 +276,12 @@ async function claimAndSend(sb: SupabaseClient, stripe: Stripe, row: QueueRow, f
 
 export async function sendReady(sb: SupabaseClient, stripe: Stripe, sendSwitch = process.env.GROWTH_AGENT_SEND): Promise<SendReport> {
   const report: SendReport = { lines: [], errors: [] };
-  const stuck = await listRows(sb, null, 'sending', 100);
+  // Every row of each status, read in keyset pages: a fixed cap starved the newer rows behind older ones.
+  const stuck = await listAllWithStatus(sb, 'sending');
   for (const r of stuck.filter((x) => Date.now() - new Date(x.updated_at).getTime() > STUCK_SENDING_MS)) {
     report.lines.push(`⚠️ #${r.id} ${r.workflow}/${r.stage} stuck in "sending" since ${r.updated_at}: check the email log, then set it by hand`);
   }
-  const rows = await listRows(sb, null, 'ready', 20);
+  const rows = await listAllWithStatus(sb, 'ready');
   for (const row of rows.filter((r) => r.workflow !== 'content')) {
     try {
       const state = await readState(sb, row.workflow);
@@ -278,6 +293,10 @@ export async function sendReady(sb: SupabaseClient, stripe: Stripe, sendSwitch =
       }
       const prep = await prepare(sb, stripe, row, false);
       if (!prep.ok) {
+        if (prep.status === DEFER) {
+          report.lines.push(`⏸ #${row.id} ${row.workflow}/${row.stage} waiting: ${prep.why}`);
+          continue;
+        }
         await setStatusFrom(sb, row.id, 'ready', prep.status, prep.why);
         if (prep.status === 'blocked') report.lines.push(`⚠️ #${row.id} ${row.workflow}/${row.stage} blocked: ${prep.why}`);
         continue;
@@ -287,7 +306,7 @@ export async function sendReady(sb: SupabaseClient, stripe: Stripe, sendSwitch =
         report.lines.push(`👀 SHADOW #${row.id} ${row.stage} → ${prep.to}: "${prep.subject}"`);
       } else {
         await setStatusFrom(sb, row.id, 'ready', 'awaiting_approval');
-        report.lines.push(`✋ APPROVAL NEEDED #${row.id} ${row.stage} → ${prep.to}\nSubject: ${prep.subject}\n\n${prep.text}\n\nReply: APPROVE ${row.id}  or  REJECT ${row.id} <reason>`);
+        report.lines.push(`✋ APPROVAL NEEDED #${row.id} ${row.stage} → ${prep.to}\nSubject: ${prep.subject}\n\n${prep.text}\n\nApprove: a signed-in admin sends {action:'approve', id:${row.id}} (the agent key cannot approve). Reject: REJECT ${row.id} <reason>`);
       }
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
@@ -298,9 +317,9 @@ export async function sendReady(sb: SupabaseClient, stripe: Stripe, sendSwitch =
 
   // Rows a human approved while sending was switched off. They go out once the switch is on (final checks run
   // again at send time), and only while their workflow is in copilot or autonomous: shadow or paused holds them.
-  const approved = (await listRows(sb, null, 'approved', 20)).filter((r) => r.workflow !== 'content');
+  const approved = (await listAllWithStatus(sb, 'approved')).filter((r) => r.workflow !== 'content');
   if (approved.length && sendSwitch !== 'on') {
-    report.lines.push(`✅ ${approved.length}${approved.length === 20 ? '+' : ''} approved email(s) waiting: they send once GROWTH_AGENT_SEND is on`);
+    report.lines.push(`✅ ${approved.length} approved email(s) waiting: they send once GROWTH_AGENT_SEND is on`);
   } else {
     for (const row of approved) {
       try {
@@ -316,9 +335,14 @@ export async function sendReady(sb: SupabaseClient, stripe: Stripe, sendSwitch =
   return report;
 }
 
-/** Co-Pilot decision by a human (via Hermes chat). Approve sends now if the send switch is on, else queues it. */
+/**
+ * Co-Pilot decision by a human. Approve sends now only when the send switch is on AND the workflow is in copilot or
+ * autonomous; otherwise the approval is recorded and the row waits (the sender holds approved rows the same way).
+ * `approver` is the signed-in admin who approved (the route refuses an approval made with the agent key).
+ */
 export async function decide(
-  sb: SupabaseClient, stripe: Stripe, id: number, approve: boolean, reason: string, sendSwitch = process.env.GROWTH_AGENT_SEND
+  sb: SupabaseClient, stripe: Stripe, id: number, approve: boolean, reason: string, sendSwitch = process.env.GROWTH_AGENT_SEND,
+  approver = 'unknown'
 ): Promise<{ ok: boolean; message: string }> {
   const row = await getRow(sb, id);
   if (!row || row.status !== 'awaiting_approval') return { ok: false, message: `#${id} is not awaiting approval` };
@@ -334,9 +358,16 @@ export async function decide(
     return { ok: true, message: `#${id} rejected` };
   }
   if (sendSwitch !== 'on') {
-    if (!(await setStatusFrom(sb, id, 'awaiting_approval', 'approved', 'approved; waiting for GROWTH_AGENT_SEND'))) return changed;
+    if (!(await setStatusFrom(sb, id, 'awaiting_approval', 'approved', `approved by ${approver}; waiting for GROWTH_AGENT_SEND`))) return changed;
     await count('approvals');
     return { ok: true, message: `#${id} approved. It sends on the first sender run after GROWTH_AGENT_SEND is turned on (final checks run again then).` };
+  }
+  // Paused (breaker or human) or shadow: record the approval, never send now.
+  const mode = (await readState(sb, row.workflow))?.mode ?? 'unknown';
+  if (mode !== 'copilot' && mode !== 'autonomous') {
+    if (!(await setStatusFrom(sb, id, 'awaiting_approval', 'approved', `approved by ${approver}; held while ${row.workflow} is ${mode}`))) return changed;
+    await count('approvals');
+    return { ok: true, message: `#${id} approved but NOT sent: ${row.workflow} is in ${mode}. It sends once a human sets copilot or autonomous.` };
   }
   if (!(await setStatusFrom(sb, id, 'awaiting_approval', 'sending'))) return changed;
   await count('approvals');

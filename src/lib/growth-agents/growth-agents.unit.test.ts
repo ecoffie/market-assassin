@@ -183,3 +183,15 @@ describe('past-due banner', () => {
     expect(pastDueSubscription(null)).toBeNull();
   });
 });
+
+describe('migration: hold keys are normalized (Reviewer B round 2, P1-d)', () => {
+  it('normalizes hold and outreach emails on write and compares trimmed lower-case on read', async () => {
+    const { readFileSync } = await import('node:fs');
+    const sql = readFileSync(new URL('../../../supabase/migrations/20261213_growth_agent_queue.sql', import.meta.url), 'utf8');
+    expect(sql).toMatch(/CREATE TRIGGER trg_growth_agent_holds_normalize BEFORE INSERT OR UPDATE OF customer_email ON growth_agent_holds/);
+    expect(sql).toMatch(/CREATE TRIGGER trg_growth_agent_outreach_normalize BEFORE INSERT OR UPDATE OF customer_email ON growth_agent_outreach_log/);
+    expect(sql).toMatch(/NEW\.customer_email := lower\(btrim\(NEW\.customer_email\)\)/);
+    expect(sql.match(/lower\(btrim\(customer_email\)\) = lower\(btrim\(p_email\)\)/g)).toHaveLength(2);
+    expect(sql).not.toMatch(/customer_email = lower\(p_email\)/);
+  });
+});
