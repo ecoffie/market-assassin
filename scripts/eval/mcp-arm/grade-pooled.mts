@@ -57,6 +57,9 @@ async function gradeCell(p: any, run: string) {
       row.invented = j.invented_entities;
     } catch (e: any) { row.judge_error = e.message; row.facts = row.facts ?? []; }
   }));
+  // Unknown is never zero: if the judge failed for every answer, stop instead of recording an empty pool as a score.
+  const graded = Object.values(per).filter((r: any) => !r.failed);
+  if (graded.length && graded.every((r: any) => r.judge_error)) throw new Error(`judge failed on every answer of ${p.id} r${run}: ${graded[0].judge_error}`);
   const ids: Record<string, { s: string; kind: string }> = {};
   const lines: string[] = [];
   for (const s of Object.keys(per)) per[s].facts.forEach((f: any, i: number) => { const id = `${s}#${i}`; ids[id] = { s, kind: f.kind }; lines.push(`${id} | ${f.kind} | ${f.fact}`); });
