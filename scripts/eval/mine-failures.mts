@@ -13,11 +13,11 @@
  * lie outside the repository (it is public; drafts become cases only through a reviewed PR). Exit 2 on a bad export or
  * an in-repo --out.
  */
-import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mineFailures } from '../../src/lib/evals/trace-mine';
+import { assertOutsideRepo } from '../../src/lib/evals/outside-repo';
 import { mineLabels, validateLabelExport } from '../../src/lib/evals/label-mine';
 import { askMindySuite } from '../../src/lib/evals/suites/ask-mindy';
 import type { CaseTrace } from '../../src/lib/evals/case-trace';
@@ -30,14 +30,8 @@ function fail(msg: string): never { console.error(msg); process.exit(2); }
 const fromLabels = arg('from-labels');
 if (fromLabels !== undefined) {
   const out = arg('out') ?? fail('--from-labels needs --out <path outside the repo>');
-  // This checkout, plus the main checkout when this one is a worktree nested inside it.
-  const repo = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '../..'));
-  const roots = [repo];
-  try { roots.push(dirname(execFileSync('git', ['-C', repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim())); } catch { /* not a git checkout */ }
-  const outDir = resolve(dirname(out));
-  const real = existsSync(outDir) ? realpathSync(outDir) : outDir;
-  const inside = (root: string) => { const rel = relative(root, real); return !rel.startsWith('..') && !isAbsolute(rel); };
-  if (roots.some(inside)) fail(`refusing --out ${out}: it is inside the repository (public). Write drafts outside it.`);
+  // Refuses an in-repo --out through any path trick: symlinked destination or parent, or the main checkout around a worktree.
+  try { assertOutsideRepo(out, resolve(dirname(fileURLToPath(import.meta.url)), '../..'), '--out'); } catch (e) { fail((e as Error).message); }
   let data: unknown;
   try { data = JSON.parse(readFileSync(fromLabels, 'utf8')); } catch (e) { fail(`cannot read ${fromLabels}: ${(e as Error).message}`); }
   const v = validateLabelExport(data);

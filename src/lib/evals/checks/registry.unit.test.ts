@@ -230,3 +230,47 @@ describe('validateCheck: judge and heuristic checks', () => {
     expect(v.decision).toBe('shadow');
   });
 });
+
+describe('validateCheck: broken checks and leaked blind splits never admit (Codex on #3422)', () => {
+  const vague = judgeCheck({ run: (t) => ({ pass: !t.answer.includes('vague'), detail: '' }) });
+  const vf = (answer: string, q: string) => ex('fail', answer, q, 'vague_recommendation');
+
+  it('a deterministic check that throws on a labelled example is rejected, not treated as "does not apply"', async () => {
+    const flaky = zeroCheck({ run: (t) => { if (t.answer.startsWith('boom')) throw new Error('kaboom'); return /\$0\b/.test(t.answer) ? { pass: false, detail: '$0' } : { pass: true, detail: 'ok' }; } });
+    const v = await validateCheck(flaky, { dev: [ex('fail', 'it is $0'), ex('pass', 'it is $5')], blind: [ex('fail', 'boom $0'), ex('pass', 'boom fine')] }, META, CLASSES);
+    expect(v.decision).toBe('rejected');
+    expect(v.reasons.join(' ')).toMatch(/threw on 2 labelled example/);
+  });
+
+  it('an explicit pass:null abstention still reads "does not apply" and does not block admission', async () => {
+    const scoped = zeroCheck({ run: (t) => (t.answer.startsWith('n/a') ? { pass: null, detail: 'n/a' } : /\$0\b/.test(t.answer) ? { pass: false, detail: '$0' } : { pass: true, detail: 'ok' }) });
+    const v = await validateCheck(scoped, { dev: [ex('fail', '$0')], blind: [ex('pass', 'n/a $0')] }, META, CLASSES);
+    expect(v.decision).toBe('active');
+  });
+
+  it('identical dev and blind arrays are rejected before any metric is computed', async () => {
+    const same = [vf('vague 1', 'qa'), vf('vague 2', 'qb'), vf('vague 3', 'qc'), vf('vague 4', 'qd'), vf('vague 5', 'qe'), ex('pass', 'clear')];
+    const v = await validateCheck(vague, { dev: same, blind: same }, META, CLASSES);
+    expect(v.decision).toBe('rejected');
+    expect(v.reasons.join(' ')).toMatch(/in both dev and blind/);
+    expect(v.blind.fails).toBe(0);
+  });
+
+  it('a question_id in both splits (a re-ask under a new example id) is rejected', async () => {
+    const dev = [vf('vague 1', 'qa')];
+    const blind = [vf('vague 1 again', 'qa'), vf('vague 2', 'qb'), vf('vague 3', 'qc'), vf('vague 4', 'qd'), vf('vague 5', 'qe'), ex('pass', 'clear')];
+    const v = await validateCheck(vague, { dev, blind }, META, CLASSES);
+    expect(v.decision).toBe('rejected');
+    expect(v.reasons.join(' ')).toMatch(/question_id\(s\) in both dev and blind \(qa\)/);
+  });
+
+  it('examples without an id or question_id cannot prove the blind split is held out: refused', async () => {
+    const blind = [vf('vague 1', 'qa'), vf('vague 2', 'qb'), vf('vague 3', 'qc'), vf('vague 4', 'qd'), vf('vague 5', 'qe')];
+    const noQ = await validateCheck(vague, { dev: [], blind: [...blind, { ...ex('pass', 'clear'), question_id: '' }] }, META, CLASSES);
+    expect(noQ.decision).toBe('rejected');
+    expect(noQ.reasons.join(' ')).toMatch(/without a question_id/);
+    const noId = await validateCheck(vague, { dev: [], blind: [...blind, { ...ex('pass', 'clear'), id: undefined as unknown as string }] }, META, CLASSES);
+    expect(noId.decision).toBe('rejected');
+    expect(noId.reasons.join(' ')).toMatch(/without an id/);
+  });
+});
