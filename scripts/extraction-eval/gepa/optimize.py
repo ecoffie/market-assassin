@@ -131,17 +131,41 @@ class ExtractionAdapter:
         return {COMPONENT: rows}
 
 
+def model_price(base: str, key: str, ctx, model: str):
+    """(input, output) USD per 1M tokens from OpenRouter's public model list; None when not listed."""
+    try:
+        req = urllib.request.Request(f"{base}/models", headers={"Authorization": f"Bearer {key}"})
+        with urllib.request.urlopen(req, context=ctx, timeout=60) as resp:
+            for m in json.loads(resp.read()).get("data", []):
+                if m.get("id") == model:
+                    p = m.get("pricing") or {}
+                    return float(p["prompt"]) * 1_000_000, float(p["completion"]) * 1_000_000
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return None
+
+
 def reflection_lm(model: str, spend: Spend, log):
     base = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
     key = os.environ.get("OPENROUTER_API_KEY", "proxy-injected")
     ca = os.environ.get("SSL_CERT_FILE") or os.environ.get("REQUESTS_CA_BUNDLE")
     ctx = ssl.create_default_context(cafile=ca) if ca and Path(ca).exists() else ssl.create_default_context()
+    price = model_price(base, key, ctx, model)
+    log({"event": "reflection_price", "model": model, "usd_per_m_in_out": price})
+
+    max_out = 4000
 
     def call(prompt):
-        if spend.over():
-            raise RuntimeError("budget reached: reflection call not sent")
         messages = prompt if isinstance(prompt, list) else [{"role": "user", "content": prompt}]
-        body = json.dumps({"model": model, "messages": messages, "temperature": 0.7, "max_tokens": 4000,
+        # Admit the call only if its worst case fits: prompt at ~3 chars per token plus the full max_out, at the
+        # reflection model's listed price. No price -> refused (unknown is never $0).
+        chars = sum(len(m["content"]) if isinstance(m.get("content"), str) else len(json.dumps(m.get("content"))) for m in messages)
+        if spend.over() or price is None:
+            raise RuntimeError("budget reached or reflection model has no price: reflection call not sent")
+        worst = (chars / 3 * price[0] + max_out * price[1]) / 1_000_000
+        if spend.total + worst > spend.budget:
+            raise RuntimeError(f"budget: reflection worst case ${worst:.4f} would pass the cap; call not sent")
+        body = json.dumps({"model": model, "messages": messages, "temperature": 0.7, "max_tokens": max_out,
                            "usage": {"include": True}}).encode()
         req = urllib.request.Request(f"{base}/chat/completions", data=body, headers={
             "Authorization": f"Bearer {key}", "Content-Type": "application/json"})

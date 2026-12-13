@@ -43,7 +43,8 @@ export function caseMetric(s: CaseScore): number {
  * A hard spend cap for one evaluation. Every call reserves its worst case (prompt at ~3 chars per token, the full
  * maxTokens out) before it is sent, so concurrent windows (production runs up to 16) can never overshoot the cap. Each
  * finished call's measured cost replaces its reservation exactly once, through a shared cursor over `stats`. Under a
- * budget, a model without a price, or a call with no measured cost, refuses further calls: unknown is never $0.
+ * budget, a model without a price, or any call with no measured cost (a failure or timeout included, since the provider
+ * may still bill it), refuses further calls: unknown is never $0.
  */
 export function cappedCall(
   inner: ExtractionModelCall,
@@ -55,8 +56,9 @@ export function cappedCall(
   const drain = () => {
     while (cursor < stats.length) {
       const s = stats[cursor++];
-      if (s.ok && s.cost_usd != null) spent += s.cost_usd;
-      else if (s.ok) unmeasured = true;
+      if (s.cost_usd != null) spent += s.cost_usd;
+      // A failed or timed-out request may still have reached the provider and been billed: unknown, never $0.
+      else unmeasured = true;
     }
   };
   const call: ExtractionModelCall = async (req) => {

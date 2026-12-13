@@ -69,6 +69,13 @@ describe('GEPA pieces for the extraction prompt', () => {
     expect(c2.spent()).toBe(2);
     // No price under a budget: refused, never read as free.
     await expect(cappedCall(inner, [], { price_in_per_m: null, price_out_per_m: 1 }, 1).call(req)).rejects.toThrow(/no price/);
+    // A failed request with unknown billing stops further budgeted calls (Codex #3373).
+    const s3: typeof stats = [];
+    const failing = cappedCall(async () => { s3.push({ ok: false, cost_usd: null }); throw new Error('timeout'); }, s3, { price_in_per_m: 1, price_out_per_m: 1 }, 1);
+    await expect(failing.call(req)).rejects.toThrow('timeout');
+    await expect(failing.call(req)).rejects.toThrow(/no measured cost/);
+    expect(s3).toHaveLength(1);
+    expect(failing.unmeasured()).toBe(true);
   });
 
   it('refuses disallowed vendors and a reflection model outside Claude, GPT and Gemini', () => {
