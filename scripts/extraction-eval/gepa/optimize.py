@@ -169,8 +169,15 @@ def reflection_lm(model: str, spend: Spend, log):
                            "usage": {"include": True}}).encode()
         req = urllib.request.Request(f"{base}/chat/completions", data=body, headers={
             "Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-        with urllib.request.urlopen(req, context=ctx, timeout=300) as resp:
-            data = json.loads(resp.read())
+        # Once sent, a failure (timeout, dropped connection, bad JSON) may still be billed: mark spend unknown so
+        # the stop callback and every later admission check refuse further calls.
+        try:
+            with urllib.request.urlopen(req, context=ctx, timeout=300) as resp:
+                data = json.loads(resp.read())
+        except Exception as e:
+            spend.unmeasured = True
+            log({"event": "reflect_failed", "error": type(e).__name__, "cost_usd": None})
+            raise
         cost = (data.get("usage") or {}).get("cost")
         if cost is None:
             spend.unmeasured = True
