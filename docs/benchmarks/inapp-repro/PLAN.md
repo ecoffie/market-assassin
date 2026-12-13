@@ -106,7 +106,7 @@ The grader treats `result_excerpt` as the evidence the answer may be checked aga
 Exactly two commands, each run once. `grade-pooled.mts` always writes `<out>/grades-pooled.json`, so V and B are graded in **one** invocation from the combined question file `questions.json`. That file holds V1–V8 and B1–B7 verbatim, and a unit test keeps it identical to both sources. A second invocation would overwrite the first one's grades. `thoroughness.mts` takes `--frozen <file>`: the frozen file supplies the V prompts and their held-out dimensions, and B comes from its built-in fixture.
 
 ```bash
-NODE_USE_ENV_PROXY=1 npx tsx scripts/eval/mcp-arm/grade-pooled.mts <out> --runs 1,2,3 --judge google/gemini-4-neon --prompts docs/benchmarks/inapp-repro/questions.json
+NODE_USE_ENV_PROXY=1 npx tsx scripts/eval/mcp-arm/grade-pooled.mts <out> --runs 1,2,3 --judge google/gemini-4-hydrogen --prompts docs/benchmarks/inapp-repro/questions.json
 ```
 ```bash
 NODE_USE_ENV_PROXY=1 npx tsx scripts/eval/mcp-arm/thoroughness.mts <out> --frozen docs/benchmarks/harness/frozen-v2-2026-12-11.json

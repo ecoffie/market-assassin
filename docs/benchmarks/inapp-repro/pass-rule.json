@@ -1,4 +1,5 @@
 {
+  "amendments": ["amendment-1-judge.md (2026-12-13, before any run): facts judge google/gemini-4-neon -> google/gemini-4-hydrogen"],
   "frozen_note": "Frozen before any in-app run. Changing a threshold after a run has started makes that run void; a new rule needs a new frozen question set. Applied by evaluatePassRule in src/lib/evals/inapp-arm.ts.",
   "plan": "docs/benchmarks/inapp-repro/PLAN.md",
   "arms": {
@@ -17,9 +18,9 @@
     "p90_seconds_max_ratio": 1.2
   },
   "criteria": [
-    { "id": "facts", "text": "Decision-critical facts per run (grade-pooled, judge google/gemini-4-neon, V and B pooled): H >= O." },
+    { "id": "facts", "text": "Decision-critical facts per run (grade-pooled, judge google/gemini-4-hydrogen per amendment-1-judge.md, V and B pooled, both arms graded in one invocation by the same judge): H >= O. Hydrogen-graded counts are never compared with Neon-graded counts." },
     { "id": "invented_names", "text": "Invented names: H <= O, and H has no invented name in any B answer." },
-    { "id": "recommendations", "text": "Recommendations backed by evidence (thoroughness.mts --frozen): H >= O - 5 percentage points." },
+    { "id": "recommendations", "text": "Recommendations backed by evidence (thoroughness.mts --frozen, both arms in one invocation; the judge it used is read from thoroughness.json and recorded in the report): H >= O - 5 percentage points." },
     { "id": "cost", "text": "Mean cost per answer: H <= 50% of O. Both arms are measured the same way: the trace_usage event the chat route streams on the preview (ASK_MINDY_TRACE_EVENTS), priced per model call with costOf/isPriced from src/lib/llm/usage-cost.ts at the runner's commit. A call with an unpriced model or no usage, a turn with no trace_usage, or a call that reports only a summed usage crossing the model's price tier (e.g. claude-haiku-5-5 above 100,000 prompt tokens; per-request usage, when streamed, is priced request by request) makes that turn's cost null (unknown). A null on EITHER arm fails this criterion; it never passes it and is never counted as 0." },
     { "id": "p90_seconds", "text": "p90 seconds per answer (client-measured, request to end of stream): H <= O x 1.2." },
     { "id": "failed_turns", "text": "Failed turns: H <= O, and none caused by the harness. A turn that did not run on the research engine (no mode:research event, e.g. the daily research cap) is a failed turn, never graded." }

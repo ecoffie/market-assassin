@@ -232,6 +232,16 @@ describe('review fixes: the documented grading commands work with the graders as
     expect(m?.[1]).toBe('docs/benchmarks/harness/frozen-v2-2026-12-11.json');
     expect(() => readFileSync(join(root, m![1]), 'utf8')).not.toThrow();
   });
+  it('amendment 1: grade-pooled and the facts criterion name the same judge (Hydrogen), never Neon', () => {
+    const gp = cmds.filter((c) => c.includes('grade-pooled.mts'));
+    expect(gp[0]).toMatch(/--judge google\/gemini-4-hydrogen(\s|$)/);
+    const rule = JSON.parse(readFileSync(join(root, 'docs/benchmarks/inapp-repro/pass-rule.json'), 'utf8'));
+    const facts = rule.criteria.find((c: { id: string }) => c.id === 'facts').text as string;
+    expect(facts).toContain('google/gemini-4-hydrogen');
+    expect(facts).not.toContain('gemini-4-neon');
+    expect(plan).not.toMatch(/--judge google\/gemini-4-neon/);
+  });
+
   it('questions.json is V1-V8 and B1-B7 verbatim from their sources', () => {
     const q = JSON.parse(readFileSync(join(root, 'docs/benchmarks/inapp-repro/questions.json'), 'utf8')).prompts;
     const v = JSON.parse(readFileSync(join(root, 'docs/benchmarks/harness/frozen-v2-2026-12-11.json'), 'utf8')).held_out_questions;
