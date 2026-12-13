@@ -165,3 +165,35 @@ describe('the loop hook', () => {
     expect(r).toMatchObject({ text: 'Only.', steps: 1 });
   });
 });
+
+describe('acronym, office and people checks (calibrated on saved B/R transcripts, never V1-V8)', () => {
+  const ev = '{"office":"MICC Fort Liberty","name":"Daphne Jean-Minter","email":"daphne.j@army.mil","note":"DOE-OREM","sol":"RCO-HI-SS-1","agency":"Department of Veterans Affairs"}';
+  it('an organisation acronym in no result is named; one in the evidence, or inside a hyphenated code, is not', async () => {
+    const { ungroundedAcronyms } = await import('./harness');
+    expect(ungroundedAcronyms('Work with IMCOM and the DPW through MICC.', ev)).toEqual(['IMCOM', 'DPW']);
+    expect(ungroundedAcronyms('DOE Oak Ridge (OREM) posted RCO-HI.', ev)).toEqual([]);
+  });
+  it('vocabulary, state codes, big agencies, codes and shouted words are not claims', async () => {
+    const { ungroundedAcronyms } = await import('./harness');
+    expect(ungroundedAcronyms('Register in SAM with your UEI and NAICS for the NC RFP at the VA and EPA. START HERE. W912EQ FY2026 XXX', ev)).toEqual([]);
+  });
+  it('a generic office tied to a place no result names is flagged; advice about a kind of office is not', async () => {
+    const { ungroundedOffices } = await import('./harness');
+    expect(ungroundedOffices('Call the Fort Bragg Small Business Office first.', ev)).toEqual(['Fort Bragg Small Business Office']);
+    expect(ungroundedOffices('Then visit the Directorate of Public Works at Fort Bragg.', ev)).toEqual(['Directorate of Public Works at Fort Bragg']);
+    expect(ungroundedOffices("Ask the agency's small business office for a meeting.", ev)).toEqual([]);
+    expect(ungroundedOffices('Dear Small Business Office,\nWe provide grounds work.', ev)).toEqual([]);
+    expect(ungroundedOffices('The Army small business office runs the event.', ev)).toEqual([]);
+  });
+  it('a placeholder or invented person on a contact line is flagged; a returned one is not', async () => {
+    const { ungroundedPeople } = await import('./harness');
+    expect(ungroundedPeople('Contact: John Doe, Small Business Specialist', ev)).toEqual(['John Doe']);
+    expect(ungroundedPeople('Contact Daphne Jean-Minter at daphne.j@army.mil', ev)).toEqual([]);
+    expect(ungroundedPeople('Contact the Bottom Line team, Small Business Specialist', ev)).toEqual([]);
+  });
+  it('harnessViolations carries all three', async () => {
+    const { harnessViolations } = await import('./harness');
+    const v = harnessViolations('Contact: John Doe at the Fort Bragg Small Business Office via IMCOM.', ev);
+    expect(v).toEqual(expect.arrayContaining(['acronym not in the tool results: IMCOM', 'office not named in the tool results: Fort Bragg Small Business Office', 'person not in the tool results: John Doe']));
+  });
+});

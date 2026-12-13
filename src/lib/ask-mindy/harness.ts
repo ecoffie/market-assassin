@@ -249,11 +249,128 @@ export function ungroundedNames(answer: string, evidence: string): string[] {
   });
 }
 
+// ── Acronyms, generic offices and people (follow-up to the name check) ────────────────────────────────────────────
+// The judge's "invented" list on the saved B/R transcripts was mostly things the Title-Case name check cannot see:
+// organisation acronyms ("IMCOM", "DPW", "OSBP"), a generic office presented as a real one ("Fort Bragg Small Business
+// Office", "Directorate of Public Works") and people ("John Doe"). Each check below flags only what the evidence
+// (tool results, the customer's message, attached files) does not contain.
+
+/** Acronyms that are vocabulary, not a claim about a specific organisation, vehicle or person. */
+const ACRONYM_VOCAB = new Set(('naics psc sam uei cage far dfars rfp rfq rfi rfps sow pws idiq bpa bpas gwac gwacs sdvosb vosb wosb edwosb hubzone '
+  + 'sb sbs sba 8a fy pop poc pocs co ko cor tbd usd it ai hvac pdf url llc inc us usa dc pm am et est cst pst faq id ids tos '
+  + 'na n a tba ok vs eg ie etc aka jv mas sap sat ffp t m cpff tm ceo cfo cto ein duns sbir sttr cmmc fedramp nist pii '
+  + 'ndaa gao ig oig fpds usaspending api csv json kpi roi q1 q2 q3 q4 ft afb mil gov hq utc asap tv usb qr crm po pdf ppt xls '
+  + 'sblo sblos sbl sbls sbs sdb sdbs ada cac milcon idv idvs sop sops fcl pc ac mb gb kb em cs mat doc docs tam emi cpars ppirs pmp osd ptac apex '
+  // Cabinet departments and large federal agencies: naming one is not a specific-office claim.
+  + 'dod dos doe doj dot dhs hhs hud doi dol usda va ed epa gsa nasa nsf nih cdc fda faa noaa nps usps opm ssa sec ftc fcc irs dla disa '
+  + 'osha fema usace navfac afcec uscg usmc usaf usn cbp uscis ice tsa fbi dea atf bop usms '
+  // US state and territory codes.
+  + 'al ak az ar ca co ct de fl ga hi id il in ia ks ky la me md ma mi mn ms mo mt ne nv nh nj nm ny nc nd oh ok or pa ri sc sd tn tx ut vt va wa wv wi wy pr gu vi').split(/\s+/));
+/** Ordinary words written in capitals for emphasis ("START HERE"), not acronyms. */
+const SHOUTED = /^(a|an|and|are|at|be|but|by|can|do|for|from|go|here|how|if|in|is|it|no|not|now|of|on|or|see|so|start|stop|than|that|the|then|this|to|up|we|what|when|where|who|why|will|with|would|yet|you|your|money|must|only|all|new|note|tip|key|step|warning|important|action|next|done|yes|limited|llc|inc|corp)$/;
+
+/** Acronyms (2-7 capitals, digits allowed after the first letter) the answer states that are not in the evidence. */
+export function ungroundedAcronyms(answer: string, evidence: string): string[] {
+  // Every evidence token, and every run of its hyphen/slash parts ("DOE-OREM" gives doe, orem, doeorem; "RCO-HI-SS-1" gives rcohi).
+  const ev = new Set<string>();
+  for (const w of evidence.match(/[A-Za-z0-9][A-Za-z0-9&+_/-]*/g) ?? []) {
+    const parts = w.toLowerCase().split(/[-_/]+/).map((x) => x.replace(/[&+]/g, '')).filter(Boolean);
+    for (let i = 0; i < parts.length; i++) for (let j = i + 1; j <= Math.min(parts.length, i + 3); j++) ev.add(parts.slice(i, j).join(''));
+  }
+  const out = new Set<string>();
+  const text = answer.replace(/\]\([^)]*\)/g, ' ').replace(/https?:\/\/\S+/g, ' ');
+  for (const m of text.matchAll(/(?<![\w@.-])([A-Z][A-Z0-9]{1,6}(?:[&+-][A-Z0-9]{1,4})?)\+?(?![\w@]|[-.]\w)/g)) {
+    const raw = m[1];
+    const key = raw.toLowerCase().replace(/[&+-]/g, '');
+    if (!/[A-Z].*[A-Z]/.test(raw) || /^\d/.test(key)) continue; // one capital and digits is a code, not an acronym
+    if (/\d/.test(raw)) continue; // codes (W912EQ, FY2026, OSHA-30) are ids or figures, checked elsewhere
+    if (/^X+$/.test(raw) || SHOUTED.test(key)) continue; // placeholders and emphasis
+    if (ACRONYM_VOCAB.has(key) || ev.has(key)) continue;
+    // A plural or possessive of an acronym in the evidence ("OSBPs").
+    if (key.endsWith('s') && ev.has(key.slice(0, -1))) continue;
+    out.add(raw);
+  }
+  return [...out];
+}
+
+/** Office types that are generic until a tool result names the specific one. */
+const GENERIC_OFFICE = /\b(small[\s-]+business\s+(?:office|programs?\s+office)|office\s+of\s+small(?:\s+and\s+disadvantaged)?[\s-]+business\s+(?:programs|utilization)|directorate\s+of\s+(?:public\s+works|contracting)|department\s+of\s+public\s+works|installation\s+management\s+command|army\s+contracting\s+command|mission\s+and\s+installation\s+contracting\s+command|installation\s+contracting\s+office|network\s+contracting\s+office|regional\s+contracting\s+office)\b/gi;
+/** A generic office tied to a specific place or agency in the same phrase: "<Place> Small Business Office", "Small Business Office at <Place>". */
+const TIED = /([A-Z][\w.'’-]*(?:[ \t\u202f]+[A-Z][\w.'’-]*){0,3})[ \t\u202f]*$/;
+/** A place or agency word that, alone, names a whole department, not one office ("Army small business office"). */
+const AGENCY_ONLY = /^(army|navy|air force|marine corps|usace|va|dod|doe|gsa|dla|nasa|dhs|usda|sba|federal|agency|mindy|i)(?:['’]s)?(?:[ -]wide)?$/i;
+
+/** Generic office types the answer presents as a specific office that no evidence names. */
+export function ungroundedOffices(answer: string, evidence: string): string[] {
+  const ev = ` ${norm(evidence)} `;
+  const out = new Set<string>();
+  for (const m of answer.matchAll(GENERIC_OFFICE)) {
+    const office = m[1];
+    const before = answer.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0);
+    const after = answer.slice((m.index ?? 0) + office.length, (m.index ?? 0) + office.length + 40);
+    // "the agency's small business office" / "a Directorate of Public Works" is advice about a kind of office, not a claim.
+    if (/\b(?:[Tt]he|[Aa]n?|[Ii]ts|[Tt]heir|[Ee]ach|[Aa]ny|[Tt]hat|[Tt]his)\s+(?:[a-z][\w’']*\s+){0,2}$/.test(before) && !/^\s*(?:at|for|of|in|,|–|-)\s+[A-Z]/.test(after)) continue;
+    // A letter's salutation ("Dear Small Business Office") addresses a kind of office; it names none.
+    if (/\b(?:dear|hello|hi|to|attn:?)[ \t\u202f]*$/i.test(before)) continue;
+    const tiedBefore = before.match(TIED)?.[1]?.replace(/^(?:dear|hello|hi|to|attn)[ \t\u202f]+/i, '');
+    const place = tiedBefore || after.match(/^[ \t\u202f]*(?:at|for|of|in|,|–|-)[ \t\u202f]+((?:Fort|Ft\.?|Camp|[A-Z][\w.'’-]*)(?:[ \t\u202f]+[A-Z][\w.'’-]*){0,2})/)?.[1]?.replace(/[.'’-]+$/, '');
+    // An office named only by its type ("the Office of Small Business Programs") makes no claim about which one; tied to a
+    // place or agency ("Fort Bragg Small Business Office", "Small Business Office at Fort Bragg") it does.
+    if (!place || place.length < 3 || AGENCY_ONLY.test(place.trim()) || (NOT_FIRST.test(place.split(/\s+/)[0]) && !/^(fort|ft|camp)\b/i.test(place))) continue;
+    // The evidence names this office for this place: the office type within a few words of the place.
+    const o = norm(office), pl = norm(place);
+    let named = false;
+    for (let i = ev.indexOf(` ${o} `); i >= 0 && !named; i = ev.indexOf(` ${o} `, i + 1)) named = ev.slice(Math.max(0, i - 80), i + o.length + 80).includes(` ${pl} `);
+    if (named) continue;
+    out.add(tiedBefore ? `${place} ${office}` : `${office} at ${place}`);
+  }
+  return [...out];
+}
+
+/** Words that start a Title-Case run but are not a first name. */
+const NOT_FIRST = /^(the|a|an|named|specific|your|our|their|contact|call|email|reach|ask|meet|attend|visit|send|use|check|review|register|small|business|office|army|navy|air|marine|fort|camp|ft|u|us|usa|dept|department|director|deputy|chief|acting|program|contracting|officer|specialist|manager|liaison|mr|ms|mrs|dr|sir|next|key|lead|step|steps|why|what|how|where|who|when|open|coming|total|source|sources|note|notes|phone|tel|website|location|date|time|title|name|role|agency|buyer|vendor|incumbent|prime|award|awards|contract|contracts|event|events|industry|day|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)$/i;
+
+/** Common US first names: a contact-line Title-Case pair counts as a person only when it starts with one. */
+const FIRST_NAMES = new Set(('james john robert michael mike william bill david dave richard rick joseph joe thomas tom charles chris christopher daniel dan matthew matt '
+  + 'anthony tony mark donald don steven steve paul andrew andy joshua kenneth ken kevin brian george timothy tim ronald ron edward ed jason jeffrey jeff ryan '
+  + 'jacob gary nicholas nick eric jonathan stephen larry justin scott brandon benjamin ben samuel sam gregory greg frank alexander alex raymond patrick pat '
+  + 'jack dennis jerry tyler aaron jose adam henry nathan douglas doug zachary peter pete kyle walter ethan jeremy harold keith christian roger noah gerald carl '
+  + 'terry sean austin arthur lawrence jesse dylan bryan joe jordan billy bruce albert willie gabriel logan alan juan wayne roy ralph randy eugene vincent russell '
+  + 'elijah louis bobby philip phil johnny mary patricia jennifer linda elizabeth liz barbara susan jessica sarah karen nancy lisa betty margaret sandra ashley '
+  + 'kimberly kim emily donna michelle dorothy carol amanda melissa deborah stephanie rebecca sharon laura cynthia kathleen amy shirley angela helen anna brenda '
+  + 'pamela nicole emma samantha katherine kate christine debra rachel catherine carolyn janet ruth maria heather diane virginia julie joyce victoria olivia '
+  + 'kelly christina lauren joan evelyn judith megan cheryl andrea hannah martha jacqueline frances gloria ann teresa kathryn sara janice jean alice madison doris '
+  + 'abigail julia judy grace denise amber marilyn beverly danielle theresa sophia marie diana brittany natalie isabella charlotte rose alexis kayla jane '
+  + 'daphne tanya tonya monica wanda yolanda latoya keisha darnell tyrone marcus terrence derrick').split(/\s+/));
+
+/** People named in a contact context ("Contact: John Doe", "John Doe, Small Business Specialist") who are in no evidence. */
+export function ungroundedPeople(answer: string, evidence: string): string[] {
+  const ev = ` ${norm(evidence)} `;
+  const out = new Set<string>();
+  const person = /\b([A-Z][a-z]+(?:\s+[A-Z]\.)?\s+(?:[A-Z][a-z]+(?:-[A-Z][a-z]+)?|[A-Z]'[A-Z][a-z]+|Mc[A-Z][a-z]+))\b/g;
+  for (const line of answer.split(/\n/)) {
+    if (!/(@|\(\d{3}\)|\d{3}[-.]\d{3}[-.]\d{4}|\bcontact\b|\bpoc\b|\bspecialist\b|\bdirector\b|\bofficer\b|\bliaison\b|\bmanager\b|\bchief\b|\bmeet\b|\bask for\b|\bemail\b)/i.test(line)) continue;
+    for (const m of line.matchAll(person)) {
+      const name = m[1];
+      const parts = name.split(/\s+/);
+      if (!FIRST_NAMES.has(parts[0].toLowerCase()) || NOT_FIRST.test(parts[0]) || NOT_FIRST.test(parts[parts.length - 1]) || GENERIC.has(norm(parts[parts.length - 1])) || ORG_TAIL.test(norm(parts[parts.length - 1]))) continue;
+      const n = norm(name).split(' ').filter((w) => w.length > 1);
+      // The person is in the evidence by full name, or by first and last name together (a middle initial may differ).
+      if (ev.includes(` ${n.join(' ')} `) || (n.length >= 2 && ev.includes(` ${n[0]} `) && ev.includes(` ${n[n.length - 1]} `))) continue;
+      out.add(name);
+    }
+  }
+  return [...out];
+}
+
 /** Every claim-check finding: v2's fact checks plus the name check. */
 export function harnessViolations(answer: string, evidence: string): string[] {
   return [
     ...factViolations({ answer, evidence }),
     ...ungroundedNames(answer, evidence).map((n) => `name not in the tool results: ${n}`),
+    ...ungroundedOffices(answer, evidence).map((n) => `office not named in the tool results: ${n}`),
+    ...ungroundedAcronyms(answer, evidence).map((n) => `acronym not in the tool results: ${n}`),
+    ...ungroundedPeople(answer, evidence).map((n) => `person not in the tool results: ${n}`),
   ];
 }
 
