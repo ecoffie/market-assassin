@@ -2,6 +2,90 @@
 
 Status: **pilot (measuring)**. Not publishable: too few cases can be decided.
 
+## Second registered pass: amendment 1, BigQuery solicitation link (2026-12-11)
+
+**The target of 50 decidable cases is still not met: 38 in total (first pass 36 + second pass 2).** The rule was registered
+before any query ([`protocol-v2-amendment-1.md`](protocol-v2-amendment-1.md), `1795c948`). Results:
+[`score-v2b.json`](score-v2b.json) (`by_pass` keeps the passes apart), [`cases-v2b.csv`](cases-v2b.csv),
+[`identified-v2b.json`](identified-v2b.json), [`history-v2b.json`](history-v2b.json),
+[`bq-solicitation-link.csv`](bq-solicitation-link.csv).
+
+The query was read-only (SELECT only, no SAM calls). Eric's Claude Local executor ran it on 2026-12-11: the dry run reported
+8,024,666,455 bytes (about 8.0 GB), and the run returned 110 rows. Pass b was then reproduced from the branch by the Data Core
+session: `cases-v2b.csv` came out byte-identical and `score-v2b.json` identical apart from `built_at`.
+
+- **Scope:** the 55 protests the first pass could not identify.
+  - 8 name no solicitation, so they are out of reach.
+  - 47 were queried.
+- **Linkage was the binding limit.**
+  - Only **8 of the 47** solicitation numbers matched an award's `solicitation_identifier` in the warehouse.
+  - **39** returned "solicitation not found in the warehouse". That is not evidence that no award exists: the field may be
+    blank or formatted differently, or the awards may predate the warehouse's 2015-10-01 start.
+  - Of the 8 linked: **4 incumbents identified**, **2 ambiguous**, and 2 with no live award to the protester in those offices.
+- **Outcomes of the 4:**
+  - **1 YES** (`DEAC5210NA29739`: an extension modification, 7 months).
+  - **1 NO** (`HHSN272201600042C`).
+  - **2 UNDECIDABLE**: no extension in the history, but the bridge-award search hit its 100-result cap. Under the registered
+    rule a NO can't be concluded, so they stay undecidable. The cap is not changed after seeing these results.
+- **Combined, first and second registered pass** (fixed 100):
+  - **22 YES / 16 NO** decidable, 3 not at risk, 59 undecidable.
+  - Undecidable reasons: 49 no incumbent identified, 7 ambiguous, 3 bridge search failed.
+  - Rate: 22 of 38 (58%). The first-pass result (21 of 36) stands as the original; this is a second pass, not a revision.
+- **Process note:** the first run of pass b came back all UNDECIDABLE. `history.mts` read `--max-wait-min` as NaN when the flag
+  was absent, so the downloads were never collected. That was fixed in `63403d42`, and the rerun completed all 45 histories.
+  Each pass now has its own history file (`history-v2.json`, `history-v2b.json`).
+
+**Reading:** the second pass adds little. The constraint is the warehouse's solicitation link, not the decision rules. Reaching
+50 would need a different identification source:
+- the solicitation's SAM.gov award notice, which names the awardee and the contract number (needs the SAM key, so a local job);
+- or a wider population with a new hand check.
+Either is a third registered step, not a change to these two.
+
+## v2 result (2026-12-11, registered protocol; supersedes the pilot figures below)
+
+**Status: still measuring. The target of 50 decidable cases was not met (36).** Rules were registered before collection in
+[`protocol-v2.md`](protocol-v2.md) (commit `6e8a2b13`). Headline numbers: [`score-v2.json`](score-v2.json). Every case and its
+reason: [`cases-v2.csv`](cases-v2.csv). Scripts: `scripts/gao-protest-time/` (`identify.mts` → `history.mts` → `score.mts`;
+the rules themselves are in `decide.ts`, with 14 unit tests in `tests/unit/gao-protest-time-decide.unit.test.ts`).
+
+What is new: USAspending's public per-award download carries the period-of-performance end date **on every action**
+(`TransactionHistory` file). The pilot couldn't see that, which is why 20 of its 38 cases were unknown.
+
+- **Population:** the same 100 hand-verified incumbent protests (fixed).
+  - **40 incumbents identified**: 21 by the solicitation's office code plus name plus live at filing; 19 from the pilot's verified matches.
+  - **5 ambiguous** (two candidate awards ending within 30 days of each other).
+  - **55 not identified.** Causes: no award to the protester under the solicitation's office live at filing; the protester's name
+    matches more than 3,000 awards; or the decision names no solicitation. Raising the search cap from 5 to 30 pages added none.
+  - All 40 action histories downloaded completely.
+- **Outcomes:** **21 YES, 15 NO, 3 NOT AT RISK** (the contract already ran more than 180 days past the decision), **61 UNDECIDABLE**
+  (55 not identified, 5 ambiguous, 1 bridge search failed). None were dropped.
+- **Rate (decidable, at risk):** an extension or bridge was signed during the protest or within 180 days of the decision in
+  **21 of 36 (58%; 95% Wilson range about 42-73%)**. Leaving out the 4 cases extended only through option exercises (a scheduled
+  option is not time a protest bought): **17 of 32 (53%; about 36-69%)**. By identification rule: office code 13 of 20,
+  pilot match 8 of 16.
+- **How (YES cases can have more than one type):** option exercise 14, extension modification 14, bridge award 3. Hand-read window
+  actions include "THIS BRIDGE MODIFICATION WILL EXTEND", "EXECUTE 30 DAY OPTION PERIOD 1" and month-by-month option steps.
+  Short options and month-by-month steps are how agencies keep an incumbent working while a protest runs.
+- **How long:** months added median **5.0** (n = 21, range 0.7-39.6). The median is still 5.0 without the option-only cases (n = 17).
+  The 39.6 is inflated: that record's end date had lapsed two years before the protest (`HHSM500T0007`). One other YES has an
+  end date before filing (`VA24416J0006`). Both are kept as the rules decide them.
+- **By GAO outcome:** denied 20 YES / 14 NO; sustained 1 / 1; dismissed 0 / 0 (all 4 undecidable). Descriptive only: too few
+  sustained cases to compare.
+- **Cross-check against the pilot's hand reading** (a different method: wording of modifications): on the 12 cases where both
+  identified the same award and both decided, **11 agree** (5 YES, 6 NO). The exception is `N6523618F3045`, which the pilot read as
+  NO. v2 finds a 3-day, $230K, sole-source (FAR 6.302-1) order to the incumbent starting just after its order ended. By the
+  registered rule (≤ 12 months, not competed) that is a bridge, but it is a borderline one.
+
+**Reading:** in the decidable cases, more often than not the losing incumbent kept working (through an extension, a short option
+or a bridge) during the protest or soon after the decision. The sample is small (36), the range is wide, and **timing is not
+cause**: agencies extend for many reasons, and the data can't show which extensions the protest caused. Not publishable yet.
+
+**To reach 50+ decidable cases** (needs a new registered step, not a change to this one):
+- (a) identify the 55 through the follow-on award: in BigQuery `awards`, `solicitation_identifier` = the solicitation the decision
+  names gives the award the protest was about, and its office and dates narrow the incumbent search (Codex Local, read-only);
+- (b) widen the population with the next GAO candidates (the 148-candidate rule has been exhausted; a looser incumbent sentence
+  match would need a new hand check).
+
 ## Verified recount (2026-12-10, supersedes the Results headline below)
 
 The first pass counted matches that cannot be checked. Recounted on matches where the contract number is complete
