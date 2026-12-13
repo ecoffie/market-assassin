@@ -9,9 +9,16 @@
  *   4. evidence older than EVIDENCE_RETENTION_DAYS is never read.
  * No address leaves this module: a sample carries `account_<n>`, never the owner's email.
  * Unknown is never zero: a failed read makes the run incomplete and the alert says so.
+ *
+ * Cut evidence is never read as complete (evidence-policy.ts stores at most EVIDENCE_MAX_RESULTS results, each cut at
+ * EVIDENCE_MAX_CHARS with `… [cut]`): the sample is marked `evidence_truncated`, and a finding that only means "not in
+ * the stored evidence" (an invented entity, an unsourced contact or figure, an unsupported absence) is UNKNOWN on a
+ * truncated sample, never a hard fail on its own.
+ * Verdicts persist one row per sampled message (`qualitySampleRow`): ids, labels, models, counts and flags only, never
+ * question, answer or evidence text and never an address. A failed write makes the run incomplete.
  */
 import { answerGates, freshnessViolations, type GateViolation } from './answer-gates';
-import { businessInfoTouched, evidenceEligibility, EVIDENCE_RETENTION_DAYS, type PlanResolver } from '@/lib/chat/evidence-policy';
+import { businessInfoTouched, evidenceEligibility, EVIDENCE_MAX_RESULTS, EVIDENCE_RETENTION_DAYS, type PlanResolver } from '@/lib/chat/evidence-policy';
 
 export type SessionRow = { id: string; user_email: string | null };
 export type MessageRow = { id: string; session_id: string; role: 'user' | 'assistant'; content: string; created_at: string; trace: Record<string, unknown> | null };
@@ -37,7 +44,19 @@ export type Sample = {
   answering_model: string | null;
   finish_reason: string | null;
   evidence: string[] | null;
+  /** Tool results the turn produced (trace.tool_executions); more than EVIDENCE_MAX_RESULTS means some were not stored. */
+  tool_result_count?: number;
 };
+
+/** The marker buildEvidence (evidence-policy.ts) appends to a result it cut at EVIDENCE_MAX_CHARS. */
+export const EVIDENCE_CUT_MARKER = '… [cut]';
+
+/** True when the stored evidence is not the whole of what the tools returned: a cut result, or results dropped. */
+export function evidenceTruncated(evidence: readonly string[] | null, toolResultCount?: number): boolean {
+  if (!evidence) return false;
+  if (evidence.some((e) => e.includes(EVIDENCE_CUT_MARKER))) return true;
+  return (toolResultCount ?? 0) > EVIDENCE_MAX_RESULTS || evidence.length > EVIDENCE_MAX_RESULTS;
+}
 
 export type SampleRead = {
   samples: Sample[];
@@ -104,11 +123,12 @@ export async function sampleEvidenceAnswers(db: SampleDb, opts: { since: Date; n
     .map((row) => {
       const v = verdict.get(keyOf(row.session_id))!;
       const q2 = (questionsBySession.get(row.session_id) ?? []).filter((m) => m.created_at <= row.created_at).sort((x, y) => y.created_at.localeCompare(x.created_at))[0];
-      const t = (row.trace ?? {}) as { answer?: { model?: string; finish_reason?: string | null }; model?: string; evidence?: unknown };
+      const t = (row.trace ?? {}) as { answer?: { model?: string; finish_reason?: string | null }; model?: string; evidence?: unknown; tool_executions?: unknown };
       return {
         account: v.label!, basis: v.basis!, message_id: row.id, question: q2?.content ?? '', answer: row.content,
         answering_model: t.answer?.model ?? t.model ?? null, finish_reason: t.answer?.finish_reason ?? null,
         evidence: Array.isArray(t.evidence) ? t.evidence.map(String) : null,
+        tool_result_count: Array.isArray(t.tool_executions) ? t.tool_executions.length : undefined,
       };
     });
   return { samples, complete: true, excluded };
@@ -129,8 +149,15 @@ export type Score = {
   invented_entities: string[] | null;
   judge_model: string | null;
   unknown_reason: string | null;
+  /** The stored evidence was cut or incomplete: grounded findings against it are unknown, not failures. */
+  evidence_truncated: boolean;
+  /** Evidence results stored for this turn; null = none stored. */
+  evidence_result_count: number | null;
   failed: boolean;
 };
+
+/** Gates whose finding means only "not in the stored evidence": on cut evidence the missing part may hold it. */
+const ABSENCE_GATES = new Set<GateViolation['gate']>(['unsourced_contact', 'unsupported_absence']);
 
 export async function scoreSample(s: Sample, judge: JudgeFn | null): Promise<Score> {
   const freshness = freshnessViolations(s.answer);
@@ -155,8 +182,73 @@ export async function scoreSample(s: Sample, judge: JudgeFn | null): Promise<Sco
       }
     }
   }
-  const failed = freshness.length > 0 || incomplete || (gates?.length ?? 0) > 0 || (invented?.length ?? 0) > 0;
-  return { account: s.account, message_id: s.message_id, answering_model: s.answering_model, freshness, incomplete_answer: incomplete, gates, invented_entities: invented, judge_model: judgeModel, unknown_reason: unknown, failed };
+  const truncated = evidenceTruncated(s.evidence, s.tool_result_count);
+  // On truncated evidence an absence finding cannot be confirmed: it is unknown, never a hard fail on its own.
+  const hardGates = (gates ?? []).filter((g) => !(truncated && ABSENCE_GATES.has(g.gate)));
+  const unconfirmed = truncated ? (gates ?? []).length - hardGates.length + (invented?.length ?? 0) : 0;
+  if (unconfirmed > 0) {
+    const why = `evidence truncated: ${unconfirmed} not-in-evidence finding(s) cannot be confirmed against cut evidence`;
+    unknown = unknown ? `${unknown}; ${why}` : why;
+  }
+  const failed = freshness.length > 0 || incomplete || hardGates.length > 0 || (!truncated && (invented?.length ?? 0) > 0);
+  return {
+    account: s.account, message_id: s.message_id, answering_model: s.answering_model, freshness, incomplete_answer: incomplete, gates,
+    invented_entities: invented, judge_model: judgeModel, unknown_reason: unknown, evidence_truncated: truncated,
+    evidence_result_count: s.evidence ? s.evidence.length : null, failed,
+  };
+}
+
+/** The persisted verdict: exactly these keys. No question, answer, evidence or finding text, and no address. */
+export type QualitySampleRow = {
+  run_id: string;
+  sampled_at: string;
+  message_id: string;
+  account_label: string;
+  evidence_basis: string;
+  answering_model: string | null;
+  judge_model: string | null;
+  judge_rubric_hash: string | null;
+  evidence_truncated: boolean;
+  evidence_result_count: number | null;
+  /** Check id -> number of findings (freshness_date and the answer-gate ids). Counts only, never the finding text. */
+  deterministic_flags: Record<string, number>;
+  /** null = the judge did not run (unknown), never 0. */
+  invented_entities_count: number | null;
+  incomplete_answer: boolean;
+  failed: boolean;
+  unknown_reason: string | null;
+};
+
+export function qualitySampleRow(runId: string, sampledAt: string, s: Pick<Sample, 'account' | 'basis'>, score: Score): QualitySampleRow {
+  const flags: Record<string, number> = {};
+  if (score.freshness.length) flags.freshness_date = score.freshness.length;
+  for (const g of score.gates ?? []) bump(flags, g.gate);
+  return {
+    run_id: runId, sampled_at: sampledAt, message_id: score.message_id, account_label: s.account, evidence_basis: s.basis,
+    answering_model: score.answering_model, judge_model: score.judge_model, judge_rubric_hash: null,
+    evidence_truncated: score.evidence_truncated, evidence_result_count: score.evidence_result_count, deterministic_flags: flags,
+    invented_entities_count: score.invented_entities ? score.invented_entities.length : null,
+    incomplete_answer: score.incomplete_answer, failed: score.failed,
+    // A judge error message is not ours to store: keep the category only.
+    unknown_reason: score.unknown_reason?.replace(/judge failed: [^;]*/, 'judge failed') ?? null,
+  };
+}
+
+export interface ResultStore {
+  /** Upsert by message_id. */
+  upsert(rows: QualitySampleRow[]): PromiseLike<{ error: { message: string } | null }>;
+}
+
+/** Store the run's verdicts. Returns the rows written, or the error (the run is then incomplete, never clean). */
+export async function persistQualitySample(store: ResultStore, rows: QualitySampleRow[]): Promise<{ written: number; error: string | null }> {
+  if (!rows.length) return { written: 0, error: null };
+  try {
+    const r = await store.upsert(rows);
+    if (r.error) return { written: 0, error: r.error.message.slice(0, 160) };
+  } catch (e) {
+    return { written: 0, error: String((e as Error)?.message || e).slice(0, 160) };
+  }
+  return { written: rows.length, error: null };
 }
 
 export type QualityReport = {
@@ -167,6 +259,11 @@ export type QualityReport = {
   sampled: number;
   failed: number;
   unknown: number;
+  /** Sampled answers whose stored evidence was cut or incomplete. */
+  truncated: number;
+  /** Verdict rows stored; null = not written (dry run). */
+  persisted: number | null;
+  write_error: string | null;
   scores: Score[];
 };
 
@@ -179,8 +276,16 @@ export function qualityReport(read: SampleRead, scores: Score[], since: Date): Q
     sampled: scores.length,
     failed: scores.filter((s) => s.failed).length,
     unknown: scores.filter((s) => s.unknown_reason).length,
+    truncated: scores.filter((s) => s.evidence_truncated).length,
+    persisted: null,
+    write_error: null,
     scores,
   };
+}
+
+/** Fold a persistence result into the report: a failed write makes the run incomplete. */
+export function withPersistence(r: QualityReport, p: { written: number; error: string | null }): QualityReport {
+  return { ...r, persisted: p.error ? 0 : p.written, write_error: p.error, complete: r.complete && !p.error };
 }
 
 /** The alert, or null on a fully-read day where every sampled answer passed every check that could run AND none was unknown. */
@@ -188,7 +293,10 @@ export function qualityAlert(r: QualityReport): { subject: string; html: string 
   if (r.complete && r.failed === 0 && r.unknown === 0) return null;
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const parts: string[] = [];
-  if (!r.complete) parts.push(`<p><b>Sample incomplete</b>: ${esc(r.read_error ?? 'read failed')}. Quality is unknown for this day, not clean.</p>`);
+  if (!r.complete) {
+    const why = [r.read_error, r.write_error ? `verdicts NOT stored: ${r.write_error}` : null].filter(Boolean).join('; ') || 'read failed';
+    parts.push(`<p><b>Sample incomplete</b>: ${esc(why)}. Quality is unknown for this day, not clean.</p>`);
+  }
   const failed = r.scores.filter((s) => s.failed);
   if (failed.length) {
     parts.push(`<ul>${failed.map((s) => {
@@ -203,8 +311,10 @@ export function qualityAlert(r: QualityReport): { subject: string; html: string 
   }
   if (r.unknown) parts.push(`<p>${r.unknown} of ${r.sampled} answer(s) could not be grounded (${esc([...new Set(r.scores.map((s) => s.unknown_reason).filter(Boolean))].join('; '))}): unknown, not passed.</p>`);
   const ex = Object.entries(r.excluded).map(([k, v]) => `${k} ${v}`).join(', ');
-  parts.push(`<p>Eligible owners only (internal, listed test, free plan; re-checked now). Window from ${r.window_from}. Sampled ${r.sampled}, failed ${r.failed}, unknown ${r.unknown}.${ex ? ` Excluded, never scored: ${esc(ex)}.` : ''}</p>`);
-  const subject = !r.complete
+  parts.push(`<p>Eligible owners only (internal, listed test, free plan; re-checked now). Window from ${r.window_from}. Sampled ${r.sampled}, failed ${r.failed}, unknown ${r.unknown}, evidence truncated ${r.truncated}.${ex ? ` Excluded, never scored: ${esc(ex)}.` : ''}</p>`);
+  const subject = r.write_error
+    ? 'Ask Mindy quality sample incomplete: verdicts not stored'
+    : !r.complete
     ? 'Ask Mindy quality sample incomplete: quality unknown, not clean'
     : `Ask Mindy quality sample: ${r.failed} failed, ${r.unknown} unknown of ${r.sampled}`;
   return { subject, html: parts.join('') };
