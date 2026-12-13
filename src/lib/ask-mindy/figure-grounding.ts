@@ -113,3 +113,9 @@ export function ungroundedFiguresInText(text: string, evidence: string): string[
   }
   return [...bad];
 }
+
+/** Figures stated in the text that the evidence DOES contain (exact text as written, de-duplicated). */
+export function groundedFiguresInText(text: string, evidence: string): string[] {
+  const bad = new Set(ungroundedFiguresInText(text, evidence));
+  return [...new Set([...moneyIn(text).map((x) => x.text), ...datesIn(text).map((x) => x.text)])].filter((t) => !bad.has(t));
+}

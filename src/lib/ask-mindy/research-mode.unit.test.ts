@@ -116,6 +116,21 @@ describe('figure check after the loop (#2442 on research answers)', () => {
     expect(r.text.split('\n')[0]).toMatch(/^I could not fully verify this answer/);
     expect(r.text).toContain('These figures could not be traced to the data: $4.2M.');
   });
+  it('a rewrite that wipes checked figures is refused: the original is kept and the bad figure disclosed (gate r10:R7)', async () => {
+    const text = 'GSA CALC+ rates: analyst $95.10, senior $142.50, lead $160.00, manager $175.25. Total $9.9M.';
+    const evidence = ['labor rates 95.10 142.50 160.00 175.25 (hourly) $95.10 $142.50 $160.00 $175.25'];
+    const revise = vi.fn(async () => 'No tool output is visible in this conversation. All rates: not established.');
+    const r = await groundAnswer({ text, evidence, revise });
+    expect(revise.mock.calls[0][0]).toMatch(/change ONLY those figures/);
+    expect(r.text).toContain('$142.50');
+    expect(r.text).not.toMatch(/No tool output is visible/);
+    expect(r).toMatchObject({ revised: false, disclosed: true, untraceable: ['$9.9M'] });
+  });
+  it('a rewrite that only removes the flagged figure is used', async () => {
+    const text = 'Rates $95.10 and $142.50. Total $9.9M.';
+    const r = await groundAnswer({ text, evidence: ['$95.10 $142.50'], revise: async () => 'Rates $95.10 and $142.50. Total not established.' });
+    expect(r).toMatchObject({ text: 'Rates $95.10 and $142.50. Total not established.', revised: true, disclosed: false });
+  });
   it('a grounded answer is untouched', async () => {
     const revise = vi.fn();
     expect(await groundAnswer({ text: 'Worth $1.2M.', evidence: ['obligated $1.2M'], revise })).toMatchObject({ text: 'Worth $1.2M.', revised: false, disclosed: false });

@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import {
+  uncitedToolContacts,
   harnessEnabledFor, harnessModel, harnessEffort, harnessRequirements, evidenceStatus, resultStatus, createHarnessGate, entityNames, ungroundedNames,
   HARNESS_TEMPLATES, HARNESS_MAX_CONTINUATIONS,
 } from './harness';
@@ -163,5 +164,58 @@ describe('the loop hook', () => {
     const create = vi.fn(async () => msg([{ type: 'text', text: 'Only.' }], 'end_turn'));
     const r = await runResearchLoop({ ...base, client: { messages: { create } } as never, execute: async () => [] });
     expect(r).toMatchObject({ text: 'Only.', steps: 1 });
+  });
+});
+
+describe('gate run 2026-12-13 blockers', () => {
+  const findResult = JSON.stringify({ result_state: 'partial', open_now: [{ notice: 'X' }], coming_back: { result_state: 'unavailable' } });
+  it('a named solicitation id gets the record template: no market search is required', () => {
+    const g = createHarnessGate('What is the status of N0018927Q0042?');
+    expect(g.type).toBe('known_solicitation');
+    expect(g.requirements.flatMap((x) => x.tools)).not.toContain('find_opportunities');
+    // Record found: no continuation pushes a find.
+    const note = g.review({ draft: 'It is open.', calls: [{ tool: 'lookup_solicitation', content: JSON.stringify({ result_state: 'confirmed' }) }], evidence: '', step: 1 });
+    expect(note ?? '').not.toMatch(/find_opportunities/);
+  });
+  it('a past bid is a record question too', () => {
+    expect(createHarnessGate('What happened to the bid we submitted for the Tinker roofing job?').type).toBe('known_solicitation');
+  });
+  it.each([
+    'We do grounds maintenance and want to sell to the Air Force',
+    "Where's the money for fire alarm inspection?",
+    'Are there any opportunities for translation services?',
+  ])('a broad find ask is first_value: one find, no extra passes, no qualification questions (%s)', (q) => {
+    const g = createHarnessGate(q);
+    expect(g.type).toBe('first_value');
+    expect(g.prompt).toMatch(/Do not ask about the company, set-aside/);
+    expect(g.prompt).not.toMatch(/set-asides\)/);
+    const calls = [{ tool: 'find_opportunities', content: findResult }];
+    expect(g.review({ draft: 'Here is where the money is. Which sounds closest?', calls, evidence: findResult, step: 2 })).toBeNull();
+    expect(g.continuations).toBe(0);
+    expect(g.log.map((x) => x.action)).toEqual(['accept']);
+  });
+  it('a specific ask keeps its own template even when it is a find', () => {
+    expect(createHarnessGate('Which contracts for janitorial work at the VA are expiring next year?').type).toBe('recompete');
+  });
+  it('a tool-backed contact on a line without [n] gets one citation fix, never a removal', () => {
+    const ev = '{"contacts":[{"name":"Dana Roe","email":"dana.roe@us.af.mil"}]}';
+    const g = createHarnessGate('Who should I contact at Robins about painting?');
+    const calls = [
+      { tool: 'search_federal_contacts', content: JSON.stringify({ result_state: 'confirmed' }) },
+      { tool: 'search_past_contracts', content: JSON.stringify({ result_state: 'confirmed' }) },
+    ];
+    let note: string | null = null;
+    for (let step = 3; step < 8; step++) {
+      note = g.review({ draft: 'Contact Dana Roe, dana.roe@us.af.mil.', calls, evidence: ev, step });
+      if (!note || g.log.at(-1)?.action === 'claim_fix') break;
+    }
+    expect(g.log.at(-1)?.action).toBe('claim_fix');
+    expect(note).toMatch(/citation check: .*dana\.roe@us\.af\.mil/);
+    expect(note).not.toMatch(/Remove only these/);
+    expect(g.review({ draft: 'Contact Dana Roe, dana.roe@us.af.mil [1].', calls, evidence: ev, step: 9 })).toBeNull();
+    expect(g.residual).toEqual([]);
+  });
+  it('an email not in the evidence is not a citation issue (the fact check owns it)', () => {
+    expect(uncitedToolContacts('Write to x.y@army.mil', '{"email":"a.b@army.mil"}')).toEqual([]);
   });
 });

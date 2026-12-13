@@ -14,7 +14,8 @@
  *    one claim-check rewrite for figures, contacts, absence claims, unavailable-as-zero and unsourced names).
  * The model investigates and writes. Research mode's limits (calls, deadline) still apply on top.
  */
-import { factViolations } from '@/lib/chat/eval/benchmark-grade';
+import { classifyFindIntent } from '@/lib/chat/tool-selection';
+import { factViolations, uncitedContacts } from '@/lib/chat/eval/benchmark-grade';
 
 type Env = Record<string, string | undefined>;
 
@@ -108,13 +109,39 @@ export const HARNESS_TEMPLATES: readonly Template[] = [
   ] },
 ];
 
+/** A named solicitation (an id or a past bid): the record itself is the evidence, never a market search. */
+const SOLICITATION_RECORD = ['lookup_solicitation', 'get_solicitation_documents', 'get_solicitation_incumbent', 'find_predecessor_award', 'get_award_detail'];
+/** Broad first-value FIND types (P2): one find_opportunities call, presented, one refine. Specific asks keep their own template. */
+const FIRST_VALUE_OVER = new Set(['general', 'open_search', 'company_market']);
+
 export function harnessRequirements(question: string): { type: string; requirements: Requirement[] } {
+  // Gate run 2026-12-13: the general template sent known-id turns to find_opportunities after lookup_solicitation,
+  // and its checklist plus continuations broke the P2 first-turn rules. The planner's own intent classes decide first.
+  const intent = classifyFindIntent(question);
+  if (intent === 'KNOWN_ID' || intent === 'HISTORICAL') {
+    return { type: 'known_solicitation', requirements: [r('record', 'the solicitation record itself (status, buyer, dates, documents or award)', SOLICITATION_RECORD, true)] };
+  }
   const t = HARNESS_TEMPLATES.find((x) => x.match.test(question));
+  const type = t?.type ?? 'general';
+  if (intent === 'CURRENT_FIND' && FIRST_VALUE_OVER.has(type)) {
+    return { type: 'first_value', requirements: [r('find', 'where the money is: one find_opportunities call, every horizon it returns', ['find_opportunities'], true)] };
+  }
   return t ? { type: t.type, requirements: t.requirements } : { type: 'general', requirements: [r('evidence', 'retrieved evidence for every claim', [...OPEN, ...BUYERS], true)] };
 }
 
+/** Types whose rules fix the number of calls: no extra research passes and no final-step note, only the claim check. */
+const NO_EXTRA_PASSES = new Set(['first_value']);
+
 /** The per-turn instruction (system, after the cache breakpoint). */
-export function harnessPrompt(reqs: readonly Requirement[]): string {
+export function harnessPrompt(reqs: readonly Requirement[], type = ''): string {
+  if (type === 'first_value') {
+    return [
+      "Mindy's rules for this question (a broad \"where is the work\" ask):",
+      '- Call find_opportunities once with the customer\'s words, present what it returns (open now, coming back, coming soon; an unavailable horizon is a gap, never zero), then ask at most ONE plain-English refinement question and stop.',
+      '- Do not ask about the company, set-aside or certification status, size, clearance, NAICS, PSC, ATO or vehicles, and do not use those terms unless the customer already did.',
+      'Name only companies, offices, installations and programs that appear in the tool results. Do not add a name from memory, even a well-known one.',
+    ].join('\n');
+  }
   const core = reqs.filter((x) => x.core);
   const extra = reqs.filter((x) => !x.core);
   return [
@@ -123,6 +150,7 @@ export function harnessPrompt(reqs: readonly Requirement[]): string {
     ...extra.map((x) => `- if useful: ${x.need}`),
     'Lead the answer with the specific records you find (notice titles and numbers, incumbents, end dates, amounts, set-asides, named offices or contacts). Context comes after the records.',
     'Name only companies, offices, installations and programs that appear in the tool results. Do not add a name from memory, even a well-known one.',
+    'Every line that gives a contact (email or phone) carries the citation marker [n] of its source, listed in Sources.',
   ].join('\n');
 }
 
@@ -177,8 +205,15 @@ export function finalStepNote(st: readonly RequirementStatus[], draft: string): 
   ].join('\n');
 }
 
-export const claimFixNote = (violations: readonly string[]) =>
-  `Mindy claim check: these figures, dates, contacts or names are not in the tool evidence: ${violations.slice(0, 12).join('; ')}. Remove only these, or replace them with values from the tool results. Keep every other record and sentence exactly as it is, and return the full answer.`;
+export const claimFixNote = (violations: readonly string[]) => {
+  const uncited = violations.filter((v) => v.startsWith(UNCITED)).map((v) => v.slice(UNCITED.length));
+  const bad = violations.filter((v) => !v.startsWith(UNCITED));
+  return [
+    bad.length ? `Mindy claim check: these figures, dates, contacts or names are not in the tool evidence: ${bad.slice(0, 12).join('; ')}. Remove only these, or replace them with values from the tool results.` : '',
+    uncited.length ? `Mindy citation check: these contacts are in the tool results but their line has no citation marker: ${uncited.slice(0, 12).join('; ')}. Keep each contact and add on its line the [n] of the source it came from (the notice or page), listed in Sources.` : '',
+    'Keep every other record and sentence exactly as it is, and return the full answer.',
+  ].filter(Boolean).join(' ');
+};
 
 // ── Name check (new in the port) ─────────────────────────────────────────────────────────────────────────────────
 const CORP_SUFFIX = /^(llc|l l c|inc|incorporated|corp|corporation|co|company|ltd|llp|lp|pllc|pc|jv)$/;
@@ -250,10 +285,18 @@ export function ungroundedNames(answer: string, evidence: string): string[] {
 }
 
 /** Every claim-check finding: v2's fact checks plus the name check. */
+const UNCITED = 'contact without its [n] citation: ';
+/** Contacts the tools returned, stated on a line with no citation marker (gate run 2026-12-13, bench sourcing). */
+export function uncitedToolContacts(answer: string, evidence: string): string[] {
+  const ev = evidence.toLowerCase();
+  return [...new Set(uncitedContacts(answer).filter((e) => ev.includes(e.toLowerCase())))];
+}
+
 export function harnessViolations(answer: string, evidence: string): string[] {
   return [
     ...factViolations({ answer, evidence }),
     ...ungroundedNames(answer, evidence).map((n) => `name not in the tool results: ${n}`),
+    ...uncitedToolContacts(answer, evidence).map((e) => `${UNCITED}${e}`),
   ];
 }
 
@@ -279,7 +322,7 @@ export function createHarnessGate(question: string) {
   return {
     type,
     requirements,
-    prompt: harnessPrompt(requirements),
+    prompt: harnessPrompt(requirements, type),
     log,
     get continuations() { return continuations; },
     /** What the claim check still found in the accepted answer (traced; the route's own guards run after). */
@@ -287,10 +330,11 @@ export function createHarnessGate(question: string) {
     review(a: { draft: string; calls: readonly HarnessCall[]; evidence: string; step: number }): string | null {
       const st = evidenceStatus(requirements, a.calls);
       const statuses = st.map((s) => ({ id: s.id, core: s.core, status: s.status }));
-      const more = continuations < HARNESS_MAX_CONTINUATIONS ? continuationNote(st, a.draft) : null;
+      const fixedCalls = NO_EXTRA_PASSES.has(type);
+      const more = !fixedCalls && continuations < HARNESS_MAX_CONTINUATIONS ? continuationNote(st, a.draft) : null;
       if (more) { continuations++; log.push({ step: a.step, action: 'continue', statuses }); return more; }
       const allConfirmed = st.every((s) => s.status === 'confirmed');
-      if (!finalised && (continuations > 0 || !allConfirmed)) { finalised = true; log.push({ step: a.step, action: 'final_step', statuses }); return finalStepNote(st, a.draft); }
+      if (!fixedCalls && !finalised && (continuations > 0 || !allConfirmed)) { finalised = true; log.push({ step: a.step, action: 'final_step', statuses }); return finalStepNote(st, a.draft); }
       const v = harnessViolations(a.draft, a.evidence);
       if (v.length && !rewritten) { rewritten = true; log.push({ step: a.step, action: 'claim_fix', violations: v.slice(0, 20) }); return claimFixNote(v); }
       residual = v;
