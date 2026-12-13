@@ -1,11 +1,20 @@
-# Can AI tell you who won a DoD contract? Turn on web search and ask for the amount
+# Can AI tell you who won a DoD contract? Check that it searched, and ask for the amount
 
 *Mindy Institute study draft, 2026-12-13. Not published. Publishing is Eric's call.*
 
+## From memory vs searched
+
+| Nine everyday models, 60 recent DoD awards each, asked carefully | Right (company and amount) | Wrong company named |
+|---|---|---|
+| **Answered from memory (no search)** | **0 of 540** | 3 |
+| **Searched the web** | **437 of 540 (81%)** | 8 |
+
 ## What to do differently
 
-1. **Turn web search on.** Without it, no model knew who won any of these contracts: all nine models answered
-   "unknown" on all 60 when asked carefully. With web search, most found most of them.
+1. **Check that it searched.** Most chat apps (ChatGPT, Copilot, Claude) now search the web on their own, but not for
+   every question, and the Gemini app searches less often. From memory, no model could name a single winner: every
+   model answered "unknown" (Llama 4 Maverick named a wrong company 3 times). When it searched, 437 of 540 answers
+   were fully right. An answer with no source link came from memory: ask it to search, or ask for the source.
 2. **Give the contract number and ask for three things: the winner, the amount and the source link.** Asked plainly
    ("Who won DoD contract X and for how much?"), models often named the winner but dropped or garbled the amount.
    GPT-4o went from 52 fully right to 33, Sonnet 5.5 from 53 to 19, Luna from 55 to 42.
@@ -64,6 +73,10 @@ with web search gets close on this narrow question. Mindy's edge is the question
 every Army counter-drone award last quarter.
 
 ## Limits
+
+- Whether an app searches is its own decision. Secondary sources (2026) say ChatGPT, Copilot and the newer Claude
+  app search automatically when they judge it helps; one outside measurement had ChatGPT and Copilot searching on
+  about 97-98% of answers and the Gemini app on about 41%. Not confirmed with the vendors.
 
 - One kind of question: who won a known contract number. Broader questions ("who is winning this work") are harder
   for every model and are not tested here.
