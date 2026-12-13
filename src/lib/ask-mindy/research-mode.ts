@@ -326,7 +326,7 @@ export async function runResearchLoop(a: {
    * Harness v2 (src/lib/ask-mindy/harness, ASK_MINDY_HARNESS, preview + allowlist only). When the model answers with no
    * tool call, the harness may send it back (a continuation, the final step or a claim fix). Absent = unchanged loop.
    */
-  harness?: { onAnswer(answer: string, calls: Array<{ tool: string; result_excerpt: string }>): string | null };
+  harness?: { onAnswer(answer: string, calls: Array<{ tool: string; result_excerpt: string; is_error?: boolean }>): string | null };
 }): Promise<LoopResult> {
   const now = a.now ?? Date.now;
   const t0 = now();
@@ -346,7 +346,7 @@ export async function runResearchLoop(a: {
   let steps = 0;
   let forced: StopReason | null = null;
   /** The turn's tool calls and results, for the harness evidence check (collected only when a harness is set). */
-  const harnessCalls: Array<{ tool: string; result_excerpt: string }> = [];
+  const harnessCalls: Array<{ tool: string; result_excerpt: string; is_error?: boolean }> = [];
 
   while (true) {
     if (!forced) {
@@ -429,7 +429,7 @@ export async function runResearchLoop(a: {
         const f = fullResult(r.content);
         if (f.cut) resultsCut.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', chars: f.cut });
         evidence.push(r.content);
-        if (a.harness) harnessCalls.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', result_excerpt: r.content });
+        if (a.harness) harnessCalls.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', result_excerpt: r.content, ...(r.isError ? { is_error: true } : {}) });
         return { type: 'tool_result', tool_use_id: r.id, content: f.content, ...(r.isError ? { is_error: true } : {}) };
       });
       for (const u of over) blocks.push({ type: 'tool_result', tool_use_id: String(u.id), content: 'Not run: the tool-call limit for this answer was reached. Answer from what you have.', is_error: true });

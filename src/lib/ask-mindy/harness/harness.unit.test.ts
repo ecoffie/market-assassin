@@ -170,3 +170,60 @@ describe('research loop hook', () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 });
+
+/** Codex review of 119a159a (CHANGES REQUESTED): each reproduced case is a regression test. */
+describe('review fixes: a failed tool is never evidence', () => {
+  // The real refusal shape from chat-tool-executor (timeout / failure): isError true, no result_state.
+  const timeout = '{"ok":false,"state":"unavailable","error_category":"tool_timeout","message":"This lookup timed out, so its data is unavailable. Do not treat it as an empty result."}';
+  const reqs = requirementsForV2('Which contracts are expiring?').requirements;
+  it('the app refusal JSON (ok:false / state unavailable) is unavailable, not confirmed, even without isError', () => {
+    const st = statusV2(reqs, [{ tool: 'get_expiring_contracts', result_excerpt: timeout }, { tool: 'search_past_contracts', result_excerpt: timeout }]);
+    expect(st.filter((s) => s.core).map((s) => s.status)).toEqual(['unavailable', 'unavailable']);
+    expect(continuationV2(st, 'DRAFT')).toContain('unavailable');
+  });
+  it('a call flagged isError is unavailable whatever its text', () => {
+    const st = statusV2(reqs, [{ tool: 'get_expiring_contracts', result_excerpt: 'x'.repeat(200), is_error: true }]);
+    expect(st.find((s) => s.id === 'recompete')?.status).toBe('unavailable');
+  });
+});
+
+describe('review fixes: the name check on real prose', () => {
+  const evidence = '{"office":"USACE TULSA DISTRICT","awardee":"ACME FEDERAL SERVICES LLC","site":"FORT HOOD"}';
+  it.each([
+    'Contact Tulsa District for details.',
+    'In the Tulsa District, awards totaled $1.2M.',
+    "Fort Hood's contracting office handles this.",
+    'Fort Hood’s office runs it.',
+  ])('grounded, passes: %s', (answer) => {
+    expect(nameViolations(answer, evidence)).toEqual([]);
+  });
+  it.each([
+    ["The Savannah District's work is open.", ['Savannah District']],
+    ['Team with Ridgeline, LLC or Acme Digital, Inc.', ['Ridgeline, LLC', 'Acme Digital, Inc']],
+  ])('ungrounded, flagged: %s', (answer, names) => {
+    expect(nameViolations(answer, evidence)).toEqual((names as string[]).map((n) => `name not in the tool results: ${n}`));
+  });
+  it('a markdown heading is not a name', () => {
+    expect(nameViolations('## Janitorial Services\nThe Tulsa District buys it.', evidence)).toEqual([]);
+  });
+  it('a name the customer asked about, or their own company, is grounded by the question or profile (createHarness context)', () => {
+    const h = createHarness('Is the Savannah District buying roofing?', { context: 'Company: Ridgeline Roofing LLC' });
+    const ok = [{ tool: 'find_opportunities', result_excerpt: '{"result_state":"none_found"}' }, { tool: 'search_past_contracts', result_excerpt: '{"result_state":"none_found"}' }];
+    h.onAnswer('d', ok); // status
+    const next = h.onAnswer('The Savannah District has nothing open; Ridgeline Roofing LLC should watch.', ok);
+    expect(next === null || !/name not in the tool results/.test(next)).toBe(true);
+  });
+});
+
+describe('review fixes: a cut-off reply never reaches the harness', () => {
+  it('stop_reason max_tokens: onAnswer is not called and the result is marked truncated', async () => {
+    const create = vi.fn(async (..._a: unknown[]) => ({ content: [{ type: 'text', text: 'Partial answ' }], stop_reason: 'max_tokens', usage: { input_tokens: 1, output_tokens: 1 } }));
+    const onAnswer = vi.fn(() => 'GO BACK');
+    const r = await runResearchLoop({
+      model: 'claude-haiku-5-5', system: 'S', conversation: [{ role: 'user', content: 'q' }], tools: [],
+      client: { messages: { create } } as never, execute: async () => [], harness: { onAnswer },
+    });
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(r).toMatchObject({ text: 'Partial answ', truncated: true });
+  });
+});

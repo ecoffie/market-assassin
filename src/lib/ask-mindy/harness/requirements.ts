@@ -114,17 +114,21 @@ function stateOf(text: string): Status {
   if (s === 'partial' || s === 'filter_not_applied') return 'partial';
   if (s === 'none_found') return 'confirmed_zero';
   if (s === 'unavailable') return 'unavailable';
+  // The app's own refusal shape (chat-tool-executor: failure, timeout, refusal) carries no result_state and does not
+  // start with ERROR: {"ok":false,"state":"unavailable",...}. It is never evidence (Codex review of #3355).
+  if (/\\?"ok\\?"\s*:\s*false\b/.test(text) || /\\?"state\\?"\s*:\s*\\?"unavailable/.test(text)) return 'unavailable';
   return text.trim().length > 40 ? 'confirmed' : 'unavailable'; // a tool without a result-state stamp that returned content
 }
 
-export type ToolCallEvidence = { tool: string; result_excerpt: string };
+/** One tool call of the turn. `is_error`: the executor marked it failed (timeout, refusal) — never evidence. */
+export type ToolCallEvidence = { tool: string; result_excerpt: string; is_error?: boolean };
 
 /** Mindy's evidence status per requirement, from the calls made so far. */
 export function statusV2(reqs: Req[], calls: ToolCallEvidence[]) {
   return reqs.map((req) => {
     let best: Status = 'not_investigated';
     const used = calls.filter((c) => req.tools.includes(c.tool));
-    for (const c of used) { const s = stateOf(c.result_excerpt); if (RANK[s] > RANK[best]) best = s; }
+    for (const c of used) { const s = c.is_error ? 'unavailable' : stateOf(c.result_excerpt); if (RANK[s] > RANK[best]) best = s; }
     const untried = req.tools.filter((t) => !used.some((c) => c.tool === t));
     return { id: req.id, need: req.need, status: best, untried, core: req.core };
   });

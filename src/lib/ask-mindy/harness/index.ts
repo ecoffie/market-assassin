@@ -54,7 +54,11 @@ export interface HarnessController {
   log: HarnessLogEntry[];
 }
 
-export function createHarness(question: string, opts: { attachments?: string } = {}): HarnessController {
+/**
+ * `attachments`: attached file text (grounds figures and names). `context`: the customer's own words and profile
+ * (grounds names only: a name the customer asked about, or their own company, is not invented).
+ */
+export function createHarness(question: string, opts: { attachments?: string; context?: string } = {}): HarnessController {
   const reqs = requirementsForV2(question);
   let continuations = 0;
   let finalised = false;
@@ -74,7 +78,7 @@ export function createHarness(question: string, opts: { attachments?: string } =
       const evidence = calls.map((c) => c.result_excerpt).join('\n');
       const v = [
         ...factViolations({ answer, evidence, attachments: opts.attachments ?? '' }),
-        ...nameViolations(answer, `${evidence}\n${opts.attachments ?? ''}`),
+        ...nameViolations(answer, `${evidence}\n${opts.attachments ?? ''}\n${question}\n${opts.context ?? ''}`),
       ];
       const rewrite = v.length > 0 && !rewritten;
       log.push({ step: 'claim_check', violations: v.slice(0, 20), rewrite });
