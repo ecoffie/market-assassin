@@ -60,7 +60,7 @@ vi.mock('@/lib/chat/generate-document-tool', async (orig) => {
 });
 vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { create: (...a: unknown[]) => h.create(...a) }; } }));
 
-const ENV_KEYS = ['OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ASK_MINDY_TRACE_EVENTS', 'VERCEL_ENV', 'ASK_MINDY_RESEARCH_EFFORT', 'ASK_MINDY_INTELLIGENCE_GATE', 'ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODE', 'ASK_MINDY_RESEARCH_MODE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODEL', 'VAULT_GENERATED_FILES', 'ASK_MINDY_HARNESS', 'ASK_MINDY_HARNESS_ALLOWLIST', 'ASK_MINDY_HARNESS_MODEL', 'ASK_MINDY_HARNESS_EFFORT'] as const;
+const ENV_KEYS = ['OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ASK_MINDY_TRACE_EVENTS', 'VERCEL_ENV', 'ASK_MINDY_RESEARCH_EFFORT', 'ASK_MINDY_INTELLIGENCE_GATE', 'ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODE', 'ASK_MINDY_RESEARCH_MODE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODEL', 'VAULT_GENERATED_FILES'] as const;
 const saved: Record<string, string | undefined> = {};
 const openaiCalls: string[] = [];
 const openaiTools: string[] = [];
@@ -445,81 +445,5 @@ describe('research mode in the chat route', () => {
   it('standard answers carry the least-competition / where-to-start method too', async () => {
     await ask('Where can I find opportunities where no one is bidding? I want to sell HVAC where there is the least competition.');
     expect(openaiSystems.join('\n')).toContain('LEAST COMPETITION / WHERE TO START');
-  });
-});
-
-describe('Mindy Agent Harness in research mode (ASK_MINDY_HARNESS)', () => {
-  const RQ = 'Who should I contact at the Army about HVAC work at Fort Cavazos?';
-  const harnessOn = () => { flagOn(); process.env.ASK_MINDY_HARNESS = 'true'; process.env.ASK_MINDY_HARNESS_ALLOWLIST = EMAIL; };
-
-  it('off: research answers at the first answer, with no harness prompt or trace', async () => {
-    flagOn();
-    await ask(RQ);
-    expect(h.create).toHaveBeenCalledTimes(2);
-    expect(JSON.stringify(h.create.mock.calls[0][0])).not.toContain('minimum evidence requirements');
-    expect((await savedTrace())?.harness).toBeUndefined();
-  });
-
-  it('on: the requirements ride in the prompt, an uninvestigated core requirement sends the model back, and the trace records it', async () => {
-    harnessOn();
-    const ev = await ask(RQ);
-    const first = h.create.mock.calls[0][0] as { system: Array<{ text: string }> };
-    expect(first.system[1].text).toContain('required: the buying office for that work and a named contact');
-    // The scripted model answers without any contact tool: the gate sends it back (twice), then asks for the final answer.
-    expect(h.create.mock.calls.length).toBeGreaterThanOrEqual(4);
-    expect(JSON.stringify(h.create.mock.calls[2][0])).toContain('Mindy evidence check');
-    expect(text(ev)).toContain('Navy recruiting campaign');
-    const trace = await savedTrace();
-    const harness = trace?.harness as { version: string; question_type: string; continuations: number; log: Array<{ action: string }> };
-    expect(harness).toMatchObject({ version: 'v2+names', question_type: 'contact', continuations: 2 });
-    expect(harness.log.map((l) => l.action)).toContain('final_step');
-  });
-
-  it('flag off is byte-identical to a harness-enabled deployment for a non-allowlisted account (requests and trace)', async () => {
-    const run = async () => {
-      h.create.mockClear(); h.inserts.length = 0;
-      let step = 0; // the same scripted model for both runs
-      h.create.mockImplementation(async () => (++step === 1
-        ? reply([{ type: 'tool_use', id: 'tu1', name: 'find_opportunities', input: { query: 'hvac' } }], 'tool_use')
-        : reply([{ type: 'text', text: 'Call the office ($1.2M).' }], 'end_turn')));
-      await ask(RQ);
-      const reqs = JSON.stringify(h.create.mock.calls.map((c) => c[0]));
-      const { total_ms: _t, ...trace } = ((await savedTrace()) ?? {}) as Record<string, unknown>;
-      return { reqs, trace: JSON.stringify(trace, (k, v) => (k === 'ms' || k === 'latency_ms' ? 0 : v)) };
-    };
-    flagOn();
-    const off = await run();
-    harnessOn(); process.env.ASK_MINDY_HARNESS_ALLOWLIST = 'someone-else@example.com'; process.env.ASK_MINDY_HARNESS_MODEL = 'claude-haiku-5-5';
-    const notListed = await run();
-    expect(notListed.reqs).toBe(off.reqs);
-    expect(notListed.trace).toBe(off.trace);
-    expect(off.reqs).not.toContain('minimum evidence requirements');
-  });
-
-  it('an account off the allowlist is unchanged, in production too', async () => {
-    harnessOn(); process.env.VERCEL_ENV = 'production'; process.env.ASK_MINDY_HARNESS_ALLOWLIST = 'someone-else@example.com';
-    await ask(RQ);
-    expect(h.create).toHaveBeenCalledTimes(2);
-    expect((h.create.mock.calls[0][0] as { model: string }).model).toBe('claude-opus-5-5');
-    expect((await savedTrace())?.harness).toBeUndefined();
-  });
-
-  it('a harness turn that errors still carries the harness marker in its trace', async () => {
-    harnessOn();
-    h.create.mockReset();
-    h.create.mockImplementation(async () => { throw Object.assign(new Error('overloaded'), { status: 529 }); });
-    await ask(RQ);
-    const trace = await savedTrace();
-    expect(trace?.stop).toBe('error');
-    expect(trace?.harness).toMatchObject({ version: 'v2+names', question_type: 'contact' });
-  });
-
-  it('ASK_MINDY_HARNESS_MODEL and _EFFORT move only harness turns', async () => {
-    harnessOn(); process.env.ASK_MINDY_HARNESS_MODEL = 'claude-haiku-5-5'; process.env.ASK_MINDY_HARNESS_EFFORT = 'medium';
-    await ask(RQ);
-    const first = h.create.mock.calls[0][0] as { model: string; output_config?: { effort?: string } };
-    expect(first.model).toBe('claude-haiku-5-5');
-    expect(first.output_config?.effort).toBe('medium');
-    expect((await savedTrace())?.model).toBe('claude-haiku-5-5');
   });
 });

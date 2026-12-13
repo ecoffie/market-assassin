@@ -1,0 +1,316 @@
+import { describe, it, expect, vi } from 'vitest';
+import { requirementsForV2, statusV2, continuationV2, finalStepV2, promptRequirementsV2 } from './requirements';
+import { namesIn, nameViolations } from './names';
+import { createHarness, harnessEnabledFor, harnessModel, uncitedToolContacts, HARNESS_MAX_CONTINUATIONS } from './index';
+import { runResearchLoop } from '../research-mode';
+
+/** Harness v2 in Ask Mindy research mode (Eric 2026-12-12). Synthetic names and records only. */
+
+const res = (tool: string, state: string, extra = '') => ({ tool, result_excerpt: `{"result_state":"${state}"${extra}}` });
+
+describe('requirement matching: plural and phrasing variants', () => {
+  it.each([
+    ['Who are my competitors for Navy IT?', 'competitor_landscape'],
+    ['Which competitor holds the VA janitorial contract?', 'competitor_landscape'],
+    ['Which industry days should I attend?', 'event_plan'],
+    ['Any upcoming industry day for USACE?', 'event_plan'],
+    ['Are there set-asides for SDVOSBs in Texas?', 'eligibility_goal'],
+    ['Which contracts are expiring next year?', 'recompete'],
+    ['What contracts are coming back in Ohio?', 'recompete'],
+    ['Which offices buy cyber services?', 'buyers'],
+    // Broad finds are first value (P2) since the in-app gate run 2026-12-13.
+    ['Where do I start as a new janitorial firm?', 'first_value'],
+    ['Build a market report for my company', 'company_market'],
+    ['Any open solicitations for roofing?', 'first_value'],
+    ['Explain the FAR part 15 process', 'general'],
+  ])('%s -> %s', (q, type) => {
+    expect(requirementsForV2(q).type).toBe(type);
+  });
+  it('first match wins: an event question about competitors is an event plan', () => {
+    expect(requirementsForV2('Which competitors attend the conferences?').type).toBe('event_plan');
+  });
+  it('the prompt lists core as required and supporting as optional, plus the name rule', () => {
+    const p = promptRequirementsV2(requirementsForV2('Which contracts are expiring?').requirements);
+    expect(p).toContain('- required: the contracts coming back, with end dates and incumbents');
+    expect(p).toContain('- if useful: any related open or forecast notices');
+    expect(p).toContain('Name only companies, offices, installations and programs that appear in the tool results.');
+  });
+});
+
+describe('continuation only on a core gap', () => {
+  const reqs = requirementsForV2('Which contracts are expiring?').requirements; // core: recompete, detail · supporting: open
+  it('an uninvestigated CORE requirement continues; the message names it and its untried tools', () => {
+    const m = continuationV2(statusV2(reqs, [res('get_expiring_contracts', 'results')]), 'DRAFT');
+    expect(m).toContain('their size and how they were competed (set-aside, offers received): not investigated');
+  });
+  it('only a SUPPORTING gap never continues', () => {
+    const st = statusV2(reqs, [res('get_expiring_contracts', 'results'), res('search_past_contracts', 'results')]);
+    expect(st.find((s) => s.id === 'open')?.status).toBe('not_investigated');
+    expect(continuationV2(st, 'DRAFT')).toBeNull();
+  });
+  it('a confirmed zero is an answer, not a gap', () => {
+    expect(continuationV2(statusV2(reqs, [res('get_expiring_contracts', 'none_found'), res('search_past_contracts', 'none_found')]), 'DRAFT')).toBeNull();
+  });
+  it('a partial core requirement continues only while it has an untried tool', () => {
+    const st = statusV2(reqs, [res('get_expiring_contracts', 'partial'), res('search_past_contracts', 'results')]);
+    expect(continuationV2(st, 'DRAFT')).toContain('partial');
+  });
+});
+
+describe('the draft is carried forward', () => {
+  const reqs = requirementsForV2('Which contracts are expiring?').requirements;
+  const DRAFT = 'VA janitorial at Fort Example, incumbent Acme Clean LLC, ends 2028-09-30, $1.2M.';
+  it('the continuation shows the draft and tells the model to keep every record', () => {
+    const m = continuationV2(statusV2(reqs, []), DRAFT)!;
+    expect(m).toContain(`--- CURRENT DRAFT ---\n${DRAFT}\n--- END DRAFT ---`);
+    expect(m).toContain('Keep every specific record in it');
+  });
+  it('the final step starts from the draft too', () => {
+    const m = finalStepV2(statusV2(reqs, []), DRAFT);
+    expect(m).toContain(`--- CURRENT DRAFT ---\n${DRAFT}\n--- END DRAFT ---`);
+    expect(m).toContain('keep every specific record in it');
+  });
+});
+
+describe('name check (new in the port)', () => {
+  const evidence = '{"result_state":"results","items":[{"office":"USACE TULSA DISTRICT","awardee":"ACME FEDERAL SERVICES LLC"}]}';
+  it('the v2 failure case: "Fort Worth District" named, but in no tool result -> flagged', () => {
+    expect(nameViolations('Talk to the Fort Worth District about the levee work.', evidence)).toEqual(['name not in the tool results: Fort Worth District']);
+  });
+  it('control: names that ARE in the results pass, ignoring case', () => {
+    expect(nameViolations('The Tulsa District awarded it to Acme Federal Services LLC.', evidence)).toEqual([]);
+  });
+  it('an invented company is flagged; generic role phrases are not names', () => {
+    expect(nameViolations('Team with Ridgeline Digital Solutions and call the Small Business Office.', evidence)).toEqual(['name not in the tool results: Ridgeline Digital Solutions']);
+  });
+  it('plain capitalized words and agencies without an office word are not candidates', () => {
+    expect(namesIn('The Navy and the Department of Veterans Affairs buy Janitorial Services.')).toEqual(['Janitorial Services']);
+  });
+});
+
+describe('controller: the evaluated v2 sequence', () => {
+  it('core gap -> continuation; then final step; then the claim check (figures + names) -> one rewrite; then accept', () => {
+    const h = createHarness('Which contracts are expiring?');
+    const good = [res('get_expiring_contracts', 'results', ',"office":"TULSA DISTRICT","value":"$1.2M"'), res('search_past_contracts', 'results')];
+    expect(h.onAnswer('Draft one.', [res('get_expiring_contracts', 'results')])).toContain('Mindy evidence check');
+    expect(h.onAnswer('Draft two.', good)).toContain('Write the final answer');
+    const fix = h.onAnswer('The Fort Worth District contract is $9.9M.', good)!;
+    expect(fix).toContain('name not in the tool results: Fort Worth District');
+    expect(fix).toContain('$9.9M');
+    expect(h.onAnswer('The Tulsa District contract is $1.2M.', good)).toBeNull();
+    expect(h.log.map((l) => l.step)).toEqual(['status', 'status', 'final', 'status', 'claim_check', 'status', 'claim_check']);
+  });
+  it('at most two continuations, then the final step', () => {
+    const h = createHarness('Which contracts are expiring?');
+    for (let i = 0; i < HARNESS_MAX_CONTINUATIONS; i++) expect(h.onAnswer('d', [])).toContain('Mindy evidence check');
+    expect(h.onAnswer('d', [])).toContain('Write the final answer');
+  });
+  it('the claim fix runs once; a second violation is accepted (no loop)', () => {
+    const h = createHarness('Explain the FAR part 15 process');
+    const ok = [res('search_past_contracts', 'results')];
+    // Every requirement confirmed and no continuation ran: v2 goes straight to the claim check (no final step).
+    expect(h.onAnswer('Fort Invented Base.', ok)).toContain('name not in the tool results: Fort Invented Base');
+    expect(h.onAnswer('Fort Invented Base.', ok)).toBeNull();
+    expect(h.log.filter((l) => l.step === 'claim_check').map((l) => (l as { rewrite: boolean }).rewrite)).toEqual([true, false]);
+  });
+});
+
+describe('flag: off by default; preview + allowlist only; never production', () => {
+  const env = { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: 'analyst@govcongiants.com', VERCEL_ENV: 'preview' };
+  it.each([
+    [{}, false],
+    [{ ...env, ASK_MINDY_HARNESS: undefined }, false],
+    [env, true],
+    [{ ...env, VERCEL_ENV: 'production' }, false],
+    [{ ...env, ASK_MINDY_HARNESS_ALLOWLIST: 'other@govcongiants.com' }, false],
+  ])('%o -> %s', (e, on) => {
+    expect(harnessEnabledFor('Analyst@GovConGiants.com', e as Record<string, string | undefined>)).toBe(on);
+  });
+  it('the model defaults to Haiku and follows its env var', () => {
+    expect(harnessModel({})).toBe('claude-haiku-5-5');
+    expect(harnessModel({ ASK_MINDY_HARNESS_MODEL: 'claude-sonnet-5-5' })).toBe('claude-sonnet-5-5');
+  });
+});
+
+describe('research loop hook', () => {
+  type Block = Record<string, unknown>;
+  const msg = (content: Block[], stop: string) => ({ content, stop_reason: stop, usage: { input_tokens: 10, output_tokens: 5 } });
+  const base = { model: 'claude-haiku-5-5', system: 'S', conversation: [{ role: 'user' as const, content: 'Which contracts are expiring?' }], tools: [{ name: 'get_expiring_contracts', description: 'd', input_schema: { type: 'object' } }] };
+
+  it('the harness sends the model back with its message, sees the tool results, and the accepted answer is returned', async () => {
+    const replies = [
+      msg([{ type: 'tool_use', id: 't1', name: 'get_expiring_contracts', input: {} }], 'tool_use'),
+      msg([{ type: 'text', text: 'First draft.' }], 'end_turn'),
+      msg([{ type: 'text', text: 'Final answer.' }], 'end_turn'),
+    ];
+    const create = vi.fn(async (..._a: unknown[]) => replies.shift()!);
+    const seen: Array<{ answer: string; tools: string[] }> = [];
+    const r = await runResearchLoop({
+      ...base, client: { messages: { create } } as never,
+      execute: async (cs) => cs.map((c) => ({ id: c.id, content: '{"result_state":"results"}' })),
+      harness: { onAnswer: (answer, calls) => { seen.push({ answer, tools: calls.map((c) => c.tool) }); return seen.length === 1 ? 'GO BACK' : null; } },
+    });
+    expect(r.text).toBe('Final answer.');
+    expect(seen).toEqual([{ answer: 'First draft.', tools: ['get_expiring_contracts'] }, { answer: 'Final answer.', tools: ['get_expiring_contracts'] }]);
+    const lastSent = (create.mock.calls[2][0] as { messages: Array<{ role: string; content: unknown }> }).messages;
+    expect(JSON.stringify(lastSent.at(-1))).toContain('GO BACK');
+  });
+
+  it('never after a forced stop (a limit reached): the forced answer is returned without consulting the harness', async () => {
+    const replies = [
+      msg([{ type: 'tool_use', id: 't1', name: 'get_expiring_contracts', input: {} }], 'tool_use'),
+      msg([{ type: 'text', text: 'Forced answer.' }], 'end_turn'),
+    ];
+    const create = vi.fn(async (..._a: unknown[]) => replies.shift()!);
+    const onAnswer = vi.fn(() => 'GO BACK');
+    const r = await runResearchLoop({
+      ...base, client: { messages: { create } } as never, maxCalls: 1,
+      execute: async (cs) => cs.map((c) => ({ id: c.id, content: '{"result_state":"results"}' })),
+      harness: { onAnswer },
+    });
+    expect(r.text).toBe('Forced answer.');
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+});
+
+/** Codex review of 119a159a (CHANGES REQUESTED): each reproduced case is a regression test. */
+describe('review fixes: a failed tool is never evidence', () => {
+  // The real refusal shape from chat-tool-executor (timeout / failure): isError true, no result_state.
+  const timeout = '{"ok":false,"state":"unavailable","error_category":"tool_timeout","message":"This lookup timed out, so its data is unavailable. Do not treat it as an empty result."}';
+  const reqs = requirementsForV2('Which contracts are expiring?').requirements;
+  it('the app refusal JSON (ok:false / state unavailable) is unavailable, not confirmed, even without isError', () => {
+    const st = statusV2(reqs, [{ tool: 'get_expiring_contracts', result_excerpt: timeout }, { tool: 'search_past_contracts', result_excerpt: timeout }]);
+    expect(st.filter((s) => s.core).map((s) => s.status)).toEqual(['unavailable', 'unavailable']);
+    expect(continuationV2(st, 'DRAFT')).toContain('unavailable');
+  });
+  it('a call flagged isError is unavailable whatever its text', () => {
+    const st = statusV2(reqs, [{ tool: 'get_expiring_contracts', result_excerpt: 'x'.repeat(200), is_error: true }]);
+    expect(st.find((s) => s.id === 'recompete')?.status).toBe('unavailable');
+  });
+});
+
+describe('review fixes: the name check on real prose', () => {
+  const evidence = '{"office":"USACE TULSA DISTRICT","awardee":"ACME FEDERAL SERVICES LLC","site":"FORT HOOD"}';
+  it.each([
+    'Contact Tulsa District for details.',
+    'In the Tulsa District, awards totaled $1.2M.',
+    "Fort Hood's contracting office handles this.",
+    'Fort Hood’s office runs it.',
+  ])('grounded, passes: %s', (answer) => {
+    expect(nameViolations(answer, evidence)).toEqual([]);
+  });
+  it.each([
+    ["The Savannah District's work is open.", ['Savannah District']],
+    ['Team with Ridgeline, LLC or Acme Digital, Inc.', ['Ridgeline, LLC', 'Acme Digital, Inc']],
+  ])('ungrounded, flagged: %s', (answer, names) => {
+    expect(nameViolations(answer, evidence)).toEqual((names as string[]).map((n) => `name not in the tool results: ${n}`));
+  });
+  it('a markdown heading is not a name', () => {
+    expect(nameViolations('## Janitorial Services\nThe Tulsa District buys it.', evidence)).toEqual([]);
+  });
+  it('a name the customer asked about, or their own company, is grounded by the question or profile (createHarness context)', () => {
+    const h = createHarness('Is the Savannah District buying roofing?', { context: 'Company: Ridgeline Roofing LLC' });
+    const ok = [{ tool: 'find_opportunities', result_excerpt: '{"result_state":"none_found"}' }, { tool: 'search_past_contracts', result_excerpt: '{"result_state":"none_found"}' }];
+    h.onAnswer('d', ok); // status
+    const next = h.onAnswer('The Savannah District has nothing open; Ridgeline Roofing LLC should watch.', ok);
+    expect(next === null || !/name not in the tool results/.test(next)).toBe(true);
+  });
+});
+
+describe('review fixes: a cut-off reply never reaches the harness', () => {
+  it('stop_reason max_tokens: onAnswer is not called and the result is marked truncated', async () => {
+    const create = vi.fn(async (..._a: unknown[]) => ({ content: [{ type: 'text', text: 'Partial answ' }], stop_reason: 'max_tokens', usage: { input_tokens: 1, output_tokens: 1 } }));
+    const onAnswer = vi.fn(() => 'GO BACK');
+    const r = await runResearchLoop({
+      model: 'claude-haiku-5-5', system: 'S', conversation: [{ role: 'user', content: 'q' }], tools: [],
+      client: { messages: { create } } as never, execute: async () => [], harness: { onAnswer },
+    });
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(r).toMatchObject({ text: 'Partial answ', truncated: true });
+  });
+});
+
+/** Gemini review of 6f4ff2dd (CHANGES REQUESTED): a name never runs across a sentence boundary. */
+describe('review fixes 2: sentence boundaries', () => {
+  const evidence = '{"office":"USACE TULSA DISTRICT","awardee":"ACME FEDERAL SERVICES LLC","site":"FORT HOOD"}';
+  it.each([
+    ['Team with Ridgeline Solutions LLC. They hold three awards.', ['Ridgeline Solutions LLC']],
+    ['Incumbent is Ridgeline Digital Solutions. Consider reaching out.', ['Ridgeline Digital Solutions']],
+    ['Focus on Texas. Fort Invented has two notices.', ['Fort Invented']],
+  ])('ungrounded, flagged: %s', (answer, names) => {
+    expect(nameViolations(answer, evidence)).toEqual((names as string[]).map((n) => `name not in the tool results: ${n}`));
+  });
+  it.each([
+    'Work is at Fort Hood. The office is nearby.',
+    'The incumbent is Acme Federal Services LLC. Contact Tulsa District.',
+    'Focus on Texas. Tulsa District has two notices.',
+    'If Tulsa District reissues it, bid.',
+    'When Fort Hood posts the RFP, respond.',
+  ])('grounded, passes: %s', (answer) => {
+    expect(nameViolations(answer, evidence)).toEqual([]);
+  });
+  it('a dotted initialism and a legal-suffix period still belong to the name', () => {
+    expect(namesIn('Acme Digital, Inc. won it.')).toEqual(['Acme Digital, Inc']);
+  });
+});
+
+describe('review fixes 2: no continuation after the final step', () => {
+  it('once the final step ran, a remaining core gap does not send the model back again', () => {
+    const h = createHarness('Which contracts are expiring?');
+    // Only the recompete tool confirmed; the core "detail" requirement stays not investigated.
+    const calls = [{ tool: 'get_expiring_contracts', result_excerpt: '{"result_state":"results"}' }];
+    expect(h.onAnswer('d1', calls)).toContain('Mindy evidence check'); // continuation 1
+    expect(h.onAnswer('d2', calls)).toContain('Mindy evidence check'); // continuation 2 (cap)
+    expect(h.onAnswer('d3', calls)).toContain('Write the final answer'); // final step
+    const after = h.onAnswer('d4', calls);
+    expect(after === null || !after.includes('Mindy evidence check')).toBe(true);
+  });
+});
+
+describe('in-app gate run 2026-12-13 blockers', () => {
+  it('a named solicitation id gets the record template: no market search is required', () => {
+    const h = createHarness('What is the status of N0018927Q0042?');
+    expect(h.type).toBe('known_solicitation');
+    expect(requirementsForV2('What is the status of N0018927Q0042?').requirements.flatMap((x) => x.tools)).not.toContain('find_opportunities');
+    const note = h.onAnswer('It is open.', [res('lookup_solicitation', 'results')]);
+    expect(note ?? '').not.toMatch(/find_opportunities/);
+  });
+  it('a past bid is a record question too', () => {
+    expect(requirementsForV2('What happened to the bid we submitted for the Tinker roofing job?').type).toBe('known_solicitation');
+  });
+  it.each([
+    'We do grounds maintenance and want to sell to the Air Force',
+    "Where's the money for fire alarm inspection?",
+    'Are there any opportunities for translation services?',
+  ])('a broad find is first_value: one find, no extra passes, P2 rules (%s)', (q) => {
+    const h = createHarness(q);
+    expect(h.type).toBe('first_value');
+    expect(h.systemAddition).toMatch(/Do not ask about the company, set-aside/);
+    expect(h.systemAddition).not.toMatch(/Research like an experienced/);
+    expect(h.onAnswer('Here is where the money is. Which sounds closest?', [res('find_opportunities', 'partial')])).toBeNull();
+    expect(h.log.map((x) => x.step)).toEqual(['status', 'claim_check']);
+  });
+  it('a specific ask keeps its own template even when it is a find', () => {
+    expect(createHarness('Which janitorial contracts at the VA are expiring next year?').type).toBe('recompete');
+  });
+  it('a tool-backed contact on a line without [n] gets one citation fix, never a removal', () => {
+    const h = createHarness('Explain the FAR part 15 process');
+    const calls = [{ tool: 'search_federal_contacts', result_excerpt: '{"result_state":"results","contacts":[{"name":"Dana Roe","email":"dana.roe@us.af.mil"}]}' }];
+    let note: string | null = null;
+    for (let i = 0; i < 5; i++) {
+      note = h.onAnswer('Contact Dana Roe, dana.roe@us.af.mil.', calls);
+      const last = h.log.at(-1);
+      if (!note || (last?.step === 'claim_check')) break;
+    }
+    expect(note).toMatch(/citation check: .*dana\.roe@us\.af\.mil/);
+    expect(note).not.toMatch(/Remove only these/);
+    expect(h.onAnswer('Contact Dana Roe, dana.roe@us.af.mil [1].', calls)).toBeNull();
+  });
+  it('an email not in the evidence is not a citation issue (the fact check owns it)', () => {
+    expect(uncitedToolContacts('Write to x.y@army.mil', '{"email":"a.b@army.mil"}')).toEqual([]);
+  });
+  it("allowlist '*' admits any account off production, never in production", () => {
+    expect(harnessEnabledFor('anyone@example.com', { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*' })).toBe(true);
+    expect(harnessEnabledFor('anyone@example.com', { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*', VERCEL_ENV: 'production' })).toBe(false);
+  });
+});

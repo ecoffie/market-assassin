@@ -114,6 +114,63 @@ export function ungroundedFiguresInText(text: string, evidence: string): string[
   return [...bad];
 }
 
+/*
+ * Contact details (A1 hand check 2026-12-12, bench:B3): an answer gave an Army small business office phone that was in
+ * no tool result, and an email that differed from the returned one by a subdomain. Every phone number and email
+ * address the answer states must appear in the evidence, by VALUE: a phone matches on its 10 digits whatever the
+ * punctuation, an email matches case-insensitively and exactly (a dropped subdomain is a different address).
+ */
+const PHONE_IN_TEXT_RE = /(?:\+?1[\s.-]?)?\(?\b(\d{3})\)?[\s.-]?(\d{3})[\s.-](\d{4})\b/g;
+const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g;
+
+/** Every 10-digit phone value in the evidence: punctuated numbers and bare 10/11-digit runs (11 = leading 1). */
+function evidencePhones(evidence: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of evidence.matchAll(PHONE_IN_TEXT_RE)) out.add(`${m[1]}${m[2]}${m[3]}`);
+  for (const m of evidence.matchAll(/(?<!\d)1?(\d{10})(?!\d)/g)) out.add(m[1]);
+  return out;
+}
+
+/** A bare phone in answer text: 10 digits, or 11 with a leading 1 / +1, not part of a longer number or amount. */
+const BARE_PHONE_TEXT_RE = /(?<![\w$.,+-])(?:\+?1)?(\d{10})(?![\w]|[.,]\d)/g;
+
+interface ContactSpan { text: string; start: number; end: number; grounded: boolean }
+
+/** Every phone and email stated in `text`, with its position and whether `evidence` holds it. */
+function contactSpans(text: string, evidence: string): ContactSpan[] {
+  const phones = evidencePhones(evidence);
+  const emails = new Set([...evidence.matchAll(EMAIL_RE)].map((m) => m[0].toLowerCase()));
+  const spans: ContactSpan[] = [];
+  const add = (m: RegExpMatchArray, grounded: boolean) => {
+    const start = m.index ?? 0;
+    const lead = m[0].length - m[0].trimStart().length;
+    const t = m[0].trim();
+    if (spans.some((x) => start < x.end && start + m[0].length > x.start)) return;
+    spans.push({ text: t, start: start + lead, end: start + lead + t.length, grounded });
+  };
+  for (const m of text.matchAll(PHONE_IN_TEXT_RE)) add(m, phones.has(`${m[1]}${m[2]}${m[3]}`));
+  for (const m of text.matchAll(BARE_PHONE_TEXT_RE)) add(m, phones.has(m[1]));
+  for (const m of text.matchAll(EMAIL_RE)) add(m, emails.has(m[0].toLowerCase()));
+  return spans.sort((x, y) => x.start - y.start);
+}
+
+/** Phones and emails stated in `text` that appear nowhere in `evidence`, as written in the text. */
+export function ungroundedContactsInText(text: string, evidence: string): string[] {
+  return [...new Set(contactSpans(text, evidence).filter((c) => !c.grounded).map((c) => c.text))];
+}
+
+/**
+ * Replace each untraced phone or email with a plain marker, so a wrong number or address never reaches the customer.
+ * Only the matched spans are replaced: a grounded contact that happens to contain an untraced one ("mary.jane@x" vs
+ * "jane@x") is left whole.
+ */
+export function redactUngroundedContacts(text: string, evidence: string): { text: string; redacted: string[] } {
+  const bad = contactSpans(text, evidence).filter((c) => !c.grounded);
+  let out = text;
+  for (const c of [...bad].reverse()) out = `${out.slice(0, c.start)}(contact detail not verified)${out.slice(c.end)}`;
+  return { text: out, redacted: bad.map((c) => c.text) };
+}
+
 /** Figures stated in the text that the evidence DOES contain (exact text as written, de-duplicated). */
 export function groundedFiguresInText(text: string, evidence: string): string[] {
   const bad = new Set(ungroundedFiguresInText(text, evidence));

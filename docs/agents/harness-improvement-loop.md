@@ -74,7 +74,7 @@ Eric, 2026-12-12: the patch step is a prompt optimizer, and **DSPy with GEPA** i
 - Run GEPA in light mode, about six candidates.
 - Skip TextGrad, MIPROv2 (it needs about 200 labelled examples) and hosted trace products. Never send solicitation or Vault text to a hosted optimizer.
 
-The GEPA runner for Suite B (planned) waits on reviewed gold files in `scripts/extraction-eval/gold/`.
+The GEPA runner for Suite B is `scripts/extraction-eval/gepa/optimize.py` (how to run it: `scripts/extraction-eval/README.md`, "Improving the prompt with GEPA"). It drives GEPA (the engine behind `dspy.GEPA`) through an adapter, because the program under test is the TypeScript extraction pipeline: every evaluation runs `scripts/extraction-eval/gepa-eval.mts` with only the instruction swapped, and the metric is `caseMetric` in `src/lib/evals/extraction/gepa.ts`. Until a person signs off the gold files, every run is marked DRAFT and `apply-candidate.mts` refuses its winner.
 
 ## Step 4: keep or drop
 
