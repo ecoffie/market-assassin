@@ -129,6 +129,12 @@ describe('the name check (new in the port)', () => {
     // Calibration finds on 2026-12-12 OpenRouter transcripts: real units the evidence never named.
     expect(ungroundedNames('Range support for the 5th Special Forces Group, Fort Campbell. Memphis District awards since 2019.', ev)).toEqual(['Special Forces Group', 'Memphis District']);
   });
+
+  it('possessives, "-area" forms and trailing common words name the same place; a place inside a longer run is still checked', () => {
+    const ev = 'Who should I contact near Fort Bragg? FORESTRY SCIENCES LABORATORY';
+    expect(ungroundedNames("Fort Bragg's buyers, Fort Bragg-area work, the Fort Bragg Army office, the Forestry Sciences Lab.", ev)).toEqual([]);
+    expect(ungroundedNames('Call MICC Fort Liberty and the Army Teaming Partners.', ev)).toEqual(['Fort Liberty']);
+  });
 });
 
 describe('the loop hook', () => {

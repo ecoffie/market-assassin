@@ -475,6 +475,27 @@ describe('Mindy Agent Harness in research mode (ASK_MINDY_HARNESS)', () => {
     expect(harness.log.map((l) => l.action)).toContain('final_step');
   });
 
+  it('flag off is byte-identical to a harness-enabled deployment for a non-allowlisted account (requests and trace)', async () => {
+    const run = async () => {
+      h.create.mockClear(); h.inserts.length = 0;
+      let step = 0; // the same scripted model for both runs
+      h.create.mockImplementation(async () => (++step === 1
+        ? reply([{ type: 'tool_use', id: 'tu1', name: 'find_opportunities', input: { query: 'hvac' } }], 'tool_use')
+        : reply([{ type: 'text', text: 'Call the office ($1.2M).' }], 'end_turn')));
+      await ask(RQ);
+      const reqs = JSON.stringify(h.create.mock.calls.map((c) => c[0]));
+      const { total_ms: _t, ...trace } = ((await savedTrace()) ?? {}) as Record<string, unknown>;
+      return { reqs, trace: JSON.stringify(trace, (k, v) => (k === 'ms' || k === 'latency_ms' ? 0 : v)) };
+    };
+    flagOn();
+    const off = await run();
+    harnessOn(); process.env.ASK_MINDY_HARNESS_ALLOWLIST = 'someone-else@example.com'; process.env.ASK_MINDY_HARNESS_MODEL = 'claude-haiku-5-5';
+    const notListed = await run();
+    expect(notListed.reqs).toBe(off.reqs);
+    expect(notListed.trace).toBe(off.trace);
+    expect(off.reqs).not.toContain('minimum evidence requirements');
+  });
+
   it('an account off the allowlist is unchanged, in production too', async () => {
     harnessOn(); process.env.VERCEL_ENV = 'production'; process.env.ASK_MINDY_HARNESS_ALLOWLIST = 'someone-else@example.com';
     await ask(RQ);

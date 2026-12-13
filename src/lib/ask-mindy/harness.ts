@@ -184,8 +184,8 @@ export const claimFixNote = (violations: readonly string[]) =>
 const CORP_SUFFIX = /^(llc|l l c|inc|incorporated|corp|corporation|co|company|ltd|llp|lp|pllc|pc|jv)$/;
 /** Agency acronyms the answer puts in front of a place ("VA Memphis"). Not Fort or Camp: those name a place. */
 const AGENCY_HEAD = /^(va|nasa|usace|gsa|dla|dod|doe|dhs|doj|epa|faa|nps|usda)$/;
-const ORG_HEAD = /^(fort|ft|camp|joint|naval|marine|air|army|nasa|va|usace|gsa|dla|doe|doj|dhs|epa)$/;
-const ORG_TAIL = /^(llc|inc|incorporated|corp|corporation|company|ltd|llp|pllc|jv|group|services|solutions|technologies|systems|associates|partners|enterprises|contractors|construction|industries|consulting|international|district|command|center|centre|base|station|office|division|directorate|program|programme|laboratory|lab|yard|depot|arsenal|activity|facility|hospital|agency|administration|service|installation|squadron|wing|brigade|battalion|garrison|region|headquarters|institute|bureau)$/;
+const ORG_HEAD = /^(fort|ft|camp|nasa|va|usace|gsa|dla|doe|doj|dhs|epa|directorate|bureau|institute)$/;
+const ORG_TAIL = /^(llc|inc|incorporated|corp|corporation|company|ltd|llp|pllc|jv|group|services|solutions|technologies|systems|associates|partners|enterprises|contractors|construction|industries|consulting|international|district|command|center|centre|base|station|office|division|directorate|program|programme|laboratory|lab|yard|depot|arsenal|activity|facility|hospital|agency|administration|service|installation|squadron|wing|brigade|battalion|garrison|region|headquarters|institute|bureau|corps|works)$/;
 /** Words that alone never make a name specific ("Contracting Office", "Small Business Programs"). */
 const GENERIC = new Set(('the of and for in at on to a an & contracting contract contracts office offices small business programs program federal government '
   + 'district command center base regional region local field acquisition procurement services service systems solutions support group division '
@@ -194,11 +194,15 @@ const GENERIC = new Set(('the of and for in at on to a an & contracting contract
   + 'set aside set-aside sources sought key notes total incumbent incumbents prime vendor vendors buyer buyers market markets opportunity opportunities '
   + 'north south east west northern southern eastern western central new medical health care construction engineering technical professional '
   + 'schedule schedules style bpa bpas idiq idiqs task order orders vehicle vehicles '
+  + 'contractors contractor partners partner teaming your our needs relevance reserve installations large full both awarded representative representatives '
+  + 'liaison manager project officer dod osbp osbps sbl sblo sblos area other consulting janitorial landscaping mechanical hvac ac conditioning minor scale '
+  + 'verification first industry day days specialist specialists team teams public works '
+  + 'grounds electrical owned work buying hosting leading peer commercial institutional building point contact small-scale sdvosb sdvosbs wosb hubzone sbo sbos '
   + 'management maintenance operations logistics information technology security defense army navy air force marine corps').split(/\s+/));
 
 /** Lower case, apostrophes and abbreviation dots dropped ("L.L.C." -> "llc"), every other mark a space (JSON quotes too). */
 const norm = (s: string) => s.toLowerCase().replace(/['’]/g, '').replace(/\b([a-z])\.(?=[a-z]\.)/g, '$1').replace(/\b([a-z])\.(?![a-z])/g, '$1')
-  .replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/\blimited liability company\b/g, 'llc').replace(/\bl l c\b/g, 'llc').replace(/\bsvcs\b/g, 'services').replace(/\bsvc\b/g, 'service').trim();
+  .replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/\blimited liability company\b/g, 'llc').replace(/\bl l c\b/g, 'llc').replace(/\bsvcs\b/g, 'services').replace(/\bsvc\b/g, 'service').replace(/\blab\b/g, 'laboratory').trim();
 
 /**
  * Candidate entity names in the answer: Title-Case runs of 2+ words (or one word plus a corporate suffix) that start
@@ -210,7 +214,13 @@ export function entityNames(answer: string): string[] {
   const run = /\b([A-Z][A-Za-z0-9&.'’-]*(?:[ \t]+(?:of|and|for|&|de|[A-Z][A-Za-z0-9&.'’-]*))*[ \t]+[A-Z][A-Za-z0-9&.'’-]*)/g;
   const out = new Set<string>();
   for (const m of text.matchAll(run)) {
-    let toks = m[1].split(/\s+/);
+    // "Fort Bragg's" / "Fort Bragg-area" name Fort Bragg.
+    let toks = m[1].split(/\s+/).map((t) => t.replace(/['’]s$/i, '').replace(/-(area|based|specific|wide|region|level|related)$/i, ''));
+    // A place named inside a longer run ("MICC Fort Liberty"): check from the installation word on.
+    const at = toks.findIndex((t, i) => i > 0 && /^(fort|ft|camp)$/i.test(t));
+    if (at > 0) toks = toks.slice(at);
+    // Trailing common words are not part of the name ("Fort Bragg Army", "Fort Bragg OSBPs"); an organisation word stays.
+    while (toks.length > 2 && GENERIC.has(norm(toks[toks.length - 1])) && !ORG_TAIL.test(norm(toks[toks.length - 1]))) toks = toks.slice(0, -1);
     while (toks.length && /^(the|of|and|for|&)$/i.test(toks[0])) toks = toks.slice(1);
     while (toks.length && /^(of|and|for|the|&)$/i.test(toks[toks.length - 1])) toks = toks.slice(0, -1);
     if (toks.length < 2) continue;
