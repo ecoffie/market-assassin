@@ -230,7 +230,18 @@ export function forecastTimingKey(r: {
   return NO_TIMING;
 }
 
+/**
+ * Whether past fiscal years stay in the result. A caller who NAMES a fiscal year has already chosen
+ * the years they want: "FY2026" plus "hide years before FY2027" could never match, so it returned a
+ * confident "none found" for every past year (measured 2026-12-13: Treasury holds 177 FY2025/26 rows
+ * and `fiscal_year=FY2026` answered 0). An explicit year therefore overrides the hide-past default.
+ */
+export function pastFiscalYearsIncluded(input: Pick<ForecastQueryInput, 'includePast' | 'fiscalYear'>): boolean {
+  return Boolean(input.includePast) || (input.fiscalYear || '').trim().replace(/^fy/i, '') !== '';
+}
+
 export async function queryForecasts(input: ForecastQueryInput): Promise<ForecastQueryResult> {
+  const includePast = pastFiscalYearsIncluded(input);
   const limit = Math.min(Math.max(Number(input.limit) || 25, 1), 200);
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
@@ -286,7 +297,7 @@ export async function queryForecasts(input: ForecastQueryInput): Promise<Forecas
   // can't be a numeric comparison — it's a NOT-LIKE against each stale year,
   // which is exact for 4-digit forms and leaves anything unparseable in place.
   // Rows with NO fiscal year still survive: unknown timing is not past timing.
-  if (!input.includePast) {
+  if (!includePast) {
     const thisFyNum = currentFiscalYear();
     // A NULL fiscal_year must SURVIVE — unknown timing is not past timing, and
     // most of the corpus is undated (DOE is 100% undated; filtering it with a
@@ -325,7 +336,7 @@ export async function queryForecasts(input: ForecastQueryInput): Promise<Forecas
   const thisFy = currentFiscalYear();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rowsRaw: any[] = (data || []).filter((r: any) => {
-    if (input.includePast) return true;
+    if (includePast) return true;
     const fy = fiscalYearNumber(r.fiscal_year);
     return fy === null || fy >= thisFy;
   });
@@ -345,7 +356,7 @@ export async function queryForecasts(input: ForecastQueryInput): Promise<Forecas
   // The in-memory filter below is kept as a belt-and-braces pass for fiscal-year
   // spellings the SQL NOT-LIKE can't express (e.g. a bare "FY25"), so `count`
   // can still overstate by that small residue; clamp only when it does.
-  const filteredTotal = input.includePast
+  const filteredTotal = includePast
     ? (count ?? forecasts.length)
     : (count ?? rowsRaw.length);
   return { forecasts, total: filteredTotal, degraded: false, sources: forecastSourceFreshness(forecasts), served_from: 'live' };
