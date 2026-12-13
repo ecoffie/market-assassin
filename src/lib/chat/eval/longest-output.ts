@@ -93,14 +93,17 @@ export function longestOutputs(turns: readonly TracedTurn[]): LongestOutputRepor
     const e = t.events.length ? t.events[t.events.length - 1] : null;
     if (!e) { untraced++; return; }
     const planner = e.planner as Record<string, unknown> | null | undefined;
-    if (planner && typeof planner === 'object' && typeof planner.model === 'string' && planner.model) {
+    const plannerModel = planner && typeof planner === 'object' && typeof planner.model === 'string' && planner.model ? planner.model : null;
+    // A planner with model null still lists its calls when no attempt succeeded (a cut-off call is a ceiling hit).
+    if (planner && typeof planner === 'object' && (plannerModel || Array.isArray(planner.calls))) {
       if (Array.isArray(planner.calls)) {
         for (const c of planner.calls as Array<Record<string, unknown>>) {
-          const model = typeof c?.model === 'string' && c.model ? c.model : planner.model;
+          const model = typeof c?.model === 'string' && c.model ? c.model : plannerModel;
+          if (!model) continue;
           add('planner', model, { turn, id: t.id, tokens: num(c?.completion_tokens), ceiling: num(c?.max_tokens), hit: isHit(c?.finish_reason), untracedCalls: false });
         }
-      } else {
-        add('planner', planner.model, { turn, id: t.id, tokens: null, ceiling: null, hit: false, untracedCalls: true });
+      } else if (plannerModel) {
+        add('planner', plannerModel, { turn, id: t.id, tokens: null, ceiling: null, hit: false, untracedCalls: true });
       }
     }
     const answer = e.answer as Record<string, unknown> | null | undefined;

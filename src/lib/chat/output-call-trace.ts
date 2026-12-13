@@ -29,3 +29,14 @@ export function outputCall(provider: string, model: string, body: unknown, maxTo
   const fr = b?.choices?.[0]?.finish_reason;
   return { model, completion_tokens: num(b?.usage?.completion_tokens), max_tokens: maxTokens, finish_reason: typeof fr === 'string' ? fr : null };
 }
+
+/**
+ * `trace_usage.planner`: the planner that answered (provider, model, summed usage) and every planner call that returned
+ * output. When NO planner attempt succeeded (e.g. an Anthropic planner cut off inside a tool call, then the rest
+ * failed), the calls are still reported, with provider, model and usage null: dropping them would hide a ceiling hit
+ * from the longest-output report (Codex on #3409). Usage null is unpriced (turnUsage counts it), never $0.
+ */
+export function plannerTraceStep<U>(provider: string, model: string, usage: U, calls: OutputCall[]) {
+  if (provider) return { provider, model, usage, calls };
+  return calls.length ? { provider: null, model: null, usage: null, calls } : null;
+}

@@ -152,7 +152,7 @@ import { intelligenceGateEnabledFor, runIntelligenceGate, type GateResult } from
 import { helpAnswerFor, helpAnswersEnabledFor } from '@/lib/ask-mindy/help-answers';
 import Anthropic from '@anthropic-ai/sdk';
 import { anthropicAnswerParams, streamAnthropicAnswer, CLAUDE_THINKING_HEADROOM } from '@/lib/chat/anthropic-answer';
-import { outputCall, type OutputCall } from '@/lib/chat/output-call-trace';
+import { outputCall, plannerTraceStep, type OutputCall } from '@/lib/chat/output-call-trace';
 import {
   researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine, researchTraceUsage, researchSkippedForStaging,
   RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_FAILED_MESSAGE, RESEARCH_UNAVAILABLE_MESSAGE, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, researchFailureReason, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
@@ -3197,7 +3197,7 @@ export async function POST(request: NextRequest) {
             // run can diagnose a failed turn. The customer-facing message below stays the fixed text.
             send({
               type: 'trace_usage',
-              planner: toolProvider ? { provider: toolProvider, model: toolModel, usage: toolUsageForCost, calls: plannerOutputCalls } : null,
+              planner: plannerTraceStep(toolProvider, toolModel, toolUsageForCost, plannerOutputCalls),
               answer: null,
               answer_attempts: turnTrace.answer_attempts,
               notices: turnTrace.notices,
@@ -3449,7 +3449,7 @@ export async function POST(request: NextRequest) {
           // can report real cost, plus the notices that show bounding / budget / fallback decisions.
           send({
             type: 'trace_usage',
-            planner: toolProvider ? { provider: toolProvider, model: toolModel, usage: toolUsageForCost, calls: plannerOutputCalls } : null,
+            planner: plannerTraceStep(toolProvider, toolModel, toolUsageForCost, plannerOutputCalls),
             answer: { provider: usedProvider, model: usedModel, usage: usageForCost, fallback: answerFallback, finish_reason: finishReason, max_tokens: usedProvider === 'anthropic' ? MAX_TOKENS + CLAUDE_THINKING_HEADROOM : MAX_TOKENS },
             answer_attempts: turnTrace.answer_attempts,
             notices: turnTrace.notices,
