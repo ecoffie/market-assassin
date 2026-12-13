@@ -12,5 +12,6 @@
   { "id": "gemini-4-neon", "model": "google/gemini-4-neon", "tier": "paid", "stands_for": "Gemini paid" },
   { "id": "gpt-4o", "model": "openai/gpt-4o", "tier": "paid", "stands_for": "older ChatGPT and Copilot model" }
  ],
- "arms": ["memory", "web"]
+ "arms": ["memory", "web", "plain-memory", "plain-web"],
+ "arms_note": "memory/web: told to say UNKNOWN if unsure, give a source and one line. plain-memory/plain-web: the bare question a typical user types ('Who won DoD contract X and for how much?'); the free-text answer is copied into the one-line format by a separate Haiku 5.5 call. The difference between the two pairs measures what those two habits change."
 }

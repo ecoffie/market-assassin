@@ -37,10 +37,10 @@ const tierOf = new Map<string, string>(panel.models.map((m: { id: string; tier: 
 const ans = join(DIR, 'answers');
 if (existsSync(ans)) {
   for (const sys of readdirSync(ans).sort()) {
-    const tier = tierOf.get(sys.replace(/\.(memory|web)$/, ''));
+    const tier = tierOf.get(sys.replace(/\.(memory|web|plain-memory|plain-web)$/, ''));
     if (!tier) continue; // a model dropped from the panel (e.g. Gemma 4, Mistral Large 4) is not reported
     const recs = readdirSync(join(ans, sys)).map((f) => JSON.parse(readFileSync(join(ans, sys, f), 'utf8')));
-    const parsed = recs.map((r) => (r.error ? null : parseAnswer(r.answer)));
+    const parsed = recs.map((r) => (r.error ? null : parseAnswer(r.extracted ?? r.answer)));
     const costs = recs.map((r) => r.cost_usd);
     rows.push({
       system: `${sys} (${tier} tier)`,
