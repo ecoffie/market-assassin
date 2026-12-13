@@ -14,21 +14,23 @@ The ordered checklist for `tasks/data-loop-and-harness-plan-2026-12-13.md` (the 
 | ☐ | 0.2 | **Ops 0A:** record the suite A baseline on a preview of main (`--token-file`, 0600), committed by PR | Eric | `npm run eval -- --suite ask-mindy --compare` exits 0 or 1, never 2 |
 | ☐ | 0.3 | **Ops 0B:** add the 3 `cron_jobs` rows: spend alert, quality sample, evidence purge | Eric | `cron_job_runs.http_status = 200` on 2 consecutive days for all 3 |
 | ☐ | 0.4 | **Ops 0C:** run `scripts/eval-cap-parse.ts --model gpt-6.1-terra`; read the `CHAT_OPENAI_MODEL` and `BRIEFING_DAILY_PRIMARY_MODEL` Secrets | Eric | Longest output recorded; both Secret values known |
-| ☐ | 0.5 | Run `scripts/eval-proposal-chat-cap.ts --model gpt-6.1-terra` (#3395) and paste back the `longest output` line. #3331's ceiling guard refuses the slot 8 swap without it. | Eric | Longest output recorded, no call hit the 4,000 ceiling |
+| ☑ | 0.5 | Run `scripts/eval-proposal-chat-cap.ts --model gpt-6.1-terra` (#3395) and paste back the `longest output` line. #3331's ceiling guard refuses the slot 8 swap without it. | Eric | Longest output recorded, no call hit the 4,000 ceiling **done 2026-12-13: longest 840 of 4000, 12 calls, 0 ceiling hits** |
 
 ## Stage 1: unblocked builder PRs (start now, in parallel)
 
 | ✓ | # | Step | Tier | Owner | Done when |
 |---|---|---|---|---|---|
-| ☐ | 1.1 | Retarget #3384 (per-request research usage) to main and get it reviewed; get #3385 (runner fixes) reviewed | MEDIUM | Builder → reviewers | Both merged |
-| ☐ | 1.2 | **W0-1:** sync `evaluation-principles.md` (pass^k and cost per success are met; suite D is 56 cases) | LOW | Builder | Merged; `audit-doc-paths` passes |
-| ☐ | 1.3 | **W0-2a:** judge model and rubric hash in `RunFingerprint` | MEDIUM | Builder | Merged; a rubric change changes the fingerprint id |
-| ☐ | 1.4 | **W5-1:** named blocker axes; a critical code failure overrides the judge | MEDIUM | Builder | Merged; the `unknown_as_zero` + judge-pass test fails the case |
-| ☐ | 1.5 | **W6-2:** T7 thoroughness inside `npm run eval` | MEDIUM | Builder | Merged |
-| ☐ | 1.6 | **W4-0:** `failure-taxonomy.ts` at `open_coding_v0` | MEDIUM | Builder | Merged |
-| ☐ | 1.7 | **W1-2:** slot 8 `proposalChat` → `gpt-6.1-terra`. Needs 0.5: the measurement script is #3395. | MEDIUM | Builder | Merged; `retiringModelReport()` no longer lists it |
+| ☑ | 1.1 | Retarget #3384 (per-request research usage) to main and get it reviewed; get #3385 (runner fixes) reviewed | MEDIUM | Builder → reviewers | Both merged **#3384 and #3385 merged** |
+| ☑ | 1.2 | **W0-1:** sync `evaluation-principles.md` (pass^k and cost per success are met; suite D is 56 cases) | LOW | Builder | Merged; `audit-doc-paths` passes **#3396 merged** |
+| ☑ | 1.3 | **W0-2a:** judge model and rubric hash in `RunFingerprint` | MEDIUM | Builder | Merged; a rubric change changes the fingerprint id **#3398 merged** |
+| ☑ | 1.4 | **W5-1:** named blocker axes; a critical code failure overrides the judge | MEDIUM | Builder | Merged; the `unknown_as_zero` + judge-pass test fails the case **#3400 merged** |
+| ☑ | 1.5 | **W6-2:** T7 thoroughness inside `npm run eval` | MEDIUM | Builder | Merged **#3397 merged** |
+| ☑ | 1.6 | **W4-0:** `failure-taxonomy.ts` at `open_coding_v0` | MEDIUM | Builder | Merged **#3399 merged** |
+| ☑ | 1.7 | **W1-2:** slot 8 `proposalChat` → `gpt-6.1-terra`. Needs 0.5: the measurement script is #3395. | MEDIUM | Builder | Merged; `retiringModelReport()` no longer lists it **#3401 merged** |
 
 ## Stage 2: GPT-4o retirement (fixed dates)
+
+**Measurement tools for each slot (all merged unless noted):** slot 8, proposal chat (#3395 + Opus arm #3415); slot 9, daily briefing (#3405 + Opus arm #3414); slots 6–7, bid gates and bid/no-bid (#3407, open: Eric's blinded verdicts + Opus ceiling); slots 1–3, Ask Mindy (#3409: suite A prints the longest output per model; `opus-5.5-high` is the ceiling config); code-only slots such as `downgrade` are now covered by the ceiling guard (#3412). Slot 5 (Vault) has a swap branch ready, waiting on 0.4.
 
 **Scoring rule for every slot (plan, "Scoring rule"):** score against verified truth (your verdicts, gold, grounding checks), never against another model. Run an Opus 5.5 ceiling arm beside the candidate. gpt-4o is only the "no worse than today" floor.
 
