@@ -3235,7 +3235,8 @@ export async function POST(request: NextRequest) {
         // Phones and emails are checked against this turn's tool results, the customer's messages and earlier answers
         // (already filtered) before they are shown; one that is in none of them is replaced (contact-filter.ts, A1 B3).
         // Assistant text counts only from earlier turns (before this turn's customer message): this turn's planner
-        // text has never been filtered, so it cannot vouch for the answer. Attached and connected files count.
+        // text has never been filtered, so it cannot vouch for the answer. Attached and connected files, the selected
+        // notice card and the customer's own profile count (the same sources the post-answer grounding check reads).
         const evidenceMsgs = messages as Array<{ role?: string; content?: unknown }>;
         const lastCustomerIdx = userTurnIdx;
         const contactFilter = createContactFilter([
@@ -3244,6 +3245,8 @@ export async function POST(request: NextRequest) {
             .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))),
           documentContext?.block ?? '',
           connectedFiles?.block ?? '',
+          cardContext?.block ?? '',
+          userProfileBlock,
         ].join('\n'));
 
         while (true) {
