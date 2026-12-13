@@ -156,10 +156,10 @@ import { intelligenceGateEnabledFor, runIntelligenceGate, type GateResult } from
 import { helpAnswerFor, helpAnswersEnabledFor } from '@/lib/ask-mindy/help-answers';
 import Anthropic from '@anthropic-ai/sdk';
 import { anthropicAnswerParams, streamAnthropicAnswer, CLAUDE_THINKING_HEADROOM } from '@/lib/chat/anthropic-answer';
-import { outputCall, type OutputCall } from '@/lib/chat/output-call-trace';
+import { outputCall, plannerTraceStep, type OutputCall, type PlannerBilledFailure } from '@/lib/chat/output-call-trace';
 import {
   researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine, researchTraceUsage, researchSkippedForStaging,
-  RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_FAILED_MESSAGE, RESEARCH_UNAVAILABLE_MESSAGE, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, researchFailureReason, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
+  RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_FAILED_MESSAGE, RESEARCH_UNAVAILABLE_MESSAGE, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, researchFailureReason, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport, failedRequestMayBeBilled,
 } from '@/lib/ask-mindy/research-mode';
 import { toolLabel, verifiedSourcesForEmailDraft } from '@/lib/chat/context-sources';
 import { researchCapDecision } from '@/lib/ask-mindy/research-caps';
@@ -1317,6 +1317,9 @@ export async function POST(request: NextRequest) {
         // Every planner call that returned output, with the ceiling it was sent (trace_usage.planner.calls, preview only):
         // toolUsageForCost is the SUM over rounds, so the eval's longest-output report needs each call (#3331).
         const plannerOutputCalls: OutputCall[] = [];
+        // Failed planner attempts that may still have been billed (cut off, timed out, lost): toolUsageForCost sums only
+        // the successful ones, so trace_usage.planner adds these or marks the planner unpriced (#3424, preview only).
+        const plannerBilledFailures: PlannerBilledFailure[] = [];
         // Per-turn trace (persisted on the assistant message). Ids, names and statuses only:
         // never tool arguments or result bodies.
         const turnTrace: {
@@ -1761,7 +1764,12 @@ export async function POST(request: NextRequest) {
                   const r = await client.messages.create({
                     model, max_tokens: 16_000, system: researchSystemPrompt({ today, profileBlock: userProfileBlock, attachments: attachedBlocks }),
                     messages: [{ role: 'user', content: `${note}\n\nANSWER TO REWRITE:\n${loop.text}` }],
-                  }, { timeout: 90_000, maxRetries: 0 });
+                  }, { timeout: 90_000, maxRetries: 0 }).catch((err: unknown) => {
+                    // groundAnswer swallows this failure (the original answer stays); a timed-out or lost rewrite may still
+                    // be billed with no usage, so it marks the per-request trace list incomplete (#3424).
+                    if (failedRequestMayBeBilled(err)) rmRequests.push(null);
+                    throw err;
+                  });
                   // The rewrite re-sends the whole answer to the research model: its cost counts toward the log and the budget cap.
                   void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);
                   // A rewrite cut off at max_tokens would REPLACE the answer with a partial one: no rewrite (null keeps the
@@ -1786,7 +1794,12 @@ export async function POST(request: NextRequest) {
                     const r = await client.messages.create({
                       model, max_tokens: 16_000, system: researchSystemPrompt({ today, profileBlock: userProfileBlock, attachments: attachedBlocks }),
                       messages: [{ role: 'user', content: `${claimRewriteNote(first)}\n\nANSWER TO REWRITE:\n${grounded.text}` }],
-                    }, { timeout: 90_000, maxRetries: 0 });
+                    }, { timeout: 90_000, maxRetries: 0 }).catch((err: unknown) => {
+                      // A timed-out or lost rewrite may still be billed with no usage: it marks the per-request trace list
+                      // incomplete (#3424). The failure itself is swallowed below.
+                      if (failedRequestMayBeBilled(err)) rmRequests.push(null);
+                      throw err;
+                    });
                     void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);
                     const t = r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
                     // Cut off at max_tokens: keep the grounded text (the correction lead below still applies) (#2970).
@@ -2045,6 +2058,7 @@ export async function POST(request: NextRequest) {
                   if (isTruncatedStop(aj?.stop_reason) && Array.isArray(aj?.content) && aj.content.some((b: any) => b?.type === 'tool_use')) {
                     void reportTruncation({ site: 'ask_mindy.planner', tool: 'chat_tool_round', provider: 'anthropic', model: t.model, handling: 'next_provider', maxTokens: Number(cbody.max_tokens) });
                     void recordLlmUsage({ userEmail: auth.email, tool: 'chat_tool_round', job: 'planner_truncated', provider: 'anthropic', model: t.model, usage: aj?.usage });
+                    plannerBilledFailures.push({ model: t.model, usage: normalizeUsage(aj?.usage) ?? null });
                     return { ok: false, status: null, detail: `truncated: anthropic:${t.model} stopped at max_tokens (${cbody.max_tokens}) inside a tool call; its partial input was not run` };
                   }
                   return { ok: true, json: anthropicToOpenAiChoice(aj) };
@@ -2068,6 +2082,9 @@ export async function POST(request: NextRequest) {
               }
               return { ok: false, status: r.status, detail: (await r.text().catch(() => '')).slice(0, 300) };
             } catch (e) {
+              // Timed out (AbortSignal.timeout does not stop the provider's work), lost without an HTTP response, or an
+              // unreadable reply: the request may still be billed, with usage unknown.
+              plannerBilledFailures.push({ model: t.model, usage: null });
               return { ok: false, status: null, detail: String((e as Error)?.message || e) };
             }
           };
@@ -3221,7 +3238,7 @@ export async function POST(request: NextRequest) {
             // run can diagnose a failed turn. The customer-facing message below stays the fixed text.
             send({
               type: 'trace_usage',
-              planner: toolProvider ? { provider: toolProvider, model: toolModel, usage: toolUsageForCost, calls: plannerOutputCalls } : null,
+              planner: plannerTraceStep(toolProvider, toolModel, toolUsageForCost, plannerOutputCalls, plannerBilledFailures),
               answer: null,
               answer_attempts: turnTrace.answer_attempts,
               notices: turnTrace.notices,
@@ -3473,7 +3490,7 @@ export async function POST(request: NextRequest) {
           // can report real cost, plus the notices that show bounding / budget / fallback decisions.
           send({
             type: 'trace_usage',
-            planner: toolProvider ? { provider: toolProvider, model: toolModel, usage: toolUsageForCost, calls: plannerOutputCalls } : null,
+            planner: plannerTraceStep(toolProvider, toolModel, toolUsageForCost, plannerOutputCalls, plannerBilledFailures),
             answer: { provider: usedProvider, model: usedModel, usage: usageForCost, fallback: answerFallback, finish_reason: finishReason, max_tokens: usedProvider === 'anthropic' ? MAX_TOKENS + CLAUDE_THINKING_HEADROOM : MAX_TOKENS },
             answer_attempts: turnTrace.answer_attempts,
             notices: turnTrace.notices,
