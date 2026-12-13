@@ -73,17 +73,17 @@ describe('sample minimums: below them the status is honestly uncalibrated', () =
 });
 
 describe('cannot_verify is excluded from every denominator and reported', () => {
-  it('counts human and judge cannot_verify separately and leaves them out of n and the metrics', () => {
+  it('counts human and judge cannot_verify separately; a person\'s cannot_verify stays out, a judge abstaining on a confirmed fail is a miss', () => {
     const m = computeClassMetrics([
       ...pairs([['fail', 'fail', 8], ['fail', 'pass', 2], ['pass', 'pass', 17], ['pass', 'fail', 3]]),
       ...pairs([['cannot_verify', 'fail', 4], ['fail', 'cannot_verify', 5], ['cannot_verify', 'cannot_verify', 1]]),
     ]);
-    expect(m.n_total).toBe(30);
-    expect(m.n_fail).toBe(10);
-    expect(m.n_cannot_verify).toBe(10);
+    expect(m.n_total).toBe(35);
+    expect(m.n_fail).toBe(15);
+    expect(m.n_cannot_verify).toBe(5);
     expect(m.n_cannot_verify_human).toBe(5);
     expect(m.n_cannot_verify_judge).toBe(6);
-    expect(m.fail_recall).toBeCloseTo(0.8, 10); // 8/10: the 5 judge-cannot_verify human fails are not in it
+    expect(m.fail_recall).toBeCloseTo(8 / 15, 10); // the 5 judge abstentions on confirmed fails count as misses
   });
 });
 
@@ -228,5 +228,21 @@ describe('scripts/eval/calibrate-judges.mts', () => {
     } catch (e) { err = e as typeof err; }
     expect(err.status).toBe(2);
     expect(String(err.stderr)).toMatch(/inside the repository/);
+  });
+});
+
+describe('a judge cannot raise its recall by abstaining on hard fails', () => {
+  it('judge cannot_verify on a human-confirmed fail counts as a missed fail; on a human pass it stays excluded', () => {
+    const items = [
+      ...Array.from({ length: 5 }, () => ({ human: 'fail' as const, judge: 'fail' as const })),
+      ...Array.from({ length: 5 }, () => ({ human: 'fail' as const, judge: 'cannot_verify' as const })),
+      ...Array.from({ length: 4 }, () => ({ human: 'pass' as const, judge: 'cannot_verify' as const })),
+    ];
+    const m = computeClassMetrics(items as never);
+    expect(m.confusion.fn).toBe(5);
+    expect(m.fail_recall).toBe(0.5);
+    expect(m.n_fail).toBe(10);
+    expect(m.n_cannot_verify).toBe(4);
+    expect(m.n_cannot_verify_judge).toBe(9);
   });
 });

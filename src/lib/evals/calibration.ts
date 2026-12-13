@@ -6,7 +6,8 @@
  * Per (judge model, judge rubric sha256, answering family, failure class) this computes:
  *   - Gwet's AC1 and Cohen's κ (chance-corrected agreement; κ collapses on skewed prevalence, AC1 does not);
  *   - fail recall (TPR) with a 95% Wilson interval, and fail precision (PPV). `fail` is the positive class.
- * `cannot_verify` (from the person or the judge) is unknown: excluded from every denominator and reported.
+ * `cannot_verify` is unknown: excluded from every denominator and reported, EXCEPT a judge abstaining on a failure a
+ * person confirmed, which counts as a missed failure (so abstaining can't raise recall).
  *
  * Status (the approved bar, CALIBRATION_BAR):
  *   uncalibrated  fewer than 30 decided items, or fewer than 10 human fails, or fewer than 10 human passes. Unknown, never trusted.
@@ -110,6 +111,10 @@ export function computeClassMetrics(items: readonly PairedVerdict[]): ClassMetri
     for (const v of [it.human, it.judge]) if (v !== 'pass' && v !== 'fail' && v !== 'cannot_verify') throw new Error(`unknown verdict ${JSON.stringify(v)}`);
     if (it.human === 'cannot_verify') cvHuman += 1;
     if (it.judge === 'cannot_verify') cvJudge += 1;
+    // A judge that abstains on a failure a person confirmed MISSED it (unknown is never a pass): it counts against
+    // recall, so a judge cannot raise its recall by abstaining on the hard fails. Other cannot_verify cases (the
+    // person's own, or the judge's on a confirmed pass) stay out of every denominator and are reported.
+    if (it.human === 'fail' && it.judge === 'cannot_verify') { c.fn += 1; continue; }
     if (it.human === 'cannot_verify' || it.judge === 'cannot_verify') { cvAny += 1; continue; }
     if (it.human === 'fail') { if (it.judge === 'fail') c.tp += 1; else c.fn += 1; }
     else if (it.judge === 'fail') c.fp += 1;
