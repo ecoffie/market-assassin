@@ -151,6 +151,22 @@ do on Mindy's documents.
 | `models-openrouter.json` | Baselines + dashboard challengers through one OpenRouter key |
 | `src/lib/evals/extraction/` | Gold validation, the anchor proposer, scoring, model caller, case runner (unit-tested) |
 
+## Improving the prompt with GEPA (loop 2, Suite B)
+
+GEPA rewrites ONE instruction, the extraction system prompt (`SYSTEM_PROMPT` in `compliance-matrix.ts`), and keeps a candidate only if it scores better on held-back cases. Every evaluation is the production pipeline above with only that instruction swapped (`gepa-eval.mts`). The score per case is deterministic (`caseMetric` in `src/lib/evals/extraction/gepa.ts`): found anchors (half credit for the wrong category) × (1 − invented share) × usable windows. The reflection model reads which anchors were missed or miscategorised and what the truth gate withheld. It must be Claude, GPT or Gemini.
+
+```bash
+python3 -m venv ~/.venvs/mindy-gepa && ~/.venvs/mindy-gepa/bin/pip install -r scripts/extraction-eval/gepa/requirements.txt
+~/.venvs/mindy-gepa/bin/python scripts/extraction-eval/gepa/optimize.py \
+  --student "anthropic/claude-haiku-5.5 (medium)" --reflection anthropic/claude-sonnet-5.5 --budget-usd 10
+```
+- Cases split into train and validation by a fixed hash of the notice id. Light mode tries 6 proposals (`--candidates`).
+- `--budget-usd` caps student plus reflection spend. A call with no measured cost stops the run.
+- Unreviewed gold needs `--draft`, and the report then says DRAFT. A draft winner is not evidence for a change.
+- In a Claude Code cloud session, set `NODE_USE_ENV_PROXY=1 OPENROUTER_API_KEY=proxy-injected SSL_CERT_FILE=~/.ccr/ca-bundle.crt`.
+
+Output: `out/gepa/<run>/best_instruction.txt`, `report.json` and `log.jsonl`. To keep a winner, follow Step 4 of `docs/agents/harness-improvement-loop.md`: on a branch, run `gepa/apply-candidate.mts --from out/gepa/<run>` (it refuses DRAFT reports and winners that did not beat the seed), run the `extraction` suite on main and on the branch, then `scripts/eval/patch-gate.mts`. GEPA's own validation score never opens a PR.
+
 ## Later uses
 
 The same scorer can serve as a reward for training a small open model on this job (the

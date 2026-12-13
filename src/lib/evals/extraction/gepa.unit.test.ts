@@ -1,0 +1,62 @@
+import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { EXTRACTION_PROMPTS } from '@/lib/proposal/compliance-matrix';
+import { caseFeedback, caseMetric, modelErrors, replaceSystemPrompt, withInstruction } from './gepa';
+import type { CaseScore } from './score';
+
+const score = (over: Partial<CaseScore> = {}): CaseScore => ({
+  notice_id: 'n', label: 'l', reviewed: true, anchors_total: 4, anchors_found: 3, anchors_found_incl_interpretations: 3, recall: 0.75,
+  category_matches: 2, rows_verified: 8, rows_interpreted: 0, rows_withheld: 2, withheld_by_reason: { quote_not_found: 2 },
+  invented_share: 0.2, windows_planned: 2, windows_ok: 2, calls: 2, calls_failed: 0, input_tokens: 1, output_tokens: 1,
+  cost_usd: 0.001, wall_ms: 1,
+  anchors: [
+    { id: 'A1', category: 'submission', found: true, found_as_interpretation: false, categories_returned: ['submission'], category_match: true },
+    { id: 'A2', category: 'pricing', found: true, found_as_interpretation: false, categories_returned: ['pricing'], category_match: true },
+    { id: 'A3', category: 'technical', found: true, found_as_interpretation: false, categories_returned: ['admin'], category_match: false },
+    { id: 'A4', category: 'evaluation', found: false, found_as_interpretation: false, categories_returned: [], category_match: false },
+  ],
+  ...over,
+});
+
+describe('GEPA pieces for the extraction prompt', () => {
+  it('swaps only the main extraction instruction, never the amendment prompt', async () => {
+    const inner = vi.fn(async (req: { system: string }) => ({ text: req.system }));
+    const call = withInstruction(inner, 'NEW');
+    expect((await call({ system: EXTRACTION_PROMPTS.system, user: 'u', maxTokens: 1, temperature: 0 })).text).toBe('NEW');
+    expect((await call({ system: EXTRACTION_PROMPTS.amendment, user: 'u', maxTokens: 1, temperature: 0 })).text).toBe(EXTRACTION_PROMPTS.amendment);
+  });
+
+  it('metric: found anchors (half credit for a wrong category) x clean share x usable windows', () => {
+    expect(caseMetric(score())).toBeCloseTo(((1 + 1 + 0.5) / 4) * 0.8 * 1, 4);
+    expect(caseMetric(score({ windows_ok: 1 }))).toBeCloseTo(0.625 * 0.8 * 0.5, 4);
+    expect(caseMetric(score({ anchors_total: 0 }))).toBe(0);
+    // No rows at all: unknown invented share is not read as "clean" credit for an empty answer.
+    expect(caseMetric(score({ invented_share: null, anchors: score().anchors.map((a) => ({ ...a, found: false })) }))).toBe(0);
+  });
+
+  it('feedback names missed and miscategorised obligations from the gold text', () => {
+    const gold = { anchors: ['A1', 'A2', 'A3', 'A4'].map((id) => ({ id, document_id: 'd', category: 'other' as const, sentence: `sentence ${id}` })) };
+    const f = caseFeedback(score(), gold);
+    expect(f).toContain('Found 3 of 4');
+    expect(f).toContain('[evaluation] sentence A4');
+    expect(f).toContain('technical -> admin: sentence A3');
+    expect(f).toContain('quote_not_found 2');
+  });
+
+  it('writes a winner into the real SYSTEM_PROMPT, escaping template syntax, and nothing else', () => {
+    const src = readFileSync('src/lib/proposal/compliance-matrix.ts', 'utf8');
+    const out = replaceSystemPrompt(src, 'Extract every `shall` with ${no} interpolation \\ ok');
+    expect(out).toContain('const SYSTEM_PROMPT = `Extract every \\`shall\\` with \\${no} interpolation \\\\ ok`;\n');
+    expect(out.replace(/const SYSTEM_PROMPT = `[\s\S]*?`;\n/, '')).toBe(src.replace(/const SYSTEM_PROMPT = `[\s\S]*?`;\n/, ''));
+    expect(() => replaceSystemPrompt('no prompt here', 'x')).toThrow();
+    expect(() => replaceSystemPrompt(src, '  ')).toThrow();
+  });
+
+  it('refuses disallowed vendors and a reflection model outside Claude, GPT and Gemini', () => {
+    expect(modelErrors('reflection', 'anthropic/claude-sonnet-5.5')).toEqual([]);
+    expect(modelErrors('reflection', 'meta/muse-glimmer-30b')).toHaveLength(1);
+    expect(modelErrors('student', 'qwen/qwen3-32b')).toHaveLength(1);
+    expect(modelErrors('student', 'xiaomi/mimo-v2.6-flash')).toHaveLength(1);
+    expect(modelErrors('student', 'openai/gpt-4o-mini')).toEqual([]);
+  });
+});
