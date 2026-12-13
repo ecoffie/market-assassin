@@ -208,12 +208,19 @@ export interface LoopResult {
   steps: number;
   /** input = uncached input tokens; cacheRead / cacheWrite = prompt-cache reads and writes (billed 0.1x / 1.25x). */
   usage: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  /**
+   * Each model request's own usage, in order (null = that response reported none). Pricing needs it: a model with a
+   * long-context tier is billed per request, so the sum above cannot be priced as one request (Codex on #3372).
+   */
+  requests: Array<StepUsage | null>;
   /** Everything the answer may rest on: the conversation plus every tool result (full). */
   evidence: string[];
   resultsCut: Array<{ tool: string; chars: number }>;
   /** The final step stopped at max_tokens: `text` is cut off and must not be shown as complete (#2970). */
   truncated?: boolean;
 }
+
+export type StepUsage = { input: number; output: number; cacheRead: number; cacheWrite: number };
 
 type Msg = { role: 'user' | 'assistant'; content: string | Array<Record<string, unknown>> };
 
@@ -269,14 +276,19 @@ export const RESEARCH_ENGINE_NOTICE = 'engine:research_mode';
 /**
  * The trace_usage event for a research turn (sent only on traced turns: previews and trace accounts). The research
  * model is reported as the answer step, with the summed usage of the loop and any rewrite calls, so an eval runner
- * can price the turn and know which family answered. `usage` undefined (nothing reported) leaves the step unpriced,
+ * can price the turn and know which family answered. `requests` adds each model request's own usage (cost-log shape),
+ * which a runner needs for a model whose price depends on the request's size. `usage` undefined (nothing reported) leaves the step unpriced,
  * which the runner counts as unmeasured, never $0.
  */
-export function researchTraceUsage(model: string, usage: TokenUsage | undefined, stop: string, notices: readonly string[]) {
+export function researchTraceUsage(model: string, usage: TokenUsage | undefined, stop: string, notices: readonly string[], requests?: readonly (TokenUsage | null)[]) {
+  // Per-request usage (Codex on #3372): sent only when EVERY request this turn reported its usage, so a runner never
+  // prices an incomplete list as the whole turn. Omitted, the runner falls back to the sum (and to unknown where the
+  // sum crosses a price tier).
+  const complete = requests && requests.length && requests.every((r) => r !== null) ? (requests as TokenUsage[]) : null;
   return {
     type: 'trace_usage' as const,
     planner: null,
-    answer: { provider: 'anthropic', model, usage, fallback: false, finish_reason: stop },
+    answer: { provider: 'anthropic', model, usage, fallback: false, finish_reason: stop, ...(complete ? { requests: complete } : {}) },
     answer_attempts: [] as unknown[],
     notices: [...notices, RESEARCH_ENGINE_NOTICE],
   };
@@ -342,6 +354,7 @@ export async function runResearchLoop(a: {
   const evidence: string[] = a.conversation.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)));
   const resultsCut: LoopResult['resultsCut'] = [];
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  const requests: Array<StepUsage | null> = [];
   let calls = 0;
   let steps = 0;
   let forced: StopReason | null = null;
@@ -401,15 +414,21 @@ export async function runResearchLoop(a: {
     } catch (err) {
       const timedOut = err instanceof StepDeadline || /timed? ?out/i.test(String((err as Error)?.message));
       if (timedOut && !forced) { forced = 'deadline'; continue; }
-      if (timedOut) return { text: '', stop: forced ?? 'deadline', calls, steps, usage, evidence, resultsCut };
+      if (timedOut) return { text: '', stop: forced ?? 'deadline', calls, steps, usage, requests, evidence, resultsCut };
       // A provider failure still carries what the turn cost so far and how far it got (logged and traced by the caller).
-      throw Object.assign(err instanceof Error ? err : new Error(String(err)), { researchProgress: { usage: { ...usage }, steps, calls } });
+      throw Object.assign(err instanceof Error ? err : new Error(String(err)), { researchProgress: { usage: { ...usage }, requests: [...requests], steps, calls } });
     }
     steps++;
     usage.input += res.usage?.input_tokens ?? 0;
     usage.output += res.usage?.output_tokens ?? 0;
     usage.cacheRead += (res.usage as { cache_read_input_tokens?: number | null } | undefined)?.cache_read_input_tokens ?? 0;
     usage.cacheWrite += (res.usage as { cache_creation_input_tokens?: number | null } | undefined)?.cache_creation_input_tokens ?? 0;
+    requests.push(res.usage ? {
+      input: res.usage.input_tokens ?? 0,
+      output: res.usage.output_tokens ?? 0,
+      cacheRead: (res.usage as { cache_read_input_tokens?: number | null }).cache_read_input_tokens ?? 0,
+      cacheWrite: (res.usage as { cache_creation_input_tokens?: number | null }).cache_creation_input_tokens ?? 0,
+    } : null);
     const uses = (res.content as Array<{ type: string; id?: string; name?: string; input?: unknown }>).filter((b) => b.type === 'tool_use');
     if (forceReport) reportForced = true;
     if (res.stop_reason === 'tool_use' && uses.length && (!forced || forceReport)) {
@@ -449,12 +468,12 @@ export async function runResearchLoop(a: {
     }
     // A step cut off at max_tokens never runs its (partial) tool call: stop_reason is not 'tool_use'. Its text, if any,
     // is returned marked truncated so the caller does not present it as complete.
-    return { text, stop: text ? (forced ?? 'done') : 'no_answer', calls, steps, usage, evidence, resultsCut, ...(res.stop_reason === 'max_tokens' ? { truncated: true } : {}) };
+    return { text, stop: text ? (forced ?? 'done') : 'no_answer', calls, steps, usage, requests, evidence, resultsCut, ...(res.stop_reason === 'max_tokens' ? { truncated: true } : {}) };
   }
 }
 
 /** What a failed research turn had used and done before the error (attached to the thrown error by the loop). */
-export interface ResearchProgress { usage: LoopResult['usage']; steps: number; calls: number }
+export interface ResearchProgress { usage: LoopResult['usage']; requests?: LoopResult['requests']; steps: number; calls: number }
 
 /**
  * The error, classified for the trace: the provider's error type when it gives one (for example

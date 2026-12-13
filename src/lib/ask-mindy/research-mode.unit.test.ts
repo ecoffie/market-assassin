@@ -375,7 +375,7 @@ describe('a failed research turn keeps its cost and its cause', () => {
     expect(d.class).toBe('credit_balance_too_low');
     expect(d.status).toBe(400);
     expect(d.message).toMatch(/credit balance is too low/);
-    expect(d.progress).toEqual({ usage: { input: 500, output: 40, cacheRead: 2000, cacheWrite: 100 }, steps: 1, calls: 1 });
+    expect(d.progress).toEqual({ usage: { input: 500, output: 40, cacheRead: 2000, cacheWrite: 100 }, requests: [{ input: 500, output: 40, cacheRead: 2000, cacheWrite: 100 }], steps: 1, calls: 1 });
   });
   it('credit exhaustion is provider_quota (runners stop on it); an outage or a bug is provider_error', () => {
     expect(researchFailureReason({ class: 'credit_balance_too_low', status: 400 })).toBe('provider_quota');
