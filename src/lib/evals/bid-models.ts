@@ -11,6 +11,7 @@
  *    against the ceiling the request sends. Unknown is never zero: a call with no usage, a failed call or a call cut
  *    off at the ceiling makes the longest output unknown, never the max of the rest.
  */
+import { claudeShortCallParams } from '@/lib/llm/claude-models';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { providerServesModel } from '@/lib/llm/model-makers';
 
@@ -179,7 +180,10 @@ export function anthropicBody(model: string, system: string, user: string, call:
   const acceptsTemperature = /haiku-4-5|sonnet-4-|opus-4-[0-5]|claude-3/i.test(model);
   return {
     model,
-    max_tokens: call.maxTokens,
+    // The repo's shape for a short Claude 5.x call (claude-models.ts): the answer budget plus thinking headroom, low
+    // effort. Without the headroom a 5.x model's default thinking eats the 1200-token budget and the CEILING arm is cut
+    // off, which would understate the ceiling and flatter every candidate's "% of ceiling".
+    ...claudeShortCallParams(model, call.maxTokens),
     system,
     messages: [{ role: 'user' as const, content: `${user}\n\nRespond with ONLY valid JSON.` }],
     ...(acceptsTemperature ? { temperature: call.temperature } : {}),

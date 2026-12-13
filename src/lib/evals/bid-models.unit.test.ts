@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { CLAUDE_THINKING_HEADROOM } from '@/lib/llm/claude-models';
 import {
   parseBidModelArgs, filledProfileFields, pickEvalProfile, callRecord, longestOutput, agreementWithBaseline, parseGates,
   armOf, armLabel, anthropicBody, anthropicCallRecord, anthropicText, blindLabels, buildReviewPacket, parseGold,
@@ -144,10 +145,12 @@ describe('arms: gpt-4o is the floor, an Anthropic model the ceiling, never the a
 
 describe('reference arm request and record', () => {
   const call = { maxTokens: 1200, temperature: 0.2 };
-  it('sends the route system, prompt (+ callLLM\'s JSON instruction) and maxTokens; no temperature where the model rejects it', () => {
+  it('sends the route system, prompt (+ callLLM\'s JSON instruction) and maxTokens + 5.x thinking headroom at low effort; no temperature where the model rejects it', () => {
+    // A 5.x ceiling arm gets the repo's short-call shape (claude-models.ts), so its thinking can't eat the answer budget.
     expect(anthropicBody('claude-opus-5-5', 'SYS', 'PROMPT', call)).toEqual({
-      model: 'claude-opus-5-5', max_tokens: 1200, system: 'SYS', messages: [{ role: 'user', content: 'PROMPT\n\nRespond with ONLY valid JSON.' }],
+      model: 'claude-opus-5-5', max_tokens: 1200 + CLAUDE_THINKING_HEADROOM, output_config: { effort: 'low' }, system: 'SYS', messages: [{ role: 'user', content: 'PROMPT\n\nRespond with ONLY valid JSON.' }],
     });
+    expect(anthropicBody('claude-haiku-4-5', 'SYS', 'PROMPT', call)).toMatchObject({ max_tokens: 1200 });
     expect(anthropicBody('claude-haiku-4-5', 'SYS', 'PROMPT', call)).toMatchObject({ temperature: 0.2 });
   });
   it('reads the model from the response, maps max_tokens to a cut-off, and a refusal to a failure', () => {
