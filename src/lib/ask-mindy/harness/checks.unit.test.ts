@@ -187,7 +187,11 @@ describe('re-run 3 failures (2026-12-13, preview 9cc154285)', () => {
     const answer = '**Material Handler: market median about $44/hour**\n- Competitive (market median): $44.08/hr\n- Premium: $52.53/hr';
     expect(roundedFigures(answer)).toEqual(['rounded figure: "about $44" is $44.08 elsewhere in the answer']);
     expect(roundedFigures('Median $44.08/hr. Vendors average about $61 (KBR Wyle about $65.10 is higher).')).toEqual([]);
-    expect(roundedFigures('About $2,500 a month; the record shows $2,500.40.')).toEqual(['rounded figure: "About $2,500" is $2,500.40 elsewhere in the answer']);
+    expect(roundedFigures('Average rent about $2,500 a month; the record average is $2,500.40 a month.')).toEqual(['rounded figure: "about $2,500" is $2,500.40 elsewhere in the answer']);
+  });
+  it('r10:R7: a different unit or a different measure is not a rounded twin (Codex review)', () => {
+    expect(roundedFigures('The contract budget is about $44 million. The material handler median is $44.08/hr.')).toEqual([]);
+    expect(roundedFigures('Material Handler 3 runs about $45/hr. Material Handler 4: median $45.41/hr.')).toEqual([]);
   });
 });
 
