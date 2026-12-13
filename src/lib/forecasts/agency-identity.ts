@@ -233,7 +233,7 @@ export interface ForecastChildIdentity {
 }
 
 /**
- * The 35 shipped child identities. Values are COPIED FROM MEASURED EVIDENCE (the audit queries),
+ * The 36 shipped child identities. Values are COPIED FROM MEASURED EVIDENCE (the audit queries),
  * never reconstructed from memory. Re-derive with `npm run verify:forecast-agency` before editing.
  */
 export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
@@ -269,6 +269,15 @@ export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
     aliases: ['USCIS', 'CITIZENSHIP AND IMMIGRATION SERVICES', 'US CITIZENSHIP AND IMMIGRATION SERVICES', 'U S CITIZENSHIP AND IMMIGRATION SERVICES'],
     anchor: { kind: 'bureau_component', components: ['USCIS'] },
     coverage: 'represented', confidence: 'deterministic', auditedRows: 116 },
+  // MEASURED 2026-12-12T18:53:34.447Z (read-only, Eric's local session): bureau "DHS HQ/OPO" exactly (2 rows).
+  // No other DHS bureau or contracting_office matches 'OPO%' or '%PROCUREMENT OPERATIONS%'. EXACT bureau, never
+  // a "DHS HQ/" prefix — that would pull the siblings (DHS HQ/MGMT 80, DHS HQ/CISA 79, DHS HQ/S&T 16, DHS HQ 14).
+  // "Office of Procurement Operations" is USAspending's DHS sub-tier name; no other forecast publisher uses it.
+  { key: 'OPO', label: 'DHS Office of Procurement Operations', parent: 'DHS', parentSourceAgency: 'DHS',
+    aliases: ['OPO', 'DHS OPO', 'OFFICE OF PROCUREMENT OPERATIONS', 'DHS OFFICE OF PROCUREMENT OPERATIONS'],
+    anchor: { kind: 'bureau_exact', values: ['DHS HQ/OPO'] },
+    coverage: 'thin', confidence: 'deterministic', auditedRows: 2,
+    note: 'THIN — only 2 forecast rows carry the "DHS HQ/OPO" bureau. Real and correctly attributed, but NOT comprehensive OPO coverage.' },
 
   // ── HHS — source-native "HHS <COMPONENT>" ─────────────────────────────────────────────
   { key: 'CMS', label: 'Centers for Medicare & Medicaid Services', parent: 'HHS', parentSourceAgency: 'HHS',
