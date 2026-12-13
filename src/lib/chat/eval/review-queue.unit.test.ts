@@ -3,7 +3,7 @@
  * internal domain). The 7 ineligible cases never reach the queue; a purged message leaves the queue while its label
  * row stays; a note with an email/phone is rejected; reviewer_handle never holds '@'; the export is label-mine's shape.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildExport, buildQueue, checkNote, eligibleItems, reviewerHandle, writeLabel, type LabelRow, type NewLabelRow, type QualityResultRow, type ReviewDb } from './review-queue';
 import type { MessageRow, SessionRow } from './quality-sample';
 import { BUSINESS_INFO_TOOLS, type PlanResolver } from '@/lib/chat/evidence-policy';
@@ -208,5 +208,63 @@ describe('export', () => {
     expect(ex.withheld).toBe(1);
     expect(ex.rows.find((r) => r.verdict === 'fail')).toMatchObject({ question: 'question 1', answer: 'answer 1', tools: [{ tool: 'find_opportunities', result_excerpt: '{"items":[{"title":"Navy IT support"}]}' }] });
     expect(JSON.stringify(ex.rows)).not.toContain('@');
+  });
+});
+
+describe('failure paths: missing table, insert error, supersede failure', () => {
+  const MISSING = { message: "Could not find the table 'public.ask_mindy_answer_labels' in the schema cache" };
+
+  it('missing label table: buildQueue, buildExport and writeLabel fail loudly with the real reason, never an empty result', async () => {
+    const db = world();
+    db.labels = () => Promise.resolve({ data: null, error: MISSING });
+    const q = await buildQueue(db, { ...opts, limit: 50 });
+    expect(q).toMatchObject({ ok: false });
+    expect(!q.ok && q.error).toContain('Could not find the table');
+    const ex = await buildExport(db, opts);
+    expect(ex).toMatchObject({ ok: false });
+    expect(!ex.ok && ex.error).toContain('Could not find the table');
+    db.insertLabel = () => Promise.resolve({ data: null, error: MISSING });
+    const w = await writeLabel(db, 'r@govcongiants.com', { message_id: uuid(1), verdict: 'pass' }, opts);
+    expect(w).toMatchObject({ ok: false, status: 500 });
+    expect(!w.ok && w.error).toContain('Could not find the table');
+  });
+
+  it('missing quality-sample table: the queue is an error naming it, not a queue without scores', async () => {
+    const db = world();
+    db.sampleResults = () => Promise.resolve({ data: null, error: { message: "Could not find the table 'public.ask_mindy_quality_sample_results' in the schema cache" } });
+    const q = await buildQueue(db, { ...opts, limit: 50 });
+    expect(!q.ok && q.error).toMatch(/^quality sample: Could not find the table/);
+  });
+
+  it('insert error: 500 "label not stored", nothing is superseded and nothing else is written', async () => {
+    const db = world();
+    await writeLabel(db, 'r@govcongiants.com', { message_id: uuid(1), verdict: 'pass' }, opts);
+    const supersede = vi.spyOn(db, 'supersede');
+    db.insertLabel = () => Promise.resolve({ data: null, error: { message: 'duplicate key value' } });
+    const w = await writeLabel(db, 'r@govcongiants.com', { message_id: uuid(1), verdict: 'cannot_verify', earliest_wrong_step: 'unknown' }, opts);
+    expect(w).toEqual({ ok: false, status: 500, error: 'label not stored: duplicate key value' });
+    expect(supersede).not.toHaveBeenCalled();
+    expect(db.labelRows.map((l) => [l.id, l.superseded_by])).toEqual([[1, null]]);
+  });
+
+  it('insert returning no id is an error, never success', async () => {
+    const db = world();
+    db.insertLabel = () => Promise.resolve({ data: null, error: null });
+    expect(await writeLabel(db, 'r@govcongiants.com', { message_id: uuid(1), verdict: 'pass' }, opts)).toEqual({ ok: false, status: 500, error: 'label not stored: no id returned' });
+  });
+
+  it('supersede failure: 500 that says the earlier labels were NOT superseded; a retry then supersedes both older rows', async () => {
+    const db = world();
+    await writeLabel(db, 'r@govcongiants.com', { message_id: uuid(1), verdict: 'pass' }, opts);
+    const real = db.supersede.bind(db);
+    db.supersede = () => Promise.resolve({ error: { message: 'connection reset' } });
+    const w = await writeLabel(db, 'r@govcongiants.com', { message_id: uuid(1), verdict: 'cannot_verify', earliest_wrong_step: 'unknown' }, opts);
+    expect(w).toMatchObject({ ok: false, status: 500 });
+    expect(!w.ok && w.error).toBe('label 2 stored, but earlier labels were NOT marked superseded: connection reset');
+    expect(db.labelRows.filter((l) => l.superseded_by === null).map((l) => l.id)).toEqual([1, 2]); // both active until a retry
+    db.supersede = real;
+    const retry = await writeLabel(db, 'r@govcongiants.com', { message_id: uuid(1), verdict: 'cannot_verify', earliest_wrong_step: 'unknown' }, opts);
+    expect(retry).toMatchObject({ ok: true, id: 3 });
+    expect(db.labelRows.filter((l) => l.superseded_by === null).map((l) => l.id)).toEqual([3]);
   });
 });

@@ -63,6 +63,17 @@ describe('review page save()', () => {
     expect(host.textContent).toContain('Saved.');
   });
 
+  it('a double click on Save, or Enter plus a click, in the same tick also sends ONE label write', async () => {
+    await ready();
+    const save = [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Save')) as HTMLButtonElement;
+    await act(async () => { save.click(); save.click(); key('Enter'); });
+    await flush();
+    expect(posts).toHaveLength(1);
+    expect(save.disabled).toBe(true);
+    await act(async () => { releasePost?.(); });
+    await flush();
+  });
+
   it('after the write settles, the guard is released and the next item can be saved', async () => {
     await ready();
     await act(async () => { key('Enter'); });

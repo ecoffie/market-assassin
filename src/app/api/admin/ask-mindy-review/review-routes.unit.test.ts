@@ -2,7 +2,7 @@
  * W4-1: every /api/admin/ask-mindy-review route accepts only a named admin's own session (Supabase or 2FA).
  * The shared ADMIN_PASSWORD names no person, so a label could not be attributed: it gets 403, and nothing is read.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const h = vi.hoisted(() => ({ adminAuth: vi.fn(), db: vi.fn(), rate: vi.fn() }));
@@ -121,5 +121,86 @@ describe('ask-mindy-review routes: per-IP rate limit on all three', () => {
     h.adminAuth.mockResolvedValue({ ok: false, actorEmail: 'admin', method: 'none' });
     expect((await queue(new NextRequest(`${BASE}/queue`))).status).toBe(401);
     expect(h.rate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ask-mindy-review routes: failure paths report the real reason (500) and never fake success', () => {
+  const NOW = new Date('2031-03-15T12:00:00Z');
+  const MID = '00000000-0000-4000-8000-000000000001';
+  const MISSING = { message: "Could not find the table 'public.ask_mindy_answer_labels' in the schema cache" };
+  const ok = <T,>(data: T[]) => () => Promise.resolve({ data, error: null });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    vi.stubEnv('QUALITY_SAMPLE_TEST_ACCOUNTS', 'support-test@getmindy.invalid');
+    vi.stubEnv('ASK_MINDY_REVIEWER_SALT', 'test-salt-0123456789abcdef');
+    h.adminAuth.mockResolvedValue({ ok: true, actorEmail: 'reviewer@govcongiants.com', method: 'session' });
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+
+  /** One eligible answer (listed test account) and a db whose pieces can be overridden. */
+  const dbWith = (over: Record<string, unknown> = {}) => () => ({
+    evidenceAnswers: ok([{ id: MID, session_id: 's1', role: 'assistant', content: 'a', created_at: new Date(NOW.getTime() - 3_600_000).toISOString(), trace: { evidence: ['t: r'], tool_executions: [{ tool: 't' }], notices: [] } }]),
+    answersByIds: ok([{ id: MID, session_id: 's1', role: 'assistant', content: 'a', created_at: new Date(NOW.getTime() - 3_600_000).toISOString(), trace: { evidence: ['t: r'], tool_executions: [{ tool: 't' }], notices: [] } }]),
+    sessions: ok([{ id: 's1', user_email: 'support-test@getmindy.invalid' }]),
+    questions: ok([]), sampleResults: ok([]), labels: ok([]),
+    insertLabel: () => Promise.resolve({ data: { id: 5 }, error: null }),
+    supersede: () => Promise.resolve({ error: null }),
+    ...over,
+  });
+  const body = { message_id: MID, verdict: 'pass' };
+  const label = () => labels(new NextRequest(`${BASE}/labels`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }));
+
+  it('missing table: queue, export and labels each return 500 with the reason', async () => {
+    const missing = () => Promise.resolve({ data: null, error: MISSING });
+    h.db.mockImplementation(dbWith({ labels: missing, sampleResults: missing, insertLabel: missing }));
+    const q = await queue(new NextRequest(`${BASE}/queue`));
+    expect(q.status).toBe(500);
+    expect((await q.json()).message).toContain('Could not find the table');
+    const ex = await exportLabels(new NextRequest(`${BASE}/export`));
+    expect(ex.status).toBe(500);
+    expect((await ex.json()).message).toMatch(/^Export unavailable: labels: Could not find the table/);
+    const l = await label();
+    expect(l.status).toBe(500);
+    expect((await l.json()).message).toMatch(/^label not stored: Could not find the table/);
+  });
+
+  it('a db that throws (fetch failed) is a 500 with its message on all three routes', async () => {
+    h.db.mockImplementation(() => { throw new Error('fetch failed'); });
+    for (const res of [await queue(new NextRequest(`${BASE}/queue`)), await label(), await exportLabels(new NextRequest(`${BASE}/export`))]) {
+      expect(res.status).toBe(500);
+      expect((await res.json()).message).toContain('fetch failed');
+    }
+  });
+
+  it('insert error: 500 "label not stored", supersede never runs', async () => {
+    const supersede = vi.fn();
+    h.db.mockImplementation(dbWith({ insertLabel: () => Promise.resolve({ data: null, error: { message: 'duplicate key value' } }), supersede }));
+    const res = await label();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ success: false, message: 'label not stored: duplicate key value' });
+    expect(supersede).not.toHaveBeenCalled();
+  });
+
+  it('supersede failure: 500 that says the label WAS stored but earlier ones were NOT superseded', async () => {
+    h.db.mockImplementation(dbWith({ supersede: () => Promise.resolve({ error: { message: 'connection reset' } }) }));
+    const res = await label();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ success: false, message: 'label 5 stored, but earlier labels were NOT marked superseded: connection reset' });
+  });
+
+  it('happy path 200 returns the new id; invalid JSON is 400; a missing reviewer key is 503 with nothing stored', async () => {
+    const insertLabel = vi.fn(() => Promise.resolve({ data: { id: 5 }, error: null }));
+    h.db.mockImplementation(dbWith({ insertLabel }));
+    const okRes = await label();
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toMatchObject({ success: true, data: { id: 5 } });
+    expect((await labels(new NextRequest(`${BASE}/labels`, { method: 'POST', body: '{nope', headers: { 'content-type': 'application/json' } }))).status).toBe(400);
+    insertLabel.mockClear();
+    vi.stubEnv('ASK_MINDY_REVIEWER_SALT', '');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
+    expect((await label()).status).toBe(503);
+    expect(insertLabel).not.toHaveBeenCalled();
   });
 });

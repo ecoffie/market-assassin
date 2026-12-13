@@ -19,6 +19,7 @@ class FakeClient {
   requests: { table: string; in: Record<string, string[]>; range: [number, number] | null; order: string[]; lt: Record<string, unknown> }[] = [];
   updates: { table: string; values: Row; filters: string[] }[] = [];
   failTable: string | null = null;
+  failMessage = 'boom';
   from(table: string) { return new Query(this, table); }
 }
 
@@ -32,10 +33,13 @@ class Query implements PromiseLike<{ data: Row[] | null; error: { message: strin
   private lim = Infinity;
   private rng: [number, number] | null = null;
   private patch: Row | null = null;
+  private inserted: Row | null = null;
   private filters: string[] = [];
   constructor(private c: FakeClient, private table: string) {}
   select() { return this; }
   update(v: Row) { this.patch = v; return this; }
+  insert(v: Row) { this.inserted = v; return this; }
+  single() { return this; }
   not() { return this; }
   in(col: string, vals: string[]) { this.ins[col] = vals; return this; }
   eq(col: string, v: unknown) { this.eqs.push([col, v]); this.filters.push(`eq:${col}`); return this; }
@@ -53,7 +57,13 @@ class Query implements PromiseLike<{ data: Row[] | null; error: { message: strin
     const url = Object.entries(this.ins).map(([k, v]) => `${k}=in.(${v.join(',')})`).join('&');
     if (url.length > URL_BUDGET) return { data: null, error: { message: `URI too long (${url.length})` } };
     this.c.requests.push({ table: this.table, in: this.ins, range: this.rng, order: this.orders.map(([k]) => k), lt: Object.fromEntries(this.lts) });
-    if (this.c.failTable === this.table) return { data: null, error: { message: 'boom' } };
+    if (this.c.failTable === this.table) return { data: null, error: { message: this.c.failMessage } };
+    if (this.inserted) {
+      const t = (this.c.tables[this.table] ??= []);
+      const id = t.length + 1;
+      t.push({ ...this.inserted, id });
+      return { data: { id } as unknown as Row[], error: null };
+    }
     let rows = (this.c.tables[this.table] ?? []).slice();
     if (this.patch) {
       const hit = rows.filter((r) => this.matches(r));
@@ -132,6 +142,54 @@ describe('chunked .in(...) lists, past 100 ids, nothing dropped', () => {
     const r = await supabaseReviewDb().sessions(ids);
     expect(r.data).toBeNull();
     expect(r.error?.message).toBe('boom');
+  });
+});
+
+describe('a failed chunk reports a real reason, never an empty one', () => {
+  it('an empty PostgREST message becomes "read failed (no reason given)" on every read', async () => {
+    const ids = Array.from({ length: 250 }, (_, i) => uuid(i + 1));
+    const db = supabaseReviewDb();
+    const reads: [string, () => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>][] = [
+      ['mindy_chat_sessions', () => db.sessions(ids)],
+      ['mindy_chat_messages', () => db.questions(ids, iso(0))],
+      ['mindy_chat_messages', () => db.answersByIds(ids, iso(0))],
+      ['mindy_chat_messages', () => db.evidenceAnswers(iso(0))],
+      ['ask_mindy_quality_sample_results', () => db.sampleResults(ids)],
+      ['ask_mindy_answer_labels', () => db.labels({ messageIds: ids })],
+      ['ask_mindy_answer_labels', () => db.labels({ since: iso(0) })],
+    ];
+    for (const [table, read] of reads) {
+      c.failTable = table; c.failMessage = '';
+      const r = await read();
+      expect(r.data).toBeNull();
+      expect(r.error?.message).toBe('read failed (no reason given)');
+    }
+  });
+
+  it('a real message is kept as is, from the first failing chunk', async () => {
+    c.failTable = 'mindy_chat_sessions'; c.failMessage = 'URI too long';
+    expect((await supabaseReviewDb().sessions(Array.from({ length: 250 }, (_, i) => uuid(i + 1)))).error?.message).toBe('URI too long');
+    expect(c.requests).toHaveLength(1); // stops at the first failing chunk
+  });
+
+  it('a thrown error (fetch failed) becomes its message; a throw with no message gets the fallback', async () => {
+    const db = supabaseReviewDb();
+    vi.spyOn(c, 'from').mockImplementation(() => { throw new Error('fetch failed'); });
+    expect(await db.sessions([uuid(1)])).toEqual({ data: null, error: { message: 'fetch failed' } });
+    expect(await db.evidenceAnswers(iso(0))).toEqual({ data: null, error: { message: 'fetch failed' } });
+    vi.spyOn(c, 'from').mockImplementation(() => { throw new Error(''); });
+    expect((await db.labels({})).error?.message).toBe('read failed (no reason given)');
+  });
+
+  it('insertLabel and supersede errors are readable too', async () => {
+    const db = supabaseReviewDb();
+    c.failTable = 'ask_mindy_answer_labels'; c.failMessage = '';
+    expect((await db.supersede('m', 5)).error?.message).toBe('read failed (no reason given)');
+    expect((await db.insertLabel({} as never)).error?.message).toBe('read failed (no reason given)');
+    c.failMessage = 'permission denied';
+    expect((await db.insertLabel({} as never)).error?.message).toBe('permission denied');
+    c.failTable = null;
+    expect(await db.insertLabel({ message_id: 'm' } as never)).toEqual({ data: { id: 1 }, error: null });
   });
 });
 
