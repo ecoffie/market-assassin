@@ -146,6 +146,8 @@ describe('name check: fewer false flags, same catches (re-run replay: 14 flags o
   it('never trims an upper-case word that is part of a company name (Codex review)', () => {
     expect(nameViolations('ACME CLEANING LLC holds it.', 'MARFRAN CLEANING LLC')).toHaveLength(1);
     expect(nameViolations('USDA Forest Service buys it.', 'FOREST SERVICE')).toEqual([]);
+    expect(nameViolations('Smith and Jones LLC holds it.', 'JONES LLC')).toHaveLength(1);
+    expect(nameViolations("Smith's Cleaning LLC holds it.", 'CLEANING LLC')).toHaveLength(1);
   });
 });
 

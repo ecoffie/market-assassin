@@ -98,7 +98,17 @@ const TAIL_TOKEN = (w: string) => /&/.test(w) || STATUS_SUFFIX.has(bare(w).toUpp
  * organisation names are checked. An invented name stays a whole piece ("Fort Worth District" with or without "USACE").
  */
 function pieces(name: string): string[] {
-  const parts = name.split(/['’]s\s+|\s+and\s+/i).flatMap((p) => {
+  // Split at a possessive or "and" only where the part before it is an organisation name on its own ("Fort Bragg and
+  // Wilmington", "HP Group LLC's Camp Lejeune"); "Smith and Jones LLC" stays one name (Codex review of #3411).
+  const joined: string[] = [];
+  for (const seg of name.split(/(['’]s\s+|\s+and\s+)/i)) {
+    if (/^(['’]s\s+|\s+and\s+)$/i.test(seg)) { joined.push(seg); continue; }
+    const k = joined.length;
+    if (k >= 2 && /^(['’]s\s+|\s+and\s+)$/i.test(joined[k - 1]) && !isOrgName(stripPossessive(joined[k - 2]))) {
+      joined.splice(k - 2, 2, joined[k - 2] + joined[k - 1] + seg);
+    } else joined.push(seg);
+  }
+  const parts = joined.filter((x) => !/^(['’]s\s+|\s+and\s+)$/i.test(x)).flatMap((p) => {
     const ws = p.split(/\s+/);
     const legal = new Set(LEGAL_SUFFIX.map((x) => x.toLowerCase()));
     const i = ws.findIndex((w, k) => k < ws.length - 1 && legal.has(bare(w).toLowerCase()));
