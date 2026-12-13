@@ -307,6 +307,12 @@ export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
     aliases: ['ACF', 'ADMINISTRATION FOR CHILDREN AND FAMILIES', 'ADMINISTRATION FOR CHILDREN FAMILIES'],
     anchor: { kind: 'bureau_exact', values: ['HHS ACF'] },
     coverage: 'represented', confidence: 'deterministic', auditedRows: 9 },
+  // Same live HHS list: divisionAcronym "ASA" = 14 rows. USAspending names this buyer "Office of the Assistant Secretary for
+  // Administration" ($0.6B FY2025, coverage census). A bare "ASA" is NOT an alias: Army uses the same letters.
+  { key: 'HHS_ASA', label: 'HHS Office of the Assistant Secretary for Administration', parent: 'HHS', parentSourceAgency: 'HHS',
+    aliases: ['OFFICE OF THE ASSISTANT SECRETARY FOR ADMINISTRATION', 'ASSISTANT SECRETARY FOR ADMINISTRATION', 'HHS ASA'],
+    anchor: { kind: 'bureau_exact', values: ['HHS ASA'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 14 },
 
   // ── Treasury — source-native bureau name ──────────────────────────────────────────────
   // MEASURED 2026-12-12T16:05:40Z: bureau "INTERNAL REVENUE SERVICE" (71 rows).
@@ -319,6 +325,22 @@ export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
     aliases: ['BEP', 'BUREAU OF ENGRAVING AND PRINTING', 'ENGRAVING AND PRINTING'],
     anchor: { kind: 'bureau_exact', values: ['BUREAU OF ENGRAVING AND PRINTING'] },
     coverage: 'represented', confidence: 'deterministic', auditedRows: 23 },
+  // MEASURED 2026-12-13 from the live Treasury list the daily sync reads (200 rows, 7 bureaus), using the repo's own
+  // fetchTreasuryForecastRows: bureau "BUREAU OF THE FISCAL SERVICE" 31, "FINANCIAL CRIME ENFORCEMENT NETWORK" 53 (the source's
+  // spelling, no S), "ALCOHOL AND TOBACCO TAX AND TRADE BUREAU" 18. Production holds these rows: Treasury fiscal_year=FY2026
+  // returned Fiscal Service and FinCEN rows on 2026-12-13 after #3392. `npm run verify:forecast-agency` re-proves the floors.
+  { key: 'FISCAL_SERVICE', label: 'Bureau of the Fiscal Service', parent: 'Treasury', parentSourceAgency: 'Treasury',
+    aliases: ['BUREAU OF THE FISCAL SERVICE', 'FISCAL SERVICE', 'BFS', 'TREASURY FISCAL SERVICE'],
+    anchor: { kind: 'bureau_exact', values: ['BUREAU OF THE FISCAL SERVICE'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 31 },
+  { key: 'FINCEN', label: 'Financial Crimes Enforcement Network', parent: 'Treasury', parentSourceAgency: 'Treasury',
+    aliases: ['FINCEN', 'FINANCIAL CRIMES ENFORCEMENT NETWORK', 'FINANCIAL CRIME ENFORCEMENT NETWORK'],
+    anchor: { kind: 'bureau_exact', values: ['FINANCIAL CRIME ENFORCEMENT NETWORK'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 53 },
+  { key: 'TTB', label: 'Alcohol and Tobacco Tax and Trade Bureau', parent: 'Treasury', parentSourceAgency: 'Treasury',
+    aliases: ['TTB', 'ALCOHOL AND TOBACCO TAX AND TRADE BUREAU', 'ALCOHOL TOBACCO TAX AND TRADE BUREAU'],
+    anchor: { kind: 'bureau_exact', values: ['ALCOHOL AND TOBACCO TAX AND TRADE BUREAU'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 18 },
 
   // ── DOJ — source-native bureau name with a code suffix ("BOP-1540") ──────────────────
   // MEASURED 2026-12-12T18:53:34.447Z. DOJ bureau and contracting_office values are identical.
