@@ -47,11 +47,30 @@ CREATE INDEX IF NOT EXISTS idx_growth_agent_outreach_recent ON growth_agent_outr
 
 -- 3 · Manual holds: "do not contact this person" (open support conversation, a complaint, a VIP). Set by humans.
 CREATE TABLE IF NOT EXISTS growth_agent_holds (
-  customer_email  TEXT        PRIMARY KEY,
+  customer_email  TEXT        PRIMARY KEY,                                     -- stored trimmed + lower-case (trigger below)
   reason          TEXT        NOT NULL,
   until           TIMESTAMPTZ,                                                 -- null = until removed
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Holds and the outreach log are typed or written by hand and by code: one key per person, normalized on write.
+-- A hold typed as ' Dana@Example.com' must still stop email to dana@example.com.
+CREATE OR REPLACE FUNCTION growth_agent_normalize_email()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  NEW.customer_email := lower(btrim(NEW.customer_email));
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS trg_growth_agent_holds_normalize ON growth_agent_holds;
+CREATE TRIGGER trg_growth_agent_holds_normalize BEFORE INSERT OR UPDATE OF customer_email ON growth_agent_holds
+  FOR EACH ROW EXECUTE FUNCTION growth_agent_normalize_email();
+DROP TRIGGER IF EXISTS trg_growth_agent_outreach_normalize ON growth_agent_outreach_log;
+CREATE TRIGGER trg_growth_agent_outreach_normalize BEFORE INSERT OR UPDATE OF customer_email ON growth_agent_outreach_log
+  FOR EACH ROW EXECUTE FUNCTION growth_agent_normalize_email();
 
 -- 4 · Trust level per workflow (guardrail 4) and the circuit breaker (guardrail 5). Agents never change `mode`;
 --     only a human does (SQL or Supabase dashboard). The breaker may set it to 'paused'.
@@ -75,10 +94,11 @@ LANGUAGE sql STABLE
 SET search_path = public, pg_temp
 AS $$
   SELECT
+    -- Both sides normalized on read too (rows written before the trigger, or by a path that bypasses it).
     NOT EXISTS (SELECT 1 FROM public.growth_agent_outreach_log
-                WHERE customer_email = lower(p_email) AND sent_at > NOW() - INTERVAL '72 hours')
+                WHERE lower(btrim(customer_email)) = lower(btrim(p_email)) AND sent_at > NOW() - INTERVAL '72 hours')
     AND NOT EXISTS (SELECT 1 FROM public.growth_agent_holds
-                    WHERE customer_email = lower(p_email) AND (until IS NULL OR until > NOW()))
+                    WHERE lower(btrim(customer_email)) = lower(btrim(p_email)) AND (until IS NULL OR until > NOW()))
     AND (p_workflow = 'recovery' OR NOT COALESCE(p_past_due, TRUE));   -- unknown past-due state blocks (fail closed)
 $$;
 
@@ -89,6 +109,7 @@ ALTER TABLE growth_agent_holds          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE growth_agent_workflow_state ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON growth_agent_queue, growth_agent_outreach_log, growth_agent_holds, growth_agent_workflow_state FROM anon, authenticated;
 REVOKE ALL ON FUNCTION growth_agent_can_contact(TEXT, TEXT, BOOLEAN) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION growth_agent_normalize_email() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION growth_agent_can_contact(TEXT, TEXT, BOOLEAN) TO service_role;
 GRANT SELECT, INSERT, UPDATE ON growth_agent_queue, growth_agent_outreach_log, growth_agent_holds, growth_agent_workflow_state TO service_role;
 GRANT DELETE ON growth_agent_holds TO service_role;

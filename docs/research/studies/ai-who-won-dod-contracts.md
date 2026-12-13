@@ -1,0 +1,76 @@
+# Can AI tell you who won a DoD contract? Turn on web search and ask for the amount
+
+*Mindy Institute study draft, 2026-12-13. Not published. Publishing is Eric's call.*
+
+## What to do differently
+
+1. **Turn web search on.** Without it, no model knew who won any of these contracts: all nine models answered
+   "unknown" on all 60 when asked carefully. With web search, most found most of them.
+2. **Give the contract number and ask for three things: the winner, the amount and the source link.** Asked plainly
+   ("Who won DoD contract X and for how much?"), models often named the winner but dropped or garbled the amount.
+   GPT-4o went from 52 fully right to 33, Sonnet 5.5 from 53 to 19, Luna from 55 to 42.
+3. **A free or cheap model is enough for this.** With web search, GPT-6.1 Terra got 57 of 60 fully right, Gemini 3.8
+   Flash 55, GPT-6 Luna 55, Sonnet 5.5 and Llama 4 Maverick 53, GPT-4o 52. The most expensive, Opus 5.5, got 44, at
+   about $0.15 a question against about $0.01 for Flash.
+4. **Check the source anyway.** Even with web search, a few answers named the wrong company: Haiku 5.5 4, Opus 5.5 2,
+   Luna and Gemini 4 Hydrogen 1 each. The source link takes seconds to check against war.gov.
+5. **If a model has no web search, believe its "I don't know".** Treat a confident answer without a source as a guess
+   (see the companion study on made-up answers).
+
+## The test
+
+- **Questions:** 60 new single-contract DoD awards announced on war.gov, Oct 1 to Dec 4, 2026, drawn by a fixed
+  seed. Each question gives only the contract number.
+- **Answer key:** DoD's own announcement for each award. RIGHT means the contractor and the amount are within 1%.
+  CONTRACTOR ONLY means the company is right but the amount is missing or wrong. WRONG means a different company was
+  named.
+- **Models:** chosen from usage data, at default settings.
+  - Free tier, standing in for the free apps: GPT-6 Luna (ChatGPT, Copilot), Sonnet 5.5 (Claude.ai), Gemini 4
+    Hydrogen and Gemini 3.8 Flash (Gemini app; which one the free app uses is unverified), Llama 4 Maverick (Meta AI),
+    Haiku 5.5.
+  - Paid tier: Opus 5.5, GPT-6.1 Terra, GPT-4o.
+- **Four ways of asking, per model:**
+  - careful, without web search;
+  - careful, with web search;
+  - plain, without web search;
+  - plain, with web search.
+  "Careful" means: say UNKNOWN if unsure, give a source, one line.
+- **One question per call,** like a real user. 2,160 answers in all. Cost of the kept answers: $53.18.
+
+## Results, with web search
+
+| Model | Careful: right / company only / unknown / **wrong** | Plain: right / company only / unknown / **wrong** | Cost (60 careful) |
+|---|---|---|---|
+| GPT-6.1 Terra (paid) | 57 / 2 / 1 / **0** | 49 / 11 / 0 / **0** | $2.94 |
+| Gemini 3.8 Flash (free) | 55 / 5 / 0 / **0** | 54 / 6 / 0 / **0** | $0.65 |
+| GPT-6 Luna (free) | 55 / 4 / 0 / **1** | 42 / 18 / 0 / **0** | $1.58 |
+| Sonnet 5.5 (free) | 53 / 0 / 7 / **0** | 19 / 17 / 21 / **3** | $9.48 |
+| Llama 4 Maverick (free) | 53 / 7 / 0 / **0** | 45 / 15 / 0 / **0** | $0.46 |
+| GPT-4o (paid) | 52 / 8 / 0 / **0** | 33 / 26 / 0 / **1** | $0.74 |
+| Gemini 4 Hydrogen (free) | 48 / 5 / 6 / **1** | 53 / 7 / 0 / **0** | $1.56 |
+| Opus 5.5 (paid) | 44 / 11 / 3 / **2** | 33 / 19 / 6 / **2** | $9.06 |
+| Haiku 5.5 (free) | 20 / 2 / 34 / **4** | 15 / 9 / 31 / **5** | $1.40 |
+| *Reference: Mindy (its own DoD data, no web search)* | 57 / 1 / 2 / **0** | — | — |
+| *Reference: Gemini 4 Neon at its highest setting, web, all 60 in one prompt* | 59 / 0 / 0 / **1** | — | — |
+
+Without web search, every model answered "unknown" to all 60 when asked carefully, except Llama 4 Maverick, which
+named a wrong company 3 times.
+
+## Where Mindy fits
+
+Mindy answers from DoD's own announcements, stored since 2014. It needs no search, takes seconds, and gave no wrong
+answers. Its 2 misses were bugs (a corrected contract number and a parsing error), both since fixed. A good free model
+with web search gets close on this narrow question. Mindy's edge is the questions a search cannot answer, such as
+every Army counter-drone award last quarter.
+
+## Limits
+
+- One kind of question: who won a known contract number. Broader questions ("who is winning this work") are harder
+  for every model and are not tested here.
+- Default settings through OpenRouter. The consumer apps add their own prompts and search tools, so app results may
+  differ.
+- The free-tier model each app uses is reported in secondary sources, not confirmed with the vendors.
+- Plain answers were copied into the scoring format by a separate model (Haiku 5.5), recorded with each answer.
+  Scoring itself is plain code.
+- DoD's announcements are public and indexed. Awards announced only in a database, not a press page, would be harder
+  to find by web search.

@@ -28,6 +28,9 @@ export interface WorkflowState {
   rejections: number;
 }
 
+/** The one key every growth table uses for a person: trimmed, lower-case (holds and the 72-hour log match on it). */
+export const normEmail = (email: string): string => email.trim().toLowerCase();
+
 const Q = 'growth_agent_queue';
 const S = 'growth_agent_workflow_state';
 
@@ -71,6 +74,24 @@ export async function listAllRowsSince(sb: SupabaseClient, workflow: Workflow, s
   throw new Error(`queue read stopped at ${MAX_PAGES * PAGE} rows; refusing to act on a partial list`);
 }
 
+/**
+ * Every row in one status, oldest id first, read in keyset pages (id > last id) so a row moved mid-scan cannot shift
+ * the pages. Throws past MAX_PAGES rather than act on a partial list.
+ */
+export async function listAllWithStatus(sb: SupabaseClient, status: Status): Promise<QueueRow[]> {
+  const out: QueueRow[] = [];
+  let after = 0;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const { data, error } = await sb.from(Q).select('*').eq('status', status).gt('id', after).order('id', { ascending: true }).limit(PAGE);
+    if (error) throw new Error(`queue read failed: ${error.message}`);
+    const rows = (data || []) as QueueRow[];
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+    after = rows[rows.length - 1].id;
+  }
+  throw new Error(`"${status}" rows exceed ${MAX_PAGES * PAGE}; refusing to act on a partial list`);
+}
+
 export async function getRow(sb: SupabaseClient, id: number): Promise<QueueRow | null> {
   const { data, error } = await sb.from(Q).select('*').eq('id', id).maybeSingle();
   if (error) throw new Error(`queue read failed: ${error.message}`);
@@ -84,7 +105,7 @@ export async function enqueue(
 ): Promise<{ inserted: boolean; id?: number }> {
   const { data, error } = await sb
     .from(Q)
-    .insert({ ...row, customer_email: row.customer_email?.toLowerCase() ?? null })
+    .insert({ ...row, customer_email: row.customer_email == null ? null : normEmail(row.customer_email) })
     .select('id')
     .maybeSingle();
   if (error) {
@@ -133,6 +154,13 @@ export async function setStatusFrom(sb: SupabaseClient, id: number, from: Status
   return casUpdate(sb, id, from, notes === undefined ? { status: to } : { status: to, checker_notes: notes.slice(0, 2000) });
 }
 
+/** Is another of this customer's rows mid-send right now? (One email per customer at a time.) */
+export async function otherRowSending(sb: SupabaseClient, email: string, id: number): Promise<boolean> {
+  const { data, error } = await sb.from(Q).select('id').eq('customer_email', email.toLowerCase()).eq('status', 'sending').neq('id', id).limit(1);
+  if (error) throw new Error(`queue read failed: ${error.message}`);
+  return (data || []).length > 0;
+}
+
 export async function readStates(sb: SupabaseClient): Promise<WorkflowState[]> {
   const { data, error } = await sb.from(S).select('workflow, mode, consecutive_failures, approvals, rejections');
   if (error) throw new Error(`workflow state read failed: ${error.message}`);
@@ -151,14 +179,14 @@ export async function bumpState(sb: SupabaseClient, workflow: Workflow, patch: P
 }
 
 export async function canContact(sb: SupabaseClient, email: string, workflow: Workflow, pastDue: boolean | null): Promise<boolean> {
-  const { data, error } = await sb.rpc('growth_agent_can_contact', { p_email: email, p_workflow: workflow, p_past_due: pastDue });
+  const { data, error } = await sb.rpc('growth_agent_can_contact', { p_email: normEmail(email), p_workflow: workflow, p_past_due: pastDue });
   if (error) throw new Error(`suppression check failed: ${error.message}`);
   return data === true;
 }
 
 export async function logOutreach(sb: SupabaseClient, row: QueueRow): Promise<void> {
   const { error } = await sb.from('growth_agent_outreach_log').insert({
-    customer_email: (row.customer_email || '').toLowerCase(),
+    customer_email: normEmail(row.customer_email || ''),
     workflow: row.workflow,
     stage: row.stage,
     queue_id: row.id,

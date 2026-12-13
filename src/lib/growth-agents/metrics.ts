@@ -32,6 +32,23 @@ export function monthlyCents(sub: Pick<Stripe.Subscription, 'items'> & { discoun
   return Math.round(total);
 }
 
+const QPAGE = 1000;
+const QMAX_PAGES = 100;
+
+/** Every queue row of the window, paged (one unpaged read stops at PostgREST's row cap and undercounts silently).
+ *  A failed or over-long read returns an error: the caller reports the counts as unknown, never as 0. */
+async function queueRowsSince(sb: SupabaseClient, since: Date): Promise<{ rows: { workflow: string; status: string }[]; error: { message: string } | null }> {
+  const rows: { workflow: string; status: string }[] = [];
+  for (let page = 0; page < QMAX_PAGES; page++) {
+    const { data, error } = await sb.from('growth_agent_queue').select('id, workflow, status')
+      .gte('created_at', since.toISOString()).order('id', { ascending: true }).range(page * QPAGE, page * QPAGE + QPAGE - 1);
+    if (error) return { rows, error };
+    rows.push(...((data || []) as { workflow: string; status: string }[]));
+    if ((data || []).length < QPAGE) return { rows, error: null };
+  }
+  return { rows, error: { message: `more than ${QPAGE * QMAX_PAGES} rows; counts incomplete` } };
+}
+
 export async function collectScorecard(stripe: Stripe, sb: SupabaseClient, now: Date = new Date()) {
   const since30 = Math.floor(now.getTime() / 1000) - 30 * 86_400;
   let mrrCents = 0, paying = 0, pastDue = 0, annual = 0, team = 0;
@@ -45,22 +62,27 @@ export async function collectScorecard(stripe: Stripe, sb: SupabaseClient, now: 
       if (isTeamSubscription(sub)) team++;
     }
   }
+  // Cancellations by the date they ENDED, not the date the subscription was created: a long-tenured customer who
+  // cancelled this month is churn too. The subscription list can only filter by creation date, so read the
+  // subscription-ended events of the window (Stripe keeps 30 days of events, which is this window).
   let canceled30 = 0, canceledFailedPayment30 = 0;
-  for await (const sub of stripe.subscriptions.list({ status: 'canceled', limit: 100, created: { gte: since30 - 400 * 86_400 } })) {
-    if (!isMindyAppSubscription(sub) || !sub.ended_at || sub.ended_at < since30) continue;
+  const seenEnded = new Set<string>();
+  for await (const ev of stripe.events.list({ type: 'customer.subscription.deleted', created: { gte: since30 }, limit: 100 })) {
+    const sub = ev.data.object as Stripe.Subscription;
+    if (seenEnded.has(sub.id) || !isMindyAppSubscription(sub)) continue;
+    seenEnded.add(sub.id);
     canceled30++;
     if (sub.cancellation_details?.reason === 'payment_failed') canceledFailedPayment30++;
   }
   const startBase = paying + canceled30;
   const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 1000) / 10 : null);
 
-  const { data: qrows, error: qerr } = await sb
-    .from('growth_agent_queue').select('workflow, status').gte('created_at', new Date(now.getTime() - 7 * 86_400_000).toISOString());
+  const { rows: qrows, error: qerr } = await queueRowsSince(sb, new Date(now.getTime() - 7 * 86_400_000));
   const { data: states, error: serr } = await sb.from('growth_agent_workflow_state').select('*');
   if (serr) console.error('[growth-agents] workflow state read failed:', serr.message);
   if (qerr) console.error('[growth-agents] queue stats read failed:', qerr.message);
   const workflows: Record<string, Record<string, number>> = {};
-  for (const r of (qrows || []) as { workflow: string; status: string }[]) {
+  for (const r of qrows) {
     workflows[r.workflow] ??= {};
     workflows[r.workflow][r.status] = (workflows[r.workflow][r.status] ?? 0) + 1;
   }

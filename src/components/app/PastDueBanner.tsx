@@ -5,21 +5,25 @@
  *
  * Shows ONLY when the signed-in user's own live subscriptions (the same read as Settings → Billing,
  * /api/app/billing/subscriptions) include one that is past_due or unpaid. The button opens Stripe's hosted
- * Billing Portal on the customer that holds THAT subscription (/api/app/billing/portal with billedTo).
+ * Billing Portal on the customer that holds THAT subscription (/api/app/billing/portal with subscriptionId).
  * A failed read shows nothing: unknown is not "past due". Cannot be dismissed while it applies.
  */
 import { useEffect, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { authedFetch } from '@/components/app/authHeaders';
 
-interface Sub { id: string; status: string; billedTo: string; planName?: string }
+interface Sub { id: string; status: string; billedTo: string; planName?: string; appTier?: 'pro' | 'team' | null }
 
+/** The signed-in user's past-due MINDY APP subscription, if any. Other products on the shared Stripe account and
+ *  MCP plans carry appTier null and never trigger this Mindy-worded banner. */
 export function pastDueSubscription(subs: Sub[] | null | undefined): Sub | null {
-  return (subs || []).find((s) => s.status === 'past_due' || s.status === 'unpaid') ?? null;
+  return (subs || []).find((s) => s.appTier != null && (s.status === 'past_due' || s.status === 'unpaid')) ?? null;
 }
 
 export default function PastDueBanner({ email }: { email: string | null }) {
-  const [sub, setSub] = useState<Sub | null>(null);
+  // Keyed by the email it was read for: a different signed-in email never sees the previous account's flag.
+  const [found, setFound] = useState<{ email: string; sub: Sub | null } | null>(null);
+  const sub = found && found.email === email ? found.sub : null;
   const [opening, setOpening] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -30,7 +34,7 @@ export default function PastDueBanner({ email }: { email: string | null }) {
       try {
         const r = await authedFetch(`/api/app/billing/subscriptions?email=${encodeURIComponent(email)}`, email);
         const j = await r.json();
-        if (!off && r.ok && j?.success) setSub(pastDueSubscription(j.subscriptions));
+        if (!off && r.ok && j?.success) setFound({ email, sub: pastDueSubscription(j.subscriptions) });
       } catch { /* unknown → show nothing */ }
     })();
     return () => { off = true; };
@@ -45,7 +49,8 @@ export default function PastDueBanner({ email }: { email: string | null }) {
       const r = await authedFetch('/api/app/billing/portal', email, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, billedTo: sub.billedTo, returnUrl: window.location.href }),
+        // subscriptionId: open the customer that owns THIS past-due plan (several customers can share an address).
+        body: JSON.stringify({ email, billedTo: sub.billedTo, subscriptionId: sub.id, returnUrl: window.location.href }),
       });
       const j = await r.json();
       if (j?.success && j.url) { window.location.href = j.url; return; }

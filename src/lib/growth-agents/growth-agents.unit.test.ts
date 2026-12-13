@@ -172,9 +172,26 @@ describe('scorecard math', () => {
 });
 
 describe('past-due banner', () => {
+  it('never shows for another product or an MCP plan (appTier null)', () => {
+    expect(pastDueSubscription([{ id: 'sx', status: 'past_due', billedTo: 'a', appTier: null }])).toBeNull();
+    expect(pastDueSubscription([{ id: 'sy', status: 'unpaid', billedTo: 'a' }])).toBeNull();
+  });
   it('shows for past_due or unpaid only', () => {
     expect(pastDueSubscription([{ id: 's1', status: 'active', billedTo: 'a@b.co' }])).toBeNull();
-    expect(pastDueSubscription([{ id: 's1', status: 'active', billedTo: 'a' }, { id: 's2', status: 'past_due', billedTo: 'b' }])?.id).toBe('s2');
+    expect(pastDueSubscription([{ id: 's1', status: 'active', billedTo: 'a', appTier: 'pro' }, { id: 's2', status: 'past_due', billedTo: 'b', appTier: 'pro' }])?.id).toBe('s2');
+    expect(pastDueSubscription([{ id: 's3', status: 'unpaid', billedTo: 'b', appTier: 'team' }])?.id).toBe('s3');
     expect(pastDueSubscription(null)).toBeNull();
+  });
+});
+
+describe('migration: hold keys are normalized (Reviewer B round 2, P1-d)', () => {
+  it('normalizes hold and outreach emails on write and compares trimmed lower-case on read', async () => {
+    const { readFileSync } = await import('node:fs');
+    const sql = readFileSync(new URL('../../../supabase/migrations/20261213_growth_agent_queue.sql', import.meta.url), 'utf8');
+    expect(sql).toMatch(/CREATE TRIGGER trg_growth_agent_holds_normalize BEFORE INSERT OR UPDATE OF customer_email ON growth_agent_holds/);
+    expect(sql).toMatch(/CREATE TRIGGER trg_growth_agent_outreach_normalize BEFORE INSERT OR UPDATE OF customer_email ON growth_agent_outreach_log/);
+    expect(sql).toMatch(/NEW\.customer_email := lower\(btrim\(NEW\.customer_email\)\)/);
+    expect(sql.match(/lower\(btrim\(customer_email\)\) = lower\(btrim\(p_email\)\)/g)).toHaveLength(2);
+    expect(sql).not.toMatch(/customer_email = lower\(p_email\)/);
   });
 });

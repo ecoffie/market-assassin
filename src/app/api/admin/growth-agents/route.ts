@@ -13,7 +13,10 @@
  * POST {action:'save_draft', id, draft}                         writer: new → drafted
  * POST {action:'set_status', id, status, notes}                 checkers: drafted → spec_passed|new, spec_passed → ready|new
  * POST {action:'send_ready'}                                    sender (no LLM): shadow log / ask approval / send
- * POST {action:'approve'|'reject', id, reason?}                 human Co-Pilot decision relayed by Hermes
+ * POST {action:'reject', id, reason?}                           Co-Pilot rejection relayed by Hermes (agent key)
+ * POST {action:'approve', id}                                    HUMAN ONLY: a signed-in admin (Supabase session or
+ *                                                                2FA session, verifyAdminAuth). The agent key, or the
+ *                                                                shared admin password, can never approve an email.
  * POST {action:'enqueue_content', facts}                        Phase 4 pre-check: queue one content brief
  *
  * Agents can never change a workflow's mode, send directly, or touch rows outside these moves.
@@ -22,9 +25,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getStripe, hasStripe } from '@/lib/stripe';
 import { getWriteClient } from '@/lib/supabase/server-clients';
 import { isWorkflow, isStatus, parseDraft, typedValuesIn, verifyOpsSecret } from '@/lib/growth-agents/core';
-import { agentSetStatus, canContact, enqueue, listRows, readStates, saveDraft } from '@/lib/growth-agents/queue';
+import { agentSetStatus, canContact, enqueue, getRow, listRows, readStates, saveDraft } from '@/lib/growth-agents/queue';
 import { readLiveState } from '@/lib/growth-agents/live-state';
 import { decide, sendReady, sweep } from '@/lib/growth-agents/ops';
+import { verifyAdminAuth } from '@/lib/admin-identity';
 import { collectScorecard } from '@/lib/growth-agents/metrics';
 
 export const runtime = 'nodejs';
@@ -77,10 +81,25 @@ export async function GET(req: NextRequest) {
   }
 }
 
+/**
+ * An approval sends a customer email, so it must come from a person: a signed-in admin's own session, never the
+ * agent bearer (an agent that holds the key could otherwise approve its own draft) and never the shared password.
+ */
+async function humanApprover(req: NextRequest): Promise<string | null> {
+  const auth = await verifyAdminAuth(req, null, null);
+  return auth.ok && (auth.method === 'session' || auth.method === '2fa') ? auth.actorEmail : null;
+}
+
 export async function POST(req: NextRequest) {
-  if (!authorized(req)) return json(false, 'Unauthorized', undefined, 401);
   let body: Record<string, unknown> = {};
   try { body = await req.json(); } catch { return json(false, 'body must be JSON', undefined, 400); }
+  let approver: string | null = null;
+  if (body.action === 'approve') {
+    approver = await humanApprover(req);
+    if (!approver) return json(false, 'approve needs a signed-in admin session; the agent key cannot approve', undefined, 403);
+  } else if (!authorized(req)) {
+    return json(false, 'Unauthorized', undefined, 401);
+  }
   const sb = getWriteClient();
   const id = Number(body.id);
   try {
@@ -90,8 +109,7 @@ export async function POST(req: NextRequest) {
         if (!Number.isInteger(id)) return json(false, 'id required', undefined, 400);
         if (!parseDraft(draft)) return json(false, 'draft must be "Subject: ...", a blank line, then the body', undefined, 400);
         if (draft.length > 6000) return json(false, 'draft too long', undefined, 400);
-        const rows = await listRows(sb, null, 'new', 100);
-        const row = rows.find((r) => r.id === id);
+        const row = await getRow(sb, id);
         if (row && row.workflow !== 'content') {
           const typed = typedValuesIn(draft);
           if (typed.length) return json(false, `use placeholders, not typed values: ${typed.join(', ')}`, undefined, 400);
@@ -127,7 +145,7 @@ export async function POST(req: NextRequest) {
       case 'approve':
       case 'reject': {
         if (!Number.isInteger(id)) return json(false, 'id required', undefined, 400);
-        const r = await decide(sb, stripe, id, body.action === 'approve', String(body.reason || ''));
+        const r = await decide(sb, stripe, id, body.action === 'approve', String(body.reason || ''), undefined, approver ?? undefined);
         return json(r.ok, r.message, undefined, r.ok ? 200 : 409);
       }
     }
