@@ -25,14 +25,18 @@ describe('model table', () => {
   it('every slot resolves to its default with no env, and to the override when set', () => {
     for (const slot of allSlots) {
       expect(resolveSlot(slot, {})).toBe(slot.default);
-      if (slot.env) expect(resolveSlot(slot, { [slot.env]: 'gpt-override-model' })).toBe('gpt-override-model');
+      // An override the slot's provider serves (Claude on Anthropic, openai/... on Groq, grok on xAI, gpt-... on OpenAI).
+      const override = slot.provider === 'anthropic' ? 'claude-override-model' : slot.provider === 'groq' ? 'openai/gpt-override-model' : slot.provider === 'grok' ? 'grok-override-model' : 'gpt-override-model';
+      if (slot.env) expect(resolveSlot(slot, { [slot.env]: override })).toBe(override);
     }
   });
 
   it('a Groq slot ignores a retired Groq ID in its override', () => {
     expect(resolveSlot(CALL_LLM_SLOTS.groq70b, { PROPOSAL_GROQ_MODEL: 'llama-3.3-70b-versatile' })).toBe(CALL_LLM_SLOTS.groq70b.default);
-    // A non-Groq slot honours any value (unchanged semantics).
-    expect(resolveSlot(CALL_LLM_SLOTS.openai, { LLM_OPENAI_MODEL: 'llama-3.3-70b-versatile' })).toBe('llama-3.3-70b-versatile');
+    // A slot never takes a model its provider does not serve (a Groq or Claude id on the OpenAI slot would 404).
+    expect(resolveSlot(CALL_LLM_SLOTS.openai, { LLM_OPENAI_MODEL: 'llama-3.3-70b-versatile' })).toBe(CALL_LLM_SLOTS.openai.default);
+    expect(resolveSlot(CALL_LLM_SLOTS.openai, { LLM_OPENAI_MODEL: 'claude-sonnet-4-20250514' })).toBe(CALL_LLM_SLOTS.openai.default);
+    expect(resolveSlot(CALL_LLM_SLOTS.groq70b, { PROPOSAL_GROQ_MODEL: 'claude-haiku-5-5' })).toBe(CALL_LLM_SLOTS.groq70b.default);
   });
 
   it('a slot\'s reasoningEffort matches what its request builder sends to a reasoning model', () => {
