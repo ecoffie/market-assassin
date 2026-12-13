@@ -6,8 +6,8 @@
  *  - unsupportedIds       r10:R1 run 1: "15JA7523F00000024" stated; the record is 15JA6623F00000024 (a typo'd PIID).
  *  - noneClaimsInListing  r10:R1 runs 1 and 3: an answer that lists records also says "none found" / "returned nothing"
  *                         about one slice; read as a claim that nothing exists while it lists dates in the window.
- *  - missingDataCutoff    r10:R10 run 1: a recent-period award question answered "not found" without saying through what
- *                         date the award data runs (the publication lag), so the customer reads it as "no award".
+ *  - missingDataCutoff    r10:R10 run 1: a recent Navy award question answered "not found" without saying which awards the
+ *                         Defense reporting delay can hide ("newer than about 90 days"); only where the delay applies.
  *  - ungroundedVehicles   bench:B4 run 2: "a GSA Schedule order" inferred from a GS-prefixed parent id; no tool result
  *                         names the schedule, so the judge marked it an invented entity.
  *  - keyword checks       r10:R6 all runs: derive_company_keywords was called with one NAICS the customer never gave, so
@@ -69,7 +69,7 @@ const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 
 const RECENT_WORDS = /\b(last|this|past)\s+(week|month|quarter)\b|\brecent(ly)?\b|\bjust (won|awarded)\b/i;
 const AWARD_ASK = /\b(won|win|winner|awarded|award|awards|who (got|holds|has))\b/i;
 /** Wording that tells the customer how current the award data is. */
-const CUTOFF = /\bcurrent through\b|\bnewer than\b|\bdata cutoff\b|\bnot yet published\b/i;
+const CUTOFF = /\bnewer than\b|\bdata cutoff\b|\bcurrent through\b/i;
 
 /** The question asks who won an award in a period within the last 6 months of `today`. */
 export function asksRecentAward(question: string, today: Date): boolean {
@@ -83,18 +83,29 @@ export function asksRecentAward(question: string, today: Date): boolean {
   return false;
 }
 
-/** The latest data-currency date a tool reported (data_current_through), when one is in the evidence. */
-export function dataCurrentThrough(evidence: string): string | null {
-  const ds = [...evidence.matchAll(/"data_current_through"\s*:\s*"(\d{4}-\d{2}-\d{2})/g)].map((m) => m[1]).sort();
-  return ds.length ? ds[ds.length - 1] : null;
+const DEFENSE_BUYER = /\b(navy|naval|army|air force|space force|marine corps|marines|dod|defense|pentagon|usace|army corps|dla|disa|darpa|socom|navfac|navsea|navair|navsup)\b/i;
+
+/**
+ * The Defense reporting delay applies here, under the same rule the research prompt gives (LAG_WINDOW_RULES): a tool
+ * returned _meta.lag with applies true or "unknown", or the buyer is Defense. A tool that says applies false, or a
+ * civilian buyer with no lag returned, gets no delay line (Codex review of #3411).
+ */
+export function lagApplies(question: string, evidence: string): boolean {
+  if (/"lag"\s*:\s*\{[^{}]*"applies"\s*:\s*(true|"unknown")/.test(evidence)) return true;
+  if (/"lag"\s*:\s*\{[^{}]*"applies"\s*:\s*false/.test(evidence)) return false;
+  return DEFENSE_BUYER.test(question);
 }
 
-export const NO_CUTOFF = 'recent award question without the data cutoff: ';
+export const NO_CUTOFF = 'recent award question without the reporting-delay window: ';
 
+/**
+ * A recent-award question inside the Defense reporting delay, answered without saying which awards may be missing.
+ * The line to add names the window ("newer than about 90 days"), never a data date and never "are not yet published"
+ * (both banned by LAG_WINDOW_RULES).
+ */
 export function missingDataCutoff(question: string, answer: string, evidence: string, today: Date): string[] {
-  if (!asksRecentAward(question, today) || CUTOFF.test(answer)) return [];
-  const through = dataCurrentThrough(evidence);
-  return [`${NO_CUTOFF}${through ? `the award records are current through ${through}` : 'say that awards newer than about 90 days may not be published yet'}`];
+  if (!asksRecentAward(question, today) || CUTOFF.test(answer) || !lagApplies(question, evidence)) return [];
+  return [`${NO_CUTOFF}add that awards newer than about 90 days may not be published yet`];
 }
 
 /** Contract vehicles and programs named by brand. Named only when a tool result (or the customer) names them. */
