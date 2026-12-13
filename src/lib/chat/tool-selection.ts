@@ -290,7 +290,7 @@ const ALERT_SETUP_SIGNAL =
 /** Alert asks the market-search alert cannot answer: one notice (amendments), a bill, a pursuit or a document being
  * written, or recompetes (schedule_market_search emails new notices only). Neon review 2026-12-13. */
 const NOT_A_MARKET_ALERT =
-  /\b(ndaa|bills?|law|legislation|congress|signed|pursuits?|pipeline|capability statement|proposals?|draft\w*|when you(?:'re| are)?\s+(?:done|finish\w*)|amendments?)\b/i;
+  /\b(ndaa|bills?|law(?!\s+enforcement)|legislation|congress|signed|pursuits?|(?:my|our|the|this)\s+pipeline\b(?!\s+(?:construction|inspection|maintenance|repair|installation|work|projects?|contracts?|bids?|services?))|capability statement|(?:my|our|the|this)\s+proposals?|draft\w*|when you(?:'re| are)?\s+(?:done|finish\w*)|amendments?)\b/i;
 const ALERT_CHANGE_OR_HOWTO = /\b(how\s+(?:do|can|would)\s+i|update|change|edit|stop|pause|cancel|delete|remove|unsubscribe|turn\s+off)\b/i;
 
 /**
@@ -319,7 +319,9 @@ export function alertsNoteForTurn(
   appActionOwnsAlerts = false,
 ): string | null {
   const t = String(customerText || '');
-  if (!isRecurringDeliveryRequest(t) && !ALERT_SETUP_SIGNAL.test(t)) return null;
+  // A change to an existing alert still gets the page-action guidance (map.update_alert); a one-off delivery does not.
+  const changesAnAlert = ALERT_CHANGE_OR_HOWTO.test(t) && /\balerts?\b/i.test(t) && isRecurringDeliveryRequest(t);
+  if (!isAlertAsk(t) && !changesAnAlert) return null;
   if (offeredToolNames.includes(SCHEDULE_TOOL)) return null;
   if (appActionOwnsAlerts && offeredToolNames.includes('propose_app_action')) {
     return 'ALERTS on this page: schedule_market_search is not available here. Set up or change an alert only by'
@@ -330,24 +332,50 @@ export function alertsNoteForTurn(
     + ' Say plainly that you can\'t set it up from here, answer the rest of the ask, and never write a tool name in the answer.';
 }
 
-/** An ask to have new work sent on a schedule, in any wording the two signals know. */
+/**
+ * Delivery wording that sets up an alert without being phrased as an instruction the setup signal knows:
+ * "weekly alerts for HVAC", "new bids every Monday", "as soon as new work posts". A one-off delivery ("email me the
+ * top 5 results as a list") is not here: RECURRING_DELIVERY_SIGNAL is broader on purpose (it keeps find unforced) and
+ * must not decide that an alert was asked for.
+ */
+const SCHEDULED_NEW_WORK_SIGNAL =
+  /\b(?:(?:weekly|daily|monthly)\s+alerts?|alerts?\s+(?:me|us|for|when|on)\b|(?:every|each)\s+(?:day|week|weekday|morning|month|monday|tuesday|wednesday|thursday|friday)\b[^.?!]{0,80}\b(?:new|bids?|opportunit\w*|solicitations?|rfps?)\b|\b(?:new|bids?|opportunit\w*|solicitations?|rfps?)\b[^.?!]{0,80}\b(?:every|each)\s+(?:day|week|weekday|morning|month|monday|tuesday|wednesday|thursday|friday)\b|(?:whenever|as\s+soon\s+as)\s+(?:a\s+)?new\b|subscribe\s+me\b)/i;
+
+/** "Email me when you finish…": a one-off delivery of something being made now, not a standing alert. */
+const DELIVERY_WHEN_DONE = /\bwhen\s+you(?:'re|\s+are)?\s+(?:done|finish\w*|ready)\b/i;
+
+/**
+ * A real alert or saved-search setup ask: an instruction to start sending new work (ALERT_SETUP_SIGNAL, or scheduled
+ * new-work wording). A one-off delivery ("email me the top 5 results") and a how-to or a change to an existing alert
+ * are not setup asks.
+ */
 export function isAlertAsk(customerText: string): boolean {
   const t = String(customerText || '');
-  return isRecurringDeliveryRequest(t) || ALERT_SETUP_SIGNAL.test(t);
+  if (ALERT_CHANGE_OR_HOWTO.test(t) || DELIVERY_WHEN_DONE.test(t)) return false;
+  return ALERT_SETUP_SIGNAL.test(t) || SCHEDULED_NEW_WORK_SIGNAL.test(t);
 }
 
 /**
  * Answer-step guard (Neon review 2026-12-13): on an alert ask where no alert write succeeded this turn (the planner
  * skipped schedule_market_search, it failed, or no planner ran), the answer must not say an alert was set up. A
  * proposed app action (map.save_search) that the customer still has to confirm is not a created alert either.
+ *
+ * `scheduleToolUnavailable` says alertsNoteForTurn already put its own note on this turn because the tool was not
+ * offered: 'unavailable' (it already says plainly that no alert can be set up from here, so nothing more is added)
+ * or 'app_action' (the page's own action owns the write: never "offer to set it up" through a tool that is not there).
  */
-export function alertAnswerNote(customerText: string, executions: ReadonlyArray<{ tool: string; status: string }>): string | null {
+export function alertAnswerNote(
+  customerText: string,
+  executions: ReadonlyArray<{ tool: string; status: string }>,
+  scheduleToolUnavailable: 'unavailable' | 'app_action' | null = null,
+): string | null {
   if (!isAlertAsk(customerText)) return null;
   if (executions.some((e) => e.tool === SCHEDULE_TOOL && e.status === 'success')) return null;
+  if (scheduleToolUnavailable === 'unavailable') return null;
   const proposed = executions.some((e) => e.tool === 'propose_app_action' && e.status === 'success');
-  return proposed
-    ? 'ALERT STATUS: no alert has been created yet. Say the alert is ready for them to confirm on the page; do not say it is set up.'
-    : 'ALERT STATUS: no alert was created in this turn. Do not say one was set up. Say plainly that it is not set up yet and offer to set it up.';
+  if (proposed) return 'ALERT STATUS: no alert has been created yet. Say the alert is ready for them to confirm on the page; do not say it is set up.';
+  if (scheduleToolUnavailable === 'app_action') return 'ALERT STATUS: no alert has been created or proposed in this turn. Do not say one was set up.';
+  return 'ALERT STATUS: no alert was created in this turn. Do not say one was set up. Say plainly that it is not set up yet and offer to set it up.';
 }
 
 /**

@@ -426,6 +426,40 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     expect(usage.planner.calls).toEqual(planner.map((p) => ({ model: 'claude-opus-5-5', completion_tokens: 5, max_tokens: p.body.max_tokens, finish_reason: 'end_turn' })));
   });
 
+  it('trace_usage carries planner_attempts and planner_fallback: false when the Claude planner answered', async () => {
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    const tu = (await askOpus()).find((e) => e.type === 'trace_usage') as unknown as { planner_attempts: Array<{ provider: string; model: string; ok: boolean }>; planner_fallback: boolean };
+    expect(tu.planner_fallback).toBe(false);
+    expect(tu.planner_attempts.length).toBeGreaterThan(0);
+    expect(tu.planner_attempts.every((a) => a.ok && a.provider === 'anthropic' && a.model === 'claude-opus-5-5')).toBe(true);
+  });
+
+  it('trace_usage reports planner_fallback: true with the failed attempt when gpt-4o planned after Claude failed', async () => {
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    claude.plannerCutOff = true;
+    const tu = (await askOpus()).find((e) => e.type === 'trace_usage') as unknown as { planner_attempts: Array<{ provider: string; model: string; ok: boolean }>; planner_fallback: boolean };
+    expect(tu.planner_fallback).toBe(true);
+    expect(tu.planner_attempts[0]).toMatchObject({ provider: 'anthropic', model: 'claude-opus-5-5', ok: false });
+    expect(tu.planner_attempts.some((a) => a.ok && a.model === 'gpt-4o')).toBe(true);
+  });
+
+  it('a turn whose planner call must use a tool drops the Claude effort setting (forced choice holds); an unforced turn keeps it', async () => {
+    const askWith = async (message: string) => {
+      anthropicBodies.length = 0;
+      vi.resetModules();
+      const { POST } = await import('./route');
+      await (await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'opus-5.5-high' }, body: JSON.stringify({ email: ME, message }) }) as never)).text();
+      return anthropicBodies.filter((b) => !b.body.stream)[0].body;
+    };
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    const required = await askWith('Show me only open solicitations for HVAC in Texas, no recompetes');
+    // opus-5-5 does not accept a forced tool_choice, so the choice stays auto; what the route changes is dropping effort.
+    expect(required.tool_choice).toEqual({ type: 'auto' });
+    expect(required).not.toHaveProperty('output_config');
+    const free = await askWith('How do I write a capability statement?');
+    expect(free).toMatchObject({ tool_choice: { type: 'auto' }, output_config: { effort: 'high' } });
+  });
+
   // Codex on #3409: every planner attempt failed (Claude cut off inside a tool call, then gpt-4o failed). The recorded
   // call must still reach trace_usage, so the longest-output report flags the ceiling hit instead of skipping it.
   const askOpus = async () => {

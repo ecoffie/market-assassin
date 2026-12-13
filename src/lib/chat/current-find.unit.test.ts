@@ -35,6 +35,7 @@ import {
   FEDERAL_MARKET_PROFILE_CHAT_CONTRACT,
   alertsNoteForTurn,
   alertAnswerNote,
+  isAlertAsk,
   isRecurringDeliveryRequest,
 } from './tool-selection';
 import {
@@ -883,5 +884,82 @@ describe('alertAnswerNote (answer step: never claim an alert that was not create
   });
   it('no note on a non-alert ask', () => {
     expect(alertAnswerNote('Show me HVAC work in Texas', [])).toBeNull();
+  });
+
+  it.each([
+    'Email me the top 5 results as a list',
+    'Email me a draft of the capability statement',
+    'Send me the results as a CSV',
+    'Text me the contact info for the top one',
+    'Email me the list when you finish pulling it',
+    'Can you email me these results so I can forward them?',
+    'Subscribe to nothing, just show me HVAC work in Texas',
+  ])('a one-off delivery ask is not an alert ask: %s', (q) => {
+    expect(isAlertAsk(q), q).toBe(false);
+    expect(alertAnswerNote(q, [])).toBeNull();
+    expect(alertsNoteForTurn(q, ['find_opportunities'])).toBeNull();
+  });
+
+  it.each([
+    'Send me new HVAC bids in Texas every week',
+    'Alert me when new janitorial work is posted at the VA',
+    'Set up an alert for drone services',
+    'Save this search with weekly alerts',
+    'I want weekly alerts for HVAC bids in Texas',
+    'Email me new roofing bids every Monday',
+    'Keep me posted on new IT solicitations at the Navy',
+  ])('a real alert setup ask still gets the note when nothing was created: %s', (q) => {
+    expect(isAlertAsk(q), q).toBe(true);
+    expect(alertAnswerNote(q, [])).toMatch(/no alert was created/);
+  });
+
+  it('a how-to or a change to an existing alert is not a setup ask', () => {
+    for (const q of ['How do I get weekly alerts?', 'Change my HVAC alert to daily', 'Stop the alert emails']) expect(isAlertAsk(q), q).toBe(false);
+  });
+
+  describe('when alertsNoteForTurn already spoke (schedule tool not offered): never "offer to set it up"', () => {
+    it('unavailable: alertsNoteForTurn says it cannot be set up from here, and no second note is added', () => {
+      const offered = ['find_opportunities'];
+      expect(alertsNoteForTurn(ask, offered)).toMatch(/can't set it up from here/);
+      expect(alertAnswerNote(ask, [], 'unavailable')).toBeNull();
+      expect(alertAnswerNote(ask, [{ tool: 'propose_app_action', status: 'success' }], 'unavailable')).toBeNull();
+    });
+    it('app action page: neutral "not created" note, or the confirm note once an action was proposed', () => {
+      const none = alertAnswerNote(ask, [], 'app_action');
+      expect(none).toMatch(/no alert has been created or proposed/);
+      expect(none).not.toMatch(/offer to set it up/);
+      expect(alertAnswerNote(ask, [{ tool: 'propose_app_action', status: 'success' }], 'app_action')).toMatch(/ready for them to confirm/);
+    });
+    it('a note pair never contradicts: only the tool-offered variant says "offer to set it up"', () => {
+      for (const gap of ['unavailable', 'app_action'] as const) {
+        expect(alertAnswerNote(ask, [], gap) ?? '').not.toMatch(/offer to set it up/);
+      }
+      expect(alertAnswerNote(ask, [], null)).toMatch(/offer to set it up/);
+    });
+  });
+});
+
+describe('forcing guards: alert asks that name law enforcement, requests for proposals or pipeline construction', () => {
+  const OFFER = ['find_opportunities', 'schedule_market_search'];
+  it.each([
+    'Send me new law enforcement radio bids every week',
+    'Send me new bids for requests for proposals from the Army every week',
+    'Send me new request for proposals notices for HVAC in Texas every week',
+    'Alert me when new pipeline construction work is posted in Texas',
+    'Alert me when new pipeline inspection contracts are posted at the Army Corps',
+  ])('still forced to the alert write: %s', (q) => {
+    expect(scheduleToolForcedForTurn(q, OFFER), q).toBe('schedule_market_search');
+  });
+  it.each([
+    'Alert me when the NDAA is signed',
+    'Alert me when the new law is signed',
+    'Alert me when my proposal is ready for review',
+    'Notify me when my pipeline changes',
+    'Alert me when our proposal deadline moves',
+    'Email me when you finish drafting my capability statement',
+    'Notify me when W912DY26R0001 gets an amendment',
+    'Keep me updated on our Fort Bragg pursuit',
+  ])('guards still hold (never forced): %s', (q) => {
+    expect(scheduleToolForcedForTurn(q, OFFER), q).toBeNull();
   });
 });

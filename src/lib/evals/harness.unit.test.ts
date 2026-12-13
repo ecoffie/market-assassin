@@ -240,7 +240,8 @@ describe('undecided (n/a) checks are reported, never silent (Neon review 2026-12
     const r = aggregate({ id: 'a' }, [{ id: 'a', pass: true, failures: [], not_applicable: [na] }, { id: 'a', pass: true, failures: [] }], 2);
     expect(r).toMatchObject({ pass: true, not_applicable: [na], na_runs: 1 });
     const s = summarize({ suite: 'ask-mindy', kind: 'model', config: 'standard', sha: null, at: '2020-01-15T00:00:00Z', runs_per_case: 2, results: [{ ...r, blocker: true, held_out: false }], stopped: null, fingerprint: null });
-    expect(s.not_applicable).toEqual({ cases: 1, runs: 1 });
+    expect(s.not_applicable).toEqual({ cases: 1, runs: 1, passed_with_na: 1 });
     expect(summaryMarkdown(s)).toMatch(/n\/a \(undecided checks.*1 case\(s\), 1 run\(s\)/);
+    expect(summaryMarkdown(s)).toMatch(/NOT excluded from the pass count above: 1 of the 1 passed case\(s\)/);
   });
 });
