@@ -154,7 +154,15 @@ describe('name check: fewer false flags, same catches (re-run replay: 14 flags o
     expect(nameViolations('ACME CLEANING LLC holds it.', 'MARFRAN CLEANING LLC')).toHaveLength(1);
     expect(nameViolations('USDA Forest Service buys it.', 'FOREST SERVICE')).toEqual([]);
     expect(nameViolations('Smith and Jones LLC holds it.', 'JONES LLC')).toHaveLength(1);
-    expect(nameViolations("Smith's Cleaning LLC holds it.", 'CLEANING LLC')).toHaveLength(1);
+    expect(nameViolations("Smith's Cleaning LLC holds it.", 'CLEANING LLC')).toHaveLength(1);    // A word that looks like a legal suffix inside a name is part of it (Codex review at 9d6b8e8ad).
+    expect(nameViolations('Company Store LLC holds it.', 'STORE LLC')).toHaveLength(1);
+    expect(nameViolations('Company Store LLC holds it.', 'COMPANY STORE LLC')).toEqual([]);
+  });
+  it('reads a buyer\'s short title and a trailing kind of work (re-run 3, traj:find-wheres-the-money, all 3 runs)', () => {
+    const ev = '{"buyer":"Office of the Chief Financial Officer"} {"buyer":"Forest Service"}';
+    expect(nameViolations('The Office of the CFO buys repairs. Forest Service HVAC work repeats.', ev)).toEqual([]);
+    expect(nameViolations('The Office of the CIO buys repairs.', ev)).toHaveLength(1);
+    expect(nameViolations('Bureau of Reclamation HVAC work repeats.', ev)).toHaveLength(1);
   });
 });
 

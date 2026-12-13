@@ -55,7 +55,8 @@ const bare = (w: string) => stripPossessive(w.replace(/[.,]+$/, ''));
  */
 const norm = (s: string) => s.toLowerCase().replace(/['’]s\b/g, '').replace(/[’']/g, "'").replace(/[.,]/g, '')
   .replace(/\s*&\s*/g, '&').replace(/\blimited[- ]liability company\b/g, 'llc').replace(/\bincorporated\b/g, 'inc')
-  .replace(/\bcorporation\b/g, 'corp').replace(/\s+/g, ' ').trim();
+  .replace(/\bcorporation\b/g, 'corp').replace(/\bcfo\b/g, 'chief financial officer').replace(/\bcio\b/g, 'chief information officer')
+  .replace(/\bcao\b/g, 'chief administrative officer').replace(/\s+/g, ' ').trim();
 
 function isOrgName(span: string): boolean {
   const words = span.split(/\s+/).map(bare);
@@ -95,7 +96,9 @@ const ROLE_WORDS = new Set(['incumbent', 'holder', 'awardee', 'winner', 'prime',
  * become "CLEANING LLC" (Codex review of #3411). At the end, only a work or status tag ("O&M", "SDVOSB").
  */
 const AGENCY_PREFIX = new Set(['USDA', 'NASA', 'USACE', 'DOD', 'DOE', 'DHS', 'DOJ', 'DOI', 'DOT', 'VA', 'GSA', 'DLA', 'DISA', 'HHS', 'EPA', 'NAVFAC', 'NAVSEA', 'NAVAIR', 'NAVSUP', 'USAF', 'USMC', 'USCG', 'SOCOM', 'CMS', 'NIH', 'FAA', 'DOS', 'USPS']);
-const STATUS_SUFFIX = new Set(['SDVOSB', 'VOSB', 'WOSB', 'EDWOSB', 'HUBZONE', '8(A)']);
+const STATUS_SUFFIX = new Set(['SDVOSB', 'VOSB', 'WOSB', 'EDWOSB', 'HUBZONE', '8(A)',
+  // Kinds of work written after a buyer ("Forest Service HVAC work"; re-run 3, traj:find-wheres-the-money).
+  'HVAC', 'IT', 'MEP', 'BOS', 'FM', 'AV']);
 const LEAD_TOKEN = (w: string) => ROLE_WORDS.has(bare(w).toLowerCase()) || AGENCY_PREFIX.has(bare(w).toUpperCase());
 /** Words that name a kind of place or a service, never a particular one. */
 const SERVICE_WORDS = new Set([...ORG_WORDS, 'Naval', 'Marine', 'Air', 'Force', 'Army', 'Navy', 'Joint', 'Space', 'Coast', 'Guard', 'Federal', 'National', 'US', 'Fort']);
@@ -123,7 +126,9 @@ function pieces(name: string): string[] {
   const parts = joined.filter((x) => !/^(['’]s\s+|\s+and\s+)$/i.test(x)).flatMap((p) => {
     const ws = p.split(/\s+/);
     const legal = new Set(LEGAL_SUFFIX.map((x) => x.toLowerCase()));
-    const i = ws.findIndex((w, k) => k < ws.length - 1 && legal.has(bare(w).toLowerCase()));
+    const i = ws.findIndex((w, k) => k >= 1 && k < ws.length - 1 && legal.has(bare(w).toLowerCase()));
+    // Split after a legal suffix only when a name comes before it ("ACI Federal Inc Job Corps"); a leading suffix-like
+    // word is part of the name ("Company Store LLC"; Codex review of #3411).
     return i >= 0 ? [ws.slice(0, i + 1).join(' '), ws.slice(i + 1).join(' ')] : [p];
   });
   return parts.map((p) => {
