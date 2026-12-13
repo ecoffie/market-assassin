@@ -22,6 +22,10 @@ import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
 import { forecastsLabel } from '@/lib/marketing-stats';
 
+const OG_TITLE = 'SAM.gov Alternative — Mindy Reads SAM.gov For You';
+const OG_DESCRIPTION =
+  'Stop scrolling SAM.gov. Get personalized daily briefings with incumbent data, recompete alerts, and AI fit scoring SAM.gov cannot deliver.';
+
 export const metadata: Metadata = {
   title: 'SAM.gov Alternative [2026] — AI-Powered Federal Opportunity Alerts | Mindy',
   description:
@@ -38,13 +42,14 @@ export const metadata: Metadata = {
     'sam.gov intelligence layer',
   ],
   openGraph: {
-    title: 'SAM.gov Alternative — Mindy Reads SAM.gov For You',
-    description:
-      'Stop scrolling SAM.gov. Get personalized daily briefings with incumbent data, recompete alerts, and AI fit scoring SAM.gov cannot deliver.',
+    title: OG_TITLE,
+    description: OG_DESCRIPTION,
     type: 'website',
     url: 'https://getmindy.ai/compare/sam-gov',
     images: siteShareImages(),
   },
+  // Without this, X/Twitter shows the site default card ("Meet Mindy.").
+  twitter: { card: 'summary_large_image', title: OG_TITLE, description: OG_DESCRIPTION },
 };
 
 // Two-column compare. SAM.gov column reflects what it actually does

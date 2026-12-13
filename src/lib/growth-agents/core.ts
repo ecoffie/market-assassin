@@ -1,0 +1,196 @@
+/**
+ * Growth agents — pure rules (no I/O). Everything here is unit-tested and decides WHAT may happen; the store,
+ * sender and webhook hook only carry it out.
+ *
+ * Plan: "Mindy $1M MRR Autonomous Growth Blueprint". AI agents (Hermes, on the ops Mac mini) only WRITE and
+ * REVIEW drafts. Code decides triggers, numbers, links, who may be contacted and whether anything is sent.
+ */
+
+export const WORKFLOWS = ['recovery', 'expansion', 'content'] as const;
+export type Workflow = (typeof WORKFLOWS)[number];
+
+export const MODES = ['shadow', 'copilot', 'autonomous', 'paused'] as const;
+export type Mode = (typeof MODES)[number];
+
+export const STATUSES = [
+  'new', 'drafted', 'spec_passed', 'ready',
+  'shadow_logged', 'awaiting_approval', 'approved', 'sending', 'sent',
+  'rejected', 'suppressed', 'blocked', 'closed',
+] as const;
+export type Status = (typeof STATUSES)[number];
+
+/** Rows a duplicate trigger must not re-create (mirrors uq_growth_agent_queue_open_stage). */
+export const OPEN_STATUSES: readonly Status[] = ['new', 'drafted', 'spec_passed', 'ready', 'awaiting_approval', 'approved', 'sending'];
+
+export const MAX_ATTEMPTS = 3;
+export const BREAKER_FAILURES = 3;
+
+export const isWorkflow = (v: unknown): v is Workflow => typeof v === 'string' && (WORKFLOWS as readonly string[]).includes(v);
+export const isStatus = (v: unknown): v is Status => typeof v === 'string' && (STATUSES as readonly string[]).includes(v);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Status moves an AGENT may make (Hermes checkers / writers). Everything else (sent, shadow_logged, approval) is
+// reserved for the sender and for humans.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const AGENT_MOVES: Record<string, readonly Status[]> = {
+  // writer saves a draft: new -> drafted (save_draft)
+  drafted: ['spec_passed', 'new', 'suppressed'], // spec checker
+  spec_passed: ['ready', 'new', 'suppressed'], // compliance checker
+};
+
+export type MoveResult =
+  | { ok: true; status: Status; attempts: number; alert?: string }
+  | { ok: false; error: string };
+
+/**
+ * An agent asks to move a row. A move back to `new` is a FAILED check: attempts +1, and the third failure blocks the
+ * row instead (guardrail 5: max 3 Maker-Checker loops) and asks for a human.
+ */
+export function agentMove(current: { status: string; attempts: number }, to: string): MoveResult {
+  if (!isStatus(to)) return { ok: false, error: `unknown status "${to}"` };
+  const allowed = AGENT_MOVES[current.status];
+  if (!allowed || !allowed.includes(to)) {
+    return { ok: false, error: `an agent may not move a row from "${current.status}" to "${to}"` };
+  }
+  if (to === 'new') {
+    const attempts = current.attempts + 1;
+    if (attempts >= MAX_ATTEMPTS) {
+      return { ok: true, status: 'blocked', attempts: MAX_ATTEMPTS, alert: `blocked after ${MAX_ATTEMPTS} failed checks` };
+    }
+    return { ok: true, status: 'new', attempts };
+  }
+  return { ok: true, status: to, attempts: current.attempts };
+}
+
+/** A writer may save a draft only on a `new` row. */
+export function canSaveDraft(status: string): boolean {
+  return status === 'new';
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// What the sender does with a `ready` row. Two independent switches must BOTH allow a real email: the workflow's
+// mode (database, human-owned) and GROWTH_AGENT_SEND='on' (production env, Eric-owned).
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type SendDecision = 'skip' | 'log' | 'ask' | 'send';
+
+export function decideSend(mode: string, sendSwitch: string | undefined): SendDecision {
+  if (mode === 'paused') return 'skip';
+  if (mode === 'copilot') return 'ask';
+  if (mode === 'autonomous') return sendSwitch === 'on' ? 'send' : 'log';
+  return 'log'; // shadow, or anything unknown: never send
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Drafts. Writers never type links, names or amounts: they write {{placeholders}} and code fills them.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const PLACEHOLDER_RE = /\{\{\s*([a-z_]+)\s*\}\}/g;
+
+export function fillPlaceholders(text: string, values: Record<string, string | null | undefined>): { text: string; missing: string[] } {
+  const missing = new Set<string>();
+  const out = text.replace(PLACEHOLDER_RE, (_m, key: string) => {
+    const v = values[key];
+    if (v === undefined || v === null || v === '') {
+      missing.add(key);
+      return `{{${key}}}`;
+    }
+    return v;
+  });
+  return { text: out, missing: [...missing] };
+}
+
+/** A draft is "Subject: ...", a blank line, then the body. */
+export function parseDraft(draft: string): { subject: string; body: string } | null {
+  const m = /^\s*Subject:\s*(.+?)\s*\r?\n\s*\r?\n([\s\S]+)$/i.exec(draft || '');
+  if (!m) return null;
+  const subject = m[1].trim();
+  const body = m[2].trim();
+  if (!subject || !body || subject.length > 200) return null;
+  return { subject, body };
+}
+
+/** Raw links, emails-as-links and dollar amounts typed by a writer are refused: they must come from placeholders. */
+export function typedValuesIn(draft: string): string[] {
+  const found: string[] = [];
+  const stripped = draft.replace(PLACEHOLDER_RE, '');
+  for (const m of stripped.matchAll(/https?:\/\/\S+|www\.\S+/gi)) found.push(m[0]);
+  for (const m of stripped.matchAll(/\bcus_[A-Za-z0-9]+/g)) found.push(m[0]);
+  for (const m of stripped.matchAll(/\$\s?\d[\d,]*(\.\d+)?/g)) found.push(m[0]);
+  return found;
+}
+
+const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Plain-text body → simple HTML paragraphs, with bare https links made clickable. */
+export function bodyToHtml(body: string): string {
+  return body
+    .split(/\r?\n\s*\r?\n/)
+    .map((p) => escapeHtml(p.trim()).replace(/\r?\n/g, '<br>'))
+    .filter(Boolean)
+    .map((p) => `<p>${p.replace(/https:\/\/[^\s<]+/g, (u) => `<a href="${u}">${u}</a>`)}</p>`)
+    .join('\n');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Recovery triggers.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface RecoveryFacts {
+  first_name: string | null;
+  plan: string | null;
+  amount_due: string | null;
+  stage: string;
+  failed_at: string;
+  attempt_count: number | null;
+  last_3_actions: string[];
+  /** False when the activity read failed: the writer must not imply anything about usage. */
+  actions_known: boolean;
+}
+
+export function formatMoney(cents: number | null | undefined, currency: string | null | undefined): string | null {
+  if (typeof cents !== 'number' || !Number.isFinite(cents)) return null;
+  const cur = (currency || 'usd').toUpperCase();
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: cur }).format(cents / 100);
+  } catch {
+    return null;
+  }
+}
+
+export function firstNameOf(name: string | null | undefined): string | null {
+  const first = (name || '').trim().split(/\s+/)[0] || '';
+  return /^[\p{L}][\p{L}'’-]{0,39}$/u.test(first) ? first : null;
+}
+
+/** Engagement event types → short plain labels. Email opens/clicks are not "using Mindy". */
+export function actionLabels(eventTypes: string[], max = 3): string[] {
+  const out: string[] = [];
+  for (const t of eventTypes) {
+    if (!t || /^email_/.test(t) || /^(page_view|session_start|login)$/.test(t)) continue;
+    const label = t.replace(/[_-]+/g, ' ').trim().toLowerCase();
+    if (label && !out.includes(label)) out.push(label);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** Which follow-up dunning stage (if any) is due for an unpaid row first queued at `day0At`. */
+export function dunningStageDue(day0At: Date, now: Date, existingStages: string[]): 'dunning_day3' | 'dunning_day7' | null {
+  const days = (now.getTime() - day0At.getTime()) / 86_400_000;
+  if (days >= 7 && !existingStages.includes('dunning_day7')) return 'dunning_day7';
+  if (days >= 3 && days < 7 && !existingStages.includes('dunning_day3')) return 'dunning_day3';
+  return null;
+}
+
+/** Constant-time compare for the ops secret header. False when the secret is unset (fail closed). */
+export function verifyOpsSecret(authorization: string | null | undefined, expected: string | undefined): boolean {
+  if (!expected || expected.length < 24 || !authorization) return false;
+  const given = authorization.replace(/^Bearer\s+/i, '');
+  const a = new TextEncoder().encode(given);
+  const b = new TextEncoder().encode(expected);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a[i % (a.length || 1)] || 0) ^ (b[i % b.length] || 0);
+  return diff === 0;
+}

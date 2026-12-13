@@ -389,4 +389,11 @@ describe('in-app gate run 2026-12-13 blockers', () => {
   it('an absence claim gets its own fix wording', () => {
     expect(claimFixV2(['unsupported_absence: the buyer stopped buying'])).toMatch(/Delete each claim, or say the records Mindy searched do not show it/);
   });
+  it('an errored call does not ground a figure in the harness claim check', () => {
+    const h = createHarness('Explain the FAR part 15 process');
+    const calls = [{ tool: 'search_past_contracts', result_excerpt: 'ERROR: timeout; partial total 7700000', is_error: true }, res('get_pricing_intel', 'results')];
+    let note: string | null = null;
+    for (let i = 0; i < 4 && !(h.log.at(-1)?.step === 'claim_check'); i++) note = h.onAnswer('Worth $7.7M.', calls);
+    expect(note).toMatch(/\$7\.7M/);
+  });
 });

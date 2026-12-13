@@ -1,0 +1,151 @@
+/**
+ * Post-answer checks added after the offline audit of the 2026-12-13 gate re-run (Eric: "fix all the bugs ... so the
+ * next run is a confirmation, not exploration"). Each check targets one failure seen in the saved traces, is computed in
+ * code from the answer and THIS turn's tool results, and feeds the one claim-fix rewrite (claimFixV2). None calls a model.
+ *
+ *  - unsupportedIds       r10:R1 run 1: "15JA7523F00000024" stated; the record is 15JA6623F00000024 (a typo'd PIID).
+ *  - noneClaimsInListing  r10:R1 runs 1 and 3: an answer that lists records also says "none found" / "returned nothing"
+ *                         about one slice; read as a claim that nothing exists while it lists dates in the window.
+ *  - missingDataCutoff    r10:R10 run 1: a recent-period award question answered "not found" without saying through what
+ *                         date the award data runs (the publication lag), so the customer reads it as "no award".
+ *  - ungroundedVehicles   bench:B4 run 2: "a GSA Schedule order" inferred from a GS-prefixed parent id; no tool result
+ *                         names the schedule, so the judge marked it an invented entity.
+ *  - keyword checks       r10:R6 all runs: derive_company_keywords was called with one NAICS the customer never gave, so
+ *                         the warehouse and clerical job titles never came back; the place it excluded was then printed in
+ *                         a list line ("Memphis ... excluded").
+ */
+import { extractIds, isNoneClaim } from '@/lib/chat/eval/grade';
+
+const compact = (s: string) => s.toLowerCase().replace(/[-\s]/g, '');
+
+/** Ids in the evidence, for the "did you mean" hint: the evidence id of the same length that differs in 1 or 2 places. */
+function nearestId(id: string, evIds: string[]): string | null {
+  const a = compact(id);
+  for (const e of evIds) {
+    const b = compact(e);
+    if (b.length !== a.length || b === a) continue;
+    let d = 0;
+    for (let i = 0; i < a.length && d <= 2; i++) if (a[i] !== b[i]) d++;
+    if (d <= 2) return e;
+  }
+  return null;
+}
+
+/** Prefix of an identifier violation. */
+export const BAD_ID = 'identifier not in the tool results: ';
+
+/**
+ * Contract, order and notice ids in the answer that no tool result (and nothing the customer gave) contains. Uses the
+ * grader's own id shapes (extractIds), so a standard number or a fiscal year is not an id.
+ */
+export function unsupportedIds(answer: string, evidence: string, customerOwn = ''): string[] {
+  const ground = compact(`${evidence}\n${customerOwn}`);
+  const evIds = extractIds(evidence);
+  const out: string[] = [];
+  for (const id of extractIds(answer)) {
+    if (ground.includes(compact(id))) continue;
+    const near = nearestId(id, evIds);
+    out.push(`${BAD_ID}${id}${near ? ` (the record shows ${near})` : ''}`);
+  }
+  return out;
+}
+
+/** Prefix of a none-claim inside a listing answer. */
+export const NONE_IN_LIST = 'says nothing was found while listing records: ';
+
+/**
+ * An answer that lists records (3 or more ids) and also has a sentence claiming none were found. The sentence is
+ * usually about one slice ("Arkansas admin support: none found"), but read on its own it says there are no records.
+ */
+export function noneClaimsInListing(answer: string, type: string): string[] {
+  // Only for "what is coming back / expiring" answers: there a none sentence next to in-window end dates reads as
+  // "nothing expires". Elsewhere ("no forecast found for Fort Liberty", "no award date given") it is a plain
+  // statement about one search, and flagging it spent the one rewrite on 15 passing answers in the replay.
+  if (type !== 'recompete' || extractIds(answer).length < 3) return [];
+  return answer.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter((s) => s && isNoneClaim(s)).map((s) => `${NONE_IN_LIST}"${s.slice(0, 160)}"`);
+}
+
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const RECENT_WORDS = /\b(last|this|past)\s+(week|month|quarter)\b|\brecent(ly)?\b|\bjust (won|awarded)\b/i;
+const AWARD_ASK = /\b(won|win|winner|awarded|award|awards|who (got|holds|has))\b/i;
+/** Wording that tells the customer how current the award data is. */
+const CUTOFF = /\bcurrent through\b|\bnewer than\b|\bdata cutoff\b|\bnot yet published\b/i;
+
+/** The question asks who won an award in a period within the last 6 months of `today`. */
+export function asksRecentAward(question: string, today: Date): boolean {
+  if (!AWARD_ASK.test(question)) return false;
+  if (RECENT_WORDS.test(question)) return true;
+  for (const m of question.matchAll(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{4})\b/gi)) {
+    const start = Date.UTC(+m[2], MONTHS.indexOf(m[1].toLowerCase()), 1);
+    const sixMonthsAgo = Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 6, 1);
+    if (start >= sixMonthsAgo && start <= today.getTime()) return true;
+  }
+  return false;
+}
+
+/** The latest data-currency date a tool reported (data_current_through), when one is in the evidence. */
+export function dataCurrentThrough(evidence: string): string | null {
+  const ds = [...evidence.matchAll(/"data_current_through"\s*:\s*"(\d{4}-\d{2}-\d{2})/g)].map((m) => m[1]).sort();
+  return ds.length ? ds[ds.length - 1] : null;
+}
+
+export const NO_CUTOFF = 'recent award question without the data cutoff: ';
+
+export function missingDataCutoff(question: string, answer: string, evidence: string, today: Date): string[] {
+  if (!asksRecentAward(question, today) || CUTOFF.test(answer)) return [];
+  const through = dataCurrentThrough(evidence);
+  return [`${NO_CUTOFF}${through ? `the award records are current through ${through}` : 'say that awards newer than about 90 days may not be published yet'}`];
+}
+
+/** Contract vehicles and programs named by brand. Named only when a tool result (or the customer) names them. */
+const VEHICLES: Array<[string, RegExp]> = [
+  ['GSA Schedule', /\bGSA Schedules?\b|\bFederal Supply Schedules?\b|\bMultiple Award Schedules?\b|\bGSA MAS\b/i],
+  ['SEWP', /\bSEWP\b/i],
+  ['OASIS', /\bOASIS\+?/],
+  ['Alliant', /\bAlliant\b/],
+  ['CIO-SP', /\bCIO-SP\d?\b/i],
+  ['STARS', /\b8\(a\) STARS\b|\bSTARS III\b/i],
+  ['Polaris', /\bPolaris\b/],
+  ['SeaPort', /\bSeaPort(-NxG|-e)?\b/i],
+  ['ITES', /\bITES-\w+\b/i],
+];
+
+export const BAD_VEHICLE = 'vehicle not named in the tool results: ';
+
+export function ungroundedVehicles(answer: string, groundText: string): string[] {
+  const out: string[] = [];
+  for (const [name, re] of VEHICLES) if (re.test(answer) && !re.test(groundText)) out.push(`${BAD_VEHICLE}${name}`);
+  return out;
+}
+
+/** derive_company_keywords results that used a NAICS the customer never gave ("via":"caller"). */
+export function keywordsNarrowedByCaller(question: string, results: string[]): boolean {
+  if (/\b\d{6}\b/.test(question)) return false;
+  return results.some((r) => /"naics_used"\s*:\s*\[[^\]]*"via"\s*:\s*"caller"/.test(r));
+}
+
+export const KEYWORDS_RETRY = 'Mindy evidence check: the keyword search was limited to a code the customer did not give, so the job titles for the other kinds of work they named never came back. Call derive_company_keywords once more WITHOUT naics (it infers a code for each kind of work from the description), with the customer\'s words as the description and one capability per kind of work. Then return the answer with the new keywords and job titles.';
+
+export const KEYWORD_STYLE = 'keyword list: ';
+
+/**
+ * A keyword answer: no list line may carry a place the tool excluded (places are filters, not keywords), and the job
+ * titles the tool returned (occupational_titles) are the keywords buyers write: at least half of the top 8 are listed.
+ */
+export function keywordAnswerIssues(answer: string, results: string[]): string[] {
+  const out: string[] = [];
+  const places = new Set<string>();
+  const titles: string[] = [];
+  for (const r of results) {
+    for (const m of r.matchAll(/"locations"\s*:\s*\[([^\]]*)\]/g)) for (const p of m[1].matchAll(/"([^"]+)"/g)) places.add(p[1].toLowerCase());
+    const occ = r.match(/"occupational_titles"\s*:\s*\[([\s\S]*?)\]\s*,\s*"excluded_terms"/);
+    if (occ) for (const k of occ[1].matchAll(/"keyword"\s*:\s*"([^"]+)"/g)) if (!titles.includes(k[1])) titles.push(k[1]);
+  }
+  const items = answer.split('\n').filter((l) => /^\s*(\d+[.)]|[-*•])\s+/.test(l)).map((l) => l.toLowerCase());
+  const hit = [...places].filter((p) => items.some((l) => l.includes(p)));
+  if (hit.length) out.push(`${KEYWORD_STYLE}place names in list lines (${hit.join(', ')}); places are search filters, not keywords, so leave them out of every list line, notes included`);
+  const top = titles.slice(0, 15);
+  const missing = top.filter((t) => !answer.toLowerCase().includes(t.toLowerCase()));
+  if (top.length >= 4 && missing.length > top.length / 2) out.push(`${KEYWORD_STYLE}job titles the tool returned are missing: ${missing.join(', ')}; list every job title the tool returned as a job-title keyword`);
+  return out;
+}

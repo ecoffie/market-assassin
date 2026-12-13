@@ -1,0 +1,220 @@
+/**
+ * Growth agent queue — database reads and writes (service role). Rules live in ./core.ts.
+ */
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { agentMove, canSaveDraft, MAX_ATTEMPTS, type Status, type Workflow } from './core';
+
+export interface QueueRow {
+  id: number;
+  workflow: Workflow;
+  stage: string;
+  customer_email: string | null;
+  stripe_customer: string | null;
+  source_event_id: string | null;
+  facts: Record<string, unknown>;
+  draft: string | null;
+  checker_notes: string | null;
+  status: Status;
+  attempts: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkflowState {
+  workflow: Workflow;
+  mode: string;
+  consecutive_failures: number;
+  approvals: number;
+  rejections: number;
+}
+
+const Q = 'growth_agent_queue';
+const S = 'growth_agent_workflow_state';
+
+export async function listRows(
+  sb: SupabaseClient, workflow: string | null, status: string | null, limit = 25, since?: Date
+): Promise<QueueRow[]> {
+  const n = Number.isFinite(limit) ? Math.min(Math.max(Math.floor(limit), 1), 100) : 25;
+  let q = sb.from(Q).select('*').order('created_at', { ascending: true }).limit(n);
+  if (since) q = q.gte('created_at', since.toISOString());
+  if (workflow) q = q.eq('workflow', workflow);
+  if (status) q = q.eq('status', status);
+  const { data, error } = await q;
+  if (error) throw new Error(`queue read failed: ${error.message}`);
+  return (data || []) as QueueRow[];
+}
+
+const PAGE = 100;
+const MAX_PAGES = 50;
+
+/**
+ * Every row created since `since`, oldest first, read in pages of 100 (listRows caps at 100, which would silently
+ * drop the newest rows). Throws rather than return a partial list past MAX_PAGES: unknown is never "none".
+ */
+export async function listAllRowsSince(sb: SupabaseClient, workflow: Workflow, since: Date): Promise<QueueRow[]> {
+  const out: QueueRow[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const from = page * PAGE;
+    const { data, error } = await sb
+      .from(Q)
+      .select('*')
+      .eq('workflow', workflow)
+      .gte('created_at', since.toISOString())
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`queue read failed: ${error.message}`);
+    const rows = (data || []) as QueueRow[];
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+  }
+  throw new Error(`queue read stopped at ${MAX_PAGES * PAGE} rows; refusing to act on a partial list`);
+}
+
+export async function getRow(sb: SupabaseClient, id: number): Promise<QueueRow | null> {
+  const { data, error } = await sb.from(Q).select('*').eq('id', id).maybeSingle();
+  if (error) throw new Error(`queue read failed: ${error.message}`);
+  return (data as QueueRow) ?? null;
+}
+
+/** Insert a row; a duplicate trigger (same source event, or an open row for the same stage) is a no-op. */
+export async function enqueue(
+  sb: SupabaseClient,
+  row: { workflow: Workflow; stage: string; customer_email: string | null; stripe_customer: string | null; source_event_id: string; facts: Record<string, unknown> }
+): Promise<{ inserted: boolean; id?: number }> {
+  const { data, error } = await sb
+    .from(Q)
+    .insert({ ...row, customer_email: row.customer_email?.toLowerCase() ?? null })
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    if (error.code === '23505') return { inserted: false }; // unique violation: already queued
+    throw new Error(`enqueue failed: ${error.message}`);
+  }
+  return { inserted: true, id: (data as { id: number } | null)?.id };
+}
+
+/** Compare-and-set: update only if the row is still in `from` (a racing job cannot double-move it). */
+async function casUpdate(sb: SupabaseClient, id: number, from: string, patch: Record<string, unknown>): Promise<boolean> {
+  const { count, error } = await sb
+    .from(Q)
+    .update({ ...patch, updated_at: new Date().toISOString() }, { count: 'exact' })
+    .eq('id', id)
+    .eq('status', from);
+  if (error) throw new Error(`queue update failed: ${error.message}`);
+  return count === 1;
+}
+
+export async function saveDraft(sb: SupabaseClient, id: number, draft: string): Promise<{ ok: boolean; error?: string }> {
+  const row = await getRow(sb, id);
+  if (!row) return { ok: false, error: 'row not found' };
+  if (!canSaveDraft(row.status)) return { ok: false, error: `row is "${row.status}", not "new"` };
+  const ok = await casUpdate(sb, id, 'new', { draft, status: 'drafted' });
+  return ok ? { ok } : { ok: false, error: 'row changed while saving; re-read it' };
+}
+
+export async function agentSetStatus(
+  sb: SupabaseClient, id: number, to: string, notes: string
+): Promise<{ ok: boolean; status?: Status; attempts?: number; alert?: string; error?: string }> {
+  const row = await getRow(sb, id);
+  if (!row) return { ok: false, error: 'row not found' };
+  const move = agentMove(row, to);
+  if (!move.ok) return { ok: false, error: move.error };
+  const ok = await casUpdate(sb, id, row.status, {
+    status: move.status,
+    attempts: Math.min(move.attempts, MAX_ATTEMPTS),
+    checker_notes: notes.slice(0, 2000),
+  });
+  if (!ok) return { ok: false, error: 'row changed while updating; re-read it' };
+  return { ok: true, status: move.status, attempts: move.attempts, alert: move.alert };
+}
+
+export async function setStatusFrom(sb: SupabaseClient, id: number, from: Status, to: Status, notes?: string): Promise<boolean> {
+  return casUpdate(sb, id, from, notes === undefined ? { status: to } : { status: to, checker_notes: notes.slice(0, 2000) });
+}
+
+export async function readStates(sb: SupabaseClient): Promise<WorkflowState[]> {
+  const { data, error } = await sb.from(S).select('workflow, mode, consecutive_failures, approvals, rejections');
+  if (error) throw new Error(`workflow state read failed: ${error.message}`);
+  return (data || []) as WorkflowState[];
+}
+
+export async function readState(sb: SupabaseClient, workflow: Workflow): Promise<WorkflowState | null> {
+  const { data, error } = await sb.from(S).select('workflow, mode, consecutive_failures, approvals, rejections').eq('workflow', workflow).maybeSingle();
+  if (error) throw new Error(`workflow state read failed: ${error.message}`);
+  return (data as WorkflowState) ?? null;
+}
+
+export async function bumpState(sb: SupabaseClient, workflow: Workflow, patch: Partial<Omit<WorkflowState, 'workflow'>>): Promise<void> {
+  const { error } = await sb.from(S).update({ ...patch, updated_at: new Date().toISOString() }).eq('workflow', workflow);
+  if (error) throw new Error(`workflow state update failed: ${error.message}`);
+}
+
+export async function canContact(sb: SupabaseClient, email: string, workflow: Workflow, pastDue: boolean | null): Promise<boolean> {
+  const { data, error } = await sb.rpc('growth_agent_can_contact', { p_email: email, p_workflow: workflow, p_past_due: pastDue });
+  if (error) throw new Error(`suppression check failed: ${error.message}`);
+  return data === true;
+}
+
+export async function logOutreach(sb: SupabaseClient, row: QueueRow): Promise<void> {
+  const { error } = await sb.from('growth_agent_outreach_log').insert({
+    customer_email: (row.customer_email || '').toLowerCase(),
+    workflow: row.workflow,
+    stage: row.stage,
+    queue_id: row.id,
+  });
+  if (error) throw new Error(`outreach log failed: ${error.message}`);
+}
+
+/** True when this customer already has a dunning row from the last 10 days (any status). */
+export async function hasRecentDunning(sb: SupabaseClient, stripeCustomer: string, now: Date): Promise<boolean> {
+  const { data, error } = await sb
+    .from(Q)
+    .select('id')
+    .eq('workflow', 'recovery')
+    .eq('stripe_customer', stripeCustomer)
+    .like('stage', 'dunning_%')
+    .gte('created_at', new Date(now.getTime() - 10 * 86_400_000).toISOString())
+    .limit(1);
+  if (error) throw new Error(`recent dunning read failed: ${error.message}`);
+  return (data || []).length > 0;
+}
+
+/** Close every open recovery row for a customer (they paid, or the subscription ended). */
+export async function closeOpenRecovery(sb: SupabaseClient, stripeCustomer: string, reason: string): Promise<number> {
+  const { count, error } = await sb
+    .from(Q)
+    .update({ status: 'closed', checker_notes: reason, updated_at: new Date().toISOString() }, { count: 'exact' })
+    .eq('workflow', 'recovery')
+    .eq('stripe_customer', stripeCustomer)
+    .like('stage', 'dunning_%')
+    .in('status', ['new', 'drafted', 'spec_passed', 'ready', 'awaiting_approval', 'approved']);
+  if (error) throw new Error(`close recovery failed: ${error.message}`);
+  if (count === null) throw new Error('close recovery: row count unavailable');
+  return count;
+}
+
+/** Recent product activity for a person, newest first (event types only). Null = unknown (read failed). */
+export async function recentEventTypes(sb: SupabaseClient, email: string, limit = 40): Promise<string[] | null> {
+  const { data, error } = await sb
+    .from('user_engagement')
+    .select('event_type, created_at')
+    .eq('user_email', email.toLowerCase())
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) return null;
+  return (data || []).map((r: { event_type: string }) => r.event_type);
+}
+
+export async function lastActivityAt(sb: SupabaseClient, email: string): Promise<Date | null | 'unknown'> {
+  const { data, error } = await sb
+    .from('user_engagement')
+    .select('created_at, event_type')
+    .eq('user_email', email.toLowerCase())
+    .not('event_type', 'like', 'email_%')
+    .order('created_at', { ascending: false })
+    .limit(1);
+  if (error) return 'unknown';
+  const at = (data || [])[0]?.created_at;
+  return at ? new Date(at) : null;
+}

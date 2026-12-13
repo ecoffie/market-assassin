@@ -80,8 +80,33 @@ export function namesIn(answer: string): string[] {
   return [...out];
 }
 
+/** Role words and short all-caps acronyms that sit next to a name without being part of it ("Incumbent X LLC", "USDA Forest Service", "Womack Army Medical Center O&M"). */
+const ROLE_WORDS = new Set(['incumbent', 'holder', 'awardee', 'winner', 'prime', 'vendor', 'contractor', 'current', 'former']);
+const EDGE_TOKEN = (w: string) => ROLE_WORDS.has(bare(w).toLowerCase()) || /^[A-Z&]{2,7}$/.test(bare(w)) || /&/.test(w);
+
+/**
+ * The pieces of a name span to ground: a span the regex joined across a possessive ("HP Group's Camp Lejeune"), an
+ * "and" between two places ("Fort Bragg and Wilmington"), or a legal suffix followed by more words ("ACI Federal Inc
+ * Job Corps") is split, and role words or short acronyms at either end are trimmed. Only pieces that are themselves
+ * organisation names are checked. An invented name stays a whole piece ("Fort Worth District" with or without "USACE").
+ */
+function pieces(name: string): string[] {
+  const parts = name.split(/['’]s\s+|\s+and\s+/i).flatMap((p) => {
+    const ws = p.split(/\s+/);
+    const i = ws.findIndex((w, k) => k < ws.length - 1 && LEGAL_SUFFIX.includes(bare(w)));
+    return i >= 0 ? [ws.slice(0, i + 1).join(' '), ws.slice(i + 1).join(' ')] : [p];
+  });
+  return parts.map((p) => {
+    const ws = p.split(/\s+/).filter(Boolean);
+    while (ws.length > 2 && EDGE_TOKEN(ws[0])) ws.shift();
+    while (ws.length > 2 && EDGE_TOKEN(ws[ws.length - 1]) && !LEGAL_SUFFIX.includes(bare(ws[ws.length - 1]))) ws.pop();
+    return stripPossessive(ws.join(' '));
+  }).filter((p) => isOrgName(p));
+}
+
 /** Names the answer states that the grounding text (tool results, attachments, the customer's own words) lacks. */
 export function nameViolations(answer: string, grounding: string): string[] {
   const g = norm(grounding);
-  return namesIn(answer).filter((n) => !g.includes(norm(n))).map((n) => `name not in the tool results: ${n}`);
+  const grounded = (n: string) => g.includes(norm(n)) || pieces(n).every((p) => g.includes(norm(p)));
+  return namesIn(answer).filter((n) => !grounded(n)).map((n) => `name not in the tool results: ${n}`);
 }

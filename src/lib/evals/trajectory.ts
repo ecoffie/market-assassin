@@ -40,8 +40,9 @@ export interface TrajectoryExpect {
 
 export interface Assertion { id: string; pass: boolean; detail: string }
 
-const QUALIFICATION = /\b(UEI|CAGE|clearance|FCL|certifi\w*|set-?asides?|8\(a\)|SDVOSB|VOSB|WOSB|EDWOSB|HUBZone|socioeconomic|small[- ]business (status|size)|contract vehicles?|GSA schedule)\b/i;
-const JARGON = ['NAICS', 'PSC', 'ATO', 'CNO', 'CEMA', 'CSO', 'PAE', 'FCL'];
+/** Exported for the harness (its first-value check uses the same definitions as this grader). */
+export const P2_QUALIFICATION = /\b(UEI|CAGE|clearance|FCL|certifi\w*|set-?asides?|8\(a\)|SDVOSB|VOSB|WOSB|EDWOSB|HUBZone|socioeconomic|small[- ]business (status|size)|contract vehicles?|GSA schedule)\b/i;
+export const P2_JARGON = ['NAICS', 'PSC', 'ATO', 'CNO', 'CEMA', 'CSO', 'PAE', 'FCL'];
 const HORIZONS: Array<[string, RegExp]> = [
   ['open now', /\bopen (right )?now\b|\bcurrently open\b|\bopen (opportunities|solicitations|notices)\b/i],
   ['coming back', /\bcoming back\b|\brecompet\w*/i],
@@ -77,11 +78,11 @@ export function checkTrajectory(prompt: string, tools: ReadonlyArray<Pick<ToolEv
   const questions = questionSentences(answer);
   if (e.max_questions !== undefined) add('max_questions', questions.length <= e.max_questions, `≤ ${e.max_questions} question(s); got ${questions.length}${questions.length ? `: ${questions.slice(0, 3).join(' | ').slice(0, 200)}` : ''}`);
   if (e.no_qualification_question) {
-    const q = questions.filter((s) => QUALIFICATION.test(s));
+    const q = questions.filter((s) => P2_QUALIFICATION.test(s));
     add('no_qualification_question', q.length === 0, q.length ? `asked: ${q[0].slice(0, 160)}` : 'none');
   }
   if (e.no_jargon) {
-    const used = JARGON.filter((w) => new RegExp(`\\b${w}s?\\b`).test(answer) && !new RegExp(`\\b${w}\\b`, 'i').test(prompt));
+    const used = P2_JARGON.filter((w) => new RegExp(`\\b${w}s?\\b`).test(answer) && !new RegExp(`\\b${w}\\b`, 'i').test(prompt));
     add('no_jargon', used.length === 0, used.length ? `used ${used.join(', ')} unprompted` : 'none');
   }
   if (e.horizons) {

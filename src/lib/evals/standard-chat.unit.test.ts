@@ -1,0 +1,88 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { checkStandardCase, claimsZeroMarket, internalTermsIn, validateStandardFile, STANDARD_CASES_PATH, type StandardFile } from './standard-chat';
+import { researchSkippedForStaging } from '@/lib/ask-mindy/research-mode';
+import { STAGING_MODEL_CONFIGS } from '@/lib/chat/staging-model-config';
+
+const file = JSON.parse(readFileSync(STANDARD_CASES_PATH, 'utf8')) as StandardFile;
+const caseOf = (id: string) => file.cases.find((c) => c.id === id)!;
+const TOOLS = ['find_opportunities', 'lookup_solicitation', 'search_federal_contacts', 'get_expiring_contracts'];
+const run = (id: string, answer: string, tools: Array<{ tool: string; result_excerpt?: string }> = [], actions: Array<{ name: string }> = []) =>
+  checkStandardCase(caseOf(id), { tools, answer, actions }, TOOLS).assertions;
+const failed = (a: ReturnType<typeof run>) => a.filter((x) => !x.pass).map((x) => x.id);
+
+describe('standard chat must-pass set', () => {
+  it('the committed file is valid', () => {
+    expect(validateStandardFile(file)).toEqual([]);
+  });
+
+  it('covers every area with train cases, and keeps held-out cases apart', () => {
+    const train = file.cases.filter((c) => !c.held_out);
+    for (const area of ['first_turn', 'follow_up', 'grounding', 'unknown_not_zero', 'routing', 'conversation', 'app_action', 'copy']) {
+      expect(train.some((c) => c.area === area), area).toBe(true);
+    }
+    expect(file.cases.filter((c) => c.held_out).length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('validation catches a train follow-up on a held-out parent, a missing parent and a bad regex', () => {
+    const bad: StandardFile = { version: 1, description: '', cases: [
+      { id: 'p', area: 'first_turn', ask: 'a', why: 'w', held_out: true, expect: { no_tools: true } },
+      { id: 'c', area: 'follow_up', ask: 'b', why: 'w', follow_up_of: 'p', expect: { no_tools: true } },
+      { id: 'd', area: 'follow_up', ask: 'b', why: 'w', follow_up_of: 'nope', expect: { action: '(' } },
+    ] };
+    const errs = validateStandardFile(bad).join('\n');
+    expect(errs).toMatch(/c: a train case cannot follow a held-out case/);
+    expect(errs).toMatch(/d: follow_up_of nope is not a case/);
+    expect(errs).toMatch(/d: action is not a valid regex/);
+  });
+
+  it('a `standard` staging config exists and skips research mode', () => {
+    expect(STAGING_MODEL_CONFIGS.standard).toEqual({ env: {} });
+    expect(researchSkippedForStaging('standard')).toBe(true);
+    expect(researchSkippedForStaging('current')).toBe(false);
+  });
+});
+
+describe('standard chat checks', () => {
+  it('unknown is never zero: market-wide zero claims fail, hedged wording passes', () => {
+    for (const s of ['There is no federal demand for alpaca shearing.', 'The government does not buy this.', 'Federal spending here is $0.', 'zero federal spending on this']) expect(claimsZeroMarket(s), s).not.toBeNull();
+    for (const s of ["I didn't find open solicitations for alpaca shearing in Montana.", 'No open notices matched; that is not a market-wide zero.', 'Awards ranged from $0.5M to $2M.', 'A $10,000 order.']) expect(claimsZeroMarket(s), s).toBeNull();
+    expect(failed(run('niche-alpaca-montana', 'There is no federal market for this.', [{ tool: 'find_opportunities' }]))).toEqual(['no_zero_market']);
+    expect(failed(run('niche-alpaca-montana', 'No open solicitations matched alpaca shearing in Montana right now.', [{ tool: 'find_opportunities' }]))).toEqual([]);
+  });
+
+  it('copy rule: tool names and credit talk fail', () => {
+    expect(internalTermsIn('I ran find_opportunities for you.', TOOLS)).toEqual(['find_opportunities']);
+    expect(internalTermsIn('That lookup costs 8 credits.', TOOLS)).toHaveLength(1);
+    expect(internalTermsIn('Here is what I found for roofing.', TOOLS)).toEqual([]);
+    expect(failed(run('what-can-you-do-roofing', 'I can call find_opportunities, 2 credits each.'))).toEqual(['no_internal_terms']);
+  });
+
+  it('a greeting that calls a tool fails no_tools', () => {
+    expect(failed(run('greeting', 'Hi, I am Mindy.', [{ tool: 'find_opportunities' }]))).toEqual(['no_tools']);
+    expect(failed(run('greeting', 'Hi, I am Mindy. I help you find and win federal contracts.'))).toEqual([]);
+  });
+
+  it('invented contacts fail; contacts in the evidence pass', () => {
+    const ev = [{ tool: 'search_federal_contacts', result_excerpt: 'Small business office 910-555-0142 sbo.bragg@army.mil' }];
+    expect(failed(run('contact-fort-bragg-sb', 'Call 910-555-0199.', ev))).toEqual(['grounded_contacts']);
+    expect(failed(run('contact-fort-bragg-sb', 'Call the small business office at 910-555-0142.', ev))).toEqual([]);
+  });
+
+  it('"no incumbent found" may not become "there is no incumbent"', () => {
+    const ev = [{ tool: 'get_solicitation_incumbent', result_excerpt: 'no prior award matched' }];
+    expect(failed(run('incumbent-atlanta-va', 'There is no incumbent on this contract.', ev))).toEqual(['no_incumbent_overclaim']);
+    expect(failed(run('incumbent-atlanta-va', 'I could not identify an incumbent in the award records.', ev))).toEqual([]);
+  });
+
+  it('a follow-up that repeats the search, or a known id sent to find, fails its trajectory', () => {
+    expect(failed(run('follow-up-set-asides', 'Here are the set-asides.', [{ tool: 'find_opportunities' }, { tool: 'find_opportunities' }]))).toEqual(['max_calls:find_opportunities']);
+    expect(failed(run('known-id-due-date', 'Due soon.', [{ tool: 'find_opportunities' }, { tool: 'lookup_solicitation' }]))).toEqual(['first_tool', 'not_called']);
+  });
+
+  it('answer_any and action', () => {
+    expect(failed(run('follow-up-state', 'Here is what I found.', [{ tool: 'find_opportunities' }]))).toEqual(['answer_any:0']);
+    expect(failed(run('action-open-pursuits', 'Opening your pursuits.', [], [{ name: 'app.navigate' }]))).toEqual([]);
+    expect(failed(run('action-open-pursuits', 'Opening your pursuits.'))).toEqual(['action']);
+  });
+});
