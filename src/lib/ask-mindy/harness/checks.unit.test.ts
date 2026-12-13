@@ -238,3 +238,13 @@ describe('Gemini 4 Neon review of #3411 at 65dc4e81f: every counterexample', () 
     expect(noneClaimsInListing('| Buyer | End\n|---|---\n| DOJ | Sep 2027\n| NASA | Oct 2027\n| Army | Mar 2027\nNone found for Arkansas.', 'recompete', today)).toHaveLength(1);
   });
 });
+
+describe('Gemini 4 Neon round 2 nits (#3411 at 9c34da1e2)', () => {
+  const today = new Date('2026-12-13T15:00:00Z');
+  it('a table row with a decimal zero still counts as a listed record', () => {
+    expect(noneClaimsInListing('| Buyer | Info |\n|---|---|\n| DOJ | $46.0 million across 58 awards |\n| NASA | $12M |\n| Army | $8M |\nNone found for Arkansas.', 'recompete', today)).toHaveLength(1);
+  });
+  it('"U.S." counts as a service word, so "U.S. Naval Station HI" keeps its state code', () => {
+    expect(nameViolations('Work at U.S. Naval Station HI.', 'US NAVAL STATION NORFOLK')).toHaveLength(1);
+  });
+});

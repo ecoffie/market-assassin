@@ -129,10 +129,9 @@ function pieces(name: string): string[] {
   return parts.map((p) => {
     const ws = p.split(/\s+/).filter(Boolean);
     while (ws.length > 2 && LEAD_TOKEN(ws[0])) ws.shift();
-    // A state code after a link word is the object of it ("Office of VA"), not a trailing location (Gemini review).
     // A state code after a link word is the object of it ("Office of VA"), and one after only generic words is what
     // tells the place apart ("Naval Station HI" is not "Naval Station Norfolk"); neither is trimmed (Gemini review).
-    const keepState = (k: number) => /^(of|and|the|for|de|&)$/i.test(ws[k - 1]) || ws.slice(0, k).every((w) => SERVICE_WORDS.has(bare(w)));
+    const keepState = (k: number) => /^(of|and|the|for|de|&)$/i.test(ws[k - 1]) || ws.slice(0, k).every((w) => SERVICE_WORDS.has(bare(w).replace(/\./g, '')));
     while (ws.length > 2 && TAIL_TOKEN(ws[ws.length - 1]) && !(STATE_CODES.has(bare(ws[ws.length - 1])) && keepState(ws.length - 1))) ws.pop();
     // "Fort Bragg-area", "Norfolk-based": the place is the name, the suffix is description.
     return stripPossessive(ws.join(' ')).replace(/-(area|based|region)$/i, '');
