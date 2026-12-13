@@ -113,3 +113,37 @@ export function ungroundedFiguresInText(text: string, evidence: string): string[
   }
   return [...bad];
 }
+
+/*
+ * Contact details (A1 hand check 2026-12-12, bench:B3): an answer gave an Army small business office phone that was in
+ * no tool result, and an email that differed from the returned one by a subdomain. Every phone number and email
+ * address the answer states must appear in the evidence, by VALUE: a phone matches on its 10 digits whatever the
+ * punctuation, an email matches case-insensitively and exactly (a dropped subdomain is a different address).
+ */
+const PHONE_IN_TEXT_RE = /(?:\+?1[\s.-]?)?\(?\b(\d{3})\)?[\s.-]?(\d{3})[\s.-](\d{4})\b/g;
+const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g;
+
+/** Every 10-digit phone value in the evidence: punctuated numbers and bare 10/11-digit runs (11 = leading 1). */
+function evidencePhones(evidence: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of evidence.matchAll(PHONE_IN_TEXT_RE)) out.add(`${m[1]}${m[2]}${m[3]}`);
+  for (const m of evidence.matchAll(/(?<!\d)1?(\d{10})(?!\d)/g)) out.add(m[1]);
+  return out;
+}
+
+/** Phones and emails stated in `text` that appear nowhere in `evidence`, as written in the text. */
+export function ungroundedContactsInText(text: string, evidence: string): string[] {
+  const phones = evidencePhones(evidence);
+  const emails = new Set([...evidence.matchAll(EMAIL_RE)].map((m) => m[0].toLowerCase()));
+  const bad = new Set<string>();
+  for (const m of text.matchAll(PHONE_IN_TEXT_RE)) if (!phones.has(`${m[1]}${m[2]}${m[3]}`)) bad.add(m[0].trim());
+  for (const m of text.matchAll(EMAIL_RE)) if (!emails.has(m[0].toLowerCase())) bad.add(m[0]);
+  return [...bad];
+}
+
+/** Replace each untraced contact detail with a plain marker, so a wrong number or address never reaches the customer. */
+export function redactContacts(text: string, contacts: readonly string[]): string {
+  let out = text;
+  for (const c of contacts) out = out.split(c).join('(contact detail not verified)');
+  return out;
+}

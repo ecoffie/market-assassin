@@ -1744,7 +1744,7 @@ export async function POST(request: NextRequest) {
                   return r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim() || null;
                 },
               });
-              rmTrace.figure_check = { untraceable: grounded.untraceable, revised: grounded.revised, disclosed: grounded.disclosed };
+              rmTrace.figure_check = { untraceable: grounded.untraceable, revised: grounded.revised, disclosed: grounded.disclosed, ...(grounded.contacts_redacted ? { contacts_redacted: grounded.contacts_redacted.length } : {}) };
               // Claims checked in code against this turn's records (production recheck 2026-11-28): set-aside and
               // share claims, "SBA-certified", coverage contradictions, ended contracts presented as current. One
               // rewrite (tools off); a claim that survives gets a correction from the records at the top.

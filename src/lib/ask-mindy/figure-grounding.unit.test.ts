@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ungroundedFigures, plainNumbersIn } from './figure-grounding';
+import { ungroundedContactsInText, redactContacts } from './figure-grounding';
 import { evaluateDecision } from './evaluator';
 import type { AnalystDecision } from './analyst';
 
@@ -98,5 +99,27 @@ describe('Mindy\'s own contract values (plain JSON numbers in tool results) are 
   it('plain numbers inside identifiers and dates are not values', () => {
     expect(plainNumbersIn('piid W912PL26C4200 date 2026-11-20 uei ABC123DEF456 value 25000')).toEqual([25000]);
     expect(plainNumbersIn('{"naics_code":"541810","zip":"20001","amount":"1,234,567","obligated":"98765.5"}')).toEqual([1234567, 98765.5]);
+  });
+});
+
+describe('ungroundedContactsInText (A1 bench:B3)', () => {
+  const ev = '{"office":"USACE OSBP","email":"jane.doe@usace.army.mil","phone":"(202) 555-0142","alt":"2025550199"}';
+  it('a phone in no result is named', () => {
+    expect(ungroundedContactsInText('Call the Army OSBP at 703-555-0100.', ev)).toEqual(['703-555-0100']);
+  });
+  it('a returned phone matches whatever the punctuation, including a bare 10-digit value', () => {
+    expect(ungroundedContactsInText('Call 202.555.0142 or (202) 555-0199.', ev)).toEqual([]);
+  });
+  it('an email with a dropped subdomain is a different address', () => {
+    expect(ungroundedContactsInText('Email jane.doe@army.mil.', ev)).toEqual(['jane.doe@army.mil']);
+  });
+  it('a returned email matches case-insensitively', () => {
+    expect(ungroundedContactsInText('Email Jane.Doe@USACE.army.mil.', ev)).toEqual([]);
+  });
+  it('dollar amounts, dates and contract numbers are not phones', () => {
+    expect(ungroundedContactsInText('W912EQ24P0035 for $1,302,252.96 ends 2027-09-07; NAICS 561320.', ev)).toEqual([]);
+  });
+  it('redactContacts replaces each untraced value', () => {
+    expect(redactContacts('Call 703-555-0100 today.', ['703-555-0100'])).toBe('Call (contact detail not verified) today.');
   });
 });
