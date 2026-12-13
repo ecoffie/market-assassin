@@ -6,7 +6,7 @@ import {
 } from './core';
 import { stillRelevant, type LiveState } from './live-state';
 import { monthlyCents } from './metrics';
-import { growthAgentStripeHook, isCancelClick, recoveryFactsFromInvoice } from './stripe-hook';
+import { growthAgentStripeHook, invoiceSubscriptionId, isCancelClick, recoveryFactsFromInvoice } from './stripe-hook';
 import { pastDueSubscription } from '@/components/app/PastDueBanner';
 
 const NOW = new Date('2026-12-13T12:00:00Z');
@@ -92,6 +92,14 @@ describe('recovery triggers', () => {
     expect(formatMoney(null, 'usd')).toBeNull();
   });
   it('ignores email opens when picking recent actions', () => expect(actionLabels(['email_click', 'login'])).toEqual([]));
+});
+
+describe('invoice subscription id (both Stripe API shapes)', () => {
+  it('reads the old and the new field', () => {
+    expect(invoiceSubscriptionId({ subscription: 'sub_old' } as unknown as Stripe.Invoice)).toBe('sub_old');
+    expect(invoiceSubscriptionId({ parent: { subscription_details: { subscription: 'sub_new' } } } as unknown as Stripe.Invoice)).toBe('sub_new');
+    expect(invoiceSubscriptionId({} as Stripe.Invoice)).toBeNull();
+  });
 });
 
 describe('cancel clicks route to a human', () => {

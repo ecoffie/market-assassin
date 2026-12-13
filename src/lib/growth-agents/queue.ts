@@ -31,8 +31,12 @@ export interface WorkflowState {
 const Q = 'growth_agent_queue';
 const S = 'growth_agent_workflow_state';
 
-export async function listRows(sb: SupabaseClient, workflow: string | null, status: string | null, limit = 25): Promise<QueueRow[]> {
-  let q = sb.from(Q).select('*').order('created_at', { ascending: true }).limit(Math.min(Math.max(limit, 1), 100));
+export async function listRows(
+  sb: SupabaseClient, workflow: string | null, status: string | null, limit = 25, since?: Date
+): Promise<QueueRow[]> {
+  const n = Number.isFinite(limit) ? Math.min(Math.max(Math.floor(limit), 1), 100) : 25;
+  let q = sb.from(Q).select('*').order('created_at', { ascending: true }).limit(n);
+  if (since) q = q.gte('created_at', since.toISOString());
   if (workflow) q = q.eq('workflow', workflow);
   if (status) q = q.eq('status', status);
   const { data, error } = await q;
@@ -133,6 +137,20 @@ export async function logOutreach(sb: SupabaseClient, row: QueueRow): Promise<vo
     queue_id: row.id,
   });
   if (error) throw new Error(`outreach log failed: ${error.message}`);
+}
+
+/** True when this customer already has a dunning row from the last 10 days (any status). */
+export async function hasRecentDunning(sb: SupabaseClient, stripeCustomer: string, now: Date): Promise<boolean> {
+  const { data, error } = await sb
+    .from(Q)
+    .select('id')
+    .eq('workflow', 'recovery')
+    .eq('stripe_customer', stripeCustomer)
+    .like('stage', 'dunning_%')
+    .gte('created_at', new Date(now.getTime() - 10 * 86_400_000).toISOString())
+    .limit(1);
+  if (error) throw new Error(`recent dunning read failed: ${error.message}`);
+  return (data || []).length > 0;
 }
 
 /** Close every open recovery row for a customer (they paid, or the subscription ended). */

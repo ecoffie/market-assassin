@@ -15,7 +15,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { isMindyAppSubscription } from '@/lib/billing/app-subscription-end';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { actionLabels, firstNameOf, formatMoney, type RecoveryFacts } from './core';
-import { closeOpenRecovery, enqueue, recentEventTypes } from './queue';
+import { closeOpenRecovery, enqueue, hasRecentDunning, recentEventTypes } from './queue';
 
 export const HOOK_EVENTS = new Set([
   'invoice.payment_failed',
@@ -29,6 +29,16 @@ export function growthQueueEnabled(env: NodeJS.ProcessEnv = process.env): boolea
 }
 
 const idOf = (v: string | { id: string } | null | undefined): string | null => (typeof v === 'string' ? v : v?.id ?? null);
+
+/** Pure: the subscription id on an invoice, in both the pre-2025-03 shape (`subscription`) and the newer
+ *  `parent.subscription_details.subscription` shape — the webhook endpoint's API version decides which arrives. */
+export function invoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
+  const inv = invoice as unknown as {
+    subscription?: string | { id: string } | null;
+    parent?: { subscription_details?: { subscription?: string | { id: string } | null } | null } | null;
+  };
+  return idOf(inv.subscription ?? null) ?? idOf(inv.parent?.subscription_details?.subscription ?? null);
+}
 
 /** Pure: the facts a recovery writer may use, from the failed invoice + recent activity. */
 export function recoveryFactsFromInvoice(invoice: Stripe.Invoice, eventTypes: string[] | null, now: Date): RecoveryFacts {
@@ -64,11 +74,14 @@ export async function growthAgentStripeHook(
     if (event.type === 'invoice.payment_failed') {
       const invoice = event.data.object as Stripe.Invoice;
       const customer = idOf(invoice.customer as string | Stripe.Customer | null);
-      const subId = idOf((invoice as unknown as { subscription?: string | Stripe.Subscription | null }).subscription);
+      const subId = invoiceSubscriptionId(invoice);
       const email = (invoice.customer_email || '').toLowerCase();
       if (!customer || !subId || !email) return;
       const sub = await stripe.subscriptions.retrieve(subId);
       if (!isMindyAppSubscription(sub)) return; // other products share this Stripe account
+      // Stripe retries the card several times; each failure is a new event. One dunning sequence per episode:
+      // skip if this customer already has a dunning row from the last 10 days, whatever its status.
+      if (await hasRecentDunning(sb, customer, now)) return;
       const types = await recentEventTypes(sb, email);
       await enqueue(sb, {
         workflow: 'recovery',

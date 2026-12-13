@@ -29,7 +29,8 @@ export async function sweep(sb: SupabaseClient, stripe: Stripe, opts: { inactive
   const report: SweepReport = { closed: 0, queued: [], skippedUnknown: 0, errors: [] };
 
   // 1 · Follow-up dunning stages for day-0 rows whose customer is still past due.
-  const recovery = await listRows(sb, 'recovery', null, 100);
+  // Rows from the last 35 days: enough for day-7 dunning and the 30-day inactivity de-dupe.
+  const recovery = await listRows(sb, 'recovery', null, 100, new Date(now.getTime() - 35 * 86_400_000));
   const day0 = recovery.filter((r) => r.stage === 'dunning_day0' && r.stripe_customer && r.customer_email);
   for (const r of day0) {
     const stagesForCustomer = recovery.filter((x) => x.stripe_customer === r.stripe_customer && x.created_at >= r.created_at).map((x) => x.stage);
