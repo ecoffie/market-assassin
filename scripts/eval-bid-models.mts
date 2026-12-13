@@ -78,7 +78,7 @@ async function main() {
   if ('error' in args) stop(`${args.error}\nusage: --n <1-60> --models gpt-4o,gpt-6.1-terra,claude-opus-5-5 [--packet review.md] [--gold gold.json] [--out file.json]`, 2);
   const { n, models } = args;
   const outPath = args.out ?? join(tmpdir(), 'bid-models-eval.json');
-  for (const [flag, path] of [['--packet', args.packet], ['--gold', args.gold]] as const) {
+  for (const [flag, path] of [['--packet', args.packet], ['--gold', args.gold], ['--out', args.out]] as const) {
     if (path && isInside(path, REPO)) stop(`${flag} ${path} is inside the repo, which is public: keep it outside (e.g. ~/.config/mindy-evals/)`, 2);
   }
   let gold: Gold | null = null;
@@ -180,7 +180,7 @@ async function main() {
     try { msg = await anthropic!.messages.create(body); } catch { /* counted below */ }
     const rec0 = anthropicCallRecord(body, msg);
     if (msg) {
-      void recordLlmUsage({ tool: 'eval_bid_models', job: 'reasoning', provider: 'claude', model: msg.model, usage: msg.usage });
+      await recordLlmUsage({ tool: 'eval_bid_models', job: 'reasoning', provider: 'claude', model: msg.model, usage: msg.usage });
       referenceCost += costOf(msg.model, normalizeUsage(msg.usage));
     }
     const text = msg && rec0.model === model && !rec0.failed && rec0.finish !== 'length' ? anthropicText(msg.content) : null;
@@ -328,7 +328,9 @@ async function main() {
     blinding, gold_file: args.gold, gates: gateRows, bid_no_bid: bnbRows,
   }, null, 2));
   console.log(`side-by-side outputs + blinding: ${outPath}`);
-  process.exit(clean ? 0 : 1);
+  // exitCode, not process.exit(): callLLM logs each OpenAI call's usage fire-and-forget, and an explicit exit would
+  // drop the inserts still in flight. Node exits once they settle.
+  process.exitCode = clean ? 0 : 1;
 }
 
 main().catch((e) => { console.error('failed:', (e as Error).message); process.exit(1); });
