@@ -202,7 +202,8 @@ follow-ons were still within 90 days.
 (`docs/benchmarks/GOVCON-BENCH-LEDGER.md`), `docs/benchmarks/harness/heldout-v2-2026-12-11/g1v2-result.txt`, and
 `docs/benchmarks/harness/method-heldout-2026-12-12/gm-result.txt` (branch `claude/kind-lovelace-brbw9s`). Every model
 answered with only the Mindy MCP tools (no web), through OpenRouter. Graded by `scripts/eval/mcp-arm/grade-pooled.mts`
-with google/gemini-4-neon (a different family from every answering model). "Decision-critical facts" = graded facts the
+with google/gemini-4-neon. For the harness runs it is a different family from every answering model; T7 is the
+exception: it included Gemma 4 26B and 31B (Google, the judge's family), and their answers also feed the pooled facts. "Decision-critical facts" = graded facts the
 judge marked decision-critical, pooled across every system on the same question.
 
 **T7 (measured, ledger 2026-12-11).** 22 setups, 7 questions (B1-B7), 3 runs, 462 answers. Decision-critical share:
