@@ -97,6 +97,8 @@ const ROLE_WORDS = new Set(['incumbent', 'holder', 'awardee', 'winner', 'prime',
 const AGENCY_PREFIX = new Set(['USDA', 'NASA', 'USACE', 'DOD', 'DOE', 'DHS', 'DOJ', 'DOI', 'DOT', 'VA', 'GSA', 'DLA', 'DISA', 'HHS', 'EPA', 'NAVFAC', 'NAVSEA', 'NAVAIR', 'NAVSUP', 'USAF', 'USMC', 'USCG', 'SOCOM', 'CMS', 'NIH', 'FAA', 'DOS', 'USPS']);
 const STATUS_SUFFIX = new Set(['SDVOSB', 'VOSB', 'WOSB', 'EDWOSB', 'HUBZONE', '8(A)']);
 const LEAD_TOKEN = (w: string) => ROLE_WORDS.has(bare(w).toLowerCase()) || AGENCY_PREFIX.has(bare(w).toUpperCase());
+/** Words that name a kind of place or a service, never a particular one. */
+const SERVICE_WORDS = new Set([...ORG_WORDS, 'Naval', 'Marine', 'Air', 'Force', 'Army', 'Navy', 'Joint', 'Space', 'Coast', 'Guard', 'Federal', 'National', 'US', 'Fort']);
 const STATE_CODES = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR GU VI'.split(' '));
 /** A trailing state code is a location, not part of the name ("Fort Campbell TN", "Stennis Space Center MS"). */
 const TAIL_TOKEN = (w: string) => /&/.test(w) || STATUS_SUFFIX.has(bare(w).toUpperCase()) || STATE_CODES.has(bare(w));
@@ -127,7 +129,11 @@ function pieces(name: string): string[] {
   return parts.map((p) => {
     const ws = p.split(/\s+/).filter(Boolean);
     while (ws.length > 2 && LEAD_TOKEN(ws[0])) ws.shift();
-    while (ws.length > 2 && TAIL_TOKEN(ws[ws.length - 1])) ws.pop();
+    // A state code after a link word is the object of it ("Office of VA"), not a trailing location (Gemini review).
+    // A state code after a link word is the object of it ("Office of VA"), and one after only generic words is what
+    // tells the place apart ("Naval Station HI" is not "Naval Station Norfolk"); neither is trimmed (Gemini review).
+    const keepState = (k: number) => /^(of|and|the|for|de|&)$/i.test(ws[k - 1]) || ws.slice(0, k).every((w) => SERVICE_WORDS.has(bare(w)));
+    while (ws.length > 2 && TAIL_TOKEN(ws[ws.length - 1]) && !(STATE_CODES.has(bare(ws[ws.length - 1])) && keepState(ws.length - 1))) ws.pop();
     // "Fort Bragg-area", "Norfolk-based": the place is the name, the suffix is description.
     return stripPossessive(ws.join(' ')).replace(/-(area|based|region)$/i, '');
   }).filter((p) => isOrgName(p));
@@ -136,6 +142,11 @@ function pieces(name: string): string[] {
 /** Names the answer states that the grounding text (tool results, attachments, the customer's own words) lacks. */
 export function nameViolations(answer: string, grounding: string): string[] {
   const g = norm(grounding);
-  const grounded = (n: string) => g.includes(norm(n)) || pieces(n).every((p) => g.includes(norm(p)));
+  // A piece that is a generic agency or military service ("Marine Corps and Camp Lejeune") needs no grounding.
+  const grounded = (n: string) => {
+    if (g.includes(norm(n))) return true;
+    const ps = pieces(n);
+    return ps.length > 0 && ps.every((p) => GENERIC.has(norm(p)) || g.includes(norm(p)));
+  };
   return namesIn(answer).filter((n) => !grounded(n)).map((n) => `name not in the tool results: ${n}`);
 }

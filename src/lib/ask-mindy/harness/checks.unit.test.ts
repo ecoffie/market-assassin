@@ -172,7 +172,7 @@ describe('re-run 3 failures (2026-12-13, preview 9cc154285)', () => {
   it('r10:R1 run 1: a listing table without contract numbers still counts as a listing; a decimal zero is not "0 awards"', () => {
     const table = ['| Buyer | Incumbent | Ends |', '|---|---|---|', '| DOJ | Concord | Sep 29, 2027 |', '| NASA | FEDSYNC | Sep 30, 2027 |', '| Army | IMS | Mar 31, 2027 |'].join('\n');
     const answer = `${table}\n- The AbilityOne check: a web search found nothing on abilityone.gov, so that status rests on the award record.\nConcord (Knoxville; $46.0 million across 58 awards).`;
-    const out = noneClaimsInListing(answer, 'recompete');
+    const out = noneClaimsInListing(answer, 'recompete', new Date('2026-12-13T15:00:00Z'));
     expect(out).toHaveLength(1);
     expect(out[0]).toMatch(/found nothing on abilityone/);
     expect(noneClaimsInListing(answer, 'general')).toEqual([]);
@@ -208,5 +208,33 @@ describe('name check on re-run 3 answers', () => {
   it('still flags a different company or place', () => {
     expect(nameViolations('Allied Staffnet LLC holds it.', 'ALLPRO STAFFNET LIMITED-LIABILITY COMPANY')).toHaveLength(1);
     expect(nameViolations('Appointment clerks at Fort Knox KY.', 'FORT CAMPBELL')).toHaveLength(1);
+  });
+});
+
+describe('Gemini 4 Neon review of #3411 at 65dc4e81f: every counterexample', () => {
+  const today = new Date('2026-12-13T15:00:00Z');
+  it('1 (blocking): a figure in millions is never the rounded twin of a rate, either way round', () => {
+    expect(roundedFigures('Total spend is about $44 million. Median hourly rate is $44.08/hr.')).toEqual([]);
+    expect(roundedFigures('Ceiling is about $44M. Median hourly rate is $44.08/hr.')).toEqual([]);
+    expect(roundedFigures('Award value is $44.08 million. Median rate is about $44/hr.')).toEqual([]);
+    expect(roundedFigures('Median rent about $2500 a month; the record median is $2500.40 a month.')).toHaveLength(1);
+  });
+  it('2 (blocking): "~$44" is caught after a space, at the start and after a bracket', () => {
+    expect(roundedFigures('Market median ~$44/hour. Competitive (market median): $44.08/hr')).toHaveLength(1);
+    expect(roundedFigures('Median ~$44/hr vs median $44.08/hr')).toHaveLength(1);
+    expect(roundedFigures('Median (~$44/hr). Exact median: $44.08/hr')).toHaveLength(1);
+  });
+  it('3: a state code after "of" is not trimmed; a service piece needs no grounding', () => {
+    expect(nameViolations('Contact the Office of VA.', 'OFFICE OF SMALL BUSINESS')).toHaveLength(1);
+    expect(nameViolations('Marine Corps and Camp Lejeune.', 'CAMP LEJEUNE')).toEqual([]);
+    expect(nameViolations('Work at Naval Station HI.', 'NAVAL STATION NORFOLK')).toHaveLength(1);
+    expect(nameViolations('Work at Marine Corps Base HI.', 'MARINE CORPS BASE CAMP LEJEUNE')).toHaveLength(1);
+    expect(nameViolations('Marine Corps and Camp Invented.', 'CAMP LEJEUNE')).toHaveLength(1);
+  });
+  it('4: empty tables, a GFM separator without a trailing pipe, and past or window dates are not a listing', () => {
+    expect(noneClaimsInListing('| State | Result |\n|---|---|\n| TN | None found |\n\n| NAICS | Result |\n|---|---|\n| 561320 | None found |', 'recompete', today)).toEqual([]);
+    expect(noneClaimsInListing('Between December 13, 2026 and June 13, 2028, no expiring contracts were found. The prior award ended March 31, 2024.', 'recompete', today)).toEqual([]);
+    expect(noneClaimsInListing('| Buyer | End\n|---|---\n| DOJ | Sep 2027\n| NASA | Oct 2027\nNone found for Arkansas.', 'recompete', today)).toEqual([]);
+    expect(noneClaimsInListing('| Buyer | End\n|---|---\n| DOJ | Sep 2027\n| NASA | Oct 2027\n| Army | Mar 2027\nNone found for Arkansas.', 'recompete', today)).toHaveLength(1);
   });
 });

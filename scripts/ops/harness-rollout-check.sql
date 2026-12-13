@@ -31,7 +31,7 @@ SELECT
   round(100.0 * count(*) FILTER (WHERE trace->>'stop' = 'error') / count(*), 1)     AS error_pct,
   count(*) FILTER (WHERE no_answer)                                                 AS no_answer,
   round(100.0 * count(*) FILTER (WHERE no_answer) / count(*), 1)                    AS no_answer_pct,
-  count(*) FILTER (WHERE trace->>'stop' IN ('max_steps', 'max_calls', 'deadline'))  AS forced_final,
+  count(*) FILTER (WHERE trace->>'stop' IN ('max_steps', 'max_calls', 'deadline', 'cut_off'))  AS forced_final,
   round((percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) / 1000.0)::numeric, 1) AS seconds_median,
   round((percentile_cont(0.9) WITHIN GROUP (ORDER BY latency_ms) / 1000.0)::numeric, 1) AS seconds_p90,
   round(avg((trace->>'call_count')::int), 1)                                        AS tool_calls_avg

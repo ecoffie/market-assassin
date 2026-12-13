@@ -115,6 +115,13 @@ describe('the loop is Claude\'s: call, read, call again, then answer', () => {
     expect(two.create).toHaveBeenCalledTimes(2);
   });
 
+  it('harness: a FIRST step cut off with nothing gathered stays no_answer (Gemini review: never write from nothing)', async () => {
+    const { client, create } = scripted([msg([{ type: 'thinking', thinking: 'x' }], 'max_tokens'), msg([text('Ungrounded.')], 'end_turn')]);
+    const r = await runResearchLoop({ ...base, client, harness: { onAnswer: () => null }, execute: async () => [] });
+    expect(r.stop).toBe('no_answer');
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
   it('a model that returns nothing is no_answer (the route then says so plainly)', async () => {
     const { client } = scripted([msg([], 'end_turn')]);
     expect((await runResearchLoop({ ...base, client, execute: async () => [] })).stop).toBe('no_answer');
