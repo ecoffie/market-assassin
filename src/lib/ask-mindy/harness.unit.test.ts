@@ -200,6 +200,15 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedPeople('Contact: John Doe, Small Business Specialist', 'POC: DOE, JOHN')).toEqual([]);
   });
 
+  it('plural acronyms and sentence words before a place do not slip past (Codex #3370)', async () => {
+    const { ungroundedAcronyms, ungroundedOffices } = await import('./harness');
+    expect(ungroundedAcronyms('Contact the OSBPs at Fort Bragg.', 'Fort Bragg')).toEqual(['OSBPs']);
+    expect(ungroundedAcronyms('Contact the OSBPs at Fort Bragg.', 'OSBP at Fort Bragg')).toEqual([]);
+    expect(ungroundedOffices('Contact Fort Bragg small business office.', 'Fort Bragg')).toEqual(['Fort Bragg small business office']);
+    expect(ungroundedOffices('The Fort Bragg small business office can help.', 'Fort Bragg')).toEqual(['Fort Bragg small business office']);
+    expect(ungroundedOffices('The small business office can help.', 'Fort Bragg')).toEqual([]);
+  });
+
   it('harnessViolations carries all three', async () => {
     const { harnessViolations } = await import('./harness');
     const v = harnessViolations('Contact: John Doe at the Fort Bragg Small Business Office via IMCOM.', ev);

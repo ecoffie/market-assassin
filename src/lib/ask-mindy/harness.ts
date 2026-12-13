@@ -279,16 +279,18 @@ export function ungroundedAcronyms(answer: string, evidence: string): string[] {
   }
   const out = new Set<string>();
   const text = answer.replace(/\]\([^)]*\)/g, ' ').replace(/https?:\/\/\S+/g, ' ');
-  for (const m of text.matchAll(/(?<![\w@.-])([A-Z][A-Z0-9]{1,6}(?:[&+-][A-Z0-9]{1,4})?)\+?(?![\w@]|[-.]\w)/g)) {
+  // An optional lowercase plural ("OSBPs", "DPWs") is part of the match, so a plural never slips past the check.
+  for (const m of text.matchAll(/(?<![\w@.-])([A-Z][A-Z0-9]{1,6}(?:[&+-][A-Z0-9]{1,4})?)(s?)\+?(?![\w@]|[-.]\w)/g)) {
     const raw = m[1];
+    const plural = m[2] === 's';
     const key = raw.toLowerCase().replace(/[&+-]/g, '');
     if (!/[A-Z].*[A-Z]/.test(raw) || /^\d/.test(key)) continue; // one capital and digits is a code, not an acronym
     if (/\d/.test(raw)) continue; // codes (W912EQ, FY2026, OSHA-30) are ids or figures, checked elsewhere
     if (/^X+$/.test(raw) || SHOUTED.test(key)) continue; // placeholders and emphasis
-    if (ACRONYM_VOCAB.has(key) || ev.has(key)) continue;
-    // A plural or possessive of an acronym in the evidence ("OSBPs").
+    if (ACRONYM_VOCAB.has(key) || ev.has(key) || (plural && ev.has(`${key}s`))) continue;
+    // A plural or possessive of an acronym in the evidence ("OSBPS").
     if (key.endsWith('s') && ev.has(key.slice(0, -1))) continue;
-    out.add(raw);
+    out.add(plural ? `${raw}s` : raw);
   }
   return [...out];
 }
@@ -312,7 +314,9 @@ export function ungroundedOffices(answer: string, evidence: string): string[] {
     if (/\b(?:[Tt]he|[Aa]n?|[Ii]ts|[Tt]heir|[Ee]ach|[Aa]ny|[Tt]hat|[Tt]his)\s+(?:[a-z][\w’']*\s+){0,2}$/.test(before) && !/^\s*(?:at|for|of|in|,|–|-)\s+[A-Z]/.test(after)) continue;
     // A letter's salutation ("Dear Small Business Office") addresses a kind of office; it names none.
     if (/\b(?:dear|hello|hi|to|attn:?)[ \t\u202f]*$/i.test(before)) continue;
-    const tiedBefore = before.match(TIED)?.[1]?.replace(/^(?:dear|hello|hi|to|attn)[ \t\u202f]+/i, '');
+    // Drop sentence words in front of the place ("Contact Fort Bragg ...", "The Fort Bragg ...") so the place is still checked.
+    let tiedBefore = before.match(TIED)?.[1]?.replace(/^(?:dear|hello|hi|to|attn)[ \t\u202f]+/i, '');
+    while (tiedBefore && /\s/.test(tiedBefore) && NOT_FIRST.test(tiedBefore.split(/\s+/)[0]) && !/^(fort|ft|camp)\b/i.test(tiedBefore)) tiedBefore = tiedBefore.replace(/^\S+\s+/, '');
     const place = tiedBefore || after.match(/^[ \t\u202f]*(?:at|for|of|in|,|–|-)[ \t\u202f]+((?:Fort|Ft\.?|Camp|[A-Z][\w.'’-]*)(?:[ \t\u202f]+[A-Z][\w.'’-]*){0,2})/)?.[1]?.replace(/[.'’-]+$/, '');
     // An office named only by its type ("the Office of Small Business Programs") makes no claim about which one; tied to a
     // place or agency ("Fort Bragg Small Business Office", "Small Business Office at Fort Bragg") it does.
