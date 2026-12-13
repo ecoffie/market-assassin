@@ -160,6 +160,25 @@ Comparing the draft against `docs/agents/evaluation-principles.md` ("Order of wo
 
 ---
 
+## Scoring rule: truth is the answer key, a frontier model is the ceiling (Eric, 2026-12-13)
+
+Every model comparison in this plan, including each GPT-4o slot, follows these rules:
+1. **Score against verified truth**, never against another model's output. Truth means:
+   - human verdicts (Eric's, or a designated expert's);
+   - frozen gold cases;
+   - deterministic checks against source records (grounded facts, invented names and figures, unknown never shown as zero).
+2. **Run a frontier model as the ceiling arm**, Opus 5.5 or Fable 5.2, scored against the same truth. Report each candidate as a share of the ceiling (e.g. "terra reaches 92% of Opus"), so the headroom and the price/quality trade-off are visible. The ceiling arm is a reference, never the answer key.
+3. **gpt-4o is only the "no worse than today" floor.** It is what production runs now, so a swap must not score below it. Agreement with gpt-4o is never a pass bar.
+
+**Why:** #3276's bid/no-bid eval failed gpt-6.1-terra on "≥80% agreement with gpt-4o". gpt-4o had said skip on 15 of 15 opportunities because the eval gave it an empty company profile, so the metric rewarded copying a weaker model's mistake.
+
+**How each slot applies it:**
+- **Bid gates and bid/no-bid** (#3407): a blinded review packet goes to Eric, his verdicts become the gold file, and the eval scores every model against them, with a `claude-opus-5-5` ceiling arm.
+- **Daily briefing** (#3405): the grounding check is the truth, with an Opus reference arm.
+- **Proposal chat** (#3395): output length only. There's no quality truth yet, so the script says so rather than inventing one.
+- **Ask Mindy slots 1–3**: suite A's gold and deterministic checks, with the existing `opus-5.5-high` staging config as the ceiling arm in `--configs`.
+- **Cost still decides per job:** Opus 5.5 lists at $4 / $20 per million tokens and Fable 5.2 at $8 / $40, against terra's $1 / $5. The cheapest model that reaches an agreed share of the ceiling on truth wins. That share is Eric's call per job.
+
 ## 2. Comprehensive Execution Plan
 
 All workstreams extend `src/lib/evals/`, `scripts/eval/run.mts`, and `npm run eval`. Risk tiers follow `src/lib/release/risk-tier.ts` and `docs/agents/release-trains.md`. Builder agents **never** merge, deploy to production, apply migrations, or touch production env vars, flags, or `cron_jobs` rows. LOW/MEDIUM PRs merge via Release Bay (`scripts/release/train.ts`) after independent cross-LLM approval at exact head (when `docs/agents/self-merge.json` is enabled); HIGH PRs require two independent reviewers (including cross-LLM) plus Eric's explicit OK, one at a time.

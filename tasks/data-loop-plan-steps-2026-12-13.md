@@ -30,6 +30,8 @@ The ordered checklist for `tasks/data-loop-and-harness-plan-2026-12-13.md` (the 
 
 ## Stage 2: GPT-4o retirement (fixed dates)
 
+**Scoring rule for every slot (plan, "Scoring rule"):** score against verified truth (your verdicts, gold, grounding checks), never against another model. Run an Opus 5.5 ceiling arm beside the candidate. gpt-4o is only the "no worse than today" floor.
+
 | ✓ | # | Step | Needs | Tier | Owner | Done when |
 |---|---|---|---|---|---|---|
 | ☐ | 2.1 | **W1-1:** slots 5–7 (`vaultDocParse`, `proposalBidGates`, `bidNoBid`) → `gpt-6.1-terra` | 0.4 | MEDIUM | Builder | Merged; the #3331 ceiling guard passes |
