@@ -58,3 +58,21 @@ export function numberFlag(
   if (o.min !== undefined && n < o.min) return { error: `--${name} must be at least ${o.min} (got "${raw}")` };
   return { value: n };
 }
+
+/** Keys an eval run may take from `.env.local` when the shell did not set them: the judge key and model, the test
+ * account token. Nothing else is read (no database or provider keys), and a value already in the env always wins. */
+export const EVAL_ENV_KEYS = ['OPENROUTER_API_KEY', 'ASK_MINDY_BENCHMARK_JUDGE_MODEL', 'MI_AUTH_TOKEN'] as const;
+
+/** Fill only EVAL_ENV_KEYS that are unset, from a dotenv text. Returns the names filled (never values). */
+export function fillEvalEnv(dotenv: string, env: Record<string, string | undefined> = process.env): string[] {
+  const filled: string[] = [];
+  for (const line of dotenv.split(/\r?\n/)) {
+    const m = line.match(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*)$/);
+    if (!m || !(EVAL_ENV_KEYS as readonly string[]).includes(m[1]) || env[m[1]] !== undefined) continue; // set, even to '', wins
+    let v = m[2].trim();
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+    else v = v.replace(/\s+#.*$/, '');
+    if (v) { env[m[1]] = v; filled.push(m[1]); }
+  }
+  return filled;
+}
