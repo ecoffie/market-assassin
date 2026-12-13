@@ -2,7 +2,7 @@
  * Harness v2 in research mode, through the real chat route (Eric 2026-12-12). Harness copied from
  * ask-mindy-research-mode.route.unit.test.ts. Flag off: the research turn is unchanged. Flag on, on a preview, for an
  * allowlisted account: the harness model, the requirements in the per-turn system part, and the harness trace.
- * Production never runs it, whatever the flag says.
+ * Production runs it only with ASK_MINDY_HARNESS_PRODUCTION set (allowlist or all); without it, whatever the flag says, never.
  */
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { plannerResponse, answerStream, isPlannerCall, readSse, chatRequest, withinMs, type SseEvent } from './__fixtures__/route-harness';

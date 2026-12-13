@@ -1618,8 +1618,8 @@ export async function POST(request: NextRequest) {
             // Beta label: the chat tags this answer and its progress line (only research turns carry it).
             send({ type: 'mode', mode: 'research', beta: true, label: RESEARCH_BETA_LABEL });
             // A preview staging config may name the research model (benchmark arms); production reads the env.
-            // Harness v2 (src/lib/ask-mindy/harness): off by default; preview + allowlist only. VERCEL_ENV is read from the
-            // real environment, never from a staging overlay. Off = the turn below is unchanged (flag-off-identical test).
+            // Harness v2 (src/lib/ask-mindy/harness): off by default; allowlist, and in production also
+            // ASK_MINDY_HARNESS_PRODUCTION (harnessEnabledFor). VERCEL_ENV is read from the real environment, never from a staging overlay. Off = the turn below is unchanged (flag-off-identical test).
             const harness = harnessEnabledFor(auth.email, { ...modelEnv, VERCEL_ENV: process.env.VERCEL_ENV })
               ? createHarness(splitViewPreamble(message).rest || message, { attachments: [documentContext?.block, connectedFiles?.block].filter(Boolean).join('\n'), context: userProfileBlock })
               : null;
@@ -1747,7 +1747,6 @@ export async function POST(request: NextRequest) {
               rmUsage = addUsage(rmUsage, researchUsage(loop.usage));
               for (const r of loop.requests) rmRequests.push(r ? researchUsage(r) : null);
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
-              // The harness steps (statuses, continuations, final step, claim check with the name check), for review.
               Object.assign(rmTrace, { stop: loop.stop, steps: loop.steps, call_count: loop.calls, calls: callLog, results_cut: loop.resultsCut, sam_cache_only: true });
               if (!loop.text) { await finish(RESEARCH_NO_ANSWER, {}, rmSources); return; }
               // #2970: the final step stopped at max_tokens. The answer keeps its text but ends with the incomplete notice.

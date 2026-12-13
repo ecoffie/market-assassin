@@ -104,7 +104,9 @@ const LEAD_TOKEN = (w: string) => ROLE_WORDS.has(bare(w).toLowerCase()) || AGENC
 const SERVICE_WORDS = new Set([...ORG_WORDS, 'Naval', 'Marine', 'Air', 'Force', 'Army', 'Navy', 'Joint', 'Space', 'Coast', 'Guard', 'Federal', 'National', 'US', 'Fort']);
 const STATE_CODES = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR GU VI'.split(' '));
 /** A trailing state code is a location, not part of the name ("Fort Campbell TN", "Stennis Space Center MS"). */
-const TAIL_TOKEN = (w: string) => /&/.test(w) || STATUS_SUFFIX.has(bare(w).toUpperCase()) || STATE_CODES.has(bare(w));
+/** A contract or order number after a place ("Fort Campbell W91YTZ24P0018" in a link label; confirm run 4, r10:R1 run 2). */
+const RECORD_ID = (w: string) => /^[A-Z0-9-]{8,}$/.test(bare(w)) && /\d/.test(w) && /[A-Z]/.test(w);
+const TAIL_TOKEN = (w: string) => /&/.test(w) || STATUS_SUFFIX.has(bare(w).toUpperCase()) || STATE_CODES.has(bare(w)) || RECORD_ID(w);
 
 /**
  * The pieces of a name span to ground: a span the regex joined across a possessive ("HP Group's Camp Lejeune"), an
