@@ -268,6 +268,16 @@ describe('review fixes 2: no continuation after the final step', () => {
 });
 
 describe('in-app gate run 2026-12-13 blockers', () => {
+  it('general questions count any tool as evidence: a keyword answer is not pushed into a market search', () => {
+    const h = createHarness('Suggest search terms for a court reporting firm');
+    expect(h.type).toBe('general');
+    expect(h.onAnswer('Terms: transcription, deposition.', [res('derive_company_keywords', 'results')])).toBeNull();
+    expect(h.log.map((x) => x.step)).toEqual(['status', 'claim_check']);
+  });
+  it('general with no tool call still gets one continuation', () => {
+    const h = createHarness('Explain the FAR part 15 process');
+    expect(h.onAnswer('From memory.', [])).toMatch(/still needs evidence/);
+  });
   it('a named solicitation id gets the record template: no market search is required', () => {
     const h = createHarness('What is the status of N0018927Q0042?');
     expect(h.type).toBe('known_solicitation');

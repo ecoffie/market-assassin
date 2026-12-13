@@ -38,6 +38,8 @@ const EVENTS = ['search_federal_events', 'get_federal_event_series'];
 const COMPANY = ['capability_market_match', 'derive_company_keywords', 'lookup_sam_entity'];
 
 const r = (id: string, need: string, tools: string[], core: boolean): Req => ({ id, need, tools, core });
+/** A requirement any tool call can evidence (the general type). */
+export const ANY_TOOL = '*';
 
 /** Order matters: the first match wins, most specific first. */
 export const TEMPLATES_V2: Template[] = [
@@ -108,7 +110,9 @@ export function requirementsForV2(question: string): { type: string; requirement
   if (intent === 'CURRENT_FIND' && FIRST_VALUE_OVER.has(t?.type ?? 'general')) {
     return { type: 'first_value', requirements: [r('find', 'where the money is: one find_opportunities call, every horizon it returns', ['find_opportunities'], true)] };
   }
-  return t ? { type: t.type, requirements: t.requirements } : { type: 'general', requirements: [r('evidence', 'retrieved evidence for every claim', [...OPEN, ...BUYERS], true)] };
+  // No template: any tool that answers the question is evidence ('*'). With only market-search tools counted, a
+  // keyword, pricing or award-history question was pushed into find_opportunities by the continuation (gate r10:R3, R6).
+  return t ? { type: t.type, requirements: t.requirements } : { type: 'general', requirements: [r('evidence', 'retrieved evidence for every claim', [ANY_TOOL], true)] };
 }
 
 /** P2 first value under the harness: the same rules the standard path and the MCP host follow. */
@@ -155,9 +159,10 @@ export type ToolCallEvidence = { tool: string; result_excerpt: string; is_error?
 export function statusV2(reqs: Req[], calls: ToolCallEvidence[]) {
   return reqs.map((req) => {
     let best: Status = 'not_investigated';
-    const used = calls.filter((c) => req.tools.includes(c.tool));
+    const any = req.tools.includes(ANY_TOOL);
+    const used = calls.filter((c) => any || req.tools.includes(c.tool));
     for (const c of used) { const s = c.is_error ? 'unavailable' : stateOf(c.result_excerpt); if (RANK[s] > RANK[best]) best = s; }
-    const untried = req.tools.filter((t) => !used.some((c) => c.tool === t));
+    const untried = any ? [] : req.tools.filter((t) => !used.some((c) => c.tool === t));
     return { id: req.id, need: req.need, status: best, untried, core: req.core };
   });
 }
