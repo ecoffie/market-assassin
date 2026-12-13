@@ -183,6 +183,11 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
   it('a generic office tied to a place no result names is flagged; advice about a kind of office is not', async () => {
     const { ungroundedOffices } = await import('./harness');
     expect(ungroundedOffices('Call the Fort Bragg Small Business Office first.', ev)).toEqual(['Fort Bragg Small Business Office']);
+    // SAM's reordered spelling grounds the office in the same record; a full installation that starts with a service word is a place.
+    expect(ungroundedOffices('Contact Fort Worth District small business office.', 'US ARMY ENGINEER DISTRICT FORT WORTH Small Business Office')).toEqual([]);
+    expect(ungroundedOffices('Contact the small business office at Marine Corps Base Camp Lejeune.', 'Marine Corps Base Camp Lejeune')).toEqual(['small business office at Marine Corps Base Camp Lejeune']);
+    expect(ungroundedOffices('Contact the small business office at Marine Corps Base Camp Lejeune.', 'Marine Corps Base Camp Lejeune Small Business Office')).toEqual([]);
+    expect(ungroundedOffices('Contact the Air Force small business office.', '')).toEqual([]);
     expect(ungroundedOffices('Then visit the Directorate of Public Works at Fort Bragg.', ev)).toEqual(['Directorate of Public Works at Fort Bragg']);
     expect(ungroundedOffices("Ask the agency's small business office for a meeting.", ev)).toEqual([]);
     expect(ungroundedOffices('Dear Small Business Office,\nWe provide grounds work.', ev)).toEqual([]);

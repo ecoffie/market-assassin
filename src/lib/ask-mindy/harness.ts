@@ -366,7 +366,10 @@ const GENERIC_OFFICE = /\b(small[\s-]+business\s+(?:office|programs?\s+office)|o
 /** A generic office tied to a specific place or agency in the same phrase: "<Place> Small Business Office", "Small Business Office at <Place>". */
 const TIED = /([A-Z][\w.'’-]*(?:[ \t\u202f]+[A-Z][\w.'’-]*){0,3})[ \t\u202f]*:?[ \t\u202f]*$/; // "Fort Bragg: Small Business Office" too
 /** A place or agency word that, alone, names a whole department, not one office ("Army small business office"). */
-const AGENCY_ONLY = /^(army|navy|air force|marine corps|usace|va|dod|doe|gsa|dla|nasa|dhs|usda|sba|federal|agency|mindy|i)(?:['’]s)?(?:[ -]wide)?$/i;
+const AGENCY_ONLY = /^(army|navy|air force|marine corps|army corps(?: of engineers)?|us army(?: corps of engineers)?|usace|va|dod|doe|gsa|dla|nasa|dhs|usda|sba|federal|agency|mindy|i)(?:['’]s)?(?:[ -]wide)?$/i;
+
+/** A service word that can start a full installation name ("Marine Corps Base Camp Lejeune", "Air Force Plant 42"). */
+const SERVICE_START = /^(fort|ft|camp|army|navy|air|marine)\b/i;
 
 /** Generic office types the answer presents as a specific office that no evidence names. */
 export function ungroundedOffices(answer: string, evidence: string): string[] {
@@ -386,17 +389,22 @@ export function ungroundedOffices(answer: string, evidence: string): string[] {
     if (/\b(?:dear|hello|hi|to|attn:?)[ \t\u202f]*$/i.test(before)) continue;
     // Drop sentence words in front of the place ("Contact Fort Bragg ...", "The Fort Bragg ...") so the place is still checked.
     let tiedBefore = before.match(TIED)?.[1]?.replace(/^(?:dear|hello|hi|to|attn)[ \t\u202f]+/i, '');
-    while (tiedBefore && /\s/.test(tiedBefore) && NOT_FIRST.test(tiedBefore.split(/\s+/)[0]) && !/^(fort|ft|camp)\b/i.test(tiedBefore)) tiedBefore = tiedBefore.replace(/^\S+\s+/, '');
+    while (tiedBefore && /\s/.test(tiedBefore) && NOT_FIRST.test(tiedBefore.split(/\s+/)[0]) && !SERVICE_START.test(tiedBefore)) tiedBefore = tiedBefore.replace(/^\S+\s+/, '');
     // A lone instruction word ("Contact Small Business Office at Fort Bragg") is no place: read the place after the office.
     if (tiedBefore && !/\s/.test(tiedBefore.trim()) && NOT_FIRST.test(tiedBefore.trim()) && !/^(fort|ft|camp)$/i.test(tiedBefore.trim())) tiedBefore = undefined;
     const place = tiedBefore || after.match(/^[ \t\u202f]*(?:at|for|of|in|,|–|-)[ \t\u202f]+((?:Fort|Ft\.?|Camp|[A-Z][\w.'’-]*)(?:[ \t\u202f]+[A-Z][\w.'’-]*){0,5})/)?.[1]?.replace(/[.'’-]+$/, '');
     // An office named only by its type ("the Office of Small Business Programs") makes no claim about which one; tied to a
     // place or agency ("Fort Bragg Small Business Office", "Small Business Office at Fort Bragg") it does.
-    if (!place || place.length < 3 || AGENCY_ONLY.test(place.trim()) || (NOT_FIRST.test(place.split(/\s+/)[0]) && !/^(fort|ft|camp)\b/i.test(place))) continue;
+    // A bare service ("Army", "Air Force") is AGENCY_ONLY; a full installation that starts with one is a place.
+    if (!place || place.length < 3 || AGENCY_ONLY.test(place.trim()) || (NOT_FIRST.test(place.split(/\s+/)[0]) && !(SERVICE_START.test(place) && /\s/.test(place.trim())))) continue;
     // The evidence names this office for this place: both inside ONE record (a line, or one object of a JSON array), so a
     // neighbouring record for another installation never grounds it. A possessive ("Fort Bragg's") is the same place.
     const o = norm(office), pl = expandOfficeAbbrev(norm(place.replace(/['’]s$/i, '')));
-    if (records.some((r) => r.includes(` ${o} `) && r.includes(` ${pl} `))) continue;
+    // SAM's reordered spelling ("ENGINEER DISTRICT FORT WORTH" for "Fort Worth District") is the same place when the
+    // place is an installation or office name: every word of it in that same record, in any order.
+    const plWords = pl.split(' ').filter((w) => w && !ORDER_FREE_SKIP.has(w));
+    const orderFree = plWords.length >= 2 && plWords.some((w) => OFFICE_WORD.test(w)) && !plWords.some((w) => CORP_SUFFIX.test(w) || COMPANY_TAIL.test(w));
+    if (records.some((r) => r.includes(` ${o} `) && (r.includes(` ${pl} `) || (orderFree && plWords.every((w) => r.includes(` ${w} `)))))) continue;
     out.add(tiedBefore ? `${place} ${office}` : `${office} at ${place}`);
   }
   return [...out];
