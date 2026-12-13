@@ -209,8 +209,8 @@ describe('multi-select and input shapes', () => {
 
 describe('subagency (child) identities — structured anchors, never alias text', () => {
   it('ships exactly 20 children: 17 deterministic + 3 high_confidence partial Navy', () => {
-    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(37); // +DHS_HQ (high_confidence) +CISA (deterministic), 2026-12-13
-    expect(FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'deterministic')).toHaveLength(33);
+    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(38); // +DHS_HQ (high_confidence) +CISA +FLETC (deterministic), 2026-12-13
+    expect(FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'deterministic')).toHaveLength(34);
     expect(FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'high_confidence').map((c) => c.key).sort())
       .toEqual(['DHS_HQ', 'NAVAIR', 'NAVFAC', 'NAVSEA']); // DHS_HQ: the OPO→"DHS HQ" mapping is inferred (2026-12-13)
   });
@@ -277,7 +277,7 @@ describe('subagency (child) identities — structured anchors, never alias text'
 
   it('parent → child rollup listing works; child never inherits parent via codes', () => {
     expect(childrenOfForecastParent('DHS').map((c) => c.key).sort())
-      .toEqual(['CBP', 'CISA', 'DHS_HQ', 'FEMA', 'ICE', 'TSA', 'USCG', 'USCIS', 'USSS']);
+      .toEqual(['CBP', 'CISA', 'DHS_HQ', 'FEMA', 'FLETC', 'ICE', 'TSA', 'USCG', 'USCIS', 'USSS']);
     expect(childrenOfForecastParent('NAVY').map((c) => c.key).sort())
       .toEqual(['NAVAIR', 'NAVFAC', 'NAVSEA']);
     // Parent still resolves to its source_agency codes (full corpus including parent-generic).
@@ -303,6 +303,6 @@ describe('subagency (child) identities — structured anchors, never alias text'
 
   it('audited row totals for the 20 children sum to 9,852 (9,532 + CMS re-audit +64 + NIH re-audit +256, 2026-12-12)', () => {
     const sum = FORECAST_CHILD_IDENTITIES.reduce((s, c) => s + c.auditedRows, 0);
-    expect(sum).toBe(18086); // +80: DHS_HQ 57 + CISA 23 (live DHS list, 2026-12-13)
+    expect(sum).toBe(18089); // +83: DHS_HQ 57 + CISA 23 + FLETC 3 (live DHS list, 2026-12-13)
   });
 });

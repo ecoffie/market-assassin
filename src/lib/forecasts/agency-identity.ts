@@ -284,6 +284,12 @@ export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
     aliases: ['CISA', 'CYBERSECURITY AND INFRASTRUCTURE SECURITY AGENCY', 'CYBERSECURITY INFRASTRUCTURE SECURITY AGENCY'],
     anchor: { kind: 'bureau_component', components: ['DHS HQ/CISA'] },
     coverage: 'represented', confidence: 'deterministic', auditedRows: 23 },
+  // Same live DHS list: component "FLETC/DD/MRSD" = 3 rows. USAspending: "Federal Law Enforcement Training Center" ($0.3B FY2025).
+  { key: 'FLETC', label: 'Federal Law Enforcement Training Centers', parent: 'DHS', parentSourceAgency: 'DHS',
+    aliases: ['FLETC', 'FEDERAL LAW ENFORCEMENT TRAINING CENTER', 'FEDERAL LAW ENFORCEMENT TRAINING CENTERS'],
+    anchor: { kind: 'bureau_component', components: ['FLETC'] },
+    coverage: 'thin', confidence: 'deterministic', auditedRows: 3,
+    note: 'THIN — 3 forecast rows carry the FLETC component (live DHS list, 2026-12-13). Real and correctly attributed, but NOT comprehensive FLETC coverage.' },
 
   // ── HHS — source-native "HHS <COMPONENT>" ─────────────────────────────────────────────
   { key: 'CMS', label: 'Centers for Medicare & Medicaid Services', parent: 'HHS', parentSourceAgency: 'HHS',

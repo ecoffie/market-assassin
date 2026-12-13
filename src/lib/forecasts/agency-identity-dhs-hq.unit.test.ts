@@ -13,6 +13,7 @@ describe('DHS HQ and CISA resolve to their own rows, never the parent', () => {
   it.each([
     ['Office of Procurement Operations', 'DHS_HQ'], ['DHS HQ', 'DHS_HQ'], ['DHS Headquarters', 'DHS_HQ'],
     ['CISA', 'CISA'], ['Cybersecurity and Infrastructure Security Agency', 'CISA'],
+    ['FLETC', 'FLETC'], ['Federal Law Enforcement Training Center', 'FLETC'],
   ])('%s → child %s, no parent codes', (term, key) => {
     const r = resolveForecastAgencies(term);
     expect(childKeys(term)).toEqual([key]);
