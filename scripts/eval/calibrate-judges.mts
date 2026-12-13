@@ -6,7 +6,7 @@
  *     [--allow-high-unknown] [--write-results]
  *
  * Input (validated at the boundary, every problem listed): { dataset: DatasetMeta (labelled_by.type "human"),
- * labels: [{ message_id, verdict: pass|fail|cannot_verify, failure_class (frozen class on a fail, else null),
+ * labels: [{ message_id, verdict: pass|fail|cannot_verify, failure_class (a frozen class or other_unclassified on a fail, else null),
  * answering_model, question, answer, evidence }] }.
  *
  * PAID: every (answer, class) item is judged by both judges through OpenRouter with data collection denied (customer
@@ -18,18 +18,19 @@
  *                                  judge-vs-judge disagreement, judge errors; judge models + rubric hashes
  *   judge-trust.candidate.json     the trust table (only when the run is not a set-up failure)
  *   results.json                   per-item verdicts by message id (only with --write-results; refused on a blind set)
- * No answer, question or evidence text is written anywhere.
+ * No answer, question or evidence text is written anywhere, and no judge or provider text either: a judge error is
+ * recorded as a fixed tag only (invalid_json, invalid_verdict, judge_stopped:<reason>, http_<status>, network_error).
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, realpathSync, existsSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type Anthropic from '@anthropic-ai/sdk';
 import {
   CALIBRATION_BAR, CLASS_JUDGE_SCHEMA, CLASS_JUDGE_SYSTEM, JUDGE_TRUST_SCHEMA_VERSION, buildTrustEntry, classCalibrationSet,
-  classJudgePrompt, classJudgeRubricSha256, judgePanelRefusal, parseClassJudgeReply, serializeJudgeTrust,
-  validateCalibrationLabels, type CalibrationLabel, type JudgeTrustEntry, type JudgeTrustTable, type LabelVerdict,
+  classJudgePrompt, classJudgeRubricSha256, classifyJudgeError, isInsideDir, judgePanelRefusal, nearestExisting, parseClassJudgeReply,
+  serializeJudgeTrust, validateCalibrationLabels, type CalibrationLabel, type JudgeErrorTag, type JudgeTrustEntry, type JudgeTrustTable, type LabelVerdict,
 } from '../../src/lib/evals/calibration';
 import { datasetBanner, perCaseOutputRefusal, readDatasetMeta, runTripwire, type DatasetMeta } from '../../src/lib/evals/dataset-status';
 import { FAILURE_CLASSES } from '../../src/lib/evals/failure-taxonomy';
@@ -54,9 +55,7 @@ if (!Number.isInteger(maxCalls) || maxCalls <= 0) die('--max-calls must be a pos
 // ---- output folder: never inside the repo ---------------------------------------------------------------------------
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 const outDir = resolve(arg('out') ?? join(tmpdir(), `judge-calibration-${stamp}`));
-const nearestExisting = (p: string): string => (existsSync(p) ? realpathSync(p) : p === dirname(p) ? p : join(nearestExisting(dirname(p)), p.slice(dirname(p).length + 1)));
-const rel = relative(realpathSync(ROOT), nearestExisting(outDir));
-if (!rel.startsWith('..') && !isAbsolute(rel)) die(`--out ${outDir} is inside the repository: write the candidate outside it and commit a reviewed copy`);
+if (isInsideDir(realpathSync(ROOT), nearestExisting(outDir))) die(`--out ${outDir} is inside the repository: write the candidate outside it and commit a reviewed copy`);
 
 const raw = readFileSync(labelsPath);
 let parsed: unknown;
@@ -92,7 +91,7 @@ if (calls > maxCalls) die(`${calls} judge calls exceed --max-calls ${maxCalls}; 
 
 // ---- judging --------------------------------------------------------------------------------------------------------
 const client = openRouterJudgeClient(undefined, fetch, { dataCollection: 'deny' }) as Pick<Anthropic, 'messages'>;
-type Outcome = { verdict: LabelVerdict; error: string | null };
+type Outcome = { verdict: LabelVerdict; error: JudgeErrorTag | null };
 async function judgeOne(model: string, cls: Task['cls'], l: CalibrationLabel): Promise<Outcome> {
   try {
     const msg = await client.messages.create({
@@ -106,8 +105,9 @@ async function judgeOne(model: string, cls: Task['cls'], l: CalibrationLabel): P
     const text = msg.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('');
     return { verdict: parseClassJudgeReply(text).verdict, error: null };
   } catch (e) {
-    // An error is undecided: excluded like cannot_verify, counted, and tripwired. Never a pass.
-    return { verdict: 'cannot_verify', error: (e as Error).message.slice(0, 200) };
+    // An error is undecided: excluded like cannot_verify, counted, and tripwired. Never a pass. Only a fixed tag is kept:
+    // an error message can carry judge or provider text that echoes the customer's question, answer or evidence.
+    return { verdict: 'cannot_verify', error: classifyJudgeError(e) };
   }
 }
 async function pool<T, R>(xs: readonly T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
@@ -122,12 +122,13 @@ const entries: JudgeTrustEntry[] = [];
 const perJudge = new Map<string, { judged: number; errors: number; cannot_verify: number }>(judges.map((j) => [j, { judged: 0, errors: 0, cannot_verify: 0 }]));
 const results: Array<{ family: string; failure_class: string; message_id: string; human: LabelVerdict; judges: Record<string, LabelVerdict> }> = [];
 const errorSamples: string[] = [];
+const errorCounts: Record<string, Record<string, number>> = Object.fromEntries(judges.map((j) => [j, {}]));
 for (const t of tasks) {
   const verdicts: Record<string, Outcome[]> = {};
   for (const j of judges) {
     verdicts[j] = await pool(t.set, 4, (it) => judgeOne(j, t.cls, it.label));
     const s = perJudge.get(j)!;
-    for (const o of verdicts[j]) { s.judged += 1; if (o.error) { s.errors += 1; if (errorSamples.length < 5) errorSamples.push(`${j}: ${o.error}`); } else if (o.verdict === 'cannot_verify') s.cannot_verify += 1; }
+    for (const o of verdicts[j]) { s.judged += 1; if (o.error) { s.errors += 1; errorCounts[j][o.error] = (errorCounts[j][o.error] ?? 0) + 1; if (errorSamples.length < 5) errorSamples.push(`${j}: ${o.error}`); } else if (o.verdict === 'cannot_verify') s.cannot_verify += 1; }
   }
   judges.forEach((j, k) => {
     const other = judges[1 - k];
@@ -153,6 +154,7 @@ const report = {
   rubrics: Object.fromEntries(FAILURE_CLASSES.map((c) => [c.id, classJudgeRubricSha256(c)])),
   setup_failure: trips.length ? trips : null,
   judge_error_samples: errorSamples,
+  judge_error_counts: errorCounts,
   entries: entries.map((e) => ({ judge: e.judge, failure_class: e.failure_class, answering_family: e.answering_family, status: e.status, reasons: e.reasons, metrics: e.metrics, judge_vs_judge: e.judge_vs_judge })),
 };
 writeFileSync(join(outDir, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);

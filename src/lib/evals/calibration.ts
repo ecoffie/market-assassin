@@ -20,10 +20,13 @@
  * Judges are never the answering model's family, and two judges are never one family (modelFamily from the quality
  * sample judge: the same rule the production judge enforces).
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { modelFamily } from '@/lib/chat/eval/quality-sample-judge';
-import type { DatasetMeta } from './dataset-status';
+import { readDatasetMeta, type DatasetMeta } from './dataset-status';
+import { OTHER_UNCLASSIFIED } from './failure-taxonomy';
+import type { JudgeTrustTable as RegistryTrustTable } from './checks/registry';
 
 export type BinaryVerdict = 'pass' | 'fail';
 export type LabelVerdict = BinaryVerdict | 'cannot_verify';
@@ -51,14 +54,22 @@ export type JudgeTrustStatus = 'trusted' | 'untrusted' | 'uncalibrated' | 'stale
 export interface Interval { low: number; high: number }
 
 export interface ClassMetrics {
-  /** Items where both the person and the judge decided pass or fail. */
+  /**
+   * Items in the confusion table: both the person and the judge decided pass or fail, plus every human-confirmed fail
+   * the judge abstained on (counted as a missed fail, so abstaining cannot raise recall).
+   */
   n_total: number;
-  /** Human fails / passes among the decided items. */
+  /** Human fails / passes among those items. */
   n_fail: number;
   n_pass: number;
-  /** Items left out because the person or the judge said cannot_verify (reported, never in a denominator). */
+  /**
+   * Items left out of the table because the person or the judge said cannot_verify, EXCEPT a judge's cannot_verify on a
+   * human-confirmed fail (that one is in `confusion.fn`). Reported, never in a denominator.
+   */
   n_cannot_verify: number;
+  /** Every item the person marked cannot_verify. */
   n_cannot_verify_human: number;
+  /** Every item the judge marked cannot_verify, including those counted as missed fails. */
   n_cannot_verify_judge: number;
   /** Fail = positive. */
   confusion: { tp: number; fn: number; fp: number; tn: number };
@@ -169,11 +180,11 @@ export function judgeDisagreement(a: readonly LabelVerdict[], b: readonly LabelV
 /**
  * Null when the panel is allowed; otherwise why not. A judge may not share a family with any answering model (it would
  * grade its own family), two judges may not share a family (their agreement would not be independent), and a model
- * whose family cannot be told is refused.
+ * whose family cannot be told (missing, blank or literally "unknown") is refused.
  */
 export function judgePanelRefusal(judges: readonly string[], answeringModels: readonly (string | null)[]): string | null {
   if (!judges.length) return 'no judge models given';
-  for (const m of answeringModels) if (!m || !m.trim()) return 'an answering model is unknown: its family cannot be checked against the judges';
+  for (const m of answeringModels) if (!m || !m.trim() || modelFamily(m.trim()) === 'unknown') return 'an answering model is unknown: its family cannot be checked against the judges';
   const answerFamilies = new Set(answeringModels.map((m) => modelFamily(m)));
   const seen = new Map<string, string>();
   for (const j of judges) {
@@ -231,9 +242,21 @@ export interface JudgeInUse {
 
 const DAY_MS = 86_400_000;
 
+/** Age check shared by every reader: an unreadable calibration date or an invalid clock is stale (unknown is never fresh). */
+function ageVerdict(calibratedAt: string, now: Date, bar: CalibrationBar): { stale: false } | { stale: true; reason: string } {
+  const at = Date.parse(calibratedAt);
+  if (!Number.isFinite(at)) return { stale: true, reason: 'calibration date unreadable' };
+  const nowMs = now instanceof Date ? now.getTime() : Number.NaN;
+  if (!Number.isFinite(nowMs)) return { stale: true, reason: 'current time unreadable: age cannot be checked' };
+  const ageDays = (nowMs - at) / DAY_MS;
+  if (ageDays > bar.max_age_days) return { stale: true, reason: `calibrated ${Math.floor(ageDays)} days ago (> ${bar.max_age_days})` };
+  return { stale: false };
+}
+
 /**
  * The status that applies right now. Uncalibrated when the class has never been calibrated; stale when it was, but not
- * for this judge model, rubric hash or answering family, or more than 60 days ago; otherwise the recorded status.
+ * for this judge model, rubric hash or answering family, or more than 60 days ago (or the date or clock is unreadable);
+ * otherwise the recorded status.
  */
 export function effectiveStatus(table: Pick<JudgeTrustTable, 'entries'> | null | undefined, use: JudgeInUse, now: Date, bar: CalibrationBar = CALIBRATION_BAR): { status: JudgeTrustStatus; reason: string } {
   const forClass = (table?.entries ?? []).filter((e) => e.failure_class === use.failure_class);
@@ -241,14 +264,17 @@ export function effectiveStatus(table: Pick<JudgeTrustTable, 'entries'> | null |
   const family = modelFamily(use.answering_model);
   const exact = forClass.find((e) => e.judge === use.judge && e.rubric_sha256 === use.rubric_sha256 && e.answering_family === family);
   if (!exact) {
-    const e = forClass[0];
-    const diff = e.judge !== use.judge ? `judge model ${e.judge} → ${use.judge}` : e.rubric_sha256 !== use.rubric_sha256 ? 'judge rubric hash changed' : `answering family ${e.answering_family} → ${family}`;
+    // Name the first thing that differs, judged against the entries closest to what is in use (not just the first one).
+    const sameJudge = forClass.filter((e) => e.judge === use.judge);
+    const sameRubric = sameJudge.filter((e) => e.rubric_sha256 === use.rubric_sha256);
+    const diff = !sameJudge.length
+      ? `judge model ${[...new Set(forClass.map((e) => e.judge))].join(' / ')} → ${use.judge}`
+      : !sameRubric.length ? 'judge rubric hash changed'
+        : `answering family ${[...new Set(sameRubric.map((e) => e.answering_family))].join(' / ')} → ${family}`;
     return { status: 'stale', reason: `calibration for ${use.failure_class} does not match what is in use (${diff})` };
   }
-  const at = Date.parse(exact.calibrated_at);
-  if (!Number.isFinite(at)) return { status: 'stale', reason: 'calibration date unreadable' };
-  const ageDays = (now.getTime() - at) / DAY_MS;
-  if (ageDays > bar.max_age_days) return { status: 'stale', reason: `calibrated ${Math.floor(ageDays)} days ago (> ${bar.max_age_days})` };
+  const age = ageVerdict(exact.calibrated_at, now, bar);
+  if (age.stale) return { status: 'stale', reason: age.reason };
   return { status: exact.status, reason: exact.reasons.join('; ') || exact.status };
 }
 
@@ -256,47 +282,133 @@ export function effectiveStatus(table: Pick<JudgeTrustTable, 'entries'> | null |
 export const judgeIsTrusted = (table: Pick<JudgeTrustTable, 'entries'> | null | undefined, use: JudgeInUse, now: Date): boolean =>
   effectiveStatus(table, use, now).status === 'trusted';
 
-/** Entries with the 60-day age rule applied (status `stale` when older), for a consumer keyed on judge/rubric/class. */
-export function withAgeApplied(table: JudgeTrustTable, now: Date, bar: CalibrationBar = CALIBRATION_BAR): Array<Omit<JudgeTrustEntry, 'status'> & { status: JudgeTrustStatus }> {
-  return table.entries.map((e) => {
-    const at = Date.parse(e.calibrated_at);
-    const stale = !Number.isFinite(at) || (now.getTime() - at) / DAY_MS > bar.max_age_days;
-    return stale ? { ...e, status: 'stale' as const } : e;
-  });
+/**
+ * Entries with the 60-day age rule applied: `stale` when older (or the date or clock is unreadable). This does NOT filter
+ * by answering family, and `stale` is not a status the check registry accepts, so do not hand the result (or a raw
+ * JudgeTrustTable) to the registry's `judgeTrusted`: use `toRegistryTrustTable`.
+ */
+export function withAgeApplied(table: Pick<JudgeTrustTable, 'entries'>, now: Date, bar: CalibrationBar = CALIBRATION_BAR): Array<Omit<JudgeTrustEntry, 'status'> & { status: JudgeTrustStatus }> {
+  return table.entries.map((e) => (ageVerdict(e.calibrated_at, now, bar).stale ? { ...e, status: 'stale' as const } : e));
+}
+
+/**
+ * The trust table in the shape the check registry reads, for ONE answering model at ONE moment. The registry matches on
+ * judge + rubric + class only, so everything it cannot see is applied here: entries calibrated on another answering
+ * family are dropped (they say nothing about this model), and an entry older than 60 days, or with an unreadable date,
+ * is `uncalibrated` (the registry has no `stale`; anything but `trusted` means a person reviews the class).
+ */
+export function toRegistryTrustTable(table: Pick<JudgeTrustTable, 'entries'> | null | undefined, answeringModel: string, now: Date, bar: CalibrationBar = CALIBRATION_BAR): RegistryTrustTable {
+  const family = modelFamily(answeringModel);
+  const entries = (table?.entries ?? [])
+    .filter((e) => e.answering_family === family)
+    .map((e) => ({
+      judge: e.judge, rubric_sha256: e.rubric_sha256, failure_class: e.failure_class,
+      status: ageVerdict(e.calibrated_at, now, bar).stale ? ('uncalibrated' as const) : e.status,
+    }));
+  return { entries };
 }
 
 const STORED_STATUSES = new Set(['trusted', 'untrusted', 'uncalibrated']);
 const isSha = (s: unknown) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
-const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isText = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
+/** A stored metric equals the recomputed one (both unknown, or equal to float noise). */
+const sameMetric = (stored: unknown, expected: number | null): boolean => (expected === null ? stored === null : isNum(stored) && Math.abs(stored - expected) <= 1e-9);
+const show = (v: unknown) => (typeof v === 'number' || v === null ? String(v) : typeof v);
 
-/** Validate a parsed judge-trust.json. Throws naming the first problem; never fills a gap with a default. */
+/**
+ * The metrics block of one entry, checked against its own confusion table: counts are non-negative integers, every
+ * derived number is a number or null (never a string, never missing) and equals what the confusion table gives.
+ */
+function checkMetrics(m: unknown, at: string): ClassMetrics {
+  if (!isRecord(m)) throw new Error(`${at}: metrics is required`);
+  const c = m.confusion;
+  if (!isRecord(c)) throw new Error(`${at}: metrics.confusion { tp, fn, fp, tn } is required`);
+  for (const k of ['tp', 'fn', 'fp', 'tn']) if (!isCount(c[k])) throw new Error(`${at}: metrics.confusion.${k} must be a non-negative integer`);
+  for (const k of ['n_total', 'n_fail', 'n_pass', 'n_cannot_verify', 'n_cannot_verify_human', 'n_cannot_verify_judge']) {
+    if (!isCount(m[k])) throw new Error(`${at}: metrics.${k} must be a non-negative integer`);
+  }
+  for (const k of ['raw_agreement', 'ac1', 'kappa', 'fail_recall', 'fail_precision']) {
+    if (m[k] !== null && !isNum(m[k])) throw new Error(`${at}: metrics.${k} must be a number or null (got ${show(m[k])})`);
+  }
+  const w = m.fail_recall_wilson95;
+  if (w !== null && !(isRecord(w) && isNum(w.low) && isNum(w.high))) throw new Error(`${at}: metrics.fail_recall_wilson95 must be { low, high } or null`);
+
+  const conf = { tp: c.tp as number, fn: c.fn as number, fp: c.fp as number, tn: c.tn as number };
+  const a = agreementStats(conf);
+  const expected: Record<string, number | null> = {
+    n_total: conf.tp + conf.fn + conf.fp + conf.tn, n_fail: conf.tp + conf.fn, n_pass: conf.fp + conf.tn,
+    raw_agreement: a.raw, ac1: a.ac1, kappa: a.kappa,
+    fail_recall: ratio(conf.tp, conf.tp + conf.fn), fail_precision: ratio(conf.tp, conf.tp + conf.fp),
+  };
+  for (const [k, v] of Object.entries(expected)) {
+    if (!sameMetric(m[k], v)) throw new Error(`${at}: metrics.${k} ${show(m[k])} does not match its confusion table (${show(v)})`);
+  }
+  const ew = wilsonInterval(conf.tp, conf.tp + conf.fn);
+  const wilsonOk = ew === null ? w === null : isRecord(w) && sameMetric(w.low, ew.low) && sameMetric(w.high, ew.high);
+  if (!wilsonOk) throw new Error(`${at}: metrics.fail_recall_wilson95 does not match its confusion table`);
+  return m as unknown as ClassMetrics;
+}
+
+function checkJudgeVsJudge(v: unknown, at: string): void {
+  if (v === null) return;
+  if (!isRecord(v) || !isText(v.other_judge) || !isCount(v.n_both_decided) || !isCount(v.disagreements) || v.disagreements > v.n_both_decided) {
+    throw new Error(`${at}: judge_vs_judge must be null or { other_judge, n_both_decided, disagreements, rate } with disagreements <= n_both_decided`);
+  }
+  if (!sameMetric(v.rate, ratio(v.disagreements, v.n_both_decided))) throw new Error(`${at}: judge_vs_judge.rate does not match its counts`);
+}
+
+/**
+ * Validate a parsed judge-trust.json. Throws an Error naming the file and the first problem; never a TypeError on a
+ * missing or mistyped field, and never fills a gap with a default. A stored number is trusted only after it is
+ * recomputed from the entry's own confusion table, so a hand-edited metric cannot earn `trusted`.
+ */
 export function parseJudgeTrust(json: unknown, file = JUDGE_TRUST_PATH): JudgeTrustTable {
-  const t = json as Partial<JudgeTrustTable> | null;
-  if (!t || typeof t !== 'object') throw new Error(`${file}: not an object`);
+  if (!isRecord(json)) throw new Error(`${file}: not an object`);
+  const t = json;
   if (t.schema_version !== JUDGE_TRUST_SCHEMA_VERSION) throw new Error(`${file}: schema_version must be ${JUDGE_TRUST_SCHEMA_VERSION}`);
   if (typeof t.generated_at !== 'string' || !Number.isFinite(Date.parse(t.generated_at))) throw new Error(`${file}: generated_at must be an ISO timestamp`);
-  if (!t.bar || JSON.stringify(t.bar) !== JSON.stringify(CALIBRATION_BAR)) throw new Error(`${file}: bar differs from the approved CALIBRATION_BAR (re-run calibration under the current bar)`);
-  if (!t.dataset || !isSha(t.dataset.sha256) || !t.dataset.meta) throw new Error(`${file}: dataset { meta, sha256, n_labels } is required`);
-  if (!Array.isArray(t.judges) || !t.judges.length) throw new Error(`${file}: judges is required`);
+  if (!isText(t.generated_by)) throw new Error(`${file}: generated_by is required`);
+  const barKeys = Object.keys(CALIBRATION_BAR) as Array<keyof CalibrationBar>;
+  if (!isRecord(t.bar) || Object.keys(t.bar).length !== barKeys.length || barKeys.some((k) => (t.bar as Record<string, unknown>)[k] !== CALIBRATION_BAR[k])) {
+    throw new Error(`${file}: bar differs from the approved CALIBRATION_BAR (re-run calibration under the current bar)`);
+  }
+  const d = t.dataset;
+  if (!isRecord(d) || !isSha(d.sha256) || !isCount(d.n_labels) || !isRecord(d.meta)) throw new Error(`${file}: dataset { meta, sha256, n_labels } is required`);
+  const meta = readDatasetMeta({ dataset: d.meta }, `${file}: dataset.meta`);
+  if (meta.labelled_by.type !== 'human') throw new Error(`${file}: dataset.meta.labelled_by.type is "${meta.labelled_by.type}": judges are calibrated against human labels only`);
+  if (!Array.isArray(t.judges) || !t.judges.length || !t.judges.every(isText)) throw new Error(`${file}: judges is required (a list of judge model ids)`);
+  const judges = t.judges as string[];
+  const panel = judgePanelRefusal(judges, []);
+  if (panel) throw new Error(`${file}: judges: ${panel}`);
   if (!Array.isArray(t.entries)) throw new Error(`${file}: entries must be an array`);
   const keys = new Set<string>();
-  t.entries.forEach((e, i) => {
+  t.entries.forEach((raw: unknown, i: number) => {
     const at = `${file}: entries[${i}]`;
-    if (!e || typeof e !== 'object') throw new Error(`${at}: not an object`);
-    for (const k of ['judge', 'failure_class', 'answering_family'] as const) if (typeof e[k] !== 'string' || !e[k].trim()) throw new Error(`${at}: ${k} is required`);
+    if (!isRecord(raw)) throw new Error(`${at}: not an object`);
+    const e = raw;
+    for (const k of ['judge', 'failure_class', 'answering_family']) if (!isText(e[k])) throw new Error(`${at}: ${k} is required`);
+    const judge = e.judge as string;
+    const answeringFamily = e.answering_family as string;
+    if (!judges.includes(judge)) throw new Error(`${at}: judge ${judge} is not in the table's judges`);
+    if (modelFamily(judge) === answeringFamily) throw new Error(`${at}: judge ${judge} is the same family (${answeringFamily}) as the answers it was calibrated on: no model grades its own family`);
     if (!isSha(e.rubric_sha256)) throw new Error(`${at}: rubric_sha256 must be a sha256 hex`);
-    if (!STORED_STATUSES.has(e.status)) throw new Error(`${at}: status must be trusted, untrusted or uncalibrated (stale is derived on read)`);
-    if (!Number.isFinite(Date.parse(e.calibrated_at))) throw new Error(`${at}: calibrated_at must be an ISO timestamp`);
-    const m = e.metrics;
-    if (!m || ![m.n_total, m.n_fail, m.n_pass, m.n_cannot_verify].every(isNum)) throw new Error(`${at}: metrics counts are required`);
-    // A stored status must be the one its own metrics earn: a hand-edited "trusted" is refused.
-    const earned = classifyMetrics(m).status;
-    if (earned !== e.status) throw new Error(`${at}: status ${e.status} does not match its metrics (${earned})`);
-    const key = `${e.judge}|${e.rubric_sha256}|${e.answering_family}|${e.failure_class}`;
+    if (typeof e.status !== 'string' || !STORED_STATUSES.has(e.status)) throw new Error(`${at}: status must be trusted, untrusted or uncalibrated (stale is derived on read)`);
+    if (typeof e.calibrated_at !== 'string' || !Number.isFinite(Date.parse(e.calibrated_at))) throw new Error(`${at}: calibrated_at must be an ISO timestamp`);
+    if (!Array.isArray(e.reasons) || !e.reasons.every((r) => typeof r === 'string')) throw new Error(`${at}: reasons must be a list of strings`);
+    const m = checkMetrics(e.metrics, at);
+    checkJudgeVsJudge(e.judge_vs_judge, at);
+    // A stored status must be the one its own (now verified) metrics earn: a hand-edited "trusted" is refused.
+    const earned = classifyMetrics(m);
+    if (earned.status !== e.status) throw new Error(`${at}: status ${e.status} does not match its metrics (${earned.status})`);
+    if (JSON.stringify(earned.reasons) !== JSON.stringify(e.reasons)) throw new Error(`${at}: reasons do not match its metrics`);
+    const key = `${judge}|${e.rubric_sha256 as string}|${answeringFamily}|${e.failure_class as string}`;
     if (keys.has(key)) throw new Error(`${at}: duplicate entry for ${key}`);
     keys.add(key);
   });
-  return t as JudgeTrustTable;
+  return t as unknown as JudgeTrustTable;
 }
 
 /** Load the committed trust table. Null when there is none yet (every judge class then reads uncalibrated). */
@@ -340,11 +452,43 @@ export function classJudgePrompt(cls: { id: string; definition: string }, item: 
   return `FAILURE CLASS: ${cls.id}\nDEFINITION: ${cls.definition}\n\nQUESTION:\n${item.question}\n\nANSWER:\n${item.answer}\n\nEVIDENCE:\n${item.evidence}`;
 }
 
+/**
+ * An error about a judge's reply whose message is a fixed tag and never carries judge text (a verdict, a JSON.parse
+ * snippet): what a judge writes can quote the customer's question, answer or evidence.
+ */
+export class JudgeReplyError extends Error {
+  constructor(readonly tag: 'invalid_json' | 'invalid_verdict') {
+    super(`judge reply: ${tag}`);
+    this.name = 'JudgeReplyError';
+  }
+}
+
 /** Parse a judge's JSON reply. A malformed or off-schema reply is an error (undecided), never a pass. */
 export function parseClassJudgeReply(text: string): { verdict: LabelVerdict; reason: string } {
-  const j = JSON.parse(text.trim().replace(/^```(?:json)?\s*/, '').replace(/```$/, '')) as { verdict?: unknown; reason?: unknown };
-  if (j.verdict !== 'pass' && j.verdict !== 'fail' && j.verdict !== 'cannot_verify') throw new Error(`judge verdict ${JSON.stringify(j.verdict)} is not pass, fail or cannot_verify`);
-  return { verdict: j.verdict, reason: typeof j.reason === 'string' ? j.reason : '' };
+  let j: unknown;
+  try { j = JSON.parse(text.trim().replace(/^```(?:json)?\s*/, '').replace(/```$/, '')); } catch { throw new JudgeReplyError('invalid_json'); }
+  const r = (isRecord(j) ? j : {}) as { verdict?: unknown; reason?: unknown };
+  if (r.verdict !== 'pass' && r.verdict !== 'fail' && r.verdict !== 'cannot_verify') throw new JudgeReplyError('invalid_verdict');
+  return { verdict: r.verdict, reason: typeof r.reason === 'string' ? r.reason : '' };
+}
+
+/**
+ * The only thing a judge failure may leave in a report: a fixed tag. Never the message, which can carry a snippet of the
+ * judge's reply or up to 200 characters of a provider's error body (both can echo the prompt). Only a status code that
+ * was matched as digits is kept.
+ */
+export type JudgeErrorTag = 'invalid_json' | 'invalid_verdict' | 'judge_stopped:refusal' | 'judge_stopped:max_tokens' | 'missing_api_key' | 'network_error' | 'judge_error' | `http_${number}`;
+
+export function classifyJudgeError(e: unknown): JudgeErrorTag {
+  if (e instanceof JudgeReplyError) return e.tag;
+  const msg = e instanceof Error ? e.message : '';
+  const http = /^OpenRouter judge HTTP (\d{3})\b/.exec(msg);
+  if (http) return `http_${Number(http[1])}`;
+  const stopped = /^judge stopped: (refusal|max_tokens)$/.exec(msg);
+  if (stopped) return `judge_stopped:${stopped[1] as 'refusal' | 'max_tokens'}`;
+  if (/^OPENROUTER_API_KEY is not set\b/.test(msg)) return 'missing_api_key';
+  if (e instanceof Error && (e.name === 'AbortError' || e.name === 'TimeoutError' || (e instanceof TypeError && msg === 'fetch failed'))) return 'network_error';
+  return 'judge_error';
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -368,7 +512,8 @@ export interface CalibrationInput {
 
 /**
  * Validate the label export at the boundary. Every problem is listed (not just the first); unknown values are refused,
- * never mapped. `classes` are the frozen failure-class ids a fail may name.
+ * never mapped. `classes` are the frozen failure-class ids a fail may name; a fail may also be `other_unclassified`
+ * (it is left out of every class's set, so it creates no calibration task).
  */
 export function validateCalibrationLabels(labels: unknown, classes: readonly string[]): { ok: true; labels: CalibrationLabel[] } | { ok: false; errors: string[] } {
   if (!Array.isArray(labels)) return { ok: false, errors: ['labels must be an array'] };
@@ -384,7 +529,8 @@ export function validateCalibrationLabels(labels: unknown, classes: readonly str
     else ids.add(r.message_id);
     if (r.verdict !== 'pass' && r.verdict !== 'fail' && r.verdict !== 'cannot_verify') errors.push(`${at}: verdict must be pass, fail or cannot_verify`);
     if (r.verdict === 'fail') {
-      if (typeof r.failure_class !== 'string' || !known.has(r.failure_class)) errors.push(`${at}: a fail must name a frozen failure_class (got ${JSON.stringify(r.failure_class)})`);
+      // other_unclassified is the taxonomy's built-in escape hatch: always valid on a fail, never a class to calibrate.
+      if (typeof r.failure_class !== 'string' || !(known.has(r.failure_class) || r.failure_class === OTHER_UNCLASSIFIED)) errors.push(`${at}: a fail must name a frozen failure_class or other_unclassified (got ${JSON.stringify(r.failure_class)})`);
     } else if (r.failure_class !== null && r.failure_class !== undefined) errors.push(`${at}: a ${String(r.verdict)} carries no failure_class`);
     for (const k of ['answering_model', 'question', 'answer'] as const) if (typeof r[k] !== 'string' || !(r[k] as string).trim()) errors.push(`${at}: ${k} is required`);
     if (typeof r.evidence !== 'string') errors.push(`${at}: evidence must be a string (may be empty)`);
@@ -421,4 +567,24 @@ export function buildTrustEntry(args: {
   const { status, reasons } = classifyMetrics(metrics);
   const jj = args.other ? { other_judge: args.other.judge, ...judgeDisagreement(args.items.map((i) => i.judge), args.other.verdicts) } : null;
   return { judge: args.judge, rubric_sha256: args.rubric_sha256, failure_class: args.failure_class, answering_family: args.answering_family, status, reasons, calibrated_at: args.calibrated_at, metrics, judge_vs_judge: jj };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Output-folder containment, used by scripts/eval/calibrate-judges.mts (here so it is testable).
+
+/** `p` resolved through symlinks as far as it exists, with the not-yet-created tail appended unchanged. */
+export function nearestExisting(p: string): string {
+  if (existsSync(p)) return realpathSync(p);
+  const parent = dirname(p);
+  return parent === p ? p : join(nearestExisting(parent), basename(p));
+}
+
+/**
+ * True when `target` is `root` or inside it. `..` counts only as a whole path segment: a folder named `..foo` inside the
+ * repo is inside it, and `../foo` is not. Both paths must already be resolved (see nearestExisting).
+ */
+export function isInsideDir(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  if (rel === '') return true;
+  return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
