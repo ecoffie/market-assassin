@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { agencyInitials, groundBriefing, idsIn, incumbentNames, longestOutputLine, type DailyBriefingOutput } from './daily-grounding';
-import { agenciesOf, loadCases, promptFor } from '../../../../scripts/eval-briefing-daily';
+import { agenciesOf, ceilingFor, loadCases, promptFor, requestFor } from '../../../../scripts/eval-briefing-daily';
 import { DAILY_BRIEFING_MAX_TOKENS, SYSTEM_PROMPT } from '@/lib/briefings/delivery/ai-briefing-generator';
-import { openAiBriefingBody } from '@/lib/briefings/delivery/llm-router';
+import { anthropicBriefingBody, claudeBriefingPrompt, openAiBriefingBody } from '@/lib/briefings/delivery/llm-router';
 
 const cases = loadCases();
 const va = cases.find((c) => c.id === 'health-it-va')!;
@@ -104,5 +104,24 @@ describe('the eval sends the production prompt and the router params', () => {
     expect(mini.max_completion_tokens).toBe(4000);
     expect(mini).not.toHaveProperty('reasoning_effort');
     expect(mini.messages[1].content).toBe('u\n\nRespond with valid JSON only.');
+  });
+});
+
+describe('the reference (ceiling) arm sends the router Claude request', () => {
+  it('a claude-* model goes to Anthropic with anthropicBriefingBody(claudeBriefingPrompt(SYSTEM_PROMPT, prompt))', () => {
+    const { url, init } = requestFor('reference', 'claude-opus-5-5', evidence, 'k');
+    expect(url).toBe('https://api.anthropic.com/v1/messages');
+    expect(init.headers).toMatchObject({ 'x-api-key': 'k', 'anthropic-version': '2023-06-01' });
+    expect(init.body).toBe(JSON.stringify(anthropicBriefingBody('claude-opus-5-5', claudeBriefingPrompt(SYSTEM_PROMPT, evidence), DAILY_BRIEFING_MAX_TOKENS)));
+    expect(JSON.parse(String(init.body)).messages[0].content).toBe(`${SYSTEM_PROMPT}\n\n${evidence}\n\nRespond with valid JSON only.`);
+    expect(ceilingFor('reference', 'claude-opus-5-5')).toBe(10048); // 2 x 4,000 + 2,048 thinking headroom
+  });
+
+  it('candidate and floor arms keep the OpenAI body and ceiling', () => {
+    const { url, init } = requestFor('candidate', 'gpt-6-luna', evidence, 'k');
+    expect(url).toBe('https://api.openai.com/v1/chat/completions');
+    expect(init.body).toBe(JSON.stringify(openAiBriefingBody('gpt-6-luna', SYSTEM_PROMPT, evidence, DAILY_BRIEFING_MAX_TOKENS)));
+    expect(ceilingFor('candidate', 'gpt-6-luna')).toBe(8000);
+    expect(ceilingFor('floor', 'gpt-4o-mini')).toBe(4000);
   });
 });
