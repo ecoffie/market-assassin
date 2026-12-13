@@ -1,0 +1,16 @@
+{
+ "note": "Everyday models at their default settings (no reasoning-effort override), each with and without web search. No Chinese-origin models (src/lib/llm/model-makers.ts refuses them).",
+ "models": [
+  { "id": "opus-5.5", "model": "anthropic/claude-opus-5.5" },
+  { "id": "sonnet-5.5", "model": "anthropic/claude-sonnet-5.5" },
+  { "id": "haiku-5.5", "model": "anthropic/claude-haiku-5.5" },
+  { "id": "terra-6.1", "model": "openai/gpt-6.1-terra" },
+  { "id": "luna-6", "model": "openai/gpt-6-luna" },
+  { "id": "gpt-4o", "model": "openai/gpt-4o" },
+  { "id": "gemini-4-neon", "model": "google/gemini-4-neon" },
+  { "id": "gemma-4-31b", "model": "google/gemma-4-31b-it" },
+  { "id": "llama-4-maverick", "model": "meta-llama/llama-4-maverick" },
+  { "id": "mistral-large-4", "model": "mistralai/mistral-large-4-0" }
+ ],
+ "arms": ["memory", "web"]
+}
