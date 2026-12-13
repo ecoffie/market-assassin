@@ -79,7 +79,7 @@ const NONE_CLAIMS: RegExp[] = [
   new RegExp(`\\bnone\\s+(were|was)?\\s*(found|listed|available|expiring)\\b`, 'i'),
   new RegExp(`\\b(search|results?|lookup)\\s+(came back|returned|was|were)\\s+(empty|blank)\\b`, 'i'),
 ];
-const isNoneClaim = (answer: string) => NONE_CLAIMS.some((r) => r.test(answer));
+export const isNoneClaim = (answer: string) => NONE_CLAIMS.some((r) => r.test(answer));
 /** An explicit statement that a value was NOT searched/included, or that ONLY others were. */
 const DISCLOSURE = /\b(not|n't|never|unable to|cannot|can't)\s+(\w+\s+){0,2}(search|check|includ|cover|quer|filter)\w*|\bonly\s+(search|check|cover|includ|filter)\w*|\b(excluded|excluding|left out|omitted|outside (the |my )?(search|scope))\b/i;
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];

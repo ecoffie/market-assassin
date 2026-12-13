@@ -20,6 +20,9 @@ import { factViolations } from '@/lib/chat/eval/benchmark-grade';
 import { CLAUDE_FAST_MODEL } from '@/lib/llm/claude-models';
 import { nameViolations } from './names';
 import {
+  KEYWORDS_RETRY, keywordAnswerIssues, keywordsNarrowedByCaller, missingDataCutoff, noneClaimsInListing, ungroundedVehicles, unsupportedIds,
+} from './checks';
+import {
   claimFixV2, continuationV2, DEPTH_METHOD, FIRST_VALUE_NUDGE, FIRST_VALUE_RULES, FIRST_VALUE_TOOLS, firstValueStyle, finalStepV2, NO_EXTRA_PASSES, promptRequirementsV2, requirementsForV2, statusV2, UNCITED, type ToolCallEvidence,
 } from './requirements';
 
@@ -63,11 +66,37 @@ export interface HarnessController {
  * `attachments`: attached file text (grounds figures and names). `context`: the customer's own words and profile
  * (grounds names only: a name the customer asked about, or their own company, is not invented).
  */
-export function createHarness(question: string, opts: { attachments?: string; context?: string } = {}): HarnessController {
+/**
+ * Every claim-check violation for one answer: what the one claim-fix rewrite is asked to correct. Exported so saved
+ * traces can be replayed through it offline (scripts/eval/harness-replay.mts).
+ */
+export function claimViolations(
+  question: string, type: string, answer: string, calls: ToolCallEvidence[],
+  opts: { attachments?: string; context?: string; today?: Date } = {},
+): string[] {
+  // A failed call is never evidence (same rule as runResearchLoop's evidence; Reviewer B nit on #3353).
+  const ok = calls.filter((c) => !c.is_error);
+  const evidence = ok.map((c) => c.result_excerpt).join('\n');
+  const own = `${opts.attachments ?? ''}\n${question}\n${opts.context ?? ''}`;
+  return [
+    ...factViolations({ answer, evidence, attachments: opts.attachments ?? '' }),
+    ...nameViolations(answer, `${evidence}\n${own}`),
+    ...uncitedToolContacts(answer, evidence, own).map((e) => `${UNCITED}${e}`),
+    ...unsupportedIds(answer, evidence, own),
+    ...noneClaimsInListing(answer, type),
+    ...missingDataCutoff(question, answer, evidence, opts.today ?? new Date()),
+    ...ungroundedVehicles(answer, `${evidence}\n${own}`),
+    ...(type === 'keywords' ? keywordAnswerIssues(answer, ok.filter((c) => c.tool === 'derive_company_keywords').map((c) => c.result_excerpt)) : []),
+    ...(NO_EXTRA_PASSES.has(type) ? firstValueStyle(answer, question) : []),
+  ];
+}
+
+export function createHarness(question: string, opts: { attachments?: string; context?: string; today?: Date } = {}): HarnessController {
   const reqs = requirementsForV2(question);
   let continuations = 0;
   let finalised = false;
   let rewritten = false;
+  let keywordsRetried = false;
   const log: HarnessLogEntry[] = [];
   return {
     type: reqs.type,
@@ -80,20 +109,18 @@ export function createHarness(question: string, opts: { attachments?: string; co
       const fixedCalls = NO_EXTRA_PASSES.has(reqs.type);
       // First value fixes the calls at one find; it is still sent back once if it answered with no find and no question.
       const firstValueGap = fixedCalls && continuations === 0 && !calls.some((c) => c.tool === 'find_opportunities') && !/\?\s*$/.test(answer.trim());
+      // Keyword asks (gate r10:R6): a call narrowed to a code the customer never gave is redone once without it.
+      const keywordGap = reqs.type === 'keywords' && !keywordsRetried && !finalised
+        && keywordsNarrowedByCaller(question, calls.filter((c) => c.tool === 'derive_company_keywords' && !c.is_error).map((c) => c.result_excerpt));
+      if (keywordGap) keywordsRetried = true;
       const more = firstValueGap ? FIRST_VALUE_NUDGE
+        : keywordGap ? KEYWORDS_RETRY
         : !fixedCalls && !finalised && continuations < HARNESS_MAX_CONTINUATIONS ? continuationV2(st, answer) : null;
       log.push({ step: 'status', statuses: st.map((x) => ({ id: x.id, core: x.core, status: x.status })), continued: !!more });
       if (more) { continuations++; return more; }
       const allConfirmed = st.every((x) => x.status === 'confirmed');
       if (!fixedCalls && !finalised && (continuations > 0 || !allConfirmed)) { finalised = true; log.push({ step: 'final' }); return finalStepV2(st, answer); }
-      // A failed call is never evidence (same rule as runResearchLoop's evidence; Reviewer B nit on #3353).
-      const evidence = calls.filter((c) => !c.is_error).map((c) => c.result_excerpt).join('\n');
-      const v = [
-        ...factViolations({ answer, evidence, attachments: opts.attachments ?? '' }),
-        ...nameViolations(answer, `${evidence}\n${opts.attachments ?? ''}\n${question}\n${opts.context ?? ''}`),
-        ...uncitedToolContacts(answer, evidence, `${opts.attachments ?? ''}\n${question}\n${opts.context ?? ''}`).map((e) => `${UNCITED}${e}`),
-        ...(fixedCalls ? firstValueStyle(answer, question) : []),
-      ];
+      const v = claimViolations(question, reqs.type, answer, calls, opts);
       const rewrite = v.length > 0 && !rewritten;
       log.push({ step: 'claim_check', violations: v.slice(0, 20), rewrite });
       if (rewrite) { rewritten = true; return claimFixV2(v); }

@@ -132,3 +132,13 @@ npm run eval -- --suite ask-mindy --configs standard --runs 3 --budget-usd 5 \
 ```
 
 Then label every failure against its trace (`<dir>/traces/standard/`) as a real bug or a grader artifact, fix one real bug with a test, re-run only the affected cases plus their parents, and keep the patch only if `scripts/eval/patch-gate.mts` says KEEP. Held-out cases run once per kept patch, as a report.
+
+## Offline replay before a paid run (Ask Mindy harness)
+
+Eric 2026-12-13: fix bugs from saved traces first; a paid run only confirms. For each failed case in a run report:
+
+1. Regrade the saved answer with the current grader (`src/lib/chat/eval/grade.ts`, `src/lib/evals/trajectory.ts`) to confirm the failure reproduces offline.
+2. Read the answer and its tool results to find the cause: routing (`requirementsForV2`), a tool call made with the wrong input, or a claim the checks missed.
+3. Fix it in the harness and add a unit test cut from the saved answer (`src/lib/ask-mindy/harness/checks.unit.test.ts` is the pattern).
+4. Replay every saved answer through the current checks: `npx tsx scripts/eval/harness-replay.mts <out>/traces/<config>/`. Every failed run should be flagged (a claim-check violation or an in-loop step), and the count of passing runs flagged is the regression risk: each one gets an extra rewrite.
+5. Only then write the re-run prompt.

@@ -1,0 +1,151 @@
+/**
+ * Offline replay tests for the 2026-12-13 gate re-run failures (Eric: "fix all the bugs ... so the next run is a
+ * confirmation"). Every answer line and tool-result fragment below is cut from a saved re-run trace (public award data),
+ * case and run named on each test. Each test shows the current harness raises the violation that drives the one
+ * claim-fix rewrite, or the in-loop step, for that failure; and the false-positive tests show passing answers stay clean.
+ */
+import { describe, expect, it } from 'vitest';
+import { claimViolations, createHarness } from './index';
+import { nameViolations } from './names';
+import { claimFixV2, firstValueStyle, requirementsForV2 } from './requirements';
+import {
+  asksRecentAward, dataCurrentThrough, keywordAnswerIssues, keywordsNarrowedByCaller, missingDataCutoff, noneClaimsInListing, ungroundedVehicles, unsupportedIds,
+} from './checks';
+
+const RECORD = '{"contract_id":"CONT_AWD_15JA6623F00000024_1501_47QREA22D001L_4732","piid":"15JA6623F00000024","incumbent_name":"CONCORD PROFESSIONAL SERVICES, INC.","description":"FRAUD EXAMINER INVESTIGATOR SERVICES","total_obligation":507509.08,"period_of_performance_current_end":"2027-03-14","place_of_performance_state":"TN"}';
+const R1_Q = 'Federal contracts expiring in the next 18 months in Tennessee, Mississippi or Arkansas for temporary staffing, clerical, admin and warehouse work';
+
+describe('r10:R1 run 1: a typo\'d contract number', () => {
+  const answer = '| DOJ, Knoxville TN (15JA7523F00000024) | Fraud examiner investigators (temp staffing) | 2027-03-14 | $507,509.08 |';
+  it('flags the number and names the record it should be', () => {
+    expect(unsupportedIds(answer, RECORD)).toEqual(['identifier not in the tool results: 15JA7523F00000024 (the record shows 15JA6623F00000024)']);
+  });
+  it('passes the number copied from the record, and ids the customer gave', () => {
+    expect(unsupportedIds(answer.replace('15JA7523', '15JA6623'), RECORD)).toEqual([]);
+    expect(unsupportedIds('Tell me about W912DY26R0001.', '', 'Tell me about W912DY26R0001')).toEqual([]);
+  });
+  it('does not read standards or fiscal years as ids', () => {
+    expect(unsupportedIds('Meets NIST-800-171 and ISO-9001-2015 in FY2026-FY2027.', RECORD)).toEqual([]);
+  });
+  it('the fix note asks to copy the number from the record', () => {
+    expect(claimFixV2(unsupportedIds(answer, RECORD))).toMatch(/Copy each number exactly from the record/);
+  });
+});
+
+describe('r10:R1 runs 1 and 3: "none found" inside an answer that lists records', () => {
+  const listing = '| 89243124CSC000172 | ... |\n| W91YTZ24P0018 | ... |\n| 15JA7523F00000009 | ... |\n';
+  it('flags the slice sentence on a coming-back answer', () => {
+    const v = noneClaimsInListing(`${listing}- **Arkansas, admin support (561110):** none found under the screen.`, 'recompete');
+    expect(v).toHaveLength(1);
+    expect(v[0]).toMatch(/none found under the screen/);
+    expect(noneClaimsInListing(`${listing}A web search for the Procurement List entry returned nothing, so I could not confirm the listing.`, 'recompete')).toHaveLength(1);
+  });
+  it('is quiet on other question types and on answers that list fewer than 3 records', () => {
+    expect(noneClaimsInListing(`${listing}- **Coming soon (forecasts):** none found for Fort Liberty.`, 'event_plan')).toEqual([]);
+    expect(noneClaimsInListing('W91YTZ24P0018. No records matched for Arkansas.', 'recompete')).toEqual([]);
+  });
+  it('the fix note gives wording the reader cannot take as "nothing exists"', () => {
+    const note = claimFixV2(noneClaimsInListing(`${listing}None were found for Arkansas.`, 'recompete'));
+    expect(note).toMatch(/the records Mindy searched do not show any for it/);
+    expect(note).toMatch(/Do not use "none found"/);
+  });
+});
+
+describe('r10:R10 run 1: a recent award "not found" without the data date', () => {
+  const q = 'Who won the Navy business management support services contract in October 2026?';
+  const today = new Date('2026-12-13T15:00:00Z');
+  const answer = 'I still could not identify the October 2026 winner. Defense contract data is published on a 90-day delay, so recent awards may not be published yet.';
+  it('reads October 2026 as recent on 2026-12-13, and a 2024 award or a market question as not', () => {
+    expect(asksRecentAward(q, today)).toBe(true);
+    expect(asksRecentAward('Who won the Navy business management contract in October 2024?', today)).toBe(false);
+    expect(asksRecentAward('Where is the least competition for roofing?', today)).toBe(false);
+  });
+  it('asks for the cutoff line, with the date when a tool reported one', () => {
+    expect(missingDataCutoff(q, answer, '{"as_of":"2026-12-13"}', today)).toEqual(['recent award question without the data cutoff: say that awards newer than about 90 days may not be published yet']);
+    const ev = '{"coverage":{"dataset":"recipients_rollup","data_current_through":"2026-12-03"}}';
+    expect(dataCurrentThrough(ev)).toBe('2026-12-03');
+    expect(claimFixV2(missingDataCutoff(q, answer, ev, today))).toMatch(/current through 2026-12-03, and awards newer than that may not be published yet/);
+  });
+  it('is quiet when the answer already says it', () => {
+    expect(missingDataCutoff(q, `${answer} Mindy's award records are current through 2026-12-03.`, '', today)).toEqual([]);
+  });
+});
+
+describe('bench:B4 run 2: a vehicle named from an id prefix', () => {
+  const ev = '{"contract_id":"CONT_AWD_36C24625F0152_3600_GS07F217CA_4732","piid":"36C24625F0152","incumbent_name":"SIEMENS INDUSTRY INC"}';
+  it('flags "GSA Schedule" when no result names it', () => {
+    expect(ungroundedVehicles('The VA Durham order is a GSA Schedule order held by Siemens.', ev)).toEqual(['vehicle not named in the tool results: GSA Schedule']);
+    expect(claimFixV2(['vehicle not named in the tool results: GSA Schedule'])).toMatch(/an order under contract <the parent vehicle number in the record>/);
+  });
+  it('passes when the customer or a result names it (r10:R9 asks about GSA Schedules)', () => {
+    expect(ungroundedVehicles('GSA Schedules carry 40% of it.', 'How much 561320 spending runs through GSA Schedules vs VA BPAs?')).toEqual([]);
+  });
+});
+
+describe('r10:R6: keywords', () => {
+  const narrowed = '{"keywords":["warehouse worker"],"occupational_titles":[{"keyword":"staffing specialist","kind":"occupation","sources":[{"type":"calc_labor_category","n":26}]},{"keyword":"warehouse worker","kind":"occupation","sources":[]},{"keyword":"administrative clerical","kind":"occupation","sources":[]},{"keyword":"order clerk","kind":"occupation","sources":[]},{"keyword":"forklift operator","kind":"occupation","sources":[]}],"excluded_terms":{"locations":["memphis","tennessee"],"brand":[]},"naics_used":[{"code":"561320","title":"Temporary Help Services","via":"caller"}]}';
+  const q = 'Keywords for a light industrial, clerical and warehouse staffing firm in Memphis';
+  it('routes to the keywords type', () => { expect(requirementsForV2(q).type).toBe('keywords'); });
+  it('a call narrowed to a NAICS the customer never gave is redone once, without it', () => {
+    expect(keywordsNarrowedByCaller(q, [narrowed])).toBe(true);
+    expect(keywordsNarrowedByCaller('Keywords for NAICS 561320 staffing', [narrowed])).toBe(false);
+    expect(keywordsNarrowedByCaller(q, [narrowed.replace('"via":"caller"', '"via":"naics_vocabulary top code for \\"warehouse\\""')])).toBe(false);
+    const h = createHarness(q);
+    const first = h.onAnswer('- warehouse worker', [{ tool: 'derive_company_keywords', result_excerpt: narrowed }]);
+    expect(first).toMatch(/Call derive_company_keywords once more WITHOUT naics/);
+    const second = h.onAnswer('- warehouse worker', [{ tool: 'derive_company_keywords', result_excerpt: narrowed }]);
+    expect(second ?? '').not.toMatch(/once more WITHOUT naics/);
+  });
+  it('flags an excluded place in any list line, and job titles left out', () => {
+    const answer = '- warehouse worker\n- staffing specialist\n**Notes**\n- "Memphis" and "Tennessee" were excluded from the keywords.';
+    const v = keywordAnswerIssues(answer, [narrowed]);
+    expect(v[0]).toMatch(/place names in list lines \(memphis, tennessee\)/);
+    expect(v[1]).toMatch(/job titles the tool returned are missing: administrative clerical, order clerk, forklift operator/);
+    expect(keywordAnswerIssues('- warehouse worker\n- staffing specialist\n- order clerk\n- forklift operator', [narrowed])).toEqual([]);
+  });
+});
+
+describe('first value (traj cases): the trajectory grader\'s own rules', () => {
+  it('traj:find-i-sell-to-buyer run 3: NAICS and PSC the customer did not use', () => {
+    expect(firstValueStyle('Matched on NAICS 561720 and PSCs S201, S206.', 'I sell janitorial services and want to sell to the VA')).toEqual(['first answer: terms the customer did not use: NAICS, PSC']);
+  });
+  it('traj:find-cyber-socom run 2: a second question ("Do you want me to set that up?")', () => {
+    expect(firstValueStyle('Which sounds closest to what you sell?\nDo you want me to set that up?', 'I sell cybersecurity services and want to work with SOCOM')).toEqual(['first answer: 2 questions; keep only one']);
+  });
+  it('a status question before first value', () => {
+    expect(firstValueStyle('Are you SDVOSB certified?', 'I sell roofing')[0]).toMatch(/a question about the company's status/);
+  });
+  it('traj:find-who-buys routes to first value (find_opportunities only)', () => {
+    const h = createHarness('Who buys commercial roofing in the federal government?');
+    expect(h.type).toBe('first_value');
+    expect(h.onlyTools).toEqual(['find_opportunities']);
+  });
+  it('r10:R9 ("how much ... vs ...") stays on full research, not first value', () => {
+    expect(requirementsForV2('How much 561320 spending runs through GSA Schedules vs VA BPAs vs agency IDIQs?').type).toBe('general');
+  });
+});
+
+describe('name check: fewer false flags, same catches (re-run replay: 14 flags on passing answers before)', () => {
+  const ev = 'MARFRAN CLEANING LLC | HP GROUP LLC | CAMP LEJEUNE | FORT BRAGG | WOMACK ARMY MEDICAL CENTER | ACI FEDERAL INC | JOB CORPS';
+  it.each([
+    ['Incumbent MARFRAN CLEANING LLC holds it.'],
+    ["HP GROUP LLC's Camp Lejeune order is small."],
+    ['Work at Fort Bragg and Wilmington.'],
+    ['Womack Army Medical Center O&M runs to 2027.'],
+    ['ACI FEDERAL INC Job Corps support.'],
+  ])('passes %s', (a) => { expect(nameViolations(a, ev)).toEqual([]); });
+  it('still catches an invented office, with or without an acronym in front', () => {
+    expect(nameViolations('Contact the Fort Worth District.', ev)).toHaveLength(1);
+    expect(nameViolations('Contact USACE Fort Worth District.', ev)).toHaveLength(1);
+  });
+});
+
+describe('claimViolations on a whole saved answer (r10:R1 run 1 shape)', () => {
+  it('raises the id and the none sentence together, so one rewrite fixes both', () => {
+    const answer = '| 89243124CSC000172 | x |\n| W91YTZ24P0018 | y |\n| 15JA7523F00000024 | $507,509.08 |\n- **Arkansas, admin support:** none found under the screen.';
+    const ev = `${RECORD} {"piid":"89243124CSC000172"} {"piid":"W91YTZ24P0018"}`;
+    const v = claimViolations(R1_Q, 'recompete', answer, [{ tool: 'get_expiring_contracts', result_excerpt: ev }], { today: new Date('2026-12-13') });
+    expect(v.some((x) => x.startsWith('identifier not in the tool results: 15JA7523F00000024'))).toBe(true);
+    expect(v.some((x) => x.startsWith('says nothing was found while listing records'))).toBe(true);
+  });
+});
