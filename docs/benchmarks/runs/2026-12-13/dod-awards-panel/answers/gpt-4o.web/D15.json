@@ -1,0 +1,13 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Advon Corp. | $22,301,940 | 2026-10-28 | [awardtape.com](https://awardtape.com/contracts/2026-10-28/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0119625,
+ "seconds": 1.774,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't reliably tell you who won contract **M6785426D5110** or its value. I don't have a verified record of that specific award, and I don't want to guess at a company name or dollar figure.\n\nThe number itself does reveal some things, based on the standard DoD contract numbering format:\n\n- **M67854**: Marine Corps Systems Command (MARCORSYSCOM), Quantico, Virginia, the issuing contracting office\n- **26**: Fiscal year 2026\n- **D**: An indefinite-delivery contract (typically IDIQ), so the announced amount is often a *ceiling* rather than guaranteed spending\n- **5110**: The sequential serial number\n\nTo find the awardee and amount, you can check these sources:\n\n1. **Defense.gov Contract Announcements** (defense.gov/News/Contracts): DoD publishes awards of $7.5 million or more daily. Search the page for the contract number.\n2. **USAspending.gov**: Search the award ID for obligated amounts, the recipient, and modifications.\n3. **SAM.gov**: Look under Contract Opportunities or Contract Data for award notices and the original solicitation.\n4. **FPDS** (now integrated into SAM.gov): Detailed contract action reports.\n\nIf you have the announcement text or other details, I'm happy to help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0118502,
+ "seconds": 6.889,
+ "error": null
+}

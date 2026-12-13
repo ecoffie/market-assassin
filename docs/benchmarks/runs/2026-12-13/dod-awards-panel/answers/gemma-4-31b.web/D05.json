@@ -1,0 +1,11 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "Northrop Grumman | 103.6 million | 2026-09-30 | https://www.highergov.com/news/northrop-grumman-wins-104-million-navy-an-wsn-12-6490188/",
+ "cost_usd": 0.007367455,
+ "seconds": 1.588,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Crowley Government Services, Inc. | 270425765 | 2026-11-20 | https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.02106,
+ "seconds": 5.733,
+ "error": null
+}

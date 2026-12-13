@@ -1,0 +1,11 @@
+{
+ "id": "D42",
+ "piid": "W912CH27DA111",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "General Dynamics Land Systems Inc. | $332,500,000 | 2026-11-18 | https://www.awardtape.com/awards/w912ch27da111/",
+ "cost_usd": 0.044244,
+ "seconds": 8.319,
+ "error": null
+}

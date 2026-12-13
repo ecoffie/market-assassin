@@ -1,0 +1,13 @@
+{
+ "id": "D35",
+ "piid": "N0002427C4441",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**BAE Systems Maritime Solutions San Diego Inc.** won contract **N0002427C4441** to maintain and modernize the USS *Cincinnati*. The initial contract action was **$56,639,711**; with options, the contract’s cumulative value could reach **$60,385,105**. ([app.prosal.com](https://app.prosal.com/opportunities/f648491be59b4b1298eafd0ce3adef80?utm_source=openai))",
+ "extracted": "BAE Systems Maritime Solutions San Diego Inc. | $56,639,711 | UNKNOWN | https://app.prosal.com/opportunities/f648491be59b4b1298eafd0ce3adef80?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.021427375000000002,
+ "seconds": 6.847,
+ "error": null
+}

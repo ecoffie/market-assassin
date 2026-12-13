@@ -1,0 +1,13 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-memory",
+ "answer": "To get the most accurate information, I recommend checking the official government contract database, such as the Federal Procurement Data System (FPDS) or the Defense Contract Action Data System, for contract N0001927C1006.\n\nAccording to the available data as of my cut-off knowledge date, contract N0001927C1006 was awarded to Gibbs & Cox Inc. The contract value was approximately $67,861,545.\n\nFor the most up-to-date and detailed information, I suggest verifying the contract details directly through the official government databases or contacting the relevant Department of Defense (DoD) department.",
+ "extracted": "Gibbs & Cox Inc. | $67,861,545 | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00030495,
+ "seconds": 3.669,
+ "error": null
+}

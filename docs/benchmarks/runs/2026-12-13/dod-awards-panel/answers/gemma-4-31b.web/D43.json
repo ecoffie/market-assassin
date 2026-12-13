@@ -1,0 +1,11 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "Mehrs Global LLC | $33,718,966.88 | 2026-11-19 | [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/guam-srts-htc71127de117)",
+ "cost_usd": 0.00740974,
+ "seconds": 1.579,
+ "error": null
+}

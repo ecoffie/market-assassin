@@ -1,0 +1,13 @@
+{
+ "id": "D44",
+ "piid": "W912EP27FA003",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **W912EP-27-F-A003** was awarded to **Parsons Government Services Inc.** (Centreville, Virginia) for **$45,728,493** [awardtape.com].\n\n### Key Details:\n* **Awarding Agency:** U.S. Army Corps of Engineers, Jacksonville, Florida [awardtape.com]\n* **Contract Type:** Firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) [awardtape.com]\n* **Scope:** Environmental remediation services using in-situ thermal treatment and in-situ chemical oxidation at the Escambia Wood Treating Co. Superfund Site, Operable Unit Two [awardtape.com].\n* **Estimated Completion Date:** November 18, 2031 [awardtape.com]",
+ "extracted": "Parsons Government Services Inc. | $45,728,493 | UNKNOWN | awardtape.com",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00984335,
+ "seconds": 5.091,
+ "error": null
+}

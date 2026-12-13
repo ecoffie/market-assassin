@@ -1,0 +1,11 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "RTX Corp., Pratt & Whitney Military Engines | 1606190091 | 2025-11-28 | https://www.war.gov/News/Contracts/Contract/Article/4344447/contracts-for-nov-28-2025/",
+ "cost_usd": 0.142992,
+ "seconds": 9.771,
+ "error": null
+}

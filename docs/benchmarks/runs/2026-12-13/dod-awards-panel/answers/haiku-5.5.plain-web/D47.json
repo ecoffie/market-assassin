@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The winner was **Crowley Government Services Inc.** of Jacksonville, Florida, and the award was worth **$270,425,765**. The Department of War's daily contract announcement is the primary source for those figures, and the notice describes it as a firm-fixed-price contract with pass-through elements.\n\nOther details from secondary reports:\n\n- **Scope:** The work involves operating and maintaining six government-owned vessels for ocean surveillance and missile-range instrumentation missions. The vessels are USNS Victorious, Able, Effective, Loyal, Impeccable, and Howard O. Lorenzen.\n- **Contracting activity:** Military Sealift Command, headquartered in Norfolk, Virginia, is the contracting activity.\n- **Period:** The contract includes an initial six-month performance period beginning December 1, 2026, with provisions allowing services to continue through May 2028 if the available extensions are exercised.\n- **Funded amount:** The $270.4 million figure is the total award value. The contract announcement did not specify the amount initially obligated at the time of award.\n- **Competition:** One trade report says the Military Sealift Command awarded the contract without competition under a federal procurement exception allowing a sole-source award. I could not confirm this in the official announcement, so treat it as unverified.\n\nThe award was announced in the Department of War's contract listing for November 20, 2026.",
+ "extracted": "Crowley Government Services Inc. | $270,425,765 | 2026-11-20 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0229112,
+ "seconds": 6.301,
+ "error": null
+}

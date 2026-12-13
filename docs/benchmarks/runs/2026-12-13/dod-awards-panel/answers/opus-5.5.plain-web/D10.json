@@ -1,0 +1,13 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Core Services Group Inc. won contract N0018927DW001. The total contract value is about $263.9 million ($263,855,665.66).\n\nDetails:\n- **Awarding office:** Department of the Navy, through NAVSUP Fleet Logistics Center Norfolk\n- **Solicitation:** N0018926RW023\n- **Set-aside:** Service-Disabled Veteran-Owned Small Business\n- **Scope:** Technical and analytical support for the Navy's Operational Test and Evaluation Force (OPTEVFOR) and its Air Test and Evaluation Squadron One (VX-1), according to the OrangeSlices AI report.\n\nKeep in mind that the \"total contract value\" for a contract like this is usually a ceiling, the most that could be spent, not money already paid out. To check the official numbers, look up the award ID on SAM.gov or USASpending.gov.",
+ "extracted": "Core Services Group Inc. | $263,855,665.66 | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0537843,
+ "seconds": 7.099,
+ "error": null
+}

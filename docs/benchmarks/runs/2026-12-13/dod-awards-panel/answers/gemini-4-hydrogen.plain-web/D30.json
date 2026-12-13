@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "**Computer World Services Corp.** (based in Falls Church, Virginia) won contract **FA877327D0001** (also formatted as **FA8773-27-D-0001**) for a ceiling value of **$33,842,284** [awardtape.com](https://awardtape.com/awards/fa877327d0001/), [highergov.com](https://www.highergov.com/news/computer-world-services-wins-34-million-air-force-6497226/).\n\nKey details from the November 4, 2026 award announcement include:\n* **Contract Type:** Ceiling firm-fixed-price contract (competitive acquisition with three offers received) [awardtape.com](https://awardtape.com/awards/fa877327d0001/).\n* **Initial Obligation:** $341,453 in fiscal 2027 operations and maintenance funds was obligated at the time of the award [awardtape.com](https://awardtape.com/awards/fa877327d0001/).\n* **Scope & Location:** Operation support services—including technical, subject matter expert, and software support for telecommunications, network systems, and mobile satellite services—for the Air Force Headquarters Cyberspace Capabilities Center at Scott Air Force Base, Illinois [awardtape.com](https://awardtape.com/awards/fa877327d0001/), [highergov.com](https://www.highergov.com/news/computer-world-services-wins-34-million-air-force-6497226/).\n* **Estimated Completion:** June 30, 2034 [awardtape.com](https://awardtape.com/awards/fa877327d0001/), [highergov.com](https://www.highergov.com/news/computer-world-services-wins-34-million-air-force-6497226/).",
+ "extracted": "Computer World Services Corp. | $33,842,284 | 2026-11-04 | https://awardtape.com/awards/fa877327d0001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0202281,
+ "seconds": 11.807,
+ "error": null
+}

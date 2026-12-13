@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Shift5, Inc. | 99,000,000 USD | 2026-10-14 | [highergov.com](https://www.highergov.com/news/shift5-wins-up-to-99-million-army-commercial-offe-6492286/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0130775,
+ "seconds": 1.532,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D16",
+ "piid": "SPE1C127D0013",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "S by S Studio Inc. | $15,261,914 | 2026-10-29 | [awardtape.com](https://awardtape.com/awards/spe1c127d0013/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0120175,
+ "seconds": 1.566,
+ "error": null
+}

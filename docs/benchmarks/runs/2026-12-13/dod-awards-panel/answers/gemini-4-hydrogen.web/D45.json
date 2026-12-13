@@ -1,0 +1,13 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Applied Research Associates | $65,514,830 | 2026-11-20 | [awardtape.com](https://awardtape.com/awards/fa238427cb002/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0195565,
+ "seconds": 10.156,
+ "error": null
+}

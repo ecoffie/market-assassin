@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably confirm the awardee or amount for **W912QR27FA007** without a live federal contract record. The “27” indicates a **FY2027** PIID; check the exact number on [USAspending.gov](https://www.usaspending.gov/) to see the recipient and reported award amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | https://www.usaspending.gov/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.000418,
+ "seconds": 8.756,
+ "error": null
+}

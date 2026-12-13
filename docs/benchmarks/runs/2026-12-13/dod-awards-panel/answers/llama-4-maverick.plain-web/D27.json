@@ -1,0 +1,13 @@
+{
+ "id": "D27",
+ "piid": "FA862127CB001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "CAE USA Inc. was awarded the Department of Defense contract FA862127CB001, worth $14,800,647. This contract is for Taiwan Air Force F-16 Block 20V and Block 70 Mission Training Center Program contractor logistics support (CLS)-futures [awardtape.com](https://awardtape.com/awards/fa862127cb001/).",
+ "extracted": "CAE USA Inc. | $14,800,647 | UNKNOWN | https://awardtape.com/awards/fa862127cb001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.007767550000000001,
+ "seconds": 2.41,
+ "error": null
+}

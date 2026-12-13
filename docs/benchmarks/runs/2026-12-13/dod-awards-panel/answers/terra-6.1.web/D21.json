@@ -1,0 +1,11 @@
+{
+ "id": "D21",
+ "piid": "W31P4Q27FA004",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Lockheed Martin Corp. | $10,439,315 | 2026-10-30 | https://www.war.gov/News/Contracts/Contract/Article/4638054/contracts-for-oct-30-2026/ ([awardtape.com](https://awardtape.com/awards/w31p4q27fa004/?utm_source=openai))",
+ "cost_usd": 0.0594095,
+ "seconds": 13.099,
+ "error": null
+}

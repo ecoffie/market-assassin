@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "DoD contract **N3220527C1203** was awarded to **Air Center Helicopters Inc.** (based in Burleson, Texas) for **$87,357,186** [helihub.com](https://www.helihub.com/2026/12/04/air-center-helicopters-awarded-87m-vertrep-contract/).\n\n### Contract Details:\n* **Contracting Activity:** Military Sealift Command, Norfolk, Virginia [helihub.com](https://www.helihub.com/2026/12/04/air-center-helicopters-awarded-87m-vertrep-contract/)\n* **Contract Type:** Firm-fixed-price [helihub.com](https://www.helihub.com/2026/12/04/air-center-helicopters-awarded-87m-vertrep-contract/)\n* **Scope of Work:** Providing vertical replenishment (VERTREP) services (NAVCENT Detachment A) forward deployed at sea, primarily assigned to T-AKE class Combat Logistics Force ships to support U.S. Navy 5th and 6th Fleet requirements [helihub.com](https://www.helihub.com/2026/12/04/air-center-helicopters-awarded-87m-vertrep-contract/), [sam.directory](https://sam.directory/opportunities/military-sealift-command-vertical-replenishment-vertrep-navcent-detachment-a-n3220527c1203).\n* **Period of Performance:** Includes a one-year base period plus four one-year option periods and a six-month extension option, running through May 28, 2032 if all options are exercised [helihub.com](https://www.helihub.com/2026/12/04/air-center-helicopters-awarded-87m-vertrep-contract/).",
+ "extracted": "Air Center Helicopters Inc. | $87,357,186 | UNKNOWN | https://www.helihub.com/2026/12/04/air-center-helicopters-awarded-87m-vertrep-contract/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.01115355,
+ "seconds": 6.218,
+ "error": null
+}

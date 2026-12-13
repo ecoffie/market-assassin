@@ -1,0 +1,13 @@
+{
+ "id": "D07",
+ "piid": "FA910127DB001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Pond-IMEG JV | $50,000,000 | 2026-10-09 | https://awardtape.com/awards/fa910127db001/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00771635,
+ "seconds": 1.524,
+ "error": null
+}

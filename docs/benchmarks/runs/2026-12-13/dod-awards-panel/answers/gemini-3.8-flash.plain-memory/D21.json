@@ -1,0 +1,13 @@
+{
+ "id": "D21",
+ "piid": "W31P4Q27FA004",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of a DoD contract with the identifier **W31P4Q27FA004**. \n\nUnder standard Department of Defense Procurement Instrument Identification (PIID) formatting:\n* **W31P4Q** denotes the **U.S. Army Contracting Command – Redstone Arsenal (ACC-RSA)**.\n* The two digits immediately following the contracting office code (**27**) represent the **fiscal year** of the award (FY 2027). \n\nBecause Fiscal Year 2027 has not yet occurred, this contract has not been issued. \n\nIf this was a typo for another fiscal year (such as FY 2017 (`W31P4Q-17-F-...`), FY 2021, or FY 2023), please verify the contract number and provide the corrected digits.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00503065,
+ "seconds": 9.264,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D03",
+ "piid": "N4008526C0029",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Seaward Marine Corp. | 15264000 | 2026-10-01 | https://www.war.gov/News/Contracts/Contract/Article/4616977/contracts-for-oct-1-2026/",
+ "cost_usd": 0.085636,
+ "seconds": 5.119,
+ "error": null
+}

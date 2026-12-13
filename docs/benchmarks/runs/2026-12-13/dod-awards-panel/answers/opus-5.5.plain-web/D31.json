@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Avum won contract W519TC-27-C-A019, worth **$61,053,453** (about $61.05 million).\n\n- **What it's for:** The U.S. Army awarded it to sustain and modernize the Virtual Contracting Enterprise business intelligence suite.\n- **Competition:** Six companies bid on it. OrangeSlices AI reports Awardee: Avum Funding Agency: Department of the Army Award ID: W519TC-27-C-A019 Contract Value: $61,053,453 Number of Offerors: 6\n- **Contracting office:** Army Contracting Command, Rock Island Arsenal, Illinois, is the contracting activity\n- **Timing:** It was announced in early November 2026.",
+ "extracted": "Avum | $61,053,453 | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.1370334,
+ "seconds": 7.225,
+ "error": null
+}

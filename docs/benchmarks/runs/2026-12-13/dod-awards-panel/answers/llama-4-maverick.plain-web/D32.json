@@ -1,0 +1,13 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Vigor Marine LLC won the DoD contract N3220527C1207 for $20,945,616. The contract was awarded on November 5, 2026, for the USNS MERCY (T-AH 19) FY27 Mid-Term Availability. The initial award amount was $18,083,104, with options to increase the cumulative value to $20,945,615.72 [matchawards.com](https://matchawards.com/dept_of_defense/posts/117573172831464481) [avocolab.com](https://www.avocolab.com/government-contracts/ad6ab043d88a4a6086d9870a2d03c0ee) [envzone.com](https://envzone.com/award-record/vigor-marine-wins-18-0m-navy-contract-for-usns-mercy-hospital-ship-shipyard-work/).",
+ "extracted": "Vigor Marine LLC | $20,945,616 | 2026-11-05 | https://matchawards.com/dept_of_defense/posts/117573172831464481",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00785145,
+ "seconds": 6.849,
+ "error": null
+}

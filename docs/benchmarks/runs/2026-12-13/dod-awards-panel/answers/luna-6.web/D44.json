@@ -1,0 +1,13 @@
+{
+ "id": "D44",
+ "piid": "W912EP27FA003",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Parsons Government Services Inc. | 45728493 | 2026-11-19 | https://www.awardtape.com/awards/w912ep27fa003/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.020645375,
+ "seconds": 5.469,
+ "error": null
+}

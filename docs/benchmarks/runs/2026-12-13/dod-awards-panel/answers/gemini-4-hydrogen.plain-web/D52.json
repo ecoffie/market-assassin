@@ -1,0 +1,13 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "**Carahsoft Technology Corp.** (of Reston, Virginia) won contract **N6600127D0009** for **$413,793,192** (approximately $413.8 million) [news.clearancejobs.com](https://news.clearancejobs.com/2026/11/29/navy-awards-carahsoft-414m-for-enterprise-wide-salesforce-software-and-services/), [govconfeed.com](https://govconfeed.com/article/navy-carahsoft-salesforce-enterprise-agreement-november-2026).\n\nKey details of the award include:\n* **Awarding Activity:** The Naval Information Warfare Command (San Diego, California) awarded the contract on November 25, 2026 [awardtape.com](https://awardtape.com/awards/n6600127d0009/).\n* **Contract Type:** It is a firm-fixed-price, single-award, indefinite-delivery/indefinite-quantity (IDIQ) contract with a five-year base ordering period and no options [news.clearancejobs.com](https://news.clearancejobs.com/2026/11/29/navy-awards-carahsoft-414m-for-enterprise-wide-salesforce-software-and-services/). The $413.8 million amount represents the contract ceiling rather than immediately obligated funds; actual spending will depend on the delivery and task orders placed over the five-year period [govconfeed.com](https://govconfeed.com/article/navy-carahsoft-salesforce-enterprise-agreement-november-2026), [app.govly.com](https://app.govly.com/public/signals/262054).\n* **Scope:** The vehicle covers commercial Salesforce Inc. products and services and establishes a master enterprise agreement—complete with minimum discounts and caps on annual price increases—for all Department components except the Army (which awarded its own Salesforce contract in January 2026) [news.clearancejobs.com](https://news.clearancejobs.com/2026/11/29/navy-awards-carahsoft-414m-for-enterprise-wide-salesforce-software-and-services/), [app.govly.com](https://app.govly.com/public/signals/262054).",
+ "extracted": "Carahsoft Technology Corp. | 413793192 | 2026-11-25 | https://news.clearancejobs.com/2026/11/29/navy-awards-carahsoft-414m-for-enterprise-wide-salesforce-software-and-services/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0218596,
+ "seconds": 16.287,
+ "error": null
+}

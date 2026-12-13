@@ -1,0 +1,11 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "RTX Corp., Pratt & Whitney Military Engines | $1,606,190,091 | 2025-11-28 | https://www.war.gov/News/Contracts/Contract/Article/4344447/contracts-for-nov-28-2025/",
+ "cost_usd": 0.08032425,
+ "seconds": 15.202,
+ "error": null
+}

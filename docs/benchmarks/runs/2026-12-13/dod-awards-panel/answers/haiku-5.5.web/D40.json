@@ -1,0 +1,11 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "North Star (full legal name not confirmed) | 17473109 | 2026-11-16 | https://www.highergov.com/news/north-star-wins-22-million-ustranscom-alaska-stev-6500203/",
+ "cost_usd": 0.0226572,
+ "seconds": 5.739,
+ "error": null
+}

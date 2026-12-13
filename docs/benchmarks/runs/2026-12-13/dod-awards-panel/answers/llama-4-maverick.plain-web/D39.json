@@ -1,0 +1,13 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Hardwick Tactical Corp. won the DoD contract SPE1C127D0014 for a maximum value of $20,240,482. The contract is a firm-fixed-price, indefinite-delivery/indefinite-quantity contract for intermediate weather outer layer, flame-resistant jackets in sage green and Operational Camouflage Pattern (OCP) for the Air Force [highergov.com](https://www.highergov.com/news/hardwick-tactical-wins-20-million-air-force-iwol-6500205/).",
+ "extracted": "Hardwick Tactical Corp. | $20,240,482 | UNKNOWN | https://www.highergov.com/news/hardwick-tactical-wins-20-million-air-force-iwol-6500205/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00794445,
+ "seconds": 3.998,
+ "error": null
+}

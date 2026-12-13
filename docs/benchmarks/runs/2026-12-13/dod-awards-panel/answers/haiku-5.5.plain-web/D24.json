@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The contract was awarded to **Wright Tool Co. LLC of Warren, Michigan**. The Army Contracting Command, Detroit Arsenal, is the contracting activity. The contract was announced on Oct. 30, 2026, with an incorrect award date. The correct award date is Nov. 4, 2026.\n\nThe dollar value is less certain. Sources I found don't state a total contract ceiling. One listing says work will be performed in Warren, Michigan, with an estimated completion date of March 2, 2027, and Fiscal 2027 Army working capital funds in the amount of $9,718,553 were obligated at the time of the award. That $9.7 million figure is the amount obligated at award, which may be less than the full contract value, and the listing's wording doesn't clearly tie it to this contract, so treat it as a likely but unconfirmed match.\n\nTo confirm the total value and any modifications, check the award record on USAspending.gov or FPDS.gov, or the contract announcement on war.gov.",
+ "extracted": "Wright Tool Co. LLC of Warren, Michigan | $9,718,553 | 2026-11-04 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0233084,
+ "seconds": 10.267,
+ "error": null
+}

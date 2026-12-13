@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up federal contract records, so I can't tell you the awardee or dollar amount for FA877327D0001 from memory. Here's how to find it quickly:\n\n- **USAspending.gov**: Search by the contract number. It shows the recipient, total obligated amount, award dates, and the awarding office.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for DoD contract action reports. It includes the contractor name and UEI, base and total values, and modification history.\n- **SAM.gov**: Useful for contract opportunity notices, solicitations, and award notices, which can show the winner.\n- **defense.gov contract announcements**: DoD publishes awards of $7.5 million or more daily, though not every award appears there.\n\nThe \"FA877\" prefix suggests an Air Force contracting office. The \"D\" in the number usually indicates an indefinite-delivery contract (such as an IDIQ), so the dollar figure you find may be a ceiling value rather than the amount actually obligated. Check both the ceiling and the obligated amounts, and look at the task or delivery orders placed under it.\n\nIf you paste the details you find, I can help you interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.000424,
+ "seconds": 5.012,
+ "error": null
+}

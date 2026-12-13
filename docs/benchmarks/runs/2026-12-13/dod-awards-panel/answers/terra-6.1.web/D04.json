@@ -1,0 +1,11 @@
+{
+ "id": "D04",
+ "piid": "W9124D27CA001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Choctaw Premier Services LLC | $22,767,991 | 2026-10-01 | https://www.publicnow.com/view/305B5B861727292F57039D1149EDFAB4A0E333F2 ([publicnow.com](https://www.publicnow.com/view/305B5B861727292F57039D1149EDFAB4A0E333F2?utm_source=openai))",
+ "cost_usd": 0.04516325,
+ "seconds": 8.603,
+ "error": null
+}

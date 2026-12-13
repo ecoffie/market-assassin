@@ -1,0 +1,13 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Carahsoft Technology Corp.** of Reston, Virginia, won contract N6600127D0009, with an announced value of **$413,793,192**. The five-year contract covers orders for Salesforce commercial products and services. It was awarded on November 25, 2026. ([publicnow.com](https://www.publicnow.com/view/BAE6F09CD980B751448A5B545C1D6A908E984CEC?utm_source=openai))",
+ "extracted": "Carahsoft Technology Corp. | $413,793,192 | 2026-11-25 | https://www.publicnow.com/view/BAE6F09CD980B751448A5B545C1D6A908E984CEC?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0440966,
+ "seconds": 7.332,
+ "error": null
+}

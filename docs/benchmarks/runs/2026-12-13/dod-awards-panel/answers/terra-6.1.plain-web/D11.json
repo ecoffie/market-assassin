@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**The Boeing Company** won contract **N0001927D1006**, with a total value of **$80 million**, including the base contract and all options. The Navy awarded the sole-source MQ-25 software contract on October 16, 2026. ([sam.gov](https://sam.gov/opp/1606e29c27364b86956d88aab68b9104/view?utm_source=openai))",
+ "extracted": "The Boeing Company | $80 million | 2026-10-16 | https://sam.gov/opp/1606e29c27364b86956d88aab68b9104/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0191961,
+ "seconds": 5.521,
+ "error": null
+}

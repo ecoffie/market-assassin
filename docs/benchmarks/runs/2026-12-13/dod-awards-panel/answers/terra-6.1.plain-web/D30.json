@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Computer World Services Corp.** of Falls Church, Virginia, won Air Force contract **FA8773-27-D-0001** with a ceiling value of **$33,842,284**. The contract was announced on November 4, 2026, for operation support services. ([ebs.publicnow.com](https://ebs.publicnow.com/view/D5E57C454A1EEBD8A079C4C1F5D349E7D7203F01?utm_source=openai))\n\nThe ceiling is the maximum contract value; **$341,453 was obligated at award**. ([ebs.publicnow.com](https://ebs.publicnow.com/view/D5E57C454A1EEBD8A079C4C1F5D349E7D7203F01?utm_source=openai))",
+ "extracted": "Computer World Services Corp. | $33,842,284 | 2026-11-04 | https://ebs.publicnow.com/view/D5E57C454A1EEBD8A079C4C1F5D349E7D7203F01?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.04428095,
+ "seconds": 9.068,
+ "error": null
+}

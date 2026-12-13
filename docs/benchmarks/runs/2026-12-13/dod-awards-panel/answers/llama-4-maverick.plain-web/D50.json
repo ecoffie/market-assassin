@@ -1,0 +1,13 @@
+{
+ "id": "D50",
+ "piid": "FA830727FB001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Dell Federal Systems L.P. won the Department of Defense (DoD) contract FA830727FB001, a firm-fixed-price contract worth $10 million [war.gov](https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/). The contract is for hardware warranty and monitoring support for Cyber Hardware Defensive Operations – Global [highergov.com](https://www.highergov.com/news/dell-wins-10-million-air-force-cyber-hardware-def-6501976/).",
+ "extracted": "Dell Federal Systems L.P. | $10 million | 2026-11-25 | https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00787445,
+ "seconds": 4.548,
+ "error": null
+}

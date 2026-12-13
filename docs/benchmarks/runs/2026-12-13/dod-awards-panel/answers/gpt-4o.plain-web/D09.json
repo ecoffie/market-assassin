@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The Department of Defense contract W9128Z26DA020 was awarded to Shift5 Inc., for a contract amounting up to $99 million. The contract is a firm-fixed-price, indefinite-delivery/indefinite-quantity agreement, meaning that the total value of $99 million is a ceiling and the specific funding will be determined with each individual order placed under the contract [highergov.com](https://www.highergov.com/news/shift5-wins-up-to-99-million-army-commercial-offe-6492286/) [govconfeed.com](https://govconfeed.com/article/shift5-army-99m-ngc2-idiq-october-2026).",
+ "extracted": "Shift5 Inc. | $99 million | UNKNOWN | https://www.highergov.com/news/shift5-wins-up-to-99-million-army-commercial-offe-6492286/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.012974999999999999,
+ "seconds": 3.535,
+ "error": null
+}

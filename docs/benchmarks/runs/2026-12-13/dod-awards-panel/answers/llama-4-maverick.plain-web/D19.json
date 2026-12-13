@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Deloitte Financial Advisory Services LLP won the Department of the Army contract W91CRB27DA001 for $37,490,565. The contract is for flexible litigation augmentation support to the U.S. Army Judge Advocate General’s Corps Headquarters [highergov.com](https://www.highergov.com/news/deloitte-wins-38-million-army-litigation-support-6496038/).",
+ "extracted": "Deloitte Financial Advisory Services LLP | $37,490,565 | UNKNOWN | https://www.highergov.com/news/deloitte-wins-38-million-army-litigation-support-6496038/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.007790249999999999,
+ "seconds": 5.73,
+ "error": null
+}

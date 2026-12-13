@@ -1,0 +1,13 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "SUSTECH, LLC won contract W912LR27CA001 for **$16,017,438.00**.\n\n- **Winner:** SUSTECH is a local contractor based in Trujillo Alto, Puerto Rico.\n- **Value:** The $16,017,438.00 total covers the base and selected option line items (0001, 1001, 1003, 1005 - 1007).\n- **Work:** It's for the construction of an Engineering/Housing Maintenance Shop at Camp Santiago, located in Salinas, Puerto Rico.\n- **Who awarded it:** The Department of the Army, through the W7PA USPFO Activity for the Puerto Rico Army National Guard (PR ARNG).\n- **Award date:** 16 October 2026.\n- **Category:** The work falls under NAICS code 236220 (Commercial and Institutional Building Construction).\n\nThe Puerto Rico USPFO has since posted a sources-sought notice. It's looking for firms to provide Title II/Type \"C\" architect-engineer services during construction on the same project (No. 431850). That suggests a separate A-E contract for construction support may be coming.",
+ "extracted": "SUSTECH, LLC | $16,017,438.00 | 2026-10-16 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0586494,
+ "seconds": 7.891,
+ "error": null
+}

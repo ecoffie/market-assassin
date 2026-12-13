@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Air Center Helicopters, Inc.**, of Burleson, Texas, won contract N3220527C1203. The total contract value is **$87,357,186**, including the base period and all options. It was awarded on November 16, 2026, for vertical replenishment services for the Military Sealift Command. ([sam.gov](https://sam.gov/opp/f3eaa34688964210bffecad9098b1162/view?utm_source=openai))",
+ "extracted": "Air Center Helicopters, Inc. | 87357186 | 2026-11-16 | https://sam.gov/opp/f3eaa34688964210bffecad9098b1162/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0193385,
+ "seconds": 9.128,
+ "error": null
+}

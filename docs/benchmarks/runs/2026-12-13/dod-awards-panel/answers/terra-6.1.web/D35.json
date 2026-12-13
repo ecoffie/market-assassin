@@ -1,0 +1,11 @@
+{
+ "id": "D35",
+ "piid": "N0002427C4441",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "BAE Systems Maritime Solutions Inc. | $56,639,711 | 2026-11-06 | https://awardtape.com/foia/?piid=N0002427C4441 ([awardtape.com](https://awardtape.com/foia/?piid=N0002427C4441&utm_source=openai))",
+ "cost_usd": 0.04885025,
+ "seconds": 10.085,
+ "error": null
+}

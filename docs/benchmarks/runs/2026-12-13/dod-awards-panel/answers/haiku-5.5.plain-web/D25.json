@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find any record of who won contract W912QR27CA002 or its award amount. Searches of the contract number returned no award notice, FPDS or USAspending entry, or DoD announcement for it.\n\nThe prefix suggests the contracting office. Louisville District (LRL) | W912QR is a USACE contracting office code, so the contract was likely awarded by the Louisville District.\n\nThe closest match I found was a different number, W912QR27QA002. That is a solicitation, not an award. It is a small-business set-aside for mowing and grounds maintenance at Cecil M. Harden Lake, and quotes are due on 18 December 2026, so no award has been made under it yet.\n\nTo find the answer, try these:\n- **USAspending.gov** or **SAM.gov Contract Awards**: search the exact PIID. Recent DoD awards can take time to appear, and some DoD data is restricted for 90 days after signing.\n- **FPDS.gov**: the official source for federal procurement records.\n- **defense.gov contract announcements**: awards over $7.5 million are usually published here.\n\nIf the number came from a document, check it for typos. The \"CA\" suffix is typical of a contract award, while \"QA\" is typical of a solicitation.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0337589,
+ "seconds": 7.989,
+ "error": null
+}

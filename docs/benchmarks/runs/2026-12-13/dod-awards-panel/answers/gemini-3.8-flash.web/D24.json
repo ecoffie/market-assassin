@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Wright Tool Co. LLC | $9,718,553 | 2026-10-30 | https://awardtape.com/awards/w912ch26ca092/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0105385,
+ "seconds": 8.322,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "TKTMJ, INC. | $53,254,517 | 2026-11-10 | https://sam.gov/workspace/contract/opp/7cd327e1ca7d4285be3c319d3ee4ddbd/view",
+ "cost_usd": 0.00777255,
+ "seconds": 2.513,
+ "error": null
+}

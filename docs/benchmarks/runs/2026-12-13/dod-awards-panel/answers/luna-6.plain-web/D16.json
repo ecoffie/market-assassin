@@ -1,0 +1,13 @@
+{
+ "id": "D16",
+ "piid": "SPE1C127D0013",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**S by S Studio Inc.** won the contract, with a **maximum value of $15,261,914** (about **$15.26 million**). It’s a five-year IDIQ contract for Coast Guard trousers and slacks, so that figure is the contract ceiling—not necessarily the amount ultimately ordered or paid. ([awardtape.com](https://awardtape.com/contracts/2026-10-29/?utm_source=openai))",
+ "extracted": "S by S Studio Inc. | $15,261,914 | UNKNOWN | https://awardtape.com/contracts/2026-10-29/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.021317975,
+ "seconds": 9.457,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D56",
+ "piid": "W9115127DA002",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Training, Rehabilitation & Development Institute Inc.** won contract **W91151-27-D-A002** for **$19,829,957** (about **$19.83 million**), for landscaping services at Fort Hood. That’s the announced contract value, not necessarily the amount already obligated or paid. ([ebs.publicnow.com](https://ebs.publicnow.com/view/9EBE97A5676EE74B21008632F5A856CC78B707D3?utm_source=openai))",
+ "extracted": "Training, Rehabilitation & Development Institute Inc. | $19,829,957 | UNKNOWN | https://ebs.publicnow.com/view/9EBE97A5676EE74B21008632F5A856CC78B707D3?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.02143405,
+ "seconds": 8.185,
+ "error": null
+}

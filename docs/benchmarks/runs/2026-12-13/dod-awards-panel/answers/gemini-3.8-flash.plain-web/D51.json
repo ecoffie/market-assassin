@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "DoD contract **N0001926C0112** was awarded to **RTX Corporation** (specifically its **Pratt & Whitney** division) by the Naval Air Systems Command (NAVAIR) [war.gov](https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/).\n\n### Contract Details & Value:\n* **Purpose:** Annual sustainment for the **F135 propulsion system** supporting the F-35 Lightning II aircraft (including global unit- and depot-level maintenance, repair, engineering, software sustainment, and spare parts) [war.gov](https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/).\n* **Initial Undefinitized Award Value:** **$2,525,033,340** [war.gov](https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/)\n* **Potential Value / Ceiling:** The contract ceiling is valued at approximately **$3.19 billion** (with options potentially extending the total value over **$5.0 billion**) [usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_N0001926C0112_9700_-NONE-_-NONE-), [govtribe.com](https://govtribe.com/award/federal-contract-award/definitive-contract-n0001926c0112).\n* **Obligated Amount to Date:** Approximately **$1.65 billion** [usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_N0001926C0112_9700_-NONE-_-NONE-).",
+ "extracted": "RTX Corporation (Pratt & Whitney division) | $2,525,033,340 | 2026-11-25 | https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.012762,
+ "seconds": 10.213,
+ "error": null
+}

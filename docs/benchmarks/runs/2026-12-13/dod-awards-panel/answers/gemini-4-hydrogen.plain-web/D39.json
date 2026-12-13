@@ -1,0 +1,13 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "**Hardwick Tactical Corp.** (of Mayaguez, Puerto Rico) won DoD contract **SPE1C127D0014** (`SPE1C1-27-D-0014`) for a maximum value of **$20,240,482** (reported as **$20,240,482.50** in subsequent delivery order records) [awardtape.com](https://awardtape.com/awards/spe1c127d0014/) [cleat.ai](https://www.cleat.ai/government/contracts/jacket-af-iwol-flame-resistant-5078).\n\nKey details of the award include:\n* **Awarding Agency:** Defense Logistics Agency (DLA) Troop Support, Philadelphia, Pennsylvania [awardtape.com](https://awardtape.com/awards/spe1c127d0014/)\n* **Announcement Date:** November 12, 2026 [awardtape.com](https://awardtape.com/contracts/2026-11-12/)\n* **Contract Type:** Firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) small-business set-aside with a five-year ordering period ending November 11, 2031 [highergov.com](https://www.highergov.com/news/hardwick-tactical-wins-20-million-air-force-iwol-6500205/)\n* **Scope:** Flame-resistant Intermediate Weather Outer Layer (IWOL) jackets in sage green and Operational Camouflage Pattern (OCP) for the U.S. Air Force (up to a maximum of 47,250 units) [highergov.com](https://www.highergov.com/news/hardwick-tactical-wins-20-million-air-force-iwol-6500205/) [cleat.ai](https://www.cleat.ai/government/contracts/jacket-af-iwol-flame-resistant-5078)\n\nAdditionally, a delivery order under this contract (`SPE1C127F0999`) was awarded to Hardwick Tactical on December 3, 2026, for **$1,480,752.00** [cleat.ai](https://www.cleat.ai/government/contracts/jacket-af-iwol-flame-resistant-5078).",
+ "extracted": "Hardwick Tactical Corp. | $20,240,482 | 2026-11-12 | awardtape.com/awards/spe1c127d0014/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.021088000000000003,
+ "seconds": 11.626,
+ "error": null
+}

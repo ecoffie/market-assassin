@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "The Boeing Co. | $80,000,000 | 2026-10-16 | [forth.news](https://www.forth.news/lists/dod/Cg6e8HrsdRRDkNdLaz4Ls)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.023341,
+ "seconds": 12.618,
+ "error": null
+}

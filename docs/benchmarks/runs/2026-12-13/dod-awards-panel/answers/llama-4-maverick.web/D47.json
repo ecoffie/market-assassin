@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Crowley Government Services Inc. | 270425765 | 2026-11-20 | https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00768925,
+ "seconds": 2.324,
+ "error": null
+}

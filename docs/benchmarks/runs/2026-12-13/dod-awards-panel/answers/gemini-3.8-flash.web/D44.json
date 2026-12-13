@@ -1,0 +1,13 @@
+{
+ "id": "D44",
+ "piid": "W912EP27FA003",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Parsons Government Services Inc. | $45,728,493 | 2026-11-19 | https://awardtape.com/awards/w912ep27fa003/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0100915,
+ "seconds": 3.66,
+ "error": null
+}

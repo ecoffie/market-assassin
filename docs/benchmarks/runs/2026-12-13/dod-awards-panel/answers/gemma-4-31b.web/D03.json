@@ -1,0 +1,11 @@
+{
+ "id": "D03",
+ "piid": "N4008526C0029",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "Seaward Marine Corporation | $15,264,000 | 2026-09-29 | https://www.avocolab.com/government-contracts/428c1382f6e047c7aa68100f69bf6ef6",
+ "cost_usd": 0.007329695,
+ "seconds": 2.183,
+ "error": null
+}

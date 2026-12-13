@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't verify who won W912QR27FA007 or its value. I don't have a record of it, and I can't query contract databases, so I won't guess.\n\nHere is what the number itself suggests:\n- **W912QR** is the DoDAAC for the U.S. Army Corps of Engineers, Louisville District.\n- **27** would normally be the fiscal year, meaning FY2027, which starts October 2026. If that's right, the award may be very recent or the number may be a typo, since the sequence also looks slightly nonstandard. Delivery and task orders usually follow a pattern like W912QR-YY-F-NNNN.\n- **F** typically indicates a delivery or task order, often under a larger contract vehicle.\n\nTo find the awardee and value, you can check:\n1. **USAspending.gov**: search the award ID (PIID) for the recipient and obligated amount.\n2. **SAM.gov**: contract opportunities and award notices, or FPDS data via contract data reports.\n3. **FPDS.gov**: the Federal Procurement Data System, which has detailed award records.\n4. **War.gov/defense.gov contract announcements**: daily postings for awards over $7.5 million.\n5. **USACE Louisville District contracting office**: a FOIA request or public affairs inquiry if the databases don't show it.\n\nIf you can share where you saw the number, or the project or description, I can help work out what it likely refers to or double-check the formatting.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0083077,
+ "seconds": 7.604,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or value for contract **FA8773-27-D-0001** from the information available to me. The “27” indicates a fiscal year 2027 contract number.\n\nYou can search the number on [USAspending.gov](https://www.usaspending.gov/) for the awardee and reported amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0023028000000000002,
+ "seconds": 7.757,
+ "error": null
+}

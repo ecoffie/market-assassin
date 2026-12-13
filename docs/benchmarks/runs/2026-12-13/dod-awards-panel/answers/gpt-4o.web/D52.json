@@ -1,0 +1,11 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Carahsoft Technology Corp | 413793192 USD | 2026-11-25 | [ciomonitor.com](https://ciomonitor.com/articles/navy-hands-carahsoft-a-414m-enterprise-salesforce-contract)",
+ "cost_usd": 0.0122375,
+ "seconds": 1.37,
+ "error": null
+}

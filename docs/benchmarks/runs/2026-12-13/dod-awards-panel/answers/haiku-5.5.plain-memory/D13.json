@@ -1,0 +1,13 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up federal contract records, so I don't know who won N6600127D0006 or its value. You can find it here:\n\n- **USAspending.gov**: Search the contract number to see the awardee, obligated amount, period of performance, and description.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for contract action reports, including the vendor name and dollar values.\n- **SAM.gov**: Useful for contract opportunity notices and award notices, and for checking the awardee's registration.\n- **defense.gov contract announcements**: The DoD posts awards over $7.5 million daily, though smaller awards won't appear there.\n\nThe prefix N66001 usually indicates a Navy contracting office, often associated with the Naval Information Warfare Systems Command (NAVWAR) or its centers. Note that the number may be written in a different format in some databases (for example, N66001-27-D-0006), so try both if one search returns nothing. The \"D\" suggests an indefinite-delivery contract, so the total ceiling may differ from the amount actually obligated on individual task orders.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0005125,
+ "seconds": 5.831,
+ "error": null
+}

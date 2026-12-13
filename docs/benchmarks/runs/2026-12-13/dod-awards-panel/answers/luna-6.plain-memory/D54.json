@@ -1,0 +1,13 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t confirm a winner or dollar amount for **FA8121-27-D-B001**. The identifier appears to contain **“27,”** which in a DoD contract number usually indicates fiscal year 2027; it may be a future or mistyped award number. If you share where you found it—or check the number against USAspending.gov or FPDS—I can help identify the correct award.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003481,
+ "seconds": 5.181,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Advon Corp. | 22301940 | 2026-10-28 | https://newsfilter.io/articles/contracts-for-oct-28-2026-927d62e796ea5d909502924afdc7f270/content",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.041840775,
+ "seconds": 7.552,
+ "error": null
+}

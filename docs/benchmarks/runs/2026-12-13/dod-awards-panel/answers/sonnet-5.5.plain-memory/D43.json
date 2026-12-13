@@ -1,0 +1,13 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't verify who won contract HTC71127DE117 or its value. I don't have a reliable record of that award, and I don't want to guess at a company or dollar figure.\n\n**What the number suggests**\n- The prefix **HTC711** is, as far as I know, the DoD Activity Address Code for the U.S. Transportation Command (USTRANSCOM) contracting office at Scott AFB. Please verify that.\n- Federal contract numbers (PIIDs) are normally 13 characters, such as HTC711-XX-D-XXXX. The \"D\" usually marks an indefinite-delivery contract. The number you gave looks slightly off or may have lost its formatting, so check it against the source document.\n\n**Where to look it up**\n- **USAspending.gov**: search by \"Award ID\" (PIID). This is the easiest option and shows the recipient and obligated and potential values.\n- **SAM.gov**: contract data and awards. FPDS-NG has been folded into SAM.gov.\n- **FPDS.gov** (if still accessible to you): the original contract action reports.\n- **DoD daily contract announcements** (defense.gov/News/Contracts): awards over $7.5M are announced, and you can search by contract number.\n- **Your own records**: if the award is recent, the source of the number may list the vendor.\n\nIf you tell me where you found the number or paste the details, I can help interpret it, such as the contract type, the office, or the fiscal year.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.008147900000000001,
+ "seconds": 8.119,
+ "error": null
+}

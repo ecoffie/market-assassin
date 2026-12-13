@@ -1,0 +1,11 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "North Star Terminal & Stevedoring | 17473109 | 2026-11-16 | https://www.war.gov/News/Contracts/Contract/Article/4649088/contracts-for-nov-16-2026/",
+ "cost_usd": 0.056128,
+ "seconds": 7.739,
+ "error": null
+}

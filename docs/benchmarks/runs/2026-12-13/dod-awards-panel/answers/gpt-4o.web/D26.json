@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Butt Construction Company, Inc. | 23,424,500.00 USD | 2026-10-30 | [samclerk.com](https://samclerk.com/opportunity/dept-of-defense/W912QR61738886)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0123475,
+ "seconds": 1.766,
+ "error": null
+}

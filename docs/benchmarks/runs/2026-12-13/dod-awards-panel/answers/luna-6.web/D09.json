@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Shift5, Inc. | 99000000 | 2026-10-14 | https://www.awardtape.com/awards/w9128z26da020/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0206058,
+ "seconds": 5.906,
+ "error": null
+}

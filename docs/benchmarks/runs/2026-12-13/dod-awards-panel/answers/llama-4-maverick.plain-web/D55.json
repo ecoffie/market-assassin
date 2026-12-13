@@ -1,0 +1,13 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Sikorsky Aircraft Corp. won the Department of Defense contract N0001927C1006 for $1,800,000,000. The contract is a firm-fixed-price agreement to design, develop, produce, and deliver 25 uniquely configured MH-60R aircraft for the Coast Guard [awardtape.com](https://awardtape.com/awards/n0001927c1006/).",
+ "extracted": "Sikorsky Aircraft Corp. | 1800000000 | UNKNOWN | https://awardtape.com/awards/n0001927c1006/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00770175,
+ "seconds": 2.506,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D37",
+ "piid": "SPE1C127D0003",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Burlington Industries LLC won the Department of Defense contract SPE1C127D0003 for $224,373,811. This contract is a fixed-price, indefinite-delivery/indefinite-quantity contract for supplying cloth, including serge, elastique, tropical, heather charcoal, and dark blue cloth, to the Air Force and Space Force [highergov.com](https://www.highergov.com/news/burlington-industries-wins-224-million-dla-contra-6500188/).",
+ "extracted": "Burlington Industries LLC | $224,373,811 | UNKNOWN | https://www.highergov.com/news/burlington-industries-wins-224-million-dla-contra-6500188/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00785725,
+ "seconds": 3.313,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D56",
+ "piid": "W9115127DA002",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **W91151-27-D-A002** was awarded to **Training, Rehabilitation & Development Institute Inc.** (San Antonio, Texas) for **$19,829,957** [awardtape.com](https://awardtape.com/awards/w9115127da002/). \n\n**Key Details:**\n* **Branch / Activity:** U.S. Army (contracting activity: Army 418th Contracting Support Brigade, Fort Hood, Texas) [highergov.com](https://www.highergov.com/news/training-rehabilitation-development-institute-w-6502873/)\n* **Contract Type:** Firm-fixed-price [awardtape.com](https://awardtape.com/awards/w9115127da002/)\n* **Scope of Work:** Landscape services with ordering periods for Fort Hood, Texas [awardtape.com](https://awardtape.com/awards/w9115127da002/)",
+ "extracted": "Training, Rehabilitation & Development Institute Inc. | $19,829,957 | UNKNOWN | https://awardtape.com/awards/w9115127da002/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00990635,
+ "seconds": 5.402,
+ "error": null
+}

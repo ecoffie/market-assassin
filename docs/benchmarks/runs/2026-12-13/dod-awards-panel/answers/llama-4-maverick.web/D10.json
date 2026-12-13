@@ -1,0 +1,13 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Core Services Group Inc. | $263,855,666 | 2026-10-16 | https://www.avocolab.com/government-contracts/3725c76d9dca43d3b0a68ced239fe8d1",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0078005,
+ "seconds": 1.654,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "L3 Technologies, Inc. | $47,975,910 | 2026-11-23 | https://sam.gov/workspace/contract/opp/cf8a38bc2c38436eb680b13b92f063a5/view",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.01056625,
+ "seconds": 5.271,
+ "error": null
+}

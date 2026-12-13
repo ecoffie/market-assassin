@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find who won contract N6117726C2307 or how much it was worth. Two searches returned nothing that mentions that contract number. The results were only general War.gov (DoD) daily contract announcement pages, and none of them showed the number or an award tied to it.\n\nSome possible reasons:\n- **Below the threshold:** The DoD only posts contracts valued at $7.5 million or more in its daily announcements. If this one is smaller, it won't be listed there.\n- **Not indexed:** The announcement may exist but not be searchable by contract number.\n\nYou can look it up directly in these places:\n- **SAM.gov or USAspending.gov:** Search the award by its PIID (the contract number). Both show the awardee and the obligated amount.\n- **FPDS.gov (Federal Procurement Data System):** This is the official record for contract actions.\n- **War.gov daily contract announcements:** If you know the approximate award date, browse that day's page and search it for the number.\n\nIf you know the date, the awardee, or the contracting office, I can search again with that detail.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0548011,
+ "seconds": 8.125,
+ "error": null
+}

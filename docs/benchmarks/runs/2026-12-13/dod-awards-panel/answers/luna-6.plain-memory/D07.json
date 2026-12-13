@@ -1,0 +1,13 @@
+{
+ "id": "D07",
+ "piid": "FA910127DB001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an awardee or amount for **FA9101-27-D-B001**. The number appears to indicate a fiscal-year 2027 contract, but the identifier alone doesn’t confirm that it has been awarded. If you share the solicitation or award notice, I can help identify the winner and value.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.000484,
+ "seconds": 7.881,
+ "error": null
+}

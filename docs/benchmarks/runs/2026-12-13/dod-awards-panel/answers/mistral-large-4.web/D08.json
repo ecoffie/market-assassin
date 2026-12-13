@@ -1,0 +1,11 @@
+{
+ "id": "D08",
+ "piid": "N0002427C2133",
+ "model": "mistralai/mistral-large-4-0",
+ "served_model": "mistralai/mistral-large-4-0",
+ "arm": "web",
+ "answer": "Huntington Ingalls Inc.-Newport News Shipbuilding | 56178573 | 2026-10-13 | https://awardtape.com/awards/n0002427c2133/",
+ "cost_usd": 0.0097272,
+ "seconds": 7.422,
+ "error": null
+}

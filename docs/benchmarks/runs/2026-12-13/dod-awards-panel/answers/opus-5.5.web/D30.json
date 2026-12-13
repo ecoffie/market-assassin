@@ -1,0 +1,11 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Computer World Services Corp. | 33842284 | 2026-11-04 | https://www.war.gov/News/Contracts/Contract/Article/4641708/contracts-for-nov-4-2026/",
+ "cost_usd": 0.181352,
+ "seconds": 10.012,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The contract went to **SpaceX**, and the Space Development Agency awarded it. The initial value is about **$9.9 million**, with a possible maximum of about **$12.7 million**.\n\n- **Scope:** It covers a risk-reduction study of SpaceX's Plug and Play Laser (\"Plaser\"), delivery of representative hardware, and integration support for missile warning and tracking systems. The work includes a risk reduction study, delivery of representative hardware, and technical support for integration with missile warning and tracking systems.\n- **Amount:** Sources report the initial figure as $9,921,992 in fiscal 2026 RDT&E funds, being obligated at the time of award. The ceiling with options is higher: the options could increase its maximum value to approximately $12.7 million. The higher amount is not guaranteed and depends on the exercise of those options.\n- **Timing and place:** The award date was November 9, 2026, and work will be performed in Hawthorne, California; and Redmond, Washington, and is expected to be completed by Oct. 7, 2027.\n- **Competition:** It was competitive, under the Systems, Technologies, and Emerging Capabilities Broad Agency Announcement.",
+ "extracted": "SpaceX | $9,921,992 | 2026-11-09 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.012097400000000001,
+ "seconds": 6.608,
+ "error": null
+}
