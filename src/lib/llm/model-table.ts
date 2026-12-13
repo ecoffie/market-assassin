@@ -16,7 +16,7 @@
  */
 import { CLAUDE_FAST_MODEL, CLAUDE_PREMIUM_MODEL, CLAUDE_QUALITY_MODEL, claudeModelFromEnv } from './claude-models';
 import { GROQ_FAST_MODEL, GROQ_LARGE_MODEL, groqModelFromEnv } from './groq-models';
-import { allowedOrDefault } from './model-makers';
+import { allowedOrDefault, isAllowedModel, providerServesModel } from './model-makers';
 
 export type ModelProvider = 'openai' | 'anthropic' | 'groq' | 'grok';
 
@@ -54,7 +54,13 @@ type Env = Record<string, string | undefined>;
 
 /** The model a slot resolves to under `env` (defaults to process.env, read at call time). */
 export function resolveSlot(slot: ModelSlot, env: Env = process.env): string {
-  const raw = slot.env ? env[slot.env] : undefined;
+  let raw = slot.env ? env[slot.env] : undefined;
+  // An override naming a model this slot's provider does not serve (a Claude id on the OpenAI slot) would fail on
+  // every call: it is logged and the default is used (fail closed). Disallowed makers are refused below.
+  if (raw?.trim() && isAllowedModel(raw) && !providerServesModel(slot.provider, raw.trim())) {
+    console.warn(`[model-guard] refused ${slot.env}=${JSON.stringify(raw)} (${slot.provider} does not serve it); using ${slot.default}`);
+    raw = undefined;
+  }
   if (slot.groq) return groqModelFromEnv(raw, slot.default);
   // Allowed makers only (model-makers.ts): a refused override is logged and the default is used (fail closed).
   const allowed = raw ? allowedOrDefault(raw, slot.default, slot.env ?? slot.id) : raw;
