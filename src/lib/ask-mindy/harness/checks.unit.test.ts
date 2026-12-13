@@ -9,7 +9,7 @@ import { claimViolations, createHarness } from './index';
 import { nameViolations } from './names';
 import { claimFixV2, firstValueStyle, requirementsForV2 } from './requirements';
 import {
-  asksRecentAward, dataCurrentThrough, keywordAnswerIssues, keywordsNarrowedByCaller, missingDataCutoff, noneClaimsInListing, ungroundedVehicles, unsupportedIds,
+  asksRecentAward, keywordAnswerIssues, lagApplies, keywordsNarrowedByCaller, missingDataCutoff, noneClaimsInListing, ungroundedVehicles, unsupportedIds,
 } from './checks';
 
 const RECORD = '{"contract_id":"CONT_AWD_15JA6623F00000024_1501_47QREA22D001L_4732","piid":"15JA6623F00000024","incumbent_name":"CONCORD PROFESSIONAL SERVICES, INC.","description":"FRAUD EXAMINER INVESTIGATOR SERVICES","total_obligation":507509.08,"period_of_performance_current_end":"2027-03-14","place_of_performance_state":"TN"}';
@@ -51,7 +51,7 @@ describe('r10:R1 runs 1 and 3: "none found" inside an answer that lists records'
   });
 });
 
-describe('r10:R10 run 1: a recent award "not found" without the data date', () => {
+describe('r10:R10 run 1: a recent Defense award "not found" without the delay window', () => {
   const q = 'Who won the Navy business management support services contract in October 2026?';
   const today = new Date('2026-12-13T15:00:00Z');
   const answer = 'I still could not identify the October 2026 winner. Defense contract data is published on a 90-day delay, so recent awards may not be published yet.';
@@ -60,14 +60,19 @@ describe('r10:R10 run 1: a recent award "not found" without the data date', () =
     expect(asksRecentAward('Who won the Navy business management contract in October 2024?', today)).toBe(false);
     expect(asksRecentAward('Where is the least competition for roofing?', today)).toBe(false);
   });
-  it('asks for the cutoff line, with the date when a tool reported one', () => {
-    expect(missingDataCutoff(q, answer, '{"as_of":"2026-12-13"}', today)).toEqual(['recent award question without the data cutoff: say that awards newer than about 90 days may not be published yet']);
-    const ev = '{"coverage":{"dataset":"recipients_rollup","data_current_through":"2026-12-03"}}';
-    expect(dataCurrentThrough(ev)).toBe('2026-12-03');
-    expect(claimFixV2(missingDataCutoff(q, answer, ev, today))).toMatch(/current through 2026-12-03, and awards newer than that may not be published yet/);
+  it('asks for the window line on a Defense buyer, with no data date', () => {
+    expect(missingDataCutoff(q, answer, '{"as_of":"2026-12-13"}', today)).toEqual(['recent award question without the reporting-delay window: add that awards newer than about 90 days may not be published yet']);
+    const note = claimFixV2(missingDataCutoff(q, answer, '', today));
+    expect(note).toMatch(/newer than about 90 days may not be published yet/);
+    expect(note).toMatch(/Give no data date/);
   });
-  it('is quiet when the answer already says it', () => {
-    expect(missingDataCutoff(q, `${answer} Mindy's award records are current through 2026-12-03.`, '', today)).toEqual([]);
+  it('no delay line for a civilian buyer, or when the tool says the delay does not apply (Codex review)', () => {
+    expect(missingDataCutoff('Who won the VA janitorial award last month?', 'No award found.', '{"results":[]}', today)).toEqual([]);
+    expect(lagApplies('Who won the Navy award last month?', '{"_meta":{"lag":{"rule":"dod_90_day","applies":false}}}')).toBe(false);
+    expect(lagApplies('Who won the VA award last month?', '{"_meta":{"lag":{"rule":"dod_90_day","applies":"unknown"}}}')).toBe(true);
+  });
+  it('is quiet when the answer already names the window', () => {
+    expect(missingDataCutoff(q, `${answer} Awards newer than about 90 days may not appear yet.`, '', today)).toEqual([]);
   });
 });
 
@@ -137,6 +142,10 @@ describe('name check: fewer false flags, same catches (re-run replay: 14 flags o
   it('still catches an invented office, with or without an acronym in front', () => {
     expect(nameViolations('Contact the Fort Worth District.', ev)).toHaveLength(1);
     expect(nameViolations('Contact USACE Fort Worth District.', ev)).toHaveLength(1);
+  });
+  it('never trims an upper-case word that is part of a company name (Codex review)', () => {
+    expect(nameViolations('ACME CLEANING LLC holds it.', 'MARFRAN CLEANING LLC')).toHaveLength(1);
+    expect(nameViolations('USDA Forest Service buys it.', 'FOREST SERVICE')).toEqual([]);
   });
 });
 

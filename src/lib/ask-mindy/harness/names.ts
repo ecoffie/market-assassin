@@ -82,7 +82,14 @@ export function namesIn(answer: string): string[] {
 
 /** Role words and short all-caps acronyms that sit next to a name without being part of it ("Incumbent X LLC", "USDA Forest Service", "Womack Army Medical Center O&M"). */
 const ROLE_WORDS = new Set(['incumbent', 'holder', 'awardee', 'winner', 'prime', 'vendor', 'contractor', 'current', 'former']);
-const EDGE_TOKEN = (w: string) => ROLE_WORDS.has(bare(w).toLowerCase()) || /^[A-Z&]{2,7}$/.test(bare(w)) || /&/.test(w);
+/**
+ * Only KNOWN agency acronyms are trimmed in front, never an arbitrary upper-case word: "ACME CLEANING LLC" must not
+ * become "CLEANING LLC" (Codex review of #3411). At the end, only a work or status tag ("O&M", "SDVOSB").
+ */
+const AGENCY_PREFIX = new Set(['USDA', 'NASA', 'USACE', 'DOD', 'DOE', 'DHS', 'DOJ', 'DOI', 'DOT', 'VA', 'GSA', 'DLA', 'DISA', 'HHS', 'EPA', 'NAVFAC', 'NAVSEA', 'NAVAIR', 'NAVSUP', 'USAF', 'USMC', 'USCG', 'SOCOM', 'CMS', 'NIH', 'FAA', 'DOS', 'USPS']);
+const STATUS_SUFFIX = new Set(['SDVOSB', 'VOSB', 'WOSB', 'EDWOSB', 'HUBZONE', '8(A)']);
+const LEAD_TOKEN = (w: string) => ROLE_WORDS.has(bare(w).toLowerCase()) || AGENCY_PREFIX.has(bare(w).toUpperCase());
+const TAIL_TOKEN = (w: string) => /&/.test(w) || STATUS_SUFFIX.has(bare(w).toUpperCase());
 
 /**
  * The pieces of a name span to ground: a span the regex joined across a possessive ("HP Group's Camp Lejeune"), an
@@ -93,13 +100,14 @@ const EDGE_TOKEN = (w: string) => ROLE_WORDS.has(bare(w).toLowerCase()) || /^[A-
 function pieces(name: string): string[] {
   const parts = name.split(/['’]s\s+|\s+and\s+/i).flatMap((p) => {
     const ws = p.split(/\s+/);
-    const i = ws.findIndex((w, k) => k < ws.length - 1 && LEGAL_SUFFIX.includes(bare(w)));
+    const legal = new Set(LEGAL_SUFFIX.map((x) => x.toLowerCase()));
+    const i = ws.findIndex((w, k) => k < ws.length - 1 && legal.has(bare(w).toLowerCase()));
     return i >= 0 ? [ws.slice(0, i + 1).join(' '), ws.slice(i + 1).join(' ')] : [p];
   });
   return parts.map((p) => {
     const ws = p.split(/\s+/).filter(Boolean);
-    while (ws.length > 2 && EDGE_TOKEN(ws[0])) ws.shift();
-    while (ws.length > 2 && EDGE_TOKEN(ws[ws.length - 1]) && !LEGAL_SUFFIX.includes(bare(ws[ws.length - 1]))) ws.pop();
+    while (ws.length > 2 && LEAD_TOKEN(ws[0])) ws.shift();
+    while (ws.length > 2 && TAIL_TOKEN(ws[ws.length - 1])) ws.pop();
     return stripPossessive(ws.join(' '));
   }).filter((p) => isOrgName(p));
 }
