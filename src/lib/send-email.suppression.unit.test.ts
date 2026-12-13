@@ -15,6 +15,7 @@ const h = vi.hoisted(() => {
   return {
     resendSend: vi.fn(async () => ({ data: { id: 'msg_1' }, error: null })),
     suppressed: new Set<string>(),
+    suppressionThrows: false,
     tablesRead: [] as string[],
   };
 });
@@ -34,11 +35,14 @@ vi.mock('@supabase/supabase-js', () => ({
         select: () => b,
         gte: () => b,
         eq: (col: string, val: unknown) => { filters[col] = val; return b; },
-        maybeSingle: async () => ({
+        maybeSingle: async () => {
+          if (table === 'email_suppressions' && h.suppressionThrows) throw new Error('fetch failed');
+          return {
           data: table === 'email_suppressions' && h.suppressed.has(String(filters.user_email))
             ? { reason: 'hard_bounce' } : null,
           error: null,
-        }),
+          };
+        },
         insert: async () => ({ error: null }),
         then: (resolve: (v: unknown) => void) => resolve({ count: 0, error: null }),
       });
@@ -54,6 +58,7 @@ const base = { subject: 's', html: '<p>hi</p>' };
 beforeEach(() => {
   h.resendSend.mockClear();
   h.suppressed.clear();
+  h.suppressionThrows = false;
   h.tablesRead.length = 0;
 });
 
@@ -70,6 +75,15 @@ describe('sendEmail — mailbox suppression at the provider boundary', () => {
     for (const emailType of ['weekly_alert', 'saved_search_alert', 'pursuit_change_alert', undefined, 'upgrade_drip_d1']) {
       expect(await sendEmail({ ...base, to: 'dead@corp.com', emailType })).toBe(false);
     }
+    expect(h.resendSend).not.toHaveBeenCalled();
+  });
+
+  it('a suppression lookup that THROWS blocks the send (fails closed) as suppression_check_failed', async () => {
+    h.suppressionThrows = true;
+    const reasons: string[] = [];
+    const ok = await sendEmail({ ...base, to: 'live@corp.com', emailType: 'daily_alert', onBlocked: (r) => reasons.push(r) });
+    expect(ok).toBe(false);
+    expect(reasons).toEqual(['suppression_check_failed']);
     expect(h.resendSend).not.toHaveBeenCalled();
   });
 

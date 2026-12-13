@@ -242,21 +242,29 @@ async function emailGuardBlock(to: string, emailType: string | undefined, transa
   // it only shapes the alert crons' audiences — so turning alerts off can never block
   // security mail.
   if (transactional || isTransactionalType(emailType)) return null;
+  // 1) Suppression list (unsubscribe / complaint / bounce / frequency). A lookup that THROWS (client construction,
+  //    network) fails closed exactly like one that returns an error: the outer catch below fails OPEN, for the cap.
+  let supp: { reason: string } | null;
+  let suppErr: unknown;
+  try {
+    ({ data: supp, error: suppErr } = await getSupabase().from('email_suppressions').select('reason').eq('user_email', email).maybeSingle());
+  } catch (e) {
+    console.error('[SendEmail] suppression lookup threw (blocking):', e);
+    return 'suppression_check_failed';
+  }
+  // SUPPRESSION FAILS CLOSED. The blanket fail-open below is right for the CAP -- a guard
+  // bug must not block mail someone is waiting for -- but it is wrong here. A failed
+  // lookup and "not suppressed" are indistinguishable, and getting it wrong means mailing
+  // someone who unsubscribed or filed a complaint. That is a legal and deliverability
+  // problem, not an inconvenience, and it is unrecoverable once sent.
+  //
+  // Skipping one email to someone who was probably fine costs almost nothing. Sending one
+  // to someone who asked us to stop costs the sender reputation every Mindy email depends
+  // on. Asymmetric risk, so the tie goes to not sending.
+  if (suppErr) return 'suppression_check_failed';
+  if (supp) return `suppressed:${supp.reason}`;
   try {
     const sb = getSupabase();
-    // 1) Suppression list (unsubscribe / complaint / bounce / frequency).
-    const { data: supp, error: suppErr } = await sb.from('email_suppressions').select('reason').eq('user_email', email).maybeSingle();
-    // SUPPRESSION FAILS CLOSED. The blanket fail-open below is right for the CAP -- a guard
-    // bug must not block mail someone is waiting for -- but it is wrong here. A failed
-    // lookup and "not suppressed" are indistinguishable, and getting it wrong means mailing
-    // someone who unsubscribed or filed a complaint. That is a legal and deliverability
-    // problem, not an inconvenience, and it is unrecoverable once sent.
-    //
-    // Skipping one email to someone who was probably fine costs almost nothing. Sending one
-    // to someone who asked us to stop costs the sender reputation every Mindy email depends
-    // on. Asymmetric risk, so the tie goes to not sending.
-    if (suppErr) return 'suppression_check_failed';
-    if (supp) return `suppressed:${supp.reason}`;
     // 2) Per-recipient daily cap across every stream — EXCEPT cap-exempt event
     //    sequences (Mindy Launch), which the registrant expects on the day.
     if (emailType && CAP_EXEMPT_TYPES.has(emailType)) return null;
