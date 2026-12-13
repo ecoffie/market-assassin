@@ -483,6 +483,16 @@ describe('Mindy Agent Harness in research mode (ASK_MINDY_HARNESS)', () => {
     expect((await savedTrace())?.harness).toBeUndefined();
   });
 
+  it('a harness turn that errors still carries the harness marker in its trace', async () => {
+    harnessOn();
+    h.create.mockReset();
+    h.create.mockImplementation(async () => { throw Object.assign(new Error('overloaded'), { status: 529 }); });
+    await ask(RQ);
+    const trace = await savedTrace();
+    expect(trace?.stop).toBe('error');
+    expect(trace?.harness).toMatchObject({ version: 'v2+names', question_type: 'contact' });
+  });
+
   it('ASK_MINDY_HARNESS_MODEL and _EFFORT move only harness turns', async () => {
     harnessOn(); process.env.ASK_MINDY_HARNESS_MODEL = 'claude-haiku-5-5'; process.env.ASK_MINDY_HARNESS_EFFORT = 'medium';
     await ask(RQ);

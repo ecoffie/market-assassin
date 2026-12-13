@@ -1616,6 +1616,8 @@ export async function POST(request: NextRequest) {
               ...(connectedFiles?.block ? { connected_files: connectedFiles.read } : {}),
               ...(researchCap ? { research_cap: { plan: researchCap.plan, cap: researchCap.cap, used: researchCap.used, ...(researchCap.countUnknown ? { count_unknown: true } : {}) } } : {}),
             };
+            // Marked before the loop runs, so a harness turn that errors is still attributed to the harness arm.
+            if (harness) rmTrace.harness = { version: HARNESS_VERSION, question_type: harness.type };
             // Awaited: after() keeps the function alive only until this turn settles, so the save must finish first.
             const finish = async (answer: string, extra: Record<string, unknown> = {}, sources: typeof turnSources = []) => {
               send({ type: 'token', content: answer });
@@ -1822,6 +1824,7 @@ export async function POST(request: NextRequest) {
               });
               Object.assign(rmTrace, {
                 stop: 'error', calls: callLog,
+                ...(harness ? { harness: { version: HARNESS_VERSION, question_type: harness.type, continuations: harness.continuations, log: harness.log } } : {}),
                 error: { class: failure.class, status: failure.status, message: failure.message, ...(failure.progress ? { steps: failure.progress.steps, call_count: failure.progress.calls } : {}) },
               });
               await finish(failureReason === 'provider_quota' ? RESEARCH_UNAVAILABLE_MESSAGE : RESEARCH_FAILED_MESSAGE, {}, rmSources);
