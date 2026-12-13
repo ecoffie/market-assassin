@@ -14,13 +14,13 @@ export type Mode = (typeof MODES)[number];
 
 export const STATUSES = [
   'new', 'drafted', 'spec_passed', 'ready',
-  'shadow_logged', 'awaiting_approval', 'approved', 'sent',
+  'shadow_logged', 'awaiting_approval', 'approved', 'sending', 'sent',
   'rejected', 'suppressed', 'blocked', 'closed',
 ] as const;
 export type Status = (typeof STATUSES)[number];
 
 /** Rows a duplicate trigger must not re-create (mirrors uq_growth_agent_queue_open_stage). */
-export const OPEN_STATUSES: readonly Status[] = ['new', 'drafted', 'spec_passed', 'ready', 'awaiting_approval', 'approved'];
+export const OPEN_STATUSES: readonly Status[] = ['new', 'drafted', 'spec_passed', 'ready', 'awaiting_approval', 'approved', 'sending'];
 
 export const MAX_ATTEMPTS = 3;
 export const BREAKER_FAILURES = 3;
