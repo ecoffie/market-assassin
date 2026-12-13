@@ -78,6 +78,7 @@ import { createChatToolExecutor, type ChatExecutionRecord } from '@/lib/chat/cha
 import { resolveChatActingScope, vaultEmailFor } from '@/lib/chat/chat-acting-scope';
 import type { BidderProfile } from '@/lib/proposal/types';
 import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
+import { createContactFilter } from '@/lib/chat/contact-filter';
 import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, resolveAnswerReasoningEffort, type PlannerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { stagingModelConfig, STAGING_CONFIG_HEADER } from '@/lib/chat/staging-model-config';
@@ -3231,6 +3232,23 @@ export async function POST(request: NextRequest) {
         let finishReason: string | null = null;
         // Tool-call markup never reaches the customer as answer text (see tool-markup-filter.ts).
         const markupFilter = createMarkupFilter();
+        // Phones and emails are checked against this turn's tool results, the customer's messages and earlier answers
+        // (already filtered) before they are shown; one that is in none of them is replaced (contact-filter.ts, A1 B3).
+        // Assistant text counts only from earlier turns (before this turn's customer message): this turn's planner
+        // text has never been filtered, so it cannot vouch for the answer. Attached and connected files, the selected
+        // notice card, the document being revised and the customer's own profile count (the same sources the post-answer grounding check reads).
+        const evidenceMsgs = messages as Array<{ role?: string; content?: unknown }>;
+        const lastCustomerIdx = userTurnIdx;
+        const contactFilter = createContactFilter([
+          ...evidenceMsgs
+            .filter((m, i) => m.role === 'tool' || m.role === 'user' || (m.role === 'assistant' && i < lastCustomerIdx))
+            .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))),
+          documentContext?.block ?? '',
+          connectedFiles?.block ?? '',
+          cardContext?.block ?? '',
+          userProfileBlock,
+          revision?.block ?? '',
+        ].join('\n'));
 
         while (true) {
           // Nobody is reading: stop the provider stream instead of generating unread tokens.
@@ -3266,7 +3284,7 @@ export async function POST(request: NextRequest) {
               const delta = parsed?.choices?.[0]?.delta?.content;
               const fr = parsed?.choices?.[0]?.finish_reason;
               if (typeof fr === 'string' && fr) finishReason = fr;
-              const shown = typeof delta === 'string' && delta.length > 0 ? markupFilter.push(delta) : '';
+              const shown = typeof delta === 'string' && delta.length > 0 ? contactFilter.push(markupFilter.push(delta)) : '';
               if (shown.length > 0) {
                 assistantContent += shown;
                 // With a verified list on screen, the analysis is checked before it is shown (see below).
@@ -3285,7 +3303,8 @@ export async function POST(request: NextRequest) {
           }
         }
         {
-          const tail = markupFilter.end();
+          const tail = contactFilter.push(markupFilter.end()) + contactFilter.end();
+          if (contactFilter.redacted().length) turnTrace.notices.push(`contacts_redacted:${contactFilter.redacted().length}`);
           if (tail) {
             assistantContent += tail;
             if (!renderedRecords.length && !deferAnswerTokens) send({ type: 'token', content: tail });
