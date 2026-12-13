@@ -280,9 +280,10 @@ export async function decide(
     return { ok: false, message: `#${id} changed while approving (another approval is sending it); re-read it` };
   }
   try {
-    const res = await sendClaimed(sb, stripe, row, 'approved');
+    // Nothing sent → back to awaiting_approval, so the human can approve again ('approved' has no retry path).
+    const res = await sendClaimed(sb, stripe, row, 'awaiting_approval');
     if (res.sent) return { ok: true, message: `#${id} sent to ${res.to}` };
-    if (res.status === 'approved') return { ok: false, message: `#${id} approved but the email guard refused the send` };
+    if (res.status === 'awaiting_approval') return { ok: false, message: `#${id} not sent: the email guard refused it; still awaiting approval, approve again to retry` };
     return { ok: false, message: `#${id} not sent: ${res.why}` };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) };

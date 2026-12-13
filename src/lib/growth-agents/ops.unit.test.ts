@@ -152,6 +152,26 @@ describe('sender claims a row before emailing (P1: no duplicate emails)', () => 
     expect(tables.growth_agent_queue[0].status).toBe('sent');
   });
 
+  it('an approval whose pre-send check fails stays retryable', async () => {
+    const tables: Tables = {
+      growth_agent_queue: [queueRow({ status: 'awaiting_approval' })],
+      growth_agent_workflow_state: autonomous(), growth_agent_outreach_log: [],
+    };
+    const sb = fakeDb(tables);
+    const down = fakeStripe({ subs: [] });
+    (down as unknown as { subscriptions: { list: () => Promise<never> } }).subscriptions.list = async () => { throw new Error('stripe down'); };
+    slowSend(true);
+
+    const first = await decide(sb, down, 1, true, '', 'on');
+    expect(first.ok).toBe(false);
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(tables.growth_agent_queue[0].status).toBe('awaiting_approval');
+
+    const second = await decide(sb, fakeStripe({ subs: [sub('sub_m', 'past_due')] }), 1, true, '', 'on');
+    expect(second.ok).toBe(true);
+    expect(tables.growth_agent_queue[0].status).toBe('sent');
+  });
+
   it('an email call that errors leaves the row in "sending" and is never retried automatically', async () => {
     const tables: Tables = { growth_agent_queue: [queueRow()], growth_agent_workflow_state: autonomous(), growth_agent_outreach_log: [] };
     const sb = fakeDb(tables);
