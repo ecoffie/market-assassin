@@ -12,7 +12,7 @@ import { HOW_THEY_BUY_NOW_RULES } from './how-they-buy-now';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { TokenUsage } from '@/lib/llm/usage-normalize';
 import { MCP_CONNECTOR_INSTRUCTIONS } from '@/lib/mcp/schedule-discovery';
-import { ungroundedFiguresInText } from './figure-grounding';
+import { ungroundedFiguresInText, groundedFiguresInText, ungroundedContactsInText, redactUngroundedContacts } from './figure-grounding';
 import { DISCLOSED_LEAD } from './intelligence-gate';
 import { COMPETITION_AND_START_PLAYBOOK } from './competition-playbook';
 import { ANSWER_TRUST_RULES } from './answer-trust-rules';
@@ -191,10 +191,10 @@ export function toAnthropicTools(defs: OpenAiToolDef[]): AnthropicToolDef[] {
 }
 
 /** Full result up to the ceiling; a longer one is cut with a visible marker (never silently). */
-export function fullResult(content: string, ceiling: number = RESULT_CEILING_CHARS): { content: string; cut: number } {
-  if (content.length <= ceiling) return { content, cut: 0 };
-  const cut = content.length - ceiling;
-  return { content: `${content.slice(0, ceiling)}\n[... ${cut} more characters of this result were not shown]`, cut };
+export function fullResult(content: string): { content: string; cut: number } {
+  if (content.length <= RESULT_CEILING_CHARS) return { content, cut: 0 };
+  const cut = content.length - RESULT_CEILING_CHARS;
+  return { content: `${content.slice(0, RESULT_CEILING_CHARS)}\n[... ${cut} more characters of this result were not shown]`, cut };
 }
 
 export interface ResearchCall { id: string; name: string; input: Record<string, unknown> }
@@ -322,16 +322,11 @@ export async function runResearchLoop(a: {
   maxCalls?: number;
   now?: () => number;
   effort?: string;
-  /** Model steps before the forced final answer (default MAX_STEPS). The harness uses its evaluated 20. */
-  maxSteps?: number;
-  /** Characters of each tool result shown to the model (default RESULT_CEILING_CHARS). */
-  resultCeilingChars?: number;
   /**
-   * Completion gate (Mindy Agent Harness, ASK_MINDY_HARNESS): called when the model answers without a tool call
-   * before any limit was reached. A returned note sends the model back (tools stay on); null accepts the answer.
-   * Absent: the loop ends at the model's first answer, exactly as before.
+   * Harness v2 (src/lib/ask-mindy/harness, ASK_MINDY_HARNESS, preview + allowlist only). When the model answers with no
+   * tool call, the harness may send it back (a continuation, the final step or a claim fix). Absent = unchanged loop.
    */
-  review?: (a: { draft: string; calls: ReadonlyArray<{ tool: string; content: string; isError?: boolean }>; evidence: string; step: number }) => string | null;
+  harness?: { onAnswer(answer: string, calls: Array<{ tool: string; result_excerpt: string; is_error?: boolean }>): string | null };
 }): Promise<LoopResult> {
   const now = a.now ?? Date.now;
   const t0 = now();
@@ -350,14 +345,13 @@ export async function runResearchLoop(a: {
   let calls = 0;
   let steps = 0;
   let forced: StopReason | null = null;
-  const maxSteps = a.maxSteps ?? MAX_STEPS;
-  const ceiling = a.resultCeilingChars ?? RESULT_CEILING_CHARS;
-  const callLog: Array<{ tool: string; content: string; isError?: boolean }> = [];
+  /** The turn's tool calls and results, for the harness evidence check (collected only when a harness is set). */
+  const harnessCalls: Array<{ tool: string; result_excerpt: string; is_error?: boolean }> = [];
 
   while (true) {
     if (!forced) {
       if (calls >= synthesisAt) forced = 'max_calls';
-      else if (steps >= maxSteps) forced = 'max_steps';
+      else if (steps >= MAX_STEPS) forced = 'max_steps';
       else if (now() >= writingFrom || left() < FINAL_RESERVE_MS) forced = 'deadline';
       if (forced) {
         a.onFinalStep?.(forced);
@@ -432,11 +426,10 @@ export async function runResearchLoop(a: {
       calls += run.length;
       if (a.reportTool && run.some((c) => c.name === a.reportTool)) reportDone = true;
       const blocks: Array<Record<string, unknown>> = results.map((r) => {
-        const f = fullResult(r.content, ceiling);
-        const tool = run.find((c) => c.id === r.id)?.name ?? '';
-        if (f.cut) resultsCut.push({ tool, chars: f.cut });
+        const f = fullResult(r.content);
+        if (f.cut) resultsCut.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', chars: f.cut });
         evidence.push(r.content);
-        callLog.push({ tool, content: r.content, ...(r.isError ? { isError: true } : {}) });
+        if (a.harness) harnessCalls.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', result_excerpt: r.content, ...(r.isError ? { is_error: true } : {}) });
         return { type: 'tool_result', tool_use_id: r.id, content: f.content, ...(r.isError ? { is_error: true } : {}) };
       });
       for (const u of over) blocks.push({ type: 'tool_result', tool_use_id: String(u.id), content: 'Not run: the tool-call limit for this answer was reached. Answer from what you have.', is_error: true });
@@ -444,12 +437,13 @@ export async function runResearchLoop(a: {
       continue;
     }
     const text = textOf(res.content as Array<{ type: string; text?: string }>);
-    // The completion gate: Mindy's code decides whether this answer may ship or research continues.
-    if (a.review && text && !forced && res.stop_reason !== 'max_tokens') {
-      const note = a.review({ draft: text, calls: callLog, evidence: evidence.join('\n'), step: steps });
-      if (note) {
+    // Harness v2: Mindy checks the answer in code; it may send the model back once more. Never after a forced stop (a
+    // limit or the deadline), never on a cut-off step, and never without time left for another step.
+    if (a.harness && text && !forced && res.stop_reason !== 'max_tokens' && left() > FINAL_RESERVE_MS) {
+      const next = a.harness.onAnswer(text, harnessCalls);
+      if (next) {
         msgs.push({ role: 'assistant', content: res.content as unknown as Array<Record<string, unknown>> });
-        msgs.push({ role: 'user', content: [{ type: 'text', text: note }] });
+        msgs.push({ role: 'user', content: [{ type: 'text', text: next }] });
         continue;
       }
     }
@@ -522,14 +516,30 @@ export async function groundAnswer(a: {
   text: string;
   evidence: string[];
   revise: (note: string) => Promise<string | null>;
-}): Promise<{ text: string; untraceable: string[]; revised: boolean; disclosed: boolean }> {
+}): Promise<{ text: string; untraceable: string[]; revised: boolean; disclosed: boolean; contacts_redacted?: string[] }> {
   const ev = a.evidence.join('\n');
   const first = ungroundedFiguresInText(a.text, ev);
-  if (!first.length) return { text: a.text, untraceable: [], revised: false, disclosed: false };
-  const revisedText = await a.revise(`These figures in your answer could not be traced to any tool result, page, attached file or customer message: ${first.join(', ')}. Rewrite the answer: keep a figure only if you can point to the result or attached file it came from (a figure an attached file states stays, attributed to the company's file), otherwise remove it or say it is not established. Do not call tools.`).catch(() => null);
-  const candidate = revisedText && revisedText.trim() ? revisedText : a.text;
+  const firstContacts = ungroundedContactsInText(a.text, ev);
+  if (!first.length && !firstContacts.length) return { text: a.text, untraceable: [], revised: false, disclosed: false };
+  const notes = [
+    first.length ? `These figures in your answer could not be traced to any tool result, page, attached file or customer message: ${first.join(', ')}.` : '',
+    firstContacts.length ? `These phone numbers or email addresses in your answer are in no tool result, page, attached file or customer message: ${firstContacts.join(', ')}. Remove each one, or replace it with the exact value a result returned.` : '',
+  ].filter(Boolean).join(' ');
+  const revisedText = await a.revise(`${notes} Rewrite the answer and change ONLY those values: keep a figure only if you can point to the result or attached file it came from (a figure an attached file states stays, attributed to the company's file), otherwise remove it or say it is not established. Every other figure, name and sentence was checked against the tool results and stays exactly as written. The tool results are not repeated in this step; that is expected, so do not mention it. Do not call tools.`).catch(() => null);
+  // In-app gate run 2026-12-13 (r10:R7, both arms): the rewrite cannot see the tool results, and once wiped every
+  // checked figure ("not established"). A rewrite that drops more checked figures than it was asked to fix is
+  // refused: the original answer is kept (contacts are still redacted below, figures disclosed).
+  const checked = groundedFiguresInText(a.text, ev);
+  const dropped = revisedText ? checked.filter((f) => !revisedText.includes(f)) : [];
+  const wiped = dropped.length > Math.max(2, first.length);
+  const used = !!revisedText && !!revisedText.trim() && !wiped;
+  let candidate = used ? revisedText! : a.text;
+  // A contact that survives the rewrite is redacted, never disclosed: the disclosure would still show the wrong number.
+  const { text: redactedText, redacted: stillContacts } = redactUngroundedContacts(candidate, ev);
+  candidate = redactedText;
+  const redacted = stillContacts.length ? { contacts_redacted: stillContacts } : {};
   const still = ungroundedFiguresInText(candidate, ev);
-  if (!still.length) return { text: candidate, untraceable: first, revised: true, disclosed: false };
+  if (!still.length) return { text: candidate, untraceable: first, revised: used, disclosed: false, ...redacted };
   const lead = [DISCLOSED_LEAD, `- These figures could not be traced to the data: ${still.join(', ')}.`, ''].join('\n');
-  return { text: `${lead}\n${candidate}`, untraceable: still, revised: !!revisedText, disclosed: true };
+  return { text: `${lead}\n${candidate}`, untraceable: still, revised: used, disclosed: true, ...redacted };
 }

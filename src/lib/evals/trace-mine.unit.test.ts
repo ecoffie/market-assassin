@@ -62,3 +62,13 @@ describe('mining failed traces into draft cases', () => {
     expect(scrub('x@y.gov 202-555-0100')).toBe('[email] [phone]');
   });
 });
+
+describe('case trace keeps the raw trace_usage events', () => {
+  it('a turn with an unpriced step shows which step reported no usage', () => {
+    const ev = { type: 'trace_usage', planner: { provider: 'openai', model: 'gpt-6.1-terra', usage: { prompt_tokens: 10, completion_tokens: 2 } }, answer: { provider: 'openai', model: 'gpt-6.1-terra', usage: null }, answer_attempts: [], notices: ['staging_model_config:terra-low'] };
+    const turn = { answer: 'a', evidence: [], actions: [], engine: 'standard' as const, error: null, sessionId: 's', usage: [ev] };
+    const tr = buildCaseTrace({ caseId: 'r10:R2', config: 'terra-low', run: 2, ask: 'q', turn, outcome: { id: 'r10:R2', pass: false, failures: [], cost_usd: null }, answerModel: 'gpt-6.1-terra', fallback: false, now: new Date('2020-01-15T00:00:00Z') });
+    expect(tr.usage_events).toEqual([ev]);
+    expect((tr.usage_events?.[0] as { answer: { usage: unknown } }).answer.usage).toBeNull();
+  });
+});

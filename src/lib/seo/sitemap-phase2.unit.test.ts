@@ -13,6 +13,10 @@ const m = vi.hoisted(() => ({
   rowCounts: vi.fn(),
   oppPages: [] as Array<{ data: unknown[] | null; error: { message: string } | null }>,
   oppCalls: [] as Array<{ filters: string[]; range: [number, number] }>,
+  // The sow half (short description, long sow_text) is answered here, by filters, not from the
+  // shared queue: it pages by notice_id bucket, so its call count is not fixed.
+  sowCalls: [] as string[][],
+  sowPage: null as null | ((filters: string[]) => { data: unknown[] | null; error: { message: string } | null }),
 }));
 
 vi.mock('@vercel/kv', () => ({ kv: { mget: m.mget } }));
@@ -31,7 +35,7 @@ vi.mock('@supabase/supabase-js', () => ({
     from: () => {
       const filters: string[] = [];
       const q: Record<string, unknown> = {};
-      for (const f of ['select', 'eq', 'neq', 'lt', 'gte', 'like', 'or', 'not', 'order']) {
+      for (const f of ['select', 'eq', 'neq', 'lt', 'gt', 'gte', 'like', 'or', 'not', 'order']) {
         q[f] = (...a: unknown[]) => { filters.push(`${f}:${a.map(String).join('|')}`); return q; };
       }
       q.range = (from: number, to: number) => {
@@ -39,6 +43,10 @@ vi.mock('@supabase/supabase-js', () => ({
         return Promise.resolve(m.oppPages.shift() ?? { data: [], error: null });
       };
       q.limit = (n: number) => {
+        if (filters.some((f) => f.startsWith('not:description'))) {
+          m.sowCalls.push([...filters, `limit:${n}`]);
+          return Promise.resolve(m.sowPage ? m.sowPage([...filters, `limit:${n}`]) : { data: [], error: null });
+        }
         m.oppCalls.push({ filters: [...filters, `limit:${n}`], range: [0, n - 1] });
         return Promise.resolve(m.oppPages.shift() ?? { data: [], error: null });
       };
@@ -69,6 +77,8 @@ beforeEach(() => {
   m.rowCounts.mockReset().mockResolvedValue(new Map());
   m.oppPages = [];
   m.oppCalls = [];
+  m.sowCalls = [];
+  m.sowPage = null;
 });
 
 describe('lastmod is a data date or nothing', () => {
@@ -212,8 +222,8 @@ describe('opportunity sitemap pagination (the 798 cap)', () => {
   const page = (from: number, n: number) => ({ data: Array.from({ length: n }, (_, k) => row(from + k)), error: null });
 
   it('reads past PostgREST’s 1,000-row clip and never selects the 20 KB text columns', async () => {
-    // description-qualified: 1000 + 1000 + 500 rows; sow-qualified: 0
-    m.oppPages = [page(0, 1000), { data: [], error: null }, page(1000, 1000), page(2000, 500)];
+    // description-qualified: 1000 + 1000 + 500 rows; sow-qualified: 0 (m.sowPage default)
+    m.oppPages = [page(0, 1000), page(1000, 1000), page(2000, 500)];
     const rows = await getOpportunitySitemapEntries(NOW);
     expect(rows).toHaveLength(2500);
     const ranges = m.oppCalls.map((c) => c.range[0]);
@@ -228,7 +238,6 @@ describe('opportunity sitemap pagination (the 798 cap)', () => {
   it('runs the thin test in Postgres and excludes closed notices', async () => {
     m.oppPages = [
       { data: [row(1), row(2, { response_deadline: '2026-11-12T01:00:00Z' }), row(3, { notice_type: 'Award Notice', response_deadline: null })], error: null },
-      { data: [], error: null },
     ];
     const rows = await getOpportunitySitemapEntries(NOW);
     expect(rows.map((r) => r.status)).toEqual(['open', 'awarded']); // row 2 closed earlier today
@@ -243,9 +252,57 @@ describe('opportunity sitemap pagination (the 798 cap)', () => {
     expect(src).toContain(".not('description', 'like', atLeast(MIN_BODY)).like('sow_text', atLeast(MIN_BODY))");
   });
 
-  it('throws on any read error instead of returning a partial list', async () => {
+  it('throws when the description half fails instead of returning a partial list', async () => {
     m.oppPages = [page(0, 1000), { data: null, error: { message: 'canceling statement due to statement timeout' } }];
-    await expect(getOpportunitySitemapEntries(NOW)).rejects.toThrow(/statement timeout/);
+    await expect(getOpportunitySitemapEntries(NOW)).rejects.toThrow(/\(description\).*statement timeout/);
+  });
+
+  // Production 2026-11-18 → 2026-12-13: "opportunity sitemap (sow) page 0: canceling statement
+  // due to statement timeout" turned the whole sitemap into a 503 (6 times in 24 h).
+  it('a sow-half timeout still lists the description half and logs the gap (200, not 503)', async () => {
+    m.oppPages = [page(0, 3)];
+    m.sowPage = () => ({ data: null, error: { message: 'canceling statement due to statement timeout' } });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const rows = await getOpportunitySitemapEntries(NOW);
+    expect(rows.map((r) => r.slug)).toEqual(['engineering-support-services-0-0000abcd', 'engineering-support-services-1-0001abcd', 'engineering-support-services-2-0002abcd']);
+    expect(err).toHaveBeenCalledWith(expect.stringMatching(/opportunity sitemap.*sow.*statement timeout/));
+    err.mockRestore();
+  });
+
+  it('the sow half reads in bounded notice_id buckets with keyset pages, covering the whole id space', async () => {
+    // Bucket "3" holds one full keyset page plus one more row; every other bucket is empty.
+    const id = (k: number) => `3${String(k).padStart(31, '0')}`;
+    const sowRow = (k: number) => row(0, { notice_id: id(k), title: `Sow qualified notice ${k}` });
+    let lastOfFirstPage = '';
+    m.sowPage = (f) => {
+      const n = Number(f.find((x) => x.startsWith('limit:'))!.slice(6));
+      if (f.includes('gte:notice_id|3')) {
+        lastOfFirstPage = id(n - 1);
+        return { data: Array.from({ length: n }, (_, k) => sowRow(k)), error: null };
+      }
+      if (lastOfFirstPage && f.includes(`gt:notice_id|${lastOfFirstPage}`)) return { data: [sowRow(n)], error: null };
+      return { data: [], error: null };
+    };
+    m.oppPages = [{ data: [], error: null }];
+    const rows = await getOpportunitySitemapEntries(NOW);
+    const limit = Number(m.sowCalls[0].find((x) => x.startsWith('limit:'))!.slice(6));
+    expect(limit).toBeLessThan(1000);
+    expect(rows).toHaveLength(limit + 1);
+    // Every sow statement carries an index-usable notice_id bound and the thin filter.
+    for (const f of m.sowCalls) {
+      expect(f.some((x) => /^(gte|gt|lt):notice_id\|/.test(x))).toBe(true);
+      expect(f).toContain(`like:sow_text|${'_'.repeat(200)}*`);
+      expect(f).toContain('order:notice_id|[object Object]');
+    }
+    // First bucket has no lower bound, last has no upper bound: no notice_id falls between buckets.
+    const firsts = m.sowCalls.filter((f) => !f.some((x) => x.startsWith('gt:notice_id')));
+    expect(firsts).toHaveLength(16);
+    expect(firsts[0].some((x) => x.startsWith('gte:notice_id'))).toBe(false);
+    expect(firsts[0]).toContain('lt:notice_id|1');
+    expect(firsts[15]).toContain('gte:notice_id|f');
+    expect(firsts[15].some((x) => x.startsWith('lt:notice_id'))).toBe(false);
+    // The keyset page resumes after the last id read, still inside its bucket.
+    expect(m.sowCalls).toContainEqual(expect.arrayContaining([`gt:notice_id|${lastOfFirstPage}`, 'lt:notice_id|4']));
   });
 });
 

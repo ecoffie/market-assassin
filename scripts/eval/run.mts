@@ -34,9 +34,12 @@ import { runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, co
 import type { Baseline, SuiteContext, SuiteRun } from '../../src/lib/evals/types';
 import { historyRow, appendHistory, historyPath } from '../../src/lib/evals/history';
 import { deployedShaFor } from '../../src/lib/evals/deployed-sha';
-import { numberFlag, readTokenFile, recordBaselineRefusal } from '../../src/lib/evals/cli-args';
+import { numberFlag, readTokenFile, recordBaselineRefusal, fillEvalEnv } from '../../src/lib/evals/cli-args';
 
 const argv = process.argv.slice(2);
+// The judge key, judge model and test-account token come from the repo-root .env.local when the shell lacks them, so a
+// judged run does not need them exported by hand. Only those keys are read; a value already in the env wins.
+if (existsSync('.env.local')) { const filled = fillEvalEnv(readFileSync('.env.local', 'utf8')); if (filled.length) console.error(`eval: took ${filled.join(', ')} from .env.local`); }
 const arg = (k: string, d?: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
 const flag = (k: string) => argv.includes(`--${k}`);
 const die = (m: string, code = 2): never => { console.error(m); process.exit(code); };

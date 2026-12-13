@@ -27,6 +27,7 @@
  *   - { type: 'error', message }       — on failure
  */
 
+import { createHarness, harnessEnabledFor, harnessModel } from '@/lib/ask-mindy/harness';
 import { evidenceForTurn } from '@/lib/chat/evidence-policy';
 import { isTruncatedStop, LlmTruncatedError, reportTruncation, TRUNCATION_NOTICE } from '@/lib/llm/truncation';
 import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
@@ -78,6 +79,7 @@ import { createChatToolExecutor, type ChatExecutionRecord } from '@/lib/chat/cha
 import { resolveChatActingScope, vaultEmailFor } from '@/lib/chat/chat-acting-scope';
 import type { BidderProfile } from '@/lib/proposal/types';
 import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
+import { createContactFilter } from '@/lib/chat/contact-filter';
 import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, resolveAnswerReasoningEffort, type PlannerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { stagingModelConfig, STAGING_CONFIG_HEADER } from '@/lib/chat/staging-model-config';
@@ -150,7 +152,6 @@ import { intelligenceGateEnabledFor, runIntelligenceGate, type GateResult } from
 import { helpAnswerFor, helpAnswersEnabledFor } from '@/lib/ask-mindy/help-answers';
 import Anthropic from '@anthropic-ai/sdk';
 import { anthropicAnswerParams, streamAnthropicAnswer, CLAUDE_THINKING_HEADROOM } from '@/lib/chat/anthropic-answer';
-import { harnessEnabledFor, createHarnessGate, HARNESS_NOTICE, HARNESS_VERSION, HARNESS_MAX_STEPS, HARNESS_RESULT_CHARS } from '@/lib/ask-mindy/harness';
 import {
   researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine, researchTraceUsage, researchSkippedForStaging,
   RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_FAILED_MESSAGE, RESEARCH_UNAVAILABLE_MESSAGE, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, researchFailureReason, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
@@ -207,6 +208,10 @@ const providerApprovedForPrivate = (provider: string): boolean =>
 // check answers against evidence without a database migration.
 // Never on a production deployment, even if the variable is set there by mistake.
 const TRACE_EVENTS = process.env.ASK_MINDY_TRACE_EVENTS === 'true' && process.env.VERCEL_ENV !== 'production';
+// The excerpt is what the eval grader checks answers against, so it must hold the whole result: at 6,000 characters a
+// 25-record search showed the grader only the first record or two, and every later award ID or amount in a correct
+// answer graded "unverifiable" (A1 benchmark hand check, 2026-12-12: 7 of 7 sampled values matched USAspending).
+// Trace events only exist on previews (TRACE_EVENTS), so this never changes a production response.
 const TRACE_RESULT_CHARS = Number(process.env.ASK_MINDY_TRACE_RESULT_CHARS) || 200_000;
 /** create_document only: how much of the most recent answer the planner sees (it may be building a file from it). */
 const PLANNER_LAST_ANSWER_CHARS = 12_000;
@@ -393,15 +398,16 @@ Tool-use rules:
 - Some tools take a notice_id or RFP text (proposal tools) — if the user hasn't given one, ask for the solicitation number/text rather than guessing.
 - If a tool returns a "slow down"/rate_limited note, relay it briefly and suggest they try again shortly — do NOT retry it yourself.
 - A tool result with ok:false and an error_category (state "unavailable") means that data COULD NOT BE RETRIEVED. Say the lookup was unavailable or not permitted from chat. NEVER describe it as "none", "no contracts", or zero.
-- Filters cover the whole request. get_expiring_contracts accepts several NAICS codes and several states comma-separated in ONE call: when the user names several kinds of work or several states, pass them all there (for example "janitorial and landscaping" -> naics "561720,561730"; "VA, MD and DC" -> state "VA,MD,DC"). Other tools take ONE NAICS code and ONE state per call unless their own description says they accept lists: call them once per code or state instead of joining values. Never drop part of what the user asked for.
+- Filters cover the whole request. get_expiring_contracts accepts several NAICS codes and several states comma-separated in ONE call: when the user names several kinds of work or several states, pass them all there (for example "janitorial and landscaping" -> naics "561720,561730"; "VA, MD and DC" -> state "VA,MD,DC"). Match the code to how broad the words are: a specific service gets its 6-digit code ("janitorial" -> 561720), but a broad kind of work gets its 4-digit industry group so the sibling industries are not dropped (for example "IT services" -> 5415, "facilities support" -> 5612). A 6-digit code alone silently leaves out contracts coded to its neighbors. Other tools take ONE NAICS code and ONE state per call unless their own description says they accept lists: call them once per code or state instead of joining values. Never drop part of what the user asked for.
 - Expiring-contract records are rendered for the user by the system from the tool data (every record, or a stated page with the total). When the user asks to continue a list (for example "show expiring records 21 to 40"), call get_expiring_contracts again with exactly the same filters as the previous search plus display_offset = the first requested record number minus 1. Never present a subset as the full list.
 - Buying-office lists show 10 offices at a time. When the user asks for more (for example "show offices 11 to 20" or "the next 10"), call get_buying_offices again with exactly the same filters plus display_offset = the first requested office number minus 1.
 - Only pass search filters the user stated or clearly implied. A city, metro or installation the user named implies its state ("Memphis" means TN): pass that state. Never add a state, agency, NAICS or date range they did not name or imply; the server removes a state the conversation does not imply.
+- All of an office's awards for a kind of work ("all USACE Memphis District janitorial awards since 2020"): call search_past_contracts with piid_prefix for the office and the kind of work as a NAICS code or 4-digit group, not as keyword. keyword is an exact phrase, so it drops every award whose description is worded differently. Use keyword only for a phrase the user quoted or a single specific item. Pass include_idv=true and limit=100, and say how many awards matched.
 - Is a contract still active / who replaced it: call search_past_contracts ONCE with include_status=true plus a keyword from the description in formal wording ("identification card", not "ID card"), the agency and the state implied by the place (or piid_prefix / the number the user gave). Report each status_checks entry: status, the end date and the successor result: name each candidate with its evidence, or say "checked, none found" and what was checked. Do not ask the user for a contract number first.
 - If a result has _meta.lag with applies true or 'unknown' and the recent months look thin or empty (a _meta.lag_note alone, such as a warehouse freshness note, is not the Defense delay), say in words, without a date, that recent awards may not be published yet, using _meta.lag.text (for example "${DEFENSE_LAG_LINE}, so recent awards may not appear yet"). applies true means this window is inside the delay; 'unknown' means the rule still holds if the latest months look thin. When applies is false, or no lag is returned for a civilian buyer, do not cite the reporting delay: report what the data shows. Never say no award was made.
 - Incumbents: name one only when _meta.incumbent_finding is "identified". Otherwise follow _meta.absence_note: say you could not identify (or confirm) an incumbent and what was searched. Never say "there is no incumbent", "no one holds it", "it appears there is no incumbent" or "this is a new requirement" unless a record says so; not finding a prior award is not proof that none exists.
 - Small-business contact at a buying office or agency (small business specialist, SBLO, OSDBU/OSBP): call search_federal_contacts for the office AND lookup_federal_osbp for its department in the same step. If the office search names no small-business specialist, give the department's small business office from lookup_federal_osbp (office, director, email and phone exactly as returned), and say it is the agency-level small business office, not that buying office's own specialist. Do not stop at "I couldn't confirm a contact" when that lookup returned an office.
-- Contacts at a company: call get_sblo_contact. If it has no named liaison but returns registered_points_of_contact, name those people with their titles, say they are the firm's registered SAM points of contact (not a designated small business liaison), and never state an email or phone the tool did not return.
+- Contacts at a company (a named firm or contractor, not a government office), including "small business contact at <company>" or "SBLO at <company>": call get_sblo_contact with that company. search_federal_contacts holds only government buyers, so it never answers a contact at a company. If it has no named liaison but returns registered_points_of_contact, name those people with their titles, say they are the firm's registered SAM points of contact (not a designated small business liaison), and never state an email or phone the tool did not return.
 - Who buys a kind of work in a city or metro: call get_buying_offices with the state, the core city in city (it expands to the metro automatically), and the NAICS. Name each contracting office with its code, the customer agencies in top_funding_offices, the obligated dollars, and where the work is performed; never say the office is located in the city.
 - How much spending runs through schedules, BPAs or IDIQs: call get_vehicle_spend_mix and give dollars and percent for each bucket, plus the verified, heuristic and unresolved shares. unavailable or scope_too_broad is not a zero: say so and narrow the window.
 - Keywords for a company: call derive_company_keywords with brand_exclude set to the company name the user gave. Present keywords and occupational_titles, and cite each one's keyword_sources. Never list a city, state or company name as a keyword.
@@ -1600,7 +1606,12 @@ export async function POST(request: NextRequest) {
             // Beta label: the chat tags this answer and its progress line (only research turns carry it).
             send({ type: 'mode', mode: 'research', beta: true, label: RESEARCH_BETA_LABEL });
             // A preview staging config may name the research model (benchmark arms); production reads the env.
-            const model = researchModel(modelEnv);
+            // Harness v2 (src/lib/ask-mindy/harness): off by default; preview + allowlist only. VERCEL_ENV is read from the
+            // real environment, never from a staging overlay. Off = the turn below is unchanged (flag-off-identical test).
+            const harness = harnessEnabledFor(auth.email, { ...modelEnv, VERCEL_ENV: process.env.VERCEL_ENV })
+              ? createHarness(splitViewPreamble(message).rest || message, { attachments: [documentContext?.block, connectedFiles?.block].filter(Boolean).join('\n'), context: userProfileBlock })
+              : null;
+            const model = harness ? harnessModel(modelEnv) : researchModel(modelEnv);
             // Every research-model call's usage this turn (loop, rewrites, a failed loop's partial usage), for trace_usage.
             let rmUsage: TokenUsage | undefined;
             const rmTrace: Record<string, unknown> = {
@@ -1687,11 +1698,6 @@ export async function POST(request: NextRequest) {
             };
             // The deliverable rule (#2114) rides in systemDynamic too: Research Mode builds its own prompt.
             const client = researchClient();
-            const attachedBlocks = [documentContext?.block, connectedFiles?.block].filter((t): t is string => !!t);
-            // Mindy Agent Harness (ASK_MINDY_HARNESS, preview + allowlist only; src/lib/ask-mindy/harness.ts): Mindy's code
-            // sets the evidence this question needs, checks it, and decides when the answer may ship. Off: unchanged.
-            const harness = harnessEnabledFor(auth.email, modelEnv) ? createHarnessGate(splitViewPreamble(message).rest || message) : null;
-            if (harness) turnTrace.notices.push(HARNESS_NOTICE, `harness:${HARNESS_VERSION}:${harness.type}`);
             try {
               const loop = await runResearchLoop({
                 client, model,
@@ -1699,23 +1705,16 @@ export async function POST(request: NextRequest) {
                 // App actions (allowlisted users only) go in the per-turn part so the cached prefix stays identical for all.
                 // Attached files (uploads + Drive/OneDrive) go there too, like the standard path's system blocks.
                 system: RESEARCH_SYSTEM_STATIC,
-                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : '') + (harness ? `\n\n${harness.prompt}` : ''),
+                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : '') + (harness ? `\n\n${harness.systemAddition}` : ''),
                 conversation,
                 tools: rmTools,
-                effort: modelEnv.ASK_MINDY_RESEARCH_EFFORT || 'high',
+                // The harness model's effort is set only when ASK_MINDY_HARNESS_EFFORT is (the evaluated Haiku arm sent none).
+                effort: harness ? modelEnv.ASK_MINDY_HARNESS_EFFORT || undefined : modelEnv.ASK_MINDY_RESEARCH_EFFORT || 'high',
+                ...(harness ? { harness } : {}),
                 // Asked for a report: if research stops before it was written, the report is written from what was gathered.
                 reportTool: genDoc && rmTools.some((t) => t.name === CREATE_DOCUMENT) && wantsReport(splitViewPreamble(message).rest || message) ? CREATE_DOCUMENT : null,
                 onCalls: (cs) => { for (const c of cs) send({ type: 'progress', message: progressLine(toolLabel(c.name)) }); },
                 onFinalStep: () => send({ type: 'progress', message: 'Writing the answer.', phase: 'writing' }),
-                ...(harness ? {
-                  maxSteps: HARNESS_MAX_STEPS,
-                  resultCeilingChars: HARNESS_RESULT_CHARS,
-                  review: (x: { draft: string; calls: ReadonlyArray<{ tool: string; content: string; isError?: boolean }>; evidence: string; step: number }) => {
-                    const note = harness.review({ ...x, evidence: [x.evidence, userProfileBlock ?? '', ...attachedBlocks].join('\n') });
-                    if (note) send({ type: 'progress', message: 'Checking the evidence before answering.', phase: 'checking' });
-                    return note;
-                  },
-                } : {}),
                 // Independent reads run in parallel; writes (documents, reports) run one at a time after them.
                 execute: async (cs) => {
                   const reads = cs.filter((c) => !isWrite(c.name));
@@ -1729,8 +1728,9 @@ export async function POST(request: NextRequest) {
               void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: researchUsage(loop.usage) });
               rmUsage = addUsage(rmUsage, researchUsage(loop.usage));
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
+              // The harness steps (statuses, continuations, final step, claim check with the name check), for review.
+              if (harness) rmTrace.harness = { type: harness.type, model, log: harness.log };
               Object.assign(rmTrace, { stop: loop.stop, steps: loop.steps, call_count: loop.calls, calls: callLog, results_cut: loop.resultsCut, sam_cache_only: true });
-              if (harness) rmTrace.harness = { version: HARNESS_VERSION, question_type: harness.type, continuations: harness.continuations, log: harness.log, residual: harness.residual };
               if (!loop.text) { await finish(RESEARCH_NO_ANSWER, {}, rmSources); return; }
               // #2970: the final step stopped at max_tokens. The answer keeps its text but ends with the incomplete notice.
               if (loop.truncated) {
@@ -1740,6 +1740,7 @@ export async function POST(request: NextRequest) {
               send({ type: 'progress', message: 'Checking every figure against the sources.', phase: 'checking' });
               // Attached files are evidence: a figure the customer's file states is sourced to it (production retest 2026-11-27),
               // and the rewrite step sees the same files, so it never calls such a figure "not established".
+              const attachedBlocks = [documentContext?.block, connectedFiles?.block].filter((t): t is string => !!t);
               const grounded = await groundAnswer({
                 text: loop.text,
                 evidence: [...loop.evidence, userProfileBlock, ...attachedBlocks],
@@ -1759,7 +1760,7 @@ export async function POST(request: NextRequest) {
                   return r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim() || null;
                 },
               });
-              rmTrace.figure_check = { untraceable: grounded.untraceable, revised: grounded.revised, disclosed: grounded.disclosed };
+              rmTrace.figure_check = { untraceable: grounded.untraceable, revised: grounded.revised, disclosed: grounded.disclosed, ...(grounded.contacts_redacted ? { contacts_redacted: grounded.contacts_redacted.length } : {}) };
               // Claims checked in code against this turn's records (production recheck 2026-11-28): set-aside and
               // share claims, "SBA-certified", coverage contradictions, ended contracts presented as current. One
               // rewrite (tools off); a claim that survives gets a correction from the records at the top.
@@ -3241,6 +3242,23 @@ export async function POST(request: NextRequest) {
         let finishReason: string | null = null;
         // Tool-call markup never reaches the customer as answer text (see tool-markup-filter.ts).
         const markupFilter = createMarkupFilter();
+        // Phones and emails are checked against this turn's tool results, the customer's messages and earlier answers
+        // (already filtered) before they are shown; one that is in none of them is replaced (contact-filter.ts, A1 B3).
+        // Assistant text counts only from earlier turns (before this turn's customer message): this turn's planner
+        // text has never been filtered, so it cannot vouch for the answer. Attached and connected files, the selected
+        // notice card, the document being revised and the customer's own profile count (the same sources the post-answer grounding check reads).
+        const evidenceMsgs = messages as Array<{ role?: string; content?: unknown }>;
+        const lastCustomerIdx = userTurnIdx;
+        const contactFilter = createContactFilter([
+          ...evidenceMsgs
+            .filter((m, i) => m.role === 'tool' || m.role === 'user' || (m.role === 'assistant' && i < lastCustomerIdx))
+            .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))),
+          documentContext?.block ?? '',
+          connectedFiles?.block ?? '',
+          cardContext?.block ?? '',
+          userProfileBlock,
+          revision?.block ?? '',
+        ].join('\n'));
 
         while (true) {
           // Nobody is reading: stop the provider stream instead of generating unread tokens.
@@ -3276,7 +3294,7 @@ export async function POST(request: NextRequest) {
               const delta = parsed?.choices?.[0]?.delta?.content;
               const fr = parsed?.choices?.[0]?.finish_reason;
               if (typeof fr === 'string' && fr) finishReason = fr;
-              const shown = typeof delta === 'string' && delta.length > 0 ? markupFilter.push(delta) : '';
+              const shown = typeof delta === 'string' && delta.length > 0 ? contactFilter.push(markupFilter.push(delta)) : '';
               if (shown.length > 0) {
                 assistantContent += shown;
                 // With a verified list on screen, the analysis is checked before it is shown (see below).
@@ -3295,7 +3313,8 @@ export async function POST(request: NextRequest) {
           }
         }
         {
-          const tail = markupFilter.end();
+          const tail = contactFilter.push(markupFilter.end()) + contactFilter.end();
+          if (contactFilter.redacted().length) turnTrace.notices.push(`contacts_redacted:${contactFilter.redacted().length}`);
           if (tail) {
             assistantContent += tail;
             if (!renderedRecords.length && !deferAnswerTokens) send({ type: 'token', content: tail });
