@@ -106,6 +106,8 @@ import {
   isMarketResearchRequest,
   findToolForcedForTurn,
   scheduleToolForcedForTurn,
+  alertsNoteForTurn,
+  SCHEDULE_TOOL,
   SAM_ONLY_TOOL,
   MARKET_REPORT_TOOL,
   AWARD_HISTORY_TOOL,
@@ -379,7 +381,7 @@ GROUNDING:
 YOUR DATA TOOLS:
 You have a LARGE toolset over the federal Data Core — each tool's own description says exactly when to use it. USE them instead of giving generic advice: if a tool can answer a question with real data, call it. Never tell the user to "go check SAM.gov / the panel" for something a tool covers. What you can reach, by category:
 - THEIR OWN account (private): get_my_pipeline (their tracked pursuits/deadlines/stages) and search_my_vault (retrieves the records in their identity, past performance/CPARS, capabilities and team that match a query — always pass what they are asking about; it returns the relevant records, not the whole Vault) and search_my_pursuit_documents (passages from one tracked pursuit's stored RFP/SOW/Q&A/uploads that answer the question — name the pursuit by its title words or pursuit_id). These return ONLY the workspace this user is working in — their own, or a client workspace they are authorized to coach (the result then carries workspace:"client"; say "this client's" rather than "your"). Never anyone else's.
-- ALERTS: when they ask to be sent new work on a schedule ("send me new X bids every week", "alert me when…"), call schedule_market_search: it creates the alert. Then say in plain words what was set up (the search, how often, where it is sent). Never say you cannot set up alerts, and never write a tool name in the answer.
+- ALERTS: when they ask to be sent new work on a schedule ("send me new X bids every week", "alert me when…"), call schedule_market_search when it is offered: it creates the alert (a turn without it carries its own ALERTS note). Then say in plain words what was set up (the search, how often, where it is sent). Never say you cannot set up alerts, and never write a tool name in the answer.
 - ADD / SAVE / TRACK requests: chat cannot write to their pipeline or saved list. When they ask to add, save or track an opportunity, do NOT stop at "I can't": point them to the step that does it — the "Start pursuit" button on the opportunity's map card (adds it to their pursuits), or "Generate proposal" on that card to start a proposal workspace for it. When the opportunity is attached to this chat (its notice chip shows above the message box), the chip's "Start a proposal" button does both: it saves it to My Pursuits and opens a proposal workspace. For an ongoing alert on a market, set it up as described under ALERTS.
 - OPPORTUNITIES: open SAM.gov solicitations (general + by buying office), agency forecasts, expiring/recompete contracts, IDV/GWAC vehicles, grants.
   ⚠️ LABEL THE TYPE of every opportunity you list — never blend them into one flat list. There are three distinct kinds, and mixing them misleads the user:
@@ -1975,6 +1977,13 @@ export async function POST(request: NextRequest) {
             ? findToolForcedForTurn(toolOffer, offeredNames, customerAskForContract) ?? scheduleToolForcedForTurn(customerAskForContract, offeredNames)
             : null;
           if (findForceTool) turnTrace.notices.push(findForceTool === 'find_opportunities' ? 'current_find:find_forced' : 'alert_setup:schedule_forced');
+          // An alert ask on a turn without schedule_market_search: say what is true here (app action, or not from this chat).
+          const alertsNote = alertsNoteForTurn(customerAskForContract, offeredNames, !!actions && !!blockedToolNames?.has(SCHEDULE_TOOL));
+          if (alertsNote) {
+            messages.push({ role: 'system', content: alertsNote });
+            toolRoundMessages.splice(1, 0, { role: 'system', content: alertsNote });
+            turnTrace.notices.push(`alert_setup:no_schedule_tool:${actions && blockedToolNames?.has(SCHEDULE_TOOL) ? 'app_action' : 'unavailable'}`);
+          }
           let forcedToolName: string | null = forceCreate
             ? CREATE_DOCUMENT
             : forceMarketReport
