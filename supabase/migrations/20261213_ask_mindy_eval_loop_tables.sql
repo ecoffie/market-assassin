@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS public.ask_mindy_quality_sample_results (
   invented_entities_count  int,                                                               -- NULL = unknown, never 0
   incomplete_answer        boolean     NOT NULL,
   failed                   boolean     NOT NULL,
-  unknown_reason           text
+  unknown_reason           text        CHECK (unknown_reason IS NULL OR position('@' in unknown_reason) = 0)  -- fixed categories only, never an address
 );
 CREATE INDEX IF NOT EXISTS idx_ask_mindy_quality_sample_results_sampled ON public.ask_mindy_quality_sample_results (sampled_at DESC);
 
@@ -64,6 +64,10 @@ CREATE TABLE IF NOT EXISTS public.ask_mindy_label_overrides (
 );
 CREATE INDEX IF NOT EXISTS idx_ask_mindy_label_overrides_message ON public.ask_mindy_label_overrides (message_id);
 
+-- Notes-older-than sweep (purge-chat-evidence): index only the rows that still hold a note.
+CREATE INDEX IF NOT EXISTS idx_ask_mindy_answer_labels_note_age ON public.ask_mindy_answer_labels (labelled_at) WHERE free_text_reason IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_ask_mindy_label_overrides_note_age ON public.ask_mindy_label_overrides (created_at) WHERE override_reason IS NOT NULL;
+
 ALTER TABLE public.ask_mindy_quality_sample_results ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ask_mindy_answer_labels ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ask_mindy_label_overrides ENABLE ROW LEVEL SECURITY;
@@ -76,3 +80,7 @@ REVOKE ALL ON TABLE public.ask_mindy_label_overrides FROM PUBLIC, anon, authenti
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.ask_mindy_quality_sample_results TO service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.ask_mindy_answer_labels TO service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.ask_mindy_label_overrides TO service_role;
+-- Identity sequences: no client role can read or advance them (service_role inserts need no sequence grant for GENERATED ALWAYS identity).
+REVOKE ALL ON SEQUENCE public.ask_mindy_quality_sample_results_id_seq FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON SEQUENCE public.ask_mindy_answer_labels_id_seq FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON SEQUENCE public.ask_mindy_label_overrides_id_seq FROM PUBLIC, anon, authenticated;

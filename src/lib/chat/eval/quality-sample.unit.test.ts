@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { evidenceTruncated, persistQualitySample, qualityAlert, qualityReport, qualitySampleRow, sampleEvidenceAnswers, scoreSample, withPersistence, type MessageRow, type SampleDb, type SessionRow } from './quality-sample';
+import { judgeRubricSha256 } from './benchmark-judge';
+import { evidenceTruncated, persistableUnknownReason, persistQualitySample, qualityAlert, qualityReport, qualitySampleRow, sampleEvidenceAnswers, scoreSample, withPersistence, type MessageRow, type SampleDb, type SessionRow } from './quality-sample';
 import { BUSINESS_INFO_TOOLS, type PlanResolver } from '@/lib/chat/evidence-policy';
 
 /** Synthetic addresses only (.invalid / the internal domain); no real account. */
@@ -102,7 +103,7 @@ describe('scoreSample + report (fixture run)', () => {
 
   it('answer-only checks run; a judge failure is unknown, not a pass', async () => {
     const s = await scoreSample({ ...base, answer: 'Data current as of Nov 30.', evidence: ['e'] }, async () => { throw new Error('judge down'); });
-    expect(s).toMatchObject({ freshness: ['Data current as of'], invented_entities: null, unknown_reason: 'judge failed: judge down', failed: true });
+    expect(s).toMatchObject({ freshness: ['Data current as of'], invented_entities: null, unknown_reason: 'judge failed', failed: true });
   });
 
   it('a cut-off answer fails', async () => {
@@ -173,6 +174,31 @@ describe('persisted verdict rows', () => {
     expect(row.deterministic_flags).toEqual({ freshness_date: 1, unsourced_contact: 1 });
     const json = JSON.stringify(row);
     for (const leak of ['@', 'QUESTION', 'Data current', 'EVIDENCE', 'buyer']) expect(json).not.toContain(leak);
+  });
+
+  it('a judge error with a ";" and an address never reaches unknown_reason, the row or the alert', async () => {
+    const raw = 'OpenRouter 400; prompt echoed owner@customer.invalid and the ANSWER TEXT';
+    const score = await scoreSample({ ...base, question: 'q', answer: 'Fine answer.', evidence: ['e'] }, async () => { throw new Error(raw); });
+    expect(score.unknown_reason).toBe('judge failed');
+    const row = qualitySampleRow('run-1', NOW.toISOString(), base, score);
+    expect(row.unknown_reason).toBe('judge failed');
+    const alert = qualityAlert(withPersistence(qualityReport({ samples: [], complete: true, excluded: {} }, [score], NOW), { written: 1, error: null }));
+    for (const text of [JSON.stringify(row), JSON.stringify(score), alert?.html ?? '']) for (const leak of ['@', 'owner@', 'customer.invalid', 'echoed', 'ANSWER TEXT', 'OpenRouter']) expect(text).not.toContain(leak);
+  });
+
+  it('the persisted unknown_reason keeps only fixed categories, whatever text arrives', () => {
+    expect(persistableUnknownReason(null)).toBeNull();
+    expect(persistableUnknownReason('judge failed; evidence truncated: 2 not-in-evidence finding(s) cannot be confirmed against cut evidence'))
+      .toBe('judge failed; evidence truncated: 2 not-in-evidence finding(s) cannot be confirmed against cut evidence');
+    expect(persistableUnknownReason('judge failed: 400; echoed owner@customer.invalid')).toBe('unclassified');
+    expect(persistableUnknownReason('judge failed; leaked owner@customer.invalid')).toBe('judge failed');
+  });
+
+  it('judge_rubric_hash is the judge rubric hash when a judge ran, null when it did not', async () => {
+    const ran = await scoreSample({ ...base, question: 'q', answer: 'Fine answer.', evidence: ['e'] }, async () => ({ invented_entities: [], model: 'google/gemini-x' }));
+    expect(qualitySampleRow('r', NOW.toISOString(), base, ran).judge_rubric_hash).toBe(judgeRubricSha256());
+    const failed = await scoreSample({ ...base, question: 'q', answer: 'Fine answer.', evidence: ['e'] }, async () => { throw new Error('x'); });
+    expect(qualitySampleRow('r', NOW.toISOString(), base, failed).judge_rubric_hash).toBeNull();
   });
 
   it('a write error is returned, and makes the report incomplete with an alert', async () => {

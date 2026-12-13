@@ -96,13 +96,13 @@ describe('GET /api/cron/ask-mindy-quality-sample', () => {
     process.env.ASK_MINDY_QUALITY_JUDGE_MODEL = 'gpt-6.1-terra';
     const body = await (await GET(req('?dry_run=1'))).json();
     expect(judgeBodies).toEqual([]);
-    expect(body.report.scores[0].unknown_reason).toMatch(/not an OpenRouter/);
+    expect(body.report.scores[0].unknown_reason).toMatch(/not an OpenRouter model/);
   });
 
   it('a same-family judge is refused (unknown)', async () => {
     process.env.ASK_MINDY_QUALITY_JUDGE_MODEL = 'anthropic/claude-sonnet-5-5';
     const body = await (await GET(req('?dry_run=1'))).json();
-    expect(body.report.scores[0].unknown_reason).toMatch(/answering model's family/);
+    expect(body.report.scores[0].unknown_reason).toMatch(/same family as the answering model/);
     expect(judgeBodies).toEqual([]);
   });
 

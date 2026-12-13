@@ -18,6 +18,7 @@
  * question, answer or evidence text and never an address. A failed write makes the run incomplete.
  */
 import { answerGates, freshnessViolations, type GateViolation } from './answer-gates';
+import { judgeRubricSha256 } from './benchmark-judge';
 import { businessInfoTouched, evidenceEligibility, EVIDENCE_MAX_RESULTS, EVIDENCE_RETENTION_DAYS, type PlanResolver } from '@/lib/chat/evidence-policy';
 
 export type SessionRow = { id: string; user_email: string | null };
@@ -134,6 +135,14 @@ export async function sampleEvidenceAnswers(db: SampleDb, opts: { since: Date; n
   return { samples, complete: true, excluded };
 }
 
+/** Why a judge was not run, as a fixed category. Raised by the judge wiring for OUR refusals; never carries raw text. */
+export const JUDGE_REFUSAL = { same_family: 'judge not run: same family as the answering model', not_openrouter: 'judge not run: not an OpenRouter model, data collection cannot be denied' } as const;
+export type JudgeRefusal = keyof typeof JUDGE_REFUSAL;
+export class JudgeRefusedError extends Error {
+  constructor(readonly refusal: JudgeRefusal) { super(JUDGE_REFUSAL[refusal]); this.name = 'JudgeRefusedError'; }
+}
+const JUDGE_FAILED = 'judge failed';
+
 export type JudgeFn = (a: { answer: string; evidence: string; answeringModel: string | null }) => Promise<{ invented_entities: string[]; model: string }>;
 
 export type Score = {
@@ -178,7 +187,8 @@ export async function scoreSample(s: Sample, judge: JudgeFn | null): Promise<Sco
         invented = j.invented_entities;
         judgeModel = j.model;
       } catch (e) {
-        unknown = `judge failed: ${String((e as Error)?.message || e).slice(0, 120)}`;
+        // Category only. A judge error carries provider JSON that can echo the prompt (answer text, addresses): never kept.
+        unknown = e instanceof JudgeRefusedError ? JUDGE_REFUSAL[e.refusal] : JUDGE_FAILED;
       }
     }
   }
@@ -225,13 +235,22 @@ export function qualitySampleRow(runId: string, sampledAt: string, s: Pick<Sampl
   for (const g of score.gates ?? []) bump(flags, g.gate);
   return {
     run_id: runId, sampled_at: sampledAt, message_id: score.message_id, account_label: s.account, evidence_basis: s.basis,
-    answering_model: score.answering_model, judge_model: score.judge_model, judge_rubric_hash: null,
+    answering_model: score.answering_model, judge_model: score.judge_model, judge_rubric_hash: score.judge_model ? judgeRubricSha256() : null,
     evidence_truncated: score.evidence_truncated, evidence_result_count: score.evidence_result_count, deterministic_flags: flags,
     invented_entities_count: score.invented_entities ? score.invented_entities.length : null,
     incomplete_answer: score.incomplete_answer, failed: score.failed,
-    // A judge error message is not ours to store: keep the category only.
-    unknown_reason: score.unknown_reason?.replace(/judge failed: [^;]*/, 'judge failed') ?? null,
+    unknown_reason: persistableUnknownReason(score.unknown_reason),
   };
+}
+
+const TRUNCATED_REASON = /^evidence truncated: \d+ not-in-evidence finding\(s\) cannot be confirmed against cut evidence$/;
+const FIXED_REASONS = new Set<string>(['no evidence stored for this turn', 'no judge configured', JUDGE_FAILED, ...Object.values(JUDGE_REFUSAL)]);
+
+/** Only fixed categories reach the table: a segment that is not one of them is dropped, never stored as text. */
+export function persistableUnknownReason(reason: string | null): string | null {
+  if (!reason) return null;
+  const kept = reason.split('; ').filter((p) => FIXED_REASONS.has(p) || TRUNCATED_REASON.test(p));
+  return kept.length ? kept.join('; ') : 'unclassified';
 }
 
 export interface ResultStore {

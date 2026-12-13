@@ -55,6 +55,32 @@ describe('20261213 Ask Mindy eval-loop tables', () => {
     await db.close();
   });
 
+  it('service_role inserts work (identity sequences are not granted to it); client roles hold no table or sequence privilege', async () => {
+    const db = await fresh();
+    await db.exec('SET ROLE service_role');
+    await db.exec(`INSERT INTO public.ask_mindy_quality_sample_results (run_id, message_id, account_label, incomplete_answer, failed, unknown_reason) VALUES ('r', '${MSG}', 'account_1', false, false, 'judge failed')`);
+    await db.exec(`INSERT INTO public.ask_mindy_answer_labels (message_id, reviewer_handle, verdict, source) VALUES ('${MSG}', 'rev_1', 'pass', 'organic')`);
+    await db.exec(`INSERT INTO public.ask_mindy_label_overrides (message_id, human_label_id) VALUES ('${MSG}', 1)`);
+    await expect(db.exec(`INSERT INTO public.ask_mindy_quality_sample_results (run_id, message_id, account_label, incomplete_answer, failed, unknown_reason) VALUES ('r2', '00000000-0000-4000-8000-000000000002', 'account_1', false, false, 'judge failed: owner@customer.invalid')`)).rejects.toThrow(/check/i);
+    await db.exec('RESET ROLE');
+    for (const role of ['anon', 'authenticated']) {
+      for (const seq of TABLES.map((t) => `public.${t}_id_seq`)) {
+        const r = await db.query<{ u: boolean; s: boolean }>(`SELECT has_sequence_privilege('${role}', '${seq}', 'USAGE') AS u, has_sequence_privilege('${role}', '${seq}', 'SELECT') AS s`);
+        expect(r.rows[0]).toEqual({ u: false, s: false });
+      }
+      for (const t of TABLES) expect((await db.query<{ p: boolean }>(`SELECT has_table_privilege('${role}', 'public.${t}', 'SELECT') AS p`)).rows[0].p).toBe(false);
+    }
+    await db.close();
+  });
+
+  it('indexes the notes-older-than sweep, only over rows that still hold a note', async () => {
+    const db = await fresh();
+    const idx = await db.query<{ indexdef: string }>(`SELECT indexdef FROM pg_indexes WHERE indexname IN ('idx_ask_mindy_answer_labels_note_age','idx_ask_mindy_label_overrides_note_age') ORDER BY indexname`);
+    expect(idx.rows).toHaveLength(2);
+    for (const r of idx.rows) expect(r.indexdef).toMatch(/WHERE \(?\(?\w+ IS NOT NULL/);
+    await db.close();
+  });
+
   it('enforces verdict, source, account label, reviewer handle and note length', async () => {
     const db = await fresh();
     const label = (verdict: string, source: string, handle = 'rev_1', note = 'short') =>
