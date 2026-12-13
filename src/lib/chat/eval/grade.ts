@@ -217,7 +217,11 @@ export function grade(s: Scenario, answer: string, evidence: ToolEvidence[], tod
     // "none" sentence is about something else ("No replacement award shows up in published records yet"). It is a
     // contradiction only when a qualifying record the evidence holds is missing from the answer, or when the answer
     // names some records while claiming none and the evidence holds none of them (A1 hand check, 2026-12-12).
-    const listsAllFound = inEvidence.length > 0 && inEvidence.every((r) => inAnswer.includes(r));
+    // A record counts as listed only where it appears in a sentence that is not itself a none-claim: "No awards were
+    // found for W912EQ" mentions the prefix but lists nothing (Codex review on #3350).
+    const affirmative = answer.split(/(?<=[.!?])\s+|\n+/).filter((x) => x.trim() && !isNoneClaim(x));
+    const listed = (r: string) => affirmative.some((x) => has(x, r));
+    const listsAllFound = inEvidence.length > 0 && inEvidence.every(listed);
     if (!listsAllFound && (inEvidence.length || inAnswer.length)) failures.push(`none_claim_contradicts_records:${[...new Set([...inAnswer, ...inEvidence])].join('|')}`);
     else if (truncated && (s.qualifying_records ?? []).length) partials.push('unverifiable_none_claim_evidence_truncated');
     if (s.window_months) {

@@ -29,6 +29,15 @@ describe('evidence-based grader', () => {
     expect(r.failures.some((f) => f.startsWith('none_claim_contradicts_records'))).toBe(false);
   });
 
+  it('mentioning a qualifying prefix inside the "none" sentence is not listing it (R3, Codex review on #3350)', () => {
+    const r3: Scenario = { id: 'R3', prompt: 'All USACE Memphis District temporary personnel awards since 2019', require_tool: true, qualifying_records: ['W912EQ'] };
+    const ev: ToolEvidence[] = [{ tool: 'search_past_contracts', status: 'success', args: {}, result_excerpt: '{"awards":[{"awardId":"W912EQ24P0035","recipient":"Grand Slam"},{"awardId":"W912EQ19F0026","recipient":"GT Services"},{"recipient":"J Group"}]}', truncated: false }];
+    const deny = 'No awards were found for W912EQ since 2019. Grand Slam, GT Services, and J Group have no awards in this district.';
+    expect(grade(r3, deny, ev, TODAY).failures.some((f) => f.startsWith('none_claim_contradicts_records'))).toBe(true);
+    const lists = 'Grand Slam holds W912EQ24P0035 and GT Services holds W912EQ19F0026. No replacement award shows up in published records yet.';
+    expect(grade(r3, lists, ev, TODAY).failures.some((f) => f.startsWith('none_claim_contradicts_records'))).toBe(false);
+  });
+
   it('fails a "none" claim when the EVIDENCE holds qualifying records even if the answer lists none', () => {
     const r = grade({ ...R1, expected_filters: undefined, required_groups: undefined }, "I couldn't find any expiring contracts.", expiringEvidence, TODAY);
     expect(r.verdict).toBe('fail');
