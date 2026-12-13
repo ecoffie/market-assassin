@@ -1,0 +1,168 @@
+/**
+ * Standard chat loop 2 (baseline 2026-12-13): a CURRENT_FIND turn forces find_opportunities on round 1, by name.
+ * Before, only the OPP_INTENT regex forced a tool, so "We do commercial landscaping and want to work with the Army"
+ * ran on tool_choice:auto (gpt-4o answered from memory, 0/3) and the "What about in Georgia?" follow-up called
+ * get_buying_offices (0/3). Drives the REAL /api/app/chat handler with providers and tools mocked.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+const ME = 'pro@example.com';
+
+type ToolCall = { id: string; function: { name: string; arguments: string } };
+const state: {
+  /** Each planner invocation consumes the next queue entry (empty → no tool_calls). */
+  plannerQueue: ToolCall[][];
+  plannerBodies: Array<Record<string, unknown>>;
+  executed: string[][];
+  executedArgs: Array<Record<string, unknown>>;
+  offered: string[][];
+} = {} as never;
+
+vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: async (_r: unknown, email: string) => ({ authenticated: true, email }) }));
+vi.mock('@/lib/access/resolve-access', () => ({ hasProAccess: async () => true }));
+vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => null, loadBidderProfileResult: async () => ({ status: 'empty' as const, profile: {} }), formatProfileForPrompt: () => '' }));
+vi.mock('@/lib/llm/usage-cost', () => ({ isUserOverBudget: async () => false, recordLlmUsage: async () => {} }));
+vi.mock('@/lib/chat/provider-events', () => ({ recordProviderEvent: async () => {} }));
+vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: () => {} }));
+vi.mock('@/lib/chat/tier0-tools', () => ({ makeTier0Tools: () => ({ execute: async () => ({}) }), TIER0_TOOL_DEFS: [], TIER0_TOOL_NAMES: new Set() }));
+
+const OFFERED = [
+  'lookup_solicitation',
+  'get_solicitation_incumbent',
+  'search_past_contracts',
+  'find_capable_contractors',
+  'search_federal_contacts',
+  'get_solicitation_documents',
+  'find_opportunities',
+  'search_sam_opportunities',
+];
+
+vi.mock('@/lib/chat/chat-tool-executor', () => ({
+  createChatToolExecutor: () => ({
+    offeredToolDefs: () => OFFERED.map((name) => ({
+      type: 'function',
+      function: { name, description: name, parameters: { type: 'object', properties: {} } },
+    })),
+    executeRound: async (calls: ToolCall[]) => {
+      state.executed.push(calls.map((c) => c.function.name));
+      for (const c of calls) {
+        try {
+          state.executedArgs.push({ tool: c.function.name, ...JSON.parse(c.function.arguments || '{}') });
+        } catch {
+          state.executedArgs.push({ tool: c.function.name });
+        }
+      }
+      return calls.map((c) => ({
+        tool_call_id: c.id,
+        content: JSON.stringify({ ok: true, grounded: true, tool: c.function.name }),
+        argsRedacted: {},
+        record: { tool: c.function.name, status: 'success', execution_id: 'x' },
+      }));
+    },
+    policyFor: () => ({ decision: 'allowed_read' }),
+  }),
+}));
+
+function builder() {
+  const q: Record<string, unknown> = {};
+  q.select = () => q; q.eq = () => q; q.order = () => q; q.limit = () => q;
+  q.update = () => ({ eq: async () => ({ error: null }) });
+  q.insert = async () => ({ error: null });
+  q.maybeSingle = async () => ({ data: null, error: null });
+  return q;
+}
+vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from: () => builder() }) }));
+
+function sse(text: string) {
+  const enc = new TextEncoder();
+  return new ReadableStream({ start(c) {
+    c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`));
+    c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`));
+    c.close();
+  } });
+}
+
+beforeEach(() => {
+  Object.assign(state, {
+    plannerQueue: [],
+    plannerBodies: [],
+    executed: [],
+    executedArgs: [],
+    offered: [],
+  });
+  vi.stubEnv('OPENAI_API_KEY', 'ok');
+  vi.stubEnv('GROQ_API_KEY', 'gk');
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://x.supabase.co');
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'srk');
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => {
+    const b = JSON.parse(init.body) as Record<string, unknown>;
+    if (!b.stream) {
+      state.plannerBodies.push(b);
+      state.offered.push(((b.tools as Array<{ function?: { name?: string } }>) ?? []).map((t) => String(t.function?.name)));
+      const calls = state.plannerQueue.shift() ?? [];
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: null, tool_calls: calls.length ? calls : undefined } }],
+        usage: { prompt_tokens: 100, completion_tokens: 5 },
+      }), { status: 200 });
+    }
+    return new Response(sse('Review the records above.'), { status: 200 });
+  }));
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+async function ask(message: string, history: Array<{ role: string; content: string }> = []) {
+  vi.resetModules();
+  const { POST } = await import('./route');
+  const res = await POST(new Request('https://getmindy.ai/api/app/chat', {
+    method: 'POST',
+    body: JSON.stringify({ email: ME, message, history }),
+  }) as never);
+  const raw = await res.text();
+  const events = raw.split('\n').filter((l) => l.startsWith('data:')).map((l) => JSON.parse(l.slice(5)));
+  return { status: res.status, raw, events };
+}
+
+function tc(name: string, args: Record<string, unknown>, id?: string): ToolCall {
+  return { id: id || `c_${name}`, function: { name, arguments: JSON.stringify(args) } };
+}
+
+const FIND_CHOICE = { type: 'function', function: { name: 'find_opportunities' } };
+
+describe('CURRENT_FIND forces find_opportunities on round 1', () => {
+  it('trade + buyer with no opportunity noun: round 1 is forced to find, not auto', async () => {
+    state.plannerQueue = [[tc('find_opportunities', { query: 'commercial landscaping', agency: 'Army' })]];
+    const { status, events } = await ask('We do commercial landscaping and want to work with the Army');
+    expect(status).toBe(200);
+    expect(state.plannerBodies[0].tool_choice).toEqual(FIND_CHOICE);
+    expect(state.executed[0]).toEqual(['find_opportunities']);
+    expect(events.some((e) => e.type === 'token')).toBe(true);
+  });
+
+  it('a short refinement inherits the find from the previous question and is forced too', async () => {
+    state.plannerQueue = [[tc('find_opportunities', { query: 'commercial landscaping', agency: 'Army', states: ['GA'] })]];
+    await ask('What about in Georgia?', [
+      { role: 'user', content: 'We do commercial landscaping and want to work with the Army' },
+      { role: 'assistant', content: 'Here is where I see the money for Army landscaping.' },
+    ]);
+    expect(state.plannerBodies[0].tool_choice).toEqual(FIND_CHOICE);
+    expect(state.executed[0]).toEqual(['find_opportunities']);
+  });
+
+  it('only round 1 is forced: a second planner round stays auto', async () => {
+    state.plannerQueue = [[tc('find_opportunities', { query: 'janitorial', agency: 'VA' })], []];
+    await ask('I sell janitorial services and want to sell to the VA, and who is the contact for the top one');
+    expect(state.plannerBodies[0].tool_choice).toEqual(FIND_CHOICE);
+    for (const b of state.plannerBodies.slice(1)) expect(b.tool_choice).toBe('auto');
+  });
+
+  it('open-only and non-find turns are unchanged', async () => {
+    state.plannerQueue = [[tc('search_sam_opportunities', { keywords: 'HVAC', state: 'TX' })]];
+    await ask('Show me only open solicitations for HVAC in Texas, no recompetes');
+    expect(state.plannerBodies[0].tool_choice).toBe('required');
+    state.plannerBodies.length = 0;
+    await ask('Hi, who are you?');
+    expect(state.plannerBodies[0]?.tool_choice ?? 'auto').toBe('auto');
+  });
+});

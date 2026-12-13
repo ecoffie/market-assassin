@@ -104,6 +104,7 @@ import {
   federalMarketProfileWriteupNote,
   isFederalMarketProfileRequest,
   isMarketResearchRequest,
+  findToolForcedForTurn,
   SAM_ONLY_TOOL,
   MARKET_REPORT_TOOL,
   AWARD_HISTORY_TOOL,
@@ -1960,6 +1961,11 @@ export async function POST(request: NextRequest) {
           if (forceCreate) turnTrace.notices.push(revision ? 'revision:create_document_forced' : 'sectioned_report:create_document_forced');
           if (forceMarketReport) turnTrace.notices.push('market_research:generate_market_report_forced');
           if (fmpPhaseForce) turnTrace.notices.push(`federal_market_profile:phase_forced:${fmpPhaseForce}`);
+          // CURRENT_FIND (own or inherited): round 1 must call find_opportunities first (P2). Never re-forced in round 2.
+          const findForceTool = !forceCreate && !forceMarketReport && !fmpPhaseForce && !reducedCardTurn
+            ? findToolForcedForTurn(toolOffer, ALL_TOOL_DEFS.map((d) => String((d.function as { name?: string })?.name ?? '')))
+            : null;
+          if (findForceTool) turnTrace.notices.push('current_find:find_forced');
           let forcedToolName: string | null = forceCreate
             ? CREATE_DOCUMENT
             : forceMarketReport
@@ -1982,6 +1988,8 @@ export async function POST(request: NextRequest) {
             if (!plannerFit.fits) return { ok: false, status: null, detail: `request_too_large: est ${plannerFit.estimate} > budget ${plannerFit.budget} tokens` };
             const plannerMessages = plannerFit.messages;
             const requireTools = !plannerOpts.forceAutoToolChoice && !forcedToolName && OPP_INTENT;
+            // The tool this call must use: the turn's forced tool, else find on a round-1 CURRENT_FIND call.
+            const choiceName = forcedToolName ?? (!plannerOpts.forceAutoToolChoice && findForceTool ? findForceTool : null);
             try {
               if (t.provider === 'anthropic') {
                 const sys = plannerMessages.find((m) => m.role === 'system')?.content || '';
@@ -1991,11 +1999,11 @@ export async function POST(request: NextRequest) {
                 // Benchmark staging config (preview only): an explicit Claude effort means thinking is on, and forced
                 // tool_choice cannot be combined with thinking, so the planner runs on auto. Production: unchanged.
                 const stagingClaudeEffort = staging?.config.claudeEffort;
-                const forced = (requireTools || !!forcedToolName) && anthropicSupportsForcedToolChoice(t.model) && !stagingClaudeEffort;
+                const forced = (requireTools || !!choiceName) && anthropicSupportsForcedToolChoice(t.model) && !stagingClaudeEffort;
                 const cbody: Record<string, unknown> = {
                   model: t.model, max_tokens: plannerMaxTokens, system: sys,
                   messages: convo, tools: anthropicTools,
-                  tool_choice: forced ? (forcedToolName ? { type: 'tool', name: forcedToolName } : { type: 'any' }) : { type: 'auto' },
+                  tool_choice: forced ? (choiceName ? { type: 'tool', name: choiceName } : { type: 'any' }) : { type: 'auto' },
                 };
                 if (/haiku-4-5|sonnet-4-|opus-4-[0-5]|claude-3/i.test(t.model)) cbody.temperature = 0;
                 if (stagingClaudeEffort) {
@@ -2029,7 +2037,7 @@ export async function POST(request: NextRequest) {
                   // OPP_INTENT (Andre fix) → 'required' so an opportunity search can't decline the tool.
                   // Round 2 passes forceAutoToolChoice so OPP_INTENT cannot force a second call.
                   tools: ALL_TOOL_DEFS,
-                  tool_choice: forcedToolName ? { type: 'function', function: { name: forcedToolName } } : requireTools ? 'required' : 'auto',
+                  tool_choice: choiceName ? { type: 'function', function: { name: choiceName } } : requireTools ? 'required' : 'auto',
                 }),
               });
               if (r.ok) return { ok: true, json: await r.json() };

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  findToolForcedForTurn,
   classifyFindIntent,
   isOpenOnlyRequest,
   isMarketResearchRequest,
@@ -736,5 +737,20 @@ describe('a short refinement inherits the previous FIND ("What about in Florida?
     const r = filterToolsForTurn(CHAT_TOOLS, 'What about in Florida?', PRIOR);
     expect(r.intent).toBe('CURRENT_FIND');
     expect(names(r.defs)).not.toContain('search_sam_opportunities');
+  });
+});
+
+describe('findToolForcedForTurn (standard-chat baseline 2026-12-13)', () => {
+  const base = { intent: 'CURRENT_FIND' as const, openOnly: false, federalMarketProfile: false, marketResearch: false };
+  it('forces find on a CURRENT_FIND turn when find is offered', () => {
+    expect(findToolForcedForTurn(base, ['find_opportunities', 'get_buying_offices'])).toBe('find_opportunities');
+  });
+  it('never when find is not offered, the ask is open-only, a profile or a packaged report, or not a find', () => {
+    expect(findToolForcedForTurn(base, ['get_buying_offices'])).toBeNull();
+    expect(findToolForcedForTurn({ ...base, openOnly: true }, ['find_opportunities'])).toBeNull();
+    expect(findToolForcedForTurn({ ...base, federalMarketProfile: true }, ['find_opportunities'])).toBeNull();
+    expect(findToolForcedForTurn({ ...base, marketResearch: true }, ['find_opportunities'])).toBeNull();
+    expect(findToolForcedForTurn({ ...base, intent: 'OTHER' }, ['find_opportunities'])).toBeNull();
+    expect(findToolForcedForTurn({ ...base, intent: 'KNOWN_ID' }, ['find_opportunities'])).toBeNull();
   });
 });

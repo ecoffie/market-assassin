@@ -256,6 +256,23 @@ export function filterToolsForTurn<T extends { function?: Record<string, unknown
   return { defs: kept, removed, intent, openOnly, marketResearch, federalMarketProfile };
 }
 
+/**
+ * The tool the round-1 planner must call on this turn, or null (tool_choice as before). A CURRENT_FIND turn, including
+ * one inherited from the previous question ("What about in Georgia?"), calls find_opportunities first: P2 says ONE find,
+ * first, before anything else. Before this, only the older OPP_INTENT regex forced a tool, so "We do commercial
+ * landscaping and want to work with the Army" (no opportunity noun) ran on tool_choice:auto and gpt-4o answered from
+ * memory with no tool, and the Georgia follow-up called get_buying_offices (standard-chat baseline, 2026-12-13, 0/3 each).
+ * Not when the customer limited the search to open solicitations (search_sam_opportunities answers that), not on a
+ * Federal Market Profile or packaged market report turn (they force their own tool), and only when find is offered.
+ */
+export function findToolForcedForTurn(
+  offer: Pick<ReturnType<typeof filterToolsForTurn>, 'intent' | 'openOnly' | 'federalMarketProfile' | 'marketResearch'>,
+  offeredToolNames: readonly string[],
+): typeof FIND_TOOL | null {
+  if (offer.intent !== 'CURRENT_FIND' || offer.openOnly || offer.federalMarketProfile || offer.marketResearch) return null;
+  return offeredToolNames.includes(FIND_TOOL) ? FIND_TOOL : null;
+}
+
 /** Tools whose company/name arg can hit the wrong firm if a trade alias is used alone. */
 export const FEDERAL_MARKET_PROFILE_IDENTITY_TOOLS: ReadonlySet<string> = new Set([
   'get_contractor_award_history',
