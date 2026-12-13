@@ -1,18 +1,20 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseBidModelArgs, filledProfileFields, pickEvalProfile, callRecord, longestOutput, agreementWithBaseline, parseGates,
-  type CallRecord,
+  armOf, armLabel, anthropicBody, anthropicCallRecord, anthropicText, blindLabels, buildReviewPacket, parseGold,
+  gateKeywords, gateMatches, scoreGates, scoreRecommendations, pctOfCeiling, isInside,
+  type CallRecord, type Gold,
 } from './bid-models';
 
 const rec = (o: Partial<CallRecord> = {}): CallRecord => ({ model: 'gpt-4o', ceiling: 1200, completionTokens: 300, finish: 'stop', failed: false, ...o });
 
 describe('parseBidModelArgs', () => {
-  it('defaults to 15 inputs on gpt-4o and gpt-6.1-terra', () => {
-    expect(parseBidModelArgs([])).toEqual({ n: 15, models: ['gpt-4o', 'gpt-6.1-terra'], out: null });
+  it('defaults to 15 inputs on gpt-4o (floor), gpt-6.1-terra (candidate) and claude-opus-5-5 (ceiling)', () => {
+    expect(parseBidModelArgs([])).toEqual({ n: 15, models: ['gpt-4o', 'gpt-6.1-terra', 'claude-opus-5-5'], out: null, packet: null, gold: null });
   });
-  it('reads --n, --models and --out', () => {
-    expect(parseBidModelArgs(['--n', '3', '--models', 'gpt-6.1-terra, gpt-4o', '--out', 'x.json']))
-      .toEqual({ n: 3, models: ['gpt-6.1-terra', 'gpt-4o'], out: 'x.json' });
+  it('reads --n, --models, --out, --packet and --gold', () => {
+    expect(parseBidModelArgs(['--n', '3', '--models', 'gpt-6.1-terra, gpt-4o', '--out', 'x.json', '--packet', 'p.md', '--gold', 'g.json']))
+      .toEqual({ n: 3, models: ['gpt-6.1-terra', 'gpt-4o'], out: 'x.json', packet: 'p.md', gold: 'g.json' });
   });
   it.each([
     [['--n', '0']], [['--n', '61']], [['--n', '2.5']], [['--n', 'ten']], [['--n']], [['--n', '--models']],
@@ -20,10 +22,10 @@ describe('parseBidModelArgs', () => {
   ])('refuses %j', (argv) => {
     expect(parseBidModelArgs(argv)).toHaveProperty('error');
   });
-  it('refuses a model OpenAI does not serve (the eval is OpenAI only)', () => {
-    const r = parseBidModelArgs(['--models', 'gpt-4o,claude-haiku-4-5-20251001']);
-    expect(r).toEqual({ error: expect.stringMatching(/OpenAI only: claude-haiku-4-5-20251001/) });
-    expect(parseBidModelArgs(['--models', 'openai/gpt-oss-120b'])).toHaveProperty('error');
+  it('accepts one Anthropic model as the reference arm; refuses a second one and any other provider', () => {
+    expect(parseBidModelArgs(['--models', 'gpt-4o,claude-opus-5-5'])).toMatchObject({ models: ['gpt-4o', 'claude-opus-5-5'] });
+    expect(parseBidModelArgs(['--models', 'claude-opus-5-5,claude-sonnet-5-5'])).toEqual({ error: expect.stringMatching(/one reference/) });
+    expect(parseBidModelArgs(['--models', 'openai/gpt-oss-120b'])).toEqual({ error: expect.stringMatching(/is neither/) });
   });
 });
 
@@ -128,5 +130,143 @@ describe('parseGates (the route parse)', () => {
   it('rejects non-JSON and a missing gates array', () => {
     expect(parseGates('no')).toBeNull();
     expect(parseGates('{"items":[]}')).toBeNull();
+  });
+});
+
+describe('arms: gpt-4o is the floor, an Anthropic model the ceiling, never the answer key', () => {
+  it('labels each arm', () => {
+    expect(armOf('gpt-4o')).toBe('floor');
+    expect(armOf('gpt-6.1-terra')).toBe('candidate');
+    expect(armOf('claude-opus-5-5')).toBe('reference');
+    expect(armLabel('claude-opus-5-5')).toBe('claude-opus-5-5 [reference (ceiling)]');
+  });
+});
+
+describe('reference arm request and record', () => {
+  const call = { maxTokens: 1200, temperature: 0.2 };
+  it('sends the route system, prompt (+ callLLM\'s JSON instruction) and maxTokens; no temperature where the model rejects it', () => {
+    expect(anthropicBody('claude-opus-5-5', 'SYS', 'PROMPT', call)).toEqual({
+      model: 'claude-opus-5-5', max_tokens: 1200, system: 'SYS', messages: [{ role: 'user', content: 'PROMPT\n\nRespond with ONLY valid JSON.' }],
+    });
+    expect(anthropicBody('claude-haiku-4-5', 'SYS', 'PROMPT', call)).toMatchObject({ temperature: 0.2 });
+  });
+  it('reads the model from the response, maps max_tokens to a cut-off, and a refusal to a failure', () => {
+    const body = { max_tokens: 1200 };
+    expect(anthropicCallRecord(body, { model: 'claude-opus-5-5', stop_reason: 'end_turn', usage: { output_tokens: 640 } }))
+      .toEqual({ model: 'claude-opus-5-5', ceiling: 1200, completionTokens: 640, finish: 'end_turn', failed: false });
+    expect(anthropicCallRecord(body, { model: 'claude-opus-5', stop_reason: 'end_turn', usage: { output_tokens: 1 } }).model).toBe('claude-opus-5');
+    expect(anthropicCallRecord(body, { model: 'claude-opus-5-5', stop_reason: 'max_tokens', usage: { output_tokens: 1200 } }).finish).toBe('length');
+    expect(anthropicCallRecord(body, { model: 'claude-opus-5-5', stop_reason: 'refusal', usage: { output_tokens: 3 } }).failed).toBe(true);
+    expect(anthropicCallRecord(body, null)).toEqual({ model: null, ceiling: 1200, completionTokens: null, finish: null, failed: true });
+  });
+  it('the answer is the text blocks only', () => {
+    expect(anthropicText([{ type: 'thinking' }, { type: 'text', text: '{"a":' }, { type: 'text', text: '1}' }])).toBe('{"a":1}');
+  });
+});
+
+describe('blinded review packet', () => {
+  const models = ['gpt-4o', 'gpt-6.1-terra', 'claude-opus-5-5'];
+  const inputs = [
+    { id: 'bid:N1', task: 'bid' as const, summary: 'Title: Janitorial services', outputs: { 'gpt-4o': { recommendation: 'skip' }, 'gpt-6.1-terra': { recommendation: 'watch' }, 'claude-opus-5-5': null } },
+    { id: 'gates:D1', task: 'gates' as const, summary: 'Solicitation excerpt', outputs: { 'gpt-4o': [{ question: 'Hold a TS clearance?' }], 'gpt-6.1-terra': [], 'claude-opus-5-5': [] } },
+  ];
+  const seq = [0.9, 0.1, 0.5, 0.3];
+  let k = 0;
+  const rng = () => seq[k++ % seq.length];
+  const blinding = Object.fromEntries(inputs.map((i) => [i.id, blindLabels(models, rng)]));
+  const packet = buildReviewPacket(inputs, blinding, 'company profile: NAICS 561720');
+
+  it('every model gets one label per input', () => {
+    for (const b of Object.values(blinding)) {
+      expect(Object.keys(b)).toEqual(['A', 'B', 'C']);
+      expect(Object.values(b).sort()).toEqual([...models].sort());
+    }
+  });
+  it('hides the model names (and providers) from the packet', () => {
+    for (const name of [...models, 'gpt', 'claude', 'opus', 'terra', 'openai', 'anthropic']) expect(packet.toLowerCase()).not.toContain(name);
+    expect(packet).toContain('### Output A');
+    expect(packet).toContain('(no output: the call failed)');
+  });
+  it('puts each output under the label the blinding gives it', () => {
+    const label = Object.entries(blinding['bid:N1']).find(([, m]) => m === 'gpt-6.1-terra')![0];
+    expect(packet).toMatch(new RegExp(`### Output ${label}\\n\\n\`\`\`\\n\\{\\n  "recommendation": "watch"`));
+  });
+  it('ends with a gold template whose ids match the inputs', () => {
+    const json = packet.slice(packet.lastIndexOf('```json') + 7, packet.lastIndexOf('```'));
+    expect(Object.keys(JSON.parse(json))).toEqual(['bid:N1', 'gates:D1']);
+  });
+});
+
+describe('parseGold: validated at the boundary', () => {
+  it('accepts recommendation for bid ids and gates for gates ids', () => {
+    expect(parseGold({ 'bid:N1': { recommendation: 'pursue', note: 'fits' }, 'gates:D1': { gates: ['TS/SCI clearance'] }, 'gates:D2': { gates: [] } }))
+      .toEqual({ gold: { 'bid:N1': { recommendation: 'pursue', note: 'fits' }, 'gates:D1': { gates: ['TS/SCI clearance'] }, 'gates:D2': { gates: [] } } });
+  });
+  it.each([
+    [[], /JSON object/],
+    [{ 'bid:N1': { recommendation: 'bid' } }, /"bid" is not pursue, watch or skip/],
+    [{ 'bid:N1': { recommendation: '<pursue|watch|skip>' } }, /is not pursue/],
+    [{ 'bid:N1': { recomendation: 'skip' } }, /unknown key\(s\) recomendation/],
+    [{ 'bid:N1': {} }, /needs a recommendation/],
+    [{ 'gates:D1': { gates: 'bonding' } }, /array of non-empty strings/],
+    [{ 'gates:D1': { gates: [' '] } }, /array of non-empty strings/],
+    [{ 'gates:D1': {} }, /needs gates/],
+    [{ N1: { recommendation: 'skip' } }, /must be bid:<notice_id> or gates:<document id>/],
+    [{ 'bid:N1': 'skip' }, /must be an object/],
+  ])('refuses %j', (raw, msg) => {
+    expect(parseGold(raw)).toEqual({ error: expect.stringMatching(msg) });
+  });
+});
+
+describe('scoring against gold', () => {
+  const gold: Gold = {
+    'gates:D1': { gates: ['TS/SCI clearance', 'Performance bond 100%'] },
+    'gates:D2': { gates: [] },
+    'bid:N1': { recommendation: 'pursue' },
+    'bid:N2': { recommendation: 'skip' },
+  };
+  it('gate keywords: lower-case, stopwords dropped; a match needs every keyword', () => {
+    expect(gateKeywords('Must hold a TS/SCI clearance')).toEqual(['hold', 'ts', 'sci', 'clearance']);
+    expect(gateMatches('TS/SCI clearance', { question: 'Do you hold an active Top Secret (TS/SCI) facility clearance?', detail: '', source: 'L.4' })).toBe(true);
+    expect(gateMatches('TS/SCI clearance', { question: 'Secret clearance?' })).toBe(false);
+    expect(gateMatches('the', 'the')).toBe(false);
+  });
+  it('recall counts gold gates found; invented counts returned gates matching no gold gate', () => {
+    const rows = [
+      { id: 'gates:D1', byModel: { m: [{ question: 'TS/SCI clearance held?' }, { question: 'SAM registration?' }], n: null } },
+      { id: 'gates:D2', byModel: { m: [{ question: 'ISO 9001?' }], n: [] } },
+    ];
+    expect(scoreGates(rows, gold, 'm')).toEqual({ graded: 2, ungraded: 0, goldTotal: 2, found: 1, recall: 0.5, returned: 3, invented: 2 });
+    expect(scoreGates(rows, gold, 'n')).toEqual({ graded: 2, ungraded: 0, goldTotal: 2, found: 0, recall: 0, returned: 0, invented: 0 });
+  });
+  it('recommendation accuracy; a failed output on a graded input is wrong', () => {
+    const rows = [
+      { id: 'bid:N1', byModel: { m: 'pursue', n: null } },
+      { id: 'bid:N2', byModel: { m: 'watch', n: 'skip' } },
+    ];
+    expect(scoreRecommendations(rows, gold, 'm')).toEqual({ graded: 2, ungraded: 0, correct: 1, accuracy: 0.5 });
+    expect(scoreRecommendations(rows, gold, 'n')).toEqual({ graded: 2, ungraded: 0, correct: 1, accuracy: 0.5 });
+  });
+  it('an input without a gold entry is ungraded, never counted right or wrong', () => {
+    const recs = scoreRecommendations([{ id: 'bid:N9', byModel: { m: 'skip' } }, { id: 'bid:N1', byModel: { m: 'pursue' } }], gold, 'm');
+    expect(recs).toEqual({ graded: 1, ungraded: 1, correct: 1, accuracy: 1 });
+    expect(scoreRecommendations([{ id: 'bid:N9', byModel: { m: 'skip' } }], gold, 'm')).toEqual({ graded: 0, ungraded: 1, correct: 0, accuracy: null });
+    expect(scoreGates([{ id: 'gates:D9', byModel: { m: [{ question: 'x' }] } }], gold, 'm'))
+      .toEqual({ graded: 0, ungraded: 1, goldTotal: 0, found: 0, recall: null, returned: 0, invented: 0 });
+  });
+  it('% of ceiling: candidate / reference; an unknown (or zero) reference is unknown', () => {
+    expect(pctOfCeiling(0.6, 0.8)).toBeCloseTo(0.75);
+    expect(pctOfCeiling(0.6, null)).toBeNull();
+    expect(pctOfCeiling(null, 0.8)).toBeNull();
+    expect(pctOfCeiling(0.6, 0)).toBeNull();
+  });
+});
+
+describe('isInside: packets and gold stay outside the public repo', () => {
+  it('detects a path inside the directory', () => {
+    expect(isInside('/r/x/p.md', '/r/x')).toBe(true);
+    expect(isInside('/r/x', '/r/x')).toBe(true);
+    expect(isInside('/r/xy/p.md', '/r/x')).toBe(false);
+    expect(isInside('/tmp/p.md', '/r/x')).toBe(false);
   });
 });
