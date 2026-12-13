@@ -10,13 +10,18 @@
  */
 import * as XLSX from 'xlsx';
 import { fetchHudForecastRows, hudXlsxReader, HUD_SOURCE_AGENCY } from '../src/lib/forecasts/hud-forecast';
+import { fetchHudOigForecastRows } from '../src/lib/forecasts/hud-oig-forecast';
 import { forecastWriterClient } from '../src/lib/forecasts/writer';
 import { runPublisherBackfill } from '../src/lib/forecasts/alert-floor';
 import { upsertForecastRows } from '../src/lib/forecasts/upsert-batches';
 
 const GO = process.argv.includes('--go');
-const { rows, sourceUrl, cancelled } = await fetchHudForecastRows(hudXlsxReader(XLSX as never));
-console.log(`HUD forecast (${sourceUrl}): ${rows.length} rows (${cancelled} cancelled, not loaded)`);
+const main = await fetchHudForecastRows(hudXlsxReader(XLSX as never));
+const oig = await fetchHudOigForecastRows(hudXlsxReader(XLSX as never));
+const rows = [...main.rows, ...oig.rows];
+const sourceUrl = main.sourceUrl;
+console.log(`HUD forecast (${main.sourceUrl}): ${main.rows.length} rows (${main.cancelled} cancelled, not loaded)`);
+console.log(`HUD OIG forecast (${oig.sourceUrl}): ${oig.rows.length} rows`);
 for (const r of rows.slice(0, 5)) console.log(`  ${String(r.external_id).padEnd(20)} ${String(r.title).slice(0, 50).padEnd(50)} ${r.naics_code ?? '—'} ${r.estimated_value_range ?? '—'} ${r.set_aside_type ?? ''}`);
 
 if (!GO) {
