@@ -4,15 +4,16 @@
  */
 import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { sendEmail } from '@/lib/send-email';
+import { ResendSendError, sendEmail, UnapprovedSenderError } from '@/lib/send-email';
 import { isMindyAppSubscription } from '@/lib/billing/app-subscription-end';
 import {
-  BREAKER_FAILURES, bodyToHtml, decideSend, dunningStageDue, fillPlaceholders, parseDraft, typedValuesIn,
+  BREAKER_FAILURES, blockIsFinal, bodyToHtml, decideSend, dunningStageDue, fillPlaceholders, parseDraft, typedValuesIn,
   actionLabels, firstNameOf, formatMoney, type Status, type Workflow,
 } from './core';
 import { readLiveState, stillRelevant, type LiveState } from './live-state';
 import {
-  bumpState, canContact, enqueue, lastActivityAt, listAllRowsSince, listRows, logOutreach, readState, recentEventTypes, setStatusFrom,
+  bumpState, canContact, enqueue, getRow, lastActivityAt, listAllRowsSince, listAllWithStatus, logOutreach, otherRowSending, readState, recentEventTypes,
+  setStatusFrom,
   type QueueRow,
 } from './queue';
 
@@ -43,7 +44,8 @@ export async function sweep(sb: SupabaseClient, stripe: Stripe, opts: { inactive
       const res = await enqueue(sb, {
         workflow: 'recovery', stage: due, customer_email: r.customer_email, stripe_customer: r.stripe_customer,
         source_event_id: `sweep:${due}:${r.id}`,
-        facts: { ...r.facts, stage: due, amount_due: formatMoney(live.amountDueCents, live.currency) ?? r.facts.amount_due },
+        // Live amount only. Unknown stays null (never 0, never an older stored figure that may be stale).
+        facts: { ...r.facts, stage: due, amount_due: formatMoney(live.amountDueCents, live.currency) },
       });
       if (res.inserted) report.queued.push(`${due} ${r.customer_email}`);
     } catch (e) {
@@ -109,7 +111,9 @@ function placeholderValues(row: QueueRow, live: LiveState, portal: string | null
   const f = row.facts as Record<string, unknown>;
   return {
     first_name: (f.first_name as string) || firstNameOf(live.name) || 'there',
-    amount_due: formatMoney(live.amountDueCents, live.currency) ?? (f.amount_due as string) ?? null,
+    // Live Stripe only: when the past-due Mindy amount is unknown the placeholder stays empty and the row blocks,
+    // rather than quoting a stored figure that may be stale or belong to another product.
+    amount_due: formatMoney(live.amountDueCents, live.currency),
     plan: (f.plan as string) ?? null,
     savings: (f.savings as string) ?? null,
     portal_url: portal,
@@ -118,9 +122,12 @@ function placeholderValues(row: QueueRow, live: LiveState, portal: string | null
   };
 }
 
+/** A row the contact gate holds (72-hour cooldown, a hold, the past-due rule): not terminal, try again later. */
+const DEFER = 'defer' as const;
+
 /** Final checks for one row. Returns the filled email, or the reason it must not go out. */
 async function prepare(sb: SupabaseClient, stripe: Stripe, row: QueueRow, withPortal: boolean):
-  Promise<{ ok: true; to: string; subject: string; text: string; html: string } | { ok: false; status: 'suppressed' | 'blocked' | 'closed'; why: string }> {
+  Promise<{ ok: true; to: string; subject: string; text: string; html: string } | { ok: false; status: 'blocked' | 'closed' | typeof DEFER; why: string }> {
   if (!row.customer_email || !row.stripe_customer) return { ok: false, status: 'blocked', why: 'no customer on row' };
   const parsed = parseDraft(row.draft || '');
   if (!parsed) return { ok: false, status: 'blocked', why: 'draft is not "Subject: ...", blank line, body' };
@@ -136,7 +143,14 @@ async function prepare(sb: SupabaseClient, stripe: Stripe, row: QueueRow, withPo
       return { ok: false, status: 'closed', why: `customer active again (${last.toISOString()})` };
     }
   }
-  if (!(await canContact(sb, row.customer_email, row.workflow, live.pastDue))) return { ok: false, status: 'suppressed', why: 'suppression gate' };
+  // The person Stripe bills now must be the person on the row, before any billing-portal link exists. A changed
+  // (or missing) customer email parks the row for a human: never mail a portal link to a former address.
+  if (live.email !== row.customer_email.trim().toLowerCase()) {
+    return { ok: false, status: 'blocked', why: 'recipient_mismatch: the row email is not the Stripe customer\'s current email' };
+  }
+  if (!(await canContact(sb, row.customer_email, row.workflow, live.pastDue))) {
+    return { ok: false, status: DEFER, why: 'contact gate (72-hour cooldown, hold or past-due rule); retry later' };
+  }
   const needsPortal = /\{\{\s*portal_url\s*\}\}/.test(row.draft || '');
   const portal = needsPortal ? (withPortal ? await portalUrl(stripe, row.stripe_customer) : '[billing link]') : null;
   const values = placeholderValues(row, live, portal);
@@ -152,7 +166,7 @@ class SendOutcomeUnknown extends Error {}
 
 type ClaimedResult =
   | { sent: true; to: string; subject: string }
-  | { sent: false; status: Status; why: string };
+  | { sent: false; status: Status; why: string; retry: boolean };
 
 /**
  * Final checks + delivery for a row this run has ALREADY claimed (moved to 'sending' with a compare-and-set).
@@ -160,17 +174,28 @@ type ClaimedResult =
  * goes back to when nothing was sent and it may be retried.
  */
 async function sendClaimed(sb: SupabaseClient, stripe: Stripe, row: QueueRow, releaseTo: Status): Promise<ClaimedResult> {
+  const release = async (why: string): Promise<ClaimedResult> => {
+    await setStatusFrom(sb, row.id, 'sending', releaseTo, why);
+    return { sent: false, status: releaseTo, why, retry: true };
+  };
   let prep: Awaited<ReturnType<typeof prepare>>;
   try {
+    // One email per customer at a time: two runs sending two different rows (day 3 and day 7) to the same person
+    // could both pass the 72-hour gate before either logs. If another of their rows is mid-send, wait a run.
+    if (row.customer_email && (await otherRowSending(sb, row.customer_email, row.id))) {
+      return await release('another email to this customer is being sent; retry next run');
+    }
     prep = await prepare(sb, stripe, row, true);
   } catch (e) {
     await setStatusFrom(sb, row.id, 'sending', releaseTo, `final checks failed: ${e instanceof Error ? e.message : e}`);
     throw e;
   }
   if (!prep.ok) {
+    if (prep.status === DEFER) return release(prep.why);
     await setStatusFrom(sb, row.id, 'sending', prep.status, prep.why);
-    return { sent: false, status: prep.status, why: prep.why };
+    return { sent: false, status: prep.status, why: prep.why, retry: false };
   }
+  let blockReason: string | null = null;
   let sent: boolean;
   try {
     sent = await sendEmail({
@@ -182,17 +207,34 @@ async function sendClaimed(sb: SupabaseClient, stripe: Stripe, row: QueueRow, re
       eventSource: 'growth-agents',
       transactional: row.workflow === 'recovery' && row.stage.startsWith('dunning_'), // billing notices
       metadata: { queue_id: row.id, stage: row.stage },
+      strictOutcome: true, // split "maybe sent" (EmailOutcomeUnknownError) from a definite rejection
+      onBlocked: (reason) => { blockReason = reason; },
     });
   } catch (e) {
-    // Leave the row in 'sending' for a human. Retrying could email the customer twice.
-    throw new SendOutcomeUnknown(`#${row.id} send outcome unknown (${e instanceof Error ? e.message : e}); left in "sending", check the email log before touching it`);
+    const msg = e instanceof Error ? e.message : String(e);
+    if (e instanceof ResendSendError || e instanceof UnapprovedSenderError) {
+      // Definitely not sent (explicit provider rejection, or refused before the provider): free it for a retry.
+      await setStatusFrom(sb, row.id, 'sending', releaseTo, `not sent: ${msg}`);
+      throw new Error(`#${row.id} not sent: ${msg}`);
+    }
+    // Anything else may have gone out. Leave the row in 'sending' for a human; retrying could email twice.
+    throw new SendOutcomeUnknown(`#${row.id} send outcome unknown (${msg}); left in "sending", check the email log before touching it`);
   }
   if (!sent) {
-    await setStatusFrom(sb, row.id, 'sending', releaseTo, 'send refused by email guard');
-    return { sent: false, status: releaseTo, why: 'send refused by email guard' };
+    const reason: string = blockReason ?? 'blocked (no reason given)';
+    if (blockIsFinal(reason)) {
+      // A suppressed or undeliverable address will never pass: park it, never retry, never trip the breaker.
+      await setStatusFrom(sb, row.id, 'sending', 'suppressed', `email guard: ${reason}`);
+      return { sent: false, status: 'suppressed', why: `email guard: ${reason}`, retry: false };
+    }
+    return release(`email guard: ${reason}; retry next run`);
   }
-  await setStatusFrom(sb, row.id, 'sending', 'sent');
-  await logOutreach(sb, row);
+  // Log BEFORE leaving 'sending': until the log row exists, otherRowSending keeps this customer's other rows waiting.
+  try {
+    await logOutreach(sb, row);
+  } finally {
+    await setStatusFrom(sb, row.id, 'sending', 'sent');
+  }
   return { sent: true, to: prep.to, subject: prep.subject };
 }
 
@@ -209,35 +251,52 @@ async function recordFailure(sb: SupabaseClient, workflow: Workflow, report: Sen
   }
 }
 
+/** Claim a row (from → sending) and send it. Reports the outcome; errors count toward the breaker. */
+async function claimAndSend(sb: SupabaseClient, stripe: Stripe, row: QueueRow, from: Status, report: SendReport): Promise<void> {
+  try {
+    // Claim first. A run that loses the claim skips the row: another run is sending it.
+    if (!(await setStatusFrom(sb, row.id, from, 'sending'))) return;
+    const res = await sendClaimed(sb, stripe, row, from);
+    if (res.sent) {
+      await bumpState(sb, row.workflow, { consecutive_failures: 0 });
+      report.lines.push(`📧 SENT #${row.id} ${row.stage} → ${res.to}: "${res.subject}"`);
+    } else if (res.status === 'blocked') {
+      report.lines.push(`⚠️ #${row.id} ${row.workflow}/${row.stage} blocked: ${res.why}`);
+    } else if (res.status === 'suppressed') {
+      report.lines.push(`🚫 #${row.id} ${row.workflow}/${row.stage} not sent, parked: ${res.why}`);
+    } else if (res.retry) {
+      report.lines.push(`⏸ #${row.id} ${row.workflow}/${row.stage} not sent yet: ${res.why}`);
+    }
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    report.errors.push(`#${row.id}: ${why}`);
+    await recordFailure(sb, row.workflow, report, why).catch(() => {});
+  }
+}
+
 export async function sendReady(sb: SupabaseClient, stripe: Stripe, sendSwitch = process.env.GROWTH_AGENT_SEND): Promise<SendReport> {
   const report: SendReport = { lines: [], errors: [] };
-  const stuck = await listRows(sb, null, 'sending', 20);
+  // Every row of each status, read in keyset pages: a fixed cap starved the newer rows behind older ones.
+  const stuck = await listAllWithStatus(sb, 'sending');
   for (const r of stuck.filter((x) => Date.now() - new Date(x.updated_at).getTime() > STUCK_SENDING_MS)) {
     report.lines.push(`⚠️ #${r.id} ${r.workflow}/${r.stage} stuck in "sending" since ${r.updated_at}: check the email log, then set it by hand`);
   }
-  const rows = await listRows(sb, null, 'ready', 20);
+  const rows = await listAllWithStatus(sb, 'ready');
   for (const row of rows.filter((r) => r.workflow !== 'content')) {
-    let claimed = false;
     try {
       const state = await readState(sb, row.workflow);
       const decision = decideSend(state?.mode ?? 'shadow', sendSwitch);
       if (decision === 'skip') continue;
       if (decision === 'send') {
-        // Claim first. A run that loses the claim skips the row: another run is sending it.
-        claimed = await setStatusFrom(sb, row.id, 'ready', 'sending');
-        if (!claimed) continue;
-        const res = await sendClaimed(sb, stripe, row, 'ready');
-        if (res.sent) {
-          await bumpState(sb, row.workflow, { consecutive_failures: 0 });
-        } else if (res.status === 'blocked') {
-          report.lines.push(`⚠️ #${row.id} ${row.workflow}/${row.stage} blocked: ${res.why}`);
-        } else if (res.status === 'ready') {
-          await recordFailure(sb, row.workflow, report, `sendEmail refused #${row.id}`);
-        }
+        await claimAndSend(sb, stripe, row, 'ready', report);
         continue;
       }
       const prep = await prepare(sb, stripe, row, false);
       if (!prep.ok) {
+        if (prep.status === DEFER) {
+          report.lines.push(`⏸ #${row.id} ${row.workflow}/${row.stage} waiting: ${prep.why}`);
+          continue;
+        }
         await setStatusFrom(sb, row.id, 'ready', prep.status, prep.why);
         if (prep.status === 'blocked') report.lines.push(`⚠️ #${row.id} ${row.workflow}/${row.stage} blocked: ${prep.why}`);
         continue;
@@ -247,7 +306,7 @@ export async function sendReady(sb: SupabaseClient, stripe: Stripe, sendSwitch =
         report.lines.push(`👀 SHADOW #${row.id} ${row.stage} → ${prep.to}: "${prep.subject}"`);
       } else {
         await setStatusFrom(sb, row.id, 'ready', 'awaiting_approval');
-        report.lines.push(`✋ APPROVAL NEEDED #${row.id} ${row.stage} → ${prep.to}\nSubject: ${prep.subject}\n\n${prep.text}\n\nReply: APPROVE ${row.id}  or  REJECT ${row.id} <reason>`);
+        report.lines.push(`✋ APPROVAL NEEDED #${row.id} ${row.stage} → ${prep.to}\nSubject: ${prep.subject}\n\n${prep.text}\n\nApprove: a signed-in admin sends {action:'approve', id:${row.id}} (the agent key cannot approve). Reject: REJECT ${row.id} <reason>`);
       }
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
@@ -255,35 +314,68 @@ export async function sendReady(sb: SupabaseClient, stripe: Stripe, sendSwitch =
       await recordFailure(sb, row.workflow, report, why).catch(() => {});
     }
   }
+
+  // Rows a human approved while sending was switched off. They go out once the switch is on (final checks run
+  // again at send time), and only while their workflow is in copilot or autonomous: shadow or paused holds them.
+  const approved = (await listAllWithStatus(sb, 'approved')).filter((r) => r.workflow !== 'content');
+  if (approved.length && sendSwitch !== 'on') {
+    report.lines.push(`✅ ${approved.length} approved email(s) waiting: they send once GROWTH_AGENT_SEND is on`);
+  } else {
+    for (const row of approved) {
+      try {
+        const mode = (await readState(sb, row.workflow))?.mode;
+        if (mode !== 'copilot' && mode !== 'autonomous') continue;
+      } catch (e) {
+        report.errors.push(`#${row.id}: ${e instanceof Error ? e.message : e}`);
+        continue;
+      }
+      await claimAndSend(sb, stripe, row, 'approved', report);
+    }
+  }
   return report;
 }
 
-/** Co-Pilot decision by a human (via Hermes chat). Approve sends now if the send switch is on. */
+/**
+ * Co-Pilot decision by a human. Approve sends now only when the send switch is on AND the workflow is in copilot or
+ * autonomous; otherwise the approval is recorded and the row waits (the sender holds approved rows the same way).
+ * `approver` is the signed-in admin who approved (the route refuses an approval made with the agent key).
+ */
 export async function decide(
-  sb: SupabaseClient, stripe: Stripe, id: number, approve: boolean, reason: string, sendSwitch = process.env.GROWTH_AGENT_SEND
+  sb: SupabaseClient, stripe: Stripe, id: number, approve: boolean, reason: string, sendSwitch = process.env.GROWTH_AGENT_SEND,
+  approver = 'unknown'
 ): Promise<{ ok: boolean; message: string }> {
-  const rows = await listRows(sb, null, 'awaiting_approval', 100);
-  const row = rows.find((r) => r.id === id);
-  if (!row) return { ok: false, message: `#${id} is not awaiting approval` };
-  const state = await readState(sb, row.workflow);
+  const row = await getRow(sb, id);
+  if (!row || row.status !== 'awaiting_approval') return { ok: false, message: `#${id} is not awaiting approval` };
+  const changed = { ok: false, message: `#${id} changed while deciding (another decision got there first); re-read it` };
+  // Counters move only when this decision actually moved the row.
+  const count = async (field: 'approvals' | 'rejections') => {
+    const state = await readState(sb, row.workflow);
+    await bumpState(sb, row.workflow, { [field]: (state?.[field] ?? 0) + 1 });
+  };
   if (!approve) {
-    await setStatusFrom(sb, id, 'awaiting_approval', 'rejected', reason || 'rejected');
-    await bumpState(sb, row.workflow, { rejections: (state?.rejections ?? 0) + 1 });
+    if (!(await setStatusFrom(sb, id, 'awaiting_approval', 'rejected', reason || 'rejected'))) return changed;
+    await count('rejections');
     return { ok: true, message: `#${id} rejected` };
   }
-  await bumpState(sb, row.workflow, { approvals: (state?.approvals ?? 0) + 1 });
   if (sendSwitch !== 'on') {
-    await setStatusFrom(sb, id, 'awaiting_approval', 'approved', 'approved; sending is switched off (GROWTH_AGENT_SEND)');
-    return { ok: true, message: `#${id} approved and counted. Not sent: sending is switched off until Eric turns on GROWTH_AGENT_SEND.` };
+    if (!(await setStatusFrom(sb, id, 'awaiting_approval', 'approved', `approved by ${approver}; waiting for GROWTH_AGENT_SEND`))) return changed;
+    await count('approvals');
+    return { ok: true, message: `#${id} approved. It sends on the first sender run after GROWTH_AGENT_SEND is turned on (final checks run again then).` };
   }
-  if (!(await setStatusFrom(sb, id, 'awaiting_approval', 'sending'))) {
-    return { ok: false, message: `#${id} changed while approving (another approval is sending it); re-read it` };
+  // Paused (breaker or human) or shadow: record the approval, never send now.
+  const mode = (await readState(sb, row.workflow))?.mode ?? 'unknown';
+  if (mode !== 'copilot' && mode !== 'autonomous') {
+    if (!(await setStatusFrom(sb, id, 'awaiting_approval', 'approved', `approved by ${approver}; held while ${row.workflow} is ${mode}`))) return changed;
+    await count('approvals');
+    return { ok: true, message: `#${id} approved but NOT sent: ${row.workflow} is in ${mode}. It sends once a human sets copilot or autonomous.` };
   }
+  if (!(await setStatusFrom(sb, id, 'awaiting_approval', 'sending'))) return changed;
+  await count('approvals');
   try {
-    // Nothing sent → back to awaiting_approval, so the human can approve again ('approved' has no retry path).
+    // Nothing sent → back to awaiting_approval, so the human can approve again.
     const res = await sendClaimed(sb, stripe, row, 'awaiting_approval');
     if (res.sent) return { ok: true, message: `#${id} sent to ${res.to}` };
-    if (res.status === 'awaiting_approval') return { ok: false, message: `#${id} not sent: the email guard refused it; still awaiting approval, approve again to retry` };
+    if (res.retry) return { ok: false, message: `#${id} not sent: ${res.why}. Still awaiting approval; approve again to retry.` };
     return { ok: false, message: `#${id} not sent: ${res.why}` };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) };

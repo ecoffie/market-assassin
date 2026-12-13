@@ -8,7 +8,9 @@ workflow: `.github/workflows/bq-awards-ingest.yml` · freshness oracle: `npm run
 
 ## 1. Normal path: the GitHub workflow
 
-`.github/workflows/bq-awards-ingest.yml` runs **every Sunday at 14:00 UTC** in `apply_incremental` mode, under the
+`.github/workflows/bq-awards-ingest.yml` is scheduled **every Sunday at 14:00 UTC**. GitHub starts it late: the
+last four runs started 19:31–21:36 UTC and finished by about 22:30 UTC, so judge a Sunday run only after about 23:00 UTC.
+It runs in `apply_incremental` mode, under the
 ingest service account (the `GCP_SA_JSON` GitHub secret, used by both the Node client and `bq`/`gcloud`). Each run:
 
 1. **Preflight.** A dry run that writes nothing prints the watermark and the pull window.
@@ -100,9 +102,9 @@ Ways to close the gaps:
 
 - **IAM (Eric):** give the read account dataset-level read on `usaspending`. That covers `INFORMATION_SCHEMA` and the
   staging table. No agent changes IAM.
-- **Code (Data Core's recommendation):** make a failed schema read **fail closed** instead of falling back to the
-  41-column MERGE, now that the IDV columns exist on `awards`. A run that cannot see the schema should stop, not write
-  NULLs. This is a separate PR.
+- **Code (gap a, #3386):** a failed schema read now **fails closed** (`awards schema UNREADABLE …`) before any
+  download or write, instead of falling back to the 41-column MERGE. A local run under the read-only key stops at that
+  line rather than writing NULL IDV columns. Gap (b) still needs IAM.
 
 ## 4. When it breaks
 

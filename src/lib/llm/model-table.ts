@@ -123,8 +123,12 @@ export const CALL_SITE_SLOTS = {
   proposalBidGates: { id: 'proposalBidGates', provider: 'openai', default: 'gpt-4o', reasoningEffort: null },
   /** Analyst bid/no-bid (src/app/api/analyst/bid-no-bid/route.ts). */
   bidNoBid: { id: 'bidNoBid', provider: 'openai', default: 'gpt-4o', reasoningEffort: null },
-  /** Proposal chat primary (src/app/api/app/proposal/chat/route.ts); deliberately NOT CHAT_OPENAI_MODEL. */
-  proposalChat: { id: 'proposalChat', provider: 'openai', env: 'PROPOSAL_CHAT_OPENAI_MODEL', default: 'gpt-4o', reasoningEffort: 'none' },
+  /**
+   * Proposal chat primary (src/app/api/app/proposal/chat/route.ts); deliberately NOT CHAT_OPENAI_MODEL. gpt-4o shuts
+   * down 2027-01-14: moved to gpt-6.1-terra on 2026-12-13 (scripts/eval-proposal-chat-cap.ts, 12 calls: longest output
+   * 840 tokens vs the route's 4,000 ceiling, 0 ceiling hits). The route sends it max_completion_tokens + effort 'none'.
+   */
+  proposalChat: { id: 'proposalChat', provider: 'openai', env: 'PROPOSAL_CHAT_OPENAI_MODEL', default: 'gpt-6.1-terra', reasoningEffort: 'none' },
 } as const satisfies Record<string, ModelSlot>;
 
 const PROPOSAL_CHAT_GROQ_FAST: ModelSlot = { id: 'groqFast', provider: 'groq', default: GROQ_FAST_MODEL, reasoningEffort: 'low' };

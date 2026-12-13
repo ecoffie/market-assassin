@@ -4,6 +4,7 @@
  */
 import type Stripe from 'stripe';
 import { isMindyAppSubscription } from '@/lib/billing/app-subscription-end';
+import { listCustomerSubscriptions } from '@/lib/stripe/resolve-customer';
 
 const idOf = (v: string | { id: string } | null | undefined): string | null => (typeof v === 'string' ? v : v?.id ?? null);
 
@@ -27,33 +28,51 @@ export interface LiveState {
   hasAppSubscription: boolean;
   /** Interval of the live Mindy app subscription, when there is one. */
   interval: string | null;
-  /** Amount due on the largest open invoice of a Mindy app subscription, in cents, when past due. */
+  /** Amount due on the largest open invoice of a past-due Mindy app subscription, in cents. Null = unknown. */
   amountDueCents: number | null;
   currency: string | null;
 }
 
+const MAX_INVOICE_PAGES = 20;
+
+/** Every open invoice of a customer, all pages. Throws past MAX_INVOICE_PAGES: a partial list is unknown. */
+async function listOpenInvoices(stripe: Stripe, customerId: string): Promise<Stripe.Invoice[]> {
+  const out: Stripe.Invoice[] = [];
+  let startingAfter: string | undefined;
+  for (let page = 0; page < MAX_INVOICE_PAGES; page++) {
+    const res = await stripe.invoices.list({ customer: customerId, status: 'open', limit: 100, ...(startingAfter ? { starting_after: startingAfter } : {}) });
+    const batch = res.data ?? [];
+    out.push(...batch);
+    if (!res.has_more || batch.length === 0) return out;
+    startingAfter = batch[batch.length - 1].id;
+  }
+  throw new Error(`open invoice list for ${customerId} exceeded ${MAX_INVOICE_PAGES} pages; refusing a partial read`);
+}
+
 export async function readLiveState(stripe: Stripe, customerId: string): Promise<LiveState> {
+  // Every page: a past-due Mindy subscription on page two must never read as "not past due".
   const [customer, subs] = await Promise.all([
     stripe.customers.retrieve(customerId),
-    stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 20 }),
+    listCustomerSubscriptions(stripe, customerId),
   ]);
   if ((customer as Stripe.DeletedCustomer).deleted) {
     return { customer: customerId, email: null, name: null, pastDue: false, hasAppSubscription: false, interval: null, amountDueCents: null, currency: null };
   }
   const c = customer as Stripe.Customer;
-  const live = subs.data.filter((s) => ['active', 'trialing', 'past_due', 'unpaid'].includes(s.status));
+  const live = subs.filter((s) => ['active', 'trialing', 'past_due', 'unpaid'].includes(s.status));
   // Other products share this Stripe account: only Mindy app subscriptions decide a Mindy email.
   const appSubs = live.filter((s) => isMindyAppSubscription(s));
-  const appSubIds = new Set(appSubs.map((s) => s.id));
-  const pastDue = appSubs.some((s) => s.status === 'past_due' || s.status === 'unpaid');
+  const dueSubs = appSubs.filter((s) => s.status === 'past_due' || s.status === 'unpaid');
+  const dueSubIds = new Set(dueSubs.map((s) => s.id));
+  const pastDue = dueSubs.length > 0;
   const app = appSubs[0];
   let amountDueCents: number | null = null;
   let currency: string | null = null;
   if (pastDue) {
-    const open = await stripe.invoices.list({ customer: customerId, status: 'open', limit: 20 });
-    for (const inv of open.data) {
+    for (const inv of await listOpenInvoices(stripe, customerId)) {
       const subId = invoiceSubscriptionId(inv);
-      if (!subId || !appSubIds.has(subId)) continue; // another product's invoice: never quote its amount
+      // Only an invoice of a past-due Mindy app subscription: never a sibling product's (or a healthy sub's) amount.
+      if (!subId || !dueSubIds.has(subId)) continue;
       if (amountDueCents === null || inv.amount_due > amountDueCents) {
         amountDueCents = inv.amount_due;
         currency = inv.currency;

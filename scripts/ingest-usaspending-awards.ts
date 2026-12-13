@@ -68,12 +68,10 @@ import {
   IDV_IDENTITY_COLUMNS,
   LAGGARD_CONTINUITY_SLACK_DAYS,
   MAX_LAGGARD_EXTENSION_DAYS,
-  resolveIdvIdentityColumnsMode,
-  resolveCompetitionColumnsMode,
   COMPETITION_COLUMNS,
-  COMPETITION_COLUMNS_REQUIRED,
   awardsColumnsQuery,
-  IDV_IDENTITY_REQUIRED,
+  resolveOptionalColumnGroups,
+  type AwardsSchemaRead,
   resolveIngestWindowStart,
   planLaggardCatchUps,
   type LaggardCatchUp,
@@ -153,43 +151,23 @@ async function currentWatermarks(): Promise<{ global: string; dod: string | null
 
 /**
  * Which optional column groups does the live `awards` schema carry — the 7 IDV identity columns
- * and the 9 competition columns (tasks/competition-fields/)? Reads names AND data types once (see
- * merge-sql.ts `resolveIdvIdentityColumnsMode` / `resolveCompetitionColumnsMode`): refuses on a
- * partial DDL of either group, a type mismatch or a missing legacy column.
- *
- * A failed or empty metadata read is UNMEASURED:
- *   * while neither group is REQUIRED → the legacy 41-column MERGE (valid against any of the
- *     schemas — the new columns are simply left NULL/unchanged), with a warning (#1658 behaviour);
- *   * once IDV_IDENTITY_REQUIRED or COMPETITION_COLUMNS_REQUIRED is true → the ingest REFUSES.
- *     Falling back to 41 columns then would silently stop writing columns the product depends on.
+ * and the 9 competition columns (tasks/competition-fields/)? One read of names AND types; the
+ * decision is src/lib/awards-ingest/schema-read.ts. A failed or empty read now FAILS CLOSED
+ * (1c, 2026-12-13): the old fallback to the legacy 41-column MERGE left the IDV columns NULL on every
+ * merged row when a read-only key could not see INFORMATION_SCHEMA. A partial DDL or a type mismatch
+ * still refuses; a readable schema that lacks a group still uses the narrower MERGE.
  */
 async function optionalColumnGroupsPresent(): Promise<{ idv: boolean; competition: boolean }> {
-  const anyRequired = IDV_IDENTITY_REQUIRED || COMPETITION_COLUMNS_REQUIRED;
-  let live: Array<{ name: string; dataType: string }>;
+  let read: AwardsSchemaRead;
   try {
     const rows = await bqQuery<{ column_name: string; data_type: string }>({
       query: awardsColumnsQuery(PROJECT, DATASET),
     });
-    live = (rows ?? []).map((r) => ({ name: r.column_name, dataType: r.data_type }));
+    read = { ok: true, columns: (rows ?? []).map((r) => ({ name: r.column_name, dataType: r.data_type })) };
   } catch (error) {
-    const why = error instanceof Error ? error.message : String(error);
-    if (anyRequired) {
-      throw new Error(`awards schema read failed (${why}) and IDV identity / competition columns are REQUIRED — refusing to run the legacy MERGE`, { cause: error });
-    }
-    log(`WARNING: awards schema read failed (${why}) — using the legacy MERGE`);
-    return { idv: false, competition: false };
+    read = { ok: false, error };
   }
-  if (live.length === 0) {
-    if (anyRequired) {
-      throw new Error('INFORMATION_SCHEMA returned no columns for awards and IDV identity / competition columns are REQUIRED — refusing to run');
-    }
-    log('WARNING: INFORMATION_SCHEMA returned no columns for awards — using the legacy MERGE');
-    return { idv: false, competition: false };
-  }
-  return {
-    idv: resolveIdvIdentityColumnsMode(live) === 'present',
-    competition: resolveCompetitionColumnsMode(live) === 'present',
-  };
+  return resolveOptionalColumnGroups(read);
 }
 
 let preflightPassed = false;

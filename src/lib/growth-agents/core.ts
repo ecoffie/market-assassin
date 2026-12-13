@@ -194,3 +194,13 @@ export function verifyOpsSecret(authorization: string | null | undefined, expect
   for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a[i % (a.length || 1)] || 0) ^ (b[i % b.length] || 0);
   return diff === 0;
 }
+
+/**
+ * Is an email-guard block (sendEmail's onBlocked reason) final for this row? Only a failed suppression LOOKUP and
+ * the per-recipient daily cap clear by themselves; every other reason (suppressed:<why>, synthetic or reserved
+ * address, an unknown reason) is final, so the row is parked instead of retried every run.
+ */
+export function blockIsFinal(reason: string | null): boolean {
+  if (!reason) return true;
+  return !(reason === 'suppression_check_failed' || reason.startsWith('daily_cap'));
+}

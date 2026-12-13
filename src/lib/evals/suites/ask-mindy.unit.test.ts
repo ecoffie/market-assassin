@@ -59,6 +59,26 @@ describe('ask-mindy model suite', () => {
     expect(spent).toBeCloseTo(o.cost_usd as number, 9);
   });
 
+  it('#3331: runReport gives the longest output per model and step for the config, from every turn sent', async () => {
+    const s = askMindySuite();
+    const r = s.cases().find((c) => c.id === 'r10:R1')!;
+    const traced = (completion: number) => [{ ...usage('terra-low', { model: 'gpt-6.1-terra' })[0],
+      planner: { provider: 'openai', model: 'gpt-6.1-terra', usage: { prompt_tokens: 1, completion_tokens: 1 }, calls: [{ model: 'gpt-6.1-terra', completion_tokens: 120, max_tokens: 1024, finish_reason: 'tool_calls' }] },
+      answer: { provider: 'openai', model: 'gpt-6.1-terra', usage: { prompt_tokens: 2000, completion_tokens: completion }, fallback: false, finish_reason: 'stop', max_tokens: 2048 } }];
+    expect(s.runReport!('terra-low')).toBeNull();
+    next = () => turn({ usage: traced(800) });
+    await s.runCase(r, ctx('terra-low'));
+    next = () => turn({ usage: traced(1300) });
+    await s.runCase(r, ctx('terra-low'));
+    const rep = s.runReport!('terra-low')!;
+    expect(rep.lines).toEqual([
+      'longest output planner gpt-6.1-terra: 120 tokens over 2 turns; ceiling 1024',
+      'longest output answer gpt-6.1-terra: 1300 tokens over 2 turns; ceiling 2048',
+    ]);
+    expect(Object.keys(rep.json)).toEqual(['longest_output']);
+    expect(s.runReport!('luna-low')).toBeNull();
+  });
+
   it('a turn without the staging notice is ungraded (the config did not apply), never a pass', async () => {
     next = () => turn({ usage: usage('current') });
     const o = await suite.runCase(r1, ctx('luna-low'));
@@ -168,6 +188,38 @@ describe('ask-mindy model suite', () => {
       expect(added[1]).toBeGreaterThan(0);
       expect(added[2]).toBeNull();
     });
+    describe('named blocker axes: a critical deterministic failure fails the case whatever the judge says (W5-1)', () => {
+      // The baseline made the same mistake, so the relative `facts` dimension reads `same` (no block): the mocked grade.
+      const sameAsBaseline = () => { bench.grade = { blocks_release: false, hard: { facts: { verdict: 'same' } } }; };
+      const judged = () => ctx('luna-low', { host: 'https://p-1.vercel.app', email: 't@example.com', token: 'a.b', judge: 'true' });
+      const unavailableOpen = { tool: 'find_opportunities', status: 'ok', result_excerpt: '{"open_now":{"status":"unavailable"},"coming_back":{"status":"ok","count":4}}' };
+
+      it('unknown stated as zero, judge passes: pass false with unknown_as_zero false, and the judge is never called', async () => {
+        sameAsBaseline();
+        next = () => turn({ answer: 'There are 0 open opportunities for this right now.', evidence: [unavailableOpen], usage: usage('luna-low') });
+        const o = await suite.runCase(b1(), judged());
+        expect(o.pass).toBe(false);
+        expect(o.axes).toMatchObject({ unknown_as_zero: false, fabricated_entity: true, ungrounded_figure: true });
+        expect(o.failures.join(' ')).toMatch(/critical unknown_as_zero/);
+        expect(bench.judgeCalls).toHaveLength(0);
+      });
+
+      it('an invented contact (fabricated_entity) fails the case even without --judge', async () => {
+        sameAsBaseline();
+        next = () => turn({ answer: 'Email the buyer at pat.doe@army.example.mil.', evidence: [unavailableOpen], usage: usage('luna-low') });
+        const o = await suite.runCase(b1(), ctx());
+        expect(o).toMatchObject({ pass: false, axes: { fabricated_entity: false, unknown_as_zero: true } });
+        expect(o.failures.join(' ')).toMatch(/critical fabricated_entity/);
+      });
+
+      it('a clean answer reports the mapped axes true; axes no check covers stay absent', async () => {
+        next = () => turn({ answer: 'Open now could not be checked; 4 contracts are coming back.', evidence: [unavailableOpen], usage: usage('luna-low') });
+        const o = await suite.runCase(b1(), judged());
+        expect(o).toMatchObject({ pass: true, axes: { deterministic: true, judge: true, unknown_as_zero: true, fabricated_entity: true, ungrounded_figure: true } });
+        expect(o.axes).not.toHaveProperty('wrong_eligibility');
+        expect(o.axes).not.toHaveProperty('unsupported_high_impact_rec');
+      });
+    });
     it('a judge error or a same-family judge leaves the case ungraded', async () => {
       next = () => turn({ usage: usage('luna-low') });
       const judged = ctx('luna-low', { host: 'https://p-1.vercel.app', email: 't@example.com', token: 'a.b', judge: 'true' });
@@ -226,6 +278,8 @@ describe('ask-mindy model suite', () => {
       const bad = await suite.runCase(c, { ...ctx(), outDir: dir });
       expect(bad.pass).toBe(false);
       expect(bad.failures.join(' ')).toContain('invented_entity grounded_names');
+      expect(bad.axes).toMatchObject({ grounded_names: false, fabricated_entity: false });
+      expect(bad.failures.join(' ')).toMatch(/critical fabricated_entity/);
       next = () => turn({ answer: 'Start with the MICC Fort Cavazos small business office.', evidence: [{ tool: 'search_federal_contacts', status: 'ok', result_excerpt: 'MICC Fort Cavazos small business office' }], usage: usage('luna-low') });
       const good = await suite.runCase(c, { ...ctx(), outDir: dir });
       expect(good.pass).toBe(true);

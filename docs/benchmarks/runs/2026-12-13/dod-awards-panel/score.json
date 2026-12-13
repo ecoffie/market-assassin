@@ -1,0 +1,24 @@
+[
+ {
+  "system": "Mindy (get_award_detail, production)",
+  "n": 60,
+  "cost_usd": null,
+  "contaminated": 0,
+  "RIGHT": 57,
+  "CONTRACTOR_ONLY": 1,
+  "UNKNOWN": 2,
+  "WRONG": 0,
+  "ERROR": 0
+ },
+ {
+  "system": "Gemini 4 Neon High + web (CLI, all 60 in one prompt)",
+  "n": 60,
+  "cost_usd": null,
+  "contaminated": 0,
+  "RIGHT": 59,
+  "CONTRACTOR_ONLY": 0,
+  "UNKNOWN": 0,
+  "WRONG": 1,
+  "ERROR": 0
+ }
+]
