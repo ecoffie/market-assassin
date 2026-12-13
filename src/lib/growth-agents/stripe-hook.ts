@@ -102,13 +102,14 @@ export async function growthAgentStripeHook(
       const price = sub.items.data[0]?.price;
       const amount = formatMoney(price?.unit_amount ?? null, price?.currency) || 'unknown amount';
       const periodEnd = (sub.items.data[0] as unknown as { current_period_end?: number } | undefined)?.current_period_end;
-      await sendOpsAlert({
+      const alert = await sendOpsAlert({
         subject: `Cancel click: ${who}`,
         html: `<p><b>${who}</b> just turned on cancel-at-period-end for Mindy (${amount}/${price?.recurring?.interval || '?'}). `
           + `Access ends ${periodEnd ? new Date(periodEnd * 1000).toDateString() : 'at period end'}.</p>`
           + `<p>A human should reach out. No agent will contact them.</p><p>Event: ${event.id}</p>`,
         alertKey: 'growth_cancel_click',
       });
+      if (!alert.ok) console.error('[growth-agents] cancel-click alert NOT delivered:', event.id, alert.error);
     }
   } catch (err) {
     console.error('[growth-agents] stripe hook failed (webhook unaffected):', event.type, event.id, err instanceof Error ? err.message : err);

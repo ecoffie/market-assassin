@@ -65,14 +65,13 @@ export async function enqueue(
 
 /** Compare-and-set: update only if the row is still in `from` (a racing job cannot double-move it). */
 async function casUpdate(sb: SupabaseClient, id: number, from: string, patch: Record<string, unknown>): Promise<boolean> {
-  const { data, error } = await sb
+  const { count, error } = await sb
     .from(Q)
-    .update({ ...patch, updated_at: new Date().toISOString() })
+    .update({ ...patch, updated_at: new Date().toISOString() }, { count: 'exact' })
     .eq('id', id)
-    .eq('status', from)
-    .select('id');
+    .eq('status', from);
   if (error) throw new Error(`queue update failed: ${error.message}`);
-  return (data || []).length === 1;
+  return count === 1;
 }
 
 export async function saveDraft(sb: SupabaseClient, id: number, draft: string): Promise<{ ok: boolean; error?: string }> {
@@ -138,16 +137,16 @@ export async function logOutreach(sb: SupabaseClient, row: QueueRow): Promise<vo
 
 /** Close every open recovery row for a customer (they paid, or the subscription ended). */
 export async function closeOpenRecovery(sb: SupabaseClient, stripeCustomer: string, reason: string): Promise<number> {
-  const { data, error } = await sb
+  const { count, error } = await sb
     .from(Q)
-    .update({ status: 'closed', checker_notes: reason, updated_at: new Date().toISOString() })
+    .update({ status: 'closed', checker_notes: reason, updated_at: new Date().toISOString() }, { count: 'exact' })
     .eq('workflow', 'recovery')
     .eq('stripe_customer', stripeCustomer)
     .like('stage', 'dunning_%')
-    .in('status', ['new', 'drafted', 'spec_passed', 'ready', 'awaiting_approval', 'approved'])
-    .select('id');
+    .in('status', ['new', 'drafted', 'spec_passed', 'ready', 'awaiting_approval', 'approved']);
   if (error) throw new Error(`close recovery failed: ${error.message}`);
-  return (data || []).length;
+  if (count === null) throw new Error('close recovery: row count unavailable');
+  return count;
 }
 
 /** Recent product activity for a person, newest first (event types only). Null = unknown (read failed). */

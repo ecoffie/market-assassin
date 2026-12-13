@@ -56,7 +56,9 @@ export async function collectScorecard(stripe: Stripe, sb: SupabaseClient, now: 
 
   const { data: qrows, error: qerr } = await sb
     .from('growth_agent_queue').select('workflow, status').gte('created_at', new Date(now.getTime() - 7 * 86_400_000).toISOString());
-  const { data: states } = await sb.from('growth_agent_workflow_state').select('*');
+  const { data: states, error: serr } = await sb.from('growth_agent_workflow_state').select('*');
+  if (serr) console.error('[growth-agents] workflow state read failed:', serr.message);
+  if (qerr) console.error('[growth-agents] queue stats read failed:', qerr.message);
   const workflows: Record<string, Record<string, number>> = {};
   for (const r of (qrows || []) as { workflow: string; status: string }[]) {
     workflows[r.workflow] ??= {};
@@ -87,6 +89,6 @@ export async function collectScorecard(stripe: Stripe, sb: SupabaseClient, now: 
     canceled_last_30d: canceled30,
     levers,
     workflows_last_7d: qerr ? null : workflows,
-    workflow_state: states ?? null,
+    workflow_state: serr ? null : states,
   };
 }
