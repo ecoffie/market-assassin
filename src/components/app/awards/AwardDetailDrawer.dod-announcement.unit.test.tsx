@@ -1,0 +1,67 @@
+// @vitest-environment jsdom
+/**
+ * The app's award drawer shows the DoD announcement beside a Defense award that IS on USAspending: the record's value
+ * first, the announcement's beside it labelled "from DoD announcement, <date>", and a gap the record leaves empty marked
+ * as not in the award record. A contract number shared by different announcements lists all of them.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const authedFetch = vi.hoisted(() => vi.fn());
+vi.mock('@/components/app/authHeaders', () => ({ authedFetch }));
+
+import AwardDetailDrawer from './AwardDetailDrawer';
+
+const detail = {
+  obligated: 4250000, ceiling: 4250000, ceilingSource: 'base_and_all_options', parentIdvId: null, parentIdvPiid: null,
+  popStart: '2025-09-29', popEnd: null, popPotentialEnd: null, recipientName: 'ACME FEDERAL LLC', recipientCity: 'TACOMA',
+  recipientState: 'WA', recipientCongressionalDistrict: '', naicsDescription: '', pscDescription: '', fundingAccount: null, usaSpendingUrl: '',
+};
+const field = (f: string, official: string | null, announced: string) => ({ field: f, official, announced, filled: official === null, source: 'from DoD announcement, 2025-09-28' });
+const announcement = {
+  check: 'found', source: 'dod_contract_announcements', related: [],
+  matched: { description: 'Acme Federal LLC ... barracks renovation ...', announcement_date: '2025-09-28' },
+  fields: [field('description', 'BARRACKS RENOVATION JBLM', 'barracks renovation'), field('work_location', null, 'Joint Base Lewis-McChord, Washington')],
+};
+
+let root: Root;
+let host: HTMLDivElement;
+beforeEach(() => { authedFetch.mockReset(); host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); });
+afterEach(() => { act(() => root.unmount()); host.remove(); });
+const flush = async () => { for (let i = 0; i < 4; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+const reply = (body: unknown) => authedFetch.mockResolvedValue({ status: 200, json: async () => body });
+
+describe('AwardDetailDrawer — DoD announcement beside the record', () => {
+  it('shows the record value first and the announcement beside it, labelled; a gap is marked as filled', async () => {
+    reply({ success: true, detail, announcement });
+    act(() => root.render(<AwardDetailDrawer awardId="CONT_AWD_W912DW26FA094" email="u@example.com" />));
+    await flush();
+    const desc = host.querySelector('[data-testid="award-announcement-description"]')!.textContent!;
+    expect(desc.indexOf('BARRACKS RENOVATION JBLM')).toBeLessThan(desc.indexOf('barracks renovation'));
+    expect(desc).toContain('(award record)');
+    expect(desc).toContain('from DoD announcement, 2025-09-28');
+    const loc = host.querySelector('[data-testid="award-announcement-work_location"]')!.textContent!;
+    expect(loc).toContain('Joint Base Lewis-McChord, Washington');
+    expect(loc).toContain('not in the award record; from DoD announcement, 2025-09-28');
+    expect(host.textContent).not.toMatch(/\$4,250,000.*DoD announcement/);
+  });
+
+  it('lists every announcement when the contract number is shared', async () => {
+    reply({ success: true, detail, announcement: { ...announcement, matched: null, fields: [], note: 'More than one DoD announcement names this contract number with a different award (different amount, firm or work location). All are shown; none is picked as the award.', shared: [{ description: 'Patrick SFB fuel', announcement_date: '2025-09-25' }, { description: 'Vandenberg SFB fuel', announcement_date: '2025-09-30' }] } });
+    act(() => root.render(<AwardDetailDrawer awardId="X" email="u@example.com" />));
+    await flush();
+    const el = host.querySelector('[data-testid="award-announcement-shared"]')!;
+    expect(el.textContent).toContain('Patrick SFB fuel');
+    expect(el.textContent).toContain('Vandenberg SFB fuel');
+    expect(el.textContent).toContain('none is picked');
+  });
+
+  it('a non-Defense award (no announcement block) renders no announcement section', async () => {
+    reply({ success: true, detail });
+    act(() => root.render(<AwardDetailDrawer awardId="X" email="u@example.com" />));
+    await flush();
+    expect(host.querySelector('[data-testid="award-announcement"]')).toBeNull();
+  });
+});

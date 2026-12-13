@@ -33,6 +33,7 @@ import {
   type AnnouncedAward,
   type DodAwardsSource,
 } from '@/lib/dod-contracts/lookup';
+import { announcementForAward, type AwardAnnouncement } from '@/lib/dod-contracts/award-fill';
 
 export interface AwardDetailInput {
   /** Contract number (PIID), e.g. "140F0822D0024". */
@@ -74,6 +75,18 @@ export interface AwardDetailResult {
    * never the award's. Present without `announced_award` when only modifications or referencing orders are on file.
    */
   related_announced_actions?: AnnouncedAward[];
+  /**
+   * No award record, and more than one DIFFERENT announced award claims this contract number (different amount, firm or
+   * work location). All are listed; none is presented as the award.
+   */
+  announced_awards_sharing_number?: AnnouncedAward[];
+  /**
+   * A Department of Defense award that IS in the record: the matching DoD announcement beside it. `fields` lists the
+   * description, work location, completion date and (multiple awards) every firm, each with the record's value first,
+   * the announcement's beside it, its source ("from DoD announcement, <first-post date>") and `filled` = true only where
+   * the record is empty. Never an amount. `matched` is the full announcement paragraph.
+   */
+  dod_announcement?: AwardAnnouncement;
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
     grounded: boolean; // an award was resolved + fetched
@@ -193,6 +206,7 @@ export async function getAwardDetail(
     announced = r.announced;
     if (r.check === 'found') {
       if (announced) result.announced_award = announced;
+      if (r.shared?.length) result.announced_awards_sharing_number = r.shared;
       if (r.related.length) result.related_announced_actions = r.related;
       result._meta.announced_award_source = ANNOUNCED_SOURCE_TAG;
     }
@@ -200,6 +214,17 @@ export async function getAwardDetail(
     // announced award or related actions are returned, or when the announcement check could not run.
     if (r.result_state) result._meta.result_state = r.result_state;
     if (r.incomplete_reason) result._meta.incomplete_reason = r.incomplete_reason;
+  }
+
+  // A Defense award that IS in the record: attach the DoD announcement beside it. Only empty record fields are filled,
+  // each labelled with its source; official values are never changed and amounts are never taken from the announcement.
+  if (award) {
+    const source = opts.announcedSource !== undefined ? opts.announcedSource : defaultDodAwardsSource();
+    const block = await announcementForAward(source, award, piid || (award as AwardDetail).awardId);
+    if (block.check !== 'not_applicable') {
+      result.dod_announcement = block;
+      if (block.check === 'unavailable') console.error('[mcp:get_award_detail] DoD announcement check unavailable');
+    }
   }
 
   if (mcpFlags.aiHint) {
@@ -217,9 +242,20 @@ export async function getAwardDetail(
       ? ` This is a partially parsed announcement${partialMissingList ? ` (not stated: ${partialMissingList})` : ''}: explicitly state which fields are not stated rather than stating them with full confidence.`
       : '';
     const relatedCount = result.related_announced_actions?.length ?? 0;
+    const sharedCount = result.announced_awards_sharing_number?.length ?? 0;
+    const dodBlock = result.dod_announcement;
+    const announcementNote = dodBlock?.check === 'found'
+      ? dodBlock.shared?.length
+        ? ` ${dodBlock.shared.length} different DoD announcements name this contract number (dod_announcement.shared): show all, pick none.`
+        : dodBlock.fields.length
+        ? ` dod_announcement adds the DoD announcement: for each field show the record's value first and the announcement's beside it with its source label; where official is null, the announcement fills the gap (labelled). Never replace a record value or take an amount from the announcement.`
+        : ''
+      : '';
     result._ai_hint = {
       summary: announced
         ? `${announced.contractors.map((c) => c.name).join('; ') || 'Contractor not stated'} — ${announced.multiple_award ? `shared ceiling ${announced.shared_ceiling_usd != null ? `$${announced.shared_ceiling_usd.toLocaleString()}` : 'not stated'} across all listed contractors` : announced.announced_amount_usd != null ? `$${announced.announced_amount_usd.toLocaleString()}` : 'amount not stated'}, awarded ${announced.announcement_date ?? '(date not stated)'}${announced.contract_number ? ` (${announced.contract_number})` : ''} (announced by DoD; not yet in the federal award record). Present announced_award as the award.${partialSummaryNote}`
+        : sharedCount
+        ? `No award record for ${piid || rawId}; ${sharedCount} different DoD announcements name this contract number (announced_awards_sharing_number). Show all of them; do not pick one as the award.`
         : degraded
         ? `USASpending could not be reached for ${piid || rawId || 'this award'} (temporary error) — retry; do NOT state the award doesn't exist.`
         : grounded
@@ -230,7 +266,7 @@ export async function getAwardDetail(
       how_to_use: announced
         ? `Present announced_award as the award (announced by DoD; not yet in the federal award record): contractor(s), amount, date, buying command and description. The amount is the value announced on the award date (often a maximum or ceiling), not money obligated. Obligations and parent vehicle are not in this result: do not invent them.${partialUseNote}`
         : grounded
-        ? 'Cite obligated→ceiling as the prize size, the parent IDV as the gate to compete, and popPotentialEnd as the recompete window. All figures trace to the returned award object.'
+        ? `Cite obligated→ceiling as the prize size, the parent IDV as the gate to compete, and popPotentialEnd as the recompete window. All figures trace to the returned award object.${announcementNote}`
         : relatedCount
         ? 'Present related_announced_actions only as orders or modifications referencing this contract (announced by DoD; not yet in the federal award record), never as the award itself. Never attribute an action\'s amount or contractor to the parent contract.'
         : 'No grounded award; say so rather than inventing numbers.',

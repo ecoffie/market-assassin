@@ -285,6 +285,20 @@ export function completionDate(text: string): string | null {
   return null;
 }
 
+/**
+ * A work location without a trailing completion clause. DoD sometimes omits the comma before it ("Wilmington, North
+ * Carolina with an estimated completion date of April 30, 2027"); rows stored before the parser handled that are cleaned
+ * here at read time too. Null when nothing is left.
+ */
+export function cleanWorkLocation(v: string | null | undefined): string | null {
+  const s = String(v ?? '')
+    .replace(/\s*,?\s+with\s+an?\s+(?:estimated\s+|expected\s+|anticipated\s+)?completion\b.*$/i, '')
+    .replace(/\s*,?\s+and\s+is\s+expected\s+to\b.*$/i, '')
+    .replace(/[\s,;]+$/, '')
+    .trim();
+  return s || null;
+}
+
 export function parseParagraph(raw: string, component: string | null, ordinal: number): AwardParagraph {
   const text = raw.replace(/\s+/g, ' ').trim();
   const base: AwardParagraph = {
@@ -305,7 +319,7 @@ export function parseParagraph(raw: string, component: string | null, ordinal: n
   const closing = text.match(/\(([^()]*)\)\s*\.?\s*$/);
   const closingNums = closing ? contractNumbers(closing[1]) : [];
   const mod = text.match(/\bmodification\s*\(?\s*(P\d{5}|A\d{5}|\d{4,6})\)?/i);
-  const where = text.match(/Work will be performed (?:at|in)\s+(.+?)(?:,\s+(?:with|and is)\b|\s+and is expected\b|\.\s)/i)
+  const where = text.match(/Work will be performed (?:at|in)\s+(.+?)(?:,\s+(?:with|and is)\b|\s+and is expected\b|\s+with\s+an?\s+(?:estimated\s+|expected\s+|anticipated\s+)?completion\b|\.\s)/i)
     // DLA: "Location of performance is Georgia, with a ..." / "Locations of performance are Maryland and Illinois, with ..."
     ?? text.match(/\bLocations?\s+of\s+performance\s+(?:is|are)\s+(.+?)(?:,?\s+with\b|\.\s|\.$)/i);
   const activity = contractingActivity(text);
@@ -327,7 +341,7 @@ export function parseParagraph(raw: string, component: string | null, ordinal: n
     contract_numbers: nums,
     primary_contract_number: closingNums.filter((n) => !isSolicitationNumber(n)).at(-1) ?? null,
     modification_number: mod ? mod[1].toUpperCase() : null,
-    work_locations: where ? where[1].trim() : null,
+    work_locations: where ? cleanWorkLocation(where[1]) : null,
     completion_date: completionDate(text),
     contracting_activity: activity,
     competed,

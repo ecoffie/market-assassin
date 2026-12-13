@@ -16,6 +16,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { authedFetch } from '@/components/app/authHeaders';
 import { formatAwardCeiling, formatReportedAmount } from '@/lib/mindy/formatters';
 import type { AnnouncedAward } from '@/lib/dod-contracts/lookup';
+import type { AwardAnnouncement, FillField } from '@/lib/dod-contracts/award-fill';
 
 export interface AwardDetailData {
   /** null when USASpending omits the obligation (#2784): render "not reported", never $0. */
@@ -36,6 +37,8 @@ export interface AwardDetailData {
   pscDescription: string;
   fundingAccount: string | null;
   usaSpendingUrl: string;
+  /** The matching DoD announcement beside a Defense award (same decision as MCP get_award_detail's dod_announcement). */
+  announcement?: AwardAnnouncement | null;
 }
 
 /**
@@ -45,6 +48,8 @@ export interface AwardDetailData {
 export interface AnnouncedAwardPayload {
   award: AnnouncedAward | null;
   related: AnnouncedAward[];
+  /** More than one different announced award names this contract number: all shown, none picked. */
+  shared?: AnnouncedAward[];
   result_state: 'results' | 'partial';
   incomplete_reason: string | null;
   label: string;
@@ -79,7 +84,7 @@ export default function AwardDetailDrawer({
     try {
       const res = await authedFetch(`/api/app/award-detail?${q}`, email);
       const data = await res.json().catch(() => null);
-      if (data?.success && data.detail) setState(data.detail as AwardDetailData);
+      if (data?.success && data.detail) setState({ ...(data.detail as AwardDetailData), announcement: data.announcement ?? null });
       else if (data?.success && data.announced) setState({ announced: data.announced as AnnouncedAwardPayload });
       else if (data?.announced_check === 'unavailable') setState('unchecked');
       else setState('error');
@@ -145,9 +150,60 @@ export default function AwardDetailDrawer({
           {d.pscDescription && <span>PSC: {d.pscDescription}</span>}
         </div>
       )}
+      {d.announcement && <AwardAnnouncementSection block={d.announcement} />}
       {d.usaSpendingUrl && (
         <a href={d.usaSpendingUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[11px] text-amber-400 hover:text-amber-300">Full Contract Summary on USASpending ↗</a>
       )}
+    </div>
+  );
+}
+
+const FIELD_LABEL: Record<FillField, string> = {
+  description: 'Description',
+  work_location: 'Work location',
+  completion_date: 'Completion date',
+  firms: 'Firms on this multiple award',
+};
+
+/**
+ * The DoD announcement beside a record that IS on USAspending. Official value first; the announcement's beside it,
+ * labelled with its source. A field the record leaves empty shows the announcement's value as the fill. Never an amount.
+ */
+export function AwardAnnouncementSection({ block }: { block: AwardAnnouncement }) {
+  if (block.check === 'unavailable') {
+    return <div className="mt-3 text-[11px] text-faint" data-testid="award-announcement-unavailable">The DoD contract announcement couldn’t be checked right now.</div>;
+  }
+  if (block.check !== 'found') return null;
+  if (block.shared?.length) {
+    return (
+      <div className="mt-3 border-t border-hairline pt-3" data-testid="award-announcement-shared">
+        <div className="text-[10px] uppercase tracking-wider text-sky-300">DoD announcements</div>
+        <div className="mt-1 text-[11px] text-faint">{block.note}</div>
+        <ul className="mt-2 space-y-2">
+          {block.shared.map((a, i) => (
+            <li key={i} className="text-[11px] text-white">
+              <span className="text-faint">from DoD announcement, {a.announcement_date ?? 'date not stated'}: </span>{a.description}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+  if (!block.matched) return null;
+  return (
+    <div className="mt-3 border-t border-hairline pt-3" data-testid="award-announcement">
+      <div className="text-[10px] uppercase tracking-wider text-sky-300">DoD announcement</div>
+      <dl className="mt-2 space-y-2">
+        {block.fields.map((f) => (
+          <div key={f.field} data-testid={`award-announcement-${f.field}`}>
+            <dt className="text-[10px] uppercase tracking-wider text-faint">{FIELD_LABEL[f.field]}</dt>
+            {f.official !== null && <dd className="text-xs text-white">{f.official} <span className="text-faint">(award record)</span></dd>}
+            <dd className="text-xs text-white">
+              {f.announced} <span className="text-sky-300">({f.filled ? `not in the award record; ${f.source}` : f.source})</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -182,6 +238,17 @@ export function AnnouncedAwardCard({ payload, className = '' }: { payload: Annou
             <div className="text-[10px] uppercase tracking-wider text-faint">Buying command</div>
             <div className="text-sm font-medium text-white">{a.contracting_activity || a.component || 'Not stated'}</div>
           </div>
+        </div>
+      ) : payload.shared?.length ? (
+        <div className="mt-2" data-testid="award-announced-shared">
+          <div className="text-xs text-faint">{payload.incomplete_reason}</div>
+          <ul className="mt-2 space-y-2">
+            {payload.shared.map((s, i) => (
+              <li key={i} className="text-[11px] text-white">
+                <span className="text-faint">from DoD announcement, {s.announcement_date ?? 'date not stated'}: </span>{s.description}
+              </li>
+            ))}
+          </ul>
         </div>
       ) : (
         <div className="mt-2 text-xs text-faint" data-testid="award-announced-partial">

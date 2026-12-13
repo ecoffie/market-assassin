@@ -11,7 +11,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getReadClient } from '@/lib/supabase/server-clients';
-import { completionDate as statedCompletionDate, completionDatePrecision, contractNumbers, hyphenatedContractNumber } from './parse';
+import { cleanWorkLocation, completionDate as statedCompletionDate, completionDatePrecision, contractNumbers, hyphenatedContractNumber } from './parse';
 
 /** One award row as stored (Supabase returns numerics as numbers, PGlite as strings, dates as strings or Date). */
 export interface DodAwardDbRow {
@@ -67,6 +67,11 @@ export interface AnnouncedAward {
   offers_received: number | null;
   obligated_at_award_usd: number | null;
   parse_status: 'parsed' | 'partial';
+  /**
+   * Later dates on which DoD re-posted this same award (same contract number, action, firms, amount and work location).
+   * `announcement_date` is always the FIRST post; reposts never move it.
+   */
+  also_announced_on?: string[];
 }
 
 export type AnnouncedLookup =
@@ -225,7 +230,7 @@ export function toAnnouncedAward(r: DodAwardDbRow): AnnouncedAward {
     action: r.action ?? null,
     modification_number: r.modification_number ?? null,
     description: r.raw_text,
-    work_locations: r.work_locations ?? null,
+    work_locations: cleanWorkLocation(r.work_locations),
     completion_date: completionDate,
     competed: typeof r.competed === 'boolean' ? r.competed : null,
     offers_received: typeof r.offers_received === 'number' ? r.offers_received : num(r.offers_received as unknown as string),
@@ -242,14 +247,42 @@ const reasonOf = (err: unknown): string => {
 
 const boundLimit = (n: number | undefined, dflt: number) => Math.max(1, Math.min(MAX_ANNOUNCED_LIMIT, Math.floor(n ?? dflt) || dflt));
 
-/** Awards whose contract numbers include `piid` (any element, case/space-insensitive), newest first. */
+const repostKey = (a: AnnouncedAward): string => [
+  a.action ?? '', compact(a.contract_number ?? ''), a.announced_amount_usd ?? a.shared_ceiling_usd ?? '',
+  a.contractors.map((c) => c.name.toLowerCase().replace(/[^a-z0-9]/g, '')).sort().join('|'),
+  lower(a.work_locations).replace(/[^a-z0-9]/g, ''), a.modification_number ?? '',
+].join('#');
+
+/**
+ * One entry per award: DoD re-posts the same award paragraph on later days (W912CH26DA086: Sept. 28, then again). The
+ * kept entry carries the FIRST announcement date, with the later dates in `also_announced_on`. Two paragraphs with a
+ * different amount, firm or work location are different awards and both stay (SPE60326C5016: Patrick SFB and
+ * Vandenberg). Order is preserved (newest first by the entry's latest post).
+ */
+export function collapseReposts(awards: AnnouncedAward[]): AnnouncedAward[] {
+  const byKey = new Map<string, AnnouncedAward>();
+  const out: AnnouncedAward[] = [];
+  for (const a of awards) {
+    const k = repostKey(a);
+    const kept = byKey.get(k);
+    if (!kept) { const copy = { ...a }; byKey.set(k, copy); out.push(copy); continue; }
+    const dates = [kept.announcement_date, a.announcement_date, ...(kept.also_announced_on ?? [])].filter((d): d is string => !!d);
+    const sorted = [...new Set(dates)].sort();
+    kept.announcement_date = sorted[0] ?? kept.announcement_date;
+    const later = sorted.slice(1);
+    if (later.length) kept.also_announced_on = later; else delete kept.also_announced_on;
+  }
+  return out;
+}
+
+/** Awards whose contract numbers include `piid` (any element, case/space-insensitive), newest first; reposts collapsed. */
 export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | null, piid: string, limit = 10): Promise<AnnouncedLookup> {
   if (!source) return { state: 'unavailable', reason: 'not_configured' };
   const candidates = contractNumberCandidates(piid);
   if (!candidates.length) return { state: 'none_found' };
   try {
     const rows = await source.byContractNumbers(candidates, boundLimit(limit, 10));
-    const awards = rows.filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward);
+    const awards = collapseReposts(rows.filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward));
     return awards.length ? { state: 'found', awards } : { state: 'none_found' };
   } catch (err) {
     return { state: 'unavailable', reason: reasonOf(err) };
@@ -266,14 +299,27 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
  * A modification never matches. Nothing else is promoted: orders and modifications on `piid` are related actions.
  */
 export function bestAnnouncedMatch(awards: AnnouncedAward[], piid: string): AnnouncedAward | null {
+  return announcedMatches(awards, piid)[0] ?? null;
+}
+
+/**
+ * Every announced award in the winning tier of bestAnnouncedMatch. More than one means different DoD paragraphs claim
+ * the same contract number (after reposts are collapsed): callers must surface all of them and say the number is shared,
+ * never pick one silently.
+ */
+export function announcedMatches(awards: AnnouncedAward[], piid: string): AnnouncedAward[] {
   const want = new Set(contractNumberCandidates(piid).map(compact));
   const wants = (n: string | null | undefined) => !!n && want.has(compact(n));
-  const base = awards.find((a) => a.action === 'award' && !a.multiple_award && wants(a.contract_number));
-  if (base) return base;
-  const multi = awards.find((a) => a.action === 'award' && a.multiple_award && (wants(a.contract_number) || a.contract_numbers.some(wants)));
-  if (multi) return multi;
-  return awards.find((a) => orderOwnNumbers(a.action, a.contract_numbers).some(wants)) ?? null;
+  const base = awards.filter((a) => a.action === 'award' && !a.multiple_award && wants(a.contract_number));
+  if (base.length) return base;
+  const multi = awards.filter((a) => a.action === 'award' && a.multiple_award && (wants(a.contract_number) || a.contract_numbers.some(wants)));
+  if (multi.length) return multi;
+  return awards.filter((a) => orderOwnNumbers(a.action, a.contract_numbers).some(wants));
 }
+
+/** What every surface says when one contract number is claimed by more than one announced award. */
+export const SHARED_CONTRACT_NUMBER_NOTE =
+  'More than one DoD announcement names this contract number with a different award (different amount, firm or work location). All are shown; none is picked as the award.';
 
 /** How every surface labels an announced award (app award drawer, MCP get_award_detail). */
 export const ANNOUNCED_NOT_PUBLISHED_LABEL = 'Announced by DoD; not yet in the federal award record';
@@ -294,6 +340,8 @@ export interface AnnouncedResolution {
   incomplete_reason?: string;
   /** Set when check is unavailable. */
   unavailable_reason?: string;
+  /** Set when more than one different announced award claims this contract number; `announced` is then null. */
+  shared?: AnnouncedAward[];
 }
 
 export async function resolveAnnouncedForContract(source: DodAwardsSource | null, piid: string): Promise<AnnouncedResolution> {
@@ -305,8 +353,14 @@ export async function resolveAnnouncedForContract(source: DodAwardsSource | null
     };
   }
   if (found.state === 'none_found') return { check: 'none_found', announced: null, related: [] };
-  const best = bestAnnouncedMatch(found.awards, piid);
-  const announced = best && best.action !== 'modification' ? best : null;
+  const matches = announcedMatches(found.awards, piid).filter((a) => a.action !== 'modification');
+  if (matches.length > 1) {
+    return {
+      check: 'found', announced: null, shared: matches, related: found.awards.filter((a) => !matches.includes(a)),
+      result_state: 'partial', incomplete_reason: SHARED_CONTRACT_NUMBER_NOTE,
+    };
+  }
+  const announced = matches[0] ?? null;
   const related = found.awards.filter((a) => a !== announced);
   if (announced) return { check: 'found', announced, related, result_state: 'results' };
   if (related.length) {
