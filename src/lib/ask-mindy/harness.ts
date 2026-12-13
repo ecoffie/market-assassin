@@ -347,7 +347,8 @@ const FIRST_NAMES = new Set(('james john robert michael mike william bill david 
 export function ungroundedPeople(answer: string, evidence: string): string[] {
   const ev = ` ${norm(evidence)} `;
   const out = new Set<string>();
-  const person = /\b([A-Z][a-z]+(?:\s+[A-Z]\.)?\s+(?:[A-Z][a-z]+(?:-[A-Z][a-z]+)?|[A-Z]'[A-Z][a-z]+|Mc[A-Z][a-z]+))\b/g;
+  // A lookahead so candidates overlap: "Contact John Doe" must still try "John Doe" after "Contact John" fails.
+  const person = /\b(?=([A-Z][a-z]+(?:\s+[A-Z]\.)?\s+(?:[A-Z][a-z]+(?:-[A-Z][a-z]+)?|[A-Z]'[A-Z][a-z]+|Mc[A-Z][a-z]+))\b)/g;
   for (const line of answer.split(/\n/)) {
     if (!/(@|\(\d{3}\)|\d{3}[-.]\d{3}[-.]\d{4}|\bcontact\b|\bpoc\b|\bspecialist\b|\bdirector\b|\bofficer\b|\bliaison\b|\bmanager\b|\bchief\b|\bmeet\b|\bask for\b|\bemail\b)/i.test(line)) continue;
     for (const m of line.matchAll(person)) {
@@ -355,8 +356,10 @@ export function ungroundedPeople(answer: string, evidence: string): string[] {
       const parts = name.split(/\s+/);
       if (!FIRST_NAMES.has(parts[0].toLowerCase()) || NOT_FIRST.test(parts[0]) || NOT_FIRST.test(parts[parts.length - 1]) || GENERIC.has(norm(parts[parts.length - 1])) || ORG_TAIL.test(norm(parts[parts.length - 1]))) continue;
       const n = norm(name).split(' ').filter((w) => w.length > 1);
-      // The person is in the evidence by full name, or by first and last name together (a middle initial may differ).
-      if (ev.includes(` ${n.join(' ')} `) || (n.length >= 2 && ev.includes(` ${n[0]} `) && ev.includes(` ${n[n.length - 1]} `))) continue;
+      // The person is in the evidence as one name: first and last together (a middle name or initial may differ),
+      // or "Last, First" as contact records list them. Names from two different records never combine.
+      const first = n[0], last = n[n.length - 1];
+      if (ev.includes(` ${n.join(' ')} `) || (n.length >= 2 && (new RegExp(` ${first} (?:\\S+ )?${last} `).test(ev) || ev.includes(` ${last} ${first} `)))) continue;
       out.add(name);
     }
   }

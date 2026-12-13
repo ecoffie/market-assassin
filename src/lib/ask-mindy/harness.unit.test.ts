@@ -191,6 +191,15 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedPeople('Contact Daphne Jean-Minter at daphne.j@army.mil', ev)).toEqual([]);
     expect(ungroundedPeople('Contact the Bottom Line team, Small Business Specialist', ev)).toEqual([]);
   });
+  it('a contact verb before the name does not hide it, and two records never combine into one person (Codex #3370)', async () => {
+    const { ungroundedPeople } = await import('./harness');
+    expect(ungroundedPeople('Contact John Doe, Small Business Specialist.', '')).toEqual(['John Doe']);
+    expect(ungroundedPeople('Email John Doe for details.', '')).toEqual(['John Doe']);
+    expect(ungroundedPeople('Contact: John Doe, Small Business Specialist', 'John Smith (Contracting Officer); Jane Doe (Specialist)')).toEqual(['John Doe']);
+    expect(ungroundedPeople('Contact: John Doe, Small Business Specialist', 'POC: John Q. Doe')).toEqual([]);
+    expect(ungroundedPeople('Contact: John Doe, Small Business Specialist', 'POC: DOE, JOHN')).toEqual([]);
+  });
+
   it('harnessViolations carries all three', async () => {
     const { harnessViolations } = await import('./harness');
     const v = harnessViolations('Contact: John Doe at the Fort Bragg Small Business Office via IMCOM.', ev);
