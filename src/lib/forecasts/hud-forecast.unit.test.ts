@@ -105,3 +105,29 @@ describe('HUD forecast rows', () => {
     expect(out.sourceUrl).toBe('https://www.hud.gov/d/HUD-Forecast-FY27-28.xlsx');
   });
 });
+
+describe('HUD fetch retries a flapping site', () => {
+  it('retries 503 and thrown timeouts, then succeeds; a 404 is returned at once', async () => {
+    const { withRetry } = await import('./hud-forecast');
+    const seq = [503, 0, 200];
+    let calls = 0;
+    const flaky = withRetry(async () => {
+      const s = seq[calls++];
+      if (s === 0) throw new Error('timeout');
+      return { ok: s === 200, status: s, text: async () => 'ok', arrayBuffer: async () => new ArrayBuffer(0) };
+    }, 4, 0);
+    expect((await flaky('u', { headers: {} })).status).toBe(200);
+    expect(calls).toBe(3);
+    let n = 0;
+    const notFound = withRetry(async () => { n++; return { ok: false, status: 404, text: async () => '', arrayBuffer: async () => new ArrayBuffer(0) }; }, 4, 0);
+    expect((await notFound('u', { headers: {} })).status).toBe(404);
+    expect(n).toBe(1);
+  });
+  it('gives up after the last attempt and still fails loud', async () => {
+    const { withRetry } = await import('./hud-forecast');
+    let n = 0;
+    const down = withRetry(async () => { n++; return { ok: false, status: 503, text: async () => '', arrayBuffer: async () => new ArrayBuffer(0) }; }, 3, 0);
+    expect((await down('u', { headers: {} })).status).toBe(503);
+    expect(n).toBe(3);
+  });
+});

@@ -12,7 +12,7 @@
  *
  * DARK ADAPTER: parse + map + fetch only, like ./hud-forecast.ts.
  */
-import { HUD_FORECAST_PAGE, HUD_SOURCE_AGENCY, HUD_SOURCE_TYPE, fiscalQuarter, hudDate, type ReadWorkbook, type WorkbookLike } from './hud-forecast';
+import { HUD_FORECAST_PAGE, HUD_SOURCE_AGENCY, HUD_SOURCE_TYPE, fiscalQuarter, hudDate, withRetry, type FetchLike, type ReadWorkbook, type WorkbookLike } from './hud-forecast';
 
 const COLUMNS = {
   code: /^title$/i,
@@ -176,20 +176,20 @@ export function discoverHudOigForecastUrl(html: string, base = HUD_FORECAST_PAGE
   return pick ? new URL(pick, base).toString() : null;
 }
 
-type FetchLike = (url: string, init: { headers: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; text: () => Promise<string>; arrayBuffer: () => Promise<ArrayBuffer> }>;
-
 /** Forecast page → OIG workbook → parse. Fails loud like the main workbook. */
 export async function fetchHudOigForecastRows(
   readWorkbook: ReadWorkbook,
   fetchImpl: FetchLike = fetch as unknown as FetchLike,
   now: () => Date = () => new Date(),
+  retryBaseMs = 1500,
 ): Promise<{ rows: Record<string, unknown>[]; sourceUrl: string }> {
   const headers = { 'user-agent': 'Mozilla/5.0 (compatible; MindyForecastSync/1.0; +https://getmindy.ai)' };
-  const page = await fetchImpl(HUD_FORECAST_PAGE, { headers, signal: AbortSignal.timeout(30_000) });
+  const get = withRetry(fetchImpl, 4, retryBaseMs);
+  const page = await get(HUD_FORECAST_PAGE, { headers });
   if (!page.ok) throw new Error(`HUD forecast page HTTP ${page.status}`);
   const url = discoverHudOigForecastUrl(await page.text());
   if (!url) throw new Error('HUD forecast page links no HUD-OIG-Forecast.xlsx — the page changed');
-  const res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(30_000) });
+  const res = await get(url, { headers });
   if (!res.ok) throw new Error(`HUD OIG forecast workbook HTTP ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.subarray(0, 2).toString('latin1') !== 'PK') throw new Error('HUD OIG forecast link is not an xlsx — the file changed');

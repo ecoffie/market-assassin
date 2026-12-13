@@ -220,21 +220,46 @@ export function discoverHudForecastUrl(html: string, base = HUD_FORECAST_PAGE): 
   return pick ? new URL(pick, base).toString() : null;
 }
 
-type FetchLike = (url: string, init: { headers: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; text: () => Promise<string>; arrayBuffer: () => Promise<ArrayBuffer> }>;
+export type FetchLike = (url: string, init: { headers: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; text: () => Promise<string>; arrayBuffer: () => Promise<ArrayBuffer> }>;
 export type ReadWorkbook = (buf: Buffer) => WorkbookLike;
+
+/**
+ * hud.gov flaps between 200 and 503 (measured 2026-12-13: four requests in ten minutes, two 503s and a timeout), so a
+ * single attempt would fail a daily sync at random. Retry 5xx / 429 and thrown errors (timeouts) with backoff, like
+ * src/lib/forecasts/http-retry.ts does for DHS; a 4xx or the last attempt is returned as-is so callers still fail loud.
+ */
+export function withRetry(fetchImpl: FetchLike, attempts = 4, baseMs = 1500): FetchLike {
+  return async (url, init) => {
+    let lastError: unknown;
+    for (let i = 1; i <= attempts; i++) {
+      try {
+        const res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(30_000) });
+        if (res.ok || i === attempts || !(res.status >= 500 || res.status === 429)) return res;
+        lastError = new Error(`HTTP ${res.status}`);
+      } catch (err) {
+        lastError = err;
+        if (i === attempts) throw err;
+      }
+      if (baseMs > 0) await new Promise((r) => setTimeout(r, baseMs * 2 ** (i - 1)));
+    }
+    throw lastError;
+  };
+}
 
 /** Forecast page → workbook link → parse. Fails LOUD (no link, HTTP error, not an xlsx, drift, unparsed row, 0 rows). */
 export async function fetchHudForecastRows(
   readWorkbook: ReadWorkbook,
   fetchImpl: FetchLike = fetch as unknown as FetchLike,
   now: () => Date = () => new Date(),
+  retryBaseMs = 1500,
 ): Promise<{ rows: Record<string, unknown>[]; sourceUrl: string; cancelled: number }> {
   const headers = { 'user-agent': 'Mozilla/5.0 (compatible; MindyForecastSync/1.0; +https://getmindy.ai)' };
-  const page = await fetchImpl(HUD_FORECAST_PAGE, { headers, signal: AbortSignal.timeout(30_000) });
+  const get = withRetry(fetchImpl, 4, retryBaseMs);
+  const page = await get(HUD_FORECAST_PAGE, { headers });
   if (!page.ok) throw new Error(`HUD forecast page HTTP ${page.status}`);
   const url = discoverHudForecastUrl(await page.text());
   if (!url) throw new Error('HUD forecast page links no HUD-Forecast-FYxx-yy.xlsx — the page changed');
-  const res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(30_000) });
+  const res = await get(url, { headers });
   if (!res.ok) throw new Error(`HUD forecast workbook HTTP ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.subarray(0, 2).toString('latin1') !== 'PK') throw new Error('HUD forecast link is not an xlsx — the file changed');
