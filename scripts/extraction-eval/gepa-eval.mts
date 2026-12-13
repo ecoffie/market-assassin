@@ -16,7 +16,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { GoldFile, PackageSnapshot } from '../../src/lib/evals/extraction/gold';
-import { caseFeedback, caseMetric, modelErrors, withInstruction } from '../../src/lib/evals/extraction/gepa';
+import { cappedCall, caseFeedback, caseMetric, modelErrors, withInstruction } from '../../src/lib/evals/extraction/gepa';
 import { openAiCompatibleCaller, validateModelSpec, type ModelSpec } from '../../src/lib/evals/extraction/model-client';
 import { runGoldCase } from '../../src/lib/evals/extraction/run';
 import { GOLD_DIR, ROOT, SNAP_DIR, arg, flag, readJson } from './common.mjs';
@@ -36,21 +36,8 @@ const draft = flag('draft');
 const budget = arg('budget-usd') != null ? Number(arg('budget-usd')) : null;
 
 const caller = openAiCompatibleCaller(spec);
-let spent = 0;
-let unmeasured = false;
-const callModel = withInstruction(async (req) => {
-  if (unmeasured && budget != null) throw new Error('budget: a call had no measured cost, refusing more');
-  if (budget != null && spent >= budget) throw new Error('budget reached: call not sent');
-  const before = caller.stats.length;
-  try {
-    return await caller.call(req);
-  } finally {
-    for (const s of caller.stats.slice(before)) {
-      if (s.ok && s.cost_usd != null) spent += s.cost_usd;
-      else if (s.ok) unmeasured = true;
-    }
-  }
-}, input.instruction);
+const capped = cappedCall(caller.call, caller.stats, spec, budget);
+const callModel = withInstruction(capped.call, input.instruction);
 
 const cases = [];
 let draftCases = 0;
@@ -62,9 +49,9 @@ for (const id of input.notice_ids) {
   if (!gold.reviewed_by && !draft) { cases.push({ notice_id: id, score: 0, feedback: '', reviewed: false, cost_usd: 0, error: 'DRAFT gold (reviewed_by unset): pass --draft' }); continue; }
   if (!existsSync(sp)) { cases.push({ notice_id: id, score: 0, feedback: '', reviewed: !!gold.reviewed_by, cost_usd: 0, error: 'no snapshot (README step 2)' }); continue; }
   const snap = readJson<PackageSnapshot>(sp);
-  const spentBefore = spent;
+  const spentBefore = capped.spent();
   const r = await runGoldCase(gold, snap, callModel, caller.stats, { settle: caller.settle });
   if (!r.score) { cases.push({ notice_id: id, score: 0, feedback: '', reviewed: !!gold.reviewed_by, cost_usd: 0, error: r.errors.join('; ') }); continue; }
-  cases.push({ notice_id: id, score: caseMetric(r.score), feedback: caseFeedback(r.score, gold), reviewed: !!gold.reviewed_by, cost_usd: spent - spentBefore, recall: r.score.recall, invented_share: r.score.invented_share });
+  cases.push({ notice_id: id, score: caseMetric(r.score), feedback: caseFeedback(r.score, gold), reviewed: !!gold.reviewed_by, cost_usd: capped.spent() - spentBefore, recall: r.score.recall, invented_share: r.score.invented_share });
 }
-process.stdout.write(JSON.stringify({ cases, cost_usd: unmeasured ? null : spent, draft_cases: draftCases }) + '\n');
+process.stdout.write(JSON.stringify({ cases, cost_usd: capped.unmeasured() ? null : capped.spent(), draft_cases: draftCases }) + '\n');

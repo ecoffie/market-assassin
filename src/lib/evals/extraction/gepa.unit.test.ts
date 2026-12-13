@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { EXTRACTION_PROMPTS } from '@/lib/proposal/compliance-matrix';
-import { caseFeedback, caseMetric, modelErrors, replaceSystemPrompt, withInstruction } from './gepa';
+import { cappedCall, caseFeedback, caseMetric, modelErrors, replaceSystemPrompt, withInstruction } from './gepa';
 import type { CaseScore } from './score';
 
 const score = (over: Partial<CaseScore> = {}): CaseScore => ({
@@ -50,6 +50,25 @@ describe('GEPA pieces for the extraction prompt', () => {
     expect(out.replace(/const SYSTEM_PROMPT = `[\s\S]*?`;\n/, '')).toBe(src.replace(/const SYSTEM_PROMPT = `[\s\S]*?`;\n/, ''));
     expect(() => replaceSystemPrompt('no prompt here', 'x')).toThrow();
     expect(() => replaceSystemPrompt(src, '  ')).toThrow();
+  });
+
+  it('budget cap holds under 16 concurrent windows and counts each call once (Codex #3373)', async () => {
+    const stats: Array<{ ok: boolean; cost_usd: number | null }> = [];
+    const inner = async () => { await new Promise((r) => setTimeout(r, 5)); stats.push({ ok: true, cost_usd: 0.01 }); return { text: '{}' }; };
+    // Worst case per call: 300 chars / 3 = 100 tokens in at $10/M + 1,000 out at $10/M = $0.011.
+    const capped = cappedCall(inner, stats, { price_in_per_m: 10, price_out_per_m: 10 }, 0.025);
+    const req = { system: 'x'.repeat(150), user: 'y'.repeat(150), maxTokens: 1000, temperature: 0 };
+    const results = await Promise.allSettled(Array.from({ length: 16 }, () => capped.call(req)));
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(2);
+    expect(stats).toHaveLength(2);
+    expect(capped.spent()).toBeCloseTo(0.02, 6);
+    // Two concurrent $1 calls are $2, not $3.
+    const s2: typeof stats = [];
+    const c2 = cappedCall(async () => { await new Promise((r) => setTimeout(r, 1)); s2.push({ ok: true, cost_usd: 1 }); return { text: '' }; }, s2, { price_in_per_m: 0, price_out_per_m: 0 }, null);
+    await Promise.all([c2.call(req), c2.call(req)]);
+    expect(c2.spent()).toBe(2);
+    // No price under a budget: refused, never read as free.
+    await expect(cappedCall(inner, [], { price_in_per_m: null, price_out_per_m: 1 }, 1).call(req)).rejects.toThrow(/no price/);
   });
 
   it('refuses disallowed vendors and a reflection model outside Claude, GPT and Gemini', () => {

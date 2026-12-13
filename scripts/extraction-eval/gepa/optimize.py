@@ -58,11 +58,15 @@ def seed_instruction() -> str:
 
 
 def split_cases(ids: list[str], val_share: float) -> tuple[list[str], list[str]]:
-    """Deterministic: order by sha256(id), the first val_share go to validation. Never random, never by score."""
+    """Deterministic: order by sha256(id), the first val_share go to validation. Never random, never by score.
+    Train and validation never share a case: reflection must not see the cases the winner is chosen on."""
+    if len(ids) < 2:
+        raise ValueError("need at least 2 cases for disjoint train and validation sets")
+    if not 0 < val_share < 1:
+        raise ValueError("--val-share must be between 0 and 1")
     ordered = sorted(ids, key=lambda i: hashlib.sha256(f"gepa-split-v1:{i}".encode()).hexdigest())
-    n_val = max(1, round(len(ordered) * val_share)) if len(ordered) > 1 else 0
-    val, train = ordered[:n_val], ordered[n_val:]
-    return (train or val), (val or train)
+    n_val = min(len(ordered) - 1, max(1, round(len(ordered) * val_share)))
+    return ordered[n_val:], ordered[:n_val]
 
 
 class Spend:

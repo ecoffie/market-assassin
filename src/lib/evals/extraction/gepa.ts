@@ -15,6 +15,7 @@
  */
 import { EXTRACTION_PROMPTS, type ExtractionModelCall } from '@/lib/proposal/compliance-matrix';
 import type { CaseScore } from './score';
+import type { ModelSpec } from './model-client';
 import type { GoldFile } from './gold';
 
 /** Calls carrying production's main extraction instruction get `instruction` instead; every other call is unchanged. */
@@ -36,6 +37,45 @@ export function caseMetric(s: CaseScore): number {
   const windows = s.windows_planned ? s.windows_ok / s.windows_planned : 0;
   const v = found * clean * windows;
   return Math.round(v * 10000) / 10000;
+}
+
+/**
+ * A hard spend cap for one evaluation. Every call reserves its worst case (prompt at ~3 chars per token, the full
+ * maxTokens out) before it is sent, so concurrent windows (production runs up to 16) can never overshoot the cap. Each
+ * finished call's measured cost replaces its reservation exactly once, through a shared cursor over `stats`. Under a
+ * budget, a model without a price, or a call with no measured cost, refuses further calls: unknown is never $0.
+ */
+export function cappedCall(
+  inner: ExtractionModelCall,
+  stats: ReadonlyArray<{ ok: boolean; cost_usd: number | null }>,
+  spec: Pick<ModelSpec, 'price_in_per_m' | 'price_out_per_m'>,
+  budget: number | null,
+): { call: ExtractionModelCall; spent: () => number; unmeasured: () => boolean } {
+  let spent = 0, reserved = 0, unmeasured = false, cursor = stats.length;
+  const drain = () => {
+    while (cursor < stats.length) {
+      const s = stats[cursor++];
+      if (s.ok && s.cost_usd != null) spent += s.cost_usd;
+      else if (s.ok) unmeasured = true;
+    }
+  };
+  const call: ExtractionModelCall = async (req) => {
+    let hold = 0;
+    if (budget != null) {
+      if (unmeasured) throw new Error('budget: a call had no measured cost, refusing more');
+      if (spec.price_in_per_m == null || spec.price_out_per_m == null) throw new Error('budget: the model has no price, so its spend cannot be capped');
+      hold = (((req.system.length + req.user.length) / 3) * spec.price_in_per_m + req.maxTokens * spec.price_out_per_m) / 1_000_000;
+      if (spent + reserved + hold > budget) throw new Error('budget reached: call not sent');
+      reserved += hold;
+    }
+    try {
+      return await inner(req);
+    } finally {
+      reserved -= hold;
+      drain();
+    }
+  };
+  return { call, spent: () => spent, unmeasured: () => unmeasured };
 }
 
 const MAX_LISTED = 8;
