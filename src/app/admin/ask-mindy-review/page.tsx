@@ -35,12 +35,19 @@ async function authHeader(): Promise<Record<string, string> | null> {
   return token ? { authorization: `Bearer ${token}` } : null;
 }
 
+const TOO_MANY = 'Too many requests, try again shortly.';
+/** A readable reason for a failed response: 429 is named, otherwise the route's message (or the rate limiter's `error`). */
+function reason(status: number, j: { message?: string; error?: string }): string {
+  if (status === 429) return TOO_MANY;
+  return j.message || j.error || `HTTP ${status}`;
+}
+
 async function fetchQueue(): Promise<{ data?: QueueData; error?: string }> {
   const h = await authHeader();
   if (!h) return { error: 'Sign in with your own admin account. The shared admin password cannot review answers.' };
   const r = await fetch('/api/admin/ask-mindy-review/queue?limit=50', { headers: h, cache: 'no-store' });
-  const j = await r.json().catch(() => ({})) as { message?: string; data?: QueueData };
-  return r.ok && j.data ? { data: j.data } : { error: j.message || `HTTP ${r.status}` };
+  const j = await r.json().catch(() => ({})) as { message?: string; error?: string; data?: QueueData };
+  return r.ok && j.data ? { data: j.data } : { error: reason(r.status, j) };
 }
 
 export default function AskMindyReviewPage() {
@@ -72,6 +79,7 @@ export default function AskMindyReviewPage() {
   const item = data?.items[idx] ?? null;
   const reset = () => { setVerdict(null); setStep(''); setCls(''); setNote(''); setShowEvidence(false); };
   const next = useCallback(() => { reset(); setIdx((i) => i + 1); }, []);
+  const skip = useCallback(() => { setStatus(null); next(); }, [next]);
 
   const label = {
     verdict: verdict ?? '',
@@ -92,8 +100,8 @@ export default function AskMindyReviewPage() {
         method: 'POST', headers: { ...h, 'content-type': 'application/json' },
         body: JSON.stringify({ message_id: item.message_id, verdict, failure_class: label.failure_class, earliest_wrong_step: label.earliest_wrong_step, free_text_reason: note || null }),
       });
-      const j = await r.json().catch(() => ({})) as { message?: string; errors?: string[] };
-      if (!r.ok) { setStatus(`Not saved: ${j.message || `HTTP ${r.status}`}${j.errors ? ` (${j.errors.join('; ')})` : ''}`); return; }
+      const j = await r.json().catch(() => ({})) as { message?: string; error?: string; errors?: string[] };
+      if (!r.ok) { setStatus(`Not saved: ${reason(r.status, j)}${j.errors ? ` (${j.errors.join('; ')})` : ''}`); return; }
       setStatus('Saved.');
       next();
     } catch {
@@ -112,7 +120,7 @@ export default function AskMindyReviewPage() {
       else if (e.key === 'f') setVerdict('fail');
       else if (e.key === 'c') setVerdict('cannot_verify');
       else if (e.key === 'e') setShowEvidence((v) => !v);
-      else if (e.key === 's') next();
+      else if (e.key === 's') skip();
       else if (e.key === 'Enter') void save();
       else if (/^[0-9]$/.test(e.key)) {
         const s = EARLIEST_WRONG_STEPS[e.key === '0' ? 9 : Number(e.key) - 1];
@@ -122,7 +130,7 @@ export default function AskMindyReviewPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [next, save]);
+  }, [skip, save]);
 
   return (
     <main style={{ maxWidth: 1100, margin: '0 auto', padding: '24px 16px', fontFamily: 'system-ui, sans-serif', color: '#111', background: '#fff', minHeight: '100vh' }}>
@@ -198,7 +206,7 @@ export default function AskMindyReviewPage() {
           </label>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <button onClick={() => void save()} disabled={!check.ok || saving}>{saving ? 'Saving…' : 'Save [Enter]'}</button>
-            <button onClick={next}>Skip [s]</button>
+            <button onClick={skip}>Skip [s]</button>
             {verdict && !check.ok && <span style={{ color: '#b00020', fontSize: 13 }}>{check.errors.join('; ')}</span>}
             {status && <span style={{ fontSize: 13 }}>{status}</span>}
           </div>

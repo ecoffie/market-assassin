@@ -6,10 +6,10 @@
  * Eligibility is re-checked live on every read (src/lib/chat/eval/review-queue.ts). Owners appear only as
  * `account_<n>`. Response: { success, message, data: { items, eligible, labelled, excluded, complete } }.
  */
-import { NextRequest, NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 import { buildQueue } from '@/lib/chat/eval/review-queue';
 import { supabaseReviewDb } from '@/lib/chat/eval/review-db';
-import { reviewerGate } from '@/lib/chat/eval/review-guard';
+import { reviewerGate, reviewJson } from '@/lib/chat/eval/review-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,10 +21,10 @@ export async function GET(req: NextRequest) {
   const limit = Math.max(1, Math.min(100, Number(req.nextUrl.searchParams.get('limit')) || 25));
   try {
     const q = await buildQueue(supabaseReviewDb(), { now: new Date(), limit });
-    if (!q.ok) return NextResponse.json({ success: false, message: `Queue unavailable: ${q.error}` }, { status: 500 });
+    if (!q.ok) return reviewJson({ success: false, message: `Queue unavailable: ${q.error}` }, 500);
     const data = { items: q.items, eligible: q.eligible, labelled: q.labelled, complete: q.complete, excluded: q.excluded };
-    return NextResponse.json({ success: true, message: `${q.items.length} of ${q.eligible - q.labelled} unlabelled`, data }, { headers: { 'cache-control': 'no-store' } });
+    return reviewJson({ success: true, message: `${q.items.length} of ${q.eligible - q.labelled} unlabelled`, data });
   } catch (e) {
-    return NextResponse.json({ success: false, message: `Queue unavailable: ${String((e as Error)?.message || e).slice(0, 120)}` }, { status: 500 });
+    return reviewJson({ success: false, message: `Queue unavailable: ${String((e as Error)?.message || e).slice(0, 120)}` }, 500);
   }
 }

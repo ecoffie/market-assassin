@@ -243,16 +243,30 @@ describe('queue and export stay correct past 1,000 labels and 100 ids', () => {
   const env = { QUALITY_SAMPLE_TEST_ACCOUNTS: 'support-test@getmindy.invalid', ASK_MINDY_REVIEWER_SALT: 'test-salt-0123456789abcdef' };
   const plan = async () => 'free' as const;
 
-  it('buildQueue: labels past row 1,000 still count, so a labelled answer never comes back as new', async () => {
-    const ids = world(1200); // the live read window is the newest 1,000 answers: ids 201..1200
-    c.tables.ask_mindy_answer_labels = ids.slice(0, 1150).map((id, i) => ({ id: i + 1, message_id: id, labelled_at: iso(i), superseded_by: null }));
-    const q = await buildQueue(supabaseReviewDb(), { now: NOW, limit: 100, plan, env });
+  it('buildQueue: 1,500 eligible answers with the newest 1,000 labelled still show the 500 older unlabelled ones', async () => {
+    const ids = world(1500); // created_at rises with the id: the newest 1,000 are ids 501..1500
+    c.tables.ask_mindy_answer_labels = ids.slice(500).map((id, i) => ({ id: i + 1, message_id: id, labelled_at: iso(i), superseded_by: null }));
+    const q = await buildQueue(supabaseReviewDb(), { now: NOW, limit: 600, plan, env });
     expect(q.ok).toBe(true);
     if (!q.ok) return;
-    expect(q.eligible).toBe(1000);
-    expect(q.labelled).toBe(950); // ids 201..1150
-    expect(q.items.map((i) => i.message_id).sort()).toEqual(ids.slice(1150).sort()); // only 1151..1200 are still unlabelled
+    expect(q.complete).toBe(true);
+    expect(q.eligible).toBe(1500);
+    expect(q.labelled).toBe(1000);
+    expect(q.items).toHaveLength(500);
+    expect(q.items.map((i) => i.message_id).sort()).toEqual(ids.slice(0, 500).sort());
     expect(q.items.every((i) => i.question.startsWith('question'))).toBe(true);
+    // the window was paged, not cut: two pages of answers
+    const pages = c.requests.filter((x) => x.table === 'mindy_chat_messages' && Object.keys(x.in).length === 0).map((x) => x.range);
+    expect(pages).toEqual([[0, 999], [1000, 1999]]);
+  });
+
+  it('buildQueue: a window past the page ceiling is an error naming the cause, never a partial queue marked complete', async () => {
+    world(3);
+    const real = c.tables.mindy_chat_messages[0];
+    c.tables.mindy_chat_messages = Array.from({ length: (MAX_PAGES + 1) * PAGE }, (_, i) => ({ ...real, id: uuid(100_000 + i) }));
+    const q = await buildQueue(supabaseReviewDb(), { now: NOW, limit: 10, plan, env });
+    expect(q.ok).toBe(false);
+    expect(!q.ok && q.error).toMatch(/^answers: more than 100000 rows; refusing to return a partial read/);
   });
 
   it('buildExport: every label past row 1,000 is exported with its question, none withheld', async () => {

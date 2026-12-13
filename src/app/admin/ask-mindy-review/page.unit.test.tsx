@@ -25,16 +25,19 @@ let host: HTMLDivElement;
 let posts: unknown[];
 let releasePost: (() => void) | null;
 let postStatus: number;
+let postBody: unknown;
+let queueResponse: { ok: boolean; status: number; body: unknown };
 
 beforeEach(() => {
-  posts = []; releasePost = null; postStatus = 200;
+  posts = []; releasePost = null; postStatus = 200; postBody = null;
+  queueResponse = { ok: true, status: 200, body: { data: { items: [ITEM, ITEM2], eligible: 2, labelled: 0, complete: true, excluded: {} } } };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
       posts.push(JSON.parse(String(init.body)));
       await new Promise<void>((res) => { releasePost = res; });
-      return { ok: postStatus === 200, status: postStatus, json: async () => (postStatus === 200 ? { success: true } : { message: 'nope' }) };
+      return { ok: postStatus === 200, status: postStatus, json: async () => (postBody ?? (postStatus === 200 ? { success: true } : { message: 'nope' })) };
     }
-    return { ok: true, status: 200, json: async () => ({ data: { items: [ITEM, ITEM2], eligible: 2, labelled: 0, complete: true, excluded: {} } }) };
+    return { ok: queueResponse.ok, status: queueResponse.status, json: async () => queueResponse.body };
   }));
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -102,5 +105,61 @@ describe('review page save()', () => {
     expect(posts).toHaveLength(2);
     await act(async () => { releasePost?.(); });
     await flush();
+  });
+});
+
+describe('review page messages', () => {
+  const TOO_MANY = { success: false, message: 'Too many requests, try again shortly.', error: 'Too many requests, try again shortly.' };
+
+  it('a 429 on the queue shows "Too many requests, try again shortly." not "HTTP 429"', async () => {
+    queueResponse = { ok: false, status: 429, body: TOO_MANY };
+    await act(async () => { root.render(<AskMindyReviewPage />); });
+    await flush();
+    expect(host.textContent).toContain('Too many requests, try again shortly.');
+    expect(host.textContent).not.toContain('HTTP 429');
+  });
+
+  it('a 429 with the rate limiter\'s old { error } body, or no body at all, is still readable', async () => {
+    queueResponse = { ok: false, status: 429, body: { error: 'Too many requests. Please try again later.' } };
+    await act(async () => { root.render(<AskMindyReviewPage />); });
+    await flush();
+    expect(host.textContent).toContain('Too many requests, try again shortly.');
+    expect(host.textContent).not.toContain('HTTP 429');
+  });
+
+  it('a 429 on save shows the same message and the item stays', async () => {
+    postStatus = 429; postBody = TOO_MANY;
+    await ready();
+    await act(async () => { key('Enter'); });
+    await flush();
+    await act(async () => { releasePost?.(); });
+    await flush();
+    expect(host.textContent).toContain('Not saved: Too many requests, try again shortly.');
+    expect(host.textContent).not.toContain('HTTP 429');
+    expect(host.textContent).toContain('showing 1 of 2');
+  });
+
+  it('Skip clears a stale "Not saved" message, by key and by button', async () => {
+    postStatus = 500;
+    await ready();
+    await act(async () => { key('Enter'); });
+    await flush();
+    await act(async () => { releasePost?.(); });
+    await flush();
+    expect(host.textContent).toContain('Not saved: nope');
+    await act(async () => { key('s'); });
+    expect(host.textContent).not.toContain('Not saved');
+    expect(host.textContent).toContain('showing 2 of 2');
+
+    postStatus = 500;
+    await act(async () => { key('p'); });
+    await act(async () => { key('Enter'); });
+    await flush();
+    await act(async () => { releasePost?.(); });
+    await flush();
+    expect(host.textContent).toContain('Not saved: nope');
+    const skip = [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Skip')) as HTMLButtonElement;
+    await act(async () => { skip.click(); });
+    expect(host.textContent).not.toContain('Not saved');
   });
 });

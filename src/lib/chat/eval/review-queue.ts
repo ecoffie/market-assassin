@@ -120,8 +120,9 @@ export async function eligibleItems(db: ReviewDb, opts: Opts & { ids?: string[] 
     },
   };
   if (opts.ids && !opts.ids.length) return { items: [], complete: true, excluded: {} };
-  // A narrowed read (export) must keep every id it was asked about; the unnarrowed queue read is the newest-1000 window.
-  const read = await sampleEvidenceAnswers(view, { since, now: opts.now, limit: opts.ids ? Math.max(1000, opts.ids.length) : 1000, plan: opts.plan, env: opts.env });
+  // No cap: the narrowed read (export) keeps every id it was asked about, and the unnarrowed read (queue) pages the whole
+  // retention window (review-db), so an unlabelled answer is never hidden behind a newest-N cut.
+  const read = await sampleEvidenceAnswers(view, { since, now: opts.now, limit: Number.POSITIVE_INFINITY, plan: opts.plan, env: opts.env });
   const items = read.samples.map((s) => {
     const h = (traces.get(s.message_id) as { harness?: { type?: unknown } } | null)?.harness?.type;
     return { ...s, evidence_truncated: evidenceTruncated(s.evidence, s.tool_result_count), harness_version: typeof h === 'string' ? h : null };
@@ -218,8 +219,9 @@ export async function writeLabel(db: ReviewDb, actorEmail: string, body: LabelIn
   if (!handle || handle.includes('@')) return { ok: false, status: 503, error: 'reviewer handle key not configured; nothing stored' };
   const messageId = typeof body.message_id === 'string' ? body.message_id.trim() : '';
   if (!UUID.test(messageId)) return { ok: false, status: 400, error: 'message_id must be a uuid' };
+  if (body.verdict !== undefined && typeof body.verdict !== 'string') return { ok: false, status: 422, error: 'verdict must be a string' };
   const label = {
-    verdict: String(body.verdict ?? ''),
+    verdict: typeof body.verdict === 'string' ? body.verdict : '',
     failure_class: nullable(body.failure_class) as string | null,
     earliest_wrong_step: nullable(body.earliest_wrong_step) as string | null,
     taxonomy_version: ACTIVE_TAXONOMY_VERSION as string,

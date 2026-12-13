@@ -63,9 +63,10 @@ async function overChunks<T>(ids: readonly string[], one: (ids: string[]) => Pro
 export function supabaseReviewDb(): ReviewDb {
   const sb = getWriteClient(); // primary: a label write is read back at once
   return {
-    evidenceAnswers: (from) => guarded(() => sb.from('mindy_chat_messages').select(MSG_COLS)
+    // The whole retention window, paged (never a newest-1,000 cut): past MAX_PAGES it is an error, not a partial read.
+    evidenceAnswers: (from) => allPages<MessageRow>((a, b) => sb.from('mindy_chat_messages').select(MSG_COLS)
       .eq('role', 'assistant').gte('created_at', from).not('trace->evidence', 'is', null)
-      .order('created_at', { ascending: false }).limit(1000) as unknown as Q<MessageRow>),
+      .order('created_at', { ascending: false }).order('id', { ascending: false }).range(a, b) as unknown as Q<MessageRow>),
     answersByIds: (ids, from) => overChunks<MessageRow>(ids, (c) => allPages<MessageRow>((a, b) => sb.from('mindy_chat_messages').select(MSG_COLS)
       .in('id', c).eq('role', 'assistant').gte('created_at', from).not('trace->evidence', 'is', null)
       .order('created_at', { ascending: false }).order('id', { ascending: false }).range(a, b) as unknown as Q<MessageRow>)),

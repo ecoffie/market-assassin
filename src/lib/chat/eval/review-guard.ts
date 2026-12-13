@@ -12,16 +12,28 @@ export const REVIEW_RATE_LIMITS = {
   export: { limit: 10, windowSeconds: 60 },
 } as const;
 
+export const TOO_MANY_REQUESTS = 'Too many requests, try again shortly.';
+const NO_STORE = { 'cache-control': 'private, no-store' };
+
+/** JSON response for every review route: never cached by the browser or a shared proxy. */
+export function reviewJson(body: unknown, status = 200, headers: Record<string, string> = {}): NextResponse {
+  return NextResponse.json(body, { status, headers: { ...NO_STORE, ...headers } });
+}
+
 export type ReviewRoute = keyof typeof REVIEW_RATE_LIMITS;
 export type ReviewGate = { ok: true; actorEmail: string } | { ok: false; response: NextResponse };
 
 export async function reviewerGate(req: NextRequest, route: ReviewRoute): Promise<ReviewGate> {
   const { limit, windowSeconds } = REVIEW_RATE_LIMITS[route];
   const rl = await checkRateLimit(`ask-mindy-review:${route}:${getClientIP(req)}`, limit, windowSeconds);
-  if (!rl.allowed) return { ok: false, response: rateLimitResponse(rl) };
+  if (!rl.allowed) {
+    // The page reads `message`; rateLimitResponse's own body says `error`. Carry both, keep its rate-limit headers.
+    const headers = Object.fromEntries(rateLimitResponse(rl).headers.entries());
+    return { ok: false, response: reviewJson({ success: false, message: TOO_MANY_REQUESTS, error: TOO_MANY_REQUESTS }, 429, headers) };
+  }
   const auth = await reviewerAuth(req);
   if (!auth.ok) {
-    return { ok: false, response: NextResponse.json({ success: false, message: auth.message }, { status: auth.status, headers: { 'cache-control': 'private, no-store' } }) };
+    return { ok: false, response: reviewJson({ success: false, message: auth.message }, auth.status) };
   }
   return { ok: true, actorEmail: auth.actorEmail };
 }

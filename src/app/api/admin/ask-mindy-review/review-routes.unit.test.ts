@@ -109,7 +109,14 @@ describe('ask-mindy-review routes: per-IP rate limit on all three', () => {
       exportLabels(new NextRequest(`${BASE}/export`, { headers: ip })),
       queue(new NextRequest(`${BASE}/queue?password=guess`, { headers: ip })),
     ]);
-    for (const r of res) expect(r.status).toBe(429);
+    for (const r of res) {
+      expect(r.status).toBe(429);
+      expect(r.headers.get('cache-control')).toBe('private, no-store');
+      expect(r.headers.get('x-ratelimit-limit')).toBe('10');
+      expect(r.headers.get('retry-after')).toBeTruthy();
+      // the page reads `message`: it must be readable, and `error` stays consistent with it
+      expect(await r.json()).toEqual({ success: false, message: 'Too many requests, try again shortly.', error: 'Too many requests, try again shortly.' });
+    }
     expect(h.adminAuth).not.toHaveBeenCalled();
     expect(h.db).not.toHaveBeenCalled();
     const keys = h.rate.mock.calls.map((c) => c[0]);
@@ -202,5 +209,68 @@ describe('ask-mindy-review routes: failure paths report the real reason (500) an
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
     expect((await label()).status).toBe(503);
     expect(insertLabel).not.toHaveBeenCalled();
+  });
+});
+
+describe('ask-mindy-review routes: no-store on every response and a string verdict', () => {
+  const NOW = new Date('2031-03-15T12:00:00Z');
+  const MID = '00000000-0000-4000-8000-000000000001';
+  const ok = <T,>(data: T[]) => () => Promise.resolve({ data, error: null });
+  const msg = { id: MID, session_id: 's1', role: 'assistant', content: 'a', created_at: new Date(NOW.getTime() - 3_600_000).toISOString(), trace: { evidence: ['t: r'], tool_executions: [{ tool: 't' }], notices: [] } };
+  const mk = (over: Record<string, unknown> = {}) => () => ({
+    evidenceAnswers: ok([msg]), answersByIds: ok([msg]), sessions: ok([{ id: 's1', user_email: 'support-test@getmindy.invalid' }]),
+    questions: ok([]), sampleResults: ok([]), labels: ok([]),
+    insertLabel: () => Promise.resolve({ data: { id: 5 }, error: null }), supersede: () => Promise.resolve({ error: null }), ...over,
+  });
+  const label = (body: unknown, raw = false) => labels(new NextRequest(`${BASE}/labels`, { method: 'POST', body: raw ? String(body) : JSON.stringify(body), headers: { 'content-type': 'application/json' } }));
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    vi.stubEnv('QUALITY_SAMPLE_TEST_ACCOUNTS', 'support-test@getmindy.invalid');
+    vi.stubEnv('ASK_MINDY_REVIEWER_SALT', 'test-salt-0123456789abcdef');
+    h.adminAuth.mockResolvedValue({ ok: true, actorEmail: 'reviewer@govcongiants.com', method: 'session' });
+    h.db.mockImplementation(mk());
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+
+  it('every labels response carries cache-control: private, no-store (200, 400, 401, 403, 404, 422, 500)', async () => {
+    const seen: number[] = [];
+    const check = (r: Response) => { seen.push(r.status); expect(r.headers.get('cache-control')).toBe('private, no-store'); };
+    check(await label({ message_id: MID, verdict: 'pass' }));
+    check(await label('{nope', true));
+    check(await label({ message_id: 'not-a-uuid', verdict: 'pass' }));
+    check(await label({ message_id: '00000000-0000-4000-8000-000000000009', verdict: 'pass' })); // not in the eligible set -> 404
+    check(await label({ message_id: MID, verdict: 'bogus' }));
+    h.db.mockImplementation(mk({ insertLabel: () => Promise.resolve({ data: null, error: { message: 'x' } }) }));
+    check(await label({ message_id: MID, verdict: 'pass' }));
+    h.adminAuth.mockResolvedValue({ ok: false, actorEmail: 'admin', method: 'none' });
+    check(await label({ message_id: MID, verdict: 'pass' }));
+    check(await labels(new NextRequest(`${BASE}/labels?password=x`, { method: 'POST', body: '{}' })));
+    expect(seen).toEqual([200, 400, 400, 404, 422, 500, 401, 403]);
+  });
+
+  it('queue and export responses (success and error) are no-store too', async () => {
+    for (const res of [await queue(new NextRequest(`${BASE}/queue`)), await exportLabels(new NextRequest(`${BASE}/export`))]) {
+      expect(res.status).toBe(200);
+      expect(res.headers.get('cache-control')).toBe('private, no-store');
+    }
+    h.db.mockImplementation(mk({ labels: () => Promise.resolve({ data: null, error: { message: 'down' } }) }));
+    for (const res of [await queue(new NextRequest(`${BASE}/queue`)), await exportLabels(new NextRequest(`${BASE}/export`))]) {
+      expect(res.status).toBe(500);
+      expect(res.headers.get('cache-control')).toBe('private, no-store');
+    }
+  });
+
+  it('a verdict that is not a string is rejected, never coerced (["pass"] is not "pass")', async () => {
+    const insertLabel = vi.fn(() => Promise.resolve({ data: { id: 5 }, error: null }));
+    h.db.mockImplementation(mk({ insertLabel }));
+    for (const verdict of [['pass'], { toString: 'pass' }, 1, true, null]) {
+      const res = await label({ message_id: MID, verdict });
+      expect(res.status).toBe(422);
+    }
+    expect((await (await label({ message_id: MID, verdict: ['pass'] })).json()).message).toBe('verdict must be a string');
+    expect(insertLabel).not.toHaveBeenCalled();
+    expect((await label({ message_id: MID, verdict: 'pass' })).status).toBe(200);
   });
 });
