@@ -3234,10 +3234,17 @@ export async function POST(request: NextRequest) {
         const markupFilter = createMarkupFilter();
         // Phones and emails are checked against this turn's tool results, the customer's messages and earlier answers
         // (already filtered) before they are shown; one that is in none of them is replaced (contact-filter.ts, A1 B3).
-        const contactFilter = createContactFilter((messages as Array<{ role?: string; content?: unknown }>)
-          .filter((m) => m.role === 'tool' || m.role === 'user' || m.role === 'assistant')
-          .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? '')))
-          .join('\n'));
+        // Assistant text counts only from earlier turns (before this turn's customer message): this turn's planner
+        // text has never been filtered, so it cannot vouch for the answer. Attached and connected files count.
+        const evidenceMsgs = messages as Array<{ role?: string; content?: unknown }>;
+        const lastCustomerIdx = userTurnIdx;
+        const contactFilter = createContactFilter([
+          ...evidenceMsgs
+            .filter((m, i) => m.role === 'tool' || m.role === 'user' || (m.role === 'assistant' && i < lastCustomerIdx))
+            .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))),
+          documentContext?.block ?? '',
+          connectedFiles?.block ?? '',
+        ].join('\n'));
 
         while (true) {
           // Nobody is reading: stop the provider stream instead of generating unread tokens.
