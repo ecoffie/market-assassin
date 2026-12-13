@@ -43,7 +43,8 @@ for (const m of panel.models) {
     mkdirSync(out, { recursive: true });
     for (const q of questions) {
       const file = join(out, `${q.id}.json`);
-      if (existsSync(file)) continue;
+      // Resume: keep answered calls; a recorded failure is retried, never counted as an answer.
+      if (existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).error === null) continue;
       if (spent >= budget) {
         console.log(`budget $${budget} reached; stopping`);
         process.exit(0);
@@ -64,6 +65,11 @@ for (const m of panel.models) {
           signal: AbortSignal.timeout(180_000),
         });
         const j: any = await r.json().catch(() => ({}));
+        if (r.status === 402) {
+          // Out of OpenRouter credits: stop now, write nothing for this question, so a rerun after a top-up resumes here.
+          console.log(`STOPPED: OpenRouter HTTP 402 (credits) at ${m.id}.${arm} ${q.id}; spent $${spent.toFixed(2)}. Add credits, then rerun the same command.`);
+          process.exit(3);
+        }
         if (!r.ok || !j.choices?.[0]) throw new Error(`HTTP ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
         const cost = typeof j.usage?.cost === 'number' ? j.usage.cost : null;
         if (cost !== null) spent += cost;
