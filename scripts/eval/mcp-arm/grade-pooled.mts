@@ -9,7 +9,7 @@
  *     contracting officer/contact, eligibility gate.
  * Plus, per answer: deterministic ungrounded figures/contacts (benchmark-grade.ts factViolations) and invented
  * entities (benchmark-judge.ts, baseline null). Judge: Gemini 4 Neon via OpenRouter (not a candidate).
- * Usage (repo root): npx tsx scripts/eval/mcp-arm/grade-pooled.mts <runDir> [--runs 1,2,3] [--judge google/gemini-4-neon] [--prompts <file>]
+ * Usage (repo root): npx tsx scripts/eval/mcp-arm/grade-pooled.mts <runDir> [--runs 1,2,3] [--judge google/gemini-4-hydrogen|google/gemini-4-neon] [--prompts <file>]
  */
 import { readFileSync, readdirSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -20,7 +20,10 @@ import { makeJudge, EXTRACT, EXTRACT_SCHEMA, MERGE, MERGE_SCHEMA } from './grade
 const runDir = process.argv[2];
 const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const runs = arg('runs', '1,2,3').split(',');
-const judgeModel = arg('judge', 'google/gemini-4-neon');
+// Default judge: Gemini 4 Hydrogen (decided 2026-12-13 from two agreement checks vs Neon: identical setup ranking,
+// rank correlation 1.0 on the held-out set, half the cost; it counts ~10% fewer facts and ~26% fewer unsupported
+// claims than Neon). Never compare numbers graded by different judges: the judge is recorded in every output.
+const judgeModel = arg('judge', 'google/gemini-4-hydrogen');
 const FIX = join(dirname(new URL(import.meta.url).pathname), '../../../tests/fixtures/claude-mcp-baseline');
 const attach = readFileSync(join(FIX, 'files/larkspur-capability-statement.txt'), 'utf8');
 /** Prompts: the B-prompt fixture, or with --prompts a file holding `held_out_questions` (the frozen set) or `prompts`. */
