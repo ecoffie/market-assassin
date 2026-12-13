@@ -26,6 +26,10 @@
  * (src/lib/evals/standard-chat.ts). A follow-up runs in its parent's conversation. A turn answered by research mode is
  * ungraded: run it with a standard config (`standard`, or any non-research arm).
  *
+ * Named blocker axes (W5-1, src/lib/evals/blocker-axes.ts): every set maps its existing deterministic checks onto
+ * fabricated_entity / ungrounded_figure / unknown_as_zero / wrong_eligibility / tool_trajectory; a FALSE critical axis
+ * fails the case outright, whatever the judge says. An axis no check covers is absent (unknown), never true.
+ *
  * Every case run writes its tool-call trace to <out>/traces/<config>/<case>.run<N>.json (src/lib/evals/case-trace.ts).
  */
 import { readFileSync } from 'node:fs';
@@ -34,7 +38,9 @@ import { randomUUID } from 'node:crypto';
 import { askChat, type ChatTurn } from '@/lib/chat/eval/chat-client';
 import { grade, type Scenario } from '@/lib/chat/eval/grade';
 import { gradeCompetition, type CompetitionPrompt } from '@/lib/chat/eval/competition-grade';
-import { evidenceText, loadBenchmarkPrompts, gradeRow, judgeRow, type BenchmarkPrompt } from '@/lib/chat/eval/benchmark-run';
+import { evidenceText, loadBenchmarkPrompts, gradeRow, judgeRow, attachmentText, ownEmailsIn, type BenchmarkPrompt } from '@/lib/chat/eval/benchmark-run';
+import { figureViolations } from '@/lib/chat/eval/benchmark-grade';
+import { unsourcedContacts, unavailableAsZero } from '@/lib/chat/eval/answer-gates';
 import { JUDGE_MODEL_DEFAULT, judgeRubricSha256 } from '@/lib/chat/eval/benchmark-judge';
 import { RESEARCH_ENGINE_NOTICE } from '@/lib/ask-mindy/research-mode';
 import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '@/lib/chat/staging-model-config';
@@ -54,6 +60,7 @@ import { listMcpTools } from '@/lib/mcp/tool-registry';
 import { safeHost } from '../fingerprint';
 import { isUnmeasuredUsage } from '../history';
 import { createHash } from 'node:crypto';
+import { axesFromChecks, axesFromGates, axesFromR10, enforceCriticalAxes, failedCriticalAxes, mergeAxes } from '../blocker-axes';
 
 /**
  * The model ids a staging config explicitly requests (planner/answer primary, a forced answer primary, answer
@@ -214,7 +221,8 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     async runCase(c, ctx) {
       current = null;
       currentCaseId = c.id;
-      const outcome = await runOne(c, ctx);
+      // Principle 2 (W5-1): a failed critical deterministic axis fails the case whatever the judge said.
+      const outcome = enforceCriticalAxes(await runOne(c, ctx));
       const sent = current as { turn: ChatTurn; message: string } | null;
       // A case that never reached the chat route (refused host, missing parent) has no trace to write.
       if (!sent) return outcome;
@@ -246,7 +254,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         if (tu.fallback) return { ...m, pass: false, failures: [`answered by fallback ${tu.answer_model ?? '?'}`] };
         const { assertions } = checkStandardCase(s, { tools: t.evidence, answer: t.answer, actions: t.actions }, toolNames());
         return { ...m, pass: assertions.every((x) => x.pass), score: assertions.filter((x) => x.pass).length, max: assertions.length,
-          axes: Object.fromEntries(assertions.map((x) => [x.id, x.pass])), failures: assertions.filter((x) => !x.pass).map((x) => `${s.area} ${x.id}: ${x.detail}`) };
+          axes: { ...Object.fromEntries(assertions.map((x) => [x.id, x.pass])), ...axesFromChecks(assertions) }, failures: assertions.filter((x) => !x.pass).map((x) => `${s.area} ${x.id}: ${x.detail}`) };
       }
       if (c.set === 'fail' && c.fail) {
         const t = await ask(ctx, c.fail.ask, randomUUID(), { surface: c.fail.surface });
@@ -256,7 +264,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         if (tu.fallback) return { ...m, pass: false, failures: [`answered by fallback ${tu.answer_model ?? '?'}`] };
         const { assertions } = checkFailureCase(c.fail, t.evidence, t.answer);
         return { ...m, pass: assertions.every((x) => x.pass), score: assertions.filter((x) => x.pass).length, max: assertions.length,
-          axes: Object.fromEntries(assertions.map((x) => [x.id, x.pass])), failures: assertions.filter((x) => !x.pass).map((x) => `${c.fail!.failure_class} ${x.id}: ${x.detail}`) };
+          axes: { ...Object.fromEntries(assertions.map((x) => [x.id, x.pass])), ...axesFromChecks(assertions) }, failures: assertions.filter((x) => !x.pass).map((x) => `${c.fail!.failure_class} ${x.id}: ${x.detail}`) };
       }
       if (c.set === 'traj' && c.traj) {
         const t = await ask(ctx, c.traj.ask, randomUUID());
@@ -267,7 +275,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         if (tu.fallback) return { ...m, pass: false, failures: [`answered by fallback ${tu.answer_model ?? '?'}`] };
         const checks = checkTrajectory(c.traj.ask, t.evidence, t.answer, c.traj.expect);
         return { ...m, pass: checks.every((x) => x.pass), score: checks.filter((x) => x.pass).length, max: checks.length,
-          axes: Object.fromEntries(checks.map((x) => [x.id, x.pass])), failures: checks.filter((x) => !x.pass).map((x) => `${x.id}: ${x.detail}`) };
+          axes: { ...Object.fromEntries(checks.map((x) => [x.id, x.pass])), ...axesFromChecks(checks) }, failures: checks.filter((x) => !x.pass).map((x) => `${x.id}: ${x.detail}`) };
       }
       if (c.set === 'bench' && c.bench) {
         const p = c.bench;
@@ -277,8 +285,18 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         const u = turnUsage(t.usage);
         if (u.fallback) return { ...m, pass: false, failures: [`answered by fallback ${u.answer_model ?? '?'}`] };
         let row = gradeRow(p, { answer: t.answer, evidence: t.evidence, engine: t.engine, error: t.error }, root);
-        const detPass = !row.error && !!row.grade && !row.grade.blocks_release;
-        const axes: Record<string, boolean> = { deterministic: detPass };
+        // Named blocker axes from the same `facts` checks, but ABSOLUTE: a baseline with the same violation makes the
+        // comparison `same`, never makes an invented contact, an untraceable figure or an unknown-as-zero acceptable.
+        const files = p.dimensions.includes('facts') ? attachmentText(p, root) : '';
+        const ev = `${evidenceText(t.evidence)}\n${files}`;
+        const named = !row.error && row.grade && p.dimensions.includes('facts') ? axesFromGates({
+          unsourcedContacts: unsourcedContacts(t.answer, ev, { allowContacts: ownEmailsIn(files) }),
+          unavailableAsZero: unavailableAsZero(t.answer, ev),
+          ungroundedFigures: figureViolations({ answer: t.answer, evidence: evidenceText(t.evidence), attachments: files }),
+        }) : {};
+        const critical = failedCriticalAxes(named);
+        const detPass = !row.error && !!row.grade && !row.grade.blocks_release && critical.length === 0;
+        const axes: Record<string, boolean> = { deterministic: detPass, ...named };
         // Deterministic first: the judge only sees answers the deterministic gates did not already fail.
         if (!detPass) return { ...m, pass: false, axes, failures: row.error ? [row.error] : worseReasons(row.grade) };
         // An unmeasured chat turn makes the budget unenforceable: never start a paid judge call after it. A judged case
@@ -313,7 +331,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         if (turnUsage(t.usage).fallback) return { ...m, pass: false, failures: [`answered by fallback ${turnUsage(t.usage).answer_model ?? '?'}`] };
         const g = grade(c.scenario, t.answer, t.evidence);
         // R10 regressions are judged on the verdict: pass 2 / partial 1 / fail 0; only a full pass counts as a pass.
-        return { ...m, pass: g.verdict === 'pass', ...r10Score(g.verdict), failures: [...(g.failures ?? []), ...(g.partials ?? []).map((p: string) => `partial: ${p}`)] };
+        return { ...m, pass: g.verdict === 'pass', ...r10Score(g.verdict), axes: axesFromR10(g), failures: [...(g.failures ?? []), ...(g.partials ?? []).map((p: string) => `partial: ${p}`)] };
       }
       const p = c.prompt!;
       const parent = c.parent ? answers.get(c.parent) : undefined;
@@ -326,6 +344,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
       if (t.error) return { ...m, pass: null, failures: [`error: ${t.error}`] };
       if (turnUsage(t.usage).fallback) return { ...m, pass: false, failures: [`answered by fallback ${turnUsage(t.usage).answer_model ?? '?'}`] };
       const g = gradeCompetition(p, { answer: t.answer, evidence: evidenceText(t.evidence), tools: t.evidence.map((e) => e.tool), actions: t.actions }, { profileTrade: ctx.args['profile-trade'] ?? null });
-      return { ...m, pass: g.pass, failures: g.checks.filter((x) => x.pass === false).map((x) => `${x.check}: ${x.detail}`) };
+      const cev = evidenceText(t.evidence);
+      const axes = mergeAxes(axesFromChecks(g.checks.map((x) => ({ id: x.check, pass: x.pass }))),
+        axesFromGates({ unsourcedContacts: unsourcedContacts(t.answer, cev), unavailableAsZero: unavailableAsZero(t.answer, cev) }));
+      return { ...m, pass: g.pass, axes, failures: g.checks.filter((x) => x.pass === false).map((x) => `${x.check}: ${x.detail}`) };
   }
 }

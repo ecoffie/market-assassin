@@ -188,6 +188,38 @@ describe('ask-mindy model suite', () => {
       expect(added[1]).toBeGreaterThan(0);
       expect(added[2]).toBeNull();
     });
+    describe('named blocker axes: a critical deterministic failure fails the case whatever the judge says (W5-1)', () => {
+      // The baseline made the same mistake, so the relative `facts` dimension reads `same` (no block): the mocked grade.
+      const sameAsBaseline = () => { bench.grade = { blocks_release: false, hard: { facts: { verdict: 'same' } } }; };
+      const judged = () => ctx('luna-low', { host: 'https://p-1.vercel.app', email: 't@example.com', token: 'a.b', judge: 'true' });
+      const unavailableOpen = { tool: 'find_opportunities', status: 'ok', result_excerpt: '{"open_now":{"status":"unavailable"},"coming_back":{"status":"ok","count":4}}' };
+
+      it('unknown stated as zero, judge passes: pass false with unknown_as_zero false, and the judge is never called', async () => {
+        sameAsBaseline();
+        next = () => turn({ answer: 'There are 0 open opportunities for this right now.', evidence: [unavailableOpen], usage: usage('luna-low') });
+        const o = await suite.runCase(b1(), judged());
+        expect(o.pass).toBe(false);
+        expect(o.axes).toMatchObject({ unknown_as_zero: false, fabricated_entity: true, ungrounded_figure: true });
+        expect(o.failures.join(' ')).toMatch(/critical unknown_as_zero/);
+        expect(bench.judgeCalls).toHaveLength(0);
+      });
+
+      it('an invented contact (fabricated_entity) fails the case even without --judge', async () => {
+        sameAsBaseline();
+        next = () => turn({ answer: 'Email the buyer at pat.doe@army.example.mil.', evidence: [unavailableOpen], usage: usage('luna-low') });
+        const o = await suite.runCase(b1(), ctx());
+        expect(o).toMatchObject({ pass: false, axes: { fabricated_entity: false, unknown_as_zero: true } });
+        expect(o.failures.join(' ')).toMatch(/critical fabricated_entity/);
+      });
+
+      it('a clean answer reports the mapped axes true; axes no check covers stay absent', async () => {
+        next = () => turn({ answer: 'Open now could not be checked; 4 contracts are coming back.', evidence: [unavailableOpen], usage: usage('luna-low') });
+        const o = await suite.runCase(b1(), judged());
+        expect(o).toMatchObject({ pass: true, axes: { deterministic: true, judge: true, unknown_as_zero: true, fabricated_entity: true, ungrounded_figure: true } });
+        expect(o.axes).not.toHaveProperty('wrong_eligibility');
+        expect(o.axes).not.toHaveProperty('unsupported_high_impact_rec');
+      });
+    });
     it('a judge error or a same-family judge leaves the case ungraded', async () => {
       next = () => turn({ usage: usage('luna-low') });
       const judged = ctx('luna-low', { host: 'https://p-1.vercel.app', email: 't@example.com', token: 'a.b', judge: 'true' });
@@ -246,6 +278,8 @@ describe('ask-mindy model suite', () => {
       const bad = await suite.runCase(c, { ...ctx(), outDir: dir });
       expect(bad.pass).toBe(false);
       expect(bad.failures.join(' ')).toContain('invented_entity grounded_names');
+      expect(bad.axes).toMatchObject({ grounded_names: false, fabricated_entity: false });
+      expect(bad.failures.join(' ')).toMatch(/critical fabricated_entity/);
       next = () => turn({ answer: 'Start with the MICC Fort Cavazos small business office.', evidence: [{ tool: 'search_federal_contacts', status: 'ok', result_excerpt: 'MICC Fort Cavazos small business office' }], usage: usage('luna-low') });
       const good = await suite.runCase(c, { ...ctx(), outDir: dir });
       expect(good.pass).toBe(true);
