@@ -233,6 +233,16 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedNames('Ask the Fort Wide District.', 'a 12 ft wide gate at the district')).toEqual(['Fort Wide District']);
   });
 
+  it('a following sentence does not join the place; a compound surname is checked whole (Codex #3370)', async () => {
+    const { ungroundedOffices, ungroundedPeople } = await import('./harness');
+    expect(ungroundedOffices('Contact the small business office at Fort Bragg. Email them for details.', 'Fort Bragg small business office')).toEqual([]);
+    expect(ungroundedOffices('Contact the small business office at Ft. Bragg today.', 'FT BRAGG small business office')).toEqual([]);
+    expect(ungroundedOffices('Contact the small business office at Fort Bragg. Email them.', 'Fort Liberty small business office')).toEqual(['small business office at Fort Bragg']);
+    expect(ungroundedPeople('Contact John Doe-Smith, Small Business Specialist.', 'John Smith')).toEqual(['John Doe-Smith']);
+    expect(ungroundedPeople('Contact John Doe-Smith, Small Business Specialist.', 'John Doe-Smith')).toEqual([]);
+    expect(ungroundedPeople('Contact John Doe-Smith, Small Business Specialist.', 'Doe-Smith, John')).toEqual([]);
+  });
+
   it('order-free grounding is for office names only; pretty-printed JSON stays one record (Codex #3370)', async () => {
     const { ungroundedNames, ungroundedOffices } = await import('./harness');
     expect(ungroundedNames('River Stone LLC is the incumbent.', '{"company":"Stone River LLC"}')).toEqual(['River Stone LLC']);

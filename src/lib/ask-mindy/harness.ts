@@ -374,7 +374,9 @@ export function ungroundedOffices(answer: string, evidence: string): string[] {
   for (const m of answer.matchAll(GENERIC_OFFICE)) {
     const office = m[1];
     const before = answer.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0);
-    const after = answer.slice((m.index ?? 0) + office.length, (m.index ?? 0) + office.length + 40);
+    // The place after the office ends with its sentence ("... at Fort Bragg. Email them"); "Ft." and "U.S." are not an end.
+    const after = answer.slice((m.index ?? 0) + office.length, (m.index ?? 0) + office.length + 40)
+      .replace(/(?<!\b(?:Ft|St|Mt|Jr|Sr|Dr|U\.S))[.!?](?=\s|$)[\s\S]*$/, '');
     // "the agency's small business office" / "a Directorate of Public Works" is advice about a kind of office, not a claim.
     if (/\b(?:[Tt]he|[Aa]n?|[Ii]ts|[Tt]heir|[Ee]ach|[Aa]ny|[Tt]hat|[Tt]his)\s+(?:[a-z][\w’']*\s+){0,2}$/.test(before) && !/^\s*(?:at|for|of|in|,|–|-)\s+[A-Z]/.test(after)) continue;
     // A letter's salutation ("Dear Small Business Office") addresses a kind of office; it names none.
@@ -440,7 +442,9 @@ export function ungroundedPeople(answer: string, evidence: string): string[] {
       const n = norm(name).split(' ').filter((w) => w.length > 1);
       // The person is in the evidence as one name: first and last together (a middle name or initial may differ),
       // or "Last, First" as contact records list them. Names from two different records never combine.
-      if (ev.includes(` ${n.join(' ')} `) || (n.length >= 2 && personInEvidence(n[0], n[n.length - 1], ev))) continue;
+      // The whole surname counts: "Doe-Smith" is not "Smith" with a middle name "Doe".
+      const last = norm(parts[parts.length - 1]);
+      if (ev.includes(` ${n.join(' ')} `) || (n.length >= 2 && personInEvidence(norm(parts[0]), last, ev))) continue;
       out.add(name);
     }
   }
