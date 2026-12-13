@@ -4,6 +4,10 @@ Rules and patterns to prevent repeated mistakes.
 
 ---
 
+## Ambiguous decisions: confirm the meaning when the data points the other way (Dec 12, 2026)
+
+**Always confirm in one line what a decision word means ("close it as proven, or close it as dropped?") when it could mean either "done because it worked" or "dropped because it failed" and the results point one way, not act on the literal reading, because Eric's "close the harness" meant proven and ready for in-app testing, and the literal reading sent a day of work to the weaker method.** The harness had beaten plain Haiku 335 to 255 on decision-critical facts (Opus, one run: 93) and missed its pass rule on one invented name. The literal reading matched the rule's own fail outcome, which this session had written. Two habits follow. When reporting a gate, state the results before the pass/fail verdict. Make a fail outcome proportionate: a fault a code check can fix (one name not in the tool results) gets a fix and a re-test, not the end of the line of work.
+
 ## Model decisions: read production before deciding (Dec 12, 2026)
 
 **Always read what production actually runs (the live settings and `llm_usage_log`) before any model decision or benchmark plan, not the code defaults, because the 2026-12-11 benchmark plan was built to "replace GPT-4o" while Ask Mindy had been running every research turn on Opus 5.5 since early December.** The usage log then showed Opus at $662 of $709 (93%) of 30 days' model spend, which moved the goal to a cheaper research model. A setting that can't be read (Vercel Sensitive) is reported as unknown; the served model per job comes from the log.
