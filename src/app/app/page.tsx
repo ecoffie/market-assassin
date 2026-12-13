@@ -53,6 +53,7 @@ import { dedicatedRouteForPanelParam } from '@/components/app/nav-groups';
 import { isTodayHomeEnabled, isTodayPanelParam } from '@/lib/app/today-home';
 import { TAB_ASK_CHAT_EVENT } from '@/lib/app/tab-ask';
 import TrialOfferBanner from '@/components/app/TrialOfferBanner';
+import PastDueBanner from '@/components/app/PastDueBanner';
 import { TRIAL_CTA_LABEL } from '@/lib/public-site/trial-cta';
 
 // The "Today" page (src/lib/app/today-home.ts) — default OFF; while on it is a sidebar row and ?panel=today.
@@ -2002,6 +2003,8 @@ function AppDashboard() {
         {/* Free members only: start the 14-day Pro trial — the first thing on the page, above the
             top bar, whole strip clickable, no close button (owner, 2026-11-17). */}
         {tierResolved && tier === 'free' && !isStaff && <TrialOfferBanner />}
+        {/* Paid members whose card failed: 1-click fix via the Stripe Billing Portal (growth Phase 1). */}
+        {tierResolved && tier !== 'free' && <PastDueBanner email={email} />}
 
         {/* Top Bar */}
         <header className="sticky top-0 z-30 bg-ground-deep/90 backdrop-blur border-b border-surface px-4 md:px-6 py-3 md:py-4">
