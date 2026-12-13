@@ -295,6 +295,18 @@ export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
     aliases: ['IHS', 'INDIAN HEALTH SERVICE', 'INDIAN HEALTH'],
     anchor: { kind: 'bureau_exact', values: ['HHS IHS'] },
     coverage: 'represented', confidence: 'deterministic', auditedRows: 4059 },
+  // MEASURED 2026-12-13 from the live HHS list the daily sync reads (osdbu.hhs.gov/api/sbcxopportunities, 3,847 rows,
+  // all PUBLISHED): divisionAcronym "HRSA" = 46 rows, "ACF" = 9. hhs-ingest writes bureau = 'HHS ' + division, so the
+  // anchor is the exact source value. The floors come from the live list; `npm run verify:forecast-agency` re-proves them
+  // against the database (which keeps earlier rows, so it can only hold more).
+  { key: 'HRSA', label: 'Health Resources and Services Administration', parent: 'HHS', parentSourceAgency: 'HHS',
+    aliases: ['HRSA', 'HEALTH RESOURCES AND SERVICES ADMINISTRATION', 'HEALTH RESOURCES SERVICES ADMINISTRATION'],
+    anchor: { kind: 'bureau_exact', values: ['HHS HRSA'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 46 },
+  { key: 'ACF', label: 'Administration for Children and Families', parent: 'HHS', parentSourceAgency: 'HHS',
+    aliases: ['ACF', 'ADMINISTRATION FOR CHILDREN AND FAMILIES', 'ADMINISTRATION FOR CHILDREN FAMILIES'],
+    anchor: { kind: 'bureau_exact', values: ['HHS ACF'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 9 },
 
   // ── Treasury — source-native bureau name ──────────────────────────────────────────────
   // MEASURED 2026-12-12T16:05:40Z: bureau "INTERNAL REVENUE SERVICE" (71 rows).
