@@ -82,7 +82,7 @@ import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
 import { createContactFilter } from '@/lib/chat/contact-filter';
 import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, resolveAnswerReasoningEffort, type PlannerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
-import { stagingModelConfig, STAGING_CONFIG_HEADER } from '@/lib/chat/staging-model-config';
+import { stagingModelConfig, STAGING_CONFIG_HEADER, plannerClaudeEffort } from '@/lib/chat/staging-model-config';
 import { customerErrorMessage } from '@/lib/chat/customer-errors';
 import { boundToolResult, perResultBudget } from '@/lib/chat/bound-tool-result';
 import {
@@ -2003,7 +2003,9 @@ export async function POST(request: NextRequest) {
                   .map((m) => ({ role: m.role, content: m.content }));
                 // Benchmark staging config (preview only): an explicit Claude effort means thinking is on, and forced
                 // tool_choice cannot be combined with thinking, so the planner runs on auto. Production: unchanged.
-                const stagingClaudeEffort = staging?.config.claudeEffort;
+                // A planner call with a tool it MUST call (find on a CURRENT_FIND turn, an alert, a forced report) runs
+                // without the effort setting, so the forced choice holds on a Claude arm too (the answer step keeps it).
+                const stagingClaudeEffort = plannerClaudeEffort(staging?.config.claudeEffort, choiceName);
                 const forced = (requireTools || !!choiceName) && anthropicSupportsForcedToolChoice(t.model) && !stagingClaudeEffort;
                 const cbody: Record<string, unknown> = {
                   model: t.model, max_tokens: plannerMaxTokens, system: sys,

@@ -102,3 +102,13 @@ export function stagingModelConfig(headerValue: string | null, traceEnabled: boo
   const config = Object.prototype.hasOwnProperty.call(STAGING_MODEL_CONFIGS, name) ? STAGING_MODEL_CONFIGS[name] : undefined;
   return config ? { name, config } : null;
 }
+
+/**
+ * The Claude effort for ONE planner call of a staging arm. Effort turns thinking on, and Anthropic refuses a forced
+ * tool_choice with thinking, so the route used to drop the forcing instead: on a Claude arm a CURRENT_FIND turn ran on
+ * auto and could answer with no tool (standard-chat baseline 2026-12-13, gpt-4o). A call that must use a named tool
+ * keeps the forcing and runs without effort; every other call, and the answer step, keeps the arm's effort.
+ */
+export function plannerClaudeEffort(armEffort: ClaudeEffort | undefined, forcedToolName: string | null): ClaudeEffort | undefined {
+  return forcedToolName ? undefined : armEffort;
+}
