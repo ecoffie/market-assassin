@@ -290,7 +290,7 @@ const ALERT_SETUP_SIGNAL =
 /** Alert asks the market-search alert cannot answer: one notice (amendments), a bill, a pursuit or a document being
  * written, or recompetes (schedule_market_search emails new notices only). Neon review 2026-12-13. */
 const NOT_A_MARKET_ALERT =
-  /\b(ndaa|bills?|law|legislation|congress|signed|pursuits?|pipeline|capability statement|proposals?|draft\w*|when you(?:'re| are)?\s+(?:done|finish\w*)|amendments?)\b/i;
+  /\b(ndaa|bills?|law(?!\s+enforcement)|legislation|congress|signed|pursuits?|(?:my|our)\s+pipeline|capability statement|(?:my|our|this|that|the)\s+proposal|draft\w*|when you(?:'re| are)?\s+(?:done|finish\w*)|amendments?)\b/i;
 const ALERT_CHANGE_OR_HOWTO = /\b(how\s+(?:do|can|would)\s+i|update|change|edit|stop|pause|cancel|delete|remove|unsubscribe|turn\s+off)\b/i;
 
 /**
@@ -331,9 +331,17 @@ export function alertsNoteForTurn(
 }
 
 /** An ask to have new work sent on a schedule, in any wording the two signals know. */
+/** A schedule word that only an alert ask carries: "every week", "each morning", "weekly alerts", "daily digest". */
+const ALERT_CADENCE =
+  /\b(?:every|each)\s+(?:day|week|weekday|morning|month|monday|tuesday|wednesday|thursday|friday)\b|\b(?:weekly|daily|monthly)\s+(?:alerts?|e-?mails?|digests?|updates?|notifications?)\b/i;
+
+/**
+ * An ask to have new work sent on a schedule. Narrower than RECURRING_DELIVERY_SIGNAL (which only keeps find from being
+ * forced): "email me the top 5 results" or "email me a draft" is not an alert ask (Shipping verification on #3437).
+ */
 export function isAlertAsk(customerText: string): boolean {
   const t = String(customerText || '');
-  return isRecurringDeliveryRequest(t) || ALERT_SETUP_SIGNAL.test(t);
+  return ALERT_SETUP_SIGNAL.test(t) || ALERT_CADENCE.test(t);
 }
 
 /**
@@ -341,8 +349,13 @@ export function isAlertAsk(customerText: string): boolean {
  * skipped schedule_market_search, it failed, or no planner ran), the answer must not say an alert was set up. A
  * proposed app action (map.save_search) that the customer still has to confirm is not a created alert either.
  */
-export function alertAnswerNote(customerText: string, executions: ReadonlyArray<{ tool: string; status: string }>): string | null {
-  if (!isAlertAsk(customerText)) return null;
+export function alertAnswerNote(
+  customerText: string,
+  executions: ReadonlyArray<{ tool: string; status: string }>,
+  /** alertsNoteForTurn already told this turn the alert can't be created here: one note, never two that disagree. */
+  noAlertToolNoteSent = false,
+): string | null {
+  if (noAlertToolNoteSent || !isAlertAsk(customerText)) return null;
   if (executions.some((e) => e.tool === SCHEDULE_TOOL && e.status === 'success')) return null;
   const proposed = executions.some((e) => e.tool === 'propose_app_action' && e.status === 'success');
   return proposed

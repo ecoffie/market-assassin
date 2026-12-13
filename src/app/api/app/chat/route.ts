@@ -3124,7 +3124,7 @@ export async function POST(request: NextRequest) {
         }
         // Alert honesty: an alert ask with no successful alert write this turn never reads as "your alert is set up".
         {
-          const alertNote = alertAnswerNote(customerAskForContract, turnTrace.tool_executions);
+          const alertNote = alertAnswerNote(customerAskForContract, turnTrace.tool_executions, turnTrace.notices.some((n) => n.startsWith('alert_setup:no_schedule_tool:')));
           if (alertNote) { messages.push({ role: 'system', content: alertNote }); turnTrace.notices.push('alert_answer_note'); }
         }
         const chatModel = chatModelEarly;
