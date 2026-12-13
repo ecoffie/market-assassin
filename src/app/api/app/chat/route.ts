@@ -207,7 +207,7 @@ const providerApprovedForPrivate = (provider: string): boolean =>
 // check answers against evidence without a database migration.
 // Never on a production deployment, even if the variable is set there by mistake.
 const TRACE_EVENTS = process.env.ASK_MINDY_TRACE_EVENTS === 'true' && process.env.VERCEL_ENV !== 'production';
-const TRACE_RESULT_CHARS = Number(process.env.ASK_MINDY_TRACE_RESULT_CHARS) || 6000;
+const TRACE_RESULT_CHARS = Number(process.env.ASK_MINDY_TRACE_RESULT_CHARS) || 200_000;
 /** create_document only: how much of the most recent answer the planner sees (it may be building a file from it). */
 const PLANNER_LAST_ANSWER_CHARS = 12_000;
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
