@@ -44,6 +44,33 @@ export async function listRows(
   return (data || []) as QueueRow[];
 }
 
+const PAGE = 100;
+const MAX_PAGES = 50;
+
+/**
+ * Every row created since `since`, oldest first, read in pages of 100 (listRows caps at 100, which would silently
+ * drop the newest rows). Throws rather than return a partial list past MAX_PAGES: unknown is never "none".
+ */
+export async function listAllRowsSince(sb: SupabaseClient, workflow: Workflow, since: Date): Promise<QueueRow[]> {
+  const out: QueueRow[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const from = page * PAGE;
+    const { data, error } = await sb
+      .from(Q)
+      .select('*')
+      .eq('workflow', workflow)
+      .gte('created_at', since.toISOString())
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`queue read failed: ${error.message}`);
+    const rows = (data || []) as QueueRow[];
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+  }
+  throw new Error(`queue read stopped at ${MAX_PAGES * PAGE} rows; refusing to act on a partial list`);
+}
+
 export async function getRow(sb: SupabaseClient, id: number): Promise<QueueRow | null> {
   const { data, error } = await sb.from(Q).select('*').eq('id', id).maybeSingle();
   if (error) throw new Error(`queue read failed: ${error.message}`);

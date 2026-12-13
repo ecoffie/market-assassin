@@ -27,6 +27,10 @@ describe('research loop with the harness off', () => {
       now: () => (t += 1000),
     });
     expect(JSON.stringify(create.mock.calls.map((c) => c[0]))).toMatchSnapshot('requests');
-    expect(JSON.stringify(r)).toMatchSnapshot('result');
+    // `requests` (per-request usage, added for trace pricing after the port) is the only new field; everything the
+    // snapshot recorded on main stays byte-identical, and the new field is pinned beside it.
+    const { requests, ...rest } = r;
+    expect(JSON.stringify(rest)).toMatchSnapshot('result');
+    expect(requests).toEqual([{ input: 10, output: 5, cacheRead: 0, cacheWrite: 0 }, { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 }]);
   });
 });

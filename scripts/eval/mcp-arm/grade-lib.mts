@@ -12,7 +12,7 @@ export function makeJudge(judgeModel: string) {
   async function rawCreate(p: { system: string; schema: unknown; content: string }): Promise<any> {
     for (let a = 0; a < 8; a++) {
       const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer proxy-injected' },
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.OPENROUTER_API_KEY || 'proxy-injected'}` },
         body: JSON.stringify({
           model: judgeModel, max_tokens: 32000, usage: { include: true }, temperature: 0, reasoning: { effort: 'low' },
           response_format: { type: 'json_schema', json_schema: { name: 'out', strict: true, schema: p.schema } },

@@ -13,11 +13,13 @@
  *    continuation, and every continuation and the final step carry the current draft forward.
  */
 
+import { classifyFindIntent } from '@/lib/chat/tool-selection';
+
 export const DEPTH_METHOD = [
   'Research like an experienced government-contracting consultant conducting an investigation, not like a lookup.',
   '1. Before calling tools, list the material dimensions this question needs (what is being bought, by whom, how often, who holds it now, how competed, what is coming back, eligibility, who to contact), and which tools can evidence each.',
   '2. Investigate each material dimension with the tools. Use what each result shows (a named incumbent, office, solicitation, code) to decide the next investigation.',
-  '3. A tool result that says none found is a real answer (a confirmed zero); a result that is unavailable is not a zero. Do not repeat an identical call.',
+  '3. A tool result that says none found is a real answer (a confirmed zero); a result that is unavailable is not a zero. For recent awards, a none-found can be the publication lag (defense awards reach the record months late): say through what date the data runs. Do not repeat an identical call.',
   '4. Stop only when every material dimension is either evidenced, a confirmed zero, or clearly not available from the tools. Do not stop after one broad search for a strategic question.',
   '5. Base every recommendation on the evidence you retrieved, and say plainly what you could not establish.',
 ].join('\n');
@@ -36,9 +38,15 @@ const EVENTS = ['search_federal_events', 'get_federal_event_series'];
 const COMPANY = ['capability_market_match', 'derive_company_keywords', 'lookup_sam_entity'];
 
 const r = (id: string, need: string, tools: string[], core: boolean): Req => ({ id, need, tools, core });
+/** A requirement any tool call can evidence (the general type). */
+export const ANY_TOOL = '*';
 
 /** Order matters: the first match wins, most specific first. */
 export const TEMPLATES_V2: Template[] = [
+  // Keyword asks (gate r10:R6): the evidence is a keyword tool, not a market search, and places are not keywords.
+  { type: 'keywords', match: /\b(keywords?|search terms?|key words)\b/i, requirements: [
+    r('keywords', 'search keywords for the work itself (trades, job titles, products, services), never place names or company names', ['derive_company_keywords', 'get_market_vocabulary', 'get_keyword_coverage'], true),
+  ] },
   { type: 'event_plan', match: /\b(events?|industry days?|conferences?|outreach sessions?|matchmaking)\b/i, requirements: [
     r('event', 'the specific event(s), with date and place', EVENTS, true),
     r('demand', 'what the buyers there are buying now or soon (open notices, contracts coming back)', [...OPEN, 'get_expiring_contracts'], true),
@@ -49,12 +57,12 @@ export const TEMPLATES_V2: Template[] = [
     r('demand', 'what that office buys now or soon (current contracts, open notices), to reference', [...OPEN, ...RECOMPETE, 'search_past_contracts'], true),
   ] },
   { type: 'recompete', match: /\b(coming back|expiring|expires?|recompet\w*|follow-on|ending soon|up for renewal)\b/i, requirements: [
-    r('recompete', 'the contracts coming back, with end dates and incumbents', RECOMPETE, true),
+    r('recompete', 'the contracts coming back, with end dates and incumbents, for every place and every kind of work the question names', RECOMPETE, true),
     r('detail', 'their size and how they were competed (set-aside, offers received)', [...AWARDS, 'get_award_detail'], true),
     r('open', 'any related open or forecast notices', [...OPEN, 'get_agency_forecasts'], false),
   ] },
   { type: 'competitor_landscape', match: /\b(competitors?|who (won|holds|has)|companies (won|hold)|incumbents?|only bidder|one bidder|sole source|single offer)\b/i, requirements: [
-    r('winners', 'the named companies that won or hold this work, with amounts and dates', AWARDS, true),
+    r('winners', 'the named companies that won or hold this work, with amounts and dates, and the date the award data runs through', AWARDS, true),
     r('measured', 'how the work was competed: offers received, set-aside, sole source', [...COMPETITION, 'get_award_detail'], true),
     r('current', 'which of those contracts are current or coming back', RECOMPETE, false),
   ] },
@@ -87,10 +95,69 @@ export const TEMPLATES_V2: Template[] = [
   ] },
 ];
 
+/** A named solicitation (an id or a past bid): the record itself is the evidence, never a market search. */
+const SOLICITATION_RECORD = ['lookup_solicitation', 'get_solicitation_documents', 'get_solicitation_incumbent', 'find_predecessor_award', 'get_award_detail'];
+/** Broad first-value FIND types (Potato P2). A specific ask (recompete, contact, competition...) keeps its own template. */
+const FIRST_VALUE_OVER = new Set(['general', 'open_search', 'company_market', 'buyers']);
+/** Types whose rules fix the number of calls: no extra research passes and no final-step note, only the claim check. */
+export const NO_EXTRA_PASSES = new Set(['first_value']);
+
+/** Standards and clause numbers look like solicitation numbers ("NIST-800-171", "ISO-27001"): never a record. */
+const STANDARD_ID = /\b(?:NIST|ISO|IEC|CMMC|FAR|DFARS|NFPA|ASTM|ANSI|IEEE|SP|FIPS|MIL-STD|MIL-SPEC|UFC|OSHA)[-\s][A-Z0-9][A-Z0-9.\-/]*/gi;
+/** The customer's own past bid or a named solicitation, in the past tense: our bid, the proposal we submitted. */
+const OWN_PAST_BID = /\b(?:(?:we|i)\s+(?:\w+\s+){0,2}(?:bid|submitted|responded|proposed)|(?:our|my)\s+(?:bid|proposal|submission|quote)|(?:bid|proposal|solicitation|quote)\s+(?:that\s+)?(?:we|i)\b)/i;
+/** A known id asked together with a wider search: the market part keeps its own requirements. */
+const WIDER_SEARCH = /\b(what else|anything else|other (?:opportunit\w*|notices?|solicitations?|work|contracts)|similar (?:opportunit\w*|notices?|work|contracts)|more like (?:this|it))\b/i;
+/** Report or company asks stay on the full research method even when they mention open work. */
+const FULL_ASK = /\b(report|analysis|assessment|capability statement|my company|our company|deep dive|plan|how much|vs\.?|versus|compare|comparison|share|percent|breakdown|spending|spend)\b|%/i;
+
 export function requirementsForV2(question: string): { type: string; requirements: Req[] } {
+  // In-app gate run 2026-12-13: the general template sent known-id turns to find_opportunities after
+  // lookup_solicitation, and its checklist and continuations broke the P2 first-turn rules. The planner's own
+  // intent classes (the ones the standard path and the MCP host rules use) decide first, with three guards from the
+  // review of #3353: a standard number is not a solicitation id; HISTORICAL counts only for the customer's own past
+  // bid ("who won ... last year" is a market question); a known id with "what else" keeps the market requirements.
+  const intent = classifyFindIntent(question.replace(STANDARD_ID, ' '));
   const t = TEMPLATES_V2.find((x) => x.match.test(question));
-  return t ? { type: t.type, requirements: t.requirements } : { type: 'general', requirements: [r('evidence', 'retrieved evidence for every claim', [...OPEN, ...BUYERS], true)] };
+  const record = r('record', 'the solicitation record itself (status, buyer, dates, documents or award)', SOLICITATION_RECORD, true);
+  if (intent === 'KNOWN_ID' && !WIDER_SEARCH.test(question)) return { type: 'known_solicitation', requirements: [record] };
+  if (intent === 'KNOWN_ID') return { type: 'known_solicitation_plus', requirements: [record, ...(t?.requirements ?? [r('open', 'other open notices that match', OPEN, true)])] };
+  if (intent === 'HISTORICAL' && OWN_PAST_BID.test(question)) return { type: 'known_solicitation', requirements: [record] };
+  if (intent === 'CURRENT_FIND' && FIRST_VALUE_OVER.has(t?.type ?? 'general') && !FULL_ASK.test(question)) {
+    return { type: 'first_value', requirements: [r('find', 'where the money is: one find_opportunities call, every horizon it returns', ['find_opportunities'], true)] };
+  }
+  // No template: any tool that answers the question is evidence ('*'). With only market-search tools counted, a
+  // keyword, pricing or award-history question was pushed into find_opportunities by the continuation (gate r10:R3, R6).
+  return t ? { type: t.type, requirements: t.requirements } : { type: 'general', requirements: [r('evidence', 'retrieved evidence for every claim', [ANY_TOOL], true)] };
 }
+
+/** P2 first value under the harness: the same rules the standard path and the MCP host follow. */
+export const FIRST_VALUE_RULES = [
+  "Mindy's rules for this question (a broad \"where is the work\" ask). They come before the general research rules above:",
+  "- Call find_opportunities once with the customer's words, present what it returns (open now, coming back, coming soon; an unavailable horizon is a gap, never zero), then ask at most ONE plain-English refinement question and stop. Present the items as found; do not open each one first.",
+  '- If the customer has not said what they sell or do, ask that one question instead of searching.',
+  '- Do not ask about the company, set-aside or certification status, size, clearance, NAICS, PSC, ATO or vehicles, and do not use those terms unless the customer already did.',
+  'Name only companies, offices, installations and programs that appear in the tool results. Do not add a name from memory, even a well-known one.',
+  'Every line that gives a contact (email or phone) carries the citation marker [n] of its source, listed in Sources.',
+].join('\n');
+
+/** The only tool a first-value turn is offered (P2: one find; gate re-run 2026-12-13: get_buying_offices came first). */
+export const FIRST_VALUE_TOOLS = ['find_opportunities'];
+
+/** Terms a first answer must not introduce (the MCP P2 list): flagged only when the customer did not use them. */
+const P2_TERMS = /\b(NAICS|PSC|ATO|CNO|CEMA|CSO|PAE|FCL|UEI|CAGE)\b/g;
+export function firstValueStyle(answer: string, question: string): string[] {
+  const out: string[] = [];
+  const asked = new Set([...question.matchAll(P2_TERMS)].map((m) => m[1].toUpperCase()));
+  const used = [...new Set([...answer.matchAll(P2_TERMS)].map((m) => m[1].toUpperCase()))].filter((t) => !asked.has(t));
+  if (used.length) out.push(`${P2_STYLE}terms the customer did not use: ${used.join(', ')}`);
+  const questions = answer.split(/(?<=[.!?])\s+|\n+/).filter((x) => /\?\s*$/.test(x.trim()));
+  if (questions.length > 1) out.push(`${P2_STYLE}${questions.length} questions; keep only one`);
+  return out;
+}
+
+/** First value answered with no find and no question back: one nudge to search (review of #3353). */
+export const FIRST_VALUE_NUDGE = 'Mindy evidence check: this answer needs one find_opportunities call with the customer\'s words (or, if they have not said what they sell, one question asking that). Call it now, then return the answer.';
 
 export function promptRequirementsV2(reqs: Req[]): string {
   const core = reqs.filter((x) => x.core), extra = reqs.filter((x) => !x.core);
@@ -100,6 +167,7 @@ export function promptRequirementsV2(reqs: Req[]): string {
     ...extra.map((x) => `- if useful: ${x.need}`),
     'Lead the answer with the specific records you find (notice titles and numbers, incumbents, end dates, amounts, set-asides, named offices or contacts). Context comes after the records.',
     'Name only companies, offices, installations and programs that appear in the tool results. Do not add a name from memory, even a well-known one.',
+    'Every line that gives a contact (email or phone) carries the citation marker [n] of its source, listed in Sources.',
   ].join('\n');
 }
 
@@ -127,9 +195,10 @@ export type ToolCallEvidence = { tool: string; result_excerpt: string; is_error?
 export function statusV2(reqs: Req[], calls: ToolCallEvidence[]) {
   return reqs.map((req) => {
     let best: Status = 'not_investigated';
-    const used = calls.filter((c) => req.tools.includes(c.tool));
+    const any = req.tools.includes(ANY_TOOL);
+    const used = calls.filter((c) => any || req.tools.includes(c.tool));
     for (const c of used) { const s = c.is_error ? 'unavailable' : stateOf(c.result_excerpt); if (RANK[s] > RANK[best]) best = s; }
-    const untried = req.tools.filter((t) => !used.some((c) => c.tool === t));
+    const untried = any ? [] : req.tools.filter((t) => !used.some((c) => c.tool === t));
     return { id: req.id, need: req.need, status: best, untried, core: req.core };
   });
 }
@@ -156,5 +225,22 @@ export function finalStepV2(st: ReturnType<typeof statusV2>, draft: string): str
   ].join('\n');
 }
 
-export const claimFixV2 = (violations: string[]) =>
-  `Mindy claim check: these figures, dates or contacts are not in the tool evidence: ${violations.slice(0, 12).join('; ')}. Remove only these, or replace them with values from the tool results. Keep every other record and sentence exactly as it is, and return the full answer.`;
+/** Prefix of a citation violation: the contact is in the evidence, its line has no [n]. Fixed by citing, never removing. */
+export const UNCITED = 'contact without its [n] citation: ';
+
+/** Prefix of a first-value style violation (P2): a term the customer did not use, or a second question. */
+export const P2_STYLE = 'first answer: ';
+
+export const claimFixV2 = (violations: string[]) => {
+  const uncited = violations.filter((v) => v.startsWith(UNCITED)).map((v) => v.slice(UNCITED.length));
+  const style = violations.filter((v) => v.startsWith(P2_STYLE)).map((v) => v.slice(P2_STYLE.length));
+  const absence = violations.filter((v) => v.startsWith('unsupported_absence'));
+  const bad = violations.filter((v) => !v.startsWith(UNCITED) && !v.startsWith(P2_STYLE) && !v.startsWith('unsupported_absence'));
+  return [
+    bad.length ? `Mindy claim check: these figures, dates or contacts are not in the tool evidence: ${bad.slice(0, 12).join('; ')}. Remove only these, or replace them with values from the tool results.` : '',
+    absence.length ? `Mindy claim check: these claims say something does not exist or stopped, and the records do not show that: ${absence.slice(0, 6).join('; ')}. Delete each claim, or say the records Mindy searched do not show it.` : '',
+    uncited.length ? `Mindy citation check: these contacts are in the tool results but their line has no citation marker: ${uncited.slice(0, 12).join('; ')}. Keep each contact and add on its line the [n] of the source it came from (the notice or page), listed in Sources.` : '',
+    style.length ? `Mindy first-answer check: ${style.join('; ')}. Replace those terms with plain words (or drop them), and end with at most one question.` : '',
+    'Keep every other record and sentence exactly as it is, and return the full answer.',
+  ].filter(Boolean).join(' ');
+};

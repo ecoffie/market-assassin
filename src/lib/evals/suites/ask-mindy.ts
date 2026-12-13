@@ -41,7 +41,7 @@ import { gradeCompetition, type CompetitionPrompt } from '@/lib/chat/eval/compet
 import { evidenceText, loadBenchmarkPrompts, gradeRow, judgeRow, attachmentText, ownEmailsIn, type BenchmarkPrompt } from '@/lib/chat/eval/benchmark-run';
 import { figureViolations } from '@/lib/chat/eval/benchmark-grade';
 import { unsourcedContacts, unavailableAsZero } from '@/lib/chat/eval/answer-gates';
-import { JUDGE_MODEL_DEFAULT } from '@/lib/chat/eval/benchmark-judge';
+import { JUDGE_MODEL_DEFAULT, judgeRubricSha256 } from '@/lib/chat/eval/benchmark-judge';
 import { RESEARCH_ENGINE_NOTICE } from '@/lib/ask-mindy/research-mode';
 import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '@/lib/chat/staging-model-config';
 import { turnUsage, r10Score, judgeFamilyConflict } from '@/lib/chat/eval/eval-run';
@@ -197,6 +197,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
           // The judge as a HASH only: no pattern can tell a model id from a credential with a provider-like prefix,
           // and two different judges still get different fingerprints.
           judge_sha256: ctx.args.judge ? createHash('sha256').update(process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT).digest('hex') : null,
+          // Principle 8: the rubric the judge is sent, and the second judge (none yet), are part of the verdict too.
+          // Present only on a judged run, so a run without --judge keeps the fingerprint it had before.
+          ...(ctx.args.judge ? { judge_rubric_sha256: judgeRubricSha256(), secondary_judge_sha256: null } : {}),
           // Free text that can describe a customer: its hash only, never the words.
           profile_trade_sha256: ctx.args['profile-trade'] ? createHash('sha256').update(ctx.args['profile-trade']).digest('hex') : null,
         },

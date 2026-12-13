@@ -58,7 +58,7 @@ vi.mock('@/lib/chat/generate-document-tool', async (orig) => {
 });
 vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { create: (...a: unknown[]) => h.create(...a) }; } }));
 
-const ENV_KEYS = ['OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ASK_MINDY_TRACE_EVENTS', 'VERCEL_ENV', 'ASK_MINDY_RESEARCH_EFFORT', 'ASK_MINDY_INTELLIGENCE_GATE', 'ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODE', 'ASK_MINDY_RESEARCH_MODE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODEL', 'VAULT_GENERATED_FILES', 'ASK_MINDY_HARNESS', 'ASK_MINDY_HARNESS_ALLOWLIST', 'ASK_MINDY_HARNESS_MODEL', 'ASK_MINDY_HARNESS_EFFORT'] as const;
+const ENV_KEYS = ['OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ASK_MINDY_TRACE_EVENTS', 'VERCEL_ENV', 'ASK_MINDY_RESEARCH_EFFORT', 'ASK_MINDY_INTELLIGENCE_GATE', 'ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODE', 'ASK_MINDY_RESEARCH_MODE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODEL', 'VAULT_GENERATED_FILES', 'ASK_MINDY_HARNESS', 'ASK_MINDY_HARNESS_ALLOWLIST', 'ASK_MINDY_HARNESS_MODEL', 'ASK_MINDY_HARNESS_EFFORT', 'ASK_MINDY_TRACE_ACCOUNTS'] as const;
 const saved: Record<string, string | undefined> = {};
 const openaiCalls: string[] = [];
 const openaiTools: string[] = [];
@@ -152,5 +152,65 @@ describe('harness v2 in the research route', () => {
     process.env.ASK_MINDY_HARNESS_ALLOWLIST = 'someone-else@govcongiants.com';
     await ask(Q);
     expect(firstRequest().model).toBe('claude-opus-5-5');
+  });
+});
+
+/**
+ * Per-request usage in the research trace (#3372, Codex: a summed usage cannot be priced for a model with a
+ * long-context tier). Trace-only: an untraced turn's stream must stay byte-identical. The snapshot below was recorded
+ * on #3355's head d97f00fb, before this change.
+ */
+describe('research trace_usage carries each request\'s usage (trace only)', () => {
+  const stable = (ev: SseEvent[]) => JSON.stringify(ev, (k, v) => (k === 'sessionId' || k === 'session_id' || k === 'turnId' || (k === 'id' && typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v)) ? '<id>' : v));
+
+  // Source timestamps (and the ledger signature over them) come from the clock: freeze Date only, timers stay real.
+  const FROZEN = new Date('2031-03-04T05:06:07.000Z');
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(FROZEN); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('untraced turn: the visible stream is byte-identical to before the change', async () => {
+    flagOn();
+    const ev = await ask(Q);
+    expect(ev.some((e) => e.type === 'trace_usage')).toBe(false);
+    expect(stable(ev)).toMatchSnapshot('untraced research stream');
+  });
+
+  it('untraced turn with the harness on (preview, allowlisted): byte-identical too', async () => {
+    harnessOn();
+    const ev = await ask(Q);
+    expect(ev.some((e) => e.type === 'trace_usage')).toBe(false);
+    expect(stable(ev)).toMatchSnapshot('untraced harness stream');
+  });
+
+  it('traced turn: one entry per model request, in order, beside the unchanged sum', async () => {
+    flagOn();
+    process.env.ASK_MINDY_TRACE_ACCOUNTS = EMAIL;
+    const ev = await ask(Q);
+    const tu = ev.find((e) => e.type === 'trace_usage') as unknown as { answer: { usage: Record<string, number>; requests?: Array<Record<string, number>> } };
+    expect(tu.answer.requests).toEqual([
+      { prompt_tokens: 100, completion_tokens: 50, cached_input_tokens: 0, cache_write_tokens: 0 },
+      { prompt_tokens: 100, completion_tokens: 50, cached_input_tokens: 0, cache_write_tokens: 0 },
+    ]);
+    expect(tu.answer.usage).toMatchObject({ prompt_tokens: 200, completion_tokens: 100 });
+  });
+
+  it('a 100k+ multi-request Haiku turn is priced per request (Codex\'s example: $0.013), not as one long-tier request', async () => {
+    flagOn();
+    process.env.ASK_MINDY_TRACE_ACCOUNTS = EMAIL;
+    process.env.ASK_MINDY_RESEARCH_MODEL = 'claude-haiku-5-5';
+    const big = (content: Block[], stop: string) => ({ content, stop_reason: stop, usage: { input_tokens: 60_000, output_tokens: 1_000 } });
+    let step = 0;
+    h.create.mockImplementation(async () => (++step === 1
+      ? big([{ type: 'tool_use', id: 'tu1', name: 'find_opportunities', input: { query: 'digital marketing' } }], 'tool_use')
+      : big([{ type: 'text', text: 'Start with the Navy recruiting campaign ($1.2M awarded so far).' }], 'end_turn')));
+    const ev = await ask(Q);
+    const tu = ev.find((e) => e.type === 'trace_usage') as unknown as { answer: { model: string; usage: never; requests?: never[] } };
+    expect(tu.answer.model).toBe('claude-haiku-5-5');
+    const { costOf } = await vi.importActual<typeof import('@/lib/llm/usage-cost')>('@/lib/llm/usage-cost');
+    expect(tu.answer.requests).toHaveLength(2);
+    const perRequest = (tu.answer.requests ?? []).reduce((a, r) => a + costOf('claude-haiku-5-5', r), 0);
+    expect(perRequest).toBeCloseTo(0.013, 5);
+    // What the sum alone would have been charged: every token at the long-context rate.
+    expect(costOf('claude-haiku-5-5', tu.answer.usage)).toBeCloseTo(0.065, 5);
   });
 });
