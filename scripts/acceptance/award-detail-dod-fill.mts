@@ -24,7 +24,10 @@ for (const piid of ['W912DW26FA094', 'W912DR26DA026', 'FA852426D0014']) {
   const desc = b?.fields.find((f) => f.field === 'description');
   const loc = b?.fields.find((f) => f.field === 'work_location');
   check(`${piid}: description labelled`, !!desc && /^from DoD announcement, \d{4}-\d{2}-\d{2}$/.test(desc.source), desc ? `${desc.official ?? '(empty)'} | ${desc.announced}` : 'none');
-  check(`${piid}: work location labelled`, !!loc && /^from DoD announcement/.test(loc.source), loc ? `${loc.official ?? '(empty → filled)'} | ${loc.announced}` : 'none');
+  // A location is expected only when the announcement states one; "determined with each order" is a labelled statement.
+  const stmt = b?.fields.find((f) => f.field === 'work_location_statement');
+  const states = !!b?.matched?.work_locations;
+  check(`${piid}: work location labelled (or the announcement's stated reason)`, states ? !!loc && /^from DoD announcement/.test(loc.source) : !loc, loc ? `${loc.official ?? '(empty → filled)'} | ${loc.announced}` : stmt ? `statement: ${stmt.announced}` : 'announcement states no location');
   check(`${piid}: no amount in fields`, !JSON.stringify(b?.fields ?? []).match(/\$\s?\d/));
 }
 
@@ -40,6 +43,11 @@ check('SPE60326C5016: both announced awards listed, none picked', sharedCount >=
 const wil = await lookupAnnouncedByContractNumber(src, 'W912PM26CA021');
 const where = wil.state === 'found' ? wil.awards.map((a) => a.work_locations).filter(Boolean) : [];
 check('W912PM26CA021: work location without completion clause', where.length > 0 && where.every((w) => !/completion/i.test(String(w))), where.join(' | '));
+
+// Offers: W912DW26FA094 record says 1 offer; the announcement says seven bids. Shown beside, disagreement said plainly.
+const stantec = await getAwardDetail({ piid: 'W912DW26FA094' });
+const off = stantec.dod_announcement?.fields.find((f) => f.field === 'offers');
+check('W912DW26FA094: offers beside the record, disagreement stated', !!off && off.official === '1 offer' && !!off.conflict && /official record: 1 offer; DoD announcement: 7 bids/.test(off.note ?? ''), off?.note ?? off?.announced ?? 'none');
 
 // (d) corrections: the corrected Shift5 number finds the $99M award with the correction; Vitol carries its correction.
 const s5 = await getAwardDetail({ piid: 'W9128Z27DA001' });

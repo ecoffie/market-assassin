@@ -173,8 +173,10 @@ function Corrections({ award }: { award: AnnouncedAward | null | undefined }) {
 const FIELD_LABEL: Record<FillField, string> = {
   description: 'Description',
   work_location: 'Work location',
+  work_location_statement: 'Work location',
   completion_date: 'Completion date',
   firms: 'Firms on this multiple award',
+  offers: 'Offers received',
 };
 
 /**
@@ -214,6 +216,7 @@ export function AwardAnnouncementSection({ block }: { block: AwardAnnouncement }
             <dd className="text-xs text-white">
               {f.announced} <span className="text-sky-300">({f.filled ? `not in the award record; ${f.source}` : f.source})</span>
             </dd>
+            {f.conflict && f.note && <dd className="text-[11px] text-amber-300" data-testid={`award-announcement-${f.field}-conflict`}>{f.note}</dd>}
           </div>
         ))}
       </dl>

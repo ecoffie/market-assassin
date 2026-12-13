@@ -32,9 +32,11 @@ export interface OfficialAwardFields {
   popEnd?: string | null;
   popPotentialEnd?: string | null;
   awardingAgency?: string | null;
+  /** Offers received, as the record reports them (null = not reported). */
+  competition?: { offers_received?: number | null } | null;
 }
 
-export type FillField = 'description' | 'work_location' | 'completion_date' | 'firms';
+export type FillField = 'description' | 'work_location' | 'work_location_statement' | 'completion_date' | 'firms' | 'offers';
 
 export interface AnnouncementField {
   field: FillField;
@@ -46,6 +48,9 @@ export interface AnnouncementField {
   filled: boolean;
   /** "from DoD announcement, 2026-09-28" (the first post). */
   source: string;
+  /** Both sides state a value and they disagree: `note` says so plainly ("official record: 1 offer; DoD announcement: 7 bids"). */
+  conflict?: boolean;
+  note?: string;
 }
 
 export interface AwardAnnouncement {
@@ -95,6 +100,18 @@ export function plainDescription(paragraph: string | null | undefined): string |
   return out;
 }
 
+/**
+ * What the announcement says INSTEAD of a work location ("Work locations and funding will be determined with each
+ * order"). It is a stated fact, shown beside the record as a statement: it never fills or replaces a location.
+ */
+export function workLocationStatement(paragraph: string | null | undefined): string | null {
+  const text = String(paragraph ?? '').replace(/\s+/g, ' ');
+  if (/\bwork\s+locations?\b[^.]{0,60}\bwill\s+be\s+determined\s+with\s+each\s+(?:order|task\s+order|delivery\s+order)/i.test(text)) return 'determined with each order';
+  return null;
+}
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
 /** The per-field comparison of one announced award against the record (rules 1-4). Amounts are never compared or filled. */
 export function announcementFields(award: OfficialAwardFields, a: AnnouncedAward): AnnouncementField[] {
   const source = announcementSourceLabel(a);
@@ -106,7 +123,20 @@ export function announcementFields(award: OfficialAwardFields, a: AnnouncedAward
   };
   add('description', award.description, plainDescription(a.description));
   add('work_location', officialLocation(award), a.work_locations);
+  if (!a.work_locations) {
+    const statement = workLocationStatement(a.description);
+    if (statement) out.push({ field: 'work_location_statement', official: officialLocation(award), announced: statement, filled: false, source });
+  }
   add('completion_date', award.popPotentialEnd || award.popEnd || null, a.completion_date);
+  if (a.offers_received != null) {
+    // Offers are a count, not an amount (rule 3 allows them). The record's count stays first; a disagreement is said plainly.
+    const word = /\bbids?\b/i.test(a.description) ? 'bid' : /\bproposals?\b/i.test(a.description) ? 'proposal' : 'offer';
+    const off = award.competition?.offers_received;
+    const announcedText = plural(a.offers_received, word);
+    const field: AnnouncementField = { field: 'offers', official: off == null ? null : plural(off, 'offer'), announced: announcedText, filled: off == null, source };
+    if (off != null && off !== a.offers_received) { field.conflict = true; field.note = `official record: ${plural(off, 'offer')}; DoD announcement: ${announcedText}`; }
+    out.push(field);
+  }
   if (a.multiple_award && a.contractors.length > 1) {
     // Every firm on a multiple award; the record names one recipient. A placeholder recipient is still a recorded value.
     add('firms', award.recipientName, a.contractors.map((c) => c.name).join('; '));

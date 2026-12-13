@@ -34,7 +34,7 @@ describe('rule 1: only empty record fields are filled; a record value is never o
     expect(by.completion_date).toMatchObject({ official: null, announced: '2027-04-30', filled: true });
   });
   it('a record value stays exactly as reported; the announcement is shown beside it, filled=false', () => {
-    const award = { ...DOD, description: 'IGF::OT::IGF DREDGING', popCity: 'WILMINGTON', popState: 'NC', popPotentialEnd: '2027-05-15' };
+    const award = { ...DOD, description: 'IGF::OT::IGF DREDGING', popCity: 'WILMINGTON', popState: 'NC', popPotentialEnd: '2027-05-15', competition: { offers_received: 3 } };
     const before = JSON.stringify(award);
     const f = announcementFields(award, toAnnouncedAward(row({})));
     expect(JSON.stringify(award)).toBe(before);
@@ -56,7 +56,7 @@ describe('rule 2: every announced value carries its source and date', () => {
 describe('rule 3: description, work location, completion date and every firm, never amounts', () => {
   it('no field is an amount', () => {
     const fields = announcementFields(DOD, toAnnouncedAward(row({}))).map((x) => x.field);
-    expect(fields).toEqual(['description', 'work_location', 'completion_date']);
+    expect(fields).toEqual(['description', 'work_location', 'completion_date', 'offers']);
     expect(fields.join(' ')).not.toMatch(/amount|ceiling|obligat|value/i);
   });
   it('a multiple award lists every firm beside the record recipient', () => {
@@ -68,7 +68,7 @@ describe('rule 3: description, work location, completion date and every firm, ne
 
 describe('rule 4 + attachment: official first, announced beside; the paragraph is attached even when nothing is empty', () => {
   it('the full paragraph is attached as matched, with fields official-first', async () => {
-    const award = { ...DOD, awardId: 'W912PM26CA021', description: 'DREDGING', popCity: 'WILMINGTON', popState: 'NC', popPotentialEnd: '2027-04-30' };
+    const award = { ...DOD, awardId: 'W912PM26CA021', description: 'DREDGING', popCity: 'WILMINGTON', popState: 'NC', popPotentialEnd: '2027-04-30', competition: { offers_received: 3 } };
     const b = await announcementForAward(source([row({})]), award, 'W912PM26CA021');
     expect(b.check).toBe('found');
     expect(b.matched?.description).toContain('was awarded a $12,000,000');
@@ -112,5 +112,31 @@ describe('rule 3: the description fill is the plain-language purpose, never a cl
   it('a purpose clause carrying a dollar figure is not used', () => {
     expect(plainDescription('Fuel Co. was awarded a contract for $5,000,000 of jet fuel. Work will be performed in Ohio.')).toBeNull();
     expect(plainDescription('Fuel Co. was awarded a contract for 1,250,000 gallons of fuel.')).toBeNull();
+  });
+});
+
+describe('stated facts beside the record (coordinator acceptance run, 2026-12-13)', () => {
+  const perOrder = row({
+    work_locations: null, offers_received: 7,
+    raw_text: 'Stantec Consulting Services Inc., Denver, Colorado, was awarded a $12,580,830 firm-fixed-price task order for fish passage design. Bids were solicited via the internet with seven received. Work locations and funding will be determined with each order, with an estimated completion date of Aug. 31, 2028. U.S. Army Corps of Engineers, Seattle, Washington, is the contracting activity (W912DW-26-F-A094).',
+  });
+  it('"determined with each order" is a labelled statement beside the record, never a location fill', () => {
+    const f = announcementFields({ awardingAgency: 'Department of Defense', popCity: 'OLDTOWN', popState: 'ID' }, toAnnouncedAward(perOrder));
+    expect(f.find((x) => x.field === 'work_location')).toBeUndefined();
+    expect(f.find((x) => x.field === 'work_location_statement')).toMatchObject({ official: 'OLDTOWN, ID', announced: 'determined with each order', filled: false });
+  });
+  it('a record with no location is not "filled" by the statement', () => {
+    const f = announcementFields({ awardingAgency: 'Department of Defense' }, toAnnouncedAward(perOrder));
+    expect(f.find((x) => x.field === 'work_location_statement')).toMatchObject({ official: null, filled: false });
+  });
+  it('offers: the record first, the announcement beside it, a disagreement said plainly', () => {
+    const f = announcementFields({ awardingAgency: 'Department of Defense', competition: { offers_received: 1 } }, toAnnouncedAward(perOrder));
+    expect(f.find((x) => x.field === 'offers')).toMatchObject({ official: '1 offer', announced: '7 bids', filled: false, conflict: true, note: 'official record: 1 offer; DoD announcement: 7 bids' });
+  });
+  it('offers the record leaves unreported are filled and labelled; agreement carries no conflict', () => {
+    const none = announcementFields({ awardingAgency: 'Department of Defense', competition: { offers_received: null } }, toAnnouncedAward(perOrder));
+    expect(none.find((x) => x.field === 'offers')).toMatchObject({ official: null, announced: '7 bids', filled: true });
+    const same = announcementFields({ awardingAgency: 'Department of Defense', competition: { offers_received: 7 } }, toAnnouncedAward(perOrder));
+    expect(same.find((x) => x.field === 'offers')?.conflict).toBeUndefined();
   });
 });

@@ -248,7 +248,7 @@ export async function getAwardDetail(
       ? dodBlock.shared?.length
         ? ` ${dodBlock.shared.length} different DoD announcements name this contract number (dod_announcement.shared): show all, pick none.`
         : dodBlock.fields.length
-        ? ` dod_announcement adds the DoD announcement: for each field show the record's value first and the announcement's beside it with its source label; where official is null, the announcement fills the gap (labelled). Never replace a record value or take an amount from the announcement.`
+        ? ` dod_announcement adds the DoD announcement: for each field show the record's value first and the announcement's beside it with its source label; where official is null, the announcement fills the gap (labelled). Never replace a record value or take an amount from the announcement. A field with conflict=true disagrees with the record: say so with its note (official record first). work_location_statement is what DoD stated instead of a location (e.g. determined with each order): show it as that statement, never as a place.`
         : ''
       : '';
     result._ai_hint = {

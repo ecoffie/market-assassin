@@ -59,7 +59,7 @@ describe('get_award_detail: DoD announcement beside an award in the record', () 
   });
 
   it('a record value wins: shown first, the announcement beside it, nothing filled', async () => {
-    fetchDetail.mockResolvedValue({ state: 'found', value: { ...RECORD, description: 'BARRACKS RENOVATION JBLM', popCity: 'JBLM', popState: 'WA', popPotentialEnd: '2027-10-15' } });
+    fetchDetail.mockResolvedValue({ state: 'found', value: { ...RECORD, description: 'BARRACKS RENOVATION JBLM', popCity: 'JBLM', popState: 'WA', popPotentialEnd: '2027-10-15', competition: { offers_received: 4 } } });
     const r = await getAwardDetail({ piid: 'W912DW26FA094' }, { now: NOW, announcedSource: sourceWith([ROW]) });
     expect(r.award?.description).toBe('BARRACKS RENOVATION JBLM');
     expect(r.award?.popPotentialEnd).toBe('2027-10-15');
