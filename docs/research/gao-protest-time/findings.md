@@ -1,6 +1,78 @@
 # Does a GAO protest buy the losing incumbent time? (Mindy research study #5)
 
-Status: **pilot (measuring)**. Not publishable: too few cases can be decided.
+Status: **third registered pass complete (protocol v3, amendment 2). Target of 150 decidable cases NOT met (93 reached across all passes; Stratum B exhausted and Rule 4 failed validation gate).**
+
+## Third registered pass: protocol v3, amendment 2 — wider population + two strata (2026-12-12)
+
+**The target of 150 decidable cases was not met: 93 decidable at-risk cases across all passes (first pass `v2` = 36, second pass `v2b` = 2, third pass `v3` = 55).** The protocol was registered before any v3 query or download ([`protocol-v3-amendment-2.md`](protocol-v3-amendment-2.md), commit `85a2bb522`). Outputs: [`candidates-v3.json`](candidates-v3.json), [`population-v3.json`](population-v3.json), [`rule4-validation-v3.json`](rule4-validation-v3.json), [`identified-v3.json`](identified-v3.json), [`history-v3.json`](history-v3.json), [`cases-v3.csv`](cases-v3.csv), [`score-v3.json`](score-v3.json). Zero live SAM.gov calls were made. BigQuery queries were `SELECT` only, dry-run first, totalling **26.577 GB** (`26,576,970,806` bytes across 3 queries; single-query max `10.528 GB`, well under the 100 GB / 1 TB caps).
+
+### Validation gates
+
+- **Reader calibration gate (Section 3.2) — PASS:** Both independent readers (Labeller + Verifier, no USAspending access) ran on the 30 seeded original cases (`sha256('study5-v3-calib:' + B-number)`, lowest 30) before reading any new candidate. **28 / 30** kept (`KEEP + CONFIRM`) and **27 / 30** strict `nameMatches` against `labels.json` (threshold `>= 27/30`; the 28th kept case is `B-421537`, `"Oscar Deuce, LLC, doing business as ODL Services"` vs `"ODL Services"`).
+- **Rule 4 validation gate (Section 4) — FAIL (Rule 4 NOT used):** Rule 4 alone (BigQuery `awarding_sub_agency` + recipient name + live at F) ran on the 40 v2-identified incumbents (`10.528 GB` scan) before touching any new case. Returned an award in **25 / 40** (recall floor `>= 24/40` met), but matched v2's exact PIID in only **12 / 25 (48.0%)** (failed the `>= 90%` [36/40] precision floor; 4 ambiguous, 11 none). Incumbents routinely hold multiple concurrent contracts inside the same military department or sub-agency, so sub-agency + soonest end date picks the wrong PIID over half the time. Per Section 4, **Rule 4 was not used**; all v3 cases were identified with **Rules 1 and 3 only**.
+
+### Headline rates (decidable at-risk cases; 95% Wilson intervals)
+
+| Group | Cases | Decidable (Y/N) | Any extension (95% Wilson) | Excl. option-only (95% Wilson) | Months added median (range) |
+|---|---|---|---|---|---|
+| **Stratum A — original 100 (`v2` + `v2b`)** | 100 | 38 (22 / 16) | **57.9%** (42.2–72.1%) | **52.9%** (18/34; 36.7–68.5%) | 5.05 (0.7–39.6) |
+| **Stratum A — new (`v3`, Rules 1 & 3)** | 220 | 44 (33 / 11) | **75.0%** (60.6–85.4%) | **66.7%** (22/33; 49.6–80.2%) | 4.0 (0.7–51.0) |
+| **Stratum A — total (100 + 220 new, headline)** | 320 | 82 (55 / 27) | **67.1%** (56.3–76.3%) | **59.7%** (40/67; 47.7–70.6%) | 5.0 (0.7–51.0) |
+| **Stratum B — another offeror protested (`v3`)** | 77 | 11 (9 / 2) | **81.8%** (52.3–94.9%) | **77.8%** (7/9; 45.3–93.7%) | 4.0 (2.0–8.0) |
+| **A + B: different questions, pooled for timing only** | 397 | 93 (64 / 29) | **68.8%** (58.8–77.3%) | **61.8%** (47/76; 50.6–71.9%) | 4.6 (0.7–51.0) |
+
+### Passes kept apart (never presented as one original result)
+
+- **First registered pass (`v2`, fixed 100):** 36 decidable (21 YES / 15 NO), 3 NOT AT RISK, 61 UNDECIDABLE.
+- **Second registered pass (`v2b`, amendment 1 BigQuery link on 55 remaining):** +2 decidable (1 YES / 1 NO), 0 NOT AT RISK, 53 UNDECIDABLE.
+- **Third registered pass (`v3`, amendment 2 — 220 new Stratum A + 77 Stratum B in 2 batches):** +55 decidable (42 YES / 13 NO), 6 NOT AT RISK, 236 UNDECIDABLE.
+- **Stopping rule (Section 6):** Stratum A (220) + Stratum B Batch 1 (50) yielded 63 identified cases (max possible total `38 + 63 = 101 < 150`), so Batch 2 (remaining 27 Stratum B) ran to completion. Stratum B ran out at 93 total decidable cases; per Section 6 the population is not widened again under this amendment.
+
+### Counts at every step, per stratum (`v3`)
+
+| Step | Stratum A (new) | Stratum B (new) | Notes |
+|---|---|---|---|
+| **Candidates extracted** (`candidates-v3.json`) | 335 | 124 | From 5,659 unique decisions (1,482 mentioning "incumbent"; 281 non-award protests excluded; 148 already-screened excluded from A) |
+| **Excluded by two readers** (`population-v3.json`) | 115 | 47 | **A:** `not_award_protest` 53, `other_firm_incumbent` 34, `unclear` 11, `incumbent_was_sub_or_team` 8, `affiliate_or_lease_or_nonfederal` 6, `reader_missing_response` 2, `verifier_rejected` 1. **B:** `unclear` 27, `not_award_protest` 9, `affiliate_or_lease_or_nonfederal` 6, `labeller_excluded` 2, `reader_missing_response` 2, `incumbent_was_sub_or_team` 1 |
+| **Kept (`KEEP + CONFIRM`)** | 220 | 77 | Stratum B processed in 2 seeded batches (50 + 27) |
+| **Identified — Rule 1 (`office`)** | 51 | 12 | USAspending office code + name + live at F (`identify.mts` logic) |
+| **Identified — Rule 3 (`bq`)** | 5 | 1 | BigQuery `solicitation_identifier` link (`16.049 GB` across 2 batch queries) |
+| **Identified — Rule 4 (`rule4`)** | 0 | 0 | Disabled after failing validation gate (`12/25 = 48.0%`) |
+| **Ambiguous** | 7 | 5 | Two live awards ending within 30 days |
+| **Not identified (`none`)** | 157 | 59 | No matching award under solicitation office or warehouse solicitation link |
+| **Histories complete** (`history-v3.json`) | 56 / 56 | 13 / 13 | All 69 new per-award USAspending downloads completed (`114 / 114` total with v2b seed) |
+| **NOT AT RISK** | 5 | 1 | E0 already > D + 180 days |
+| **YES** | 33 | 9 | A: 14 option, 17 extension_mod, 6 bridge (11 option-only). B: 4 option, 6 extension_mod, 1 bridge (2 option-only) |
+| **NO** | 11 | 2 | Full history read, no extension in W, no bridge award |
+| **UNDECIDABLE (total)** | 171 | 65 | **A:** no incumbent identified 157, ambiguous incumbent 7, bridge search capped at 100 results 7. **B:** no incumbent identified 59, ambiguous incumbent 5, bridge search capped at 100 results 1 |
+
+### Months added by stratum and type (YES cases)
+
+- **Stratum A — total (100 + 220, n = 55):** overall median **5.0** months (range 0.7–51.0) · option median **5.05** (n = 28, 1.0–36.0) · extension_mod median **4.1** (n = 32, 0.7–51.0) · bridge median **4.0** (n = 9, 0.9–12.0).
+  - *Original 100 (`v2`+`v2b`, n = 22):* overall 5.05 (0.7–39.6) · option 5.05 (n = 14, 3.0–18.0) · extension_mod 5.0 (n = 15, 0.7–39.6) · bridge 11.9 (n = 3, 0.9–12.0).
+  - *New Stratum A (`v3`, n = 33):* overall 4.0 (0.7–51.0) · option 5.5 (n = 14, 1.0–36.0) · extension_mod 4.0 (n = 17, 0.7–51.0) · bridge 3.4 (n = 6, 2.0–8.1).
+- **Stratum B (`v3`, n = 9):** overall median **4.0** months (range 2.0–8.0) · option median **6.5** (n = 4, 3.0–8.0) · extension_mod median **4.45** (n = 6, 2.0–8.0) · bridge **4.0** (n = 1, 4.0–4.0).
+- **A + B pooled for timing only (n = 64):** overall median **4.6** months (range 0.7–51.0) · option **5.05** (n = 32, 1.0–36.0) · extension_mod **4.1** (n = 38, 0.7–51.0) · bridge **4.0** (n = 10, 0.9–12.0).
+
+### By GAO outcome (descriptive only)
+
+| Group | Denied (YES / NO / NAR / UND) | Sustained (YES / NO / NAR / UND) | Dismissed (YES / NO / NAR / UND) |
+|---|---|---|---|
+| **Stratum A — original 100** | 21 / 15 / 3 / 46 | 1 / 1 / 0 / 9 | 0 / 0 / 0 / 4 |
+| **Stratum A — new (`v3`)** | 23 / 10 / 4 / 129 | 7 / 0 / 1 / 22 | 3 / 1 / 0 / 9 |
+| **Stratum A — total (320)** | 44 / 25 / 7 / 175 | 8 / 1 / 1 / 31 | 3 / 1 / 0 / 13 |
+| **Stratum B (`v3`)** | 9 / 2 / 1 / 52 | 0 / 0 / 0 / 5 | 0 / 0 / 0 / 1 |
+| **A + B (pooled)** | 53 / 27 / 8 / 227 | 8 / 1 / 1 / 36 | 3 / 1 / 0 / 14 |
+
+### Limits
+
+- **Timing is not cause:** extensions during a protest window may have been planned regardless of the protest, and CICA stays are not directly observed in USAspending data.
+- **F is often estimated:** most cases use `D − 100 days` when the decision does not state a full filing date.
+- **Name matching misses renamed or acquired firms:** those remain `UNDECIDABLE` and are never hand-matched after the fact.
+- **Stratum B answers a different question:** under a CICA stay the incumbent often stays on regardless of who protested, so Stratum B is useful for recompete timing but must never be presented as answering Stratum A's question ("does the losing incumbent's protest buy it time?").
+- **Target missed because Rule 4 failed validation:** Rules 1 and 3 identified 23.2% of kept v3 cases (69 / 297), yielding 55 new decidable cases (93 total across all passes, short of 150).
+
+---
 
 ## Second registered pass: amendment 1, BigQuery solicitation link (2026-12-11)
 
