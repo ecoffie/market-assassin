@@ -281,7 +281,7 @@ describe('trace_usage: a failed research rewrite that may have been billed marks
     expect(lastTraceUsage(ev)?.answer?.requests).toEqual([expect.objectContaining({ prompt_tokens: 100, completion_tokens: 50 })]);
   });
 
-  it.each([['timed out', timeout, false], ['refused with an HTTP error', refused, true]] as const)('claim rewrite %s: requests complete = %s; the correction still leads', async (_label, fail, complete) => {
+  it.each([['timed out', timeout, false], ['refused with an HTTP error', refused, true]] as const)('claim rewrite %s: the per-request list is kept or marked incomplete; the correction still leads', async (_label, fail, complete) => {
     flagOn();
     vi.stubEnv('ASK_MINDY_CLAIM_GUARD', 'true');
     vi.stubEnv('ASK_MINDY_CLAIM_GUARD_ALLOWLIST', EMAIL);
