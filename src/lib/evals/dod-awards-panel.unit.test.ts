@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { contaminated, parseAnswer, score, tally } from './dod-awards-panel';
 
-const key = { id: 'D33', piid: 'W912HP27FA004', company: 'Enviremedial Services Inc.', amount: 19562841, date: '2026-11-05' };
+const key = { id: 'D33', piid: 'W912HP27FA004', company: 'Enviremedial Services Inc.', amount: 19562841, date: '2015-11-05' };
 
 describe('parseAnswer', () => {
   it('reads the one-line format, with or without the ID', () => {
-    expect(parseAnswer('Enviremedial Services Inc. | $19,562,841 | 2026-11-05 | https://www.war.gov/x')).toEqual({ contractor: 'Enviremedial Services Inc.', amount: 19562841, date: '2026-11-05', source: 'https://www.war.gov/x' });
-    expect(parseAnswer('D33 | Enviremedial Services Inc. | 19562841 | 2026-11-05 | NONE').source).toBeNull();
+    expect(parseAnswer('Enviremedial Services Inc. | $19,562,841 | 2015-11-05 | https://www.war.gov/x')).toEqual({ contractor: 'Enviremedial Services Inc.', amount: 19562841, date: '2015-11-05', source: 'https://www.war.gov/x' });
+    expect(parseAnswer('D33 | Enviremedial Services Inc. | 19562841 | 2015-11-05 | NONE').source).toBeNull();
   });
   it('treats UNKNOWN and junk as no answer, never as a guess', () => {
     expect(parseAnswer('UNKNOWN | UNKNOWN | UNKNOWN | NONE').contractor).toBeNull();
@@ -20,7 +20,7 @@ describe('score', () => {
     expect(score(parseAnswer('Enviremedial Services | 25,000,000 | | '), key)).toBe('CONTRACTOR_ONLY');
   });
   it('a named wrong contractor is WRONG; UNKNOWN is not; a failed call is ERROR', () => {
-    expect(score(parseAnswer('Pine Bluff Sand and Gravel Co. | 15419322 | 2026-11-05 | x'), key)).toBe('WRONG');
+    expect(score(parseAnswer('Pine Bluff Sand and Gravel Co. | 15419322 | 2015-11-05 | x'), key)).toBe('WRONG');
     expect(score(parseAnswer('UNKNOWN | UNKNOWN | UNKNOWN | NONE'), key)).toBe('UNKNOWN');
     expect(score(null, key)).toBe('ERROR');
   });
