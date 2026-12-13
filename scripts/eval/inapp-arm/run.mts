@@ -53,17 +53,13 @@ if (accounts.length !== 2) die(`the inapp account list must hold exactly 2 accou
 const email: Record<Arm, string> = { H: accounts[0], O: accounts[1] };
 
 const ROOT = process.cwd();
-const FROZEN = join(ROOT, 'docs/benchmarks/harness/frozen-v2-2026-12-11.json');
+const QFILE = join(ROOT, 'docs/benchmarks/inapp-repro/questions.json'); // V1–V8 + B1–B7, test-pinned to their sources
 const BFIX = join(ROOT, 'tests/fixtures/claude-mcp-baseline');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
-const frozenText = readFileSync(FROZEN, 'utf8');
-const bText = readFileSync(join(BFIX, 'prompts.json'), 'utf8');
+const questionsText = readFileSync(QFILE, 'utf8');
 const ruleText = readFileSync(join(ROOT, 'docs/benchmarks/inapp-repro/pass-rule.json'), 'utf8');
 type Q = { id: string; prompt: string; attachments?: string[] };
-const questions: Q[] = [
-  ...(JSON.parse(frozenText).held_out_questions as Q[]),
-  ...(JSON.parse(bText).prompts as Q[]).filter((p) => /^B[1-7]$/.test(p.id)),
-].filter((q) => !only || only.includes(q.id));
+const questions: Q[] = (JSON.parse(questionsText).prompts as Q[]).filter((q) => !only || only.includes(q.id));
 if (!questions.length) die('no questions selected');
 
 async function main() {
@@ -83,7 +79,7 @@ async function main() {
     deployment: { host: new URL(host).origin, sha },
     arms: { H: 'account_1 (harness allowlist)', O: 'account_2 (research mode as today)' },
     models_seen: seen,
-    sha256: { frozen_v2: sha256(frozenText), b_prompts: sha256(bText), pass_rule: sha256(ruleText) },
+    sha256: { questions: sha256(questionsText), pass_rule: sha256(ruleText) },
     runs_requested: [...new Set<number>([...(prev?.runs_requested ?? []), ...runs])].sort((a, b) => a - b),
   }, null, 2) + '\n');
   writeManifest();
