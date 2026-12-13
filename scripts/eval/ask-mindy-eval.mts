@@ -20,7 +20,7 @@ import { askChat, isProviderQuotaFailure, type ChatTurn } from '../../src/lib/ch
 import { grade, type Scenario } from '../../src/lib/chat/eval/grade';
 import { gradeCompetition, type CompetitionPrompt } from '../../src/lib/chat/eval/competition-grade';
 import { loadBenchmarkPrompts, gradeRow, judgeRow, evidenceText } from '../../src/lib/chat/eval/benchmark-run';
-import { JUDGE_MODEL_DEFAULT } from '../../src/lib/chat/eval/benchmark-judge';
+import { JUDGE_MODEL_DEFAULT, judgeRubricSha256 } from '../../src/lib/chat/eval/benchmark-judge';
 import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '../../src/lib/chat/staging-model-config';
 import { turnUsage, r10Score, summarize, applyPassRule, comparisonMarkdown, judgeFamilyConflict, type EvalItem, type SuiteName } from '../../src/lib/chat/eval/eval-run';
 import { execSync } from 'node:child_process';
@@ -92,7 +92,7 @@ const fingerprints = Object.fromEntries(configs.map((c) => [c, buildRunFingerpri
     ...(suites.includes('benchmark') ? bench.map((x) => `bench:${x.id}`) : []),
   ],
   // The judge as a hash only (a credential can look like a model id); different judges still differ.
-  settings: { host: safeHost(origin.origin), judge_sha256: judge ? createHash('sha256').update(judgeModel).digest('hex') : null, profile_trade_sha256: arg('profile-trade') ? createHash('sha256').update(arg('profile-trade')!).digest('hex') : null, budget_usd: budget },
+  settings: { host: safeHost(origin.origin), judge_sha256: judge ? createHash('sha256').update(judgeModel).digest('hex') : null, ...(judge ? { judge_rubric_sha256: judgeRubricSha256(), secondary_judge_sha256: null } : {}), profile_trade_sha256: arg('profile-trade') ? createHash('sha256').update(arg('profile-trade')!).digest('hex') : null, budget_usd: budget },
 })]));
 writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({
   // judge on/off only: the model value can be a mis-set credential (its hash is in the fingerprint).
