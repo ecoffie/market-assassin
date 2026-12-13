@@ -31,7 +31,7 @@ describe('Treasury bureaus and HHS ASA resolve to their own rows, never the pare
     expect(expr('TTB')).not.toMatch(/ilike/);
   });
   it('the anchor equals what the Treasury mapper writes as bureau', () => {
-    const row = treasuryForecastToDbRow({ id: 'x', title: 't', bureau: 'FINANCIAL CRIME ENFORCEMENT NETWORK' } as never, { syncedAt: '2026-12-13T13:00:00Z' });
+    const row = treasuryForecastToDbRow({ id: 'x', title: 't', bureau: 'FINANCIAL CRIME ENFORCEMENT NETWORK' } as never, { syncedAt: '2025-06-01T13:00:00Z' });
     expect(row.bureau).toBe('FINANCIAL CRIME ENFORCEMENT NETWORK');
   });
   it('a bare "ASA" is not claimed, and DOL OASAM keeps its own identity', () => {
