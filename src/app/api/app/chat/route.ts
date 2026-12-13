@@ -27,6 +27,7 @@
  *   - { type: 'error', message }       — on failure
  */
 
+import { createHarness, harnessEnabledFor, harnessModel } from '@/lib/ask-mindy/harness';
 import { evidenceForTurn } from '@/lib/chat/evidence-policy';
 import { isTruncatedStop, LlmTruncatedError, reportTruncation, TRUNCATION_NOTICE } from '@/lib/llm/truncation';
 import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
@@ -1605,7 +1606,12 @@ export async function POST(request: NextRequest) {
             // Beta label: the chat tags this answer and its progress line (only research turns carry it).
             send({ type: 'mode', mode: 'research', beta: true, label: RESEARCH_BETA_LABEL });
             // A preview staging config may name the research model (benchmark arms); production reads the env.
-            const model = researchModel(modelEnv);
+            // Harness v2 (src/lib/ask-mindy/harness): off by default; preview + allowlist only. VERCEL_ENV is read from the
+            // real environment, never from a staging overlay. Off = the turn below is unchanged (flag-off-identical test).
+            const harness = harnessEnabledFor(auth.email, { ...modelEnv, VERCEL_ENV: process.env.VERCEL_ENV })
+              ? createHarness(splitViewPreamble(message).rest || message, { attachments: [documentContext?.block, connectedFiles?.block].filter(Boolean).join('\n'), context: userProfileBlock })
+              : null;
+            const model = harness ? harnessModel(modelEnv) : researchModel(modelEnv);
             // Every research-model call's usage this turn (loop, rewrites, a failed loop's partial usage), for trace_usage.
             let rmUsage: TokenUsage | undefined;
             const rmTrace: Record<string, unknown> = {
@@ -1699,10 +1705,12 @@ export async function POST(request: NextRequest) {
                 // App actions (allowlisted users only) go in the per-turn part so the cached prefix stays identical for all.
                 // Attached files (uploads + Drive/OneDrive) go there too, like the standard path's system blocks.
                 system: RESEARCH_SYSTEM_STATIC,
-                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : ''),
+                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : '') + (harness ? `\n\n${harness.systemAddition}` : ''),
                 conversation,
                 tools: rmTools,
-                effort: modelEnv.ASK_MINDY_RESEARCH_EFFORT || 'high',
+                // The harness model's effort is set only when ASK_MINDY_HARNESS_EFFORT is (the evaluated Haiku arm sent none).
+                effort: harness ? modelEnv.ASK_MINDY_HARNESS_EFFORT || undefined : modelEnv.ASK_MINDY_RESEARCH_EFFORT || 'high',
+                ...(harness ? { harness } : {}),
                 // Asked for a report: if research stops before it was written, the report is written from what was gathered.
                 reportTool: genDoc && rmTools.some((t) => t.name === CREATE_DOCUMENT) && wantsReport(splitViewPreamble(message).rest || message) ? CREATE_DOCUMENT : null,
                 onCalls: (cs) => { for (const c of cs) send({ type: 'progress', message: progressLine(toolLabel(c.name)) }); },
@@ -1720,6 +1728,8 @@ export async function POST(request: NextRequest) {
               void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: researchUsage(loop.usage) });
               rmUsage = addUsage(rmUsage, researchUsage(loop.usage));
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
+              // The harness steps (statuses, continuations, final step, claim check with the name check), for review.
+              if (harness) rmTrace.harness = { type: harness.type, model, log: harness.log };
               Object.assign(rmTrace, { stop: loop.stop, steps: loop.steps, call_count: loop.calls, calls: callLog, results_cut: loop.resultsCut, sam_cache_only: true });
               if (!loop.text) { await finish(RESEARCH_NO_ANSWER, {}, rmSources); return; }
               // #2970: the final step stopped at max_tokens. The answer keeps its text but ends with the incomplete notice.
