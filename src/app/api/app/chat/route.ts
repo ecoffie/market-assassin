@@ -150,7 +150,7 @@ import { intelligenceGateEnabledFor, runIntelligenceGate, type GateResult } from
 import { helpAnswerFor, helpAnswersEnabledFor } from '@/lib/ask-mindy/help-answers';
 import Anthropic from '@anthropic-ai/sdk';
 import { anthropicAnswerParams, streamAnthropicAnswer, CLAUDE_THINKING_HEADROOM } from '@/lib/chat/anthropic-answer';
-import { harnessEnabledFor, createHarnessGate, HARNESS_NOTICE, HARNESS_VERSION, HARNESS_MAX_STEPS, HARNESS_RESULT_CHARS } from '@/lib/ask-mindy/harness';
+import { harnessEnabledFor, harnessModel, harnessEffort, createHarnessGate, HARNESS_NOTICE, HARNESS_VERSION, HARNESS_MAX_STEPS, HARNESS_RESULT_CHARS } from '@/lib/ask-mindy/harness';
 import {
   researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine, researchTraceUsage, researchSkippedForStaging,
   RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_FAILED_MESSAGE, RESEARCH_UNAVAILABLE_MESSAGE, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, researchFailureReason, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
@@ -1600,7 +1600,12 @@ export async function POST(request: NextRequest) {
             // Beta label: the chat tags this answer and its progress line (only research turns carry it).
             send({ type: 'mode', mode: 'research', beta: true, label: RESEARCH_BETA_LABEL });
             // A preview staging config may name the research model (benchmark arms); production reads the env.
-            const model = researchModel(modelEnv);
+            // Mindy Agent Harness (ASK_MINDY_HARNESS + allowlist; src/lib/ask-mindy/harness.ts): Mindy's code sets the
+            // evidence this question needs, checks it, and decides when the answer may ship. Off: research mode unchanged.
+            const harness = harnessEnabledFor(auth.email, modelEnv) ? createHarnessGate(splitViewPreamble(message).rest || message) : null;
+            // A harness turn may run on its own model (ASK_MINDY_HARNESS_MODEL, e.g. Haiku); unset keeps the research model.
+            const model = harness ? harnessModel(modelEnv) ?? researchModel(modelEnv) : researchModel(modelEnv);
+            const rmEffort = (harness ? harnessEffort(modelEnv) : null) ?? (modelEnv.ASK_MINDY_RESEARCH_EFFORT || 'high');
             // Every research-model call's usage this turn (loop, rewrites, a failed loop's partial usage), for trace_usage.
             let rmUsage: TokenUsage | undefined;
             const rmTrace: Record<string, unknown> = {
@@ -1688,9 +1693,6 @@ export async function POST(request: NextRequest) {
             // The deliverable rule (#2114) rides in systemDynamic too: Research Mode builds its own prompt.
             const client = researchClient();
             const attachedBlocks = [documentContext?.block, connectedFiles?.block].filter((t): t is string => !!t);
-            // Mindy Agent Harness (ASK_MINDY_HARNESS, preview + allowlist only; src/lib/ask-mindy/harness.ts): Mindy's code
-            // sets the evidence this question needs, checks it, and decides when the answer may ship. Off: unchanged.
-            const harness = harnessEnabledFor(auth.email, modelEnv) ? createHarnessGate(splitViewPreamble(message).rest || message) : null;
             if (harness) turnTrace.notices.push(HARNESS_NOTICE, `harness:${HARNESS_VERSION}:${harness.type}`);
             try {
               const loop = await runResearchLoop({
@@ -1702,7 +1704,7 @@ export async function POST(request: NextRequest) {
                 systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : '') + (harness ? `\n\n${harness.prompt}` : ''),
                 conversation,
                 tools: rmTools,
-                effort: modelEnv.ASK_MINDY_RESEARCH_EFFORT || 'high',
+                effort: rmEffort,
                 // Asked for a report: if research stops before it was written, the report is written from what was gathered.
                 reportTool: genDoc && rmTools.some((t) => t.name === CREATE_DOCUMENT) && wantsReport(splitViewPreamble(message).rest || message) ? CREATE_DOCUMENT : null,
                 onCalls: (cs) => { for (const c of cs) send({ type: 'progress', message: progressLine(toolLabel(c.name)) }); },

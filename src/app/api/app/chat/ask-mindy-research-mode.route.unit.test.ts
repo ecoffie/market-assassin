@@ -60,7 +60,7 @@ vi.mock('@/lib/chat/generate-document-tool', async (orig) => {
 });
 vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { create: (...a: unknown[]) => h.create(...a) }; } }));
 
-const ENV_KEYS = ['OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ASK_MINDY_TRACE_EVENTS', 'VERCEL_ENV', 'ASK_MINDY_RESEARCH_EFFORT', 'ASK_MINDY_INTELLIGENCE_GATE', 'ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODE', 'ASK_MINDY_RESEARCH_MODE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODEL', 'VAULT_GENERATED_FILES', 'ASK_MINDY_HARNESS', 'ASK_MINDY_HARNESS_ALLOWLIST'] as const;
+const ENV_KEYS = ['OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ASK_MINDY_TRACE_EVENTS', 'VERCEL_ENV', 'ASK_MINDY_RESEARCH_EFFORT', 'ASK_MINDY_INTELLIGENCE_GATE', 'ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODE', 'ASK_MINDY_RESEARCH_MODE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODEL', 'VAULT_GENERATED_FILES', 'ASK_MINDY_HARNESS', 'ASK_MINDY_HARNESS_ALLOWLIST', 'ASK_MINDY_HARNESS_MODEL', 'ASK_MINDY_HARNESS_EFFORT'] as const;
 const saved: Record<string, string | undefined> = {};
 const openaiCalls: string[] = [];
 const openaiTools: string[] = [];
@@ -475,10 +475,20 @@ describe('Mindy Agent Harness in research mode (ASK_MINDY_HARNESS)', () => {
     expect(harness.log.map((l) => l.action)).toContain('final_step');
   });
 
-  it('never on in production, even with the flag and allowlist', async () => {
-    harnessOn(); process.env.VERCEL_ENV = 'production';
+  it('an account off the allowlist is unchanged, in production too', async () => {
+    harnessOn(); process.env.VERCEL_ENV = 'production'; process.env.ASK_MINDY_HARNESS_ALLOWLIST = 'someone-else@example.com';
     await ask(RQ);
     expect(h.create).toHaveBeenCalledTimes(2);
+    expect((h.create.mock.calls[0][0] as { model: string }).model).toBe('claude-opus-5-5');
     expect((await savedTrace())?.harness).toBeUndefined();
+  });
+
+  it('ASK_MINDY_HARNESS_MODEL and _EFFORT move only harness turns', async () => {
+    harnessOn(); process.env.ASK_MINDY_HARNESS_MODEL = 'claude-haiku-5-5'; process.env.ASK_MINDY_HARNESS_EFFORT = 'medium';
+    await ask(RQ);
+    const first = h.create.mock.calls[0][0] as { model: string; output_config?: { effort?: string } };
+    expect(first.model).toBe('claude-haiku-5-5');
+    expect(first.output_config?.effort).toBe('medium');
+    expect((await savedTrace())?.model).toBe('claude-haiku-5-5');
   });
 });

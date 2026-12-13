@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import {
-  harnessEnabledFor, harnessRequirements, evidenceStatus, resultStatus, createHarnessGate, entityNames, ungroundedNames,
+  harnessEnabledFor, harnessModel, harnessEffort, harnessRequirements, evidenceStatus, resultStatus, createHarnessGate, entityNames, ungroundedNames,
   HARNESS_TEMPLATES, HARNESS_MAX_CONTINUATIONS,
 } from './harness';
 import { runResearchLoop, RESEARCH_EXTRA_TOOLS } from './research-mode';
@@ -15,20 +15,23 @@ const results = (rows: string) => JSON.stringify({ _meta: { result_state: 'resul
 const none = JSON.stringify({ _meta: { result_state: 'none_found', ignored_args: [] } });
 
 describe('flag', () => {
-  it('is off by default, allowlisted, and never on in production', () => {
+  it('is off by default and on only for the allowlist, in any deployment', () => {
     expect(harnessEnabledFor('a@b.com', {})).toBe(false);
     expect(harnessEnabledFor('a@b.com', { ASK_MINDY_HARNESS: 'true' })).toBe(false);
     expect(harnessEnabledFor('a@b.com', { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: 'A@B.com' })).toBe(true);
     expect(harnessEnabledFor('x@y.com', { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*', VERCEL_ENV: 'preview' })).toBe(true);
-    expect(harnessEnabledFor('a@b.com', { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*', VERCEL_ENV: 'production' })).toBe(false);
+    expect(harnessEnabledFor('x@y.com', { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: 'a@b.com', VERCEL_ENV: 'production' })).toBe(false);
+    expect(harnessEnabledFor('a@b.com', { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: 'a@b.com', VERCEL_ENV: 'production' })).toBe(true);
+    expect(harnessEnabledFor('a@b.com', { ASK_MINDY_HARNESS_ALLOWLIST: '*', VERCEL_ENV: 'production' })).toBe(false);
   });
 
   it('the preview benchmark arm turns it on only through the trace-gated staging header', () => {
     expect(stagingModelConfig('research-haiku-5.5-harness', false)).toBeNull();
     const env = stagingModelConfig('research-haiku-5.5-harness', true)!.config.env;
-    expect(env.ASK_MINDY_RESEARCH_MODEL).toBe('claude-haiku-5-5');
+    expect(harnessModel(env)).toBe('claude-haiku-5-5');
+    expect(harnessEffort(env)).toBe('medium');
     expect(harnessEnabledFor('t@x.com', { VERCEL_ENV: 'preview', ...env })).toBe(true);
-    expect(harnessEnabledFor('t@x.com', { VERCEL_ENV: 'production', ...env })).toBe(false);
+    expect(harnessModel({})).toBeNull();
   });
 });
 

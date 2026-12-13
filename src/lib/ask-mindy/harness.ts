@@ -27,14 +27,20 @@ export const HARNESS_VERSION = 'v2+names';
 export const HARNESS_NOTICE = 'engine:harness';
 
 /**
- * On only when ASK_MINDY_HARNESS=true, the account is on ASK_MINDY_HARNESS_ALLOWLIST (or it is '*'), and the
- * deployment is NOT production. Turning it on in production is a separate, approved change to this function.
+ * On only when ASK_MINDY_HARNESS=true and the account is on ASK_MINDY_HARNESS_ALLOWLIST (or it is '*'). Both are
+ * environment settings only Eric changes; with either unset, every deployment (production included) is unchanged.
+ * Rollout: a few staff and test accounts first, then '*'. Rollback: unset ASK_MINDY_HARNESS.
  */
 export function harnessEnabledFor(email: string | null | undefined, env: Env = process.env): boolean {
-  if (env.ASK_MINDY_HARNESS !== 'true' || !email || env.VERCEL_ENV === 'production') return false;
+  if (env.ASK_MINDY_HARNESS !== 'true' || !email) return false;
   const list = (env.ASK_MINDY_HARNESS_ALLOWLIST || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
   return list.includes('*') || list.includes(email.trim().toLowerCase());
 }
+
+/** The model a harness turn runs on (ASK_MINDY_HARNESS_MODEL); null keeps the research model. */
+export const harnessModel = (env: Env = process.env): string | null => env.ASK_MINDY_HARNESS_MODEL?.trim() || null;
+/** Its effort (ASK_MINDY_HARNESS_EFFORT); null keeps the research effort. v2 was evaluated at medium. */
+export const harnessEffort = (env: Env = process.env): string | null => env.ASK_MINDY_HARNESS_EFFORT?.trim() || null;
 
 // ── Requirements (verbatim from v2) ──────────────────────────────────────────────────────────────────────────────
 export interface Requirement { id: string; need: string; tools: readonly string[]; core: boolean }
