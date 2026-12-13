@@ -4,7 +4,7 @@
 
 ## What to do differently
 
-1. **Add "If you are not sure, say UNKNOWN; do not guess" to your question.** Without web search, nine models named a
+1. **Add "If you are not sure, say UNKNOWN; do not guess" to your question.** Answering from memory (no web search), nine models named a
    wrong winner **10 times in 540 plain questions**. Asked with that sentence (and for a source), the count fell to
    **3**, all from one model.
 2. **Ask for the source link, and open it.** Web search does not remove wrong winners: 8 in 540 careful questions
