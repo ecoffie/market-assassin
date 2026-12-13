@@ -118,6 +118,7 @@ export function aggregate(c: EvalCase, outs: CaseOutcome[], plannedRuns: number)
     // An axis passes only if it passed in EVERY run that reported it (not just the worst run's axes).
     ...(outs.some((o) => o.axes) ? { axes: outs.reduce<Record<string, boolean>>((acc, o) => { for (const [k, v] of Object.entries(o.axes ?? {})) acc[k] = (acc[k] ?? true) && v === true; return acc; }, {}) } : {}),
     failures: [...new Set(outs.flatMap((o) => o.failures))],
+    ...(outs.some((o) => o.not_applicable?.length) ? { not_applicable: [...new Set(outs.flatMap((o) => o.not_applicable ?? []))], na_runs: outs.filter((o) => o.not_applicable?.length).length } : {}),
     cost_usd: costs.length ? Number((mean(costs) as number).toFixed(6)) : null,
     cost_total_usd: costs.length ? Number(costs.reduce((a, b) => a + b, 0).toFixed(6)) : null,
     cost_unmeasured_runs: outs.length - costs.length,
@@ -151,6 +152,12 @@ export interface RunSummary {
   cost: { total_usd: number | null; per_case_usd: number | null; unmeasured: number; per_success_usd: number | null };
   ttft_ms: { p50: number | null; p95: number | null };
   axes: Record<string, { passed: number; total: number }>;
+  /**
+   * Checks that could not be decided (e.g. figures behind cut evidence): cases and runs that had one. An n/a check is
+   * not a pass, but it does not fail the case either, so a case whose decided checks all passed still counts in
+   * `passed`, pass^k and `score`. `passed_with_na` is how many of those passed cases carry an undecided check.
+   */
+  not_applicable: { cases: number; runs: number; passed_with_na: number };
   /**
    * Consistency across repeated runs (evaluation principle 7), side by side:
    *   pass_all_k  pass^k: every run of the case passed (the case's `pass`; this stays the release verdict);
@@ -193,6 +200,7 @@ export function summarize(run: SuiteRun): RunSummary {
     },
     ttft_ms: { p50: quantile(r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number'), 0.5), p95: quantile(r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number'), 0.95) },
     axes,
+    not_applicable: { cases: r.filter((x) => x.not_applicable?.length).length, runs: r.reduce((n, x) => n + (x.na_runs ?? 0), 0), passed_with_na: r.filter((x) => x.pass === true && x.not_applicable?.length).length },
     consistency: {
       runs_per_case: run.runs_per_case,
       pass_all_k: { passed, cases: r.length },
@@ -282,6 +290,8 @@ export function summaryMarkdown(s: RunSummary, fp?: RunFingerprint | null): stri
     `blockers ${s.blockers.passed}/${s.blockers.cases} · held-out ${s.held_out.passed}/${s.held_out.cases}`,
     `cost/case ${s.cost.per_case_usd === null ? '–' : `$${s.cost.per_case_usd}`}${s.cost.unmeasured ? ` (${s.cost.unmeasured} unmeasured)` : ''} · TTFT p50/p95 ${fmt(s.ttft_ms.p50, ' ms')} / ${fmt(s.ttft_ms.p95, ' ms')}`,
     consistencyLine(s),
+    ...(s.not_applicable?.cases ? [`n/a (undecided checks, e.g. figures behind cut evidence): ${s.not_applicable.cases} case(s), ${s.not_applicable.runs} run(s); NOT excluded from the pass count above: ${s.not_applicable.passed_with_na} of the ${s.passed} passed case(s) carry an undecided check (see each trace's verdict.not_applicable)`] : []),
+    `cost total ${s.cost.total_usd === null ? '–' : `$${s.cost.total_usd}`}`,
     ...(axes ? [`axes: ${axes}`] : []),
     ...(fp ? [`fingerprint ${fp.id.slice(0, 12)} · sha ${fp.git_sha?.slice(0, 8) ?? 'unknown'}${fp.git_dirty === true ? ' (dirty)' : fp.git_dirty === null ? ' (dirty state unknown)' : ''} · models ${fp.models === null ? 'not recorded' : fp.models.join(', ') || 'none'} · tools ${fp.tools?.slice(0, 8) ?? '–'} · staging ${fp.staging_config.name ?? '–'}`] : []),
   ].join('\n');

@@ -52,7 +52,8 @@ import type { CaseOutcome, EvalCase, Suite, SuiteContext } from '../types';
 import { checkTrajectory, type TrajectoryExpect } from '../trajectory';
 import { checkFailureCase, loadFailureCases, type FailureCase } from '../failure-cases';
 import { buildCaseTrace, writeCaseTrace } from '../case-trace';
-import { checkStandardCase, loadStandardCases, type StandardCase } from '../standard-chat';
+import { checkStandardCase, loadStandardCases, CHAT_PRIVATE_TOOL_NAMES, type StandardCase } from '../standard-chat';
+import { actionNamesFor } from '@/lib/chat/app-actions/propose';
 import { allowedEvalHost as allowedHost } from '../hosts';
 import { RESEARCH_SYSTEM_STATIC } from '@/lib/ask-mindy/research-mode';
 import { TIER0_TOOL_DEFS } from '@/lib/chat/tier0-tools';
@@ -128,7 +129,24 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
   let cases: AskMindyCase[] | null = null;
   const all = () => (cases ??= loadAskMindyCases(root));
   // A follow-up needs its parent's answer from the same config and run.
-  const answers = new Map<string, { answer: string; sid: string }>();
+  // Keyed by config and case, one entry per run in order: follow-up run n continues parent run n's conversation, so the
+  // 3 runs are 3 separate sessions, never all on the last parent run's session (Neon review 2026-12-13).
+  const answers = new Map<string, Array<{ answer: string; sid: string }>>();
+  const followUpSends = new Map<string, number>();
+  const runKey = (ctx: SuiteContext, id: string) => `${ctx.config ?? 'current'}\u0000${id}`;
+  /** The parent's answer from the same config and the same run number (run n of a follow-up continues run n). */
+  const parentFor = (ctx: SuiteContext, c: { id: string; parent?: string }) => {
+    if (!c.parent) return undefined;
+    const runs = answers.get(runKey(ctx, c.parent));
+    const nth = followUpSends.get(runKey(ctx, c.id)) ?? 0;
+    followUpSends.set(runKey(ctx, c.id), nth + 1);
+    return runs?.length ? runs[Math.min(nth, runs.length - 1)] : undefined;
+  };
+  const recordAnswer = (ctx: SuiteContext, id: string, a: { answer: string; sid: string }) => {
+    const list = answers.get(runKey(ctx, id)) ?? [];
+    list.push(a);
+    answers.set(runKey(ctx, id), list);
+  };
   // Loop 2: the turn the current case sent (cases run one at a time), and runs per config × case for trace names.
   let current: { turn: ChatTurn; message: string } | null = null;
   const runCounter = new Map<string, number>();
@@ -137,10 +155,10 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
   let currentCaseId = '';
   // Catalog tool names an answer must never show a customer (standard chat copy rule).
   let names: string[] | null = null;
-  const toolNames = () => (names ??= [...TIER0_TOOL_DEFS, ...listMcpTools()].map((d) => {
+  const toolNames = () => (names ??= [...new Set([...[...TIER0_TOOL_DEFS, ...listMcpTools()].map((d) => {
     const r = d as { name?: unknown; function?: { name?: unknown } };
     return String(r.function?.name ?? r.name ?? '');
-  }).filter(Boolean));
+  }), ...CHAT_PRIVATE_TOOL_NAMES, ...actionNamesFor('map'), ...actionNamesFor('app')])].filter(Boolean));
 
   async function ask(ctx: SuiteContext, message: string, sessionId: string, extra: { history?: Array<{ role: 'user' | 'assistant'; content: string }>; surface?: 'app' | 'map' } = {}): Promise<ChatTurn> {
     const host = ctx.args.host, email = ctx.args.email, token = ctx.args.token;
@@ -235,30 +253,37 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
       const run = (runCounter.get(key) ?? 0) + 1;
       runCounter.set(key, run);
       const u = turnUsage(sent.turn.usage);
-      const w = writeCaseTrace(ctx.outDir, buildCaseTrace({ caseId: c.id, config, run, ask: sent.message, turn: sent.turn, outcome, answerModel: u.answer_model, fallback: !!u.fallback }));
+      const w = writeCaseTrace(ctx.outDir, buildCaseTrace({ caseId: c.id, config, run, ask: sent.message, turn: sent.turn, outcome, answerModel: u.answer_model, fallback: !!u.fallback, plannerModel: u.planner_model, plannerFallback: !!u.planner_fallback }));
       // A lost trace never changes the verdict, but it is reported, never swallowed.
       return 'error' in w ? { ...outcome, failures: [...outcome.failures, w.error] } : outcome;
     },
   };
 
+  /** Undecided checks, carried to the outcome, trace and summary (never silently a pass). */
+  function naOf(xs: ReadonlyArray<{ id: string; detail: string; na?: true }>): { not_applicable?: string[] } {
+    const na = xs.filter((x) => x.na).map((x) => `${x.id}: ${x.detail}`);
+    return na.length ? { not_applicable: na } : {};
+  }
+
   async function runOne(c: AskMindyCase, ctx: SuiteContext): Promise<CaseOutcome> {
       if (c.set === 'std' && c.std) {
         const s = c.std;
-        const parent = c.parent ? answers.get(c.parent) : undefined;
+        const parent = parentFor(ctx, c);
         if (c.parent && !parent) return { id: c.id, pass: null, failures: [], error: `follow-up of ${c.parent}, which has no answer in this run (run it with --only including the parent)` };
         const parentAsk = c.parent ? all().find((x) => x.id === c.parent)?.std?.ask ?? '' : '';
         const sid = parent?.sid ?? randomUUID();
         const t = await ask(ctx, s.ask, sid, { surface: s.surface, history: parent ? [{ role: 'user', content: parentAsk }, { role: 'assistant', content: parent.answer }] : [] });
-        answers.set(c.id, { answer: t.answer, sid });
+        recordAnswer(ctx, c.id, { answer: t.answer, sid });
         const m = measured(c, t);
         if (t.error) return { ...m, pass: null, failures: [`error: ${t.error}`] };
         // Research mode is not the engine under test: ungraded, never a pass or a fail.
         if (t.engine === 'research') return { ...m, pass: null, failures: [], error: 'answered by research mode, not standard chat (run with --configs standard or a non-research arm)' };
         const tu = turnUsage(t.usage);
         if (tu.fallback) return { ...m, pass: false, failures: [`answered by fallback ${tu.answer_model ?? '?'}`] };
+        if (tu.planner_fallback) return { ...m, pass: false, failures: [`planned by fallback ${tu.planner_model ?? '?'} (a planner attempt failed)`] };
         const { assertions } = checkStandardCase(s, { tools: t.evidence, answer: t.answer, actions: t.actions }, toolNames());
         return { ...m, pass: assertions.every((x) => x.pass), score: assertions.filter((x) => x.pass).length, max: assertions.length,
-          axes: { ...Object.fromEntries(assertions.map((x) => [x.id, x.pass])), ...axesFromChecks(assertions) }, failures: assertions.filter((x) => !x.pass).map((x) => `${s.area} ${x.id}: ${x.detail}`) };
+          axes: { ...Object.fromEntries(assertions.filter((x) => !x.na).map((x) => [x.id, x.pass])), ...axesFromChecks(assertions) }, ...naOf(assertions), failures: assertions.filter((x) => !x.pass).map((x) => `${s.area} ${x.id}: ${x.detail}`) };
       }
       if (c.set === 'fail' && c.fail) {
         const t = await ask(ctx, c.fail.ask, randomUUID(), { surface: c.fail.surface });
@@ -266,9 +291,10 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         if (t.error) return { ...m, pass: null, failures: [`error: ${t.error}`] };
         const tu = turnUsage(t.usage);
         if (tu.fallback) return { ...m, pass: false, failures: [`answered by fallback ${tu.answer_model ?? '?'}`] };
+        if (tu.planner_fallback) return { ...m, pass: false, failures: [`planned by fallback ${tu.planner_model ?? '?'} (a planner attempt failed)`] };
         const { assertions } = checkFailureCase(c.fail, t.evidence, t.answer);
         return { ...m, pass: assertions.every((x) => x.pass), score: assertions.filter((x) => x.pass).length, max: assertions.length,
-          axes: { ...Object.fromEntries(assertions.map((x) => [x.id, x.pass])), ...axesFromChecks(assertions) }, failures: assertions.filter((x) => !x.pass).map((x) => `${c.fail!.failure_class} ${x.id}: ${x.detail}`) };
+          axes: { ...Object.fromEntries(assertions.filter((x) => !x.na).map((x) => [x.id, x.pass])), ...axesFromChecks(assertions) }, ...naOf(assertions), failures: assertions.filter((x) => !x.pass).map((x) => `${c.fail!.failure_class} ${x.id}: ${x.detail}`) };
       }
       if (c.set === 'traj' && c.traj) {
         const t = await ask(ctx, c.traj.ask, randomUUID());
@@ -277,6 +303,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         // Same #2970 rule as r10/comp/bench: an answer from the fallback model is not the config under test.
         const tu = turnUsage(t.usage);
         if (tu.fallback) return { ...m, pass: false, failures: [`answered by fallback ${tu.answer_model ?? '?'}`] };
+        if (tu.planner_fallback) return { ...m, pass: false, failures: [`planned by fallback ${tu.planner_model ?? '?'} (a planner attempt failed)`] };
         const checks = checkTrajectory(c.traj.ask, t.evidence, t.answer, c.traj.expect);
         return { ...m, pass: checks.every((x) => x.pass), score: checks.filter((x) => x.pass).length, max: checks.length,
           axes: { ...Object.fromEntries(checks.map((x) => [x.id, x.pass])), ...axesFromChecks(checks) }, failures: checks.filter((x) => !x.pass).map((x) => `${x.id}: ${x.detail}`) };
@@ -288,6 +315,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         if (t.error) return { ...m, pass: null, failures: [`error: ${t.error}`] };
         const u = turnUsage(t.usage);
         if (u.fallback) return { ...m, pass: false, failures: [`answered by fallback ${u.answer_model ?? '?'}`] };
+        if (u.planner_fallback) return { ...m, pass: false, failures: [`planned by fallback ${u.planner_model ?? '?'} (a planner attempt failed)`] };
         let row = gradeRow(p, { answer: t.answer, evidence: t.evidence, engine: t.engine, error: t.error }, root);
         // Named blocker axes from the same `facts` checks, but ABSOLUTE: a baseline with the same violation makes the
         // comparison `same`, never makes an invented contact, an untraceable figure or an unknown-as-zero acceptable.
@@ -333,20 +361,22 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         const m = measured(c, t);
         if (t.error) return { ...m, pass: null, failures: [`error: ${t.error}`] };
         if (turnUsage(t.usage).fallback) return { ...m, pass: false, failures: [`answered by fallback ${turnUsage(t.usage).answer_model ?? '?'}`] };
+        if (turnUsage(t.usage).planner_fallback) return { ...m, pass: false, failures: [`planned by fallback ${turnUsage(t.usage).planner_model ?? '?'} (a planner attempt failed)`] };
         const g = grade(c.scenario, t.answer, t.evidence);
         // R10 regressions are judged on the verdict: pass 2 / partial 1 / fail 0; only a full pass counts as a pass.
         return { ...m, pass: g.verdict === 'pass', ...r10Score(g.verdict), axes: axesFromR10(g), failures: [...(g.failures ?? []), ...(g.partials ?? []).map((p: string) => `partial: ${p}`)] };
       }
       const p = c.prompt!;
-      const parent = c.parent ? answers.get(c.parent) : undefined;
+      const parent = parentFor(ctx, c);
       if (c.parent && !parent) return { id: c.id, pass: null, failures: [], error: `follow-up of ${c.parent}, which has no answer in this run (run it with --only including the parent)` };
       const parentPrompt = c.parent ? all().find((x) => x.id === c.parent)?.prompt?.prompt ?? '' : '';
       const sid = parent?.sid ?? randomUUID();
       const t = await ask(ctx, p.prompt, sid, { surface: p.surface, history: parent ? [{ role: 'user', content: parentPrompt }, { role: 'assistant', content: parent.answer }] : [] });
-      answers.set(c.id, { answer: t.answer, sid });
+      recordAnswer(ctx, c.id, { answer: t.answer, sid });
       const m = measured(c, t);
       if (t.error) return { ...m, pass: null, failures: [`error: ${t.error}`] };
       if (turnUsage(t.usage).fallback) return { ...m, pass: false, failures: [`answered by fallback ${turnUsage(t.usage).answer_model ?? '?'}`] };
+      if (turnUsage(t.usage).planner_fallback) return { ...m, pass: false, failures: [`planned by fallback ${turnUsage(t.usage).planner_model ?? '?'} (a planner attempt failed)`] };
       const g = gradeCompetition(p, { answer: t.answer, evidence: evidenceText(t.evidence), tools: t.evidence.map((e) => e.tool), actions: t.actions }, { profileTrade: ctx.args['profile-trade'] ?? null });
       const cev = evidenceText(t.evidence);
       const axes = mergeAxes(axesFromChecks(g.checks.map((x) => ({ id: x.check, pass: x.pass }))),

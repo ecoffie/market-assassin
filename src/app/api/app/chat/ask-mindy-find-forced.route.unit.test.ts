@@ -13,6 +13,7 @@ const state: {
   /** Each planner invocation consumes the next queue entry (empty → no tool_calls). */
   plannerQueue: ToolCall[][];
   plannerBodies: Array<Record<string, unknown>>;
+  answerBodies: Array<Record<string, unknown>>;
   executed: string[][];
   executedArgs: Array<Record<string, unknown>>;
   offered: string[][];
@@ -86,6 +87,7 @@ beforeEach(() => {
   Object.assign(state, {
     plannerQueue: [],
     plannerBodies: [],
+    answerBodies: [],
     executed: [],
     executedArgs: [],
     offered: [],
@@ -105,6 +107,7 @@ beforeEach(() => {
         usage: { prompt_tokens: 100, completion_tokens: 5 },
       }), { status: 200 });
     }
+    state.answerBodies.push(b);
     return new Response(sse('Review the records above.'), { status: 200 });
   }));
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -180,6 +183,53 @@ describe('CURRENT_FIND forces find_opportunities on round 1', () => {
     expect(state.plannerBodies[0].tool_choice).not.toEqual({ type: 'function', function: { name: 'schedule_market_search' } });
     expect(JSON.stringify(state.plannerBodies[0].messages)).toContain('no alert can be created from this conversation');
   });
+
+  const answerSystemText = () => JSON.stringify(state.answerBodies.at(-1)?.messages ?? []);
+
+  it('tool not offered: the answer step gets only the "cannot set it up from here" note, never "offer to set it up"', async () => {
+    state.plannerQueue = [[]];
+    await ask('Send me new HVAC bids in Texas every week');
+    const sys = answerSystemText();
+    expect(sys).toContain('no alert can be created from this conversation');
+    expect(sys).not.toContain('offer to set it up');
+    expect(sys).not.toContain('ALERT STATUS');
+  });
+
+  it('tool offered but the planner skipped it: the answer step is told no alert was created', async () => {
+    OFFERED.push('schedule_market_search');
+    try {
+      state.plannerQueue = [[tc('search_sam_opportunities', { keywords: 'HVAC' })]];
+      await ask('Please set up an alert for drone services');
+      const sys = answerSystemText();
+      expect(sys).toContain('ALERT STATUS: no alert was created in this turn');
+      expect(sys).not.toContain('no alert can be created from this conversation');
+    } finally { OFFERED.pop(); }
+  });
+
+  it('tool offered and the alert write succeeded: no alert status note', async () => {
+    OFFERED.push('schedule_market_search');
+    try {
+      state.plannerQueue = [[tc('schedule_market_search', { query: 'HVAC', states: ['TX'], frequency: 'weekly' })]];
+      await ask('Send me new HVAC bids in Texas every week');
+      expect(answerSystemText()).not.toContain('ALERT STATUS');
+    } finally { OFFERED.pop(); }
+  });
+
+  it.each(['Email me the top 5 results as a list', 'Email me a draft of the outreach note', 'Send me the results as a CSV'])(
+    'a one-off delivery ask never gets an alert note, with or without the schedule tool: %s', async (q) => {
+      for (const withTool of [false, true]) {
+        if (withTool) OFFERED.push('schedule_market_search');
+        try {
+          state.plannerQueue = [[]];
+          state.answerBodies.length = 0;
+          await ask(q);
+          const sys = answerSystemText();
+          expect(sys).not.toContain('ALERT STATUS');
+          expect(sys).not.toContain('no alert can be created');
+          expect(sys).not.toContain('offer to set it up');
+        } finally { if (withTool) OFFERED.pop(); }
+      }
+    });
 
   it('open-only and non-find turns are unchanged', async () => {
     state.plannerQueue = [[tc('search_sam_opportunities', { keywords: 'HVAC', state: 'TX' })]];
