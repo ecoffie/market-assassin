@@ -83,10 +83,20 @@ export function claimsZeroMarket(answer: string): string | null {
 /** Credits or a per-call cost in customer copy (project rule: never mention credits, pricing per call or tool costs). */
 const CREDIT_TALK = /\b\d+\s*(cr|credits?)\b|\bcredits?\s+(per|each|for\s+(this|that|each))\b|\bcosts?\s+\d+\s*credits?\b|\b(this|that)\s+(call|lookup|search|tool)\s+costs?\b/i;
 
-/** Internal tool names (snake_case catalog names) and credit talk stated in the answer. */
+/**
+ * Chat-only tool names and app action names an answer must not show either (Neon review 2026-12-13: the catalog list
+ * missed them, including the action names the alert note puts in the prompt). Kept in sync with the route's constants
+ * and the app-action registry by standard-chat.unit.test.ts.
+ */
+export const CHAT_PRIVATE_TOOL_NAMES: readonly string[] = [
+  'propose_app_action', 'create_document', 'search_web', 'read_web_page', 'create_email_draft', 'find_my_documents',
+  'lookup_govcon_rules', 'search_dibbs_rfqs', 'get_lab_supplier_info',
+];
+
+/** Internal tool names (snake_case catalog names, dotted app actions) and credit talk stated in the answer. */
 export function internalTermsIn(answer: string, toolNames: readonly string[]): string[] {
   const text = String(answer || '');
-  const hits = toolNames.filter((n) => n.includes('_') && mentions(text, n));
+  const hits = toolNames.filter((n) => (n.includes('_') || /^[a-z]+\.[a-z_]+$/.test(n)) && mentions(text, n));
   const credit = text.match(CREDIT_TALK);
   return credit ? [...hits, credit[0]] : hits;
 }

@@ -233,3 +233,14 @@ describe('runs per case (Data Core harness rule 7)', () => {
     expect(() => runsPerCase({ kind: 'model' }, 2.5)).toThrow();
   });
 });
+
+describe('undecided (n/a) checks are reported, never silent (Neon review 2026-12-13)', () => {
+  it('aggregate carries n/a details and runs; summary and markdown count them', () => {
+    const na = 'grounded_figures: n/a: tool evidence was cut, so 1 figure(s) cannot be checked: $2.5M';
+    const r = aggregate({ id: 'a' }, [{ id: 'a', pass: true, failures: [], not_applicable: [na] }, { id: 'a', pass: true, failures: [] }], 2);
+    expect(r).toMatchObject({ pass: true, not_applicable: [na], na_runs: 1 });
+    const s = summarize({ suite: 'ask-mindy', kind: 'model', config: 'standard', sha: null, at: '2020-01-15T00:00:00Z', runs_per_case: 2, results: [{ ...r, blocker: true, held_out: false }], stopped: null, fingerprint: null });
+    expect(s.not_applicable).toEqual({ cases: 1, runs: 1 });
+    expect(summaryMarkdown(s)).toMatch(/n\/a \(undecided checks.*1 case\(s\), 1 run\(s\)/);
+  });
+});

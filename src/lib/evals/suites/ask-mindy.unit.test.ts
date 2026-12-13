@@ -2,10 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ChatTurn } from '@/lib/chat/eval/chat-client';
 
 let next: (msg: string, headers: Record<string, string>) => ChatTurn;
-const calls: Array<{ message: string; headers: Record<string, string>; history?: unknown[] }> = [];
+const calls: Array<{ message: string; headers: Record<string, string>; history?: unknown[]; sessionId?: string }> = [];
 vi.mock('@/lib/chat/eval/chat-client', () => ({
-  askChat: vi.fn(async (o: { message: string; extraHeaders: Record<string, string>; history?: unknown[] }) => {
-    calls.push({ message: o.message, headers: o.extraHeaders, history: o.history });
+  askChat: vi.fn(async (o: { message: string; extraHeaders: Record<string, string>; history?: unknown[]; sessionId?: string }) => {
+    calls.push({ message: o.message, headers: o.extraHeaders, history: o.history, sessionId: o.sessionId });
     return next(o.message, o.extraHeaders);
   }),
 }));
@@ -151,6 +151,23 @@ describe('ask-mindy model suite', () => {
     await suite.runCase(parent, ctx());
     await suite.runCase(child, ctx());
     expect(calls.at(-1)!.history).toHaveLength(2);
+  });
+
+  it('a follow-up run n continues parent run n (its own conversation), never the last parent run (Neon 2026-12-13)', async () => {
+    const s2 = askMindySuite();
+    const child = s2.cases().find((c) => c.id === 'std:follow-up-state')!;
+    const parent = s2.cases().find((c) => c.id === child.parent)!;
+    next = () => turn({ answer: `answer ${calls.length}`, usage: usage('luna-low') });
+    await s2.runCase(parent, ctx());
+    await s2.runCase(parent, ctx());
+    const parentSids = calls.slice(-2).map((x) => x.sessionId);
+    await s2.runCase(child, ctx());
+    await s2.runCase(child, ctx());
+    const childCalls = calls.slice(-2);
+    expect(new Set(parentSids).size).toBe(2);
+    expect(childCalls.map((x) => x.sessionId)).toEqual(parentSids);
+    const parentAnswers = childCalls.map((x) => (x.history as Array<{ content: string }>)[1].content);
+    expect(new Set(parentAnswers).size).toBe(2);
   });
 
   describe('benchmark set (deterministic first, then the cross-family judge)', () => {

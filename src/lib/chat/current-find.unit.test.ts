@@ -34,6 +34,8 @@ import {
   inheritFindIntent,
   FEDERAL_MARKET_PROFILE_CHAT_CONTRACT,
   alertsNoteForTurn,
+  alertAnswerNote,
+  isRecurringDeliveryRequest,
 } from './tool-selection';
 import {
   RBA_FEDERAL_MARKET_PROFILE_PROMPT,
@@ -801,5 +803,85 @@ describe('alertsNoteForTurn (alert ask on a turn without schedule_market_search)
   it('does not point to an app action the page cannot take', () => {
     const note = alertsNoteForTurn(ask, ['find_opportunities', 'propose_app_action'], false);
     expect(note).toMatch(/no alert can be created/);
+  });
+});
+
+describe('forcing guards (Neon review 2026-12-13): never force a write or a find the ask did not ask for', () => {
+  const OFFER = ['find_opportunities', 'schedule_market_search'];
+  const forcedFor = (text: string, prior?: string) => {
+    const offer = { intent: prior ? inheritFindIntent(text, prior) : classifyFindIntent(text), openOnly: false, federalMarketProfile: false, marketResearch: false };
+    return findToolForcedForTurn(offer, OFFER, text) ?? scheduleToolForcedForTurn(text, OFFER);
+  };
+
+  it.each([
+    'What is the difference between an RFP and an RFQ?',
+    'Who is the current contracting officer at Fort Bragg?',
+    'What is the current hourly rate for a janitor in Florida?',
+    'How much is the VA currently spending on janitorial services?',
+    'Show me my active pursuits in my pipeline',
+    'Is our SAM.gov registration currently active?',
+    "What is the current status of this year's NDAA?",
+  ])('not forced to find: %s', (q) => {
+    expect(forcedFor(q)).not.toBe('find_opportunities');
+  });
+
+  it.each(['What about contacts in Georgia?', 'What about hourly rates in Georgia?', 'And who won those?'])(
+    'a follow-up asking for something else is not forced to find: %s', (q) => {
+      expect(forcedFor(q, 'We do commercial landscaping and want to work with the Army')).not.toBe('find_opportunities');
+    });
+
+  it('the trained finds stay forced', () => {
+    expect(forcedFor('We do commercial landscaping and want to work with the Army')).toBe('find_opportunities');
+    expect(forcedFor('What about in Georgia?', 'We do commercial landscaping and want to work with the Army')).toBe('find_opportunities');
+    expect(forcedFor('Show me HVAC work in Texas')).toBe('find_opportunities');
+    expect(forcedFor("What's available for janitorial work in Florida?")).toBe('find_opportunities');
+    expect(forcedFor('I sell janitorial services and want to sell to the VA, and who is the contact for the top one')).toBe('find_opportunities');
+  });
+
+  it.each([
+    'Notify me when W912DY26R0001 gets an amendment',
+    'Alert me when the NDAA is signed',
+    'Email me when you finish drafting my capability statement',
+    'Keep me updated on our Fort Bragg pursuit',
+    'Can you set up an alert for expiring VA janitorial contracts?',
+  ])('never forced to the alert write: %s', (q) => {
+    expect(scheduleToolForcedForTurn(q, OFFER)).toBeNull();
+  });
+
+  it.each([
+    'Send me new HVAC bids in Texas every week',
+    'I want weekly alerts for HVAC bids in Texas',
+    'Create a weekly alert for HVAC bids in Texas',
+    'We do HVAC in Texas - send me new bids every week',
+    'Alert me when new janitorial work is posted at the VA',
+  ])('alert setup is forced to schedule_market_search: %s', (q) => {
+    expect(scheduleToolForcedForTurn(q, OFFER)).toBe('schedule_market_search');
+  });
+
+  it.each(['We do daily janitorial cleaning and want to work with the VA', 'We provide monthly pest control services in Texas'])(
+    'a trade that mentions daily/monthly is not an alert ask: %s', (q) => {
+      expect(isRecurringDeliveryRequest(q)).toBe(false);
+      expect(alertsNoteForTurn(q, ['find_opportunities'])).toBeNull();
+    });
+
+  it('a daily-service trade with a buyer is still forced to find', () => {
+    expect(forcedFor('We do daily janitorial cleaning and want to work with the VA')).toBe('find_opportunities');
+  });
+});
+
+describe('alertAnswerNote (answer step: never claim an alert that was not created)', () => {
+  const ask = 'Send me new HVAC bids in Texas every week';
+  it('no note once the alert write succeeded', () => {
+    expect(alertAnswerNote(ask, [{ tool: 'schedule_market_search', status: 'success' }])).toBeNull();
+  });
+  it('a skipped or failed alert write gets the honest note', () => {
+    expect(alertAnswerNote(ask, [])).toMatch(/no alert was created/);
+    expect(alertAnswerNote(ask, [{ tool: 'schedule_market_search', status: 'failed' }])).toMatch(/no alert was created/);
+  });
+  it('a proposed app action is waiting for confirmation, not created', () => {
+    expect(alertAnswerNote(ask, [{ tool: 'propose_app_action', status: 'success' }])).toMatch(/ready for them to confirm/);
+  });
+  it('no note on a non-alert ask', () => {
+    expect(alertAnswerNote('Show me HVAC work in Texas', [])).toBeNull();
   });
 });

@@ -51,6 +51,8 @@ export interface CaseOutcome {
   error?: string | null;
   /** Registered check results (checks/registry.ts). Absent when no check ran. */
   checks?: CheckResult[];
+  /** Checks that could not be decided on this turn (e.g. figures behind a cut tool result): `id: detail`. */
+  not_applicable?: string[];
 }
 
 export interface SuiteContext {
@@ -115,6 +117,8 @@ export interface CaseResult extends CaseOutcome {
   held_out: boolean;
   runs: number;
   passes: number;
+  /** Runs that had at least one undecided (n/a) check. */
+  na_runs?: number;
 }
 
 export interface SuiteRun {
