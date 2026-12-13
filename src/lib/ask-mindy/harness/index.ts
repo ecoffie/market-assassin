@@ -20,7 +20,7 @@ import { factViolations } from '@/lib/chat/eval/benchmark-grade';
 import { CLAUDE_FAST_MODEL } from '@/lib/llm/claude-models';
 import { nameViolations } from './names';
 import {
-  claimFixV2, continuationV2, DEPTH_METHOD, FIRST_VALUE_NUDGE, FIRST_VALUE_RULES, finalStepV2, NO_EXTRA_PASSES, promptRequirementsV2, requirementsForV2, statusV2, UNCITED, type ToolCallEvidence,
+  claimFixV2, continuationV2, DEPTH_METHOD, FIRST_VALUE_NUDGE, FIRST_VALUE_RULES, FIRST_VALUE_TOOLS, firstValueStyle, finalStepV2, NO_EXTRA_PASSES, promptRequirementsV2, requirementsForV2, statusV2, UNCITED, type ToolCallEvidence,
 } from './requirements';
 
 export const HARNESS_MAX_CONTINUATIONS = 2;
@@ -55,6 +55,8 @@ export interface HarnessController {
    */
   onAnswer(answer: string, calls: ToolCallEvidence[]): string | null;
   log: HarnessLogEntry[];
+  /** When set, the only tools this turn is offered (first value: find_opportunities). */
+  onlyTools?: string[];
 }
 
 /**
@@ -71,6 +73,7 @@ export function createHarness(question: string, opts: { attachments?: string; co
     type: reqs.type,
     systemAddition: NO_EXTRA_PASSES.has(reqs.type) ? FIRST_VALUE_RULES : `Research method:\n${DEPTH_METHOD}\n\n${promptRequirementsV2(reqs.requirements)}`,
     log,
+    ...(NO_EXTRA_PASSES.has(reqs.type) ? { onlyTools: FIRST_VALUE_TOOLS } : {}),
     onAnswer(answer, calls) {
       const st = statusV2(reqs.requirements, calls);
       // Never after the final step (Gemini review of #3355): the turn is being written up, not researched further.
@@ -88,6 +91,7 @@ export function createHarness(question: string, opts: { attachments?: string; co
         ...factViolations({ answer, evidence, attachments: opts.attachments ?? '' }),
         ...nameViolations(answer, `${evidence}\n${opts.attachments ?? ''}\n${question}\n${opts.context ?? ''}`),
         ...uncitedToolContacts(answer, evidence, `${opts.attachments ?? ''}\n${question}\n${opts.context ?? ''}`).map((e) => `${UNCITED}${e}`),
+        ...(fixedCalls ? firstValueStyle(answer, question) : []),
       ];
       const rewrite = v.length > 0 && !rewritten;
       log.push({ step: 'claim_check', violations: v.slice(0, 20), rewrite });
