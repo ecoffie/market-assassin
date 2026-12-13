@@ -188,6 +188,9 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedOffices('Contact the small business office at Marine Corps Base Camp Lejeune.', 'Marine Corps Base Camp Lejeune')).toEqual(['small business office at Marine Corps Base Camp Lejeune']);
     expect(ungroundedOffices('Contact the small business office at Marine Corps Base Camp Lejeune.', 'Marine Corps Base Camp Lejeune Small Business Office')).toEqual([]);
     expect(ungroundedOffices('Contact the Air Force small business office.', '')).toEqual([]);
+    expect(ungroundedOffices('Contact the small business office at Air Force Plant 42.', 'Air Force Plant 4 small business office')).toEqual(['small business office at Air Force Plant 42']);
+    expect(ungroundedOffices('Contact the small business office at Air Force Plant 42.', 'Air Force Plant 42 small business office')).toEqual([]);
+    expect(ungroundedOffices('Call the Air Force Plant 42 small business office.', 'Air Force Plant 4 small business office')).toEqual(['Air Force Plant 42 small business office']);
     expect(ungroundedOffices('Then visit the Directorate of Public Works at Fort Bragg.', ev)).toEqual(['Directorate of Public Works at Fort Bragg']);
     expect(ungroundedOffices("Ask the agency's small business office for a meeting.", ev)).toEqual([]);
     expect(ungroundedOffices('Dear Small Business Office,\nWe provide grounds work.', ev)).toEqual([]);
