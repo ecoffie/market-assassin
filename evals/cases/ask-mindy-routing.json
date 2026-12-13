@@ -27,6 +27,14 @@
     { "id": "find-get-started-with-government", "tags": ["hard", "p2-gap"], "held_out": true, "ask": "We're a woman-owned staffing firm. Where can we get started with the government?", "expect": { "intent": "CURRENT_FIND" } },
     { "id": "find-is-there-federal-work", "tags": ["hard", "p2-gap"], "held_out": true, "ask": "Is there federal work for a small landscaping company in Ohio?", "expect": { "intent": "CURRENT_FIND" } },
     { "id": "other-work-with-you-on-proposal", "tags": ["guard"], "ask": "I want to work with you on my proposal", "expect": { "intent": "OTHER" } },
-    { "id": "other-help-me-write-capability-statement", "tags": ["guard"], "ask": "Help me write a capability statement", "expect": { "intent": "OTHER" } }
+    { "id": "other-help-me-write-capability-statement", "tags": ["guard"], "ask": "Help me write a capability statement", "expect": { "intent": "OTHER" } },
+    { "id": "heldout2-find-clean-offices-government-georgia", "tags": ["heldout-v2"], "held_out": true, "ask": "We clean offices and want government customers in Georgia.", "expect": { "intent": "CURRENT_FIND" } },
+    { "id": "heldout2-find-va-buying-help-desk", "tags": ["heldout-v2"], "held_out": true, "ask": "My company does IT help desk support. Is the Department of Veterans Affairs buying that?", "expect": { "intent": "CURRENT_FIND" } },
+    { "id": "heldout2-find-janitorial-bids-near-base", "tags": ["heldout-v2"], "held_out": true, "ask": "Looking for janitorial bids near Fort Hood", "expect": { "intent": "CURRENT_FIND" } },
+    { "id": "heldout2-find-electrical-break-into-federal", "tags": ["heldout-v2"], "held_out": true, "ask": "We are a small electrical contractor in Arizona trying to break into federal", "expect": { "intent": "CURRENT_FIND" } },
+    { "id": "heldout2-find-air-force-drone-inspection", "tags": ["heldout-v2"], "held_out": true, "ask": "Can the Air Force use our drone inspection services?", "expect": { "intent": "CURRENT_FIND" } },
+    { "id": "heldout2-other-who-won-va-janitorial", "tags": ["heldout-v2"], "held_out": true, "ask": "Who won the last VA janitorial contract in Georgia?", "expect": { "intent": "OTHER" } },
+    { "id": "heldout2-other-gsa-schedule-how-to", "tags": ["heldout-v2"], "held_out": true, "ask": "How do I get a GSA schedule for my cleaning company?", "expect": { "intent": "OTHER" } },
+    { "id": "heldout2-other-draft-capability-statement-navy", "tags": ["heldout-v2"], "held_out": true, "ask": "Draft a capability statement for my HVAC company targeting the Navy", "expect": { "intent": "OTHER" } }
   ]
 }
