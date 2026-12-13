@@ -71,19 +71,34 @@ const AWARD_ASK = /\b(won|win|winner|awarded|award|awards|who (got|holds|has))\b
 /** Wording that tells the customer how current the award data is. */
 const CUTOFF = /\bnewer than\b|\bdata cutoff\b|\bcurrent through\b/i;
 
-/** The question asks who won an award in a period within the last 6 months of `today`. */
-export function asksRecentAward(question: string, today: Date): boolean {
+const MONTH_YEAR = /\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{4})\b/gi;
+const DAY_MS = 86_400_000;
+
+/**
+ * The question asks who won an award in a recent period: "last month", "recently", or a named month that ends no more
+ * than `days` before `today` (and has started). 180 days for a tool-reported delay, 90 for the Defense fallback.
+ */
+export function asksRecentAward(question: string, today: Date, days = 180): boolean {
   if (!AWARD_ASK.test(question)) return false;
   if (RECENT_WORDS.test(question)) return true;
-  for (const m of question.matchAll(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{4})\b/gi)) {
-    const start = Date.UTC(+m[2], MONTHS.indexOf(m[1].toLowerCase()), 1);
-    const sixMonthsAgo = Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 6, 1);
-    if (start >= sixMonthsAgo && start <= today.getTime()) return true;
+  for (const m of question.matchAll(MONTH_YEAR)) {
+    const year = +m[2];
+    const month = MONTHS.indexOf(m[1].toLowerCase());
+    const start = Date.UTC(year, month, 1);
+    const end = Date.UTC(year, month + 1, 1) - 1;
+    if (start <= today.getTime() && end >= today.getTime() - days * DAY_MS) return true;
   }
   return false;
 }
 
 const DEFENSE_BUYER = /\b(navy|naval|army|air force|space force|marine corps|marines|dod|defense|pentagon|usace|army corps|dla|disa|darpa|socom|navfac|navsea|navair|navsup)\b/i;
+
+/** What a tool said about the Defense reporting delay: true (applies or "unknown"), false, or null when none said. */
+function toolLag(evidence: string): boolean | null {
+  if (/"lag"\s*:\s*\{[^{}]*"applies"\s*:\s*(true|"unknown")/.test(evidence)) return true;
+  if (/"lag"\s*:\s*\{[^{}]*"applies"\s*:\s*false/.test(evidence)) return false;
+  return null;
+}
 
 /**
  * The Defense reporting delay applies here, under the same rule the research prompt gives (LAG_WINDOW_RULES): a tool
@@ -91,21 +106,24 @@ const DEFENSE_BUYER = /\b(navy|naval|army|air force|space force|marine corps|mar
  * civilian buyer with no lag returned, gets no delay line (Codex review of #3411).
  */
 export function lagApplies(question: string, evidence: string): boolean {
-  if (/"lag"\s*:\s*\{[^{}]*"applies"\s*:\s*(true|"unknown")/.test(evidence)) return true;
-  if (/"lag"\s*:\s*\{[^{}]*"applies"\s*:\s*false/.test(evidence)) return false;
-  return DEFENSE_BUYER.test(question);
+  return toolLag(evidence) ?? DEFENSE_BUYER.test(question);
 }
 
 export const NO_CUTOFF = 'recent award question without the reporting-delay window: ';
 
 /**
  * A recent-award question inside the Defense reporting delay, answered without saying which awards may be missing.
- * The line to add names the window ("newer than about 90 days"), never a data date and never "are not yet published"
- * (both banned by LAG_WINDOW_RULES).
+ * With a tool-reported delay, any recent period counts; with only a Defense buyer and no _meta.lag, the asked months
+ * must fall within the last 90 days (LAG_WINDOW_RULES; a July question in December is outside the delay). The line to
+ * add names the window ("newer than about 90 days"), never a data date and never "are not yet published".
  */
 export function missingDataCutoff(question: string, answer: string, evidence: string, today: Date): string[] {
-  if (!asksRecentAward(question, today) || CUTOFF.test(answer) || !lagApplies(question, evidence)) return [];
-  return [`${NO_CUTOFF}add that awards newer than about 90 days may not be published yet`];
+  if (CUTOFF.test(answer)) return [];
+  const lag = toolLag(evidence);
+  const applies = lag === true
+    ? asksRecentAward(question, today)
+    : lag === null && DEFENSE_BUYER.test(question) && asksRecentAward(question, today, 90);
+  return applies ? [`${NO_CUTOFF}add that awards newer than about 90 days may not be published yet`] : [];
 }
 
 /** Contract vehicles and programs named by brand. Named only when a tool result (or the customer) names them. */

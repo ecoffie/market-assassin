@@ -71,6 +71,13 @@ describe('r10:R10 run 1: a recent Defense award "not found" without the delay wi
     expect(lagApplies('Who won the Navy award last month?', '{"_meta":{"lag":{"rule":"dod_90_day","applies":false}}}')).toBe(false);
     expect(lagApplies('Who won the VA award last month?', '{"_meta":{"lag":{"rule":"dod_90_day","applies":"unknown"}}}')).toBe(true);
   });
+  it('Defense fallback only for months inside the last 90 days; a tool-reported delay keeps the wider window (Codex review)', () => {
+    const july = 'Who won the Navy janitorial award in July 2026?';
+    expect(missingDataCutoff(july, 'The records searched do not identify a winner.', '{"results":[]}', today)).toEqual([]);
+    expect(missingDataCutoff(july, 'The records searched do not identify a winner.', '{"_meta":{"lag":{"applies":true}}}', today)).toHaveLength(1);
+    expect(missingDataCutoff('Who won the Navy janitorial award in September 2026?', 'No winner found.', '{"results":[]}', today)).toHaveLength(1);
+    expect(missingDataCutoff('Who won the Navy janitorial award in January 2027?', 'No winner found.', '{"results":[]}', today)).toEqual([]);
+  });
   it('is quiet when the answer already names the window', () => {
     expect(missingDataCutoff(q, `${answer} Awards newer than about 90 days may not appear yet.`, '', today)).toEqual([]);
   });
