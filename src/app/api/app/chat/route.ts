@@ -82,7 +82,7 @@ import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
 import { createContactFilter } from '@/lib/chat/contact-filter';
 import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, resolveAnswerReasoningEffort, type PlannerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
-import { stagingModelConfig, STAGING_CONFIG_HEADER } from '@/lib/chat/staging-model-config';
+import { stagingModelConfig, STAGING_CONFIG_HEADER, plannerClaudeEffort } from '@/lib/chat/staging-model-config';
 import { customerErrorMessage } from '@/lib/chat/customer-errors';
 import { boundToolResult, perResultBudget } from '@/lib/chat/bound-tool-result';
 import {
@@ -104,6 +104,8 @@ import {
   federalMarketProfileWriteupNote,
   isFederalMarketProfileRequest,
   isMarketResearchRequest,
+  findToolForcedForTurn,
+  scheduleToolForcedForTurn,
   SAM_ONLY_TOOL,
   MARKET_REPORT_TOOL,
   AWARD_HISTORY_TOOL,
@@ -377,7 +379,8 @@ GROUNDING:
 YOUR DATA TOOLS:
 You have a LARGE toolset over the federal Data Core — each tool's own description says exactly when to use it. USE them instead of giving generic advice: if a tool can answer a question with real data, call it. Never tell the user to "go check SAM.gov / the panel" for something a tool covers. What you can reach, by category:
 - THEIR OWN account (private): get_my_pipeline (their tracked pursuits/deadlines/stages) and search_my_vault (retrieves the records in their identity, past performance/CPARS, capabilities and team that match a query — always pass what they are asking about; it returns the relevant records, not the whole Vault) and search_my_pursuit_documents (passages from one tracked pursuit's stored RFP/SOW/Q&A/uploads that answer the question — name the pursuit by its title words or pursuit_id). These return ONLY the workspace this user is working in — their own, or a client workspace they are authorized to coach (the result then carries workspace:"client"; say "this client's" rather than "your"). Never anyone else's.
-- ADD / SAVE / TRACK requests: chat cannot write to their pipeline, saved list or alerts. When they ask to add, save or track an opportunity, do NOT stop at "I can't": point them to the step that does it — the "Start pursuit" button on the opportunity's map card (adds it to their pursuits), or "Generate proposal" on that card to start a proposal workspace for it. When the opportunity is attached to this chat (its notice chip shows above the message box), the chip's "Start a proposal" button does both: it saves it to My Pursuits and opens a proposal workspace. For an ongoing alert on a market, offer schedule_market_search.
+- ALERTS: when they ask to be sent new work on a schedule ("send me new X bids every week", "alert me when…"), call schedule_market_search: it creates the alert. Then say in plain words what was set up (the search, how often, where it is sent). Never say you cannot set up alerts, and never write a tool name in the answer.
+- ADD / SAVE / TRACK requests: chat cannot write to their pipeline or saved list. When they ask to add, save or track an opportunity, do NOT stop at "I can't": point them to the step that does it — the "Start pursuit" button on the opportunity's map card (adds it to their pursuits), or "Generate proposal" on that card to start a proposal workspace for it. When the opportunity is attached to this chat (its notice chip shows above the message box), the chip's "Start a proposal" button does both: it saves it to My Pursuits and opens a proposal workspace. For an ongoing alert on a market, set it up as described under ALERTS.
 - OPPORTUNITIES: open SAM.gov solicitations (general + by buying office), agency forecasts, expiring/recompete contracts, IDV/GWAC vehicles, grants.
   ⚠️ LABEL THE TYPE of every opportunity you list — never blend them into one flat list. There are three distinct kinds, and mixing them misleads the user:
     • OPEN — a posted solicitation you can bid on now. It HAS a SAM.gov link + a response deadline. CTA: bid / view the solicitation.
@@ -1964,6 +1967,14 @@ export async function POST(request: NextRequest) {
           if (forceCreate) turnTrace.notices.push(revision ? 'revision:create_document_forced' : 'sectioned_report:create_document_forced');
           if (forceMarketReport) turnTrace.notices.push('market_research:generate_market_report_forced');
           if (fmpPhaseForce) turnTrace.notices.push(`federal_market_profile:phase_forced:${fmpPhaseForce}`);
+          // CURRENT_FIND (own or inherited): round 1 must call find_opportunities first (P2). A request to set up an alert
+          // calls schedule_market_search instead. Never re-forced in round 2.
+          const offeredNames = ALL_TOOL_DEFS.map((d) => String((d.function as { name?: string })?.name ?? ''));
+          const roundOneFree = !forceCreate && !forceMarketReport && !fmpPhaseForce && !reducedCardTurn;
+          const findForceTool = roundOneFree
+            ? findToolForcedForTurn(toolOffer, offeredNames, customerAskForContract) ?? scheduleToolForcedForTurn(customerAskForContract, offeredNames)
+            : null;
+          if (findForceTool) turnTrace.notices.push(findForceTool === 'find_opportunities' ? 'current_find:find_forced' : 'alert_setup:schedule_forced');
           let forcedToolName: string | null = forceCreate
             ? CREATE_DOCUMENT
             : forceMarketReport
@@ -1986,6 +1997,8 @@ export async function POST(request: NextRequest) {
             if (!plannerFit.fits) return { ok: false, status: null, detail: `request_too_large: est ${plannerFit.estimate} > budget ${plannerFit.budget} tokens` };
             const plannerMessages = plannerFit.messages;
             const requireTools = !plannerOpts.forceAutoToolChoice && !forcedToolName && OPP_INTENT;
+            // The tool this call must use: the turn's forced tool, else find on a round-1 CURRENT_FIND call.
+            const choiceName = forcedToolName ?? (!plannerOpts.forceAutoToolChoice && findForceTool ? findForceTool : null);
             try {
               if (t.provider === 'anthropic') {
                 const sys = plannerMessages.find((m) => m.role === 'system')?.content || '';
@@ -1994,12 +2007,14 @@ export async function POST(request: NextRequest) {
                   .map((m) => ({ role: m.role, content: m.content }));
                 // Benchmark staging config (preview only): an explicit Claude effort means thinking is on, and forced
                 // tool_choice cannot be combined with thinking, so the planner runs on auto. Production: unchanged.
-                const stagingClaudeEffort = staging?.config.claudeEffort;
-                const forced = (requireTools || !!forcedToolName) && anthropicSupportsForcedToolChoice(t.model) && !stagingClaudeEffort;
+                // A planner call with a tool it MUST call (find on a CURRENT_FIND turn, an alert, a forced report) runs
+                // without the effort setting, so the forced choice holds on a Claude arm too (the answer step keeps it).
+                const stagingClaudeEffort = plannerClaudeEffort(staging?.config.claudeEffort, choiceName);
+                const forced = (requireTools || !!choiceName) && anthropicSupportsForcedToolChoice(t.model) && !stagingClaudeEffort;
                 const cbody: Record<string, unknown> = {
                   model: t.model, max_tokens: plannerMaxTokens, system: sys,
                   messages: convo, tools: anthropicTools,
-                  tool_choice: forced ? (forcedToolName ? { type: 'tool', name: forcedToolName } : { type: 'any' }) : { type: 'auto' },
+                  tool_choice: forced ? (choiceName ? { type: 'tool', name: choiceName } : { type: 'any' }) : { type: 'auto' },
                 };
                 if (/haiku-4-5|sonnet-4-|opus-4-[0-5]|claude-3/i.test(t.model)) cbody.temperature = 0;
                 if (stagingClaudeEffort) {
@@ -2034,7 +2049,7 @@ export async function POST(request: NextRequest) {
                   // OPP_INTENT (Andre fix) → 'required' so an opportunity search can't decline the tool.
                   // Round 2 passes forceAutoToolChoice so OPP_INTENT cannot force a second call.
                   tools: ALL_TOOL_DEFS,
-                  tool_choice: forcedToolName ? { type: 'function', function: { name: forcedToolName } } : requireTools ? 'required' : 'auto',
+                  tool_choice: choiceName ? { type: 'function', function: { name: choiceName } } : requireTools ? 'required' : 'auto',
                 }),
               });
               if (r.ok) {

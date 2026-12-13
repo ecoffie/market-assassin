@@ -84,7 +84,7 @@ const GENERIC_BUYER_SIGNAL = /\b(federal|government|govt|agenc(?:y|ies)|military
 
 /** The turn asks for something other than finding work: a document, a report, a price, a record, an account step. */
 const OTHER_ASK_SIGNAL =
-  /\b(write|draft|rewrite|review|capability statement|proposal|reports?|pric(?:e|es|ing)|rates?|average|cost|holds?|held|won|wins|incumbents?|your|yours|show me how|breakdown|find out|disputes?|default|protests?|litigation|in progress|past|prior|previous|history|historical|awarded|awards|completed|closed|expired|award history|naics codes?|psc codes?|register|registration|status|profile|tell me about|compare|explain|what is|define|competitors?|(?:which|what|list|find|top) (?:[a-z-]+ ){0,3}(?:companies|contractors|vendors|firms|primes|subs|offices|buying offices|contracting officers|contacts|people))\b/i;
+  /\b(write|draft|rewrite|review|capability statement|proposal|reports?|pric(?:e|es|ing)|rates?|average|cost|holds?|held|won|wins|incumbents?|your|yours|show me how|breakdown|find out|disputes?|default|protests?|litigation|in progress|past|prior|previous|history|historical|awarded|awards|completed|closed|expired|award history|naics codes?|psc codes?|register|registration|status|profile|tell me about|compare|explain|what is|define|competitors?|how much|spen[dt]|spending|obligat\w*|budgets?|who (?:has|have)|(?:biggest|largest|leading|main|major) (?:[a-z-]+ ){0,3}(?:companies|contractors|vendors|firms|primes)|(?:which|what|list|find|top) (?:[a-z-]+ ){0,3}(?:companies|contractors|vendors|firms|primes|subs|offices|buying offices|contracting officers|contacts|people))\b/i;
 
 /**
  * Structural CURRENT_FIND (loop 2, 2026-12-12): a phrase list only learns the wordings it is shown (cycles 2-5 fixed
@@ -254,6 +254,60 @@ export function filterToolsForTurn<T extends { function?: Record<string, unknown
     });
   }
   return { defs: kept, removed, intent, openOnly, marketResearch, federalMarketProfile };
+}
+
+/**
+ * The tool the round-1 planner must call on this turn, or null (tool_choice as before). A CURRENT_FIND turn, including
+ * one inherited from the previous question ("What about in Georgia?"), calls find_opportunities first: P2 says ONE find,
+ * first, before anything else. Before this, only the older OPP_INTENT regex forced a tool, so "We do commercial
+ * landscaping and want to work with the Army" (no opportunity noun) ran on tool_choice:auto and gpt-4o answered from
+ * memory with no tool, and the Georgia follow-up called get_buying_offices (standard-chat baseline, 2026-12-13, 0/3 each).
+ * Not when the customer limited the search to open solicitations (search_sam_opportunities answers that), not on a
+ * Federal Market Profile or packaged market report turn (they force their own tool), and only when find is offered.
+ */
+/**
+ * The customer wants new results delivered on a schedule, not a list now: "send me new HVAC bids in Texas every week",
+ * "alert me when…", "email me daily". Mindy answers that with schedule_market_search, so find is never forced on it
+ * (re-run 2026-12-13: forcing find made std:action-weekly-alerts list bids and never set the alert, 0/3).
+ */
+export const RECURRING_DELIVERY_SIGNAL =
+  /\b(every\s+(?:day|week|weekday|morning|month|monday|tuesday|wednesday|thursday|friday)|each\s+(?:day|week|morning|month)|weekly|daily|monthly|alerts?\s+(?:me|for|when|on)|set\s+(?:up\s+)?(?:an?\s+)?alerts?|notify\s+me|email\s+me|keep\s+me\s+(?:posted|updated)|subscribe|save\s+(?:this|the|my|a)\s+search|whenever\s+(?:a\s+)?new|as\s+(?:soon\s+as\s+)?new)\b/i;
+
+export function isRecurringDeliveryRequest(customerText: string): boolean {
+  return RECURRING_DELIVERY_SIGNAL.test(String(customerText || ''));
+}
+
+export const SCHEDULE_TOOL = 'schedule_market_search';
+
+/**
+ * A request to SET UP new-work delivery, phrased as an instruction: "send me new HVAC bids in Texas every week",
+ * "alert me when…", "set up an alert for…", "save this search with weekly alerts". Narrower than
+ * RECURRING_DELIVERY_SIGNAL because it forces a write: a how-to question ("how do I get alerts?") and a change to an
+ * existing alert (update/stop/pause/cancel/delete) never match.
+ */
+const ALERT_SETUP_SIGNAL =
+  /^\s*(?:please\s+|can\s+you\s+|could\s+you\s+)?(?:(?:send|email|text)\s+me\b.*\b(?:every|each|weekly|daily|monthly|when|whenever|as\s+soon\s+as)\b|(?:alert|notify)\s+me\b|set\s+(?:me\s+)?up\s+(?:an?\s+|with\s+)?(?:\w+\s+)?alerts?\b|set\s+(?:an?\s+)?(?:\w+\s+)?alerts?\b|save\s+(?:this|the|my)\s+search\b|keep\s+me\s+(?:posted|updated)\b)/i;
+const ALERT_CHANGE_OR_HOWTO = /\b(how\s+(?:do|can|would)\s+i|update|change|edit|stop|pause|cancel|delete|remove|unsubscribe|turn\s+off)\b/i;
+
+/**
+ * Round-1 tool for a request to set up an alert: schedule_market_search, when it is offered (with app actions on, the
+ * write is owned by the proposed action and the tool is not offered, so nothing is forced). Re-run 2 (2026-12-13):
+ * on tool_choice auto, gpt-4o skipped the tool in 1 of 3 runs, said it could not set alerts and named the tool.
+ */
+export function scheduleToolForcedForTurn(customerText: string, offeredToolNames: readonly string[]): typeof SCHEDULE_TOOL | null {
+  const t = String(customerText || '');
+  if (!ALERT_SETUP_SIGNAL.test(t) || ALERT_CHANGE_OR_HOWTO.test(t)) return null;
+  return offeredToolNames.includes(SCHEDULE_TOOL) ? SCHEDULE_TOOL : null;
+}
+
+export function findToolForcedForTurn(
+  offer: Pick<ReturnType<typeof filterToolsForTurn>, 'intent' | 'openOnly' | 'federalMarketProfile' | 'marketResearch'>,
+  offeredToolNames: readonly string[],
+  customerText = '',
+): typeof FIND_TOOL | null {
+  if (offer.intent !== 'CURRENT_FIND' || offer.openOnly || offer.federalMarketProfile || offer.marketResearch) return null;
+  if (isRecurringDeliveryRequest(customerText)) return null;
+  return offeredToolNames.includes(FIND_TOOL) ? FIND_TOOL : null;
 }
 
 /** Tools whose company/name arg can hit the wrong firm if a trade alias is used alone. */

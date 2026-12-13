@@ -73,3 +73,12 @@ describe('benchmark staging configs: research model (preview only)', () => {
   });
 });
 
+
+describe('plannerClaudeEffort (standard chat, 2026-12-13)', () => {
+  it('a planner call that must use a named tool runs without effort, so the forcing holds on a Claude arm', async () => {
+    const { plannerClaudeEffort } = await import('./staging-model-config');
+    expect(plannerClaudeEffort('medium', 'find_opportunities')).toBeUndefined();
+    expect(plannerClaudeEffort('medium', null)).toBe('medium');
+    expect(plannerClaudeEffort(undefined, 'schedule_market_search')).toBeUndefined();
+  });
+});

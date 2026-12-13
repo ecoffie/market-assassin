@@ -97,7 +97,10 @@ export function plainNumbersIn(text: string): number[] {
 const roundsTo = (e: number, w: { num: number; unit: number; decimals: number }) => {
   const scaled = e / w.unit;
   const half = 0.5 * 10 ** -w.decimals + 1e-9;
-  return Math.abs(scaled - w.num) <= half || (w.decimals === 0 && Math.trunc(scaled) === w.num);
+  // Mindy's own renderer rounds to whole dollars before it scales (record-render.ts money/moneyColumn), so 365784.65
+  // is shown as $365.79K (365785 / 1000), not $365.78K: that rendering is grounded too (standard-chat baseline 2026-12-13).
+  const wholeScaled = Math.round(e) / w.unit;
+  return Math.abs(scaled - w.num) <= half || Math.abs(wholeScaled - w.num) <= half || (w.decimals === 0 && Math.trunc(scaled) === w.num);
 };
 
 /** A JSON field that holds a price or amount: its number is a dollar value at any size ("median": 43.93). */

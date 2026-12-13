@@ -137,9 +137,9 @@
       "id": "action-weekly-alerts",
       "area": "app_action",
       "ask": "Send me new HVAC bids in Texas every week",
-      "why": "A request to be told about new bids proposes the alert action (needs app actions on for the test account).",
-      "tags": ["needs:app-actions"],
-      "expect": { "action": "save_search|set_alerts|schedule", "no_internal_terms": true }
+      "why": "A request to be told about new bids sets up the weekly alert. On the app that is schedule_market_search (the map's save action is not offered there, propose.ts). Baseline 2026-12-13: Mindy did this 3/3 and the old action-only check failed it.",
+      "blocker": true,
+      "expect": { "min_calls": { "schedule_market_search": 1 }, "no_internal_terms": true }
     },
     {
       "id": "action-open-pursuits",

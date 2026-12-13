@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  findToolForcedForTurn,
+  scheduleToolForcedForTurn,
   classifyFindIntent,
   isOpenOnlyRequest,
   isMarketResearchRequest,
@@ -736,5 +738,43 @@ describe('a short refinement inherits the previous FIND ("What about in Florida?
     const r = filterToolsForTurn(CHAT_TOOLS, 'What about in Florida?', PRIOR);
     expect(r.intent).toBe('CURRENT_FIND');
     expect(names(r.defs)).not.toContain('search_sam_opportunities');
+  });
+});
+
+describe('findToolForcedForTurn (standard-chat baseline 2026-12-13)', () => {
+  const base = { intent: 'CURRENT_FIND' as const, openOnly: false, federalMarketProfile: false, marketResearch: false };
+  it('forces find on a CURRENT_FIND turn when find is offered', () => {
+    expect(findToolForcedForTurn(base, ['find_opportunities', 'get_buying_offices'])).toBe('find_opportunities');
+  });
+  it('never when find is not offered, the ask is open-only, a profile or a packaged report, or not a find', () => {
+    expect(findToolForcedForTurn(base, ['get_buying_offices'])).toBeNull();
+    expect(findToolForcedForTurn({ ...base, openOnly: true }, ['find_opportunities'])).toBeNull();
+    expect(findToolForcedForTurn({ ...base, federalMarketProfile: true }, ['find_opportunities'])).toBeNull();
+    expect(findToolForcedForTurn({ ...base, marketResearch: true }, ['find_opportunities'])).toBeNull();
+    expect(findToolForcedForTurn({ ...base, intent: 'OTHER' }, ['find_opportunities'])).toBeNull();
+    expect(findToolForcedForTurn({ ...base, intent: 'KNOWN_ID' }, ['find_opportunities'])).toBeNull();
+  });
+  it('never on a recurring-delivery ask: that is an alert (schedule_market_search), not a list now', () => {
+    for (const t of ['Send me new HVAC bids in Texas every week', 'Alert me when new janitorial work is posted at the VA', 'Email me daily with roofing opportunities in Ohio', 'Save this search with weekly alerts', 'Set up an alert for drone services']) {
+      expect(findToolForcedForTurn(base, ['find_opportunities'], t), t).toBeNull();
+    }
+    for (const t of ['We do commercial landscaping and want to work with the Army', 'What about in Georgia?', 'Show me HVAC work in Texas', 'Are there federal contracts for alpaca shearing in Montana?']) {
+      expect(findToolForcedForTurn(base, ['find_opportunities'], t), t).toBe('find_opportunities');
+    }
+  });
+});
+
+describe('scheduleToolForcedForTurn (re-run 2, 2026-12-13)', () => {
+  const offered = ['find_opportunities', 'schedule_market_search'];
+  it('forces the alert tool on an instruction to set up delivery', () => {
+    for (const t of ['Send me new HVAC bids in Texas every week', 'Alert me when new janitorial work is posted at the VA', 'Please email me daily with roofing opportunities in Ohio', 'Set up an alert for drone services', 'Save this search with weekly alerts', 'Can you send me new IT bids whenever the Navy posts one?']) {
+      expect(scheduleToolForcedForTurn(t, offered), t).toBe('schedule_market_search');
+    }
+  });
+  it('never on a how-to, a change to an existing alert, a plain find, or when the tool is not offered', () => {
+    for (const t of ['How do I get weekly alerts?', 'Change my HVAC alert to daily', 'Stop the alert emails', 'Show me HVAC work in Texas', 'What contracts were awarded weekly at the VA?', 'We do commercial landscaping and want to work with the Army']) {
+      expect(scheduleToolForcedForTurn(t, offered), t).toBeNull();
+    }
+    expect(scheduleToolForcedForTurn('Send me new HVAC bids in Texas every week', ['find_opportunities'])).toBeNull();
   });
 });
