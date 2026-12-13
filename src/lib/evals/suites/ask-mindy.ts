@@ -39,6 +39,7 @@ import { JUDGE_MODEL_DEFAULT } from '@/lib/chat/eval/benchmark-judge';
 import { RESEARCH_ENGINE_NOTICE } from '@/lib/ask-mindy/research-mode';
 import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '@/lib/chat/staging-model-config';
 import { turnUsage, r10Score, judgeFamilyConflict } from '@/lib/chat/eval/eval-run';
+import { longestOutputs, longestOutputLines, type TracedTurn } from '@/lib/chat/eval/longest-output';
 import { costOf } from '@/lib/llm/usage-cost';
 import { normalizeUsage } from '@/lib/llm/usage-normalize';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from '../types';
@@ -123,6 +124,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
   // Loop 2: the turn the current case sent (cases run one at a time), and runs per config × case for trace names.
   let current: { turn: ChatTurn; message: string } | null = null;
   const runCounter = new Map<string, number>();
+  // Every turn sent per config (a follow-up's parent too: its output is real), for the longest-output report (#3331).
+  const tracedTurns = new Map<string, TracedTurn[]>();
+  let currentCaseId = '';
   // Catalog tool names an answer must never show a customer (standard chat copy rule).
   let names: string[] | null = null;
   const toolNames = () => (names ??= [...TIER0_TOOL_DEFS, ...listMcpTools()].map((d) => {
@@ -152,6 +156,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     // And the reverse: a standard-path arm answered by research mode measured the wrong model.
     if (!turn.error && !config.startsWith('research-') && config !== 'current' && notices.includes(RESEARCH_ENGINE_NOTICE)) turn.error = `config ${config}: answered by research mode, not the configured model (preview lacks the staging research skip?)`;
     current = { turn, message };
+    const list = tracedTurns.get(config) ?? [];
+    list.push({ id: currentCaseId, events: turn.usage });
+    tracedTurns.set(config, list);
     return turn;
   }
 
@@ -195,8 +202,15 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         },
       };
     },
+    runReport(config) {
+      const turns = tracedTurns.get(config ?? 'current');
+      if (!turns?.length) return null;
+      const report = longestOutputs(turns);
+      return { json: { longest_output: report }, lines: longestOutputLines(report) };
+    },
     async runCase(c, ctx) {
       current = null;
+      currentCaseId = c.id;
       const outcome = await runOne(c, ctx);
       const sent = current as { turn: ChatTurn; message: string } | null;
       // A case that never reached the chat route (refused host, missing parent) has no trace to write.

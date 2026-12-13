@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aggregate, runSuite, runsPerCase, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker } from './harness';
+import { aggregate, runSuite, runsPerCase, summarize, summaryMarkdown, summaryFileJson, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker } from './harness';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from './types';
 
 const ctx = (over: Partial<SuiteContext> = {}): SuiteContext => {
@@ -134,6 +134,23 @@ describe('summary', () => {
   it('no successful task: cost per success is unknown (null), not $0 or infinity', async () => {
     const run = await runSuite(suiteOf([{ id: 'a' }], (x) => ({ id: x.id, pass: false, failures: [], cost_usd: 0.01 }), 'model'), ctx(), { runs: 1 });
     expect(summarize(run).cost.per_success_usd).toBeNull();
+  });
+});
+
+describe('summary file (#3331 longest-output report)', () => {
+  it('without a suite extra the file is byte-identical to the old { ...summary, fingerprint }; an extra is appended after, never overriding', async () => {
+    const run = await runSuite(suiteOf([{ id: 'a', blocker: true }, { id: 'b' }], (c) => ({ id: c.id, pass: c.id === 'a', failures: [], cost_usd: 0.01 })), ctx());
+    const s = summarize(run);
+    const fp = { git: { sha: 'abc', dirty: false } } as unknown as Parameters<typeof summaryFileJson>[1];
+    const old = JSON.stringify({ ...s, fingerprint: fp }, null, 2);
+    expect(JSON.stringify(summaryFileJson(s, fp), null, 2)).toBe(old);
+    expect(JSON.stringify(summaryFileJson(s, fp, null), null, 2)).toBe(old);
+    expect(JSON.stringify(summaryFileJson(s, undefined), null, 2)).toBe(JSON.stringify({ ...s, fingerprint: undefined }, null, 2));
+    const withExtra = summaryFileJson(s, fp, { longest_output: { rows: [], untraced_turns: 0 }, passed: 999 });
+    // Every existing key keeps its value and position; the new key comes last.
+    expect(JSON.stringify(withExtra, null, 2).startsWith(old.slice(0, -2))).toBe(true);
+    expect(Object.keys(withExtra)).toEqual([...Object.keys(s), 'fingerprint', 'longest_output']);
+    expect(withExtra.passed).toBe(s.passed);
   });
 });
 

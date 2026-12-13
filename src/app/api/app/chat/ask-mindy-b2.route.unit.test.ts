@@ -349,6 +349,22 @@ describe('B2: staging usage trace', () => {
     vi.stubEnv('VERCEL_ENV', 'production');
     expect((await ask('How do I write a capability statement?')).events.some((e) => e.type === 'trace_usage')).toBe(false);
   });
+
+  it('#3331: trace_usage lists each planner call with the output ceiling it sent, and the answer step its ceiling', async () => {
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true');
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    const tu = (await ask('How do I write a capability statement?')).events.find((e) => e.type === 'trace_usage') as unknown as {
+      planner: { model: string; calls: Array<{ model: string; completion_tokens: number | null; max_tokens: number; finish_reason: string | null }> };
+      answer: { max_tokens: number };
+    };
+    // One call per planner round that returned output; this mock reports no usage, so its size is unknown (null), never 0.
+    expect(tu.planner.calls.length).toBeGreaterThan(0);
+    for (const c of tu.planner.calls) {
+      expect(c).toMatchObject({ model: tu.planner.model, completion_tokens: null, finish_reason: null });
+      expect([1024, 4096, 8192]).toContain(c.max_tokens);
+    }
+    expect(tu.answer.max_tokens).toBe(2048);
+  });
 });
 
 describe('Benchmark: preview-only Claude answer arm', () => {
@@ -399,6 +415,9 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     expect(events.filter((e) => e.type === 'token').map((e) => e.content).join('')).toContain('Claude answered from the records.');
     const usage = events.find((e) => e.type === 'trace_usage');
     expect(usage.answer).toMatchObject({ provider: 'anthropic', model: 'claude-opus-5-5', fallback: false, finish_reason: 'stop', usage: { prompt_tokens: 1000, completion_tokens: 42, cached_input_tokens: 100 } });
+    // #3331: the ceiling each call SENT (thinking headroom included), and each planner call's own output.
+    expect(usage.answer.max_tokens).toBe(answer[0].body.max_tokens);
+    expect(usage.planner.calls).toEqual(planner.map((p) => ({ model: 'claude-opus-5-5', completion_tokens: 5, max_tokens: p.body.max_tokens, finish_reason: 'end_turn' })));
   });
 
   it('is never reachable on production: the header is ignored and CHAT_ANSWER_FALLBACKS cannot name Claude', async () => {

@@ -84,6 +84,12 @@ export interface Suite<C extends EvalCase = EvalCase> {
    * establish is null (never invented). Absent = the harness records only SHA, case inputs and case ids.
    */
   fingerprintInputs?(ctx: SuiteContext): FingerprintInputs;
+  /**
+   * Extra per-config report a suite measured while its cases ran (Ask Mindy: longest output per model and step).
+   * `json` is appended to the summary file AFTER its existing keys; `lines` are printed after the summary. Absent or
+   * null = nothing extra (the summary file and printed report are unchanged).
+   */
+  runReport?(config: string | null): { json: Record<string, unknown>; lines: string[] } | null;
 }
 
 export interface FingerprintInputs {

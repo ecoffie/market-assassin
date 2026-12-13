@@ -265,6 +265,16 @@ function consistencyLine(s: RunSummary): string {
   return `consistency pass^${k} ${c.pass_all_k.passed}/${c.pass_all_k.cases} · pass@${k} ${c.pass_any_k.passed}/${c.pass_any_k.cases} · per-run ${c.per_run.passed}/${c.per_run.runs}${rate} · cost/successful task ${perSuccess}`;
 }
 
+/**
+ * The summary-<config>.json body: the summary and fingerprint exactly as before, then a suite's extra report keys
+ * (Suite.runReport) appended after them, never overriding one. No extra = byte-identical to the summary alone.
+ */
+export function summaryFileJson(s: RunSummary, fp: RunFingerprint | null | undefined, extra?: Record<string, unknown> | null): Record<string, unknown> {
+  const base: Record<string, unknown> = { ...s, fingerprint: fp };
+  for (const [k, v] of Object.entries(extra ?? {})) if (!(k in base)) base[k] = v;
+  return base;
+}
+
 export function summaryMarkdown(s: RunSummary, fp?: RunFingerprint | null): string {
   const axes = Object.entries(s.axes).map(([k, v]) => `${k} ${v.passed}/${v.total}`).join(' · ');
   return [
