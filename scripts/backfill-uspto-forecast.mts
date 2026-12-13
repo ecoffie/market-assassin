@@ -38,5 +38,11 @@ const out = await runPublisherBackfill(
     return missing.length ? { ok: false, detail: `${missing.length} of ${ids.length} rows missing after load` } : { ok: true };
   },
 );
-console.log(`\nLoaded and reconciled. USPTO is ${out.state}; proposed floor ${out.proposedFloor}.`);
-console.log('Activate explicitly: npx tsx --env-file=.env.local scripts/forecast-publisher-floor.ts --activate USPTO --after last --reason "USPTO forecast onboarded" --go');
+if (String(out.state) === 'loaded_without_floor') { // set by runPublisherBackfill once #3380 is merged
+  // Before 20260924_saved_search_forecast_watermark.sql: no floor table, so no floor step (nothing is alertable yet).
+  console.log(`\nLoaded and reconciled. No alert-floor table yet (that migration is not applied), so there is no floor step and nothing is alertable. Boundary: ${out.proposedFloor}.`);
+  console.log('When the migration is applied: add USPTO to FORECAST_SOURCE_AGENCY_CODES with its identity, then seed its floor (scripts/forecast-publisher-floor.ts --seed).');
+} else {
+  console.log(`\nLoaded and reconciled. USPTO is ${out.state}; proposed floor ${out.proposedFloor}.`);
+  console.log('Activate explicitly: npx tsx --env-file=.env.local scripts/forecast-publisher-floor.ts --activate USPTO --after last --reason "USPTO forecast onboarded" --go');
+}
