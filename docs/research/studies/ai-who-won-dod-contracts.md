@@ -2,10 +2,17 @@
 
 *Mindy Institute study draft, 2026-12-13. Not published. Publishing is Eric's call.*
 
+## Without web search vs with it
+
+| Nine everyday models, 60 recent DoD awards each, asked carefully | Right (company and amount) | Wrong company named |
+|---|---|---|
+| **Without web search** | **0 of 540** | 3 |
+| **With web search** | **437 of 540 (81%)** | 8 |
+
 ## What to do differently
 
-1. **Turn web search on.** Without it, no model knew who won any of these contracts: all nine models answered
-   "unknown" on all 60 when asked carefully. With web search, most found most of them.
+1. **Turn web search on.** Without it, no model could name a single winner: every model answered "unknown" (Llama 4
+   Maverick named a wrong company 3 times). With web search, 437 of 540 answers were fully right.
 2. **Give the contract number and ask for three things: the winner, the amount and the source link.** Asked plainly
    ("Who won DoD contract X and for how much?"), models often named the winner but dropped or garbled the amount.
    GPT-4o went from 52 fully right to 33, Sonnet 5.5 from 53 to 19, Luna from 55 to 42.
