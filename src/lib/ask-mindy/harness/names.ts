@@ -36,6 +36,8 @@ const GENERIC = new Set([
   'small business office', 'contracting office', 'program office', 'buying office', 'field office',
   'office of small business programs', 'office of small and disadvantaged business utilization', 'small business administration',
   'department of defense', 'general services administration', 'office of management and budget', 'government accountability office',
+  // A military service is an agency, not a name Mindy could invent ("It is a Navy and Marine Corps buy"; re-run 3, B3).
+  'marine corps', 'navy and marine corps', 'us marine corps', 'army corps of engineers', 'us army corps of engineers',
 ]);
 
 // A word: no '.' inside, so a span never runs across a sentence boundary ("Texas. Fort Invented"; Gemini review of
@@ -47,7 +49,13 @@ const SPAN = new RegExp(`\\b${CAP}(?:[ \\t]+(?:${LINK}[ \\t]+)*${CAP})*${SUFFIX_
 
 const stripPossessive = (w: string) => w.replace(/['’]s$/i, '');
 const bare = (w: string) => stripPossessive(w.replace(/[.,]+$/, ''));
-const norm = (s: string) => s.toLowerCase().replace(/['’]s\b/g, '').replace(/[’']/g, "'").replace(/[.,]/g, '').replace(/\s+/g, ' ').trim();
+/**
+ * Lower case, no possessive or punctuation, single spaces, " & " joined ("R&D" = "R & D"), and the long forms of legal
+ * suffixes as SAM writes them ("ALLPRO STAFFNET LIMITED-LIABILITY COMPANY" = "AllPro Staffnet LLC"; re-run 3, r10:R1).
+ */
+const norm = (s: string) => s.toLowerCase().replace(/['’]s\b/g, '').replace(/[’']/g, "'").replace(/[.,]/g, '')
+  .replace(/\s*&\s*/g, '&').replace(/\blimited[- ]liability company\b/g, 'llc').replace(/\bincorporated\b/g, 'inc')
+  .replace(/\bcorporation\b/g, 'corp').replace(/\s+/g, ' ').trim();
 
 function isOrgName(span: string): boolean {
   const words = span.split(/\s+/).map(bare);
@@ -89,7 +97,9 @@ const ROLE_WORDS = new Set(['incumbent', 'holder', 'awardee', 'winner', 'prime',
 const AGENCY_PREFIX = new Set(['USDA', 'NASA', 'USACE', 'DOD', 'DOE', 'DHS', 'DOJ', 'DOI', 'DOT', 'VA', 'GSA', 'DLA', 'DISA', 'HHS', 'EPA', 'NAVFAC', 'NAVSEA', 'NAVAIR', 'NAVSUP', 'USAF', 'USMC', 'USCG', 'SOCOM', 'CMS', 'NIH', 'FAA', 'DOS', 'USPS']);
 const STATUS_SUFFIX = new Set(['SDVOSB', 'VOSB', 'WOSB', 'EDWOSB', 'HUBZONE', '8(A)']);
 const LEAD_TOKEN = (w: string) => ROLE_WORDS.has(bare(w).toLowerCase()) || AGENCY_PREFIX.has(bare(w).toUpperCase());
-const TAIL_TOKEN = (w: string) => /&/.test(w) || STATUS_SUFFIX.has(bare(w).toUpperCase());
+const STATE_CODES = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR GU VI'.split(' '));
+/** A trailing state code is a location, not part of the name ("Fort Campbell TN", "Stennis Space Center MS"). */
+const TAIL_TOKEN = (w: string) => /&/.test(w) || STATUS_SUFFIX.has(bare(w).toUpperCase()) || STATE_CODES.has(bare(w));
 
 /**
  * The pieces of a name span to ground: a span the regex joined across a possessive ("HP Group's Camp Lejeune"), an
@@ -118,7 +128,8 @@ function pieces(name: string): string[] {
     const ws = p.split(/\s+/).filter(Boolean);
     while (ws.length > 2 && LEAD_TOKEN(ws[0])) ws.shift();
     while (ws.length > 2 && TAIL_TOKEN(ws[ws.length - 1])) ws.pop();
-    return stripPossessive(ws.join(' '));
+    // "Fort Bragg-area", "Norfolk-based": the place is the name, the suffix is description.
+    return stripPossessive(ws.join(' ')).replace(/-(area|based|region)$/i, '');
   }).filter((p) => isOrgName(p));
 }
 
