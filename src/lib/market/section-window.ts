@@ -66,10 +66,15 @@ export function checkSectionsAgainstTotal(opts: {
   const exceeds = total != null && max != null && max > total;
   let note: string | null = null;
   if (exceeds) {
+    const sectionsDesc = `${opts.sectionsWindow?.label ?? 'an unstated window'}${opts.sectionsWindow?.scope ? ` (${opts.sectionsWindow.scope})` : ''}`;
+    const headlineDesc = opts.headlineWindow || 'an unstated window';
     if (same === false) {
-      note = `This table covers ${opts.sectionsWindow!.label}${opts.sectionsWindow!.scope ? ` (${opts.sectionsWindow!.scope})` : ''}; the headline total covers ${opts.headlineWindow}. They are different periods, so a buyer here can exceed the headline — the figures are not comparable.`;
-    } else {
+      note = `This table covers ${sectionsDesc}; the headline total covers ${headlineDesc}. They are different periods, so a buyer here can exceed the headline — the figures are not comparable.`;
+    } else if (same === true) {
       note = 'A buying sub-agency here exceeds the headline total for the same window. The two figures disagree, so treat both as unverified.';
+    } else {
+      // Either window names no fiscal year we can read: we do not know whether the periods match, so say exactly that.
+      note = `A buying sub-agency here exceeds the headline total. This table covers ${sectionsDesc}; the headline total covers ${headlineDesc}. The periods may differ, so the figures may not be comparable.`;
     }
   }
   return { same_window: same, max_section_amount: max, exceeds_total: exceeds, note };

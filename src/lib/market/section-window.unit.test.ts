@@ -34,6 +34,16 @@ describe('section windows', () => {
     expect(c.note).toMatch(/exceeds the headline total for the same window.*unverified/);
   });
 
+  it('an unreadable window is never claimed to be the same window (Reviewer A on #3428)', () => {
+    for (const headlineWindow of ['3 fiscal years', 'FY23-25', null]) {
+      const c = checkSectionsAgainstTotal({ totalMarket: 109_900_000, headlineWindow, sectionsWindow: SECTIONS, agencyAmounts: [125_700_000] });
+      expect(c.same_window).toBeNull();
+      expect(c.exceeds_total).toBe(true);
+      expect(c.note).not.toMatch(/same window/);
+      expect(c.note).toMatch(/FY2023–2025 \(3 fiscal years\).*periods may differ.*may not be comparable/);
+    }
+  });
+
   it('no note when every buyer is within the total, or the total is unknown (unknown is never 0)', () => {
     expect(checkSectionsAgainstTotal({ totalMarket: 200, headlineWindow: HEADLINE, sectionsWindow: SECTIONS, agencyAmounts: [150, 20] }).note).toBeNull();
     const unknown = checkSectionsAgainstTotal({ totalMarket: null, headlineWindow: HEADLINE, sectionsWindow: SECTIONS, agencyAmounts: [150] });
