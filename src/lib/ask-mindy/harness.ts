@@ -429,7 +429,7 @@ export function ungroundedPeople(answer: string, evidence: string): string[] {
   // A lookahead so candidates overlap: "Contact John Doe" must still try "John Doe" after "Contact John" fails.
   const person = /\b(?=([A-Z][a-z]+(?:\s+[A-Z]\.)?\s+(?:[A-Z][a-z]+(?:-[A-Z][a-z]+)?|[A-Z]'[A-Z][a-z]+|Mc[A-Z][a-z]+))\b)/g;
   for (const line of answer.split(/\n/)) {
-    if (!/(@|\(\d{3}\)|\d{3}[-.]\d{3}[-.]\d{4}|\bcontact\b|\bpoc\b|\bspecialist\b|\bdirector\b|\bofficer\b|\bliaison\b|\bmanager\b|\bchief\b|\bmeet\b|\bask for\b|\bemail\b)/i.test(line)) continue;
+    if (!/(@|\(\d{3}\)|\d{3}[-.]\d{3}[-.]\d{4}|\bcontact\b|\bcall\b|\breach out\b|\bwrite to\b|\bpoc\b|\bspecialist\b|\bdirector\b|\bofficer\b|\bliaison\b|\bmanager\b|\bchief\b|\bmeet\b|\bask for\b|\bemail\b)/i.test(line)) continue;
     // A full three-part name ("John Michael Smith") that the evidence holds as one person covers its own words, so the
     // overlapping pairs inside it ("Michael Smith") are not checked as separate people.
     const covered: Array<[number, number]> = [];
