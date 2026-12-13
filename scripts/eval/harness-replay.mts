@@ -49,14 +49,19 @@ function main(argv: string[]): number {
   if (argv.includes('--json')) { console.log(JSON.stringify(rows, null, 2)); return 0; }
   for (const r of rows) {
     const acted = r.violations.length + r.loop.length;
-    const mark = r.saved_pass === false ? (acted ? 'FAIL→flagged' : 'FAIL→MISSED ') : (acted ? 'pass→flagged' : 'pass        ');
+    // A null verdict is an ungraded run (timeout, missing model identity, grading skipped or failed): not a pass.
+    const mark = r.saved_pass === false ? (acted ? 'FAIL→flagged' : 'FAIL→MISSED ')
+      : r.saved_pass === true ? (acted ? 'pass→flagged' : 'pass        ')
+      : (acted ? 'ungraded→flg' : 'ungraded    ');
     console.log(`${mark}  ${r.file.padEnd(52)} ${r.type.padEnd(22)} ${r.violations.length}`);
     if (r.saved_pass === false) for (const f of r.saved_failures) console.log(`      saved: ${f.slice(0, 150)}`);
     for (const v of r.violations) console.log(`      now:   ${v.slice(0, 200)}`);
     for (const v of r.loop) console.log(`      loop:  ${v}`);
   }
-  const failed = rows.filter((r) => r.saved_pass === false), passed = rows.filter((r) => r.saved_pass !== false);
-  console.log(`\nfailed runs flagged ${failed.filter((r) => r.violations.length + r.loop.length).length}/${failed.length}; passed runs flagged ${passed.filter((r) => r.violations.length + r.loop.length).length}/${passed.length}`);
+  const acted = (xs: ReplayRow[]) => xs.filter((r) => r.violations.length + r.loop.length).length;
+  const failed = rows.filter((r) => r.saved_pass === false), passed = rows.filter((r) => r.saved_pass === true);
+  const ungraded = rows.filter((r) => r.saved_pass !== true && r.saved_pass !== false);
+  console.log(`\nfailed runs flagged ${acted(failed)}/${failed.length}; passed runs flagged ${acted(passed)}/${passed.length}${ungraded.length ? `; ungraded runs (not counted) ${ungraded.length}` : ''}`);
   return 0;
 }
 
