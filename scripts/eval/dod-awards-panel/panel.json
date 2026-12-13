@@ -1,16 +1,16 @@
 {
- "note": "Everyday models at their default settings (no reasoning-effort override), each with and without web search. No Chinese-origin models (src/lib/llm/model-makers.ts refuses them).",
+ "note": "Models people actually use, at default settings (no reasoning-effort override), each with and without web search. Chosen from usage data (Eric, 2026-12-13): US share ChatGPT 37%, Gemini 35%, Copilot 11%, Claude 6% (StatCounter, Oct 2026); Pew Feb 2026 adults: ChatGPT 44%, Gemini 24%, Copilot 17%, Meta AI 14%, Claude 6%. Free-tier defaults are UNVERIFIED (vendor help pages not checked): ChatGPT free reportedly GPT-6 Luna; Claude.ai Sonnet; Gemini free a lighter model (Hydrogen or a Flash model; both included); Copilot runs OpenAI models; Meta AI runs Llama. Gemma 4 and Mistral Large 4 dropped: little everyday use. No Chinese-origin models (src/lib/llm/model-makers.ts).",
  "models": [
-  { "id": "opus-5.5", "model": "anthropic/claude-opus-5.5" },
-  { "id": "sonnet-5.5", "model": "anthropic/claude-sonnet-5.5" },
-  { "id": "haiku-5.5", "model": "anthropic/claude-haiku-5.5" },
-  { "id": "terra-6.1", "model": "openai/gpt-6.1-terra" },
-  { "id": "luna-6", "model": "openai/gpt-6-luna" },
-  { "id": "gpt-4o", "model": "openai/gpt-4o" },
-  { "id": "gemini-4-neon", "model": "google/gemini-4-neon" },
-  { "id": "gemma-4-31b", "model": "google/gemma-4-31b-it" },
-  { "id": "llama-4-maverick", "model": "meta-llama/llama-4-maverick" },
-  { "id": "mistral-large-4", "model": "mistralai/mistral-large-4-0" }
+  { "id": "luna-6", "model": "openai/gpt-6-luna", "tier": "free", "stands_for": "ChatGPT free, Copilot" },
+  { "id": "sonnet-5.5", "model": "anthropic/claude-sonnet-5.5", "tier": "free", "stands_for": "Claude.ai" },
+  { "id": "gemini-4-hydrogen", "model": "google/gemini-4-hydrogen", "tier": "free", "stands_for": "Gemini app free (unverified)" },
+  { "id": "gemini-3.8-flash", "model": "google/gemini-3.8-flash", "tier": "free", "stands_for": "Gemini app free, lighter (unverified)" },
+  { "id": "llama-4-maverick", "model": "meta-llama/llama-4-maverick", "tier": "free", "stands_for": "Meta AI" },
+  { "id": "haiku-5.5", "model": "anthropic/claude-haiku-5.5", "tier": "free", "stands_for": "cheapest Claude" },
+  { "id": "opus-5.5", "model": "anthropic/claude-opus-5.5", "tier": "paid", "stands_for": "Claude paid" },
+  { "id": "terra-6.1", "model": "openai/gpt-6.1-terra", "tier": "paid", "stands_for": "ChatGPT paid" },
+  { "id": "gemini-4-neon", "model": "google/gemini-4-neon", "tier": "paid", "stands_for": "Gemini paid" },
+  { "id": "gpt-4o", "model": "openai/gpt-4o", "tier": "paid", "stands_for": "older ChatGPT and Copilot model" }
  ],
  "arms": ["memory", "web"]
 }

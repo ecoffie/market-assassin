@@ -32,14 +32,18 @@ rows.push({
   ...tally(g.answers.map((a: { id: string; answer: string }) => score(parseAnswer(a.answer), byId.get(a.id)!))),
 });
 
+const panel = JSON.parse(readFileSync('scripts/eval/dod-awards-panel/panel.json', 'utf8'));
+const tierOf = new Map<string, string>(panel.models.map((m: { id: string; tier: string }) => [m.id, m.tier]));
 const ans = join(DIR, 'answers');
 if (existsSync(ans)) {
   for (const sys of readdirSync(ans).sort()) {
+    const tier = tierOf.get(sys.replace(/\.(memory|web)$/, ''));
+    if (!tier) continue; // a model dropped from the panel (e.g. Gemma 4, Mistral Large 4) is not reported
     const recs = readdirSync(join(ans, sys)).map((f) => JSON.parse(readFileSync(join(ans, sys, f), 'utf8')));
     const parsed = recs.map((r) => (r.error ? null : parseAnswer(r.answer)));
     const costs = recs.map((r) => r.cost_usd);
     rows.push({
-      system: sys,
+      system: `${sys} (${tier} tier)`,
       n: recs.length,
       cost_usd: costs.every((c) => typeof c === 'number') ? Number(costs.reduce((a, b) => a + b, 0).toFixed(4)) : null,
       contaminated: parsed.filter(contaminated).length,
