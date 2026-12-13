@@ -70,7 +70,8 @@ export function createHarness(question: string, opts: { attachments?: string; co
     log,
     onAnswer(answer, calls) {
       const st = statusV2(reqs.requirements, calls);
-      const more = continuations < HARNESS_MAX_CONTINUATIONS ? continuationV2(st, answer) : null;
+      // Never after the final step (Gemini review of #3355): the turn is being written up, not researched further.
+      const more = !finalised && continuations < HARNESS_MAX_CONTINUATIONS ? continuationV2(st, answer) : null;
       log.push({ step: 'status', statuses: st.map((x) => ({ id: x.id, core: x.core, status: x.status })), continued: !!more });
       if (more) { continuations++; return more; }
       const allConfirmed = st.every((x) => x.status === 'confirmed');

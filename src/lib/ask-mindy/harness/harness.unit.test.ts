@@ -227,3 +227,40 @@ describe('review fixes: a cut-off reply never reaches the harness', () => {
     expect(r).toMatchObject({ text: 'Partial answ', truncated: true });
   });
 });
+
+/** Gemini review of 6f4ff2dd (CHANGES REQUESTED): a name never runs across a sentence boundary. */
+describe('review fixes 2: sentence boundaries', () => {
+  const evidence = '{"office":"USACE TULSA DISTRICT","awardee":"ACME FEDERAL SERVICES LLC","site":"FORT HOOD"}';
+  it.each([
+    ['Team with Ridgeline Solutions LLC. They hold three awards.', ['Ridgeline Solutions LLC']],
+    ['Incumbent is Ridgeline Digital Solutions. Consider reaching out.', ['Ridgeline Digital Solutions']],
+    ['Focus on Texas. Fort Invented has two notices.', ['Fort Invented']],
+  ])('ungrounded, flagged: %s', (answer, names) => {
+    expect(nameViolations(answer, evidence)).toEqual((names as string[]).map((n) => `name not in the tool results: ${n}`));
+  });
+  it.each([
+    'Work is at Fort Hood. The office is nearby.',
+    'The incumbent is Acme Federal Services LLC. Contact Tulsa District.',
+    'Focus on Texas. Tulsa District has two notices.',
+    'If Tulsa District reissues it, bid.',
+    'When Fort Hood posts the RFP, respond.',
+  ])('grounded, passes: %s', (answer) => {
+    expect(nameViolations(answer, evidence)).toEqual([]);
+  });
+  it('a dotted initialism and a legal-suffix period still belong to the name', () => {
+    expect(namesIn('Acme Digital, Inc. won it.')).toEqual(['Acme Digital, Inc']);
+  });
+});
+
+describe('review fixes 2: no continuation after the final step', () => {
+  it('once the final step ran, a remaining core gap does not send the model back again', () => {
+    const h = createHarness('Which contracts are expiring?');
+    // Only the recompete tool confirmed; the core "detail" requirement stays not investigated.
+    const calls = [{ tool: 'get_expiring_contracts', result_excerpt: '{"result_state":"results"}' }];
+    expect(h.onAnswer('d1', calls)).toContain('Mindy evidence check'); // continuation 1
+    expect(h.onAnswer('d2', calls)).toContain('Mindy evidence check'); // continuation 2 (cap)
+    expect(h.onAnswer('d3', calls)).toContain('Write the final answer'); // final step
+    const after = h.onAnswer('d4', calls);
+    expect(after === null || !after.includes('Mindy evidence check')).toBe(true);
+  });
+});

@@ -28,6 +28,7 @@ const STARTERS = new Set([
   'contact', 'call', 'email', 'ask', 'reach', 'talk', 'visit', 'team', 'target', 'see', 'meet', 'pitch', 'approach',
   'try', 'watch', 'monitor', 'track', 'start', 'partner', 'work', 'in', 'at', 'on', 'for', 'from', 'with', 'to', 'by',
   'the', 'a', 'an', 'our', 'your', 'their', 'its', 'both', 'each', 'also', 'then', 'next', 'first', 'and', 'of', 'or',
+  'if', 'when', 'while', 'where', 'because', 'since', 'after', 'before', 'although', 'unless', 'until', 'as', 'once',
 ]);
 
 /** Role phrases that describe a kind of office, not a named one. */
@@ -37,7 +38,9 @@ const GENERIC = new Set([
   'department of defense', 'general services administration', 'office of management and budget', 'government accountability office',
 ]);
 
-const CAP = "[A-Z][A-Za-z0-9&'’.-]*";
+// A word: no '.' inside, so a span never runs across a sentence boundary ("Texas. Fort Invented"; Gemini review of
+// #3355). A dotted initialism ("U.S.") is its own token, and a legal suffix keeps its period (SUFFIX_AFTER_COMMA).
+const CAP = "(?:(?:[A-Z]\\.){2,}|[A-Z][A-Za-z0-9&'’-]*)";
 const LINK = '(?:of|and|the|for|de|&)';
 const SUFFIX_AFTER_COMMA = `(?:,[ \\t]*(?:${LEGAL_SUFFIX.map((s) => s.replace(/\./g, '\\.')).join('|')})\\.?(?![A-Za-z]))?`;
 const SPAN = new RegExp(`\\b${CAP}(?:[ \\t]+(?:${LINK}[ \\t]+)*${CAP})*${SUFFIX_AFTER_COMMA}`, 'g');
