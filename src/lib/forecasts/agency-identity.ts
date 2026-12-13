@@ -270,6 +270,21 @@ export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
     anchor: { kind: 'bureau_component', components: ['USCIS'] },
     coverage: 'represented', confidence: 'deterministic', auditedRows: 116 },
 
+  // MEASURED 2026-12-13 from the live DHS APFS list the daily sync reads (apfs-era.dhs.gov/api/apfs-public/forecasts/all,
+  // 671 rows): component "DHS HQ" + "DHS HQ/…" = 57 rows (CISA 23, MGMT 22, S&T 5, bare 5, OPA 1, OPO 1); "DHS HQ/CISA" = 23.
+  // USAspending names DHS headquarters buying "Office of Procurement Operations" ($3.9B FY2025, coverage census): the
+  // requirement offices under DHS HQ (OCFO, OCIO, Federal Protective Service, OBIM, CISA divisions) are the customers OPO
+  // buys for. The OPO→"DHS HQ" mapping is inferred from those offices, so high_confidence, not deterministic. The floors
+  // come from the source list; `npm run verify:forecast-agency` re-proves them against the database.
+  { key: 'DHS_HQ', label: 'DHS Headquarters (Office of Procurement Operations)', parent: 'DHS', parentSourceAgency: 'DHS',
+    aliases: ['OFFICE OF PROCUREMENT OPERATIONS', 'DHS OFFICE OF PROCUREMENT OPERATIONS', 'DHS HQ', 'DHS HEADQUARTERS', 'DHS OPO'],
+    anchor: { kind: 'bureau_component', components: ['DHS HQ'] },
+    coverage: 'represented', confidence: 'high_confidence', auditedRows: 57 },
+  { key: 'CISA', label: 'Cybersecurity and Infrastructure Security Agency', parent: 'DHS', parentSourceAgency: 'DHS',
+    aliases: ['CISA', 'CYBERSECURITY AND INFRASTRUCTURE SECURITY AGENCY', 'CYBERSECURITY INFRASTRUCTURE SECURITY AGENCY'],
+    anchor: { kind: 'bureau_component', components: ['DHS HQ/CISA'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 23 },
+
   // ── HHS — source-native "HHS <COMPONENT>" ─────────────────────────────────────────────
   { key: 'CMS', label: 'Centers for Medicare & Medicaid Services', parent: 'HHS', parentSourceAgency: 'HHS',
     aliases: ['CMS', 'CENTERS FOR MEDICARE AND MEDICAID SERVICES', 'CENTERS FOR MEDICARE MEDICAID SERVICES', 'MEDICARE AND MEDICAID'],

@@ -157,8 +157,8 @@ describe('coverage honesty', () => {
   });
   it('the 32 deterministic children are marked as such', () => {
     const det = FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'deterministic');
-    expect(det).toHaveLength(32);
-    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(35);
+    expect(det).toHaveLength(33); // +CISA, 2026-12-13
+    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(37); // +DHS_HQ +CISA
   });
 });
 
