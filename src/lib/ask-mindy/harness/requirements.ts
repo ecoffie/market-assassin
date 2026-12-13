@@ -14,7 +14,7 @@
  */
 
 import { classifyFindIntent } from '@/lib/chat/tool-selection';
-import { BAD_ID, BAD_VEHICLE, KEYWORD_STYLE, NO_CUTOFF, NONE_IN_LIST } from './checks';
+import { BAD_ID, BAD_VEHICLE, DATA_DATE, KEYWORD_STYLE, NO_CUTOFF, NONE_IN_LIST, ROUNDED } from './checks';
 import { P2_JARGON, P2_QUALIFICATION, questionSentences } from '@/lib/evals/trajectory';
 
 export const DEPTH_METHOD = [
@@ -247,8 +247,10 @@ export const claimFixV2 = (violations: string[]) => {
   const cutoff = take(NO_CUTOFF);
   const vehicles = take(BAD_VEHICLE);
   const keywords = take(KEYWORD_STYLE);
+  const dataDates = take(DATA_DATE);
+  const rounded = take(ROUNDED);
   const absence = violations.filter((v) => v.startsWith('unsupported_absence'));
-  const PREFIXES = [UNCITED, P2_STYLE, BAD_ID, NONE_IN_LIST, NO_CUTOFF, BAD_VEHICLE, KEYWORD_STYLE, 'unsupported_absence'];
+  const PREFIXES = [UNCITED, P2_STYLE, BAD_ID, NONE_IN_LIST, NO_CUTOFF, BAD_VEHICLE, KEYWORD_STYLE, DATA_DATE, ROUNDED, 'unsupported_absence'];
   const bad = violations.filter((v) => !PREFIXES.some((p) => v.startsWith(p)));
   return [
     bad.length ? `Mindy claim check: these figures, dates or contacts are not in the tool evidence: ${bad.slice(0, 12).join('; ')}. Remove only these, or replace them with values from the tool results.` : '',
@@ -258,6 +260,8 @@ export const claimFixV2 = (violations: string[]) => {
     cutoff.length ? `Mindy reporting-delay check: this asks about a recent Defense award. Add one plain line: awards newer than about 90 days may not be published yet. Give no data date, and never say an award is not yet published.` : '',
     vehicles.length ? `Mindy name check: ${vehicles.join('; ')}. Do not name the vehicle; say "an order under contract <the parent vehicle number in the record>" instead.` : '',
     keywords.length ? `Mindy keyword check: ${keywords.join('; ')}.` : '',
+    dataDates.length ? `Mindy date check: these phrases date Mindy's data: ${dataDates.slice(0, 6).join('; ')}. Never say how current the data is. For a contract or order's end date write "current period ends <date>".` : '',
+    rounded.length ? `Mindy figure check: ${rounded.slice(0, 6).join('; ')}. Write the exact figure in both places.` : '',
     uncited.length ? `Mindy citation check: these contacts are in the tool results but their line has no citation marker: ${uncited.slice(0, 12).join('; ')}. Keep each contact and add on its line the [n] of the source it came from (the notice or page), listed in Sources.` : '',
     style.length ? `Mindy first-answer check: ${style.join('; ')}. Replace those terms with plain words (or drop them), and end with exactly one question.` : '',
     'Keep every other record and sentence exactly as it is, and return the full answer.',

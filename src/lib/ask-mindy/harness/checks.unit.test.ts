@@ -9,7 +9,7 @@ import { claimViolations, createHarness } from './index';
 import { nameViolations } from './names';
 import { claimFixV2, firstValueStyle, requirementsForV2 } from './requirements';
 import {
-  asksRecentAward, keywordAnswerIssues, lagApplies, keywordsNarrowedByCaller, missingDataCutoff, noneClaimsInListing, ungroundedVehicles, unsupportedIds,
+  asksRecentAward, dataDateWording, roundedFigures, keywordAnswerIssues, lagApplies, keywordsNarrowedByCaller, missingDataCutoff, noneClaimsInListing, ungroundedVehicles, unsupportedIds,
 } from './checks';
 
 const RECORD = '{"contract_id":"CONT_AWD_15JA6623F00000024_1501_47QREA22D001L_4732","piid":"15JA6623F00000024","incumbent_name":"CONCORD PROFESSIONAL SERVICES, INC.","description":"FRAUD EXAMINER INVESTIGATOR SERVICES","total_obligation":507509.08,"period_of_performance_current_end":"2027-03-14","place_of_performance_state":"TN"}';
@@ -165,5 +165,44 @@ describe('claimViolations on a whole saved answer (r10:R1 run 1 shape)', () => {
     const v = claimViolations(R1_Q, 'recompete', answer, [{ tool: 'get_expiring_contracts', result_excerpt: ev }], { today: new Date('2026-12-13') });
     expect(v.some((x) => x.startsWith('identifier not in the tool results: 15JA7523F00000024'))).toBe(true);
     expect(v.some((x) => x.startsWith('says nothing was found while listing records'))).toBe(true);
+  });
+});
+
+describe('re-run 3 failures (2026-12-13, preview 9cc154285)', () => {
+  it('r10:R1 run 1: a listing table without contract numbers still counts as a listing; a decimal zero is not "0 awards"', () => {
+    const table = ['| Buyer | Incumbent | Ends |', '|---|---|---|', '| DOJ | Concord | Sep 29, 2027 |', '| NASA | FEDSYNC | Sep 30, 2027 |', '| Army | IMS | Mar 31, 2027 |'].join('\n');
+    const answer = `${table}\n- The AbilityOne check: a web search found nothing on abilityone.gov, so that status rests on the award record.\nConcord (Knoxville; $46.0 million across 58 awards).`;
+    const out = noneClaimsInListing(answer, 'recompete');
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatch(/found nothing on abilityone/);
+    expect(noneClaimsInListing(answer, 'general')).toEqual([]);
+  });
+  it('bench:B7 run 3: "are current through <date>" dates the data; "current period ends <date>" does not', () => {
+    expect(dataDateWording('Several post custodial orders are current through January 31, 2027 [5].')).toEqual(['dates the data: "are current through"']);
+    expect(dataDateWording('Their current period ends January 31, 2027 [5].')).toEqual([]);
+    const note = claimFixV2(dataDateWording('Orders are current through January 31, 2027.'));
+    expect(note).toMatch(/current period ends <date>/);
+  });
+  it('r10:R7 run 2: a rounded headline figure next to its exact twin is flagged; distinct figures are not', () => {
+    const answer = '**Material Handler: market median about $44/hour**\n- Competitive (market median): $44.08/hr\n- Premium: $52.53/hr';
+    expect(roundedFigures(answer)).toEqual(['rounded figure: "about $44" is $44.08 elsewhere in the answer']);
+    expect(roundedFigures('Median $44.08/hr. Vendors average about $61 (KBR Wyle about $65.10 is higher).')).toEqual([]);
+    expect(roundedFigures('About $2,500 a month; the record shows $2,500.40.')).toEqual(['rounded figure: "About $2,500" is $2,500.40 elsewhere in the answer']);
+  });
+});
+
+describe('name check on re-run 3 answers', () => {
+  it('a long legal suffix, "R & D", a trailing state code, "-area" and a military service are not invented names', () => {
+    expect(nameViolations('AllPro Staffnet LLC holds the VA order.', 'ALLPRO STAFFNET LIMITED-LIABILITY COMPANY')).toEqual([]);
+    expect(nameViolations('Acme Widgets Inc holds it.', 'ACME WIDGETS INCORPORATED')).toEqual([]);
+    expect(nameViolations('**R&D Maintenance Services** holds it.', 'R & D MAINTENANCE SERVICES INC')).toEqual([]);
+    expect(nameViolations('Appointment clerks at Fort Campbell TN.', 'FORT CAMPBELL')).toEqual([]);
+    expect(nameViolations('NASA at Stennis Space Center MS.', 'STENNIS SPACE CENTER')).toEqual([]);
+    expect(nameViolations('Work for Fort Bragg-area buyers.', 'FORT BRAGG')).toEqual([]);
+    expect(nameViolations('It is a Navy and Marine Corps buy, not Army.', 'CAMP LEJEUNE')).toEqual([]);
+  });
+  it('still flags a different company or place', () => {
+    expect(nameViolations('Allied Staffnet LLC holds it.', 'ALLPRO STAFFNET LIMITED-LIABILITY COMPANY')).toHaveLength(1);
+    expect(nameViolations('Appointment clerks at Fort Knox KY.', 'FORT CAMPBELL')).toHaveLength(1);
   });
 });

@@ -199,7 +199,7 @@ export function fullResult(content: string): { content: string; cut: number } {
 
 export interface ResearchCall { id: string; name: string; input: Record<string, unknown> }
 export interface ResearchCallResult { id: string; content: string; isError?: boolean }
-export type StopReason = 'done' | 'max_calls' | 'deadline' | 'max_steps' | 'no_answer';
+export type StopReason = 'done' | 'max_calls' | 'deadline' | 'max_steps' | 'no_answer' | 'cut_off';
 
 export interface LoopResult {
   text: string;
@@ -358,12 +358,15 @@ export async function runResearchLoop(a: {
   let calls = 0;
   let steps = 0;
   let forced: StopReason | null = null;
+  /** Harness only: a step cut off at max_tokens with no text gets one final step instead of no answer (re-run 3, r10:R1). */
+  let cutOffRetry = false;
   /** The turn's tool calls and results, for the harness evidence check (collected only when a harness is set). */
   const harnessCalls: Array<{ tool: string; result_excerpt: string; is_error?: boolean }> = [];
 
   while (true) {
     if (!forced) {
-      if (calls >= synthesisAt) forced = 'max_calls';
+      if (cutOffRetry) forced = 'cut_off';
+      else if (calls >= synthesisAt) forced = 'max_calls';
       else if (steps >= MAX_STEPS) forced = 'max_steps';
       else if (now() >= writingFrom || left() < FINAL_RESERVE_MS) forced = 'deadline';
       if (forced) {
@@ -466,6 +469,13 @@ export async function runResearchLoop(a: {
         msgs.push({ role: 'user', content: [{ type: 'text', text: next }] });
         continue;
       }
+    }
+    // Harness v2: a research step that hit max_tokens with no answer text (its output went to a long tool call or to
+    // reasoning) used to end the turn as no_answer, 84 s in with 5 results gathered (re-run 3, r10:R1 run 3). With time
+    // left, it gets one final step with tools off, from what was gathered. The cut-off content is not kept.
+    if (a.harness && !text && res.stop_reason === 'max_tokens' && !forced && !cutOffRetry && left() > FINAL_RESERVE_MS) {
+      cutOffRetry = true;
+      continue;
     }
     // A step cut off at max_tokens never runs its (partial) tool call: stop_reason is not 'tool_use'. Its text, if any,
     // is returned marked truncated so the caller does not present it as complete.

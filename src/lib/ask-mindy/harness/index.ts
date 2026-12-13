@@ -20,7 +20,7 @@ import { factViolations } from '@/lib/chat/eval/benchmark-grade';
 import { CLAUDE_FAST_MODEL } from '@/lib/llm/claude-models';
 import { nameViolations } from './names';
 import {
-  KEYWORDS_RETRY, keywordAnswerIssues, keywordsNarrowedByCaller, missingDataCutoff, noneClaimsInListing, ungroundedVehicles, unsupportedIds,
+  KEYWORDS_RETRY, dataDateWording, keywordAnswerIssues, keywordsNarrowedByCaller, missingDataCutoff, noneClaimsInListing, roundedFigures, ungroundedVehicles, unsupportedIds,
 } from './checks';
 import {
   claimFixV2, continuationV2, DEPTH_METHOD, FIRST_VALUE_NUDGE, FIRST_VALUE_RULES, FIRST_VALUE_TOOLS, firstValueStyle, finalStepV2, NO_EXTRA_PASSES, promptRequirementsV2, requirementsForV2, statusV2, UNCITED, type ToolCallEvidence,
@@ -86,6 +86,8 @@ export function claimViolations(
     ...noneClaimsInListing(answer, type),
     ...missingDataCutoff(question, answer, evidence, opts.today ?? new Date()),
     ...ungroundedVehicles(answer, `${evidence}\n${own}`),
+    ...dataDateWording(answer),
+    ...roundedFigures(answer),
     ...(type === 'keywords' ? keywordAnswerIssues(answer, ok.filter((c) => c.tool === 'derive_company_keywords').map((c) => c.result_excerpt)) : []),
     ...(NO_EXTRA_PASSES.has(type) ? firstValueStyle(answer, question) : []),
   ];

@@ -14,7 +14,8 @@
  *                         the warehouse and clerical job titles never came back; the place it excluded was then printed in
  *                         a list line ("Memphis ... excluded").
  */
-import { extractIds, isNoneClaim } from '@/lib/chat/eval/grade';
+import { extractDates, extractIds, isNoneClaim } from '@/lib/chat/eval/grade';
+import { freshnessViolations } from '@/lib/chat/eval/answer-gates';
 
 const compact = (s: string) => s.toLowerCase().replace(/[-\s]/g, '');
 
@@ -61,15 +62,56 @@ export function noneClaimsInListing(answer: string, type: string): string[] {
   // Only for "what is coming back / expiring" answers: there a none sentence next to in-window end dates reads as
   // "nothing expires". Elsewhere ("no forecast found for Fort Liberty", "no award date given") it is a plain
   // statement about one search, and flagging it spent the one rewrite on 15 passing answers in the replay.
-  if (type !== 'recompete' || extractIds(answer).length < 3) return [];
-  return answer.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter((s) => s && isNoneClaim(s)).map((s) => `${NONE_IN_LIST}"${s.slice(0, 160)}"`);
+  if (type !== 'recompete' || !listsRecords(answer)) return [];
+  // "$46.0 million across 58 awards" is not "0 awards": a decimal zero is dropped before the test.
+  return answer.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter((s) => s && isNoneClaim(s.replace(/(\d)\.0+\b/g, '$1')))
+    .map((s) => `${NONE_IN_LIST}"${s.slice(0, 160)}"`);
+}
+
+/**
+ * The answer lists records: 3 or more contract or notice numbers, 3 or more table rows, or 3 or more dates. A listing
+ * written without numbers (a table of buyer, incumbent, end date) is still a listing (re-run 3, r10:R1 run 1).
+ */
+function listsRecords(answer: string): boolean {
+  if (extractIds(answer).length >= 3) return true;
+  const rows = answer.split('\n').filter((l) => /^\s*\|/.test(l) && !/^\s*\|[\s|:-]+\|\s*$/.test(l));
+  return rows.length - 1 >= 3 || extractDates(answer).length >= 3;
+}
+
+export const DATA_DATE = 'dates the data: ';
+
+/**
+ * Wording that dates Mindy's data ("are current through", "as of", "data through"), banned for customers (Eric: never
+ * date the data). Same patterns the grader uses. An order's end date reads as a data date when written "are current
+ * through January 31, 2027" (re-run 3, bench:B7 run 3); it is written "current period ends <date>".
+ */
+export function dataDateWording(answer: string): string[] {
+  return freshnessViolations(answer).map((p) => `${DATA_DATE}"${p}"`);
+}
+
+export const ROUNDED = 'rounded figure: ';
+
+/**
+ * A dollar figure written rounded ("about $44/hour") where the answer also gives it exactly ("$44.08/hr"): the two read
+ * as different numbers, and the rounded one can be taken for another price point (re-run 3, r10:R7 run 2).
+ */
+export function roundedFigures(answer: string): string[] {
+  const exact = [...answer.matchAll(/\$(\d{1,3}(?:,\d{3})*)\.(\d{2})\b/g)].map((m) => ({ whole: m[1].replace(/,/g, ''), text: m[0] }));
+  const out = new Set<string>();
+  for (const m of answer.matchAll(/\b(?:about|around|roughly|approximately|nearly|almost|~)\s*\$(\d{1,3}(?:,\d{3})*)(?![.,]?\d)/gi)) {
+    const n = Number(m[1].replace(/,/g, ''));
+    const twin = exact.find((e) => Math.abs(Number(e.whole) - n) <= 1 && Math.round(Number(`${e.whole}.${e.text.slice(-2)}`)) === n);
+    if (twin) out.add(`${ROUNDED}"${m[0].trim()}" is ${twin.text} elsewhere in the answer`);
+  }
+  return [...out];
 }
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const RECENT_WORDS = /\b(last|this|past)\s+(week|month|quarter)\b|\brecent(ly)?\b|\bjust (won|awarded)\b/i;
 const AWARD_ASK = /\b(won|win|winner|awarded|award|awards|who (got|holds|has))\b/i;
 /** Wording that tells the customer how current the award data is. */
-const CUTOFF = /\bnewer than\b|\bdata cutoff\b|\bcurrent through\b/i;
+/** "current through <date>" is not one: it dates the data (dataDateWording). */
+const CUTOFF = /\bnewer than\b|\bdata cutoff\b/i;
 
 const MONTH_YEAR = /\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{4})\b/gi;
 const DAY_MS = 86_400_000;
