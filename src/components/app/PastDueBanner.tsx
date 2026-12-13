@@ -12,10 +12,12 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { authedFetch } from '@/components/app/authHeaders';
 
-interface Sub { id: string; status: string; billedTo: string; planName?: string }
+interface Sub { id: string; status: string; billedTo: string; planName?: string; appTier?: 'pro' | 'team' | null }
 
+/** The signed-in user's past-due MINDY APP subscription, if any. Other products on the shared Stripe account and
+ *  MCP plans carry appTier null and never trigger this Mindy-worded banner. */
 export function pastDueSubscription(subs: Sub[] | null | undefined): Sub | null {
-  return (subs || []).find((s) => s.status === 'past_due' || s.status === 'unpaid') ?? null;
+  return (subs || []).find((s) => s.appTier != null && (s.status === 'past_due' || s.status === 'unpaid')) ?? null;
 }
 
 export default function PastDueBanner({ email }: { email: string | null }) {

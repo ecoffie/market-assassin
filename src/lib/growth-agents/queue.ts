@@ -133,6 +133,13 @@ export async function setStatusFrom(sb: SupabaseClient, id: number, from: Status
   return casUpdate(sb, id, from, notes === undefined ? { status: to } : { status: to, checker_notes: notes.slice(0, 2000) });
 }
 
+/** Is another of this customer's rows mid-send right now? (One email per customer at a time.) */
+export async function otherRowSending(sb: SupabaseClient, email: string, id: number): Promise<boolean> {
+  const { data, error } = await sb.from(Q).select('id').eq('customer_email', email.toLowerCase()).eq('status', 'sending').neq('id', id).limit(1);
+  if (error) throw new Error(`queue read failed: ${error.message}`);
+  return (data || []).length > 0;
+}
+
 export async function readStates(sb: SupabaseClient): Promise<WorkflowState[]> {
   const { data, error } = await sb.from(S).select('workflow, mode, consecutive_failures, approvals, rejections');
   if (error) throw new Error(`workflow state read failed: ${error.message}`);

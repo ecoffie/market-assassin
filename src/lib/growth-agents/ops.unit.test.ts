@@ -7,10 +7,18 @@ import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 const sendEmail = vi.fn();
-vi.mock('@/lib/send-email', () => ({ sendEmail: (...a: unknown[]) => sendEmail(...a) }));
+vi.mock('@/lib/send-email', () => {
+  class ResendSendError extends Error { constructor(public statusCode: number | null, public resendName: string | null, d: string) { super(d); } }
+  class UnapprovedSenderError extends Error {}
+  class EmailOutcomeUnknownError extends Error {}
+  return { sendEmail: (...a: unknown[]) => sendEmail(...a), ResendSendError, UnapprovedSenderError, EmailOutcomeUnknownError };
+});
+vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: async () => ({ ok: true }) }));
 
+import { ResendSendError, EmailOutcomeUnknownError } from '@/lib/send-email';
 import { decide, sendReady, sweep } from './ops';
 import { readLiveState } from './live-state';
+import { growthAgentStripeHook } from './stripe-hook';
 
 const NOW = new Date('2026-12-13T12:00:00Z');
 const DAY = 86_400_000;
@@ -55,6 +63,7 @@ function fakeDb(tables: Tables) {
     const b = {
       select() { return b; },
       eq(c: string, v: unknown) { preds.push((r) => r[c] === v); return b; },
+      neq(c: string, v: unknown) { preds.push((r) => r[c] !== v); return b; },
       gte(c: string, v: string) { preds.push((r) => String(r[c]) >= v); return b; },
       in(c: string, vs: unknown[]) { preds.push((r) => vs.includes(r[c])); return b; },
       like(c: string, p: string) { preds.push((r) => likeRe(p).test(String(r[c]))); return b; },
@@ -88,7 +97,10 @@ function fakeDb(tables: Tables) {
 function fakeStripe(opts: { subs: Row[]; invoices?: Row[] }) {
   return {
     customers: { retrieve: async (id: string) => ({ id, email: 'dana@example.com', name: 'Dana Example' }) },
-    subscriptions: { list: async () => ({ data: opts.subs }) },
+    subscriptions: {
+      list: async () => ({ data: opts.subs }),
+      retrieve: async (id: string) => opts.subs.find((x) => x.id === id) ?? sub(id, 'active', 'prod_other'),
+    },
     invoices: { list: async () => ({ data: opts.invoices ?? [] }) },
     billingPortal: { sessions: { create: async () => ({ url: 'https://billing.example/portal' }) } },
   } as unknown as Stripe;
@@ -106,11 +118,12 @@ const queueRow = (over: Row = {}): Row => ({
 
 const autonomous = () => [{ workflow: 'recovery', mode: 'autonomous', consecutive_failures: 0, approvals: 0, rejections: 0 }];
 
-/** An email call that yields to the event loop first, like a real network call. */
-function slowSend(result: boolean | Error = true) {
-  sendEmail.mockImplementation(async () => {
+/** An email call that yields to the event loop first, like a real network call. A string = blocked with that reason. */
+function slowSend(result: boolean | Error | string = true) {
+  sendEmail.mockImplementation(async (p: { onBlocked?: (r: string) => void }) => {
     await new Promise((r) => setImmediate(r));
     if (result instanceof Error) throw result;
+    if (typeof result === 'string') { p.onBlocked?.(result); return false; }
     return result;
   });
 }
@@ -187,9 +200,9 @@ describe('sender claims a row before emailing (P1: no duplicate emails)', () => 
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
-  it('a refused send goes back to "ready" for the next run', async () => {
+  it('a send held by the daily cap goes back to "ready" for the next run', async () => {
     const tables: Tables = { growth_agent_queue: [queueRow()], growth_agent_workflow_state: autonomous(), growth_agent_outreach_log: [] };
-    slowSend(false);
+    slowSend('daily_cap:3/3');
     await sendReady(fakeDb(tables), fakeStripe({ subs: [sub('sub_m', 'past_due')] }), 'on');
     expect(tables.growth_agent_queue[0].status).toBe('ready');
     expect(tables.growth_agent_outreach_log).toHaveLength(0);
@@ -272,5 +285,131 @@ describe('inactivity email re-checks product activity (P2)', () => {
     await sendReady(fakeDb(tables), fakeStripe({ subs: [sub('sub_m', 'active')] }), 'on');
     expect(sendEmail).toHaveBeenCalledTimes(1);
     expect(tables.growth_agent_queue[0].status).toBe('sent');
+  });
+});
+
+describe('Reviewer B follow-ups (post-merge review of #3394)', () => {
+  const copilot = () => [{ workflow: 'recovery', mode: 'copilot', consecutive_failures: 0, approvals: 0, rejections: 0 }];
+
+  it('an approval made while sending is off goes out once the switch is on (no dead end)', async () => {
+    const tables: Tables = { growth_agent_queue: [queueRow({ status: 'awaiting_approval' })], growth_agent_workflow_state: copilot(), growth_agent_outreach_log: [] };
+    const sb = fakeDb(tables);
+    const stripe = fakeStripe({ subs: [sub('sub_m', 'past_due')] });
+    slowSend(true);
+
+    const r = await decide(sb, stripe, 1, true, '', undefined);
+    expect(r.message).toMatch(/sends on the first sender run after GROWTH_AGENT_SEND/);
+    expect(tables.growth_agent_queue[0].status).toBe('approved');
+
+    const off = await sendReady(sb, stripe, undefined);
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(off.lines.join(' ')).toMatch(/1 approved email\(s\) waiting/);
+
+    await sendReady(sb, stripe, 'on');
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(tables.growth_agent_queue[0].status).toBe('sent');
+  });
+
+  it('an approved row is held while its workflow is in shadow or paused', async () => {
+    for (const mode of ['shadow', 'paused']) {
+      const tables: Tables = {
+        growth_agent_queue: [queueRow({ status: 'approved' })],
+        growth_agent_workflow_state: [{ workflow: 'recovery', mode, consecutive_failures: 0, approvals: 0, rejections: 0 }],
+        growth_agent_outreach_log: [],
+      };
+      slowSend(true);
+      await sendReady(fakeDb(tables), fakeStripe({ subs: [sub('sub_m', 'past_due')] }), 'on');
+      expect(sendEmail).not.toHaveBeenCalled();
+      expect(tables.growth_agent_queue[0].status).toBe('approved');
+    }
+  });
+
+  it('a suppressed recipient is parked once and never trips the breaker', async () => {
+    const tables: Tables = { growth_agent_queue: [queueRow({ stage: 'inactive_14d', source_event_id: 'x' })], growth_agent_workflow_state: autonomous(), growth_agent_outreach_log: [],
+      user_engagement: [{ user_email: 'dana@example.com', event_type: 'login', created_at: ago(20 * DAY) }] };
+    const sb = fakeDb(tables);
+    const stripe = fakeStripe({ subs: [sub('sub_m', 'active')] });
+    slowSend('suppressed:unsubscribe');
+    for (let i = 0; i < 3; i++) await sendReady(sb, stripe, 'on');
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(tables.growth_agent_queue[0].status).toBe('suppressed');
+    expect(tables.growth_agent_workflow_state[0]).toMatchObject({ mode: 'autonomous', consecutive_failures: 0 });
+  });
+
+  it('a transient guard block (daily cap) retries without tripping the breaker', async () => {
+    const tables: Tables = { growth_agent_queue: [queueRow()], growth_agent_workflow_state: autonomous(), growth_agent_outreach_log: [] };
+    const sb = fakeDb(tables);
+    const stripe = fakeStripe({ subs: [sub('sub_m', 'past_due')] });
+    slowSend('daily_cap:3/3');
+    for (let i = 0; i < 3; i++) await sendReady(sb, stripe, 'on');
+    expect(sendEmail).toHaveBeenCalledTimes(3);
+    expect(tables.growth_agent_queue[0].status).toBe('ready');
+    expect(tables.growth_agent_workflow_state[0]).toMatchObject({ mode: 'autonomous', consecutive_failures: 0 });
+  });
+
+  it('a definite provider rejection frees the row; an unknown outcome parks it', async () => {
+    const t1: Tables = { growth_agent_queue: [queueRow()], growth_agent_workflow_state: autonomous(), growth_agent_outreach_log: [] };
+    slowSend(new ResendSendError(429, 'rate_limit_exceeded', 'too many requests'));
+    await sendReady(fakeDb(t1), fakeStripe({ subs: [sub('sub_m', 'past_due')] }), 'on');
+    expect(t1.growth_agent_queue[0].status).toBe('ready');
+
+    const t2: Tables = { growth_agent_queue: [queueRow()], growth_agent_workflow_state: autonomous(), growth_agent_outreach_log: [] };
+    slowSend(new EmailOutcomeUnknownError('resend 503'));
+    await sendReady(fakeDb(t2), fakeStripe({ subs: [sub('sub_m', 'past_due')] }), 'on');
+    expect(t2.growth_agent_queue[0].status).toBe('sending');
+  });
+
+  it('two overlapping runs never send two different rows to the same customer', async () => {
+    const tables: Tables = {
+      growth_agent_queue: [
+        queueRow({ id: 1, stage: 'dunning_day3', source_event_id: 'a' }),
+        queueRow({ id: 2, stage: 'dunning_day7', source_event_id: 'b', created_at: ago(DAY - 1000) }),
+      ],
+      growth_agent_workflow_state: autonomous(), growth_agent_outreach_log: [],
+    };
+    const sb = fakeDb(tables);
+    const stripe = fakeStripe({ subs: [sub('sub_m', 'past_due')] });
+    slowSend(true);
+    await Promise.all([sendReady(sb, stripe, 'on'), sendReady(sb, stripe, 'on')]);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(tables.growth_agent_outreach_log).toHaveLength(1);
+  });
+
+  it('a losing decision moves no counter', async () => {
+    const tables: Tables = { growth_agent_queue: [queueRow({ status: 'awaiting_approval' })], growth_agent_workflow_state: copilot(), growth_agent_outreach_log: [] };
+    const sb = fakeDb(tables);
+    const stripe = fakeStripe({ subs: [sub('sub_m', 'past_due')] });
+    const [a, b] = await Promise.all([decide(sb, stripe, 1, false, 'no', undefined), decide(sb, stripe, 1, false, 'no', undefined)]);
+    expect([a.ok, b.ok].sort()).toEqual([false, true]);
+    expect(tables.growth_agent_workflow_state[0].rejections).toBe(1);
+  });
+
+  it('decide finds a row past the first 100 awaiting approval', async () => {
+    const rows = Array.from({ length: 150 }, (_, i) => queueRow({ id: i + 1, status: 'awaiting_approval', source_event_id: `e${i}`, customer_email: `c${i}@example.com`, created_at: ago(DAY - i) }));
+    const tables: Tables = { growth_agent_queue: rows, growth_agent_workflow_state: copilot(), growth_agent_outreach_log: [] };
+    const r = await decide(fakeDb(tables), fakeStripe({ subs: [] }), 150, false, 'no', undefined);
+    expect(r.ok).toBe(true);
+  });
+
+  it('another product\'s payment or cancellation does not close Mindy recovery rows', async () => {
+    vi.stubEnv('GROWTH_AGENT_QUEUE', 'on');
+    try {
+      const open = () => [queueRow({ status: 'new' })];
+      const stripe = fakeStripe({ subs: [sub('sub_m', 'past_due'), sub('sub_x', 'active', 'prod_other')] });
+
+      const t1: Tables = { growth_agent_queue: open() };
+      await growthAgentStripeHook({ id: 'evt_p', type: 'invoice.paid', data: { object: { customer: 'cus_1', subscription: 'sub_x' } } } as unknown as Stripe.Event, stripe, fakeDb(t1), NOW);
+      expect(t1.growth_agent_queue[0].status).toBe('new');
+
+      const t2: Tables = { growth_agent_queue: open() };
+      await growthAgentStripeHook({ id: 'evt_d', type: 'customer.subscription.deleted', data: { object: { ...sub('sub_x', 'canceled', 'prod_other'), customer: 'cus_1' } } } as unknown as Stripe.Event, stripe, fakeDb(t2), NOW);
+      expect(t2.growth_agent_queue[0].status).toBe('new');
+
+      const t3: Tables = { growth_agent_queue: open() };
+      await growthAgentStripeHook({ id: 'evt_m', type: 'invoice.paid', data: { object: { customer: 'cus_1', parent: { subscription_details: { subscription: 'sub_m' } } } } } as unknown as Stripe.Event, stripe, fakeDb(t3), NOW);
+      expect(t3.growth_agent_queue[0].status).toBe('closed');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

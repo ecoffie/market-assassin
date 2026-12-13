@@ -172,9 +172,14 @@ describe('scorecard math', () => {
 });
 
 describe('past-due banner', () => {
+  it('never shows for another product or an MCP plan (appTier null)', () => {
+    expect(pastDueSubscription([{ id: 'sx', status: 'past_due', billedTo: 'a', appTier: null }])).toBeNull();
+    expect(pastDueSubscription([{ id: 'sy', status: 'unpaid', billedTo: 'a' }])).toBeNull();
+  });
   it('shows for past_due or unpaid only', () => {
     expect(pastDueSubscription([{ id: 's1', status: 'active', billedTo: 'a@b.co' }])).toBeNull();
-    expect(pastDueSubscription([{ id: 's1', status: 'active', billedTo: 'a' }, { id: 's2', status: 'past_due', billedTo: 'b' }])?.id).toBe('s2');
+    expect(pastDueSubscription([{ id: 's1', status: 'active', billedTo: 'a', appTier: 'pro' }, { id: 's2', status: 'past_due', billedTo: 'b', appTier: 'pro' }])?.id).toBe('s2');
+    expect(pastDueSubscription([{ id: 's3', status: 'unpaid', billedTo: 'b', appTier: 'team' }])?.id).toBe('s3');
     expect(pastDueSubscription(null)).toBeNull();
   });
 });

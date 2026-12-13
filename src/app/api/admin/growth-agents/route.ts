@@ -22,7 +22,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getStripe, hasStripe } from '@/lib/stripe';
 import { getWriteClient } from '@/lib/supabase/server-clients';
 import { isWorkflow, isStatus, parseDraft, typedValuesIn, verifyOpsSecret } from '@/lib/growth-agents/core';
-import { agentSetStatus, canContact, enqueue, listRows, readStates, saveDraft } from '@/lib/growth-agents/queue';
+import { agentSetStatus, canContact, enqueue, getRow, listRows, readStates, saveDraft } from '@/lib/growth-agents/queue';
 import { readLiveState } from '@/lib/growth-agents/live-state';
 import { decide, sendReady, sweep } from '@/lib/growth-agents/ops';
 import { collectScorecard } from '@/lib/growth-agents/metrics';
@@ -90,8 +90,7 @@ export async function POST(req: NextRequest) {
         if (!Number.isInteger(id)) return json(false, 'id required', undefined, 400);
         if (!parseDraft(draft)) return json(false, 'draft must be "Subject: ...", a blank line, then the body', undefined, 400);
         if (draft.length > 6000) return json(false, 'draft too long', undefined, 400);
-        const rows = await listRows(sb, null, 'new', 100);
-        const row = rows.find((r) => r.id === id);
+        const row = await getRow(sb, id);
         if (row && row.workflow !== 'content') {
           const typed = typedValuesIn(draft);
           if (typed.length) return json(false, `use placeholders, not typed values: ${typed.join(', ')}`, undefined, 400);

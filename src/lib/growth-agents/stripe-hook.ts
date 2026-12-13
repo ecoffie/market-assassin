@@ -87,15 +87,22 @@ export async function growthAgentStripeHook(
       return;
     }
 
+    // Only a Mindy app subscription's payment or end closes Mindy recovery rows: other products share this
+    // Stripe account. An invoice with no subscription closes nothing (the sweep's live check still closes rows).
     if (event.type === 'invoice.paid') {
-      const customer = idOf((event.data.object as Stripe.Invoice).customer as string | Stripe.Customer | null);
-      if (customer) await closeOpenRecovery(sb, customer, `paid (${event.id})`);
+      const invoice = event.data.object as Stripe.Invoice;
+      const customer = idOf(invoice.customer as string | Stripe.Customer | null);
+      const subId = invoiceSubscriptionId(invoice);
+      if (!customer || !subId) return;
+      if (!isMindyAppSubscription(await stripe.subscriptions.retrieve(subId))) return;
+      await closeOpenRecovery(sb, customer, `paid (${event.id})`);
       return;
     }
 
     if (event.type === 'customer.subscription.deleted') {
-      const customer = idOf((event.data.object as Stripe.Subscription).customer as string | Stripe.Customer);
-      if (customer) await closeOpenRecovery(sb, customer, `subscription ended (${event.id})`);
+      const sub = event.data.object as Stripe.Subscription;
+      const customer = idOf(sub.customer as string | Stripe.Customer);
+      if (customer && isMindyAppSubscription(sub)) await closeOpenRecovery(sb, customer, `subscription ended (${event.id})`);
       return;
     }
 
