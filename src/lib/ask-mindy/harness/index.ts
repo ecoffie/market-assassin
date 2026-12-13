@@ -86,7 +86,8 @@ export function createHarness(question: string, opts: { attachments?: string; co
       if (more) { continuations++; return more; }
       const allConfirmed = st.every((x) => x.status === 'confirmed');
       if (!fixedCalls && !finalised && (continuations > 0 || !allConfirmed)) { finalised = true; log.push({ step: 'final' }); return finalStepV2(st, answer); }
-      const evidence = calls.map((c) => c.result_excerpt).join('\n');
+      // A failed call is never evidence (same rule as runResearchLoop's evidence; Reviewer B nit on #3353).
+      const evidence = calls.filter((c) => !c.is_error).map((c) => c.result_excerpt).join('\n');
       const v = [
         ...factViolations({ answer, evidence, attachments: opts.attachments ?? '' }),
         ...nameViolations(answer, `${evidence}\n${opts.attachments ?? ''}\n${question}\n${opts.context ?? ''}`),

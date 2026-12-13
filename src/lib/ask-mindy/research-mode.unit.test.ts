@@ -149,6 +149,10 @@ describe('figure check after the loop (#2442 on research answers)', () => {
     expect(r.revised).toBe(false);
     expect(r.text).not.toMatch(/can't see/);
   });
+  it('the refusal check does not fire on affirmative wording', async () => {
+    const r = await groundAnswer({ text: 'Rates $95.10 and $142.50. Total $9.9M.', evidence: ['$95.10 $142.50'], revise: async () => 'The tool output is visible in Sources. Rates $95.10 and $142.50. Total not established.' });
+    expect(r.revised).toBe(true);
+  });
   it('a rewrite that reformats checked figures is kept (matched by value, not spelling)', async () => {
     const text = 'Awarded $1,200,000 on 2026-09-30; option $450,000 on 2027-01-15; ceiling $2,000,000. Total $9.9M.';
     const evidence = ['amount 1200000 date 2026-09-30 option 450000 2027-01-15 ceiling 2000000'];

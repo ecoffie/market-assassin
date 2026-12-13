@@ -534,7 +534,7 @@ export async function groundAnswer(a: {
   // original is kept (contacts are still redacted below, untraceable figures disclosed). Kept is matched by value.
   const checked = groundedFiguresInText(a.text, ev);
   const dropped = revisedText ? checked.filter((f) => ungroundedFiguresInText(f, revisedText).length > 0) : [];
-  const refusal = !!revisedText && /\b(no tool (output|results?)|tool (output|results?) (is|are)n?'?t? (not )?(visible|available|shown)|cannot see|can't see|can not see)\b/i.test(revisedText);
+  const refusal = !!revisedText && /\b(no tool (output|results?)|tool (output|results?) (isn't|aren't|is not|are not) (visible|available|shown)|cannot see|can't see|can not see)\b/i.test(revisedText);
   const wiped = refusal || (checked.length > 0 && (dropped.length >= checked.length || dropped.length > Math.max(2, first.length)));
   const used = !!revisedText && !!revisedText.trim() && !wiped;
   let candidate = used ? revisedText! : a.text;
