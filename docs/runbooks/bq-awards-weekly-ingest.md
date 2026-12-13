@@ -100,9 +100,9 @@ Ways to close the gaps:
 
 - **IAM (Eric):** give the read account dataset-level read on `usaspending`. That covers `INFORMATION_SCHEMA` and the
   staging table. No agent changes IAM.
-- **Code (Data Core's recommendation):** make a failed schema read **fail closed** instead of falling back to the
-  41-column MERGE, now that the IDV columns exist on `awards`. A run that cannot see the schema should stop, not write
-  NULLs. This is a separate PR.
+- **Code (gap a, #3386):** a failed schema read now **fails closed** (`awards schema UNREADABLE …`) before any
+  download or write, instead of falling back to the 41-column MERGE. Once #3386 merges, a local run under the read-only
+  key stops at that line rather than writing NULL IDV columns. Gap (b) still needs IAM.
 
 ## 4. When it breaks
 
