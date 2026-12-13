@@ -753,4 +753,12 @@ describe('findToolForcedForTurn (standard-chat baseline 2026-12-13)', () => {
     expect(findToolForcedForTurn({ ...base, intent: 'OTHER' }, ['find_opportunities'])).toBeNull();
     expect(findToolForcedForTurn({ ...base, intent: 'KNOWN_ID' }, ['find_opportunities'])).toBeNull();
   });
+  it('never on a recurring-delivery ask: that is an alert (schedule_market_search), not a list now', () => {
+    for (const t of ['Send me new HVAC bids in Texas every week', 'Alert me when new janitorial work is posted at the VA', 'Email me daily with roofing opportunities in Ohio', 'Save this search with weekly alerts', 'Set up an alert for drone services']) {
+      expect(findToolForcedForTurn(base, ['find_opportunities'], t), t).toBeNull();
+    }
+    for (const t of ['We do commercial landscaping and want to work with the Army', 'What about in Georgia?', 'Show me HVAC work in Texas', 'Are there federal contracts for alpaca shearing in Montana?']) {
+      expect(findToolForcedForTurn(base, ['find_opportunities'], t), t).toBe('find_opportunities');
+    }
+  });
 });

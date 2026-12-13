@@ -1963,7 +1963,7 @@ export async function POST(request: NextRequest) {
           if (fmpPhaseForce) turnTrace.notices.push(`federal_market_profile:phase_forced:${fmpPhaseForce}`);
           // CURRENT_FIND (own or inherited): round 1 must call find_opportunities first (P2). Never re-forced in round 2.
           const findForceTool = !forceCreate && !forceMarketReport && !fmpPhaseForce && !reducedCardTurn
-            ? findToolForcedForTurn(toolOffer, ALL_TOOL_DEFS.map((d) => String((d.function as { name?: string })?.name ?? '')))
+            ? findToolForcedForTurn(toolOffer, ALL_TOOL_DEFS.map((d) => String((d.function as { name?: string })?.name ?? '')), customerAskForContract)
             : null;
           if (findForceTool) turnTrace.notices.push('current_find:find_forced');
           let forcedToolName: string | null = forceCreate

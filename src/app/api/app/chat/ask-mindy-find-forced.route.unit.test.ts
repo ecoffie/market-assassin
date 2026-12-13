@@ -157,6 +157,12 @@ describe('CURRENT_FIND forces find_opportunities on round 1', () => {
     for (const b of state.plannerBodies.slice(1)) expect(b.tool_choice).toBe('auto');
   });
 
+  it('a recurring-delivery ask is not forced to find (re-run 2026-12-13 regression)', async () => {
+    state.plannerQueue = [[]];
+    await ask('Send me new HVAC bids in Texas every week');
+    expect(state.plannerBodies[0].tool_choice).not.toEqual(FIND_CHOICE);
+  });
+
   it('open-only and non-find turns are unchanged', async () => {
     state.plannerQueue = [[tc('search_sam_opportunities', { keywords: 'HVAC', state: 'TX' })]];
     await ask('Show me only open solicitations for HVAC in Texas, no recompetes');
