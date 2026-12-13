@@ -15,6 +15,7 @@ const h = vi.hoisted(() => {
   return {
     resendSend: vi.fn(async () => ({ data: { id: 'msg_1' }, error: null })),
     suppressed: new Set<string>(),
+    throwOnSuppression: false,
     tablesRead: [] as string[],
   };
 });
@@ -34,11 +35,14 @@ vi.mock('@supabase/supabase-js', () => ({
         select: () => b,
         gte: () => b,
         eq: (col: string, val: unknown) => { filters[col] = val; return b; },
-        maybeSingle: async () => ({
+        maybeSingle: async () => {
+          if (table === 'email_suppressions' && h.throwOnSuppression) throw new Error('fetch failed');
+          return {
           data: table === 'email_suppressions' && h.suppressed.has(String(filters.user_email))
             ? { reason: 'hard_bounce' } : null,
           error: null,
-        }),
+          };
+        },
         insert: async () => ({ error: null }),
         then: (resolve: (v: unknown) => void) => resolve({ count: 0, error: null }),
       });
@@ -54,6 +58,7 @@ const base = { subject: 's', html: '<p>hi</p>' };
 beforeEach(() => {
   h.resendSend.mockClear();
   h.suppressed.clear();
+  h.throwOnSuppression = false;
   h.tablesRead.length = 0;
 });
 
@@ -71,6 +76,20 @@ describe('sendEmail — mailbox suppression at the provider boundary', () => {
       expect(await sendEmail({ ...base, to: 'dead@corp.com', emailType })).toBe(false);
     }
     expect(h.resendSend).not.toHaveBeenCalled();
+  });
+
+  it('a suppression lookup that THROWS blocks the send (fails closed, like a returned error)', async () => {
+    h.throwOnSuppression = true;
+    const reasons: string[] = [];
+    const ok = await sendEmail({ ...base, to: 'maybe@corp.com', emailType: 'daily_alert', onBlocked: (r) => reasons.push(r) });
+    expect(ok).toBe(false);
+    expect(reasons).toEqual(['suppression_check_failed']);
+    expect(h.resendSend).not.toHaveBeenCalled();
+  });
+
+  it('a throwing suppression lookup never blocks transactional mail (it is not consulted)', async () => {
+    h.throwOnSuppression = true;
+    expect(await sendEmail({ ...base, to: 'user@corp.com', emailType: 'mi_password_reset' })).toBe(true);
   });
 
   it('legitimate deliverable recipient still receives the alert', async () => {

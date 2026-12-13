@@ -242,10 +242,19 @@ async function emailGuardBlock(to: string, emailType: string | undefined, transa
   // it only shapes the alert crons' audiences — so turning alerts off can never block
   // security mail.
   if (transactional || isTransactionalType(emailType)) return null;
+  // 1) Suppression list (unsubscribe / complaint / bounce / frequency). Its own try: a THROWN lookup failure
+  //    (client construction, network, a driver exception) must fail closed exactly like a returned error. Before,
+  //    it reached the cap's blanket fail-open catch below and the email was sent.
+  let suppression: { data: { reason: string } | null; error: unknown };
+  try {
+    suppression = await getSupabase().from('email_suppressions').select('reason').eq('user_email', email).maybeSingle();
+  } catch (e) {
+    console.error('[SendEmail] suppression lookup threw (blocking):', e instanceof Error ? e.message : e);
+    return 'suppression_check_failed';
+  }
   try {
     const sb = getSupabase();
-    // 1) Suppression list (unsubscribe / complaint / bounce / frequency).
-    const { data: supp, error: suppErr } = await sb.from('email_suppressions').select('reason').eq('user_email', email).maybeSingle();
+    const { data: supp, error: suppErr } = suppression;
     // SUPPRESSION FAILS CLOSED. The blanket fail-open below is right for the CAP -- a guard
     // bug must not block mail someone is waiting for -- but it is wrong here. A failed
     // lookup and "not suppressed" are indistinguishable, and getting it wrong means mailing
