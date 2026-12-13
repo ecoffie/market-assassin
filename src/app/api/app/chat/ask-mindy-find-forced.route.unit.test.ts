@@ -174,6 +174,13 @@ describe('CURRENT_FIND forces find_opportunities on round 1', () => {
     } finally { OFFERED.pop(); }
   });
 
+  it('an alert ask with no schedule tool offered gets the honest ALERTS note, not a forced write', async () => {
+    state.plannerQueue = [[]];
+    await ask('Send me new HVAC bids in Texas every week');
+    expect(state.plannerBodies[0].tool_choice).not.toEqual({ type: 'function', function: { name: 'schedule_market_search' } });
+    expect(JSON.stringify(state.plannerBodies[0].messages)).toContain('no alert can be created from this conversation');
+  });
+
   it('open-only and non-find turns are unchanged', async () => {
     state.plannerQueue = [[tc('search_sam_opportunities', { keywords: 'HVAC', state: 'TX' })]];
     await ask('Show me only open solicitations for HVAC in Texas, no recompetes');

@@ -300,6 +300,31 @@ export function scheduleToolForcedForTurn(customerText: string, offeredToolNames
   return offeredToolNames.includes(SCHEDULE_TOOL) ? SCHEDULE_TOOL : null;
 }
 
+/**
+ * The system prompt's ALERTS line tells the planner to call schedule_market_search. That tool is not offered on every
+ * turn: app actions own alert writes on the Map (map.save_search / map.update_alert), card turns block it, and a turn
+ * with document text in the planner drops every write. On an alert ask in such a turn, this note says what is true
+ * here, so the answer never claims an alert was made and never contradicts the page's own action.
+ * Max review of #3408 (2026-12-13): "never say you cannot set up alerts" must stay honest when the tool is withheld.
+ */
+export function alertsNoteForTurn(
+  customerText: string,
+  offeredToolNames: readonly string[],
+  /** App actions own alert writes on this surface (map.save_search / map.update_alert) and propose_app_action is offered. */
+  appActionOwnsAlerts = false,
+): string | null {
+  const t = String(customerText || '');
+  if (!isRecurringDeliveryRequest(t) && !ALERT_SETUP_SIGNAL.test(t)) return null;
+  if (offeredToolNames.includes(SCHEDULE_TOOL)) return null;
+  if (appActionOwnsAlerts && offeredToolNames.includes('propose_app_action')) {
+    return 'ALERTS on this page: schedule_market_search is not available here. Set up or change an alert only by'
+      + ' proposing map.save_search or map.update_alert with propose_app_action, then say in plain words what the customer'
+      + ' will confirm. Never write a tool name in the answer.';
+  }
+  return 'ALERTS on this turn: no alert can be created from this conversation. Do not say an alert was set up.'
+    + ' Say plainly that you can\'t set it up from here, answer the rest of the ask, and never write a tool name in the answer.';
+}
+
 export function findToolForcedForTurn(
   offer: Pick<ReturnType<typeof filterToolsForTurn>, 'intent' | 'openOnly' | 'federalMarketProfile' | 'marketResearch'>,
   offeredToolNames: readonly string[],

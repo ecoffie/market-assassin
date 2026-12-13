@@ -33,6 +33,7 @@ import {
   isTradeAliasCompany,
   inheritFindIntent,
   FEDERAL_MARKET_PROFILE_CHAT_CONTRACT,
+  alertsNoteForTurn,
 } from './tool-selection';
 import {
   RBA_FEDERAL_MARKET_PROFILE_PROMPT,
@@ -776,5 +777,29 @@ describe('scheduleToolForcedForTurn (re-run 2, 2026-12-13)', () => {
       expect(scheduleToolForcedForTurn(t, offered), t).toBeNull();
     }
     expect(scheduleToolForcedForTurn('Send me new HVAC bids in Texas every week', ['find_opportunities'])).toBeNull();
+  });
+});
+
+describe('alertsNoteForTurn (alert ask on a turn without schedule_market_search)', () => {
+  const ask = 'Send me new HVAC bids in Texas every week';
+  it('adds nothing when the schedule tool is offered', () => {
+    expect(alertsNoteForTurn(ask, ['find_opportunities', 'schedule_market_search'])).toBeNull();
+  });
+  it('adds nothing for a non-alert ask', () => {
+    expect(alertsNoteForTurn('Show me HVAC work in Texas', ['find_opportunities'])).toBeNull();
+  });
+  it('points to the app action when app actions own alerts on this page', () => {
+    const note = alertsNoteForTurn(ask, ['find_opportunities', 'propose_app_action'], true);
+    expect(note).toMatch(/map\.save_search/);
+    expect(note).not.toMatch(/no alert can be created/);
+  });
+  it('is honest when no alert tool is available (card or document-text turn)', () => {
+    const note = alertsNoteForTurn('Alert me when new janitorial work is posted at the VA', ['find_opportunities']);
+    expect(note).toMatch(/Do not say an alert was set up/);
+    expect(note).toMatch(/can't set it up from here/);
+  });
+  it('does not point to an app action the page cannot take', () => {
+    const note = alertsNoteForTurn(ask, ['find_opportunities', 'propose_app_action'], false);
+    expect(note).toMatch(/no alert can be created/);
   });
 });
