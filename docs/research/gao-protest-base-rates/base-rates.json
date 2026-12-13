@@ -1,0 +1,381 @@
+{
+ "dataset_commit": "fc0791030c6bcc2d4c4368a777ab58df4f198f6d",
+ "file_sha256": "6a7e01c4ac38ae7c5c07cb775d6eb7710bb7887527e704573fd2b773623f8dda",
+ "decisions": 5659,
+ "coverage": {
+  "confirmed": 2814,
+  "ruling_only": 510,
+  "unlabeled": 2335,
+  "unlabeled_by_reason": {
+   "not_a_protest": 513,
+   "text_opening_missing": 1023,
+   "no_ruling_line": 120,
+   "text_missing": 52,
+   "no_decision_header": 603,
+   "text_unrecognized_page": 22,
+   "ruling_closing_disagree": 2
+  }
+ },
+ "overall": {
+  "sustained": 232,
+  "denied": 2237,
+  "dismissed": 345,
+  "n": 2814,
+  "sustain_rate_on_merits": 9.4,
+  "dismissed_share": 12.3
+ },
+ "ruling_only": {
+  "sustained": 65,
+  "denied": 411,
+  "dismissed": 34,
+  "n": 510,
+  "sustain_rate_on_merits": 13.7,
+  "dismissed_share": 6.7
+ },
+ "by_year": [
+  {
+   "year": 2010,
+   "sustained": 0,
+   "denied": 5,
+   "dismissed": 1,
+   "n": 6,
+   "sustain_rate_on_merits": 0,
+   "dismissed_share": 16.7
+  },
+  {
+   "year": 2011,
+   "sustained": 2,
+   "denied": 4,
+   "dismissed": 0,
+   "n": 6,
+   "sustain_rate_on_merits": 33.3,
+   "dismissed_share": 0
+  },
+  {
+   "year": 2012,
+   "sustained": 1,
+   "denied": 8,
+   "dismissed": 0,
+   "n": 9,
+   "sustain_rate_on_merits": 11.1,
+   "dismissed_share": 0
+  },
+  {
+   "year": 2013,
+   "sustained": 0,
+   "denied": 26,
+   "dismissed": 0,
+   "n": 26,
+   "sustain_rate_on_merits": 0,
+   "dismissed_share": 0
+  },
+  {
+   "year": 2014,
+   "sustained": 21,
+   "denied": 234,
+   "dismissed": 16,
+   "n": 271,
+   "sustain_rate_on_merits": 8.2,
+   "dismissed_share": 5.9
+  },
+  {
+   "year": 2015,
+   "sustained": 28,
+   "denied": 253,
+   "dismissed": 10,
+   "n": 291,
+   "sustain_rate_on_merits": 10,
+   "dismissed_share": 3.4
+  },
+  {
+   "year": 2016,
+   "sustained": 29,
+   "denied": 214,
+   "dismissed": 11,
+   "n": 254,
+   "sustain_rate_on_merits": 11.9,
+   "dismissed_share": 4.3
+  },
+  {
+   "year": 2017,
+   "sustained": 22,
+   "denied": 225,
+   "dismissed": 25,
+   "n": 272,
+   "sustain_rate_on_merits": 8.9,
+   "dismissed_share": 9.2
+  },
+  {
+   "year": 2018,
+   "sustained": 30,
+   "denied": 215,
+   "dismissed": 33,
+   "n": 278,
+   "sustain_rate_on_merits": 12.2,
+   "dismissed_share": 11.9
+  },
+  {
+   "year": 2019,
+   "sustained": 19,
+   "denied": 196,
+   "dismissed": 29,
+   "n": 244,
+   "sustain_rate_on_merits": 8.8,
+   "dismissed_share": 11.9
+  },
+  {
+   "year": 2020,
+   "sustained": 18,
+   "denied": 182,
+   "dismissed": 39,
+   "n": 239,
+   "sustain_rate_on_merits": 9,
+   "dismissed_share": 16.3
+  },
+  {
+   "year": 2021,
+   "sustained": 15,
+   "denied": 181,
+   "dismissed": 39,
+   "n": 235,
+   "sustain_rate_on_merits": 7.7,
+   "dismissed_share": 16.6
+  },
+  {
+   "year": 2022,
+   "sustained": 11,
+   "denied": 125,
+   "dismissed": 34,
+   "n": 170,
+   "sustain_rate_on_merits": 8.1,
+   "dismissed_share": 20
+  },
+  {
+   "year": 2023,
+   "sustained": 14,
+   "denied": 113,
+   "dismissed": 33,
+   "n": 160,
+   "sustain_rate_on_merits": 11,
+   "dismissed_share": 20.6
+  },
+  {
+   "year": 2024,
+   "sustained": 15,
+   "denied": 153,
+   "dismissed": 34,
+   "n": 202,
+   "sustain_rate_on_merits": 8.9,
+   "dismissed_share": 16.8
+  },
+  {
+   "year": 2025,
+   "sustained": 7,
+   "denied": 103,
+   "dismissed": 41,
+   "n": 151,
+   "sustain_rate_on_merits": 6.4,
+   "dismissed_share": 27.2
+  }
+ ],
+ "by_department": [
+  {
+   "department": "Department of Defense",
+   "sustained": 97,
+   "denied": 1162,
+   "dismissed": 170,
+   "n": 1429,
+   "sustain_rate_on_merits": 7.7,
+   "dismissed_share": 11.9
+  },
+  {
+   "department": "Department of Veterans Affairs",
+   "sustained": 19,
+   "denied": 196,
+   "dismissed": 42,
+   "n": 257,
+   "sustain_rate_on_merits": 8.8,
+   "dismissed_share": 16.3
+  },
+  {
+   "department": "not stated",
+   "sustained": 22,
+   "denied": 178,
+   "dismissed": 29,
+   "n": 229,
+   "sustain_rate_on_merits": 11,
+   "dismissed_share": 12.7
+  },
+  {
+   "department": "Department of Homeland Security",
+   "sustained": 28,
+   "denied": 130,
+   "dismissed": 12,
+   "n": 170,
+   "sustain_rate_on_merits": 17.7,
+   "dismissed_share": 7.1
+  },
+  {
+   "department": "General Services Administration",
+   "sustained": 8,
+   "denied": 105,
+   "dismissed": 12,
+   "n": 125,
+   "sustain_rate_on_merits": 7.1,
+   "dismissed_share": 9.6
+  },
+  {
+   "department": "Department of Health and Human Services",
+   "sustained": 10,
+   "denied": 77,
+   "dismissed": 16,
+   "n": 103,
+   "sustain_rate_on_merits": 11.5,
+   "dismissed_share": 15.5
+  },
+  {
+   "department": "Department of Justice",
+   "sustained": 7,
+   "denied": 60,
+   "dismissed": 8,
+   "n": 75,
+   "sustain_rate_on_merits": 10.4,
+   "dismissed_share": 10.7
+  },
+  {
+   "department": "Department of State",
+   "sustained": 7,
+   "denied": 47,
+   "dismissed": 11,
+   "n": 65,
+   "sustain_rate_on_merits": 13,
+   "dismissed_share": 16.9
+  },
+  {
+   "department": "Department of the Interior",
+   "sustained": 6,
+   "denied": 44,
+   "dismissed": 7,
+   "n": 57,
+   "sustain_rate_on_merits": 12,
+   "dismissed_share": 12.3
+  },
+  {
+   "department": "Department of Agriculture",
+   "sustained": 5,
+   "denied": 37,
+   "dismissed": 5,
+   "n": 47,
+   "sustain_rate_on_merits": 11.9,
+   "dismissed_share": 10.6
+  },
+  {
+   "department": "Department of Commerce",
+   "sustained": 3,
+   "denied": 31,
+   "dismissed": 4,
+   "n": 38,
+   "sustain_rate_on_merits": 8.8,
+   "dismissed_share": 10.5
+  },
+  {
+   "department": "Department of the Treasury",
+   "sustained": 2,
+   "denied": 26,
+   "dismissed": 6,
+   "n": 34,
+   "sustain_rate_on_merits": 7.1,
+   "dismissed_share": 17.6
+  },
+  {
+   "department": "NASA",
+   "sustained": 2,
+   "denied": 29,
+   "dismissed": 3,
+   "n": 34,
+   "sustain_rate_on_merits": 6.5,
+   "dismissed_share": 8.8
+  },
+  {
+   "department": "Department of Energy",
+   "sustained": 5,
+   "denied": 17,
+   "dismissed": 7,
+   "n": 29,
+   "sustain_rate_on_merits": 22.7,
+   "dismissed_share": 24.1
+  },
+  {
+   "department": "Department of Labor",
+   "sustained": 2,
+   "denied": 14,
+   "dismissed": 7,
+   "n": 23,
+   "sustain_rate_on_merits": 12.5,
+   "dismissed_share": 30.4
+  },
+  {
+   "department": "USAID",
+   "sustained": 0,
+   "denied": 21,
+   "dismissed": 1,
+   "n": 22,
+   "sustain_rate_on_merits": 0,
+   "dismissed_share": 4.5
+  },
+  {
+   "department": "Department of Education",
+   "sustained": 3,
+   "denied": 15,
+   "dismissed": 2,
+   "n": 20,
+   "sustain_rate_on_merits": 16.7,
+   "dismissed_share": 10
+  },
+  {
+   "department": "Department of Transportation",
+   "sustained": 3,
+   "denied": 11,
+   "dismissed": 1,
+   "n": 15,
+   "sustain_rate_on_merits": 21.4,
+   "dismissed_share": 6.7
+  },
+  {
+   "department": "Social Security Administration",
+   "sustained": 1,
+   "denied": 13,
+   "dismissed": 0,
+   "n": 14,
+   "sustain_rate_on_merits": 7.1,
+   "dismissed_share": 0
+  },
+  {
+   "department": "Department of Housing and Urban Development",
+   "sustained": 1,
+   "denied": 11,
+   "dismissed": 2,
+   "n": 14,
+   "sustain_rate_on_merits": 8.3,
+   "dismissed_share": 14.3
+  },
+  {
+   "department": "Small Business Administration",
+   "sustained": 1,
+   "denied": 6,
+   "dismissed": 0,
+   "n": 7,
+   "sustain_rate_on_merits": 14.3,
+   "dismissed_share": 0
+  },
+  {
+   "department": "Environmental Protection Agency",
+   "sustained": 0,
+   "denied": 7,
+   "dismissed": 0,
+   "n": 7,
+   "sustain_rate_on_merits": 0,
+   "dismissed_share": 0
+  }
+ ]
+}
