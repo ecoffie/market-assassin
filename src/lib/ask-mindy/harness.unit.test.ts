@@ -233,6 +233,14 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedNames('Ask the Fort Wide District.', 'a 12 ft wide gate at the district')).toEqual(['Fort Wide District']);
   });
 
+  it('an unsupported three-part name is checked whole; markdown does not split a name (Codex #3370)', async () => {
+    const { ungroundedPeople } = await import('./harness');
+    expect(ungroundedPeople('Contact John Quincy Smith, Small Business Specialist.', 'John Quincy Jones')).toEqual(['John Quincy Smith']);
+    expect(ungroundedPeople('Contact John Quincy Smith, Small Business Specialist.', 'John Smith')).toEqual([]);
+    expect(ungroundedPeople('Contact John **Doe**, Small Business Specialist.', '')).toEqual(['John Doe']);
+    expect(ungroundedPeople('Contact [John Doe](mailto:jd@x.mil), Small Business Specialist.', 'John Doe')).toEqual([]);
+  });
+
   it('a long installation name is read whole; a label colon still ties the place (Codex #3370)', async () => {
     const { ungroundedOffices } = await import('./harness');
     const ev = 'Naval Air Station Jacksonville small business office';
@@ -279,7 +287,7 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedOffices('Contact [Fort Bragg](https://x.mil) small business office.', 'Fort Bragg')).toEqual(['Fort Bragg small business office']);
     expect(ungroundedPeople('Contact John Michael Smith, Small Business Specialist.', 'Smith, John Michael')).toEqual([]);
     expect(ungroundedPeople('Contact John Michael Smith, Small Business Specialist.', 'John Michael Smith')).toEqual([]);
-    expect(ungroundedPeople('Contact John Michael Smith, Small Business Specialist.', 'NAICS 561720')).toContain('John Michael');
+    expect(ungroundedPeople('Contact John Michael Smith, Small Business Specialist.', 'NAICS 561720')).toEqual(['John Michael Smith']);
   });
 
   it('harnessViolations carries all three', async () => {

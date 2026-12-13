@@ -424,6 +424,8 @@ function personInEvidence(first: string, last: string, ev: string): boolean {
 export function ungroundedPeople(answer: string, evidence: string): string[] {
   const ev = ` ${norm(evidence)} `;
   const out = new Set<string>();
+  // Markdown emphasis and links ("John **Doe**", "[John Doe](mailto:...)") must not split a name.
+  answer = answer.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
   // A lookahead so candidates overlap: "Contact John Doe" must still try "John Doe" after "Contact John" fails.
   const person = /\b(?=([A-Z][a-z]+(?:\s+[A-Z]\.)?\s+(?:[A-Z][a-z]+(?:-[A-Z][a-z]+)?|[A-Z]'[A-Z][a-z]+|Mc[A-Z][a-z]+))\b)/g;
   for (const line of answer.split(/\n/)) {
@@ -434,7 +436,12 @@ export function ungroundedPeople(answer: string, evidence: string): string[] {
     for (const t of line.matchAll(/\b(?=(([A-Z][a-z]+)\s+([A-Z][a-z]+)\s+([A-Z][a-z]+(?:-[A-Z][a-z]+)?))\b)/g)) {
       if (!FIRST_NAMES.has(t[2].toLowerCase())) continue;
       const [f, mid, l] = [t[2], t[3], t[4]].map((w) => norm(w));
-      if (personInEvidence(f, l, ev) || ev.includes(` ${l} ${f} ${mid} `)) covered.push([t.index ?? 0, (t.index ?? 0) + t[1].length]);
+      const span: [number, number] = [t.index ?? 0, (t.index ?? 0) + t[1].length];
+      if (personInEvidence(f, l, ev) || ev.includes(` ${l} ${f} ${mid} `)) { covered.push(span); continue; }
+      // An unsupported full name is checked whole ("John Quincy Smith" is not grounded by "John Quincy Jones").
+      if (NOT_FIRST.test(t[4]) || NOT_FIRST.test(t[3]) || GENERIC.has(l) || ORG_TAIL.test(l)) continue;
+      out.add(t[1]);
+      covered.push(span);
     }
     for (const m of line.matchAll(person)) {
       if (covered.some(([a, b]) => (m.index ?? 0) >= a && (m.index ?? 0) < b)) continue;
