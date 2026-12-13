@@ -234,9 +234,42 @@ export function entityNames(answer: string): string[] {
 }
 
 /** Names in the answer that no tool result, customer message or attached file contains (case and punctuation ignored). */
+/**
+ * Evidence split into short fields (a line, one JSON object, one JSON value, a table cell), normalised, with the
+ * abbreviations SAM and FPDS use in office names spelled out ("ENDIST FT WORTH" -> "engineer district fort worth").
+ */
+function evidenceFields(evidence: string): string[] {
+  return evidence
+    .split(/\n|\}\s*,?\s*\{|"\s*[,:]\s*"|\t|\|/)
+    .map((f) => ` ${expandOfficeAbbrev(norm(f))} `)
+    .filter((f) => f.trim());
+}
+const expandOfficeAbbrev = (t: string) => t.replace(/\bendist\b/g, 'engineer district').replace(/(?<!\d )\bft\b(?= [a-z])/g, 'fort');
+/** Joining words; every other word of the name, office-type words included, must be in the field. */
+const ORDER_FREE_SKIP = new Set(['the', 'of', 'and', 'for', 'a', 'an', 'at', 'in', 'on', 'to', 'us', 'u', 's']);
+/** Longest field that counts as one office record: a description paragraph is not a name, even if it holds the words. */
+const MAX_FIELD_CHARS = 120;
+
+/**
+ * Order-free grounding for an office name: every word of the name (joining words aside) is in ONE short evidence
+ * field, in any order. SAM writes "US ARMY ENGINEER DISTRICT FORT WORTH" for what an answer calls "Fort Worth
+ * District". Needs two or more words, at least one of them specific, so generic words alone never ground a name.
+ */
+function groundedOrderFree(name: string, fields: string[]): boolean {
+  const words = expandOfficeAbbrev(norm(name)).split(' ').filter((w) => w && !ORDER_FREE_SKIP.has(w));
+  if (words.length < 2 || words.every((w) => GENERIC.has(w))) return false;
+  return fields.some((f) => f.length <= MAX_FIELD_CHARS + 2 && words.every((w) => f.includes(` ${w} `)));
+}
+
+/** A place-and-office name written in lower case ("the fort bliss garrison"), which the Title-Case scan cannot see. */
+const LOWER_PLACE_OFFICE = /(?<![A-Za-z])((?:fort|camp)\s+[a-z]+(?:\s+[a-z]+)?\s+(?:district|garrison))\b/g;
+
 export function ungroundedNames(answer: string, evidence: string): string[] {
   const ev = ` ${norm(evidence)} `;
-  return entityNames(answer).filter((name) => {
+  const fields = evidenceFields(evidence);
+  const lower = [...answer.matchAll(LOWER_PLACE_OFFICE)].map((m) => m[1]);
+  return [...entityNames(answer), ...lower].filter((name) => {
+    if (groundedOrderFree(name, fields)) return false;
     const n = norm(name).split(' ');
     // An agency shorthand ("VA Memphis", "NASA Stennis"): every specific word of it is in the evidence.
     if (AGENCY_HEAD.test(n[0]) && n.slice(1).filter((w) => !GENERIC.has(w) && !AGENCY_HEAD.test(w)).every((w) => ev.includes(` ${w} `))) return false;

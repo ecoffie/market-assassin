@@ -217,6 +217,22 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedOffices('Contact Fort Bragg small business office.', '{"office":"Small Business Office","installation":"Fort Bragg"}')).toEqual([]);
   });
 
+  it('office names ground order-free inside one short evidence field, with SAM abbreviations spelled out', async () => {
+    const { ungroundedNames } = await import('./harness');
+    // SAM's reversed order and abbreviations (no held-out wording: Savannah, Bliss, Lejeune).
+    expect(ungroundedNames('Call the Savannah District.', '{"office":"US ARMY ENGINEER DISTRICT SAVANNAH"}')).toEqual([]);
+    expect(ungroundedNames('Call the Savannah District.', '{"office":"W072 ENDIST SAVANNAH"}')).toEqual([]);
+    expect(ungroundedNames('Ask the Fort Bliss Garrison.', 'awarding office: FT BLISS GARRISON CONTRACTING')).toEqual([]);
+    // Only the office code, or the words spread over different records or a long description: still flagged.
+    expect(ungroundedNames('Call the Savannah District.', '{"office_code":"W912HN"}')).toEqual(['Savannah District']);
+    expect(ungroundedNames('Call the Savannah Valley District.', '{"city":"Savannah"}\n{"name":"Valley Supply"}')).toEqual(['Savannah Valley District']);
+    expect(ungroundedNames('Call the Savannah Valley District.', `{"description":"Work in Savannah ${'x '.repeat(80)} near the Valley"}`)).toEqual(['Savannah Valley District']);
+    // "12 ft wide" stays feet; lower-case place-office names are seen too.
+    expect(ungroundedNames('Contact the camp lejeune garrison.', 'NAICS 561720')).toEqual(['camp lejeune garrison']);
+    expect(ungroundedNames('Contact the camp lejeune garrison.', 'CAMP LEJEUNE GARRISON')).toEqual([]);
+    expect(ungroundedNames('Ask the Fort Wide District.', 'a 12 ft wide gate at the district')).toEqual(['Fort Wide District']);
+  });
+
   it('harnessViolations carries all three', async () => {
     const { harnessViolations } = await import('./harness');
     const v = harnessViolations('Contact: John Doe at the Fort Bragg Small Business Office via IMCOM.', ev);
