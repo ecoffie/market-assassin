@@ -54,6 +54,9 @@ function claudeArm(name: string, model: string, effort: ClaudeEffort): Record<st
 export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>> = {
   // Current production model selection (gpt-4o planner + answer), with this branch's default fallback.
   current: { env: {} },
+  // The standard (non-research) engine on the preview's own models: like `current`, but research mode is skipped even for
+  // an account on the research allowlist (researchSkippedForStaging), so the standard-chat set measures standard chat.
+  standard: { env: {} },
   // Proposed long-term primary with both fallbacks configured.
   terra: { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: 'openai:gpt-6-luna,groq:openai/gpt-oss-120b' } },
   // Same-provider fallback: the answer primary fails for real, gpt-6-luna must answer.

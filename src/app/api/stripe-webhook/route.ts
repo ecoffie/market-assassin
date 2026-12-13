@@ -40,6 +40,7 @@ import { fetchActivePurchases, listSubscriptionsForPerson } from '@/lib/billing/
 import { ADVOCATE_REGISTRY_UNAVAILABLE, advocateStatus } from '@/lib/mindy/advocate-accounts';
 import { ensureNotificationSettings } from '@/lib/onboarding/ensure-notification-settings';
 import { grantPaidBriefingClassification } from '@/lib/billing/grant-briefing-classification';
+import { growthAgentStripeHook } from '@/lib/growth-agents/stripe-hook';
 
 // Webhook secrets
 const liveWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET || '';
@@ -155,6 +156,10 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
   const supabase = getSupabase();
 
   console.log(`Stripe webhook: ${event.type} (test: ${isTestMode})`);
+
+  // Growth agents (Phase 1): queue failed-payment recovery, close it on payment, alert a human on cancel clicks.
+  // Inert unless GROWTH_AGENT_QUEUE='on'; never throws, so it cannot change a billing outcome.
+  if (supabase) await growthAgentStripeHook(event, stripe, supabase);
 
   // ── ASYNC PAYMENT SETTLED. A delayed payment method (ACH, bank debit, some wallets)
   // completes the checkout session with payment_status 'unpaid' and settles LATER.

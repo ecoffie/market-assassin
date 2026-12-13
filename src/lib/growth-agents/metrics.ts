@@ -1,0 +1,94 @@
+/**
+ * Monday CEO scorecard — the $0 collector. Computes what Stripe and the queue can prove; every lever it cannot
+ * measure yet is reported as null with a reason ("unknown is never zero").
+ */
+import type Stripe from 'stripe';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { isMindyAppSubscription, isTeamSubscription } from '@/lib/billing/app-subscription-end';
+
+export interface Lever { value: number | null; unit: string; target: string; phase: number; source: string; note?: string }
+
+/** Pure: a subscription's monthly value in cents (annual / 12). */
+export function monthlyCents(sub: Pick<Stripe.Subscription, 'items'> & { discounts?: unknown }): number {
+  let total = 0;
+  for (const item of sub.items.data) {
+    const p = item.price;
+    if (!p?.unit_amount || !p.recurring) continue;
+    const qty = item.quantity ?? 1;
+    const perInterval = p.unit_amount * qty;
+    const months = p.recurring.interval === 'year' ? 12 * (p.recurring.interval_count || 1)
+      : p.recurring.interval === 'month' ? (p.recurring.interval_count || 1)
+      : p.recurring.interval === 'week' ? (p.recurring.interval_count || 1) * 12 / 52
+      : (p.recurring.interval_count || 1) / 30;
+    total += perInterval / months;
+  }
+  // Percent coupons (list read with expand: ['data.discounts']). Unexpanded ids are ignored.
+  for (const d of Array.isArray(sub.discounts) ? sub.discounts : []) {
+    const disc = d as { coupon?: { percent_off?: number | null }; source?: { coupon?: { percent_off?: number | null } | string } };
+    const coupon = disc?.coupon ?? (typeof disc?.source?.coupon === 'object' ? disc.source.coupon : undefined);
+    const pct = coupon?.percent_off;
+    if (pct) total = total * (1 - pct / 100);
+  }
+  return Math.round(total);
+}
+
+export async function collectScorecard(stripe: Stripe, sb: SupabaseClient, now: Date = new Date()) {
+  const since30 = Math.floor(now.getTime() / 1000) - 30 * 86_400;
+  let mrrCents = 0, paying = 0, pastDue = 0, annual = 0, team = 0;
+  for (const status of ['active', 'past_due'] as const) {
+    for await (const sub of stripe.subscriptions.list({ status, limit: 100, expand: ['data.discounts'] })) {
+      if (!isMindyAppSubscription(sub)) continue;
+      paying++;
+      if (status === 'past_due') pastDue++;
+      mrrCents += monthlyCents(sub);
+      if (sub.items.data.some((i) => i.price?.recurring?.interval === 'year')) annual++;
+      if (isTeamSubscription(sub)) team++;
+    }
+  }
+  let canceled30 = 0, canceledFailedPayment30 = 0;
+  for await (const sub of stripe.subscriptions.list({ status: 'canceled', limit: 100, created: { gte: since30 - 400 * 86_400 } })) {
+    if (!isMindyAppSubscription(sub) || !sub.ended_at || sub.ended_at < since30) continue;
+    canceled30++;
+    if (sub.cancellation_details?.reason === 'payment_failed') canceledFailedPayment30++;
+  }
+  const startBase = paying + canceled30;
+  const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 1000) / 10 : null);
+
+  const { data: qrows, error: qerr } = await sb
+    .from('growth_agent_queue').select('workflow, status').gte('created_at', new Date(now.getTime() - 7 * 86_400_000).toISOString());
+  const { data: states, error: serr } = await sb.from('growth_agent_workflow_state').select('*');
+  if (serr) console.error('[growth-agents] workflow state read failed:', serr.message);
+  if (qerr) console.error('[growth-agents] queue stats read failed:', qerr.message);
+  const workflows: Record<string, Record<string, number>> = {};
+  for (const r of (qrows || []) as { workflow: string; status: string }[]) {
+    workflows[r.workflow] ??= {};
+    workflows[r.workflow][r.status] = (workflows[r.workflow][r.status] ?? 0) + 1;
+  }
+
+  const missing = (phase: number, target: string, unit: string, note: string): Lever =>
+    ({ value: null, unit, target, phase, source: 'not measured yet', note });
+
+  const levers: Record<string, Lever> = {
+    '1_monthly_paid_churn': { value: pct(canceled30, startBase), unit: '%', target: '≤ 4%', phase: 1, source: 'Stripe: Mindy app subs ended in last 30d / (live + ended)' },
+    '2_failed_payment_share': { value: pct(pastDue, paying), unit: '% of paying past due', target: '< 2%', phase: 1, source: 'Stripe live subscriptions', note: `${canceledFailedPayment30} cancellations in 30d were payment_failed` },
+    '3_arpu': { value: paying ? Math.round(mrrCents / paying) / 100 : null, unit: '$', target: '$250', phase: 3, source: 'Stripe MRR / paying', note: `annual ${pct(annual, paying)}%, team ${pct(team, paying)}%` },
+    '4_new_paying_per_month': missing(4, '~370/mo', 'customers', 'needs first-payment events by month'),
+    '5_trial_to_paid': missing(2, '≥ 60%', '%', 'Phase 2 tracking task'),
+    '6_pricing_to_trial': missing(2, '10%, 80% checkout', '%', 'Phase 2 tracking task'),
+    '7_home_to_pricing': missing(2, '12%, 60s+', '%', 'Phase 2 tracking task (GA4)'),
+    '8_monthly_visits': missing(4, '~50,000', 'visits', 'GA4 not wired to the collector'),
+    '9_free_to_trial': missing(2, '20%+', '%', 'Phase 2 tracking task'),
+    '10_lead_magnet_to_trial': missing(2, '10%+', '%', 'Phase 2 tracking task'),
+  };
+
+  return {
+    as_of: now.toISOString(),
+    mrr: mrrCents / 100,
+    paying_customers: paying,
+    past_due: pastDue,
+    canceled_last_30d: canceled30,
+    levers,
+    workflows_last_7d: qerr ? null : workflows,
+    workflow_state: serr ? null : states,
+  };
+}

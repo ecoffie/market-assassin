@@ -352,15 +352,18 @@ if (want('strategy')) {
 }
 
 // ── 8. AWARDS FRESHNESS — distinguish our broken ingest from government source lag ────────────
-// `ingest_broken` blocks because our successful acquisition/MERGE/rebuild clocks are over 10 days
-// old. `upstream_stale` warns but passes because a recent successful run cannot make the
+// `ingest_broken` blocks because our last successful acquisition/MERGE/rebuild is 8 or more days
+// old (a missed weekly run). A rejected BigQuery key FAILS too. `upstream_stale` warns but passes because a recent successful run cannot make the
 // government's source advance. `unmeasured` also warns during clock rollout instead of blocking
 // unrelated pushes without evidence that our pipeline failed.
 if (want('freshness')) {
   const { classifyFreshness, resolveAwardsIngestClocks } = await import('@/lib/awards-ingest');
+  const { describeGcpCredentialError } = await import('@/lib/bigquery/credential-error');
   let latest = null;
   let daysBehind = null;
   let bqError = null;
+  // A rejected key is a BROKEN pipeline, not "data unavailable" (1c, 2026-12-13): it FAILS, once.
+  let credentialFailure = null;
   try {
     const { bqQuery, BQ_TABLES } = await import('@/lib/bigquery/client');
     const rows = await bqQuery({
@@ -373,7 +376,9 @@ if (want('freshness')) {
     daysBehind = Number.isFinite(observedAge) ? observedAge : null;
   } catch (e) {
     bqError = String(e?.message || e).slice(0, 160);
+    credentialFailure = describeGcpCredentialError(e, 'sdk', 'read_only');
   }
+  if (credentialFailure) record('freshness: BigQuery credentials rejected', false, 'FAIL; ' + credentialFailure);
 
   try {
     const { data, error } = await sb
@@ -405,7 +410,7 @@ if (want('freshness')) {
   // orders. This compares each SETTLED month per cohort (DoD / civilian) with the same month a
   // year earlier; a settled month under 40% of its baseline is a hole and FAILS the oracle.
   // Proven on the 2026-09-23 state: dod 2026-02/03/04 at 0.0% → FAIL (cohort-completeness.unit.test.ts).
-  try {
+  if (!credentialFailure) try {
     const { bqQuery, BQ_TABLES } = await import('@/lib/bigquery/client');
     const { buildCohortMonthlyCountsSql, classifyCohortCompleteness, describeCohortHoles } = await import('@/lib/awards-ingest');
     const asOf = new Date().toISOString().slice(0, 10);
@@ -419,7 +424,9 @@ if (want('freshness')) {
         completeness.status === 'complete', describeCohortHoles(completeness));
     }
   } catch (e) {
-    record('freshness: BQ awards cohort completeness unmeasured', true,
+    const login = describeGcpCredentialError(e, 'sdk', 'read_only');
+    if (login) record('freshness: BigQuery credentials rejected', false, 'FAIL; ' + login);
+    else record('freshness: BQ awards cohort completeness unmeasured', true,
       'WARN; BQ probe unavailable, completeness NOT proven: ' + String(e?.message || e).slice(0, 160));
   }
 }

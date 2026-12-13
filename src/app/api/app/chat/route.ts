@@ -27,6 +27,7 @@
  *   - { type: 'error', message }       — on failure
  */
 
+import { createHarness, harnessEnabledFor, harnessModel } from '@/lib/ask-mindy/harness';
 import { evidenceForTurn } from '@/lib/chat/evidence-policy';
 import { isTruncatedStop, LlmTruncatedError, reportTruncation, TRUNCATION_NOTICE } from '@/lib/llm/truncation';
 import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
@@ -78,6 +79,7 @@ import { createChatToolExecutor, type ChatExecutionRecord } from '@/lib/chat/cha
 import { resolveChatActingScope, vaultEmailFor } from '@/lib/chat/chat-acting-scope';
 import type { BidderProfile } from '@/lib/proposal/types';
 import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
+import { createContactFilter } from '@/lib/chat/contact-filter';
 import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, resolveAnswerReasoningEffort, type PlannerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { stagingModelConfig, STAGING_CONFIG_HEADER } from '@/lib/chat/staging-model-config';
@@ -1604,9 +1606,16 @@ export async function POST(request: NextRequest) {
             // Beta label: the chat tags this answer and its progress line (only research turns carry it).
             send({ type: 'mode', mode: 'research', beta: true, label: RESEARCH_BETA_LABEL });
             // A preview staging config may name the research model (benchmark arms); production reads the env.
-            const model = researchModel(modelEnv);
+            // Harness v2 (src/lib/ask-mindy/harness): off by default; preview + allowlist only. VERCEL_ENV is read from the
+            // real environment, never from a staging overlay. Off = the turn below is unchanged (flag-off-identical test).
+            const harness = harnessEnabledFor(auth.email, { ...modelEnv, VERCEL_ENV: process.env.VERCEL_ENV })
+              ? createHarness(splitViewPreamble(message).rest || message, { attachments: [documentContext?.block, connectedFiles?.block].filter(Boolean).join('\n'), context: userProfileBlock })
+              : null;
+            const model = harness ? harnessModel(modelEnv) : researchModel(modelEnv);
             // Every research-model call's usage this turn (loop, rewrites, a failed loop's partial usage), for trace_usage.
             let rmUsage: TokenUsage | undefined;
+            // The same usage per model request (null = a request reported none), for the trace only (#3372 pricing).
+            const rmRequests: Array<TokenUsage | null> = [];
             const rmTrace: Record<string, unknown> = {
               engine: 'research_mode', model, beta: true, label: RESEARCH_BETA_LABEL,
               ...(turnImages.length ? { screenshots: turnImages.length } : {}),
@@ -1622,7 +1631,7 @@ export async function POST(request: NextRequest) {
               send({ type: 'sources', ledger: ledgerFromSources(sources) });
               send({ type: 'citations', sources: rmCited });
               // Same verification aid as the standard path (traced turns only): which model answered and what it used.
-              if (traceTurn) send(researchTraceUsage(model, rmUsage, String(rmTrace.stop ?? 'unknown'), turnTrace.notices));
+              if (traceTurn) send(researchTraceUsage(model, rmUsage, String(rmTrace.stop ?? 'unknown'), turnTrace.notices, rmRequests));
               const persistRm = async (): Promise<InsertExchangeResult> => {
                 const p = persistExchange({
                   email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,
@@ -1698,10 +1707,12 @@ export async function POST(request: NextRequest) {
                 // App actions (allowlisted users only) go in the per-turn part so the cached prefix stays identical for all.
                 // Attached files (uploads + Drive/OneDrive) go there too, like the standard path's system blocks.
                 system: RESEARCH_SYSTEM_STATIC,
-                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : ''),
+                systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : '') + (harness ? `\n\n${harness.systemAddition}` : ''),
                 conversation,
                 tools: rmTools,
-                effort: modelEnv.ASK_MINDY_RESEARCH_EFFORT || 'high',
+                // The harness model's effort is set only when ASK_MINDY_HARNESS_EFFORT is (the evaluated Haiku arm sent none).
+                effort: harness ? modelEnv.ASK_MINDY_HARNESS_EFFORT || undefined : modelEnv.ASK_MINDY_RESEARCH_EFFORT || 'high',
+                ...(harness ? { harness } : {}),
                 // Asked for a report: if research stops before it was written, the report is written from what was gathered.
                 reportTool: genDoc && rmTools.some((t) => t.name === CREATE_DOCUMENT) && wantsReport(splitViewPreamble(message).rest || message) ? CREATE_DOCUMENT : null,
                 onCalls: (cs) => { for (const c of cs) send({ type: 'progress', message: progressLine(toolLabel(c.name)) }); },
@@ -1718,7 +1729,10 @@ export async function POST(request: NextRequest) {
               // Cost: cached input priced as billed (reads 0.1x, writes 1.25x); the raw counts go to the trace.
               void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: researchUsage(loop.usage) });
               rmUsage = addUsage(rmUsage, researchUsage(loop.usage));
+              for (const r of loop.requests) rmRequests.push(r ? researchUsage(r) : null);
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
+              // The harness steps (statuses, continuations, final step, claim check with the name check), for review.
+              if (harness) rmTrace.harness = { type: harness.type, model, log: harness.log };
               Object.assign(rmTrace, { stop: loop.stop, steps: loop.steps, call_count: loop.calls, calls: callLog, results_cut: loop.resultsCut, sam_cache_only: true });
               if (!loop.text) { await finish(RESEARCH_NO_ANSWER, {}, rmSources); return; }
               // #2970: the final step stopped at max_tokens. The answer keeps its text but ends with the incomplete notice.
@@ -1739,7 +1753,7 @@ export async function POST(request: NextRequest) {
                     messages: [{ role: 'user', content: `${note}\n\nANSWER TO REWRITE:\n${loop.text}` }],
                   }, { timeout: 90_000, maxRetries: 0 });
                   // The rewrite re-sends the whole answer to the research model: its cost counts toward the log and the budget cap.
-                  void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage));
+                  void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);
                   // A rewrite cut off at max_tokens would REPLACE the answer with a partial one: no rewrite (null keeps the
                   // original answer and its disclosure), as when the rewrite is empty (#2970).
                   if (isTruncatedStop(r.stop_reason)) {
@@ -1763,7 +1777,7 @@ export async function POST(request: NextRequest) {
                       model, max_tokens: 16_000, system: researchSystemPrompt({ today, profileBlock: userProfileBlock, attachments: attachedBlocks }),
                       messages: [{ role: 'user', content: `${claimRewriteNote(first)}\n\nANSWER TO REWRITE:\n${grounded.text}` }],
                     }, { timeout: 90_000, maxRetries: 0 });
-                    void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage));
+                    void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);
                     const t = r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
                     // Cut off at max_tokens: keep the grounded text (the correction lead below still applies) (#2970).
                     if (isTruncatedStop(r.stop_reason)) void reportTruncation({ site: 'ask_mindy.research.claim_rewrite', tool: 'chat', provider: 'anthropic', model, handling: 'fallback', maxTokens: 16_000 });
@@ -1796,6 +1810,9 @@ export async function POST(request: NextRequest) {
                 const u = failure.progress.usage;
                 void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: researchUsage(u) });
                 rmUsage = addUsage(rmUsage, researchUsage(u));
+                // Without the failed loop's per-request list the turn's list is incomplete, so none is sent.
+                if (failure.progress.requests) for (const r of failure.progress.requests) rmRequests.push(r ? researchUsage(r) : null);
+                else rmRequests.push(null);
                 rmTrace.usage = { input: u.input, cache_read: u.cacheRead, cache_write: u.cacheWrite, output: u.output };
               }
               // Machine-readable cause for eval runners (the chat UI ignores this event; the customer reads the text below).
@@ -3231,6 +3248,23 @@ export async function POST(request: NextRequest) {
         let finishReason: string | null = null;
         // Tool-call markup never reaches the customer as answer text (see tool-markup-filter.ts).
         const markupFilter = createMarkupFilter();
+        // Phones and emails are checked against this turn's tool results, the customer's messages and earlier answers
+        // (already filtered) before they are shown; one that is in none of them is replaced (contact-filter.ts, A1 B3).
+        // Assistant text counts only from earlier turns (before this turn's customer message): this turn's planner
+        // text has never been filtered, so it cannot vouch for the answer. Attached and connected files, the selected
+        // notice card, the document being revised and the customer's own profile count (the same sources the post-answer grounding check reads).
+        const evidenceMsgs = messages as Array<{ role?: string; content?: unknown }>;
+        const lastCustomerIdx = userTurnIdx;
+        const contactFilter = createContactFilter([
+          ...evidenceMsgs
+            .filter((m, i) => m.role === 'tool' || m.role === 'user' || (m.role === 'assistant' && i < lastCustomerIdx))
+            .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))),
+          documentContext?.block ?? '',
+          connectedFiles?.block ?? '',
+          cardContext?.block ?? '',
+          userProfileBlock,
+          revision?.block ?? '',
+        ].join('\n'));
 
         while (true) {
           // Nobody is reading: stop the provider stream instead of generating unread tokens.
@@ -3266,7 +3300,7 @@ export async function POST(request: NextRequest) {
               const delta = parsed?.choices?.[0]?.delta?.content;
               const fr = parsed?.choices?.[0]?.finish_reason;
               if (typeof fr === 'string' && fr) finishReason = fr;
-              const shown = typeof delta === 'string' && delta.length > 0 ? markupFilter.push(delta) : '';
+              const shown = typeof delta === 'string' && delta.length > 0 ? contactFilter.push(markupFilter.push(delta)) : '';
               if (shown.length > 0) {
                 assistantContent += shown;
                 // With a verified list on screen, the analysis is checked before it is shown (see below).
@@ -3285,7 +3319,8 @@ export async function POST(request: NextRequest) {
           }
         }
         {
-          const tail = markupFilter.end();
+          const tail = contactFilter.push(markupFilter.end()) + contactFilter.end();
+          if (contactFilter.redacted().length) turnTrace.notices.push(`contacts_redacted:${contactFilter.redacted().length}`);
           if (tail) {
             assistantContent += tail;
             if (!renderedRecords.length && !deferAnswerTokens) send({ type: 'token', content: tail });

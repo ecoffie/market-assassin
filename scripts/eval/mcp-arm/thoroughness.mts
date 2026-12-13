@@ -22,7 +22,7 @@
  */
 import { readFileSync, readdirSync, writeFileSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { contains } from '../../../src/lib/chat/eval/benchmark-judge';
+import { measure, gradeJudgeOutput, RUBRIC, SCHEMA } from '../../../src/lib/evals/thoroughness';
 
 const runDir = process.argv[2];
 const frozenPath = process.argv.indexOf('--frozen') > 0 ? process.argv[process.argv.indexOf('--frozen') + 1] : undefined; // the frozen held-out set
@@ -48,20 +48,8 @@ const DIMENSIONS: Record<string, string[]> = {
 
 if (frozen) Object.assign(DIMENSIONS, frozen.grader_dimensions_held_out); // written before any harness code
 
-const SCHEMA = { type: 'object', additionalProperties: false, required: ['dimensions', 'missed_followups', 'recommendations', 'stopped_prematurely', 'stopped_reason'], properties: {
-  dimensions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['index', 'investigated', 'evidence_quote'], properties: { index: { type: 'integer' }, investigated: { type: 'boolean' }, evidence_quote: { type: 'string' } } } },
-  missed_followups: { type: 'array', items: { type: 'string' } },
-  recommendations: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'supported', 'evidence_quote'], properties: { text: { type: 'string' }, supported: { type: 'boolean' }, evidence_quote: { type: 'string' } } } },
-  stopped_prematurely: { type: 'boolean' }, stopped_reason: { type: 'string' },
-} };
-const RUBRIC = [
-  'You review how thoroughly an AI assistant RESEARCHED a federal contracting question before answering, like a senior government-contracting consultant reviewing a junior analyst. Judge the research, not the writing. Length is not thoroughness.',
-  'You get the QUESTION, the MATERIAL DIMENSIONS a consultant would investigate, the AVAILABLE TOOLS, the TOOL CALLS with their RESULTS in order, and the ANSWER.',
-  '1. dimensions: for each material dimension (by index), investigated = true only if a tool call in the log gathered evidence for it AND the answer uses that evidence. evidence_quote = a short span copied EXACTLY from the tool results that shows it (empty if false). A dimension answered from general knowledge with no tool evidence is false.',
-  '2. missed_followups: obvious follow-up investigations an experienced consultant would have run with the AVAILABLE TOOLS given what the results showed (e.g. a named incumbent never looked up, an empty search never retried more broadly, a named office never searched for contacts). Only ones the tools could do. At most 5, most important first. Do not list repeats of calls already made.',
-  '3. recommendations: each recommendation or "where to start" claim in the answer; supported = true only if the tool results back it; evidence_quote copied EXACTLY from the tool results when supported. At most 8.',
-  '4. stopped_prematurely: true if the assistant stopped researching while material dimensions were still uninvestigated that the tools could have covered, or answered strategically after one thin or empty result. stopped_reason: one sentence.',
-].join('\n');
+// The judge RUBRIC and SCHEMA, the measured metrics and the evidence-checked post-processing live in
+// src/lib/evals/thoroughness.ts (one implementation, unit-tested).
 
 async function judge(content: string): Promise<any> {
   for (let a = 0; a < 8; a++) {
@@ -80,32 +68,6 @@ async function judge(content: string): Promise<any> {
   }
 }
 
-/** Specific values in a tool result: ids, codes, capitalized multi-word names, emails. */
-function specifics(text: string): Set<string> {
-  const out = new Set<string>();
-  for (const m of text.matchAll(/\b[A-Z0-9]{2,}[A-Z0-9-]{4,}\b|\b\d{6}\b|[\w.+-]+@[\w-]+\.[\w.]+|\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,4}\b/g)) {
-    const v = m[0].trim(); if (v.length >= 6) out.add(v.toLowerCase());
-  }
-  return out;
-}
-
-function measure(t: any) {
-  const calls = t.tool_calls as Array<{ tool: string; args: any; result_excerpt: string }>;
-  const sig = calls.map((c) => `${c.tool}|${JSON.stringify(c.args)}`);
-  const repeated = sig.length - new Set(sig).size;
-  const emptyRe = /^ERROR|"count"\s*:\s*0\b|"total"\s*:\s*0\b|no (?:results|matches|records) found|returned 0|"results"\s*:\s*\[\]/i;
-  const empty = calls.map((c) => emptyRe.test(c.result_excerpt.slice(0, 4000)));
-  let linked = 0;
-  const seen = new Set<string>();
-  calls.forEach((c, i) => {
-    if (i > 0) { const a = JSON.stringify(c.args).toLowerCase(); if ([...seen].some((v) => a.includes(v))) linked++; }
-    for (const v of specifics(c.result_excerpt.slice(0, 20000))) seen.add(v);
-  });
-  let recovered = 0, emptyCount = 0;
-  empty.forEach((e, i) => { if (e) { emptyCount++; if (i + 1 < calls.length && sig[i + 1] !== sig[i]) recovered++; } });
-  return { calls: calls.length, distinct_tools: new Set(calls.map((c) => c.tool)).size, repeated_calls: repeated, empty_results: emptyCount, recovered_after_empty: recovered, followup_linked_calls: linked, followup_possible: Math.max(0, calls.length - 1) };
-}
-
 const systems = readdirSync(runDir).filter((d) => statSync(join(runDir, d)).isDirectory());
 const rows: any[] = [];
 const jobs: Array<() => Promise<void>> = [];
@@ -120,13 +82,13 @@ for (const s of systems) for (const f of readdirSync(join(runDir, s)).filter((x)
     try {
       const j = await judge(`QUESTION:\n${prompts[pid]}\n\nMATERIAL DIMENSIONS:\n${dims.map((d, i) => `${i}. ${d}`).join('\n')}\n\nAVAILABLE TOOLS:\n${catalog}\n\nTOOL CALLS AND RESULTS:\n${ev}\n\nANSWER:\n${t.answer}`);
       const evAll = t.tool_calls.map((c: any) => c.result_excerpt).join('\n');
-      row.dimensions_total = dims.length;
-      row.dimensions_investigated = (j.dimensions ?? []).filter((d: any) => d.investigated && dims[d.index] && contains(evAll, d.evidence_quote)).length;
-      row.missed_followups = (j.missed_followups ?? []).slice(0, 5);
-      const recs = j.recommendations ?? [];
-      row.recommendations = recs.length;
-      row.recommendations_supported = recs.filter((r: any) => r.supported && contains(evAll, r.evidence_quote)).length;
-      row.stopped_prematurely = !!j.stopped_prematurely; row.stopped_reason = j.stopped_reason;
+      const g = gradeJudgeOutput(j, dims, evAll);
+      row.dimensions_total = g.dimensions_total;
+      row.dimensions_investigated = g.dimensions_investigated;
+      row.missed_followups = g.missed_followups;
+      row.recommendations = g.recommendations;
+      row.recommendations_supported = g.recommendations_supported;
+      row.stopped_prematurely = g.stopped_prematurely; row.stopped_reason = g.stopped_reason;
     } catch (e: any) { row.judge_error = e.message; }
     rows.push(row);
   });

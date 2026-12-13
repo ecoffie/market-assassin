@@ -51,6 +51,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { bqQuery, BQ_TABLES } from '@/lib/bigquery/client';
 import { runCompletenessGate } from '@/lib/awards-ingest/completeness-gate-run';
+import { classifyIngestFailure, preflightBigQueryCredentials } from '@/lib/bigquery/credential-error';
 import {
   buildPipelinePlan,
   buildAwardsMergeScript,
@@ -169,8 +170,22 @@ async function optionalColumnGroupsPresent(): Promise<{ idv: boolean; competitio
   return resolveOptionalColumnGroups(read);
 }
 
+let preflightPassed = false;
+
 async function main() {
   log(APPLY ? 'MODE: APPLY (real load)' : 'MODE: DRY-RUN (no writes) — pass --apply to load for real');
+
+  // LOGIN PREFLIGHT (1c, 2026-12-13): a rotated or revoked key used to surface as a bare `invalid_grant`
+  // halfway into the run. Prove both logins first: the app client (GCP_SA_JSON) always, and the `bq` CLI
+  // (gcloud login; the apply path's load + MERGE) on --apply. A dead login exits 2 with one clear message.
+  await preflightBigQueryCredentials({
+    probeSdk: () => bqQuery({ query: 'SELECT 1 AS ok' }),
+    probeCli: APPLY
+      ? () => { execFileSync('bq', ['--project_id=' + PROJECT, 'query', '--nouse_legacy_sql', '--dry_run', 'SELECT 1'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
+      : undefined,
+  });
+  preflightPassed = true;
+  log(`BigQuery login OK (GCP_SA_JSON${APPLY ? ' + bq CLI' : ''})`);
 
   const watermarks = await currentWatermarks();
   const watermark = watermarks.global;
@@ -601,4 +616,11 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error('[ingest-awards] FAILED:', e?.message || e); process.exit(1); });
+main().catch((e) => {
+  // A dead credential gets the one operator message and exit code 2. Only a PREFLIGHT failure may say
+  // nothing was read or written; after it, the run may have written, and any other error (a USASpending
+  // SyntaxError included) stays an ordinary exit 1.
+  const { exitCode, message } = classifyIngestFailure(e, preflightPassed);
+  console.error(`[ingest-awards] FAILED: ${message}`);
+  process.exit(exitCode);
+});

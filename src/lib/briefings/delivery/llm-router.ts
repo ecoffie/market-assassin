@@ -1,6 +1,7 @@
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
-import { groqChatParams } from '@/lib/llm/groq-models';
-import { claudeResponseText, claudeShortCallParams } from '@/lib/llm/claude-models';
+import { GROQ_TPM_LIMITS, groqChatParams } from '@/lib/llm/groq-models';
+import { claudeResponseText, claudeShortCallParams, isClaude5 } from '@/lib/llm/claude-models';
+import { estimateTokens } from '@/lib/chat/token-budget';
 import { jobSlots, resolveSlot } from '@/lib/llm/model-table';
 import { isReasoningFamily } from '@/lib/chat/planner-config';
 
@@ -85,8 +86,10 @@ async function generateWithAnthropic(
     },
     body: JSON.stringify({
       model,
-      // Claude 5.x thinks by default: low effort plus headroom so thinking cannot eat the briefing budget.
-      ...claudeShortCallParams(model, maxTokens),
+      // Claude 5.x thinks by default: low effort plus headroom so thinking cannot eat the briefing budget. Like the
+      // reasoning-family OpenAI route it also gets twice the answer ceiling: claude-haiku-5-5 stopped at 4,000 on a
+      // daily briefing (2026-12) and the truncation guard rejected it. A cap, not a spend: unused tokens cost nothing.
+      ...claudeShortCallParams(model, isClaude5(model) ? maxTokens * 2 : maxTokens),
       messages: [{ role: 'user', content: prompt }],
     }),
   });
@@ -116,7 +119,7 @@ async function generateWithAnthropic(
     // Raw Anthropic usage: recordLlmUsage normalizes it (input_tokens excludes cache reads/writes).
     usage: data.usage,
   });
-  if (data.stop_reason === 'max_tokens') throw new TruncatedResponseError('Anthropic', model, maxTokens);
+  if (data.stop_reason === 'max_tokens') throw new TruncatedResponseError('Anthropic', model, isClaude5(model) ? maxTokens * 2 : maxTokens);
 
   return text;
 }
@@ -264,6 +267,16 @@ export async function generateBriefingJson(
   const failures: string[] = [];
 
   for (const attempt of attempts) {
+    // Groq refuses (413) one request larger than the model's tokens-per-minute limit: skip it instead of calling.
+    const tpm = attempt.provider === 'groq' ? GROQ_TPM_LIMITS[attempt.model] : undefined;
+    if (tpm !== undefined) {
+      const need = estimateTokens(`${systemPrompt}\n${userPrompt}\n\nRespond with valid JSON only.`) + groqChatParams(attempt.model, maxTokens).max_tokens;
+      if (need > tpm) {
+        console.warn(`[LLMRouter] ${task}: skipping groq/${attempt.model}: ~${need} tokens > ${tpm} TPM limit`);
+        failures.push(`groq/${attempt.model}: skipped, request ~${need} tokens is over its ${tpm} tokens-per-minute limit`);
+        continue;
+      }
+    }
     try {
       const startTime = Date.now();
       console.log(`[LLMRouter] ${task}: trying ${attempt.provider}/${attempt.model}`);
