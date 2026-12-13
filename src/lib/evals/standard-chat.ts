@@ -92,7 +92,7 @@ export function internalTermsIn(answer: string, toolNames: readonly string[]): s
 }
 
 export interface StandardTurn {
-  tools: ReadonlyArray<Pick<ToolEvidence, 'tool' | 'result_excerpt'>>;
+  tools: ReadonlyArray<Pick<ToolEvidence, 'tool' | 'result_excerpt' | 'truncated'>>;
   answer: string;
   actions: ReadonlyArray<{ name: string }>;
 }

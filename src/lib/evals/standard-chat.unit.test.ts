@@ -7,7 +7,7 @@ import { STAGING_MODEL_CONFIGS } from '@/lib/chat/staging-model-config';
 const file = JSON.parse(readFileSync(STANDARD_CASES_PATH, 'utf8')) as StandardFile;
 const caseOf = (id: string) => file.cases.find((c) => c.id === id)!;
 const TOOLS = ['find_opportunities', 'lookup_solicitation', 'search_federal_contacts', 'get_expiring_contracts'];
-const run = (id: string, answer: string, tools: Array<{ tool: string; result_excerpt?: string }> = [], actions: Array<{ name: string }> = []) =>
+const run = (id: string, answer: string, tools: Array<{ tool: string; result_excerpt?: string; truncated?: boolean }> = [], actions: Array<{ name: string }> = []) =>
   checkStandardCase(caseOf(id), { tools, answer, actions }, TOOLS).assertions;
 const failed = (a: ReturnType<typeof run>) => a.filter((x) => !x.pass).map((x) => x.id);
 
@@ -84,5 +84,28 @@ describe('standard chat checks', () => {
     expect(failed(run('follow-up-state', 'Here is what I found.', [{ tool: 'find_opportunities' }]))).toEqual(['answer_any:0']);
     expect(failed(run('action-open-pursuits', 'Opening your pursuits.', [], [{ name: 'app.navigate' }]))).toEqual([]);
     expect(failed(run('action-open-pursuits', 'Opening your pursuits.'))).toEqual(['action']);
+  });
+});
+
+describe('baseline 2026-12-13 grader artifacts', () => {
+  it("Mindy's own whole-dollar rounding grounds the figure it shows ($365.79K from 365784.65)", () => {
+    const ev = [{ tool: 'get_buying_offices', result_excerpt: '{"obligated":365784.65}' }];
+    expect(failed(run('top-hvac-air-force', 'FLETC obligated $365.79K.', ev))).toEqual([]);
+    expect(failed(run('top-hvac-air-force', 'FLETC obligated $365.78K.', ev))).toEqual([]);
+    expect(failed(run('top-hvac-air-force', 'FLETC obligated $365.80K.', ev))).toEqual(['grounded_figures']);
+  });
+
+  it('a cut tool result makes unmatched figures n/a, never a fail; an uncut one still fails', () => {
+    const cut = [{ tool: 'get_expiring_contracts', result_excerpt: '{"contracts":[{"total_obligation":1000000}', truncated: true }];
+    const a = checkStandardCase(caseOf('expiring-va-janitorial'), { tools: cut, answer: 'Ends 2027-09-15, worth $2.5M.', actions: [] }, TOOLS);
+    expect(a.assertions.find((x) => x.id === 'grounded_figures')).toMatchObject({ pass: true, detail: expect.stringMatching(/^n\/a: tool evidence was cut/) });
+    expect(a.notApplicable).toBe(1);
+    const whole = [{ ...cut[0], truncated: false }];
+    expect(failed(run('expiring-va-janitorial', 'Ends 2027-09-15, worth $2.5M.', whole))).toEqual(['grounded_figures']);
+  });
+
+  it('the weekly-alert case passes on schedule_market_search, as Mindy did 3/3 on the baseline', () => {
+    expect(failed(run('action-weekly-alerts', 'Done: weekly HVAC alerts for Texas.', [{ tool: 'schedule_market_search' }]))).toEqual([]);
+    expect(failed(run('action-weekly-alerts', 'You can set alerts in settings.'))).toEqual(['min_calls:schedule_market_search']);
   });
 });
