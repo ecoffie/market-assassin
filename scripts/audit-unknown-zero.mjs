@@ -11,7 +11,7 @@
  *   <expression> ?? 0   or   <expression> || 0
  * where the expression's LAST name is count-like (count, total, sum, amount, obligated, spend, dollars, value,
  * revenue, num…, qty, awards, contracts, n) AND the file reads a database or an API (`.from(`, `.rpc(`, `fetch(`,
- * `bqQuery`, `queryCached`, `searchRecipients`, `usaspending`). Scope: src/lib, src/app/api, src/mcp; tests excluded.
+ * `bqQuery`, `queryCached`, `searchRecipients`, `usaspending`). Tests excluded; see SCAN ROOTS below.
  * It is wider than audit-supabase-errors rule B (which only sees a destructured `count`).
  * SCAN ROOTS: src/lib, src/app/api, src/mcp, src/components, and src/app/opportunity-map. The last is scanned in embedded
  * mode (quoted/templated script text is code) and also reads template.html, the Map page's real markup + script
@@ -97,9 +97,10 @@ export function stripCode(src, opts = {}) {
     out += '`'; i++;
   };
   const regexAllowed = () => {
-    const t = out.replace(/\s+$/, '');
-    const prev = t.slice(-1);
-    if (opts.urlSlashes && (prev === '<' || (prev === '>' && t.slice(-2) !== '=>'))) return false;
+    // Embedded mode has no string delimiters left to protect (quotes are spaces), and a root-relative URL such as
+    // `href="/pricing"` looks exactly like a regex start: skipping a "regex" there swallowed live script up to the next `/`.
+    if (opts.urlSlashes) return false;
+    const prev = out.replace(/\s+$/, '').slice(-1);
     return /[(,=:[!&|?{};+\-*%<>~^]|^$/.test(prev);
   };
   // Copies code until depth returns to 0 on a '}' (depth=0: until end of input).
@@ -110,7 +111,6 @@ export function stripCode(src, opts = {}) {
       if (c === '/' && d === '*') { i += 2; while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { out += src[i] === '\n' ? '\n' : ''; i++; } i += 2; continue; }
       // A regex literal (`/"/g`) is skipped whole: its quotes and backticks are not string delimiters. A '/' starts a
       // regex when the previous significant character cannot end an operand.
-      // In embedded mode `</div>` and `<br>/` are HTML inside a string, not a regex after `<` / `>`.
       if (c === '/' && d !== '/' && d !== '*' && regexAllowed()) {
         let j = i + 1, cls = false;
         while (j < n && src[j] !== '\n') {
@@ -299,6 +299,14 @@ function selfTest() {
   // Quoting does not hide a URL or HTML from the scan, and does not eat the rest of the line.
   if (findInSource("const T = '<a href=\"https://x.test/a\">' + 'x</a>' + (d.total" + '|' + "|0);", { embeddedScript: true }).length !== 1) { bad++; console.error('✗ self-test: https:// in a string is not a comment'); }
   if (findInSource("const T = '<div>' + (d.total" + '|' + "|0) + '</div>';", { embeddedScript: true }).length !== 1) { bad++; console.error('✗ self-test: </div> in a string is not a regex'); }
+  // Root-relative URLs (`href="/pricing"`) must not open a bogus regex that swallows live script up to the next `/`.
+  const rootRel = [
+    '<a href="/opportunity-map">${d.total ' + '|' + '| 0}</a>',
+    "'<a href=\"/map\">' + (d.total " + '|' + "| 0) + '</a>'",
+    'location.href="/pricing"; var n=d.total' + '|' + '|0; location.href="/app";',
+    "fetch('/api').then(d => d.total " + '|' + "| 0); // comment",
+  ];
+  rootRel.forEach((src, k) => { if (findInSource(src, { embeddedScript: true }).length !== 1) { bad++; console.error(`✗ self-test: root-relative URL case ${k} must still flag the fallback: ${src}`); } });
   // (4) The Map page's real script is template.html (template-html.ts is generated from it and is skipped, so a site is
   // never grandfathered twice).
   writeFileSync(join(tmp, 'src/app/opportunity-map/template.html'), '<html><body><script>\nfunction f(o){\n  var v=Number(o.valueNum)' + '|' + '|0;\n}\n</script></body></html>\n');
@@ -308,7 +316,7 @@ function selfTest() {
   rmSync(tmp, { recursive: true, force: true });
   // The exit check comes LAST so every case above can fail the run (the #3325 cases once ran after it and could not).
   if (bad) process.exit(1);
-  console.log(`✓ unknown-zero self-test: ${cases.length + 3 + ratchet.length + 7 + 11} cases`);
+  console.log(`✓ unknown-zero self-test: ${cases.length + 3 + ratchet.length + 7 + 15} cases`);
 }
 
 function readAllowlist() {
