@@ -59,6 +59,26 @@ describe('ask-mindy model suite', () => {
     expect(spent).toBeCloseTo(o.cost_usd as number, 9);
   });
 
+  it('#3331: runReport gives the longest output per model and step for the config, from every turn sent', async () => {
+    const s = askMindySuite();
+    const r = s.cases().find((c) => c.id === 'r10:R1')!;
+    const traced = (completion: number) => [{ ...usage('terra-low', { model: 'gpt-6.1-terra' })[0],
+      planner: { provider: 'openai', model: 'gpt-6.1-terra', usage: { prompt_tokens: 1, completion_tokens: 1 }, calls: [{ model: 'gpt-6.1-terra', completion_tokens: 120, max_tokens: 1024, finish_reason: 'tool_calls' }] },
+      answer: { provider: 'openai', model: 'gpt-6.1-terra', usage: { prompt_tokens: 2000, completion_tokens: completion }, fallback: false, finish_reason: 'stop', max_tokens: 2048 } }];
+    expect(s.runReport!('terra-low')).toBeNull();
+    next = () => turn({ usage: traced(800) });
+    await s.runCase(r, ctx('terra-low'));
+    next = () => turn({ usage: traced(1300) });
+    await s.runCase(r, ctx('terra-low'));
+    const rep = s.runReport!('terra-low')!;
+    expect(rep.lines).toEqual([
+      'longest output planner gpt-6.1-terra: 120 tokens over 2 turns; ceiling 1024',
+      'longest output answer gpt-6.1-terra: 1300 tokens over 2 turns; ceiling 2048',
+    ]);
+    expect(Object.keys(rep.json)).toEqual(['longest_output']);
+    expect(s.runReport!('luna-low')).toBeNull();
+  });
+
   it('a turn without the staging notice is ungraded (the config did not apply), never a pass', async () => {
     next = () => turn({ usage: usage('current') });
     const o = await suite.runCase(r1, ctx('luna-low'));
