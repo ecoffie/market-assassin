@@ -115,7 +115,7 @@ describe('controller: the evaluated v2 sequence', () => {
   });
 });
 
-describe('flag: off by default; preview + allowlist only; never production', () => {
+describe('flag: off by default; preview + allowlist; production only with its own switch', () => {
   const env = { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: 'analyst@govcongiants.com', VERCEL_ENV: 'preview' };
   it.each([
     [{}, false],
@@ -322,6 +322,20 @@ describe('in-app gate run 2026-12-13 blockers', () => {
   it("allowlist '*' admits any account off production, never in production", () => {
     expect(harnessEnabledFor('anyone@example.com', { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*' })).toBe(true);
     expect(harnessEnabledFor('anyone@example.com', { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*', VERCEL_ENV: 'production' })).toBe(false);
+  });
+  describe('production needs ASK_MINDY_HARNESS_PRODUCTION as well', () => {
+    const prod = { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: 'staff@govcongiants.com', VERCEL_ENV: 'production' };
+    it.each([
+      [{}, 'staff@govcongiants.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'yes' }, 'staff@govcongiants.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist' }, 'Staff@GovConGiants.com', true],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist' }, 'customer@example.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist', ASK_MINDY_HARNESS_ALLOWLIST: '*' }, 'customer@example.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'all' }, 'customer@example.com', true],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'all', ASK_MINDY_HARNESS: undefined }, 'customer@example.com', false],
+    ])('%o for %s -> %s', (extra, email, on) => {
+      expect(harnessEnabledFor(email, { ...prod, ...extra } as Record<string, string | undefined>)).toBe(on);
+    });
   });
   it.each([
     ['Who won VA janitorial contracts last year?', 'competitor_landscape'],

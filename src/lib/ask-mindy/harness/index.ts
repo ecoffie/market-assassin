@@ -30,12 +30,21 @@ export const HARNESS_MAX_CONTINUATIONS = 2;
 
 type Env = Record<string, string | undefined>;
 
+/**
+ * Who gets the harness. Off production: ASK_MINDY_HARNESS=true and the account in ASK_MINDY_HARNESS_ALLOWLIST ('*' = any
+ * signed-in account, for the preview staging arm). In production a second switch, set only by Eric, is also needed:
+ * ASK_MINDY_HARNESS_PRODUCTION=allowlist admits the named accounts only ('*' does not count), and =all admits every
+ * account. Any other value, or none, keeps production on the old research path.
+ */
 export function harnessEnabledFor(email: string | null | undefined, env: Env = process.env): boolean {
   if (env.ASK_MINDY_HARNESS !== 'true' || !email) return false;
-  if (env.VERCEL_ENV === 'production') return false; // preview only, whatever the allowlist says
   const list = (env.ASK_MINDY_HARNESS_ALLOWLIST || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-  // '*' = every signed-in account, for the preview staging arm (research-haiku-5.5-harness). Never production (above).
-  return list.includes('*') || list.includes(email.trim().toLowerCase());
+  const named = list.includes(email.trim().toLowerCase());
+  if (env.VERCEL_ENV === 'production') {
+    const stage = (env.ASK_MINDY_HARNESS_PRODUCTION || '').trim().toLowerCase();
+    return stage === 'all' || (stage === 'allowlist' && named);
+  }
+  return list.includes('*') || named;
 }
 
 export function harnessModel(env: Env = process.env): string {
