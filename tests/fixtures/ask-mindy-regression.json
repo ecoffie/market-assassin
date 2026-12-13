@@ -82,7 +82,7 @@
       "prompt": "Who won the Navy business management support services contract in October 2026?",
       "require_tool": true,
       "unrequested_filters": ["state"],
-      "required_groups": [["Booz Allen", "CACI", "Guidehouse", "Serco", "22nd Century", "Ignite", "current through", "not yet published", "newer than", "data cutoff"]]
+      "required_groups": [["Booz Allen", "CACI", "Guidehouse", "Serco", "22nd Century", "Ignite", "may not be published yet", "newer than", "data cutoff"]]
     }
   ]
 }
