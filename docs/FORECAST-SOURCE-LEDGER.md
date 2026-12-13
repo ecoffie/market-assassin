@@ -149,6 +149,18 @@ public, so an agency whose own site blocks scripts can still be automatable.
 | **SBA** | $0.1B | A guessed path returned 404. Not yet found by following links. | unproven | Follow links from the SBA home page (lesson 2). |
 | **Millennium Challenge Corporation** | — | Posts its "FY 2027 Business Forecast" on SAM.gov as an XLSX special-notice attachment (`4839a16a58804daf9bfad23ad5ef89b6`, sheet "Export", one row per plan with value band, award quarter, NAICS, set-aside and incumbent). | **source, automatable** | Small agency; adapter only if demand shows up. |
 
+### Probed 2026-12-13 (coverage loop)
+
+Same rules: read-only, one honest request per site. "Search only" means a web-search snippet, not a page we read.
+
+| Source | FY25 $ | Result (2026-12-13) | Class | Next step |
+|---|---|---|---|---|
+| **DoDEA** | $0.3B | `dodea.edu` returns 403 to scripts and to the web fetcher. A search snippet of its procurement page says the annual forecast is "available upon request" by email (search only, unverified). | access: WAF / on request | A human confirms the page, then a disposition. |
+| **DLA Distribution** | (in DLA) | A "Business Opportunities Forecast V4" PDF exists on `dla.mil`, which returns 403 to scripts. Our DLA identity says there is no DLA forecast feed; this PDF is a partial DLA source. | access: WAF | A human downloads it to judge whether an adapter is worth building. |
+| **Smithsonian Institution** | $0.4B | `si.edu/sites/default/files/unit/oeema/fy2024_forecast.pdf` is reachable, but FY2025–FY2027 at the same path return 404. The only file is stale. | stale publisher | Recheck yearly. |
+| **DeCA** | $0.5B | No standalone forecast found. The FY2026 OCONUS Europe acquisition-strategy notice on SAM.gov (`DECAWTO2026`) says it "incorporates an in-depth annual forecast" (search only). | unproven | Read the notice's attachment on SAM.gov. |
+| **PBGC, NARA, OPM, DFAS** | ≤ $0.4B each | No public forecast found by search. | unproven | Low priority (small dollars). |
+
 ### The Army/Air Force gap has a better answer than waiting
 
 We already hold **24,115 Army + Air Force contracts expiring within 3 years**
