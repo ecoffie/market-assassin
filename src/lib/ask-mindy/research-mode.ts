@@ -12,7 +12,7 @@ import { HOW_THEY_BUY_NOW_RULES } from './how-they-buy-now';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { TokenUsage } from '@/lib/llm/usage-normalize';
 import { MCP_CONNECTOR_INSTRUCTIONS } from '@/lib/mcp/schedule-discovery';
-import { ungroundedFiguresInText } from './figure-grounding';
+import { ungroundedFiguresInText, ungroundedContactsInText, redactUngroundedContacts } from './figure-grounding';
 import { DISCLOSED_LEAD } from './intelligence-gate';
 import { COMPETITION_AND_START_PLAYBOOK } from './competition-playbook';
 import { ANSWER_TRUST_RULES } from './answer-trust-rules';
@@ -498,14 +498,23 @@ export async function groundAnswer(a: {
   text: string;
   evidence: string[];
   revise: (note: string) => Promise<string | null>;
-}): Promise<{ text: string; untraceable: string[]; revised: boolean; disclosed: boolean }> {
+}): Promise<{ text: string; untraceable: string[]; revised: boolean; disclosed: boolean; contacts_redacted?: string[] }> {
   const ev = a.evidence.join('\n');
   const first = ungroundedFiguresInText(a.text, ev);
-  if (!first.length) return { text: a.text, untraceable: [], revised: false, disclosed: false };
-  const revisedText = await a.revise(`These figures in your answer could not be traced to any tool result, page, attached file or customer message: ${first.join(', ')}. Rewrite the answer: keep a figure only if you can point to the result or attached file it came from (a figure an attached file states stays, attributed to the company's file), otherwise remove it or say it is not established. Do not call tools.`).catch(() => null);
-  const candidate = revisedText && revisedText.trim() ? revisedText : a.text;
+  const firstContacts = ungroundedContactsInText(a.text, ev);
+  if (!first.length && !firstContacts.length) return { text: a.text, untraceable: [], revised: false, disclosed: false };
+  const notes = [
+    first.length ? `These figures in your answer could not be traced to any tool result, page, attached file or customer message: ${first.join(', ')}.` : '',
+    firstContacts.length ? `These phone numbers or email addresses in your answer are in no tool result, page, attached file or customer message: ${firstContacts.join(', ')}. Remove each one, or replace it with the exact value a result returned.` : '',
+  ].filter(Boolean).join(' ');
+  const revisedText = await a.revise(`${notes} Rewrite the answer: keep a figure only if you can point to the result or attached file it came from (a figure an attached file states stays, attributed to the company's file), otherwise remove it or say it is not established. Do not call tools.`).catch(() => null);
+  let candidate = revisedText && revisedText.trim() ? revisedText : a.text;
+  // A contact that survives the rewrite is redacted, never disclosed: the disclosure would still show the wrong number.
+  const { text: redactedText, redacted: stillContacts } = redactUngroundedContacts(candidate, ev);
+  candidate = redactedText;
+  const redacted = stillContacts.length ? { contacts_redacted: stillContacts } : {};
   const still = ungroundedFiguresInText(candidate, ev);
-  if (!still.length) return { text: candidate, untraceable: first, revised: true, disclosed: false };
+  if (!still.length) return { text: candidate, untraceable: first, revised: !!revisedText, disclosed: false, ...redacted };
   const lead = [DISCLOSED_LEAD, `- These figures could not be traced to the data: ${still.join(', ')}.`, ''].join('\n');
-  return { text: `${lead}\n${candidate}`, untraceable: still, revised: !!revisedText, disclosed: true };
+  return { text: `${lead}\n${candidate}`, untraceable: still, revised: !!revisedText, disclosed: true, ...redacted };
 }
