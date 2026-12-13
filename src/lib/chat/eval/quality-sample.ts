@@ -6,7 +6,8 @@
  *   2. every owner is re-checked in code at sample time (`evidenceEligibility`); an owner who is not eligible now (for
  *      example free -> paid since the turn) is EXCLUDED: never scored, never sent to a judge, counted;
  *   3. a turn whose trace shows a business-information tool is excluded the same way;
- *   4. evidence older than EVIDENCE_RETENTION_DAYS is never read.
+ *   4. evidence older than EVIDENCE_RETENTION_DAYS is never read;
+ *   5. a turn whose trace notes a client workspace or an unresolved scope (`acting_scope:*`) is excluded.
  * No address leaves this module: a sample carries `account_<n>`, never the owner's email.
  * Unknown is never zero: a failed read makes the run incomplete and the alert says so.
  *
@@ -80,6 +81,9 @@ export async function sampleEvidenceAnswers(db: SampleDb, opts: { since: Date; n
     const ts = Date.parse(r.created_at);
     if (!Number.isFinite(ts) || ts < retentionCutoff) { bump(excluded, 'older_than_retention'); return false; }
     if ((r.trace as { private_docs_read?: unknown } | null)?.private_docs_read === true) { bump(excluded, 'business_info'); return false; }
+    // Own workspace only: a turn in a client workspace (or an unresolved scope) is the client's business, never sampled.
+    const notices = (r.trace as { notices?: unknown } | null)?.notices;
+    if (Array.isArray(notices) && notices.some((n) => typeof n === 'string' && n.startsWith('acting_scope:'))) { bump(excluded, 'not_own_workspace'); return false; }
     const tools = (((r.trace as { tool_executions?: Array<{ tool?: string }> }).tool_executions) ?? []).map((x) => String(x.tool ?? ''));
     if (businessInfoTouched({ tools })) { bump(excluded, 'business_info'); return false; }
     return true;
