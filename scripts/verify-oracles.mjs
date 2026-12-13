@@ -376,7 +376,7 @@ if (want('freshness')) {
     daysBehind = Number.isFinite(observedAge) ? observedAge : null;
   } catch (e) {
     bqError = String(e?.message || e).slice(0, 160);
-    credentialFailure = describeGcpCredentialError(e);
+    credentialFailure = describeGcpCredentialError(e, 'sdk', 'read_only');
   }
   if (credentialFailure) record('freshness: BigQuery credentials rejected', false, 'FAIL; ' + credentialFailure);
 
@@ -424,7 +424,7 @@ if (want('freshness')) {
         completeness.status === 'complete', describeCohortHoles(completeness));
     }
   } catch (e) {
-    const login = describeGcpCredentialError(e);
+    const login = describeGcpCredentialError(e, 'sdk', 'read_only');
     if (login) record('freshness: BigQuery credentials rejected', false, 'FAIL; ' + login);
     else record('freshness: BQ awards cohort completeness unmeasured', true,
       'WARN; BQ probe unavailable, completeness NOT proven: ' + String(e?.message || e).slice(0, 160));

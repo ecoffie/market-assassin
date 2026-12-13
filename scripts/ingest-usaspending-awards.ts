@@ -51,7 +51,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { bqQuery, BQ_TABLES } from '@/lib/bigquery/client';
 import { runCompletenessGate } from '@/lib/awards-ingest/completeness-gate-run';
-import { describeGcpCredentialError, GcpCredentialError, preflightBigQueryCredentials } from '@/lib/bigquery/credential-error';
+import { classifyIngestFailure, preflightBigQueryCredentials } from '@/lib/bigquery/credential-error';
 import {
   buildPipelinePlan,
   buildAwardsMergeScript,
@@ -192,6 +192,8 @@ async function optionalColumnGroupsPresent(): Promise<{ idv: boolean; competitio
   };
 }
 
+let preflightPassed = false;
+
 async function main() {
   log(APPLY ? 'MODE: APPLY (real load)' : 'MODE: DRY-RUN (no writes) — pass --apply to load for real');
 
@@ -204,6 +206,7 @@ async function main() {
       ? () => { execFileSync('bq', ['--project_id=' + PROJECT, 'query', '--nouse_legacy_sql', '--dry_run', 'SELECT 1'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
       : undefined,
   });
+  preflightPassed = true;
   log(`BigQuery login OK (GCP_SA_JSON${APPLY ? ' + bq CLI' : ''})`);
 
   const watermarks = await currentWatermarks();
@@ -636,12 +639,10 @@ async function main() {
 }
 
 main().catch((e) => {
-  // A dead credential anywhere in the run gets the one operator message and exit code 2.
-  const login = e instanceof GcpCredentialError ? e.message : describeGcpCredentialError(e);
-  if (login) {
-    console.error(`[ingest-awards] FAILED: ${login}`);
-    process.exit(2);
-  }
-  console.error('[ingest-awards] FAILED:', e?.message || e);
-  process.exit(1);
+  // A dead credential gets the one operator message and exit code 2. Only a PREFLIGHT failure may say
+  // nothing was read or written; after it, the run may have written, and any other error (a USASpending
+  // SyntaxError included) stays an ordinary exit 1.
+  const { exitCode, message } = classifyIngestFailure(e, preflightPassed);
+  console.error(`[ingest-awards] FAILED: ${message}`);
+  process.exit(exitCode);
 });

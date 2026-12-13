@@ -24,46 +24,114 @@ const CREDENTIAL_PATTERNS: RegExp[] = [
   /\bUNAUTHENTICATED\b/,
   /invalid authentication credentials/i,
   /could not load the default credentials/i,
-  /reauthentication (is )?required|gcloud auth (application-default )?login/i,
+  /reauthentication (is )?(required|needed)|gcloud auth (application-default )?login/i,
   /no (currently )?active account|active account selected/i,
   /service account (key )?(has been )?(disabled|deleted)/i,
 ];
 
-function messageOf(err: unknown): string {
+/**
+ * Thrown by `parseSaJson` when GCP_SA_JSON is not parseable JSON / base64 JSON. It is a dedicated class
+ * so a generic SyntaxError (an HTML or truncated upstream response) is never mistaken for it. The
+ * message is fixed text and the V8 parse error is deliberately NOT attached as a cause: V8 quotes a
+ * snippet of the input, and the input is the secret. The ingest's run logs are uploaded from a public
+ * repo (.github/workflows/bq-awards-ingest.yml).
+ */
+export class GcpSaJsonParseError extends Error {
+  constructor() {
+    super('GCP_SA_JSON is not valid service-account JSON (raw or base64 JSON)');
+    this.name = 'GcpSaJsonParseError';
+  }
+}
+
+const MAX_CAUSE_DEPTH = 5;
+
+function streamText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (value instanceof Uint8Array) return Buffer.from(value).toString('utf8');
+  return '';
+}
+
+/**
+ * Everything an error can carry about a login failure: its message, the cause chain, and the
+ * `stdout` / `stderr` that Node's execFileSync / spawnSync attach (the `bq` CLI prints its auth
+ * errors to STDOUT, which `err.message` never contains).
+ */
+function messageOf(err: unknown, depth = 0): string {
   if (err instanceof Error) {
+    // A GcpCredentialError's own message is the finished operator text (with its "nothing was
+    // written" claim); only what it wraps is evidence.
+    const parts = err instanceof GcpCredentialError ? [] : [err.message];
+    const { stdout, stderr } = err as { stdout?: unknown; stderr?: unknown };
+    parts.push(streamText(stdout), streamText(stderr));
     const cause = (err as { cause?: unknown }).cause;
-    return cause ? `${err.message} ${messageOf(cause)}` : err.message;
+    if (cause && depth < MAX_CAUSE_DEPTH) parts.push(messageOf(cause, depth + 1));
+    return parts.filter(Boolean).join(' ');
   }
   return String(err ?? '');
 }
 
+function chainHas(err: unknown, test: (e: unknown) => boolean, depth = 0): boolean {
+  if (test(err)) return true;
+  const cause = (err as { cause?: unknown } | null | undefined)?.cause;
+  return Boolean(cause) && depth < MAX_CAUSE_DEPTH && chainHas(cause, test, depth + 1);
+}
+
 /** True when `err` is a rejected or unusable Google credential (not a query, quota or network error). */
 export function isGcpCredentialError(err: unknown): boolean {
-  if (err instanceof SyntaxError) return true; // GCP_SA_JSON is not parseable JSON / base64 JSON
-  const code = Number((err as { code?: unknown })?.code);
-  if (code === 401) return true;
+  if (chainHas(err, (e) => e instanceof GcpSaJsonParseError)) return true;
+  if (chainHas(err, (e) => Number((e as { code?: unknown } | null | undefined)?.code) === 401)) return true;
+  return CREDENTIAL_PATTERNS.some((re) => re.test(messageOf(err)));
+}
+
+/** The line that matched a credential pattern, so a long wrapper message cannot push it out of the excerpt. */
+function credentialExcerpt(err: unknown): string {
   const text = messageOf(err);
-  return CREDENTIAL_PATTERNS.some((re) => re.test(text));
+  const line = text.split(/\r?\n/).find((l) => CREDENTIAL_PATTERNS.some((re) => re.test(l)));
+  return (line ?? text).replace(/\s+/g, ' ').trim().slice(0, 160);
 }
 
 /**
- * The one message an operator sees for a dead credential, or null when `err` is not one.
- * Names the credential, the likely cause and the fix, and says nothing was read or written.
+ * Where the failure happened, which decides what we may claim about writes:
+ *  - preflight: before anything was read or written;
+ *  - mid_run: after the preflight, so earlier steps may already have written;
+ *  - read_only: a read-only caller (the freshness oracle), where "written" does not apply.
  */
-export function describeGcpCredentialError(err: unknown, source: GcpCredentialSource = 'sdk'): string | null {
+export type GcpCredentialPhase = 'preflight' | 'mid_run' | 'read_only';
+
+const PHASE_SUFFIX: Record<GcpCredentialPhase, string> = {
+  preflight: ' Nothing was read or written.',
+  mid_run: ' The run stopped partway: writes may already have occurred. Check the run log and the awards tables before relying on this run, then re-run.',
+  read_only: '',
+};
+
+/**
+ * The one message an operator sees for a dead credential, or null when `err` is not one.
+ * Names the credential, the likely cause and the fix. Only a `preflight` failure says nothing was
+ * read or written.
+ */
+export function describeGcpCredentialError(
+  err: unknown,
+  source: GcpCredentialSource = 'sdk',
+  phase: GcpCredentialPhase = 'preflight',
+): string | null {
   if (!isGcpCredentialError(err)) return null;
-  const raw = messageOf(err).replace(/\s+/g, ' ').slice(0, 160);
+  const suffix = PHASE_SUFFIX[phase];
+  if (chainHas(err, (e) => e instanceof GcpSaJsonParseError)) {
+    return 'BIGQUERY LOGIN FAILED: GCP_SA_JSON in .env.local is not valid service-account JSON (raw or base64). '
+      + `Replace it with the current key, then re-run.${suffix}`;
+  }
+  const raw = credentialExcerpt(err);
   if (source === 'bq_cli') {
     return 'BIGQUERY LOGIN FAILED (bq CLI): the gcloud login used by `bq` was rejected '
-      + `(${raw}). Run \`gcloud auth login\` on this machine, then re-run. Nothing was read or written.`;
+      + `(${raw}). Run \`gcloud auth login\` on this machine, then re-run.${suffix}`;
   }
-  if (err instanceof SyntaxError) {
-    return 'BIGQUERY LOGIN FAILED: GCP_SA_JSON in .env.local is not valid service-account JSON (raw or base64) '
-      + `(${raw}). Replace it with the current key, then re-run. Nothing was read or written.`;
+  if (phase === 'mid_run') {
+    return `BIGQUERY LOGIN FAILED partway through the run (${raw}). The service-account key in GCP_SA_JSON `
+      + `or the gcloud login used by \`bq\` was rejected or expired.${suffix}`;
   }
   return 'BIGQUERY LOGIN FAILED: the service-account key in GCP_SA_JSON (.env.local) was rejected '
     + `(${raw}). The key was most likely rotated or revoked. Put the current key in .env.local, `
-    + 'then re-run. Nothing was read or written.';
+    + `then re-run.${suffix}`;
 }
 
 /** Thrown by the preflight; `message` is the operator message above. */
@@ -98,4 +166,20 @@ export async function preflightBigQueryCredentials(probes: {
   };
   await run('sdk', probes.probeSdk);
   if (probes.probeCli) await run('bq_cli', probes.probeCli);
+}
+
+/**
+ * What the ingest's top-level catch prints and which exit code it uses. Only a credential failure
+ * gets exit 2 (a USASpending SyntaxError, a quota or a network error stay exit 1), and only a
+ * failure the PREFLIGHT raised may say nothing was read or written.
+ */
+export function classifyIngestFailure(
+  err: unknown,
+  preflightPassed: boolean,
+): { exitCode: 1 | 2; message: string } {
+  if (!preflightPassed && err instanceof GcpCredentialError) return { exitCode: 2, message: err.message };
+  const login = describeGcpCredentialError(err, 'sdk', preflightPassed ? 'mid_run' : 'preflight');
+  if (login) return { exitCode: 2, message: login };
+  const detail = err instanceof Error ? err.message : String(err);
+  return { exitCode: 1, message: detail };
 }
