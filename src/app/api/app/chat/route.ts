@@ -1636,6 +1636,9 @@ export async function POST(request: NextRequest) {
               ...(connectedFiles?.block ? { connected_files: connectedFiles.read } : {}),
               ...(researchCap ? { research_cap: { plan: researchCap.plan, cap: researchCap.cap, used: researchCap.used, ...(researchCap.countUnknown ? { count_unknown: true } : {}) } } : {}),
             };
+            // Written before the loop (the log array fills as it runs), so a turn that errors or times out still carries
+            // its harness block for the post-launch check (Gemini 4 Neon review of the go-live steps, 2026-12-13).
+            if (harness) rmTrace.harness = { type: harness.type, model, log: harness.log };
             // Awaited: after() keeps the function alive only until this turn settles, so the save must finish first.
             const finish = async (answer: string, extra: Record<string, unknown> = {}, sources: typeof turnSources = []) => {
               send({ type: 'token', content: answer });
@@ -1745,7 +1748,6 @@ export async function POST(request: NextRequest) {
               for (const r of loop.requests) rmRequests.push(r ? researchUsage(r) : null);
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
               // The harness steps (statuses, continuations, final step, claim check with the name check), for review.
-              if (harness) rmTrace.harness = { type: harness.type, model, log: harness.log };
               Object.assign(rmTrace, { stop: loop.stop, steps: loop.steps, call_count: loop.calls, calls: callLog, results_cut: loop.resultsCut, sam_cache_only: true });
               if (!loop.text) { await finish(RESEARCH_NO_ANSWER, {}, rmSources); return; }
               // #2970: the final step stopped at max_tokens. The answer keeps its text but ends with the incomplete notice.
