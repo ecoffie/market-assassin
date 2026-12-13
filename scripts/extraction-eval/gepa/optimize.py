@@ -104,14 +104,26 @@ class ExtractionAdapter:
         if self.args.snap_dir:
             cmd += ["--snap-dir", self.args.snap_dir]
         payload = json.dumps({"instruction": candidate[COMPONENT], "notice_ids": list(batch)})
-        r = subprocess.run(cmd, input=payload, capture_output=True, text=True, cwd=REPO, timeout=60 * 60)
-        if r.returncode != 0:
-            raise RuntimeError(f"gepa-eval.mts failed ({r.returncode}):\n{r.stderr[-2000:]}")
-        out = json.loads(r.stdout.strip().splitlines()[-1])
-        if out["cost_usd"] is None:
+        if self.spend.over():
+            raise RuntimeError("budget reached or spend unknown: evaluator not launched")
+        # Once launched, the evaluator may have paid for calls before failing (crash, timeout, bad stdout): without a
+        # valid cost report, spend is unknown and the stop callback and later checks refuse further work.
+        try:
+            r = subprocess.run(cmd, input=payload, capture_output=True, text=True, cwd=REPO, timeout=60 * 60)
+            if r.returncode != 0:
+                raise RuntimeError(f"gepa-eval.mts failed ({r.returncode}):\n{r.stderr[-2000:]}")
+            out = json.loads(r.stdout.strip().splitlines()[-1])
+            cost = out["cost_usd"]
+            if cost is not None:
+                cost = float(cost)
+        except Exception as e:
+            self.spend.unmeasured = True
+            self.log({"event": "evaluate_failed", "error": f"{type(e).__name__}: {str(e)[:300]}", "cost_usd": None})
+            raise
+        if cost is None:
             self.spend.unmeasured = True
         else:
-            self.spend.student += out["cost_usd"]
+            self.spend.student += cost
         self.draft_cases = max(self.draft_cases, out["draft_cases"])
         by_id = {c["notice_id"]: c for c in out["cases"]}
         cases = [by_id[i] for i in batch]
