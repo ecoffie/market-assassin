@@ -60,7 +60,8 @@ const CACHE_TEXT_CAP = MAX_EXTRACTED_TEXT_CHARS;
 
 /**
  * Read-only mode for verification runs. `SAM_DOCS_READONLY=on` suppresses every
- * write this module can perform — description persistence and Storage upload —
+ * write this module can perform — description persistence, Storage upload and the
+ * mcp_external_cache row for a cold fetch —
  * so an acceptance script cannot mutate production while exercising the real
  * code path. Retrieval is unaffected; only persistence is skipped.
  *
@@ -748,7 +749,9 @@ export async function getSolicitationDocuments(
   }
 
   const cacheMetas = metas.map((m) => ({ ...m, extractedText: m.extractedText.slice(0, CACHE_TEXT_CAP) }));
-  await setCached('solicitation_docs', { noticeId: resolvedNoticeId }, cacheMetas, CACHE_TTL);
+  // Read-only runs (extraction-eval snapshots, acceptance scripts) never write the shared cache either (2026-12-13:
+  // a read-only snapshot wrote 3 rows here).
+  if (!isReadOnly()) await setCached('solicitation_docs', { noticeId: resolvedNoticeId }, cacheMetas, CACHE_TTL);
 
   base.documents = await toOutputDocs(supabase, metas, inlineCap, input);
   base.source = 'on_demand';

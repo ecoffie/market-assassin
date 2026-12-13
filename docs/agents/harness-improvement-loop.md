@@ -74,7 +74,7 @@ Eric, 2026-12-12: the patch step is a prompt optimizer, and **DSPy with GEPA** i
 - Run GEPA in light mode, about six candidates.
 - Skip TextGrad, MIPROv2 (it needs about 200 labelled examples) and hosted trace products. Never send solicitation or Vault text to a hosted optimizer.
 
-The GEPA runner for Suite B (planned) waits on reviewed gold files in `scripts/extraction-eval/gold/`.
+The GEPA runner for Suite B is `scripts/extraction-eval/gepa/optimize.py` (how to run it: `scripts/extraction-eval/README.md`, "Improving the prompt with GEPA"). It drives GEPA (the engine behind `dspy.GEPA`) through an adapter, because the program under test is the TypeScript extraction pipeline: every evaluation runs `scripts/extraction-eval/gepa-eval.mts` with only the instruction swapped, and the metric is `caseMetric` in `src/lib/evals/extraction/gepa.ts`. Until a person signs off the gold files, every run is marked DRAFT and `apply-candidate.mts` refuses its winner.
 
 ## Step 4: keep or drop
 
@@ -111,3 +111,24 @@ Eric, 2026-12-12: run loop 2 with the poteto-mode Hillclimb playbook, autonomous
 5. **Stop predicate:** every non-held-out case in the suite passes, or three cycles in a row drop. Never relax the predicate to stop; say which one ended the run.
 
 The decision log is `~/.cache/mindy-hillclimb/decision.tsv`, outside the tree (columns: id, at, suite, hypothesis, change, base, candidate, before, after, delta, held_out_after, tests, verdict, note). Baselines are re-recorded on `main` after the PR merges, never on the cycle branch. Agents never merge, deploy, or edit golden cases or baselines inside a cycle.
+
+## Standard chat (Eric, 2026-12-13)
+
+Loop 2 on the standard (non-research) Ask Mindy engine: it answers every customer off the research allowlist, every turn past the daily research cap, and every staging arm. Research mode and the agent harness are covered by their own sets and are out of scope here.
+
+- **Cases:** `evals/cases/ask-mindy-standard.json`, run as `std:` cases in the `ask-mindy` suite (group A of the golden set). 25 cases in eight areas: first turn, follow-up, grounding, unknown is never zero, routing, conversation, app action, customer copy. 19 train, 6 held out (`heldout-*`): scored, never tuned on, never shown to a patch proposer.
+- **Checks** (`src/lib/evals/standard-chat.ts`, deterministic only): the trajectory checks, the failure-case grounding checks (`grounded_figures`, `grounded_names`, `required_if_in_evidence`), and `no_tools`, `grounded_contacts`, `no_incumbent_overclaim`, `no_zero_market`, `no_internal_terms` (no tool names, no credits or per-call cost), `answer_any`, `answer_none`, `action`.
+- **Engine:** a `std:` turn answered by research mode is ungraded. Run with `--configs standard`: production's model selection on the preview, with research mode skipped even for an allowlisted account. A follow-up runs in its parent's conversation, so `--only` must include the parent.
+- **Blockers:** every train and held-out case except the two app-action cases and the map case, which depend on preview settings (`ASK_MINDY_APP_ACTIONS` and its allowlist for the test account) and are tagged `needs:app-actions` / `surface:map`.
+
+Baseline and cycle:
+
+```bash
+# on a preview of the commit under test, signed in as the test account (never production)
+npm run eval -- --suite ask-mindy --configs standard --runs 3 --budget-usd 5 \
+  --host <preview>.vercel.app --email <test account> --token-file <0600 file> \
+  --only "$(node -e "const c=require('./evals/cases/ask-mindy-standard.json').cases;console.log(c.filter(x=>!x.held_out).map(x=>'std:'+x.id).join(','))")" \
+  --out <dir>
+```
+
+Then label every failure against its trace (`<dir>/traces/standard/`) as a real bug or a grader artifact, fix one real bug with a test, re-run only the affected cases plus their parents, and keep the patch only if `scripts/eval/patch-gate.mts` says KEEP. Held-out cases run once per kept patch, as a report.

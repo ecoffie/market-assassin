@@ -12,6 +12,7 @@
  *
  * Network calls are injected (`fetchImpl`) so every classification is unit-tested without touching providers.
  */
+import { createSign } from 'node:crypto';
 import { clientCreds, endpoints, redirectUri } from '@/lib/connected-apps/config';
 import { samKeySlots } from '@/lib/sam/key-health';
 
@@ -32,7 +33,7 @@ export interface CredentialResult {
 export const REASONS = [
   'ok', 'missing', 'rejected', 'throttled', 'provider_error', 'network_error', 'timeout', 'unexpected_status',
   'invalid_client', 'unauthorized_client', 'domain_not_verified', 'domain_missing', 'restricted_key',
-  'duplicate_key', 'discovery_failed',
+  'duplicate_key', 'discovery_failed', 'malformed',
 ] as const;
 export type Reason = (typeof REASONS)[number];
 
@@ -204,15 +205,72 @@ export async function checkOAuthClient(provider: 'google' | 'microsoft', env: En
   return { credential, status: 'unknown', http_status: res.status, reason: 'unexpected_status' };
 }
 
+/**
+ * GCP service account (GCP_SA_JSON, the BigQuery key). 1c, 2026-12-13: a rotated key stopped the weekly awards ingest
+ * for days and nothing probed it. The cheapest AUTHENTICATED call is the service-account token exchange: sign a JWT
+ * with the private key and POST it to the token endpoint. A live key gets 200 (the access token in the body is never
+ * read); a rotated, revoked or deleted key gets 400 `invalid_grant`. Proves the key authenticates, NOT that the account
+ * still holds BigQuery roles (a permission loss shows as a 403 on the first query, which this does not run).
+ */
+export const GCP_CREDENTIAL = 'gcp:service-account';
+const GCP_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+
+/** Same three env shapes the BigQuery client accepts: raw JSON, JSON with escaped \n, or base64 JSON. */
+function parseServiceAccount(raw: string): { client_email?: unknown; private_key?: unknown; private_key_id?: unknown; token_uri?: unknown } | null {
+  const t = raw.trim();
+  const tryParse = (x: string) => { try { const v = JSON.parse(x); return v && typeof v === 'object' ? v : null; } catch { return null; } };
+  if (t.startsWith('{')) return tryParse(t) ?? tryParse(t.replace(/\\n/g, '\n'));
+  return tryParse(Buffer.from(t, 'base64').toString('utf8'));
+}
+
+const b64url = (b: Buffer | string) => Buffer.from(b).toString('base64url');
+
+export async function checkGcpServiceAccount(env: Env, fetchImpl: FetchLike, now = new Date()): Promise<CredentialResult> {
+  const credential = GCP_CREDENTIAL;
+  const raw = (env.GCP_SA_JSON || '').trim();
+  if (!raw) return { credential, status: 'fail', http_status: null, reason: 'missing' };
+  const sa = parseServiceAccount(raw);
+  if (!sa || typeof sa.client_email !== 'string' || typeof sa.private_key !== 'string') {
+    return { credential, status: 'fail', http_status: null, reason: 'malformed' };
+  }
+  // Only Google's own token endpoint: a token_uri from the env is never followed anywhere else.
+  const aud = GCP_TOKEN_URL;
+  const iat = Math.floor(now.getTime() / 1000);
+  let assertion: string;
+  try {
+    const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT', ...(typeof sa.private_key_id === 'string' ? { kid: sa.private_key_id } : {}) }));
+    const claims = b64url(JSON.stringify({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/bigquery.readonly', aud, iat, exp: iat + 300 }));
+    const signer = createSign('RSA-SHA256');
+    signer.update(`${header}.${claims}`);
+    // A double-escaped env value leaves literal \\n in the PEM; restore real newlines before signing.
+    assertion = `${header}.${claims}.${b64url(signer.sign(sa.private_key.replace(/\\n/g, '\n')))}`;
+  } catch {
+    return { credential, status: 'fail', http_status: null, reason: 'malformed' };
+  }
+  const res = await call(fetchImpl, aud, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }).toString(),
+  });
+  if (typeof res === 'string') return noResponse(credential, res);
+  if (res.ok) return { credential, status: 'pass', http_status: res.status, reason: 'ok' }; // body (the token) never read
+  const code = await field(res, 'error');
+  if (code === 'invalid_grant') return { credential, status: 'fail', http_status: res.status, reason: 'rejected' };
+  if (code === 'invalid_client') return { credential, status: 'fail', http_status: res.status, reason: 'invalid_client' };
+  if (code === 'unauthorized_client') return { credential, status: 'fail', http_status: res.status, reason: 'unauthorized_client' };
+  return byStatus(credential, res.status);
+}
+
 export async function runCredentialHealth(env: Env = process.env, fetchImpl: FetchLike = fetch, now = new Date()): Promise<CredentialResult[]> {
-  const [anthropic, sam, resend, google, microsoft] = await Promise.all([
+  const [anthropic, sam, resend, google, microsoft, gcp] = await Promise.all([
     checkAnthropic(env, fetchImpl),
     checkSamKeys(env, fetchImpl, now),
     checkResend(env, fetchImpl),
     checkOAuthClient('google', env, fetchImpl),
     checkOAuthClient('microsoft', env, fetchImpl),
+    checkGcpServiceAccount(env, fetchImpl, now),
   ]);
-  return [anthropic, ...sam, resend, google, microsoft];
+  return [anthropic, ...sam, resend, google, microsoft, gcp];
 }
 
 export function summarize(results: CredentialResult[]): { outcome: 'pass' | 'fail' | 'unknown'; failed: CredentialResult[]; unknown: CredentialResult[]; line: string } {

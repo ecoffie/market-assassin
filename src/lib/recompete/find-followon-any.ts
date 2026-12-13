@@ -10,6 +10,7 @@ import { parseUsaspendingNaics, type CapturedFollowOn } from './find-followon';
 import { geocodeCity } from '@/lib/geo/city-geocode';
 import { reportedAmount } from '@/lib/usaspending/award-detail';
 import { CAPTURED_FOLLOW_ON_SOURCE_V2 } from './unverified-follow-on';
+import { partsReorderReason } from './parts-reorder';
 
 const SEARCH = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 const COUNT = 'https://api.usaspending.gov/api/v2/search/spending_by_award_count/';
@@ -64,6 +65,9 @@ const toCandidate = (r: Row): FollowOnCandidate & { recipient_id: string | null 
 export async function findFollowOnAnyWinner(p: FollowOnParentRecord, opts: FindAnyOptions = {}): Promise<FindAnyResult> {
   const f = opts.fetchImpl ?? fetch;
   const signal = opts.signal ?? AbortSignal.timeout(8_000);
+  // A one-time parts order has no follow-on (#3341: every v2 link in production was a DLA parts re-order). No search, no row.
+  const reorder = partsReorderReason(p);
+  if (reorder) return { status: 'ok', outcome: 'unknown', award: null, similarity: null, family: null, reasons: [reorder], runner_up: null };
   const end = p.period_of_performance_current_end;
   if (!end) return { status: 'ok', outcome: 'unknown', award: null, similarity: null, family: null, reasons: ['parent has no end date'], runner_up: null };
   const window = [{ start_date: shiftMonths(end, -9), end_date: shiftMonths(end, 18), date_type: 'new_awards_only' }];

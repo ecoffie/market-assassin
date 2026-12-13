@@ -33,6 +33,7 @@ export async function generateMetadata({ params }: { params: Promise<{ competito
     description: c.metaDescription,
     alternates: { canonical: url },
     openGraph: { title: c.metaTitle, description: c.metaDescription, type: 'website', url, images: siteShareImages() },
+    twitter: { card: 'summary_large_image', title: c.metaTitle, description: c.metaDescription },
     keywords: c.keywords,
   };
 }

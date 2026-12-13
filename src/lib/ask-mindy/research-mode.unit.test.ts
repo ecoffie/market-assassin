@@ -116,6 +116,18 @@ describe('figure check after the loop (#2442 on research answers)', () => {
     expect(r.text.split('\n')[0]).toMatch(/^I could not fully verify this answer/);
     expect(r.text).toContain('These figures could not be traced to the data: $4.2M.');
   });
+  it('an invented phone is named in the rewrite note; one that survives the rewrite is redacted, not disclosed', async () => {
+    const revise = vi.fn(async () => 'Call the Army OSBP at 703-555-0100.');
+    const r = await groundAnswer({ text: 'Call the Army OSBP at 703-555-0100.', evidence: ['{"phone":"(202) 555-0142"}'], revise });
+    expect(revise.mock.calls[0][0]).toContain('703-555-0100');
+    expect(r.text).toBe('Call the Army OSBP at (contact detail not verified).');
+    expect(r).toMatchObject({ disclosed: false, contacts_redacted: ['703-555-0100'] });
+  });
+  it('a contact the rewrite corrects is kept', async () => {
+    const r = await groundAnswer({ text: 'Email jane@army.mil.', evidence: ['jane@usace.army.mil'], revise: async () => 'Email jane@usace.army.mil.' });
+    expect(r).toMatchObject({ text: 'Email jane@usace.army.mil.', revised: true, disclosed: false });
+    expect(r.contacts_redacted).toBeUndefined();
+  });
   it('a grounded answer is untouched', async () => {
     const revise = vi.fn();
     expect(await groundAnswer({ text: 'Worth $1.2M.', evidence: ['obligated $1.2M'], revise })).toMatchObject({ text: 'Worth $1.2M.', revised: false, disclosed: false });

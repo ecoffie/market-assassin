@@ -1,0 +1,82 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- untyped prompt files and stream events */
+/**
+ * "Ask Mindy in the app" arm for the harness comparison (Eric, 2026-12-12: reproduce harness v2 inside the Mindy app,
+ * Haiku + harness vs Opus research mode as it runs today). Sends each question to a PREVIEW's /api/app/chat as a TEST
+ * account, picks the engine per request with the staging header, and writes one transcript per answer in the same shape
+ * as scripts/eval/mcp-arm/run.mts, so scripts/eval/mcp-arm/grade-pooled.mts grades both arms the same way.
+ *
+ * Usage (repo root):
+ *   MI_AUTH_TOKEN=... npx tsx --tsconfig tsconfig.json scripts/eval/app-arm/run.mts <outDir> --host <preview> \
+ *     --email <test account> --configs research-opus-5.5,research-haiku-5.5-harness \
+ *     --prompts docs/benchmarks/harness/frozen-v2-2026-12-11.json [--bench B1,B2,...] [--run 1] [--budget 40]
+ *
+ * Attached files (B1, B5) are pasted into the question, as the MCP arm does, so both arms see the same input.
+ * Each answer must prove which engine answered: a config whose trace_usage lacks its engine notice is written with an
+ * error and never graded as that config. Cost comes from the turn's trace_usage (null when any step is unpriced).
+ * Writes <outDir>/<config>/<prompt>.r<N>.json; an existing file is skipped, so a stopped run resumes.
+ */
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { askChat } from '../../../src/lib/chat/eval/chat-client';
+import { turnUsage } from '../../../src/lib/chat/eval/eval-run';
+import { isUnmeasuredUsage } from '../../../src/lib/evals/history';
+import { STAGING_CONFIG_HEADER } from '../../../src/lib/chat/staging-model-config';
+
+const outDir = process.argv[2];
+const arg = (k: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : undefined; };
+const host = arg('host'), email = arg('email');
+const configs = (arg('configs') ?? '').split(',').filter(Boolean);
+const runNo = arg('run') ?? '1';
+const budget = Number(arg('budget') ?? 40);
+const token = process.env.MI_AUTH_TOKEN ?? '';
+if (!outDir || !host || !email || !configs.length || !token) {
+  console.error('usage: MI_AUTH_TOKEN=... run.mts <outDir> --host <preview> --email <test account> --configs a,b [--prompts file] [--bench B1,B2] [--run N] [--budget USD]');
+  process.exit(2);
+}
+if (/(^|\.)getmindy\.ai$/i.test(new URL(host).hostname)) { console.error('refusing a production host: use a preview'); process.exit(2); }
+
+const FIX = join(dirname(new URL(import.meta.url).pathname), '../../../tests/fixtures/claude-mcp-baseline');
+const files: Record<string, string> = { 'files/larkspur-capability-statement.txt': readFileSync(join(FIX, 'files/larkspur-capability-statement.txt'), 'utf8') };
+const prompts: any[] = [];
+const pf = arg('prompts');
+if (pf) { const j = JSON.parse(readFileSync(pf, 'utf8')); prompts.push(...(j.held_out_questions ?? j.prompts ?? [])); }
+const bench = arg('bench')?.split(',');
+if (bench) prompts.push(...JSON.parse(readFileSync(join(FIX, 'prompts.json'), 'utf8')).prompts.filter((p: any) => bench.includes(p.id)));
+const only = arg('only')?.split(',');
+const todo = prompts.filter((p) => !only || only.includes(p.id));
+
+/** The notice that proves the configured engine answered (route.ts: research turns add engine:research_mode, harness turns engine:harness). */
+const engineNotice = (config: string) => (config.endsWith('-harness') ? 'engine:harness' : config.startsWith('research-') ? 'engine:research_mode' : null);
+
+let spent = 0;
+async function runOne(config: string, p: any) {
+  const file = join(outDir, config, `${p.id}.r${runNo}.json`);
+  if (existsSync(file)) return;
+  if (spent >= budget) { console.log(`budget reached, skip ${config} ${p.id}`); return; }
+  const att = (p.attachments ?? []).map((a: string) => `\n\n--- Attached file: ${a.split('/').pop()} ---\n${files[a] ?? ''}`).join('');
+  const t0 = Date.now();
+  const t = await askChat({ host: host!, email: email!, token, message: p.prompt + att, sessionId: randomUUID(), timeoutMs: 600_000, extraHeaders: { [STAGING_CONFIG_HEADER]: config } });
+  const u = turnUsage(t.usage);
+  const notices = (t.usage.at(-1)?.notices as string[] | undefined) ?? [];
+  const need = engineNotice(config);
+  let error = t.error ?? null;
+  if (!error && need && !notices.includes(need)) error = `engine not proven: expected ${need}, notices ${JSON.stringify(notices)}`;
+  if (!error && !t.answer.trim()) error = 'empty answer';
+  const cost = isUnmeasuredUsage(u) ? null : u.cost_usd;
+  if (cost !== null) spent += cost;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({
+    id: p.id, run: Number(runNo), arm: 'app', system: config, model: u.answer_model, connector: host,
+    answer: t.answer,
+    tool_calls: t.evidence.map((e) => ({ tool: e.tool, args: e.args, tool_error: e.status !== 'success', result_excerpt: e.result_excerpt, truncated: !!e.truncated })),
+    rounds: null, input_tokens: u.prompt_tokens, output_tokens: u.completion_tokens, cost_usd: cost,
+    ttft_ms: t.timing?.ttft_ms ?? null, seconds: Math.round((t.timing?.total_ms ?? Date.now() - t0) / 1000),
+    notices, usage_events: t.usage, error, run_date: new Date().toISOString().slice(0, 10),
+  }, null, 1));
+  console.log(`${config} ${p.id}: ${error ? 'ERROR ' + error.slice(0, 160) : 'ok'} tools=${t.evidence.length} ${cost === null ? 'cost unmeasured' : `$${cost.toFixed(3)}`} ${Math.round((Date.now() - t0) / 1000)}s (spent $${spent.toFixed(2)})`);
+}
+
+// Configs in parallel, prompts in order within a config (one turn at a time per engine).
+await Promise.all(configs.map(async (c) => { for (const p of todo) await runOne(c, p); }));
+console.log(`done, spent ~$${spent.toFixed(2)}`);

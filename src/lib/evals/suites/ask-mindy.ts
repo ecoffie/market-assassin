@@ -22,6 +22,10 @@
  * with the check that catches it (wrong tool first, repeat call, missed field, hallucinated number, invented entity;
  * src/lib/evals/failure-cases.ts). All blockers.
  *
+ * Standard chat (`std:` ids, evals/cases/ask-mindy-standard.json): the must-pass set for the non-research engine
+ * (src/lib/evals/standard-chat.ts). A follow-up runs in its parent's conversation. A turn answered by research mode is
+ * ungraded: run it with a standard config (`standard`, or any non-research arm).
+ *
  * Every case run writes its tool-call trace to <out>/traces/<config>/<case>.run<N>.json (src/lib/evals/case-trace.ts).
  */
 import { readFileSync } from 'node:fs';
@@ -41,6 +45,7 @@ import type { CaseOutcome, EvalCase, Suite, SuiteContext } from '../types';
 import { checkTrajectory, type TrajectoryExpect } from '../trajectory';
 import { checkFailureCase, loadFailureCases, type FailureCase } from '../failure-cases';
 import { buildCaseTrace, writeCaseTrace } from '../case-trace';
+import { checkStandardCase, loadStandardCases, type StandardCase } from '../standard-chat';
 import { allowedEvalHost as allowedHost } from '../hosts';
 import { RESEARCH_SYSTEM_STATIC } from '@/lib/ask-mindy/research-mode';
 import { TIER0_TOOL_DEFS } from '@/lib/chat/tier0-tools';
@@ -53,6 +58,13 @@ import { createHash } from 'node:crypto';
  * The model ids a staging config explicitly requests (planner/answer primary, a forced answer primary, answer
  * fallbacks). null when it requests none: the preview's own env then decides, which the harness cannot see.
  */
+
+/** Why a benchmark grade blocks release: each HARD dimension that is worse than the baseline, with what was found. */
+function worseReasons(g: { hard?: Record<string, { verdict: string; ask: string[] }> } | null | undefined, prefix = ''): string[] {
+  return Object.entries(g?.hard ?? {}).filter(([, d]) => d.verdict === 'worse')
+    .map(([k, d]) => `${prefix}${k}: worse than the baseline answer${d.ask?.length ? ` (${d.ask.slice(0, 8).join('; ')})` : ''}`);
+}
+
 export function requestedModels(cfg: { env?: Record<string, string | undefined>; answerPrimary?: string; answerProvider?: string; claudeEffort?: string }): string[] | null {
   const out: string[] = [];
   if (cfg.env?.CHAT_OPENAI_MODEL) out.push(`openai:${cfg.env.CHAT_OPENAI_MODEL}`);
@@ -64,12 +76,13 @@ export function requestedModels(cfg: { env?: Record<string, string | undefined>;
 }
 
 export interface AskMindyCase extends EvalCase {
-  set: 'r10' | 'comp' | 'bench' | 'traj' | 'fail';
+  set: 'r10' | 'comp' | 'bench' | 'traj' | 'fail' | 'std';
   scenario?: Scenario;
   prompt?: CompetitionPrompt;
   bench?: BenchmarkPrompt;
   traj?: { ask: string; expect: TrajectoryExpect };
   fail?: Pick<FailureCase, 'ask' | 'surface' | 'expect' | 'failure_class'>;
+  std?: Pick<StandardCase, 'ask' | 'surface' | 'expect' | 'area'>;
   /** Competition follow-up: the parent case id (its answer becomes history). */
   parent?: string;
 }
@@ -94,7 +107,12 @@ export function loadAskMindyCases(root = process.cwd()): AskMindyCase[] {
     id: `fail:${id}`, set: 'fail', fail: { ask, surface, expect, failure_class },
     ...(blocker ? { blocker } : {}), ...(held_out ? { held_out } : {}), ...(tags ? { tags } : {}), ...(retired ? { retired } : {}),
   }));
-  return [...r10, ...comp, ...bench, ...traj, ...fail];
+  const std = loadStandardCases(root).map(({ ask, surface, expect, area, id, follow_up_of, blocker, held_out, tags, retired }): AskMindyCase => ({
+    id: `std:${id}`, set: 'std', std: { ask, surface, expect, area },
+    ...(follow_up_of ? { parent: `std:${follow_up_of}` } : {}),
+    ...(blocker ? { blocker } : {}), ...(held_out ? { held_out } : {}), tags: [`area:${area}`, ...(tags ?? [])], ...(retired ? { retired } : {}),
+  }));
+  return [...r10, ...comp, ...bench, ...traj, ...fail, ...std];
 }
 
 export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
@@ -105,6 +123,12 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
   // Loop 2: the turn the current case sent (cases run one at a time), and runs per config × case for trace names.
   let current: { turn: ChatTurn; message: string } | null = null;
   const runCounter = new Map<string, number>();
+  // Catalog tool names an answer must never show a customer (standard chat copy rule).
+  let names: string[] | null = null;
+  const toolNames = () => (names ??= [...TIER0_TOOL_DEFS, ...listMcpTools()].map((d) => {
+    const r = d as { name?: unknown; function?: { name?: unknown } };
+    return String(r.function?.name ?? r.name ?? '');
+  }).filter(Boolean));
 
   async function ask(ctx: SuiteContext, message: string, sessionId: string, extra: { history?: Array<{ role: 'user' | 'assistant'; content: string }>; surface?: 'app' | 'map' } = {}): Promise<ChatTurn> {
     const host = ctx.args.host, email = ctx.args.email, token = ctx.args.token;
@@ -189,6 +213,24 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
   };
 
   async function runOne(c: AskMindyCase, ctx: SuiteContext): Promise<CaseOutcome> {
+      if (c.set === 'std' && c.std) {
+        const s = c.std;
+        const parent = c.parent ? answers.get(c.parent) : undefined;
+        if (c.parent && !parent) return { id: c.id, pass: null, failures: [], error: `follow-up of ${c.parent}, which has no answer in this run (run it with --only including the parent)` };
+        const parentAsk = c.parent ? all().find((x) => x.id === c.parent)?.std?.ask ?? '' : '';
+        const sid = parent?.sid ?? randomUUID();
+        const t = await ask(ctx, s.ask, sid, { surface: s.surface, history: parent ? [{ role: 'user', content: parentAsk }, { role: 'assistant', content: parent.answer }] : [] });
+        answers.set(c.id, { answer: t.answer, sid });
+        const m = measured(c, t);
+        if (t.error) return { ...m, pass: null, failures: [`error: ${t.error}`] };
+        // Research mode is not the engine under test: ungraded, never a pass or a fail.
+        if (t.engine === 'research') return { ...m, pass: null, failures: [], error: 'answered by research mode, not standard chat (run with --configs standard or a non-research arm)' };
+        const tu = turnUsage(t.usage);
+        if (tu.fallback) return { ...m, pass: false, failures: [`answered by fallback ${tu.answer_model ?? '?'}`] };
+        const { assertions } = checkStandardCase(s, { tools: t.evidence, answer: t.answer, actions: t.actions }, toolNames());
+        return { ...m, pass: assertions.every((x) => x.pass), score: assertions.filter((x) => x.pass).length, max: assertions.length,
+          axes: Object.fromEntries(assertions.map((x) => [x.id, x.pass])), failures: assertions.filter((x) => !x.pass).map((x) => `${s.area} ${x.id}: ${x.detail}`) };
+      }
       if (c.set === 'fail' && c.fail) {
         const t = await ask(ctx, c.fail.ask, randomUUID(), { surface: c.fail.surface });
         const m = measured(c, t);
@@ -221,7 +263,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         const detPass = !row.error && !!row.grade && !row.grade.blocks_release;
         const axes: Record<string, boolean> = { deterministic: detPass };
         // Deterministic first: the judge only sees answers the deterministic gates did not already fail.
-        if (!detPass) return { ...m, pass: false, axes, failures: row.error ? [row.error] : Object.entries(row.grade?.hard ?? {}).filter(([, d]) => d.verdict === 'worse').map(([k]) => `${k}: worse than the baseline answer`) };
+        if (!detPass) return { ...m, pass: false, axes, failures: row.error ? [row.error] : worseReasons(row.grade) };
         // An unmeasured chat turn makes the budget unenforceable: never start a paid judge call after it. A judged case
         // whose judge could not run is UNGRADED, never a pass on the deterministic gates alone.
         if (ctx.args.judge && ctx.overBudget()) return { ...m, pass: null, axes, failures: [], error: `judge not run: ${ctx.budgetStopReason?.() ?? 'budget cannot be enforced'}` };
@@ -241,7 +283,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
           }, root);
           if (row.error) return { ...m, pass: null, axes, failures: [], error: row.error };
           axes.judge = !row.grade?.blocks_release;
-          if (!axes.judge) return { ...m, pass: false, axes, failures: ['judge: blocks release (missed decision-critical fact or invented entity)'] };
+          // The reason is kept (which facts were missed, which entities invented): a bare "blocks release" could not be
+          // checked by hand (A1 hand check, 2026-12-12).
+          if (!axes.judge) return { ...m, pass: false, axes, failures: ['judge: blocks release (missed decision-critical fact or invented entity)', ...worseReasons(row.grade, 'judge ')] };
         }
         return { ...m, pass: true, axes, failures: [] };
       }
