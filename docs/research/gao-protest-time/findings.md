@@ -2,6 +2,78 @@
 
 Status: **pilot (measuring)**. Not publishable: too few cases can be decided.
 
+## Decided from per-modification end dates (2026-12-13, supersedes the 2026-12-10 recount below)
+
+The 2026-12-10 recount left 20 of 38 cases "cannot be told" because USAspending's award API only gives the latest end
+date. USAspending's public per-award download (`/api/v2/download/contract/`, pulled 2026-12-13) has the current end date
+on **every** modification. `end_dates.py` uses it, and writes one row per case to `mod_end_dates.csv`.
+
+**Rule.** For each case, the filing date is the existing estimate (published date minus 100 days).
+- `end_before` is the end date in force just before filing.
+- **Yes:** a non-option modification dated within 12 months after filing moved the end date past both its previous
+  value and `end_before`, or `run.py` found a bridge-style new award to the same firm.
+- **No:** nothing moved the end date in that window, or only option exercises did. Option exercises are not counted as
+  extensions, the same definition as before. 10 cases are option-only.
+- **Unknown:** no modification before the filing date, or the matched contract had ended more than 6 months before
+  filing, which means it is probably not the protested contract.
+
+**Identified set: 53.** These are the 38 from the recount plus the 15 task or delivery orders. The recount dropped
+those 15 as "a 4-character order number without its parent", but every one of them was matched to a USAspending award
+whose ID names its parent vehicle (e.g. `KY01` under `W15P7T14DA215`), so each can be looked up. They are matched by
+the same heuristic as the 38.
+
+| | Cases | Yes (extended) | No | Unknown |
+|---|---|---|---|---|
+| Full contract numbers | 38 | 15 | 21 | 2 |
+| Orders under a named parent vehicle | 15 | 8 | 7 | 0 |
+| **All identified** | **53** | **23** | **28** | **2** |
+
+- **51 of 53 are decidable**, which meets the pilot's target of 50 or more. 23 of the 51 (45%) were extended within
+  12 months of filing. 28 were not.
+- **Months added** is known for 21 of the 23 extensions, from the end-date change. The other 2 are bridge awards. The
+  median is 4.0 months. Half the values fall between 2.4 and 8.9 months. One case went from 2021-07 to 2026-06 because a
+  re-scoping modification raised the end date by 59 months; it is counted but is not a protest bridge.
+- **By outcome:** denied 20 yes / 25 no / 2 unknown; sustained 3 / 2; dismissed 0 / 1. Sustained vs denied still
+  cannot be compared, with 5 decidable sustained cases.
+- **Agrees with run.py's wording calls.** run.py had decided 22 of these 53 cases from modification wording.
+  - All 11 of its "no" calls are still no.
+  - 9 of its 11 "yes" calls are still yes.
+  - 1 is now unknown (B-410359: the matched contract ended in 2012, two years before filing).
+  - 1 is now no (B-409147: its extension wording is on a February 2015 modification, 16 months after filing, outside
+    the window).
+- **Window sensitivity** over the 53: a 6-month window gives 18 yes / 33 no, 12 months gives 23 / 28, and 24 months
+  gives 28 / 23 (2 unknown each). Read the 12-month result as "the incumbent's contract was extended while the protest
+  and transition ran", not as a protest-caused delay.
+- **Three cases set aside by the recount are corporate successors, not other firms.** Dell Services Federal Government
+  became NTT DATA Services Federal Government. Computer Sciences' federal arm became CSRA. SRA International merged
+  into CSRA, which General Dynamics IT later bought. USAspending shows the current name. Adding them gives 56 identified:
+  24 yes, 30 no, 2 unknown. They are kept out of the headline until a person confirms each contract against its
+  decision.
+
+**Hand check: 20 cases, drawn at random in two rounds of 10 (seeds in Reproduce).** Each sampled case's decision was
+read against the raw modification rows, including dates, action types, end dates and descriptions.
+- **Round 1, under the first version of the rule: 2 errors.**
+  - B-411647 was called option-only. In fact, after the option was exercised, the end date was cut and then extended
+    again by funding modifications. The rule now compares each modification with the one before it, not with the
+    highest end date seen.
+  - B-414621 was called "no", but its matched contract had ended 2 years before the protest, so it is the wrong
+    contract. The rule now marks such cases unknown.
+  - Both fixes are in `end_dates.py`, and all counts above are from the fixed rule.
+- **Round 2, under the fixed rule: 0 errors in 10.**
+  - Several extensions say so in plain words: B-419323 mod P00031 "PERIOD OF PERFORMANCE EXTENSION" and B-407079's
+    bridge award "(EXTENSION 1)".
+
+**Caveats still open:**
+- Identification is still heuristic: recipient, agency and dates, with no contract number from the decision text. 12
+  of the 51 decided contracts kept running more than 2 years past filing (`long_running` in `mod_end_dates.csv`). An
+  incumbent that lost the follow-on usually would not keep a contract that long, so some of these may be the wrong
+  contract, or work split across vehicles.
+- Filing dates are estimates.
+- Text and dates cannot show causation: the agency might have extended anyway.
+
+**Status:** still a pilot, because identification is heuristic. 51 decidable cases is enough to report the rate with
+its caveats once a reviewer has read it. It is not yet customer copy.
+
 ## Verified recount (2026-12-10, supersedes the Results headline below)
 
 The first pass counted matches that cannot be checked. Recounted on matches where the contract number is complete
@@ -59,6 +131,8 @@ Answer supported by this data: extensions after an incumbent protest do occur (1
 - No claims about any individual competitor.
 
 ## Reproduce
+Per-modification step (2026-12-13): download each matched award with `POST https://api.usaspending.gov/api/v2/download/contract/ {"award_id": <the id in source_urls>}`, save its `*_TransactionHistory_1.csv` as `<dir>/<b_number>.csv`, then `python3 end_dates.py <dir> 365` (writes `mod_end_dates.csv`; 182 and 730 for the window check). Hand-check samples: `random.seed(20261213)` then `random.seed(202612132)`, 10 decided cases each, the second excluding the first.
+
 `GAO_EVAL_DIR=<checkout with out/cases.json> python3 run.py` (about 40 minutes uncached; `out/cases.json` is rebuilt by `scripts/gao-incumbent-eval/build-cases.mts`).
 
 A failed or incomplete USAspending fetch (award detail, any transactions page, more than 10 pages, or the bridge-award search) leaves `extended` as unknown, never "no"; the reason is written in `evidence`. Re-run from scratch on 2026-12-11 after this guard was added: `cases.csv` unchanged, no fetch failed, so the verified recount (8 yes / 10 no / 20 unknown of 38) and the first-pass figures (12 / 13 / 31 of 56) both stand.

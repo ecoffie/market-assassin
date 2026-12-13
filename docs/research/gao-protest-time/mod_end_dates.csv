@@ -1,0 +1,57 @@
+b_number,piid,order_under_idv,run_py_extended,transactions,post_filing_mods,decided,end_before,end_after,raised_by,months_added,reason,long_running
+B-422616,89233121CNA000193,no,unknown,22,1,no,2024-06-30,2024-06-30,,,no post-filing mod raised the end date,no
+B-414621,AIDGHHI030700043,no,unknown,15,0,unknown,2014-12-31,,,,matched contract ended more than 6 months before the filing date: likely not the protested contract,
+B-414907,TIRNO15Z000080004,no,unknown,8,2,no,2017-09-30,2017-09-30,,,no post-filing mod raised the end date,no
+B-416075,W52P1J14F0028,no,yes,55,4,yes,2018-04-27,2018-09-30,"P00050(B,2018-04-25->2018-06-27) P00053(G,2018-06-25->2018-09-30)",2.0,post-filing non-option mod raised the end date,no
+"B-411742,B-411742.2,B-411742.3",M801,yes,unknown,60,13,yes,2015-07-31,2016-07-31,"41(M,2015-07-28->2015-09-30) 43(C,2015-09-29->2015-11-13) 45(C,2015-11-12->2015-12-31) 46(C,2016-02-23->2016-03-31) 49(M,2016-05-04->2016-05-15) 51(M,2016-05-12->2016-06-15) 53(C,2016-06-09->2016-07-31)",12.0,post-filing non-option mod raised the end date,no
+"B-413112,B-413112.2",KY01,yes,yes,43,9,yes,2017-08-20,2017-09-20,"13(C,2017-01-13->2017-09-20)",1.0,post-filing non-option mod raised the end date,yes
+"B-415873,B-415873.2,B-415873.3,B-415873.4",FA861717C6210,no,yes,43,20,yes,2018-04-30,2018-09-30,"P00019(A,2018-04-26->2018-08-31) P00022(G,2018-07-05->2018-09-30)",4.0,post-filing non-option mod raised the end date,no
+"B-412960,B-412960.2",VA52815J0970,no,yes,2,2,yes,,,,,bridge-style new award (run.py),
+"B-409837,B-409837.2,B-409837.3",0020,yes,unknown,102,13,no,2015-04-21,2016-04-01,"15(G,2014-06-12->2015-06-02) 18(G,2014-07-14->2015-07-09) 19(G,2014-09-10->2015-09-08) 21(G,2014-11-20->2015-11-18) 22(G,2015-02-02->2016-02-01) 23(G,2015-03-04->2016-03-03) 24(G,2015-04-21->2016-04-01)",,only option exercises raised the end date (option_only),yes
+B-412132,0001,yes,no,3,0,no,2015-09-29,2015-09-29,,,no post-filing mod raised the end date,no
+B-417133,W912LN17C0003,no,unknown,4,1,no,2019-06-22,2020-06-22,"P00002(G,2019-05-22->2020-06-22)",,only option exercises raised the end date (option_only),no
+"B-421306,B-421306.2",4Y01,yes,yes,162,16,yes,2022-12-10,2024-06-10,"72(M,2022-12-09->2023-03-10) 76(M,2023-03-09->2023-06-10) 79(C,2023-06-08->2024-06-10)",18.0,post-filing non-option mod raised the end date,yes
+B-417586,SP451016M0028,no,unknown,9,4,no,2019-06-30,2019-10-31,"P00005(G,2019-06-18->2019-07-31) P00006(G,2019-07-18->2019-08-31) P00007(G,2019-08-23->2019-10-31)",,only option exercises raised the end date (option_only),no
+"B-412789.2,B-412790.2",N0003314C8013,no,unknown,41,9,no,2016-09-30,2017-09-30,"P00019(G,2016-09-28->2017-09-30)",,only option exercises raised the end date (option_only),yes
+B-416059,W912BU18F0005,no,unknown,18,4,yes,2018-11-16,2019-11-16,"P00003(C,2018-09-04->2018-12-15) P00004(G,2018-10-31->2019-11-16)",1.0,post-filing non-option mod raised the end date,yes
+B-420604,M6739921F0346,no,unknown,2,0,no,2022-09-29,2022-09-29,,,no post-filing mod raised the end date,no
+B-410359,HHSM500T0007,no,yes,27,4,unknown,2012-09-13,,,,matched contract ended more than 6 months before the filing date: likely not the protested contract,
+"B-407079.2,B-407079.3",DJBP0700RRCPTE10001ESA,no,yes,1,0,yes,,,,,bridge-style new award (run.py),
+B-421047,0004,yes,no,9,0,no,2022-12-14,2022-12-14,,,no post-filing mod raised the end date,no
+B-415213,DOLJ139635084,no,no,9,1,no,2017-07-29,2017-07-29,,,no post-filing mod raised the end date,no
+"B-419977,B-419977.2",GSFC0198106DNAS526555,no,unknown,408,19,yes,2021-07-31,2026-06-30,"578(B,2021-07-26->2021-08-31) 580(B,2021-08-25->2021-10-31) 585(M,2021-10-28->2021-11-12) 586(A,2021-11-12->2026-06-30)",59.0,post-filing non-option mod raised the end date,yes
+"B-414800,B-414800.2",DENA0001435,no,unknown,132,22,yes,2017-06-30,2018-02-28,"108(A,2017-06-30->2017-10-31) 116(G,2017-10-20->2017-11-30) 119(G,2017-11-30->2017-12-31) 123(A,2017-12-28->2018-02-28)",8.0,post-filing non-option mod raised the end date,no
+"B-420967,B-420967.2",N0017821F3010,no,unknown,117,18,no,2023-06-30,2024-06-30,"P00041(G,2023-06-20->2024-06-30)",,only option exercises raised the end date (option_only),yes
+B-422307,36C78619C0017,no,no,11,0,no,2023-11-30,2023-11-30,,,no post-filing mod raised the end date,no
+"B-413207,B-413207.2",N6523609C6872,no,unknown,195,2,yes,2016-06-30,2017-03-09,"P00196(G,2016-06-20->2016-09-30) A00009(C,2016-09-27->2017-03-09)",8.3,post-filing non-option mod raised the end date,yes
+"B-419323.3,B-419323.4",W15P7T18F0086,no,yes,44,11,yes,2021-09-25,2022-03-25,"P00031(M,2021-07-26->2022-03-25)",5.9,post-filing non-option mod raised the end date,no
+"B-413765,B-413765.2",DOCEA133W15NC0674,no,unknown,5,3,yes,2016-09-27,2017-01-16,"P0001(G,2016-09-27->2016-10-27) P0002(G,2016-10-27->2016-11-27) P0003(B,2016-11-22->2017-01-16)",3.6,post-filing non-option mod raised the end date,no
+"B-412340,B-412340.2,B-412340.3",ED06CO0107TO0020,no,no,43,0,no,2015-12-30,2015-12-30,,,no post-filing mod raised the end date,no
+"B-421989,B-421989.2",FC01,yes,unknown,98,5,no,2024-03-19,2024-03-19,,,no post-filing mod raised the end date,no
+"B-409147,B-409147.2",BD22,yes,yes,27,15,no,2014-08-10,2015-02-13,"16(G,2014-07-30->2015-02-13)",,only option exercises raised the end date (option_only),no
+"B-410994,B-410994.2",NNX05AA01C,no,no,102,0,no,2015-09-30,2015-09-30,,,no post-filing mod raised the end date,no
+B-409207,0009,yes,unknown,8,5,yes,2013-10-31,2014-07-29,"3(C,2013-10-23->2013-11-30) 5(C,2014-03-21->2014-04-30) 6(M,2014-05-01->2014-07-29)",8.9,post-filing non-option mod raised the end date,no
+"B-411919,B-411919.2,B-411919.3",FY05,yes,unknown,39,10,yes,2015-08-30,2015-10-31,"23(C,2015-08-27->2015-10-31)",2.0,post-filing non-option mod raised the end date,no
+"B-422694,B-422694.2",1305M219CNWWM0023,no,no,10,1,no,2024-06-23,2024-06-23,,,no post-filing mod raised the end date,no
+"B-421164,B-421164.2",70Z02322F34100007,no,unknown,4,2,no,2023-03-31,2023-03-31,,,no post-filing mod raised the end date,no
+"B-412938,B-412938.2",IND12PD01407,no,unknown,16,3,yes,2017-02-28,2017-04-30,"12(B,2017-02-28->2017-03-31) 13(M,2017-03-31->2017-04-30)",2.0,post-filing non-option mod raised the end date,no
+B-416755,N6523618F3045,no,no,4,0,no,2018-09-01,2018-09-01,,,no post-filing mod raised the end date,no
+"B-413024,B-413024.2,B-413024.3",VA25816E1796,no,no,1,0,no,2016-04-30,2016-04-30,,,no post-filing mod raised the end date,no
+"B-408227.8,B-408227.9",0006,yes,unknown,54,9,no,2016-03-28,2016-07-18,"44(G,2016-02-26->2016-07-18)",,only option exercises raised the end date (option_only),no
+B-409871,0005,yes,unknown,47,15,yes,2015-03-31,2017-03-31,"13(C,2015-03-31->2017-03-31)",24.0,post-filing non-option mod raised the end date,yes
+B-422776.2,19AQMM18C0040,no,unknown,41,3,yes,2025-06-07,2026-12-07,"P00038(B,2025-08-07->2025-10-07) P00039(G,2025-09-29->2026-12-07)",4.0,post-filing non-option mod raised the end date,no
+"B-412740,B-412740.3,B-412740.4",MU73,yes,unknown,6,2,yes,2016-03-31,2016-09-29,"3(M,2016-03-28->2016-09-29)",6.0,post-filing non-option mod raised the end date,no
+B-422270,19FR6323F0893,no,no,1,0,no,2024-08-31,2024-08-31,,,no post-filing mod raised the end date,no
+"B-410973,B-410973.2",HSTS0315JCIO451,no,yes,9,7,yes,2015-08-12,2015-10-12,"P00006(B,2015-08-12->2015-09-12) P00007(B,2015-09-11->2015-10-12)",2.0,post-filing non-option mod raised the end date,no
+B-421494,0002,yes,unknown,100,4,yes,2023-03-31,2023-06-30,"95(B,2023-03-28->2023-06-30)",3.0,post-filing non-option mod raised the end date,no
+"B-422222,B-422222.2",HC104719F0005,no,no,49,0,no,2023-11-20,2023-11-20,,,no post-filing mod raised the end date,no
+"B-416203,B-416203.2",W15QKN15C0110,no,yes,9,5,yes,2018-03-31,2018-07-13,"P00004(B,2018-04-12->2018-05-12) P00005(G,2018-05-03->2018-06-11) P00006(M,2018-05-17->2018-06-12) P00007(G,2018-06-06->2018-07-13)",2.4,post-filing non-option mod raised the end date,no
+B-413703.9,EX02,yes,unknown,10,1,no,2017-09-27,2018-09-27,"8(G,2017-09-20->2018-09-27)",,only option exercises raised the end date (option_only),no
+"B-409217,B-409217.2",NNC08TA05T,no,no,201,1,no,2013-11-30,2013-11-30,,,no post-filing mod raised the end date,no
+"B-421598,B-421598.4",W91RUS19C0014,no,unknown,57,7,no,2023-05-31,2024-02-29,"P00033(G,2023-05-23->2023-08-31) P00034(G,2023-08-28->2023-11-30) P00036(G,2023-12-01->2024-02-29)",,only option exercises raised the end date (option_only),yes
+"B-418281,B-418281.2,B-418281.3",W912HZ19F0141,no,unknown,2,0,no,2020-05-30,2020-05-30,,,no post-filing mod raised the end date,no
+"B-416834,B-416834.2,B-416834.3",HSHQDC17J00467,no,unknown,10,4,no,2021-09-28,2021-09-28,,,no post-filing mod raised the end date,yes
+"B-420078,B-420078.2",88310318F00170,no,yes,21,6,yes,2021-09-12,2021-12-15,"P00015(G,2021-09-10->2021-10-31) P00018(M,2021-11-30->2021-12-15)",3.1,post-filing non-option mod raised the end date,no
+B-416382,FA862918F0007,no,no,1,0,no,2018-05-18,2018-05-18,,,no post-filing mod raised the end date,no
+B-418005,75FCMC19C0015,no,unknown,19,5,no,2020-03-14,2021-03-14,"P00005(G,2020-03-04->2021-03-14)",,only option exercises raised the end date (option_only),yes
+"B-411647,B-411647.2",HQ042315F0055,no,unknown,9,6,yes,2015-06-30,2016-07-31,"P00002(G,2015-06-23->2016-07-31) P00004(C,2015-10-26->2016-02-29) P00005(C,2015-11-20->2016-03-31)",9.0,post-filing non-option mod raised the end date,no
