@@ -3236,7 +3236,7 @@ export async function POST(request: NextRequest) {
         // (already filtered) before they are shown; one that is in none of them is replaced (contact-filter.ts, A1 B3).
         // Assistant text counts only from earlier turns (before this turn's customer message): this turn's planner
         // text has never been filtered, so it cannot vouch for the answer. Attached and connected files, the selected
-        // notice card and the customer's own profile count (the same sources the post-answer grounding check reads).
+        // notice card, the document being revised and the customer's own profile count (the same sources the post-answer grounding check reads).
         const evidenceMsgs = messages as Array<{ role?: string; content?: unknown }>;
         const lastCustomerIdx = userTurnIdx;
         const contactFilter = createContactFilter([
@@ -3247,6 +3247,7 @@ export async function POST(request: NextRequest) {
           connectedFiles?.block ?? '',
           cardContext?.block ?? '',
           userProfileBlock,
+          revision?.block ?? '',
         ].join('\n'));
 
         while (true) {
