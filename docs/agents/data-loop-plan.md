@@ -4,8 +4,8 @@
 
 **How it was made:**
 1. A builder session wrote a first draft.
-2. Fable reviewed that draft against `origin/main` and wrote the comprehensive plan below (§1–§5).
-3. The builder session checked Fable's repository facts and added the review notes that follow.
+2. Gemini 4 Neon (high reasoning) reviewed that draft against `origin/main` and wrote the comprehensive plan below (§1–§5).
+3. The builder session checked the Neon plan's repository facts and added the review notes that follow.
 
 It extends `docs/agents/evals-first.md`, `docs/agents/evaluation-principles.md` and `docs/agents/harness-improvement-loop.md`, and replaces none of them. Root `CLAUDE.md` rule 15 decides every merge.
 
