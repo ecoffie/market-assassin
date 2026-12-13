@@ -8,7 +8,7 @@
  * email has no spaces, so it is never split), and so is a tail that could still grow into a phone number ("(703) 55").
  * A release never cuts inside a complete phone or email.
  */
-import { ungroundedContactsInText, redactContacts } from '@/lib/ask-mindy/figure-grounding';
+import { redactUngroundedContacts } from '@/lib/ask-mindy/figure-grounding';
 
 /** A tail that a phone number could still be completing: optional +1, area code, exchange, line, any part partial. */
 const PHONE_PREFIX_RE = /^(?:\+1?[\s.-]?|1[\s.-])?\(?\d{0,3}\)?[\s.-]?\d{0,3}[\s.-]?\d{0,4}$/;
@@ -25,10 +25,9 @@ export function createContactFilter(evidence: string): ContactFilter {
   let held = '';
   const redactedAll: string[] = [];
   const clean = (text: string): string => {
-    const bad = ungroundedContactsInText(text, evidence);
-    if (!bad.length) return text;
-    redactedAll.push(...bad);
-    return redactContacts(text, bad);
+    const r = redactUngroundedContacts(text, evidence);
+    redactedAll.push(...r.redacted);
+    return r.text;
   };
   const release = (): string => {
     let cut = Math.max(held.lastIndexOf(' '), held.lastIndexOf('\n'), held.lastIndexOf('\t')) + 1;

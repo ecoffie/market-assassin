@@ -61,3 +61,11 @@ describe('createContactFilter: streaming latency', () => {
     expect(f.push('As of 2026-12-04 the record shows ')).toBe('As of 2026-12-04 the record shows ');
   });
 });
+
+describe('createContactFilter: unformatted phones (Codex review on #3360)', () => {
+  it('a bare invented phone is redacted too', () => {
+    const f = createContactFilter(EV);
+    const out = f.push('Call 70355') + f.push('50100 now. ') + f.end();
+    expect(out).toBe('Call (contact detail not verified) now. ');
+  });
+});
