@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { createHarness } from './index';
 
 const SQL = readFileSync(join(process.cwd(), 'scripts/ops/harness-rollout-check.sql'), 'utf8');
@@ -27,6 +27,8 @@ function realLog(): unknown[] {
 }
 
 describe('rollout SQL reads the trace shape the route writes', () => {
+  beforeAll(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-13T15:00:00Z')); });
+  afterAll(() => { vi.useRealTimers(); });
   it('the route writes trace.harness = { type, model, log }', () => {
     expect(ROUTE).toMatch(/rmTrace\.harness = \{ type: harness\.type, model, log: harness\.log \}/);
   });
