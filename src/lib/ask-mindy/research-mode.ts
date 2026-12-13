@@ -299,6 +299,18 @@ export function billedInputTokens(u: { input: number; cacheRead: number; cacheWr
 }
 
 class StepDeadline extends Error {}
+const isTimeout = (err: unknown) => err instanceof StepDeadline || /timed? ?out/i.test(String((err as Error)?.message));
+
+/**
+ * Whether a model request that threw may still have been billed, so its unknown usage must mark the trace incomplete
+ * (a null per-request entry). A timed-out request reported no usage, yet it may be billed: within() and the SDK timeout
+ * stop waiting without cancelling the provider's work. So may a request lost without an HTTP response (connection
+ * reset). An HTTP error response (e.g. 400 credit_balance_too_low, 529 overloaded) is a refused request, not a billed
+ * one. Shared by the research loop and the route's figure / claim rewrites.
+ */
+export function failedRequestMayBeBilled(err: unknown): boolean {
+  return isTimeout(err) || typeof (err as { status?: unknown } | null)?.status !== 'number';
+}
 function within<T>(p: Promise<T>, ms: number): Promise<T> {
   let t: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([p, new Promise<T>((_, rej) => { t = setTimeout(() => rej(new StepDeadline(`step deadline ${ms}ms`)), ms); })]).finally(() => clearTimeout(t));
@@ -412,12 +424,9 @@ export async function runResearchLoop(a: {
         ...(a.effort ? { output_config: { effort: a.effort } } : {}),
       } as unknown as Anthropic.MessageCreateParamsNonStreaming, { timeout: stepMs, maxRetries: 0 }), stepMs);
     } catch (err) {
-      const timedOut = err instanceof StepDeadline || /timed? ?out/i.test(String((err as Error)?.message));
-      // A timed-out request reported no usage, yet it may still be billed: within() races the provider call without
-      // cancelling it. So may a request lost without an HTTP response (connection reset). A null marks the per-request
-      // list incomplete, so the trace never prices the turn as if it were whole (Codex on #3384). An HTTP error response
-      // (e.g. 400 credit_balance_too_low) is a refused request, not a billed one, and adds no entry.
-      if (timedOut || typeof (err as { status?: unknown })?.status !== 'number') requests.push(null);
+      const timedOut = isTimeout(err);
+      // A null marks the per-request list incomplete, so the trace never prices the turn as if it were whole (Codex on #3384).
+      if (failedRequestMayBeBilled(err)) requests.push(null);
       if (timedOut && !forced) { forced = 'deadline'; continue; }
       if (timedOut) return { text: '', stop: forced ?? 'deadline', calls, steps, usage, requests, evidence, resultsCut };
       // A provider failure still carries what the turn cost so far and how far it got (logged and traced by the caller).

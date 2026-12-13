@@ -205,3 +205,99 @@ describe('Claude planner: a tool call cut off at max_tokens is not run', () => {
     expect(reported).toEqual([]);
   });
 });
+
+// #3424: trace_usage (preview / trace accounts only) must never understate a turn's cost. A failed request that may
+// still have been billed is priced or marked unknown; the customer's answer is unchanged.
+const lastTraceUsage = (ev: SseEvent[]) => ev.filter((e) => e.type === 'trace_usage').pop() as Record<string, any> | undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+describe('trace_usage: a failed planner attempt that may have been billed is never dropped from the planner usage', () => {
+  const anthropic = { respond: (): Promise<Response> => Promise.reject(new Error('unset')), calls: 0 };
+  beforeEach(() => {
+    anthropic.calls = 0;
+    vi.stubEnv('CHAT_CLAUDE_ENABLED', 'true');
+    vi.stubEnv('ANTHROPIC_API_KEY', 'ak');
+    vi.stubEnv('ASK_MINDY_TRACE_ACCOUNTS', EMAIL);
+    const orig = globalThis.fetch as unknown as (u: string, i: RequestInit) => Promise<Response>;
+    vi.stubGlobal('fetch', vi.fn(async (u: string, init: RequestInit) => {
+      if (!String(u).includes('api.anthropic.com')) return orig(String(u), init);
+      anthropic.calls++;
+      return anthropic.respond();
+    }));
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('Claude planner cut off (billed), then the OpenAI planner answers: the planner usage is unpriced, never the OpenAI call alone', async () => {
+    anthropic.respond = async () => new Response(JSON.stringify({ content: [{ type: 'tool_use', id: 'tu1', name: 'find_opportunities', input: { query: 'digi' } }], stop_reason: 'max_tokens', usage: { input_tokens: 10, output_tokens: 1024 } }), { status: 200 });
+    const ev = await ask(Q);
+    expect(anthropic.calls).toBe(1);
+    expect(text(ev)).toContain('Existing path answer.');
+    const planner = lastTraceUsage(ev)?.planner;
+    expect(planner).toMatchObject({ provider: 'openai', usage: null });
+    expect(planner.calls).toEqual([expect.objectContaining({ completion_tokens: 1024, finish_reason: 'max_tokens' }), expect.objectContaining({ completion_tokens: 5 })]);
+  });
+
+  it('Claude planner timed out (no usage, may be billed), then the OpenAI planner answers: the planner usage is unpriced', async () => {
+    anthropic.respond = async () => { throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }); };
+    const ev = await ask(Q);
+    expect(text(ev)).toContain('Existing path answer.');
+    expect(lastTraceUsage(ev)?.planner).toMatchObject({ provider: 'openai', usage: null });
+  });
+
+  it('control: Claude planner refused with an HTTP error (not billed): the OpenAI planner usage is the whole planner cost', async () => {
+    anthropic.respond = async () => new Response('{"error":{"type":"overloaded_error"}}', { status: 529 });
+    const ev = await ask(Q);
+    expect(text(ev)).toContain('Existing path answer.');
+    expect(lastTraceUsage(ev)?.planner).toMatchObject({ provider: 'openai', usage: { prompt_tokens: 10, completion_tokens: 5 } });
+  });
+});
+
+describe('trace_usage: a failed research rewrite that may have been billed marks the per-request list incomplete', () => {
+  beforeEach(() => { vi.stubEnv('ASK_MINDY_TRACE_ACCOUNTS', EMAIL); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+  const timeout = () => Object.assign(new Error('Request timed out.'), { name: 'APIConnectionTimeoutError' });
+  const refused = () => Object.assign(new Error('400 credit_balance_too_low'), { status: 400 });
+  const figureTurn = (fail: () => Error) => {
+    let step = 0;
+    h.create.mockImplementation(async () => {
+      if (++step === 1) return reply([{ type: 'text', text: 'The award is $9.9M, and the Navy renews it in June.' }], 'end_turn');
+      throw fail();
+    });
+  };
+
+  it('figure rewrite timed out: requests is omitted (incomplete); the answer and its disclosure are unchanged', async () => {
+    flagOn(); figureTurn(timeout);
+    const ev = await ask(Q);
+    expect(h.create).toHaveBeenCalledTimes(2);
+    expect(text(ev)).toContain('The award is $9.9M, and the Navy renews it in June.');
+    const answer = lastTraceUsage(ev)?.answer;
+    expect(answer?.usage).toMatchObject({ prompt_tokens: 100, completion_tokens: 50 });
+    expect(answer).not.toHaveProperty('requests');
+  });
+
+  it('control: figure rewrite refused with an HTTP error (not billed): requests lists the one billed request', async () => {
+    flagOn(); figureTurn(refused);
+    const ev = await ask(Q);
+    expect(h.create).toHaveBeenCalledTimes(2);
+    expect(lastTraceUsage(ev)?.answer?.requests).toEqual([expect.objectContaining({ prompt_tokens: 100, completion_tokens: 50 })]);
+  });
+
+  it.each([['timed out', timeout, false], ['refused with an HTTP error', refused, true]] as const)('claim rewrite %s: requests complete = %s; the correction still leads', async (_label, fail, complete) => {
+    flagOn();
+    vi.stubEnv('ASK_MINDY_CLAIM_GUARD', 'true');
+    vi.stubEnv('ASK_MINDY_CLAIM_GUARD_ALLOWLIST', EMAIL);
+    h.runMcpTool.mockImplementation(async (name: string) => ({ result: { ok: true, grounded: true, tool: name, contracts: [{ piid: '36C24827C0008', set_aside_type: 'NO SET ASIDE USED.' }] }, credits: 0 }));
+    let step = 0;
+    h.create.mockImplementation(async () => {
+      step++;
+      if (step === 1) return reply([{ type: 'tool_use', id: 'tu1', name: 'get_expiring_contracts', input: { naics: '561720' } }], 'tool_use');
+      if (step === 2) return reply([{ type: 'text', text: 'Pitch 36C24827C0008: it was set aside for SDVOSBs.' }], 'end_turn');
+      throw fail();
+    });
+    const ev = await ask('Where should an SDVOSB team at the VA?');
+    expect(h.create).toHaveBeenCalledTimes(3);
+    expect(text(ev)).toMatch(/^Correction to the answer below, from the records:\n- 36C24827C0008 was not set aside for SDVOSB/);
+    const answer = lastTraceUsage(ev)?.answer;
+    if (complete) expect(answer?.requests).toHaveLength(2);
+    else expect(answer).not.toHaveProperty('requests');
+  });
+});

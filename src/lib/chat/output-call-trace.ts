@@ -7,6 +7,8 @@
  * Read by the eval runner's longest-output report (src/lib/chat/eval/longest-output.ts), which feeds the measured
  * longest output that model-table.params.unit.test.ts (#3331) requires before a slot default changes.
  */
+import { addUsage, type TokenUsage } from '@/lib/llm/usage-normalize';
+
 export interface OutputCall {
   model: string;
   /** Output tokens the provider reported (reasoning included). null = the response carried no usage (unknown, never 0). */
@@ -31,12 +33,31 @@ export function outputCall(provider: string, model: string, body: unknown, maxTo
 }
 
 /**
- * `trace_usage.planner`: the planner that answered (provider, model, summed usage) and every planner call that returned
+ * A planner attempt that failed yet may still have been billed: a reply cut off inside a tool call (usage known), or a
+ * request that timed out or was lost without an HTTP response (usage null = unknown). An HTTP error response is a
+ * refused request, not a billed one, and is not listed.
+ */
+export interface PlannerBilledFailure {
+  model: string;
+  usage: TokenUsage | null;
+}
+
+/**
+ * `trace_usage.planner`: the planner that answered (provider, model, usage) and every planner call that returned
  * output. When NO planner attempt succeeded (e.g. an Anthropic planner cut off inside a tool call, then the rest
  * failed), the calls are still reported, with provider, model and usage null: dropping them would hide a ceiling hit
  * from the longest-output report (Codex on #3409). Usage null is unpriced (turnUsage counts it), never $0.
+ *
+ * `usage` covers EVERY billed planner request, not only the successful ones (#3424): a failed attempt's known usage on
+ * the answering model is added. A failed attempt whose usage is unknown, or that ran on another model (one usage is
+ * priced at one model's rates, so a sum would misprice it), leaves the planner usage null: unpriced, never understated.
  */
-export function plannerTraceStep<U>(provider: string, model: string, usage: U, calls: OutputCall[]) {
-  if (provider) return { provider, model, usage, calls };
-  return calls.length ? { provider: null, model: null, usage: null, calls } : null;
+export function plannerTraceStep(provider: string, model: string, usage: TokenUsage | null, calls: OutputCall[], failed: readonly PlannerBilledFailure[] = []) {
+  if (!provider) return calls.length ? { provider: null, model: null, usage: null, calls } : null;
+  let total: TokenUsage | null = usage;
+  for (const f of failed) {
+    if (!f.usage || f.model !== model) { total = null; break; }
+    total = addUsage(total, f.usage) ?? null;
+  }
+  return { provider, model, usage: total, calls };
 }
