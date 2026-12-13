@@ -88,6 +88,40 @@ describe('the loop is Claude\'s: call, read, call again, then answer', () => {
     expect(r).toMatchObject({ stop: 'deadline', text: 'Partial answer.' });
   });
 
+  it('harness: a step cut off at max_tokens with no text gets one final step with tools off (re-run 3, r10:R1 run 3)', async () => {
+    const harness = { onAnswer: () => null };
+    const { client, create } = scripted([
+      msg([toolUse('a', 'find_opportunities')], 'tool_use'),
+      msg([{ type: 'thinking', thinking: 'x'.repeat(50) }], 'max_tokens'),
+      msg([text('Answer from what was gathered.')], 'end_turn'),
+    ]);
+    const onFinalStep = vi.fn();
+    const r = await runResearchLoop({ ...base, client, harness, onFinalStep, execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ok' })) });
+    const last = (create.mock.calls[2] as never[])[0] as { tool_choice: { type: string }; messages: Array<{ content: Block[] }> };
+    expect(last.tool_choice).toEqual({ type: 'none' });
+    expect(JSON.stringify(last.messages[last.messages.length - 1].content)).toMatch(/Research is complete/);
+    expect(onFinalStep).toHaveBeenCalledWith('cut_off');
+    expect(r).toMatchObject({ text: 'Answer from what was gathered.', stop: 'cut_off' });
+  });
+
+  it('harness: a second cut-off step still ends as no_answer; without the harness a cut-off step is no_answer at once', async () => {
+    const cut = msg([], 'max_tokens');
+    const one = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), cut, cut]);
+    const exec = async (cs: Array<{ id: string }>) => cs.map((c) => ({ id: c.id, content: 'ok' }));
+    expect((await runResearchLoop({ ...base, client: one.client, harness: { onAnswer: () => null }, execute: exec })).stop).toBe('no_answer');
+    expect(one.create).toHaveBeenCalledTimes(3);
+    const two = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), cut]);
+    expect((await runResearchLoop({ ...base, client: two.client, execute: exec })).stop).toBe('no_answer');
+    expect(two.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('harness: a FIRST step cut off with nothing gathered stays no_answer (Gemini review: never write from nothing)', async () => {
+    const { client, create } = scripted([msg([{ type: 'thinking', thinking: 'x' }], 'max_tokens'), msg([text('Ungrounded.')], 'end_turn')]);
+    const r = await runResearchLoop({ ...base, client, harness: { onAnswer: () => null }, execute: async () => [] });
+    expect(r.stop).toBe('no_answer');
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
   it('a model that returns nothing is no_answer (the route then says so plainly)', async () => {
     const { client } = scripted([msg([], 'end_turn')]);
     expect((await runResearchLoop({ ...base, client, execute: async () => [] })).stop).toBe('no_answer');
