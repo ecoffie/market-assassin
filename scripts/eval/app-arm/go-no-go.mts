@@ -4,7 +4,8 @@
  *   --gate <dir>   output of `npm run eval -- --suite ask-mindy --configs <baseline>,<candidate> --runs 3 --only <blockers + B1-B7>`
  *   <dir> ...      run dirs of scripts/eval/app-arm/run.mts after grade-pooled.mts (+ thoroughness.mts), e.g. the V and B dirs
  * Prints the gate result, the five metrics per arm (decision-critical facts, invented names, recommendations with
- * evidence, cost per answer, seconds per answer), the five A1 pass marks, and one GO / NO-GO line. Writes nothing.
+ * evidence, cost per answer, seconds per answer), the five A1 pass marks, and one GO / NO-GO line. Writes nothing in the
+ * repo (one temporary report.json under the OS temp dir).
  * A GO is advice only: the production flag (ASK_MINDY_HARNESS) changes only with Eric's explicit OK, then
  * docs/runbooks/ask-mindy-harness-rollout.md (#3359) watches it.
  *
@@ -29,6 +30,7 @@ const baseline = opt('baseline', 'research-opus-5.5')!;
 const candidate = opt('candidate', 'research-haiku-5.5-harness')!;
 const gateDir = opt('gate');
 const runs = Number(opt('runs', '3'));
+if (!Number.isInteger(runs) || runs < 1) { console.error(`--runs must be a positive integer, got ${opt('runs')}`); process.exit(2); }
 // Judged prompts: V1-V8 (frozen-v2) + B1-B7 unless --prompts says otherwise. Gate: every frozen ask-mindy blocker.
 const prompts = (opt('prompts') ?? [...Array.from({ length: 8 }, (_, i) => `V${i + 1}`), ...Array.from({ length: 7 }, (_, i) => `B${i + 1}`)].join(',')).split(',');
 const manifest = JSON.parse(readFileSync(join(process.cwd(), 'evals', 'golden', 'manifest.json'), 'utf8'));
@@ -40,6 +42,7 @@ let base: SuiteRun | null = null, cand: SuiteRun | null = null;
 if (gateDir && existsSync(gateDir)) {
   for (const f of readdirSync(gateDir).filter((f) => /^run-.*\.json$/.test(f))) {
     const r = JSON.parse(readFileSync(join(gateDir, f), 'utf8')) as SuiteRun;
+    if ((r.config === baseline && base) || (r.config === candidate && cand)) { console.error(`two run files for ${r.config} in ${gateDir}: keep one`); process.exit(2); }
     if (r.config === baseline) base = r;
     if (r.config === candidate) cand = r;
   }
