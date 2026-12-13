@@ -153,7 +153,7 @@ Comparing the draft against `docs/agents/evaluation-principles.md` ("Order of wo
 #### 8. Critical-Path Integration: GPT-4o Retirement (2027-01-14) & Harness v2 Comparison
 - **GPT-4o (Fixed Deadline):** 8 code defaults remain in `model-table.ts` (3 already moved on `origin/main`):
   - Slots 5–7 (`vaultDocParse`, `proposalBidGates`, `bidNoBid` → `gpt-6.1-terra`): unblocked immediately once Eric runs `eval-cap-parse` (`#3352`).
-  - Slot 8 (`proposalChat` → `gpt-6.1-terra`): unblocked immediately.
+  - Slot 8 (`proposalChat` → `gpt-6.1-terra`): needs Eric's measured longest output for proposal chat on terra (`scripts/eval-proposal-chat-cap.ts`, #3395), because #3331's ceiling guard refuses the swap without it.
   - Slots 2–3 (`downgrade`, `answerFallback` → `gpt-6-luna`) & Slot 1 (`chat` → `gpt-6.1-terra`): unblocked once Eric records Suite A baseline (Ops 0A) + checks Secret `CHAT_OPENAI_MODEL`.
   - Slot 9 (`briefing.daily:openai` → `gpt-6-luna` default): mini briefing gold set + Eric checks Secret `BRIEFING_DAILY_PRIMARY_MODEL`.
 - **Harness v2 Comparison:** Retarget `#3384` to `main` (since `#3355` merged), land `#3384` + `#3385`, run 90-turn preview benchmark against frozen `pass-rule.json`, and feed its 15-answer human review packet directly into W4 open coding. A production rollout additionally needs W2-3: the harness refuses production in code today.

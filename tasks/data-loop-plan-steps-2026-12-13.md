@@ -14,6 +14,7 @@ The ordered checklist for `tasks/data-loop-and-harness-plan-2026-12-13.md` (the 
 | ☐ | 0.2 | **Ops 0A:** record the suite A baseline on a preview of main (`--token-file`, 0600), committed by PR | Eric | `npm run eval -- --suite ask-mindy --compare` exits 0 or 1, never 2 |
 | ☐ | 0.3 | **Ops 0B:** add the 3 `cron_jobs` rows: spend alert, quality sample, evidence purge | Eric | `cron_job_runs.http_status = 200` on 2 consecutive days for all 3 |
 | ☐ | 0.4 | **Ops 0C:** run `scripts/eval-cap-parse.ts --model gpt-6.1-terra`; read the `CHAT_OPENAI_MODEL` and `BRIEFING_DAILY_PRIMARY_MODEL` Secrets | Eric | Longest output recorded; both Secret values known |
+| ☐ | 0.5 | Run `scripts/eval-proposal-chat-cap.ts --model gpt-6.1-terra` (#3395) and paste back the `longest output` line. #3331's ceiling guard refuses the slot 8 swap without it. | Eric | Longest output recorded, no call hit the 4,000 ceiling |
 
 ## Stage 1: unblocked builder PRs (start now, in parallel)
 
@@ -25,7 +26,7 @@ The ordered checklist for `tasks/data-loop-and-harness-plan-2026-12-13.md` (the 
 | ☐ | 1.4 | **W5-1:** named blocker axes; a critical code failure overrides the judge | MEDIUM | Builder | Merged; the `unknown_as_zero` + judge-pass test fails the case |
 | ☐ | 1.5 | **W6-2:** T7 thoroughness inside `npm run eval` | MEDIUM | Builder | Merged |
 | ☐ | 1.6 | **W4-0:** `failure-taxonomy.ts` at `open_coding_v0` | MEDIUM | Builder | Merged |
-| ☐ | 1.7 | **W1-2:** slot 8 `proposalChat` → `gpt-6.1-terra` | MEDIUM | Builder | Merged; `retiringModelReport()` no longer lists it |
+| ☐ | 1.7 | **W1-2:** slot 8 `proposalChat` → `gpt-6.1-terra`. Needs 0.5: the measurement script is #3395. | MEDIUM | Builder | Merged; `retiringModelReport()` no longer lists it |
 
 ## Stage 2: GPT-4o retirement (fixed dates)
 
