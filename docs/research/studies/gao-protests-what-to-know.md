@@ -28,7 +28,7 @@
   (mostly decisions whose text lost its opening in the source); each is counted with its reason.
   Reproduce: `scripts/gao-protest-eval/base-rates.mts`; results `docs/research/gao-protest-base-rates/`.
 - **Does a protest buy the incumbent time?** Registered study, protocol written before any data was collected
-  (`docs/research/gao-protest-time/protocol-v3-amendment-2.md`, commit `85a2bb52`). The incumbent's contract was
+  (protocol v3 amendment 2, commit `85a2bb52` on draft PR #3255, not yet on main). The incumbent's contract was
   identified from USAspending, and its transaction history was read for extensions, options and bridges. Two
   independent reviewers checked every case selection. Results: draft PR #3255, `score-v3.json`.
 
