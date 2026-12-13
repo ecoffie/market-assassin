@@ -91,16 +91,39 @@ export function dataDateWording(answer: string): string[] {
 
 export const ROUNDED = 'rounded figure: ';
 
+/** The unit right after a dollar figure: per hour, per month, per year, million, billion, thousand, or none. */
+function unitAfter(text: string, at: number): string {
+  const t = text.slice(at, at + 16).toLowerCase();
+  if (/^\s*(\/\s*(hr|hour)\b|per hour\b|an hour\b|hourly\b)/.test(t)) return 'hour';
+  if (/^\s*(\/\s*(mo|month)\b|per month\b|a month\b|monthly\b)/.test(t)) return 'month';
+  if (/^\s*(\/\s*(yr|year)\b|per year\b|a year\b|annually\b)/.test(t)) return 'year';
+  if (/^\s*(m\b|million\b)/.test(t)) return 'million';
+  if (/^\s*(b\b|bn\b|billion\b)/.test(t)) return 'billion';
+  if (/^\s*(k\b|thousand\b)/.test(t)) return 'thousand';
+  return '';
+}
+
+/** The measure a figure is about, read from the words just before it ("market median about $44"). */
+const METRIC = /\b(median|average|mean|competitive|aggressive|premium|ceiling|budget|obligated|obligations?|value|total|rate)\b/gi;
+const metricsBefore = (text: string, at: number) => new Set([...text.slice(Math.max(0, at - 60), at).matchAll(METRIC)].map((m) => m[1].toLowerCase()));
+
 /**
- * A dollar figure written rounded ("about $44/hour") where the answer also gives it exactly ("$44.08/hr"): the two read
- * as different numbers, and the rounded one can be taken for another price point (re-run 3, r10:R7 run 2).
+ * A dollar figure written rounded ("about $44/hour") where the answer also gives the same measure exactly ("market
+ * median $44.08/hr"): the two read as different numbers, and the rounded one can be taken for another price point
+ * (re-run 3, r10:R7 run 2). The pair must have the same unit and share a measure word just before each, so "about $44
+ * million" next to "$44.08/hr", or two occupations' rates, are not paired (Codex review of #3411).
  */
 export function roundedFigures(answer: string): string[] {
-  const exact = [...answer.matchAll(/\$(\d{1,3}(?:,\d{3})*)\.(\d{2})\b/g)].map((m) => ({ whole: m[1].replace(/,/g, ''), text: m[0] }));
+  const exact = [...answer.matchAll(/\$(\d{1,3}(?:,\d{3})*)\.(\d{2})\b/g)].map((m) => ({
+    value: Number(`${m[1].replace(/,/g, '')}.${m[2]}`), text: m[0], unit: unitAfter(answer, (m.index ?? 0) + m[0].length), metrics: metricsBefore(answer, m.index ?? 0),
+  }));
   const out = new Set<string>();
   for (const m of answer.matchAll(/\b(?:about|around|roughly|approximately|nearly|almost|~)\s*\$(\d{1,3}(?:,\d{3})*)(?![.,]?\d)/gi)) {
     const n = Number(m[1].replace(/,/g, ''));
-    const twin = exact.find((e) => Math.abs(Number(e.whole) - n) <= 1 && Math.round(Number(`${e.whole}.${e.text.slice(-2)}`)) === n);
+    const at = m.index ?? 0;
+    const unit = unitAfter(answer, at + m[0].length);
+    const metrics = metricsBefore(answer, at);
+    const twin = exact.find((e) => Math.round(e.value) === n && e.unit === unit && [...metrics].some((w) => e.metrics.has(w)));
     if (twin) out.add(`${ROUNDED}"${m[0].trim()}" is ${twin.text} elsewhere in the answer`);
   }
   return [...out];
