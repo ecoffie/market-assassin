@@ -41,14 +41,22 @@ The ordered checklist for `tasks/data-loop-and-harness-plan-2026-12-13.md` (the 
 | ☐ | 2.7 | **Target 2027-01-07:** 0 calls to `gpt-4o`/`gpt-4o-mini` (`report-retiring-model-usage.mts`) | 2.6 | — | Eric | 0 calls that day |
 | ☐ | 2.8 | **Soak to 2027-01-14:** 7 consecutive zero-call days | 2.7 | — | Eric | 0 errors at shutdown |
 
-## Stage 3: Harness v2 comparison
+## Stage 3: Harness v2 comparison: CANCELLED (Eric, 2026-12-13)
+
+Eric cancelled the separate in-app comparison. Haiku is already known to be cheaper, and the Ask Mindy harness ship decision belongs to the release-gate eval run by another agent, with both arms judged by Hydrogen. No more spend on duplicate tests.
+- The merged runner (#3372, #3385) stays as it is.
+- #3403 (judge amendment) is closed.
+- #3384 (per-request usage in the research trace) still lets any traced research run price Haiku correctly.
+- A production rollout still needs W2-3 (the harness refuses production in code). That PR goes to whoever owns the ship decision.
+
+The rows below are kept for the record; none of them will be done here.
 
 | ✓ | # | Step | Needs | Tier | Owner | Done when |
 |---|---|---|---|---|---|---|
-| ☐ | 3.1 | **Ops W2-1:** one preview with #3355 + #3384 + #3385, env per `docs/benchmarks/inapp-repro/PLAN.md` §4; run 90 turns + grading | 1.1 | — | Eric | Every turn file has a non-null cost and one SHA |
-| ☐ | 3.2 | **W2-2:** report + 15-answer human review packet | 3.1 | LOW | Builder | Merged; pass rule evaluated |
-| ☐ | 3.3 | **W2-3:** allow the harness in production for allowlisted accounts, and fix the rollout runbook. Only if GO and Decision 8 is yes. | 3.2 | **HIGH** | Builder → 2 reviewers + Eric | Merged; the production + allowlist test passes |
-| ☐ | 3.4 | Internal 7-day rollout under `harness-rollout-check.sql` | 3.3 | — | Eric | No rollback trigger fires |
+| ✗ | 3.1 | **Ops W2-1:** one preview with #3355 + #3384 + #3385, env per `docs/benchmarks/inapp-repro/PLAN.md` §4; run 90 turns + grading | 1.1 | — | Eric | Every turn file has a non-null cost and one SHA |
+| ✗ | 3.2 | **W2-2:** report + 15-answer human review packet | 3.1 | LOW | Builder | Merged; pass rule evaluated |
+| ✗ | 3.3 | **W2-3:** allow the harness in production for allowlisted accounts, and fix the rollout runbook. Only if GO and Decision 8 is yes. | 3.2 | **HIGH** | Builder → 2 reviewers + Eric | Merged; the production + allowlist test passes |
+| ✗ | 3.4 | Internal 7-day rollout under `harness-rollout-check.sql` | 3.3 | — | Eric | No rollback trigger fires |
 
 ## Stage 4: persistence and the review screen (at Eric's pace, max 1 HIGH a week)
 
@@ -64,7 +72,7 @@ The ordered checklist for `tasks/data-loop-and-harness-plan-2026-12-13.md` (the 
 | ✓ | # | Step | Needs | Tier | Owner | Done when |
 |---|---|---|---|---|---|---|
 | ☐ | 5.1 | **W7-1:** check registry + blind-split validator | 1.4 | MEDIUM | Builder | Merged; an uncalibrated judge check returns `pass: null` |
-| ☐ | 5.2 | **W4-2:** open-code the first 50 answers (the 3.2 packet first; ~15–20 a week) | 4.4 | — | Eric (or a designated expert) | 50 labels stored |
+| ☐ | 5.2 | **W4-2:** open-code the first 50 answers (~15–20 a week; the 3.2 packet no longer exists: seed from the release-gate eval's answers if its owner shares them, else from eligible production answers) | 4.4 | — | Eric (or a designated expert) | 50 labels stored |
 | ☐ | 5.3 | **W4-3:** freeze Taxonomy v1.0 (library only, no admin diff) | 5.2 | MEDIUM | Builder + Eric | Merged; the review screen shows v1.0 |
 | ☐ | 5.4 | **W5-2:** mine human-confirmed production fails → draft cases | 5.3 | MEDIUM | Builder | Merged |
 | ☐ | 5.5 | Promote the first 5+ production failures into golden cases (`--refreeze`) | 5.4 | MEDIUM | Builder + Eric | Merged; each is red on its recorded trace |

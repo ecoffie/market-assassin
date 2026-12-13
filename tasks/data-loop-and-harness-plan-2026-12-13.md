@@ -215,6 +215,8 @@ All workstreams extend `src/lib/evals/`, `scripts/eval/run.mts`, and `npm run ev
 
 ### Workstream W2: Harness v2 In-App Comparison & Rollout Decision
 
+> **CANCELLED by Eric, 2026-12-13.** The Ask Mindy harness ship decision belongs to the release-gate eval run by another agent, with both arms judged by Gemini 4 Hydrogen. No separate in-app comparison will run. The merged runner stays; #3403 is closed. W2-3 (allowing the harness in production for allowlisted accounts) is still needed for any rollout and belongs to whoever owns that decision. The text below is kept for the record.
+
 - **Goal:** Run the frozen 90-turn interleaved in-app comparison (`Haiku 5.5 + Harness v2` vs `Opus 5.5 research mode`) on one preview, generate a single `go-no-go.ts` verdict, and produce a 15-answer human review packet to seed W4 open coding.
 - **Deliverables:**
   1. **PR `#3384` (retarget from `#3355` branch to `main`, then review):** Per-request token usage in research trace (required to price Haiku 5.5's >100k long-context tier). **Tier: MEDIUM** (verify against `risk-tier.ts` after retarget).
