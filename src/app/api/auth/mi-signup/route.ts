@@ -10,7 +10,7 @@ import { normalizeAttribution, pushLeadToGhl, isYouTubeSource } from '@/lib/mind
 import { signupEmailFormatError, isInvalidRecipientError, MISTYPED_EMAIL_MESSAGE } from '@/lib/mindy/signup-email';
 import {
   logSignupEvent, logSignupFailed, logExistingAccountRedirect, extractIpAddress, extractUserAgent,
-  SignupEventType, SignupStep,
+  SignupEventType, SignupStep, scheduleFreeAccountCreated,
 } from '@/lib/signup-events';
 
 export const runtime = 'nodejs';
@@ -384,6 +384,13 @@ export async function POST(request: NextRequest) {
         eventType: SignupEventType.SIGNUP_COMPLETED, status: 'success', source: signupSource, userEmail: email,
         metadata: { link_type: link.type, utm_source: attribution.utm_source || null },
       }).catch(() => {});
+      // free_account_created — the top of the free→trial funnel (scorecard lever 9). One row per email;
+      // a retried invite short-circuits. Fire-and-forget: never changes the response.
+      scheduleFreeAccountCreated(email, signupSource, {
+        link_type: link.type,
+        utm_source: attribution.utm_source || null,
+        attribution_source: typeof body.source === 'string' ? body.source : null,
+      });
     } else {
       logExistingAccountRedirect(signupSource, email).catch(() => {});
     }

@@ -8,6 +8,7 @@ import { updateAccessFlags } from '@/lib/supabase/user-profiles';
 import { getStripe } from '@/lib/stripe';
 import { ensureNotificationSettings } from '@/lib/onboarding/ensure-notification-settings';
 import { briefingGrantForPurchase } from '@/lib/briefings/product-entitlement';
+import { shouldRecordTrialStarted, recordTrialStarted } from '@/lib/signup-events';
 // `Stripe` imported for TYPES; the client is created lazily via getStripe() so
 // this route never instantiates Stripe at build time (missing build-env key).
 
@@ -491,6 +492,32 @@ async function handleSubscription(supabase: any, subscription: Stripe.Subscripti
   if (error) {
     console.error('Error upserting subscription:', error);
     throw error;
+  }
+
+  // trial_started — the bottom of the free→trial / lead-magnet→trial funnels (scorecard levers 9 & 10)
+  // and the top of trial→paid (lever 5). A paid Mindy trial STARTS when a Mindy-app subscription enters
+  // `trialing` with a trial_start. The mirror row above already records trial_start/trial_end/status; this
+  // event gives the scorecard a clean, countable stream without joining stripe_subscriptions to
+  // signup_events by email. Idempotent on subscription id, so a `customer.subscription.updated` that
+  // re-fires while still trialing writes one row, not many. Never throws, never 500s the webhook.
+  if (shouldRecordTrialStarted({ id: subscription.id, status: subscription.status, trial_start: subscription.trial_start as number | null | undefined, trial_end: subscription.trial_end as number | null | undefined })) {
+    const customerId = typeof subscription.customer === 'string' ? subscription.customer : subscription.customer?.id;
+    // Best-effort email: the MCP checkout route stamps user_email in subscription metadata; otherwise
+    // read it from the stripe_customers mirror (customer.created usually lands first). A missing email
+    // still records the event with the customer id in metadata so the scorecard can join later.
+    let email: string | null = (subscription.metadata as { user_email?: string } | null)?.user_email ?? null;
+    if (!email && customerId) {
+      try {
+        const { data: cust } = await supabase.from('stripe_customers').select('email').eq('id', customerId).maybeSingle();
+        email = (cust as { email?: string } | null)?.email ?? null;
+      } catch (lookupErr) {
+        console.warn('[webhooks/stripe] trial_started email lookup failed (non-fatal):', (lookupErr as Error)?.message);
+      }
+    }
+    await recordTrialStarted(
+      { email, subscriptionId: subscription.id, customerId: customerId ?? null, trialStart: subscription.trial_start as number | null, trialEnd: subscription.trial_end as number | null },
+      { db: supabase },
+    );
   }
 }
 

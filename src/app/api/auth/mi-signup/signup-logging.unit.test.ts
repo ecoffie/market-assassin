@@ -17,7 +17,14 @@ const logSignupFailed = vi.fn(async () => null);
 const logExistingAccountRedirect = vi.fn(async () => null);
 
 vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({ auth: { admin: { generateLink } }, from: () => ({ insert: async () => ({ error: null }) }) }),
+  createClient: () => ({
+    auth: { admin: { generateLink } },
+    from: () => ({
+      // signup_attribution inserts and the free_account_created lookup share this client.
+      select: () => ({ eq: () => ({ eq: () => ({ limit: async () => ({ data: [], error: null }) }) }) }),
+      insert: async () => ({ error: null }),
+    }),
+  }),
 }));
 vi.mock('dns/promises', () => ({ resolveMx: vi.fn(async () => [{ exchange: 'mx.example.com', priority: 10 }]) }));
 vi.mock('@/lib/send-email', () => ({ sendEmail: (...a: unknown[]) => sendEmail(...a) }));
