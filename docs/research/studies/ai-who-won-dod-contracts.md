@@ -20,14 +20,15 @@
    ask it to search, or ask for the source.
 2. **Plain wording works nearly as well as careful wording, but ask for the source link anyway.** With web search,
    careful questions ("say UNKNOWN if unsure, give a source, one line") got 450 of 540 fully right and plain questions
-   ("Who won DoD contract X and for how much?") got 442, a gap of 8 answers (1.5 points). All of it comes from Sonnet 5.5,
-   which got 53 right when asked carefully and 35 when asked plainly (21 UNKNOWN against 7). For the other eight models
-   together, plain got 407 right against 397 for careful. The careful wording changed three things at once (UNKNOWN
+   ("Who won DoD contract X and for how much?") got 442, a gap of 8 answers (1.5 points). Most of it comes from Sonnet 5.5,
+   which got 53 right when asked carefully and 35 when asked plainly (21 UNKNOWN against 7). GPT-4o (53 vs 51) and Opus
+   5.5 (53 vs 50) also did slightly better when asked carefully; the other six models did as well or better when asked
+   plainly. For the other eight models together, plain got 407 right against 397 for careful. The careful wording changed three things at once (UNKNOWN
    allowed, source requested, one line), so this study cannot say which of them mattered. Every question gave the
    contract number; asking without it was not tested.
 3. **A free or cheap model is enough for this.** With web search, GPT-6.1 Terra got 57 of 60 fully right, Gemini 3.8
-   Flash 56, GPT-6 Luna 55, and Sonnet 5.5, Llama 4 Maverick, GPT-4o and Opus 5.5 53 each. Haiku 5.5 is the fifth row
-   unchanged by the re-score (20, with 34 UNKNOWN). Opus 5.5 cost about $0.15 a question against about $0.01 for Flash,
+   Flash 56, GPT-6 Luna 55, and Sonnet 5.5, Llama 4 Maverick, GPT-4o and Opus 5.5 53 each. Haiku 5.5 is the fifth model whose
+   careful score did not change on re-score (20, with 34 UNKNOWN). Opus 5.5 cost about $0.15 a question against about $0.01 for Flash,
    and scored lower (53 against 56).
 4. **Check the source anyway.** Even with web search, a few answers named the wrong company: Haiku 5.5 4, Opus 5.5 2,
    Luna and Gemini 4 Hydrogen 1 each (the amount misreading does not affect these counts). The source link takes seconds to check against war.gov.
