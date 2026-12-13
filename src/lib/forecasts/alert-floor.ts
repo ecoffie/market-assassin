@@ -85,6 +85,13 @@ export async function publisherLastCreatedAt(db: any, source: string): Promise<{
 }
 
 /**
+ * The floor table does not exist: 20260924_saved_search_forecast_watermark.sql is not applied. Same test the daily
+ * sync's insert guard uses (writer.ts guardForecastInserts → "floor table absent (pre-migration)").
+ */
+export const isFloorTableAbsent = (message: string | null | undefined) =>
+  /42P01|PGRST205|forecast_publisher_alert_floor|does not exist|schema cache/i.test(String(message ?? ''));
+
+/**
  * The ONLY sanctioned path for a historical onboarding / backfill of ONE publisher:
  *
  *   suspend (verified) → load → reconcile → STOP, still suspended, with a PROPOSED floor
@@ -93,14 +100,30 @@ export async function publisherLastCreatedAt(db: any, source: string): Promise<{
  *   scripts/forecast-publisher-floor.ts --activate <CODE> --after <proposedFloor> --reason "…" --go
  * While suspended the publisher sends no alerts, and the database floor guard lets the load create rows.
  * A throw from load() or a failed reconcile leaves it suspended and propagates — no burst, no silent reopen.
+ *
+ * BEFORE the floor migration (the floor table does not exist): nothing is alertable yet (saved-search Forecast reads
+ * floors that do not exist, and its canonical engine is off), and the database guard trigger does not exist either. The
+ * daily sync already loads in this state (guardForecastInserts → allow), so a backfill does the same: load → reconcile →
+ * report state 'loaded_without_floor' and the boundary, with no floor written. When the migration is applied, floors are
+ * seeded at cutover (scripts/forecast-publisher-floor.ts --seed); a publisher onboarded here needs its code in
+ * FORECAST_SOURCE_AGENCY_CODES by then. Any OTHER floor read error still refuses the load (fail closed).
  */
 export async function runPublisherBackfill<T>(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any, source: string, reason: string, setBy: string,
   load: () => Promise<T>,
   reconcile: (result: T) => Promise<{ ok: boolean; detail?: string }>,
-): Promise<{ result: T; state: 'suspended_awaiting_activation'; proposedFloor: string }> {
+): Promise<{ result: T; state: 'suspended_awaiting_activation' | 'loaded_without_floor'; proposedFloor: string }> {
   const s = await applyFloorChange(db, { kind: 'suspend', source_agency: source, reason: `backfill start: ${reason}`, set_by: setBy }, { dryRun: false });
+  if (!s.ok && isFloorTableAbsent(s.error)) {
+    const result = await load();
+    const rec = await reconcile(result);
+    if (!rec.ok) throw new Error(`backfill for ${source} did not reconcile: ${rec.detail ?? 'no detail'}`);
+    const last = await publisherLastCreatedAt(db, source);
+    if ('error' in last) throw new Error(`backfill for ${source} reconciled but its boundary could not be read: ${last.error}`);
+    if (!last.at) throw new Error(`backfill for ${source} holds 0 rows`);
+    return { result, state: 'loaded_without_floor', proposedFloor: last.at };
+  }
   if (!s.ok) throw new Error(`cannot suspend ${source}: ${s.error}`);
   // Verify, never assume: a load must not start against an active floor.
   const { data: now, error: re } = await db.from('forecast_publisher_alert_floor').select('state').eq('source_agency', source).limit(1).maybeSingle();

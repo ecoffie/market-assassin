@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { decideFloorChange, runPublisherBackfill, type FloorRow } from './alert-floor';
+import { decideFloorChange, isFloorTableAbsent, runPublisherBackfill, type FloorRow } from './alert-floor';
 
 const base = { reason: 'test', set_by: 'unit' };
 const active = (at: string): FloorRow => ({ source_agency: 'DHS', state: 'active', alertable_after: at });
@@ -119,5 +119,45 @@ describe('the ordinary sync can never move a floor', () => {
     };
     for (const r of roots) walk(join(process.cwd(), r));
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('runPublisherBackfill BEFORE the floor migration (20260924 not applied; measured 2026-12-13: PGRST205)', () => {
+  /** The floor table does not exist; agency_forecasts does. */
+  function noFloorTable(lastCreatedAt: string | null, floorError = "Could not find the table 'public.forecast_publisher_alert_floor' in the schema cache") {
+    const from = (t: string) => {
+      const q: Record<string, unknown> = {};
+      for (const m of ['select', 'eq', 'limit', 'order']) q[m] = () => q;
+      q.maybeSingle = async () => (t === 'forecast_publisher_alert_floor'
+        ? { data: null, error: { code: 'PGRST205', message: floorError } }
+        : { data: lastCreatedAt ? { created_at: lastCreatedAt } : null, error: null });
+      q.upsert = async () => { throw new Error('must not write a floor'); };
+      return q;
+    };
+    return { from };
+  }
+  it('loads and reconciles without a floor, and reports it — a new publisher code (not yet in the vocabulary) included', async () => {
+    let loaded = 0;
+    const out = await runPublisherBackfill(noFloorTable('2025-06-13T15:00:00.000001+00:00'), 'USPTO', 'USPTO onboarding', 'unit',
+      async () => { loaded += 1; return 15; }, async (n) => ({ ok: n === 15 }));
+    expect(loaded).toBe(1);
+    expect(out).toMatchObject({ result: 15, state: 'loaded_without_floor', proposedFloor: '2025-06-13T15:00:00.000001+00:00' });
+  });
+  it('still fails loud when the load does not reconcile or holds no rows', async () => {
+    await expect(runPublisherBackfill(noFloorTable('2025-06-13T15:00:00Z'), 'USPTO', 'x', 'unit', async () => 3, async () => ({ ok: false, detail: '3 of 15' })))
+      .rejects.toThrow('did not reconcile');
+    await expect(runPublisherBackfill(noFloorTable(null), 'USPTO', 'x', 'unit', async () => 0, async () => ({ ok: true })))
+      .rejects.toThrow('holds 0 rows');
+  });
+  it('any OTHER floor read error still refuses the load (fail closed)', async () => {
+    let loaded = false;
+    await expect(runPublisherBackfill(noFloorTable('2025-06-13T15:00:00Z', 'permission denied for table x'), 'DHS', 'x', 'unit',
+      async () => { loaded = true; }, async () => ({ ok: true }))).rejects.toThrow('cannot suspend');
+    expect(loaded).toBe(false);
+  });
+  it('recognises the absent-table errors the daily sync already allows', () => {
+    expect(isFloorTableAbsent("Could not find the table 'public.forecast_publisher_alert_floor' in the schema cache")).toBe(true);
+    expect(isFloorTableAbsent('42P01 relation does not exist')).toBe(true);
+    expect(isFloorTableAbsent('permission denied')).toBe(false);
   });
 });
