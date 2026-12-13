@@ -19,3 +19,13 @@ describe('SEC disposition says what is true', () => {
     expect(sec.note).not.toMatch(/No SEC forecast feed/);
   });
 });
+
+describe('DLA disposition says what is true', () => {
+  const dla = FORECAST_AGENCY_IDENTITIES.find((i) => i.key === 'DLA')!;
+  it('holds no rows, names the blocked DLA Distribution forecast, and still points to DIBBS', () => {
+    expect(dla.coverage).toBe('none');
+    expect(dla.note).toMatch(/Business Opportunities Forecast/);
+    expect(dla.note).toMatch(/DIBBS/);
+    expect(dla.note).not.toMatch(/No DLA forecast feed/);
+  });
+});

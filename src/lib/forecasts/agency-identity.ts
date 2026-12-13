@@ -164,7 +164,7 @@ export const FORECAST_AGENCY_IDENTITIES: ForecastAgencyIdentity[] = [
   // Two contradictory records of one agency is how a resolver starts lying; there is exactly one.
   { key: 'DLA', label: 'Defense Logistics Agency', codes: [], coverage: 'none', parentWithData: 'DOD',
     aliases: ['DLA', 'DEFENSE LOGISTICS AGENCY', 'DEFENSE LOGISTICS'],
-    note: 'No DLA forecast feed. DLA demand is covered by the DIBBS RFQ dataset, not agency_forecasts.' },
+    note: 'Mindy holds no DLA forecast rows. DLA Distribution posts a "Business Opportunities Forecast" PDF on dla.mil, but the site refuses automated access (HTTP 403, 2026-12-13), so it is not held. DLA buying demand is covered by the DIBBS RFQ dataset, not agency_forecasts.' },
   { key: 'SOCOM', label: 'U.S. Special Operations Command', codes: [], coverage: 'none', parentWithData: 'DOD',
     aliases: [
       'SOCOM', 'USSOCOM', 'U.S. SPECIAL OPERATIONS COMMAND', 'US SPECIAL OPERATIONS COMMAND',
