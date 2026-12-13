@@ -1,0 +1,11 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "Northrop Grumman | 29200000 | 2026-10-02 | https://www.war.gov/News/Contracts/Contract/Article/4618190/contracts-for-oct-2-2026/",
+ "cost_usd": 0.0224421,
+ "seconds": 7.364,
+ "error": null
+}

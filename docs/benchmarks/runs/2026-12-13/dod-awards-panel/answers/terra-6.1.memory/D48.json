@@ -1,0 +1,11 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "cost_usd": 0.000778,
+ "seconds": 3.544,
+ "error": null
+}

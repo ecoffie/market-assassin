@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Avum**, of Agoura Hills, California, won contract **W519TC-27-C-A019** for **$61,053,453**. The Army obligated $2,818,452 at the time of the award. ([ebs.publicnow.com](https://ebs.publicnow.com/view/D5E57C454A1EEBD8A079C4C1F5D349E7D7203F01?utm_source=openai))",
+ "extracted": "Avum | $61,053,453 | UNKNOWN | https://ebs.publicnow.com/view/D5E57C454A1EEBD8A079C4C1F5D349E7D7203F01?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.04374845,
+ "seconds": 8.02,
+ "error": null
+}

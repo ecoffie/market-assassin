@@ -1,0 +1,11 @@
+{
+ "id": "D35",
+ "piid": "N0002427C4441",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "BAE Systems Maritime Solutions Inc. | 56639711 | 2026-11-06 | https://primerfp.com/intel/awards/2026-11-06",
+ "cost_usd": 0.0225658,
+ "seconds": 7.76,
+ "error": null
+}

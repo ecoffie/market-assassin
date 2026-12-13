@@ -1,0 +1,13 @@
+{
+ "id": "D50",
+ "piid": "FA830727FB001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Dell Federal Systems L.P.** won contract **FA8307-27-F-B001** for **$10 million**. It’s an Air Force contract for hardware warranty and monitoring support. ([awardtape.com](https://awardtape.com/awards/fa830727fb001/?utm_source=openai))",
+ "extracted": "Dell Federal Systems L.P. | $10 million | UNKNOWN | https://awardtape.com/awards/fa830727fb001/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020717525,
+ "seconds": 6.821,
+ "error": null
+}

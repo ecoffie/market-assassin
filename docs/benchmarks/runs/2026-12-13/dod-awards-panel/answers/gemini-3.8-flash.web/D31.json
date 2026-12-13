@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Avum | $61,053,453 | 2026-11-04 | https://awardtape.com/awards/w519tc27ca019/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0106495,
+ "seconds": 5.14,
+ "error": null
+}

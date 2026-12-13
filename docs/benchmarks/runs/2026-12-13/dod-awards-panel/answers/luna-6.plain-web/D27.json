@@ -1,0 +1,13 @@
+{
+ "id": "D27",
+ "piid": "FA862127CB001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**CAE USA Inc.** won DoD contract **FA8621-27-C-B001** for **$14,800,647** (about **$14.8 million**). It covers logistics support for Taiwan’s F-16 mission training centers. ([awardtape.com](https://www.awardtape.com/contracts/2026-11-02?utm_source=openai))",
+ "extracted": "CAE USA Inc. | $14,800,647 | 2026-11-02 | https://www.awardtape.com/contracts/2026-11-02?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020872525,
+ "seconds": 6.683,
+ "error": null
+}

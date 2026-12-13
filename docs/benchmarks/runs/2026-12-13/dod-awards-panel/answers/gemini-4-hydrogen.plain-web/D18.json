@@ -1,0 +1,13 @@
+{
+ "id": "D18",
+ "piid": "W519TC27DA019",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Contract **W519TC27DA019** (also formatted as **W519TC-27-D-A019**) was won by **Pegasystems Inc.** of Waltham, Massachusetts, for a maximum cumulative ceiling of **$419,008,835.54** (reported as **$419,008,836**, or up to **$419 million**) [highergov.com](https://www.highergov.com/news/pegasystems-wins-419-million-army-enterprise-soft-6496037/), [awardtape.com](https://awardtape.com/awards/w519tc27da019/), [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/pegasystems-software-licenses-and-services-idiq-contract-w519tc27da019).\n\nKey details of the award include:\n* **Awarding Agency:** U.S. Army Contracting Command – Rock Island, Illinois [awardtape.com](https://awardtape.com/awards/w519tc27da019/), [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/pegasystems-software-licenses-and-services-idiq-contract-w519tc27da019)\n* **Award Date:** October 29, 2026 [awardtape.com](https://awardtape.com/awards/w519tc27da019/), [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/pegasystems-software-licenses-and-services-idiq-contract-w519tc27da019)\n* **Contract Structure:** Sole-source, firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) enterprise contract with a five-year base ordering period and a five-year optional ordering period (estimated completion date of October 28, 2036) [awardtape.com](https://awardtape.com/awards/w519tc27da019/), [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/pegasystems-software-licenses-and-services-idiq-contract-w519tc27da019)\n* **Scope:** Commercial Pegasystems software enterprise subscriptions, direct OEM technical support, and outcome-based professional services [highergov.com](https://www.highergov.com/news/pegasystems-wins-419-million-army-enterprise-soft-6496037/), [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/pegasystems-software-licenses-and-services-idiq-contract-w519tc27da019)",
+ "extracted": "Pegasystems Inc. | $419,008,835.54 | 2026-10-29 | https://www.highergov.com/news/pegasystems-wins-419-million-army-enterprise-soft-6496037/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0212766,
+ "seconds": 12.624,
+ "error": null
+}

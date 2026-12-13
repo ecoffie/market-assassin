@@ -1,0 +1,11 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Keysight Technologies Inc. | $11,376,546 | 2026-10-01 | https://www.war.gov/News/Contracts/Contract/Article/4616977/contracts-for-oct-1-2026/",
+ "cost_usd": 0.06167425,
+ "seconds": 9.198,
+ "error": null
+}

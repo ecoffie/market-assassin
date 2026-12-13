@@ -1,0 +1,11 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "Core Services Group Inc | $263,855,666 | 2026-10-16 | https://www.avocolab.com/government-contracts/3725c76d9dca43d3b0a68ced239fe8d1",
+ "cost_usd": 0.00733907,
+ "seconds": 1.402,
+ "error": null
+}

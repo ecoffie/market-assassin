@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **SPE3S127DZ100** (`SPE3S1-27-D-Z100`) was won by **SOPAKCO Inc.** (also listed as So-Pak-Co, Inc.) of Mullins, South Carolina, for a maximum value of **$65,541,000** (approximately $65.5 million) [awardtape.com](https://awardtape.com/awards/spe3s127dz100/) [avocolab.com](https://www.avocolab.com/government-contracts/79064ac9947141b68b59f465ae7a8c3c).\n\nAdditional contract details:\n* **Structure:** It is a five-year, firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) contract awarded on December 4, 2026, meaning $65,541,000 represents the maximum ceiling rather than guaranteed total spending [awardtape.com](https://awardtape.com/awards/spe3s127dz100/) [govconfeed.com](https://govconfeed.com/article/sopakco-cold-weather-ration-dla-contract-december-2026).\n* **Agency & Purpose:** Awarded by Defense Logistics Agency (DLA) Troop Support to supply Meal, Cold Weather (MCW) rations for the Army, Navy, Air Force, and Marine Corps through December 2, 2031 [highergov.com](https://www.highergov.com/news/sopakco-wins-66-million-dla-meal-cold-weather-m-6503531/) [fedops.com](https://www.fedops.com/opportunities/79064ac9947141b68b59f465ae7a8c3c).",
+ "extracted": "SOPAKCO Inc. | $65,541,000 | 2026-12-04 | https://awardtape.com/awards/spe3s127dz100/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0247781,
+ "seconds": 16.049,
+ "error": null
+}

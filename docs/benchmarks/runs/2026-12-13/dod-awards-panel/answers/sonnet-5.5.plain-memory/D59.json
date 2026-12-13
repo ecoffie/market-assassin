@@ -1,0 +1,13 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't identify that contract, and I don't want to guess at an awardee or dollar amount.\n\n**What I can tell from the number**\n- Contract numbers (PIINs) follow a standard format: `W912CH` is the issuing office's DoDAAC, `27` is the fiscal year, `D` means an indefinite-delivery contract, and `A015` is a serial number.\n- The W912xx prefixes are generally U.S. Army or Army Corps of Engineers contracting offices. I can't say with confidence which office W912CH is.\n- Fiscal year 2027 starts in October 2026. The award may be newer than my training data, or the number may contain a typo.\n\n**How to look it up**\n1. **USAspending.gov**: search the award ID. It shows the recipient, obligated amount, and ceiling value.\n2. **FPDS.gov** (Federal Procurement Data System): search by PIID for full award details.\n3. **SAM.gov**: look at contract opportunities or award notices, and Contract Data reports.\n4. **defense.gov/News/Contracts**: DoD posts daily announcements for awards over $7.5 million, which you can search by contract number.\n\nIf you paste the award details or announcement text, I can help interpret them, such as the IDIQ ceiling, the vendor, or the scope.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0087834,
+ "seconds": 7.989,
+ "error": null
+}

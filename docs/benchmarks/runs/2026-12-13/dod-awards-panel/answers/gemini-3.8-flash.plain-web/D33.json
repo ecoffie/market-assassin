@@ -1,0 +1,13 @@
+{
+ "id": "D33",
+ "piid": "W912HP27FA004",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **W912HP27FA004** (W912HP-27-F-A004) was awarded to **Enviremedial Services Inc.** (based in Oceanside, California) for **$19,562,841** [awardtape.com](https://awardtape.com/awards/w912hp27fa004/). \n\nThe firm-fixed-price contract was awarded by the U.S. Army Corps of Engineers (Charleston, South Carolina) to provide facility investment services at 81st Readiness Division facilities across Puerto Rico [aerotechnews.com](https://www.aerotechnews.com/blog/2026/11/09/contract-briefs-802/).",
+ "extracted": "Enviremedial Services Inc. | $19,562,841 | UNKNOWN | https://awardtape.com/awards/w912hp27fa004/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.009879150000000001,
+ "seconds": 4.739,
+ "error": null
+}

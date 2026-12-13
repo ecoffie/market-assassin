@@ -1,0 +1,11 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "North Star Terminal and Stevedore Company, LLC | $21,841,385.84 | 2026-11-13 | https://sam.gov/workspace/contract/opp/4d62053b457c419c8fa6d266b1452fe1/view",
+ "cost_usd": 0.01927075,
+ "seconds": 4.362,
+ "error": null
+}

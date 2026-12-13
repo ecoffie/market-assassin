@@ -1,0 +1,11 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Air Center Helicopters Inc. | $87,357,186 | 2026-11-16 | https://www.war.gov/News/Contracts/Contract/Article/4649088/contracts-for-nov-16-2026/ ([ebs.publicnow.com](https://ebs.publicnow.com/view/804E332F3CC3CCC567552C82EBCE521163C7E2A3?utm_source=openai))",
+ "cost_usd": 0.04610925,
+ "seconds": 7.671,
+ "error": null
+}

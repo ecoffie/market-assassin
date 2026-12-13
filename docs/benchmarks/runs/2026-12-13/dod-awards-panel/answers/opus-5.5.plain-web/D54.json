@@ -1,0 +1,13 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Liburdi Turbine Services won contract FA8121-27-D-B001. It's worth up to **$9,267,777** (about $9.27 million).\n\n- **Work:** Repairing commercial aircraft parts for the TF33 engine. In this case those parts are the 1st-stage turbine nozzle vanes. The TF33 engine powers the B-52, E-8 and E-3 aircraft.\n- **Contract type:** Firm-fixed-price, indefinite-delivery, indefinite-quantity (IDIQ) services contract.\n- **Money committed so far:** The $9.27 million is a ceiling, not money already paid. The Air Force put only $500 of fiscal 2027 working capital funds on the contract at the start. More money gets committed as repair orders are placed.\n- **Location and timeline:** The work will be done at the company's site in Mooresville, North Carolina, and is expected to finish by November 30, 2031.\n- **Competition:** The contract was competed, but the Air Force got only one offer.\n- **Contracting office:** The Air Force Sustainment Center at Tinker Air Force Base, Oklahoma.\n\nThe award was announced around November 30, 2026, and showed up in SAM.gov award notices on December 8, 2026. One contractor directory also links this contract number to a different company, Rohr Aero Services. The award announcement and the SAM.gov notices both name Liburdi as the winner, though.",
+ "extracted": "Liburdi Turbine Services | $9,267,777 | 2026-11-30 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.151711,
+ "seconds": 12.765,
+ "error": null
+}

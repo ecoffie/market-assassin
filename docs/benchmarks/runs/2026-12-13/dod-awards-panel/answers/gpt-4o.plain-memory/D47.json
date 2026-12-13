@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-memory",
+ "answer": "I don't have real-time access to databases or the ability to browse the internet for up-to-date information. To find out who won the DoD contract N3220527C1202 and the contract amount, you would need to visit official government sources like the U.S. Department of Defense's contract announcements website or use federal procurement databases such as SAM.gov (System for Award Management).",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0008721,
+ "seconds": 1.501,
+ "error": null
+}

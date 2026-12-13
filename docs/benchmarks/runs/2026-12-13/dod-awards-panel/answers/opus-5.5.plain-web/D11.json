@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "The Boeing Co. of St. Louis, Missouri won it. The contract has a maximum value of **$80 million**, and it's for the MQ-25A Stingray unmanned aircraft.\n\n- **Contractor and value:** The Navy awarded Boeing a contract worth up to $80 million to support continued development, integration, production readiness, and sustainment of the MQ-25A Stingray unmanned aircraft system. AwardTape, which tracks DoD contract announcements, also lists The Boeing Co., St. Louis, Missouri; Amount: $80.0M; Action: New award; PIID: N0001927D1006.\n- **Contracting office:** Naval Air Systems Command, Patuxent River, Maryland, is the contracting activity (N0001927D1006).\n- **Announcement date:** It was in the DoD's daily contract announcements for October 16, 2026. \"D\" in the middle of the number means it's an indefinite-delivery contract. That's why $80 million is a ceiling, not money already obligated.\n\nOne possible mix-up: some articles about a separate $90.8 million Navy contract to modernize V-22 Osprey flight controls for Bell Boeing also show N0001927D1006. Several NAVAIR awards were announced that same day, so those articles probably just copied the number from the next entry. The sources that name this specific number put it with Boeing's $80 million MQ-25 award. To be certain, check the official October 16, 2026 contracts page on War.gov or look the number up on USAspending.gov.",
+ "extracted": "The Boeing Co. | $80 million | 2026-10-16 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0614815,
+ "seconds": 12.042,
+ "error": null
+}

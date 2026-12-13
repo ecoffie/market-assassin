@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Parsons Government Services Inc.** won contract **FA8806-27-C-B003** with a contract ceiling of **$29,754,691**. The sole-source award was for Integrated Solutions for Situational Awareness; $1,125,000 was funded at the time of award. ([publicnow.com](https://www.publicnow.com/view/9DE864A23F89F6DE6EDD9DF3D46E881D4B1B8B69?utm_source=openai))",
+ "extracted": "Parsons Government Services Inc. | $29,754,691 | UNKNOWN | https://www.publicnow.com/view/9DE864A23F89F6DE6EDD9DF3D46E881D4B1B8B69?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0439271,
+ "seconds": 8.638,
+ "error": null
+}

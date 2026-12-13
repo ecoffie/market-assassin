@@ -1,0 +1,13 @@
+{
+ "id": "D27",
+ "piid": "FA862127CB001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "CAE USA Inc. | $14,800,647 | 2026-11-02 | [awardtape.com](https://awardtape.com/awards/fa862127cb001/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.01173,
+ "seconds": 1.379,
+ "error": null
+}

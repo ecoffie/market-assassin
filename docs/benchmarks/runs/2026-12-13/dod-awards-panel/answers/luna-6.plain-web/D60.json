@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**SO-PAK-CO, Inc. (SOPAKCO)** won the contract, with a **maximum value of $65,541,000**. It is for cold-weather ration meals. ([govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/meal-cold-weather-spe3s125r00110005?utm_source=openai))",
+ "extracted": "SO-PAK-CO, Inc. (SOPAKCO) | $65,541,000 | UNKNOWN | https://govtribe.com/opportunity/federal-contract-opportunity/meal-cold-weather-spe3s125r00110005?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020801550000000002,
+ "seconds": 9.584,
+ "error": null
+}

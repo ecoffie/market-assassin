@@ -1,0 +1,11 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "Seiler Instrument & Manufacturing | $17,516,503 | 2026-12-02 | https://www.forth.news/lists/dod/ChdhD2BsjMjB41aPGWjpw",
+ "cost_usd": 0.046807,
+ "seconds": 11.219,
+ "error": null
+}

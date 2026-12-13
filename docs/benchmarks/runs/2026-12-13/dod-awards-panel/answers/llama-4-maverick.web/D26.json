@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Butt Construction Co. Inc. | $23,579,400 | 2026-10-30 | https://awardtape.com/awards/w912qr27fa007/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0077152,
+ "seconds": 2.05,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D16",
+ "piid": "SPE1C127D0013",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**S by S Studio Inc.** of Brooklyn, New York, won contract **SPE1C1-27-D-0013**, with a maximum value of **$15,261,914**. The five-year contract covers trousers and slacks for the Coast Guard. The stated amount is the contract ceiling, not necessarily the amount spent. ([awardtape.com](https://awardtape.com/contracts/2026-10-29/?utm_source=openai))",
+ "extracted": "S by S Studio Inc. | $15,261,914 | 2026-10-29 | https://awardtape.com/contracts/2026-10-29/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.033432500000000004,
+ "seconds": 8.029,
+ "error": null
+}

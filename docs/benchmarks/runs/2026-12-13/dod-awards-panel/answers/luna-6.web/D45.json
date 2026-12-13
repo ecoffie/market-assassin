@@ -1,0 +1,13 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Applied Research Associates | 65514830 | 2026-11-20 | https://www.publicnow.com/view/9DE864A23F89F6DE6EDD9DF3D46E881D4B1B8B69",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.02065735,
+ "seconds": 4.372,
+ "error": null
+}

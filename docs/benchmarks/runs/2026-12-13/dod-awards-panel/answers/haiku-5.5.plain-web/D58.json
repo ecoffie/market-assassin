@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find the winner or the dollar amount for this contract in the results I could access.\n\nWhat I did find is that the contract appears in the Department of War's daily contract announcements for December 2, 2026. The announcement says the Air Force District of Washington, Joint Base Andrews, Maryland, is the contracting activity (FA7014-27-D-0001). Your number is the same identifier without hyphens. The award was listed as an indefinite-delivery contract with an action date of 2026-12-02 on one contract-tracking site, but that site's snippet didn't show the awardee or value.\n\nThe announcement text I could retrieve also omitted the awardee and amount line for this entry, so I can't say who won it or for how much. The other awards in the same announcement, such as the Lockheed Martin Navy contract, carry different contract numbers.\n\nTo get the answer, I'd check:\n- **The official release:** the December 2, 2026 \"Contracts\" page on war.gov, which should list the awardee and value under the Air Force entry.\n- **SAM.gov or USAspending.gov:** search the contract number (FA7014-27-D-0001 or FA701427D0001) in the contract award data, which shows the vendor, obligated amount, and ceiling value.",
+ "extracted": "UNKNOWN | UNKNOWN | 2026-12-02 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0364272,
+ "seconds": 11.867,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "FCN Inc. | 29700000 | 2026-10-07 | https://www.highergov.com/news/fcn-wins-30-million-air-force-cortex-xsoar-sustai-6490683/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00769685,
+ "seconds": 2.151,
+ "error": null
+}

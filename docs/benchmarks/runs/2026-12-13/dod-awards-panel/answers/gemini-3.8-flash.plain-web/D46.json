@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **FA8806-27-C-B003** was awarded to **Parsons Government Services Inc.** (Centreville, Virginia) [awardtape.com](https://awardtape.com/awards/fa880627cb003/). \n\nKey details of the award include:\n* **Contract Value:** A firm-fixed-price undefinitized contract ceiling of **$29,754,691** (approximately $29.8 million) [awardtape.com](https://awardtape.com/awards/fa880627cb003/).\n* **Initial Funding:** $1,125,000 was obligated at the time of award from Fiscal 2026 research, development, test, and evaluation funds [awardtape.com](https://awardtape.com/awards/fa880627cb003/).\n* **Program/Scope:** Technical sustainment and programmatic support for Integrated Solutions for Situational Awareness (ISSA) across multiple security domains and classification levels [awardtape.com](https://awardtape.com/awards/fa880627cb003/).\n* **Contracting Activity:** Space Systems Command, Los Angeles Air Force Base, California (U.S. Space Force / Department of the Air Force) [awardtape.com](https://awardtape.com/awards/fa880627cb003/).",
+ "extracted": "Parsons Government Services Inc. | 29754691 | UNKNOWN | https://awardtape.com/awards/fa880627cb003/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0112455,
+ "seconds": 7.309,
+ "error": null
+}

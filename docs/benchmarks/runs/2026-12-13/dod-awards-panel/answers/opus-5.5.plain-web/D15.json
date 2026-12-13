@@ -1,0 +1,13 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Let me try a different query.Contract **W912HN-27-C-A003** went to **Advon Corp.**, based in Tallahassee, Florida, for about **$22.3 million**. The work is a new air traffic control tower at Robins Air Force Base in Georgia.\n\n- **Award date:** October 28, 2026. The Department of War listed it in its contract announcements for that day, naming the U.S. Army Corps of Engineers, Savannah, Georgia as the contracting activity.\n- **The project:** The old flight control structure will be replaced with an advanced, taller control tower. The new tower will give a clear view of the active runways and have updated communication systems. Air traffic management is supported through autumn 2029, which seems to be when the work is expected to finish.\n- **Base:** Robins AFB is home to the Warner Robins Air Logistics Complex (WR-ALC), the 78th Air Base Wing, and the 116th and 461st Air Control Wings.\n\nThe $22.3 million figure comes from an America's Engineers summary of the award and is rounded. The exact dollar amount and contract type would be in the [War.gov announcement for Oct. 28, 2026](https://www.war.gov/News/Contracts/Contract/Article/4636156/contracts-for-oct-28-2026/), but my search results didn't show that part of it.",
+ "extracted": "Advon Corp. | about $22.3 million | 2026-10-28 | https://www.war.gov/News/Contracts/Contract/Article/4636156/contracts-for-oct-28-2026/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.09320729999999999,
+ "seconds": 11.383,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up federal contract records, so I can't tell you the awardee or the amount for FA238427CB002. Here's how to find it:\n\n- **USAspending.gov**: Search for the contract number in the \"Award ID\" field. It shows the recipient, award amount, obligations, dates, and awarding agency. This is probably the fastest option.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for DoD contract action reports, including the vendor, the total value, and modification history.\n- **SAM.gov**: Useful for contract opportunities and award notices, especially if the contract was recently solicited or announced.\n- **DoD daily contract announcements**: Contracts over $7.5 million are published daily at defense.gov, though this only works if the award was large enough to be listed.\n\nThe \"FA\" prefix indicates a U.S. Air Force contracting office. If the contract number doesn't return results, try searching without the final modification-style suffix, or check whether the number was entered with a typo, since the exact format matters in these databases.\n\nIf you paste in what you find, I can help you interpret the award details, such as the contract type, period of performance, or whether the amount reflects the base value or the ceiling.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00036510000000000004,
+ "seconds": 4.331,
+ "error": null
+}

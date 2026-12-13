@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "General Dynamics NASSCO-Norfolk won the DoD contract N6117726C2307 for $20,971,962. The contract is a cost-plus-award-fee contract for the accomplishment of Post Shakedown Availability (PSA) for USS Ted Stevens (DDG 128), with an option for the accomplishment of PSA for USS William Charette (DDG 130). If all options are exercised, the cumulative value of the contract could reach $43,443,301 [awardtape.com](https://awardtape.com/awards/n6117726c2307/).",
+ "extracted": "General Dynamics NASSCO-Norfolk | $20,971,962 | UNKNOWN | https://awardtape.com/awards/n6117726c2307/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.007858549999999999,
+ "seconds": 4.629,
+ "error": null
+}

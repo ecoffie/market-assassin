@@ -1,0 +1,11 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "L3 Technologies Inc. | 47062133 | 2026-11-23 | https://www.war.gov/News/Contracts/Contract/Article/4658409/contracts-for-nov-23-2026/",
+ "cost_usd": 0.278408,
+ "seconds": 11.328,
+ "error": null
+}

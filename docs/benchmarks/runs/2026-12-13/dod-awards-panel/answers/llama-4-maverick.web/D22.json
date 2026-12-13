@@ -1,0 +1,13 @@
+{
+ "id": "D22",
+ "piid": "W5168W27CA001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Chimes District of Columbia Inc. | 50,577,780 | 2026-10-30 | https://awardtape.com/awards/w5168w27ca001/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.007684,
+ "seconds": 1.862,
+ "error": null
+}

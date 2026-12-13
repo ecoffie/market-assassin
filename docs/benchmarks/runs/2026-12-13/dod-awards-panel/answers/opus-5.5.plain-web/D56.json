@@ -1,0 +1,13 @@
+{
+ "id": "D56",
+ "piid": "W9115127DA002",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Training, Rehabilitation & Development Institute Inc. of San Antonio, Texas won contract W91151-27-D-A002. It's worth **$19,829,957**.\n\n- **Award:** a $19,829,957 firm-fixed-price contract for landscape services with ordering periods for Fort Hood, Texas.\n- **Date:** It was in the Department of War's contract announcements for November 30, 2026.\n- **Competition:** No bids were solicited with one received.\n- **Work and funding:** Work locations and funding will be determined with each order, with an estimated completion date of Nov. 30, 2026. That end date is the same as the award date, which looks like a typo in the official release.\n- **Contracting office:** Army 418th Contracting Support Brigade, Fort Hood, Texas, is the contracting activity (W91151-27-D-A002).\n\nThe search results I found don't show the winner's name and the contract number in the same sentence. I matched them because on the AwardTape listing, this contract ID comes right after the Training, Rehabilitation & Development Institute entry, and that's the only Fort Hood award from the 418th Brigade in the November 30 announcements. To be sure, you can check the full [November 30, 2026 contracts release on war.gov](https://www.war.gov/News/Contracts/Contract/Article/4661220/contracts-for-nov-30-2026/).",
+ "extracted": "Training, Rehabilitation & Development Institute Inc. | $19,829,957 | 2026-11-30 | https://www.war.gov/News/Contracts/Contract/Article/4661220/contracts-for-nov-30-2026/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.20622520000000003,
+ "seconds": 13.328,
+ "error": null
+}

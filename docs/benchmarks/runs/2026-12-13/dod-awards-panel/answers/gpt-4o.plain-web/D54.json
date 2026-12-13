@@ -1,0 +1,13 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Liburdi Turbine Services, LLC won the Department of Defense contract FA812127DB001. The contract is valued at $9,267,777.23 as reported by several sources, including [avocolab.com](https://www.avocolab.com/government-contracts/a69530f2d9a74146b36e908aca754180), [highergov.com](https://www.highergov.com/news/liburdi-turbine-services-wins-9-million-air-force-6502869/), and [sam.directory](https://sam.directory/opportunities/fa812127db001-tf33-repair-1st-stage-turbine-nozzle-vanes-fa812127db001).",
+ "extracted": "Liburdi Turbine Services, LLC | $9,267,777.23 | UNKNOWN | https://www.avocolab.com/government-contracts/a69530f2d9a74146b36e908aca754180",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0122936,
+ "seconds": 3.266,
+ "error": null
+}

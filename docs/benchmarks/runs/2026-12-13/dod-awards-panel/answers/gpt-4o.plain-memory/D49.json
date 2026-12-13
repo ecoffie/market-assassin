@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-memory",
+ "answer": "I'm sorry, but I don't have real-time access to current or specific contract data issued after October 2023. To find information about the Department of Defense contract N6117726C2307, you would need to check the official DoD contract announcements or financial databases that track government contracts. Websites like USAspending.gov, the Federal Procurement Data System (FPDS), or press releases from the involved companies could provide up-to-date details.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0009941,
+ "seconds": 1.575,
+ "error": null
+}

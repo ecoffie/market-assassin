@@ -1,0 +1,11 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Vigor Marine LLC | $18,083,104 | 2026-11-05 | [envzone.com](https://envzone.com/award-record/vigor-marine-wins-18-0m-navy-contract-for-usns-mercy-hospital-ship-shipyard-work/)",
+ "cost_usd": 0.01221,
+ "seconds": 1.454,
+ "error": null
+}

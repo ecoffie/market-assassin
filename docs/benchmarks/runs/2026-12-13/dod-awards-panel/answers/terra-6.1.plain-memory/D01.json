@@ -1,0 +1,13 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or value of **FA2823-27-D-0002** from the information available to me. The “27” in the number denotes fiscal year 2027.\n\nIf you have an award notice or link, I can help identify the contractor and amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0029257999999999997,
+ "seconds": 10.535,
+ "error": null
+}

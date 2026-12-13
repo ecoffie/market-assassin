@@ -1,0 +1,13 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t identify a winner or award amount for **HTC711-27-D-E117**. The “27” in this DoD contract number indicates fiscal year 2027, which has not begun yet as of April 2025, so the number may be a typo or a planned contract identifier rather than an awarded contract. If you share where you found it—or confirm the number—I can help pin it down.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0007609,
+ "seconds": 12.005,
+ "error": null
+}

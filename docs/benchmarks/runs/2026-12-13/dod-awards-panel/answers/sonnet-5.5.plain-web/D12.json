@@ -1,0 +1,13 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "SUSTECH, LLC won contract W912LR27CA001. It's a local contractor based in Trujillo Alto, Puerto Rico. The total value, covering the base and selected option line items (0001, 1001, 1003, 1005–1007), is $16,017,438.00.\n\n- **Project:** The contract is for building an Engineering/Housing Maintenance Shop at Camp Santiago in Salinas, Puerto Rico. The Puerto Rico Army National Guard is the customer, through the USPFO.\n- **Award date:** The contract was awarded on 16 October 2026.\n- **Set-aside:** The award was set aside for Small Business Administration (SBA) participants.\n- **Schedule:** Notice to Proceed is expected around 8 December 2026. Construction mobilization is scheduled for 30 January 2027.\n\nThe $16.0M figure comes from a third-party summary of the SAM.gov award notice. For the official record, check SAM.gov (Opportunity ID 3adde6af79594779981c5c9ed3d92de1).",
+ "extracted": "SUSTECH, LLC | $16,017,438.00 | 2026-10-16 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0376444,
+ "seconds": 5.927,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The contract was awarded for **$17,473,109**, but the sources I found don't clearly confirm the winner's name.\n\n**Amount:** The Department of War's November 16, 2026 contract announcement says Stevedoring and Related Terminal Services, Anchorage, Alaska (HTC71127DE116), was awarded a $17,473,109 indefinite-delivery/indefinite-quantity contract for services at ports in Alaska. ClearanceJobs reports that the contract has a total cumulative face value of $21,841,386.\n\n**Winner:** The announcement excerpts don't name the awardee. A HigherGov headline titled \"North Star Wins $22 Million USTRANSCOM Alaska Stevedoring Contract\" suggests North Star is the winner, but the excerpt I could see doesn't state the company name in its body, and it notes that additional contract details will be available on HigherGov in approximately 90 days. To confirm the company, check the full DoD announcement on war.gov or the award record in SAM.gov.\n\n**Other details:** Army Contracting Command, Redstone Arsenal, Alabama, is the contracting activity. The contract is a indefinite-delivery/indefinite-quantity award, and the figure above is the initial award value, not necessarily what will be spent.",
+ "extracted": "UNKNOWN | $17,473,109 | 2026-11-16 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0122498,
+ "seconds": 7.392,
+ "error": null
+}

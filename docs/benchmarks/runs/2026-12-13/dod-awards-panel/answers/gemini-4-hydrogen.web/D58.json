@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "RAND Corp. | $345,509,959 | 2026-12-02 | [awardtape.com](https://awardtape.com/awards/fa701427d0001/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.019606,
+ "seconds": 15.612,
+ "error": null
+}

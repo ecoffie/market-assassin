@@ -1,0 +1,13 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "VIGOR MARINE LLC | 232543042 | 2026-11-06 | https://sam.gov/opp/e31316df5712493e8bb6e4d0d398b61c/view",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0210372,
+ "seconds": 4.847,
+ "error": null
+}

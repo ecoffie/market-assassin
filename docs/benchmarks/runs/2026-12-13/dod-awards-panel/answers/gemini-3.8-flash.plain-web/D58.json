@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **FA7014-27-D-0001** was awarded to **RAND Corp.** (Santa Monica, California) for a maximum ceiling value of **$345,509,959** (approximately $345.5 million) [awardtape.com](https://awardtape.com/awards/fa701427d0001/).\n\n### Additional Contract Details:\n* **Contract Type:** Sole-source, cost-plus-fixed-fee, Indefinite-Delivery/Indefinite-Quantity (IDIQ) [awardtape.com](https://awardtape.com/awards/fa701427d0001/).\n* **Scope:** Providing independent research, analysis, and technical assistance to support the Department of the Air Force’s strategic planning, policy development, resource management, and operational decision-making under **Project AIR FORCE** (a Federally Funded Research and Development Center, or FFRDC) [awardtape.com](https://awardtape.com/awards/fa701427d0001/).\n* **Initial Obligation:** $25,000 in Fiscal 2027 Research, Development, Test, and Evaluation (RDT&E) funds obligated at the time of award [awardtape.com](https://awardtape.com/awards/fa701427d0001/).\n* **Contracting Activity:** Air Force District of Washington, Joint Base Andrews, Maryland [awardtape.com](https://awardtape.com/awards/fa701427d0001/).\n* **Estimated Completion Date:** November 29, 2031 [awardtape.com](https://awardtape.com/awards/fa701427d0001/).",
+ "extracted": "RAND Corp. | $345,509,959 | UNKNOWN | https://awardtape.com/awards/fa701427d0001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.012107749999999999,
+ "seconds": 7.433,
+ "error": null
+}

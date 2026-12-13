@@ -1,0 +1,13 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Space Exploration Technologies Corp. (SpaceX) won the Department of Defense contract FA240127C0001. The initial award amount is $9,921,992, with a maximum potential value of $12,666,379 if options are exercised [militaryledger.com][thedefensewatch.com][publicnow.com].",
+ "extracted": "Space Exploration Technologies Corp. (SpaceX) | $9,921,992 | UNKNOWN | militaryledger.com, thedefensewatch.com, publicnow.com",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.007742000000000001,
+ "seconds": 4.3,
+ "error": null
+}

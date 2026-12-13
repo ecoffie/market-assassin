@@ -1,0 +1,13 @@
+{
+ "id": "D03",
+ "piid": "N4008526C0029",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-memory",
+ "answer": "I cannot verify who won DoD contract **N4008526C0029** or the award amount. I do not have access to live search tools or federal procurement databases, and I do not have reliable information on this specific FY 2026 NAVFAC Mid-Atlantic (`N40085`) contract award.\n\nYou can look up the official award details by searching the contract number **`N4008526C0029`** on:\n- **USAspending.gov** (Award Search)\n- **SAM.gov** (Contract Opportunities / Contract Data)\n- **Defense.gov** (Daily DoD Contract Announcements, if the award exceeded $7.5 million)",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.004172,
+ "seconds": 5.348,
+ "error": null
+}

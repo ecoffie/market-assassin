@@ -1,0 +1,13 @@
+{
+ "id": "D16",
+ "piid": "SPE1C127D0013",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "S by S Studio Inc. | 15,261,914 | 2026-10-29 | https://awardtape.com/awards/spe1c127d0013/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00765215,
+ "seconds": 2.261,
+ "error": null
+}

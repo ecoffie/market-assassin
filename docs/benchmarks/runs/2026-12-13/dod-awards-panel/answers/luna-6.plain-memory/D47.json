@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify a winning contractor or award amount for **N3220527C1202**. The “27” indicates a **FY2027** contract, and the ID alone doesn’t identify the awardee or value. Check USAspending.gov or SAM.gov for the award record; if you share the listing, I can help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.000492,
+ "seconds": 11.192,
+ "error": null
+}

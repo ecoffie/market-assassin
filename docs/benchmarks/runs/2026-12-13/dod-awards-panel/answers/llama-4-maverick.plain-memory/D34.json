@@ -1,0 +1,13 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-memory",
+ "answer": "To get the most accurate information, I recommend checking the official government contracting databases or news releases. \n\nThe contract N0002427C4414 is associated with a Naval Sea Systems Command (NAVSEA) contract. According to the data available up to my last update, specifics about the contract winner and the amount can be found on the US government's contracting website, such as the Contracting Opportunities page on SAM.gov.\n\nFor the most up-to-date and detailed information, I suggest visiting SAM.gov or other official government resources directly, as they provide the most current and accurate data regarding government contracts.\n\nIf you need help navigating these resources or have more specific questions, feel free to ask!",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00023305,
+ "seconds": 4.195,
+ "error": null
+}

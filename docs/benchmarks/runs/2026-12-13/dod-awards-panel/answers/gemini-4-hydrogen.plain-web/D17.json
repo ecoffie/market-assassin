@@ -1,0 +1,13 @@
+{
+ "id": "D17",
+ "piid": "SPE60227D0456",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Contract **SPE60227D0456** (also formatted as **SPE602-27-D-0456**) was won by **Vitol Aviation Co.** of Houston, Texas, for a maximum potential value of **$230,101,364** (approx. $230.1 million) [awardtape.com](https://www.awardtape.com/awards/spe60227d0456/), [app.govly.com](https://app.govly.com/public/signals/231332).\n\n### Key Details\n* **Contract Type:** Fixed-price with economic-price-adjustment, indefinite-delivery/indefinite-quantity (IDIQ) contract—meaning the $230.1 million ceiling is the maximum value rather than guaranteed revenue, as orders are placed as needed [awardtape.com](https://awardtape.com/companies/vitol-aviation/), [app.govly.com](https://app.govly.com/public/signals/231332).\n* **Awarding Activity:** Defense Logistics Agency (DLA) Energy (Fort Belvoir, Virginia) under its Western Pacific Bulk Fuels Purchase Program (WESTPAC) [highergov.com](https://www.highergov.com/news/vitol-aviation-wins-230-million-western-pacific-b-6493690/), [awardtape.com](https://www.awardtape.com/awards/spe60227d0456/).\n* **Scope & Timeline:** To supply bulk fuel for military use in locations including Guam, the Philippines, Australia, and United Kingdom territories, with performance scheduled to conclude by December 31, 2027 [highergov.com](https://www.highergov.com/news/vitol-aviation-wins-230-million-western-pacific-b-6493690/), [app.govly.com](https://app.govly.com/public/signals/231332). (Note: While initially announced on October 23, 2026, a subsequent correction set the official award date as October 26, 2026 [awardtape.com](https://www.awardtape.com/awards/spe60227d0456/).)",
+ "extracted": "Vitol Aviation Co. | $230,101,364 | 2026-10-26 | https://www.awardtape.com/awards/spe60227d0456/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020596800000000002,
+ "seconds": 11.807,
+ "error": null
+}

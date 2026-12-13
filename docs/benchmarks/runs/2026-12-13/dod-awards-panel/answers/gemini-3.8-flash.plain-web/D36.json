@@ -1,0 +1,13 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **FA240127C0001** was awarded to **Space Exploration Technologies Corp. (SpaceX)** [militaryledger.com](https://militaryledger.com/news/spacex-sda-plaser-laser-study-contract/).\n\nThe contract has an initial base award of **$9,921,992**, with options that can bring the total maximum value up to **$12,666,379** [militaryledger.com](https://militaryledger.com/news/spacex-sda-plaser-laser-study-contract/). \n\nAwarded by the Space Development Agency (SDA) in November 2026, the contract funds a risk reduction study on SpaceX's Plug and Play Laser (\"Plaser\"), delivery of representative hardware, and integration support for missile warning and tracking systems [militaryledger.com](https://militaryledger.com/news/spacex-sda-plaser-laser-study-contract/).",
+ "extracted": "Space Exploration Technologies Corp. (SpaceX) | $9,921,992 | UNKNOWN | https://militaryledger.com/news/spacex-sda-plaser-laser-study-contract/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.01079765,
+ "seconds": 7.427,
+ "error": null
+}

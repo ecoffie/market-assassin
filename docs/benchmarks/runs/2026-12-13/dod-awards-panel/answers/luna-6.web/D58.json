@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "RAND Corp. | 345509959 | 2026-12-02 | https://www.war.gov/News/Contracts/Contract/Article/4662936/contracts-for-dec-2-2026/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.041755675,
+ "seconds": 7.275,
+ "error": null
+}

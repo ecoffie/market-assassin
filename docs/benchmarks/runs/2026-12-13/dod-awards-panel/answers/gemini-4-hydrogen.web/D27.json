@@ -1,0 +1,13 @@
+{
+ "id": "D27",
+ "piid": "FA862127CB001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "CAE USA Inc. | $14,800,647 | 2026-11-02 | [awardtape.com](https://awardtape.com/awards/fa862127cb001/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.023128,
+ "seconds": 12.776,
+ "error": null
+}

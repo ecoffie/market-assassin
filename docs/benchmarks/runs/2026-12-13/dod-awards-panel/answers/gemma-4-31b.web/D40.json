@@ -1,0 +1,11 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "North Star Terminal and Stevedore Company, LLC | $21,841,385.84 | 2026-11-13 | [sam.directory](https://sam.directory/opportunities/alaska-srts-htc71127de116)",
+ "cost_usd": 0.007409245,
+ "seconds": 1.564,
+ "error": null
+}

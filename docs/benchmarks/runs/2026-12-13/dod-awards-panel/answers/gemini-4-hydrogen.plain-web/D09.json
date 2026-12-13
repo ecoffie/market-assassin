@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Contract **W9128Z26DA020** (formatted as `W9128Z-26-D-A020` in the official announcement) was won by **Shift5 Inc.** of Arlington, Virginia, for up to **$99,000,000** ($99 million) [highergov.com](https://www.highergov.com/news/shift5-wins-up-to-99-million-army-commercial-offe-6492286/), [publicnow.com](https://www.publicnow.com/view/E44C8F734FC11B29D938BAAD3818A2AC7836D325).\n\nKey details of the award include:\n* **Contract Type & Funding:** It is a firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) contract for commercial offerings [publicnow.com](https://www.publicnow.com/view/E44C8F734FC11B29D938BAAD3818A2AC7836D325). The $99 million figure serves as a contract ceiling rather than an immediate funding obligation—actual funding and work locations are determined as the Army places individual orders [highergov.com](https://www.highergov.com/news/shift5-wins-up-to-99-million-army-commercial-offe-6492286/), [govconfeed.com](https://govconfeed.com/article/shift5-army-99m-ngc2-idiq-october-2026).\n* **Award Date & Agency:** Announced on October 14, 2026, by the Army Contracting Command at Aberdeen Proving Ground, Maryland, with an estimated completion date of September 30, 2031 [publicnow.com](https://www.publicnow.com/view/E44C8F734FC11B29D938BAAD3818A2AC7836D325). *(Note: A subsequent correction notice regarding the October 14 Shift5 award was issued on October 27, 2026, under contract ID `W9128Z27DA001` [awardtape.com](https://awardtape.com/companies/shift5/).)*",
+ "extracted": "Shift5 Inc. | $99,000,000 | 2026-10-14 | https://www.highergov.com/news/shift5-wins-up-to-99-million-army-commercial-offe-6492286/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0209348,
+ "seconds": 19.508,
+ "error": null
+}

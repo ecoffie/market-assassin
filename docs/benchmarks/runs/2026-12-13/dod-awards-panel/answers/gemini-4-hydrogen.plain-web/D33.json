@@ -1,0 +1,13 @@
+{
+ "id": "D33",
+ "piid": "W912HP27FA004",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Contract **W912HP27FA004** (also formatted as **W912HP-27-F-A004**) was won by **Enviremedial Services Inc.**, based in Oceanside, California, for **$19,562,841** (approximately $19.6 million) [awardtape.com](https://awardtape.com/awards/w912hp27fa004/).\n\nAdditional details from the November 5, 2026 announcement include [awardtape.com](https://awardtape.com/contracts/2026-11-05/):\n* **Scope:** Firm-fixed-price contract to provide facility investment services at 81st Readiness Division facilities throughout Puerto Rico [awardtape.com](https://awardtape.com/awards/w912hp27fa004/), [aerotechnews.com](https://www.aerotechnews.com/blog/2026/11/09/contract-briefs-802/).\n* **Contracting Activity:** U.S. Army Corps of Engineers, Charleston, South Carolina [awardtape.com](https://awardtape.com/awards/w912hp27fa004/).\n* **Competition:** Solicited via the internet, with eight bids received [aerotechnews.com](https://www.aerotechnews.com/blog/2026/11/09/contract-briefs-802/).\n* **Estimated Completion Date:** May 26, 2032 [awardtape.com](https://awardtape.com/awards/w912hp27fa004/).",
+ "extracted": "Enviremedial Services Inc. | $19,562,841 | 2026-11-05 | https://awardtape.com/awards/w912hp27fa004/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0159124,
+ "seconds": 17.815,
+ "error": null
+}

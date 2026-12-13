@@ -1,0 +1,11 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "cost_usd": 0.0228472,
+ "seconds": 3.686,
+ "error": null
+}

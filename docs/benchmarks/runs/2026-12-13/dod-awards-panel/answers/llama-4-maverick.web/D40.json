@@ -1,0 +1,11 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "North Star Terminal and Stevedore Company, LLC | 21481385.84 | 2026-11-13 | https://sam.directory/opportunities/alaska-srts-htc71127de116",
+ "cost_usd": 0.00781985,
+ "seconds": 1.62,
+ "error": null
+}

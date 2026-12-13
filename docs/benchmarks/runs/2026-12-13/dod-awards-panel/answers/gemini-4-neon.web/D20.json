@@ -1,0 +1,11 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "google/gemini-4-neon",
+ "served_model": "google/gemini-4-neon",
+ "arm": "web",
+ "answer": "Pratt & Whitney | $25,193,724 | 2026-10-30 | [awardtape.com](https://awardtape.com/awards/fa825227db001/)",
+ "cost_usd": 0.031459,
+ "seconds": 12.534,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't reliably identify who won contract **N0001926C0112** or its value. It's likely recent and outside what I know, and I don't want to guess at a vendor or dollar figure.\n\nThe number itself does reveal some things, since DoD contract numbers follow a standard format:\n\n- **N00019**: The issuing office is Naval Air Systems Command (NAVAIR) at Patuxent River, Maryland.\n- **26**: The award was made in fiscal year 2026.\n- **C**: It's a definitive contract, as opposed to an agreement or a delivery order.\n- **0112**: This is the sequential number assigned by that office.\n\nTo find the awardee and amount, you can check these sources:\n\n1. **DoD daily contract announcements** (defense.gov/News/Contracts) list awards over $7.5 million, usually including the contract number, contractor, value, and work description. Searching the site for \"N0001926C0112\" is often the fastest route.\n2. **USASpending.gov**: Search the award ID to see obligated amounts, the recipient, and modifications.\n3. **SAM.gov** (contract data, formerly FPDS) has the official procurement record.\n4. **HigherGov or GovTribe** are commercial aggregators that often make these easier to search.\n\nIf you find the announcement text, I'm happy to help interpret it, such as explaining contract types or what the work covers.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0104714,
+ "seconds": 6.913,
+ "error": null
+}

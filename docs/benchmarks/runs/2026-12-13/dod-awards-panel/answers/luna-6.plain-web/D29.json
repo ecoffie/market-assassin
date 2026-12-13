@@ -1,0 +1,13 @@
+{
+ "id": "D29",
+ "piid": "N3220527C1204",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Pacific Shipyards International, LLC** won contract **N3220527C1204**.\n\nThe base award was **$14,428,074**. Including three unexercised options, the contract could reach **$14,948,825**. ([awardtape.com](https://awardtape.com/contracts/2026-11-03))",
+ "extracted": "Pacific Shipyards International, LLC | $14,428,074 | UNKNOWN | https://awardtape.com/contracts/2026-11-03",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.031747175,
+ "seconds": 9.689,
+ "error": null
+}

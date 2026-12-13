@@ -1,0 +1,11 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Valneva USA Inc. | $75,386,573 | 2026-11-27 | https://www.publicnow.com/view/BAE6F09CD980B751448A5B545C1D6A908E984CEC ([publicnow.com](https://www.publicnow.com/view/BAE6F09CD980B751448A5B545C1D6A908E984CEC?utm_source=openai))",
+ "cost_usd": 0.04407225,
+ "seconds": 6.799,
+ "error": null
+}

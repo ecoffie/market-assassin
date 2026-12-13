@@ -1,0 +1,13 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The best match I found is **AHNTECH Inc.** of Los Altos, California, for a **$30 million ceiling** indefinite-delivery/indefinite-quantity contract. The sources don't tie that award to the number directly, so treat this as likely rather than confirmed.\n\nThe number appears in a DoD contract announcement, where the Air Force Test Center at Eglin Air Force Base is listed as the contracting activity for FA2823-27-D-0002 (the same number in dashed form). In a [ClearanceJobs roundup of October 2, 2026 awards](https://news.clearancejobs.com/2026/10/02/ge-wins-113m-navy-helicopter-engine-sustainment-contract/), AHNTECH's entry is followed by that contracting-activity line. The award describes a firm-fixed-price, $30,000,000 ceiling IDIQ for relocatable facilities maintenance and repair at Eglin, with one offer received. The same article's entry for a $33.8 million custodial contract carries a different number (FA2823-27-C-0002), so the pattern supports the AHNTECH match.\n\nThe number also appears in a [War.gov listing for October 1, 2026](https://www.war.gov/News/Contracts/Contract/Article/4616977/contracts-for-oct-1-2026/), but the snippet I could access shows only the contracting-activity line, with no awardee or amount. The ClearanceJobs article places the number near a GE item, which could belong to a neighboring award, so the attribution isn't fully settled. To confirm, check the full October 1, 2026 announcement on war.gov or search the number in SAM.gov's contract award search.",
+ "extracted": "AHNTECH Inc. | $30 million ceiling | 2026-10-02 | https://news.clearancejobs.com/2026/10/02/ge-wins-113m-navy-helicopter-engine-sustainment-contract/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0380572,
+ "seconds": 15.912,
+ "error": null
+}

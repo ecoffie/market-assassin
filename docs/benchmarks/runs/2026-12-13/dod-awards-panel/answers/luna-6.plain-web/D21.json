@@ -1,0 +1,13 @@
+{
+ "id": "D21",
+ "piid": "W31P4Q27FA004",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Lockheed Martin Missiles and Fire Control** won the contract for **$10,439,315** (about **$10.44 million**). It covers PAC-3 guidance-processor redesign and Seeker Block V flight-test support. ([sam.gov](https://sam.gov/workspace/contract/opp/177c347e4edd4d308dab1aca9f22802c/view?utm_source=openai))",
+ "extracted": "Lockheed Martin Missiles and Fire Control | $10,439,315 | UNKNOWN | https://sam.gov/workspace/contract/opp/177c347e4edd4d308dab1aca9f22802c/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.031437400000000004,
+ "seconds": 8.133,
+ "error": null
+}

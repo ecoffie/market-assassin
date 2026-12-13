@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find the awardee or the dollar amount for contract FA877327D0001 in my search results. Neither search returned a record matching that number, so I can't confirm who won it or what it was worth.\n\nYou can look it up directly in these official sources:\n\n- **SAM.gov Contract Awards:** The FPDS.gov \"ezSearch\" feature has been retired and users should conduct all contract awards data searches in SAM.gov.\n- **USAspending.gov:** The federal government publishes every contract award on USAspending.gov — the official source of federal spending data. Search by the contract number (PIID) FA877327D0001.\n\nSearching by the full number, including the leading \"FA877327\" and the \"D0001\" suffix, should give the most precise match. The record will show the awardee, the award amount, and the award date. If the contract is recent, the most recent records may not be published yet, so check again later if you don't see it. If you can't find it, the Air Force contracting office named in the award notice may be able to help.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0224394,
+ "seconds": 6.064,
+ "error": null
+}

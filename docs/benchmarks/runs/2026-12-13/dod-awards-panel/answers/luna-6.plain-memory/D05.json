@@ -1,0 +1,13 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the awardee or amount for **N00024-26-C-5207** from the contract number alone. Check the number in [USAspending.gov](https://www.usaspending.gov/) or the DoD Contracts announcements; if you share a result or link, I can confirm the details.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003373,
+ "seconds": 5.253,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-memory",
+ "answer": "I do not have verified information on who won DoD contract **HTC71127DE117** or its dollar value, and I do not have access to live search or government procurement databases to look it up.\n\nBased on the contract number format (`HTC711-27-D-E117`), `HTC711` is the contracting office code for **U.S. Transportation Command (USTRANSCOM)**, `27` indicates fiscal year 2027, and `D` indicates an indefinite-delivery contract.\n\nTo find the awardee and amount, you can search for `HTC71127DE117` on:\n- **USASpending.gov** (Contract Award Search)\n- **SAM.gov** (Contract Data / Contract Opportunities)\n- **FPDS.gov** (Federal Procurement Data System)\n- **Defense.gov** daily contract announcements (for awards over $7.5 million)",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0058845,
+ "seconds": 6.482,
+ "error": null
+}

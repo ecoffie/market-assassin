@@ -1,0 +1,13 @@
+{
+ "id": "D07",
+ "piid": "FA910127DB001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Pond-IMEG JV**, of Peachtree Corners, Georgia, won contract **FA9101-27-D-B001** for architect-engineer services at Arnold Air Force Base, Tennessee. The contract has a **$50 million ceiling**; $6,875 was obligated at the time of the award on October 8, 2026. ([forth.news](https://www.forth.news/lists/dod/CfsP5xkLDXNAyTjdu9dnv?utm_source=openai))",
+ "extracted": "Pond-IMEG JV | $50 million ceiling | 2026-10-08 | https://www.forth.news/lists/dod/CfsP5xkLDXNAyTjdu9dnv?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0359466,
+ "seconds": 7.989,
+ "error": null
+}

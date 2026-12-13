@@ -1,0 +1,13 @@
+{
+ "id": "D14",
+ "piid": "W9128Z27DA001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Shift5, Inc.**, of Arlington, Virginia, won contract **W9128Z-27-D-A001** on October 14, 2026. Its maximum value is **$99 million** over a five-year ordering period. The contract covers Shift5 software platforms and support services. ([sam.gov](https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view?utm_source=openai))\n\nThe $99 million is the contract ceiling, not necessarily the amount the government will spend.",
+ "extracted": "Shift5, Inc. | $99 million | 2026-10-14 | https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0193866,
+ "seconds": 5.52,
+ "error": null
+}

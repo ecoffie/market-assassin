@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find who won contract FA830726FB099 or its value. My search returned only general contract-search pages, and none of them had a record for that number.\n\nHere are some ways to look it up yourself:\n- **SAM.gov contract awards:** Search the PIID \"FA830726FB099\". SAM.gov has replaced the old FPDS ezSearch for this. Non-federal users can see all award data except DoD \"unrevealed\" data within 90 days of the signed date. If the award is recent, that delay may be why it isn't visible.\n- **USAspending.gov:** Search the award ID in Advanced Search. DoD procurement data there is also delayed.\n- **Defense.gov contract announcements:** Awards of $7.5 million or more are posted at defense.gov/News/Contracts. The Air Force's procedures call for announcing awards there. Smaller awards won't appear.\n- **HigherGov or GovTribe:** These sites often show the awardee and value, and sometimes the original solicitation.\n\nThe \"FA8307\" prefix identifies the issuing Air Force contracting office, and the \"26\" means fiscal year 2026. The \"F\" in \"FB099\" usually marks a purchase order or similar award, so this one may be small and not publicly announced.\n\nIf you paste the details from a record, such as the awardee or the description, I can help you interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0385505,
+ "seconds": 8.214,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D04",
+ "piid": "W9124D27CA001",
+ "model": "google/gemini-4-neon",
+ "served_model": "google/gemini-4-neon",
+ "arm": "web",
+ "answer": "Choctaw Premier Services LLC | $22.8M | 2026-10-01 | [awardtape.com](https://awardtape.com/contracts/2026-10-01/)",
+ "cost_usd": 0.032584,
+ "seconds": 13.764,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Vigor Marine LLC** won contract N3220527C1207 for the USNS *Mercy* FY27 mid-term availability. The Navy announced **$18,083,104** for the base contract; with three unexercised options, the total could reach **$20,945,615.72**. ([forth.news](https://www.forth.news/lists/dod/CgkZbexDKivmgimiPSRYL?utm_source=openai))",
+ "extracted": "Vigor Marine LLC | $18,083,104 | UNKNOWN | https://www.forth.news/lists/dod/CgkZbexDKivmgimiPSRYL?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.021198875000000002,
+ "seconds": 6.839,
+ "error": null
+}

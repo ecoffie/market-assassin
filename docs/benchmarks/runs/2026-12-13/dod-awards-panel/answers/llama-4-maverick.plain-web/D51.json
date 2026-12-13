@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "RTX Corp., specifically its subsidiary Pratt & Whitney, won the DoD contract N0001926C0112 for $2,525,033,340. The contract is for F135 propulsion-system sustainment supporting F-35 Lightning II aircraft. The contract was awarded by the US Navy's Naval Air Systems Command (NAVAIR) on November 25, 2026, and is expected to be completed in November 2027 [war.gov].\n\nThe contract details can also be found on [usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_N0001926C0112_9700_-NONE-_-NONE-) and [awards.publicdato.com](https://awards.publicdato.com/award/N0001926C0112), which provide additional information on the contract's obligated amount, current value, and potential total value.",
+ "extracted": "RTX Corp., specifically its subsidiary Pratt & Whitney | $2,525,033,340 | 2026-11-25 | https://www.usaspending.gov/award/CONT_AWD_N0001926C0112_9700_-NONE-_-NONE-",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00804565,
+ "seconds": 7.864,
+ "error": null
+}

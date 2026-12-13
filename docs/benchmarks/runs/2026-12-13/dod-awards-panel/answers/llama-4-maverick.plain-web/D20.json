@@ -1,0 +1,13 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Pratt & Whitney, part of RTX, won the Department of Defense (DoD) contract FA825227DB001 for $25,193,724. The contract is for a component improvement program for secondary power systems and small gas turbine engines, providing engineering services and research and development to improve the safety, reliability, and maintainability of parts used to start main engines [highergov.com](https://www.highergov.com/news/pratt-whitney-wins-25-million-air-force-compone-6496283/) [awardtape.com](https://awardtape.com/awards/fa825227db001/).",
+ "extracted": "Pratt & Whitney | $25,193,724 | UNKNOWN | https://www.highergov.com/news/pratt-whitney-wins-25-million-air-force-compone-6496283/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0079464,
+ "seconds": 5.239,
+ "error": null
+}

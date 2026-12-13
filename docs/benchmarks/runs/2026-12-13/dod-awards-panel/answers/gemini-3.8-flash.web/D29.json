@@ -1,0 +1,13 @@
+{
+ "id": "D29",
+ "piid": "N3220527C1204",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Pacific Shipyards International, LLC | $14,428,074 | 2026-11-03 | https://sam.gov/workspace/contract/opp/0c7268c3180040f68a84ecf599aa6acc/view",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.010588,
+ "seconds": 5.435,
+ "error": null
+}

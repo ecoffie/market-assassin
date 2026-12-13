@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Air Center Helicopters, Inc.** won DoD contract **N3220527C1203**, with a total value of **$87,357,186**. ([sam.gov](https://sam.gov/workspace/contract/opp/f3eaa34688964210bffecad9098b1162/view?utm_source=openai))",
+ "extracted": "Air Center Helicopters, Inc. | $87,357,186 | UNKNOWN | https://sam.gov/workspace/contract/opp/f3eaa34688964210bffecad9098b1162/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010669575,
+ "seconds": 4.664,
+ "error": null
+}

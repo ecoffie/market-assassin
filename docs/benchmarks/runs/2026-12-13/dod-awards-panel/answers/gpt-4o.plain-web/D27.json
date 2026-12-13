@@ -1,0 +1,13 @@
+{
+ "id": "D27",
+ "piid": "FA862127CB001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The DoD contract FA8621-27-C-B001 was awarded to CAE USA Inc., an Arlington, Texas-based company. The contract is valued at $14,800,647 [awardtape.com](https://awardtape.com/awards/fa862127cb001/).",
+ "extracted": "CAE USA Inc. | 14,800,647 | UNKNOWN | https://awardtape.com/awards/fa862127cb001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.012227,
+ "seconds": 2.058,
+ "error": null
+}

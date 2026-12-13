@@ -1,0 +1,13 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Valneva USA Inc.** won the contract, with a maximum value of **$75,386,573** (about **$75.4 million**). It’s an indefinite-delivery/indefinite-quantity contract, so that figure is the ceiling—not necessarily the amount already paid. ([awardtape.com](https://www.awardtape.com/contracts/2026-11-27?utm_source=openai))",
+ "extracted": "Valneva USA Inc. | $75,386,573 | UNKNOWN | https://www.awardtape.com/contracts/2026-11-27?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020812775,
+ "seconds": 8.124,
+ "error": null
+}

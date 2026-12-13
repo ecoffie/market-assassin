@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no public record of a Department of Defense contract awarded under the number **W912CH26CA092**. \n\nThis is almost certainly due to a typo in the contract number, specifically the fiscal year digits:\n\n* **Procurement Instrument Identifier (PIID) Breakdown:**\n  * **`W912CH`**: Identifies the issuing agency—typically the **U.S. Army Contracting Command – Detroit Arsenal (ACC-DTA)**.\n  * **`26`**: Represents the **Fiscal Year** of the award (FY 2026).\n  * **`C`**: Designates a definitive/standalone contract.\n  * **`A092`**: The call or serial order number.\n\nBecause **Fiscal Year 2026** has not yet occurred, a contract with the \"26\" fiscal year identifier does not exist. \n\nIf you are looking for a past award, verify the fiscal year digits (e.g., `20`, `21`, `22`, `23`, or `24`) and check [SAM.gov](https://sam.gov) or [USAspending.gov](https://www.usaspending.gov) with the corrected identifier.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00425395,
+ "seconds": 16.424,
+ "error": null
+}

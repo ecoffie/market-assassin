@@ -1,0 +1,13 @@
+{
+ "id": "D29",
+ "piid": "N3220527C1204",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the awardee or amount for **N3220527C1204** without access to a contract database.\n\nYou can search the contract number on [USAspending.gov](https://www.usaspending.gov/search). If you share the result or award notice, I can help identify the winner and amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0021780000000000002,
+ "seconds": 6.914,
+ "error": null
+}

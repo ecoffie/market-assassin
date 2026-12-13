@@ -1,0 +1,13 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Valneva USA Inc. | 75,386,573 | 2026-11-27 | https://awardtape.com/awards/spe2dp27d0001/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0077603,
+ "seconds": 1.566,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract (task order) **W912QR27FA007** was won by **Butt Construction Company, Inc.** (of Dayton, Ohio) ([sam.gov](https://sam.gov/workspace/contract/opp/b0e7103a0b1d4bf9bdb362f8eb0207ce/view), [awardtape.com](https://awardtape.com/awards/w912qr27fa007/)).\n\nDepending on the source, the award amount is reported slightly differently:\n* **$23,424,500.00** — Listed in the official award notice on SAM.gov for the task order (awarded under contract W912QR21D0057 for the Niagara Falls Air Reserve Station B317 facility project) ([sam.gov](https://sam.gov/workspace/contract/opp/b0e7103a0b1d4bf9bdb362f8eb0207ce/view)).\n* **$23,579,400** (with a total cumulative ceiling of **$23,971,200**) — Reported in the October 30, 2026 daily contract announcement for the U.S. Army Corps of Engineers, Louisville District ([awardtape.com](https://awardtape.com/awards/w912qr27fa007/)).",
+ "extracted": "Butt Construction Company, Inc. | $23,424,500.00 | 2026-10-30 | https://sam.gov/workspace/contract/opp/b0e7103a0b1d4bf9bdb362f8eb0207ce/view",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0208339,
+ "seconds": 12.618,
+ "error": null
+}

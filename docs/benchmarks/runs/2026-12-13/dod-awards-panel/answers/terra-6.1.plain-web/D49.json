@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**General Dynamics NASSCO-Norfolk** won contract **N61177-26-C-2307** for **$20,971,962**. The contract could reach **$43,443,301** if all options are exercised. ([ebs.publicnow.com](https://ebs.publicnow.com/view/C8F5A67875540BFBC3B32F13C4488E5AFB8514B3?utm_source=openai))\n\nThe Navy contract covers post-shakedown work on USS *Ted Stevens*, with an option for similar work on USS *William Charette*. ([ebs.publicnow.com](https://ebs.publicnow.com/view/C8F5A67875540BFBC3B32F13C4488E5AFB8514B3?utm_source=openai))",
+ "extracted": "General Dynamics NASSCO-Norfolk | $20,971,962 | UNKNOWN | https://ebs.publicnow.com/view/C8F5A67875540BFBC3B32F13C4488E5AFB8514B3?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0338659,
+ "seconds": 7.607,
+ "error": null
+}

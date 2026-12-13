@@ -1,0 +1,13 @@
+{
+ "id": "D44",
+ "piid": "W912EP27FA003",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Parsons Government Services Inc.** of Centreville, Virginia, won contract **W912EP-27-F-A003** for **$45,728,493**. The contract is for environmental remediation at the Escambia Wood Treating Co. Superfund site. ([publicnow.com](https://www.publicnow.com/view/8C428E8B2D119CDA62C81C258D74E166A7FA373D?utm_source=openai))",
+ "extracted": "Parsons Government Services Inc. | $45,728,493 | UNKNOWN | https://www.publicnow.com/view/8C428E8B2D119CDA62C81C258D74E166A7FA373D?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.04415355,
+ "seconds": 8.073,
+ "error": null
+}

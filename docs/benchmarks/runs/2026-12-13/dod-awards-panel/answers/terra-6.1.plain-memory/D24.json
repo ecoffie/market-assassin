@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the winner or award amount for **W912CH26CA092** from the information available to me.\n\nYou can search the contract number on [USAspending.gov](https://www.usaspending.gov/) to find the recipient and award value.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0017157000000000001,
+ "seconds": 6.794,
+ "error": null
+}
