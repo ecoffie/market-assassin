@@ -1709,7 +1709,8 @@ export async function POST(request: NextRequest) {
                 system: RESEARCH_SYSTEM_STATIC,
                 systemDynamic: researchSystemDynamic({ today, profileBlock: userProfileBlock, attachments: [documentContext?.block, connectedFiles?.block] }) + (actions ? `\n\n${APP_ACTIONS_NOTE}` : '') + (fileHint ? `\n\n${fileHint}` : '') + (deliverable ? `\n\n${deliverable}` : '') + (harness ? `\n\n${harness.systemAddition}` : ''),
                 conversation,
-                tools: rmTools,
+                // First value (P2) under the harness is offered only find_opportunities (gate re-run 2026-12-13).
+                tools: harness?.onlyTools ? (rmTools.filter((t) => harness.onlyTools!.includes(t.name)).length ? rmTools.filter((t) => harness.onlyTools!.includes(t.name)) : rmTools) : rmTools,
                 // The harness model's effort is set only when ASK_MINDY_HARNESS_EFFORT is (the evaluated Haiku arm sent none).
                 effort: harness ? modelEnv.ASK_MINDY_HARNESS_EFFORT || undefined : modelEnv.ASK_MINDY_RESEARCH_EFFORT || 'high',
                 ...(harness ? { harness } : {}),

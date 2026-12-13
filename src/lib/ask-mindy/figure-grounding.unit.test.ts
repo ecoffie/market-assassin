@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ungroundedFigures, plainNumbersIn } from './figure-grounding';
+import { ungroundedFigures, plainNumbersIn, ungroundedFiguresInText } from './figure-grounding';
 import { ungroundedContactsInText, redactUngroundedContacts } from './figure-grounding';
 import { evaluateDecision } from './evaluator';
 import type { AnalystDecision } from './analyst';
@@ -132,5 +132,18 @@ describe('ungroundedContactsInText (A1 bench:B3)', () => {
   it('redaction never cuts into a grounded address that contains an untraced one (Codex review)', () => {
     const e2 = 'mary.jane@army.mil';
     expect(redactUngroundedContacts('Use jane@army.mil or mary.jane@army.mil.', e2).text).toBe('Use (contact detail not verified) or mary.jane@army.mil.');
+  });
+});
+
+describe('small amounts in tool data (gate re-run 2026-12-13, r10:R7)', () => {
+  const pricing = JSON.stringify({ result_state: 'results', median: 44.08, small_business_median: 43.93, by_title: [{ title: 'Material Handler', median: 38.385, vendor_average: 44.38875 }] });
+  it('JSON price fields and cents ground the stated rates, with rounding either way', () => {
+    expect(ungroundedFiguresInText('Median $44.08; small business $43.93; Material Handler $38.39 (vendor average $44.39); also $38.385.', pricing)).toEqual([]);
+  });
+  it('a rate that is not in the data is still flagged', () => {
+    expect(ungroundedFiguresInText('Median $52.17.', pricing)).toEqual(['$52.17']);
+  });
+  it('an id or a code is never read as a small amount', () => {
+    expect(ungroundedFiguresInText('About $541.', '{"naics":"541611","piid":"W912EQ-19-D-0001"}')).toEqual(['$541']);
   });
 });

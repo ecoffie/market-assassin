@@ -12,7 +12,7 @@ import { HOW_THEY_BUY_NOW_RULES } from './how-they-buy-now';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { TokenUsage } from '@/lib/llm/usage-normalize';
 import { MCP_CONNECTOR_INSTRUCTIONS } from '@/lib/mcp/schedule-discovery';
-import { ungroundedFiguresInText, ungroundedContactsInText, redactUngroundedContacts } from './figure-grounding';
+import { ungroundedFiguresInText, groundedFiguresInText, ungroundedContactsInText, redactUngroundedContacts } from './figure-grounding';
 import { DISCLOSED_LEAD } from './intelligence-gate';
 import { COMPETITION_AND_START_PLAYBOOK } from './competition-playbook';
 import { ANSWER_TRUST_RULES } from './answer-trust-rules';
@@ -447,7 +447,8 @@ export async function runResearchLoop(a: {
       const blocks: Array<Record<string, unknown>> = results.map((r) => {
         const f = fullResult(r.content);
         if (f.cut) resultsCut.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', chars: f.cut });
-        evidence.push(r.content);
+        // A failed call is never evidence: its text must not ground a figure or a contact (review of #3353).
+        if (!r.isError) evidence.push(r.content);
         if (a.harness) harnessCalls.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', result_excerpt: r.content, ...(r.isError ? { is_error: true } : {}) });
         return { type: 'tool_result', tool_use_id: r.id, content: f.content, ...(r.isError ? { is_error: true } : {}) };
       });
@@ -542,16 +543,26 @@ export async function groundAnswer(a: {
   if (!first.length && !firstContacts.length) return { text: a.text, untraceable: [], revised: false, disclosed: false };
   const notes = [
     first.length ? `These figures in your answer could not be traced to any tool result, page, attached file or customer message: ${first.join(', ')}.` : '',
-    firstContacts.length ? `These phone numbers or email addresses in your answer are in no tool result, page, attached file or customer message: ${firstContacts.join(', ')}. Remove each one, or replace it with the exact value a result returned.` : '',
+    firstContacts.length ? `These phone numbers or email addresses in your answer are in no tool result, page, attached file or customer message: ${firstContacts.join(', ')}. Remove each one.` : '',
   ].filter(Boolean).join(' ');
-  const revisedText = await a.revise(`${notes} Rewrite the answer: keep a figure only if you can point to the result or attached file it came from (a figure an attached file states stays, attributed to the company's file), otherwise remove it or say it is not established. Do not call tools.`).catch(() => null);
-  let candidate = revisedText && revisedText.trim() ? revisedText : a.text;
+  // The flagged values were already checked against every tool result and attached file in code, so the rewrite
+  // needs no evidence: its only job is to take those values out. (Asking it to "point to the result" without the
+  // results made it wipe every figure: in-app gate run 2026-12-13, r10:R7, both arms.)
+  const revisedText = await a.revise(`${notes} Rewrite the answer: remove each value listed above, or say it is not established. Change nothing else: every other figure, date, name, contact and citation marker [n] was checked against the tool results and stays exactly as written. Do not comment on what you can or cannot see. Do not call tools.`).catch(() => null);
+  // A rewrite that drops checked figures, or answers with a refusal about missing tool output, is refused: the
+  // original is kept (contacts are still redacted below, untraceable figures disclosed). Kept is matched by value.
+  const checked = groundedFiguresInText(a.text, ev);
+  const dropped = revisedText ? checked.filter((f) => ungroundedFiguresInText(f, revisedText).length > 0) : [];
+  const refusal = !!revisedText && /\b(no tool (output|results?)|tool (output|results?) (isn't|aren't|is not|are not) (visible|available|shown)|cannot see|can't see|can not see)\b/i.test(revisedText);
+  const wiped = refusal || (checked.length > 0 && (dropped.length >= checked.length || dropped.length > Math.max(2, first.length)));
+  const used = !!revisedText && !!revisedText.trim() && !wiped;
+  let candidate = used ? revisedText! : a.text;
   // A contact that survives the rewrite is redacted, never disclosed: the disclosure would still show the wrong number.
   const { text: redactedText, redacted: stillContacts } = redactUngroundedContacts(candidate, ev);
   candidate = redactedText;
   const redacted = stillContacts.length ? { contacts_redacted: stillContacts } : {};
   const still = ungroundedFiguresInText(candidate, ev);
-  if (!still.length) return { text: candidate, untraceable: first, revised: !!revisedText, disclosed: false, ...redacted };
+  if (!still.length) return { text: candidate, untraceable: first, revised: used, disclosed: false, ...redacted };
   const lead = [DISCLOSED_LEAD, `- These figures could not be traced to the data: ${still.join(', ')}.`, ''].join('\n');
-  return { text: `${lead}\n${candidate}`, untraceable: still, revised: !!revisedText, disclosed: true, ...redacted };
+  return { text: `${lead}\n${candidate}`, untraceable: still, revised: used, disclosed: true, ...redacted };
 }
