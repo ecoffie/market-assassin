@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ungroundedFigures, plainNumbersIn } from './figure-grounding';
-import { ungroundedContactsInText, redactContacts } from './figure-grounding';
+import { ungroundedContactsInText, redactUngroundedContacts } from './figure-grounding';
 import { evaluateDecision } from './evaluator';
 import type { AnalystDecision } from './analyst';
 
@@ -119,7 +119,18 @@ describe('ungroundedContactsInText (A1 bench:B3)', () => {
   it('dollar amounts, dates and contract numbers are not phones', () => {
     expect(ungroundedContactsInText('W912EQ24P0035 for $1,302,252.96 ends 2027-09-07; NAICS 561320.', ev)).toEqual([]);
   });
-  it('redactContacts replaces each untraced value', () => {
-    expect(redactContacts('Call 703-555-0100 today.', ['703-555-0100'])).toBe('Call (contact detail not verified) today.');
+  it('redaction replaces each untraced value', () => {
+    expect(redactUngroundedContacts('Call 703-555-0100 today.', ev).text).toBe('Call (contact detail not verified) today.');
+  });
+  it('unformatted phones in the answer are checked too (Codex review)', () => {
+    expect(ungroundedContactsInText('Call 7035550100 or +17035550101.', ev)).toEqual(['7035550100', '+17035550101']);
+    expect(ungroundedContactsInText('Call 2025550142.', ev)).toEqual([]);
+  });
+  it('a long amount or id is not a bare phone', () => {
+    expect(ungroundedContactsInText('Obligated $12345678901 under id 123456789012 and $7035550100.', ev)).toEqual([]);
+  });
+  it('redaction never cuts into a grounded address that contains an untraced one (Codex review)', () => {
+    const e2 = 'mary.jane@army.mil';
+    expect(redactUngroundedContacts('Use jane@army.mil or mary.jane@army.mil.', e2).text).toBe('Use (contact detail not verified) or mary.jane@army.mil.');
   });
 });

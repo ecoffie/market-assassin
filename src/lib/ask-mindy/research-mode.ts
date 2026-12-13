@@ -12,7 +12,7 @@ import { HOW_THEY_BUY_NOW_RULES } from './how-they-buy-now';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { TokenUsage } from '@/lib/llm/usage-normalize';
 import { MCP_CONNECTOR_INSTRUCTIONS } from '@/lib/mcp/schedule-discovery';
-import { ungroundedFiguresInText, ungroundedContactsInText, redactContacts } from './figure-grounding';
+import { ungroundedFiguresInText, ungroundedContactsInText, redactUngroundedContacts } from './figure-grounding';
 import { DISCLOSED_LEAD } from './intelligence-gate';
 import { COMPETITION_AND_START_PLAYBOOK } from './competition-playbook';
 import { ANSWER_TRUST_RULES } from './answer-trust-rules';
@@ -510,8 +510,8 @@ export async function groundAnswer(a: {
   const revisedText = await a.revise(`${notes} Rewrite the answer: keep a figure only if you can point to the result or attached file it came from (a figure an attached file states stays, attributed to the company's file), otherwise remove it or say it is not established. Do not call tools.`).catch(() => null);
   let candidate = revisedText && revisedText.trim() ? revisedText : a.text;
   // A contact that survives the rewrite is redacted, never disclosed: the disclosure would still show the wrong number.
-  const stillContacts = ungroundedContactsInText(candidate, ev);
-  if (stillContacts.length) candidate = redactContacts(candidate, stillContacts);
+  const { text: redactedText, redacted: stillContacts } = redactUngroundedContacts(candidate, ev);
+  candidate = redactedText;
   const redacted = stillContacts.length ? { contacts_redacted: stillContacts } : {};
   const still = ungroundedFiguresInText(candidate, ev);
   if (!still.length) return { text: candidate, untraceable: first, revised: !!revisedText, disclosed: false, ...redacted };
