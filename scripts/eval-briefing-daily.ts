@@ -17,10 +17,22 @@
  * Grounding (src/lib/briefings/eval/daily-grounding.ts): every dollar amount, notice id / solicitation or contract
  * number, agency name and incumbent the briefing states must appear in that case's input. Any invented fact fails.
  *
- * Run (paid; needs OPENAI_API_KEY):
+ * Arms (src/lib/llm/eval-arms.ts): run the same command once per arm and read the lines side by side.
+ *  - candidate: the model proposed for the slot (e.g. gpt-6-luna);
+ *  - floor (today): the slot's model today (`resolveSlot(briefing.daily)[0]`, gpt-4o-mini unless overridden), the
+ *    "no worse than today" bar;
+ *  - reference (ceiling): any `claude-*` model (e.g. claude-opus-5-5), sent through Anthropic with the router's own
+ *    Claude request (anthropicBriefingBody + claudeBriefingPrompt in llm-router.ts: the same system prompt and user
+ *    prompt in one user turn, twice the answer budget on a 5.x model, plus thinking headroom). It is scored by the
+ *    same grounding check. It shows the headroom above the candidate; it is never the answer key. The model printed
+ *    as `served` is the id the response reports.
+ *
+ * Run (paid; needs OPENAI_API_KEY, or BRIEFING_ANTHROPIC_API_KEY / ANTHROPIC_API_KEY for a claude-* reference):
  *   npx tsx --env-file=.env.local scripts/eval-briefing-daily.ts --model gpt-6-luna [--runs 2] [--case <id>]
+ *   npx tsx --env-file=.env.local scripts/eval-briefing-daily.ts --model claude-opus-5-5 [--runs 2]
  * Output: one line per call (tokens, finish reason, invented facts), then
  *   `longest output: N tokens over K call(s); ceiling C` — or `unknown (...)` if any call reported no usage.
+ *   Every line starts with its arm: `[candidate]`, `[floor (today)]` or `[reference (ceiling)]`.
  * A call that stops at the ceiling (finish_reason 'length') is HIT CEILING: production would reject that briefing
  * (TruncatedResponseError) and the true longest output is unknown (>= the ceiling).
  * Exit codes: 0 measured and grounded, 1 any call failed, hit the ceiling, reported no usage, returned unparsable JSON
@@ -31,7 +43,8 @@ import { join } from 'path';
 import { jobSlots, resolveSlot } from '../src/lib/llm/model-table';
 import { recordLlmUsage } from '../src/lib/llm/usage-cost';
 import { buildUserPrompt, DAILY_BRIEFING_MAX_TOKENS, SYSTEM_PROMPT } from '../src/lib/briefings/delivery/ai-briefing-generator';
-import { extractAndParseJSON, openAiBriefingBody } from '../src/lib/briefings/delivery/llm-router';
+import { anthropicBriefingBody, claudeBriefingPrompt, extractAndParseJSON, openAiBriefingBody } from '../src/lib/briefings/delivery/llm-router';
+import { anthropicCallResult, anthropicHeaders, armLine, evalArm, type EvalArm } from '../src/lib/llm/eval-arms';
 import { pickBriefingLenses, seedFromString } from '../src/lib/briefings/lenses';
 import { groundBriefing, longestOutputLine, type DailyBriefingOutput } from '../src/lib/briefings/eval/daily-grounding';
 
@@ -61,6 +74,47 @@ export function agenciesOf(c: DailyCase): string[] {
   ].filter(Boolean))];
 }
 
+/** One measured call, the same fields whichever provider answered. */
+interface Call { ok: boolean; status: number; error?: string; usage?: unknown; inputTokens?: number; outputTokens?: number; finish: string; text: string; servedModel?: string }
+
+const failed = (e: Error) => ({ ok: false, status: 0, text: async () => e.message }) as unknown as Response;
+
+/** The request a model's arm sends: the router's OpenAI body, or (reference) the router's Claude body. */
+export function requestFor(arm: EvalArm, model: string, user: string, key: string): { url: string; init: RequestInit } {
+  if (arm === 'reference') {
+    return {
+      url: 'https://api.anthropic.com/v1/messages',
+      init: { method: 'POST', headers: anthropicHeaders(key), body: JSON.stringify(anthropicBriefingBody(model, claudeBriefingPrompt(SYSTEM_PROMPT, user), DAILY_BRIEFING_MAX_TOKENS)) },
+    };
+  }
+  return {
+    url: 'https://api.openai.com/v1/chat/completions',
+    init: { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify(openAiBriefingBody(model, SYSTEM_PROMPT, user, DAILY_BRIEFING_MAX_TOKENS)) },
+  };
+}
+
+/** The output ceiling the router sends this model (max_tokens for Claude, max_completion_tokens for OpenAI). */
+export function ceilingFor(arm: EvalArm, model: string): number {
+  return arm === 'reference'
+    ? anthropicBriefingBody(model, '', DAILY_BRIEFING_MAX_TOKENS).max_tokens
+    : openAiBriefingBody(model, '', '', DAILY_BRIEFING_MAX_TOKENS).max_completion_tokens;
+}
+
+async function call(arm: EvalArm, model: string, user: string, key: string): Promise<Call> {
+  const { url, init } = requestFor(arm, model, user, key);
+  const res = await fetch(url, init).catch(failed);
+  if (!res.ok) return { ok: false, status: res.status, error: (await res.text()).slice(0, 160), finish: 'unknown', text: '' };
+  if (arm === 'reference') {
+    const j = (await res.json()) as Parameters<typeof anthropicCallResult>[0];
+    return { ok: true, status: res.status, usage: j.usage, ...anthropicCallResult(j) };
+  }
+  const j = (await res.json()) as { model?: string; usage?: { prompt_tokens?: number; completion_tokens?: number }; choices?: Array<{ finish_reason?: string; message?: { content?: string } }> };
+  return {
+    ok: true, status: res.status, usage: j.usage, inputTokens: j.usage?.prompt_tokens, outputTokens: j.usage?.completion_tokens,
+    finish: j.choices?.[0]?.finish_reason ?? 'unknown', text: j.choices?.[0]?.message?.content ?? '', servedModel: j.model,
+  };
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   const at = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
@@ -68,35 +122,39 @@ async function main() {
   const runs = Number(at('--runs') ?? '2');
   const only = at('--case');
   if (!model || model.startsWith('--') || !Number.isInteger(runs) || runs < 1) { console.error('usage: --model <id> [--runs N>=1] [--case <id>]'); process.exit(2); }
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) { console.error('OPENAI_API_KEY is not set'); process.exit(2); }
+  const arm = evalArm(model, resolveSlot(jobSlots('briefing.daily')[0]));
+  // The reference arm uses the key the briefing router's Claude fallback uses.
+  const key = arm === 'reference' ? (process.env.BRIEFING_ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY) : process.env.OPENAI_API_KEY;
+  if (!key) { console.error(arm === 'reference' ? 'BRIEFING_ANTHROPIC_API_KEY / ANTHROPIC_API_KEY is not set' : 'OPENAI_API_KEY is not set'); process.exit(2); }
   const cases = loadCases().filter((c) => !only || c.id === only);
   if (cases.length === 0) { console.error(`no case ${only}`); process.exit(2); }
 
-  const ceiling = openAiBriefingBody(model, '', '', DAILY_BRIEFING_MAX_TOKENS).max_completion_tokens;
+  const ceiling = ceilingFor(arm, model);
   const outputs: Array<number | undefined> = [];
   let bad = 0;
   let invented = 0;
-  console.log(`model ${model} · ceiling ${ceiling} (answer budget ${DAILY_BRIEFING_MAX_TOKENS}) · ${cases.length} case(s) × ${runs} run(s)`);
+  console.log(armLine(arm, `model ${model} · ceiling ${ceiling} (answer budget ${DAILY_BRIEFING_MAX_TOKENS}) · ${cases.length} case(s) × ${runs} run(s)`));
+  if (arm === 'reference') console.log(armLine(arm, 'scored by the same grounding check as the candidate; a ceiling to show headroom, never the answer key'));
   for (let r = 1; r <= runs; r++) {
     for (const c of cases) {
       const user = promptFor(c);
       const tag = `${c.id} r${r}`;
-      const res = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-        body: JSON.stringify(openAiBriefingBody(model, SYSTEM_PROMPT, user, DAILY_BRIEFING_MAX_TOKENS)),
-      }).catch((e: Error) => ({ ok: false, status: 0, text: async () => e.message }) as unknown as Response);
-      if (!res.ok) { bad++; outputs.push(undefined); console.log(`${tag}: FAILED ${res.status} ${(await res.text()).slice(0, 160)}`); continue; }
-      const j = (await res.json()) as { usage?: { prompt_tokens?: number; completion_tokens?: number }; choices?: Array<{ finish_reason?: string; message?: { content?: string } }> };
-      await recordLlmUsage({ tool: 'eval_briefing_daily', job: 'eval_briefing_daily', provider: 'openai', model, usage: j.usage });
-      const out = j.usage?.completion_tokens;
-      const finish = j.choices?.[0]?.finish_reason ?? 'unknown';
+      const j = await call(arm, model, user, key);
+      if (!j.ok) { bad++; outputs.push(undefined); console.log(armLine(arm, `${tag}: FAILED ${j.status} ${j.error}`)); continue; }
+      await recordLlmUsage({
+        tool: 'eval_briefing_daily',
+        job: arm === 'reference' ? 'eval_briefing_daily_reference' : 'eval_briefing_daily',
+        provider: arm === 'reference' ? 'claude' : 'openai',
+        model: arm === 'reference' ? (j.servedModel || model) : model,
+        usage: j.usage as Parameters<typeof recordLlmUsage>[0]['usage'],
+      });
+      const out = j.outputTokens;
+      const finish = j.finish;
       outputs.push(typeof out === 'number' ? out : undefined);
       if (finish === 'length') bad++;
       let facts = '';
       try {
-        const briefing = extractAndParseJSON<DailyBriefingOutput>(j.choices?.[0]?.message?.content ?? '');
+        const briefing = extractAndParseJSON<DailyBriefingOutput>(j.text);
         const g = groundBriefing(briefing, user, agenciesOf(c));
         invented += g.invented.length;
         facts = `${briefing.opportunities?.length ?? 0} opps, ${briefing.teamingPlays?.length ?? 0} plays · invented ${g.invented.length}`
@@ -106,11 +164,12 @@ async function main() {
         if (finish !== 'length') bad++;
         facts = `UNPARSABLE: ${(e as Error).message.slice(0, 120)}`;
       }
-      console.log(`${tag}: in ${j.usage?.prompt_tokens ?? '?'} · ${typeof out === 'number' ? `${out} tokens` : 'no usage reported'} · finish ${finish}${finish === 'length' ? ' · HIT CEILING' : ''} · ${facts}`);
+      const served = arm === 'reference' ? ` · served ${j.servedModel ?? 'unknown'}` : '';
+      console.log(armLine(arm, `${tag}: in ${j.inputTokens ?? '?'} · ${typeof out === 'number' ? `${out} tokens` : 'no usage reported'} · finish ${finish}${finish === 'length' ? ' · HIT CEILING' : ''}${served} · ${facts}`));
     }
   }
-  console.log(longestOutputLine(outputs, ceiling));
-  console.log(`invented facts: ${invented} over ${outputs.length} call(s)`);
+  console.log(armLine(arm, longestOutputLine(outputs, ceiling)));
+  console.log(armLine(arm, `invented facts: ${invented} over ${outputs.length} call(s)`));
   process.exit(bad || invented || outputs.some((o) => o === undefined) ? 1 : 0);
 }
 

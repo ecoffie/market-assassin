@@ -66,6 +66,29 @@ function getTaskRoutes(task: BriefingTask): RouteCandidate[] {
   return TASK_ROUTES[task];
 }
 
+/**
+ * The single user message a Claude briefing sends: Claude gets no system turn, the system prompt leads the message.
+ * Exported so scripts/eval-briefing-daily.ts sends a reference model exactly what this router would.
+ */
+export function claudeBriefingPrompt(systemPrompt: string, userPrompt: string): string {
+  return `${systemPrompt}\n\n${userPrompt}\n\nRespond with valid JSON only.`;
+}
+
+/**
+ * The Anthropic request body a briefing sends. Exported so scripts/eval-briefing-daily.ts measures a Claude reference
+ * arm with exactly these params (the output ceiling it reports is this body's max_tokens).
+ */
+export function anthropicBriefingBody(model: string, prompt: string, maxTokens: number) {
+  return {
+    model,
+    // Claude 5.x thinks by default: low effort plus headroom so thinking cannot eat the briefing budget. Like the
+    // reasoning-family OpenAI route it also gets twice the answer ceiling: claude-haiku-5-5 stopped at 4,000 on a
+    // daily briefing (2026-12) and the truncation guard rejected it. A cap, not a spend: unused tokens cost nothing.
+    ...claudeShortCallParams(model, isClaude5(model) ? maxTokens * 2 : maxTokens),
+    messages: [{ role: 'user', content: prompt }],
+  };
+}
+
 async function generateWithAnthropic(
   task: BriefingTask,
   model: string,
@@ -84,14 +107,7 @@ async function generateWithAnthropic(
       'x-api-key': apiKey,
       'anthropic-version': '2023-06-01',
     },
-    body: JSON.stringify({
-      model,
-      // Claude 5.x thinks by default: low effort plus headroom so thinking cannot eat the briefing budget. Like the
-      // reasoning-family OpenAI route it also gets twice the answer ceiling: claude-haiku-5-5 stopped at 4,000 on a
-      // daily briefing (2026-12) and the truncation guard rejected it. A cap, not a spend: unused tokens cost nothing.
-      ...claudeShortCallParams(model, isClaude5(model) ? maxTokens * 2 : maxTokens),
-      messages: [{ role: 'user', content: prompt }],
-    }),
+    body: JSON.stringify(anthropicBriefingBody(model, prompt, maxTokens)),
   });
 
   if (!response.ok) {
@@ -270,7 +286,7 @@ export async function generateBriefingJson(
   userPrompt: string,
   maxTokens: number
 ) {
-  const prompt = `${systemPrompt}\n\n${userPrompt}\n\nRespond with valid JSON only.`;
+  const prompt = claudeBriefingPrompt(systemPrompt, userPrompt);
   const attempts = getTaskRoutes(task);
   const failures: string[] = [];
 
