@@ -278,17 +278,21 @@ export const RESEARCH_ENGINE_NOTICE = 'engine:research_mode';
  * model is reported as the answer step, with the summed usage of the loop and any rewrite calls, so an eval runner
  * can price the turn and know which family answered. `requests` adds each model request's own usage (cost-log shape),
  * which a runner needs for a model whose price depends on the request's size. `usage` undefined (nothing reported) leaves the step unpriced,
- * which the runner counts as unmeasured, never $0.
+ * which the runner counts as unmeasured, never $0. A `requests` list holding a null (a lost request) makes `usage` null
+ * too: the sum would understate the turn.
  */
 export function researchTraceUsage(model: string, usage: TokenUsage | undefined, stop: string, notices: readonly string[], requests?: readonly (TokenUsage | null)[]) {
   // Per-request usage (Codex on #3372): sent only when EVERY request this turn reported its usage, so a runner never
   // prices an incomplete list as the whole turn. Omitted, the runner falls back to the sum (and to unknown where the
   // sum crosses a price tier).
   const complete = requests && requests.length && requests.every((r) => r !== null) ? (requests as TokenUsage[]) : null;
+  // A null request is one that timed out or was lost (possibly billed, usage unknown): the summed usage then covers only
+  // the other requests, so it is dropped (unpriced) rather than reported as the turn's lower-bound cost.
+  const incomplete = !!requests && requests.some((r) => r === null);
   return {
     type: 'trace_usage' as const,
     planner: null,
-    answer: { provider: 'anthropic', model, usage, fallback: false, finish_reason: stop, ...(complete ? { requests: complete } : {}) },
+    answer: { provider: 'anthropic', model, usage: incomplete ? null : usage, fallback: false, finish_reason: stop, ...(complete ? { requests: complete } : {}) },
     answer_attempts: [] as unknown[],
     notices: [...notices, RESEARCH_ENGINE_NOTICE],
   };

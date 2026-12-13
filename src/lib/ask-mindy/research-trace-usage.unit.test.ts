@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { researchTraceUsage, researchUsage, RESEARCH_ENGINE_NOTICE, researchSkippedForStaging, runResearchLoop, describeResearchError } from './research-mode';
 import { turnUsage } from '@/lib/chat/eval/eval-run';
 import { addUsage } from '@/lib/llm/usage-normalize';
+import { turnCost } from '@/lib/evals/inapp-arm';
 
 describe('research turn trace_usage (eval runners can price research mode and see who answered)', () => {
   it('reports the research model as the answer step, summed usage, and the research engine notice', () => {
@@ -64,5 +65,34 @@ describe('a timed-out research request marks the per-request list incomplete (Co
     const err = await runResearchLoop({ ...loopArgs, client: { messages: { create } } as never, execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ok' })) }).catch((e) => e);
     const progress = describeResearchError(err).progress;
     expect(progress?.requests).toEqual([{ input: 10, output: 5, cacheRead: 0, cacheWrite: 0 }, null]);
+  });
+});
+
+describe('a null request makes the research turn unpriced, never understated (Gemini review of #3424)', () => {
+  const measured = { input: 10_000, cacheRead: 0, cacheWrite: 0, output: 2_000 };
+
+  it('requests holding a null: usage is null, turnUsage counts the step unpriced and turnCost is null', () => {
+    const ev = researchTraceUsage('claude-opus-5-5', researchUsage(measured), 'deadline', [], [researchUsage(measured), null]);
+    expect(ev.answer.usage).toBeNull();
+    expect(ev.answer).not.toHaveProperty('requests');
+    const events = [ev as unknown as Record<string, unknown>];
+    expect(turnUsage(events).unpriced_steps).toBeGreaterThan(0);
+    expect(turnCost(events)).toBeNull();
+  });
+
+  it('a lone null request is unpriced too', () => {
+    const ev = researchTraceUsage('claude-opus-5-5', undefined, 'error', [], [null]);
+    const events = [ev as unknown as Record<string, unknown>];
+    expect(turnUsage(events).unpriced_steps).toBeGreaterThan(0);
+    expect(turnCost(events)).toBeNull();
+  });
+
+  it('control: every request measured keeps usage and prices the turn', () => {
+    const r = researchUsage(measured);
+    const ev = researchTraceUsage('claude-opus-5-5', addUsage(r, r), 'end_turn', [], [r, r]);
+    const events = [ev as unknown as Record<string, unknown>];
+    expect(ev.answer.usage).not.toBeNull();
+    expect(turnUsage(events).unpriced_steps).toBe(0);
+    expect(turnCost(events)).toBeGreaterThan(0);
   });
 });

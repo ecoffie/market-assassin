@@ -7,7 +7,7 @@
  * Read by the eval runner's longest-output report (src/lib/chat/eval/longest-output.ts), which feeds the measured
  * longest output that model-table.params.unit.test.ts (#3331) requires before a slot default changes.
  */
-import { addUsage, type TokenUsage } from '@/lib/llm/usage-normalize';
+import { addUsage, normalizeUsage, type TokenUsage } from '@/lib/llm/usage-normalize';
 
 export interface OutputCall {
   model: string;
@@ -49,15 +49,24 @@ export interface PlannerBilledFailure {
  * from the longest-output report (Codex on #3409). Usage null is unpriced (turnUsage counts it), never $0.
  *
  * `usage` covers EVERY billed planner request, not only the successful ones (#3424): a failed attempt's known usage on
- * the answering model is added. A failed attempt whose usage is unknown, or that ran on another model (one usage is
- * priced at one model's rates, so a sum would misprice it), leaves the planner usage null: unpriced, never understated.
+ * the answering model is added. A failed attempt whose usage is unknown (null, or `{}` = 0 tokens), that ran on another
+ * model (one usage is priced at one model's rates, so a sum would misprice it), or that follows an answering call
+ * with no measured usage, leaves the planner usage null: unpriced, never understated. When NO planner attempt
+ * succeeded but a possibly-billed attempt failed, the step is still emitted, unpriced, so those attempts never vanish.
  */
 export function plannerTraceStep(provider: string, model: string, usage: TokenUsage | null, calls: OutputCall[], failed: readonly PlannerBilledFailure[] = []) {
-  if (!provider) return calls.length ? { provider: null, model: null, usage: null, calls } : null;
+  if (!provider) return calls.length || failed.length ? { provider: null, model: null, usage: null, calls } : null;
   let total: TokenUsage | null = usage;
   for (const f of failed) {
-    if (!f.usage || f.model !== model) { total = null; break; }
-    total = addUsage(total, f.usage) ?? null;
+    const known = measuredUsage(f.usage);
+    if (!measuredUsage(total) || !known || f.model !== model) { total = null; break; }
+    total = addUsage(total, known) ?? null;
   }
   return { provider, model, usage: total, calls };
+}
+
+/** Usage that reports at least one token. `{}` normalizes to 0 tokens: that is no measurement, never a free call. */
+function measuredUsage(u: TokenUsage | null | undefined): TokenUsage | null {
+  const n = normalizeUsage(u);
+  return n && (n.prompt_tokens || 0) + (n.completion_tokens || 0) > 0 ? n : null;
 }

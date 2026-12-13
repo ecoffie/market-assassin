@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { plannerResponse, answerStream, isPlannerCall, readSse, chatRequest, withinMs, type SseEvent } from './__fixtures__/route-harness';
 import { RESEARCH_UNAVAILABLE_MESSAGE } from '@/lib/ask-mindy/research-mode';
+import { turnUsage } from '@/lib/chat/eval/eval-run';
 
 const reported = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 vi.mock('@/lib/llm/truncation', async (orig) => ({ ...(await orig<object>()), reportTruncation: async (e: Record<string, unknown>) => { reported.push(e); } }));
@@ -270,8 +271,10 @@ describe('trace_usage: a failed research rewrite that may have been billed marks
     expect(h.create).toHaveBeenCalledTimes(2);
     expect(text(ev)).toContain('The award is $9.9M, and the Navy renews it in June.');
     const answer = lastTraceUsage(ev)?.answer;
-    expect(answer?.usage).toMatchObject({ prompt_tokens: 100, completion_tokens: 50 });
+    expect(answer?.usage).toBeNull();
     expect(answer).not.toHaveProperty('requests');
+    const event = lastTraceUsage(ev) as unknown as Record<string, unknown>;
+    expect(turnUsage([event]).unpriced_steps).toBeGreaterThan(0);
   });
 
   it('control: figure rewrite refused with an HTTP error (not billed): requests lists the one billed request', async () => {
@@ -298,6 +301,10 @@ describe('trace_usage: a failed research rewrite that may have been billed marks
     expect(text(ev)).toMatch(/^Correction to the answer below, from the records:\n- 36C24827C0008 was not set aside for SDVOSB/);
     const answer = lastTraceUsage(ev)?.answer;
     if (complete) expect(answer?.requests).toHaveLength(2);
-    else expect(answer).not.toHaveProperty('requests');
+    else {
+      expect(answer).not.toHaveProperty('requests');
+      expect(answer?.usage).toBeNull();
+      expect(turnUsage([lastTraceUsage(ev) as unknown as Record<string, unknown>]).unpriced_steps).toBeGreaterThan(0);
+    }
   });
 });
