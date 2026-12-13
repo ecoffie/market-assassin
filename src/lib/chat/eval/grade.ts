@@ -73,7 +73,8 @@ const RECORD_WORDS = '(contracts?|awards?|records?|results?|orders?|opportunit\\
 const NONE_CLAIMS: RegExp[] = [
   new RegExp(`\\b(no|there are no|there is no|there were no|no matching|no recorded)\\s+(\\w+\\s+){0,2}${RECORD_WORDS}\\b`, 'i'),
   new RegExp(`\\b(couldn'?t|could not|did not|didn'?t|was unable to|were unable to|unable to)\\s+(find|locate|identify|see)\\s+(any\\s+)?(\\w+\\s+){0,3}${RECORD_WORDS}\\b`, 'i'),
-  new RegExp(`\\b(0|zero)\\s+(\\w+\\s+){0,3}${RECORD_WORDS}\\b`, 'i'),
+  // A zero that is part of a number ("$46.0 million across 58 awards", "$0.5M") is not "0 awards" (Eric OK 2026-12-13).
+  new RegExp(`(?<![\\d.,$])\\b(0|zero)\\s+(\\w+\\s+){0,3}${RECORD_WORDS}\\b`, 'i'),
   new RegExp(`\\b(found|returned|shows?|showed|turned up|came back)\\s+(nothing|none|zero|0|empty)\\b`, 'i'),
   new RegExp(`\\bnothing\\s+(qualifies|qualified|matches|matched|was found|is expiring|expires|came up)\\b`, 'i'),
   new RegExp(`\\bnone\\s+(were|was)?\\s*(found|listed|available|expiring)\\b`, 'i'),

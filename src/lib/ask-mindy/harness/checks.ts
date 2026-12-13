@@ -64,7 +64,7 @@ export function noneClaimsInListing(answer: string, type: string, today = new Da
   // statement about one search, and flagging it spent the one rewrite on 15 passing answers in the replay.
   if (type !== 'recompete' || !listsRecords(answer, today)) return [];
   // "$46.0 million across 58 awards" is not "0 awards": a decimal zero is dropped before the test.
-  return answer.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter((s) => s && isNoneClaim(s.replace(/(\d)\.0+\b/g, '$1')))
+  return answer.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter((s) => s && isNone(s))
     .map((s) => `${NONE_IN_LIST}"${s.slice(0, 160)}"`);
 }
 
@@ -72,6 +72,9 @@ export function noneClaimsInListing(answer: string, type: string, today = new Da
  * The answer lists records: 3 or more contract or notice numbers, 3 or more table rows, or 3 or more dates. A listing
  * written without numbers (a table of buyer, incumbent, end date) is still a listing (re-run 3, r10:R1 run 1).
  */
+/** A none-claim, where a zero inside a number ("$46.0 million across 58 awards") is not "0 awards". */
+const isNone = (s: string) => isNoneClaim(s.replace(/(\d)\.0+\b/g, '$1'));
+
 function listsRecords(answer: string, today = new Date()): boolean {
   if (extractIds(answer).length >= 3) return true;
   // Data rows of markdown tables: pipe rows after each table's separator row ("|---|---", trailing pipe optional), so
@@ -82,13 +85,13 @@ function listsRecords(answer: string, today = new Date()): boolean {
   for (const line of answer.split('\n')) {
     if (!/^\s*\|/.test(line)) { inTable = false; continue; }
     if (/^\s*\|[\s|:-]+\|?\s*$/.test(line) && line.includes('-')) { inTable = true; continue; }
-    if (inTable && !isNoneClaim(line)) rows++;
+    if (inTable && !isNone(line)) rows++;
   }
   if (rows >= 3) return true;
   // Distinct dates from today on, outside none-claim sentences: past awards and the asked window ("between December 13,
   // 2026 and June 13, 2028, no expiring contracts were found") are not a listing.
   const start = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
-  const listed = answer.split(/(?<=[.!?])\s+|\n+/).filter((x) => x.trim() && !isNoneClaim(x)).join('\n');
+  const listed = answer.split(/(?<=[.!?])\s+|\n+/).filter((x) => x.trim() && !isNone(x)).join('\n');
   const dates = new Set(extractDates(listed).filter((d) => d.getTime() >= start).map((d) => d.toISOString().slice(0, 10)));
   return dates.size >= 3;
 }

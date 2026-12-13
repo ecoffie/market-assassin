@@ -11,13 +11,13 @@ Status: **proposal**. Eric sets the thresholds and decides on any rollback. Turn
 | Query | Reports, per day |
 |---|---|
 | 1 | Research turns by arm (harness vs Opus), with errors, "taking too long" non-answers, forced final steps, median and p90 seconds per answer, and average tool calls |
-| 2 | Harness gate behaviour: extra research passes (`continuations` > 0), final-step notes, claim-check rewrites inside the loop, **residual** unsupported names or figures in the accepted answer (names counted apart), and the route's own figure and claim rewrites |
+| 2 | Harness gate behaviour: extra research passes (a `status` log entry with `continued: true`), final-step notes, claim-check rewrites inside the loop, **residual** unsupported names or figures in the accepted answer (the last `claim_check` entry's violations; names counted apart), and the route's own figure and claim rewrites |
 | 3 | The question types the harness saw, with residual rate per type |
 | 4 | Cost per answer by model: the day's `llm_usage_log` research cost divided by that model's research turns, plus `research_mode_failed` rows. A day with cost but no turns, or turns but no cost, is a logging gap. Report it as a gap, never as $0. |
 
 The queries select no customer text, only counts, rates, costs and times.
 
-Arm of a turn: from #3353 at d37381b85, every harness turn writes `trace.harness` ({ version, question_type }) before the loop runs, so errored turns carry it as well. Query 1 also counts a turn on the harness model as harness, which covers turns logged before that commit.
+Trace shape: a harness turn writes `trace.harness = { type, model, log }` when the turn finishes. `log` entries are `{ step: 'status', statuses, continued }`, `{ step: 'final' }` and `{ step: 'claim_check', violations, rewrite }` (`src/lib/ask-mindy/harness/index.ts`). `harness-rollout-sql.unit.test.ts` pins the queries to that shape. Arm of a turn: a turn with a `harness` block, or a turn on the harness model. An errored turn may have no `harness` block, so Query 1's model test is what counts it.
 
 ## Rollback triggers (proposed)
 
