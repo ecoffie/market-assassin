@@ -172,6 +172,9 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     const { ungroundedAcronyms } = await import('./harness');
     expect(ungroundedAcronyms('Work with IMCOM and the DPW through MICC.', ev)).toEqual(['IMCOM', 'DPW']);
     expect(ungroundedAcronyms('DOE Oak Ridge (OREM) posted RCO-HI.', ev)).toEqual([]);
+    // Evidence that writes an acronym only as a plural grounds the singular, but an ordinary word does not.
+    expect(ungroundedAcronyms('Call the OSBP and the DPW.', 'The OSBPs can assist. Ask the DPWs.')).toEqual([]);
+    expect(ungroundedAcronyms('Ask the QRT.', 'the qrts list')).toEqual(['QRT']);
   });
   it('vocabulary, state codes, big agencies, codes and shouted words are not claims', async () => {
     const { ungroundedAcronyms } = await import('./harness');
@@ -188,6 +191,9 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
   it('a placeholder or invented person on a contact line is flagged; a returned one is not', async () => {
     const { ungroundedPeople } = await import('./harness');
     expect(ungroundedPeople('Contact: John Doe, Small Business Specialist', ev)).toEqual(['John Doe']);
+    // An undotted middle initial is still a name.
+    expect(ungroundedPeople('Contact John Q Doe.', '')).toEqual(['John Q Doe']);
+    expect(ungroundedPeople('Contact John Q Doe.', 'POC: John Q. Doe, contracting officer')).toEqual([]);
     expect(ungroundedPeople('Contact Daphne Jean-Minter at daphne.j@army.mil', ev)).toEqual([]);
     expect(ungroundedPeople('Contact the Bottom Line team, Small Business Specialist', ev)).toEqual([]);
   });

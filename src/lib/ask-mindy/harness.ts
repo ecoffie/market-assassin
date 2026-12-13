@@ -340,6 +340,9 @@ export function ungroundedAcronyms(answer: string, evidence: string): string[] {
     const parts = w.toLowerCase().split(/[-_/]+/).map((x) => x.replace(/[&+]/g, '')).filter(Boolean);
     for (let i = 0; i < parts.length; i++) for (let j = i + 1; j <= Math.min(parts.length, i + 3); j++) ev.add(parts.slice(i, j).join(''));
   }
+  // Acronyms the evidence writes only as plurals ("OSBPs", "DPWs") ground the singular. Only a capitals run with a
+  // lowercase "s" counts, so an ordinary word ("gas") never grounds "GA".
+  for (const m of evidence.matchAll(/(?<![\w@.-])([A-Z][A-Z0-9]{1,6})s(?!\w)/g)) ev.add(m[1].toLowerCase());
   const out = new Set<string>();
   const text = answer.replace(/\]\([^)]*\)/g, ' ').replace(/https?:\/\/\S+/g, ' ');
   // An optional lowercase plural ("OSBPs", "DPWs") is part of the match, so a plural never slips past the check.
@@ -427,7 +430,7 @@ export function ungroundedPeople(answer: string, evidence: string): string[] {
   // Markdown emphasis and links ("John **Doe**", "[John Doe](mailto:...)") must not split a name.
   answer = answer.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
   // A lookahead so candidates overlap: "Contact John Doe" must still try "John Doe" after "Contact John" fails.
-  const person = /\b(?=([A-Z][a-z]+(?:\s+[A-Z]\.)?\s+(?:[A-Z][a-z]+(?:-[A-Z][a-z]+)?|[A-Z]'[A-Z][a-z]+|Mc[A-Z][a-z]+))\b)/g;
+  const person = /\b(?=([A-Z][a-z]+(?:\s+[A-Z]\.?)?\s+(?:[A-Z][a-z]+(?:-[A-Z][a-z]+)?|[A-Z]'[A-Z][a-z]+|Mc[A-Z][a-z]+))\b)/g;
   for (const line of answer.split(/\n/)) {
     if (!/(@|\(\d{3}\)|\d{3}[-.]\d{3}[-.]\d{4}|\bcontact\b|\bcall\b|\breach out\b|\bwrite to\b|\bpoc\b|\bspecialist\b|\bdirector\b|\bofficer\b|\bliaison\b|\bmanager\b|\bchief\b|\bmeet\b|\bask for\b|\bemail\b)/i.test(line)) continue;
     // A full three-part name ("John Michael Smith") that the evidence holds as one person covers its own words, so the
