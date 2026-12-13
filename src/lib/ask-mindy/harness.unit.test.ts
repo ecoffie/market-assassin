@@ -233,6 +233,16 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedNames('Ask the Fort Wide District.', 'a 12 ft wide gate at the district')).toEqual(['Fort Wide District']);
   });
 
+  it('a long installation name is read whole; a label colon still ties the place (Codex #3370)', async () => {
+    const { ungroundedOffices } = await import('./harness');
+    const ev = 'Naval Air Station Jacksonville small business office';
+    expect(ungroundedOffices('Contact the small business office at Naval Air Station Pensacola.', ev)).toEqual(['small business office at Naval Air Station Pensacola']);
+    expect(ungroundedOffices('Contact the small business office at Naval Air Station Jacksonville.', ev)).toEqual([]);
+    expect(ungroundedOffices('**Fort Bragg:** Small Business Office', 'Fort Bragg')).toEqual(['Fort Bragg Small Business Office']);
+    expect(ungroundedOffices('**Fort Bragg:** Small Business Office', 'Fort Bragg Small Business Office')).toEqual([]);
+    expect(ungroundedOffices('Contact: Small Business Office', 'nothing')).toEqual([]);
+  });
+
   it('FT in the evidence is Fort; a lone instruction word is not the place (Codex #3370)', async () => {
     const { ungroundedOffices } = await import('./harness');
     expect(ungroundedOffices('Contact Fort Bragg small business office.', 'FT BRAGG small business office')).toEqual([]);

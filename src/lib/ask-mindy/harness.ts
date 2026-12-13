@@ -361,7 +361,7 @@ export function ungroundedAcronyms(answer: string, evidence: string): string[] {
 /** Office types that are generic until a tool result names the specific one. */
 const GENERIC_OFFICE = /\b(small[\s-]+business\s+(?:office|programs?\s+office)|office\s+of\s+small(?:\s+and\s+disadvantaged)?[\s-]+business\s+(?:programs|utilization)|directorate\s+of\s+(?:public\s+works|contracting)|department\s+of\s+public\s+works|installation\s+management\s+command|army\s+contracting\s+command|mission\s+and\s+installation\s+contracting\s+command|installation\s+contracting\s+office|network\s+contracting\s+office|regional\s+contracting\s+office)\b/gi;
 /** A generic office tied to a specific place or agency in the same phrase: "<Place> Small Business Office", "Small Business Office at <Place>". */
-const TIED = /([A-Z][\w.'’-]*(?:[ \t\u202f]+[A-Z][\w.'’-]*){0,3})[ \t\u202f]*$/;
+const TIED = /([A-Z][\w.'’-]*(?:[ \t\u202f]+[A-Z][\w.'’-]*){0,3})[ \t\u202f]*:?[ \t\u202f]*$/; // "Fort Bragg: Small Business Office" too
 /** A place or agency word that, alone, names a whole department, not one office ("Army small business office"). */
 const AGENCY_ONLY = /^(army|navy|air force|marine corps|usace|va|dod|doe|gsa|dla|nasa|dhs|usda|sba|federal|agency|mindy|i)(?:['’]s)?(?:[ -]wide)?$/i;
 
@@ -375,7 +375,7 @@ export function ungroundedOffices(answer: string, evidence: string): string[] {
     const office = m[1];
     const before = answer.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0);
     // The place after the office ends with its sentence ("... at Fort Bragg. Email them"); "Ft." and "U.S." are not an end.
-    const after = answer.slice((m.index ?? 0) + office.length, (m.index ?? 0) + office.length + 40)
+    const after = answer.slice((m.index ?? 0) + office.length, (m.index ?? 0) + office.length + 80)
       .replace(/(?<!\b(?:Ft|St|Mt|Jr|Sr|Dr|U\.S))[.!?](?=\s|$)[\s\S]*$/, '');
     // "the agency's small business office" / "a Directorate of Public Works" is advice about a kind of office, not a claim.
     if (/\b(?:[Tt]he|[Aa]n?|[Ii]ts|[Tt]heir|[Ee]ach|[Aa]ny|[Tt]hat|[Tt]his)\s+(?:[a-z][\w’']*\s+){0,2}$/.test(before) && !/^\s*(?:at|for|of|in|,|–|-)\s+[A-Z]/.test(after)) continue;
@@ -386,7 +386,7 @@ export function ungroundedOffices(answer: string, evidence: string): string[] {
     while (tiedBefore && /\s/.test(tiedBefore) && NOT_FIRST.test(tiedBefore.split(/\s+/)[0]) && !/^(fort|ft|camp)\b/i.test(tiedBefore)) tiedBefore = tiedBefore.replace(/^\S+\s+/, '');
     // A lone instruction word ("Contact Small Business Office at Fort Bragg") is no place: read the place after the office.
     if (tiedBefore && !/\s/.test(tiedBefore.trim()) && NOT_FIRST.test(tiedBefore.trim()) && !/^(fort|ft|camp)$/i.test(tiedBefore.trim())) tiedBefore = undefined;
-    const place = tiedBefore || after.match(/^[ \t\u202f]*(?:at|for|of|in|,|–|-)[ \t\u202f]+((?:Fort|Ft\.?|Camp|[A-Z][\w.'’-]*)(?:[ \t\u202f]+[A-Z][\w.'’-]*){0,2})/)?.[1]?.replace(/[.'’-]+$/, '');
+    const place = tiedBefore || after.match(/^[ \t\u202f]*(?:at|for|of|in|,|–|-)[ \t\u202f]+((?:Fort|Ft\.?|Camp|[A-Z][\w.'’-]*)(?:[ \t\u202f]+[A-Z][\w.'’-]*){0,5})/)?.[1]?.replace(/[.'’-]+$/, '');
     // An office named only by its type ("the Office of Small Business Programs") makes no claim about which one; tied to a
     // place or agency ("Fort Bragg Small Business Office", "Small Business Office at Fort Bragg") it does.
     if (!place || place.length < 3 || AGENCY_ONLY.test(place.trim()) || (NOT_FIRST.test(place.split(/\s+/)[0]) && !/^(fort|ft|camp)\b/i.test(place))) continue;
