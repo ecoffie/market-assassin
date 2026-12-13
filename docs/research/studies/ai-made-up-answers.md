@@ -7,8 +7,8 @@
 1. **Add "If you are not sure, say UNKNOWN; do not guess" to your question.** Without web search, nine models named a
    wrong winner **10 times in 540 plain questions**. Asked with that sentence (and for a source), the count fell to
    **3**, all from one model.
-2. **Ask for the source link, and open it.** With web search, wrong winners were rarer but did not disappear: 8 in
-   540 careful questions, 11 in 540 plain ones. A link lets you check in seconds.
+2. **Ask for the source link, and open it.** Web search does not remove wrong winners: 8 in 540 careful questions
+   and 11 in 540 plain ones named the wrong company. A link lets you check in seconds.
 3. **Watch the confident ones.** Llama 4 Maverick named a wrong company even when told to say UNKNOWN (3 times
    without search). Haiku 5.5 named a wrong company 4-5 times even with web search.
 4. **"I don't know" is a good answer.** Every other model, asked carefully without web search, said UNKNOWN to all 60.
