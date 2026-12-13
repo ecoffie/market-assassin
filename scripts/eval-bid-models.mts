@@ -65,7 +65,7 @@ async function main() {
 
   // ── Inputs (reads only), all loaded before the first paid call ──
   const { data: profRows, error: profErr } = await db.from('user_notification_settings')
-    .select('user_email, naics_codes, business_type, set_aside_preferences, agencies').in('user_email', accounts);
+    .select('user_email, naics_codes, business_type, set_aside_preferences, agencies').in('user_email', accounts).limit(1000);
   if (profErr) stop(`profile read failed: ${profErr.message}`, 2);
   const picked = pickEvalProfile(accounts, profRows ?? []);
   if ('error' in picked) stop(picked.error, 2);
