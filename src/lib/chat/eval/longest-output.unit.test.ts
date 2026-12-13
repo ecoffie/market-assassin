@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { longestOutputs, longestOutputLines, type TracedTurn } from './longest-output';
+import { longestOutputs, longestOutputLines, RESEARCH_ENGINE_NOTICE as LONGEST_RESEARCH_NOTICE, type TracedTurn } from './longest-output';
 import { outputCall } from '../output-call-trace';
+import { researchTraceUsage, RESEARCH_ENGINE_NOTICE } from '@/lib/ask-mindy/research-mode';
 
 /**
  * #3331 guard input: the Ask Mindy eval reports each answering model's longest output per step with the ceiling the
@@ -110,5 +111,27 @@ describe('outputCall (route trace helper)', () => {
     expect(outputCall('anthropic', 'claude-opus-5-5', { stop_reason: 'max_tokens', usage: { output_tokens: 4000 } }, 4000))
       .toEqual({ model: 'claude-opus-5-5', completion_tokens: 4000, max_tokens: 4000, finish_reason: 'max_tokens' });
     expect(outputCall('openai', 'gpt-4o', { choices: [{}] }, 4096)).toEqual({ model: 'gpt-4o', completion_tokens: null, max_tokens: 4096, finish_reason: null });
+  });
+});
+
+describe('research turns: answer.usage is the SUM of the turn\'s requests (Codex on #3409)', () => {
+  const req = (completion_tokens: number) => ({ prompt_tokens: 20_000, completion_tokens });
+  it('the notice literal matches research-mode', () => {
+    expect(LONGEST_RESEARCH_NOTICE).toBe(RESEARCH_ENGINE_NOTICE);
+  });
+
+  it('requests [300, 900] summed to 1200: longest is 900, the longest single request', () => {
+    const e = researchTraceUsage('claude-opus-5-5', { prompt_tokens: 40_000, completion_tokens: 1200 }, 'done', [], [req(300), req(900)]);
+    const r = longestOutputs([turn('rs:1', e as unknown as Record<string, unknown>)]);
+    expect(r.rows).toHaveLength(1);
+    expect(r.rows[0]).toMatchObject({ step: 'answer', model: 'claude-opus-5-5', longest_tokens: 900, turns: 1, unmeasured_turns: 0 });
+  });
+
+  it('a research turn without a per-request list: longest unknown, never the 1200 sum', () => {
+    const e = researchTraceUsage('claude-opus-5-5', { prompt_tokens: 40_000, completion_tokens: 1200 }, 'done', [], [req(300), null]);
+    expect((e.answer as Record<string, unknown>).requests).toBeUndefined();
+    const r = longestOutputs([turn('rs:2', e as unknown as Record<string, unknown>)]);
+    expect(r.rows[0]).toMatchObject({ longest_tokens: null, longest_measured_tokens: null, unmeasured_turns: 1 });
+    expect(longestOutputLines(r)[0]).toMatch(/^longest output answer claude-opus-5-5: unknown over 1 turns/);
   });
 });

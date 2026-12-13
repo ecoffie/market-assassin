@@ -13,6 +13,8 @@
  *  - Unknown is never 0: a turn of that model whose step reported no usage (or a planner without per-call `calls`, from
  *    a preview older than src/lib/chat/output-call-trace.ts) makes that model's longest unknown. A turn with no
  *    trace_usage at all cannot be attributed to a model, so it makes EVERY longest unknown.
+ *  - A research turn's `answer.usage` is the SUM of its model requests: its longest comes from `answer.requests` (one
+ *    observation per request), and without that list it is unknown, never the sum.
  *  - The ceiling is the one the route SENT on each call (`max_tokens` in the trace), never assumed. Calls with
  *    different ceilings (planner 1024, 4096 with create_document, 8192 for FMP) are reported per ceiling.
  *  - A call that stopped at its ceiling (finish_reason 'length', Anthropic stop_reason 'max_tokens') is flagged with
@@ -63,6 +65,18 @@ export interface LongestOutputReport {
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const isHit = (fr: unknown) => fr === 'length' || fr === 'max_tokens';
 
+/**
+ * research-mode.ts RESEARCH_ENGINE_NOTICE (kept as a literal so this module stays pure; a test pins them equal). A
+ * research turn's `answer.usage` sums every model request of the turn.
+ */
+export const RESEARCH_ENGINE_NOTICE = 'engine:research_mode';
+
+/** Same rule as turnUsage: no usage, or usage with no tokens at all, is unmeasured (null), never 0. */
+function measuredOutput(usage: unknown): number | null {
+  const u = normalizeUsage(usage);
+  return u && (u.prompt_tokens || 0) + (u.completion_tokens || 0) > 0 ? (u.completion_tokens || 0) : null;
+}
+
 interface Obs { turn: number; id: string; tokens: number | null; ceiling: number | null; hit: boolean; untracedCalls: boolean }
 
 export function longestOutputs(turns: readonly TracedTurn[]): LongestOutputReport {
@@ -91,10 +105,17 @@ export function longestOutputs(turns: readonly TracedTurn[]): LongestOutputRepor
     }
     const answer = e.answer as Record<string, unknown> | null | undefined;
     if (answer && typeof answer === 'object' && typeof answer.model === 'string' && answer.model) {
-      const u = normalizeUsage(answer.usage);
-      // Same rule as turnUsage: no usage, or `usage: {}` with no tokens at all, is unmeasured, never 0.
-      const tokens = u && (u.prompt_tokens || 0) + (u.completion_tokens || 0) > 0 ? (u.completion_tokens || 0) : null;
-      add('answer', answer.model, { turn, id: t.id, tokens, ceiling: num(answer.max_tokens), hit: isHit(answer.finish_reason), untracedCalls: false }, answer.fallback === true);
+      const fallback = answer.fallback === true;
+      if (Array.isArray(answer.requests) && answer.requests.length) {
+        // One observation per model request (a research turn's loop steps and rewrites): its own output, never the sum.
+        for (const r of answer.requests as unknown[]) add('answer', answer.model, { turn, id: t.id, tokens: measuredOutput(r), ceiling: null, hit: false, untracedCalls: false }, fallback);
+      } else if (Array.isArray(e.notices) && (e.notices as unknown[]).includes(RESEARCH_ENGINE_NOTICE)) {
+        // A research turn without a complete per-request list: `usage` is the SUM of several requests, so no single
+        // request's output is known (Codex on #3409). Unknown, never the sum.
+        add('answer', answer.model, { turn, id: t.id, tokens: null, ceiling: null, hit: isHit(answer.finish_reason), untracedCalls: false }, fallback);
+      } else {
+        add('answer', answer.model, { turn, id: t.id, tokens: measuredOutput(answer.usage), ceiling: num(answer.max_tokens), hit: isHit(answer.finish_reason), untracedCalls: false }, fallback);
+      }
     }
   });
 
