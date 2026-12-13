@@ -175,6 +175,12 @@ export const FORECAST_AGENCY_IDENTITIES: ForecastAgencyIdentity[] = [
   { key: 'SEC', label: 'Securities and Exchange Commission', codes: [], coverage: 'none',
     aliases: ['SEC', 'SECURITIES AND EXCHANGE COMMISSION', 'SECURITIES AND EXCHANGE'],
     note: 'No SEC forecast feed. Previously substring-matched 170 "Social SECurity Administration" rows.' },
+  // ── Disposition (coverage loop, docs/agents/coverage-team.md) ──────────────────────────
+  // MEASURED 2026-12-13T00:42:59Z (live, read-only, the guest Apex endpoint the Treasury sync uses) and
+  // 2026-12-12T18:53:34.447Z (read-only, agency_forecasts). Exact names only: a bare "DO" is not an alias.
+  { key: 'TREASURY_DO', label: 'Treasury Departmental Offices', codes: [], coverage: 'none', parentWithData: 'Treasury',
+    aliases: ['DEPARTMENTAL OFFICES', 'TREASURY DEPARTMENTAL OFFICES', 'DEPARTMENT OF THE TREASURY DEPARTMENTAL OFFICES'],
+    note: 'Treasury\'s published forecast (osdbu.forecast.treasury.gov) lists "DEPARTMENTAL OFFICES" as a bureau filter, but on 2026-12-13 that filter returned 0 forecasts (IRS control: 142) and the full feed held 7 bureaus (IRS, BEP, Fiscal Service, FinCEN, TTB, TIGTA, CDFI) with no Departmental Offices records; agency_forecasts held none on 2026-12-12.' },
 ];
 
 /**
