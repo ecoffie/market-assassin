@@ -160,6 +160,10 @@ Same rules: read-only, one honest request per site. "Search only" means a web-se
 | **Smithsonian Institution** | $0.4B | `si.edu/sites/default/files/unit/oeema/fy2024_forecast.pdf` is reachable, but FY2025–FY2027 at the same path return 404. The only file is stale. | stale publisher | Recheck yearly. |
 | **DeCA** | $0.5B | No standalone forecast found. The FY2026 OCONUS Europe acquisition-strategy notice on SAM.gov (`DECAWTO2026`) says it "incorporates an in-depth annual forecast" (search only). | unproven | Read the notice's attachment on SAM.gov. |
 | **PBGC, NARA, OPM, DFAS** | ≤ $0.4B each | No public forecast found by search. | unproven | Low priority (small dollars). |
+| **HUD** | — | `hud.gov/stat/sdb/forecast` links `HUD-Forecast-FY27-28.xlsx`: 167 planned buys keyed by Plan Number, script-readable. | AUTO | Adapter built (dark), #3410. |
+| **HUD OIG** | — | Separate `HUD-OIG-Forecast.xlsx` on the same page (about 48 rows), with a different layout: title, NAICS, office, annual cost, COR. | AUTO | Second adapter or a mode in #3410 later. |
+| **SEC** | — | `sec.gov/files/fy2027-sec-procurement-forecast.pdf`: "SEC FY2027 and Q1 FY2028 Procurement Forecast", 4 pages, about 110 expiring contracts. Script-readable; table cells wrap across lines. The registry note claimed no SEC feed (corrected in #3413). | AUTO (PDF) | PDF adapter candidate. |
+| **WHS, DARPA, DMEA** | $2.7B / $1.8B / $1.3B | No public forecast found by search (search only). DARPA publishes BAAs; DMEA posts individual notices on SAM.gov. | unproven | Check for SAM.gov special notices (scout #3349). |
 
 ### The Army/Air Force gap has a better answer than waiting
 
