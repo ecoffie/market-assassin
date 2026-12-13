@@ -228,8 +228,9 @@ at about $0.02 per answer against $0.42 for Opus (OpenRouter prices; the Opus fi
 
 **Prompt alone, held-out (measured, frozen rule GM; 8 new questions W1-W8; 3 runs).** The same research method as one
 prompt, with no code checks: Haiku 273 vs 213 plain, Luna 174 vs 120 plain, but Haiku invented 3 names against 1, so GM
-was **not met**. Opus (1 run, reference) invented 10 names in 8 answers. Reading: instructions lift research depth, but
-only checks in code held invented names down.
+was **not met**. Opus (1 run, reference) invented 10 names in 8 answers. Reading: instructions lift research depth. Whether code checks
+hold invented names down is not shown here: the two runs used different questions (V1-V8 vs W1-W8), and on V1-V8 Haiku
+with the harness invented 1 name against 0 for plain Haiku. It needs both approaches on the same questions.
 
 **In-app result (slot, not yet measured).** Haiku 5.5 + harness v2 + a code-level name check, inside Ask Mindy
 research mode (PR #3353, `ASK_MINDY_HARNESS`), against Opus 5.5 research mode as it runs in production, on a preview
