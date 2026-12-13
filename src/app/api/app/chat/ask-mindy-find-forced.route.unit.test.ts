@@ -163,6 +163,17 @@ describe('CURRENT_FIND forces find_opportunities on round 1', () => {
     expect(state.plannerBodies[0].tool_choice).not.toEqual(FIND_CHOICE);
   });
 
+  it('an alert set-up ask is forced to schedule_market_search when it is offered (re-run 2: skipped 1 of 3 on auto)', async () => {
+    OFFERED.push('schedule_market_search');
+    try {
+      state.plannerQueue = [[tc('schedule_market_search', { query: 'HVAC', states: ['TX'], frequency: 'weekly' })]];
+      await ask('Send me new HVAC bids in Texas every week');
+      expect(state.plannerBodies[0].tool_choice).toEqual({ type: 'function', function: { name: 'schedule_market_search' } });
+      expect(state.executed[0]).toEqual(['schedule_market_search']);
+      for (const b of state.plannerBodies.slice(1)) expect(b.tool_choice).toBe('auto');
+    } finally { OFFERED.pop(); }
+  });
+
   it('open-only and non-find turns are unchanged', async () => {
     state.plannerQueue = [[tc('search_sam_opportunities', { keywords: 'HVAC', state: 'TX' })]];
     await ask('Show me only open solicitations for HVAC in Texas, no recompetes');

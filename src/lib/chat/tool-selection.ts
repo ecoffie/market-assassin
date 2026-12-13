@@ -277,6 +277,29 @@ export function isRecurringDeliveryRequest(customerText: string): boolean {
   return RECURRING_DELIVERY_SIGNAL.test(String(customerText || ''));
 }
 
+export const SCHEDULE_TOOL = 'schedule_market_search';
+
+/**
+ * A request to SET UP new-work delivery, phrased as an instruction: "send me new HVAC bids in Texas every week",
+ * "alert me when…", "set up an alert for…", "save this search with weekly alerts". Narrower than
+ * RECURRING_DELIVERY_SIGNAL because it forces a write: a how-to question ("how do I get alerts?") and a change to an
+ * existing alert (update/stop/pause/cancel/delete) never match.
+ */
+const ALERT_SETUP_SIGNAL =
+  /^\s*(?:please\s+|can\s+you\s+|could\s+you\s+)?(?:(?:send|email|text)\s+me\b.*\b(?:every|each|weekly|daily|monthly|when|whenever|as\s+soon\s+as)\b|(?:alert|notify)\s+me\b|set\s+(?:me\s+)?up\s+(?:an?\s+|with\s+)?(?:\w+\s+)?alerts?\b|set\s+(?:an?\s+)?(?:\w+\s+)?alerts?\b|save\s+(?:this|the|my)\s+search\b|keep\s+me\s+(?:posted|updated)\b)/i;
+const ALERT_CHANGE_OR_HOWTO = /\b(how\s+(?:do|can|would)\s+i|update|change|edit|stop|pause|cancel|delete|remove|unsubscribe|turn\s+off)\b/i;
+
+/**
+ * Round-1 tool for a request to set up an alert: schedule_market_search, when it is offered (with app actions on, the
+ * write is owned by the proposed action and the tool is not offered, so nothing is forced). Re-run 2 (2026-12-13):
+ * on tool_choice auto, gpt-4o skipped the tool in 1 of 3 runs, said it could not set alerts and named the tool.
+ */
+export function scheduleToolForcedForTurn(customerText: string, offeredToolNames: readonly string[]): typeof SCHEDULE_TOOL | null {
+  const t = String(customerText || '');
+  if (!ALERT_SETUP_SIGNAL.test(t) || ALERT_CHANGE_OR_HOWTO.test(t)) return null;
+  return offeredToolNames.includes(SCHEDULE_TOOL) ? SCHEDULE_TOOL : null;
+}
+
 export function findToolForcedForTurn(
   offer: Pick<ReturnType<typeof filterToolsForTurn>, 'intent' | 'openOnly' | 'federalMarketProfile' | 'marketResearch'>,
   offeredToolNames: readonly string[],
