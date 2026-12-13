@@ -203,8 +203,14 @@ export const FORECAST_AGENCY_IDENTITIES: ForecastAgencyIdentity[] = [
  *                        FPDS-derived `dodaac_directory`. Curated into a fixed code set below.
  */
 export type ForecastChildAnchor =
-  /** `bureau` equals one of these exactly (DOI / USDA / GSA / HHS). */
-  | { kind: 'bureau_exact'; values: string[] }
+  /**
+   * `bureau` equals one of these exactly (DOI / USDA / GSA / HHS). Optional `offices`: OR
+   * `contracting_office` equals one of these exactly. Gateway exports (DOI / DOT / USDA) often carry
+   * the department name in `bureau` and the real buyer only in `contracting_office`, so a bureau-only
+   * anchor is a SUBSET of the child's rows. Each office value is a measured, curated source string;
+   * never a substring and never free text.
+   */
+  | { kind: 'bureau_exact'; values: string[]; offices?: string[] }
   /** `bureau` is "<COMPONENT>" or starts "<COMPONENT>/" (DHS APFS component path). */
   | { kind: 'bureau_component'; components: string[] }
   /** `contracting_office` is one of these DoDAACs (NAVY commands). */
@@ -350,28 +356,55 @@ export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
   // An office-text anchor extension is tracked in docs/DATA-GAP-CENSUS-2026-12-12.md.
   { key: 'FHWA', label: 'Federal Highway Administration', parent: 'DOT', parentSourceAgency: 'DOT',
     aliases: ['FHWA', 'FEDERAL HIGHWAY ADMINISTRATION', 'FEDERAL HIGHWAY'],
-    anchor: { kind: 'bureau_exact', values: ['Federal Highway Administration (FHWA)'] },
-    coverage: 'partial', confidence: 'deterministic', auditedRows: 204,
-    note: 'PARTIAL — bureau-anchored subset; 282 rows carry FHWA in contracting_office (78 under the department-generic bureau).' },
+    anchor: { kind: 'bureau_exact', values: ['Federal Highway Administration (FHWA)'], offices: ['Federal Highway Administration (FHWA)'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 204,
+    note: 'Bureau OR contracting_office. Was PARTIAL (bureau-only): 282 rows carry FHWA in contracting_office, 78 under the department-generic bureau (2026-12-12). The floor stays the bureau-only audit until verify:forecast-agency re-audits.' },
   { key: 'MARAD', label: 'Maritime Administration', parent: 'DOT', parentSourceAgency: 'DOT',
     aliases: ['MARAD', 'MARITIME ADMINISTRATION'],
-    anchor: { kind: 'bureau_exact', values: ['Maritime Administration (MARAD)', 'MARAD – New York - Kings Point', 'MARAD – Office of Acquisition', 'MARAD – South Atlantic Region'] },
-    coverage: 'partial', confidence: 'deterministic', auditedRows: 36,
-    note: 'PARTIAL — bureau-anchored subset; 72 rows carry MARAD in contracting_office.' },
+    anchor: { kind: 'bureau_exact', values: ['Maritime Administration (MARAD)', 'MARAD – New York - Kings Point', 'MARAD – Office of Acquisition', 'MARAD – South Atlantic Region'], offices: ['Maritime Administration (MARAD)', 'MARAD – New York - Kings Point', 'MARAD – Office of Acquisition', 'MARAD – South Atlantic Region'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 36,
+    note: 'Bureau OR contracting_office. Was PARTIAL (bureau-only): 72 rows carry MARAD in contracting_office (2026-12-12). The three regional values use an en dash (U+2013), as the source does.' },
   { key: 'FAA', label: 'Federal Aviation Administration', parent: 'DOT', parentSourceAgency: 'DOT',
     aliases: ['FAA', 'FEDERAL AVIATION ADMINISTRATION', 'FEDERAL AVIATION'],
-    anchor: { kind: 'bureau_exact', values: ['FAA - Mike Monroney Aeronautical Center', 'FAA - Central Service Area', 'FAA - Western Service Area', 'FAA - FAA National Headquarters', 'FAA - William J. Hughes Technical Center', 'FAA - Eastern Service Area'] },
-    coverage: 'partial', confidence: 'deterministic', auditedRows: 287,
-    note: 'PARTIAL — bureau-anchored subset (6 FAA service-area bureaus); 359 rows carry FAA in contracting_office. Was coverage:none until 2026-12-12.' },
+    anchor: { kind: 'bureau_exact', values: ['FAA - Mike Monroney Aeronautical Center', 'FAA - Central Service Area', 'FAA - Western Service Area', 'FAA - FAA National Headquarters', 'FAA - William J. Hughes Technical Center', 'FAA - Eastern Service Area'], offices: ['FAA - Mike Monroney Aeronautical Center', 'FAA - Central Service Area', 'FAA - Western Service Area', 'FAA - FAA National Headquarters', 'FAA - William J. Hughes Technical Center', 'FAA - Eastern Service Area'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 287,
+    note: 'Bureau OR contracting_office (6 FAA service-area values). Was PARTIAL (bureau-only): 359 rows carry FAA in contracting_office (2026-12-12). Was coverage:none until 2026-12-12.' },
+  // MEASURED 2026-12-13 through get_agency_forecasts on production (read-only), every fiscal year FY2019–FY2031 plus
+  // undated, deduped by id: exact contracting_office strings. Counts are LOWER BOUNDS (the tool caps at 200 per call and
+  // 6 calls were capped), so each floor can only be exceeded. `npm run verify:forecast-agency` re-proves them.
+  { key: 'NHTSA', label: 'National Highway Traffic Safety Administration', parent: 'DOT', parentSourceAgency: 'DOT',
+    aliases: ['NHTSA', 'NATIONAL HIGHWAY TRAFFIC SAFETY ADMINISTRATION'],
+    anchor: { kind: 'bureau_exact', values: ['National Highway Traffic Safety Administration (NHTSA)'], offices: ['National Highway Traffic Safety Administration (NHTSA)'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 27 },
+  { key: 'FRA', label: 'Federal Railroad Administration', parent: 'DOT', parentSourceAgency: 'DOT',
+    aliases: ['FRA', 'FEDERAL RAILROAD ADMINISTRATION'],
+    anchor: { kind: 'bureau_exact', values: ['Federal Railroad Administration (FRA)'], offices: ['Federal Railroad Administration (FRA)'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 17 },
+  { key: 'FMCSA', label: 'Federal Motor Carrier Safety Administration', parent: 'DOT', parentSourceAgency: 'DOT',
+    aliases: ['FMCSA', 'FEDERAL MOTOR CARRIER SAFETY ADMINISTRATION'],
+    anchor: { kind: 'bureau_exact', values: ['Federal Motor Carrier Safety Administration (FMCSA)'], offices: ['Federal Motor Carrier Safety Administration (FMCSA)'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 9 },
+  { key: 'FTA', label: 'Federal Transit Administration', parent: 'DOT', parentSourceAgency: 'DOT',
+    aliases: ['FEDERAL TRANSIT ADMINISTRATION'],
+    anchor: { kind: 'bureau_exact', values: ['Federal Transit Administration (FTA)'], offices: ['Federal Transit Administration (FTA)'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 6 },
+  { key: 'DOT_OST', label: 'DOT Office of the Secretary', parent: 'DOT', parentSourceAgency: 'DOT',
+    aliases: ['IMMEDIATE OFFICE OF THE SECRETARY OF TRANSPORTATION', 'OFFICE OF THE SECRETARY OF TRANSPORTATION', 'DOT OFFICE OF THE SECRETARY', 'DOT OST'],
+    anchor: { kind: 'bureau_exact', values: ['Office of the Secretary (OST)', 'OS-Office of the Secretary', 'Office of the Secretary'], offices: ['Office of the Secretary (OST)', 'OS-Office of the Secretary', 'Office of the Secretary'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 21 },
+  { key: 'VOLPE', label: 'DOT Office of Research and Technology (Volpe Center)', parent: 'DOT', parentSourceAgency: 'DOT',
+    aliases: ['VOLPE', 'VOLPE CENTER', 'VOLPE NATIONAL TRANSPORTATION SYSTEMS CENTER', 'OST-R', 'OST R'],
+    anchor: { kind: 'bureau_exact', values: ['Office of Research and Technology (OST-R/Volpe)'], offices: ['Office of Research and Technology (OST-R/Volpe)'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 8 },
 
   // ── DOI / USDA / GSA — source-native bureau name ──────────────────────────────────────
   { key: 'FWS', label: 'U.S. Fish and Wildlife Service', parent: 'DOI', parentSourceAgency: 'DOI',
     aliases: ['FWS', 'USFWS', 'FISH AND WILDLIFE SERVICE', 'US FISH AND WILDLIFE SERVICE', 'FISH AND WILDLIFE'],
-    anchor: { kind: 'bureau_exact', values: ['Fish and Wildlife Service'] },
+    anchor: { kind: 'bureau_exact', values: ['Fish and Wildlife Service'], offices: ['Fish and Wildlife Service'] },
     coverage: 'represented', confidence: 'deterministic', auditedRows: 710 },
   { key: 'NPS', label: 'National Park Service', parent: 'DOI', parentSourceAgency: 'DOI',
     aliases: ['NPS', 'NATIONAL PARK SERVICE', 'PARK SERVICE'],
-    anchor: { kind: 'bureau_exact', values: ['National Park Service'] },
+    anchor: { kind: 'bureau_exact', values: ['National Park Service'], offices: ['National Park Service'] },
     coverage: 'thin', confidence: 'deterministic', auditedRows: 14,
     note: 'THIN — only 14 forecast rows carry an NPS bureau. Real and correctly attributed, but NOT comprehensive NPS coverage. (A keyword pass once claimed 221 by matching the word "park", which is a location word, not an identity.)' },
   // MEASURED 2026-12-12T18:53:34.447Z. PARTIAL: 3,871 DOI rows carry the department-generic bureau
@@ -379,25 +412,48 @@ export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
   // BLM 448 by office); the bureau anchors below are deterministic subsets.
   { key: 'BOR', label: 'Bureau of Reclamation', parent: 'DOI', parentSourceAgency: 'DOI',
     aliases: ['BOR', 'BUREAU OF RECLAMATION', 'US BUREAU OF RECLAMATION', 'U S BUREAU OF RECLAMATION'],
-    anchor: { kind: 'bureau_exact', values: ['U.S. Bureau of Reclamation', 'Bureau of Reclamation'] },
-    coverage: 'partial', confidence: 'deterministic', auditedRows: 1103,
-    note: 'PARTIAL — bureau-anchored subset (two source spellings, 903 + 200); 2,209 rows carry BOR in contracting_office.' },
+    anchor: { kind: 'bureau_exact', values: ['U.S. Bureau of Reclamation', 'Bureau of Reclamation'], offices: ['U.S. Bureau of Reclamation', 'Bureau of Reclamation'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 1103,
+    note: 'Bureau OR contracting_office (two source spellings). Was PARTIAL (bureau-only, 903 + 200): 2,209 rows carry BOR in contracting_office (2026-12-12).' },
   { key: 'BLM', label: 'Bureau of Land Management', parent: 'DOI', parentSourceAgency: 'DOI',
     aliases: ['BLM', 'BUREAU OF LAND MANAGEMENT', 'LAND MANAGEMENT'],
-    anchor: { kind: 'bureau_exact', values: ['Bureau of Land Management'] },
-    coverage: 'partial', confidence: 'deterministic', auditedRows: 222,
-    note: 'PARTIAL — bureau-anchored subset; 448 rows carry BLM in contracting_office.' },
+    anchor: { kind: 'bureau_exact', values: ['Bureau of Land Management'], offices: ['Bureau of Land Management'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 222,
+    note: 'Bureau OR contracting_office. Was PARTIAL (bureau-only): 448 rows carry BLM in contracting_office (2026-12-12).' },
+  // MEASURED 2026-12-13 through get_agency_forecasts on production (read-only), every fiscal year FY2019–FY2031 plus
+  // undated, deduped by id: exact contracting_office strings. Counts are LOWER BOUNDS (the tool caps at 200 per call and
+  // 6 calls were capped), so each floor can only be exceeded. `npm run verify:forecast-agency` re-proves them.
+  { key: 'USGS', label: 'U.S. Geological Survey', parent: 'DOI', parentSourceAgency: 'DOI',
+    aliases: ['USGS', 'U S GEOLOGICAL SURVEY', 'US GEOLOGICAL SURVEY', 'UNITED STATES GEOLOGICAL SURVEY', 'GEOLOGICAL SURVEY'],
+    anchor: { kind: 'bureau_exact', values: ['USGS - U. S. Geological Survey'], offices: ['USGS - U. S. Geological Survey'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 17 },
+  { key: 'BIA', label: 'Bureau of Indian Affairs', parent: 'DOI', parentSourceAgency: 'DOI',
+    aliases: ['BIA', 'BUREAU OF INDIAN AFFAIRS', 'BUREAU OF INDIAN AFFAIRS AND BUREAU OF INDIAN EDUCATION', 'INDIAN AFFAIRS'],
+    anchor: { kind: 'bureau_exact', values: ['Bureau of Indian Affairs'], offices: ['Bureau of Indian Affairs'] },
+    coverage: 'thin', confidence: 'deterministic', auditedRows: 5,
+    note: 'THIN — 5 forecast rows seen carrying a BIA contracting office (a lower bound). Real and correctly attributed, but NOT comprehensive BIA coverage.' },
   { key: 'FOREST_SERVICE', label: 'U.S. Forest Service', parent: 'USDA', parentSourceAgency: 'USDA',
     aliases: ['USFS', 'FOREST SERVICE', 'US FOREST SERVICE', 'U S FOREST SERVICE'],
-    anchor: { kind: 'bureau_exact', values: ['Forest Service'] },
+    anchor: { kind: 'bureau_exact', values: ['Forest Service'], offices: ['Forest Service'] },
     coverage: 'represented', confidence: 'deterministic', auditedRows: 639 },
   // MEASURED 2026-12-12T18:53:34.447Z. PARTIAL: 2,519 USDA rows carry the department-generic bureau
   // "Department of Agriculture" with the office only in contracting_office (AMS 2,806 by office).
   { key: 'AMS', label: 'Agricultural Marketing Service', parent: 'USDA', parentSourceAgency: 'USDA',
     aliases: ['AMS', 'AGRICULTURAL MARKETING SERVICE', 'AGRICULTURAL MARKETING'],
-    anchor: { kind: 'bureau_exact', values: ['Agricultural Marketing Service'] },
-    coverage: 'partial', confidence: 'deterministic', auditedRows: 1403,
-    note: 'PARTIAL — bureau-anchored subset; 2,806 rows carry AMS in contracting_office.' },
+    anchor: { kind: 'bureau_exact', values: ['Agricultural Marketing Service'], offices: ['Agricultural Marketing Service'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 1403,
+    note: 'Bureau OR contracting_office. Was PARTIAL (bureau-only): 2,806 rows carry AMS in contracting_office (2026-12-12).' },
+  // MEASURED 2026-12-13 through get_agency_forecasts on production (read-only), every fiscal year FY2019–FY2031 plus
+  // undated, deduped by id: exact contracting_office strings. Counts are LOWER BOUNDS (the tool caps at 200 per call and
+  // 6 calls were capped), so each floor can only be exceeded. `npm run verify:forecast-agency` re-proves them.
+  { key: 'ARS', label: 'Agricultural Research Service', parent: 'USDA', parentSourceAgency: 'USDA',
+    aliases: ['ARS', 'AGRICULTURAL RESEARCH SERVICE', 'USDA ARS'],
+    anchor: { kind: 'bureau_exact', values: ['Agricultural Research Service'], offices: ['Agricultural Research Service'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 32 },
+  { key: 'APHIS', label: 'Animal and Plant Health Inspection Service', parent: 'USDA', parentSourceAgency: 'USDA',
+    aliases: ['APHIS', 'ANIMAL AND PLANT HEALTH INSPECTION SERVICE', 'USDA APHIS'],
+    anchor: { kind: 'bureau_exact', values: ['Animal and Plant Health Inspection Service'], offices: ['Animal and Plant Health Inspection Service'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 14 },
   { key: 'FAS', label: 'GSA Federal Acquisition Service', parent: 'GSA', parentSourceAgency: 'GSA',
     aliases: ['FAS', 'FEDERAL ACQUISITION SERVICE', 'GSA FAS'],
     anchor: { kind: 'bureau_exact', values: ['FAS-Federal Acquisition Service'] },
@@ -649,7 +705,9 @@ export function childAnchorExpr(c: ForecastChildIdentity): string {
     return `and(${scope},contracting_office.in.(${a.codes.join(',')}))`;
   }
   if (a.kind === 'bureau_exact') {
-    return `and(${scope},bureau.in.(${a.values.map(quoteInValue).join(',')}))`;
+    const bureau = `bureau.in.(${a.values.map(quoteInValue).join(',')})`;
+    if (!a.offices?.length) return `and(${scope},${bureau})`;
+    return `and(${scope},or(${bureau},contracting_office.in.(${a.offices.map(quoteInValue).join(',')})))`;
   }
   // bureau_component — DHS APFS path: the component alone, or the component followed by "/…".
   // `like.X/*` is an ANCHORED prefix on a structured path separator, NOT a %substring% match.
