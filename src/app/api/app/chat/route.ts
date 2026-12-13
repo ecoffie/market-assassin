@@ -1608,6 +1608,8 @@ export async function POST(request: NextRequest) {
             const model = harness ? harnessModel(modelEnv) : researchModel(modelEnv);
             // Every research-model call's usage this turn (loop, rewrites, a failed loop's partial usage), for trace_usage.
             let rmUsage: TokenUsage | undefined;
+            // The same usage per model request (null = a request reported none), for the trace only (#3372 pricing).
+            const rmRequests: Array<TokenUsage | null> = [];
             const rmTrace: Record<string, unknown> = {
               engine: 'research_mode', model, beta: true, label: RESEARCH_BETA_LABEL,
               ...(turnImages.length ? { screenshots: turnImages.length } : {}),
@@ -1623,7 +1625,7 @@ export async function POST(request: NextRequest) {
               send({ type: 'sources', ledger: ledgerFromSources(sources) });
               send({ type: 'citations', sources: rmCited });
               // Same verification aid as the standard path (traced turns only): which model answered and what it used.
-              if (traceTurn) send(researchTraceUsage(model, rmUsage, String(rmTrace.stop ?? 'unknown'), turnTrace.notices));
+              if (traceTurn) send(researchTraceUsage(model, rmUsage, String(rmTrace.stop ?? 'unknown'), turnTrace.notices, rmRequests));
               const persistRm = async (): Promise<InsertExchangeResult> => {
                 const p = persistExchange({
                   email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,
@@ -1721,6 +1723,7 @@ export async function POST(request: NextRequest) {
               // Cost: cached input priced as billed (reads 0.1x, writes 1.25x); the raw counts go to the trace.
               void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: researchUsage(loop.usage) });
               rmUsage = addUsage(rmUsage, researchUsage(loop.usage));
+              for (const r of loop.requests) rmRequests.push(r ? researchUsage(r) : null);
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
               // The harness steps (statuses, continuations, final step, claim check with the name check), for review.
               if (harness) rmTrace.harness = { type: harness.type, model, log: harness.log };
@@ -1744,7 +1747,7 @@ export async function POST(request: NextRequest) {
                     messages: [{ role: 'user', content: `${note}\n\nANSWER TO REWRITE:\n${loop.text}` }],
                   }, { timeout: 90_000, maxRetries: 0 });
                   // The rewrite re-sends the whole answer to the research model: its cost counts toward the log and the budget cap.
-                  void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage));
+                  void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);
                   // A rewrite cut off at max_tokens would REPLACE the answer with a partial one: no rewrite (null keeps the
                   // original answer and its disclosure), as when the rewrite is empty (#2970).
                   if (isTruncatedStop(r.stop_reason)) {
@@ -1768,7 +1771,7 @@ export async function POST(request: NextRequest) {
                       model, max_tokens: 16_000, system: researchSystemPrompt({ today, profileBlock: userProfileBlock, attachments: attachedBlocks }),
                       messages: [{ role: 'user', content: `${claimRewriteNote(first)}\n\nANSWER TO REWRITE:\n${grounded.text}` }],
                     }, { timeout: 90_000, maxRetries: 0 });
-                    void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage));
+                    void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);
                     const t = r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
                     // Cut off at max_tokens: keep the grounded text (the correction lead below still applies) (#2970).
                     if (isTruncatedStop(r.stop_reason)) void reportTruncation({ site: 'ask_mindy.research.claim_rewrite', tool: 'chat', provider: 'anthropic', model, handling: 'fallback', maxTokens: 16_000 });
@@ -1801,6 +1804,9 @@ export async function POST(request: NextRequest) {
                 const u = failure.progress.usage;
                 void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: researchUsage(u) });
                 rmUsage = addUsage(rmUsage, researchUsage(u));
+                // Without the failed loop's per-request list the turn's list is incomplete, so none is sent.
+                if (failure.progress.requests) for (const r of failure.progress.requests) rmRequests.push(r ? researchUsage(r) : null);
+                else rmRequests.push(null);
                 rmTrace.usage = { input: u.input, cache_read: u.cacheRead, cache_write: u.cacheWrite, output: u.output };
               }
               // Machine-readable cause for eval runners (the chat UI ignores this event; the customer reads the text below).
