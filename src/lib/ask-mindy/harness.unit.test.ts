@@ -233,6 +233,12 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedNames('Ask the Fort Wide District.', 'a 12 ft wide gate at the district')).toEqual(['Fort Wide District']);
   });
 
+  it('upper-case section labels are not acronyms (Codex #3370)', async () => {
+    const { ungroundedAcronyms } = await import('./harness');
+    expect(ungroundedAcronyms('## CONTACT\nContact the agency.\n## SOURCES\nSee the linked records.\n**SUMMARY:** done', '')).toEqual([]);
+    expect(ungroundedAcronyms('## CONTACT\nCall the DPW.', '')).toEqual(['DPW']);
+  });
+
   it('an unsupported three-part name is checked whole; markdown does not split a name (Codex #3370)', async () => {
     const { ungroundedPeople } = await import('./harness');
     expect(ungroundedPeople('Contact John Quincy Smith, Small Business Specialist.', 'John Quincy Jones')).toEqual(['John Quincy Smith']);

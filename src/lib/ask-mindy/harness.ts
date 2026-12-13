@@ -330,7 +330,7 @@ const ACRONYM_VOCAB = new Set(('naics psc sam uei cage far dfars rfp rfq rfi rfp
   // US state and territory codes.
   + 'al ak az ar ca co ct de fl ga hi id il in ia ks ky la me md ma mi mn ms mo mt ne nv nh nj nm ny nc nd oh ok or pa ri sc sd tn tx ut vt va wa wv wi wy pr gu vi').split(/\s+/));
 /** Ordinary words written in capitals for emphasis ("START HERE"), not acronyms. */
-const SHOUTED = /^(a|an|and|are|at|be|but|by|can|do|for|from|go|here|how|if|in|is|it|no|not|now|of|on|or|see|so|start|stop|than|that|the|then|this|to|up|we|what|when|where|who|why|will|with|would|yet|you|your|money|must|only|all|new|note|tip|key|step|warning|important|action|next|done|yes|limited|llc|inc|corp)$/;
+const SHOUTED = /^(a|an|and|are|at|be|but|by|can|do|for|from|go|here|how|if|in|is|it|no|not|now|of|on|or|see|so|start|stop|than|that|the|then|this|to|up|we|what|when|where|who|why|will|with|would|yet|you|your|money|must|only|all|new|note|tip|key|step|warning|important|action|next|done|yes|limited|llc|inc|corp|contact|contacts|source|sources|summary|notes|overview|details|detail|results|result|answer|findings|caveat|caveats|steps|budget|award|awards|agency|office|offices|open|closed|active|pending|total|totals|data|method|risks|risk|actions|options|today|update|status|why|faq|tl|dr|bottom|line|first|last|best|top|bid|bids|tips|plan|next|verdict|context)$/;
 
 /** Acronyms (2-7 capitals, digits allowed after the first letter) the answer states that are not in the evidence. */
 export function ungroundedAcronyms(answer: string, evidence: string): string[] {
