@@ -3,8 +3,8 @@
  * /admin/ask-mindy-review. Route files stay thin; every rule lives here.
  *
  * Privacy (plan §1.3 item 3):
- *   - Only a named admin reviews: `reviewerAuth` accepts a Supabase session or a 2FA session (verifyAdminAuth) and
- *     refuses the shared ADMIN_PASSWORD with 403 (it names no person, so a label could not be attributed).
+ *   - Only a named admin reviews: `reviewerAuth` accepts a Supabase session or a 2FA session (verifyAdminAuth, called
+ *     without a password) and refuses any request that carries a password with 403, never comparing its value.
  *   - Eligibility is re-checked LIVE on every read, through the quality sample's own reader (`sampleEvidenceAnswers`):
  *     evidence stored, younger than EVIDENCE_RETENTION_DAYS, no private document read, no business-information tool,
  *     the turn ran in the owner's OWN workspace, and the owner is eligible NOW (evidenceEligibility: internal, listed
@@ -33,14 +33,22 @@ export const NOTE_MAX_CHARS = 500;
 
 export type ReviewerAuth = { ok: true; actorEmail: string } | { ok: false; status: 401 | 403; message: string };
 
-/** Session or 2FA only. The shared password is recognised (so it is refused with 403, not mistaken for no auth). */
+/** True when the request carries a shared password anywhere (header or URL). Presence only: the value is never read. */
+export function carriesPassword(req: NextRequest): boolean {
+  return req.headers.has('x-admin-password') || req.nextUrl.searchParams.has('password');
+}
+
+/**
+ * Session or 2FA only. A request that carries a password (x-admin-password or ?password=) is refused with 403 whatever
+ * its value, before any auth is attempted: the value is never compared with ADMIN_PASSWORD, so no response can tell a
+ * right guess from a wrong one. verifyAdminAuth is called WITHOUT a password, so the shared password is never verified here.
+ */
 export async function reviewerAuth(req: NextRequest): Promise<ReviewerAuth> {
-  const password = req.headers.get('x-admin-password') || req.nextUrl.searchParams.get('password');
-  const a = await verifyAdminAuth(req, password);
-  if (!a.ok) return { ok: false, status: 401, message: 'Unauthorized' };
-  if (a.method !== 'session' && a.method !== '2fa') {
+  if (carriesPassword(req)) {
     return { ok: false, status: 403, message: 'Sign in with your own admin account. The shared admin password cannot review answers.' };
   }
+  const a = await verifyAdminAuth(req, null, null);
+  if (!a.ok || (a.method !== 'session' && a.method !== '2fa')) return { ok: false, status: 401, message: 'Unauthorized' };
   return { ok: true, actorEmail: a.actorEmail };
 }
 
@@ -112,7 +120,8 @@ export async function eligibleItems(db: ReviewDb, opts: Opts & { ids?: string[] 
     },
   };
   if (opts.ids && !opts.ids.length) return { items: [], complete: true, excluded: {} };
-  const read = await sampleEvidenceAnswers(view, { since, now: opts.now, limit: 1000, plan: opts.plan, env: opts.env });
+  // A narrowed read (export) must keep every id it was asked about; the unnarrowed queue read is the newest-1000 window.
+  const read = await sampleEvidenceAnswers(view, { since, now: opts.now, limit: opts.ids ? Math.max(1000, opts.ids.length) : 1000, plan: opts.plan, env: opts.env });
   const items = read.samples.map((s) => {
     const h = (traces.get(s.message_id) as { harness?: { type?: unknown } } | null)?.harness?.type;
     return { ...s, evidence_truncated: evidenceTruncated(s.evidence, s.tool_result_count), harness_version: typeof h === 'string' ? h : null };

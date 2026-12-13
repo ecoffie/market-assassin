@@ -11,7 +11,7 @@
  * Keys (outside the note box): p pass · f fail · c cannot verify · 1–9/0 earliest wrong step · e evidence ·
  * s skip · Enter save.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSupabase } from '@/lib/supabase/client';
 import { ACTIVE_TAXONOMY_VERSION, EARLIEST_WRONG_STEPS, FAILURE_CLASSES, OTHER_UNCLASSIFIED, VERDICTS, validateLabel, type Verdict } from '@/lib/evals/failure-taxonomy';
 
@@ -55,6 +55,8 @@ export default function AskMindyReviewPage() {
   const [showEvidence, setShowEvidence] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Synchronous: a second Enter in the same tick runs before React flushes `saving`, so state alone cannot stop a double save.
+  const saveInFlight = useRef(false);
 
   const apply = useCallback((r: { data?: QueueData; error?: string }) => {
     if (r.data) { setData(r.data); setIdx(0); setError(null); } else setError(r.error ?? 'Queue unavailable');
@@ -80,20 +82,27 @@ export default function AskMindyReviewPage() {
   const check = verdict ? validateLabel(label) : { ok: false as const, errors: ['choose a verdict'] };
 
   const save = useCallback(async () => {
-    if (!item || !verdict || !check.ok || saving) return;
+    if (!item || !verdict || !check.ok || saveInFlight.current) return;
+    saveInFlight.current = true;
     setSaving(true); setStatus(null);
-    const h = await authHeader();
-    if (!h) { setStatus('Signed out. Sign in again.'); setSaving(false); return; }
-    const r = await fetch('/api/admin/ask-mindy-review/labels', {
-      method: 'POST', headers: { ...h, 'content-type': 'application/json' },
-      body: JSON.stringify({ message_id: item.message_id, verdict, failure_class: label.failure_class, earliest_wrong_step: label.earliest_wrong_step, free_text_reason: note || null }),
-    });
-    const j = await r.json().catch(() => ({})) as { message?: string; errors?: string[] };
-    setSaving(false);
-    if (!r.ok) { setStatus(`Not saved: ${j.message || `HTTP ${r.status}`}${j.errors ? ` (${j.errors.join('; ')})` : ''}`); return; }
-    setStatus('Saved.');
-    next();
-  }, [item, verdict, check.ok, saving, label.failure_class, label.earliest_wrong_step, note, next]);
+    try {
+      const h = await authHeader();
+      if (!h) { setStatus('Signed out. Sign in again.'); return; }
+      const r = await fetch('/api/admin/ask-mindy-review/labels', {
+        method: 'POST', headers: { ...h, 'content-type': 'application/json' },
+        body: JSON.stringify({ message_id: item.message_id, verdict, failure_class: label.failure_class, earliest_wrong_step: label.earliest_wrong_step, free_text_reason: note || null }),
+      });
+      const j = await r.json().catch(() => ({})) as { message?: string; errors?: string[] };
+      if (!r.ok) { setStatus(`Not saved: ${j.message || `HTTP ${r.status}`}${j.errors ? ` (${j.errors.join('; ')})` : ''}`); return; }
+      setStatus('Saved.');
+      next();
+    } catch {
+      setStatus('Not saved: network error');
+    } finally {
+      saveInFlight.current = false;
+      setSaving(false);
+    }
+  }, [item, verdict, check.ok, label.failure_class, label.earliest_wrong_step, note, next]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
