@@ -30,15 +30,44 @@ export function applyRule4(protester: string, F: string, offices: string[], awar
   return { award: pool[0], rule: 'sam', reason: `award notice office ${offices.join('/')} + name + live at F (${ok.length} candidate(s))` };
 }
 
+const DROPPED_SELF_NOTE = 'only award notice(s) to the protester itself: dropped';
+
+/** Pure: refuses an all-unchecked sam-award-notices.json (e.g. from a 401 run) so unknown is never scored as negative. */
+export function validateSamNotices(scope: Array<{ b_number: string }>, samCases: Record<string, any>): string | null {
+  if (!scope.length) return null;
+  const verified = scope.filter((r) => {
+    const s = samCases[r.b_number];
+    return !!s && ((s.notices?.length ?? 0) > 0 || !!s.live_checked || s.note === DROPPED_SELF_NOTE);
+  }).length;
+  if (verified === 0) {
+    return `sam-award-notices.json has 0 live-checked or matched cases out of ${scope.length} in scope; refusing to treat failed/unchecked lookups as negative results`;
+  }
+  return null;
+}
+
+/** Pure: reason text when a case has no usable award notice, keeping unchecked lookups distinct from true negatives. */
+export function emptyNoticeReason(s: { live_checked?: boolean; note?: string } | undefined): string {
+  if (!s) return 'award notice lookup missing from sam-award-notices.json';
+  if (s.live_checked || s.note === DROPPED_SELF_NOTE) return `no award notice found${s.note ? ` (${s.note})` : ''}`;
+  return `award notice lookup incomplete (${s.note || 'not live-checked'})`;
+}
+
 async function main() {
   const prev = JSON.parse(readFileSync(join(STUDY, 'identified-v2b.json'), 'utf8')).rows as any[];
   const sam = JSON.parse(readFileSync(join(STUDY, 'sam-award-notices.json'), 'utf8')).cases as Record<string, any>;
+  const scope = prev.filter((r) => r.rule === 'none' && r.solicitations.length);
+  const bad = validateSamNotices(scope, sam);
+  if (bad) {
+    console.error(`ERROR: ${bad}`);
+    process.exitCode = 1;
+    return;
+  }
   const out: any[] = [];
   for (const r of prev) {
     if (r.rule !== 'none') { out.push(r); continue; }
     if (!r.solicitations.length) { out.push({ ...r, pass: r.pass ?? 'v2b' }); continue; }
     const s = sam[r.b_number];
-    if (!s || !s.notices?.length) { out.push({ ...r, pass: 'v2c', reason: `no award notice found${s?.note ? ` (${s.note})` : ''}` }); continue; }
+    if (!s || !s.notices?.length) { out.push({ ...r, pass: 'v2c', reason: emptyNoticeReason(s) }); continue; }
     const offices = [...new Set((s.notices as any[]).map((n) => n.office_code).filter(Boolean) as string[])];
     const awarded = (s.notices as any[]).map((n) => n.award_number).filter(Boolean);
     const F = Date.parse(`${r.F}T00:00:00Z`);

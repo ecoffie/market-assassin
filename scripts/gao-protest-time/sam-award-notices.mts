@@ -8,12 +8,15 @@
  *
  * - Cache first (rule 6): sam_opportunities matched on solicitation_number. Live only for cases the cache can't answer.
  * - At most 60 live calls (--max-live N lowers it). One call per case: solnum + ptype=a, posted [F-330d, F+30d].
- * - The SAM key is read from the environment (.env.local) and never printed. Request URLs are logged with the key removed.
+ * - Uses Mindy's shared SAM key rotation order (SAM_API_KEY_1..10, SAM_API_KEY, SAM_API_KEY_BACKUP) via SamKeyWalker:
+ *   fails over on 401/403/429, aborts immediately if every key is unusable, and refuses to write when live checks fail.
+ * - Key values are never printed or written. Request URLs are logged with the key removed.
  * - Writes only docs/research/gao-protest-time/sam-award-notices.json. No database writes.
  */
 import { createClient } from '@supabase/supabase-js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { isKeyUnusableStatus, SamKeyWalker, samKeySlots } from '../../src/lib/sam/key-health';
 import { DAY } from './decide';
 import { nameMatches } from './usaspending';
 
@@ -30,6 +33,88 @@ const mdy = (ms: number) => { const d = new Date(ms); return `${String(d.getUTCM
 const t = (s: string) => Date.parse(`${s.slice(0, 10)}T00:00:00Z`);
 
 export interface Notice { source: 'cache' | 'live'; notice_id: string; solicitation: string; type: string | null; award_number: string | null; awardee: string | null; award_date: string | null; office_code: string | null; posted: string | null }
+export interface CaseNotices { cache_checked: boolean; live_checked: boolean; notices: Notice[]; note: string }
+export interface LiveCaseInput { b_number: string; F: string; solicitations: string[] }
+export interface LiveLookupResult { liveCalls: number; liveChecked: number; abortedReason: string | null }
+
+const redactKey = (s: string) => s.replace(/api_key=[^&\s]+/gi, 'api_key=[REDACTED]');
+
+/** Pure guard: refuses to treat a failed or zero-checked live run as a valid negative result. */
+export function liveRunFailure(needLiveCount: number, res: LiveLookupResult): string | null {
+  if (needLiveCount === 0) return null;
+  if (res.abortedReason) {
+    return `${res.abortedReason} (${res.liveChecked} of ${needLiveCount} live-needed case(s) checked before abort; refusing to write sam-award-notices.json)`;
+  }
+  if (res.liveChecked === 0) {
+    return `0 of ${needLiveCount} live-needed case(s) completed a live SAM check (${res.liveCalls} call(s) made); refusing to write an invalid negative result`;
+  }
+  return null;
+}
+
+/** Run live SAM award-notice lookups with shared key rotation, fail-fast on all-keys-unusable, and backoff on non-OK errors. */
+export async function runLiveLookups(
+  needLive: LiveCaseInput[],
+  out: Record<string, CaseNotices>,
+  opts: { maxLive: number; walker: SamKeyWalker; fetchImpl?: typeof fetch; sleepMs?: (ms: number) => Promise<void> },
+): Promise<LiveLookupResult> {
+  if (!needLive.length) return { liveCalls: 0, liveChecked: 0, abortedReason: null };
+  if (opts.walker.size === 0) return { liveCalls: 0, liveChecked: 0, abortedReason: 'No SAM_API_KEY* slots configured in environment' };
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const sleepMs = opts.sleepMs ?? ((ms: number) => new Promise<void>((s) => setTimeout(s, ms)));
+
+  let liveCalls = 0;
+  let liveChecked = 0;
+  let abortedReason: string | null = null;
+  let lastStatus = 0;
+
+  for (let i = 0; i < needLive.length; i++) {
+    const r = needLive[i];
+    if (liveCalls >= opts.maxLive) { out[r.b_number].note = `live cap ${opts.maxLive} reached: not looked up`; continue; }
+    const F = t(r.F);
+    const sol = r.solicitations[0] as string;
+    const q = new URLSearchParams({ solnum: sol, ptype: 'a', postedFrom: mdy(F - 330 * DAY), postedTo: mdy(F + 30 * DAY), limit: '25' });
+
+    let attempted = false;
+    while (true) {
+      const samKey = opts.walker.current();
+      if (!samKey) { abortedReason = opts.walker.message(lastStatus); break; }
+      if (liveCalls >= opts.maxLive) { out[r.b_number].note = `live cap ${opts.maxLive} reached: not looked up`; break; }
+      liveCalls++;
+      attempted = true;
+      try {
+        const res = await fetchImpl(`https://api.sam.gov/opportunities/v2/search?${q}&api_key=${encodeURIComponent(samKey)}`);
+        if (isKeyUnusableStatus(res.status)) {
+          lastStatus = res.status;
+          const body = await res.text().catch(() => '');
+          out[r.b_number].note = `live SAM HTTP ${res.status} (${q.toString()})`;
+          if (!opts.walker.fail(res.status, body)) {
+            abortedReason = opts.walker.message(res.status);
+            break;
+          }
+          continue; // retry this same case with the next key slot
+        }
+        if (!res.ok) {
+          out[r.b_number].note = `live SAM HTTP ${res.status} (${q.toString()})`;
+          break;
+        }
+        const j: any = await res.json();
+        for (const o of j.opportunitiesData ?? []) if (norm(o.solicitationNumber) === norm(sol)) out[r.b_number].notices.push(fromRaw(o, 'live'));
+        out[r.b_number].live_checked = true;
+        liveChecked++;
+        out[r.b_number].note = out[r.b_number].notices.length ? '' : `no award notice in SAM for ${q.toString()}`;
+        break;
+      } catch (e) {
+        out[r.b_number].note = `live SAM request failed: ${redactKey((e as Error).message).slice(0, 80)}`;
+        break;
+      }
+    }
+
+    if (abortedReason) break;
+    if (attempted && i < needLive.length - 1) await sleepMs(7000); // stay under the 10/min key limit (including after 5xx/network errors)
+  }
+
+  return { liveCalls, liveChecked, abortedReason };
+}
 
 /** Office code from an award notice: first 6 letters/digits of the award number, else the last element of fullParentPathCode. */
 export function noticeOffice(awardNumber: string | null | undefined, fullParentPathCode: string | null | undefined): string | null {
@@ -59,8 +144,8 @@ async function main() {
   if (!url || !key) throw new Error('NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY missing (run with --env-file=.env.local)');
   const db = createClient(url, key, { auth: { persistSession: false } });
 
-  const out: Record<string, { cache_checked: boolean; live_checked: boolean; notices: Notice[]; note: string }> = {};
-  const needLive: any[] = [];
+  const out: Record<string, CaseNotices> = {};
+  const needLive: LiveCaseInput[] = [];
   for (const r of scope) {
     const notices: Notice[] = [];
     let note = '';
@@ -80,27 +165,16 @@ async function main() {
     out[r.b_number] = { cache_checked: !note, live_checked: false, notices, note };
     if (!notices.length) needLive.push(r);
   }
-  console.log(`cache: ${scope.length - needLive.length} case(s) answered; ${needLive.length} would need a live SAM call (cap ${MAX_LIVE})`);
+  const slots = samKeySlots();
+  console.log(`cache: ${scope.length - needLive.length} case(s) answered; ${needLive.length} would need a live SAM call (cap ${MAX_LIVE}); SAM slots: ${slots.map((s) => s.slot).join(', ') || 'none'}`);
   if (DRY) { console.log('DRY RUN: no live call made, nothing written.'); return; }
 
-  const samKey = process.env.SAM_API_KEY;
-  if (!samKey) throw new Error('SAM_API_KEY missing from .env.local');
-  let live = 0;
-  for (const r of needLive) {
-    if (live >= MAX_LIVE) { out[r.b_number].note = `live cap ${MAX_LIVE} reached: not looked up`; continue; }
-    const F = t(r.F);
-    const sol = r.solicitations[0] as string;
-    const q = new URLSearchParams({ solnum: sol, ptype: 'a', postedFrom: mdy(F - 330 * DAY), postedTo: mdy(F + 30 * DAY), limit: '25' });
-    live++;
-    try {
-      const res = await fetch(`https://api.sam.gov/opportunities/v2/search?${q}&api_key=${encodeURIComponent(samKey)}`);
-      if (!res.ok) { out[r.b_number].note = `live SAM HTTP ${res.status} (${q.toString()})`; continue; }
-      const j: any = await res.json();
-      for (const o of j.opportunitiesData ?? []) if (norm(o.solicitationNumber) === norm(sol)) out[r.b_number].notices.push(fromRaw(o, 'live'));
-      out[r.b_number].live_checked = true;
-      if (!out[r.b_number].notices.length) out[r.b_number].note = `no award notice in SAM for ${q.toString()}`;
-    } catch (e) { out[r.b_number].note = `live SAM request failed: ${(e as Error).message.slice(0, 80)}`; }
-    await new Promise((s) => setTimeout(s, 7000)); // stay under the 10/min key limit
+  const liveRes = await runLiveLookups(needLive, out, { maxLive: MAX_LIVE, walker: new SamKeyWalker(slots) });
+  const failure = liveRunFailure(needLive.length, liveRes);
+  if (failure) {
+    console.error(`ERROR: ${failure}`);
+    process.exitCode = 1;
+    return;
   }
   // Protocol: a notice whose awardee is the protester is not the protested award.
   for (const r of scope) {
@@ -109,8 +183,8 @@ async function main() {
     o.notices = o.notices.filter((n) => !(n.awardee && nameMatches(r.protester, n.awardee)));
     if (before && !o.notices.length) o.note = 'only award notice(s) to the protester itself: dropped';
   }
-  writeFileSync(join(STUDY, 'sam-award-notices.json'), JSON.stringify({ protocol: 'protocol-v2-amendment-2.md', built_at: new Date().toISOString(), live_calls: live, cases: out }, null, 1) + '\n');
+  writeFileSync(join(STUDY, 'sam-award-notices.json'), JSON.stringify({ protocol: 'protocol-v2-amendment-2.md', built_at: new Date().toISOString(), live_calls: liveRes.liveCalls, live_checked: liveRes.liveChecked, cases: out }, null, 1) + '\n');
   const found = Object.values(out).filter((x) => x.notices.length).length;
-  console.log(`done: ${found} of ${scope.length} cases have an award notice; ${live} live SAM call(s)`);
+  console.log(`done: ${found} of ${scope.length} cases have an award notice; ${liveRes.liveChecked} of ${needLive.length} live-checked (${liveRes.liveCalls} live SAM call(s))`);
 }
 if (process.argv[1]?.endsWith('sam-award-notices.mts')) await main();

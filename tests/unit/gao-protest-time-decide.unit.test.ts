@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decide, officeCode, solicitationNumbers, statedFilingDate, type Action } from '../../scripts/gao-protest-time/decide';
+import type { CaseNotices, LiveCaseInput } from '../../scripts/gao-protest-time/sam-award-notices.mts';
 
 // Fixed dates only (scripts/audit-test-clock.mjs): every case passes its own filing and decision dates.
 const F = '2024-05-20', D = '2024-08-28'; // window ends 2025-02-24
@@ -113,5 +114,118 @@ describe('study 5 amendment 2: identification rule 4 (award notice office)', asy
   });
   it('two live awards ending within 30 days -> ambiguous', () => {
     expect(applyRule4('Acme Services', '2018-03-01', ['W91CRB'], [], [c('W91CRB14C0001', '2014-01-01', '2018-06-30'), c('W91CRB15C0002', '2015-01-01', '2018-07-15')]).rule).toBe('ambiguous');
+  });
+});
+
+describe('study 5 amendment 2: SAM live lookup safety & key rotation', async () => {
+  const { liveRunFailure, runLiveLookups } = await import('../../scripts/gao-protest-time/sam-award-notices.mts');
+  const { emptyNoticeReason, validateSamNotices } = await import('../../scripts/gao-protest-time/identify-sam.mts');
+  const { SamKeyWalker, __resetSamKeyHealthForTests } = await import('../../src/lib/sam/key-health');
+
+  const mkCases = (n: number): { needLive: LiveCaseInput[]; out: Record<string, CaseNotices> } => {
+    const needLive: LiveCaseInput[] = [];
+    const out: Record<string, CaseNotices> = {};
+    for (let i = 1; i <= n; i++) {
+      const id = `B-40000${i}`;
+      needLive.push({ b_number: id, F: '2018-03-01', solicitations: [`W91CRB-18-R-000${i}`] });
+      out[id] = { cache_checked: true, live_checked: false, notices: [], note: '' };
+    }
+    return { needLive, out };
+  };
+
+  it('aborts immediately when every SAM key slot returns 401 and refuses to write', async () => {
+    __resetSamKeyHealthForTests();
+    const { needLive, out } = mkCases(5);
+    const sleeps: number[] = [];
+    let calls = 0;
+    const fakeFetch = (async () => {
+      calls++;
+      return new Response('{"code":"900901","message":"Invalid Credentials"}', { status: 401 });
+    }) as unknown as typeof fetch;
+    const walker = new SamKeyWalker([
+      { slot: 'SAM_API_KEY_1', key: 'secret-dead-1' },
+      { slot: 'SAM_API_KEY_2', key: 'secret-dead-2' },
+    ]);
+    const res = await runLiveLookups(needLive, out, { maxLive: 60, walker, fetchImpl: fakeFetch, sleepMs: async (ms) => { sleeps.push(ms); } });
+    expect(calls).toBe(2); // 1 per slot, never burns through all 5 cases
+    expect(res.liveChecked).toBe(0);
+    expect(res.abortedReason).toContain('SAM_API_KEY_1=401');
+    expect(res.abortedReason).toContain('SAM_API_KEY_2=401');
+    expect(res.abortedReason).not.toContain('secret-dead');
+    expect(sleeps).toEqual([]);
+    expect(liveRunFailure(needLive.length, res)).toMatch(/refusing to write/i);
+  });
+
+  it('fails over from a 401 slot to a live slot and finishes all cases on the live slot', async () => {
+    __resetSamKeyHealthForTests();
+    const { needLive, out } = mkCases(2);
+    const seenKeys: string[] = [];
+    const fakeFetch = (async (input: string | URL | Request) => {
+      const u = new URL(String(input));
+      const k = u.searchParams.get('api_key') ?? '';
+      seenKeys.push(k);
+      if (k === 'secret-bad-1') return new Response('Invalid Credentials', { status: 401 });
+      const sol = u.searchParams.get('solnum');
+      return new Response(JSON.stringify({
+        opportunitiesData: sol === 'W91CRB-18-R-0001'
+          ? [{ noticeId: 'n1', solicitationNumber: 'W91CRB-18-R-0001', type: 'Award Notice', award: { number: 'W91CRB18C0099', awardee: { name: 'WINNER CORP' }, date: '2018-02-01' } }]
+          : [],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    const walker = new SamKeyWalker([
+      { slot: 'SAM_API_KEY_1', key: 'secret-bad-1' },
+      { slot: 'SAM_API_KEY_2', key: 'secret-good-2' },
+    ]);
+    const res = await runLiveLookups(needLive, out, { maxLive: 60, walker, fetchImpl: fakeFetch, sleepMs: async () => {} });
+    expect(seenKeys).toEqual(['secret-bad-1', 'secret-good-2', 'secret-good-2']);
+    expect(res.liveCalls).toBe(3);
+    expect(res.liveChecked).toBe(2);
+    expect(res.abortedReason).toBeNull();
+    expect(liveRunFailure(needLive.length, res)).toBeNull();
+    expect(out['B-400001'].notices).toHaveLength(1);
+    expect(out['B-400001'].live_checked).toBe(true);
+    expect(out['B-400001'].note).toBe('');
+    expect(out['B-400002'].notices).toHaveLength(0);
+    expect(out['B-400002'].live_checked).toBe(true);
+  });
+
+  it('sleeps after 5xx errors, redacts leaked api_key on network errors, and refuses to write when liveChecked is 0', async () => {
+    __resetSamKeyHealthForTests();
+    const { needLive, out } = mkCases(2);
+    const sleeps: number[] = [];
+    let idx = 0;
+    const fakeFetch = (async () => {
+      idx++;
+      if (idx === 1) return new Response('upstream error', { status: 502 });
+      throw new Error('fetch failed for https://api.sam.gov/opportunities/v2/search?api_key=SUPERSECRET999&limit=25');
+    }) as unknown as typeof fetch;
+    const walker = new SamKeyWalker([{ slot: 'SAM_API_KEY', key: 'SUPERSECRET999' }]);
+    const res = await runLiveLookups(needLive, out, { maxLive: 60, walker, fetchImpl: fakeFetch, sleepMs: async (ms) => { sleeps.push(ms); } });
+    expect(sleeps).toEqual([7000]); // slept between case 1 (502) and case 2
+    expect(res.liveChecked).toBe(0);
+    expect(out['B-400002'].note).not.toContain('SUPERSECRET999');
+    expect(out['B-400002'].note).toContain('api_key=[REDACTED]');
+    expect(liveRunFailure(needLive.length, res)).toMatch(/0 of 2/);
+    expect(liveRunFailure(0, { liveCalls: 0, liveChecked: 0, abortedReason: null })).toBeNull();
+  });
+
+  it('identify-sam refuses an all-unchecked file and distinguishes incomplete lookups from real negatives', () => {
+    const scope = [{ b_number: 'B-1' }, { b_number: 'B-2' }];
+    const all401 = {
+      'B-1': { cache_checked: true, live_checked: false, notices: [], note: 'live SAM HTTP 401' },
+      'B-2': { cache_checked: true, live_checked: false, notices: [], note: 'live SAM HTTP 401' },
+    };
+    expect(validateSamNotices(scope, all401)).toMatch(/0 live-checked or matched/);
+
+    const mixed = {
+      'B-1': { cache_checked: true, live_checked: true, notices: [], note: 'no award notice in SAM' },
+      'B-2': { cache_checked: true, live_checked: false, notices: [], note: 'live SAM HTTP 502' },
+    };
+    expect(validateSamNotices(scope, mixed)).toBeNull();
+    expect(emptyNoticeReason(mixed['B-1'])).toBe('no award notice found (no award notice in SAM)');
+    expect(emptyNoticeReason(mixed['B-2'])).toBe('award notice lookup incomplete (live SAM HTTP 502)');
+    expect(emptyNoticeReason(undefined)).toBe('award notice lookup missing from sam-award-notices.json');
+    expect(emptyNoticeReason({ live_checked: false, note: 'only award notice(s) to the protester itself: dropped' }))
+      .toBe('no award notice found (only award notice(s) to the protester itself: dropped)');
   });
 });
