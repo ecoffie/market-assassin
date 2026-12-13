@@ -54,7 +54,7 @@ describe('a timed-out research request marks the per-request list incomplete (Co
     expect(ev.answer).not.toHaveProperty('requests');
   });
 
-  it('a provider failure carries the failed request as a null in its progress', async () => {
+  it('a request lost without an HTTP response carries a null in the failure progress', async () => {
     let n = 0;
     const create = async () => {
       n++;
