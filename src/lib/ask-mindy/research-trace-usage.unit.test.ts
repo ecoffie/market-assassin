@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { researchTraceUsage, researchUsage, RESEARCH_ENGINE_NOTICE, researchSkippedForStaging } from './research-mode';
+import { researchTraceUsage, researchUsage, RESEARCH_ENGINE_NOTICE, researchSkippedForStaging, runResearchLoop, describeResearchError } from './research-mode';
 import { turnUsage } from '@/lib/chat/eval/eval-run';
 import { addUsage } from '@/lib/llm/usage-normalize';
 
@@ -31,5 +31,38 @@ describe('research skip for standard-path benchmark arms (preview staging config
   it('skips research for a standard-path config; keeps it for research-* arms, current, and no config', () => {
     for (const n of ['terra-low', 'luna-medium', 'haiku-5.5-medium', 'opus-5.5-high', 'current-fixed-tools']) expect(researchSkippedForStaging(n)).toBe(true);
     for (const n of ['research-opus-5.5', 'research-haiku-5.5', 'current', null, undefined, '']) expect(researchSkippedForStaging(n)).toBe(false);
+  });
+});
+
+describe('a timed-out research request marks the per-request list incomplete (Codex on #3384)', () => {
+  const tool = { name: 'find_opportunities', description: 'd', input_schema: { type: 'object' } };
+  const loopArgs = { model: 'm', system: 's', conversation: [{ role: 'user' as const, content: 'Assess the market.' }], tools: [tool], execute: async () => [] };
+
+  it('step 1 times out, the forced step answers: requests holds a null and the trace omits answer.requests', async () => {
+    let n = 0;
+    const create = async () => {
+      n++;
+      if (n === 1) throw new Error('Request timed out.');
+      return { content: [{ type: 'text', text: 'Answer.' }], stop_reason: 'end_turn', usage: { input_tokens: 100, output_tokens: 50 } };
+    };
+    const loop = await runResearchLoop({ ...loopArgs, client: { messages: { create } } as never });
+    expect(loop).toMatchObject({ stop: 'deadline', text: 'Answer.' });
+    expect(n).toBe(2);
+    expect(loop.requests).toHaveLength(2);
+    expect(loop.requests[0]).toBeNull();
+    const ev = researchTraceUsage('claude-opus-5-5', researchUsage(loop.usage), loop.stop, [], loop.requests.map((r) => (r ? researchUsage(r) : null)));
+    expect(ev.answer).not.toHaveProperty('requests');
+  });
+
+  it('a provider failure carries the failed request as a null in its progress', async () => {
+    let n = 0;
+    const create = async () => {
+      n++;
+      if (n === 1) return { content: [{ type: 'tool_use', id: 't1', name: 'find_opportunities', input: {} }], stop_reason: 'tool_use', usage: { input_tokens: 10, output_tokens: 5 } };
+      throw Object.assign(new Error('connection reset'), { status: undefined });
+    };
+    const err = await runResearchLoop({ ...loopArgs, client: { messages: { create } } as never, execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ok' })) }).catch((e) => e);
+    const progress = describeResearchError(err).progress;
+    expect(progress?.requests).toEqual([{ input: 10, output: 5, cacheRead: 0, cacheWrite: 0 }, null]);
   });
 });
