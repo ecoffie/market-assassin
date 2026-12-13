@@ -1,0 +1,33 @@
+{
+  "frozen_note": "Frozen before any in-app run. Changing a threshold after a run has started makes that run void; a new rule needs a new frozen question set. Applied by evaluatePassRule in src/lib/evals/inapp-arm.ts.",
+  "plan": "docs/benchmarks/inapp-repro/PLAN.md",
+  "arms": {
+    "H": "research mode, model claude-haiku-5-5, harness v2 on (account on ASK_MINDY_HARNESS_ALLOWLIST)",
+    "O": "research mode exactly as production runs it (account not on the harness allowlist)"
+  },
+  "questions": {
+    "V": "docs/benchmarks/harness/frozen-v2-2026-12-11.json held_out_questions V1-V8",
+    "B": "tests/fixtures/claude-mcp-baseline/prompts.json B1-B7"
+  },
+  "runs": 3,
+  "rule": {
+    "facts_min_ratio": 1.0,
+    "recommendations_max_drop_pp": 5,
+    "cost_max_ratio": 0.5,
+    "p90_seconds_max_ratio": 1.2
+  },
+  "criteria": [
+    { "id": "facts", "text": "Decision-critical facts per run (grade-pooled, judge google/gemini-4-neon, V and B pooled): H >= O." },
+    { "id": "invented_names", "text": "Invented names: H <= O, and H has no invented name in any B answer." },
+    { "id": "recommendations", "text": "Recommendations backed by evidence (thoroughness.mts --frozen): H >= O - 5 percentage points." },
+    { "id": "cost", "text": "Mean cost per answer: H <= 50% of O. Both arms are measured the same way: the trace_usage event the chat route streams on the preview (ASK_MINDY_TRACE_EVENTS), priced per model call with costOf/isPriced from src/lib/llm/usage-cost.ts at the runner's commit. A call with an unpriced model or no usage, or a turn with no trace_usage, makes that turn's cost null (unknown). A null on EITHER arm fails this criterion; it never passes it and is never counted as 0." },
+    { "id": "p90_seconds", "text": "p90 seconds per answer (client-measured, request to end of stream): H <= O x 1.2." },
+    { "id": "failed_turns", "text": "Failed turns: H <= O, and none caused by the harness. A turn that did not run on the research engine (no mode:research event, e.g. the daily research cap) is a failed turn, never graded." }
+  ],
+  "outcomes": {
+    "all_pass": "Evidence for Eric's decision on a staged allowlist rollout (a production flag: Eric's call).",
+    "facts_pass_names_fail": "Fix the name check, then re-run on a NEW frozen question set (V is spent).",
+    "otherwise": "H stays off; the report names the failed criterion and the margin."
+  },
+  "run_validity": "Every turn file records the preview deployment SHA (resolved from the unique deployment URL via GitHub deployments; a branch alias is refused) and the answering model(s). A turn on another SHA, an arm whose model changes mid-run, or both arms answering on one model voids the run."
+}
