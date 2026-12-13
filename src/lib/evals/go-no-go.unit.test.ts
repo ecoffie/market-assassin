@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gateVerdict, goNoGo, unequalAnswers, type MarksVerdict } from './go-no-go';
+import { gateVerdict, goNoGo, judgedCoverage, unequalAnswers, type MarksVerdict } from './go-no-go';
 import type { CaseResult, SuiteRun } from './types';
 
 const res = (id: string, pass: boolean | null, blocker = true): CaseResult =>
@@ -54,5 +54,31 @@ describe('goNoGo', () => {
   it('is NO-GO when the arms have different answer counts', () => {
     expect(goNoGo(clean, marks(true), unequalAnswers(15, 45)).go).toBe(false);
     expect(unequalAnswers(45, 45)).toEqual([]);
+  });
+});
+
+describe('completeness (Codex P1s on #3369)', () => {
+  it('a filtered gate run with one passing blocker is not clean when other blockers are required', () => {
+    const g = gateVerdict(run('opus', [res('a', true)]), run('harness', [res('a', true)]), { required: ['a', 'b'], runs: 3 });
+    expect(g.ok).toBe(false);
+    expect(g.lines.join(' ')).toContain('missing 1 required case(s): b');
+  });
+  it('a candidate missing a blocker the baseline failed is not clean', () => {
+    const g = gateVerdict(run('opus', [res('a', true), res('b', false)]), run('harness', [res('a', true)]), { required: ['a', 'b'] });
+    expect(g.ok).toBe(false);
+  });
+  it('a required case with fewer runs than asked is not clean', () => {
+    const one = { ...res('a', true), runs: 1 };
+    expect(gateVerdict(run('opus', [res('a', true)]), run('harness', [one]), { required: ['a'], runs: 3 }).ok).toBe(false);
+  });
+  it('the full required set passes', () => {
+    expect(gateVerdict(run('opus', [res('a', true), res('b', false)]), run('harness', [res('a', true), res('b', true)]), { required: ['a', 'b'], runs: 3 }).ok).toBe(true);
+  });
+  it('judged coverage flags missing prompt x run cells even when arms are equally incomplete', () => {
+    const only = [{ prompt: 'V1', run: '1', systems: { opus: {}, harness: {} } }];
+    expect(judgedCoverage(only, ['opus', 'harness'], ['V1', 'V2'], 3)[0]).toContain('10 cell(s)');
+    const full = ['V1'].flatMap((p) => [1, 2, 3].map((n) => ({ prompt: p, run: String(n), systems: { opus: {}, harness: {} } })));
+    expect(judgedCoverage(full, ['opus', 'harness'], ['V1'], 3)).toEqual([]);
+    expect(judgedCoverage([{ ...full[0], systems: { opus: {}, harness: { failed: 'timeout' } } }, ...full.slice(1)], ['opus', 'harness'], ['V1'], 3)).toHaveLength(1);
   });
 });
