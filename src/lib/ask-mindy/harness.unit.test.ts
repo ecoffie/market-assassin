@@ -233,6 +233,19 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedNames('Ask the Fort Wide District.', 'a 12 ft wide gate at the district')).toEqual(['Fort Wide District']);
   });
 
+  it('order-free grounding is for office names only; pretty-printed JSON stays one record (Codex #3370)', async () => {
+    const { ungroundedNames, ungroundedOffices } = await import('./harness');
+    expect(ungroundedNames('River Stone LLC is the incumbent.', '{"company":"Stone River LLC"}')).toEqual(['River Stone LLC']);
+    expect(ungroundedNames('River Stone Services is the incumbent.', '{"company":"Stone River Services"}')).toEqual(['River Stone Services']);
+    expect(ungroundedNames('Call the Savannah District.', JSON.stringify({ office: 'US ARMY ENGINEER DISTRICT SAVANNAH' }, null, 2))).toEqual([]);
+    const pretty = JSON.stringify({ office: 'Small Business Office', installation: 'Fort Bragg' }, null, 2);
+    expect(ungroundedOffices('Contact Fort Bragg small business office.', pretty)).toEqual([]);
+    expect(ungroundedOffices('Contact Fort Bragg small business office.', JSON.stringify([{ office: 'Small Business Office' }, { installation: 'Fort Bragg' }], null, 2)))
+      .toEqual(['Fort Bragg small business office']);
+    // An unclosed brace in prose leaves the lines as they were.
+    expect(ungroundedOffices('Contact Fort Bragg small business office.', 'note {\nSmall Business Office\nFort Bragg')).toEqual(['Fort Bragg small business office']);
+  });
+
   it('markdown around the place and full middle names do not change the result (Codex #3370)', async () => {
     const { ungroundedOffices, ungroundedPeople } = await import('./harness');
     expect(ungroundedOffices('Contact **Fort Bragg** small business office.', 'Fort Bragg')).toEqual(['Fort Bragg small business office']);

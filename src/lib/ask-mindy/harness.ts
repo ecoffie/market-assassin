@@ -239,14 +239,42 @@ export function entityNames(answer: string): string[] {
  * abbreviations SAM and FPDS use in office names spelled out ("ENDIST FT WORTH" -> "engineer district fort worth").
  */
 function evidenceFields(evidence: string): string[] {
-  return evidence
+  return joinJsonLines(evidence)
     .split(/\n|\}\s*,?\s*\{|"\s*[,:]\s*"|\t|\|/)
     .map((f) => ` ${expandOfficeAbbrev(norm(f))} `)
     .filter((f) => f.trim());
 }
+/**
+ * Line breaks inside a balanced {...} become spaces, so a pretty-printed JSON object stays one record. A brace that
+ * never closes (prose, a cut-off result) leaves its text as it was.
+ */
+function joinJsonLines(evidence: string): string {
+  let out = '';
+  let buf = '';
+  let depth = 0;
+  let inStr = false;
+  for (let i = 0; i < evidence.length; i++) {
+    const c = evidence[i];
+    if (depth === 0) {
+      if (c === '{') { depth = 1; buf = c; inStr = false; } else out += c;
+      continue;
+    }
+    buf += c;
+    if (inStr) {
+      if (c === '\\') { buf += evidence[++i] ?? ''; } else if (c === '"') inStr = false;
+    } else if (c === '"') inStr = true;
+    else if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) { out += buf.replace(/\s*\n\s*/g, ' '); buf = ''; }
+  }
+  return out + buf;
+}
 const expandOfficeAbbrev = (t: string) => t.replace(/\bendist\b/g, 'engineer district').replace(/(?<!\d )\bft\b(?= [a-z])/g, 'fort');
 /** Joining words; every other word of the name, office-type words included, must be in the field. */
 const ORDER_FREE_SKIP = new Set(['the', 'of', 'and', 'for', 'a', 'an', 'at', 'in', 'on', 'to', 'us', 'u', 's']);
+/** Words that make a name an office or installation, where SAM's reordered spelling is the same office. */
+const OFFICE_WORD = /^(fort|camp|district|division|office|command|garrison|directorate|squadron|wing|station|depot|arsenal|region|engineer|engineers)$/;
+/** Words that make a name a company's, whatever office word it also holds. */
+const COMPANY_TAIL = /^(group|services|solutions|technologies|systems|associates|partners|enterprises|contractors|construction|industries|consulting|international)$/;
 /** Longest field that counts as one office record: a description paragraph is not a name, even if it holds the words. */
 const MAX_FIELD_CHARS = 120;
 
@@ -257,6 +285,8 @@ const MAX_FIELD_CHARS = 120;
  */
 function groundedOrderFree(name: string, fields: string[]): boolean {
   const words = expandOfficeAbbrev(norm(name)).split(' ').filter((w) => w && !ORDER_FREE_SKIP.has(w));
+  // Office names only: "River Stone LLC" and "Stone River LLC" can be different companies, so word order counts there.
+  if (!words.some((w) => OFFICE_WORD.test(w)) || words.some((w) => CORP_SUFFIX.test(w) || COMPANY_TAIL.test(w))) return false;
   if (words.length < 2 || words.every((w) => GENERIC.has(w))) return false;
   return fields.some((f) => f.length <= MAX_FIELD_CHARS + 2 && words.every((w) => f.includes(` ${w} `)));
 }
@@ -337,7 +367,7 @@ const AGENCY_ONLY = /^(army|navy|air force|marine corps|usace|va|dod|doe|gsa|dla
 
 /** Generic office types the answer presents as a specific office that no evidence names. */
 export function ungroundedOffices(answer: string, evidence: string): string[] {
-  const records = evidence.split(/\n|\}\s*,?\s*\{/).map((r) => ` ${norm(r)} `);
+  const records = joinJsonLines(evidence).split(/\n|\}\s*,?\s*\{/).map((r) => ` ${norm(r)} `);
   const out = new Set<string>();
   // Markdown emphasis and links ("**Fort Bragg**", "[Fort Bragg](url)") must not hide the place an office is tied to.
   answer = answer.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
