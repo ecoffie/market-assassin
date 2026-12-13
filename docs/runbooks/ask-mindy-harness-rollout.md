@@ -17,7 +17,7 @@ Status: **proposal**. Eric sets the thresholds and decides on any rollback. Turn
 
 The queries select no customer text, only counts, rates, costs and times.
 
-Caveat: an errored harness turn has no `harness` block in its trace, because the block is written after a completed loop. Query 1 therefore also assigns a turn to the harness arm by its model. If the harness runs on the research model itself, errored turns can't be split by arm, and the report must say so.
+Arm of a turn: from #3353 at d37381b85, every harness turn writes `trace.harness` ({ version, question_type }) before the loop runs, so errored turns carry it as well. Query 1 also counts a turn on the harness model as harness, which covers turns logged before that commit.
 
 ## Rollback triggers (proposed)
 

@@ -6,11 +6,11 @@
 -- and times. Change the window in the `params` CTE of each query (default: the last 7 days).
 --
 -- Arm of a research turn:
---   harness = the trace carries a `harness` block (set after a completed loop, src/lib/ask-mindy/harness.ts), or the
---             answering model is the harness model (an errored harness turn has no harness block yet);
+--   harness = the trace carries a `harness` block (written before the loop since #3353 @ d37381b85, so errored turns
+--             carry it too), or the answering model is the harness model (covers turns logged before that commit);
 --   opus    = every other research-mode turn.
 -- Set `harness_model` below to the value of ASK_MINDY_HARNESS_MODEL in production (e.g. claude-haiku-5-5). If the
--- harness runs on the research model itself (variable unset), errored turns cannot be told apart: say so in the report.
+-- harness runs on the research model itself (variable unset), only the `harness` block tells the arms apart.
 
 -- ── 1. Daily turns, outcomes and time per answer, by arm ─────────────────────────────────────────────────────────
 WITH params AS (SELECT now() - interval '7 days' AS since, 'claude-haiku-5-5'::text AS harness_model),
