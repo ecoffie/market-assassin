@@ -24,7 +24,7 @@ const NATURAL = join(RUNS, 'ask-mindy-mcp-arm');
 const SETUPS = ['haiku-5.5-medium', 'luna-6-medium', 'opus-5.5-high'];
 const PROMPTS = ['B3', 'B4', 'B6'];
 
-type Sys = { covered_critical: number; covered: number; claimed_unsupported: number; invented?: number | null };
+type Sys = { covered_critical: number; covered: number; claimed_unsupported: number; invented?: string[] | number | null };
 type Grades = { judge: string; judge_cost_usd: number; results: Array<{ prompt: string; run: string; systems: Record<string, Sys> }> };
 
 /** The 9-setup folder the Neon grades were made from: 6 pilot arms + the 3 natural arms (run 1, B3/B4/B6 only). */
@@ -46,7 +46,7 @@ function totals(g: Grades) {
     let best = '', bestV = -1;
     for (const [s, v] of entries) {
       crit.set(s, (crit.get(s) ?? 0) + v.covered_critical);
-      unsup.set(s, (unsup.get(s) ?? 0) + (v.claimed_unsupported ?? 0) + (v.invented ?? 0));
+      unsup.set(s, (unsup.get(s) ?? 0) + (v.claimed_unsupported ?? 0) + (Array.isArray(v.invented) ? v.invented.length : (v.invented ?? 0)));
       if (v.covered_critical > bestV) { bestV = v.covered_critical; best = s; }
     }
     topByPrompt.set(r.prompt, best);
