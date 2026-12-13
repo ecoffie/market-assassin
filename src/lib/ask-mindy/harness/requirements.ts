@@ -21,7 +21,7 @@ export const DEPTH_METHOD = [
   'Research like an experienced government-contracting consultant conducting an investigation, not like a lookup.',
   '1. Before calling tools, list the material dimensions this question needs (what is being bought, by whom, how often, who holds it now, how competed, what is coming back, eligibility, who to contact), and which tools can evidence each.',
   '2. Investigate each material dimension with the tools. Use what each result shows (a named incumbent, office, solicitation, code) to decide the next investigation.',
-  '3. A tool result that says none found is a real answer (a confirmed zero); a result that is unavailable is not a zero. For recent awards, a none-found can be the publication lag (defense awards reach the record months late): say through what date the data runs. Do not repeat an identical call.',
+  '3. A tool result that says none found is a real answer (a confirmed zero); a result that is unavailable is not a zero. For recent awards, a none-found can be the publication lag (defense awards reach the record months late): say that awards newer than about 90 days may not be published yet, and give no data date. Do not repeat an identical call.',
   '4. Stop only when every material dimension is either evidenced, a confirmed zero, or clearly not available from the tools. Do not stop after one broad search for a strategic question.',
   '5. Base every recommendation on the evidence you retrieved, and say plainly what you could not establish.',
 ].join('\n');
@@ -64,7 +64,7 @@ export const TEMPLATES_V2: Template[] = [
     r('open', 'any related open or forecast notices', [...OPEN, 'get_agency_forecasts'], false),
   ] },
   { type: 'competitor_landscape', match: /\b(competitors?|who (won|holds|has)|companies (won|hold)|incumbents?|only bidder|one bidder|sole source|single offer)\b/i, requirements: [
-    r('winners', 'the named companies that won or hold this work, with amounts and dates, and the date the award data runs through', AWARDS, true),
+    r('winners', 'the named companies that won or hold this work, with amounts and dates (for recent awards, say that awards newer than about 90 days may not be published yet; never give a data date)', AWARDS, true),
     r('measured', 'how the work was competed: offers received, set-aside, sole source', [...COMPETITION, 'get_award_detail'], true),
     r('current', 'which of those contracts are current or coming back', RECOMPETE, false),
   ] },

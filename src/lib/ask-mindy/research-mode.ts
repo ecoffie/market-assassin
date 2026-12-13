@@ -473,7 +473,8 @@ export async function runResearchLoop(a: {
     // Harness v2: a research step that hit max_tokens with no answer text (its output went to a long tool call or to
     // reasoning) used to end the turn as no_answer, 84 s in with 5 results gathered (re-run 3, r10:R1 run 3). With time
     // left, it gets one final step with tools off, from what was gathered. The cut-off content is not kept.
-    if (a.harness && !text && res.stop_reason === 'max_tokens' && !forced && !cutOffRetry && left() > FINAL_RESERVE_MS) {
+    // Only once something was gathered: a first step cut off with no tool results would be written from nothing.
+    if (a.harness && !text && res.stop_reason === 'max_tokens' && !forced && !cutOffRetry && calls > 0 && left() > FINAL_RESERVE_MS) {
       cutOffRetry = true;
       continue;
     }

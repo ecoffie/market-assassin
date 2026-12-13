@@ -83,7 +83,7 @@ export function claimViolations(
     ...nameViolations(answer, `${evidence}\n${own}`),
     ...uncitedToolContacts(answer, evidence, own).map((e) => `${UNCITED}${e}`),
     ...unsupportedIds(answer, evidence, own),
-    ...noneClaimsInListing(answer, type),
+    ...noneClaimsInListing(answer, type, opts.today ?? new Date()),
     ...missingDataCutoff(question, answer, evidence, opts.today ?? new Date()),
     ...ungroundedVehicles(answer, `${evidence}\n${own}`),
     ...dataDateWording(answer),
