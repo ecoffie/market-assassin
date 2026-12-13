@@ -7,22 +7,30 @@
 | Nine everyday models, 60 recent DoD awards each, asked carefully | Right (company and amount) | Wrong company named |
 |---|---|---|
 | **Answered from memory (no search)** | **0 of 540** | 3 |
-| **Searched the web** | **437 of 540 (81%)** | 8 |
+| **Searched the web** | **437 of 540 (81%), pending re-score** | 8 |
+
+*Pending re-score: the scorer misread amounts written with a unit word ("$80 million" scored as $80), so "Right" is
+undercounted wherever a model wrote its amount that way. The "Wrong company" column and the memory row do not depend on
+the amount, so they stand. See Limits.*
 
 ## What to do differently
 
 1. **Check that it searched.** Most chat apps (ChatGPT, Copilot, Claude) now search the web on their own, but not for
    every question, and the Gemini app searches less often. From memory, no model could name a single winner: every
    model answered "unknown" (Llama 4 Maverick named a wrong company 3 times). When it searched, 437 of 540 answers
-   were fully right. An answer with no source link came from memory: ask it to search, or ask for the source.
-2. **Give the contract number and ask for three things: the winner, the amount and the source link.** Asked plainly
-   ("Who won DoD contract X and for how much?"), models often named the winner but dropped or garbled the amount.
-   GPT-4o went from 52 fully right to 33, Sonnet 5.5 from 53 to 19, Luna from 55 to 42.
-3. **A free or cheap model is enough for this.** With web search, GPT-6.1 Terra got 57 of 60 fully right, Gemini 3.8
-   Flash 55, GPT-6 Luna 55, Sonnet 5.5 and Llama 4 Maverick 53, GPT-4o 52. The most expensive, Opus 5.5, got 44, at
-   about $0.15 a question against about $0.01 for Flash.
+   were fully right as first scored (pending re-score, see above). An answer with no source link is one you cannot check:
+   ask it to search, or ask for the source.
+2. **Give the contract number and ask for three things: the winner, the amount and the source link.** Pending
+   re-score. As first scored, plain questions ("Who won DoD contract X and for how much?") got fewer fully right than
+   careful ones, but most of that gap came from the scorer misreading amounts written as "$22.8 million", so the size of
+   the gap is not known. Sonnet 5.5 also answered UNKNOWN more often when asked plainly, which the scorer does not
+   affect.
+3. **A free or cheap model is enough for this.** With web search, GPT-6.1 Terra got 57 of 60 fully right, GPT-6 Luna
+   55, Sonnet 5.5 and Llama 4 Maverick 53 (these five rows do not change on re-score). Gemini 3.8 Flash, GPT-4o and Opus
+   5.5 are pending re-score (first scored 55, 52 and 44). Opus 5.5 cost about $0.15 a question against about $0.01 for
+   Flash, so the cost gap stands; whether it also scored lower is pending.
 4. **Check the source anyway.** Even with web search, a few answers named the wrong company: Haiku 5.5 4, Opus 5.5 2,
-   Luna and Gemini 4 Hydrogen 1 each. The source link takes seconds to check against war.gov.
+   Luna and Gemini 4 Hydrogen 1 each (the amount misreading does not affect these counts). The source link takes seconds to check against war.gov.
 5. **If a model has no web search, believe its "I don't know".** Treat a confident answer without a source as a guess
    (see the companion study on made-up answers).
 
@@ -47,6 +55,9 @@
 - **One question per call,** like a real user. 2,160 answers in all. Cost of the kept answers: $53.18.
 
 ## Results, with web search
+
+*Pending re-score, as first scored: every "Plain" cell, and the "Careful" cells of Gemini 3.8 Flash, Gemini 4 Hydrogen,
+GPT-4o and Opus 5.5. The other careful rows, and every "wrong" and "unknown" count, are unaffected.*
 
 | Model | Careful: right / company only / unknown / **wrong** | Plain: right / company only / unknown / **wrong** | Cost (60 careful) |
 |---|---|---|---|
@@ -74,6 +85,11 @@ every Army counter-drone award last quarter.
 
 ## Limits
 
+- **Scorer bug, pending re-score.** The first scoring pass read an amount by dropping everything but digits and dots, so
+  "$80 million" became $80 and the answer scored as company-only instead of right. It affects answers that use a unit
+  word ("$22.8M", "$80 million"), which is most plain answers and some careful ones. The fix is being made separately
+  (#3432 holds the answers and the scores). Until the re-score lands, treat every figure marked pending as a lower
+  bound on "fully right".
 - Whether an app searches is its own decision. Secondary sources (2026) say ChatGPT, Copilot and the newer Claude
   app search automatically when they judge it helps; one outside measurement had ChatGPT and Copilot searching on
   about 97-98% of answers and the Gemini app on about 41%. Not confirmed with the vendors.
