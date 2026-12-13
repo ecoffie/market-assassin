@@ -963,3 +963,21 @@ describe('forcing guards: alert asks that name law enforcement, requests for pro
     expect(scheduleToolForcedForTurn(q, OFFER), q).toBeNull();
   });
 });
+
+describe('alert notes after Shipping verification of #3437', () => {
+  it('ordinary "email me" asks are not alert asks', () => {
+    expect(alertAnswerNote('Email me the top 5 results as a list', [])).toBeNull();
+    expect(alertAnswerNote('Email me a draft of the capability statement', [])).toBeNull();
+  });
+  it('one note per turn: no answer note when the no-alert-tool note already went out', () => {
+    expect(alertAnswerNote('Send me new HVAC bids in Texas every week', [], 'unavailable')).toBeNull();
+    expect(alertAnswerNote('Send me new HVAC bids in Texas every week', [], null)).toMatch(/no alert was created/);
+  });
+  it.each([
+    'Send me new law enforcement radio bids every week',
+    'Alert me when new pipeline construction work is posted in Texas',
+    'Send me new request for proposals for HVAC in Texas every week',
+  ])('trade words are not mistaken for a bill, pipeline or proposal: %s', (q) => {
+    expect(scheduleToolForcedForTurn(q, ['schedule_market_search'])).toBe('schedule_market_search');
+  });
+});
