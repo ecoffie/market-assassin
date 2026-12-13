@@ -209,6 +209,14 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedOffices('The small business office can help.', 'Fort Bragg')).toEqual([]);
   });
 
+  it('a possessive place is the same place, and another installation\'s record never grounds an office (Codex #3370)', async () => {
+    const { ungroundedOffices } = await import('./harness');
+    expect(ungroundedOffices("Contact Fort Bragg's small business office.", 'Fort Bragg small business office')).toEqual([]);
+    expect(ungroundedOffices('Contact Fort Bragg small business office.', '{"installation":"Fort Bragg"}\n{"office":"Fort Liberty small business office"}')).toEqual(['Fort Bragg small business office']);
+    expect(ungroundedOffices('Contact Fort Bragg small business office.', '[{"installation":"Fort Bragg"},{"office":"Fort Liberty small business office"}]')).toEqual(['Fort Bragg small business office']);
+    expect(ungroundedOffices('Contact Fort Bragg small business office.', '{"office":"Small Business Office","installation":"Fort Bragg"}')).toEqual([]);
+  });
+
   it('harnessViolations carries all three', async () => {
     const { harnessViolations } = await import('./harness');
     const v = harnessViolations('Contact: John Doe at the Fort Bragg Small Business Office via IMCOM.', ev);

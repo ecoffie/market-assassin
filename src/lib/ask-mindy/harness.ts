@@ -304,7 +304,7 @@ const AGENCY_ONLY = /^(army|navy|air force|marine corps|usace|va|dod|doe|gsa|dla
 
 /** Generic office types the answer presents as a specific office that no evidence names. */
 export function ungroundedOffices(answer: string, evidence: string): string[] {
-  const ev = ` ${norm(evidence)} `;
+  const records = evidence.split(/\n|\}\s*,?\s*\{/).map((r) => ` ${norm(r)} `);
   const out = new Set<string>();
   for (const m of answer.matchAll(GENERIC_OFFICE)) {
     const office = m[1];
@@ -321,11 +321,10 @@ export function ungroundedOffices(answer: string, evidence: string): string[] {
     // An office named only by its type ("the Office of Small Business Programs") makes no claim about which one; tied to a
     // place or agency ("Fort Bragg Small Business Office", "Small Business Office at Fort Bragg") it does.
     if (!place || place.length < 3 || AGENCY_ONLY.test(place.trim()) || (NOT_FIRST.test(place.split(/\s+/)[0]) && !/^(fort|ft|camp)\b/i.test(place))) continue;
-    // The evidence names this office for this place: the office type within a few words of the place.
-    const o = norm(office), pl = norm(place);
-    let named = false;
-    for (let i = ev.indexOf(` ${o} `); i >= 0 && !named; i = ev.indexOf(` ${o} `, i + 1)) named = ev.slice(Math.max(0, i - 80), i + o.length + 80).includes(` ${pl} `);
-    if (named) continue;
+    // The evidence names this office for this place: both inside ONE record (a line, or one object of a JSON array), so a
+    // neighbouring record for another installation never grounds it. A possessive ("Fort Bragg's") is the same place.
+    const o = norm(office), pl = norm(place.replace(/['’]s$/i, ''));
+    if (records.some((r) => r.includes(` ${o} `) && r.includes(` ${pl} `))) continue;
     out.add(tiedBefore ? `${place} ${office}` : `${office} at ${place}`);
   }
   return [...out];
