@@ -10,7 +10,7 @@ The ordered checklist for `tasks/data-loop-and-harness-plan-2026-12-13.md` (the 
 
 | ✓ | # | Step | Owner | Done when |
 |---|---|---|---|---|
-| ☐ | 0.1 | Answer the 8 decisions in plan §4. Decision 8 needs W2-3 (HIGH) before any production rollout. | Eric | Answers recorded in the plan PR |
+| ☑ | 0.1 | Answer the 8 decisions in plan §4. Decision 8 needs W2-3 (HIGH) before any production rollout. | Eric | **Done 2026-12-13:** all 8 recommendations approved, recorded in plan §4 |
 | ☐ | 0.2 | **Ops 0A:** record the suite A baseline on a preview of main (`--token-file`, 0600), committed by PR | Eric | `npm run eval -- --suite ask-mindy --compare` exits 0 or 1, never 2 |
 | ☐ | 0.3 | **Ops 0B:** add the 3 `cron_jobs` rows: spend alert, quality sample, evidence purge | Eric | `cron_job_runs.http_status = 200` on 2 consecutive days for all 3 |
 | ☐ | 0.4 | **Ops 0C:** run `scripts/eval-cap-parse.ts --model gpt-6.1-terra`; read the `CHAT_OPENAI_MODEL` and `BRIEFING_DAILY_PRIMARY_MODEL` Secrets | Eric | Longest output recorded; both Secret values known |
@@ -71,7 +71,7 @@ The ordered checklist for `tasks/data-loop-and-harness-plan-2026-12-13.md` (the 
 | ☐ | 5.7 | **W6-1:** two-judge calibration runner + `judge-trust.json` | 1.3, 5.3 | MEDIUM | Builder; Eric runs the paid calibration | Report on ≥50 labels; most classes honestly `uncalibrated` |
 | ☐ | 5.8 | **W9-1:** nightly suite A blockers, merged into the existing regression cron, budget-capped | 0.2, Decisions 1–2 | MEDIUM | Builder | 7 nightly runs within budget |
 | ☐ | 5.9 | **Ops W9-2:** review the 11 suite B extraction gold drafts; freeze group B | — | — | Eric | Group B has reviewed cases |
-| ☐ | 5.10 | **W9-3:** suite B GEPA light-mode pilot | 5.9, Decision 7 | MEDIUM | Owning thread | `KEEP` draft PR or a logged `DROP` |
+| ☐ | 5.10 | **W9-3:** suite B GEPA light-mode pilot | 5.9 | MEDIUM | #3301/#3373 Loop 2 thread (Decision 7) | `KEEP` draft PR or a logged `DROP` |
 
 ## Stage 6: deferred (after GPT-4o and the review loop)
 

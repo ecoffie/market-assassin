@@ -1,6 +1,6 @@
 # Mindy Data Loop & Harness Plan
 
-**Status:** Draft for Eric's review (2026-12-13). Nothing here is approved, and every decision in §4 is Eric's.
+**Status:** Draft for review (2026-12-13). Eric approved all 8 decisions in §4 on 2026-12-13; nothing else here is approved yet.
 
 **How it was made:**
 1. A builder session wrote the initial draft.
@@ -400,6 +400,21 @@ All workstreams extend `src/lib/evals/`, `scripts/eval/run.mts`, and `npm run ev
 ## 4. Eric's Decisions
 
 Every decision below belongs **only to Eric**, phrased as yes/no or pick-one with a recommendation.
+
+### Recorded decisions (Eric, 2026-12-13): all 8 recommendations approved
+
+| # | Decision | Approved |
+|---|---|---|
+| 1 | Suite A nightly host (W9-1) | **(b)** A GitHub Action on a preview of `main` runs the 26 blockers; `/api/cron/ask-mindy-regression` is retired or shrunk. Fallback to (a), with an explicit rule-5 exception, only if no nightly preview URL is available. |
+| 2 | Nightly cadence and cap (W9-1) | **(A)** 26 blockers × 1 run nightly + × 3 runs (pass^3) weekly, hard cap **$15/night**, tuned after Ops 0A measures $/turn. |
+| 3 | Labelling owner and quota (W4-2) | **Yes.** 20 answers/week steady state after the first 50-answer open coding; Eric labels at first. A second GovCon specialist is optional after a 20-answer check at ≥85% agreement. |
+| 4 | Synthetic supplement (W4) | **Yes**, only if 7-day organic eligible traffic is under 20/week: 25 public-record GovCon questions/week on an internal test account, tagged `synthetic_internal`, always reported separately, never used alone to set criteria. |
+| 5 | Calibration trust bar (W6-1) | **Yes.** Per class: n ≥ 30 (≥10 fail, ≥10 pass), Fail Recall ≥ 0.85, Precision ≥ 0.80, Gwet's AC1 ≥ 0.75. Below the bar = `uncalibrated`/`untrusted` → human review fallback. |
+| 6 | Truncation cap bump (W3) | **Yes, conditional.** Raise `EVIDENCE_MAX_CHARS` from 6,000 to 24,000 (eligible non-business turns only, still purged at 30 days) if Week 1 measurements show >25% truncation. |
+| 7 | Suite B GEPA ownership (W9-3) | The **#3301/#3373 Loop 2 thread**. |
+| 8 | Harness v2 rollout gate (W2) | **Yes.** If the 90-turn comparison passes all 6 frozen criteria in `pass-rule.json`, build **W2-3** (HIGH: explicit allowlist in production + fix #3359's runbook), then roll out to govcongiants.com accounts first for 7 days under `harness-rollout-check.sql` triggers. |
+
+The options and recommendations as originally put to Eric:
 
 1. **Suite A nightly host & consolidation (W9-1):** Run the nightly 26-blocker Suite A check via **(a) consolidating into `/api/cron/ask-mindy-regression`** (one cron, avoiding duplicate spend), or **(b) a scheduled GitHub Action targeting a preview of `main`** (retiring/shrinking `ask-mindy-regression` so we don't pay twice)?
    - **Recommendation:** **(b)** if a nightly preview URL is available (preserves `evals-first.md` rule 5); otherwise **(a)** with an explicit documented exception to rule 5.
