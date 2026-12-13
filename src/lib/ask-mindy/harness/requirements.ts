@@ -19,7 +19,7 @@ export const DEPTH_METHOD = [
   'Research like an experienced government-contracting consultant conducting an investigation, not like a lookup.',
   '1. Before calling tools, list the material dimensions this question needs (what is being bought, by whom, how often, who holds it now, how competed, what is coming back, eligibility, who to contact), and which tools can evidence each.',
   '2. Investigate each material dimension with the tools. Use what each result shows (a named incumbent, office, solicitation, code) to decide the next investigation.',
-  '3. A tool result that says none found is a real answer (a confirmed zero); a result that is unavailable is not a zero. Do not repeat an identical call.',
+  '3. A tool result that says none found is a real answer (a confirmed zero); a result that is unavailable is not a zero. For recent awards, a none-found can be the publication lag (defense awards reach the record months late): say through what date the data runs. Do not repeat an identical call.',
   '4. Stop only when every material dimension is either evidenced, a confirmed zero, or clearly not available from the tools. Do not stop after one broad search for a strategic question.',
   '5. Base every recommendation on the evidence you retrieved, and say plainly what you could not establish.',
 ].join('\n');
@@ -53,7 +53,7 @@ export const TEMPLATES_V2: Template[] = [
     r('demand', 'what that office buys now or soon (current contracts, open notices), to reference', [...OPEN, ...RECOMPETE, 'search_past_contracts'], true),
   ] },
   { type: 'recompete', match: /\b(coming back|expiring|expires?|recompet\w*|follow-on|ending soon|up for renewal)\b/i, requirements: [
-    r('recompete', 'the contracts coming back, with end dates and incumbents', RECOMPETE, true),
+    r('recompete', 'the contracts coming back, with end dates and incumbents, for every place and every kind of work the question names', RECOMPETE, true),
     r('detail', 'their size and how they were competed (set-aside, offers received)', [...AWARDS, 'get_award_detail'], true),
     r('open', 'any related open or forecast notices', [...OPEN, 'get_agency_forecasts'], false),
   ] },
@@ -94,20 +94,32 @@ export const TEMPLATES_V2: Template[] = [
 /** A named solicitation (an id or a past bid): the record itself is the evidence, never a market search. */
 const SOLICITATION_RECORD = ['lookup_solicitation', 'get_solicitation_documents', 'get_solicitation_incumbent', 'find_predecessor_award', 'get_award_detail'];
 /** Broad first-value FIND types (Potato P2). A specific ask (recompete, contact, competition...) keeps its own template. */
-const FIRST_VALUE_OVER = new Set(['general', 'open_search', 'company_market']);
-/** Types whose rules fix the number of calls: no continuation and no final-step note, only the claim check. */
+const FIRST_VALUE_OVER = new Set(['general', 'open_search', 'company_market', 'buyers']);
+/** Types whose rules fix the number of calls: no extra research passes and no final-step note, only the claim check. */
 export const NO_EXTRA_PASSES = new Set(['first_value']);
+
+/** Standards and clause numbers look like solicitation numbers ("NIST-800-171", "ISO-27001"): never a record. */
+const STANDARD_ID = /\b(?:NIST|ISO|IEC|CMMC|FAR|DFARS|NFPA|ASTM|ANSI|IEEE|SP|FIPS|MIL-STD|MIL-SPEC|UFC|OSHA)[-\s][A-Z0-9][A-Z0-9.\-/]*/gi;
+/** The customer's own past bid or a named solicitation, in the past tense: our bid, the proposal we submitted. */
+const OWN_PAST_BID = /\b(?:(?:we|i)\s+(?:\w+\s+){0,2}(?:bid|submitted|responded|proposed)|(?:our|my)\s+(?:bid|proposal|submission|quote)|(?:bid|proposal|solicitation|quote)\s+(?:that\s+)?(?:we|i)\b)/i;
+/** A known id asked together with a wider search: the market part keeps its own requirements. */
+const WIDER_SEARCH = /\b(what else|anything else|other (?:opportunit\w*|notices?|solicitations?|work|contracts)|similar (?:opportunit\w*|notices?|work|contracts)|more like (?:this|it))\b/i;
+/** Report or company asks stay on the full research method even when they mention open work. */
+const FULL_ASK = /\b(report|analysis|assessment|capability statement|my company|our company|deep dive|plan)\b/i;
 
 export function requirementsForV2(question: string): { type: string; requirements: Req[] } {
   // In-app gate run 2026-12-13: the general template sent known-id turns to find_opportunities after
   // lookup_solicitation, and its checklist and continuations broke the P2 first-turn rules. The planner's own
-  // intent classes (the ones the standard path and the MCP host rules use) decide first.
-  const intent = classifyFindIntent(question);
-  if (intent === 'KNOWN_ID' || intent === 'HISTORICAL') {
-    return { type: 'known_solicitation', requirements: [r('record', 'the solicitation record itself (status, buyer, dates, documents or award)', SOLICITATION_RECORD, true)] };
-  }
+  // intent classes (the ones the standard path and the MCP host rules use) decide first, with three guards from the
+  // review of #3353: a standard number is not a solicitation id; HISTORICAL counts only for the customer's own past
+  // bid ("who won ... last year" is a market question); a known id with "what else" keeps the market requirements.
+  const intent = classifyFindIntent(question.replace(STANDARD_ID, ' '));
   const t = TEMPLATES_V2.find((x) => x.match.test(question));
-  if (intent === 'CURRENT_FIND' && FIRST_VALUE_OVER.has(t?.type ?? 'general')) {
+  const record = r('record', 'the solicitation record itself (status, buyer, dates, documents or award)', SOLICITATION_RECORD, true);
+  if (intent === 'KNOWN_ID' && !WIDER_SEARCH.test(question)) return { type: 'known_solicitation', requirements: [record] };
+  if (intent === 'KNOWN_ID') return { type: 'known_solicitation_plus', requirements: [record, ...(t?.requirements ?? [r('open', 'other open notices that match', OPEN, true)])] };
+  if (intent === 'HISTORICAL' && OWN_PAST_BID.test(question)) return { type: 'known_solicitation', requirements: [record] };
+  if (intent === 'CURRENT_FIND' && FIRST_VALUE_OVER.has(t?.type ?? 'general') && !FULL_ASK.test(question)) {
     return { type: 'first_value', requirements: [r('find', 'where the money is: one find_opportunities call, every horizon it returns', ['find_opportunities'], true)] };
   }
   // No template: any tool that answers the question is evidence ('*'). With only market-search tools counted, a
@@ -117,11 +129,16 @@ export function requirementsForV2(question: string): { type: string; requirement
 
 /** P2 first value under the harness: the same rules the standard path and the MCP host follow. */
 export const FIRST_VALUE_RULES = [
-  "Mindy's rules for this question (a broad \"where is the work\" ask):",
-  "- Call find_opportunities once with the customer's words, present what it returns (open now, coming back, coming soon; an unavailable horizon is a gap, never zero), then ask at most ONE plain-English refinement question and stop.",
+  "Mindy's rules for this question (a broad \"where is the work\" ask). They come before the general research rules above:",
+  "- Call find_opportunities once with the customer's words, present what it returns (open now, coming back, coming soon; an unavailable horizon is a gap, never zero), then ask at most ONE plain-English refinement question and stop. Present the items as found; do not open each one first.",
+  '- If the customer has not said what they sell or do, ask that one question instead of searching.',
   '- Do not ask about the company, set-aside or certification status, size, clearance, NAICS, PSC, ATO or vehicles, and do not use those terms unless the customer already did.',
   'Name only companies, offices, installations and programs that appear in the tool results. Do not add a name from memory, even a well-known one.',
+  'Every line that gives a contact (email or phone) carries the citation marker [n] of its source, listed in Sources.',
 ].join('\n');
+
+/** First value answered with no find and no question back: one nudge to search (review of #3353). */
+export const FIRST_VALUE_NUDGE = 'Mindy evidence check: this answer needs one find_opportunities call with the customer\'s words (or, if they have not said what they sell, one question asking that). Call it now, then return the answer.';
 
 export function promptRequirementsV2(reqs: Req[]): string {
   const core = reqs.filter((x) => x.core), extra = reqs.filter((x) => !x.core);

@@ -2,7 +2,9 @@
  * Ask Mindy harness v2 for research mode (Eric 2026-12-12: "port harness v2 into Ask Mindy research mode").
  *
  * OFF by default. Runs only when ALL hold: ASK_MINDY_HARNESS=true, the deployment is NOT production (VERCEL_ENV !==
- * 'production'), and the signed-in email is on ASK_MINDY_HARNESS_ALLOWLIST (exact addresses; internal or test accounts).
+ * 'production'), and the signed-in email is on ASK_MINDY_HARNESS_ALLOWLIST (exact addresses; internal or test accounts;
+ * '*' admits every account, used only by the preview staging arm research-haiku-5.5-harness). The production refusal is a
+ * denylist on VERCEL_ENV: a local run with no VERCEL_ENV and the flag set runs the harness.
  * The model is ASK_MINDY_HARNESS_MODEL (default claude-haiku-5-5). With the flag off, research mode is byte-identical to
  * before (flag-off-identical.unit.test.ts).
  *
@@ -14,11 +16,11 @@
  *   4. one claim check: figures, dates and contacts not in the evidence (factViolations) PLUS names not in the evidence
  *      (nameViolations, new) go through one claim-fix rewrite.
  */
-import { factViolations, uncitedContacts } from '@/lib/chat/eval/benchmark-grade';
+import { factViolations } from '@/lib/chat/eval/benchmark-grade';
 import { CLAUDE_FAST_MODEL } from '@/lib/llm/claude-models';
 import { nameViolations } from './names';
 import {
-  claimFixV2, continuationV2, DEPTH_METHOD, FIRST_VALUE_RULES, finalStepV2, NO_EXTRA_PASSES, promptRequirementsV2, requirementsForV2, statusV2, UNCITED, type ToolCallEvidence,
+  claimFixV2, continuationV2, DEPTH_METHOD, FIRST_VALUE_NUDGE, FIRST_VALUE_RULES, finalStepV2, NO_EXTRA_PASSES, promptRequirementsV2, requirementsForV2, statusV2, UNCITED, type ToolCallEvidence,
 } from './requirements';
 
 export const HARNESS_MAX_CONTINUATIONS = 2;
@@ -73,7 +75,10 @@ export function createHarness(question: string, opts: { attachments?: string; co
       const st = statusV2(reqs.requirements, calls);
       // Never after the final step (Gemini review of #3355): the turn is being written up, not researched further.
       const fixedCalls = NO_EXTRA_PASSES.has(reqs.type);
-      const more = !fixedCalls && !finalised && continuations < HARNESS_MAX_CONTINUATIONS ? continuationV2(st, answer) : null;
+      // First value fixes the calls at one find; it is still sent back once if it answered with no find and no question.
+      const firstValueGap = fixedCalls && continuations === 0 && !calls.some((c) => c.tool === 'find_opportunities') && !/\?\s*$/.test(answer.trim());
+      const more = firstValueGap ? FIRST_VALUE_NUDGE
+        : !fixedCalls && !finalised && continuations < HARNESS_MAX_CONTINUATIONS ? continuationV2(st, answer) : null;
       log.push({ step: 'status', statuses: st.map((x) => ({ id: x.id, core: x.core, status: x.status })), continued: !!more });
       if (more) { continuations++; return more; }
       const allConfirmed = st.every((x) => x.status === 'confirmed');
@@ -82,7 +87,7 @@ export function createHarness(question: string, opts: { attachments?: string; co
       const v = [
         ...factViolations({ answer, evidence, attachments: opts.attachments ?? '' }),
         ...nameViolations(answer, `${evidence}\n${opts.attachments ?? ''}\n${question}\n${opts.context ?? ''}`),
-        ...uncitedToolContacts(answer, evidence).map((e) => `${UNCITED}${e}`),
+        ...uncitedToolContacts(answer, evidence, `${opts.attachments ?? ''}\n${question}\n${opts.context ?? ''}`).map((e) => `${UNCITED}${e}`),
       ];
       const rewrite = v.length > 0 && !rewritten;
       log.push({ step: 'claim_check', violations: v.slice(0, 20), rewrite });
@@ -92,8 +97,23 @@ export function createHarness(question: string, opts: { attachments?: string; co
   };
 }
 
-/** Contacts the tools returned, on a line with no citation marker (in-app gate run 2026-12-13, bench sourcing). */
-export function uncitedToolContacts(answer: string, evidence: string): string[] {
+const EMAILS = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const CITATION = /\[\d{1,2}\]/;
+/**
+ * Contacts the tools returned, on a line with no citation marker (in-app gate run 2026-12-13, bench sourcing). Every
+ * email on a line counts, not only the first. An email the customer gave (their file, profile or message) is their
+ * own and needs no citation, as in the grader's own-email exemption.
+ */
+export function uncitedToolContacts(answer: string, evidence: string, customerOwn = ''): string[] {
   const ev = evidence.toLowerCase();
-  return [...new Set(uncitedContacts(answer).filter((e) => ev.includes(e.toLowerCase())))];
+  const own = customerOwn.toLowerCase();
+  const out = new Set<string>();
+  for (const line of answer.split('\n')) {
+    if (CITATION.test(line)) continue;
+    for (const m of line.matchAll(EMAILS)) {
+      const e = m[0].toLowerCase();
+      if (ev.includes(e) && !own.includes(e)) out.add(m[0]);
+    }
+  }
+  return [...out];
 }
