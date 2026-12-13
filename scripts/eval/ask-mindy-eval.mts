@@ -23,6 +23,7 @@ import { loadBenchmarkPrompts, gradeRow, judgeRow, evidenceText } from '../../sr
 import { JUDGE_MODEL_DEFAULT, judgeRubricSha256 } from '../../src/lib/chat/eval/benchmark-judge';
 import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '../../src/lib/chat/staging-model-config';
 import { turnUsage, r10Score, summarize, applyPassRule, comparisonMarkdown, judgeFamilyConflict, type EvalItem, type SuiteName } from '../../src/lib/chat/eval/eval-run';
+import { longestOutputs, longestOutputLines, type TracedTurn } from '../../src/lib/chat/eval/longest-output';
 import { execSync } from 'node:child_process';
 import { buildRunFingerprint, canonicalJson, safeHost } from '../../src/lib/evals/fingerprint';
 import { historyRow, appendHistory, historyPath, isUnmeasuredUsage } from '../../src/lib/evals/history';
@@ -103,14 +104,17 @@ writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({
 let spent = 0;
 let unmeasuredTurns = 0;
 let stopped: string | null = null;
+// Every turn sent per config (a follow-up's parent too), for the longest-output report (#3331).
+const tracedTurns = new Map<string, TracedTurn[]>();
 
-async function ask(config: string, message: string, sessionId: string, extra: { history?: Array<{ role: 'user' | 'assistant'; content: string }>; surface?: 'app' | 'map' } = {}): Promise<ChatTurn> {
+async function ask(config: string, id: string, message: string, sessionId: string, extra: { history?: Array<{ role: 'user' | 'assistant'; content: string }>; surface?: 'app' | 'map' } = {}): Promise<ChatTurn> {
   const turn = await askChat({
     host: origin.origin, email: email!, token: token!, message, sessionId, history: extra.history, surface: extra.surface, timeoutMs: 240_000,
     extraHeaders: { [STAGING_CONFIG_HEADER]: config, ...(bypass ? { 'x-vercel-protection-bypass': bypass } : {}) },
   });
   // Credit exhausted: every later turn fails the same way, so stop before the next item.
   if (isProviderQuotaFailure(turn.error)) stopped ??= `model provider credit exhausted (at ${config})`;
+  tracedTurns.set(config, [...(tracedTurns.get(config) ?? []), { id, events: turn.usage }]);
   const u = turnUsage(turn.usage);
   spent += u.cost_usd;
   // Every turn that RUNS counts (a follow-up's ungraded parent too): one unmeasured turn blanks the published spend.
@@ -136,7 +140,7 @@ async function runConfig(config: string): Promise<EvalItem[]> {
   };
   if (suites.includes('r10')) for (const s of r10) {
     if (over()) return items;
-    const t = await ask(config, s.prompt, randomUUID());
+    const t = await ask(config, `r10:${s.id}`, s.prompt, randomUUID());
     const g = t.error ? { verdict: 'fail', failures: [`error: ${t.error}`] } : grade(s, t.answer, t.evidence);
     items.push({ ...base(s.id, 'r10', t), ...r10Score(g.verdict), label: g.verdict, failures: g.failures ?? [] });
     writeFileSync(join(outDir, config, `r10-${s.id}.json`), JSON.stringify({ scenario: s, turn: t, grade: g }, null, 2));
@@ -148,7 +152,7 @@ async function runConfig(config: string): Promise<EvalItem[]> {
       const parent = p.follow_up_of ? done.get(p.follow_up_of) : undefined;
       const parentPrompt = p.follow_up_of ? comp.find((x) => x.id === p.follow_up_of)?.prompt ?? '' : '';
       const sid = parent?.sid ?? randomUUID();
-      const t = await ask(config, p.prompt, sid, { surface: p.surface, history: parent ? [{ role: 'user', content: parentPrompt }, { role: 'assistant', content: parent.answer }] : [] });
+      const t = await ask(config, `comp:${p.id}`, p.prompt, sid, { surface: p.surface, history: parent ? [{ role: 'user', content: parentPrompt }, { role: 'assistant', content: parent.answer }] : [] });
       done.set(p.id, { answer: t.answer, sid });
       if (!compChosen.some((c) => c.id === p.id)) continue;
       const g = t.error ? { id: p.id, pass: false, checks: [{ check: 'run', pass: false, detail: t.error }] }
@@ -159,7 +163,7 @@ async function runConfig(config: string): Promise<EvalItem[]> {
   }
   if (suites.includes('benchmark')) for (const p of bench) {
     if (over()) return items;
-    const t = await ask(config, p.prompt, randomUUID());
+    const t = await ask(config, `bench:${p.id}`, p.prompt, randomUUID());
     let row = gradeRow(p, { answer: t.answer, evidence: t.evidence, engine: t.engine, error: t.error });
     const detPass = !row.error && !!row.grade && !row.grade.blocks_release;
     let judged: EvalItem['judge'] = null;
@@ -221,9 +225,12 @@ const [baselineName] = configs;
 const baseline = results.get(baselineName) ?? [];
 const summaries = [...results.entries()].map(([c, items]) => summarize(c, items));
 const verdicts = [...results.entries()].filter(([c]) => c !== baselineName).map(([c, items]) => applyPassRule(baseline, items, c));
-const md = `# Ask Mindy eval (#2970)\n\nHost ${origin.origin} · baseline \`${baselineName}\` · suites ${suites.join(', ')} · judge ${judge ? 'on' : 'off'} · estimated spend ${unmeasuredTurns || judge ? `unknown ($${spent.toFixed(4)} measured chat${judge ? ', judge calls not counted' : ''}${unmeasuredTurns ? `, ${unmeasuredTurns} turn(s) unmeasured` : ''})` : `$${spent.toFixed(4)}`}${stopped ? ` · **STOPPED: ${stopped}**` : ''}\n\n${comparisonMarkdown(summaries, verdicts)}\n`;
+// Longest output per model and step (#3331 ceilings): appended after the comparison, one block per config.
+const longest = Object.fromEntries([...results.keys()].map((c) => [c, longestOutputs(tracedTurns.get(c) ?? [])]));
+const longestMd = Object.entries(longest).map(([c, r]) => `\n**${c}**\n${longestOutputLines(r).map((l) => `- ${l}`).join('\n') || '- no turns'}`).join('\n');
+const md = `# Ask Mindy eval (#2970)\n\nHost ${origin.origin} · baseline \`${baselineName}\` · suites ${suites.join(', ')} · judge ${judge ? 'on' : 'off'} · estimated spend ${unmeasuredTurns || judge ? `unknown ($${spent.toFixed(4)} measured chat${judge ? ', judge calls not counted' : ''}${unmeasuredTurns ? `, ${unmeasuredTurns} turn(s) unmeasured` : ''})` : `$${spent.toFixed(4)}`}${stopped ? ` · **STOPPED: ${stopped}**` : ''}\n\n${comparisonMarkdown(summaries, verdicts)}\n\n## Longest output (model-output-ceilings.json)\n${longestMd}\n`;
 writeFileSync(join(outDir, 'report.md'), md);
 // spent_usd is the run's spend only when every turn was measured; otherwise null (unknown), never a partial or $0.
-writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ baseline: baselineName, spent_usd: unmeasuredTurns || judge ? null : spent, judge_calls_excluded: judge, spent_measured_usd: spent, unmeasured_turns: unmeasuredTurns, stopped, summaries, verdicts, fingerprints }, null, 2));
+writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ baseline: baselineName, spent_usd: unmeasuredTurns || judge ? null : spent, judge_calls_excluded: judge, spent_measured_usd: spent, unmeasured_turns: unmeasuredTurns, stopped, summaries, verdicts, fingerprints, longest_output: longest }, null, 2));
 console.log(`\n${md}\nOutput: ${outDir}`);
 process.exit(stopped ? 3 : 0);

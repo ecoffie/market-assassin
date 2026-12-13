@@ -152,6 +152,7 @@ import { intelligenceGateEnabledFor, runIntelligenceGate, type GateResult } from
 import { helpAnswerFor, helpAnswersEnabledFor } from '@/lib/ask-mindy/help-answers';
 import Anthropic from '@anthropic-ai/sdk';
 import { anthropicAnswerParams, streamAnthropicAnswer, CLAUDE_THINKING_HEADROOM } from '@/lib/chat/anthropic-answer';
+import { outputCall, type OutputCall } from '@/lib/chat/output-call-trace';
 import {
   researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine, researchTraceUsage, researchSkippedForStaging,
   RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_FAILED_MESSAGE, RESEARCH_UNAVAILABLE_MESSAGE, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, researchFailureReason, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
@@ -1308,6 +1309,9 @@ export async function POST(request: NextRequest) {
         // resolvePlannerChain (gpt-4o default, no untested fallbacks); failures are recorded.
         let toolProvider = ''; let toolModel = '';
         let toolUsageForCost: TokenUsage | null = null;
+        // Every planner call that returned output, with the ceiling it was sent (trace_usage.planner.calls, preview only):
+        // toolUsageForCost is the SUM over rounds, so the eval's longest-output report needs each call (#3331).
+        const plannerOutputCalls: OutputCall[] = [];
         // Per-turn trace (persisted on the assistant message). Ids, names and statuses only:
         // never tool arguments or result bodies.
         const turnTrace: {
@@ -2012,6 +2016,7 @@ export async function POST(request: NextRequest) {
                   // #2970: a reply cut off at max_tokens inside a tool call. anthropicToOpenAiChoice re-serializes the
                   // PARTIAL input as valid JSON, so it would run (e.g. half a create_document doc_model). It is a failed
                   // planner attempt instead: the chain's next planner answers (round 1), or the round stops (rounds 2+).
+                  plannerOutputCalls.push(outputCall('anthropic', t.model, aj, Number(cbody.max_tokens)));
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   if (isTruncatedStop(aj?.stop_reason) && Array.isArray(aj?.content) && aj.content.some((b: any) => b?.type === 'tool_use')) {
                     void reportTruncation({ site: 'ask_mindy.planner', tool: 'chat_tool_round', provider: 'anthropic', model: t.model, handling: 'next_provider', maxTokens: Number(cbody.max_tokens) });
@@ -2032,7 +2037,11 @@ export async function POST(request: NextRequest) {
                   tool_choice: forcedToolName ? { type: 'function', function: { name: forcedToolName } } : requireTools ? 'required' : 'auto',
                 }),
               });
-              if (r.ok) return { ok: true, json: await r.json() };
+              if (r.ok) {
+                const oj = await r.json();
+                plannerOutputCalls.push(outputCall('openai', t.model, oj, plannerMaxTokens));
+                return { ok: true, json: oj };
+              }
               return { ok: false, status: r.status, detail: (await r.text().catch(() => '')).slice(0, 300) };
             } catch (e) {
               return { ok: false, status: null, detail: String((e as Error)?.message || e) };
@@ -3188,7 +3197,7 @@ export async function POST(request: NextRequest) {
             // run can diagnose a failed turn. The customer-facing message below stays the fixed text.
             send({
               type: 'trace_usage',
-              planner: toolProvider ? { provider: toolProvider, model: toolModel, usage: toolUsageForCost } : null,
+              planner: toolProvider ? { provider: toolProvider, model: toolModel, usage: toolUsageForCost, calls: plannerOutputCalls } : null,
               answer: null,
               answer_attempts: turnTrace.answer_attempts,
               notices: turnTrace.notices,
@@ -3440,8 +3449,8 @@ export async function POST(request: NextRequest) {
           // can report real cost, plus the notices that show bounding / budget / fallback decisions.
           send({
             type: 'trace_usage',
-            planner: toolProvider ? { provider: toolProvider, model: toolModel, usage: toolUsageForCost } : null,
-            answer: { provider: usedProvider, model: usedModel, usage: usageForCost, fallback: answerFallback, finish_reason: finishReason },
+            planner: toolProvider ? { provider: toolProvider, model: toolModel, usage: toolUsageForCost, calls: plannerOutputCalls } : null,
+            answer: { provider: usedProvider, model: usedModel, usage: usageForCost, fallback: answerFallback, finish_reason: finishReason, max_tokens: usedProvider === 'anthropic' ? MAX_TOKENS + CLAUDE_THINKING_HEADROOM : MAX_TOKENS },
             answer_attempts: turnTrace.answer_attempts,
             notices: turnTrace.notices,
           });
