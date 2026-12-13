@@ -192,6 +192,27 @@ async function generateWithGroq(
   return text;
 }
 
+/**
+ * The OpenAI request body a briefing sends. Exported so scripts/eval-briefing-daily.ts measures with exactly these
+ * params (the output ceiling it reports is this body's max_completion_tokens).
+ */
+export function openAiBriefingBody(model: string, systemPrompt: string, userPrompt: string, maxTokens: number) {
+  return {
+    model,
+    response_format: { type: 'json_object' },
+    // Reasoning-family models write longer JSON than gpt-4o-mini for the same prompt (weekly: ~7K tokens for luna vs
+    // under 6K for mini, eval on #3278), so they get twice the ceiling. It is a cap, not a spend: unused tokens cost nothing.
+    max_completion_tokens: isReasoningFamily(model) ? maxTokens * 2 : maxTokens,
+    // A reasoning-family model (gpt-5/6/o) would otherwise spend the token budget reasoning (default effort) and
+    // can return empty content: same rule as openAiChatParams. Other models get no field (unchanged).
+    ...(isReasoningFamily(model) ? { reasoning_effort: 'none' } : {}),
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: `${userPrompt}\n\nRespond with valid JSON only.` },
+    ],
+  };
+}
+
 async function generateWithOpenAI(
   task: BriefingTask,
   model: string,
@@ -210,20 +231,7 @@ async function generateWithOpenAI(
       'content-type': 'application/json',
       authorization: `Bearer ${apiKey}`,
     },
-    body: JSON.stringify({
-      model,
-      response_format: { type: 'json_object' },
-      // Reasoning-family models write longer JSON than gpt-4o-mini for the same prompt (weekly: ~7K tokens for luna vs
-      // under 6K for mini, eval on #3278), so they get twice the ceiling. It is a cap, not a spend: unused tokens cost nothing.
-      max_completion_tokens: isReasoningFamily(model) ? maxTokens * 2 : maxTokens,
-      // A reasoning-family model (gpt-5/6/o) would otherwise spend the token budget reasoning (default effort) and
-      // can return empty content: same rule as openAiChatParams. Other models get no field (unchanged).
-      ...(isReasoningFamily(model) ? { reasoning_effort: 'none' } : {}),
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: `${userPrompt}\n\nRespond with valid JSON only.` },
-      ],
-    }),
+    body: JSON.stringify(openAiBriefingBody(model, systemPrompt, userPrompt, maxTokens)),
   });
 
   if (!response.ok) {
