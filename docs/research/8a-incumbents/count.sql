@@ -23,7 +23,11 @@
 --   named) / unknown; legacy bare-PIID ids fall back to contract_type.
 -- FINAL PERIOD: last_period when the potential end is on or before the current end (no options left), options_remaining when
 --   options run past the current end (the contract may be extended, not recompeted), unknown when no potential end.
--- REGISTRATION: active / not_active / unknown (no status); excluded firms are counted separately.
+-- REGISTRATION: active / active_no_expiry_date / not_active / unknown (no status). registration_status was computed at
+--   import time. Excluded incumbents are counted separately, but exclusion_flag is not written by the current importers,
+--   so it only reflects stored flags, not a live SAM Exclusions check.
+-- KNOWN DATA LIMITS (v2 review): the USAspending sync may not fill period_of_performance_potential_end, so final_period
+--   can be mostly 'unknown'; synced_at is when the SAM row was last touched, not when certification_records was backfilled.
 
 BEGIN READ ONLY;
 
@@ -71,7 +75,9 @@ j AS (
          END AS size_for_naics,
          CASE
            WHEN r.contract_id LIKE 'CONT\_AWD\_%\_-NONE-\_-NONE-' THEN 'standalone'
-           WHEN r.contract_id LIKE 'CONT\_AWD\_%' AND split_part(r.contract_id, '_', -2) <> '' THEN 'order'
+           WHEN r.contract_id LIKE 'CONT\_AWD\_%' AND split_part(r.contract_id, '_', 6) <> ''
+                AND split_part(r.contract_id, '_', -2) = '-NONE-' THEN 'standalone'
+           WHEN r.contract_id LIKE 'CONT\_AWD\_%' AND split_part(r.contract_id, '_', 6) <> '' THEN 'order'
            WHEN r.contract_type ILIKE '%ORDER%' AND r.contract_type NOT ILIKE 'PURCHASE ORDER%' THEN 'order'
            WHEN r.contract_type ILIKE 'BPA CALL%' THEN 'order'
            WHEN r.contract_type ILIKE 'DEFINITIVE%' OR r.contract_type ILIKE 'PURCHASE ORDER%' THEN 'standalone'
@@ -84,7 +90,8 @@ j AS (
          END AS final_period,
          CASE
            WHEN c.uei IS NULL OR c.registration_status IS NULL OR c.registration_status = 'Unknown' THEN 'unknown'
-           WHEN c.registration_status = 'Active' AND (c.registration_expiry IS NULL OR c.registration_expiry >= current_date) THEN 'active'
+           WHEN c.registration_status = 'Active' AND c.registration_expiry IS NULL THEN 'active_no_expiry_date'
+           WHEN c.registration_status = 'Active' AND c.registration_expiry >= current_date THEN 'active'
            ELSE 'not_active'
          END AS registration,
          COALESCE(c.exclusion_flag, false) AS excluded,
@@ -103,19 +110,20 @@ SELECT COALESCE(status_8a, 'ALL') AS status_8a,
        count(DISTINCT incumbent_uei) AS incumbents,
        count(*) FILTER (WHERE total_obligation IS NULL) AS no_obligation,
        round(sum(total_obligation)::numeric / 1e6, 1) AS obligated_musd,
-       count(*) FILTER (WHERE excluded) AS excluded_firms,
+       count(DISTINCT incumbent_uei) FILTER (WHERE excluded) AS excluded_incumbents,
        min(synced_at)::date AS oldest_sam_sync, max(synced_at)::date AS newest_sam_sync
 FROM j
-GROUP BY GROUPING SETS ((), (status_8a), (status_8a, award_form), (status_8a, final_period), (status_8a, size_for_naics),
+GROUP BY GROUPING SETS ((), (status_8a), (status_8a, award_form), (status_8a, final_period), (status_8a, award_form, final_period), (status_8a, size_for_naics),
                         (status_8a, registration), (status_8a, tag_source))
 ORDER BY 1, 2, 3, 4, 5, 6;
 
 -- Query 2 (run separately, same CTEs): 20 rows for the hand check against SBA's public certification search and SAM.gov.
--- 10 from 8a_ended standalone contracts in their last period (the claim the report would make), 10 from label_only_8a.
+-- 10 from 8a_ended standalone contracts with no options known to remain (the claim the report would make), 10 from
+-- label_only_8a.
 -- Replace the final SELECT above with:
 -- (SELECT contract_id, piid, incumbent_name, incumbent_uei, awarding_sub_agency, naics_code, period_of_performance_current_end,
 --         period_of_performance_potential_end, status_8a, last_8a_expiry, award_form, final_period, size_for_naics, registration
---    FROM j WHERE status_8a = '8a_ended' AND award_form = 'standalone' AND final_period = 'last_period'
+--    FROM j WHERE status_8a = '8a_ended' AND award_form = 'standalone' AND final_period <> 'options_remaining'
 --   ORDER BY md5(contract_id) LIMIT 10)
 -- UNION ALL
 -- (SELECT contract_id, piid, incumbent_name, incumbent_uei, awarding_sub_agency, naics_code, period_of_performance_current_end,
