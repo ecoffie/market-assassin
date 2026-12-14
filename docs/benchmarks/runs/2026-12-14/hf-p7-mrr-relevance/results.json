@@ -1,0 +1,1410 @@
+{
+  "ran_at": "2026-12-14T12:56:46Z",
+  "cost_usd": 0.0,
+  "device": "mps",
+  "vandenberg_mrr_diagnostic": {
+    "requirement": "Small-business market for SABER construction at Vandenberg Space Force Base",
+    "n_history_awards": 25,
+    "generic_or_blank_titles": 25,
+    "lexical_hits_on_titles": 0,
+    "sample_non_generic_titles": []
+  },
+  "baselines": {
+    "award_relevance_binary": {
+      "set1_anyword": {
+        "n": 403,
+        "n_pos": 103,
+        "roc_auc": 0.6174,
+        "pr_auc": 0.3239,
+        "mean_ndcg10": 0.5131,
+        "mean_p10": 0.4182,
+        "hidden_missed_pos_count": 51,
+        "hidden_recovery_roc_auc": 0.365,
+        "hidden_recovery_pr_auc": 0.1453,
+        "oracle_best_f1": 0.4484,
+        "oracle_best_prec": 0.4167,
+        "oracle_best_rec": 0.4854,
+        "per_query": {
+          "bakery_list": {
+            "n": 30,
+            "pos": 7,
+            "auc": 0.705,
+            "ndcg10": 0.5749,
+            "p10": 0.5
+          },
+          "battery_list": {
+            "n": 37,
+            "pos": 15,
+            "auc": 0.7106,
+            "ndcg10": 0.65,
+            "p10": 0.7
+          },
+          "construction_list": {
+            "n": 32,
+            "pos": 18,
+            "auc": 0.7262,
+            "ndcg10": 0.9337,
+            "p10": 0.9
+          },
+          "construction_modern": {
+            "n": 34,
+            "pos": 12,
+            "auc": 0.5758,
+            "ndcg10": 0.5239,
+            "p10": 0.5
+          },
+          "elearning_list": {
+            "n": 40,
+            "pos": 7,
+            "auc": 0.7013,
+            "ndcg10": 0.4581,
+            "p10": 0.4
+          },
+          "guards_list": {
+            "n": 36,
+            "pos": 4,
+            "auc": 0.5312,
+            "ndcg10": 0.3904,
+            "p10": 0.1
+          },
+          "hvac_list": {
+            "n": 40,
+            "pos": 9,
+            "auc": 0.5054,
+            "ndcg10": 0.4743,
+            "p10": 0.3
+          },
+          "janitorial_list": {
+            "n": 40,
+            "pos": 16,
+            "auc": 0.5208,
+            "ndcg10": 0.2743,
+            "p10": 0.3
+          },
+          "marketing_list": {
+            "n": 34,
+            "pos": 2,
+            "auc": 0.8906,
+            "ndcg10": 0.4556,
+            "p10": 0.2
+          },
+          "novice_ac": {
+            "n": 40,
+            "pos": 5,
+            "auc": 0.7143,
+            "ndcg10": 0.3299,
+            "p10": 0.3
+          },
+          "novice_nurses": {
+            "n": 40,
+            "pos": 8,
+            "auc": 0.625,
+            "ndcg10": 0.5785,
+            "p10": 0.4
+          }
+        }
+      },
+      "set2_saved_search": {
+        "n": 437,
+        "n_pos": 111,
+        "roc_auc": 0.6093,
+        "pr_auc": 0.3138,
+        "mean_ndcg10": 0.4516,
+        "mean_p10": 0.4222,
+        "hidden_missed_pos_count": 52,
+        "hidden_recovery_roc_auc": 0.3436,
+        "hidden_recovery_pr_auc": 0.1376,
+        "oracle_best_f1": 0.443,
+        "oracle_best_prec": 0.3469,
+        "oracle_best_rec": 0.6126,
+        "per_query": {
+          "agency_va": {
+            "n": 28,
+            "pos": 13,
+            "auc": 0.3974,
+            "ndcg10": 0.2992,
+            "p10": 0.4
+          },
+          "broad_construction": {
+            "n": 39,
+            "pos": 26,
+            "auc": 0.5769,
+            "ndcg10": 0.7631,
+            "p10": 0.7
+          },
+          "geo_georgia": {
+            "n": 48,
+            "pos": 12,
+            "auc": 0.7222,
+            "ndcg10": 0.5997,
+            "p10": 0.6
+          },
+          "hvac": {
+            "n": 45,
+            "pos": 8,
+            "auc": 0.4493,
+            "ndcg10": 0.1265,
+            "p10": 0.1
+          },
+          "janitorial": {
+            "n": 45,
+            "pos": 22,
+            "auc": 0.6482,
+            "ndcg10": 0.6867,
+            "p10": 0.6
+          },
+          "medstaff": {
+            "n": 45,
+            "pos": 8,
+            "auc": 0.4932,
+            "ndcg10": 0.1699,
+            "p10": 0.2
+          },
+          "multi_naics": {
+            "n": 25,
+            "pos": 4,
+            "auc": 0.6369,
+            "ndcg10": 0.2407,
+            "p10": 0.2
+          },
+          "novice_ac": {
+            "n": 45,
+            "pos": 10,
+            "auc": 0.7357,
+            "ndcg10": 0.4506,
+            "p10": 0.4
+          },
+          "novice_clean": {
+            "n": 38,
+            "pos": 8,
+            "auc": 0.8667,
+            "ndcg10": 0.7278,
+            "p10": 0.6
+          }
+        }
+      }
+    },
+    "award_relevance_term_count": {
+      "set1_anyword": {
+        "n": 403,
+        "n_pos": 103,
+        "roc_auc": 0.6166,
+        "pr_auc": 0.321,
+        "mean_ndcg10": 0.5016,
+        "mean_p10": 0.4,
+        "hidden_missed_pos_count": 51,
+        "hidden_recovery_roc_auc": 0.365,
+        "hidden_recovery_pr_auc": 0.1453,
+        "oracle_best_f1": 0.4533,
+        "oracle_best_prec": 0.418,
+        "oracle_best_rec": 0.4951,
+        "per_query": {
+          "bakery_list": {
+            "n": 30,
+            "pos": 7,
+            "auc": 0.705,
+            "ndcg10": 0.5749,
+            "p10": 0.5
+          },
+          "battery_list": {
+            "n": 37,
+            "pos": 15,
+            "auc": 0.7106,
+            "ndcg10": 0.65,
+            "p10": 0.7
+          },
+          "construction_list": {
+            "n": 32,
+            "pos": 18,
+            "auc": 0.6905,
+            "ndcg10": 0.6948,
+            "p10": 0.8
+          },
+          "construction_modern": {
+            "n": 34,
+            "pos": 12,
+            "auc": 0.5758,
+            "ndcg10": 0.463,
+            "p10": 0.5
+          },
+          "elearning_list": {
+            "n": 40,
+            "pos": 7,
+            "auc": 0.79,
+            "ndcg10": 0.7411,
+            "p10": 0.5
+          },
+          "guards_list": {
+            "n": 36,
+            "pos": 4,
+            "auc": 0.5547,
+            "ndcg10": 0.3904,
+            "p10": 0.1
+          },
+          "hvac_list": {
+            "n": 40,
+            "pos": 9,
+            "auc": 0.5233,
+            "ndcg10": 0.4743,
+            "p10": 0.3
+          },
+          "janitorial_list": {
+            "n": 40,
+            "pos": 16,
+            "auc": 0.5234,
+            "ndcg10": 0.3843,
+            "p10": 0.3
+          },
+          "marketing_list": {
+            "n": 34,
+            "pos": 2,
+            "auc": 0.9297,
+            "ndcg10": 0.6053,
+            "p10": 0.2
+          },
+          "novice_ac": {
+            "n": 40,
+            "pos": 5,
+            "auc": 0.6914,
+            "ndcg10": 0.3403,
+            "p10": 0.3
+          },
+          "novice_nurses": {
+            "n": 40,
+            "pos": 8,
+            "auc": 0.5137,
+            "ndcg10": 0.199,
+            "p10": 0.2
+          }
+        }
+      },
+      "set2_saved_search": {
+        "n": 437,
+        "n_pos": 111,
+        "roc_auc": 0.6176,
+        "pr_auc": 0.3296,
+        "mean_ndcg10": 0.546,
+        "mean_p10": 0.4667,
+        "hidden_missed_pos_count": 52,
+        "hidden_recovery_roc_auc": 0.3436,
+        "hidden_recovery_pr_auc": 0.1376,
+        "oracle_best_f1": 0.443,
+        "oracle_best_prec": 0.3469,
+        "oracle_best_rec": 0.6126,
+        "per_query": {
+          "agency_va": {
+            "n": 28,
+            "pos": 13,
+            "auc": 0.3974,
+            "ndcg10": 0.2992,
+            "p10": 0.4
+          },
+          "broad_construction": {
+            "n": 39,
+            "pos": 26,
+            "auc": 0.5769,
+            "ndcg10": 0.7631,
+            "p10": 0.7
+          },
+          "geo_georgia": {
+            "n": 48,
+            "pos": 12,
+            "auc": 0.7338,
+            "ndcg10": 0.6505,
+            "p10": 0.6
+          },
+          "hvac": {
+            "n": 45,
+            "pos": 8,
+            "auc": 0.4679,
+            "ndcg10": 0.2574,
+            "p10": 0.2
+          },
+          "janitorial": {
+            "n": 45,
+            "pos": 22,
+            "auc": 0.6957,
+            "ndcg10": 0.8604,
+            "p10": 0.8
+          },
+          "medstaff": {
+            "n": 45,
+            "pos": 8,
+            "auc": 0.5051,
+            "ndcg10": 0.2357,
+            "p10": 0.2
+          },
+          "multi_naics": {
+            "n": 25,
+            "pos": 4,
+            "auc": 0.6726,
+            "ndcg10": 0.5032,
+            "p10": 0.2
+          },
+          "novice_ac": {
+            "n": 45,
+            "pos": 10,
+            "auc": 0.7357,
+            "ndcg10": 0.4506,
+            "p10": 0.4
+          },
+          "novice_clean": {
+            "n": 38,
+            "pos": 8,
+            "auc": 0.9333,
+            "ndcg10": 0.894,
+            "p10": 0.7
+          }
+        }
+      }
+    },
+    "set1_baseline_text_admitted": {
+      "n": 403,
+      "n_pos": 103,
+      "roc_auc": 0.5,
+      "pr_auc": 0.2556,
+      "mean_ndcg10": 0.33,
+      "mean_p10": 0.3182,
+      "hidden_missed_pos_count": 51,
+      "hidden_recovery_roc_auc": 0.5,
+      "hidden_recovery_pr_auc": 0.1453,
+      "oracle_best_f1": 0.4148,
+      "oracle_best_prec": 0.2932,
+      "oracle_best_rec": 0.7087,
+      "per_query": {
+        "bakery_list": {
+          "n": 30,
+          "pos": 7,
+          "auc": 0.5,
+          "ndcg10": 0.1846,
+          "p10": 0.2
+        },
+        "battery_list": {
+          "n": 37,
+          "pos": 15,
+          "auc": 0.5,
+          "ndcg10": 0.3882,
+          "p10": 0.5
+        },
+        "construction_list": {
+          "n": 32,
+          "pos": 18,
+          "auc": 0.5,
+          "ndcg10": 0.6817,
+          "p10": 0.6
+        },
+        "construction_modern": {
+          "n": 34,
+          "pos": 12,
+          "auc": 0.5,
+          "ndcg10": 0.5548,
+          "p10": 0.5
+        },
+        "elearning_list": {
+          "n": 40,
+          "pos": 7,
+          "auc": 0.5,
+          "ndcg10": 0.4273,
+          "p10": 0.4
+        },
+        "guards_list": {
+          "n": 36,
+          "pos": 4,
+          "auc": 0.5,
+          "ndcg10": 0.1232,
+          "p10": 0.1
+        },
+        "hvac_list": {
+          "n": 40,
+          "pos": 9,
+          "auc": 0.5,
+          "ndcg10": 0.5412,
+          "p10": 0.4
+        },
+        "janitorial_list": {
+          "n": 40,
+          "pos": 16,
+          "auc": 0.5,
+          "ndcg10": 0.3012,
+          "p10": 0.4
+        },
+        "marketing_list": {
+          "n": 34,
+          "pos": 2,
+          "auc": 0.5,
+          "ndcg10": 0.0,
+          "p10": 0.0
+        },
+        "novice_ac": {
+          "n": 40,
+          "pos": 5,
+          "auc": 0.5,
+          "ndcg10": 0.0,
+          "p10": 0.0
+        },
+        "novice_nurses": {
+          "n": 40,
+          "pos": 8,
+          "auc": 0.5,
+          "ndcg10": 0.4273,
+          "p10": 0.4
+        }
+      }
+    }
+  },
+  "models": {
+    "cross-encoder/ms-marco-MiniLM-L12-v2": {
+      "meta": {
+        "id": "cross-encoder/ms-marco-MiniLM-L12-v2",
+        "kind": "cross_encoder",
+        "pure_us_eu_lineage": true,
+        "base": "microsoft/MiniLM-L12-H384-uncased (US)",
+        "license": "Apache-2.0",
+        "max_length": 512
+      },
+      "sec_per_50_mrr_batch": 0.296,
+      "set1_anyword": {
+        "n": 403,
+        "n_pos": 103,
+        "roc_auc": 0.7675,
+        "pr_auc": 0.4759,
+        "mean_ndcg10": 0.6732,
+        "mean_p10": 0.5091,
+        "hidden_missed_pos_count": 51,
+        "hidden_recovery_roc_auc": 0.688,
+        "hidden_recovery_pr_auc": 0.22,
+        "oracle_best_f1": 0.5984,
+        "oracle_best_prec": 0.5177,
+        "oracle_best_rec": 0.7087,
+        "per_query": {
+          "bakery_list": {
+            "n": 30,
+            "pos": 7,
+            "auc": 0.8323,
+            "ndcg10": 0.8752,
+            "p10": 0.6
+          },
+          "battery_list": {
+            "n": 37,
+            "pos": 15,
+            "auc": 0.9515,
+            "ndcg10": 0.8611,
+            "p10": 0.9
+          },
+          "construction_list": {
+            "n": 32,
+            "pos": 18,
+            "auc": 0.7302,
+            "ndcg10": 0.641,
+            "p10": 0.8
+          },
+          "construction_modern": {
+            "n": 34,
+            "pos": 12,
+            "auc": 0.428,
+            "ndcg10": 0.2687,
+            "p10": 0.3
+          },
+          "elearning_list": {
+            "n": 40,
+            "pos": 7,
+            "auc": 0.8139,
+            "ndcg10": 0.6076,
+            "p10": 0.5
+          },
+          "guards_list": {
+            "n": 36,
+            "pos": 4,
+            "auc": 0.9766,
+            "ndcg10": 0.9047,
+            "p10": 0.4
+          },
+          "hvac_list": {
+            "n": 40,
+            "pos": 9,
+            "auc": 0.7204,
+            "ndcg10": 0.6804,
+            "p10": 0.5
+          },
+          "janitorial_list": {
+            "n": 40,
+            "pos": 16,
+            "auc": 0.974,
+            "ndcg10": 0.9266,
+            "p10": 0.9
+          },
+          "marketing_list": {
+            "n": 34,
+            "pos": 2,
+            "auc": 0.8906,
+            "ndcg10": 0.7977,
+            "p10": 0.2
+          },
+          "novice_ac": {
+            "n": 40,
+            "pos": 5,
+            "auc": 0.8229,
+            "ndcg10": 0.6844,
+            "p10": 0.3
+          },
+          "novice_nurses": {
+            "n": 40,
+            "pos": 8,
+            "auc": 0.4688,
+            "ndcg10": 0.1574,
+            "p10": 0.2
+          }
+        }
+      },
+      "set2_saved_search": {
+        "n": 437,
+        "n_pos": 111,
+        "roc_auc": 0.7488,
+        "pr_auc": 0.5356,
+        "mean_ndcg10": 0.8134,
+        "mean_p10": 0.6778,
+        "hidden_missed_pos_count": 52,
+        "hidden_recovery_roc_auc": 0.5926,
+        "hidden_recovery_pr_auc": 0.1722,
+        "oracle_best_f1": 0.5524,
+        "oracle_best_prec": 0.4265,
+        "oracle_best_rec": 0.7838,
+        "per_query": {
+          "agency_va": {
+            "n": 28,
+            "pos": 13,
+            "auc": 0.8564,
+            "ndcg10": 0.8572,
+            "p10": 0.8
+          },
+          "broad_construction": {
+            "n": 39,
+            "pos": 26,
+            "auc": 0.6864,
+            "ndcg10": 0.9306,
+            "p10": 0.9
+          },
+          "geo_georgia": {
+            "n": 48,
+            "pos": 12,
+            "auc": 0.7708,
+            "ndcg10": 0.9306,
+            "p10": 0.9
+          },
+          "hvac": {
+            "n": 45,
+            "pos": 8,
+            "auc": 0.7703,
+            "ndcg10": 0.3794,
+            "p10": 0.2
+          },
+          "janitorial": {
+            "n": 45,
+            "pos": 22,
+            "auc": 0.8577,
+            "ndcg10": 1.0,
+            "p10": 1.0
+          },
+          "medstaff": {
+            "n": 45,
+            "pos": 8,
+            "auc": 0.8176,
+            "ndcg10": 0.5862,
+            "p10": 0.4
+          },
+          "multi_naics": {
+            "n": 25,
+            "pos": 4,
+            "auc": 0.8929,
+            "ndcg10": 0.7877,
+            "p10": 0.3
+          },
+          "novice_ac": {
+            "n": 45,
+            "pos": 10,
+            "auc": 0.9286,
+            "ndcg10": 0.8486,
+            "p10": 0.8
+          },
+          "novice_clean": {
+            "n": 38,
+            "pos": 8,
+            "auc": 1.0,
+            "ndcg10": 1.0,
+            "p10": 0.8
+          }
+        }
+      }
+    },
+    "cross-encoder/ms-marco-electra-base": {
+      "meta": {
+        "id": "cross-encoder/ms-marco-electra-base",
+        "kind": "cross_encoder",
+        "pure_us_eu_lineage": true,
+        "base": "google/electra-base-discriminator (US)",
+        "license": "Apache-2.0",
+        "max_length": 512
+      },
+      "sec_per_50_mrr_batch": 0.6191,
+      "set1_anyword": {
+        "n": 403,
+        "n_pos": 103,
+        "roc_auc": 0.714,
+        "pr_auc": 0.5092,
+        "mean_ndcg10": 0.5766,
+        "mean_p10": 0.3909,
+        "hidden_missed_pos_count": 51,
+        "hidden_recovery_roc_auc": 0.6467,
+        "hidden_recovery_pr_auc": 0.3406,
+        "oracle_best_f1": 0.5301,
+        "oracle_best_prec": 0.4521,
+        "oracle_best_rec": 0.6408,
+        "per_query": {
+          "bakery_list": {
+            "n": 30,
+            "pos": 7,
+            "auc": 0.7888,
+            "ndcg10": 0.7641,
+            "p10": 0.5
+          },
+          "battery_list": {
+            "n": 37,
+            "pos": 15,
+            "auc": 0.503,
+            "ndcg10": 0.2863,
+            "p10": 0.2
+          },
+          "construction_list": {
+            "n": 32,
+            "pos": 18,
+            "auc": 0.627,
+            "ndcg10": 0.6777,
+            "p10": 0.7
+          },
+          "construction_modern": {
+            "n": 34,
+            "pos": 12,
+            "auc": 0.4811,
+            "ndcg10": 0.2337,
+            "p10": 0.2
+          },
+          "elearning_list": {
+            "n": 40,
+            "pos": 7,
+            "auc": 0.7619,
+            "ndcg10": 0.6646,
+            "p10": 0.4
+          },
+          "guards_list": {
+            "n": 36,
+            "pos": 4,
+            "auc": 1.0,
+            "ndcg10": 1.0,
+            "p10": 0.4
+          },
+          "hvac_list": {
+            "n": 40,
+            "pos": 9,
+            "auc": 0.6559,
+            "ndcg10": 0.6295,
+            "p10": 0.5
+          },
+          "janitorial_list": {
+            "n": 40,
+            "pos": 16,
+            "auc": 0.9714,
+            "ndcg10": 1.0,
+            "p10": 1.0
+          },
+          "marketing_list": {
+            "n": 34,
+            "pos": 2,
+            "auc": 0.6562,
+            "ndcg10": 0.6131,
+            "p10": 0.1
+          },
+          "novice_ac": {
+            "n": 40,
+            "pos": 5,
+            "auc": 0.6,
+            "ndcg10": 0.4731,
+            "p10": 0.3
+          },
+          "novice_nurses": {
+            "n": 40,
+            "pos": 8,
+            "auc": 0.3242,
+            "ndcg10": 0.0,
+            "p10": 0.0
+          }
+        }
+      },
+      "set2_saved_search": {
+        "n": 437,
+        "n_pos": 111,
+        "roc_auc": 0.7384,
+        "pr_auc": 0.5272,
+        "mean_ndcg10": 0.7198,
+        "mean_p10": 0.5889,
+        "hidden_missed_pos_count": 52,
+        "hidden_recovery_roc_auc": 0.5918,
+        "hidden_recovery_pr_auc": 0.1633,
+        "oracle_best_f1": 0.5426,
+        "oracle_best_prec": 0.4175,
+        "oracle_best_rec": 0.7748,
+        "per_query": {
+          "agency_va": {
+            "n": 28,
+            "pos": 13,
+            "auc": 0.641,
+            "ndcg10": 0.7184,
+            "p10": 0.6
+          },
+          "broad_construction": {
+            "n": 39,
+            "pos": 26,
+            "auc": 0.5414,
+            "ndcg10": 0.4767,
+            "p10": 0.5
+          },
+          "geo_georgia": {
+            "n": 48,
+            "pos": 12,
+            "auc": 0.9653,
+            "ndcg10": 0.9337,
+            "p10": 0.9
+          },
+          "hvac": {
+            "n": 45,
+            "pos": 8,
+            "auc": 0.723,
+            "ndcg10": 0.4125,
+            "p10": 0.2
+          },
+          "janitorial": {
+            "n": 45,
+            "pos": 22,
+            "auc": 0.834,
+            "ndcg10": 1.0,
+            "p10": 1.0
+          },
+          "medstaff": {
+            "n": 45,
+            "pos": 8,
+            "auc": 0.6757,
+            "ndcg10": 0.3794,
+            "p10": 0.2
+          },
+          "multi_naics": {
+            "n": 25,
+            "pos": 4,
+            "auc": 0.7976,
+            "ndcg10": 0.7087,
+            "p10": 0.3
+          },
+          "novice_ac": {
+            "n": 45,
+            "pos": 10,
+            "auc": 0.84,
+            "ndcg10": 0.8482,
+            "p10": 0.8
+          },
+          "novice_clean": {
+            "n": 38,
+            "pos": 8,
+            "auc": 1.0,
+            "ndcg10": 1.0,
+            "p10": 0.8
+          }
+        }
+      }
+    },
+    "lightonai/modernbert-embed-large": {
+      "meta": {
+        "id": "lightonai/modernbert-embed-large",
+        "kind": "bi_encoder",
+        "pure_us_eu_lineage": true,
+        "base": "answerdotai/ModernBERT-large (US/France)",
+        "license": "Apache-2.0",
+        "query_prefix": "search_query: ",
+        "doc_prefix": "search_document: "
+      },
+      "sec_per_50_mrr_batch": 2.6444,
+      "set1_anyword": {
+        "n": 403,
+        "n_pos": 103,
+        "roc_auc": 0.7221,
+        "pr_auc": 0.4039,
+        "mean_ndcg10": 0.5991,
+        "mean_p10": 0.4909,
+        "hidden_missed_pos_count": 51,
+        "hidden_recovery_roc_auc": 0.6899,
+        "hidden_recovery_pr_auc": 0.2342,
+        "oracle_best_f1": 0.5333,
+        "oracle_best_prec": 0.4176,
+        "oracle_best_rec": 0.7379,
+        "per_query": {
+          "bakery_list": {
+            "n": 30,
+            "pos": 7,
+            "auc": 0.7205,
+            "ndcg10": 0.5356,
+            "p10": 0.4
+          },
+          "battery_list": {
+            "n": 37,
+            "pos": 15,
+            "auc": 0.9424,
+            "ndcg10": 0.9266,
+            "p10": 0.9
+          },
+          "construction_list": {
+            "n": 32,
+            "pos": 18,
+            "auc": 0.7659,
+            "ndcg10": 0.7952,
+            "p10": 0.8
+          },
+          "construction_modern": {
+            "n": 34,
+            "pos": 12,
+            "auc": 0.75,
+            "ndcg10": 0.5649,
+            "p10": 0.6
+          },
+          "elearning_list": {
+            "n": 40,
+            "pos": 7,
+            "auc": 0.7359,
+            "ndcg10": 0.4457,
+            "p10": 0.4
+          },
+          "guards_list": {
+            "n": 36,
+            "pos": 4,
+            "auc": 0.9062,
+            "ndcg10": 0.7157,
+            "p10": 0.3
+          },
+          "hvac_list": {
+            "n": 40,
+            "pos": 9,
+            "auc": 0.8029,
+            "ndcg10": 0.6629,
+            "p10": 0.5
+          },
+          "janitorial_list": {
+            "n": 40,
+            "pos": 16,
+            "auc": 0.9479,
+            "ndcg10": 0.9052,
+            "p10": 0.9
+          },
+          "marketing_list": {
+            "n": 34,
+            "pos": 2,
+            "auc": 0.5781,
+            "ndcg10": 0.3869,
+            "p10": 0.1
+          },
+          "novice_ac": {
+            "n": 40,
+            "pos": 5,
+            "auc": 0.92,
+            "ndcg10": 0.6516,
+            "p10": 0.5
+          },
+          "novice_nurses": {
+            "n": 40,
+            "pos": 8,
+            "auc": 0.3281,
+            "ndcg10": 0.0,
+            "p10": 0.0
+          }
+        }
+      },
+      "set2_saved_search": {
+        "n": 437,
+        "n_pos": 111,
+        "roc_auc": 0.6461,
+        "pr_auc": 0.4658,
+        "mean_ndcg10": 0.7438,
+        "mean_p10": 0.6333,
+        "hidden_missed_pos_count": 52,
+        "hidden_recovery_roc_auc": 0.4155,
+        "hidden_recovery_pr_auc": 0.1465,
+        "oracle_best_f1": 0.5285,
+        "oracle_best_prec": 0.4815,
+        "oracle_best_rec": 0.5856,
+        "per_query": {
+          "agency_va": {
+            "n": 28,
+            "pos": 13,
+            "auc": 0.7385,
+            "ndcg10": 0.6062,
+            "p10": 0.7
+          },
+          "broad_construction": {
+            "n": 39,
+            "pos": 26,
+            "auc": 0.6243,
+            "ndcg10": 0.6817,
+            "p10": 0.6
+          },
+          "geo_georgia": {
+            "n": 48,
+            "pos": 12,
+            "auc": 0.7755,
+            "ndcg10": 0.9149,
+            "p10": 0.9
+          },
+          "hvac": {
+            "n": 45,
+            "pos": 8,
+            "auc": 0.7736,
+            "ndcg10": 0.7036,
+            "p10": 0.5
+          },
+          "janitorial": {
+            "n": 45,
+            "pos": 22,
+            "auc": 0.7549,
+            "ndcg10": 0.8572,
+            "p10": 0.8
+          },
+          "medstaff": {
+            "n": 45,
+            "pos": 8,
+            "auc": 0.7027,
+            "ndcg10": 0.442,
+            "p10": 0.4
+          },
+          "multi_naics": {
+            "n": 25,
+            "pos": 4,
+            "auc": 0.8452,
+            "ndcg10": 0.7095,
+            "p10": 0.3
+          },
+          "novice_ac": {
+            "n": 45,
+            "pos": 10,
+            "auc": 0.8657,
+            "ndcg10": 0.7788,
+            "p10": 0.7
+          },
+          "novice_clean": {
+            "n": 38,
+            "pos": 8,
+            "auc": 1.0,
+            "ndcg10": 1.0,
+            "p10": 0.8
+          }
+        }
+      }
+    },
+    "cross-encoder/ettin-reranker-150m-v1": {
+      "meta": {
+        "id": "cross-encoder/ettin-reranker-150m-v1",
+        "kind": "cross_encoder",
+        "pure_us_eu_lineage": false,
+        "base": "jhu-clsp/ettin-encoder-150m (US ModernBERT; distilled from mxbai-rerank-large-v2)",
+        "license": "Apache-2.0",
+        "max_length": 1024
+      },
+      "sec_per_50_mrr_batch": 0.9502,
+      "set1_anyword": {
+        "n": 403,
+        "n_pos": 103,
+        "roc_auc": 0.7575,
+        "pr_auc": 0.5298,
+        "mean_ndcg10": 0.6552,
+        "mean_p10": 0.4455,
+        "hidden_missed_pos_count": 51,
+        "hidden_recovery_roc_auc": 0.6912,
+        "hidden_recovery_pr_auc": 0.2597,
+        "oracle_best_f1": 0.5641,
+        "oracle_best_prec": 0.5038,
+        "oracle_best_rec": 0.6408,
+        "per_query": {
+          "bakery_list": {
+            "n": 30,
+            "pos": 7,
+            "auc": 0.8882,
+            "ndcg10": 0.9021,
+            "p10": 0.6
+          },
+          "battery_list": {
+            "n": 37,
+            "pos": 15,
+            "auc": 0.9485,
+            "ndcg10": 0.9052,
+            "p10": 0.9
+          },
+          "construction_list": {
+            "n": 32,
+            "pos": 18,
+            "auc": 0.5119,
+            "ndcg10": 0.5416,
+            "p10": 0.5
+          },
+          "construction_modern": {
+            "n": 34,
+            "pos": 12,
+            "auc": 0.5076,
+            "ndcg10": 0.2903,
+            "p10": 0.3
+          },
+          "elearning_list": {
+            "n": 40,
+            "pos": 7,
+            "auc": 0.8831,
+            "ndcg10": 0.7525,
+            "p10": 0.5
+          },
+          "guards_list": {
+            "n": 36,
+            "pos": 4,
+            "auc": 0.9844,
+            "ndcg10": 0.9558,
+            "p10": 0.4
+          },
+          "hvac_list": {
+            "n": 40,
+            "pos": 9,
+            "auc": 0.6989,
+            "ndcg10": 0.5009,
+            "p10": 0.3
+          },
+          "janitorial_list": {
+            "n": 40,
+            "pos": 16,
+            "auc": 0.8411,
+            "ndcg10": 0.7417,
+            "p10": 0.7
+          },
+          "marketing_list": {
+            "n": 34,
+            "pos": 2,
+            "auc": 0.6094,
+            "ndcg10": 0.6131,
+            "p10": 0.1
+          },
+          "novice_ac": {
+            "n": 40,
+            "pos": 5,
+            "auc": 0.7943,
+            "ndcg10": 0.7683,
+            "p10": 0.4
+          },
+          "novice_nurses": {
+            "n": 40,
+            "pos": 8,
+            "auc": 0.6328,
+            "ndcg10": 0.2357,
+            "p10": 0.2
+          }
+        }
+      },
+      "set2_saved_search": {
+        "n": 437,
+        "n_pos": 111,
+        "roc_auc": 0.7287,
+        "pr_auc": 0.4907,
+        "mean_ndcg10": 0.789,
+        "mean_p10": 0.6444,
+        "hidden_missed_pos_count": 52,
+        "hidden_recovery_roc_auc": 0.5773,
+        "hidden_recovery_pr_auc": 0.163,
+        "oracle_best_f1": 0.5433,
+        "oracle_best_prec": 0.4825,
+        "oracle_best_rec": 0.6216,
+        "per_query": {
+          "agency_va": {
+            "n": 28,
+            "pos": 13,
+            "auc": 0.6923,
+            "ndcg10": 0.7885,
+            "p10": 0.7
+          },
+          "broad_construction": {
+            "n": 39,
+            "pos": 26,
+            "auc": 0.7781,
+            "ndcg10": 1.0,
+            "p10": 1.0
+          },
+          "geo_georgia": {
+            "n": 48,
+            "pos": 12,
+            "auc": 0.8009,
+            "ndcg10": 0.9337,
+            "p10": 0.9
+          },
+          "hvac": {
+            "n": 45,
+            "pos": 8,
+            "auc": 0.7365,
+            "ndcg10": 0.3619,
+            "p10": 0.2
+          },
+          "janitorial": {
+            "n": 45,
+            "pos": 22,
+            "auc": 0.9229,
+            "ndcg10": 0.9337,
+            "p10": 0.9
+          },
+          "medstaff": {
+            "n": 45,
+            "pos": 8,
+            "auc": 0.4865,
+            "ndcg10": 0.3508,
+            "p10": 0.2
+          },
+          "multi_naics": {
+            "n": 25,
+            "pos": 4,
+            "auc": 0.9405,
+            "ndcg10": 0.9494,
+            "p10": 0.4
+          },
+          "novice_ac": {
+            "n": 45,
+            "pos": 10,
+            "auc": 0.8829,
+            "ndcg10": 0.7968,
+            "p10": 0.7
+          },
+          "novice_clean": {
+            "n": 38,
+            "pos": 8,
+            "auc": 0.9875,
+            "ndcg10": 0.986,
+            "p10": 0.8
+          }
+        }
+      }
+    },
+    "cross-encoder/ettin-reranker-400m-v1": {
+      "meta": {
+        "id": "cross-encoder/ettin-reranker-400m-v1",
+        "kind": "cross_encoder",
+        "pure_us_eu_lineage": false,
+        "base": "jhu-clsp/ettin-encoder-400m (US ModernBERT; distilled from mxbai-rerank-large-v2)",
+        "license": "Apache-2.0",
+        "max_length": 1024
+      },
+      "sec_per_50_mrr_batch": 2.8915,
+      "set1_anyword": {
+        "n": 403,
+        "n_pos": 103,
+        "roc_auc": 0.77,
+        "pr_auc": 0.5308,
+        "mean_ndcg10": 0.6422,
+        "mean_p10": 0.4727,
+        "hidden_missed_pos_count": 51,
+        "hidden_recovery_roc_auc": 0.6968,
+        "hidden_recovery_pr_auc": 0.2576,
+        "oracle_best_f1": 0.5746,
+        "oracle_best_prec": 0.4667,
+        "oracle_best_rec": 0.7476,
+        "per_query": {
+          "bakery_list": {
+            "n": 30,
+            "pos": 7,
+            "auc": 0.9255,
+            "ndcg10": 0.8972,
+            "p10": 0.6
+          },
+          "battery_list": {
+            "n": 37,
+            "pos": 15,
+            "auc": 0.9242,
+            "ndcg10": 0.7975,
+            "p10": 0.8
+          },
+          "construction_list": {
+            "n": 32,
+            "pos": 18,
+            "auc": 0.5794,
+            "ndcg10": 0.4932,
+            "p10": 0.6
+          },
+          "construction_modern": {
+            "n": 34,
+            "pos": 12,
+            "auc": 0.6477,
+            "ndcg10": 0.4233,
+            "p10": 0.5
+          },
+          "elearning_list": {
+            "n": 40,
+            "pos": 7,
+            "auc": 0.9048,
+            "ndcg10": 0.6139,
+            "p10": 0.5
+          },
+          "guards_list": {
+            "n": 36,
+            "pos": 4,
+            "auc": 0.9531,
+            "ndcg10": 0.8486,
+            "p10": 0.4
+          },
+          "hvac_list": {
+            "n": 40,
+            "pos": 9,
+            "auc": 0.7204,
+            "ndcg10": 0.5378,
+            "p10": 0.4
+          },
+          "janitorial_list": {
+            "n": 40,
+            "pos": 16,
+            "auc": 0.7865,
+            "ndcg10": 0.8201,
+            "p10": 0.8
+          },
+          "marketing_list": {
+            "n": 34,
+            "pos": 2,
+            "auc": 0.7969,
+            "ndcg10": 0.6131,
+            "p10": 0.1
+          },
+          "novice_ac": {
+            "n": 40,
+            "pos": 5,
+            "auc": 0.7714,
+            "ndcg10": 0.6399,
+            "p10": 0.3
+          },
+          "novice_nurses": {
+            "n": 40,
+            "pos": 8,
+            "auc": 0.5234,
+            "ndcg10": 0.3794,
+            "p10": 0.2
+          }
+        }
+      },
+      "set2_saved_search": {
+        "n": 437,
+        "n_pos": 111,
+        "roc_auc": 0.756,
+        "pr_auc": 0.5194,
+        "mean_ndcg10": 0.8045,
+        "mean_p10": 0.6556,
+        "hidden_missed_pos_count": 52,
+        "hidden_recovery_roc_auc": 0.6134,
+        "hidden_recovery_pr_auc": 0.1818,
+        "oracle_best_f1": 0.56,
+        "oracle_best_prec": 0.5526,
+        "oracle_best_rec": 0.5676,
+        "per_query": {
+          "agency_va": {
+            "n": 28,
+            "pos": 13,
+            "auc": 0.8103,
+            "ndcg10": 0.791,
+            "p10": 0.7
+          },
+          "broad_construction": {
+            "n": 39,
+            "pos": 26,
+            "auc": 0.8787,
+            "ndcg10": 1.0,
+            "p10": 1.0
+          },
+          "geo_georgia": {
+            "n": 48,
+            "pos": 12,
+            "auc": 0.7986,
+            "ndcg10": 0.8701,
+            "p10": 0.8
+          },
+          "hvac": {
+            "n": 45,
+            "pos": 8,
+            "auc": 0.6993,
+            "ndcg10": 0.4887,
+            "p10": 0.3
+          },
+          "janitorial": {
+            "n": 45,
+            "pos": 22,
+            "auc": 0.917,
+            "ndcg10": 1.0,
+            "p10": 1.0
+          },
+          "medstaff": {
+            "n": 45,
+            "pos": 8,
+            "auc": 0.4392,
+            "ndcg10": 0.3261,
+            "p10": 0.2
+          },
+          "multi_naics": {
+            "n": 25,
+            "pos": 4,
+            "auc": 0.9762,
+            "ndcg10": 0.9709,
+            "p10": 0.4
+          },
+          "novice_ac": {
+            "n": 45,
+            "pos": 10,
+            "auc": 0.9171,
+            "ndcg10": 0.7936,
+            "p10": 0.7
+          },
+          "novice_clean": {
+            "n": 38,
+            "pos": 8,
+            "auc": 1.0,
+            "ndcg10": 1.0,
+            "p10": 0.8
+          }
+        }
+      }
+    }
+  },
+  "pass_marks": {
+    "per_model": {
+      "cross-encoder/ms-marco-MiniLM-L12-v2": {
+        "PM1_global_auc_pr": false,
+        "PM2_ndcg10": false,
+        "PM3_hidden_recovery": false,
+        "PM4_latency": true
+      },
+      "cross-encoder/ms-marco-electra-base": {
+        "PM1_global_auc_pr": false,
+        "PM2_ndcg10": false,
+        "PM3_hidden_recovery": false,
+        "PM4_latency": true
+      },
+      "lightonai/modernbert-embed-large": {
+        "PM1_global_auc_pr": false,
+        "PM2_ndcg10": false,
+        "PM3_hidden_recovery": false,
+        "PM4_latency": false
+      },
+      "cross-encoder/ettin-reranker-150m-v1": {
+        "PM1_global_auc_pr": false,
+        "PM2_ndcg10": false,
+        "PM3_hidden_recovery": false,
+        "PM4_latency": true
+      },
+      "cross-encoder/ettin-reranker-400m-v1": {
+        "PM1_global_auc_pr": false,
+        "PM2_ndcg10": false,
+        "PM3_hidden_recovery": false,
+        "PM4_latency": false
+      }
+    },
+    "any_model_passes_PM1_to_PM4": false,
+    "PM5_pure_us_eu_passes_PM1_and_PM2": false,
+    "overall_P7_pass": false
+  }
+}

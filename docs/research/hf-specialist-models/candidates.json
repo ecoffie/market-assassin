@@ -108,7 +108,8 @@
       "domain": "mrr_gov_buyer_reverse",
       "rung": 1,
       "est_cost_usd": 0,
-      "status": "queued_followon",
+      "actual_cost_usd": 0,
+      "status": "run 2026-12-14 (840 hand-labeled GovCon pairs + Vandenberg MRR diagnostic, $0): NOT MET against strict 0.85 zero-shot bar, but huge real lift over literal award-relevance.ts (+0.15 AUC, +0.17 to +0.27 NDCG@10). Pure-US 33M cross-encoder/ms-marco-MiniLM-L12-v2 (0.30s/50 items) tied 400M distilled ettin-reranker (0.767/0.749 AUC, 0.673/0.813 NDCG@10 vs literal 0.617/0.618 AUC, 0.502/0.546 NDCG@10). Vandenberg MRR diagnostic found 25/25 awards had generic 'FIRM FIXED PRICE' titles and null descriptions. docs/benchmarks/runs/2026-12-14/hf-p7-mrr-relevance/",
       "eval_target": "Real MRR samples (e.g., docs/market-research/samples/2026-10-07-vandenberg-saber/Mindy-MRR-Vandenberg-SABER-evidence.json) against src/lib/mrr/award-relevance.ts & section-11-suppliers.ts",
       "baseline_to_beat": "Current keyword/NAICS filter in award-relevance.ts: measure additional genuinely capable small businesses surfaced (expanding Rule-of-Two pool honestly) without raising false positives, plus PWS/cap-statement extraction and grounding.ts verification.",
       "models": [
