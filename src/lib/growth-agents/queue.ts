@@ -2,7 +2,7 @@
  * Growth agent queue — database reads and writes (service role). Rules live in ./core.ts.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { agentMove, canSaveDraft, MAX_ATTEMPTS, type Status, type Workflow } from './core';
+import { agentMove, canSaveDraft, distinctSolicitationsViewed, MAX_ATTEMPTS, SOLICITATION_VIEW_TOKENS, type Status, type Workflow } from './core';
 
 export interface QueueRow {
   id: number;
@@ -245,4 +245,62 @@ export async function lastActivityAt(sb: SupabaseClient, email: string): Promise
   if (error) return 'unknown';
   const at = (data || [])[0]?.created_at;
   return at ? new Date(at) : null;
+}
+
+/** The notice/opportunity id an engagement event carries, under any of the keys the emitters use
+ *  (mirrors src/lib/pipeline/discovered-at.ts NOTICE_KEYS). Null when none is present. */
+function noticeIdOf(metadata: Record<string, unknown> | null): string | null {
+  if (!metadata) return null;
+  for (const k of ['notice_id', 'noticeId', 'opportunity_id'] as const) {
+    const v = metadata[k];
+    if (typeof v === 'string' && v) return v;
+  }
+  return null;
+}
+
+/**
+ * The DISTINCT solicitations a user has viewed (listing/detail opens carrying a notice id). Null = unknown
+ * (the read failed), never 0 — a free-to-trial nudge is never queued on a guess (CLAUDE.md §5).
+ * Reads the user's view events (paged past the 1000-row PostgREST cap); distinct notice ids are counted
+ * in JS by the pure rule in core.ts.
+ */
+export async function distinctSolicitationsViewedBy(
+  sb: SupabaseClient,
+  email: string,
+  opts: { viewTokens?: readonly string[]; sinceDays?: number; now?: Date } = {},
+): Promise<number | null> {
+  const viewTokens = opts.viewTokens ?? SOLICITATION_VIEW_TOKENS;
+  const since = opts.sinceDays ?? 90;
+  const sinceIso = (opts.now ?? new Date()).toISOString();
+  const sinceCutoff = new Date(Date.parse(sinceIso) - since * 86_400_000).toISOString();
+  try {
+    const events: { event_type: string; metadata: Record<string, unknown> | null }[] = [];
+    // Keyset pages on created_at so a view logged mid-scan cannot shift the pages; cap at 5000 (a free user
+    // who opened 5000 listings plainly crossed the threshold — the exact count past 3 is not used).
+    let after: string | undefined;
+    for (let page = 0; page < 50; page++) {
+      let q = sb
+        .from('user_engagement')
+        .select('event_type, metadata, created_at')
+        .eq('user_email', email.toLowerCase())
+        .in('event_type', [...viewTokens])
+        .gte('created_at', sinceCutoff)
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (after) q = q.lt('created_at', after);
+      const { data, error } = await q;
+      if (error) return null; // read failed → unknown, never 0
+      const rows = (data || []) as { event_type: string; metadata: Record<string, unknown> | null; created_at: string }[];
+      events.push(...rows.map((r) => ({ event_type: r.event_type, metadata: r.metadata })));
+      if (rows.length < 100) break;
+      after = rows[rows.length - 1].created_at;
+      if (events.length >= 5000) break;
+    }
+    return distinctSolicitationsViewed(
+      events.map((e) => ({ eventType: e.event_type, noticeId: noticeIdOf(e.metadata) })),
+      viewTokens,
+    );
+  } catch {
+    return null; // a thrown read (network/transport) is unknown too — never nudge on a guess
+  }
 }

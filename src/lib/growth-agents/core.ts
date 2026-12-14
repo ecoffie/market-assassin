@@ -134,6 +134,54 @@ export function bodyToHtml(body: string): string {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Free-to-Trial nudge trigger (expansion workflow).
+// A free user who has viewed FREE_TRIAL_NUDGE_VIEWS distinct solicitations has hit a value moment:
+// code enqueues a nudge row (stage `free_to_trial_3viewed`) so a writer can draft a trial pitch. The
+// threshold is on DISTINCT solicitations (the same notice viewed twice is one value signal, not two).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Event types that count as viewing a solicitation — a listing/detail open. Mirrors the `listing_open`
+ *  step of analytics/journey-steps.ts (tokens `listing_open`, `open_details`). `click` is excluded: it is
+ *  too generic to mean "opened a solicitation" on its own. */
+export const SOLICITATION_VIEW_TOKENS = ['listing_open', 'open_details'] as const;
+
+/** The value-moment threshold: a free user who viewed this many DISTINCT solicitations gets a trial nudge. */
+export const FREE_TRIAL_NUDGE_VIEWS = 3;
+
+export interface SolicitationViewEvent {
+  eventType: string;
+  /** The notice/opportunity id carried in the event metadata. Null/absent events do not count. */
+  noticeId: string | null;
+}
+
+/**
+ * Count the DISTINCT solicitations viewed: unique non-null notice ids on view events. The same notice
+ * viewed again is counted once. Null/absent notice ids and non-view event types are ignored.
+ * Pure: the DB read (queue.distinctSolicitationsViewedBy) maps onto this shape.
+ */
+export function distinctSolicitationsViewed(
+  events: readonly SolicitationViewEvent[],
+  viewTokens: readonly string[] = SOLICITATION_VIEW_TOKENS,
+): number {
+  const tokens = new Set(viewTokens);
+  const seen = new Set<string>();
+  for (const e of events) {
+    if (!e || !e.noticeId) continue;
+    if (!tokens.has(e.eventType)) continue;
+    seen.add(e.noticeId);
+  }
+  return seen.size;
+}
+
+/**
+ * Is the free-to-trial value moment reached? Unknown (null) is NEVER "due" — never nudge on a guess
+ * (the engagement read may have failed; unknown is never zero, CLAUDE.md §5).
+ */
+export function freeTrialNudgeDue(viewedSolicitations: number | null): boolean {
+  return typeof viewedSolicitations === 'number' && viewedSolicitations >= FREE_TRIAL_NUDGE_VIEWS;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Recovery triggers.
 // ─────────────────────────────────────────────────────────────────────────────
 
