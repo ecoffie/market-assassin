@@ -9,7 +9,8 @@ workflow: `.github/workflows/bq-awards-ingest.yml` · freshness oracle: `npm run
 ## 1. Normal path: the GitHub workflow
 
 `.github/workflows/bq-awards-ingest.yml` is scheduled **every Sunday at 14:00 UTC**. GitHub starts it late: the
-last four runs started 19:31–21:36 UTC and finished by about 22:30 UTC, so judge a Sunday run only after about 23:00 UTC.
+runs from 11-15 to 12-06 started 19:31–21:36 UTC Sunday, and the 12-13 run started **04:47 UTC Monday** (done 05:33).
+Judge a week's run only on Monday after about 08:00 UTC; the Monday weekly check runs at 15:17 UTC.
 It runs in `apply_incremental` mode, under the
 ingest service account (the `GCP_SA_JSON` GitHub secret, used by both the Node client and `bq`/`gcloud`). Each run:
 
@@ -54,7 +55,10 @@ To preview only, run `mode` = `plan`, which writes nothing.
 The run counts as done only when **all** of these hold:
 
 - The workflow run concluded `success`. That covers the apply, the post-apply check and the lookup rebuild.
-- The apply log shows `completeness verdict=PASS` and `data_sources[bq_awards] stamped successful full refresh at <run date>`.
+- The apply log shows `completeness verdict=PASS`, or `WARN` whose only `completeness WARN` line is the known
+  malformed-agency-code integrity debt (204 rows on 12-13), with every settled cohort-month `status=OK`, and
+  `data_sources[bq_awards] stamped successful full refresh at <run date>`. Any `completeness FAIL` line, or a settled
+  month that is not OK, is not done.
 - The freshness oracle reads `healthy` with a run age of 0–1 days.
 - **Known-transaction check.** A transaction USAspending published since the previous run is present in the
   warehouse. For the 12-13 run that transaction is Navy `N0002496F4060` mod `P00087`, dated 2026-11-12, $1,118.5M.
