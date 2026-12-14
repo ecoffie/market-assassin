@@ -52,6 +52,17 @@ describe('evaluateAndPublish', () => {
     expect(fail.posted.map((p) => p.conclusion)).toEqual(['failure']);
   });
 
+  it('a HIGH PR passes with no owner decision, and a declined orbital/owner-approval check on the head changes nothing', async () => {
+    const none = harness({ runs: () => [verify] });
+    await evaluateAndPublish(7, none.deps);
+    const declined = run({ id: 11, name: 'orbital/owner-approval', conclusion: 'failure', started_at: '2024-12-01T02:00:00Z' });
+    const withDecline = harness({ runs: () => [verify, declined] });
+    await evaluateAndPublish(7, withDecline.deps);
+    expect(none.posted.map((p) => p.conclusion)).toEqual(['success']);
+    expect(withDecline.posted.map((p) => p.conclusion)).toEqual(['success']);
+    expect(withDecline.posted[0]!.output.title).toMatch(/passed \(HIGH\)/);
+  });
+
   it('one family is not enough, and no owner-approval check is read or needed', async () => {
     const one = harness({ runs: () => [verify], reviews: async () => [REVIEWS_PASS[0]!] });
     await evaluateAndPublish(7, one.deps);

@@ -258,20 +258,23 @@ export function codexStatus(reviews: PullReview[], login: string | null | undefi
     if (r.commitId && r.commitId.toLowerCase() !== headSha.toLowerCase()) return false;
     return true;
   }).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.login.localeCompare(b.login));
-  const trusted = onHead.filter((r) => codexEditTrusted(r, who));
-  const verdicts = trusted.flatMap((r) => {
+  const verdicts = onHead.flatMap((r) => {
     const verdict = signalVerdict(r.body ?? '', headSha);
-    return verdict ? [{ at: r.submittedAt, verdict }] : [];
+    return verdict ? [{ at: r.submittedAt, verdict, trusted: codexEditTrusted(r, who) }] : [];
   });
-  const latest = verdicts.at(-1);
+  // An edited or unchecked body can never produce a PASS, but it can still produce a FAIL: a write-access user
+  // editing a FAIL, or a GraphQL failure leaving the edit history unread, must not turn it into silence.
+  const latest = verdicts.filter((v) => v.trusted).at(-1);
+  const untrusted = onHead.filter((r) => !codexEditTrusted(r, who));
+  const fails = verdicts.filter((v) => v.verdict === 'FAIL');
+  if (fails.some((f) => !latest || f.at >= latest.at)) return { state: 'fail', reason: `${who} verdict on ${headSha.slice(0, 9)} is FAIL` };
+  // Unresolved inline comments on this head, read before any verdict: with no summary comment they are all there is.
+  if (untrusted.some((r) => r.commitId !== null && r.threadResolved !== true)) return { state: 'fail', reason: `${who} has an unresolved untrusted item on ${headSha.slice(0, 9)}` };
+  if (onHead.some((r) => r.commitId !== null && r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { state: 'fail', reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
   if (!latest) {
-    const inlineOnHead = onHead.filter((r) => r.commitId !== null && r.threadResolved !== true && hasBlockingPriority(r.body ?? ''));
-    if (inlineOnHead.length) return { state: 'fail', reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
+    if (verdicts.length) return { state: 'fail', reason: `${who} verdict on ${headSha.slice(0, 9)} is edited or its edit history was unreadable, so it does not count` };
     return { state: 'none', reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   }
-  if (latest.verdict === 'FAIL') return { state: 'fail', reason: `${who} verdict on ${headSha.slice(0, 9)} is FAIL` };
-  const untrusted = onHead.filter((r) => !codexEditTrusted(r, who));
-  if (untrusted.some((r) => r.commitId !== null && r.threadResolved !== true)) return { state: 'fail', reason: `${who} has an unresolved untrusted item on ${headSha.slice(0, 9)}` };
   if (untrusted.some((r) => r.submittedAt >= latest.at || (r.lastEditedAt && r.lastEditedAt >= latest.at))) return { state: 'fail', reason: `${who} has untrusted evidence after the PASS on ${headSha.slice(0, 9)}` };
   if (onHead.some((r) => r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { state: 'fail', reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
   if (latest.verdict !== 'PASS' && latest.verdict !== 'PASS WITH NITS') return { state: 'none', reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
@@ -343,6 +346,8 @@ export interface ReviewerVerdict {
   verdict: ReviewerVerdictKind;
   login: string;
   at: string;
+  /** The model description from the header, kept so an unplaced reviewer's FAIL can name itself. */
+  description: string;
 }
 
 const VERDICT = '(PASS WITH NITS|PASS|FAIL|NEEDS CHANGES)';
@@ -350,6 +355,9 @@ const VERDICT = '(PASS WITH NITS|PASS|FAIL|NEEDS CHANGES)';
 const DASH_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s*[—–-]+\\s*(?:delta\\s+)?${VERDICT}(?:\\s*\\(delta\\))?\\s*@([0-9a-f]{7,40})\\s*\\**\\s*$`, 'i');
 /** `Reviewer B (gemini-4-neon) review at <40-char sha>: PASS`. */
 const REVIEW_AT_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s+review at\\s+([0-9a-f]{40})\\s*:\\s*${VERDICT}\\s*\\.?\\s*\\**\\s*$`, 'i');
+
+/** `Reviewer B — model: gemini-4-neon — head: <40-char sha> — verdict: PASS` (the dispatch format reviewers post now). */
+const MODEL_HEAD_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s+[—–-]+\\s+model:\\s*(.+?)\\s+[—–-]+\\s+head:\\s*([0-9a-f]{40})\\s+[—–-]+\\s+verdict:\\s*${VERDICT}\\s*\\.?\\s*\\**\\s*$`, 'i');
 
 /**
  * The verdict a comment's FIRST non-blank line gives on this head, or null. Only the first line counts, so a routing
@@ -365,8 +373,10 @@ export function reviewerHeaderVerdict(body: string, headSha: string): { role: 'A
   if (dash) { [, role, description, verdict, sha] = dash as unknown as string[]; }
   else {
     const at = REVIEW_AT_HEADER.exec(line);
-    if (!at) return null;
-    [, role, description, sha, verdict] = at as unknown as string[];
+    const live = at ? null : MODEL_HEAD_HEADER.exec(line);
+    if (at) [, role, description, sha, verdict] = at as unknown as string[];
+    else if (live) [, role, description, sha, verdict] = live as unknown as string[];
+    else return null;
   }
   if (!headSha.toLowerCase().startsWith(sha!.toLowerCase())) return null;
   return { role: role!.toUpperCase() as 'A' | 'B', description: description!, verdict: verdict!.toUpperCase() === 'PASS' || verdict!.toUpperCase() === 'PASS WITH NITS' ? 'PASS' : 'FAIL' };
@@ -375,7 +385,8 @@ export function reviewerHeaderVerdict(body: string, headSha: string): { role: 'A
 /**
  * Reviewer A/B verdicts on this exact head from the accepted accounts. An edited body never yields a PASS (a verdict
  * is not edited into a different one; post a new comment), but still yields a FAIL. Verdicts from an excluded family
- * are dropped; one whose family cannot be placed is dropped and named in `unplaced`.
+ * are dropped. A reviewer whose family cannot be placed gets no PASS credit (named in `unplaced`), but its FAIL is
+ * kept with family 'unknown': an accepted account's objection never disappears over a header the gate cannot read.
  */
 export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { verdicts: ReviewerVerdict[]; unplaced: string[] } {
   const verdicts: ReviewerVerdict[] = [];
@@ -389,9 +400,9 @@ export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { ve
     if (!parsed) continue;
     const family = modelFamilyOf(parsed.description);
     if (family === 'excluded') continue;
-    if (family === 'unknown') { unplaced.push(`Reviewer ${parsed.role} (${parsed.description.trim()})`); continue; }
+    if (family === 'unknown' && parsed.verdict === 'PASS') { unplaced.push(`Reviewer ${parsed.role} (${parsed.description.trim()})`); continue; }
     if (parsed.verdict === 'PASS' && (r.lastEditedAt || r.editUnchecked)) continue;
-    verdicts.push({ role: parsed.role, family, verdict: parsed.verdict, login: r.login, at: r.submittedAt });
+    verdicts.push({ role: parsed.role, family, verdict: parsed.verdict, login: r.login, at: r.submittedAt, description: parsed.description.trim() });
   }
   return { verdicts, unplaced };
 }
@@ -415,11 +426,11 @@ export function crossFamilyApproval(reviews: PullReview[], headSha: string, opts
   const { verdicts, unplaced } = reviewerVerdictsOn(reviews, headSha);
 
   const newest = new Map<string, ReviewerVerdict>();
-  for (const v of [...verdicts].sort((a, b) => a.at.localeCompare(b.at))) newest.set(`${v.role}:${v.family}`, v);
+  for (const v of [...verdicts].sort((a, b) => a.at.localeCompare(b.at))) newest.set(`${v.role}:${v.family === 'unknown' ? v.description.toLowerCase() : v.family}`, v);
   const failed = [...newest.values()].filter((v) => v.verdict === 'FAIL');
   const codex = codexStatus(reviews, opts.codexLogin, headSha);
 
-  const problems: string[] = failed.map((v) => `Reviewer ${v.role} (${v.family}) FAIL on ${short}`);
+  const problems: string[] = failed.map((v) => `Reviewer ${v.role} (${v.family === 'unknown' ? v.description : v.family}) FAIL on ${short}`);
   if (codex.state === 'fail') problems.push(codex.reason);
 
   const passing = new Set<ModelFamily>();
