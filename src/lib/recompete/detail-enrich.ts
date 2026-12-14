@@ -37,6 +37,19 @@ export class DetailFetchError extends Error {
   }
 }
 
+/**
+ * The PIID names several awards and the row's incumbent did not pick exactly one (#3465, Reviewer A on #3471). Not an
+ * upstream failure: the row stays NULL (never stamped EMPTY, never stamped with another award's PSC) and the cron
+ * counts it as unresolved, not failed, so ambiguous rows cannot push the job to `error`.
+ */
+export class DetailUnresolvedError extends DetailFetchError {
+  constructor(contractId: string) {
+    super(contractId);
+    this.message = `PIID ${contractId} names several awards and the incumbent did not pick one — leave row NULL`;
+    this.name = 'DetailUnresolvedError';
+  }
+}
+
 /** Postgres rejects NUL in text columns — strip it from FPDS free text before writing. */
 export function stripNul(s: string | null | undefined): string | null {
   if (s == null) return null;
@@ -88,16 +101,26 @@ export async function resolveRecompeteDetail(
   const isGeneratedId = /^(CONT_AWD_|CONT_IDV_|ASST_)/.test(contractId);
   let generatedId = contractId;
   if (!isGeneratedId) {
-    const resolved = await resolvePiid(contractId, undefined, opts.narrowing ?? {}).catch(
+    const lookup = (narrowing: PiidNarrowing) => resolvePiid(contractId, undefined, narrowing).catch(
       (err: unknown) => ({ state: 'unavailable', reason: String(err) }) as const,
     );
-    // A CONFIRMED miss is only matched === 0: USAspending has no award for this number. A narrowed not_found
-    // (matched >= 1: awards exist, the incumbent UEI/name just didn't line up) is NOT a miss: stamping EMPTY would
-    // permanently seal an enrichable row (Reviewer B on #3471). Leave it NULL (throw) so it is never stamped empty.
+    // Resolve once with NO narrowing (Reviewer A on #3471). A PIID that names one award enriches as before, whatever
+    // the row's incumbent UEI or name says: a slightly different name must never block a unique award.
+    let resolved = await lookup({});
+    // A CONFIRMED miss is only matched === 0: USAspending has no award for this number.
     if (resolved.state === 'not_found' && (resolved.matched ?? 0) === 0) return EMPTY;
-    if (resolved.state === 'not_found') throw new DetailFetchError(contractId);
-    // #3465: a PIID shared by several awards (ambiguous) or a capped search is NOT a confirmed miss and must not pick
-    // one award's PSC/description either. Leave the row NULL (throw) so it is never stamped empty or stamped wrong.
+    if (resolved.state === 'unavailable') throw new DetailFetchError(contractId);
+    // Only a PIID shared by several awards (ambiguous, or a capped search) is narrowed by the row's incumbent.
+    if (resolved.state === 'ambiguous' || resolved.state === 'capped') {
+      const n = opts.narrowing ?? {};
+      if (!(n.recipientUei?.trim() || n.recipient?.trim() || n.parentPiid?.trim() || n.agency?.trim())) {
+        throw new DetailUnresolvedError(contractId);
+      }
+      resolved = await lookup(n);
+      if (resolved.state === 'unavailable') throw new DetailFetchError(contractId);
+      // Still several, or the incumbent matched none of them: never pick one, never stamp EMPTY.
+      if (resolved.state !== 'found') throw new DetailUnresolvedError(contractId);
+    }
     if (resolved.state !== 'found') throw new DetailFetchError(contractId);
     generatedId = resolved.value;
   }

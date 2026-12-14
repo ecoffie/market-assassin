@@ -257,6 +257,43 @@ export function agencyInitials(v: string): Set<string> {
 }
 
 /**
+ * Common acronyms the initials rule cannot produce (Reviewer A on #3471). Kept here, not read from
+ * src/data/agency-aliases.json: that file repeats keys (NIH appears twice, and the second, Department of Health and
+ * Human Services, wins on parse), which would widen an NIH filter to every HHS award.
+ */
+const AGENCY_ACRONYMS: Record<string, string[]> = {
+  'DEPARTMENT OF AGRICULTURE': ['USDA'],
+  'DEPARTMENT OF AIR FORCE': ['USAF', 'AF', 'DAF'],
+  'DEPARTMENT OF NAVY': ['USN', 'DON', 'NAVY'],
+  'DEPARTMENT OF ARMY': ['USA', 'DA', 'ARMY'],
+  'DEPARTMENT OF HOMELAND SECURITY': ['DHS'],
+  'DEPARTMENT OF HOUSING AND URBAN DEVELOPMENT': ['HUD'],
+  'GENERAL SERVICES ADMINISTRATION': ['GSA'],
+  'NATIONAL AERONAUTICS AND SPACE ADMINISTRATION': ['NASA'],
+};
+const agencyKeyName = (v: string) => v.toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\bTHE\b/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Every acronym an agency or sub-agency name answers to: its initials plus the known aliases above. */
+export function agencyAcronyms(name: string): Set<string> {
+  const out = agencyInitials(name);
+  for (const a of AGENCY_ACRONYMS[agencyKeyName(name)] ?? []) out.add(a);
+  return out;
+}
+
+/**
+ * Does an agency or sub-agency name satisfy the caller's agency filter? A short single-word filter (an acronym such as
+ * VA, NIH, USN) matches only an acronym of the name or one of its WHOLE words, never a substring: "VA" must not match
+ * "NAVAL" (Reviewer A on #3471). A longer filter matches as a normalized substring of the name.
+ */
+export function agencyMatches(name: string, want: string): boolean {
+  const w = normName(want);
+  if (!w) return false;
+  if (agencyAcronyms(name).has(keyOf(want))) return true;
+  if (!w.includes(' ') && w.length <= 5) return normName(name).split(' ').includes(w);
+  return normName(name).includes(w);
+}
+
+/**
  * A narrowing key that normalizes to nothing ("---", "The", "Inc") is not a filter (Reviewer B on #3471): it must
  * neither match every candidate nor remove them all. Such keys are dropped before matching.
  */
@@ -283,14 +320,14 @@ export function matchesNarrowing(c: AwardCandidate, given: PiidNarrowing): boole
   }
   if (n.agency?.trim()) {
     const want = n.agency.trim();
-    const hit = [c.awardingAgency, c.awardingSubAgency].some((a) => {
-      if (!a) return false;
-      return normName(a).includes(normName(want)) || agencyInitials(a).has(keyOf(want));
-    });
+    const hit = [c.awardingAgency, c.awardingSubAgency].some((a) => !!a && agencyMatches(a, want));
     if (!hit) return false;
   }
   return true;
 }
+
+/** A parent PIID that names a vehicle. "NONE" / "-NONE-" means standalone and can't promote a capped result (Reviewer B P3). */
+const isRealParent = (p: string | null | undefined) => !!p && keyOf(p) !== 'NONE';
 
 const hasNarrowing = (given: PiidNarrowing) => {
   const n = usableNarrowing(given);
@@ -344,7 +381,7 @@ export async function resolvePiidToIdChecked(
     // A match may sit past the cap. More than one left: ambiguous (disclosed as capped). One left counts only when the
     // caller named the parent vehicle, USAspending's own key for an order; otherwise 0 or 1 is capped, never found.
     if (left.length > 1) return { state: 'ambiguous', candidates: left, matched: matches.length, capped: true };
-    if (left.length === 1 && usableNarrowing(narrowing).parentPiid) return { state: 'found', value: left[0].generatedId, candidate: left[0], matched: matches.length };
+    if (left.length === 1 && isRealParent(usableNarrowing(narrowing).parentPiid)) return { state: 'found', value: left[0].generatedId, candidate: left[0], matched: matches.length };
     return {
       state: 'capped', candidates: left, matched: matches.length,
       reason: `more than ${PIID_SEARCH_PAGE_SIZE * PIID_SEARCH_MAX_PAGES} awards share this contract number; the search stopped at the cap`,

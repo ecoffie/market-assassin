@@ -28,7 +28,7 @@ import { getAwardDetail } from './award-detail';
 import { searchPastContracts } from './past-contracts';
 import { GET } from '@/app/api/app/award-detail/route';
 import { classifyBillingOutcome, isBillable } from '@/lib/mcp/credit-integrity';
-import { resolveRecompeteDetail, DetailFetchError } from '@/lib/recompete/detail-enrich';
+import { resolveRecompeteDetail, DetailFetchError, DetailUnresolvedError } from '@/lib/recompete/detail-enrich';
 import { resolvePiidToIdChecked } from '@/lib/usaspending/award-detail';
 import {
   GM_ID, ILLUMINA_ID, SHARED_A, SHARED_B, UNIQUE, fakeUsaspending, rowsFor,
@@ -129,6 +129,26 @@ describe('/api/app/award-detail matches the MCP tool', () => {
     expect((await res.json()).detail.generatedId).toBe(GM_ID);
   });
 
+  it('filters that remove every award of a number USAspending has answer 409 with the match count, and no announced fallback (Reviewer A on #3471)', async () => {
+    globalThis.fetch = fakeUsaspending().fetcher;
+    const before = announcedSource.calls;
+    const res = await get(`piid=${SHARED_B}&recipient=NO%20SUCH%20VENDOR&announced=1`);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ success: false, narrowing_excluded_all: true, piid_matches: 28 });
+    expect(announcedSource.calls).toBe(before);
+  });
+
+  it('an upstream 5xx on the award detail is 503 (retry), not 404 plus the announced fallback (Reviewer B P3 on #3471)', async () => {
+    const base = fakeUsaspending().fetcher;
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) =>
+      /\/api\/v2\/awards\//.test(String(url)) ? new Response('{}', { status: 502 }) : base(url, init)) as typeof fetch;
+    const before = announcedSource.calls;
+    const res = await get(`id=${encodeURIComponent(ILLUMINA_ID)}&piid=${SHARED_A}&announced=1`);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ success: false, unavailable: true });
+    expect(announcedSource.calls).toBe(before);
+  });
+
   it('an outage is 503, not "could not resolve"', async () => {
     globalThis.fetch = fakeUsaspending({ failGroup: 'contracts' }).fetcher;
     const res = await get(`piid=${UNIQUE}`);
@@ -180,6 +200,25 @@ describe('recompete detail enrichment never stamps or mis-fills a shared number'
     const f = await resolveRecompeteDetail(SHARED_A, { resolvePiid: resolve(), fetchDetail, maxRetries: 0, narrowing: { recipientUei: uei } });
     expect(fetchDetail).toHaveBeenCalledWith(ILLUMINA_ID);
     expect(f.description).toBe(ILLUMINA_ID);
+  });
+
+  it('a UNIQUE contract number enriches as before even when the row\'s incumbent name or UEI does not line up (Reviewer A on #3471)', async () => {
+    const fetchDetail = vi.fn(async (id: string) => ({ state: 'found' as const, value: { pscCode: 'X', pscDescription: 'Y', description: id } as never }));
+    const f = await resolveRecompeteDetail(UNIQUE, {
+      resolvePiid: resolve(), fetchDetail, maxRetries: 0,
+      narrowing: { recipientUei: 'ZZZZZZZZZZZZ', recipient: 'A COMPLETELY DIFFERENT NAME' },
+    });
+    expect(fetchDetail).toHaveBeenCalledTimes(1);
+    expect(f.psc_code).toBe('X');
+  });
+
+  it('a shared number the incumbent cannot pick is UNRESOLVED (stays NULL, not a failure), never EMPTY', async () => {
+    const fetchDetail = vi.fn();
+    await expect(resolveRecompeteDetail(SHARED_A, { resolvePiid: resolve(), fetchDetail, maxRetries: 0, narrowing: { recipient: 'NO SUCH VENDOR' } }))
+      .rejects.toBeInstanceOf(DetailUnresolvedError);
+    await expect(resolveRecompeteDetail(SHARED_A, { resolvePiid: resolve(), fetchDetail, maxRetries: 0 }))
+      .rejects.toBeInstanceOf(DetailUnresolvedError);
+    expect(fetchDetail).not.toHaveBeenCalled();
   });
 
   it('a confirmed miss is still stamped empty', async () => {

@@ -257,13 +257,26 @@ export async function getAwardDetail(
     result._meta.billing_outcome = 'nonbillable_invalid_input';
   }
 
+  // Narrowing removed every award of a contract number USAspending HAS (Reviewer A on #3471): not "no such award".
+  // Say how many awards it matched, charge nothing, and never run the announced-award fallback (an announcement could
+  // only attach an unrelated record).
+  const matchedCount = (piidMatches as number | null) ?? 0;
+  const excludedAll = !award && !degraded && !undecided && resolved === 'not_found' && matchedCount > 0;
+  if (excludedAll) {
+    result.candidates_total = 0;
+    result.disambiguation = `Contract number ${piid} matched ${matchedCount} award${matchedCount === 1 ? '' : 's'} on USAspending, but none fit the filters given (${Object.entries(narrowed).map(([k, v]) => `${k}: ${v}`).join(', ')}). This is not "no such award". Remove or change a filter, or pass the award's full id as id.`;
+    result._meta.result_state = 'partial';
+    result._meta.incomplete_reason = 'narrowing_excluded_all';
+    result._meta.billing_outcome = 'nonbillable_invalid_input';
+  }
+
   // No award record for this contract number: an announced Defense award fills the gap (record fields stay null).
   // Only after USAspending ANSWERED "no such award": during an outage (degraded) the award may well be published, so
   // the response stays degraded and the announcement is not checked.
   let announced: AnnouncedAward | null = null;
   if (!award && piid && degraded) {
     result._meta.announced_award_check = 'not_checked';
-  } else if (!award && piid && !undecided) {
+  } else if (!award && piid && !undecided && !excludedAll) {
     // A miss checks announcements; an ambiguous or capped contract number never does (#3465): USAspending HAS awards
     // for it, so an announcement could only attach an unrelated record.
     const source = opts.announcedSource !== undefined ? opts.announcedSource : defaultDodAwardsSource();

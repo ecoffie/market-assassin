@@ -20,7 +20,7 @@
  * fallback runs only on a confirmed miss, never on an ambiguous or capped number.
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchAwardDetail, resolvePiidToIdChecked, type AwardDetail } from '@/lib/usaspending/award-detail';
+import { fetchAwardDetailChecked, resolvePiidToIdChecked, type AwardDetail } from '@/lib/usaspending/award-detail';
 import { buildRecordChecksBlock, fetchParentAwardContext } from '@/lib/usaspending/award-detail-context';
 import {
   ANNOUNCED_NOT_PUBLISHED_LABEL,
@@ -92,6 +92,16 @@ export async function GET(request: NextRequest) {
       console.error('[award-detail] USASpending unavailable:', r.reason);
       return NextResponse.json({ success: false, unavailable: true, error: 'USASpending could not be reached. Try again.' }, { status: 503 });
     }
+    if (r.state === 'not_found' && r.matched > 0) {
+      // Filters removed every award of a contract number USAspending HAS (Reviewer A on #3471): say so, and never fall
+      // back to announced awards, which could only attach an unrelated record.
+      return NextResponse.json({
+        success: false,
+        narrowing_excluded_all: true,
+        piid_matches: r.matched,
+        error: `Contract number ${piid} matched ${r.matched} award${r.matched === 1 ? '' : 's'}, but none fit the filters given.`,
+      }, { status: 409 });
+    }
     id = r.state === 'found' ? r.value : null;
   }
   if (!id) {
@@ -110,11 +120,18 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, cached: true, detail: cached.detail, record_checks, parent_award });
   }
 
-  const detail = await fetchAwardDetail(id);
-  if (!detail) {
+  // fetchAwardDetailChecked: an upstream 5xx is UNAVAILABLE (503, retry), never "not found" plus an announced
+  // fallback (Reviewer B P3 on #3471).
+  const checked = await fetchAwardDetailChecked(id);
+  if (checked.state === 'unavailable') {
+    console.error('[award-detail] USASpending unavailable:', checked.reason);
+    return NextResponse.json({ success: false, unavailable: true, error: 'USASpending could not be reached. Try again.' }, { status: 503 });
+  }
+  if (checked.state === 'not_found') {
     const notFound = NextResponse.json({ success: false, error: 'Award not found on USASpending' }, { status: 404 });
     return wantAnnounced ? announcedResponse(piid!, notFound) : notFound;
   }
+  const detail = checked.value;
 
   _cache.set(id, { at: Date.now(), detail });
   const record_checks = buildRecordChecksBlock(detail.recordChecks);

@@ -9,6 +9,7 @@ import { enrichOutcome } from '@/lib/recompete/detail-enrich';
 const h = vi.hoisted(() => ({
   rows: [] as Array<{ contract_id: string }>,
   failIds: new Set<string>(),
+  unresolvedIds: new Set<string>(),
   claimError: null as null | { message: string },
   reports: [] as Array<{ job: string; outcome: string; msg?: string }>,
 }));
@@ -23,6 +24,7 @@ vi.mock('@/lib/recompete/detail-enrich', async (orig) => {
     ...real,
     resolveRecompeteDetail: vi.fn(async (id: string) => {
       if (h.failIds.has(id)) throw new real.DetailFetchError('throttled');
+      if (h.unresolvedIds.has(id)) throw new real.DetailUnresolvedError(id);
       return { psc_code: 'R499', psc_description: 'x', description: 'y' };
     }),
   };
@@ -52,7 +54,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://sb.test';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'k';
   h.rows = [{ contract_id: 'C1' }, { contract_id: 'C2' }];
-  h.failIds = new Set(); h.claimError = null; h.reports = [];
+  h.failIds = new Set(); h.unresolvedIds = new Set(); h.claimError = null; h.reports = [];
 });
 
 describe('enrich-recompete-detail reports its own outcome', () => {
@@ -69,6 +71,15 @@ describe('enrich-recompete-detail reports its own outcome', () => {
     h.failIds = new Set(['C1', 'C2']);
     await run();
     expect(h.reports[0]).toMatchObject({ outcome: 'error' });
+  });
+  it('shared PIIDs the incumbent could not pick are unresolved, not failures: they never push the job to partial or error (Reviewer A on #3471)', async () => {
+    h.unresolvedIds = new Set(['C1']);
+    const res = await run();
+    expect(h.reports[0]).toMatchObject({ outcome: 'success' });
+    expect(await res.json()).toMatchObject({ failed: 0, unresolved: 1, processed: 1 });
+    h.reports = []; h.unresolvedIds = new Set(['C1', 'C2']);
+    await run();
+    expect(h.reports[0]?.outcome).not.toBe('error');
   });
   it('a failed claim → error', async () => {
     h.claimError = { message: 'boom' };

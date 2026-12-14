@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PIID_SEARCH_MAX_PAGES,
   agencyInitials,
+  agencyMatches,
   matchesNarrowing,
   parentPiidFromGeneratedId,
   resolvePiidToIdChecked,
@@ -113,6 +114,39 @@ describe('Reviewer B on #3471: agency acronyms and empty keys', () => {
       expect(r.state).toBe('ambiguous');
       if (r.state === 'ambiguous') expect(r.candidates).toHaveLength(28);
     }
+  });
+});
+
+describe('Reviewer A on #3471: more acronyms, whole-word acronyms, standalone parent on a capped search', () => {
+  it('USDA, USAF and USN (and NAVY, ARMY, DHS, GSA, NASA) match their departments', () => {
+    expect(agencyMatches('Department of Agriculture', 'USDA')).toBe(true);
+    expect(agencyMatches('Department of the Air Force', 'USAF')).toBe(true);
+    expect(agencyMatches('Department of the Navy', 'USN')).toBe(true);
+    expect(agencyMatches('Department of the Navy', 'Navy')).toBe(true);
+    expect(agencyMatches('Department of the Army', 'ARMY')).toBe(true);
+    expect(agencyMatches('Department of Homeland Security', 'DHS')).toBe(true);
+    expect(agencyMatches('General Services Administration', 'GSA')).toBe(true);
+    expect(agencyMatches('National Aeronautics and Space Administration', 'NASA')).toBe(true);
+    expect(agencyMatches('Department of Agriculture', 'USAF')).toBe(false);
+  });
+
+  it('a short acronym matches whole words or an acronym, never a substring ("VA" is not in NAVAL)', () => {
+    expect(agencyMatches('Naval Sea Systems Command', 'VA')).toBe(false);
+    expect(agencyMatches('Department of the Navy', 'VA')).toBe(false);
+    expect(agencyMatches('Department of Veterans Affairs', 'VA')).toBe(true);
+    expect(agencyMatches('Veterans Health Administration', 'VA')).toBe(false);
+    expect(agencyMatches('National Institutes of Health', 'NIH')).toBe(true);
+    // A longer name still matches as a substring of the full name.
+    expect(agencyMatches('National Institutes of Health', 'institutes of health')).toBe(true);
+  });
+
+  it('a capped search with one candidate left is never promoted to found by parent_piid NONE / -NONE-', async () => {
+    for (const parentPiid of ['NONE', '-NONE-']) {
+      const r = await resolvePiidToIdChecked(SHARED_A, fakeUsaspending({ alwaysHasNext: true }).fetcher, { parentPiid, recipient: 'Illumina' });
+      expect(r.state, parentPiid).not.toBe('found');
+    }
+    const real = await resolvePiidToIdChecked(SHARED_A, fakeUsaspending({ alwaysHasNext: true }).fetcher, { parentPiid: '75N92020D00022' });
+    expect(real.state).toBe('found');
   });
 });
 

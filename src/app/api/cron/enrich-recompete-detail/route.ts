@@ -33,7 +33,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { reportCronOutcome } from '@/lib/cron-self-report';
-import { resolveRecompeteDetail, DetailFetchError, enrichOutcome } from '@/lib/recompete/detail-enrich';
+import { resolveRecompeteDetail, DetailFetchError, DetailUnresolvedError, enrichOutcome } from '@/lib/recompete/detail-enrich';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
@@ -118,7 +118,7 @@ export async function GET(request: NextRequest) {
   }
   const batch = (rows || []) as { contract_id: string; incumbent_uei: string | null; incumbent_name: string | null }[];
 
-  let stamped = 0, withPsc = 0, withDesc = 0, empty = 0, failed = 0, attempted = 0;
+  let stamped = 0, withPsc = 0, withDesc = 0, empty = 0, failed = 0, unresolved = 0, attempted = 0;
   // SERIAL: one request at a time + delay. The throttle trips on parallel/burst load,
   // so concurrency > 1 is deliberately NOT offered here.
   for (const r of batch) {
@@ -127,7 +127,9 @@ export async function GET(request: NextRequest) {
     attempted++;
     try {
       // #3465: a raw task-order PIID can name many awards; the row's incumbent picks the right one.
-      const f = await resolveRecompeteDetail(r.contract_id, { narrowing: { recipientUei: r.incumbent_uei, recipient: r.incumbent_uei ? null : r.incumbent_name } });
+      // Narrowing applies only when the PIID names several awards (detail-enrich resolves unnarrowed first).
+      const uei = r.incumbent_uei?.trim() || null;
+      const f = await resolveRecompeteDetail(r.contract_id, { narrowing: { recipientUei: uei, recipient: uei ? null : r.incumbent_name } });
       const { error: upErr } = await supabase
         .from('recompete_opportunities')
         .update({
@@ -143,6 +145,8 @@ export async function GET(request: NextRequest) {
       if (f.description) withDesc++;
       if (!f.psc_code && !f.description && !f.psc_description) empty++;
     } catch (e) {
+      // A shared PIID the incumbent could not pick is not a failure: it stays NULL but must not push the job to error.
+      if (e instanceof DetailUnresolvedError) { attempted--; unresolved++; continue; }
       failed++;
       // Transient (DetailFetchError) or an update error → LEAVE detail_checked_at NULL
       // so the next tick retries. Never stamp an errored fetch as done.
@@ -168,6 +172,7 @@ export async function GET(request: NextRequest) {
     withDesc,
     genuinelyEmpty: empty,
     failed,
+    unresolved,
     remaining: Math.max(0, remaining - stamped),
     elapsedMs: Date.now() - startedAt,
   });
