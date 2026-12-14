@@ -362,6 +362,48 @@ describe('Reviewer A/B verdict headers', () => {
     expect(reviewerHeaderVerdict(`Reviewer B — model: gemini — head: ${HEAD} — verdict: needs changes`, HEAD)?.verdict).toBe('FAIL');
   });
 
+  it('fail inside a note, a hyphenated word or a PASS line never blocks', () => {
+    const files = ['package.json'];
+    const both = [reviewerA(), reviewerB()];
+    for (const text of [
+      `Reviewer B — model: gemini-4-neon — head: ${HEAD} — verdict: PASS (no fail-open)`,
+      `Reviewer B — model: gemini-4-neon — head: ${HEAD} — verdict: PASS — fixes the prior FAIL`,
+      `## Reviewer A (Max, Grok) — note on fail-open fix @${HEAD}`,
+      `## Reviewer A (Max, Grok) — PASS @${HEAD} — fail-closed now`,
+      `Reviewer B (gemini-4-neon) review at ${HEAD}: PASS — still fail-closed`,
+      `Reviewer B (gemini-4-neon) review at ${HEAD}: PASS (the earlier FAIL is fixed)`,
+      `## Reviewer B (Gemini 4 Neon) — failure analysis @${HEAD}`,
+      `Reviewer B — model: gemini-4-neon — head: ${HEAD} — verdict: FAIL-OPEN`,
+    ]) {
+      expect(reviewerHeaderVerdict(text, HEAD)?.verdict, text).not.toBe('FAIL');
+      const posted = reviewer({ text, login: 'cursor[bot]', userType: 'Bot', submittedAt: '2024-12-01T02:00:00Z' });
+      expect(gate({ files, reviews: [...both, posted] }).pass, text).toBe(true);
+    }
+    const note = reviewer({ text: `## Reviewer A (Max, Grok) — note on fail-open fix @${HEAD}`, submittedAt: '2024-12-01T03:00:00Z' });
+    expect(gate({ files, reviews: [...both, note] }).pass).toBe(true);
+    expect(reviewerHeaderVerdict(`## Reviewer A (Max, Grok) — FAIL @${HEAD} — fail-open`, HEAD)?.verdict).toBe('FAIL');
+  });
+
+  it('reads the description from bold roles and comma-delimited fields, so the key matches the later strict verdict and Chinese models are excluded', () => {
+    const files = ['package.json'];
+    const bold = `**Reviewer B** (Gemini 4 Neon) — FAIL @${HEAD}`;
+    const comma = `Reviewer B — model: gemini-4-neon, head: ${HEAD}, verdict: FAIL`;
+    expect(reviewerHeaderVerdict(bold, HEAD)).toMatchObject({ role: 'B', description: 'Gemini 4 Neon', verdict: 'FAIL', strict: false });
+    expect(reviewerHeaderVerdict(comma, HEAD)).toMatchObject({ role: 'B', description: 'gemini-4-neon', verdict: 'FAIL' });
+    for (const text of [bold, comma]) {
+      const fail = reviewer({ text, login: 'cursor[bot]', userType: 'Bot', submittedAt: '2024-12-01T01:00:00Z' });
+      const blocked = gate({ files, reviews: [reviewerA(), fail] });
+      expect(blocked.pass).toBe(false);
+      expect(blocked.summary).toMatch(/Reviewer B \(gemini\) FAIL/);
+      expect(gate({ files, reviews: [reviewerA(), fail, reviewerB('PASS', { submittedAt: '2024-12-01T03:00:00Z' })] }).pass).toBe(true);
+    }
+    for (const text of [`**Reviewer B** (Kimi K3) — FAIL @${HEAD}`, `Reviewer B — model: deepseek-v4, head: ${HEAD}, verdict: FAIL`]) {
+      const ignored = reviewer({ text, login: 'cursor[bot]', userType: 'Bot', submittedAt: '2024-12-01T02:00:00Z' });
+      expect(gate({ files, reviews: [reviewerA(), reviewerB(), ignored] }).pass, text).toBe(true);
+    }
+    expect(reviewerHeaderVerdict(`**Reviewer B** (Gemini 4 Neon) — FAIL`, HEAD)).toBeNull();
+  });
+
   it('a PASS with trailing text still needs the strict form to count', () => {
     const files = ['package.json'];
     const strictA = reviewerA();
@@ -619,7 +661,8 @@ describe('codexStatus fails closed when no trusted verdict exists', () => {
     const forgedPass = codex({ body: `Codex verdict: PASS ${HEAD}`, ...edited });
     expect(codexStatus([forgedPass], null, HEAD).state).toBe('fail');
     expect(codexApproved([forgedPass], null, HEAD).ok).toBe(false);
-    expect(codexStatus([codex({ body: `Codex verdict: FAIL ${HEAD}`, commitId: null, ...edited }), codex({ submittedAt: '2024-12-01T03:00:00Z' })], null, HEAD).state).toBe('fail');
+    expect(codexStatus([codex({ body: `Codex verdict: FAIL ${HEAD}`, commitId: null, ...edited }), codex({ submittedAt: '2024-12-01T03:00:00Z' })], null, HEAD).state).toBe('pass');
+    expect(codexStatus([codex({ body: `Codex verdict: FAIL ${HEAD}`, commitId: HEAD, ...edited }), codex({ submittedAt: '2024-12-01T03:00:00Z' })], null, HEAD).state).toBe('fail');
     expect(codexStatus([codex({ body: `Codex verdict: FAIL ${HEAD}`, commitId: null, submittedAt: '2024-12-01T00:00:00Z' }), codex({ submittedAt: '2024-12-01T03:00:00Z' })], null, HEAD).state).toBe('pass');
   });
 
@@ -636,11 +679,42 @@ describe('codexStatus fails closed when no trusted verdict exists', () => {
   it('an edited, untrusted Codex conversation comment fails closed even when it no longer holds a parseable verdict', () => {
     const wiped = codex({ commitId: null, body: 'Codex Review Summary', ...edited });
     expect(codexStatus([wiped], null, HEAD).state).toBe('fail');
-    expect(codexStatus([wiped, codex({ submittedAt: '2024-12-01T03:00:00Z' })], null, HEAD).state).toBe('fail');
+    expect(codexStatus([wiped, codex({ submittedAt: '2024-12-01T01:30:00Z' })], null, HEAD).state).toBe('fail');
     expect(codexStatus([codex({ commitId: null, body: 'Codex Review Summary', lastEditedAt: '2024-12-01T02:00:00Z', editorLogin: DEFAULT_CODEX_LOGIN, editorType: 'Bot' })], null, HEAD).state).toBe('none');
     expect(codexStatus([codex({ commitId: null, body: 'Codex Review Summary', lastEditedAt: '2024-12-01T02:00:00Z', editorLogin: null, editorType: null })], null, HEAD).state).toBe('fail');
     const files = ['package.json'];
     expect(gate({ files, reviews: [reviewerA(), reviewerB(), wiped] }).pass).toBe(false);
+  });
+
+  it('an old head never wedges a new one: an old-head summary that went untrusted, or an old edited comment, is not about this head', () => {
+    const failing = NATIVE_SUMMARY.replace('"has_unresolved_findings":false', '"has_unresolved_findings":true');
+    const blip = (body: string) => codex({ commitId: null, body, submittedAt: '2024-12-01T13:23:42Z', lastEditedAt: '2024-12-01T13:24:53Z', editorLogin: null, editorType: null });
+    // Native summary for NATIVE_SHA, GraphQL blip leaves it untrusted, but the head is HEAD.
+    expect(codexStatus([blip(NATIVE_SUMMARY)], null, HEAD).state).toBe('none');
+    expect(codexStatus([blip(failing)], null, HEAD).state).toBe('none');
+    expect(codexStatus([blip(failing)], null, NATIVE_SHA).state).toBe('fail');
+    expect(codexStatus([blip(`Codex verdict: PASS ${OLD}`)], null, HEAD).state).toBe('none');
+    const humanEdited = codex({ commitId: null, body: `Codex verdict: FAIL ${OLD}`, submittedAt: '2024-12-01T00:00:00Z', ...edited });
+    expect(codexStatus([humanEdited], null, HEAD).state).toBe('none');
+    const files = ['package.json'];
+    expect(gate({ files, reviews: [reviewerA(), reviewerB(), blip(NATIVE_SUMMARY), humanEdited, codex()] }).pass).toBe(true);
+  });
+
+  it('an old edited comment that names no sha is superseded only by a trusted PASS on this head strictly after it', () => {
+    const wiped = codex({ commitId: null, body: 'Codex Review Summary', submittedAt: '2024-12-01T00:00:00Z', ...edited });
+    const passAt = (at: string) => codex({ submittedAt: at });
+    expect(codexStatus([wiped, passAt('2024-12-01T03:00:00Z')], null, HEAD)).toMatchObject({ state: 'pass' });
+    expect(codexStatus([wiped, passAt('2024-12-01T02:00:00Z')], null, HEAD).state).toBe('fail');
+    expect(codexStatus([wiped, passAt('2024-12-01T01:00:00Z')], null, HEAD).state).toBe('fail');
+    expect(codexStatus([wiped], null, HEAD).state).toBe('fail');
+  });
+
+  it('an untrusted item on the current head still blocks, even next to a later PASS', () => {
+    const pass = codex({ submittedAt: '2024-12-01T05:00:00Z' });
+    expect(codexStatus([codex({ commitId: HEAD, body: 'Codex Review', threadResolved: true, ...edited }), pass], null, HEAD).state).toBe('fail');
+    expect(codexStatus([codex({ commitId: HEAD, body: 'Codex Review', threadResolved: true, editUnchecked: true }), pass], null, HEAD).state).toBe('fail');
+    expect(codexStatus([codex({ commitId: null, body: `Codex verdict: FAIL ${HEAD}`, ...edited }), pass], null, HEAD).state).toBe('pass');
+    expect(codexStatus([codex({ commitId: null, body: `see ${HEAD.slice(0, 8)} for the head`, ...edited })], null, HEAD).state).toBe('fail');
   });
 
   it('with Reviewer A and B passing, each of the three paths still blocks HIGH', () => {

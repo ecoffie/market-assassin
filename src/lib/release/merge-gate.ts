@@ -243,6 +243,18 @@ function signalVerdict(body: string, headSha: string): NativeCodexVerdict {
   return null;
 }
 
+/** True when the body names at least one commit sha (7+ hex) and none of them is the head. */
+function namesOnlyOtherShas(body: string, headSha: string): boolean {
+  const head = headSha.toLowerCase();
+  const tokens = body.match(/\b[0-9a-f]{7,40}\b/gi) ?? [];
+  return tokens.length > 0 && tokens.every((t) => !head.startsWith(t.toLowerCase()) && !t.toLowerCase().startsWith(head));
+}
+
+/** A trusted Codex verdict on the head strictly after both the creation and the last edit of an older conversation comment. */
+function supersededBy(r: PullReview, latest: { at: string } | undefined): boolean {
+  return !!latest && latest.at > r.submittedAt && (!r.lastEditedAt || latest.at > r.lastEditedAt);
+}
+
 export type CodexState = 'pass' | 'fail' | 'none';
 
 /**
@@ -270,7 +282,11 @@ export function codexStatus(reviews: PullReview[], login: string | null | undefi
   if (fails.some((f) => !latest || f.at >= latest.at)) return { state: 'fail', reason: `${who} verdict on ${headSha.slice(0, 9)} is FAIL` };
   // Any Codex item on this head that was edited by someone else, or whose edit history could not be read, fails closed
   // whether or not a verdict can still be parsed from it: the edit may be what removed the FAIL.
-  if (untrusted.length) return { state: 'fail', reason: `${who} has an edited or unverified item on ${headSha.slice(0, 9)}` };
+  // A conversation comment has no commit, so every Codex comment the PR ever had is in `onHead`. One whose body names
+  // only other SHAs was about an older head, and one a fresh trusted PASS on this head post-dates is superseded. A new
+  // push must not be wedged by either. An untrusted item tied to this head (commitId === head) always blocks.
+  const stillBlocking = untrusted.filter((r) => !(r.commitId === null && (namesOnlyOtherShas(r.body ?? '', headSha) || supersededBy(r, latest))));
+  if (stillBlocking.length) return { state: 'fail', reason: `${who} has an edited or unverified item on ${headSha.slice(0, 9)}` };
   if (onHead.some((r) => r.commitId !== null && r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { state: 'fail', reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
   if (!latest) return { state: 'none', reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   if (onHead.some((r) => r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { state: 'fail', reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
@@ -373,25 +389,35 @@ export function reviewerHeaderVerdict(body: string, headSha: string): { role: 'A
   return loose ? { ...loose, strict: false } : null;
 }
 
-const LOOSE_START = /^(?:#{1,6}\s*)?[*_`\s]*Reviewer\s+([AB])\b/i;
-const LOOSE_BLOCK = /\b(FAIL|NEEDS\s+CHANGES)\b/i;
+const NOT_WORD = '(?![\\w-])';
+const LOOSE_VERDICT = '(?:FAIL|NEEDS\\s+CHANGES)';
+const WRAP = '[*_`\\s]*';
+const ROLE = 'Reviewer\\s+([AB])';
+/** The three places a verdict token sits. `FAIL` anywhere else on the line (a note, a hyphenated word) is not one. */
+const LOOSE_FORMS: RegExp[] = [
+  new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}(?:\\([^)]*\\))?\\s*[—–-]+\\s*${WRAP}(?:delta\\s+)?${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
+  new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}\\b.*?\\bverdict:${WRAP}${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
+  new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}\\([^)]*\\)\\s*review at\\s+[\`]?[0-9a-f]{7,40}[\`]?\\s*:${WRAP}${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
+];
 
 /**
- * A first line that starts with `Reviewer A|B`, says FAIL or NEEDS CHANGES (any case, markdown allowed), and carries a
- * sha of 7+ hex characters that prefixes the head. This reads what the strict forms do not (trailing text, `**FAIL**`,
- * a backticked or short sha), and only ever blocks: a PASS never counts from it. A FAIL that goes unread because of
- * formatting is the failure this gate must not have.
+ * A first line that starts with `Reviewer A|B` and whose VERDICT token is FAIL or NEEDS CHANGES (any case, wrapped
+ * in ** or backticks): directly after the role or model and a dash (before `@sha`), after `verdict:`, or after
+ * `review at <sha>:`. It must also carry a sha of 7+ hex characters that prefixes the head (backticks fine). Text after
+ * the verdict is ignored, but `fail` inside a note or a hyphenated word (fail-open) and a PASS verdict never match.
+ * It only ever blocks: a PASS never counts from it. A FAIL that goes unread because of formatting is the failure this
+ * gate must not have; a shaless one is ignored.
  */
 function looseBlockingHeader(line: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind } | null {
-  const start = LOOSE_START.exec(line);
-  if (!start || !LOOSE_BLOCK.test(line)) return null;
+  const form = LOOSE_FORMS.map((re) => re.exec(line)).find((m) => m !== null);
+  if (!form) return null;
   const head = headSha.toLowerCase();
   const names = (line.match(/[0-9a-f]{7,40}/gi) ?? []).filter((token) => head.startsWith(token.toLowerCase()));
   if (!names.length) return null;
-  const description = /Reviewer\s+[AB]\s*\(([^)]*)\)/i.exec(line)?.[1]
-    ?? /model:\s*(.+?)\s+[—–-]+\s+(?:head|verdict)\b/i.exec(line)?.[1]
+  const description = new RegExp(`${ROLE}[*_\`]*\\s*\\(([^)]*)\\)`, 'i').exec(line)?.[2]
+    ?? /model:\s*([^,—–]+?)\s*(?:,|\s+[—–-]+\s|$)/i.exec(line)?.[1]
     ?? '';
-  return { role: start[1]!.toUpperCase() as 'A' | 'B', description, verdict: 'FAIL' };
+  return { role: form[1]!.toUpperCase() as 'A' | 'B', description, verdict: 'FAIL' };
 }
 
 function strictHeaderVerdict(line: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind } | null {
