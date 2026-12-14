@@ -7,6 +7,7 @@ import { sendEmail } from '@/lib/send-email';
 import { getPartnerReferralByCode } from '@/lib/mindy/partner-referrals';
 import { enqueuePendingSignup } from '@/lib/resilience/signup-queue';
 import { normalizeAttribution, pushLeadToGhl, isYouTubeSource } from '@/lib/mindy/lead-attribution';
+import { notifySalesOfSignup } from '@/lib/sales/signup-alert';
 import { signupEmailFormatError, isInvalidRecipientError, MISTYPED_EMAIL_MESSAGE } from '@/lib/mindy/signup-email';
 import {
   logSignupEvent, logSignupFailed, logExistingAccountRedirect, extractIpAddress, extractUserAgent,
@@ -314,6 +315,7 @@ export async function POST(request: NextRequest) {
           eventType: SignupEventType.SIGNUP_COMPLETED, status: 'success', source: signupSource, userEmail: email,
           metadata: { queued: true },
         }).catch(() => {});
+        await notifySalesOfSignup({ email, source: signupSource, attribution, referralCode, queued: true });
         return NextResponse.json({ success: true, message: QUEUED_MESSAGE, queued: true });
       }
       logSignupFailed(signupSource, new Error('database unavailable: setup link and queue both failed'), email).catch(() => {});
@@ -384,6 +386,8 @@ export async function POST(request: NextRequest) {
         eventType: SignupEventType.SIGNUP_COMPLETED, status: 'success', source: signupSource, userEmail: email,
         metadata: { link_type: link.type, utm_source: attribution.utm_source || null },
       }).catch(() => {});
+      // Tell sales about the new account (no-op unless SALES_SIGNUP_SLACK_WEBHOOK_URL is set).
+      await notifySalesOfSignup({ email, source: signupSource, attribution, referralCode });
     } else {
       logExistingAccountRedirect(signupSource, email).catch(() => {});
     }
