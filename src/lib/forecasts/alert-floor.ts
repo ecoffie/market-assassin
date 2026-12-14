@@ -61,10 +61,12 @@ export function decideFloorChange(prev: FloorRow | null, change: FloorChange): F
 export async function applyFloorChange(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any, change: FloorChange, opts: { dryRun: boolean },
-): Promise<FloorDecision & { wrote?: boolean }> {
+): Promise<FloorDecision & { wrote?: boolean; readError?: DbError }> {
   const { data: prev, error: pe } = await db.from('forecast_publisher_alert_floor')
     .select('source_agency, state, alertable_after').eq('source_agency', change.source_agency).limit(1).maybeSingle();
-  if (pe) return { ok: false, error: `read floor: ${pe.message}` };
+  // readError keeps the structured error of the INITIAL floor read, so a caller can tell "the table does not exist"
+  // apart from a write failure or a permission error that merely names the table.
+  if (pe) return { ok: false, error: `read floor: ${pe.message}`, readError: { code: pe.code ?? null, message: pe.message ?? null } };
   const d = decideFloorChange((prev as FloorRow | null) ?? null, change);
   if (!d.ok || d.noop || opts.dryRun) return { ...d, wrote: false };
   const { error: we } = await db.from('forecast_publisher_alert_floor')
@@ -84,12 +86,24 @@ export async function publisherLastCreatedAt(db: any, source: string): Promise<{
   return { at: (data?.created_at as string | undefined) ?? null };
 }
 
+export type DbError = { code?: string | null; message?: string | null };
+
+/** The floor table itself, quoted as PostgREST/Postgres name it — never forecast_publisher_alert_floor_log. */
+const FLOOR_TABLE_QUOTED = /["'](?:public\.)?forecast_publisher_alert_floor["']/;
+
 /**
- * The floor table does not exist: 20260924_saved_search_forecast_watermark.sql is not applied. Same test the daily
- * sync's insert guard uses (writer.ts guardForecastInserts → "floor table absent (pre-migration)").
+ * The floor table does not exist: 20260924_saved_search_forecast_watermark.sql is not applied.
+ * Confirmed absence only: an undefined-table error (42P01, or PostgREST PGRST205 "not in the schema cache") that names
+ * THE floor table. A permission error (42501), any other code, or an error about the _log table is NOT absence.
  */
-export const isFloorTableAbsent = (message: string | null | undefined) =>
-  /42P01|PGRST205|forecast_publisher_alert_floor|does not exist|schema cache/i.test(String(message ?? ''));
+export function isFloorTableAbsent(err: DbError | null | undefined): boolean {
+  if (!err) return false;
+  const code = String(err.code ?? '');
+  const message = String(err.message ?? '');
+  const undefinedTable = code === '42P01' || code === 'PGRST205'
+    || (!code && /relation .* does not exist|could not find the table .* in the schema cache/i.test(message));
+  return undefinedTable && FLOOR_TABLE_QUOTED.test(message);
+}
 
 /**
  * The ONLY sanctioned path for a historical onboarding / backfill of ONE publisher:
@@ -104,7 +118,8 @@ export const isFloorTableAbsent = (message: string | null | undefined) =>
  * BEFORE the floor migration (the floor table does not exist): nothing is alertable yet (saved-search Forecast reads
  * floors that do not exist, and its canonical engine is off), and the database guard trigger does not exist either. The
  * daily sync already loads in this state (guardForecastInserts → allow), so a backfill does the same: load → reconcile →
- * report state 'loaded_without_floor' and the boundary, with no floor written. When the migration is applied, floors are
+ * report state 'loaded_without_floor' and the boundary, with no floor written. Only a CONFIRMED absence on the initial
+ * floor read takes this path (isFloorTableAbsent: 42P01/PGRST205 naming the floor table itself). When the migration is applied, floors are
  * seeded at cutover (scripts/forecast-publisher-floor.ts --seed); a publisher onboarded here needs its code in
  * FORECAST_SOURCE_AGENCY_CODES by then. Any OTHER floor read error still refuses the load (fail closed).
  */
@@ -115,7 +130,7 @@ export async function runPublisherBackfill<T>(
   reconcile: (result: T) => Promise<{ ok: boolean; detail?: string }>,
 ): Promise<{ result: T; state: 'suspended_awaiting_activation' | 'loaded_without_floor'; proposedFloor: string }> {
   const s = await applyFloorChange(db, { kind: 'suspend', source_agency: source, reason: `backfill start: ${reason}`, set_by: setBy }, { dryRun: false });
-  if (!s.ok && isFloorTableAbsent(s.error)) {
+  if (!s.ok && isFloorTableAbsent(s.readError)) {
     const result = await load();
     const rec = await reconcile(result);
     if (!rec.ok) throw new Error(`backfill for ${source} did not reconcile: ${rec.detail ?? 'no detail'}`);

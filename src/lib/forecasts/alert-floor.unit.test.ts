@@ -124,12 +124,12 @@ describe('the ordinary sync can never move a floor', () => {
 
 describe('runPublisherBackfill BEFORE the floor migration (20260924 not applied; measured 2026-12-13: PGRST205)', () => {
   /** The floor table does not exist; agency_forecasts does. */
-  function noFloorTable(lastCreatedAt: string | null, floorError = "Could not find the table 'public.forecast_publisher_alert_floor' in the schema cache") {
+  function noFloorTable(lastCreatedAt: string | null, floorError = "Could not find the table 'public.forecast_publisher_alert_floor' in the schema cache", floorCode = 'PGRST205') {
     const from = (t: string) => {
       const q: Record<string, unknown> = {};
       for (const m of ['select', 'eq', 'limit', 'order']) q[m] = () => q;
       q.maybeSingle = async () => (t === 'forecast_publisher_alert_floor'
-        ? { data: null, error: { code: 'PGRST205', message: floorError } }
+        ? { data: null, error: { code: floorCode, message: floorError } }
         : { data: lastCreatedAt ? { created_at: lastCreatedAt } : null, error: null });
       q.upsert = async () => { throw new Error('must not write a floor'); };
       return q;
@@ -149,15 +149,39 @@ describe('runPublisherBackfill BEFORE the floor migration (20260924 not applied;
     await expect(runPublisherBackfill(noFloorTable(null), 'USPTO', 'x', 'unit', async () => 0, async () => ({ ok: true })))
       .rejects.toThrow('holds 0 rows');
   });
-  it('any OTHER floor read error still refuses the load (fail closed)', async () => {
+  it('any OTHER floor read error still refuses the load (fail closed) — even one that names the floor table', async () => {
+    for (const [msg, code] of [
+      ['permission denied for table forecast_publisher_alert_floor', '42501'],
+      ['permission denied for table x', '42501'],
+      ['relation "public.forecast_publisher_alert_floor_log" does not exist', '42P01'],
+      ['connection terminated', ''],
+    ] as const) {
+      let loaded = false;
+      await expect(runPublisherBackfill(noFloorTable('2025-06-13T15:00:00Z', msg, code), 'DHS', 'x', 'unit',
+        async () => { loaded = true; }, async () => ({ ok: true }))).rejects.toThrow('cannot suspend');
+      expect(loaded).toBe(false);
+    }
+  });
+  it('a WRITE failure after a successful floor read never takes the no-floor path', async () => {
     let loaded = false;
-    await expect(runPublisherBackfill(noFloorTable('2025-06-13T15:00:00Z', 'permission denied for table x'), 'DHS', 'x', 'unit',
-      async () => { loaded = true; }, async () => ({ ok: true }))).rejects.toThrow('cannot suspend');
+    const from = (t: string) => {
+      const q: Record<string, unknown> = {};
+      for (const m of ['select', 'eq', 'limit', 'order']) q[m] = () => q;
+      q.maybeSingle = async () => ({ data: t === 'forecast_publisher_alert_floor' ? { source_agency: 'DHS', state: 'active', alertable_after: '2025-01-01T00:00:00Z' } : null, error: null });
+      q.upsert = async () => ({ error: { code: '42P01', message: 'relation "public.forecast_publisher_alert_floor" does not exist' } });
+      return q;
+    };
+    await expect(runPublisherBackfill({ from }, 'DHS', 'x', 'unit', async () => { loaded = true; }, async () => ({ ok: true })))
+      .rejects.toThrow('cannot suspend');
     expect(loaded).toBe(false);
   });
-  it('recognises the absent-table errors the daily sync already allows', () => {
-    expect(isFloorTableAbsent("Could not find the table 'public.forecast_publisher_alert_floor' in the schema cache")).toBe(true);
-    expect(isFloorTableAbsent('42P01 relation does not exist')).toBe(true);
-    expect(isFloorTableAbsent('permission denied')).toBe(false);
+  it('recognises only confirmed absence of the floor table itself', () => {
+    expect(isFloorTableAbsent({ code: 'PGRST205', message: "Could not find the table 'public.forecast_publisher_alert_floor' in the schema cache" })).toBe(true);
+    expect(isFloorTableAbsent({ code: '42P01', message: 'relation "public.forecast_publisher_alert_floor" does not exist' })).toBe(true);
+    expect(isFloorTableAbsent({ code: '42P01', message: 'relation "forecast_publisher_alert_floor" does not exist' })).toBe(true);
+    expect(isFloorTableAbsent({ code: '42501', message: 'permission denied for table forecast_publisher_alert_floor' })).toBe(false);
+    expect(isFloorTableAbsent({ code: '42P01', message: 'relation "public.forecast_publisher_alert_floor_log" does not exist' })).toBe(false);
+    expect(isFloorTableAbsent({ code: '42P01', message: 'relation does not exist' })).toBe(false);
+    expect(isFloorTableAbsent(null)).toBe(false);
   });
 });
