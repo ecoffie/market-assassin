@@ -154,6 +154,15 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedPeople('Contact John Michael Smith, Small Business Specialist.', 'NAICS 561720')).toEqual(['John Michael Smith']);
   });
 
+  it('a name suffix is not the surname; a place in the previous sentence is not tied to the office (Codex #3370)', async () => {
+    const { ungroundedPeople, ungroundedOffices } = await import('./grounding');
+    expect(ungroundedPeople('Contact John Doe Jr., Small Business Specialist.', 'John Smith Jr.')).toEqual(['John Doe']);
+    expect(ungroundedPeople('Contact John Doe Jr., Small Business Specialist.', 'POC: John Doe Jr.')).toEqual([]);
+    expect(ungroundedPeople('Contact John Doe, Small Business Specialist.', 'Doe, John Jr')).toEqual([]);
+    expect(ungroundedOffices('The buyer is Fort Bragg. Small Business Office contacts were not returned.', 'Fort Bragg')).toEqual([]);
+    expect(ungroundedOffices('Call the Ft. Bragg Small Business Office.', 'Fort Bragg')).toEqual(['Ft. Bragg Small Business Office']);
+  });
+
   it('groundingViolations carries all three', async () => {
     const { groundingViolations } = await import('./grounding');
     const v = groundingViolations('Contact: John Doe at the Fort Bragg Small Business Office via IMCOM.', ev);

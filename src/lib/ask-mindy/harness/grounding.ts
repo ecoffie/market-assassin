@@ -156,7 +156,10 @@ export function ungroundedOffices(answer: string, evidence: string): string[] {
   answer = answer.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
   for (const m of answer.matchAll(GENERIC_OFFICE)) {
     const office = m[1];
-    const before = answer.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0);
+    // The place before the office stays in the office's own sentence ("... Fort Bragg. Small Business Office contacts"
+    // ties nothing); "Ft." and "U.S." are not a sentence end.
+    const before = answer.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0)
+      .replace(/^[\s\S]*(?<!\b(?:Ft|St|Mt|Jr|Sr|Dr|U\.S))[.!?]\s+/, '');
     // The place after the office ends with its sentence ("... at Fort Bragg. Email them"); "Ft." and "U.S." are not an end.
     const after = answer.slice((m.index ?? 0) + office.length, (m.index ?? 0) + office.length + 80)
       .replace(/(?<!\b(?:Ft|St|Mt|Jr|Sr|Dr|U\.S))[.!?](?=\s|$)[\s\S]*$/, '');
@@ -210,10 +213,13 @@ function personInEvidence(first: string, last: string, ev: string): boolean {
 }
 
 export function ungroundedPeople(answer: string, evidence: string): string[] {
-  const ev = ` ${norm(evidence)} `;
+  // A name suffix (Jr., Sr., II-IV) is never the surname: dropped on both sides, so "John Doe Jr." is checked as
+  // John Doe and "John Smith Jr." in the evidence never grounds him.
+  const ev = ` ${norm(evidence)} `.replace(/ (?:jr|sr|ii|iii|iv)(?= )/g, '');
   const out = new Set<string>();
   // Markdown emphasis and links ("John **Doe**", "[John Doe](mailto:...)") must not split a name.
-  answer = answer.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
+  answer = answer.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '')
+    .replace(/,?[ \t]+(?:Jr|Sr)\.?(?![\w])|[ \t]+(?:II|III|IV)\b/g, '');
   // A lookahead so candidates overlap: "Contact John Doe" must still try "John Doe" after "Contact John" fails.
   const person = /\b(?=([A-Z][a-z]+(?:\s+[A-Z]\.?)?\s+(?:[A-Z][a-z]+(?:-[A-Z][a-z]+)?|[A-Z]'[A-Z][a-z]+|Mc[A-Z][a-z]+))\b)/g;
   for (const line of answer.split(/\n/)) {
