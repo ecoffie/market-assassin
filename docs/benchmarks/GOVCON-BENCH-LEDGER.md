@@ -199,6 +199,14 @@ Read-only sizing, public data only. Pending review; this is not a build.
   never an alarm. Pick the threshold on held-out + fresh, and report fresh v3 at it as the unseen score. Waiting for an
   executor with BigQuery; low priority behind B2.
 
+#### Fresh v4 head-to-head: Mindy vs plain Haiku (2026-12-14) — FAIL on the pre-registered mark
+
+New FY2026 draw (153 records: 3 the checks flag + 150 random of 872), labelled blind by Antigravity (23 errors, 125 clean, 5
+excluded). Pass mark frozen before any model call: the Mindy arm (checks OR Haiku given Mindy's award record) must catch more
+errors than plain Haiku with no more false alarms. Result: 19/23 vs 20/23 caught, 14/125 vs 27/125 false alarms: **FAIL**. Mindy's
+data halved Haiku's false alarms for one fewer catch (58% of its flags were errors vs 43%), reported as an observation only. Rule
+checks alone: 3/23, 0 false. $0.19 spent. Record: `docs/benchmarks/runs/2026-12-14/fresh-v4/results.md`.
+
 ### T4 Incumbent retention — design (2026-12-06)
 
 - Question each system answers: given what was public about 6 months before the contract ended (incumbent, value,
