@@ -1,190 +1,14 @@
 /**
- * Mindy Agent Harness v2 inside Ask Mindy research mode (ASK_MINDY_HARNESS, default off, preview only).
- *
- * Eric, 2026-12-12: "the harness is proven; stop testing on OpenRouter and reproduce its results inside the Mindy app."
- * This is a port of the evaluated harness v2 (scripts/eval/mcp-arm/harness-v2.mts on the held-out branch
- * claude/kind-lovelace-brbw9s, frozen at dbb99cad8) into the research loop, plus one check v2 missed: every company,
- * office, installation or program name in the answer must appear in the tool results, or the answer goes back once
- * for a fix (v2's one invented name on the held-out set was "Fort Worth District").
- *
- * Mindy's code, not the model, decides:
- *  - which evidence the question needs (question type -> CORE and SUPPORTING requirements);
- *  - whether it was gathered (status per requirement, from each tool's result_state);
- *  - whether the answer may ship (up to 2 continuations for a CORE gap, one final step that keeps the draft's records,
- *    one claim-check rewrite for figures, contacts, absence claims, unavailable-as-zero and unsourced names).
- * The model investigates and writes. Research mode's limits (calls, deadline) still apply on top.
+ * Grounding checks beyond the name check (names.ts), calibrated on saved B/R transcripts (never V1-V8 or held-out sets):
+ *  - acronyms that name an organisation no tool result mentions,
+ *  - a generic office type ("Small Business Office") tied to a specific place no record names it for,
+ *  - people named in a contact context who are in no evidence,
+ *  - order-free grounding for office and installation names: SAM writes "ENGINEER DISTRICT FORT WORTH" for what an
+ *    answer calls "Fort Worth District" (the Fort Worth root cause).
+ * Each finding goes through the existing claim-fix rewrite.
  */
-import { factViolations } from '@/lib/chat/eval/benchmark-grade';
 
-type Env = Record<string, string | undefined>;
-
-/** v2's evaluated settings: 20 model rounds, tool results up to 24k characters, at most 2 continuations. */
-export const HARNESS_MAX_STEPS = 20;
-export const HARNESS_RESULT_CHARS = 24_000;
-export const HARNESS_MAX_CONTINUATIONS = 2;
-export const HARNESS_VERSION = 'v2+names';
-/** In trace_usage notices, so an eval runner can confirm the harness answered (with RESEARCH_ENGINE_NOTICE). */
-export const HARNESS_NOTICE = 'engine:harness';
-
-/**
- * On only when ASK_MINDY_HARNESS=true and the account is on ASK_MINDY_HARNESS_ALLOWLIST (or it is '*'). Both are
- * environment settings only Eric changes; with either unset, every deployment (production included) is unchanged.
- * Rollout: a few staff and test accounts first, then '*'. Rollback: unset ASK_MINDY_HARNESS.
- */
-export function harnessEnabledFor(email: string | null | undefined, env: Env = process.env): boolean {
-  if (env.ASK_MINDY_HARNESS !== 'true' || !email) return false;
-  const list = (env.ASK_MINDY_HARNESS_ALLOWLIST || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-  return list.includes('*') || list.includes(email.trim().toLowerCase());
-}
-
-/** The model a harness turn runs on (ASK_MINDY_HARNESS_MODEL); null keeps the research model. */
-export const harnessModel = (env: Env = process.env): string | null => env.ASK_MINDY_HARNESS_MODEL?.trim() || null;
-/** Its effort (ASK_MINDY_HARNESS_EFFORT); null keeps the research effort. v2 was evaluated at medium. */
-export const harnessEffort = (env: Env = process.env): string | null => env.ASK_MINDY_HARNESS_EFFORT?.trim() || null;
-
-// ── Requirements (verbatim from v2) ──────────────────────────────────────────────────────────────────────────────
-export interface Requirement { id: string; need: string; tools: readonly string[]; core: boolean }
-interface Template { type: string; match: RegExp; requirements: Requirement[] }
-
-const OPEN = ['find_opportunities', 'search_sam_opportunities', 'search_agency_opps_by_office'];
-const RECOMPETE = ['get_expiring_contracts', 'find_opportunities', 'get_solicitation_incumbent', 'find_predecessor_award', 'match_recompete_sow'];
-const AWARDS = ['search_past_contracts', 'search_contractors', 'find_capable_contractors', 'get_contractor_profile', 'get_contractor_award_history', 'search_idv_contracts'];
-const COMPETITION = ['assess_market_depth', 'search_past_contracts', 'search_contractors', 'get_pricing_intel', 'search_idv_contracts'];
-const BUYERS = ['get_agency_spending_detail', 'search_past_contracts', 'get_naics_spending_by_year', 'get_agency_intel', 'understand_customer', 'search_agency_opps_by_office'];
-const CONTACTS = ['lookup_federal_osbp', 'get_sblo_contact', 'search_federal_contacts'];
-const GOALS = ['get_sba_goaling_share', 'get_legislation_status'];
-const EVENTS = ['search_federal_events', 'get_federal_event_series'];
-const COMPANY = ['capability_market_match', 'derive_company_keywords', 'lookup_sam_entity'];
-
-const r = (id: string, need: string, tools: string[], core: boolean): Requirement => ({ id, need, tools, core });
-
-/** Order matters: the first match wins, most specific first. */
-export const HARNESS_TEMPLATES: readonly Template[] = [
-  { type: 'event_plan', match: /\b(events?|industry days?|conferences?|outreach sessions?|matchmaking)\b/i, requirements: [
-    r('event', 'the specific event(s), with date and place', EVENTS, true),
-    r('demand', 'what the buyers there are buying now or soon (open notices, contracts coming back)', [...OPEN, 'get_expiring_contracts'], true),
-    r('people', 'who to meet: the small business office or named buyer contacts', CONTACTS, false),
-  ] },
-  { type: 'contact', match: /\b(who (should|do|can) i (call|contact|email|reach)|contacts?|introduction email|small business office|reach out|point of contact)\b/i, requirements: [
-    r('office', 'the buying office for that work and a named contact or small business office', CONTACTS, true),
-    r('demand', 'what that office buys now or soon (current contracts, open notices), to reference', [...OPEN, ...RECOMPETE, 'search_past_contracts'], true),
-  ] },
-  { type: 'recompete', match: /\b(coming back|expiring|expires?|recompet\w*|follow-on|ending soon|up for renewal)\b/i, requirements: [
-    r('recompete', 'the contracts coming back, with end dates and incumbents', RECOMPETE, true),
-    r('detail', 'their size and how they were competed (set-aside, offers received)', [...AWARDS, 'get_award_detail'], true),
-    r('open', 'any related open or forecast notices', [...OPEN, 'get_agency_forecasts'], false),
-  ] },
-  { type: 'competitor_landscape', match: /\b(competitors?|who (won|holds|has)|companies (won|hold)|incumbents?|only bidder|one bidder|sole source|single offer)\b/i, requirements: [
-    r('winners', 'the named companies that won or hold this work, with amounts and dates', AWARDS, true),
-    r('measured', 'how the work was competed: offers received, set-aside, sole source', [...COMPETITION, 'get_award_detail'], true),
-    r('current', 'which of those contracts are current or coming back', RECOMPETE, false),
-  ] },
-  { type: 'competition', match: /\b(least competition|less competition|crowded|easiest to win|competitive)\b/i, requirements: [
-    r('open', 'open opportunities in the market asked', OPEN, true),
-    r('recompete', 'contracts coming back and their incumbents', RECOMPETE, true),
-    r('measured', 'measured competition: offers received, bidder counts or incumbent concentration', COMPETITION, true),
-    r('buyers', 'which agencies or locations buy it, with contract sizes', BUYERS, false),
-  ] },
-  { type: 'eligibility_goal', match: /\b(sdvosb|8\(a\)|hubzone|wosb|edwosb|service-disabled|veteran-owned|set-asides?|small business share)\b/i, requirements: [
-    r('open', 'open set-aside opportunities for this status in the place asked', OPEN, true),
-    r('recompete', 'contracts of that kind coming back there, and their incumbents', RECOMPETE, true),
-    r('goal', 'the statutory goal and how agencies perform against it', GOALS, false),
-    r('contact', 'who to contact first (small business office)', CONTACTS, false),
-  ] },
-  { type: 'buyers', match: /\b(which (offices?|agencies|buyers|commands?)|who buys|buying offices?|how does .* buy)\b/i, requirements: [
-    r('offices', 'the named offices or agencies that buy this work, with what they spend or award', BUYERS, true),
-    r('examples', 'example awards from those offices and their contractors', AWARDS, true),
-    r('open', 'open or upcoming opportunities from those offices', [...OPEN, 'get_agency_forecasts'], false),
-  ] },
-  { type: 'company_market', match: /\b(market report|my company|capability statement|where (do|should) i start|new to government)\b/i, requirements: [
-    r('open', 'matching open opportunities', OPEN, true),
-    r('recompete', 'matching contracts coming back and their incumbents', RECOMPETE, true),
-    r('buyers', 'which agencies buy this work and how much', BUYERS, true),
-    r('company', 'what the company does and its codes or registration', COMPANY, false),
-  ] },
-  { type: 'open_search', match: /\b(opportunit\w*|open (notices?|solicitations?|projects?|bids?)|are there any|available)\b/i, requirements: [
-    r('open', 'the open notices that match, with deadlines and buyers', OPEN, true),
-    r('recompete', 'matching contracts coming back and their incumbents', RECOMPETE, false),
-  ] },
-];
-
-export function harnessRequirements(question: string): { type: string; requirements: Requirement[] } {
-  const t = HARNESS_TEMPLATES.find((x) => x.match.test(question));
-  return t ? { type: t.type, requirements: t.requirements } : { type: 'general', requirements: [r('evidence', 'retrieved evidence for every claim', [...OPEN, ...BUYERS], true)] };
-}
-
-/** The per-turn instruction (system, after the cache breakpoint). */
-export function harnessPrompt(reqs: readonly Requirement[]): string {
-  const core = reqs.filter((x) => x.core);
-  const extra = reqs.filter((x) => !x.core);
-  return [
-    "Mindy's minimum evidence requirements for this question. You may add dimensions; the required ones cannot be dropped:",
-    ...core.map((x) => `- required: ${x.need}`),
-    ...extra.map((x) => `- if useful: ${x.need}`),
-    'Lead the answer with the specific records you find (notice titles and numbers, incumbents, end dates, amounts, set-asides, named offices or contacts). Context comes after the records.',
-    'Name only companies, offices, installations and programs that appear in the tool results. Do not add a name from memory, even a well-known one.',
-  ].join('\n');
-}
-
-// ── Evidence status (computed in code from each tool's result_state) ─────────────────────────────────────────────
-export type EvidenceStatus = 'confirmed' | 'confirmed_zero' | 'partial' | 'unavailable' | 'not_investigated';
-const RANK: Record<EvidenceStatus, number> = { confirmed: 4, partial: 3, confirmed_zero: 2, unavailable: 1, not_investigated: 0 };
-
-export interface HarnessCall { tool: string; content: string; isError?: boolean }
-
-export function resultStatus(c: HarnessCall): EvidenceStatus {
-  if (c.isError || /^ERROR/.test(c.content)) return 'unavailable';
-  const s = c.content.match(/\\?"result_state\\?"\s*:\s*\\?"([a-z_]+)/)?.[1];
-  if (s === 'results') return 'confirmed';
-  if (s === 'partial' || s === 'filter_not_applied') return 'partial';
-  if (s === 'none_found') return 'confirmed_zero';
-  if (s === 'unavailable') return 'unavailable';
-  return c.content.trim().length > 40 ? 'confirmed' : 'unavailable'; // a tool without a result-state stamp that returned content
-}
-
-export interface RequirementStatus { id: string; need: string; core: boolean; status: EvidenceStatus; untried: string[] }
-
-export function evidenceStatus(reqs: readonly Requirement[], calls: readonly HarnessCall[]): RequirementStatus[] {
-  return reqs.map((q) => {
-    let best: EvidenceStatus = 'not_investigated';
-    const used = calls.filter((c) => q.tools.includes(c.tool));
-    for (const c of used) { const s = resultStatus(c); if (RANK[s] > RANK[best]) best = s; }
-    return { id: q.id, need: q.need, core: q.core, status: best, untried: q.tools.filter((t) => !used.some((c) => c.tool === t)) };
-  });
-}
-
-const words = (s: EvidenceStatus) => s.replace('_', ' ');
-
-/** Continue only for a CORE requirement that was not investigated, or partial/unavailable with an untried tool. */
-export function continuationNote(st: readonly RequirementStatus[], draft: string): string | null {
-  const gaps = st.filter((s) => s.core && (s.status === 'not_investigated' || ((s.status === 'partial' || s.status === 'unavailable') && s.untried.length)));
-  if (!gaps.length) return null;
-  return [
-    'Mindy evidence check: a required part of this question still needs evidence:',
-    ...gaps.map((g) => `- ${g.need}: ${words(g.status)}${g.untried.length ? `; tools not yet used for it: ${g.untried.slice(0, 3).join(', ')}` : ''}`),
-    'Investigate it now with the tools (use what earlier results showed; do not repeat an identical call). A none-found result is an acceptable answer.',
-    'Then return your answer. Your current draft is below. Keep every specific record in it (notices, incumbents, end dates, amounts, set-asides, offices, contacts) and add what the new evidence shows. Do not remove records to make room.',
-    '--- CURRENT DRAFT ---', draft, '--- END DRAFT ---',
-  ].join('\n');
-}
-
-export function finalStepNote(st: readonly RequirementStatus[], draft: string): string {
-  const open = st.filter((s) => s.status !== 'confirmed');
-  return [
-    'Write the final answer. Start from your draft below and keep every specific record in it. Remove any company, office, installation or program name that does not appear in the tool results.',
-    open.length ? `Close with at most three short lines on what could not be established: ${open.map((s) => `${s.need} (${words(s.status)})`).join('; ')}.` : 'Every required part has evidence; no closing section is needed.',
-    '--- CURRENT DRAFT ---', draft, '--- END DRAFT ---',
-  ].join('\n');
-}
-
-export const claimFixNote = (violations: readonly string[]) =>
-  `Mindy claim check: these figures, dates, contacts or names are not in the tool evidence: ${violations.slice(0, 12).join('; ')}. Remove only these, or replace them with values from the tool results. Keep every other record and sentence exactly as it is, and return the full answer.`;
-
-// ── Name check (new in the port) ─────────────────────────────────────────────────────────────────────────────────
 const CORP_SUFFIX = /^(llc|l l c|inc|incorporated|corp|corporation|co|company|ltd|llp|lp|pllc|pc|jv)$/;
-/** Agency acronyms the answer puts in front of a place ("VA Memphis"). Not Fort or Camp: those name a place. */
-const AGENCY_HEAD = /^(va|nasa|usace|gsa|dla|dod|doe|dhs|doj|epa|faa|nps|usda)$/;
-const ORG_HEAD = /^(fort|ft|camp|nasa|va|usace|gsa|dla|doe|doj|dhs|epa|directorate|bureau|institute)$/;
 const ORG_TAIL = /^(llc|inc|incorporated|corp|corporation|company|ltd|llp|pllc|jv|group|services|solutions|technologies|systems|associates|partners|enterprises|contractors|construction|industries|consulting|international|district|command|center|centre|base|station|office|division|directorate|program|programme|laboratory|lab|yard|depot|arsenal|activity|facility|hospital|agency|administration|service|installation|squadron|wing|brigade|battalion|garrison|region|headquarters|institute|bureau|corps|works)$/;
 /** Words that alone never make a name specific ("Contracting Office", "Small Business Programs"). */
 const GENERIC = new Set(('the of and for in at on to a an & contracting contract contracts office offices small business programs program federal government '
@@ -204,41 +28,12 @@ const GENERIC = new Set(('the of and for in at on to a an & contracting contract
 const norm = (s: string) => s.toLowerCase().replace(/['’]/g, '').replace(/\b([a-z])\.(?=[a-z]\.)/g, '$1').replace(/\b([a-z])\.(?![a-z])/g, '$1')
   .replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/\blimited liability company\b/g, 'llc').replace(/\bl l c\b/g, 'llc').replace(/\bsvcs\b/g, 'services').replace(/\bsvc\b/g, 'service').replace(/\blab\b/g, 'laboratory').trim();
 
-/**
- * Candidate entity names in the answer: Title-Case runs of 2+ words (or one word plus a corporate suffix) that start
- * with an installation word or end with an organisation word, and carry at least one non-generic word.
- */
-export function entityNames(answer: string): string[] {
-  // Table cells and lines are hard breaks: a name never runs across them.
-  const text = answer.replace(/\]\([^)]*\)/g, ' ').replace(/\[[0-9, ]+\]/g, ' ').replace(/[*_#>`[\]]/g, ' ').replace(/[|:;()]/g, '\n').replace(/[.!?,](?=\s|$)/g, '\n');
-  const run = /\b([A-Z][A-Za-z0-9&.'’-]*(?:[ \t]+(?:of|and|for|&|de|[A-Z][A-Za-z0-9&.'’-]*))*[ \t]+[A-Z][A-Za-z0-9&.'’-]*)/g;
-  const out = new Set<string>();
-  for (const m of text.matchAll(run)) {
-    // "Fort Bragg's" / "Fort Bragg-area" name Fort Bragg.
-    let toks = m[1].split(/\s+/).map((t) => t.replace(/['’]s$/i, '').replace(/-(area|based|specific|wide|region|level|related)$/i, ''));
-    // A place named inside a longer run ("MICC Fort Liberty"): check from the installation word on.
-    const at = toks.findIndex((t, i) => i > 0 && /^(fort|ft|camp)$/i.test(t));
-    if (at > 0) toks = toks.slice(at);
-    // Trailing common words are not part of the name ("Fort Bragg Army", "Fort Bragg OSBPs"); an organisation word stays.
-    while (toks.length > 2 && GENERIC.has(norm(toks[toks.length - 1])) && !ORG_TAIL.test(norm(toks[toks.length - 1]))) toks = toks.slice(0, -1);
-    while (toks.length && /^(the|of|and|for|&)$/i.test(toks[0])) toks = toks.slice(1);
-    while (toks.length && /^(of|and|for|the|&)$/i.test(toks[toks.length - 1])) toks = toks.slice(0, -1);
-    if (toks.length < 2) continue;
-    const n = toks.map((t) => norm(t)).filter(Boolean);
-    if (n.length < 2) continue;
-    if (!ORG_HEAD.test(n[0]) && !ORG_TAIL.test(n[n.length - 1])) continue;
-    if (n.every((w) => GENERIC.has(w) || /\d/.test(w) || CORP_SUFFIX.test(w) || ORG_TAIL.test(w) || ORG_HEAD.test(w))) continue;
-    out.add(toks.join(' ').replace(/[.,;:]+$/, ''));
-  }
-  return [...out];
-}
 
-/** Names in the answer that no tool result, customer message or attached file contains (case and punctuation ignored). */
 /**
  * Evidence split into short fields (a line, one JSON object, one JSON value, a table cell), normalised, with the
  * abbreviations SAM and FPDS use in office names spelled out ("ENDIST FT WORTH" -> "engineer district fort worth").
  */
-function evidenceFields(evidence: string): string[] {
+export function evidenceFields(evidence: string): string[] {
   return joinJsonLines(evidence)
     .split(/\n|\}\s*,?\s*\{|"\s*[,:]\s*"|\t|\|/)
     .map((f) => ` ${expandOfficeAbbrev(norm(f))} `)
@@ -283,7 +78,7 @@ const MAX_FIELD_CHARS = 120;
  * field, in any order. SAM writes "US ARMY ENGINEER DISTRICT FORT WORTH" for what an answer calls "Fort Worth
  * District". Needs two or more words, at least one of them specific, so generic words alone never ground a name.
  */
-function groundedOrderFree(name: string, fields: string[]): boolean {
+export function groundedOrderFree(name: string, fields: string[]): boolean {
   const words = expandOfficeAbbrev(norm(name)).split(' ').filter((w) => w && !ORDER_FREE_SKIP.has(w));
   // Office names only: "River Stone LLC" and "Stone River LLC" can be different companies, so word order counts there.
   if (!words.some((w) => OFFICE_WORD.test(w)) || words.some((w) => CORP_SUFFIX.test(w) || COMPANY_TAIL.test(w))) return false;
@@ -294,29 +89,10 @@ function groundedOrderFree(name: string, fields: string[]): boolean {
 /** A place-and-office name written in lower case ("the fort bliss garrison"), which the Title-Case scan cannot see. */
 const LOWER_PLACE_OFFICE = /(?<![A-Za-z])((?:fort|camp)\s+[a-z]+(?:\s+[a-z]+)?\s+(?:district|garrison))\b/g;
 
-export function ungroundedNames(answer: string, evidence: string): string[] {
-  const ev = ` ${norm(evidence)} `;
-  const fields = evidenceFields(evidence);
-  const lower = [...answer.matchAll(LOWER_PLACE_OFFICE)].map((m) => m[1]);
-  return [...entityNames(answer), ...lower].filter((name) => {
-    if (groundedOrderFree(name, fields)) return false;
-    const n = norm(name).split(' ');
-    // An agency shorthand ("VA Memphis", "NASA Stennis"): every specific word of it is in the evidence.
-    if (AGENCY_HEAD.test(n[0]) && n.slice(1).filter((w) => !GENERIC.has(w) && !AGENCY_HEAD.test(w)).every((w) => ev.includes(` ${w} `))) return false;
-    // The name, or the name with leading sentence words dropped ("Contact Fort Worth District"), is in the evidence.
-    for (let i = 0; i <= n.length - 2; i++) if (ev.includes(` ${n.slice(i).join(' ')} `)) return false;
-    // A corporate suffix the answer added or dropped ("Acme Fire LLC" vs "ACME FIRE, L.L.C.") does not make a new name.
-    let core = n;
-    while (core.length > 1 && CORP_SUFFIX.test(core[core.length - 1])) core = core.slice(0, -1);
-    return !(core.length < n.length && core.length >= 2 && ev.includes(` ${core.join(' ')} `));
-  });
+/** Place-and-office names written in lower case, which a Title-Case scan cannot see. */
+export function lowerPlaceOfficeNames(answer: string): string[] {
+  return [...answer.matchAll(LOWER_PLACE_OFFICE)].map((m) => m[1]);
 }
-
-// ── Acronyms, generic offices and people (follow-up to the name check) ────────────────────────────────────────────
-// The judge's "invented" list on the saved B/R transcripts was mostly things the Title-Case name check cannot see:
-// organisation acronyms ("IMCOM", "DPW", "OSBP"), a generic office presented as a real one ("Fort Bragg Small Business
-// Office", "Directorate of Public Works") and people ("John Doe"). Each check below flags only what the evidence
-// (tool results, the customer's message, attached files) does not contain.
 
 /** Acronyms that are vocabulary, not a claim about a specific organisation, vehicle or person. */
 const ACRONYM_VOCAB = new Set(('naics psc sam uei cage far dfars rfp rfq rfi rfps sow pws idiq bpa bpas gwac gwacs sdvosb vosb wosb edwosb hubzone '
@@ -472,57 +248,15 @@ export function ungroundedPeople(answer: string, evidence: string): string[] {
   return [...out];
 }
 
-/** Every claim-check finding: v2's fact checks plus the name check. */
-export function harnessViolations(answer: string, evidence: string): string[] {
+export const BAD_OFFICE = 'office not named in the tool results: ';
+export const BAD_ACRONYM = 'acronym not in the tool results: ';
+export const BAD_PERSON = 'person not in the tool results: ';
+
+/** Every finding of these checks, as claim-fix violations. */
+export function groundingViolations(answer: string, grounding: string): string[] {
   return [
-    ...factViolations({ answer, evidence }),
-    ...ungroundedNames(answer, evidence).map((n) => `name not in the tool results: ${n}`),
-    ...ungroundedOffices(answer, evidence).map((n) => `office not named in the tool results: ${n}`),
-    ...ungroundedAcronyms(answer, evidence).map((n) => `acronym not in the tool results: ${n}`),
-    ...ungroundedPeople(answer, evidence).map((n) => `person not in the tool results: ${n}`),
+    ...ungroundedOffices(answer, grounding).map((n) => `${BAD_OFFICE}${n}`),
+    ...ungroundedAcronyms(answer, grounding).map((n) => `${BAD_ACRONYM}${n}`),
+    ...ungroundedPeople(answer, grounding).map((n) => `${BAD_PERSON}${n}`),
   ];
 }
-
-// ── The completion gate ──────────────────────────────────────────────────────────────────────────────────────────
-export interface HarnessLogEntry {
-  step: number;
-  action: 'continue' | 'final_step' | 'claim_fix' | 'accept';
-  statuses?: Array<{ id: string; core: boolean; status: EvidenceStatus }>;
-  violations?: string[];
-}
-
-/**
- * The research loop calls `review` each time the model answers without calling a tool. It returns a note to send
- * the model back (research continues, tools stay on), or null to accept the answer. Stateful per turn.
- */
-export function createHarnessGate(question: string) {
-  const { type, requirements } = harnessRequirements(question);
-  const log: HarnessLogEntry[] = [];
-  let continuations = 0;
-  let finalised = false;
-  let rewritten = false;
-  let residual: string[] = [];
-  return {
-    type,
-    requirements,
-    prompt: harnessPrompt(requirements),
-    log,
-    get continuations() { return continuations; },
-    /** What the claim check still found in the accepted answer (traced; the route's own guards run after). */
-    get residual() { return residual; },
-    review(a: { draft: string; calls: readonly HarnessCall[]; evidence: string; step: number }): string | null {
-      const st = evidenceStatus(requirements, a.calls);
-      const statuses = st.map((s) => ({ id: s.id, core: s.core, status: s.status }));
-      const more = continuations < HARNESS_MAX_CONTINUATIONS ? continuationNote(st, a.draft) : null;
-      if (more) { continuations++; log.push({ step: a.step, action: 'continue', statuses }); return more; }
-      const allConfirmed = st.every((s) => s.status === 'confirmed');
-      if (!finalised && (continuations > 0 || !allConfirmed)) { finalised = true; log.push({ step: a.step, action: 'final_step', statuses }); return finalStepNote(st, a.draft); }
-      const v = harnessViolations(a.draft, a.evidence);
-      if (v.length && !rewritten) { rewritten = true; log.push({ step: a.step, action: 'claim_fix', violations: v.slice(0, 20) }); return claimFixNote(v); }
-      residual = v;
-      log.push({ step: a.step, action: 'accept', statuses, ...(v.length ? { violations: v.slice(0, 20) } : {}) });
-      return null;
-    },
-  };
-}
-export type HarnessGate = ReturnType<typeof createHarnessGate>;

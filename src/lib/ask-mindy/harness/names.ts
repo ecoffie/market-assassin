@@ -14,6 +14,8 @@
  * A name that fails goes through the existing claim-fix rewrite: the model removes it or replaces it from the results.
  */
 
+import { evidenceFields, groundedOrderFree, lowerPlaceOfficeNames } from './grounding';
+
 const ORG_WORDS = [
   'District', 'Command', 'Center', 'Centre', 'Office', 'Base', 'Camp', 'Station', 'Depot', 'Arsenal', 'Yard', 'Shipyard',
   'Wing', 'Squadron', 'Directorate', 'Division', 'Agency', 'Program', 'Programme', 'Laboratory', 'Laboratories', 'Lab',
@@ -152,5 +154,10 @@ export function nameViolations(answer: string, grounding: string): string[] {
     const ps = pieces(n);
     return ps.length > 0 && ps.every((p) => GENERIC.has(norm(p)) || g.includes(norm(p)));
   };
-  return namesIn(answer).filter((n) => !grounded(n)).map((n) => `name not in the tool results: ${n}`);
+  // SAM's reordered office spelling ("ENGINEER DISTRICT FORT WORTH" for "Fort Worth District") grounds an office or
+  // installation name when every word of it is in one short evidence field (grounding.ts). Lower-case place-and-office
+  // names ("the fort bliss garrison") are checked too.
+  const fields = evidenceFields(grounding);
+  const names = [...new Set([...namesIn(answer), ...lowerPlaceOfficeNames(answer)])];
+  return names.filter((n) => !grounded(n) && !groundedOrderFree(n, fields)).map((n) => `name not in the tool results: ${n}`);
 }
