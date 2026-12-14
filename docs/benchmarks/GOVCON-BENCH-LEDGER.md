@@ -939,10 +939,10 @@ folder (only pooled grades are in `docs/benchmarks/harness/heldout-v2-2026-12-11
 trace (not scored): 6 of 36 entities and 15 of 26 sentences flagged, mostly generic phrases, so expect a high false
 flag rate. $0.
 
-**Second run, by agy on Eric's machine (reported 2026-12-14 12:43Z, pasted into the project thread; its files are not
-committed yet, so it can't be reproduced from this repo).** M5 Pro GPU, offline, $0, 16.5 min. agy's own runner
-(`run_p4_checkers.py`) and pass marks (`p4-plan.md`), not the script above. The freeze time of those marks can't be
-checked here. Set: the 469 archived answers with tool JSON (451 T7 + 18 harness pilot), **not** the V1-V8 held-out
+**Second run, by agy on Eric's machine (reported 2026-12-14 12:43Z, pasted into the project thread; files copied unchanged into
+`docs/benchmarks/runs/2026-12-14/hf-p4-checkers/`, plan `p4-plan.md`, runner `run_p4_checkers.py`).** M5 Pro GPU, offline, $0, 16.5 min. agy's own runner
+(`run_p4_checkers.py`) and pass marks (`p4-plan.md`), not the script above. The plan file was last saved at 07:38Z, before the run (file
+time only). It names a 376/302 slice; the run scored 369/295 (gap unexplained). Set: the 469 archived answers with tool JSON (451 T7 + 18 harness pilot), **not** the V1-V8 held-out
 set the study names. Scored slice: 369 T7 answers that used tools, judged by Gemini 4 Neon (74 with at least one
 invented entity, 151 invented mentions in total; 295 clean). GLiNER threshold was 0.60. Mid-run, a 9,968-character
 repeated string ran the GPU out of memory, so agy capped sentences at 380 chars and chunks at 900 chars and restarted.
@@ -965,7 +965,7 @@ pre-filter. That agrees with the smoke test above.
 ## Log
 
 - 2026-12-14: HF specialist P1b (TabPFN-v2 + buyer/PSC/NAICS/state/competition, CPU, $0): post-cutoff 58 AUC 0.71, hold-out 47 AUC 0.67. NOT MET, worse than base5 P1 on post-cutoff and calibration. Last TabPFN look at these sets.
-- 2026-12-14: HF specialist P4, agy run on Eric's machine (469 archived T7 + harness pilot answers, not the V1-V8 held-out set; $0): NOT MET. GLiNER answer recall 97.3% but 77.6% false alarms on clean answers; HHEM AUC 0.65. Both flagged "Fort Worth District". Failure: GPU out of memory on one 9,968-char answer, so agy capped lengths and restarted. agy files not yet committed.
+- 2026-12-14: HF specialist P4, agy run on Eric's machine (469 archived T7 + harness pilot answers, not the V1-V8 held-out set; $0): NOT MET. GLiNER answer recall 97.3% but 77.6% false alarms on clean answers; HHEM AUC 0.65. Both flagged "Fort Worth District". Failure: GPU out of memory on one 9,968-char answer, so agy capped lengths and restarted. agy's files copied into the repo unchanged.
 - 2026-12-14: HF specialist P5 part A (CPU, $0): Granite-Docling v2 500m reads 11/12 Amendment 0003 key fields vs pdf-parse 0/12; schedule tie 74/74 (pdf-parse already reads the CLIN tables). One misplaced value (SPE605 as effective date). 2b NOT MET (73/74 schedule, one invented delivery ID, 10/12 amendment fields, 3.4x slower). Failure: 2b crashed on the missing density router, runner fixed and restarted. P4 checker built, blocked on held-out transcripts.
 - 2026-12-14: HF specialist P1 (TabPFN-v2, zero training, CPU, $0): post-cutoff 58 AUC 0.75 / Brier skill 0.153 (best calibrated, below Luna 0.79); hold-out 47 AUC 0.67 / -0.009 vs logistic 0.69. NOT MET. Failures on the way: HF hosts blocked until the cloud environment allowed them; npm ci needed Node 24 for the pre-push gate.
 - 2026-12-11: Harness pilot (3 models x 3 arms, B3/B4/B6, 1 run): Mindy-enforced evidence lifted decision-critical facts for Luna 4% to 19%, Haiku 14% to 24%, Opus 20% to 37%; Haiku with the harness beat Opus alone (24% against 20%). Held-out set frozen first.
