@@ -63,8 +63,9 @@ const db: Db = {
   async update(table, patch, f) {
     if (!f.eq && !f.in) throw new Error('refusing an unfiltered update');
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const rows = await must<unknown[]>(applyFilter(sb.from(table).update(patch) as any, f).select('*'), `update ${table}`);
-    return rows.length;
+    const { error, count } = await applyFilter(sb.from(table).update(patch, { count: 'exact' }) as any, f);
+    if (error) throw new Error(`update ${table}: ${error.message}`);
+    return count ?? 0;
   },
 };
 
