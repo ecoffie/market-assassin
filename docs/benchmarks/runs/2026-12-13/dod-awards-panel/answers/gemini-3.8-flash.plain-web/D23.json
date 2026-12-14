@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **W911SA-27-D-A002** was awarded to **Khotol Services Corp.** (based in Warrensburg, Missouri) for **$15,000,000** [awardtape.com]. \n\nThe contract is a firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) contract awarded by the Department of the Army (via the 419th Contracting Support Brigade, Fort McCoy, Wisconsin) for repair, maintenance, and minor construction services supporting Army Reserve requirements [awardtape.com].",
+ "extracted": "Khotol Services Corp. | $15,000,000 | UNKNOWN | awardtape.com",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00958605,
+ "seconds": 4.736,
+ "error": null
+}

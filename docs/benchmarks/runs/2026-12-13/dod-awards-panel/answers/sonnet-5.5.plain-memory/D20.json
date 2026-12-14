@@ -1,0 +1,13 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have information on that contract, and I can't look it up. I'd rather not guess at an awardee or dollar figure.\n\n**How the number parses**\n- **FA8252** is the Air Force contracting office code (the DoDAAC).\n- **27** would normally be the fiscal year, which would be FY2027 (starting October 2026). That may be after my knowledge, or the number may have a typo.\n- **D** means an indefinite-delivery contract, such as an IDIQ.\n- **B001** is the sequence number.\n\nStandard PIIDs have 13 characters and are often written with hyphens, like FA8252-27-D-B001. Check the format of what you have.\n\n**Where to find the answer**\n- **USAspending.gov:** search the award ID. It shows the recipient, obligated amount, and potential value.\n- **SAM.gov (contract awards, formerly FPDS):** the authoritative record, with the vendor, dates, and amounts.\n- **defense.gov/News/Contracts:** daily announcements for awards of $7.5 million or more, which usually give the awardee, ceiling value, and location.\n- **The contracting office:** for a smaller or unannounced award, you can ask the office or file a FOIA request.\n\nIf you paste the award details or the announcement text, I can help interpret them, such as ceiling versus obligated value or what the contract covers.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0077929,
+ "seconds": 7.441,
+ "error": null
+}

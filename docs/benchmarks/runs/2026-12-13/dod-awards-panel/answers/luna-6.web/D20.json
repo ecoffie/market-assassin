@@ -1,0 +1,13 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Pratt & Whitney | 25193724 | 2026-10-30 | https://ebs.publicnow.com/view/A8D2CE9C1B14C23C3D162A902B1FE24257B105DE",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.03158155,
+ "seconds": 6.814,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D21",
+ "piid": "W31P4Q27FA004",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Let me try a search against DoD contract announcements.Lockheed Martin Corp. of Grand Prairie, Texas, won contract W31P4Q-27-F-A004 for $10,439,315 (about $10.4 million). The Pentagon announced it on October 30, 2026. It is a cost-plus-incentive-fee contract for redesigning the PATRIOT Advanced Capability-3 (PAC-3) guidance processor unit and for Seeker Block V flight test support.\n\n**Details:**\n- **Funding:** The Army obligated the full $10,439,315 from fiscal 2027 missile procurement funds when it made the award.\n- **Competition:** One bid was solicited and one was received. The sole-source award was justified under the rule allowing less than full and open competition when only one responsible source can meet the agency's needs.\n- **Location and timeline:** The work will be done in Grand Prairie, Texas, with an estimated completion date of Nov. 30, 2027.\n- **Scope:** System-level testing, test-data analysis, problem resolution, and flight-test and analysis support for the guidance processor unit redesign.\n- **Contracting office:** Army Contracting Command, Redstone Arsenal, Alabama.\n- **Predecessor:** The award notice lists W31P4Q-26-F-0085 as the previous contract number.\n\nThe award comes as the Army and Lockheed work to increase PAC-3 MSE interceptor production. A January 2026 framework agreement set a goal of raising annual production capacity from about 600 to 2,000 interceptors over seven years.",
+ "extracted": "Lockheed Martin Corp. | $10,439,315 | 2026-10-30 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.2024242,
+ "seconds": 15.768,
+ "error": null
+}

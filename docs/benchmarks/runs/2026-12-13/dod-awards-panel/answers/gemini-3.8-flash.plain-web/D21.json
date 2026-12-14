@@ -1,0 +1,13 @@
+{
+ "id": "D21",
+ "piid": "W31P4Q27FA004",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "**Lockheed Martin Corp.** (Grand Prairie, Texas) won contract **W31P4Q-27-F-A004** [awardtape.com](https://awardtape.com/awards/w31p4q27fa004/). \n\nThe contract is valued at **$10,439,315** (cost-plus-incentive-fee) [militaryaerospace.com](https://militaryaerospace.com/sensors/article/55416370/lockheed-martin-wins-104-million-contract-for-patriot-guidance-processor-redesign). Awarded by the U.S. Army Contracting Command at Redstone Arsenal, Alabama, the work covers guidance processor unit redesign and Seeker Block V flight test support for the Patriot Advanced Capability-3 (PAC-3) missile system [highergov.com](https://www.highergov.com/news/lockheed-martin-wins-10-million-army-contract-for-6496278/).",
+ "extracted": "Lockheed Martin Corp. | 10439315 | UNKNOWN | https://awardtape.com/awards/w31p4q27fa004/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0101619,
+ "seconds": 6.537,
+ "error": null
+}

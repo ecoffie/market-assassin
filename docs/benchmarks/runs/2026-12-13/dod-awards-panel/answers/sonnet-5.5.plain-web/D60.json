@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find who won contract SPE3S127DZ100 or its value. The search results didn't include an award record for that number.\n\n- **What the number suggests:** The \"SPE3S1\" prefix is a DLA Troop Support Subsistence (food and rations) contracting office. The \"27\" in the middle is probably a fiscal-year or series code, but I can't confirm that.\n- **A related document:** DLA publishes an award/contract PDF named \"25DZ100\" in its Rations (CCAR) section. It may be a predecessor or sibling of your number, but the snippet didn't show the awardee or dollar amount. Don't assume it matches SPE3S127DZ100.\n\nHere is where you can find the answer:\n1. **USAspending.gov:** Search the award ID. It shows the recipient and obligated amount.\n2. **SAM.gov:** Look under Contract Awards or Contract Opportunities.\n3. **DLA Food Services Contract Search:** DLA Troop Support runs a searchable contract database for subsistence contracts.\n4. **War.gov daily contract announcements:** They list awards of $7.5 million or more, so the contract would appear there if it's above that threshold.\n\nIf you have the awardee's name or an approximate date, I can search again with those.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.035984699999999994,
+ "seconds": 6.55,
+ "error": null
+}

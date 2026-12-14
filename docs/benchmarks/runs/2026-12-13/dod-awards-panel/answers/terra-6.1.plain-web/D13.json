@@ -1,0 +1,13 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Lockheed Martin Corp., Rotary and Mission Systems**, won contract **N66001-27-D-0006** for the Radiant Mercury program. The contract has a maximum ceiling value of **$88,560,319** and a minimum ordering guarantee of $50,000. ([awardtape.com](https://www.awardtape.com/awards/n6600127d0006/?utm_source=openai))",
+ "extracted": "Lockheed Martin Corp., Rotary and Mission Systems | $88,560,319 | UNKNOWN | https://www.awardtape.com/awards/n6600127d0006/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0437923,
+ "seconds": 7.894,
+ "error": null
+}

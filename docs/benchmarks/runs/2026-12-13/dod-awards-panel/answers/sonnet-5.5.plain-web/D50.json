@@ -1,0 +1,13 @@
+{
+ "id": "D50",
+ "piid": "FA830727FB001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find an award record for contract FA830727FB001, so I can't tell you who won it or for how much. The search returned only general SAM.gov and USAspending pages, with nothing on this contract.\n\nHere is what I can tell from the number itself. This is my own reading of the standard federal numbering format, not something the search confirmed.\n- **FA8307** is the Air Force contracting office code. I believe it's the Tinker AFB office, but I'm not certain.\n- **27** would be fiscal year 2027, which began October 1, 2026. That makes this a very recent award.\n- **F** is the instrument type, which I believe means an order.\n- **B001** is the serial number.\n\nThe recency may explain why nothing turned up. Public and non-federal users can't see DoD \"unrevealed\" data from within 90 days of the signing date. If the award is that new, it may not be publicly visible yet.\n\nTo look it up yourself:\n1. **SAM.gov contract data.** Contract award searches now happen in SAM.gov, because the FPDS.gov \"ezSearch\" feature has been retired. You must be signed in to search, but public users can do so.\n2. **USAspending.gov.** Search by award ID or PIID. DoD data is delayed there too.\n3. **Defense.gov daily contract announcements.** These cover awards of $7.5 million or more, so they only help if the award is that large.\n\nIf you have the awardee's name or a description of the work, I can search on that instead.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0425641,
+ "seconds": 11.339,
+ "error": null
+}

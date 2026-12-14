@@ -1,0 +1,13 @@
+{
+ "id": "D29",
+ "piid": "N3220527C1204",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "**Pacific Shipyards International** of Honolulu, Hawaii won contract N3220527C1204. It is a $14,428,074 firm-fixed-price contract. The award was announced in the Nov. 3, 2026 DoD (Department of War) contract listings.\n\n- **Work:** It covers overhaul and dry dock work on the rescue and salvage vessel USNS Grasp. The contract covers a 75-calendar-day shipyard availability.\n- **Options:** The base work package includes three unexercised options. If all are exercised, the cumulative value could rise to about $14.95 million.\n- **Location and schedule:** The work will be performed in Honolulu. It is scheduled to run from January 11, 2027 to about March 26, 2027.\n- **Contracting activity:** Military Sealift Command, Norfolk, Virginia.",
+ "extracted": "Pacific Shipyards International | $14,428,074 | 2026-11-03 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0372258,
+ "seconds": 5.06,
+ "error": null
+}

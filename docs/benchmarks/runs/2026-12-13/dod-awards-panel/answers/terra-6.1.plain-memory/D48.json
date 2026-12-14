@@ -1,0 +1,13 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or contract value from the information available to me.\n\nThe number formats as **SPE4A7-27-D-0010**; “27” indicates fiscal year 2027. You can search the full number on [USAspending.gov](https://www.usaspending.gov/search) for the awardee and reported amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0024591,
+ "seconds": 10.086,
+ "error": null
+}

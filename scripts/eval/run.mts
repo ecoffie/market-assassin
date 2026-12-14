@@ -30,13 +30,16 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execSync } from 'node:child_process';
 import { suiteRegistry } from '../../src/lib/evals/registry';
-import { runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker, suiteRunFingerprint } from '../../src/lib/evals/harness';
+import { runSuite, summarize, summaryMarkdown, summaryFileJson, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker, suiteRunFingerprint } from '../../src/lib/evals/harness';
 import type { Baseline, SuiteContext, SuiteRun } from '../../src/lib/evals/types';
 import { historyRow, appendHistory, historyPath } from '../../src/lib/evals/history';
 import { deployedShaFor } from '../../src/lib/evals/deployed-sha';
-import { numberFlag, readTokenFile, recordBaselineRefusal } from '../../src/lib/evals/cli-args';
+import { numberFlag, readTokenFile, recordBaselineRefusal, fillEvalEnv } from '../../src/lib/evals/cli-args';
 
 const argv = process.argv.slice(2);
+// The judge key, judge model and test-account token come from the repo-root .env.local when the shell lacks them, so a
+// judged run does not need them exported by hand. Only those keys are read; a value already in the env wins.
+if (existsSync('.env.local')) { const filled = fillEvalEnv(readFileSync('.env.local', 'utf8')); if (filled.length) console.error(`eval: took ${filled.join(', ')} from .env.local`); }
 const arg = (k: string, d?: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
 const flag = (k: string) => argv.includes(`--${k}`);
 const die = (m: string, code = 2): never => { console.error(m); process.exit(code); };
@@ -126,10 +129,12 @@ for (const config of configs.length ? configs : [null]) {
   const cleanTag = rawTag.replace(/[^A-Za-z0-9._-]+/g, '_');
   const fileTag = cleanTag === rawTag ? cleanTag : `${cleanTag}-${createHash('sha256').update(rawTag).digest('hex').slice(0, 8)}`;
   writeFileSync(join(outDir, `run-${fileTag}.json`), JSON.stringify(run, null, 2));
-  writeFileSync(join(outDir, `summary-${fileTag}.json`), JSON.stringify({ ...summarize(run), fingerprint: run.fingerprint }, null, 2));
+  // Suite extras (Ask Mindy: longest output per model and step, #3331) go after the existing summary keys.
+  const extra = suite.runReport?.(config) ?? null;
+  writeFileSync(join(outDir, `summary-${fileTag}.json`), JSON.stringify(summaryFileJson(summarize(run), run.fingerprint, extra?.json), null, 2));
   // Q14: every run appends one PUBLIC row to evals/history/<suite>.jsonl (opt out with --no-history).
   if (!flag('no-history')) { const hp = historyPath(process.cwd(), name); appendHistory(hp, historyRow(run, { runSpendUsd: suite.kind === 'model' && spend.unmeasuredCalls() === unmeasuredBefore ? spend.spentUsd() - spentBefore : null })); console.log(`history: +1 row → ${hp}`); }
-  console.log(summaryMarkdown(summarize(run), run.fingerprint) + '\n');
+  console.log(summaryMarkdown(summarize(run), run.fingerprint) + (extra?.lines.length ? `\n${extra.lines.join('\n')}` : '') + '\n');
   if (run.stopped) { console.warn(`STOPPED: ${run.stopped}`); break; }
 }
 if (suite.kind === 'model') console.log(`estimated spend $${spend.spentUsd().toFixed(4)}`);

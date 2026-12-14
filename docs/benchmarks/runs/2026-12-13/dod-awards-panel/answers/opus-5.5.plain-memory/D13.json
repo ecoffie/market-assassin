@@ -1,0 +1,13 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't identify the awardee or value of contract **N66001-27-D-0006**. I have no record of it, and I'd rather not guess and risk giving you a wrong company or dollar figure.\n\nThe number itself does reveal some information under the standard DoD contract numbering format:\n\n- **N66001**: The issuing office, Naval Information Warfare Center (NIWC) Pacific in San Diego (formerly SPAWAR Systems Center Pacific)\n- **27**: Fiscal year 2027\n- **D**: An indefinite-delivery/indefinite-quantity (IDIQ) contract\n- **0006**: The sequential number\n\nSince it's an FY2027 IDIQ, it's likely a recent award, after my knowledge cutoff. For IDIQs, the announced amount is usually a *ceiling* value, not the amount actually obligated.\n\nYou can find the details here:\n\n1. **defense.gov/News/Contracts**: Daily DoD announcements of awards of $7.5 million or more, searchable by contract number\n2. **USAspending.gov**: Search the award ID for the recipient, obligations, and ceiling\n3. **SAM.gov**: Contract award notices and data (which absorbed the old FPDS system)\n4. **HigherGov or GovTribe**: Third-party aggregators that are often easier to search",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.011750400000000001,
+ "seconds": 7.248,
+ "error": null
+}

@@ -89,6 +89,15 @@ export function resolveChatModel(env: Env, downgrade: boolean): string {
   return resolveSlot(downgrade ? ASK_MINDY_SLOTS.downgrade : ASK_MINDY_SLOTS.chat, env);
 }
 
+/**
+ * The Anthropic planner's `system` text: every system message in order (the base prompt and each turn note: round-1
+ * results, the alert note, ledger, card context), so a Claude planner sees what an OpenAI planner sees. Before this,
+ * only the first system message was sent (Neon review 2026-12-13).
+ */
+export function anthropicSystemText(messages: ReadonlyArray<{ role: string; content: string }>): string {
+  return messages.filter((m) => m.role === 'system').map((m) => m.content).filter(Boolean).join('\n\n');
+}
+
 export function resolvePlannerChain(env: Env, opts: { overBudget: boolean }): PlannerTarget[] {
   const downgrade = budgetDowngradeActive(env, opts.overBudget);
   const openaiPrimary: PlannerTarget = { provider: 'openai', model: resolveChatModel(env, downgrade) };

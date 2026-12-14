@@ -1,0 +1,11 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Seiler Instrument & Manufacturing | 17516503 | 2026-12-02 | https://www.war.gov/News/Contracts/Contract/Article/4662936/contracts-for-dec-2-2026/",
+ "cost_usd": 0.181676,
+ "seconds": 8.999,
+ "error": null
+}

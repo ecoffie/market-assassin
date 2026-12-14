@@ -1,0 +1,13 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Vigor Marine LLC | $18,083,104 | 2026-11-05 | https://sam.gov/workspace/contract/opp/ad6ab043d88a4a6086d9870a2d03c0ee/view",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0076988,
+ "seconds": 2.141,
+ "error": null
+}

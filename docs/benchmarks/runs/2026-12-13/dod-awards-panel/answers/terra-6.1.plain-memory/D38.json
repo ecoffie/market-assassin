@@ -1,0 +1,13 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the awardee or amount for **W912P827CA003** without access to current contract records. You can search the number on [USAspending.gov](https://www.usaspending.gov/).\n\nThe “27” indicates fiscal year 2027 under standard DoD contract numbering, so it may be worth checking the number.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | https://www.usaspending.gov/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0030329000000000003,
+ "seconds": 10.666,
+ "error": null
+}

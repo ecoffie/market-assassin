@@ -1,0 +1,13 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "memory",
+ "answer": "Science Applications International Corporation (SAIC) | 416,000,000 | 2007-03-30 | https://www.esd.whs.mil/Portals/54/Documents/FOID/Reading%20Room/Contract_Awarded_Files/15-F-0116_Documents_for_the_Period_July_2006_to_March_2007.pdf",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00010068,
+ "seconds": 1.993,
+ "error": null
+}

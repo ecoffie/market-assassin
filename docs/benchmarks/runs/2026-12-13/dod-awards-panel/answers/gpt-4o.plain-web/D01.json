@@ -1,0 +1,13 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "AHNTECH won the Department of Defense contract with the identifier FA282327D0002. The contract is valued at $30.0 million and is for relocatable facilities maintenance and repair services. The work is expected to be completed by March 31, 2032, and an initial obligation of $1,000 has been made toward the contract [awardtape.com](https://awardtape.com/awards/fa282327d0002).",
+ "extracted": "AHNTECH | 30000000 | UNKNOWN | https://awardtape.com/awards/fa282327d0002",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0111705,
+ "seconds": 3.845,
+ "error": null
+}

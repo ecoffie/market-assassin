@@ -1,0 +1,11 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "google/gemini-4-neon",
+ "served_model": "google/gemini-4-neon",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "cost_usd": 0.006147,
+ "seconds": 5.991,
+ "error": null
+}

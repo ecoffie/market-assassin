@@ -1,0 +1,11 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "Core Services Group Inc. | 263855665.66 | 2026-10-16 | https://orangeslices.ai/navy-awards-264m-optevfor-and-vx-1-technical-and-analytical-support-contract-to-core-services-group/",
+ "cost_usd": 0.0335783,
+ "seconds": 5.769,
+ "error": null
+}

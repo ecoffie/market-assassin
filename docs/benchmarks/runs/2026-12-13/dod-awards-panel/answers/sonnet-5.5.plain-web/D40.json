@@ -1,0 +1,13 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "Contract HTC71127DE116 is a U.S. Transportation Command stevedoring contract for ports in Alaska. It was awarded on Nov. 16, 2026, and is worth $17,473,109.\n\n- **Winner:** The DoD announcement lists the awardee as \"Stevedoring and Related Terminal Services, Anchorage, Alaska\". That wording looks like a garbled company name in the search excerpts. A HigherGov headline about the same contract reads \"North Star Wins $22 Million USTRANSCOM Alaska Stevedoring Contract\". That suggests the winner is North Star, probably North Star Terminal & Stevedore Co. The excerpts don't show the full legal name, so check the original DoD release to confirm.\n- **Award amount:** It is a $17,473,109 indefinite-delivery/indefinite-quantity contract for services at various Alaska ports, covering import and export of Defense Transportation System sponsored and non-sponsored cargo.\n- **Cumulative value:** The contract has a total cumulative face value of $21,841,386. That is the roughly $22 million in the HigherGov headline.\n- **Period of performance:** The base period runs from Nov. 15, 2026, through May 14, 2031.\n- **Competition:** One offer was received.\n- **Funding:** Fiscal 2027 Transportation working capital funds are being obligated at the time of award.",
+ "extracted": "North Star Terminal & Stevedore Co. | $17,473,109 | 2026-11-16 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.057370199999999996,
+ "seconds": 8.609,
+ "error": null
+}

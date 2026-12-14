@@ -1,0 +1,13 @@
+{
+ "id": "D22",
+ "piid": "W5168W27CA001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify a winner or dollar amount for **W5168W27CA001** from the information available here. The PIID appears to be an Army contract number, with **“27” indicating fiscal year 2027**. If you share the award notice or a USAspending link, I can help interpret the contractor and amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0004269,
+ "seconds": 12.777,
+ "error": null
+}

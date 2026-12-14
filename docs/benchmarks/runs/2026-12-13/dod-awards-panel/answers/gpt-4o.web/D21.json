@@ -1,0 +1,13 @@
+{
+ "id": "D21",
+ "piid": "W31P4Q27FA004",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Lockheed Martin Corp. | 10,439,315 USD | 2026-10-30 | [highergov.com](https://www.highergov.com/news/lockheed-martin-wins-10-million-army-contract-for-6496278/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0120125,
+ "seconds": 1.565,
+ "error": null
+}

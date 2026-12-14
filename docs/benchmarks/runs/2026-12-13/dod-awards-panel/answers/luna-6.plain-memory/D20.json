@@ -1,0 +1,13 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably identify an awardee or amount for **FA825227DB001** from the contract number alone. It appears to be a **FY2027** Air Force contract identifier, and I can’t verify an award record here.\n\nYou can check the number on [USAspending.gov](https://www.usaspending.gov/) or SAM.gov. If you share a link or a notice you found, I can help interpret the awardee and amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003544,
+ "seconds": 5.397,
+ "error": null
+}

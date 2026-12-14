@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have any record of contract **FA8307-26-F-B099**, so I can't tell you who won it or its value. I'd rather not guess, since inventing a contractor name or dollar figure would be worse than no answer.\n\n**What the number tells us**\n\nDoD contract numbers follow a standard format (DFARS 204.16):\n- **FA8307**: An Air Force contracting office. FA8307 is associated with the Air Force Life Cycle Management Center in San Antonio (Joint Base San Antonio–Lackland), which handles cryptologic, cyber, and related systems.\n- **26**: Fiscal year 2026.\n- **F**: An order placed against an existing contract, such as a task or delivery order under an IDIQ, GSA schedule, or similar vehicle.\n- **B099**: The serial number.\n\nBecause it's a FY2026 order, it may be too recent for me to know about, or too small to have been publicly announced.\n\n**Where to look it up**\n\n1. **USAspending.gov**: Search the award ID \"FA830726FB099\". It shows the recipient, obligated amount, and parent contract.\n2. **SAM.gov (Contract Data / FPDS reports)**: This is the official federal procurement data system. Searching by PIID gives the vendor, value, award date, and description.\n3. **DoD Daily Contract Announcements (defense.gov/News/Contracts)**: These only list actions of $7.5 million or more, so a smaller order won't appear there.\n4. **FOIA request** to the AFLCMC contracting office, if the record isn't public (some cryptologic or cyber-related awards have limited public detail).\n\nThere's often a lag of days to months before orders show up in FPDS and USAspending. If you find the parent contract number, I can help you interpret what you find.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.016145100000000003,
+ "seconds": 10.426,
+ "error": null
+}

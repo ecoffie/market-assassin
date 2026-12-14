@@ -1,0 +1,13 @@
+{
+ "id": "D50",
+ "piid": "FA830727FB001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "**Dell Federal Systems L.P.** (of Round Rock, Texas) won contract **FA8307-27-F-B001** (FA830727FB001) for **$10,000,000** [war.gov](https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/), [awardtape.com](https://awardtape.com/awards/fa830727fb001/).\n\n### Key Contract Details\n* **Contract Type:** Sole-source, firm-fixed-price contract [war.gov](https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/).\n* **Contracting Activity:** Air Force Lifecycle Management Center at Joint Base San Antonio-Lackland, Texas [war.gov](https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/).\n* **Award Date:** November 20, 2026 (announced November 25, 2026) [war.gov](https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/).\n* **Scope:** Hardware warranty and monitoring support (assurance, telemetry, lifecycle sustainment, service desk operations, and cybersecurity compliance) for Cyber Hardware Defensive Operations – Global [war.gov](https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/), [highergov.com](https://www.highergov.com/news/dell-wins-10-million-air-force-cyber-hardware-def-6501976/).\n* **Work Location & Completion:** Work will be performed in San Antonio, Texas, with an expected completion date of November 22, 2027 [war.gov](https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/).",
+ "extracted": "Dell Federal Systems L.P. | $10,000,000 | 2026-11-20 | https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0188055,
+ "seconds": 9.721,
+ "error": null
+}

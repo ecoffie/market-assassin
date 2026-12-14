@@ -1,0 +1,11 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Core Services Group Inc. | $23,873,454 | 2026-10-15 | https://www.war.gov/News/Contracts/Contract/Article/4626623/contracts-for-oct-15-2026/",
+ "cost_usd": 0.048509,
+ "seconds": 8.589,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{"note":"Reconstructed from Eric's executor score.mts output 2026-12-13 (8681ad4c4); columns right, contractor_only, unknown, wrong, cost_usd; each row n=60, error 0, contaminated 0",
+"rows":{
+"gemini-3.8-flash.memory":[0,0,60,0,0.0972],"gemini-3.8-flash.plain-memory":[0,0,59,1,0.3763],"gemini-3.8-flash.web":[55,5,0,0,0.6477],"gemini-3.8-flash.plain-web":[54,6,0,0,0.6324],
+"gemini-4-hydrogen.memory":[0,0,60,0,0.1859],"gemini-4-hydrogen.plain-memory":[0,0,60,0,0.3795],"gemini-4-hydrogen.web":[48,5,6,1,1.5641],"gemini-4-hydrogen.plain-web":[53,7,0,0,1.2513],
+"gpt-4o.memory":[0,0,60,0,0.0174],"gpt-4o.plain-memory":[0,0,57,3,0.0551],"gpt-4o.web":[52,8,0,0,0.7358],"gpt-4o.plain-web":[33,26,0,1,0.761],
+"haiku-5.5.memory":[0,0,60,0,0.0061],"haiku-5.5.plain-memory":[0,0,60,0,0.0259],"haiku-5.5.web":[20,2,34,4,1.4046],"haiku-5.5.plain-web":[15,9,31,5,1.4762],
+"llama-4-maverick.memory":[0,0,57,3,0.0022],"llama-4-maverick.plain-memory":[0,0,55,5,0.0179],"llama-4-maverick.web":[53,7,0,0,0.4629],"llama-4-maverick.plain-web":[45,15,0,0,0.4725],
+"luna-6.memory":[0,0,60,0,0.0065],"luna-6.plain-memory":[0,0,59,1,0.0271],"luna-6.web":[55,4,0,1,1.5784],"luna-6.plain-web":[42,18,0,0,1.3463],
+"opus-5.5.memory":[0,0,60,0,0.1737],"opus-5.5.plain-memory":[0,0,60,0,0.7993],"opus-5.5.web":[44,11,3,2,9.0628],"opus-5.5.plain-web":[33,19,6,2,9.6136],
+"sonnet-5.5.memory":[0,0,60,0,0.0351],"sonnet-5.5.plain-memory":[0,0,60,0,0.46],"sonnet-5.5.web":[53,0,7,0,9.4782],"sonnet-5.5.plain-web":[19,17,21,3,4.3909],
+"terra-6.1.memory":[0,0,60,0,0.0355],"terra-6.1.plain-memory":[0,0,60,0,0.1307],"terra-6.1.web":[57,2,1,0,2.9429],"terra-6.1.plain-web":[49,11,0,0,2.5234]}}

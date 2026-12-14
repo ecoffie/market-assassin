@@ -1,0 +1,11 @@
+{
+ "id": "D42",
+ "piid": "W912CH27DA111",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "General Dynamics Land Systems Inc. | $332,500,000 | 2026-11-18 | [highergov.com](https://www.highergov.com/news/general-dynamics-land-systems-wins-333-million-ar-6500443/)",
+ "cost_usd": 0.012525,
+ "seconds": 2.021,
+ "error": null
+}

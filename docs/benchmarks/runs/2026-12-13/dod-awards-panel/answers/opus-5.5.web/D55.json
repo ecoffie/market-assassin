@@ -1,0 +1,11 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Sikorsky Aircraft Corp. | 1800000000 | 2026-11-30 | https://www.war.gov/News/Contracts/Contract/Article/4661220/contracts-for-nov-30-2026/",
+ "cost_usd": 0.052416,
+ "seconds": 4.567,
+ "error": null
+}

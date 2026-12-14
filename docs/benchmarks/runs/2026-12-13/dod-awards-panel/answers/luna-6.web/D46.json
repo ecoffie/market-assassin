@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Parsons Government Services Inc. | 29754691 | 2026-11-20 | https://www.awardtape.com/foia/?piid=FA880627CB003",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.02060015,
+ "seconds": 4.922,
+ "error": null
+}

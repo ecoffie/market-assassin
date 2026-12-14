@@ -1,0 +1,11 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Computer World Services Corp. | $33,842,284 | 2026-11-04 | [highergov.com](https://www.highergov.com/news/computer-world-services-wins-34-million-air-force-6497226/)",
+ "cost_usd": 0.01255,
+ "seconds": 1.673,
+ "error": null
+}

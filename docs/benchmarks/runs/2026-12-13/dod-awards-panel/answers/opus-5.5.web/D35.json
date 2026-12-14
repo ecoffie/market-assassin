@@ -1,0 +1,11 @@
+{
+ "id": "D35",
+ "piid": "N0002427C4441",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Contractor name missing. Search more.BAE Systems Maritime Solutions Inc. | 56639711 | 2026-11-06 | https://www.war.gov/News/Contracts/Contract/Article/4644106/contracts-for-nov-6-2026/",
+ "cost_usd": 0.13076,
+ "seconds": 8.243,
+ "error": null
+}

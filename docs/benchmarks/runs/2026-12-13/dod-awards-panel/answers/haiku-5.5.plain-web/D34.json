@@ -1,0 +1,13 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The most consistent answer is **BAE Systems Maritime Solutions Inc.**, for a **$56,639,711 firm-fixed-price contract action**. The sources conflict on some details, so check the official record before relying on the figures.\n\n- **Winner and amount:** A PrimeRFP summary of the November 6, 2026 Navy awards says BAE Systems Maritime Solutions Inc., San Diego, California, is awarded a $56,639,711 firm-fixed-price contract action for maintenance, modernization and repair of USS Cincinnati (LCS 20) Fiscal 2027 Docking Selected Restricted Availability.\n- **Cumulative value:** The same summary says options, which, if exercised, would bring the cumulative value of this contract to $60,385,105.\n- **Contracting activity:** The Program Acquisition Executive Maritime, Washington, D.C., is the contracting activity (N0002427C4414).\n\n**Conflicting details:**\n- PrimeRFP's headline lists the contract at $222.5M, and a later passage in the same summary gives a cumulative value of $232,543,042 with work in Seattle, Washington, completing December 2028. Those figures don't match the San Diego Cincinnati award, so they may describe a different action or contain errors.\n- A War.gov release and a ClearanceJobs article list the same contract number beside a $222,483,603 firm-fixed-price contract action for maintenance, modernization and repair of USS Gridley (DDG 101) by Vigor Marine LLC. The number's placement in those listings suggests it may belong to the Gridley award rather than the Cincinnati one, but I couldn't confirm that.\n\nA separate SAM.gov notice under the same number is a redacted J&A from NAVSEA, which is a justification document rather than an award. For the authoritative record, check USAspending.gov or SAM.gov under contract number N0002427C4414.",
+ "extracted": "BAE Systems Maritime Solutions Inc. | $56,639,711 | 2026-11-06 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0126628,
+ "seconds": 9.726,
+ "error": null
+}

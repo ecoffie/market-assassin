@@ -1,0 +1,13 @@
+{
+ "id": "D14",
+ "piid": "W9128Z27DA001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "Shift5 Inc. of Arlington, Virginia, won it, with a value of $99,000,000.\n\nThe $99,000,000 firm-fixed-price, indefinite-delivery/indefinite-quantity contract for commercial offerings was announced on Oct. 14, 2026, to Shift5 Inc., Arlington, Virginia. It was announced with the incorrect contract number. The correct contract number is W9128Z-27-D-A001. The correction appeared in the Department of War's contract announcements for Oct. 27, 2026.\n\nI only saw the correction notice, not the original Oct. 14 announcement. That means I can't give you details like the work location, completion date, or contracting activity.",
+ "extracted": "Shift5 Inc. | $99,000,000 | 2026-10-14 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0792763,
+ "seconds": 6.564,
+ "error": null
+}

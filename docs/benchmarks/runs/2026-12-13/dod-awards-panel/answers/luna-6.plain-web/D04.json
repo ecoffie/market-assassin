@@ -1,0 +1,13 @@
+{
+ "id": "D04",
+ "piid": "W9124D27CA001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Choctaw Premier Services LLC** won the contract for **$22,767,991** (about **$22.8 million**), for Transition Assistance Program services supporting the Army’s Human Resources Command. ([ebs.publicnow.com](https://ebs.publicnow.com/view/305B5B861727292F57039D1149EDFAB4A0E333F2?utm_source=openai))",
+ "extracted": "Choctaw Premier Services LLC | $22,767,991 | UNKNOWN | https://ebs.publicnow.com/view/305B5B861727292F57039D1149EDFAB4A0E333F2?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.031485875,
+ "seconds": 9.196,
+ "error": null
+}

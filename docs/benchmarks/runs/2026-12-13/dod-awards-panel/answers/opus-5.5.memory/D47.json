@@ -1,0 +1,11 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "cost_usd": 0.002708,
+ "seconds": 2.356,
+ "error": null
+}

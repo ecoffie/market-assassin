@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The Department of Defense contract N6117726C2307 was awarded to General Dynamics NASSCO-Norfolk. The contract is for $20,971,962 with a cost-plus-award-fee pricing structure. This contract includes options that could increase the cumulative value to $43,443,301 if fully exercised ([awardtape.com](https://awardtape.com/awards/n6117726c2307/), [primerfp.com](https://primerfp.com/intel/awards/2026-11-24/piid%3AN6117726C2307)).",
+ "extracted": "General Dynamics NASSCO-Norfolk | $20,971,962 | UNKNOWN | https://awardtape.com/awards/n6117726c2307/, https://primerfp.com/intel/awards/2026-11-24/piid%3AN6117726C2307",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0128546,
+ "seconds": 3.107,
+ "error": null
+}

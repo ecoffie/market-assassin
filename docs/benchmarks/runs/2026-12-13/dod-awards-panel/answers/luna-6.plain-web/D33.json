@@ -1,0 +1,13 @@
+{
+ "id": "D33",
+ "piid": "W912HP27FA004",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Enviremedial Services Inc.** won DoD contract **W912HP27FA004** for **$19,562,841** (about **$19.6 million**). ([awardtape.com](https://www.awardtape.com/awards/w912hp27fa004/?utm_source=openai))",
+ "extracted": "Enviremedial Services Inc. | 19562841 | UNKNOWN | https://www.awardtape.com/awards/w912hp27fa004/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020652450000000003,
+ "seconds": 4.438,
+ "error": null
+}

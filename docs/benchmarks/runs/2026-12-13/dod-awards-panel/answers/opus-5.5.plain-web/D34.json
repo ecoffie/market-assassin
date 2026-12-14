@@ -1,0 +1,13 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Vigor Marine LLC of Portland, Oregon won contract N0002427C4414. It's worth about $222.5 million and could reach about $232.5 million if the Navy exercises all options.\n\n- **Award:** Vigor Marine LLC, Portland, Oregon, is awarded a $222,483,603 firm-fixed-price contract action for maintenance, modernization and repair of USS Gridley (DDG 101) Fiscal 2027 Depot Modernization Period (DMP). The award was announced November 6, 2026.\n- **Value with options:** This contract includes options, which, if exercised, would bring the cumulative value of this contract to $232,543,042.\n- **Place and timeline:** Work will be performed in Seattle, Washington, and is expected to be completed by December 2028.\n- **Funding:** Fiscal 2027 other procurement, (Navy) funds in the amount of $207,116,783 (93%); fiscal 2027 operations and maintenance, (Navy) funds in the amount of $13,412,467 (6%); and fiscal 2026 other procurement, (Navy) funds in the amount of $1,954,353 (<1%). That adds up to the full $222.48 million, which was obligated when the contract was awarded.\n- **How it was awarded:** The contract was not competed. This contract was awarded based on the need to maintain Navy required industrial mobilization capability, in accordance with 10 U.S. Code 3204(a)(3). That explains why NAVSEA later posted a redacted justification and approval (J&A) for this contract number.\n- **Contracting office:** The Program Acquisition Executive Maritime, Washington, D.C., is the contracting activity.\n\nOne aggregator site (PrimeRFP) lists this contract number next to BAE Systems Maritime Solutions. That looks like a mistake that mixed up separate awards from the same day. BAE's award was for USS Cincinnati (LCS 20) in San Diego. The Seattle work, dollar amounts and funding breakdown all match the Vigor Marine contract for USS Gridley.",
+ "extracted": "Vigor Marine LLC | $222,483,603 | 2026-11-06 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.2212647,
+ "seconds": 19.429,
+ "error": null
+}

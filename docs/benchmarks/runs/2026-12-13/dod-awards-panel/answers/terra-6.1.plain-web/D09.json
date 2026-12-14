@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Shift5 Inc.** was awarded an Army contract worth up to **$99 million**, originally announced under number **W9128Z-26-D-A020**. Funding will be determined as individual orders are placed. ([publicnow.com](https://www.publicnow.com/view/E44C8F734FC11B29D938BAAD3818A2AC7836D325?utm_source=openai))\n\n**Correction:** On October 27, 2026, the department said the original contract number was wrong. The correct number is **W9128Z-27-D-A001**. ([publicnow.com](https://www.publicnow.com/view/D1CB7C9A3DB1BE421922BE4A47C02DBF2D401746?utm_source=openai))",
+ "extracted": "Shift5 Inc. | $99 million | UNKNOWN | https://www.publicnow.com/view/E44C8F734FC11B29D938BAAD3818A2AC7836D325?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0384246,
+ "seconds": 9.022,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Space Exploration Technologies Corp. | 9921992 | 2026-11-10 | https://awardtape.com/awards/fa240127c0001/",
+ "cost_usd": 0.0077329,
+ "seconds": 1.567,
+ "error": null
+}

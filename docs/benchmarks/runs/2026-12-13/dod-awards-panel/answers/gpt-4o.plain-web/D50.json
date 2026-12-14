@@ -1,0 +1,13 @@
+{
+ "id": "D50",
+ "piid": "FA830727FB001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Dell Federal Systems L.P., based in Round Rock, Texas, won the Department of Defense contract with the identifier FA830727FB001. The contract is valued at $10 million and is for providing hardware warranty and monitoring support for Cyber Hardware Defensive Operations–Global. Work under this contract will be conducted in San Antonio, Texas, and is expected to be completed by November 22, 2027 [[highergov.com](https://www.highergov.com/news/dell-wins-10-million-air-force-cyber-hardware-def-6501976/)] [[awardtape.com](https://awardtape.com/awards/fa830727fb001/)].",
+ "extracted": "Dell Federal Systems L.P. | $10 million | 2027-11-22 | https://www.highergov.com/news/dell-wins-10-million-air-force-cyber-hardware-def-6501976/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0123403,
+ "seconds": 7.049,
+ "error": null
+}

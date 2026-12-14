@@ -1,0 +1,13 @@
+{
+ "id": "D16",
+ "piid": "SPE1C127D0013",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Try the hyphenated format.I couldn't find who won SPE1C1-27-D-0013 or how much it's worth.\n\nWhat I did confirm is the contract number and where it was announced. It appears in the Department of War's daily contract announcements for October 29, 2026, under Defense Logistics Agency Troop Support, Philadelphia, Pennsylvania (SPE1C1-27-D-0013). The \"SPE1C1\" prefix points to DLA Troop Support's Clothing & Textiles office.\n\nThe search results only showed the closing line of that announcement, which names the contracting office and contract number. The paragraph above it, with the company name, dollar amount and what's being bought, wasn't included. Be careful with one thing: in reposts like Aerotech News, the next item is Fujifilm Sonosite Inc., Bothell, Washington, has been awarded a maximum $957,714,000 firm-fixed-price, indefinite-delivery/indefinite-quantity contract. That's a separate DLA award listed after this one, so it isn't the answer.\n\nYou can check it yourself in two places:\n1. **War.gov, \"Contracts for Oct. 29, 2026\"** – find \"SPE1C1-27-D-0013\" in the Defense Logistics Agency section. The awardee and amount are in the paragraph just above it.\n2. **USAspending.gov, SAM.gov or HigherGov** – search for \"SPE1C127D0013\", though new awards can take a while to show up in these databases.",
+ "extracted": "UNKNOWN | UNKNOWN | 2026-10-29 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.3773593,
+ "seconds": 19.257,
+ "error": null
+}

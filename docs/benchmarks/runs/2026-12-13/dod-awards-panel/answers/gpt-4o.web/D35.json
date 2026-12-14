@@ -1,0 +1,11 @@
+{
+ "id": "D35",
+ "piid": "N0002427C4441",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "BAE Systems Maritime Solutions Inc.|56,639,711|2026-11-06|[fedops.com](https://fedops.com/opportunities/f648491be59b4b1298eafd0ce3adef80)",
+ "cost_usd": 0.01257,
+ "seconds": 1.753,
+ "error": null
+}

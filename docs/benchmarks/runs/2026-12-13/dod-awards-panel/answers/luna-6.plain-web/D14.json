@@ -1,0 +1,13 @@
+{
+ "id": "D14",
+ "piid": "W9128Z27DA001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**SHIFT5, Inc.** won the contract. Its maximum value is **$99 million** over a five-year ordering period; that’s the contract ceiling, not necessarily the amount ultimately spent. ([sam.gov](https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view?utm_source=openai))",
+ "extracted": "SHIFT5, Inc. | $99 million | UNKNOWN | https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010671175,
+ "seconds": 3.742,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Computer World Services Corp. | $33,842,284 | 2026-11-04 | [awardtape.com](https://awardtape.com/awards/fa877327d0001/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0244615,
+ "seconds": 13.639,
+ "error": null
+}

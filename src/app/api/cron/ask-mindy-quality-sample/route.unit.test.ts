@@ -14,6 +14,9 @@ vi.mock('@/lib/llm/usage-cost', () => ({ recordLlmUsage: async () => {} }));
 // A PostgREST stand-in that records every filter, so the queries sent to the database are asserted exactly.
 const filters: Record<string, Array<[string, unknown[]]>> = {};
 const tables: Record<string, unknown[]> = {};
+// Rows the route upserts, and an optional write error (the DB write path).
+const writes: Array<{ table: string; rows: unknown; opts: unknown }> = [];
+const db = vi.hoisted(() => ({ writeError: null as string | null }));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     from: (t: string) => {
@@ -21,6 +24,10 @@ vi.mock('@supabase/supabase-js', () => ({
       (filters[t] ??= []).push(...calls);
       const b: Record<string, unknown> = {};
       for (const m of ['select', 'gte', 'eq', 'not', 'order', 'limit', 'in']) b[m] = (...a: unknown[]) => { filters[t].push([m, a]); return b; };
+      b.upsert = (rows: unknown, opts: unknown) => {
+        writes.push({ table: t, rows, opts });
+        return { then: (res: (v: unknown) => unknown) => res({ data: null, error: db.writeError ? { message: db.writeError } : null }) };
+      };
       b.then = (res: (v: unknown) => unknown) => {
         const role = filters[t].filter(([m, a]) => m === 'eq' && a[0] === 'role').at(-1)?.[1][1];
         const rows = (tables[t] ?? []).filter((r) => !role || (r as { role?: string }).role === role);
@@ -45,6 +52,8 @@ beforeEach(() => {
   delete process.env.ASK_MINDY_QUALITY_JUDGE_MODEL;
   for (const k of Object.keys(filters)) delete filters[k];
   sendOpsAlert.mockClear();
+  writes.length = 0;
+  db.writeError = null;
   judgeBodies.length = 0;
   plan.byEmail = { 'free@customer.invalid': 'free', 'paid@customer.invalid': 'paid' };
   vi.stubGlobal('fetch', vi.fn(async (_u: string, init: { body: string }) => {
@@ -87,13 +96,13 @@ describe('GET /api/cron/ask-mindy-quality-sample', () => {
     process.env.ASK_MINDY_QUALITY_JUDGE_MODEL = 'gpt-6.1-terra';
     const body = await (await GET(req('?dry_run=1'))).json();
     expect(judgeBodies).toEqual([]);
-    expect(body.report.scores[0].unknown_reason).toMatch(/not an OpenRouter/);
+    expect(body.report.scores[0].unknown_reason).toMatch(/not an OpenRouter model/);
   });
 
   it('a same-family judge is refused (unknown)', async () => {
     process.env.ASK_MINDY_QUALITY_JUDGE_MODEL = 'anthropic/claude-sonnet-5-5';
     const body = await (await GET(req('?dry_run=1'))).json();
-    expect(body.report.scores[0].unknown_reason).toMatch(/answering model's family/);
+    expect(body.report.scores[0].unknown_reason).toMatch(/same family as the answering model/);
     expect(judgeBodies).toEqual([]);
   });
 
@@ -103,6 +112,34 @@ describe('GET /api/cron/ask-mindy-quality-sample', () => {
     const live = await (await GET(req())).json();
     expect(sendOpsAlert).toHaveBeenCalledTimes(1);
     expect(JSON.stringify([dry, live, sendOpsAlert.mock.calls])).not.toMatch(/@/);
+  });
+
+  it('dry run writes nothing; a live run upserts one verdict row per sampled message by message_id, with no text or address', async () => {
+    await GET(req('?dry_run=1'));
+    expect(writes).toEqual([]);
+    const live = await GET(req());
+    expect(live.status).toBe(200);
+    const body = await live.json();
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ table: 'ask_mindy_quality_sample_results', opts: { onConflict: 'message_id' } });
+    const rows = writes[0].rows as Array<Record<string, unknown>>;
+    expect(rows.map((r) => r.message_id)).toEqual(['m1']);
+    expect(rows[0]).toMatchObject({ account_label: 'account_1', evidence_basis: 'free_plan', evidence_truncated: false, evidence_result_count: 1 });
+    expect(JSON.stringify(rows)).not.toMatch(/@|Navy IT|PAID CUSTOMER/);
+    expect(body.report).toMatchObject({ complete: true, persisted: 1, write_error: null });
+  });
+
+  it('a DB write error makes the report incomplete, the alert says the verdicts were not stored, and the run is a 500', async () => {
+    process.env.ASK_MINDY_QUALITY_JUDGE_MODEL = 'google/gemini-x';
+    db.writeError = 'relation "ask_mindy_quality_sample_results" does not exist';
+    const res = await GET(req());
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.report).toMatchObject({ complete: false, persisted: 0, write_error: expect.stringContaining('does not exist') });
+    expect(sendOpsAlert).toHaveBeenCalledTimes(1);
+    const sentAlert = (sendOpsAlert.mock.calls[0] as unknown as [{ subject: string; html: string }])[0];
+    expect(sentAlert.subject).toBe('Ask Mindy quality sample incomplete: verdicts not stored');
+    expect(sentAlert.html).toContain('verdicts NOT stored');
   });
 
   it('model families', () => {

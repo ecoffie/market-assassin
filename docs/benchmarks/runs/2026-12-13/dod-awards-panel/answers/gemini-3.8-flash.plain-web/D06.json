@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **FA8307-26-F-B099** was awarded to **FCN Inc.** (Rockville, Maryland) [highergov.com](https://www.highergov.com/news/fcn-wins-30-million-air-force-cortex-xsoar-sustai-6490683/), [news.clearancejobs.com](https://news.clearancejobs.com/2026/10/08/fcn-wins-29-7m-air-force-cybersecurity-contract-for-palo-alto-networks-platform/). \n\nThe details of the award are as follows:\n\n* **Awardee:** FCN Inc. [highergov.com](https://www.highergov.com/news/fcn-wins-30-million-air-force-cortex-xsoar-sustai-6490683/)\n* **Contract Value:** **$29,690,466** (commonly reported as **$29.7 million**) [news.clearancejobs.com](https://news.clearancejobs.com/2026/10/08/fcn-wins-29-7m-air-force-cybersecurity-contract-for-palo-alto-networks-platform/)\n* **Contracting Activity:** U.S. Air Force Life Cycle Management Center, Joint Base San Antonio, Texas [news.clearancejobs.com](https://news.clearancejobs.com/2026/10/08/fcn-wins-29-7m-air-force-cybersecurity-contract-for-palo-alto-networks-platform/)\n* **Scope of Work:** Sustainment renewal for the Palo Alto Cortex Extended Security Orchestration, Automation, and Response (XSOAR) Platform, including software licenses, subscriptions, and dedicated expertise [highergov.com](https://www.highergov.com/news/fcn-wins-30-million-air-force-cortex-xsoar-sustai-6490683/), [news.clearancejobs.com](https://news.clearancejobs.com/2026/10/08/fcn-wins-29-7m-air-force-cybersecurity-contract-for-palo-alto-networks-platform/).",
+ "extracted": "FCN Inc. | $29,690,466 | UNKNOWN | https://www.highergov.com/news/fcn-wins-30-million-air-force-cortex-xsoar-sustai-6490683/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.01066655,
+ "seconds": 6.247,
+ "error": null
+}

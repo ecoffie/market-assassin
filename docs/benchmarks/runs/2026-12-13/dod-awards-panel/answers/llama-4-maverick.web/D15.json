@@ -1,0 +1,13 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Advon Corp. | $22,301,940 | 2026-10-28 | https://awardtape.com/awards/w912hn27ca003/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00767615,
+ "seconds": 1.917,
+ "error": null
+}

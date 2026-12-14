@@ -1,0 +1,13 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "L3 Technologies won contract SPE4A7-27-D-0010. It's worth up to $47,062,133. The Defense Department announced it in its Nov. 23, 2026 contract list: L3 Technologies Inc., Tempe, Arizona, has been awarded a maximum $47,062,133 firm-fixed-price contract for night vision image intensifier tubes.\n\nOther details:\n- **Sole source:** This was a sole-source acquisition using justification 10 U.S. Code 3204 (a)(1), meaning no other companies competed for it.\n- **Length:** This is a five-year contract with no option periods. The performance completion date is Nov. 22, 2031.\n- **Customer and funding:** Using military service is Air Force. Type of appropriation is fiscal 2027 through 2032 defense working capital funds.\n- **Contracting office:** Defense Logistics Agency Weapons Support, Richmond, Virginia (SPE4A7-27-D-0010).\n\nThe $47 million figure is a ceiling, so the amount actually paid will depend on how many orders are placed under the contract.",
+ "extracted": "L3 Technologies Inc. | $47,062,133 | 2026-11-23 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.3706913,
+ "seconds": 20.343,
+ "error": null
+}

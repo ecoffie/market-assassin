@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up live federal contract records, so I can't tell you the awardee or amount for N3220527C1203. You can find it in these sources:\n\n- **USAspending.gov**: Search by the contract number (PIID). It shows the recipient, award amount, obligations, period of performance, and funding agency.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for contract action reports, including the vendor, DUNS/UEI, and modification history.\n- **SAM.gov**: Useful for the contractor's registration and for any active solicitation or award notices.\n- **defense.gov contract announcements**: Large awards (generally over $7.5 million) are published daily there, though smaller ones won't appear.\n\nThe \"N3220\" prefix suggests a Navy contracting office, so the Navy's contract announcements or the relevant NAVFAC or NAVSUP pages may also help. Note that the award amount in FPDS may reflect the base value plus modifications, so check the modification history for the current total.\n\nIf you paste the record's details from one of these sites, I can help you interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00048399999999999995,
+ "seconds": 5.609,
+ "error": null
+}

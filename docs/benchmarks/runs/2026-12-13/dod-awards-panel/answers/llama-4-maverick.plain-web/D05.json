@@ -1,0 +1,13 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Northrop Grumman won the DoD contract N0002426C5207 for $29.2 million. The contract is for low-rate initial production units and maintenance assistance modules for the AN/WSN-12 Inertial Navigation System, as well as engineering support, integration, and testing [awardtape.com](https://awardtape.com/contracts/2026-10-02/). The total potential value of the contract is $103.6 million if all options are exercised [highergov.com](https://www.highergov.com/news/northrop-grumman-wins-104-million-navy-an-wsn-12-6490188/).",
+ "extracted": "Northrop Grumman | $29.2 million | 2026-10-02 | https://awardtape.com/contracts/2026-10-02/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00788935,
+ "seconds": 5.66,
+ "error": null
+}

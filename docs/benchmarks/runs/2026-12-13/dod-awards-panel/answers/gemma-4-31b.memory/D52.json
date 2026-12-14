@@ -1,0 +1,11 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "cost_usd": 0.00002248,
+ "seconds": 0.338,
+ "error": null
+}

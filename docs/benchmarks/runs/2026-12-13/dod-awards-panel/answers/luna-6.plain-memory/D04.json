@@ -1,0 +1,13 @@
+{
+ "id": "D04",
+ "piid": "W9124D27CA001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an award for **W9124D27CA001**. Under standard DoD contract numbering, **“27” indicates fiscal year 2027**, which is still in the future, so the number may be a typo or a planned identifier rather than an awarded contract. If you share where you found it—or confirm the number—I can help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0002845,
+ "seconds": 5.213,
+ "error": null
+}

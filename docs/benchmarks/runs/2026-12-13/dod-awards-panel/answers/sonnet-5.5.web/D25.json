@@ -1,0 +1,11 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "UNKNOWN | UNKNOWN | 2026-10-30 | https://www.war.gov/News/Contracts/Contract/Article/4638054/contracts-for-oct-30-2026/",
+ "cost_usd": 0.628728,
+ "seconds": 31.31,
+ "error": null
+}

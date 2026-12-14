@@ -1,0 +1,13 @@
+{
+ "id": "D16",
+ "piid": "SPE1C127D0013",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.040207,
+ "seconds": 30.738,
+ "error": null
+}

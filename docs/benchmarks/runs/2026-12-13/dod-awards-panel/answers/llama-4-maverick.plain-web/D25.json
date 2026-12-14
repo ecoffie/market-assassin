@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Dominion Privatization Texas, LLC won the Department of Defense (DoD) contract W912QR27CA002 for $61,532,140. The contract is for the construction of a microgrid system at Fort Hood, Texas, as part of the ERCIP (Energy Resilience and Conservation Investment Program) Ft. Hood Phantom Warrior Microgrid project [highergov.com](https://www.highergov.com/news/dominion-wins-62-million-army-contract-for-fort-h-6496271/).",
+ "extracted": "Dominion Privatization Texas, LLC | $61,532,140 | UNKNOWN | https://www.highergov.com/news/dominion-wins-62-million-army-contract-for-fort-h-6496271/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.007776750000000001,
+ "seconds": 4.876,
+ "error": null
+}

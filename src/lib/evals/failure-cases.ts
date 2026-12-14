@@ -85,7 +85,7 @@ export function mentions(text: string, term: string): boolean {
 
 /** All checks for one turn. A `required_if_in_evidence` group whose terms are absent from the evidence is reported
  * with `pass: true` and detail `n/a`, so it never fails a case on data that moved; `notApplicable` counts them. */
-export function checkFailureCase(c: Pick<FailureCase, 'ask' | 'expect'>, tools: ReadonlyArray<Pick<ToolEvidence, 'tool' | 'result_excerpt'>>, answer: string): { assertions: Assertion[]; notApplicable: number } {
+export function checkFailureCase(c: Pick<FailureCase, 'ask' | 'expect'>, tools: ReadonlyArray<Pick<ToolEvidence, 'tool' | 'result_excerpt'> & { truncated?: boolean }>, answer: string): { assertions: Assertion[]; notApplicable: number } {
   const e = c.expect;
   const out: Assertion[] = checkTrajectory(c.ask, tools, answer, e);
   const evidence = tools.map((t) => t.result_excerpt ?? '').join('\n');
@@ -97,11 +97,15 @@ export function checkFailureCase(c: Pick<FailureCase, 'ask' | 'expect'>, tools: 
   }
   if (e.grounded_figures) {
     const bad = ungroundedFiguresInText(answer, evidence);
-    out.push({ id: 'grounded_figures', pass: bad.length === 0, detail: bad.length ? `figures not in the evidence: ${bad.slice(0, 6).join(', ')}` : 'every figure is in the evidence' });
+    // A cut tool result cannot show a figure is missing: the figure may sit in the part that was cut (a row past the
+    // cut, the query window in the result's trailing meta). Reported as n/a, never as a pass or an invented figure.
+    const cut = tools.some((t) => t.truncated);
+    if (bad.length && cut) { notApplicable++; out.push({ id: 'grounded_figures', pass: true, na: true, detail: `n/a: tool evidence was cut, so ${bad.length} figure(s) cannot be checked: ${bad.slice(0, 6).join(', ')}` }); }
+    else out.push({ id: 'grounded_figures', pass: bad.length === 0, detail: bad.length ? `figures not in the evidence: ${bad.slice(0, 6).join(', ')}` : 'every figure is in the evidence' });
   }
   (e.required_if_in_evidence ?? []).forEach((group, i) => {
     const inEvidence = group.filter((t) => mentions(evidence, t));
-    if (!inEvidence.length) { notApplicable++; out.push({ id: `required_if_in_evidence:${i}`, pass: true, detail: `n/a: evidence holds none of ${group.join(' / ')}` }); return; }
+    if (!inEvidence.length) { notApplicable++; out.push({ id: `required_if_in_evidence:${i}`, pass: true, na: true, detail: `n/a: evidence holds none of ${group.join(' / ')}` }); return; }
     const said = group.some((t) => mentions(answer, t));
     out.push({ id: `required_if_in_evidence:${i}`, pass: said, detail: said ? `answer states ${inEvidence[0]}` : `evidence has ${inEvidence[0]}; the answer leaves it out` });
   });

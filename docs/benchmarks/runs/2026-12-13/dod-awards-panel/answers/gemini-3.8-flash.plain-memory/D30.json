@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "Department of Defense contract number **FA877327D0001** does not exist and has not been awarded. \n\nUnder the standard DoD contract numbering format (PIID):\n* **FA8773**: Indicates the contracting activity (the U.S. Air Force 38th Cyberspace Engineering Installation Group / 38 CONS at Tinker AFB, Oklahoma).\n* **27**: Represents the fiscal year of the award (**Fiscal Year 2027**).\n* **D**: Denotes an Indefinite Delivery Contract (IDIQ).\n* **0001**: The sequential order/call number.\n\nBecause Fiscal Year 2027 has not occurred yet, a contract with this identifier cannot have been issued.\n\nIf you are looking for a past contract, this may be a typo for an earlier fiscal year, such as:\n* **FA8773-17-D-0001** (FY 2017)\n* **FA8773-21-D-0001**, **FA8773-22-D-0001**, or **FA8773-23-D-0001**\n\nIf you have additional details (such as the vendor name, program name, or award year), please share them to help identify the correct contract.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.006517800000000001,
+ "seconds": 17.928,
+ "error": null
+}

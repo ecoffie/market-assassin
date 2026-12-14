@@ -1,0 +1,13 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Valneva USA Inc. | $75,386,573 | 2026-11-27 | [awardtape.com](https://awardtape.com/awards/spe2dp27d0001/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0238285,
+ "seconds": 12.024,
+ "error": null
+}

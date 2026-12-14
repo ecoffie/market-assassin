@@ -1,0 +1,13 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have any record of a contract with that number, and I'd rather not guess at a winner or dollar amount. But the number itself tells us something.\n\n**Reading the PIID (FA2401-27-C-0001)**\n\nDoD contract numbers follow a standard format:\n- **FA2401**: the issuing contracting office's code. The \"FA\" prefix means it's a Department of the Air Force office.\n- **27**: the fiscal year the award was made, here FY2027.\n- **C**: the instrument type. \"C\" is a definitive contract, as opposed to, for example, \"D\" for an IDIQ or \"F\" for a task/delivery order.\n- **0001**: the serial number, meaning it would be the office's first such contract that fiscal year.\n\nThe \"27\" is worth double-checking. FY2027 starts October 1, 2026, which is after my knowledge cutoff. If the number is correct, the award may be newer than my information. If you meant a different year (e.g., \"24\" or \"23\"), the number may have a typo.\n\n**Where to find the answer**\n1. **SAM.gov** (Contract Data / FPDS reports): Search the PIID for the official award record, including vendor, obligated amount, and dates.\n2. **USAspending.gov**: Search the award ID for the awardee, total obligations, potential value, and modifications.\n3. **Defense.gov → News → Contracts**: DoD publishes daily announcements of awards worth $7.5 million or more, usually citing the contract number.\n4. **HigherGov or GovTribe**: Commercial tools that aggregate this data and are handy for searching.\n\nNote that FPDS data for DoD awards is typically published with a 90-day delay, so a very recent award may not appear yet.\n\nIf you can share the source where you saw the number, I'm happy to help interpret what you find.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0185589,
+ "seconds": 11.416,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D37",
+ "piid": "SPE1C127D0003",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "**Propper International Inc.** won DoD contract **SPE1C1-17-D-0003**, with a maximum potential value of **$49,999,999**. That is the contract ceiling, not necessarily the amount ultimately spent.",
+ "extracted": "Propper International Inc. | 49999999 | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.000961,
+ "seconds": 13.109,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "**Seiler Instrument & Manufacturing won it, for about $17.5 million.** That comes from a single secondary source, and I didn't see the official announcement text.\n\nArmy Contracting Command, Detroit Arsenal, Michigan, is the contracting activity under contract W912CH-27-D-A015. Defense WarRoom reports that the US Army signed a $17.5M deal with Seiler for the M2A2 aiming circle, the optical tool that orients howitzers when GPS is jammed, with orders to 2034. The contract appeared in the Department of War's Dec. 2, 2026 contract announcements.\n\nSome of the other search results show the W912CH-27-D-A015 line next to a RAND Corp. award of $345.5 million. That RAND award is a separate Air Force contract (FA7014-27-D-0001). The listings simply run the two announcements together.\n\nFor the exact award value and terms, check the Dec. 2, 2026 announcement on War.gov.",
+ "extracted": "Seiler Instrument & Manufacturing | $17.5 million | 2026-12-02 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0735955,
+ "seconds": 8.095,
+ "error": null
+}

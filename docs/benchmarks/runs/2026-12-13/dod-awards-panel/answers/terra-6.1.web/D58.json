@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "RAND Corp. | $345,509,959 | 2026-12-02 | https://www.war.gov/News/Contracts/Contract/Article/4662936/contracts-for-dec-2-2026/ ([publicnow.com](https://www.publicnow.com/view/939CD2656B0DDDE434C5CDF9808F56C21B7EF7AF?utm_source=openai))",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.058066,
+ "seconds": 11.433,
+ "error": null
+}

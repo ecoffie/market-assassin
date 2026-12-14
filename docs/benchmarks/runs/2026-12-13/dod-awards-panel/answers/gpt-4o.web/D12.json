@@ -1,0 +1,13 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "SUSTECH LLC | $17,467,183 | 2026-10-16 | [avocolab.com](https://www.avocolab.com/government-contracts/3adde6af79594779981c5c9ed3d92de1)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0130375,
+ "seconds": 1.477,
+ "error": null
+}

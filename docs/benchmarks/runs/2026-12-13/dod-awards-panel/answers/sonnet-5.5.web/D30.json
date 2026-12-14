@@ -1,0 +1,11 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Computer World Services Corp. | 33842284 | 2026-11-04 | https://pulse2.com/computer-world-services-receives-33-84-million-air-force-telecommunications-support-contract/",
+ "cost_usd": 0.123528,
+ "seconds": 11.563,
+ "error": null
+}

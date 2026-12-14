@@ -1,0 +1,11 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Air Center Helicopters Inc. | 87,357,186 USD | 2026-11-16 | [helihub.com](https://www.helihub.com/2026/12/04/air-center-helicopters-awarded-87m-vertrep-contract/)",
+ "cost_usd": 0.0117725,
+ "seconds": 2.591,
+ "error": null
+}

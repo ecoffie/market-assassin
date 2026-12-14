@@ -1,0 +1,13 @@
+{
+ "id": "D03",
+ "piid": "N4008526C0029",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up federal contract records, so I don't know the awardee or the amount for N4008526C0029. Here's how you can find it:\n\n- **USAspending.gov**: Search for the contract number \"N4008526C0029\" in the award search. It shows the recipient, obligated amount, award dates, and contracting agency.\n- **FPDS.gov (Federal Procurement Data System)**: This is the official source for contract action reports. Searching the PIID (contract number) gives the vendor, dollar value, and modification history.\n- **SAM.gov**: Useful for finding the original solicitation or award notice, which often names the winning vendor.\n\nThe number format suggests a Navy contracting office (the \"N40085\" prefix) and a fiscal year 2026 award, but you'll need one of the sources above to confirm the vendor and amount. If you paste the details here, I can help you interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00043079999999999995,
+ "seconds": 4.819,
+ "error": null
+}

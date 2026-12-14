@@ -1,0 +1,13 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Liburdi Turbine Services, LLC | 9267777 | 2026-11-30 | https://www.publicnow.com/view/9EBE97A5676EE74B21008632F5A856CC78B707D3",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.03117675,
+ "seconds": 6.948,
+ "error": null
+}

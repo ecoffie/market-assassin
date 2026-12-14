@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Crowley Government Services Inc. won the Department of Defense contract N3220527C1202. The contract is valued at $270,425,765. This firm-fixed-price contract involves the operation and maintenance of six government-owned Transportation Auxiliary General Ocean Surveillance and Transportation Auxiliary General Missile Range instrument vessels [forth.news](https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR), [fedops.com](https://fedops.com/opportunities/bb774e775f5e474098fa6809346e5561).",
+ "extracted": "Crowley Government Services Inc. | $270,425,765 | UNKNOWN | https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.013028900000000001,
+ "seconds": 4.727,
+ "error": null
+}

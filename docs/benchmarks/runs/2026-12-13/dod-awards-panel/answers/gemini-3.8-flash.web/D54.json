@@ -1,0 +1,13 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Liburdi Turbine Services, LLC | $9,267,777.23 | 2026-12-08 | https://sam.directory/opportunities/fa812127db001-tf33-repair-1st-stage-turbine-nozzle-vanes-fa812127db001",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00995725,
+ "seconds": 3.358,
+ "error": null
+}

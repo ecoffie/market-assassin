@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "It appears that **W912QR27CA002** is either a typo or a non-existent contract. \n\nUnder standard Department of Defense (DoD) Procurement Instrument Identifier (PIID) formatting rules:\n* **Positions 1–6 (`W912QR`):** The contracting office (U.S. Army Corps of Engineers, Louisville District).\n* **Positions 7–8 (`27`):** The fiscal year in which the contract is awarded. \n\nBecause Fiscal Year 2027 has not yet occurred, this contract has not been awarded, and there is no public record of it.\n\nIf this was a typo for a different fiscal year (for example, `W912QR17CA002`, `W912QR21CA002`, etc.) or if you have details about the project's location or scope, please provide the corrected number or description, and I can look up the awardee and amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0051915,
+ "seconds": 12.054,
+ "error": null
+}

@@ -84,7 +84,7 @@ const GENERIC_BUYER_SIGNAL = /\b(federal|government|govt|agenc(?:y|ies)|military
 
 /** The turn asks for something other than finding work: a document, a report, a price, a record, an account step. */
 const OTHER_ASK_SIGNAL =
-  /\b(write|draft|rewrite|review|capability statement|proposal|reports?|pric(?:e|es|ing)|rates?|average|cost|holds?|held|won|wins|incumbents?|your|yours|show me how|breakdown|find out|disputes?|default|protests?|litigation|in progress|past|prior|previous|history|historical|awarded|awards|completed|closed|expired|award history|naics codes?|psc codes?|register|registration|status|profile|tell me about|compare|explain|what is|define|competitors?|(?:which|what|list|find|top) (?:[a-z-]+ ){0,3}(?:companies|contractors|vendors|firms|primes|subs|offices|buying offices|contracting officers|contacts|people))\b/i;
+  /\b(write|draft|rewrite|review|capability statement|proposal|reports?|pric(?:e|es|ing)|rates?|average|cost|holds?|held|won|wins|incumbents?|your|yours|show me how|breakdown|find out|disputes?|default|protests?|litigation|in progress|past|prior|previous|history|historical|awarded|awards|completed|closed|expired|award history|naics codes?|psc codes?|register|registration|status|profile|tell me about|compare|explain|what is|define|competitors?|how much|spen[dt]|spending|obligat\w*|budgets?|who (?:has|have)|(?:biggest|largest|leading|main|major) (?:[a-z-]+ ){0,3}(?:companies|contractors|vendors|firms|primes)|(?:which|what|list|find|top) (?:[a-z-]+ ){0,3}(?:companies|contractors|vendors|firms|primes|subs|offices|buying offices|contracting officers|contacts|people))\b/i;
 
 /**
  * Structural CURRENT_FIND (loop 2, 2026-12-12): a phrase list only learns the wordings it is shown (cycles 2-5 fixed
@@ -254,6 +254,149 @@ export function filterToolsForTurn<T extends { function?: Record<string, unknown
     });
   }
   return { defs: kept, removed, intent, openOnly, marketResearch, federalMarketProfile };
+}
+
+/**
+ * The tool the round-1 planner must call on this turn, or null (tool_choice as before). A CURRENT_FIND turn, including
+ * one inherited from the previous question ("What about in Georgia?"), calls find_opportunities first: P2 says ONE find,
+ * first, before anything else. Before this, only the older OPP_INTENT regex forced a tool, so "We do commercial
+ * landscaping and want to work with the Army" (no opportunity noun) ran on tool_choice:auto and gpt-4o answered from
+ * memory with no tool, and the Georgia follow-up called get_buying_offices (standard-chat baseline, 2026-12-13, 0/3 each).
+ * Not when the customer limited the search to open solicitations (search_sam_opportunities answers that), not on a
+ * Federal Market Profile or packaged market report turn (they force their own tool), and only when find is offered.
+ */
+/**
+ * The customer wants new results delivered on a schedule, not a list now: "send me new HVAC bids in Texas every week",
+ * "alert me when…", "email me daily". Mindy answers that with schedule_market_search, so find is never forced on it
+ * (re-run 2026-12-13: forcing find made std:action-weekly-alerts list bids and never set the alert, 0/3).
+ */
+export const RECURRING_DELIVERY_SIGNAL =
+  /\b(every\s+(?:day|week|weekday|morning|month|monday|tuesday|wednesday|thursday|friday)|each\s+(?:day|week|morning|month)|(?:weekly|daily|monthly)\s+(?:alerts?|e-?mails?|digests?|updates?|notifications?|summar(?:y|ies)|reports?)|(?:send|e-?mail|text)\s+(?:me|us)\b[^.?!]{0,60}\b(?:weekly|daily|monthly)\b|alerts?\s+(?:me|for|when|on)|set\s+(?:up\s+)?(?:an?\s+)?alerts?|notify\s+me|email\s+me|keep\s+me\s+(?:posted|updated)|subscribe|save\s+(?:this|the|my|a)\s+search|whenever\s+(?:a\s+)?new|as\s+(?:soon\s+as\s+)?new)\b/i;
+
+export function isRecurringDeliveryRequest(customerText: string): boolean {
+  return RECURRING_DELIVERY_SIGNAL.test(String(customerText || ''));
+}
+
+export const SCHEDULE_TOOL = 'schedule_market_search';
+
+/**
+ * A request to SET UP new-work delivery, phrased as an instruction: "send me new HVAC bids in Texas every week",
+ * "alert me when…", "set up an alert for…", "save this search with weekly alerts". Narrower than
+ * RECURRING_DELIVERY_SIGNAL because it forces a write: a how-to question ("how do I get alerts?") and a change to an
+ * existing alert (update/stop/pause/cancel/delete) never match.
+ */
+const ALERT_SETUP_SIGNAL =
+  /(?:^|[.!?;:\-\u2013\u2014]\s*|\b(?:and|so)\s+)(?:please\s+|can\s+you\s+|could\s+you\s+)?(?:(?:i\s+(?:want|need|would\s+like)|i'd\s+like|create|make|add)\s+(?:me\s+)?(?:an?\s+)?(?:weekly\s+|daily\s+|monthly\s+|new\s+)?(?:e-?mail\s+)?alerts?\b|(?:send|email|text)\s+me\b.*\b(?:every|each|weekly|daily|monthly|when|whenever|as\s+soon\s+as)\b|(?:alert|notify)\s+me\b|set\s+(?:me\s+)?up\s+(?:an?\s+|with\s+)?(?:\w+\s+)?alerts?\b|set\s+(?:an?\s+)?(?:\w+\s+)?alerts?\b|save\s+(?:this|the|my)\s+search\b|keep\s+me\s+(?:posted|updated)\b)/i;
+/** Alert asks the market-search alert cannot answer: one notice (amendments), a bill, a pursuit or a document being
+ * written, or recompetes (schedule_market_search emails new notices only). Neon review 2026-12-13. */
+const NOT_A_MARKET_ALERT =
+  /\b(ndaa|bills?|law(?!\s+enforcement)|legislation|congress|signed|pursuits?|(?:my|our|the|this)\s+pipeline\b(?!\s+(?:construction|inspection|maintenance|repair|installation|work|projects?|contracts?|bids?|services?))|capability statement|(?:my|our|the|this)\s+proposals?|draft\w*|when you(?:'re| are)?\s+(?:done|finish\w*)|amendments?)\b/i;
+const ALERT_CHANGE_OR_HOWTO = /\b(how\s+(?:do|can|would)\s+i|update|change|edit|stop|pause|cancel|delete|remove|unsubscribe|turn\s+off)\b/i;
+
+/**
+ * Round-1 tool for a request to set up an alert: schedule_market_search, when it is offered (with app actions on, the
+ * write is owned by the proposed action and the tool is not offered, so nothing is forced). Re-run 2 (2026-12-13):
+ * on tool_choice auto, gpt-4o skipped the tool in 1 of 3 runs, said it could not set alerts and named the tool.
+ */
+export function scheduleToolForcedForTurn(customerText: string, offeredToolNames: readonly string[]): typeof SCHEDULE_TOOL | null {
+  const t = String(customerText || '');
+  if (!ALERT_SETUP_SIGNAL.test(t) || ALERT_CHANGE_OR_HOWTO.test(t)) return null;
+  if (hasSolicitationId(t) || NOT_A_MARKET_ALERT.test(t) || EXPIRING_SIGNAL.test(t)) return null;
+  return offeredToolNames.includes(SCHEDULE_TOOL) ? SCHEDULE_TOOL : null;
+}
+
+/**
+ * The system prompt's ALERTS line tells the planner to call schedule_market_search. That tool is not offered on every
+ * turn: app actions own alert writes on the Map (map.save_search / map.update_alert), card turns block it, and a turn
+ * with document text in the planner drops every write. On an alert ask in such a turn, this note says what is true
+ * here, so the answer never claims an alert was made and never contradicts the page's own action.
+ * Max review of #3408 (2026-12-13): "never say you cannot set up alerts" must stay honest when the tool is withheld.
+ */
+export function alertsNoteForTurn(
+  customerText: string,
+  offeredToolNames: readonly string[],
+  /** App actions own alert writes on this surface (map.save_search / map.update_alert) and propose_app_action is offered. */
+  appActionOwnsAlerts = false,
+): string | null {
+  const t = String(customerText || '');
+  // A change to an existing alert still gets the page-action guidance (map.update_alert); a one-off delivery does not.
+  const changesAnAlert = ALERT_CHANGE_OR_HOWTO.test(t) && /\balerts?\b/i.test(t) && isRecurringDeliveryRequest(t);
+  if (!isAlertAsk(t) && !changesAnAlert) return null;
+  if (offeredToolNames.includes(SCHEDULE_TOOL)) return null;
+  if (appActionOwnsAlerts && offeredToolNames.includes('propose_app_action')) {
+    return 'ALERTS on this page: schedule_market_search is not available here. Set up or change an alert only by'
+      + ' proposing map.save_search or map.update_alert with propose_app_action, then say in plain words what the customer'
+      + ' will confirm. Never write a tool name in the answer.';
+  }
+  return 'ALERTS on this turn: no alert can be created from this conversation. Do not say an alert was set up.'
+    + ' Say plainly that you can\'t set it up from here, answer the rest of the ask, and never write a tool name in the answer.';
+}
+
+/**
+ * Delivery wording that sets up an alert without being phrased as an instruction the setup signal knows:
+ * "weekly alerts for HVAC", "new bids every Monday", "as soon as new work posts". A one-off delivery ("email me the
+ * top 5 results as a list") is not here: RECURRING_DELIVERY_SIGNAL is broader on purpose (it keeps find unforced) and
+ * must not decide that an alert was asked for.
+ */
+const SCHEDULED_NEW_WORK_SIGNAL =
+  /\b(?:(?:weekly|daily|monthly)\s+alerts?|alerts?\s+(?:me|us|for|when|on)\b|(?:every|each)\s+(?:day|week|weekday|morning|month|monday|tuesday|wednesday|thursday|friday)\b[^.?!]{0,80}\b(?:new|bids?|opportunit\w*|solicitations?|rfps?)\b|\b(?:new|bids?|opportunit\w*|solicitations?|rfps?)\b[^.?!]{0,80}\b(?:every|each)\s+(?:day|week|weekday|morning|month|monday|tuesday|wednesday|thursday|friday)\b|(?:whenever|as\s+soon\s+as)\s+(?:a\s+)?new\b|subscribe\s+me\b)/i;
+
+/** "Email me when you finish…": a one-off delivery of something being made now, not a standing alert. */
+const DELIVERY_WHEN_DONE = /\bwhen\s+you(?:'re|\s+are)?\s+(?:done|finish\w*|ready)\b/i;
+
+/**
+ * A real alert or saved-search setup ask: an instruction to start sending new work (ALERT_SETUP_SIGNAL, or scheduled
+ * new-work wording). A one-off delivery ("email me the top 5 results") and a how-to or a change to an existing alert
+ * are not setup asks.
+ */
+export function isAlertAsk(customerText: string): boolean {
+  const t = String(customerText || '');
+  if (ALERT_CHANGE_OR_HOWTO.test(t) || DELIVERY_WHEN_DONE.test(t)) return false;
+  return ALERT_SETUP_SIGNAL.test(t) || SCHEDULED_NEW_WORK_SIGNAL.test(t);
+}
+
+/**
+ * Answer-step guard (Neon review 2026-12-13): on an alert ask where no alert write succeeded this turn (the planner
+ * skipped schedule_market_search, it failed, or no planner ran), the answer must not say an alert was set up. A
+ * proposed app action (map.save_search) that the customer still has to confirm is not a created alert either.
+ *
+ * `scheduleToolUnavailable` says alertsNoteForTurn already put its own note on this turn because the tool was not
+ * offered: 'unavailable' (it already says plainly that no alert can be set up from here, so nothing more is added)
+ * or 'app_action' (the page's own action owns the write: never "offer to set it up" through a tool that is not there).
+ */
+export function alertAnswerNote(
+  customerText: string,
+  executions: ReadonlyArray<{ tool: string; status: string }>,
+  scheduleToolUnavailable: 'unavailable' | 'app_action' | null = null,
+): string | null {
+  if (!isAlertAsk(customerText)) return null;
+  if (executions.some((e) => e.tool === SCHEDULE_TOOL && e.status === 'success')) return null;
+  if (scheduleToolUnavailable === 'unavailable') return null;
+  const proposed = executions.some((e) => e.tool === 'propose_app_action' && e.status === 'success');
+  if (proposed) return 'ALERT STATUS: no alert has been created yet. Say the alert is ready for them to confirm on the page; do not say it is set up.';
+  if (scheduleToolUnavailable === 'app_action') return 'ALERT STATUS: no alert has been created or proposed in this turn. Do not say one was set up.';
+  return 'ALERT STATUS: no alert was created in this turn. Do not say one was set up. Say plainly that it is not set up yet and offer to set it up.';
+}
+
+/**
+ * Asks that classify CURRENT_FIND on a loose word (current, active, open, RFP) but want something other than a list of
+ * work: a person, the customer's own pipeline, a definition. They are never forced to find (OPP_INTENT may still
+ * require some tool). Neon review 2026-12-13: "Who is the current contracting officer at Fort Bragg?", "Show me my
+ * active pursuits", "What is the difference between an RFP and an RFQ?".
+ */
+const NOT_A_FIND_ASK =
+  /\b(contracting officers?|contacts?|points? of contact|poc|who(?:'s| is| are)|my (?:pipeline|pursuits?|saved|account|alerts?|documents?)|our (?:pipeline|pursuits?|registration|account)|pursuits?|difference between|mean(?:s|ing)?)\b/i;
+
+export function findToolForcedForTurn(
+  offer: Pick<ReturnType<typeof filterToolsForTurn>, 'intent' | 'openOnly' | 'federalMarketProfile' | 'marketResearch'>,
+  offeredToolNames: readonly string[],
+  customerText = '',
+): typeof FIND_TOOL | null {
+  if (offer.intent !== 'CURRENT_FIND' || offer.openOnly || offer.federalMarketProfile || offer.marketResearch) return null;
+  if (isRecurringDeliveryRequest(customerText)) return null;
+  const t = String(customerText || '');
+  if ((OTHER_ASK_SIGNAL.test(t) || NOT_A_FIND_ASK.test(t)) && !FIND_PHRASE_SIGNAL.test(t)) return null;
+  return offeredToolNames.includes(FIND_TOOL) ? FIND_TOOL : null;
 }
 
 /** Tools whose company/name arg can hit the wrong firm if a trade alias is used alone. */

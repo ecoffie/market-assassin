@@ -1,0 +1,11 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "General Dynamics NASSCO-Norfolk | 20971962 | 2026-11-24 | https://www.war.gov/News/Contracts/Contract/Article/4659308/contracts-for-nov-24-2026/",
+ "cost_usd": 0.091968,
+ "seconds": 6.639,
+ "error": null
+}

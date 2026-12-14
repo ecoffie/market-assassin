@@ -1,0 +1,13 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or amount for **SPE8E327D0002** from the contract number alone. You can search the number on [USAspending.gov](https://www.usaspending.gov/search) for the recipient and award value. The amount obligated may differ from the contract’s potential maximum value.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | https://www.usaspending.gov/search",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0028535,
+ "seconds": 12.602,
+ "error": null
+}

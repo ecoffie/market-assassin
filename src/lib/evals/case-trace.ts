@@ -39,16 +39,26 @@ export interface CaseTrace {
   engine: string | null;
   answer_model: string | null;
   fallback: boolean;
+  /** The model that planned the turn and whether a planner attempt failed first (a fallback planner on the arm). */
+  planner_model?: string | null;
+  planner_fallback?: boolean;
   cost_usd: number | null;
   ttft_ms: number | null;
   latency_ms: number | null;
   error: string | null;
-  verdict: { pass: boolean | null; failures: string[]; axes?: Record<string, boolean> };
+  verdict: { pass: boolean | null; failures: string[]; axes?: Record<string, boolean>; not_applicable?: string[] };
+  /**
+   * The turn's raw `trace_usage` event(s), as the route sent them: per-step provider, model and token usage, answer
+   * attempts and notices. Kept so a turn whose cost came back unmeasured shows which step reported no usage
+   * (2026-12-12: one terra-low turn stopped a benchmark run and the trace could not say why). Holds model names,
+   * token counts and notice codes only, never tool results.
+   */
+  usage_events?: Array<Record<string, unknown>>;
 }
 
 export function buildCaseTrace(input: {
   caseId: string; config: string; run: number; ask: string; turn: ChatTurn; outcome: CaseOutcome;
-  answerModel: string | null; fallback: boolean; now?: Date;
+  answerModel: string | null; fallback: boolean; plannerModel?: string | null; plannerFallback?: boolean; now?: Date;
 }): CaseTrace {
   const { turn, outcome } = input;
   return {
@@ -59,9 +69,11 @@ export function buildCaseTrace(input: {
       result_excerpt: e.result_excerpt ?? '', truncated: !!e.truncated,
     })),
     answer: turn.answer, engine: turn.engine ?? null, answer_model: input.answerModel, fallback: input.fallback,
+    planner_model: input.plannerModel ?? null, planner_fallback: !!input.plannerFallback,
     cost_usd: outcome.cost_usd ?? null, ttft_ms: outcome.ttft_ms ?? null, latency_ms: outcome.latency_ms ?? null,
     error: outcome.error ?? turn.error ?? null,
-    verdict: { pass: outcome.pass, failures: outcome.failures, ...(outcome.axes ? { axes: outcome.axes } : {}) },
+    verdict: { pass: outcome.pass, failures: outcome.failures, ...(outcome.axes ? { axes: outcome.axes } : {}), ...(outcome.not_applicable?.length ? { not_applicable: outcome.not_applicable } : {}) },
+    usage_events: turn.usage ?? [],
   };
 }
 

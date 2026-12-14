@@ -1,0 +1,13 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-memory",
+ "answer": "I don't have access to real-time or specific government contract data, including details about the contract SPE8E227D0002 (not SPE8E327D0002, assuming it might be a typo). For the most accurate and up-to-date information, I recommend checking the official Department of Defense (DoD) contract announcements or databases such as the Federal Procurement Data System (FPDS) or the Defense Contract Management Agency (DCMA) website. These resources should provide the latest information on contract awards, including the winner and the contract value.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00016885,
+ "seconds": 2.803,
+ "error": null
+}

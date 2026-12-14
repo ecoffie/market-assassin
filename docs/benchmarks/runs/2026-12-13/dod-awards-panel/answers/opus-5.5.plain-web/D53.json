@@ -1,0 +1,13 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Valneva USA Inc. won contract SPE2DP-27-D-0001. It's worth up to $75,386,573.\n\n**Details:**\n- **Who won and what it's for:** Valneva USA Inc., Bethesda, Maryland, has been awarded a maximum $75,386,573 firm-fixed-price, indefinite-delivery/indefinite-quantity contract for the Japanese Encephalitis Virus Vaccine. Because $75.4 million is a maximum, the amount actually spent depends on how many vaccine doses are ordered.\n- **How it was awarded:** There was no competition. This was a sole-source acquisition using justification 10 U.S. Code 3204 (a)(1), as stated in the Federal Acquisition Regulation 6.103-1.\n- **Length and location:** This is an 18-month contract with no option periods. Location of performance is Scotland, with a May 26, 2028, ordering period end date.\n- **Who uses it:** Army, Navy, Air Force, Marine Corps, and Coast Guard.\n- **Funding:** fiscal 2027 through 2028 defense working capital funds.\n- **Contracting office:** Defense Logistics Agency Troop Support, Philadelphia, Pennsylvania\n\nThe award was in the Department of War's contract announcements for Nov. 27, 2026. HillSignal also reported it as a $75.4 million contract for Valneva.",
+ "extracted": "Valneva USA Inc. | $75,386,573 | 2026-11-27 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.1373689,
+ "seconds": 11.313,
+ "error": null
+}

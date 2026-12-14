@@ -1,0 +1,13 @@
+{
+ "id": "D29",
+ "piid": "N3220527C1204",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't verify who won contract N3220527C1204 or its value. I don't have a record of it, and I don't want to guess at a company or dollar figure.\n\n- **Format:** It looks like a Navy contract number. The first six characters (N32205) identify the issuing contracting office, the next two (27) normally indicate the fiscal year, the letter (C) indicates a contract, and the last four (1204) are a serial number. Fiscal year 2027 begins in October 2026, so this is either very recent, outside my knowledge, or has a typo. Check the number against your source.\n\n- **Where to look it up:**\n  - **USAspending.gov:** Search by \"Award ID\" (PIID). It shows the recipient, obligated amount, and modifications.\n  - **SAM.gov (Contract Awards / FPDS data):** This is the official federal procurement record. You can search by PIID.\n  - **FPDS.gov (Federal Procurement Data System):** Its ezSearch tool allows PIID searches.\n  - **War.gov / defense.gov contract announcements:** Awards of $7.5 million or more are announced there, so you can search the number or the contractor's name.\n\nIf you can share where you found the number, or any details like the contractor, product, or location, I can help interpret it or narrow down the search.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.008090700000000001,
+ "seconds": 8.19,
+ "error": null
+}
