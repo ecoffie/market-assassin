@@ -13,7 +13,8 @@
  * It is opt-in because older callers read `success` as "a USASpending record is in `detail`".
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchAwardDetail, resolvePiidToId } from '@/lib/usaspending/award-detail';
+import { fetchAwardDetail, resolvePiidToId, type AwardDetail } from '@/lib/usaspending/award-detail';
+import { buildRecordChecksBlock, fetchParentAwardContext } from '@/lib/usaspending/award-detail-context';
 import {
   ANNOUNCED_NOT_PUBLISHED_LABEL,
   ANNOUNCED_SOURCE_TAG,
@@ -27,7 +28,7 @@ export const maxDuration = 20;
 
 // Small in-process cache — award detail is stable; avoids re-hitting USASpending
 // on repeat opens of the same award in a session.
-const _cache = new Map<string, { at: number; detail: unknown }>();
+const _cache = new Map<string, { at: number; detail: AwardDetail }>();
 const TTL = 60 * 60 * 1000; // 1h
 
 async function announcedResponse(piid: string, notFound: NextResponse): Promise<NextResponse> {
@@ -70,7 +71,13 @@ export async function GET(request: NextRequest) {
 
   const cached = _cache.get(id);
   if (cached && Date.now() - cached.at < TTL) {
-    return NextResponse.json({ success: true, cached: true, detail: cached.detail });
+    const record_checks = buildRecordChecksBlock(cached.detail.recordChecks);
+    const parent_award = await fetchParentAwardContext({
+      id: cached.detail.parentIdvId,
+      piid: cached.detail.parentIdvPiid,
+      selfId: cached.detail.generatedId,
+    });
+    return NextResponse.json({ success: true, cached: true, detail: cached.detail, record_checks, parent_award });
   }
 
   const detail = await fetchAwardDetail(id);
@@ -80,5 +87,11 @@ export async function GET(request: NextRequest) {
   }
 
   _cache.set(id, { at: Date.now(), detail });
-  return NextResponse.json({ success: true, detail });
+  const record_checks = buildRecordChecksBlock(detail.recordChecks);
+  const parent_award = await fetchParentAwardContext({
+    id: detail.parentIdvId,
+    piid: detail.parentIdvPiid,
+    selfId: detail.generatedId,
+  });
+  return NextResponse.json({ success: true, detail, record_checks, parent_award });
 }
