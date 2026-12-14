@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -406,6 +407,19 @@ describe('CLI safety', () => {
       const r = run(['--apply', '--plan', plan, '--expect-writes', '0', '--approved-by', 'test', '--out', join(dir, 'o.json')]);
       expect(r.status).toBe(2);
       expect(r.stderr).toMatch(/edited after the dry run/);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('apply refuses a plan made before the sub-agency fix, even with a valid hash: its verdicts compared the parent with itself', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'relink-'));
+    try {
+      const plan = join(dir, 'plan.json');
+      const body = JSON.stringify({ at: new Date().toISOString(), rows: [{ action: 'changed', new_row: { piid: 'NEWAWARD1' }, new_link_verdict: 'consistent' }] });
+      writeFileSync(plan, body);
+      writeFileSync(`${plan}.meta.json`, JSON.stringify({ output_sha256: createHash('sha256').update(body).digest('hex'), write_set: { total: 2 } }));
+      const r = run(['--apply', '--plan', plan, '--expect-writes', '2', '--approved-by', 'test', '--out', join(dir, 'o.json')]);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toMatch(/re-run the dry run/);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

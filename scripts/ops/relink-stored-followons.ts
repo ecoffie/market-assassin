@@ -222,6 +222,9 @@ async function apply(a: ReturnType<typeof parseArgs>) {
   if (meta.output_sha256 !== sha256(body)) fail('plan file does not match its recorded sha256: it was edited after the dry run');
   const plan = JSON.parse(body) as { at: string; source: string; rows: RelinkPlan['rows'] };
   if (Date.now() - Date.parse(plan.at) > MAX_PLAN_AGE_MS) fail('plan is older than 48 hours: re-run the dry run');
+  if (plan.rows.some((r) => (r.action === 'changed' || r.action === 'newly_linked') && r.new_row && r.new_award_sub_agency === undefined)) {
+    fail('plan was made before the award sub-agency check (same_sub_agency compared the parent with itself): re-run the dry run');
+  }
   const ws = writeSetOf(plan);
   const total = ws.upserts.length + ws.clears.length;
   if (total !== a.expectWrites || total !== meta.write_set?.total) fail(`--expect-writes ${a.expectWrites} does not match the plan (${total} writes: ${ws.upserts.length} upserts + ${ws.clears.length} clears)`);
