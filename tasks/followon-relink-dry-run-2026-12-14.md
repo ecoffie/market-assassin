@@ -1,9 +1,9 @@
 # Follow-on re-link: DRY RUN (2026-12-14, #3153 / #3171)
 
-Status: **dry run only. Nothing was written to any database.** The write path is in the script behind the apply flag and has not been run.
+Status: **dry run only. Nothing was written to any database.** This script has no write path. The apply path is a separate, draft, HIGH-tier PR stacked on this one.
 
 Script: `scripts/ops/relink-stored-followons.ts` (logic and tests: `src/lib/recompete/followon-relink.ts`, `src/lib/recompete/followon-relink.unit.test.ts`).
-Finder under test: `findFollowOnAnyWinner` (`src/lib/recompete/find-followon-any.ts`, the tightened finder: #3164, #3190, #3216, #3342).
+Finder under test: `findFollowOnAnyWinner` (`src/lib/recompete/find-followon-any.ts`) with the successor screen of this PR (`src/lib/recompete/successor-screen.ts`) on top of #3164, #3190, #3216, #3342.
 
 ## How it was run
 
@@ -17,67 +17,83 @@ With database credentials the same run is `npx tsx --env-file=.env.local scripts
 
 Differences between the snapshot and the script's own reader: the snapshot matched parent PIIDs ignoring case and punctuation (the reader matches exactly); the 500-row "unlinked" sample was drawn with `md5` in SQL (the reader uses a seeded sha256 sample).
 
-## Counts (run with the dry-run code at commit `fd9a826c0d6e3ae05b62a1757e75f200ecabade6`, 2026-12-14; later commits touch only the test clock and the apply path)
+## Root cause of the suspect proposals (first dry run: 290 of 495 proposed links failed the stored-link checks)
 
-Stored links: **1,739** (`usaspending-sync` 886, `usaspending_followon` 847, `usaspending_followon_v2` 6). Every link has its own distinct parent; every parent was found in the table.
+`findFollowOnAnyWinner` queries USAspending for awards ending after the parent's end that were awarded from 9 months before it, then ranks them in `matchFollowOn`. Nothing in the pool query or the ranking put a lower bound on the candidate's START. So another order of the same buyer, running alongside a short (6 to 18 month) parent, scored as its "successor": 266 of the 290 suspect links started more than 30 days before the parent's recorded end, most of them against parents under 500 days long. The other 24:
 
-| | rows | share |
-|--|--|--|
-| kept (finder names the stored award) | 129 | 7.4% |
-| changed (finder names a different award) | 378 | 21.7% |
-| removed (no confident follow-on) | 1,140 | 65.6% |
-| lookup failed, left as stored | 92 | 5.3% |
-| unresolved (parent not in table) | 0 | |
+- 12 named an award of different work (`same_naics_subsector`: a trailer rental followed by a PET/CT lease, a Censitrac subscription followed by a software IDIQ). `matchFollowOn` never compared work codes.
+- 12 only failed `not_duplicate`: one award proposed as the follow-on of several parents, which the schema (one `predecessor_piid` per row) cannot hold. The planner now gives the award to the better match and leaves the others unlinked (`award_claimed_by_better_parent`).
 
-- Removed: 752 `no_confident_follow_on`, 388 `one_time_parts_order` (the #3342 rule: a repeat product buy has no follow-on).
-- Lookup failed: 91 + 1 are `candidate_pool_too_large` / one transient failure. A search too big to read whole is never ranked, so these rows stay as stored and stay withheld.
-- By source: `usaspending-sync` kept 92 / changed 218 / removed 547 / failed 29. `usaspending_followon` kept 36 / changed 160 / removed 588 / failed 63. `usaspending_followon_v2` kept 1 / removed 5.
-- Newly linked, on a seeded sample of **500 of 67,007** expired parents with no stored link (not extrapolated): **117** newly linked, 351 still unlinked, 32 lookup failed.
+The fix is in the finder, so every follow-on lookup gets it (`src/lib/recompete/successor-screen.ts`, used by `matchFollowOn` and by the stored-link checks, which therefore judge a link by the finder's own rule):
 
-## The new links do not pass the stored-link checks
+1. **Start.** A candidate may start at most 30 days before the parent's end. The one exception is measured, not assumed: on the 109 hand labels, 27 true follow-ons start earlier because a bridge extension moved the parent's end after the successor was awarded, and every one of them has a parent period of performance of at least 1,034 days and a lead of at most 18.4% of it. So an earlier start is allowed only for a parent of 1,000 days or more, and only up to 20% of that period. With the parent's start unknown an early start cannot be told from an overlap, so it is screened.
+2. **Work.** A candidate must share the parent's PSC or the first three digits of its NAICS (107 of the 109 labelled follow-ons do). With no comparable code on either side there is nothing to screen on.
 
-The checks in `src/lib/recompete/stored-followon-checks.ts` (the ones that flagged the old links) were run on every PROPOSED new link (378 changed + 117 newly linked = 495; 485 distinct awards):
+Replay of the hand-labelled sets through the live finder (`scripts/incumbent-eval/replay-followon-matcher.mts`, same cache, matcher before vs after): 109 dev labels kept-right 49 to 49, false-kept 1 to 1; post-cutoff 22: 10 to 10 and 1 to 1; holdout 47: 17 to 17 and 0 to 0. No label moved to a worse outcome (the one-case differences in `unknown` and `failed` columns are lookup noise from the live API).
 
-- **suspect 290 (59%)**, consistent 205, unchecked 0.
-- `starts_after_parent_end` fails 266 (the new award starts more than 30 days before the parent's recorded end), `same_naics_subsector` 44, `not_duplicate` 19 (one award named as the follow-on of several parents).
+Regression tests (`followon-successor-screen.unit.test.ts`) use six real suspect links (contract ids, agency, dates, codes and descriptions are public USAspending data; vendor names and UEIs are replaced), plus a bridge and a NAICS-reclassification positive control. All six fail on the pre-fix matcher and pass on this one. The duplicate class is covered in `followon-relink.unit.test.ts`.
 
-The finder allows a successor that starts before the recorded end on purpose (bridge extensions move that end later), and the AG-2 finding on the old links was exactly this overlap. "Consistent" is not "right": that takes the hand check. So **this plan is not ready to apply as it stands.** The write set holds back every suspect proposal (no upsert, and its old link is left in place): an apply of this plan would be 205 upserts and 1,290 link clears, with 290 proposals held back.
+## Counts after the fix (same snapshot, run at commit `515806266`, 2026-12-14; the later commit only removes the apply path and prints the strict count)
+
+Stored links: **1,739** (`usaspending-sync` 886, `usaspending_followon` 847, `usaspending_followon_v2` 6), each with its own parent. Before the fix, in brackets.
+
+| | rows | share | before |
+|--|--|--|--|
+| kept (finder names the stored award) | 77 | 4.4% | 129 |
+| changed (finder names a different award) | 216 | 12.4% | 378 |
+| removed | 1,354 | 77.9% | 1,140 |
+| lookup failed, left as stored | 92 | 5.3% | 92 |
+| unresolved (parent not in table) | 0 | | 0 |
+
+- Removed: 958 `no_confident_follow_on`, 388 `one_time_parts_order`, 8 `award_claimed_by_better_parent`.
+- Of the 129 previously kept, 53 are now removed: 52 because the award they name starts more than 30 days before the parent's end (3 of those also share neither PSC nor NAICS subsector), 1 because a better parent claims it. These are the stored links the old finder confirmed on an overlapping order.
+- Lookup failed: 91 `candidate_pool_too_large` and 1 transient. A search too big to read whole is never ranked; those rows stay as stored (and withheld by the read-path guard).
+- Newly linked, on a seeded sample of **500 of 67,007** expired parents with no stored link (not extrapolated): **79** newly linked (117 before), 389 still unlinked, 32 lookup failed.
+- Distinct new follow-on awards proposed: 295 (485 before).
+
+## The proposed links against the stored-link checks
+
+295 proposed links (216 changed + 79 newly linked), checked with `stored-followon-checks.ts`, which now applies the finder's own start and work-code rule:
+
+- **suspect 0 of 295 (0.0%)** (was 290 of 495, 58.6%), unchecked 0, consistent 295. All six checks fail 0.
+- Strict reading, with no bridge allowance: **33 of 295 (11.2%)** still start more than 30 days before the parent's recorded end. Every one of them is a bridge-profile link (multi-year parent, lead within 20% of its period). The old flat check called those suspect; they are allowed by design because 25% of the hand-labelled true follow-ons look exactly like this. They are the first thing to hand-check.
+- "Consistent" means only that the deterministic checks found nothing. It is not "right": that takes the hand sample. 23 of the 30 changed rows below have a similarity of 0.5 or less and rely on the same-vendor hand-off rule or the office/state bonuses.
 
 ## Sample: 30 changed rows (seeded, contract ids and agency only)
 
 | # | parent (predecessor) | old follow-on (source) | new follow-on | sub-agency | outcome | sim | checks on new link |
 |--|--|--|--|--|--|--|--|
-| 1 | `FA701426F0037` | `FA701426F0191` (usaspending-sync) | `FA701426F0233` | Department of the Air Force | kept | 0.845 | suspect |
-| 2 | `47QMCA25F0Y1Y` | `47QMCA26F1LNW` (usaspending-sync) | `47QMCA26F1M8M` | Federal Acquisition Service | kept | 0 | consistent |
-| 3 | `36C24726P0474` | `36C24226N0694` (usaspending-sync) | `36C24727P0018` | Department of Veterans Affairs | kept | 1 | consistent |
-| 4 | `68HE0526F0031` | `68HE0526F0182` (usaspending_followon) | `68HE0526F0106` | Environmental Protection Agency | kept | 0.491 | suspect |
-| 5 | `6933A225F00246N` | `69727626F00118N` (usaspending-sync) | `6933A226F00132N` | Maritime Administration | kept | 0 | consistent |
-| 6 | `70Z04026F51406B00` | `70Z04026F51421B00` (usaspending-sync) | `70Z04026F51407B00` | U.S. Coast Guard | kept | 0.864 | suspect |
-| 7 | `47QMCA23F09SB` | `47QMCA26F1P3M` (usaspending-sync) | `47QMCA26F1PJJ` | Federal Acquisition Service | kept | 0.589 | consistent |
-| 8 | `36C25726N0236` | `36C25726N0484` (usaspending-sync) | `36C24927N0039` | Department of Veterans Affairs | kept | 0.34 | consistent |
-| 9 | `FA520926F0005` | `FA520926F0159` (usaspending-sync) | `FA524026F0037` | Department of the Air Force | lost | 0.393 | suspect |
-| 10 | `FA480124F0104` | `FA480126F0039` (usaspending-sync) | `FA480126F0054` | Department of the Air Force | kept | 0.271 | suspect |
-| 11 | `70RFP326FREH00022` | `15B11027F00000017` (usaspending_followon) | `70SBUR26F00000095` | Federal Prison System / Bureau of Prisons | kept | 0.412 | suspect |
-| 12 | `W912QR25FA149` | `FA860126F0100` (usaspending-sync) | `W911SA26FA224` | Department of the Air Force | lost | 0.135 | suspect |
-| 13 | `15F06726F0000525` | `70LGLY26FGLB00149` (usaspending_followon) | `12444026P0140` | Federal Law Enforcement Training Center | kept | 1 | suspect |
-| 14 | `N0010424CLA31` | `15B21126P00000147` (usaspending_followon) | `SPE8E826V1281` | Federal Prison System / Bureau of Prisons | kept | 1 | suspect |
-| 15 | `36A79726N0275` | `15B41226F00000160` (usaspending_followon) | `36A79726N0588` | Federal Prison System / Bureau of Prisons | kept | 0 | consistent |
-| 16 | `70Z03823FJ0000262` | `N0001926F0185` (usaspending-sync) | `SPE4AX26F116E` | Department of the Navy | kept | 0.115 | suspect |
-| 17 | `89303924FEM000321` | `1305M326F0130` (usaspending-sync) | `89303926FEM000408` | National Oceanic and Atmospheric Administration | kept | 0 | consistent |
-| 18 | `N6279324F0019` | `M0026426F0082` (usaspending_followon) | `M6700126F0082` | Department of the Navy | kept | 0 | consistent |
-| 19 | `W15QKN25F0418` | `W912CH26FA126` (usaspending_followon) | `W15QKN26F0121` | Department of the Army | kept | 0.411 | suspect |
-| 20 | `W519TC25F2409` | `W519TC26FA328` (usaspending-sync) | `W519TC26FA521` | Department of the Army | kept | 0 | consistent |
-| 21 | `W9124P24F0023` | `W91CRB26FA171` (usaspending_followon) | `W9124P26FA525` | Department of the Army | kept | 0 | consistent |
-| 22 | `693JJ323F00145N` | `140MM127F0002` (usaspending_followon) | `693JJ326F00132N` | Departmental Offices | kept | 0.109 | suspect |
-| 23 | `W81K0425FA180` | `15F06726F0000678` (usaspending-sync) | `W81K0426FA338` | Federal Bureau of Investigation | kept | 0.127 | consistent |
-| 24 | `15UBEC26F00000411` | `15UALL26F00000702` (usaspending_followon) | `15UASH26F00000718` | Federal Prison Industries / Unicor | lost | 1 | consistent |
-| 25 | `697DCK25F00689` | `697DCK27F00028` (usaspending-sync) | `697DCK26F00882` | Federal Aviation Administration | kept | 0.656 | suspect |
-| 26 | `FA500025F0108` | `FA500026F0057` (usaspending-sync) | `FA500026F0081` | Department of the Air Force | kept | 0.587 | suspect |
-| 27 | `N3943025F0094` | `N3943026F2003` (usaspending_followon) | `N3943026F2042` | Department of the Navy | kept | 0 | consistent |
-| 28 | `47QFPA25F0017` | `47QFPA26F0013` (usaspending-sync) | `47QFPA26F0023` | Federal Acquisition Service | kept | 0 | consistent |
-| 29 | `N4008426F4187` | `N4008426F4384` (usaspending-sync) | `N4008426F4471` | Department of the Navy | kept | 0.681 | suspect |
-| 30 | `15F06726F0000407` | `15F06726F0001423` (usaspending-sync) | `15F06726F0001112` | Federal Bureau of Investigation | kept | 0 | consistent |
+| 1 | `47QMCA25F0Y1Y` | `47QMCA26F1LNW` (usaspending-sync) | `47QMCA26F1M8M` | Federal Acquisition Service | kept | 0 | consistent |
+| 2 | `36C24726P0474` | `36C24226N0694` (usaspending-sync) | `36C24727P0018` | Department of Veterans Affairs | kept | 1 | consistent |
+| 3 | `6933A225F00246N` | `69727626F00118N` (usaspending-sync) | `6933A226F00132N` | Maritime Administration | kept | 0 | consistent |
+| 4 | `47QMCA23F09SB` | `47QMCA26F1P3M` (usaspending-sync) | `47QMCA26F1PJJ` | Federal Acquisition Service | kept | 0.589 | consistent |
+| 5 | `36C25726N0236` | `36C25726N0484` (usaspending-sync) | `36C24927N0039` | Department of Veterans Affairs | kept | 0.34 | consistent |
+| 6 | `36A79726N0275` | `15B41226F00000160` (usaspending_followon) | `36A79726N0588` | Federal Prison System / Bureau of Prisons | kept | 0 | consistent |
+| 7 | `89303924FEM000321` | `1305M326F0130` (usaspending-sync) | `89303926FEM000408` | National Oceanic and Atmospheric Administration | kept | 0 | consistent |
+| 8 | `N6279324F0019` | `M0026426F0082` (usaspending_followon) | `M6700126F0082` | Department of the Navy | kept | 0 | consistent |
+| 9 | `W519TC25F2409` | `W519TC26FA328` (usaspending-sync) | `W519TC26FA521` | Department of the Army | kept | 0 | consistent |
+| 10 | `W9124P24F0023` | `W91CRB26FA171` (usaspending_followon) | `W9124P26FA525` | Department of the Army | kept | 0 | consistent |
+| 11 | `693JJ323F00145N` | `140MM127F0002` (usaspending_followon) | `693JJ326F00132N` | Departmental Offices | kept | 0.109 | consistent |
+| 12 | `W81K0425FA180` | `15F06726F0000678` (usaspending-sync) | `W81K0426FA338` | Federal Bureau of Investigation | kept | 0.127 | consistent |
+| 13 | `15UBEC26F00000411` | `15UALL26F00000702` (usaspending_followon) | `15UASH26F00000718` | Federal Prison Industries / Unicor | lost | 1 | consistent |
+| 14 | `N3943025F0094` | `N3943026F2003` (usaspending_followon) | `N3943026F2042` | Department of the Navy | kept | 0 | consistent |
+| 15 | `47QFPA25F0017` | `47QFPA26F0013` (usaspending-sync) | `47QFPA26F0023` | Federal Acquisition Service | kept | 0 | consistent |
+| 16 | `15F06726F0000407` | `15F06726F0001423` (usaspending-sync) | `15F06726F0001112` | Federal Bureau of Investigation | kept | 0 | consistent |
+| 17 | `47QMCA25F0YE2` | `47QMCA26F1K1L` (usaspending-sync) | `47QMCA26F1LN7` | Federal Acquisition Service | kept | 0 | consistent |
+| 18 | `36C26226N0194` | `36C26227N0195` (usaspending-sync) | `36C26227N0119` | Department of Veterans Affairs | kept | 0.246 | consistent |
+| 19 | `36C25026N0461` | `36C24826N0780` (usaspending_followon) | `36C25726N0462` | Department of Veterans Affairs | kept | 0 | consistent |
+| 20 | `SPE8E926V0175` | `SPE8E826P0960` (usaspending_followon) | `SPE8E826P1370` | Defense Logistics Agency | kept | 0 | consistent |
+| 21 | `70Z02325F76100006` | `70Z02326F79100002` (usaspending-sync) | `70Z02326F76100001` | U.S. Coast Guard | kept | 0 | consistent |
+| 22 | `W912HN25FA016` | `W9126G26FA134` (usaspending_followon) | `W912EP26FA116` | Department of the Army | kept | 0 | consistent |
+| 23 | `91990021F0377` | `91990026F0087` (usaspending-sync) | `91990026F0090` | Department of Education | kept | 0.348 | consistent |
+| 24 | `36C24E25N0270` | `36C24E26N0232` (usaspending-sync) | `36C24E26N0228` | Department of Veterans Affairs | kept | 1 | consistent |
+| 25 | `70FA5025P00000074` | `N0042126F0577` (usaspending-sync) | `FA568226P0077` | Department of the Navy | kept | 0.442 | consistent |
+| 26 | `47QFSA25F0005` | `47QACA27F0014` (usaspending_followon) | `47QACA27F0016` | Federal Acquisition Service | kept | 0.546 | consistent |
+| 27 | `75H71024P01131` | `75H71026P00565` (usaspending-sync) | `75H71026P00591` | Indian Health Service | lost | 0.408 | consistent |
+| 28 | `33301125FSS0020` | `15DDHQ26F00000571` (usaspending_followon) | `140D0426F1029` | Drug Enforcement Administration | kept | 1 | consistent |
+| 29 | `SPRDL123F0226` | `W912CH26F0361` (usaspending_followon) | `SPRDL126C0129` | Department of the Army | lost | 0.47 | consistent |
+| 30 | `70Z04722F43000010` | `70ZS0727FPCNI0002` (usaspending_followon) | `70Z04726FPCNI0005` | U.S. Coast Guard | kept | 0.657 | consistent |
 
-## Apply (not run, HIGH: bulk writes)
+## Apply (not in this PR)
 
-Needs Eric's explicit OK and a second reviewer. Needs the plan file and its `.meta.json` from a dry run (sha256 checked, under 48 hours old), `--expect-writes <total>`, and `--approved-by <name>`. It saves the old link values to a rollback file first, upserts the new follow-on rows, and clears old link fields with a compare-and-set on `predecessor_piid`. It never deletes a row. Production rows must be re-read after an apply; a runner "ok" is not proof.
+The write path (rollback file, upsert, compare-and-set clear, plan hash and age check) lives in a separate draft PR stacked on this one, labelled `no-auto-merge`, tier HIGH (a script that carries a write switch). It needs Eric's explicit OK and a second reviewer. This PR's script cannot write: it has no write flag and refuses `--apply` and `--go` as unknown arguments.
