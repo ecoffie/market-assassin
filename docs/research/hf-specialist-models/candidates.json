@@ -109,10 +109,13 @@
       "rung": 1,
       "est_cost_usd": 0,
       "actual_cost_usd": 0,
-      "status": "run 2026-12-14 (840 hand-labeled GovCon pairs + Vandenberg MRR diagnostic, $0): NOT MET against strict 0.85 zero-shot bar, but huge real lift over literal award-relevance.ts (+0.15 AUC, +0.17 to +0.27 NDCG@10). Pure-US 33M cross-encoder/ms-marco-MiniLM-L12-v2 (0.30s/50 items) tied 400M distilled ettin-reranker (0.767/0.749 AUC, 0.673/0.813 NDCG@10 vs literal 0.617/0.618 AUC, 0.502/0.546 NDCG@10). Vandenberg MRR diagnostic found 25/25 awards had generic 'FIRM FIXED PRICE' titles and null descriptions. docs/benchmarks/runs/2026-12-14/hf-p7-mrr-relevance/",
+      "status": "run 2026-12-14 (P7 zero-shot 840 pairs + P7b Rung 2 fine-tuning 335 leak-proof train -> 437 blind test, $0): both NOT MET vs strict bars, but P7 zero-shot Pure-US 33M cross-encoder/ms-marco-MiniLM-L12-v2 (0.30s/50) beat literal award-relevance.ts by +0.13-0.15 AUC & +0.17-0.27 NDCG@10 (0.767/0.749 AUC, 0.673/0.813 NDCG@10 vs 0.617/0.618, 0.502/0.546). P7b fine-tuning on 335 rows improved overlapping intents only (0.749->0.754 All, 0.748->0.747 unseen); electra-base overfit (0.738->0.683). Vandenberg MRR diagnostic found 25/25 awards had generic 'FIRM FIXED PRICE' titles & null descriptions. docs/benchmarks/runs/2026-12-14/hf-p7-mrr-relevance/ & hf-p7b-finetune-reranker/",
       "eval_target": "Real MRR samples (e.g., docs/market-research/samples/2026-10-07-vandenberg-saber/Mindy-MRR-Vandenberg-SABER-evidence.json) against src/lib/mrr/award-relevance.ts & section-11-suppliers.ts",
       "baseline_to_beat": "Current keyword/NAICS filter in award-relevance.ts: measure additional genuinely capable small businesses surfaced (expanding Rule-of-Two pool honestly) without raising false positives, plus PWS/cap-statement extraction and grounding.ts verification.",
       "models": [
+        "cross-encoder/ms-marco-MiniLM-L12-v2",
+        "cross-encoder/ms-marco-electra-base",
+        "lightonai/modernbert-embed-large",
         "nvidia/llama-3.2-nv-rerankqa-1b-v2",
         "google/embeddinggemma-300m",
         "ibm-granite/granite-docling-v2-500m",
@@ -240,6 +243,30 @@
       "origin": "US",
       "base_weights": "Meta Llama 3.2",
       "license": "NVIDIA Open Model",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "cross-encoder/ms-marco-MiniLM-L12-v2",
+      "maker": "Sentence-Transformers / Microsoft",
+      "origin": "US / Germany",
+      "base_weights": "Microsoft MiniLM-L12-H384-uncased (BERT/MiniLM, 33M, verified 2026-12-14)",
+      "license": "Apache-2.0",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "cross-encoder/ms-marco-electra-base",
+      "maker": "Sentence-Transformers / Google",
+      "origin": "US / Germany",
+      "base_weights": "Google electra-base-discriminator (110M, verified 2026-12-14)",
+      "license": "Apache-2.0",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "lightonai/modernbert-embed-large",
+      "maker": "LightOn AI",
+      "origin": "France / US",
+      "base_weights": "answerdotai/ModernBERT-large (395M, verified 2026-12-14)",
+      "license": "Apache-2.0",
       "domain": "search_rerank_ner"
     },
     {
