@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CODEX_LOGIN, GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, codexApproved, codexTimestamps, evaluateMergeGate, type MergeGateInput, type OwnerCheck, type PullReview } from './merge-gate';
+import { DEFAULT_CODEX_LOGIN, GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, authorFamiliesFromCommits, codexApproved, codexStatus, codexTimestamps, crossFamilyApproval, evaluateMergeGate, modelFamilyOf, reviewerHeaderVerdict, reviewerVerdictsOn, type MergeGateInput, type PullReview } from './merge-gate';
 
 /** Exact summary comment body from market-assassin#1616 comment 7312548077. */
 const NATIVE_SHA = 'e3603c18dc74ef302b879800bf4cc0601f2cffb4';
@@ -59,9 +59,6 @@ const HEAD = 'a'.repeat(40);
 const OLD = 'b'.repeat(40);
 const APP = { appId: '999001', appSlug: 'mindy-orbital' };
 
-function owner(over: Partial<OwnerCheck> = {}): OwnerCheck {
-  return { name: 'orbital/owner-approval', sha: HEAD, conclusion: 'success', status: 'completed', appId: APP.appId, appSlug: APP.appSlug, ...over };
-}
 function review(over: Partial<PullReview> = {}): PullReview {
   return { login: 'max', state: 'APPROVED', commitId: HEAD, submittedAt: '2024-12-01T00:00:00Z', userType: 'User', ...over };
 }
@@ -82,9 +79,7 @@ function gate(over: Partial<MergeGateInput> = {}) {
     files: ['docs/a.md'],
     headSha: HEAD,
     verify: 'success',
-    owner: null,
     reviews: [],
-    ...APP,
     codexLogin: DEFAULT_CODEX_LOGIN,
     ...over,
   });
@@ -104,8 +99,16 @@ describe('which app a check must come from', () => {
   });
 });
 
+/** A Reviewer A/B comment as the repo actually posts them (PRs #3452, #3457, #3463). */
+function reviewer(over: Partial<PullReview> & { text: string }): PullReview {
+  const { text, ...rest } = over;
+  return { login: 'ecoffie', state: 'COMMENTED', commitId: null, submittedAt: '2024-12-01T01:00:00Z', userType: 'User', body: text, ...rest };
+}
+const reviewerA = (verdict = 'PASS', over: Partial<PullReview> = {}) => reviewer({ text: `## Reviewer A (Max, Grok) — ${verdict} @${HEAD}\n\nTier: HIGH.`, ...over });
+const reviewerB = (verdict = 'PASS', over: Partial<PullReview> = {}) => reviewer({ text: `Reviewer B (gemini-4-neon) review at ${HEAD}: ${verdict}\n\nIndependent read.`, login: 'cursor[bot]', userType: 'Bot', ...over });
+
 describe('merge-gate', () => {
-  it('LOW passes on green verify with no owner check and no Codex review', () => {
+  it('LOW passes on green verify with no Codex review and no reviewer verdicts', () => {
     expect(gate().pass).toBe(true);
   });
 
@@ -127,43 +130,178 @@ describe('merge-gate', () => {
     }).pass).toBe(true);
   });
 
-  it('HIGH fails closed without owner approval, and a check on a stale SHA does not count', () => {
-    const high = ['src/lib/api-auth.ts'];
-    expect(gate({ files: high, owner: null }).summary).toMatch(/no orbital\/owner-approval/);
-    expect(gate({ files: high, owner: owner({ sha: OLD }) }).summary).toMatch(/not a{9}/);
-    expect(gate({ files: high, owner: owner() }).summary).toMatch(/no chatgpt-codex-connector\[bot\] verdict/);
+  it('MEDIUM and LOW are unchanged: verify green and no CHANGES_REQUESTED, nothing else', () => {
+    const medium = gate({ files: ['docs/a.md', 'src/lib/foo/__fixtures__/x.json'] });
+    expect(['LOW', 'MEDIUM']).toContain(medium.tier);
+    expect(medium.pass).toBe(true);
+    expect(medium.summary).not.toMatch(/famil/);
+    expect(gate({ files: ['docs/a.md'], verify: 'failure' }).pass).toBe(false);
   });
 
-  it('HIGH passes only with owner approval from the configured app and a Codex verdict on this head', () => {
-    const ok = gate({
-      files: ['supabase/migrations/x.sql'],
-      owner: owner(),
-      reviews: [codex()],
-    });
+  it('the owner-approval check is gone: no summary asks for one, and a green HIGH needs none', () => {
+    const files = ['src/lib/api-auth.ts'];
+    expect(gate({ files }).summary).not.toMatch(/owner/i);
+    const ok = gate({ files, reviews: [reviewerA(), reviewerB()] });
+    expect(ok.pass).toBe(true);
+    expect(ok.summary).not.toMatch(/owner/i);
+    expect('owner' in ({} as MergeGateInput)).toBe(false);
+  });
+
+  it('HIGH fails with no review, and with one family only', () => {
+    const files = ['src/lib/api-auth.ts'];
+    expect(gate({ files }).pass).toBe(false);
+    expect(gate({ files }).summary).toMatch(/two different model families \(none\)/);
+    const one = gate({ files, reviews: [reviewerA()] });
+    expect(one.pass).toBe(false);
+    expect(one.summary).toMatch(/only grok/);
+    const twice = gate({ files, reviews: [reviewerA(), reviewerA('PASS', { submittedAt: '2024-12-01T02:00:00Z', text: `## Reviewer A (Max, Grok) — delta PASS @${HEAD}` })] });
+    expect(twice.pass).toBe(false);
+  });
+
+  it('HIGH passes with Reviewer A (Grok) and Reviewer B (Gemini) at the exact head', () => {
+    const ok = gate({ files: ['supabase/migrations/x.sql'], reviews: [reviewerA(), reviewerB()] });
     expect(ok.pass).toBe(true);
     expect(ok.tier).toBe('HIGH');
+    expect(ok.summary).toMatch(/PASS at aaaaaaaaa from gemini \+ grok/);
   });
 
-  it('a same-named check from Actions or from another app is not owner approval', () => {
-    const files = ['src/app/admin/orbital/page.tsx'];
-    const reviews = [codex()];
-    expect(gate({ files, reviews, owner: owner({ appSlug: GITHUB_ACTIONS_SLUG, appId: GITHUB_ACTIONS_APP_ID }) }).summary).toMatch(/not the configured GitHub App/);
-    expect(gate({ files, reviews, owner: owner({ appSlug: 'someone-else', appId: '42' }) }).summary).toMatch(/someone-else/);
-    expect(gate({ files, reviews, owner: owner(), appId: null, appSlug: null }).summary).toMatch(/GH_APP_ID/);
-  });
-
-  it('an empty login uses the Codex bot, and a human approval is not that verdict', () => {
+  it('HIGH fails when either reviewer FAILs or asks for changes, and when a verdict is on an older head', () => {
     const files = ['package.json'];
-    expect(gate({ files, owner: owner(), reviews: [review({ login: 'ecoffie', body: 'Codex review: PASS', userType: 'User' })], codexLogin: '' }).pass).toBe(false);
-    expect(gate({ files, owner: owner(), reviews: [codex()], codexLogin: '' }).pass).toBe(true);
+    expect(gate({ files, reviews: [reviewerA(), reviewerB('FAIL')] }).summary).toMatch(/Reviewer B \(gemini\) FAIL/);
+    expect(gate({ files, reviews: [reviewerA('NEEDS CHANGES'), reviewerB()] }).pass).toBe(false);
+    const old = reviewer({ text: `## Reviewer B (Gemini 4 Neon) — PASS @${OLD}`, login: 'cursor[bot]', userType: 'Bot' });
+    expect(gate({ files, reviews: [reviewerA(), old] }).pass).toBe(false);
   });
 
-  it('Eric-only needs owner approval and does not need Codex', () => {
-    const missing = gate({ files: ['docs/a.md'], labels: ['eric-only'] });
-    expect(missing.tier).toBe('ERIC_ONLY');
-    expect(missing.summary).toMatch(/no orbital\/owner-approval/);
-    expect(missing.summary).not.toMatch(/codex/i);
-    expect(gate({ files: ['docs/strategy/MINDY-OPERATING-THESIS.md'], owner: owner() }).pass).toBe(true);
+  it('a FAIL still blocks when a different reviewer passed, and a later PASS by the same reviewer replaces an earlier FAIL', () => {
+    const files = ['package.json'];
+    expect(gate({ files, reviews: [reviewerB('FAIL', { submittedAt: '2024-12-01T00:00:00Z' }), reviewerA(), codex()] }).pass).toBe(false);
+    const rereviewed = [reviewerB('FAIL', { submittedAt: '2024-12-01T00:00:00Z' }), reviewerB('PASS', { submittedAt: '2024-12-01T03:00:00Z' }), reviewerA()];
+    expect(gate({ files, reviews: rereviewed }).pass).toBe(true);
+  });
+
+  it('Codex still counts as the GPT family: Codex PASS plus one other family passes, Codex alone does not', () => {
+    const files = ['package.json'];
+    expect(gate({ files, reviews: [codex()] }).pass).toBe(false);
+    expect(gate({ files, reviews: [codex(), reviewerA()] }).pass).toBe(true);
+    expect(gate({ files, reviews: [codex(), reviewerB()] }).summary).toMatch(/gemini \+ gpt/);
+  });
+
+  it('Codex FAIL or an unresolved Codex P0/P1 on the head blocks even with Reviewer A and B passing', () => {
+    const files = ['package.json'];
+    const both = [reviewerA(), reviewerB()];
+    expect(gate({ files, reviews: [...both, codex({ body: `Codex verdict: FAIL ${HEAD}` })] }).summary).toMatch(/is FAIL/);
+    expect(gate({ files, reviews: [...both, codex({ body: 'P1: open finding', commitId: HEAD, threadResolved: false })] }).summary).toMatch(/unresolved P0 or P1/);
+    expect(gate({ files, reviews: [...both, codex({ body: 'P1: open finding', commitId: HEAD, threadResolved: true })] }).pass).toBe(true);
+    expect(gate({ files, reviews: [...both, codex({ body: 'P2: a nit', commitId: HEAD })] }).pass).toBe(true);
+  });
+
+  it('a reviewer from the PR author\'s own family does not count, but its FAIL still blocks', () => {
+    const files = ['package.json'];
+    const claudeB = reviewer({ text: `Reviewer B (Claude Opus) review at ${HEAD}: PASS`, login: 'cursor[bot]', userType: 'Bot' });
+    expect(gate({ files, reviews: [reviewerA(), claudeB] }).pass).toBe(true);
+    const claudeBuilt = gate({ files, reviews: [reviewerA(), claudeB], authorFamilies: ['claude'] });
+    expect(claudeBuilt.pass).toBe(false);
+    expect(claudeBuilt.summary).toMatch(/claude wrote the PR/);
+    expect(gate({ files, reviews: [reviewerA(), reviewerB()], authorFamilies: ['claude'] }).pass).toBe(true);
+    expect(gate({ files, reviews: [reviewerA(), reviewerB()], authorFamilies: ['gemini'] }).pass).toBe(false);
+    expect(gate({ files, reviews: [reviewerA(), codex()], authorFamilies: ['gpt'] }).pass).toBe(false);
+    const authorFail = reviewer({ text: `Reviewer B (Gemini 4 Neon) review at ${HEAD}: FAIL`, login: 'cursor[bot]', userType: 'Bot' });
+    expect(gate({ files, reviews: [reviewerA(), codex(), authorFail], authorFamilies: ['gemini'] }).pass).toBe(false);
+  });
+
+  it('Eric-only is verify and no CHANGES_REQUESTED: no owner check, and no family review', () => {
+    const labelled = gate({ files: ['docs/a.md'], labels: ['eric-only'] });
+    expect(labelled.tier).toBe('ERIC_ONLY');
+    expect(labelled.pass).toBe(true);
+    expect(labelled.summary).not.toMatch(/owner|codex|famil/i);
+    expect(gate({ files: ['docs/strategy/MINDY-OPERATING-THESIS.md'] }).pass).toBe(true);
+    expect(gate({ files: ['docs/a.md'], labels: ['eric-only'], verify: 'failure' }).pass).toBe(false);
+    const both = gate({ files: ['package.json'], labels: ['eric-only'] });
+    expect(both.tier).toBe('HIGH');
+    expect(both.pass).toBe(false);
+  });
+});
+
+describe('Reviewer A/B verdict headers', () => {
+  const v = (body: string, sha = HEAD) => reviewerHeaderVerdict(body, sha);
+
+  it('reads the forms posted on #3452, #3457 and #3463', () => {
+    expect(v(`## Reviewer A (Max, Grok) — PASS @${HEAD}`)).toEqual({ role: 'A', description: 'Max, Grok', verdict: 'PASS' });
+    expect(v(`## Reviewer A (Max, Grok) — delta PASS @${HEAD}\n\nDelta from bfc1024a.`)?.verdict).toBe('PASS');
+    expect(v(`Reviewer A (Max, Grok) — PASS (delta) @${HEAD}`)?.verdict).toBe('PASS');
+    expect(v(`## Reviewer B (Gemini 4 Neon) — PASS @${HEAD}`)).toEqual({ role: 'B', description: 'Gemini 4 Neon', verdict: 'PASS' });
+    expect(v(`## Reviewer B (Gemini 4 Neon) — NEEDS CHANGES @${HEAD}`)?.verdict).toBe('FAIL');
+    expect(v(`Reviewer B (gemini-4-neon) review at ${HEAD}: PASS`)).toEqual({ role: 'B', description: 'gemini-4-neon', verdict: 'PASS' });
+    expect(v(`Reviewer A (Grok, Max) review at ${HEAD}: FAIL`)).toEqual({ role: 'A', description: 'Grok, Max', verdict: 'FAIL' });
+    expect(v(`Reviewer A (Grok, Max) review at ${HEAD}: PASS WITH NITS`)?.verdict).toBe('PASS');
+  });
+
+  it('accepts a short sha only when it prefixes the head', () => {
+    expect(v(`## Reviewer A (Max, Grok) — PASS @${HEAD.slice(0, 9)}`)?.verdict).toBe('PASS');
+    expect(v(`## Reviewer A (Max, Grok) — PASS @${OLD.slice(0, 9)}`)).toBeNull();
+    expect(v(`## Reviewer A (Max, Grok) — PASS @${HEAD.slice(0, 6)}`)).toBeNull();
+    expect(v(`Reviewer B (gemini-4-neon) review at ${HEAD.slice(0, 12)}: PASS`)).toBeNull();
+  });
+
+  it('is not fooled by notes, routing comments, Shipping reports, or a verdict quoted below the first line', () => {
+    expect(v(`## Reviewer A (Max, Grok) — note on Codex P2s @${HEAD}`)).toBeNull();
+    expect(v(`**Routing (Max, release controller) — @${HEAD}**\n\nReviewer A (Max, Grok) review at ${HEAD}: PASS`)).toBeNull();
+    expect(v(`## poteto Shipping (Claude Sonnet 5.5) — PASS @${HEAD}`)).toBeNull();
+    expect(v(`## Reviewer C (Max, Grok) — PASS @${HEAD}`)).toBeNull();
+    expect(v('')).toBeNull();
+  });
+
+  it('places a model family from the header, and drops Chinese-developed families', () => {
+    expect(modelFamilyOf('Max, Grok')).toBe('grok');
+    expect(modelFamilyOf('Grok, Max')).toBe('grok');
+    expect(modelFamilyOf('Gemini 4 Neon')).toBe('gemini');
+    expect(modelFamilyOf('gemini-4-neon')).toBe('gemini');
+    expect(modelFamilyOf('Codex')).toBe('gpt');
+    expect(modelFamilyOf('Claude Opus 5.5')).toBe('claude');
+    for (const name of ['Kimi K3', 'GLM-5', 'DeepSeek V4', 'MiniMax M3']) expect(modelFamilyOf(name)).toBe('excluded');
+    expect(modelFamilyOf('Max')).toBe('unknown');
+    expect(modelFamilyOf('Grok and Gemini')).toBe('unknown');
+  });
+
+  it('counts only ecoffie (User) and cursor[bot] (Bot), only on the head, and never an edited PASS', () => {
+    const files = ['package.json'];
+    const stranger = reviewerA('PASS', { login: 'mallory', userType: 'User' });
+    const wrongType = reviewerA('PASS', { userType: 'Bot' });
+    expect(reviewerVerdictsOn([stranger, wrongType, reviewerB('PASS', { userType: 'User' })], HEAD).verdicts).toEqual([]);
+    expect(gate({ files, reviews: [stranger, reviewerB()] }).pass).toBe(false);
+    const edited = reviewerA('PASS', { lastEditedAt: '2024-12-01T02:00:00Z' });
+    expect(gate({ files, reviews: [edited, reviewerB()] }).pass).toBe(false);
+    expect(gate({ files, reviews: [reviewerA('PASS', { editUnchecked: true }), reviewerB()] }).pass).toBe(false);
+    expect(gate({ files, reviews: [reviewerA('FAIL', { lastEditedAt: '2024-12-01T02:00:00Z' }), reviewerB(), codex()] }).pass).toBe(false);
+  });
+
+  it('ignores verdicts from excluded families (for or against) and reports one it cannot place', () => {
+    const files = ['package.json'];
+    const kimi = reviewer({ text: `Reviewer B (Kimi K3) review at ${HEAD}: PASS`, login: 'cursor[bot]', userType: 'Bot' });
+    const kimiFail = reviewer({ text: `Reviewer B (Kimi K3) review at ${HEAD}: FAIL`, login: 'cursor[bot]', userType: 'Bot' });
+    expect(gate({ files, reviews: [reviewerA(), kimi] }).pass).toBe(false);
+    expect(gate({ files, reviews: [reviewerA(), kimiFail, codex()] }).pass).toBe(true);
+    const unplaced = reviewer({ text: `Reviewer B (Max) review at ${HEAD}: PASS`, login: 'cursor[bot]', userType: 'Bot' });
+    expect(gate({ files, reviews: [reviewerA(), unplaced] }).summary).toMatch(/Reviewer B \(Max\) names no single model family/);
+  });
+
+  it('a Claude Shipping report from cursor[bot] is not a reviewer verdict', () => {
+    const shipping = reviewer({ text: `## poteto Shipping (Claude Sonnet 5.5) — PASS @${HEAD}`, login: 'cursor[bot]', userType: 'Bot' });
+    expect(gate({ files: ['package.json'], reviews: [reviewerA(), shipping] }).pass).toBe(false);
+  });
+
+  it('reads the author family from Co-Authored-By trailers', () => {
+    expect(authorFamiliesFromCommits(['fix\n\nCo-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>\nCo-authored-by: ecoffie <ecoffie@users.noreply.github.com>'])).toEqual(['claude']);
+    expect(authorFamiliesFromCommits(['plain commit', 'Co-authored-by: ecoffie <e@x.com>'])).toEqual([]);
+    expect(authorFamiliesFromCommits(['a\n\nCo-Authored-By: Gemini 4 <x@google.com>', 'b\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>']).sort()).toEqual(['claude', 'gemini']);
+  });
+
+  it('crossFamilyApproval names the missing family in its reason', () => {
+    const r = crossFamilyApproval([reviewerA()], HEAD);
+    expect(r.ok).toBe(false);
+    expect(r.families).toEqual(['grok']);
+    expect(crossFamilyApproval([reviewerA(), reviewerB()], HEAD)).toMatchObject({ ok: true, families: ['gemini', 'grok'] });
   });
 });
 
@@ -337,6 +475,18 @@ describe('Codex verdict', () => {
   it('refuses any reviewer login other than the Codex bot', () => {
     expect(pass().ok).toBe(true);
     expect(codexApproved([codex()], 'github-actions[bot]', HEAD).ok).toBe(false);
+  });
+});
+
+describe('codexStatus', () => {
+  it('distinguishes no verdict (neutral) from a blocking item', () => {
+    expect(codexStatus([], null, HEAD).state).toBe('none');
+    expect(codexStatus([codex({ body: 'looks fine' })], null, HEAD).state).toBe('none');
+    expect(codexStatus([codex()], null, HEAD).state).toBe('pass');
+    expect(codexStatus([codex({ body: `Codex verdict: FAIL ${HEAD}` })], null, HEAD).state).toBe('fail');
+    expect(codexStatus([codex({ body: 'P0: open', commitId: HEAD, threadResolved: false })], null, HEAD).state).toBe('fail');
+    expect(codexStatus([codex({ body: 'P0: open', commitId: OLD, threadResolved: false })], null, HEAD).state).toBe('none');
+    expect(codexStatus([codex()], 'someone-else', HEAD).state).toBe('fail');
   });
 });
 
