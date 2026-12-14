@@ -44,6 +44,13 @@ export interface UnifiedPricingProps {
    * /pricing itself is SimplePricing now; the credit plans appear there as a dropdown.
    */
   mcpOnly?: boolean;
+  /**
+   * Server-rendered "opportunity work-up" cost (credits), derived by the page from the
+   * public tool registry (the same source /api/mcp/catalog serves). Used only before the
+   * client-side catalog fetch resolves, so the SSR HTML and pre-hydration flash show the
+   * real per-work-up cost instead of a hardcoded fallback. Falls back to 30 if unset.
+   */
+  initialWorkupCost?: number;
 }
 
 // ---- Links (unchanged from the previous pages) ----
@@ -199,7 +206,7 @@ function PlanCard({ p, compact }: { p: CardModel; compact?: boolean }) {
   );
 }
 
-export default function UnifiedPricing({ initialTab, proCredits, teamCredits, signupCredits, forecastsLabel, faqs, mcpOnly = false }: UnifiedPricingProps) {
+export default function UnifiedPricing({ initialTab, proCredits, teamCredits, signupCredits, forecastsLabel, faqs, mcpOnly = false, initialWorkupCost }: UnifiedPricingProps) {
   const [tabState, setTab] = useState<PricingTab>(mcpOnly ? 'mcp' : initialTab);
   const [cmpTabState, setCmpTab] = useState<PricingTab>(mcpOnly ? 'mcp' : initialTab);
   const tab: PricingTab = mcpOnly ? 'mcp' : tabState;
@@ -242,7 +249,11 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
   const proCr = cat?.tierCredits?.pro.credits ?? proCredits;
   const teamCr = cat?.tierCredits?.teams.credits ?? teamCredits;
 
-  const workupCost = tools.length ? workupCostFrom(tools) : 30;
+  // Before the client-side catalog fetch resolves, `tools` is empty (SSR + first paint).
+  // Use the server-derived work-up cost — sourced from the same registry as the live
+  // catalog — so the pre-hydration estimate already matches, instead of snapping from
+  // a hardcoded 30 to the real ~50 on load.
+  const workupCost = tools.length ? workupCostFrom(tools) : (initialWorkupCost ?? 30);
   const searchCost = toolCr(tools, 'search_sam_opportunities', 5);
   const draftCost = toolCr(tools, 'draft_proposal', 40);
   const flagshipCost = toolCr(tools, 'generate_market_report', 100);
