@@ -172,6 +172,7 @@ function printReport(plan: RelinkPlan, a: ReturnType<typeof parseArgs>) {
   const v = plan.new_link_validation;
   console.log(`\nNEW LINKS vs the stored-link checks (${v.proposed} proposed: changed + newly linked): suspect ${v.suspect} · unchecked ${v.unchecked} · consistent ${v.consistent}`);
   console.log(`  fails: ${Object.entries(v.fails).map(([k, n]) => `${k} ${n}`).join(' · ')}`);
+  console.log(`  strict reading (no bridge allowance): ${v.starts_over_30d_before_parent_end} start more than 30 days before the parent's end`);
   console.log('\nREASONS:');
   for (const [k, v] of Object.entries(plan.reason_codes).sort()) console.log(`  ${k}: ${v}`);
   const changed = plan.rows.filter((r) => r.action === 'changed');
