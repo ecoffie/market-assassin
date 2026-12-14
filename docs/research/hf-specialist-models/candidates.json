@@ -29,10 +29,14 @@
       "domain": "followon_matching",
       "rung": 2,
       "est_cost_usd": 15,
-      "status": "queued",
+      "actual_cost_usd": 0,
+      "status": "run 2026-12-14 (Apple M4 Max MPS, 5-fold on dev109 13,049 screened pairs -> holdout47 + postcutoff58, $0, 40m51s): NOT MET on frozen Arm A & Arm B bars. Fine-tuned ModernBERT-base (51/57=89.5% Top-1, 0.944 MRR, 0.20s) & deberta-v3-base (50/57=87.7% Top-1, 0.936 MRR, 0.990 AUC, 0.36s) beat prod_score ranking (48/57=84.2%) on unseen postcutoff58 without prod_idf_sim, but Arm A failed coverage (0 LOST calls) due to ~78 pos/fold over-relying on family. On Arm B unknown rescue, LogisticRegression (+4/14 ho47, +3/17 pc58, 0 wrong, 0.001s), deberta-v3-base (+3/14, +3/17, 0 wrong), and ModernBERT-base (+3/14, +2/17, 0 wrong) passed 5/6 checks and matched/beat Sonnet+web (2/16, ~$1.25) at $0, missing only >=5/17 on pc58. Non-neural LogisticRegression beat all neural models on holdout47 Top-1 (78.6%) and Arm B overall (7/31 exact-PIID rescues, 0 wrong). docs/benchmarks/runs/2026-12-14/hf-p2-followon/",
       "eval_target": "T4 Finder Holdout (47) + Post-Cutoff v3 (58)",
       "baseline_to_beat": "followon-match.ts (55% held-out right, 31/83 unknown) and Sonnet+web (2/16 post-cutoff)",
       "models": [
+        "cross-encoder/ms-marco-MiniLM-L12-v2",
+        "answerdotai/ModernBERT-base",
+        "microsoft/deberta-v3-base",
         "answerdotai/ModernBERT-large",
         "jhu-clsp/ettin-encoder-400m",
         "microsoft/deberta-v3-large"
@@ -160,6 +164,14 @@
       "domain": "tabular_and_time_series"
     },
     {
+      "hf_id": "answerdotai/ModernBERT-base",
+      "maker": "Answer.AI + LightOn",
+      "origin": "US / France",
+      "base_weights": "ModernBERT (from scratch, 149.6M, verified 2026-12-14 SHA 8949b909ec90)",
+      "license": "Apache-2.0",
+      "domain": "encoder_classifier_matcher"
+    },
+    {
       "hf_id": "answerdotai/ModernBERT-large",
       "maker": "Answer.AI + LightOn",
       "origin": "US / France",
@@ -173,6 +185,14 @@
       "origin": "US",
       "base_weights": "ModernBERT",
       "license": "Apache-2.0",
+      "domain": "encoder_classifier_matcher"
+    },
+    {
+      "hf_id": "microsoft/deberta-v3-base",
+      "maker": "Microsoft",
+      "origin": "US",
+      "base_weights": "DeBERTa-v3 (184.4M, verified 2026-12-14 SHA 8ccc9b6f3619)",
+      "license": "MIT",
       "domain": "encoder_classifier_matcher"
     },
     {

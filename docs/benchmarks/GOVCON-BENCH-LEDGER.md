@@ -911,6 +911,33 @@ NAICS sector, state, competition type), with one variant only. CPU, $0.
 logistic on the hold-out (0.69). The categories are too sparse for 109 support cases: 18 of 58 post-cutoff buyers never
 appear in them. This was the last look at these sets for TabPFN. Outputs: `docs/benchmarks/runs/2026-12-14/hf-p1b-tabpfn/`.
 
+### Hugging Face specialist models, P2: T4 follow-on matching cross-encoders (2026-12-14, run by agy)
+
+Run by agy (Antigravity) on Eric's Mac Studio (M4 Max, MPS), $0, 40m51s, at agy commit `791ef706`
+(branch `research/hf-specialist-models`); results copied unchanged. Plan `p2-plan.md` (frozen at agy `4077834b`,
+before the run). Training, 5-fold GroupKFold and both thresholds used only `dev109`; `holdout47` and `postcutoff58`
+were scored once. Parent-PIID overlap between the three sets: 0 (asserted in code). Production baseline
+(`followon-match.ts`): `32/47` holdout, `38/58` post-cutoff, 14 and 17 unknowns.
+
+| System | License | holdout47 Top-1 (of 42) | postcutoff58 Top-1 (of 57) / MRR | Arm A correct ho47 / pc58 | Arm B unknowns rescued right/wrong ho47 (of 14) / pc58 (of 17) |
+|---|---|---|---|---|---|
+| `followon-match.ts` (prod) | n/a | 30 | 48 / n/a | 32 / 38 | baseline |
+| logistic, 13 structured + IDF features | BSD-3 | 33 | 48 / 0.898 | 25 / 29 | 4/0 / 3/0 |
+| `ms-marco-MiniLM-L12-v2` zero-shot | Apache-2.0 | 7 | 22 / 0.522 | 13 / 23 | 4/2 / 6/6 |
+| `ms-marco-MiniLM-L12-v2` fine-tuned | Apache-2.0 | 26 | 47 / 0.902 | 14 / 27 | 3/0 / 1/1 |
+| `answerdotai/ModernBERT-base` fine-tuned | Apache-2.0 | 26 | 51 / 0.944 | 11 / 26 | 3/0 / 2/0 |
+| `microsoft/deberta-v3-base` fine-tuned | MIT | 28 | 50 / 0.936 | 17 / 25 | 3/0 / 3/0 |
+
+P2: **NOT MET** on both frozen arms. Arm A needs `>= 43/58`; the best arm got 29. Arm B needs `>= 5/17` rescued
+on post-cutoff; the best clean arms got 3 with 0 wrong (logistic, DeBERTa). Ledger reference Sonnet 5.5 + web v2 got
+2 of 16 at ~$1.25, which is a different denominator. Fine-tuned ModernBERT and DeBERTa ranked the right follow-on
+first more often than production on post-cutoff (51 and 50 vs 48 of 57). They made almost no LOST calls, so standalone
+accuracy collapsed. The no-neural logistic arm was best on holdout and tied on rescues.
+Base weights checked by Claude before the run: ModernBERT-base (Answer.AI/LightOn, trained from scratch, HF sha
+`8949b909`) and deberta-v3-base (Microsoft, sha `8ccc9b6f`) are both clean-room. Numbers above were re-read from
+`results.json` by Claude and match agy's README.
+Outputs: `docs/benchmarks/runs/2026-12-14/hf-p2-followon/`.
+
 ### Hugging Face specialist models, P7 and P7b: MRR relevance rerankers (2026-12-14, run by agy)
 
 Run by agy (Antigravity) on Eric's M5 Pro, $0. P7 at agy commit `af0a5dd9` (branch `research/hf-specialist-models`),
@@ -996,6 +1023,7 @@ pre-filter. That agrees with the smoke test above.
 
 ## Log
 
+- 2026-12-14: HF specialist P2 (agy, T4 follow-on cross-encoders, trained on dev109 only, M4 Max MPS, $0): NOT MET on both arms. Fine-tuned ModernBERT-base / deberta-v3-base Top-1 51 / 50 of 57 post-cutoff vs production 48; Arm B best 3/17 rescued, 0 wrong (bar 5). No-neural logistic led on holdout (33/42).
 - 2026-12-14: HF specialist P7b (agy, rung 2 fine-tune on 335 pairs, M5 Pro, $0): NOT MET, flat on unseen intents; ELECTRA overfit.
 - 2026-12-14: HF specialist P7 (agy, MRR relevance, 840 labelled pairs, M5 Pro, $0): NOT MET (bar 0.85); clean-room MiniLM-L12 0.767/0.749 AUC vs literal 0.617/0.618. ettin rerankers flagged: distilled from an excluded Qwen2-based teacher. Vandenberg MRR sample: 25/25 buyer-history awards titled "FIRM FIXED PRICE" with no description.
 - 2026-12-14: HF specialist P1b (TabPFN-v2 + buyer/PSC/NAICS/state/competition, CPU, $0): post-cutoff 58 AUC 0.71, hold-out 47 AUC 0.67. NOT MET, worse than base5 P1 on post-cutoff and calibration. Last TabPFN look at these sets.
