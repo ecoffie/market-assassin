@@ -1,3 +1,5 @@
+> **2026-12-14:** the ChatGPT surface now lists the whole public catalog (see `tasks/chatgpt-plugin-path-a.md`). The "exactly 15" checks below describe the 2026-10-03 acceptance run and are historical; re-run the connector count against `PUBLIC_MCP_TOOLS.length` after "Refresh tools".
+
 # ChatGPT developer-mode acceptance — worksheet (NO SUBMISSION)
 
 Phase 2 of `tasks/chatgpt-plugin-path-a.md`. Goal: measure real ChatGPT-host behaviour on the

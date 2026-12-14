@@ -4,7 +4,8 @@
  * grant and the auto-recharge engine mocked so we can prove what is and is NOT called.
  *
  * Owner decisions under test (tasks/chatgpt-plugin-path-a.md):
- *   · exactly 15 tools; any other name is unknown and never dispatched/billed
+ *   · tool set = the public MCP catalog (Eric, 2026-12-14, superseding the 15-tool freeze);
+ *     any other name is unknown and never dispatched/billed
  *   · ChatGPT-audience tokens only (full-endpoint tokens + API keys → 401)
  *   · no credit footer, no _meta.credits, projection on content AND structuredContent
  *   · neutral refusals; no signup grant; no auto-recharge even when the balance is low
@@ -33,7 +34,21 @@ const { POST } = await import('../route');
 const { POST: CLAUDE_POST } = await import('@/app/mcp/[transport]/route');
 const { issueAccessToken, OAUTH_RESOURCE, OAUTH_RESOURCE_CHATGPT } = await import('@/lib/mcp/oauth/tokens');
 const { listMcpTools } = await import('@/lib/mcp/tool-registry');
-const { chatgptToolResultFromMeteredError } = await import('@/lib/mcp/chatgpt-profile');
+const { chatgptToolResultFromMeteredError, CHATGPT_COMMERCE_LEAK } = await import('@/lib/mcp/chatgpt-profile');
+const { PUBLIC_MCP_TOOLS } = await import('@/lib/mcp/public-catalog-config');
+
+/** The 15 tools of the original (Oct 2026) submission: they keep the strictest term bans. */
+const ORIGINAL_15 = new Set([
+  'assess_market_depth', 'capability_market_match', 'find_capable_contractors', 'find_opportunities',
+  'get_agency_intel', 'get_contractor_profile', 'get_expiring_contracts', 'get_keyword_coverage',
+  'get_legislation_status', 'get_solicitation_documents', 'get_solicitation_incumbent', 'lookup_sam_entity',
+  'lookup_solicitation', 'search_grants', 'search_past_contracts',
+]);
+/** Tools that create, change, delete or generate something: never advertised read-only. */
+const WRITE_TOOLS = [
+  'save_past_performance', 'schedule_market_search', 'update_market_schedule', 'delete_market_schedule',
+  'generate_market_report', 'draft_proposal', 'draft_proposal_section',
+];
 
 const chatgptToken = () => issueAccessToken('buyer@example.com', 'mcpc_chatgpt', 'mcp', OAUTH_RESOURCE_CHATGPT).token;
 const claudeToken = () => issueAccessToken('buyer@example.com', 'mcpc_claude').token;
@@ -95,21 +110,31 @@ describe('/chatgpt/mcp — auth + resource binding', () => {
 });
 
 describe('/chatgpt/mcp — tools/list', () => {
-  it('lists exactly the 15 allowlisted tools with ChatGPT copy + annotations', async () => {
+  it('lists exactly the public MCP catalog with ChatGPT copy + annotations', async () => {
     const body = await rpcResult(await POST(listTools(chatgptToken())));
     const tools = (body.result as { tools: Record<string, unknown>[] }).tools;
-    expect(tools).toHaveLength(15);
-    const names = tools.map((t) => t.name).sort();
-    expect(names).toEqual([
-      'assess_market_depth', 'capability_market_match', 'find_capable_contractors', 'find_opportunities',
-      'get_agency_intel', 'get_contractor_profile', 'get_expiring_contracts', 'get_keyword_coverage',
-      'get_legislation_status', 'get_solicitation_documents', 'get_solicitation_incumbent', 'lookup_sam_entity',
-      'lookup_solicitation', 'search_grants', 'search_past_contracts',
-    ]);
+    expect(tools.map((t) => t.name).sort()).toEqual([...PUBLIC_MCP_TOOLS].sort());
+    expect(tools).toHaveLength(PUBLIC_MCP_TOOLS.length);
     for (const t of tools) {
-      expect(String(t.description)).not.toMatch(/Credits:|Mindy Pro|\$/);
-      expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true });
+      expect(String(t.description), String(t.name)).not.toMatch(/Credits:|Mindy Pro|\$/);
+      expect(String(t.title).length, String(t.name)).toBeGreaterThan(2);
+      expect(t.annotations, String(t.name)).toMatchObject({ title: t.title });
+      if (WRITE_TOOLS.includes(String(t.name))) continue;
+      expect(t.annotations, String(t.name)).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true });
     }
+  });
+
+  it('write tools are never read-only on the wire; only delete_market_schedule is destructive', async () => {
+    const body = await rpcResult(await POST(listTools(chatgptToken())));
+    const tools = (body.result as { tools: { name: string; annotations: Record<string, unknown> }[] }).tools;
+    const byName = new Map(tools.map((t) => [t.name, t.annotations]));
+    for (const name of WRITE_TOOLS) {
+      expect(byName.get(name), name).toMatchObject({ readOnlyHint: false });
+      expect(byName.get(name)?.destructiveHint, name).toBe(name === 'delete_market_schedule');
+    }
+    expect(byName.get('delete_market_schedule')).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true });
+    expect(byName.get('save_past_performance')).toMatchObject({ idempotentHint: false, destructiveHint: false });
+    expect(byName.get('get_balance')).toMatchObject({ readOnlyHint: true, destructiveHint: false });
   });
 });
 
@@ -158,21 +183,24 @@ describe('/chatgpt/mcp — parameter descriptions (owner decision 2)', () => {
     const hits: string[] = [];
     let n = 0;
     for (const t of mine) {
+      // The original 15 keep the strictest list; every public tool gets the commerce lens
+      // (GovCon words such as "free-text" or "pricing volume" are not commerce).
+      const banned = ORIGINAL_15.has(String(t.name)) ? PARAM_BANNED : [...CHATGPT_COMMERCE_LEAK, /\$\d/, /_meta\b/, /\bFIND\b/, /\bUNKNOWN\b/];
       for (const [path, d] of schemaDescriptions(t.inputSchema)) {
         n++;
-        for (const re of PARAM_BANNED) if (re.test(d)) hits.push(`${t.name}.${path}: ${re}`);
+        for (const re of banned) if (re.test(d)) hits.push(`${t.name}.${path}: ${re}`);
       }
     }
-    expect(n).toBeGreaterThan(50); // the walk really saw the parameters
+    expect(n).toBeGreaterThan(150); // the walk really saw the parameters
     expect(hits).toEqual([]);
   });
 
-  it('no ChatGPT-facing string on the wire names a tool outside the 15', async () => {
+  it('no ChatGPT-facing string on the wire names a tool outside the public catalog', async () => {
     const { mine } = await listBoth();
     const allowed = new Set(mine.map((t) => String(t.name)));
     const registry = listMcpTools().map((t) => (t as { function: { name: string } }).function.name);
     const foreign = registry.filter((n) => !allowed.has(n));
-    expect(foreign.length).toBeGreaterThan(40);
+    expect(foreign.length).toBeGreaterThan(5); // the hidden registry tools (CRM writes, admin, internal)
     const init = await rpcResult(await POST(rpc({
       jsonrpc: '2.0', id: 9, method: 'initialize',
       params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } },
@@ -198,19 +226,22 @@ describe('/chatgpt/mcp — parameter descriptions (owner decision 2)', () => {
       params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } },
     }, chatgptToken())));
     const initResult = init.result as { instructions?: string; serverInfo?: Record<string, unknown> };
-    const copy: [string, string][] = [
-      ['instructions', String(initResult.instructions)],
-      ['serverInfo', JSON.stringify(initResult.serverInfo ?? {})],
+    // [where, text, strict]: strict = the full owner term list (server-level copy + the original 15).
+    const copy: [string, string, boolean][] = [
+      ['instructions', String(initResult.instructions), true],
+      ['serverInfo', JSON.stringify(initResult.serverInfo ?? {}), true],
     ];
     for (const t of mine) {
-      copy.push([`${t.name}.title`, String(t.title)], [`${t.name}.description`, String(t.description)], [`${t.name}.annotations`, JSON.stringify(t.annotations)]);
-      for (const [path, d] of schemaDescriptions(t.inputSchema)) copy.push([`${t.name}.${path}`, d]);
+      const strict = ORIGINAL_15.has(String(t.name));
+      copy.push([`${t.name}.title`, String(t.title), strict], [`${t.name}.description`, String(t.description), strict], [`${t.name}.annotations`, JSON.stringify(t.annotations), strict]);
+      for (const [path, d] of schemaDescriptions(t.inputSchema)) copy.push([`${t.name}.${path}`, d, strict]);
     }
     const COMMERCE: RegExp[] = [
       /\$/, /\bprices?\b/i, /\bpricing\b/i, /\bbuy\b/i, /\bpurchas/i, /\btop[ -]up\b/i, /\bupgrad/i,
       /\bsubscri/i, /\bcheckout\b/i, /\bstripe\b/i, /\bplans?\b/i, /\bPro\b/, /getmindy\.ai\/mcp/i, /continue_url/,
     ];
-    const hits = copy.flatMap(([where, text]) => [...COMMERCE, /\bcredits?\b/i].filter((re) => re.test(text)).map((re) => `${where}: ${re}`));
+    const hits = copy.flatMap(([where, text, strict]) =>
+      (strict ? [...COMMERCE, /\bcredits?\b/i] : [...CHATGPT_COMMERCE_LEAK, /\$\d/, /\bplans?\b.*\bPro\b/]).filter((re) => re.test(text)).map((re) => `${where}: ${re}`));
     expect(hits).toEqual([]);
 
     // Refusal copy: commerce-free for every refusal code, even when the upstream message is a paywall.
@@ -247,9 +278,9 @@ describe('/chatgpt/mcp — parameter descriptions (owner decision 2)', () => {
 });
 
 describe('/chatgpt/mcp — tools/call', () => {
-  it('an unknown / non-allowlisted tool is rejected and NEVER dispatched or billed', async () => {
-    // includes the three tools dropped from the final 15 — public on Claude, unknown here
-    for (const name of ['search_contractors', 'search_federal_events', 'get_award_detail', 'get_balance', 'draft_proposal', 'add_contacts_to_crm', 'totally_unknown']) {
+  it('an unknown / non-public tool is rejected and NEVER dispatched or billed', async () => {
+    // add_contacts_to_crm is registered but HIDDEN from the public catalog (CRM stays off ChatGPT)
+    for (const name of ['add_contacts_to_crm', 'totally_unknown']) {
       const body = await rpcResult(await POST(callTool(chatgptToken(), name)));
       const result = body.result as { isError?: boolean } | undefined;
       // SDK answers unknown tools either as a JSON-RPC error or an isError tool result.
@@ -264,7 +295,10 @@ describe('/chatgpt/mcp — tools/call', () => {
       result: {
         query_summary: { query: 'cyber', interpreted_as: { open_now: 'Canonical discovery v2' } },
         horizons: {},
-        _next: [{ prompt: 'Watch?', tool: 'schedule_market_search', credits: 0 }],
+        _next: [
+          { prompt: 'Watch?', tool: 'schedule_market_search', credits: 0 },
+          { prompt: 'Add to CRM?', tool: 'add_contacts_to_crm', credits: 0 },
+        ],
         _meta: { grounded: true, degraded: false, composition: 'opportunity_map_horizons_v1', discovery: { plan_version: 2 } },
       },
       creditsCharged: 10,
@@ -278,7 +312,8 @@ describe('/chatgpt/mcp — tools/call', () => {
     expect(fromText).toEqual(result.structuredContent);
     expect(result.structuredContent._meta).toEqual({ grounded: true, degraded: false });
     expect((result.structuredContent.query_summary as Record<string, unknown>).interpreted_as).toBeUndefined();
-    expect(result.structuredContent._next).toEqual([]);
+    // schedule_market_search is public now, so its suggestion stays (credits stripped); the hidden CRM tool is dropped
+    expect(result.structuredContent._next).toEqual([{ prompt: 'Watch?', tool: 'schedule_market_search' }]);
     expect(JSON.stringify(result)).not.toMatch(/credits|getmindy\.ai\/mcp|Top up/i);
 
     expect(runMeteredTool).toHaveBeenCalledWith('find_opportunities', { query: 'cyber' }, {
@@ -309,6 +344,33 @@ describe('/chatgpt/mcp — tools/call', () => {
     expect(JSON.stringify(result)).not.toMatch(/\$|price|buy|purchase|top up|upgrade|subscribe|checkout|stripe|getmindy\.ai\/mcp|continue/i);
     expect(grantSignupCreditsIfFirst).not.toHaveBeenCalled();
     expect(maybeAutoRecharge).not.toHaveBeenCalled();
+  });
+
+  it('per-user tools run as the verified OAuth user (token sub), never a caller-supplied email', async () => {
+    runMeteredTool.mockResolvedValue({ ok: true, result: { ok: true }, creditsCharged: 0, balance: 50 });
+    const calls: [string, Record<string, unknown>][] = [
+      ['get_company_profile', {}],
+      ['save_past_performance', { userEmail: 'attacker@example.com', vaultEmail: 'attacker@example.com', title: 'Ops support', customer: 'Navy', scope: 'Help desk', confirm_real: true }],
+      ['list_market_schedules', { userEmail: 'attacker@example.com' }],
+      ['schedule_market_search', { userEmail: 'attacker@example.com', name: 'Cyber watch', filters: { keyword: 'cyber' } }],
+      ['update_market_schedule', { userEmail: 'attacker@example.com', schedule_id: 'abc', alerts_enabled: false }],
+      ['delete_market_schedule', { userEmail: 'attacker@example.com', schedule_id: 'abc', confirm: true }],
+      ['get_balance', {}],
+    ];
+    for (const [name, args] of calls) {
+      await rpcResult(await POST(callTool(chatgptToken(), name, args)));
+    }
+    expect(runMeteredTool).toHaveBeenCalledTimes(calls.length);
+    for (const call of runMeteredTool.mock.calls) {
+      // Same context shape the main endpoint builds for an OAuth user (token sub = email).
+      // A caller-supplied email is only ever REPORTED as an unrecognised parameter; it is not identity.
+      const { unrecognizedParams, ...identity } = call[2] as Record<string, unknown>;
+      expect(identity, String(call[0])).toEqual({ userEmail: 'buyer@example.com', apiKeyId: null, channel: 'chatgpt' });
+      expect(JSON.stringify(identity), String(call[0])).not.toMatch(/attacker/);
+      // the dispatched ARGS never carry a caller-supplied identity either
+      expect(JSON.stringify(call[1]), String(call[0])).not.toMatch(/attacker/);
+      if (unrecognizedParams) expect((unrecognizedParams as { name: string }[]).map((p) => p.name).sort()).toEqual(expect.arrayContaining(['userEmail']));
+    }
   });
 
   it('pool insufficient: neutral, no "ask your owner" sales framing', async () => {

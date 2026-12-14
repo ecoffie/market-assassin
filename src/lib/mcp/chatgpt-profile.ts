@@ -2,20 +2,30 @@
  * The ChatGPT MCP PROFILE — everything that makes https://mcp.getmindy.ai/chatgpt/mcp
  * different from the full Claude/general endpoint, in one module.
  *
- * Owner decisions (frozen 2026-10-02, tasks/chatgpt-plugin-path-a.md):
+ * Owner decisions (tasks/chatgpt-plugin-path-a.md):
  *   1. Commerce cleanup is /chatgpt/mcp ONLY. The full endpoint is untouched.
  *   2. No prices, purchase/top-up links, upgrade pitches, checkout, continue_url, saved
  *      purchase retries, credit footer or `_meta.credits` on this surface.
  *   3. No new-user free-credit acquisition via ChatGPT.
  *   4. A call may debit an existing balance (runMeteredTool — billing seam intact) but
  *      never triggers auto-recharge in-request.
- *   5. Exactly the 15 tools in CHATGPT_TOOL_ALLOWLIST.
+ *   5. TOOL SET (Eric, 2026-12-14, reversing the 2026-10-03 freeze of a 15-tool list): the
+ *      ChatGPT app matches the PUBLIC Mindy MCP catalog exactly. There is no allowlist to
+ *      maintain here: the set IS `PUBLIC_MCP_TOOLS` (public-catalog-config.ts), so a tool
+ *      added there reaches ChatGPT with no change to this file.
  *
  * Input schemas are NOT redefined here: chatgptRegistrationList() reuses the registry's
  * mcpRegistrationList() entries and overrides only title / description / annotations,
  * plus the DESCRIPTION TEXT of selected parameters (CHATGPT_PARAM_COPY — types, required,
  * enums and bounds unchanged). So a schema fix in the registry reaches ChatGPT
  * automatically, and the ChatGPT surface can never accept an argument the dispatcher doesn't.
+ *
+ * Copy: every tool in CHATGPT_TOOL_COPY has ChatGPT-specific wording. A public tool with
+ * NO entry falls back to its registry title/description/annotations with every sentence
+ * that contradicts this surface (credits, prices, purchase language, userEmail, tools that
+ * are not public) removed, so a new tool is usable on ChatGPT the day it is public.
+ * Annotations are fail-closed: a tool the registry classifies as a write can never be
+ * presented read-only here.
  *
  * Annotation justifications (per tool, per hint) live in docs/chatgpt-plugin/annotations.json
  * for the submission package; a unit test keeps that file and this module in agreement.
@@ -27,52 +37,46 @@ import { listMcpTools } from './tool-registry';
 import { isPublicMcpTool } from './public-catalog-config';
 import { buildChatgptRefusal, CHATGPT_REFUSAL_CODES, type ChatgptRefusal } from './chatgpt-refusals';
 
-// ── 1. The allowlist ─────────────────────────────────────────────────────────
+// ── 1. The tool set (derived, never hand-listed) ─────────────────────────────
 
-export const CHATGPT_TOOL_ALLOWLIST = [
-  'find_opportunities',
-  'lookup_solicitation',
-  'get_solicitation_documents',
-  'get_solicitation_incumbent',
-  'get_expiring_contracts',
-  'search_past_contracts',
-  'search_grants',
-  'find_capable_contractors',
-  'get_contractor_profile',
-  'lookup_sam_entity',
-  'assess_market_depth',
-  'get_agency_intel',
-  'get_legislation_status',
-  'capability_market_match',
-  'get_keyword_coverage',
-] as const;
-
-export type ChatgptToolName = (typeof CHATGPT_TOOL_ALLOWLIST)[number];
-
-const ALLOW = new Set<string>(CHATGPT_TOOL_ALLOWLIST);
-
-export function isChatgptTool(name: string): name is ChatgptToolName {
-  return ALLOW.has(name);
+/** True when the name is on the ChatGPT surface — exactly the public MCP catalog. */
+export function isChatgptTool(name: string): boolean {
+  return isPublicMcpTool(name);
 }
 
 // ── 2. ChatGPT-specific titles, descriptions, annotations ───────────────────
 //
 // Written for USER INTENT: what the user asks → what they get → key limits. No internal
 // table names, no result-enum labels, no host-orchestration rules, no credits, no plan
-// names. Sibling tools are named only when they are in this subset.
+// names. Sibling tools are named only when they are PUBLIC (a hidden tool is not callable
+// here, so naming it would send the model nowhere).
 //
 // openWorldHint is decided per implementation (see annotations.json): true when the tool
 // can make a live call to an external system (SAM.gov, USASpending, Grants.gov, the open
 // web, a third-party model API); false when it reads only Mindy's own stored copy of
 // public records (Postgres tables / Mindy's BigQuery warehouse) and nothing else.
+//
+// `effect` is absent for a read-only lookup. A tool that saves, changes, deletes, publishes
+// or drafts something on the user's behalf declares what it does, so ChatGPT asks before
+// running it. Nothing here may be less restrictive than the registry (TOOL_META.write):
+// chatgptAnnotations() enforces that.
 
-interface ChatgptToolCopy {
+export type ChatgptEffectKind = 'additive' | 'destructive' | 'draft';
+
+export interface ChatgptEffect {
+  kind: ChatgptEffectKind;
+  /** The same arguments, repeated, change nothing further. */
+  idempotent: boolean;
+}
+
+export interface ChatgptToolCopy {
   title: string;
   description: string;
   openWorldHint: boolean;
+  effect?: ChatgptEffect;
 }
 
-export const CHATGPT_TOOL_COPY: Readonly<Record<ChatgptToolName, ChatgptToolCopy>> = {
+export const CHATGPT_TOOL_COPY: Readonly<Record<string, ChatgptToolCopy>> = {
   find_opportunities: {
     title: 'Find Opportunities',
     description:
@@ -163,14 +167,319 @@ export const CHATGPT_TOOL_COPY: Readonly<Record<ChatgptToolName, ChatgptToolCopy
       'How big is the federal market for a product or service, and which industry codes does it really flow through? Give a keyword such as "drones" or "demolition". Returns total federal contract spending in the latest complete fiscal year (matched on award descriptions), the NAICS codes ranked by share, the smallest set covering about 90% of it, and the top product and service (PSC) codes. Shows why a single NAICS code usually misses most of a market. A result that could not be established is reported separately from a true zero.',
     openWorldHint: false,
   },
+  search_sam_opportunities: {
+    title: 'Search Open SAM.gov Solicitations',
+    description:
+      'Search open federal solicitations on SAM.gov by keyword, optionally narrowed by NAICS code, set-aside program and place-of-performance state. Returns compact summaries of active, not-yet-closed notices, paged with offset. An unrecognized NAICS code, set-aside or state returns an error instead of an empty result. This is the open-notices-only search: for open work plus recompetes and forecasts in one call, use find_opportunities.',
+    openWorldHint: false,
+  },
+  get_market_vocabulary: {
+    title: 'Market Vocabulary',
+    description:
+      'The distinctive words and phrases buyers use in winning contracts for one or more NAICS codes: the language to search with and to use in a capability statement. Give 6-digit NAICS codes. To start from a company description instead of a code, use derive_company_keywords.',
+    openWorldHint: false,
+  },
+  find_predecessor_award: {
+    title: 'Find Predecessor Award',
+    description:
+      'The likely incumbent contract behind an open opportunity, inferred as the largest recent award matching the NAICS code and agency (and title when given). Returns the award detail (incumbent, ceiling, expiry, parent vehicle) with a match confidence. It is a best-match inference, not a confirmed link, so present it as likely; when no good match exists it says so. When the user has a solicitation number, use get_solicitation_incumbent instead.',
+    openWorldHint: true,
+  },
+  get_pricing_intel: {
+    title: 'Labor Rate Intelligence (GSA CALC)',
+    description:
+      'Labor-rate benchmarks from awarded GSA CALC+ labor categories. Give a NAICS code or a labor-category keyword, not both. Returns the market median with aggressive, competitive and premium rate points, the small-versus-large business gap, the top labor categories and the top competing vendors. These are GSA Schedule ceiling rates, not commercial rates. When CALC has no rates the result says so; never invent rates.',
+    openWorldHint: true,
+  },
+  get_award_detail: {
+    title: 'Award Detail',
+    description:
+      'Full USASpending detail for one federal award: obligated amount versus ceiling, the parent vehicle needed to compete, period of performance, recipient, NAICS and PSC, and whether it is still active with days until it ends. Give a contract number (PIID) or a USASpending award ID, never a SAM.gov solicitation number (use get_solicitation_incumbent for those). An expired or soon-ending award also gets a likely-successor check that lists what was checked. Mindy checks the record against itself and flags suspect fields: report a flagged value as an issue, never as fact. When no award matches, it says so; do not invent figures. A DoD-announced award not yet in the federal record shows the announced amount, which is often a ceiling, not money obligated.',
+    openWorldHint: true,
+  },
+  search_contractors: {
+    title: 'Search Contractors by Market',
+    description:
+      'The competitive landscape for a market: top federal contractors ranked by total obligated dollars for a keyword, NAICS code or state, with award counts and how many agencies each sells to (a broad seller versus one dependent on a single buyer). Dollars are cumulative historical obligations, not a bid list. No match is reported as such: broaden the NAICS prefix or drop the state, and never invent firms. For firms that have won work in a specific NAICS or PSC code, use find_capable_contractors.',
+    openWorldHint: false,
+  },
+  search_govcon_jobs: {
+    title: 'Federal Contracting Jobs',
+    description:
+      'Federal contracting job openings from USAJobs (default series 1102 Contracting: contract specialists, contracting officers, procurement analysts) posted in the last N days. Filter by keyword, agency, state, clearance or remote. Returns title, agency, location, pay, clearance, dates and apply link, plus which agencies are hiring (an office adding buyers often plans to buy more). Federal jobs only, not private-sector jobs. If USAJobs cannot be reached the result is marked degraded, which never means nobody is hiring.',
+    openWorldHint: true,
+  },
+  get_agency_forecasts: {
+    title: 'Agency Procurement Forecasts',
+    description:
+      'Planned federal buys, often months before a solicitation posts. Filter by NAICS code, agency (names, abbreviations and many sub-agencies resolve), state, set-aside, fiscal year or keyword. Returns title, agency, NAICS, fiscal year and quarter, estimated value, set-aside and incumbent when known. A forecast is a plan, not a posted opportunity: dates slip and some cancel. Many forecasts carry no place of performance, so a state filter returns a subset, never the whole market. An empty result can be a coverage gap, not an absence of demand.',
+    openWorldHint: false,
+  },
+  get_current_acquisition_intelligence: {
+    title: 'What Changed at This Buyer',
+    description:
+      'What has changed in how an agency is buying a capability, and what to do differently, from observed records only (recompete changes, solicitations, forecasts and events). Give the agency and the capability in plain language; office, DoDAAC, NAICS, PSC, keywords and known notice or contract IDs narrow it, and window_days sets the lookback (default 90, max 365). It never invents an acquisition pathway without observed evidence and lists what it could not measure; an empty list of changes is a real answer. Records show past behavior, not a promise about future acquisitions. For bill or NDAA status use get_legislation_status.',
+    openWorldHint: false,
+  },
+  match_company_to_pathways: {
+    title: 'Company Pathway Fit',
+    description:
+      'Match a company\'s public record (federal awards plus SAM.gov certifications) to the acquisition doors in a get_current_acquisition_intelligence result. Pass that result as cai with the company\'s UEI (or its name when the UEI is unknown). Each door is rated supported fit, possible fit, not established or not applicable, with evidence from both sides; finding no proven door is a valid answer, and it never invents contract-vehicle portfolios. When no result is in hand, run get_current_acquisition_intelligence for the buyer first.',
+    openWorldHint: false,
+  },
+  understand_customer: {
+    title: 'Understand This Customer',
+    description:
+      'Understand the buyer behind one opportunity in three labelled parts: what can be verified from the SAM.gov notice and buyer, what Mindy\'s broader agency research indicates (curated, not what the buyer says it cares about), and what that suggests the company emphasize (a suggestion, not buyer fact). Pass the notice_id from a find_opportunities result. It does not draft capability statements, emails or responses. For an agency without a notice, use get_agency_intel.',
+    openWorldHint: false,
+  },
+  search_idv_contracts: {
+    title: 'Search IDV Contracts and Task Orders',
+    description:
+      'Find indefinite-delivery vehicles (IDIQ, GWAC, BPA) and the task orders flowing through them. search_type "idv" returns the base vehicles a company must be on to compete; "task" returns delivery and task orders (demand and typical order size). Filter by NAICS, PSC, agency, state, minimum value and dates. To limit task orders to one vehicle, pass vehicle (for example "OASIS+") or an exact parent_id, optionally with work; scoped results cover active orders and include a shareable Map link. Filters a scoped search cannot honor are refused and named, never silently dropped, and an unresolved vehicle means nothing was searched, never zero orders. Being on a vehicle says nothing about a company\'s eligibility.',
+    openWorldHint: true,
+  },
+  get_recipient_annual_obligations: {
+    title: 'Company Obligations by Fiscal Year',
+    description:
+      'A company\'s federal prime-contract obligations per fiscal year (Oct 1 to Sep 30), rolled up to its parent company, for revenue-share and customer-concentration work. Give a company name or UEI; optionally scope to one NAICS code or awarding agency. Each row is the dollars obligated inside that year, so years can be compared; do not add up award totals from search_past_contracts, which repeat lifetime values. Obligations are not recognized revenue and exclude subcontract earnings. When nothing matches, try the exact legal name or the UEI; never report zero as fact.',
+    openWorldHint: true,
+  },
+  get_naics_spending_by_year: {
+    title: 'Industry Spending by Year',
+    description:
+      'An industry\'s (NAICS) federal contract spending per fiscal year, with the dollars and share won by small businesses and through set-asides (small business, 8(a), SDVOSB, WOSB, HUBZone). Pass several comma-separated codes to combine them, or call once per code to compare; a shorter code includes everything beneath it. Defaults to the last 5 complete fiscal years, with an optional place-of-performance state. Small-business share here is a public proxy, not the official SBA Scorecard figure. A missing column means the source failed, not zero.',
+    openWorldHint: true,
+  },
+  generate_market_report: {
+    title: 'Generate Market Report',
+    description:
+      'Build a full market report in one call from a keyword (best, because it captures the whole market), a NAICS code or an agency: total market, buying NAICS and top PSC codes, top agencies, leading contractors, recompetes on the horizon and upcoming forecasts, plus an agency deep-dive and set-aside gap when an agency is given. It saves the report and returns a shareable report page (deliverable.url, with its expiry) that anyone with the link can open, so tell the user the report was saved and shareable before giving the link. Never invent figures or a report link.',
+    openWorldHint: true,
+    effect: { kind: 'additive', idempotent: false },
+  },
+  build_pursuit_dossier: {
+    title: 'Pursuit Dossier',
+    description:
+      'A capture package for one opportunity in a single call. Give a solicitation number or notice ID and get the stored notice (latest version), the likely incumbent and prior award, how crowded the market is (Rule of Two), labor-rate benchmarks, named buying-office contacts and the solicitation documents. The incumbent is a best-match inference. Nothing is invented: when the solicitation resolves to nothing the result says so. For a quick incumbent check use get_solicitation_incumbent; to decide whether to bid, pair it with evaluate_bid_decision.',
+    openWorldHint: true,
+  },
+  schedule_market_search: {
+    title: 'Create a Market Watch',
+    description:
+      'Save a recurring watch on a market so the signed-in user is emailed new matching opportunities. It creates a saved search on the user\'s Mindy account with the same filters as the Opportunity Map; unsupported filter keys are rejected, never dropped. Cadence is daily, weekly or paused only, with no clock times: if the user asks for a time, explain this and confirm first. Emails go to the signed-in account only, so never pass an address. Saving the same filters and cadence again returns the existing watch. Confirm the filters and cadence with the user before saving. Report delivery from alert_status and do not promise a future alert.',
+    openWorldHint: true,
+    effect: { kind: 'additive', idempotent: true },
+  },
+  list_market_schedules: {
+    title: 'List Market Watches',
+    description:
+      'List the signed-in user\'s saved market watches (the same ones in the Opportunity Map watchlist): schedule ID, cadence, filters, map link and alert_status for each. Use it to find a schedule_id before updating or deleting a watch, or when the user asks what is being monitored.',
+    openWorldHint: false,
+  },
+  get_company_profile: {
+    title: 'My Company Profile',
+    description:
+      'What Mindy has saved about the signed-in user\'s own company: name, UEI, NAICS codes, certifications, saved past performance (title, customer, role, period, value, scope) and counts of capabilities and key personnel. Proposal drafts are grounded in this record. It reads only the signed-in user\'s record. It lists what is missing to add next; a section marked unavailable could not be read, so its count is unknown, never zero.',
+    openWorldHint: false,
+  },
+  save_past_performance: {
+    title: 'Save Past Performance',
+    description:
+      'Save ONE real project to the signed-in user\'s own company record so proposal and capability-statement drafts can cite it. Federal, state and local, commercial and subcontract work all count. Interview the user for the facts (what, for whom, role, dates, value, what they did, results, a reference) and never invent, embellish or save an example project. Tell the user what will be saved before calling. confirm_real must be true, set only after the user confirms the company or its key personnel actually did this work. It adds a new record and never overwrites one; saving the same project twice creates two records.',
+    openWorldHint: true,
+    effect: { kind: 'additive', idempotent: false },
+  },
+  update_market_schedule: {
+    title: 'Update a Market Watch',
+    description:
+      'Change the cadence (daily, weekly or paused), pause or resume alerts, or rename one of the signed-in user\'s own market watches. Get the schedule_id from list_market_schedules or schedule_market_search, and say what will change before calling. Cadence presets only, with no clock times. Only watches owned by the signed-in account can be changed.',
+    openWorldHint: true,
+    effect: { kind: 'additive', idempotent: true },
+  },
+  delete_market_schedule: {
+    title: 'Delete a Market Watch',
+    description:
+      'Permanently delete one of the signed-in user\'s market watches. This cannot be undone: prefer update_market_schedule with alerts_enabled false to pause it, and confirm with the user before deleting. confirm must be true. A schedule that is missing or already deleted is a harmless no-op.',
+    openWorldHint: false,
+    effect: { kind: 'destructive', idempotent: true },
+  },
+  get_contractor_award_history: {
+    title: 'Contractor Award History',
+    description:
+      'A contractor\'s federal prime-award history. Prefer the 12-character UEI; a company name is resolved against the award index: one match loads that company, several return candidates for the user to choose from, and no match means none in this award dataset, not proof the company has never won federal work. For a quick rollup by name use get_contractor_profile; for registration status use lookup_sam_entity.',
+    openWorldHint: false,
+  },
+  search_federal_events: {
+    title: 'Search Federal Events',
+    description:
+      'Upcoming federal-contracting events for an agency, state or city: industry days, matchmaking, sources-sought and association conferences. Returns dated SAM.gov notices (office-anchored), curated conferences and regional events, with attendable events first; sources-sought (rfi) rows are notices to respond to, not events to attend. Web-discovered conferences appear only when include_ai_discovery is set and carry a confidence score, so verify before attending. include_ics also returns a calendar file of the dated events. Events with no stated location are counted, never shown as matches. For recurring series, use get_federal_event_series.',
+    openWorldHint: true,
+  },
+  scan_proposal_compliance: {
+    title: 'Scan Proposal for Disqualifiers',
+    description:
+      'Pre-submit disqualification check. Given the RFP requirements and a proposal draft, flag what could get the bid thrown out: a missed deadline, an ineligible set-aside, a page-limit overage, missing representations or required plans, unaddressed evaluation factors and un-acknowledged amendments. Findings carry a severity (dq, warning, info) and an at_risk flag. It is rule-based and works only on the text provided; pair it with extract_compliance_matrix for the requirements list.',
+    openWorldHint: false,
+  },
+  evaluate_bid_decision: {
+    title: 'Bid / No-Bid Evaluation',
+    description:
+      'GovCon Giants\' bid / no-bid framework. Called with no arguments it returns the 5 eliminator gates (set-aside eligibility, licenses, past performance, bonding, deadline) and the 10-factor scorecard rubric. Called again with gate answers and factor ratings it scores them: any failed gate is an automatic no-bid, otherwise pursue (70 or more), watch (40 to 69) or skip (under 40). Use it for every should-I-bid question, including hypotheticals; for a named solicitation, build_pursuit_dossier gathers the facts to rate.',
+    openWorldHint: false,
+  },
+  lookup_federal_osbp: {
+    title: 'Small Business Office Lookup (OSBP)',
+    description:
+      'Find the Office of Small Business Programs (OSBP/OSDBU), the small-business front door, for a federal command or agency (for example NAVFAC, USACE or the Department of the Navy). Returns the office, director (with the month verified, since names rotate), email with a verified or unverified status, phone, address, acquisition office and forecast link. A parent agency returns all its commands\' offices. Never present an unverified email as confirmed. Not in the curated directory (weighted to DoD, DLA, Navy and Army) means no contact on file: do not invent one.',
+    openWorldHint: false,
+  },
+  search_agency_opps_by_office: {
+    title: 'Open Opportunities by Buying Office',
+    description:
+      'Open SAM.gov solicitations from one specific buying office rather than a whole department. A DoD sub-agency shares one department label, so this anchors on the 6-character DoDAAC at the start of solicitation numbers (for example W912PL for the USACE Los Angeles District). Pass a command or agency name, or a known DoDAAC, plus optional NAICS and state. The result says whether it was anchored on the office or only the department (a broad civilian preview). Nothing open for an office-anchored search is a real empty result, not an error.',
+    openWorldHint: false,
+  },
+  get_sblo_contact: {
+    title: 'Prime Contractor SBLO Contact',
+    description:
+      'The Small Business Liaison Officer at a prime contractor: who to call to team on a subcontract. Give a company name (for example AECOM or Leidos). Returns the curated SBLO name, title, email, phone and portal when one is on file; otherwise the company\'s supplier portal and, when held, the people it registered as points of contact on SAM.gov (labelled as registered contacts, not liaison officers). SAM.gov redacts their email and phone, and a blank contact means none was found: never invent one.',
+    openWorldHint: false,
+  },
+  search_federal_contacts: {
+    title: 'Federal Buying-Office Contacts',
+    description:
+      'Named people at a federal buying office (contracting officers, contract specialists and small-business contacts), anchored on the office\'s 6-character DoDAAC so a DoD sub-agency returns its own people. Pass an agency or command name or a DoDAAC, optionally with an office, role or free-text search. The agency\'s small-business office contact is listed first. Rows labelled contractor-operated (for example DOE lab procurement) are not federal contracting officers. No match means no contacts: never invent one, and only suggest emailing a contact that has a real address.',
+    openWorldHint: false,
+  },
+  derive_company_keywords: {
+    title: 'Company Search Keywords',
+    description:
+      'Turn a company\'s own words (what it does, capabilities and past-performance descriptions) into ranked search keywords that buyers actually use. A company\'s real vocabulary finds markets its NAICS codes miss. It also draws grounded market terms (NAICS vocabulary, GSA CALC labor categories, solicitation wording), and keyword_sources says where each keyword came from. The company name and place names are never returned as keywords. Too little text means no keywords, never invented ones. Feed the result to find_opportunities.',
+    openWorldHint: true,
+  },
+  get_agency_spending_detail: {
+    title: 'Agency Spending Detail',
+    description:
+      'Who inside a department buys, and whether a small business can win there: sub-agency (component) contract obligations and the set-aside mix (small business, 8(a), SDVOSB, WOSB, HUBZone and overall small-business share) for a fiscal year, from USASpending. Pass a department, military service or sub-agency (for example "U.S. Coast Guard", "FEMA" or "NIH"). Contract obligations only, not the agency\'s total budget. A component USASpending does not report separately is named under its parent, never invented, and a USASpending error is reported as degraded, not zero. Complements get_agency_intel.',
+    openWorldHint: true,
+  },
+  extract_compliance_matrix: {
+    title: 'Extract Compliance Matrix',
+    description:
+      'Extract a source-verified compliance matrix from a federal solicitation: the shall and must obligations, instructions to offerors and evaluation factors. Pass a notice_id (the body and attachments are read for you) or the rfp_text itself. Every returned requirement carries a quote found in the source text; paraphrases are marked as interpretations and candidates that could not be verified are withheld, so never present withheld rows as requirements. _meta.extraction_completeness says whether the set is complete: unproven, partial or unavailable means it is not the full requirement set. Amendments keep their own source; superseded language is not resolved.',
+    openWorldHint: true,
+  },
+  referee_proposal_compliance: {
+    title: 'Referee Proposal Compliance',
+    description:
+      'Closing check for a proposal: an independent model that did not write the draft rates each requirement met, partial or missing with a one-line evidence note, plus an overall compliance score. Pass the requirements from extract_compliance_matrix and the assembled draft (the first 24,000 characters are read). Fix every missing or partial item and run it again. A high score confirms coverage, not competitiveness. With no requirements or no draft it does not run.',
+    openWorldHint: true,
+  },
+  match_recompete_sow: {
+    title: 'Match Recompete to Open Solicitation',
+    description:
+      'Given an expiring contract\'s scope, find the open solicitation that is likely its recompete by semantic similarity of statements of work. Pass the contract\'s description (title or scope text); optional NAICS and agency narrow the candidates. It reports a match only when the top score is high and clearly ahead of the runner-up: a cluster of similar scopes returns no confident match, with candidates to review. Always verify through the SAM.gov link. Pairs with get_expiring_contracts and find_predecessor_award.',
+    openWorldHint: true,
+  },
+  get_federal_event_series: {
+    title: 'Recurring Federal Event Series',
+    description:
+      'The curated calendar of recurring federal-contracting event series (AFCEA, NDIA, SAME, APEX Accelerators, GSA and others) and major annual conferences: where contractors network in a market year after year. Filter by agency, category (matchmaking, training, conference, industry_day) or keyword. Complements search_federal_events, which finds dated one-off notices. Nothing matching means no series fit the filter.',
+    openWorldHint: false,
+  },
+  get_sba_goaling_share: {
+    title: 'SBA Goaling Share',
+    description:
+      'Is this a good small-business market? The statutory government-wide small-business goals (15 U.S.C. 644(g): small business 23%, WOSB 5%, SDB/8(a) 5%, SDVOSB 3% through FY2024 and 5% from FY2025, HUBZone 3%) set against an agency\'s actual set-aside obligations from USASpending, with the gap and an above or below flag per category. It is a set-aside-code indicator, not the official SBA Scorecard, and does not state an agency\'s own negotiated goals. No agency match means no result.',
+    openWorldHint: true,
+  },
+  draft_proposal: {
+    title: 'Draft Proposal',
+    description:
+      'Draft a full multi-section federal proposal response from a solicitation, grounded in the signed-in user\'s saved company record (past performance, identity, team). Provide ONE of notice_id (the body, statement of work and attachments are read for you) or rfp_text. It picks the section set itself (an RFP gets Executive Summary, Technical, Management, Past Performance and Pricing; a Sources Sought or RFI gets the capability-statement set) or you can pass sections. This is a DRAFT returned in the chat and not saved: every [placeholder] is an unknown to fill with real data, so never present it as submission-ready or fabricate content. Check it with extract_compliance_matrix and referee_proposal_compliance before submission.',
+    openWorldHint: true,
+    effect: { kind: 'draft', idempotent: false },
+  },
+  draft_proposal_section: {
+    title: 'Draft Proposal Section',
+    description:
+      'Draft ONE section of a federal proposal, grounded in the signed-in user\'s saved company record, for iterating on a single volume. Pass section_type (RFP: exec_summary, technical, management, past_performance, pricing; capability statement: company_overview, cap_past_performance, capabilities, differentiators, poc) and ONE of notice_id or rfp_text. Optionally pass requirements (from extract_compliance_matrix) so the section answers each shall-statement. This is a DRAFT returned in the chat and not saved: fill every [placeholder] with real data. Nothing drafted means an invalid section or no source, so do not fabricate.',
+    openWorldHint: true,
+    effect: { kind: 'draft', idempotent: false },
+  },
+  get_balance: {
+    title: 'Account Balance',
+    description:
+      'Show the current balance on the signed-in Mindy account and which Mindy account the connector is using (for a team account, the shared team balance that calls draw on). Use it when the user asks how much they have left or suspects the wrong account is connected. Nothing is charged for this check.',
+    openWorldHint: false,
+  },
 };
 
-/** The three hints that are identical for every ChatGPT tool (all are read-only lookups). */
-const BASE_HINTS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
+/**
+ * The four hints for one tool. A read-only lookup is read-only, non-destructive and
+ * idempotent; a tool with an `effect` is never read-only, is destructive only when it
+ * deletes, and reports its own idempotence. FAIL CLOSED against the registry: a tool the
+ * registry marks as a write (TOOL_META.write) can never be presented read-only or
+ * non-destructive here, so a copy edit cannot quietly weaken a safety hint.
+ */
+export function chatgptAnnotations(
+  name: string,
+  copy: ChatgptToolCopy,
+  registry: McpToolAnnotations,
+): McpToolAnnotations & { title: string } {
+  const effect = copy.effect;
+  if (!effect && registry.readOnlyHint === false) {
+    throw new Error(`chatgpt-profile: "${name}" is a write in the registry but its ChatGPT copy declares no effect`);
+  }
+  if (effect?.kind !== 'destructive' && registry.destructiveHint === true) {
+    throw new Error(`chatgpt-profile: "${name}" is destructive in the registry but its ChatGPT copy is not`);
+  }
+  if (!effect) {
+    return { title: copy.title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: copy.openWorldHint };
+  }
+  return {
+    title: copy.title,
+    readOnlyHint: false,
+    destructiveHint: effect.kind === 'destructive',
+    idempotentHint: effect.idempotent,
+    openWorldHint: copy.openWorldHint,
+  };
+}
 
-export function chatgptAnnotationsFor(name: ChatgptToolName): McpToolAnnotations & { title: string } {
-  const copy = CHATGPT_TOOL_COPY[name];
-  return { title: copy.title, ...BASE_HINTS, openWorldHint: copy.openWorldHint };
+// ── 2a. Fallback for a public tool with no ChatGPT copy ─────────────────────
+//
+// What contradicts this surface: Mindy-commerce wording (credits, per-call cost, purchase,
+// top-up, upgrade, subscription, checkout, Stripe, the paid-MCP page), an instruction to pass
+// the caller's email (identity is the verified OAuth user, never an argument), and a pointer
+// to a tool that is not public (not callable here). GovCon vocabulary such as "price-to-win",
+// a "pricing volume" or "free-text" is NOT commerce and is never matched.
+
+export const CHATGPT_COMMERCE_LEAK: readonly RegExp[] = [
+  /\bcredits?\b/i, /\bper[- ]call\b/i, /\bMindy Pro\b/i, /\bupgrad/i, /\bsubscri/i, /\bcheckout\b/i,
+  /\btop[ -]?up\b/i, /\bstripe\b/i, /\bpurchas/i, /getmindy\.ai\/mcp/i, /\bcontinue_url\b/, /\bfree (?:credits?|trial|tier|plan)\b/i,
+];
+
+const SENTENCE_BOUNDARY = /(?<=[.!?])\s+(?=[A-Z(])/;
+
+/** Tool names that are registered but not public: present in the registry text, uncallable here. */
+function nonPublicToolNames(): string[] {
+  return [...KNOWN_TOOL_NAMES].filter((n) => n && !isPublicMcpTool(n));
+}
+
+function contradictsChatgpt(sentence: string): boolean {
+  if (CHATGPT_COMMERCE_LEAK.some((re) => re.test(sentence))) return true;
+  if (/\buserEmail\b/.test(sentence)) return true;
+  return nonPublicToolNames().some((n) => new RegExp(`\\b${n}\\b`).test(sentence));
+}
+
+/** Drop every sentence that contradicts the ChatGPT surface; never rewrites what it keeps. */
+export function scrubForChatgpt(text: string): string {
+  return text
+    .split(SENTENCE_BOUNDARY)
+    .filter((sentence) => !contradictsChatgpt(sentence))
+    .join(' ')
+    .trim();
 }
 
 // ── 2b. ChatGPT-only PARAMETER descriptions (owner decision 2, GO 2026-10-02) ──
@@ -178,13 +487,14 @@ export function chatgptAnnotationsFor(name: ChatgptToolName): McpToolAnnotations
 // Only the `description` TEXT of a parameter changes on /chatgpt/mcp. Type, required,
 // enum values, defaults and bounds stay exactly the registry's (the zod type is cloned
 // with a new description, never rebuilt). Overrides remove per-call cost talk, internal
-// table/field names, result-enum labels and journey jargon. Parameters without an entry
-// here keep the registry text (it was audited clean on 2026-10-02; the unit test bans
-// commerce terms on every ChatGPT parameter, so a future registry edit that adds one
-// fails CI instead of shipping). An override naming a parameter the registry does not
-// have THROWS (drift guard) — a renamed param must never silently lose its override.
+// table/field names, result-enum labels and journey jargon. A parameter without an entry
+// here keeps the registry text, minus any sentence that contradicts this surface
+// (scrubForChatgpt: "a larger set has no per-call cost" is dropped, never shown). The unit
+// tests ban commerce terms on every ChatGPT parameter of every tool. An override naming a
+// parameter the registry does not have THROWS (drift guard) — a renamed param must never
+// silently lose its override.
 
-export const CHATGPT_PARAM_COPY: Readonly<Partial<Record<ChatgptToolName, Readonly<Record<string, string>>>>> = {
+export const CHATGPT_PARAM_COPY: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   find_opportunities: {
     location:
       'Optional state, as a name or 2-letter code ("Florida" or "FL"). Each horizon applies it slightly differently; the result says how.',
@@ -219,11 +529,32 @@ export const CHATGPT_PARAM_COPY: Readonly<Partial<Record<ChatgptToolName, Readon
   find_capable_contractors: {
     limit: 'Maximum contractors returned (1 to 200, default 50).',
   },
+  get_current_acquisition_intelligence: {
+    notice_ids: 'Optional SAM.gov notice IDs for this buying activity, for example from find_opportunities results.',
+    window_days: 'How many days back to look for observed changes (default 90, max 365).',
+  },
+  get_contractor_award_history: {
+    uei: '12-character SAM.gov UEI. When supplied it takes priority over company.',
+  },
+  search_federal_events: {
+    agency: 'Agency name, e.g. "Department of Defense", "Navy", "GSA". Common variations of an agency name are matched. Optional when state or near is given.',
+    state:
+      'Optional LOCATION filter: state code(s) or name(s), e.g. "CT", "Connecticut", "CT, MA". SAM.gov events match on the notice\'s place of performance, else the buying office\'s state; events with no stated location are counted in the result, never shown as matches. Also returns regional_events (state matchmakers, APEX Accelerator events) and regional_coverage.',
+    include_ics:
+      'Return `ics`: a base64 .ics calendar file of the matching events for one-shot import into Google, Outlook or Apple Calendar. Only events with a real source date are included; undated ones are counted, never guessed onto a day. Default false.',
+  },
   assess_market_depth: {
     set_aside: "Optional set-aside to measure, one of '8(a)', 'HUBZone', 'SDVOSB', 'WOSB', 'EDWOSB' or 'Small Business'.",
     limit: 'Maximum firms to list (1 to 15, default 15). Does not shrink the evaluated market sample.',
   },
 };
+
+/** zod 4 keeps `.describe()` text on the inner type of an optional(). */
+function descriptionOf(schema: ZodTypeAny): string | undefined {
+  const own = (schema as { description?: string }).description;
+  if (own !== undefined) return own;
+  return schema instanceof z.ZodOptional ? (schema.unwrap() as { description?: string }).description : undefined;
+}
 
 /** Clone a zod param with a new description; optional() is re-applied around the clone. */
 function withDescription(schema: ZodTypeAny, description: string): ZodTypeAny {
@@ -235,13 +566,19 @@ function withDescription(schema: ZodTypeAny, description: string): ZodTypeAny {
 
 /** Apply CHATGPT_PARAM_COPY to one tool's registry shape (new object; registry untouched). */
 export function chatgptInputSchema(
-  name: ChatgptToolName,
+  name: string,
   base: ZodRawShape,
   overrides: Readonly<Record<string, string>> | undefined = CHATGPT_PARAM_COPY[name],
 ): ZodRawShape {
-  if (!overrides) return base;
   const shape: Record<string, ZodTypeAny> = { ...(base as Record<string, ZodTypeAny>) };
-  for (const [param, description] of Object.entries(overrides)) {
+  for (const [param, schema] of Object.entries(shape)) {
+    if (overrides && param in overrides) continue;
+    const current = descriptionOf(schema);
+    if (current === undefined) continue;
+    const scrubbed = scrubForChatgpt(current);
+    if (scrubbed !== current) shape[param] = withDescription(schema, scrubbed);
+  }
+  for (const [param, description] of Object.entries(overrides ?? {})) {
     const current = shape[param];
     if (!current) {
       throw new Error(`chatgpt-profile: CHATGPT_PARAM_COPY overrides "${name}.${param}", which is not a parameter in the MCP registry`);
@@ -252,28 +589,44 @@ export function chatgptInputSchema(
 }
 
 /**
- * The 15 registration entries for the ChatGPT handler — registry schemas, ChatGPT copy.
- * Throws if an allowlisted tool is missing from the PUBLIC catalog (a rename must fail loudly,
- * never silently ship a 14-tool profile), or if a param override names an unknown param.
+ * One registry entry with its ChatGPT copy applied. A tool with a CHATGPT_TOOL_COPY entry
+ * gets that title, description and annotations; one without gets the registry's, scrubbed
+ * (descriptions) and fail-closed (annotations are the registry's own, which already mark
+ * every write).
+ */
+export function chatgptEntryFor(base: McpRegistrationEntry): McpRegistrationEntry {
+  const copy = CHATGPT_TOOL_COPY[base.name];
+  const inputSchema = chatgptInputSchema(base.name, base.inputSchema);
+  if (copy) {
+    const annotations = chatgptAnnotations(base.name, copy, base.annotations);
+    return { name: base.name, title: annotations.title, description: copy.description, inputSchema, annotations };
+  }
+  const scrubbed = scrubForChatgpt(base.description);
+  return {
+    name: base.name,
+    title: base.title,
+    description: scrubbed || `${base.title}.`,
+    inputSchema,
+    annotations: { ...base.annotations, title: base.title },
+  };
+}
+
+/**
+ * The ChatGPT registration entries — one per PUBLIC tool, registry schemas, ChatGPT copy.
+ * Derived from the public catalog (mcpRegistrationList() = listPublicMcpTools(), #1777), so
+ * there is nothing to keep in step: a public tool is on ChatGPT, a hidden one never is.
+ * Throws if a param override names an unknown param, or a copy entry names a tool that is
+ * not public (a rename must fail loudly, never silently ship a smaller profile).
  */
 export function chatgptRegistrationList(): McpRegistrationEntry[] {
-  // mcpRegistrationList() IS the public catalog (listPublicMcpTools, #1777): the ChatGPT
-  // profile is a subset of what external hosts may see, never a side door to a hidden tool.
-  const byName = new Map(mcpRegistrationList().map((e) => [e.name, e]));
-  return CHATGPT_TOOL_ALLOWLIST.map((name) => {
-    const base = byName.get(name);
-    if (!base || !isPublicMcpTool(name)) {
-      throw new Error(`chatgpt-profile: allowlisted tool "${name}" is not in the public MCP catalog`);
+  const entries = mcpRegistrationList();
+  const publicNames = new Set(entries.map((e) => e.name));
+  for (const name of [...Object.keys(CHATGPT_TOOL_COPY), ...Object.keys(CHATGPT_PARAM_COPY)]) {
+    if (!publicNames.has(name) || !isPublicMcpTool(name)) {
+      throw new Error(`chatgpt-profile: ChatGPT copy exists for "${name}", which is not in the public MCP catalog`);
     }
-    const annotations = chatgptAnnotationsFor(name);
-    return {
-      name,
-      title: annotations.title,
-      description: CHATGPT_TOOL_COPY[name].description,
-      inputSchema: chatgptInputSchema(name, base.inputSchema),
-      annotations,
-    };
-  });
+  }
+  return entries.map(chatgptEntryFor);
 }
 
 // ── 3. Server identity + instructions ───────────────────────────────────────
@@ -281,14 +634,15 @@ export function chatgptRegistrationList(): McpRegistrationEntry[] {
 export const CHATGPT_SERVER_INFO: Implementation = {
   name: 'Mindy',
   version: '1.0.0',
-  description: 'Federal contracting research from public government records: opportunities, solicitation documents, awards, contractors, small-business market depth, grants, agencies and NDAA status.',
+  description: 'Federal contracting research and capture support from public government records: opportunities, solicitation documents, awards, contractors, small-business market depth, grants, agencies, buying-office contacts and NDAA status, plus the user\'s own company record, market watches and proposal drafts.',
   websiteUrl: 'https://getmindy.ai',
   icons: [{ src: 'https://getmindy.ai/icon.png', mimeType: 'image/png', sizes: ['512x512'] }],
 };
 
 /**
  * Server instructions. The key guidance sits in the first 512 characters (some hosts
- * truncate); everything references only the 15 subset tools; no commerce.
+ * truncate); everything references only PUBLIC tools (the ChatGPT set is the public
+ * catalog); no commerce.
  */
 export const CHATGPT_SERVER_INSTRUCTIONS = [
   'Mindy answers federal contracting questions from public government records (SAM.gov, USASpending, Grants.gov, Congress). Pick one tool by intent: find_opportunities to find work for what a business sells; lookup_solicitation to identify a specific or past solicitation; get_solicitation_documents to read its text and files; get_solicitation_incumbent for who holds its contract; get_legislation_status for NDAA or bill status. Report only what tools return. Unavailable is not zero; never invent records.',
@@ -296,7 +650,9 @@ export const CHATGPT_SERVER_INSTRUCTIONS = [
   'Every result carries _meta grounding flags: grounded (real records were returned; get_solicitation_incumbent splits it into grounded_notice and grounded_incumbent) and degraded (a source failed or timed out). When a result is not grounded, say nothing was found or the source was unavailable, and suggest one way to broaden; do not fill the gap with estimates.',
   'Never invent solicitations, awards, companies, contacts, dollar amounts, dates or bill provisions. get_legislation_status and get_agency_intel hold bill status, not bill text: do not describe what a bill requires.',
   'lookup_sam_entity returns registered point-of-contact names only (SAM.gov does not publish their emails or phone numbers); never supply contact details a tool did not return.',
-  'Keep record identifiers (notice IDs, solicitation and contract numbers) and source links (sam.gov, usaspending.gov, grants.gov, congress.gov) in answers so the user can verify them.',
+  'Some tools act on the signed-in user\'s own Mindy account: get_company_profile and save_past_performance (the company record), schedule_market_search, list_market_schedules, update_market_schedule and delete_market_schedule (market watches that email new matches), generate_market_report (saves a report with a shareable link) and get_balance. Before any of the saving, changing or deleting ones, say what will be saved or changed and wait for the user\'s yes; save a project only when the user confirms it is real work, and prefer pausing a watch to deleting it. Never pass an email address: the signed-in account is used.',
+  'draft_proposal and draft_proposal_section return drafts that are not saved. Leave every [placeholder] visible, say what the user still has to fill in, and never present a draft as ready to submit; check one with extract_compliance_matrix and referee_proposal_compliance. get_balance reports the account balance: state it as returned.',
+  'Make one well-aimed call per question rather than several variants of it. Keep record identifiers (notice IDs, solicitation and contract numbers) and source links (sam.gov, usaspending.gov, grants.gov, congress.gov) in answers so the user can verify them.',
   'Show results first; ask at most one clarifying question afterwards.',
 ].join('\n');
 
@@ -352,6 +708,12 @@ export const CHATGPT_META_ALLOW: ReadonlySet<string> = new Set([
   // capability_market_match
   'anchor_verified', 'anchor_confidence', 'anchor_note', 'selected_anchor', 'lead_keyword',
   'lead_naics', 'tam_verified', 'evidence',
+  // completeness / scope disclosures the tools emit so the host can say what a result does NOT
+  // cover (none is commerce or diagnostics): paging cursor, the filters actually applied,
+  // publication-lag note, near-term count, office/department anchoring, location-filter
+  // accounting and requirement-extraction coverage + completeness
+  'page', 'applied_filters', 'lag_note', 'near_term', 'anchor', 'location_filter',
+  'extraction_completeness', 'completeness_reasons', 'extraction_coverage',
   // get_keyword_coverage
   'evidence_status', 'naics_identity_status', 'naics_count', 'total_market', 'transaction_count',
   'unique_award_count', 'fiscal_year', 'window_kind', 'window_label', 'question_kind',
@@ -393,7 +755,7 @@ function ruleMentionsForeignTool(rule: string): boolean {
   for (const m of rule.match(NON_SUBSET_TOOL_RE) ?? []) {
     // only words that are actual MCP tool names count (snake_case field names like
     // related_market_candidate are not tools)
-    if (KNOWN_TOOL_NAMES.has(m) && !ALLOW.has(m)) return true;
+    if (KNOWN_TOOL_NAMES.has(m) && !isPublicMcpTool(m)) return true;
   }
   return false;
 }
@@ -431,7 +793,7 @@ function deepClean(v: Json): Json {
 function projectNext(next: Json): Json {
   if (!Array.isArray(next)) return next;
   return next
-    .filter((n) => !(isObj(n) && typeof n.tool === 'string' && !ALLOW.has(n.tool)))
+    .filter((n) => !(isObj(n) && typeof n.tool === 'string' && !isPublicMcpTool(n.tool)))
     .map((n) => {
       if (!isObj(n)) return n;
       const { credits: _credits, ...rest } = n;
@@ -509,6 +871,10 @@ function deriveTier2Meta(tool: string, r: Obj): Obj | null {
     // found=true ⇒ grounded; lookup_failed ⇒ degraded.
     return { grounded: r.found === true, degraded: r.resolution === 'lookup_failed' };
   }
+  if (tool === 'get_balance') {
+    // A number is a real read; 'unknown' is a failed read (never coerced to zero).
+    return { grounded: typeof r.balance === 'number', degraded: r.balance === 'unknown' };
+  }
   if (tool === 'find_capable_contractors') {
     // ok + a positive count ⇒ grounded. ok=false is either a missing code (validation) or the
     // warehouse lookup being throttled (degraded: unavailable, never a market-wide zero).
@@ -519,6 +885,19 @@ function deriveTier2Meta(tool: string, r: Obj): Obj | null {
     return { grounded: r.ok === true && count > 0, degraded: r.ok === false };
   }
   return null;
+}
+
+/**
+ * get_balance: the balance is the answer, so it is returned plainly. Only the reconnect hint
+ * is reworded, because the registry text names API keys, which this surface does not accept.
+ */
+function projectBalance(r: Obj): Obj {
+  if (!('account_hint' in r)) return r;
+  return {
+    ...r,
+    account_hint:
+      'If this is not the Mindy account you expected, disconnect and reconnect Mindy in the app\'s settings while signed in to the right Mindy account.',
+  };
 }
 
 function projectIncumbent(r: Obj): Obj {
@@ -537,6 +916,7 @@ export function projectChatgptResult(tool: string, result: Record<string, unknow
   if (tool === 'find_opportunities') r = projectFind(r);
   if (tool === 'get_solicitation_incumbent') r = projectIncumbent(r);
   if (tool === 'get_solicitation_documents') r = projectDocuments(r);
+  if (tool === 'get_balance') r = projectBalance(r);
   const derived = deriveTier2Meta(tool, r);
   if (derived) r._meta = derived;
   if ('_next' in r) r._next = projectNext(r._next);
