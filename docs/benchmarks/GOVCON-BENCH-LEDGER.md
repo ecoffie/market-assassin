@@ -199,6 +199,24 @@ Read-only sizing, public data only. Pending review; this is not a build.
   never an alarm. Pick the threshold on held-out + fresh, and report fresh v3 at it as the unseen score. Waiting for an
   executor with BigQuery; low priority behind B2.
 
+#### Code-pair check, scored (2026-12-14): gate not met, not built
+
+The parked sizing above was run. `pair-counts.sql` (read-only BigQuery, FY2021-25 contracts, award grain; Eric's local
+session, `mindy-bq-reader`, 3.96 GB billed) gave 97,771 NAICS/PSC pairs (`docs/benchmarks/runs/2026-12-14/record-pair-counts/`,
+branch `agy/record-pair-counts` at `b4da6475f`). `cooccur/score-rare-pairs.mts` scored the rare-pair rule at 12 thresholds.
+
+The frozen rule picks the threshold on held-out + fresh only. There the rule adds almost nothing beyond the current checks:
+
+| Set (original labels) | Code errors the current checks catch | Best new catches from the rule | False alarms at those thresholds |
+|---|---|---|---|
+| Held-out (148) | 22/25 | +1 (share 0.005-0.02, seen at most 25 times) | 8/114 |
+| Fresh (78) | 16/22 | +0 at every threshold | 1/51 |
+
+One extra catch for 9 false alarms is not a gain, so the rule is **not built** and step 4 of the B4 plan is dropped. The unseen set
+(fresh v3) looks better at some thresholds (+2 new catches, 0 false alarms at share 0.01, seen at most 5 times; the same under
+the audited labels, 3/12 · 0/52), but choosing a threshold there would tune on the test, so it is not a result. Under the audited
+labels, fresh shows +0 new catches at every threshold. A pair count alone does not separate wrong codes from rare-but-right
+ones; a future attempt needs another signal (the description) beside it.
 #### Fresh v4 head-to-head: Mindy vs plain Haiku (2026-12-14) — FAIL on the pre-registered mark
 
 New FY2026 draw (153 records: 3 the checks flag + 150 random of 872), labelled blind by Antigravity (23 errors, 125 clean, 5
