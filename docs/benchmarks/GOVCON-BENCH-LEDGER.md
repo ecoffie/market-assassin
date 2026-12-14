@@ -217,6 +217,13 @@ One extra catch for 9 false alarms is not a gain, so the rule is **not built** a
 the audited labels, 3/12 · 0/52), but choosing a threshold there would tune on the test, so it is not a result. Under the audited
 labels, fresh shows +0 new catches at every threshold. A pair count alone does not separate wrong codes from rare-but-right
 ones; a future attempt needs another signal (the description) beside it.
+#### Fresh v4 head-to-head: Mindy vs plain Haiku (2026-12-14) — FAIL on the pre-registered mark
+
+New FY2026 draw (153 records: 3 the checks flag + 150 random of 872), labelled blind by Antigravity (23 errors, 125 clean, 5
+excluded). Pass mark frozen before any model call: the Mindy arm (checks OR Haiku given Mindy's award record) must catch more
+errors than plain Haiku with no more false alarms. Result: 19/23 vs 20/23 caught, 14/125 vs 27/125 false alarms: **FAIL**. Mindy's
+data halved Haiku's false alarms for one fewer catch (58% of its flags were errors vs 43%), reported as an observation only. Rule
+checks alone: 3/23, 0 false. $0.19 spent. Record: `docs/benchmarks/runs/2026-12-14/fresh-v4/results.md`.
 
 ### T4 Incumbent retention — design (2026-12-06)
 

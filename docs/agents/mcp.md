@@ -260,13 +260,22 @@ A SECOND MCP handler at `https://mcp.getmindy.ai/chatgpt/mcp` (`src/app/chatgpt/
 beside — not replacing — the full edge. Plan + owner decisions + open items:
 **`tasks/chatgpt-plugin-path-a.md`** (read it before touching either endpoint).
 
-- **Allowlist lives in `src/lib/mcp/chatgpt-profile.ts`** (`CHATGPT_TOOL_ALLOWLIST`, exactly 15 — owner-final
-  2026-10-03; every one must be in the PUBLIC catalog `listPublicMcpTools()`, or registration throws),
-  with ChatGPT-only titles/descriptions/annotations, server instructions, the result projection
-  (`_meta` ALLOWLIST, `_next` credits stripped, find_opportunities ranking internals dropped) and the
-  neutral-refusal mapping (`chatgpt-refusals.ts`). Input schemas are reused from
-  `mcpRegistrationList()` (= the public catalog since #1777) — never redefine them there; only
-  parameter DESCRIPTION text may be overridden (`CHATGPT_PARAM_COPY`).
+- **Tool set = the public catalog (Eric, 2026-12-14, reversing the 2026-10-03 freeze of 15).** There is
+  no allowlist: `isChatgptTool(name)` is `isPublicMcpTool(name)`, and the surface is built from
+  `mcpRegistrationList()` (= `listPublicMcpTools()`), so a tool made public reaches ChatGPT with no edit
+  here (tool-count and name equality are tested; hidden tools such as the CRM writes stay uncallable).
+  `src/lib/mcp/chatgpt-profile.ts` holds ChatGPT-only titles/descriptions (`CHATGPT_TOOL_COPY`; a public
+  tool with no entry falls back to its registry text with commerce sentences scrubbed), annotations
+  (derived from each tool's `effect` and checked fail-closed against the registry: save_past_performance,
+  the schedule tools, generate_market_report and draft_proposal* are never read-only; only
+  `delete_market_schedule` is destructive), server instructions, the result projection (`_meta`
+  ALLOWLIST, `_next` credits stripped and entries for non-public tools dropped, find_opportunities
+  ranking internals dropped) and the neutral-refusal mapping (`chatgpt-refusals.ts`). Input schemas are
+  reused from `mcpRegistrationList()` — never redefine them there; only parameter DESCRIPTION text may
+  be overridden (`CHATGPT_PARAM_COPY`). `docs/chatgpt-plugin/annotations.json` must list every public
+  tool (test-enforced). Per-user tools (company profile, past performance, schedules, balance) run as
+  the verified OAuth user (`claims.sub`), never an email argument. After a deploy that changes the tool
+  list, press "Refresh tools" in ChatGPT's Mindy plugin settings.
 - **Billing seam still holds:** calls go through `runMeteredTool(..., { channel: 'chatgpt' })`, so an
   existing balance is pre-checked and debited exactly like Claude. The channel only suppresses
   commerce side effects (`recordPaywallAttempt`, paywall copy, continue_url); every row still writes
