@@ -1,0 +1,28 @@
+# Hugging Face Specialist Models — Mindy R&D & Eval Workspace
+
+**Created:** 2026-12-14 · **Policy:** Clean-room non-Chinese weights only (verified down to base pretraining weights for FedRAMP / ATO / defense-prime AIBOM readiness).
+
+## Contents
+
+- **[report.html](./report.html)** — Interactive visual executive dashboard (open in any browser: `open docs/research/hf-specialist-models/report.html`).
+- **[analysis.md](./analysis.md)** — Full technical & architectural strategy memo mapped to Mindy's Data Core, GovCon-Bench (`T1`–`T7`), and the Agent Harness.
+- **[candidates.json](./candidates.json)** — Machine-readable registry of approved clean-room Hugging Face models, priority experiments (`P1`–`P6`), and the `excluded_chinese_base_traps` blocklist for benchmark runners and the maker allowlist.
+
+## Why Base-Weight Provenance Matters (FedRAMP / AIBOM)
+
+Self-hosting open weights inside a US VPC or AWS GovCloud prevents API data leakage, **but it does not remove base-model lineage from an AI Bill of Materials (AIBOM)**:
+
+1. A fine-tune (e.g., `mxbai-rerank-large-v2` on Qwen2 or `olmOCR-2` on Qwen-VL) retains the underlying pretrained weights, tokenizer, and corpus lineage.
+2. Federal agencies, defense primes, and FedRAMP 3PAO assessments increasingly screen for PRC-origin foundation models across the entire dependency tree—even when self-hosted.
+3. Re-embedding 138K+ SOWs or re-training a 5M-award T3/T4 encoder later is expensive; starting with clean US/EU/CA base weights avoids future rip-and-replace work at essentially zero quality penalty.
+
+## Starting Evaluation Queue (`P1`–`P6`)
+
+| Priority | Experiment | Primary HF Model | Target Mindy Eval | Rung | Est. Cost |
+|---|---|---|---|---|---:|
+| **P1** | T4 Tabular Savant (zero language) | `Prior-Labs/TabPFN-v2-clf` | T4 Holdout (47) + Post-Cutoff (58) | Rung 1 | $5 |
+| **P2** | T4 Follow-On Cross-Encoder | `answerdotai/ModernBERT-large` | T4 Finder Holdout (47) + Post-Cutoff (58) | Rung 2 | $15 |
+| **P3** | T3 5M-Award NAICS/PSC Auditor | `answerdotai/ModernBERT-large` | T3 `fresh-v3` (64 scored) | Rung 2 | $25 |
+| **P4** | Stage 7 Micro-Verifier + Open Investigators | `vectara/hallucination_evaluation_model` + `urchade/gliner_large-v2.1` + Mistral Large 4 / `openai/gpt-oss-120b` | T7 / Harness v2 Held-Out (`H1`–`H8`) | Rung 1 | $20 |
+| **P5** | Vision-Native SAM PDF Recovery | `ibm-granite/granite-docling-v2-500m` / `v2-2b` | DLA `SPE60525R0222` + 20 messy SAM RFPs | Rung 1 | $10 |
+| **P6** | T1 / T5 GAO Legal Specialist | `Equall/Saul-7B-Instruct-v1` & `allenai/OLMo-2` / `OLMo-3` | T1 (300 GAO) + T5 (100 incumbent losses) | Rung 2–4 | $40 |
