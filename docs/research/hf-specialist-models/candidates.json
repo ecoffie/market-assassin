@@ -58,7 +58,8 @@
       "domain": "groundedness_and_harness",
       "rung": 1,
       "est_cost_usd": 20,
-      "status": "queued",
+      "actual_cost_usd": 0,
+      "status": "run 2026-12-14 (checkers only, 469 archived transcripts): NOT MET — GLiNER passed recall (97.3% ans / 71.5% mention @0.60, 0.74s) & Fort Worth smoke, FAILED FPR (77.6% on 295 clean); HHEM-2.1 FAILED AUC (0.650) & flagged 99.3% of clean answers. docs/benchmarks/runs/2026-12-14/hf-p4-checkers/",
       "eval_target": "T7 / Harness v2 Frozen Held-Out (H1-H8, 3 runs)",
       "baseline_to_beat": "Claude Opus 5.5 + MCP with 0 invented entities (closing G1v2 'Fort Worth District' check)",
       "models": [
@@ -244,7 +245,7 @@
       "hf_id": "urchade/gliner_large-v2.1",
       "maker": "Urchade / Fastino",
       "origin": "France / US",
-      "base_weights": "Microsoft DeBERTa-v3",
+      "base_weights": "Microsoft deberta-v3-large (verified 2026-12-14)",
       "license": "Apache-2.0",
       "domain": "search_rerank_ner"
     },
@@ -252,7 +253,7 @@
       "hf_id": "vectara/hallucination_evaluation_model",
       "maker": "Vectara",
       "origin": "US",
-      "base_weights": "Microsoft DeBERTa-v3-base",
+      "base_weights": "Google flan-t5-base (HHEM-2.1-Open; verified 2026-12-14; HHEM v1 used DeBERTa-v3-base)",
       "license": "Apache-2.0",
       "domain": "groundedness_verifier"
     },
