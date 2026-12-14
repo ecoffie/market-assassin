@@ -23,7 +23,7 @@ import type { FollowOnCandidate, FollowOnParentRecord } from './followon-match';
 import { followOnRow, type FindAnyResult } from './find-followon-any';
 import type { CapturedFollowOn } from './find-followon';
 import { CAPTURED_FOLLOW_ON_SOURCES } from './unverified-follow-on';
-import { CHECKS, checkRow, duplicateCounts, verdict, type CheckName, type CheckResult, type RowVerdict, type StoredLinkRow } from './stored-followon-checks';
+import { CHECKS, checkRow, duplicateCounts, startsWithinFlatTolerance, verdict, type CheckName, type CheckResult, type RowVerdict, type StoredLinkRow } from './stored-followon-checks';
 
 /** The columns the sync's follow-on capture reads for a parent (sync-recompete-contracts/route.ts), so a dry run sees what the cron sees. */
 export const PARENT_SELECT = 'contract_id, quality_flag, piid, incumbent_name, incumbent_uei, naics_code, psc_code, awarding_agency, awarding_sub_agency, awarding_office, description, place_of_performance_state, period_of_performance_start, period_of_performance_current_end, total_obligation, potential_total_value, data_source';
@@ -69,6 +69,8 @@ export interface RelinkRow {
   /** The deterministic stored-link checks run on the NEW link (changed / newly_linked only). Consistent is not "right": it takes the hand sample. */
   new_link_checks?: Record<CheckName, CheckResult> | null;
   new_link_verdict?: RowVerdict | null;
+  /** The stricter, finder-independent start reading: false = the new link starts more than 30 days before the parent's end (bridges included); null = cannot be judged. */
+  new_link_flat30?: boolean | null;
 }
 
 export type Finder = (parent: RelinkParent) => Promise<FindAnyResult>;
@@ -141,7 +143,7 @@ export interface RelinkPlan {
   by_data_source: Record<string, Record<'links' | 'kept' | 'changed' | 'removed' | 'unresolved' | 'lookup_failed', number>>;
   reason_codes: Record<string, number>;
   /** The stored-link checks on the proposed new links (changed + newly linked). */
-  new_link_validation: { proposed: number; suspect: number; unchecked: number; consistent: number; fails: Record<CheckName, number> };
+  new_link_validation: { proposed: number; suspect: number; unchecked: number; consistent: number; fails: Record<CheckName, number>; starts_over_30d_before_parent_end: number };
   rows: RelinkRow[];
 }
 
@@ -230,6 +232,7 @@ export async function planRelink(input: PlanInput): Promise<RelinkPlan> {
   }
 
   const parentById = new Map([...parents, ...(unlinked ?? [])].map((p) => [p.contract_id, p]));
+  resolveContestedAwards([...rows, ...unlinkedRows]);
   attachNewLinkChecks([...rows, ...unlinkedRows], parentById);
   return summarize(rows, unlinkedRows, links.length, unlinked ? { examined: unlinkedRows.length, population: input.unlinkedPopulation ?? null } : null);
 }
@@ -244,7 +247,7 @@ export function attachNewLinkChecks(rows: RelinkRow[], parentById: ReadonlyMap<s
   const asStored = (r: RelinkRow): StoredLinkRow => ({
     contract_id: r.new_row!.contract_id, piid: r.new_row!.piid, predecessor_piid: r.parent_piid, data_source: r.new_row!.data_source,
     incumbent_uei: r.new_row!.incumbent_uei, awarding_sub_agency: r.new_row!.awarding_sub_agency, naics_code: r.new_row!.naics_code,
-    period_of_performance_start: r.new_row!.period_of_performance_start,
+    psc_code: r.new_row!.psc_code, period_of_performance_start: r.new_row!.period_of_performance_start,
   });
   const dup = duplicateCounts(proposed.map(asStored));
   for (const r of proposed) {
@@ -252,7 +255,40 @@ export function attachNewLinkChecks(rows: RelinkRow[], parentById: ReadonlyMap<s
     const res = checkRow(asStored(r), p, dup.get(norm(r.new_piid)) ?? 0);
     r.new_link_checks = res;
     r.new_link_verdict = verdict(res);
+    r.new_link_flat30 = startsWithinFlatTolerance(asStored(r), p);
   }
+}
+
+/**
+ * One award has one predecessor_piid, so two parents cannot both own it. Of the parents whose finder result names the same
+ * award (kept, changed or newly linked), the better match keeps it: the higher similarity, then an existing stored link,
+ * then the lower parent PIID. A loser is not linked at all (a stored row is removed, an unlinked parent stays unlinked).
+ * Mutates `rows`; returns how many claims lost.
+ */
+export function resolveContestedAwards(rows: RelinkRow[]): number {
+  const claims = new Map<string, RelinkRow[]>();
+  for (const r of rows) {
+    if ((r.action === 'kept' || r.action === 'changed' || r.action === 'newly_linked') && r.new_piid) {
+      const k = norm(r.new_piid);
+      claims.set(k, [...(claims.get(k) ?? []), r]);
+    }
+  }
+  let lost = 0;
+  for (const [, group] of [...claims.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    if (new Set(group.map((r) => norm(r.parent_piid))).size < 2) continue;
+    const rank = (r: RelinkRow) => [r.similarity ?? -1, r.action === 'kept' ? 1 : 0] as const;
+    const best = [...group].sort((a, b) => rank(b)[0] - rank(a)[0] || rank(b)[1] - rank(a)[1] || norm(a.parent_piid).localeCompare(norm(b.parent_piid)))[0];
+    for (const r of group) {
+      if (norm(r.parent_piid) === norm(best.parent_piid)) continue;
+      const reason = `${r.new_piid} is the better match of ${best.parent_piid}; one award cannot follow two contracts`;
+      r.reason_code = 'award_claimed_by_better_parent';
+      r.reason = reason;
+      r.new_piid = null; r.new_outcome = null; r.family = null; r.new_row = null;
+      r.action = r.action === 'newly_linked' ? 'still_unlinked' : 'removed';
+      lost++;
+    }
+  }
+  return lost;
 }
 
 const ACTIONS_ON_STORED = ['kept', 'changed', 'removed', 'unresolved', 'lookup_failed'] as const;
@@ -275,6 +311,7 @@ export function summarize(stored: readonly RelinkRow[], unlinked: readonly Relin
     new_link_validation: {
       proposed: proposed.length, suspect: proposed.filter((r) => r.new_link_verdict === 'suspect').length,
       unchecked: proposed.filter((r) => r.new_link_verdict === 'unchecked').length, consistent: proposed.filter((r) => r.new_link_verdict === 'consistent').length, fails,
+      starts_over_30d_before_parent_end: proposed.filter((r) => r.new_link_flat30 === false).length,
     },
     counts: {
       links_total: linksTotal,

@@ -191,12 +191,46 @@ describe('validation of the proposed new links', () => {
     expect(writeSetOf(plan)).toMatchObject({ upserts: [], clears: [], held_back_suspect: 1 });
   });
 
-  it('a clean new link is consistent and written; two parents naming one award fail the duplicate check', async () => {
+  it('a clean new link is consistent and written', async () => {
     const one = await planRelink({ links: [link('C1', 'PARENT-C1')], parents: [parent('PARENT-C1')], nowIso: NOW, find: finderOf({ 'PARENT-C1': ok('NEWAWARD1') }) });
     expect(one.rows[0].new_link_verdict).toBe('consistent');
     expect(writeSetOf(one).upserts).toHaveLength(1);
-    const two = await planRelink({ links: [link('C1', 'PARENT-A1'), link('C2', 'PARENT-B1')], parents: [parent('PARENT-A1'), parent('PARENT-B1')], nowIso: NOW, find: finderOf({ 'PARENT-A1': ok('SAME'), 'PARENT-B1': ok('SAME') }) });
-    expect(two.rows.map((r) => r.new_link_checks?.not_duplicate)).toEqual(['fail', 'fail']);
+  });
+
+  describe('one award can follow only one parent', () => {
+    const better = (piid: string, similarity: number): FindAnyResult => ({ ...ok(piid), similarity });
+
+    it('the better match keeps the award; the other stored link is removed, never written as a duplicate', async () => {
+      const plan = await planRelink({
+        links: [link('C1', 'PARENT-A1'), link('C2', 'PARENT-B1')], parents: [parent('PARENT-A1'), parent('PARENT-B1')], nowIso: NOW,
+        find: finderOf({ 'PARENT-A1': better('SAMEAWARD', 0.4), 'PARENT-B1': better('SAMEAWARD', 0.7) }),
+      });
+      const by = Object.fromEntries(plan.rows.map((r) => [r.parent_piid, r]));
+      expect(by['PARENT-B1']).toMatchObject({ action: 'changed', new_piid: 'SAMEAWARD' });
+      expect(by['PARENT-A1']).toMatchObject({ action: 'removed', new_piid: null, new_row: null, reason_code: 'award_claimed_by_better_parent' });
+      expect(plan.new_link_validation.fails.not_duplicate).toBe(0);
+      expect(plan.counts.new_links_distinct).toBe(1);
+      expect(writeSetOf(plan).upserts).toHaveLength(1);
+    });
+
+    it('an existing stored link wins a tie, then the lower parent PIID', async () => {
+      const tie = await planRelink({
+        links: [link('SAMEAWARD', 'PARENT-B1'), link('C2', 'PARENT-A1')], parents: [parent('PARENT-A1'), parent('PARENT-B1')], nowIso: NOW,
+        find: finderOf({ 'PARENT-A1': better('SAMEAWARD', 0.5), 'PARENT-B1': better('SAMEAWARD', 0.5) }),
+      });
+      const by = Object.fromEntries(tie.rows.map((r) => [r.parent_piid, r]));
+      expect(by['PARENT-B1']).toMatchObject({ action: 'kept' });
+      expect(by['PARENT-A1']).toMatchObject({ action: 'removed', reason_code: 'award_claimed_by_better_parent' });
+    });
+
+    it('an unlinked parent that loses the claim stays unlinked', async () => {
+      const plan = await planRelink({
+        links: [link('C1', 'PARENT-A1')], parents: [parent('PARENT-A1')], unlinked: [parent('PARENT-U1')], nowIso: NOW,
+        find: finderOf({ 'PARENT-A1': better('SAMEAWARD', 0.8), 'PARENT-U1': better('SAMEAWARD', 0.3) }),
+      });
+      expect(plan.rows.find((r) => r.action === 'still_unlinked')).toMatchObject({ parent_piid: 'PARENT-U1', new_piid: null, reason_code: 'award_claimed_by_better_parent' });
+      expect(plan.counts.newly_linked).toBe(0);
+    });
   });
 });
 

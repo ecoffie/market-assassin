@@ -8,6 +8,7 @@
  * "Consistent" means only that these checks found nothing, NOT that the link is right: that takes the hand sample.
  */
 import { createHash } from 'node:crypto';
+import { sameWorkCode, START_TOLERANCE_DAYS, successorStart } from './successor-screen';
 
 export interface StoredLinkRow {
   contract_id?: string | number | null;
@@ -17,6 +18,7 @@ export interface StoredLinkRow {
   incumbent_uei: string | null;
   awarding_sub_agency: string | null;
   naics_code: string | null;
+  psc_code?: string | null;
   period_of_performance_start: string | null;
 }
 /** The predecessor (parent) contract, as stored. null when it is not in the table. */
@@ -24,16 +26,17 @@ export interface ParentRow {
   piid: string;
   awarding_sub_agency: string | null;
   naics_code: string | null;
+  psc_code?: string | null;
+  period_of_performance_start?: string | null;
   period_of_performance_current_end: string | null;
 }
 
 export type CheckResult = 'pass' | 'fail' | 'unknown';
-export const CHECKS = ['piid_valid', 'not_self_link', 'starts_after_parent_end', 'same_sub_agency', 'same_naics_subsector', 'not_duplicate'] as const;
+export const CHECKS = ['piid_valid', 'not_self_link', 'starts_after_parent_end', 'same_sub_agency', 'same_work_code', 'not_duplicate'] as const;
 export type CheckName = (typeof CHECKS)[number];
 export type RowVerdict = 'suspect' | 'unchecked' | 'consistent';
 
-/** Days a follow-on may start before the parent's end and still count as a hand-off (transition overlap). */
-export const START_TOLERANCE_DAYS = 30;
+export { START_TOLERANCE_DAYS };
 
 const normPiid = (s: unknown) => (typeof s === 'string' ? s.toUpperCase().replace(/[^A-Z0-9]/g, '') : '');
 const normText = (s: unknown) => (typeof s === 'string' ? s.toUpperCase().replace(/[^A-Z0-9]/g, '') : '');
@@ -46,16 +49,32 @@ export function piidValid(s: unknown): boolean {
   return normPiid(s).length >= 5;
 }
 
+/**
+ * The finder's own start rule (`successor-screen.ts`): a start up to 30 days before the parent's end passes, and an earlier one
+ * only for a multi-year parent inside the bridge allowance. A start the rule cannot judge is unknown, never pass.
+ */
+function startCheck(row: StoredLinkRow, parent: ParentRow | null): CheckResult {
+  if (!parent) return 'unknown';
+  const v = successorStart({ parentStart: parent.period_of_performance_start, parentEnd: parent.period_of_performance_current_end, candidateStart: row.period_of_performance_start }).verdict;
+  return v === 'ok' || v === 'bridge' ? 'pass' : v === 'unknown' ? 'unknown' : 'fail';
+}
+
+/** The stricter, finder-independent reading: the link starts no earlier than 30 days before the parent's end, bridges included. */
+export function startsWithinFlatTolerance(row: Pick<StoredLinkRow, 'period_of_performance_start'>, parent: Pick<ParentRow, 'period_of_performance_current_end'> | null): boolean | null {
+  const start = day(row.period_of_performance_start), end = day(parent?.period_of_performance_current_end ?? null);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  return start >= end - START_TOLERANCE_DAYS * 86_400_000;
+}
+
 export function checkRow(row: StoredLinkRow, parent: ParentRow | null, duplicateCount: number): Record<CheckName, CheckResult> {
   const r = {} as Record<CheckName, CheckResult>;
   r.piid_valid = piidValid(row.piid) && piidValid(row.predecessor_piid) ? 'pass' : 'fail';
   r.not_self_link = !normPiid(row.piid) || !normPiid(row.predecessor_piid) ? 'unknown' : normPiid(row.piid) === normPiid(row.predecessor_piid) ? 'fail' : 'pass';
-  const start = day(row.period_of_performance_start), end = day(parent?.period_of_performance_current_end ?? null);
-  r.starts_after_parent_end = !Number.isFinite(start) || !Number.isFinite(end) ? 'unknown' : start >= end - START_TOLERANCE_DAYS * 86_400_000 ? 'pass' : 'fail';
+  r.starts_after_parent_end = startCheck(row, parent);
   const a = normText(row.awarding_sub_agency), b = normText(parent?.awarding_sub_agency);
   r.same_sub_agency = !a || !b ? 'unknown' : a === b ? 'pass' : 'fail';
-  const n1 = String(row.naics_code ?? '').replace(/\D/g, ''), n2 = String(parent?.naics_code ?? '').replace(/\D/g, '');
-  r.same_naics_subsector = n1.length < 3 || n2.length < 3 ? 'unknown' : n1.slice(0, 3) === n2.slice(0, 3) ? 'pass' : 'fail';
+  const work = parent ? sameWorkCode(row, parent) : 'unknown';
+  r.same_work_code = work === 'yes' ? 'pass' : work === 'no' ? 'fail' : 'unknown';
   r.not_duplicate = duplicateCount > 1 ? 'fail' : 'pass';
   return r;
 }
