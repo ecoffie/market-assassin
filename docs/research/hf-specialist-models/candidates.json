@@ -1,0 +1,360 @@
+{
+  "version": "1.0.0",
+  "updated_at": "2026-12-14",
+  "provenance_policy": {
+    "rule": "Clean-room non-Chinese models verified down to base pretraining weights (US, France, Germany, Canada, UK).",
+    "rationale": "FedRAMP / Agency ATO / DoD prime AIBOM supply-chain readiness and avoiding re-embedding/re-training rip-and-replace."
+  },
+  "experiments": [
+    {
+      "id": "P1",
+      "name": "T4 Tabular Savant (Zero-Language)",
+      "domain": "tabular_and_time_series",
+      "rung": 1,
+      "est_cost_usd": 5,
+      "status": "queued",
+      "eval_target": "T4 Holdout (47) + Post-Cutoff v3 (58) AUC & Brier skill",
+      "baseline_to_beat": "Logistic baseline (0.63 AUC); match/beat Gemini 4 Neon (0.78) & GPT-6 Luna (0.79) with positive Brier skill",
+      "models": [
+        "Prior-Labs/TabPFN-v2-clf",
+        "Prior-Labs/TabPFN-v2-reg",
+        "amazon/chronos-2",
+        "google/timesfm-2.5-200m-transformers"
+      ]
+    },
+    {
+      "id": "P2",
+      "name": "T4 Follow-On Cross-Encoder",
+      "domain": "followon_matching",
+      "rung": 2,
+      "est_cost_usd": 15,
+      "status": "queued",
+      "eval_target": "T4 Finder Holdout (47) + Post-Cutoff v3 (58)",
+      "baseline_to_beat": "followon-match.ts (55% held-out right, 31/83 unknown) and Sonnet+web (2/16 post-cutoff)",
+      "models": [
+        "answerdotai/ModernBERT-large",
+        "jhu-clsp/ettin-encoder-400m",
+        "microsoft/deberta-v3-large"
+      ]
+    },
+    {
+      "id": "P3",
+      "name": "T3 5M-Award Self-Supervised NAICS/PSC Auditor",
+      "domain": "record_error_auditing",
+      "rung": 2,
+      "est_cost_usd": 25,
+      "status": "queued",
+      "eval_target": "T3 fresh-v3-labels.json (64 scored) + fresh FY2026 draw",
+      "baseline_to_beat": "record-checks.ts v3 (~4% recall) -> target 50%+ recall at <5% false alarms",
+      "models": [
+        "answerdotai/ModernBERT-large",
+        "answerdotai/ModernBERT-base",
+        "microsoft/deberta-v3-base"
+      ]
+    },
+    {
+      "id": "P4",
+      "name": "Harness Stage 7 Micro-Verifier + Open Investigators",
+      "domain": "groundedness_and_harness",
+      "rung": 1,
+      "est_cost_usd": 20,
+      "status": "queued",
+      "eval_target": "T7 / Harness v2 Frozen Held-Out (H1-H8, 3 runs)",
+      "baseline_to_beat": "Claude Opus 5.5 + MCP with 0 invented entities (closing G1v2 'Fort Worth District' check)",
+      "models": [
+        "vectara/hallucination_evaluation_model",
+        "urchade/gliner_large-v2.1",
+        "ibm-granite/granite-guardian-4.1-8b",
+        "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct",
+        "lytang/MiniCheck-Flan-T5-Large",
+        "openai/gpt-oss-120b"
+      ]
+    },
+    {
+      "id": "P5",
+      "name": "Vision-Native SAM PDF & CLIN Table Recovery",
+      "domain": "document_ocr_layout",
+      "rung": 1,
+      "est_cost_usd": 10,
+      "status": "queued",
+      "eval_target": "DLA SPE60525R0222 (Amd 0003 + 274pp Schedule) + 20 failing SAM RFPs",
+      "baseline_to_beat": "pdf-parse (26% readable on font-subset mojibake, broken CLIN tables)",
+      "models": [
+        "ibm-granite/granite-docling-v2-500m",
+        "ibm-granite/granite-docling-v2-2b",
+        "ds4sd/SmolDocling-256M-preview",
+        "mistralai/Pixtral-12B-2409"
+      ]
+    },
+    {
+      "id": "P6",
+      "name": "T1 / T5 GAO Bid Protest Legal Specialist",
+      "domain": "legal_reasoning_rlvr",
+      "rung": 2,
+      "est_cost_usd": 40,
+      "status": "queued",
+      "eval_target": "T1 (300 GAO decisions) + T5 (100 incumbent GAO losses)",
+      "baseline_to_beat": "Haiku (0.761 AUC / 58% issue) -> challenge Terra (0.896) & Opus (67% issue)",
+      "models": [
+        "Equall/Saul-7B-Instruct-v1",
+        "allenai/OLMo-2-1124-13B-Instruct",
+        "openai/gpt-oss-20b"
+      ]
+    }
+  ],
+  "approved_models": [
+    {
+      "hf_id": "Prior-Labs/TabPFN-v2-clf",
+      "maker": "Prior Labs",
+      "origin": "Germany",
+      "base_weights": "Custom Tabular Transformer",
+      "license": "Prior Labs License (verify commercial terms)",
+      "domain": "tabular_and_time_series"
+    },
+    {
+      "hf_id": "Prior-Labs/TabPFN-v2-reg",
+      "maker": "Prior Labs",
+      "origin": "Germany",
+      "base_weights": "Custom Tabular Transformer",
+      "license": "Prior Labs License (verify commercial terms)",
+      "domain": "tabular_and_time_series"
+    },
+    {
+      "hf_id": "amazon/chronos-2",
+      "maker": "Amazon Science",
+      "origin": "US",
+      "base_weights": "T5 / Chronos",
+      "license": "Apache-2.0",
+      "domain": "tabular_and_time_series"
+    },
+    {
+      "hf_id": "google/timesfm-2.5-200m-transformers",
+      "maker": "Google Research",
+      "origin": "US",
+      "base_weights": "Custom Patched Decoder",
+      "license": "Apache-2.0",
+      "domain": "tabular_and_time_series"
+    },
+    {
+      "hf_id": "answerdotai/ModernBERT-large",
+      "maker": "Answer.AI + LightOn",
+      "origin": "US / France",
+      "base_weights": "ModernBERT (from scratch)",
+      "license": "Apache-2.0",
+      "domain": "encoder_classifier_matcher"
+    },
+    {
+      "hf_id": "jhu-clsp/ettin-encoder-400m",
+      "maker": "Johns Hopkins CLSP",
+      "origin": "US",
+      "base_weights": "ModernBERT",
+      "license": "Apache-2.0",
+      "domain": "encoder_classifier_matcher"
+    },
+    {
+      "hf_id": "microsoft/deberta-v3-large",
+      "maker": "Microsoft",
+      "origin": "US",
+      "base_weights": "DeBERTa-v3",
+      "license": "MIT",
+      "domain": "encoder_classifier_matcher"
+    },
+    {
+      "hf_id": "ibm-granite/granite-docling-v2-500m",
+      "maker": "IBM",
+      "origin": "US",
+      "base_weights": "IBM Granite",
+      "license": "Apache-2.0",
+      "domain": "document_ocr_layout"
+    },
+    {
+      "hf_id": "ibm-granite/granite-docling-v2-2b",
+      "maker": "IBM",
+      "origin": "US",
+      "base_weights": "IBM Granite",
+      "license": "Apache-2.0",
+      "domain": "document_ocr_layout"
+    },
+    {
+      "hf_id": "ds4sd/SmolDocling-256M-preview",
+      "maker": "IBM + Hugging Face",
+      "origin": "US / France",
+      "base_weights": "SmolVLM / SigLIP",
+      "license": "Apache-2.0",
+      "domain": "document_ocr_layout"
+    },
+    {
+      "hf_id": "mistralai/Pixtral-12B-2409",
+      "maker": "Mistral AI",
+      "origin": "France",
+      "base_weights": "Mistral",
+      "license": "Apache-2.0",
+      "domain": "document_ocr_layout"
+    },
+    {
+      "hf_id": "google/embeddinggemma-300m",
+      "maker": "Google",
+      "origin": "US",
+      "base_weights": "Gemma",
+      "license": "Gemma Terms",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "nomic-ai/nomic-embed-text-v1.5",
+      "maker": "Nomic AI",
+      "origin": "US",
+      "base_weights": "NomicBERT",
+      "license": "Apache-2.0",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "nvidia/llama-3.2-nv-embedqa-1b-v2",
+      "maker": "NVIDIA",
+      "origin": "US",
+      "base_weights": "Meta Llama 3.2",
+      "license": "NVIDIA Open Model",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "nvidia/llama-3.2-nv-rerankqa-1b-v2",
+      "maker": "NVIDIA",
+      "origin": "US",
+      "base_weights": "Meta Llama 3.2",
+      "license": "NVIDIA Open Model",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "urchade/gliner_large-v2.1",
+      "maker": "Urchade / Fastino",
+      "origin": "France / US",
+      "base_weights": "Microsoft DeBERTa-v3",
+      "license": "Apache-2.0",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "vectara/hallucination_evaluation_model",
+      "maker": "Vectara",
+      "origin": "US",
+      "base_weights": "Microsoft DeBERTa-v3-base",
+      "license": "Apache-2.0",
+      "domain": "groundedness_verifier"
+    },
+    {
+      "hf_id": "lytang/MiniCheck-Flan-T5-Large",
+      "maker": "UPenn / Bespoke",
+      "origin": "US",
+      "base_weights": "Google Flan-T5-Large",
+      "license": "Apache-2.0",
+      "domain": "groundedness_verifier"
+    },
+    {
+      "hf_id": "ibm-granite/granite-guardian-4.1-8b",
+      "maker": "IBM",
+      "origin": "US",
+      "base_weights": "IBM Granite",
+      "license": "Apache-2.0",
+      "domain": "groundedness_verifier"
+    },
+    {
+      "hf_id": "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct",
+      "maker": "Patronus AI",
+      "origin": "US",
+      "base_weights": "Meta Llama 3",
+      "license": "Llama 3 Community",
+      "domain": "groundedness_verifier"
+    },
+    {
+      "hf_id": "openai/gpt-oss-120b",
+      "maker": "OpenAI",
+      "origin": "US",
+      "base_weights": "OpenAI gpt-oss",
+      "license": "Apache-2.0",
+      "domain": "reasoning_investigator"
+    },
+    {
+      "hf_id": "openai/gpt-oss-20b",
+      "maker": "OpenAI",
+      "origin": "US",
+      "base_weights": "OpenAI gpt-oss",
+      "license": "Apache-2.0",
+      "domain": "reasoning_investigator"
+    },
+    {
+      "hf_id": "allenai/OLMo-2-1124-13B-Instruct",
+      "maker": "AllenAI",
+      "origin": "US",
+      "base_weights": "OLMo (100% open data + weights)",
+      "license": "Apache-2.0",
+      "domain": "reasoning_investigator"
+    },
+    {
+      "hf_id": "Equall/Saul-7B-Instruct-v1",
+      "maker": "Equall",
+      "origin": "UK / US",
+      "base_weights": "Mistral 7B",
+      "license": "Apache-2.0",
+      "domain": "legal_reasoning_rlvr"
+    },
+    {
+      "hf_id": "meta-llama/Llama-4-Scout-17B-16E-Instruct",
+      "maker": "Meta",
+      "origin": "US",
+      "base_weights": "Meta Llama 4",
+      "license": "Llama 4 Community",
+      "domain": "reasoning_investigator"
+    },
+    {
+      "hf_id": "kyutai/moshiko-pytorch-bf16",
+      "maker": "Kyutai Labs",
+      "origin": "France",
+      "base_weights": "Helium + Mimi Codec",
+      "license": "CC-BY-4.0 / Apache-2.0",
+      "domain": "voice_audio_optional"
+    },
+    {
+      "hf_id": "nvidia/parakeet-tdt-0.6b-v2",
+      "maker": "NVIDIA",
+      "origin": "US",
+      "base_weights": "FastConformer",
+      "license": "CC-BY-4.0",
+      "domain": "voice_audio_optional"
+    }
+  ],
+  "excluded_chinese_base_traps": [
+    {
+      "hf_id": "mixedbread-ai/mxbai-rerank-large-v2",
+      "publisher_brand": "Mixedbread (US/DE)",
+      "hidden_base": "Qwen2 (Alibaba, CN)"
+    },
+    {
+      "hf_id": "Snowflake/snowflake-arctic-embed-l-v2.0",
+      "publisher_brand": "Snowflake (US)",
+      "hidden_base": "BAAI/bge-m3 (CN)"
+    },
+    {
+      "hf_id": "allenai/olmOCR-2-7B",
+      "publisher_brand": "AllenAI (US)",
+      "hidden_base": "Qwen-VL (Alibaba, CN)"
+    },
+    {
+      "hf_id": "lightonai/LightOnOCR-3",
+      "publisher_brand": "LightOn (FR)",
+      "hidden_base": "Qwen3.5 (Alibaba, CN)"
+    },
+    {
+      "hf_id": "bespokelabs/Bespoke-MiniCheck-7B",
+      "publisher_brand": "Bespoke Labs (US)",
+      "hidden_base": "InternLM 2.5 (Shanghai AI Lab, CN)"
+    },
+    {
+      "hf_id": "numind/NuExtract-1.5",
+      "publisher_brand": "NuMind (FR)",
+      "hidden_base": "Qwen2.5 (Alibaba, CN)"
+    },
+    {
+      "hf_id": "nvidia/canary-qwen-2.5b",
+      "publisher_brand": "NVIDIA (US)",
+      "hidden_base": "Qwen decoder (Alibaba, CN)"
+    }
+  ]
+}

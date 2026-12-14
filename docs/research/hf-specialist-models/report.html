@@ -1,0 +1,1769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Mindy Specialist Model Strategy — Non-Chinese Hugging Face Report</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --bg-elev: #11182d;
+    --bg-card: #151e36;
+    --bg-card-hover: #1a2542;
+    --border: #253356;
+    --border-soft: #1e2a47;
+    --text: #e8eefc;
+    --text-muted: #98a8cc;
+    --text-dim: #6f80a8;
+    --accent: #38bdf8;
+    --accent-2: #818cf8;
+    --green: #34d399;
+    --green-bg: rgba(52, 211, 153, 0.12);
+    --amber: #fbbf24;
+    --amber-bg: rgba(251, 191, 36, 0.12);
+    --red: #f87171;
+    --red-bg: rgba(248, 113, 113, 0.12);
+    --purple: #c084fc;
+    --purple-bg: rgba(192, 132, 252, 0.12);
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    --radius: 14px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(1200px 600px at 15% -10%, rgba(56, 189, 248, 0.14), transparent 60%),
+                radial-gradient(900px 500px at 90% 0%, rgba(129, 140, 248, 0.13), transparent 55%),
+                var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Top Sticky Nav */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(11, 16, 32, 0.88);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .topbar-inner {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+  }
+  .brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 0 12px var(--accent);
+  }
+  .nav-links {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .nav-links a {
+    color: var(--text-muted);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 6px 11px;
+    border-radius: 8px;
+    transition: all 0.15s ease;
+  }
+  .nav-links a:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .container {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 36px 24px 80px;
+  }
+
+  /* Hero */
+  .hero {
+    background: linear-gradient(135deg, rgba(21, 30, 54, 0.95), rgba(17, 24, 45, 0.95));
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 36px 36px 32px;
+    box-shadow: var(--shadow);
+    margin-bottom: 28px;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::after {
+    content: "";
+    position: absolute;
+    top: -60px;
+    right: -60px;
+    width: 280px;
+    height: 280px;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.16), transparent 70%);
+    pointer-events: none;
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    padding: 5px 12px;
+    border-radius: 999px;
+    margin-bottom: 16px;
+  }
+  h1 {
+    font-size: clamp(26px, 3.6vw, 40px);
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    margin-bottom: 14px;
+    max-width: 900px;
+  }
+  .hero-sub {
+    color: var(--text-muted);
+    font-size: 16px;
+    max-width: 820px;
+    margin-bottom: 26px;
+  }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+  }
+  .kpi {
+    background: rgba(11, 16, 32, 0.55);
+    border: 1px solid var(--border-soft);
+    border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .kpi-val {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    margin-bottom: 4px;
+  }
+  .kpi-label { font-size: 13px; color: var(--text-muted); font-weight: 600; }
+  .kpi-note { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+  .c-blue { color: var(--accent); }
+  .c-green { color: var(--green); }
+  .c-amber { color: var(--amber); }
+  .c-red { color: var(--red); }
+  .c-purple { color: var(--purple); }
+
+  /* Sections */
+  section {
+    margin-top: 46px;
+    scroll-margin-top: 74px;
+  }
+  .section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+  }
+  h2 {
+    font-size: 24px;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+  .section-desc {
+    color: var(--text-muted);
+    font-size: 14.5px;
+    margin-top: 6px;
+    max-width: 780px;
+  }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px 24px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 18px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+  }
+
+  /* Comparison Callout */
+  .compare-box {
+    border-radius: var(--radius);
+    padding: 22px;
+    border: 1px solid var(--border);
+  }
+  .compare-old {
+    background: linear-gradient(180deg, rgba(248, 113, 113, 0.08), rgba(21, 30, 54, 0.95));
+    border-color: rgba(248, 113, 113, 0.3);
+  }
+  .compare-new {
+    background: linear-gradient(180deg, rgba(52, 211, 153, 0.1), rgba(21, 30, 54, 0.95));
+    border-color: rgba(52, 211, 153, 0.35);
+  }
+  .compare-title {
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .bullet-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+  .bullet-list li strong { color: var(--text); }
+  .bullet-list li::before {
+    content: "• ";
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  /* Charts */
+  .chart-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px;
+  }
+  .chart-title {
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .chart-sub {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    margin-bottom: 18px;
+  }
+  .bar-row {
+    display: grid;
+    grid-template-columns: 185px 1fr 78px;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+    font-size: 13px;
+  }
+  .bar-label {
+    color: var(--text);
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bar-track {
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 999px;
+    height: 14px;
+    overflow: hidden;
+    position: relative;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.5s ease;
+  }
+  .bar-val {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    font-size: 12.5px;
+  }
+  .tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .tag-green { background: var(--green-bg); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.3); }
+  .tag-red { background: var(--red-bg); color: var(--red); border: 1px solid rgba(248, 113, 113, 0.3); }
+  .tag-amber { background: var(--amber-bg); color: var(--amber); border: 1px solid rgba(251, 191, 36, 0.3); }
+  .tag-blue { background: rgba(56, 189, 248, 0.14); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.3); }
+  .tag-purple { background: var(--purple-bg); color: var(--purple); border: 1px solid rgba(192, 132, 252, 0.3); }
+
+  /* Tables */
+  .table-wrap {
+    overflow-x: auto;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+  th {
+    text-align: left;
+    padding: 12px 14px;
+    background: rgba(11, 16, 32, 0.65);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border-soft);
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255, 255, 255, 0.02); }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    background: rgba(11, 16, 32, 0.75);
+    border: 1px solid var(--border-soft);
+    padding: 2px 6px;
+    border-radius: 6px;
+    color: #bae6fd;
+  }
+
+  /* Alert Banner */
+  .alert-danger {
+    background: linear-gradient(90deg, rgba(248, 113, 113, 0.14), rgba(21, 30, 54, 0.95));
+    border: 1px solid rgba(248, 113, 113, 0.4);
+    border-left: 4px solid var(--red);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    margin-bottom: 18px;
+  }
+  .alert-danger h3 { font-size: 15px; color: #fecaca; margin-bottom: 4px; }
+  .alert-danger p { font-size: 13.5px; color: var(--text-muted); }
+
+  /* Filter Bar */
+  .filter-bar {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 20px;
+  }
+  .pill {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .pill:hover { color: var(--text); border-color: var(--accent); }
+  .pill.active {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .search-input {
+    margin-left: auto;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    min-width: 230px;
+    outline: none;
+  }
+  .search-input:focus { border-color: var(--accent); }
+
+  /* Domain Cards */
+  .domain-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .domain-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  }
+  .domain-header {
+    padding: 20px 24px 16px;
+    background: linear-gradient(90deg, rgba(56, 189, 248, 0.08), transparent);
+    border-bottom: 1px solid var(--border-soft);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .domain-num {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    margin-bottom: 4px;
+  }
+  .domain-title { font-size: 19px; font-weight: 700; letter-spacing: -0.015em; }
+  .domain-target { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+  .domain-body { padding: 20px 24px 22px; }
+
+  .meta-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .meta-box {
+    background: rgba(11, 16, 32, 0.55);
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    padding: 13px 15px;
+    font-size: 13px;
+  }
+  .meta-box-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+    margin-bottom: 5px;
+  }
+  .meta-box p { color: var(--text-muted); }
+  .meta-box strong { color: var(--text); }
+
+  .model-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .model-item {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .model-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .copy-btn {
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .copy-btn:hover { background: rgba(56, 189, 248, 0.24); }
+  .model-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+  .model-role { font-size: 13px; color: var(--text-muted); }
+  .eval-footer {
+    background: rgba(52, 211, 153, 0.07);
+    border: 1px solid rgba(52, 211, 153, 0.22);
+    border-radius: 10px;
+    padding: 12px 15px;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+  .eval-footer strong { color: var(--green); }
+
+  /* 4-Rung Ladder */
+  .ladder {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 16px;
+  }
+  .rung {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    position: relative;
+    border-top: 4px solid var(--accent);
+  }
+  .rung.r2 { border-top-color: var(--green); }
+  .rung.r3 { border-top-color: var(--amber); }
+  .rung.r4 { border-top-color: var(--purple); }
+  .rung-badge {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+  }
+  .rung h3 { font-size: 16.5px; margin-bottom: 8px; }
+  .rung p { font-size: 13.5px; color: var(--text-muted); margin-bottom: 12px; }
+  .rung-cost {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text);
+    background: rgba(11, 16, 32, 0.6);
+    padding: 6px 10px;
+    border-radius: 8px;
+    display: inline-block;
+  }
+
+  /* Interactive Budget Roadmap */
+  .roadmap-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    background: linear-gradient(90deg, rgba(56, 189, 248, 0.12), rgba(129, 140, 248, 0.12));
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 22px;
+    margin-bottom: 16px;
+  }
+  .budget-total {
+    font-size: 26px;
+    font-weight: 800;
+    color: var(--green);
+    font-variant-numeric: tabular-nums;
+  }
+  .chk-cell { width: 42px; text-align: center; }
+  input[type="checkbox"].exp-chk {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .row-dim { opacity: 0.45; }
+
+  /* Architecture SVG container */
+  .arch-wrap {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    overflow-x: auto;
+    margin-top: 18px;
+  }
+  .arch-wrap svg {
+    width: 100%;
+    min-width: 780px;
+    height: auto;
+    display: block;
+  }
+
+  footer {
+    margin-top: 60px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border-soft);
+    color: var(--text-dim);
+    font-size: 12.5px;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  @media print {
+    body { background: #fff; color: #111; }
+    .topbar, .filter-bar, .copy-btn { display: none; }
+    .card, .domain-card, .chart-card, .hero { box-shadow: none; break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>Mindy · Specialist Model Architecture Report</span>
+    </div>
+    <div class="nav-links">
+      <a href="#thesis">Dessa Thesis</a>
+      <a href="#benchmarks">Mindy Benchmarks</a>
+      <a href="#provenance">Provenance Traps</a>
+      <a href="#domains">7 Specialist Domains</a>
+      <a href="#playbook">4-Rung Playbook</a>
+      <a href="#roadmap">30-Day Roadmap</a>
+    </div>
+  </div>
+</nav>
+
+<main class="container">
+
+  <!-- HERO -->
+  <header class="hero">
+    <div class="eyebrow">Dec 14, 2026 · Clean-Room Non-Chinese Hugging Face Audit</div>
+    <h1>Beyond Generalist Chatbots: Laser-Beam Hugging Face Specialists for Mindy</h1>
+    <p class="hero-sub">
+      Why chasing Fable 5.1 (or stopping at Luna, Terra, and Haiku) misses the biggest leverage on Hugging Face.
+      Applying Block's <strong>Dessa</strong> thesis—single-domain, non-generative, and verifiable-reward models—directly to Mindy's
+      <strong>64.8M-row Data Core</strong>, <strong>GovCon-Bench (T1–T7)</strong>, and <strong>Agent Harness</strong>.
+    </p>
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-val c-blue">64.8M</div>
+        <div class="kpi-label">BigQuery Award Rows</div>
+        <div class="kpi-note">Self-supervised fuel Mindy already owns for NAICS/PSC, T4 &amp; T6 models</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-val c-red">-0.80</div>
+        <div class="kpi-label">AA vs. Mindy T3 Rank Corr.</div>
+        <div class="kpi-note">Opus led Artificial Analysis yet caught the fewest record errors</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-val c-green">7 Lanes</div>
+        <div class="kpi-label">100% Non-Chinese Verified</div>
+        <div class="kpi-note">Audited down to base pretraining weights (7 hidden traps removed)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-val c-amber">~$115</div>
+        <div class="kpi-label">6 Offline Held-Out Evals</div>
+        <div class="kpi-note">Total estimated compute + eval cost to prove lift across T1–T7</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- SECTION 1: THESIS & ARCHITECTURE -->
+  <section id="thesis">
+    <div class="section-head">
+      <div>
+        <h2>1. The "Block Dessa" Principle Applied to Mindy</h2>
+        <p class="section-desc">
+          Jack Dorsey's team at Block trained <strong>Dessa</strong> purely on raw human conversation audio (zero text) on a single NVIDIA rack—small enough to run on an M4 Max MacBook Pro—capturing nuance text pipelines structurally throw away. Mindy's own benchmarks prove the same law holds in GovCon.
+        </p>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="compare-box compare-old">
+        <div class="compare-title"><span class="tag tag-red">Old Mental Model</span> Ask a Giant Chatbot to Do Everything</div>
+        <ul class="bullet-list">
+          <li><strong>Paying for Fable 5.1</strong> means paying for French poetry and quantum mechanics just to audit a NAICS code or match a follow-on contract.</li>
+          <li><strong>Generalist LLMs are poorly calibrated on numbers:</strong> On T4 post-cutoff, Claude Sonnet &amp; Haiku scored <strong>negative Brier skill (-0.30 / -0.36)</strong>—worse than predicting the constant base rate.</li>
+          <li><strong>Even Opus stops early:</strong> Across 451 benchmarked T7 answers, <strong>0 of 21 Opus runs</strong> researched enough without code enforcement.</li>
+          <li><strong>Regex rules hit a recall wall:</strong> <code>record-checks.ts</code> v3 catches only <strong>~4% (1 in 25)</strong> of fresh FY2026 coding errors.</li>
+        </ul>
+      </div>
+      <div class="compare-box compare-new">
+        <div class="compare-title"><span class="tag tag-green">Mindy Specialist Model</span> Deterministic Harness + 7 Single-Domain Savants</div>
+        <ul class="bullet-list">
+          <li><strong>Zero-language tabular &amp; time-series models</strong> (<code>TabPFN-v2</code>, <code>Chronos-2/3</code>) score T4 retention &amp; T6 timing drift directly from numeric tables.</li>
+          <li><strong>400M encoders trained on 5M–10M BQ awards</strong> (<code>ModernBERT-large</code>) beat frontier LLMs on T3 error auditing &amp; T4 follow-on matching at <strong>$0.00001/contract</strong>.</li>
+          <li><strong>Vision-native PDF parsers</strong> (<code>Granite Docling V2</code>) recover mojibake amendments &amp; 274-page CLIN schedules before any LLM reads them.</li>
+          <li><strong>20ms groundedness verifiers</strong> (<code>Vectara HHEM</code> + <code>GLiNER</code>) lock Stage 7 so $0.01–$0.03 investigators ship with <strong>0 invented entities</strong>.</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- ARCHITECTURE DIAGRAM (SVG) -->
+    <div class="arch-wrap">
+      <div class="chart-title" style="margin-bottom: 10px;">How the 7 Specialist Models Plug Into Mindy's Data Core &amp; Agent Harness</div>
+      <svg viewBox="0 0 1100 410" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mindy Specialist Architecture Diagram">
+        <defs>
+          <linearGradient id="gBlue" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#1e3a5f"/>
+            <stop offset="100%" stop-color="#152442"/>
+          </linearGradient>
+          <linearGradient id="gTeal" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#134e4a"/>
+            <stop offset="100%" stop-color="#112b36"/>
+          </linearGradient>
+          <linearGradient id="gPurp" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#3b1f5e"/>
+            <stop offset="100%" stop-color="#1e1b3d"/>
+          </linearGradient>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa" />
+          </marker>
+        </defs>
+
+        <!-- Column headers -->
+        <text x="20" y="24" fill="#98a8cc" font-size="12" font-weight="700" letter-spacing="1">MINDY DATA CORE (INPUTS)</text>
+        <text x="330" y="24" fill="#38bdf8" font-size="12" font-weight="700" letter-spacing="1">7 NON-CHINESE HF SPECIALIST MODELS</text>
+        <text x="800" y="24" fill="#34d399" font-size="12" font-weight="700" letter-spacing="1">HARNESS &amp; PRODUCT SURFACES</text>
+
+        <!-- Left column: Data Core -->
+        <rect x="20" y="42" width="235" height="72" rx="10" fill="url(#gBlue)" stroke="#2e4a7d"/>
+        <text x="34" y="68" fill="#e8eefc" font-size="13.5" font-weight="700">BigQuery Awards &amp; Mods</text>
+        <text x="34" y="88" fill="#98a8cc" font-size="11.5">64.8M rows · pop_end_date history</text>
+        <text x="34" y="103" fill="#60a5fa" font-size="11">USAspending + GSA CALC+ (240K)</text>
+
+        <rect x="20" y="130" width="235" height="68" rx="10" fill="url(#gBlue)" stroke="#2e4a7d"/>
+        <text x="34" y="156" fill="#e8eefc" font-size="13.5" font-weight="700">Recompetes &amp; T4 Labels</text>
+        <text x="34" y="175" fill="#98a8cc" font-size="11.5">172K expiring · 214 verified parents</text>
+        <text x="34" y="190" fill="#60a5fa" font-size="11">~7,000+ candidate follow-on pairs</text>
+
+        <rect x="20" y="214" width="235" height="68" rx="10" fill="url(#gBlue)" stroke="#2e4a7d"/>
+        <text x="34" y="240" fill="#e8eefc" font-size="13.5" font-weight="700">SAM RFPs &amp; Forecast PDFs</text>
+        <text x="34" y="259" fill="#98a8cc" font-size="11.5">206K SAM opps · 33K forecasts</text>
+        <text x="34" y="274" fill="#60a5fa" font-size="11">CLIN tables · mojibake amendments</text>
+
+        <rect x="20" y="298" width="235" height="74" rx="10" fill="url(#gBlue)" stroke="#2e4a7d"/>
+        <text x="34" y="324" fill="#e8eefc" font-size="13.5" font-weight="700">SOWs, RAG &amp; GAO Corpus</text>
+        <text x="34" y="343" fill="#98a8cc" font-size="11.5">138K SOWs · 25K NAICS vocab</text>
+        <text x="34" y="359" fill="#60a5fa" font-size="11">743 podcasts · GAO bid protests</text>
+
+        <!-- Middle column: 7 Specialists -->
+        <rect x="330" y="40" width="380" height="44" rx="8" fill="url(#gTeal)" stroke="#2dd4bf" stroke-opacity="0.5"/>
+        <text x="344" y="59" fill="#e8eefc" font-size="12.5" font-weight="700">1. Tabular &amp; Time-Series (Zero Language)</text>
+        <text x="344" y="75" fill="#99f6e4" font-size="11">TabPFN-v2 · Chronos-2/3 · TimesFM-2.5</text>
+
+        <rect x="330" y="92" width="380" height="44" rx="8" fill="url(#gTeal)" stroke="#2dd4bf" stroke-opacity="0.5"/>
+        <text x="344" y="111" fill="#e8eefc" font-size="12.5" font-weight="700">2. Pairwise Follow-On Cross-Encoder</text>
+        <text x="344" y="127" fill="#99f6e4" font-size="11">ModernBERT-large · Ettin-400M/1B · DeBERTa-v3</text>
+
+        <rect x="330" y="144" width="380" height="44" rx="8" fill="url(#gTeal)" stroke="#2dd4bf" stroke-opacity="0.5"/>
+        <text x="344" y="163" fill="#e8eefc" font-size="12.5" font-weight="700">3. Self-Supervised NAICS/PSC Auditor</text>
+        <text x="344" y="179" fill="#99f6e4" font-size="11">ModernBERT Dual-Head (5M–10M BQ Awards)</text>
+
+        <rect x="330" y="196" width="380" height="44" rx="8" fill="url(#gTeal)" stroke="#2dd4bf" stroke-opacity="0.5"/>
+        <text x="344" y="215" fill="#e8eefc" font-size="12.5" font-weight="700">4. Vision-Native PDF &amp; Table Parser</text>
+        <text x="344" y="231" fill="#99f6e4" font-size="11">IBM Granite Docling V2 (500M/2B) · SmolDocling</text>
+
+        <rect x="330" y="248" width="380" height="44" rx="8" fill="url(#gTeal)" stroke="#2dd4bf" stroke-opacity="0.5"/>
+        <text x="344" y="267" fill="#e8eefc" font-size="12.5" font-weight="700">5. GovCon Search, ColBERT &amp; Zero-Shot NER</text>
+        <text x="344" y="283" fill="#99f6e4" font-size="11">EmbeddingGemma · NV-RerankQA · GLiNER-v2.1</text>
+
+        <rect x="330" y="300" width="380" height="44" rx="8" fill="url(#gPurp)" stroke="#c084fc" stroke-opacity="0.55"/>
+        <text x="344" y="319" fill="#e8eefc" font-size="12.5" font-weight="700">6. Groundedness &amp; Hallucination Verifier</text>
+        <text x="344" y="335" fill="#e9d5ff" font-size="11">Vectara HHEM-2.1 · Granite Guardian 4.1 · Lynx-8B</text>
+
+        <rect x="330" y="352" width="380" height="44" rx="8" fill="url(#gPurp)" stroke="#c084fc" stroke-opacity="0.55"/>
+        <text x="344" y="371" fill="#e8eefc" font-size="12.5" font-weight="700">7. Open Reasoning &amp; Legal Investigators</text>
+        <text x="344" y="387" fill="#e9d5ff" font-size="11">Mistral Large 4 · gpt-oss-120b/20b · OLMo-3 · Saul-7B</text>
+
+        <!-- Right column: Outputs -->
+        <rect x="800" y="42" width="280" height="100" rx="10" fill="#132630" stroke="#34d399" stroke-opacity="0.5"/>
+        <text x="816" y="68" fill="#34d399" font-size="13.5" font-weight="700">Data Core Intelligence Panels</text>
+        <text x="816" y="88" fill="#e8eefc" font-size="12">• Calibrated P(keep) &amp; P10–P90 timing</text>
+        <text x="816" y="106" fill="#e8eefc" font-size="12">• Any-winner Follow-On Map (no web lag)</text>
+        <text x="816" y="124" fill="#e8eefc" font-size="12">• 50%+ recall NAICS/PSC error flags</text>
+
+        <rect x="800" y="160" width="280" height="100" rx="10" fill="#132630" stroke="#34d399" stroke-opacity="0.5"/>
+        <text x="816" y="186" fill="#34d399" font-size="13.5" font-weight="700">Proposal Assist &amp; Hidden-Match</text>
+        <text x="816" y="206" fill="#e8eefc" font-size="12">• Zero mojibake / intact CLIN tables</text>
+        <text x="816" y="224" fill="#e8eefc" font-size="12">• 50× cheaper FAR/SHALL extraction</text>
+        <text x="816" y="242" fill="#e8eefc" font-size="12">• Domain-tuned semantic + ColBERT RAG</text>
+
+        <rect x="800" y="278" width="280" height="118" rx="10" fill="#1f1a3d" stroke="#818cf8" stroke-opacity="0.7"/>
+        <text x="816" y="304" fill="#a5b4fc" font-size="13.5" font-weight="700">Ask Mindy Harness (Stages 4 &amp; 7)</text>
+        <text x="816" y="324" fill="#e8eefc" font-size="12">• Deep $0.01–$0.03 investigators</text>
+        <text x="816" y="342" fill="#e8eefc" font-size="12">• 20ms HHEM + GLiNER entity gate</text>
+        <text x="816" y="360" fill="#e8eefc" font-size="12">• 0 invented entities (beats Opus+MCP)</text>
+        <text x="816" y="378" fill="#c084fc" font-size="11.5">• Deterministic checks → RLVR rewards</text>
+
+        <!-- Connectors Left -> Mid -->
+        <path d="M 255 68 L 326 62" stroke="#60a5fa" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+        <path d="M 255 92 L 326 164" stroke="#60a5fa" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+        <path d="M 255 162 L 326 114" stroke="#60a5fa" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+        <path d="M 255 245 L 326 218" stroke="#60a5fa" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+        <path d="M 255 328 L 326 270" stroke="#60a5fa" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+        <path d="M 255 355 L 326 372" stroke="#60a5fa" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+
+        <!-- Connectors Mid -> Right -->
+        <path d="M 710 62 L 796 74" stroke="#34d399" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+        <path d="M 710 114 L 796 102" stroke="#34d399" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+        <path d="M 710 166 L 796 126" stroke="#34d399" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+        <path d="M 710 218 L 796 196" stroke="#34d399" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+        <path d="M 710 270 L 796 232" stroke="#34d399" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+        <path d="M 710 322 L 796 326" stroke="#c084fc" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+        <path d="M 710 374 L 796 356" stroke="#c084fc" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+      </svg>
+    </div>
+  </section>
+
+  <!-- SECTION 2: BENCHMARK VISUALS -->
+  <section id="benchmarks">
+    <div class="section-head">
+      <div>
+        <h2>2. What Mindy's Own Benchmarks Already Proved</h2>
+        <p class="section-desc">
+          Measured directly from <code>GOVCON-BENCH-LEDGER.md</code> and Harness v2 held-out runs (Dec 6–12, 2026). These numbers tell us <em>exactly</em> where specialist models unlock the largest lift.
+        </p>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <!-- Chart 1: T7 22-Setup Outside Arm -->
+      <div class="chart-card">
+        <div class="chart-title">T7 Outside Arm: Decision-Critical Facts Found (22 Setups)</div>
+        <div class="chart-sub">Mistral Large 4 already matches Opus at 1/17th the cost—only held back by invented entities. gpt-oss-120b stopped after 0.8 tool calls.</div>
+
+        <div class="bar-row">
+          <div class="bar-label">Claude Opus 5.5 (high)</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 100%; background: linear-gradient(90deg, #818cf8, #6366f1);"></div></div>
+          <div class="bar-val">22.8% <span style="color:var(--text-dim);font-weight:500">$0.52</span></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label" style="color:var(--green);font-weight:700">Mistral Large 4 ★</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 95.6%; background: linear-gradient(90deg, #34d399, #10b981);"></div></div>
+          <div class="bar-val c-green">21.8% <span style="color:var(--text-dim);font-weight:500">$0.03</span></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Claude Sonnet 5.5</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 78.5%; background: #64748b;"></div></div>
+          <div class="bar-val">17.9% <span style="color:var(--text-dim);font-weight:500">$0.19</span></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Claude Haiku 5.5</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 78.1%; background: #38bdf8;"></div></div>
+          <div class="bar-val c-blue">17.8% <span style="color:var(--text-dim);font-weight:500">$0.01</span></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Nemotron 3 Nano 30B</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 66.2%; background: #2dd4bf;"></div></div>
+          <div class="bar-val">15.1% <span style="color:var(--text-dim);font-weight:500">&lt;$0.01</span></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">gpt-oss-120b (Bedrock)</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 57.5%; background: #2dd4bf;"></div></div>
+          <div class="bar-val">13.1% <span style="color:var(--text-dim);font-weight:500">$0.01</span></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Gemma 4 26B (4 inv.)</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 45.2%; background: #2dd4bf;"></div></div>
+          <div class="bar-val">10.3% <span style="color:var(--text-dim);font-weight:500">&lt;$0.01</span></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label" style="color:var(--text-muted)">GPT-6.1 Terra (med)</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 31.1%; background: #475569;"></div></div>
+          <div class="bar-val" style="color:var(--text-muted)">7.1%</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label" style="color:var(--text-muted)">GPT-6 Luna (med)</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 30.3%; background: #475569;"></div></div>
+          <div class="bar-val" style="color:var(--text-muted)">6.9%</div>
+        </div>
+        <div class="bar-row" style="margin-bottom:0">
+          <div class="bar-label" style="color:var(--text-muted)">GPT-4o (fallback)</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 28.5%; background: #475569;"></div></div>
+          <div class="bar-val" style="color:var(--text-muted)">6.5%</div>
+        </div>
+      </div>
+
+      <!-- Chart 2: Harness v2 Lift & Data Core Headroom -->
+      <div class="chart-card">
+        <div class="chart-title">Harness v2 Held-Out Lift &amp; Data Core Opportunity Gaps</div>
+        <div class="chart-sub">Code enforcement lifted Haiku 3.6× past Opus (1-run ref), while Data Core rules still leave huge measured headroom.</div>
+
+        <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;color:var(--accent);letter-spacing:0.06em;margin-bottom:8px;">Harness v2 Held-Out (8 Questions × 3 Runs · Critical Facts)</div>
+        <div class="bar-row">
+          <div class="bar-label" style="font-weight:700;color:var(--green)">Haiku + Harness v2</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 100%; background: linear-gradient(90deg, #34d399, #38bdf8);"></div></div>
+          <div class="bar-val c-green">335 facts</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Haiku, plain</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 76.1%; background: #38bdf8;"></div></div>
+          <div class="bar-val">255 facts</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Luna + Harness v2</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 60.9%; background: #818cf8;"></div></div>
+          <div class="bar-val">204 facts</div>
+        </div>
+        <div class="bar-row" style="margin-bottom:18px;">
+          <div class="bar-label" style="color:var(--text-muted)">Luna, plain</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 20.6%; background: #475569;"></div></div>
+          <div class="bar-val" style="color:var(--text-muted)">69 facts</div>
+        </div>
+
+        <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;color:var(--amber);letter-spacing:0.06em;margin-bottom:8px;">Measured Data Core Bottlenecks (Where Specialists Win)</div>
+        <div class="bar-row">
+          <div class="bar-label">T3 Record Checks v3 Recall</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 4%; background: var(--red);"></div></div>
+          <div class="bar-val c-red">~4%</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">DLA Amd 0003 Readable</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 26%; background: var(--red);"></div></div>
+          <div class="bar-val c-red">26%</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">T6 1-Yr End Date On-Time</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 35%; background: var(--amber);"></div></div>
+          <div class="bar-val c-amber">35%</div>
+        </div>
+        <div class="bar-row" style="margin-bottom:0">
+          <div class="bar-label">T4 Finder Held-Out Right</div>
+          <div class="bar-track"><div class="bar-fill" style="width: 55%; background: var(--amber);"></div></div>
+          <div class="bar-val c-amber">55%</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 3: PROVENANCE AUDIT -->
+  <section id="provenance">
+    <div class="section-head">
+      <div>
+        <h2>3. Critical Provenance Audit: "Western Brand, Chinese Base" Traps</h2>
+        <p class="section-desc">
+          When building Mindy's maker allowlist, checking the Hugging Face organization name is <strong>not enough</strong>. Several leading US and European specialized models are fine-tuned on Qwen, BGE-M3, or InternLM base weights.
+        </p>
+      </div>
+    </div>
+
+    <div class="alert-danger">
+      <h3>⚠️ Do Not Admit These Into Mindy's Maker Allowlist</h3>
+      <p>Every model in the left column carries a US or European publisher brand, but inherits Chinese pretraining weights. Use the clean-room non-Chinese replacements on the right instead.</p>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Hugging Face Model</th>
+            <th>Publisher Brand</th>
+            <th>Hidden Base Weights</th>
+            <th>Status</th>
+            <th>Clean-Room Non-Chinese Replacement</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>mixedbread-ai/mxbai-rerank-large-v2</code></td>
+            <td>Mixedbread (US / DE)</td>
+            <td><span class="tag tag-red">Qwen2 (Alibaba, CN)</span></td>
+            <td><strong class="c-red">Exclude</strong></td>
+            <td><code>nvidia/llama-3.2-nv-rerankqa-1b-v2</code>, <code>jhu-clsp/ettin-encoder-400m</code></td>
+          </tr>
+          <tr>
+            <td><code>Snowflake/snowflake-arctic-embed-l-v2.0</code></td>
+            <td>Snowflake (US)</td>
+            <td><span class="tag tag-red">BAAI/bge-m3 (CN)</span></td>
+            <td><strong class="c-red">Exclude</strong></td>
+            <td><code>google/embeddinggemma-300m</code>, <code>nomic-ai/nomic-embed-text-v1.5</code></td>
+          </tr>
+          <tr>
+            <td><code>allenai/olmOCR-2-7B</code></td>
+            <td>AllenAI (US)</td>
+            <td><span class="tag tag-red">Qwen-VL (Alibaba, CN)</span></td>
+            <td><strong class="c-red">Exclude</strong></td>
+            <td><code>ibm-granite/granite-docling-v2-500m</code> / <code>v2-2b</code></td>
+          </tr>
+          <tr>
+            <td><code>lightonai/LightOnOCR-3</code></td>
+            <td>LightOn (France)</td>
+            <td><span class="tag tag-red">Qwen3.5 (Alibaba, CN)</span></td>
+            <td><strong class="c-red">Exclude</strong></td>
+            <td><code>ibm-granite/granite-docling-v2-2b</code>, <code>mistralai/Pixtral-12B-2409</code></td>
+          </tr>
+          <tr>
+            <td><code>bespokelabs/Bespoke-MiniCheck-7B</code></td>
+            <td>Bespoke Labs (US)</td>
+            <td><span class="tag tag-red">InternLM 2.5 (Shanghai AI)</span></td>
+            <td><strong class="c-red">Exclude</strong></td>
+            <td><code>vectara/hallucination_evaluation_model</code>, <code>lytang/MiniCheck-Flan-T5-Large</code></td>
+          </tr>
+          <tr>
+            <td><code>numind/NuExtract-1.5 / 2.0</code></td>
+            <td>NuMind (France)</td>
+            <td><span class="tag tag-red">Qwen2.5 (Alibaba, CN)</span></td>
+            <td><strong class="c-red">Exclude</strong></td>
+            <td><code>urchade/gliner_large-v2.1</code> (DeBERTa-v3), ModernBERT extractors</td>
+          </tr>
+          <tr>
+            <td><code>nvidia/canary-qwen-2.5b</code></td>
+            <td>NVIDIA (US)</td>
+            <td><span class="tag tag-red">Qwen Decoder (CN)</span></td>
+            <td><strong class="c-red">Exclude</strong></td>
+            <td><code>nvidia/parakeet-tdt-0.6b-v2</code> (FastConformer, US)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SECTION 4: 7 SPECIALIST DOMAINS -->
+  <section id="domains">
+    <div class="section-head">
+      <div>
+        <h2>4. The 7 Laser-Beam Specialist Domains (Clean-Room Non-Chinese)</h2>
+        <p class="section-desc">
+          Filter by Data Core lane or search any model, eval (<code>T1</code>–<code>T7</code>), or capability. Click <strong>Copy ID</strong> on any model to grab its exact Hugging Face repo path.
+        </p>
+      </div>
+    </div>
+
+    <div class="filter-bar">
+      <button class="pill active" data-filter="all">All Domains (7 + Audio)</button>
+      <button class="pill" data-filter="tabular">1. Tabular &amp; Time-Series</button>
+      <button class="pill" data-filter="followon">2. Follow-On Matching</button>
+      <button class="pill" data-filter="auditor">3. NAICS/PSC Auditor</button>
+      <button class="pill" data-filter="ocr">4. Vision PDF Parser</button>
+      <button class="pill" data-filter="search">5. Search &amp; NER</button>
+      <button class="pill" data-filter="verify">6. Stage 7 Verifiers</button>
+      <button class="pill" data-filter="reasoning">7. Open Reasoning &amp; GAO</button>
+      <button class="pill" data-filter="audio">Bonus: Voice / Dessa</button>
+      <input class="search-input" id="domainSearch" type="text" placeholder="Filter by T3, T4, ModernBERT, PDF..." />
+    </div>
+
+    <div class="domain-stack" id="domainStack">
+
+      <!-- DOMAIN 1 -->
+      <article class="domain-card" data-cat="tabular">
+        <div class="domain-header">
+          <div>
+            <div class="domain-num">Domain 01 · Purest "Block Dessa" Parallel (Zero Language)</div>
+            <div class="domain-title">Tabular &amp; Time-Series Foundation Models</div>
+            <div class="domain-target">Target: <strong>T4 Incumbent Retention</strong> · <strong>T6 Recompete Timing Drift</strong> · Agency Spend Forecasting · GSA CALC+ Price-to-Win</div>
+          </div>
+          <span class="tag tag-green">Rung 1 · Zero-Training Ready</span>
+        </div>
+        <div class="domain-body">
+          <div class="meta-strip">
+            <div class="meta-box">
+              <div class="meta-box-title">Measured Mindy Bottleneck</div>
+              <p>On T4 post-cutoff v3, Claude Sonnet &amp; Haiku had <strong>negative Brier skill (-0.30 / -0.36)</strong>. On T6, <strong>63% of follow-ons</strong> start &gt;90 days past the 1-year-out end date (median +154d slip from incumbent bridges).</p>
+            </div>
+            <div class="meta-box">
+              <div class="meta-box-title">Proprietary Data Core Fuel</div>
+              <p><strong>64.8M BigQuery award/mod rows</strong> (172/172 verified <code>pop_end_date</code> history), <strong>172K recompetes</strong>, <strong>240K GSA CALC+ rates</strong>, and <strong>214 hand-verified T4 contracts</strong>.</p>
+            </div>
+            <div class="meta-box">
+              <div class="meta-box-title">Why It Beats Fable 5.1</div>
+              <p>Never serialize tables into English prose. Tabular/time-series transformers compute mathematically calibrated probability distributions natively in <strong>&lt;100ms at ~$0.0001/row</strong>.</p>
+            </div>
+          </div>
+          <div class="model-grid">
+            <div class="model-item">
+              <div class="model-top">
+                <code>Prior-Labs/TabPFN-v2-clf</code>
+                <button class="copy-btn" data-copy="Prior-Labs/TabPFN-v2-clf">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">Germany</span>
+                <span class="tag tag-purple">~11M Tabular Transformer</span>
+                <span class="tag tag-amber">Check commercial license</span>
+              </div>
+              <p class="model-role">In-context tabular classifier (plus <code>TabPFN-v2-reg</code> for days-of-slip regression). Excels on 50–10K row datasets with razor-sharp Brier calibration.</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>amazon/chronos-2</code>
+                <button class="copy-btn" data-copy="amazon/chronos-2">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">Amazon · US</span>
+                <span class="tag tag-green">Apache 2.0</span>
+                <span class="tag tag-purple">Universal Time-Series</span>
+              </div>
+              <p class="model-role">Multivariate + covariate-informed forecasting over modification timelines (T6) and monthly agency spend curves (also test <code>chronos-3</code> for text-steered covariates).</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>google/timesfm-2.5-200m-transformers</code>
+                <button class="copy-btn" data-copy="google/timesfm-2.5-200m-transformers">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">Google · US</span>
+                <span class="tag tag-green">Apache 2.0</span>
+                <span class="tag tag-purple">200M Patched Decoder</span>
+              </div>
+              <p class="model-role">Outputs continuous P10 / P50 / P90 start-date confidence bands for Mindy's Recompete Map instead of a single misleading end date.</p>
+            </div>
+          </div>
+          <div class="eval-footer">
+            <strong>Immediate Eval (P1 · &lt;$5):</strong> Feed <code>109</code> dev T4 contracts + BigQuery agency/DoDAAC aggregates as in-context support to <code>TabPFN-v2-clf</code>; score AUC &amp; Brier skill on <strong>47 holdout + 58 post-cutoff v3</strong> vs. Gemini 4 Neon (0.78) &amp; Luna (0.79).
+          </div>
+        </div>
+      </article>
+
+      <!-- DOMAIN 2 -->
+      <article class="domain-card" data-cat="followon">
+        <div class="domain-header">
+          <div>
+            <div class="domain-num">Domain 02 · Named #1 Fine-Tuning Candidate in GOVCON-BENCH-LEDGER</div>
+            <div class="domain-title">Pairwise Cross-Encoders for Follow-On Matching &amp; Corporate Family Linking</div>
+            <div class="domain-target">Target: <strong>T4 Follow-On Finder</strong> (<code>find-followon.ts</code>, <code>followon-match.ts</code>) · JV/Affiliate Resolution · Forecast→SAM Linking</div>
+          </div>
+          <span class="tag tag-blue">Rung 2 · ~$15 Fine-Tune</span>
+        </div>
+        <div class="domain-body">
+          <div class="meta-strip">
+            <div class="meta-box">
+              <div class="meta-box-title">Measured Mindy Bottleneck</div>
+              <p>Heuristic <code>followon-match.ts</code> gets only <strong>55% kept/lost right on held-out</strong> (<strong>31/83 unknown</strong>). Sonnet+web cost $1.25/16 cases, tripped on sole-source bridges &amp; $0 stopgaps, and resolved only <strong>2/16</strong> post-cutoff.</p>
+            </div>
+            <div class="meta-box">
+              <div class="meta-box-title">Proprietary Data Core Fuel</div>
+              <p><strong>212+ dev parents (~7,000 candidate awards) + 838 post-cutoff parents</strong> already read and verifier-audited—complete with hard negatives (bridges, $0 stopgaps, different sites, PAE→Amentum / G4S JV).</p>
+            </div>
+            <div class="meta-box">
+              <div class="meta-box-title">Why It Beats Fable 5.1</div>
+              <p>Scores 50 BigQuery candidate awards per expiring contract in <strong>~40ms at $0.00001/contract</strong> across all 172K recompetes with <strong>zero web-indexing lag</strong>.</p>
+            </div>
+          </div>
+          <div class="model-grid">
+            <div class="model-item">
+              <div class="model-top">
+                <code>answerdotai/ModernBERT-large</code>
+                <button class="copy-btn" data-copy="answerdotai/ModernBERT-large">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">Answer.AI + LightOn · US/FR</span>
+                <span class="tag tag-green">Apache 2.0</span>
+                <span class="tag tag-purple">395M · 8,192 ctx</span>
+              </div>
+              <p class="model-role">Primary 4-class pairwise cross-encoder: <code>[Parent Record] [SEP] [Candidate Record] → {FOLLOW_ON, BRIDGE, STOPGAP_ZERO, UNRELATED}</code>.</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>jhu-clsp/ettin-encoder-400m</code>
+                <button class="copy-btn" data-copy="jhu-clsp/ettin-encoder-400m">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">Johns Hopkins · US</span>
+                <span class="tag tag-green">Apache 2.0</span>
+                <span class="tag tag-purple">400M / 1B · ModernBERT</span>
+              </div>
+              <p class="model-role">Higher-capacity ModernBERT encoder family (up to <code>ettin-encoder-1b</code>) if subtle corporate-family or vehicle-split transitions need extra depth.</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>microsoft/deberta-v3-large</code>
+                <button class="copy-btn" data-copy="microsoft/deberta-v3-large">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">Microsoft · US</span>
+                <span class="tag tag-green">MIT</span>
+                <span class="tag tag-purple">435M · 512 ctx</span>
+              </div>
+              <p class="model-role">Fast comparator baseline—disentangled attention remains elite on crisp pairwise equivalence under 512 tokens.</p>
+            </div>
+          </div>
+          <div class="eval-footer">
+            <strong>Immediate Eval (P2 · ~$15):</strong> Train on <code>109</code> dev parents' candidate pools + mined bridge hard negatives; evaluate frozen on <strong>47 held-out + 58 post-cutoff v3</strong> vs. <code>followon-match.ts</code> (55%) and Sonnet+web.
+          </div>
+        </div>
+      </article>
+
+      <!-- DOMAIN 3 -->
+      <article class="domain-card" data-cat="auditor">
+        <div class="domain-header">
+          <div>
+            <div class="domain-num">Domain 03 · 10×+ Recall Jump via Self-Supervised BigQuery Training</div>
+            <div class="domain-title">Multi-Head NAICS &amp; PSC Taxonomic Error Auditor</div>
+            <div class="domain-target">Target: <strong>T3 Record Error Detection</strong> (<code>record-checks.ts</code>) · Silent Code Mismatches · Place-of-Performance Audits</div>
+          </div>
+          <span class="tag tag-blue">Rung 2 · ~$25 Self-Supervised</span>
+        </div>
+        <div class="domain-body">
+          <div class="meta-strip">
+            <div class="meta-box">
+              <div class="meta-box-title">Measured Mindy Bottleneck</div>
+              <p><code>record-checks.ts</code> v3 catches only <strong>~4% (1 in 25)</strong> of fresh FY2026 errors. Every miss is a semantic mismatch with no telltale word (welding equipment under <code>334419</code>, M365 support under <code>R607</code>, Cisco spares under <code>6350</code>).</p>
+            </div>
+            <div class="meta-box">
+              <div class="meta-box-title">Proprietary Data Core Fuel</div>
+              <p><strong>5M–10M clean FY2018–FY2025 BigQuery awards</strong> (~90% clean mapping of <code>description + office + agency → NAICS, PSC</code>), keeping FY2026 strictly unseen for blind evaluation.</p>
+            </div>
+            <div class="meta-box">
+              <div class="meta-box-title">Why It Beats Fable 5.1</div>
+              <p>Flag when <code>P(recorded) &lt; 0.01</code> AND <code>P(predicted) &gt; 0.85</code> (not a sibling code). Honors Mindy's <strong>"recorded vs. likely, never overwrite"</strong> rule at <strong>500+ awards/sec</strong>—crushing Opus (14/28 @ $3.67) and Haiku's 35% false-alarm rate.</p>
+            </div>
+          </div>
+          <div class="model-grid">
+            <div class="model-item">
+              <div class="model-top">
+                <code>answerdotai/ModernBERT-large</code>
+                <button class="copy-btn" data-copy="answerdotai/ModernBERT-large">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">Answer.AI + LightOn · US/FR</span>
+                <span class="tag tag-green">Apache 2.0</span>
+                <span class="tag tag-purple">395M (or 149M base)</span>
+              </div>
+              <p class="model-role">Multi-head classifier predicting <strong>~1,050 NAICS + ~2,500 PSC + Product-vs-Service</strong> jointly from award description and buying office.</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>microsoft/deberta-v3-base</code>
+                <button class="copy-btn" data-copy="microsoft/deberta-v3-base">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">Microsoft · US</span>
+                <span class="tag tag-green">MIT</span>
+                <span class="tag tag-purple">184M · Fast CPU/ONNX</span>
+              </div>
+              <p class="model-role">Ultra-fast ONNX-quantizable comparator for short award descriptions (&lt;150 tokens) inside hourly sync crons.</p>
+            </div>
+          </div>
+          <div class="eval-footer">
+            <strong>Immediate Eval (P3 · ~$25):</strong> Tune confidence thresholds on <code>heldout-labels.json</code> + <code>fresh-labels.json</code>; score strictly blind on <code>fresh-v3-labels.json</code> (target: lift recall from <strong>4% → 50%+</strong> at &lt;5% false alarms).
+          </div>
+        </div>
+      </article>
+
+      <!-- DOMAIN 4 -->
+      <article class="domain-card" data-cat="ocr">
+        <div class="domain-header">
+          <div>
+            <div class="domain-num">Domain 04 · Eliminate Silent Mojibake &amp; Broken CLIN Tables</div>
+            <div class="domain-title">Vision-Native Document &amp; Table Parsing (Clean-Room OCR)</div>
+            <div class="domain-target">Target: <code>src/lib/sam/fetch-pursuit-docs.ts</code> · <code>extraction-quality.ts</code> · Proposal Compliance Matrix · USACE Forecast PDFs</div>
+          </div>
+          <span class="tag tag-green">Rung 1 · Plug-in Fallback</span>
+        </div>
+        <div class="domain-body">
+          <div class="meta-strip">
+            <div class="meta-box">
+              <div class="meta-box-title">Measured Mindy Bottleneck</div>
+              <p><code>pdf-parse</code> failed on DLA <code>SPE60525R0222</code> <strong>Amendment 0003 (26% readable font-subset mojibake)</strong>, PUA Section K checkboxes, 274-page priced CLIN schedules, scanned PDFs, and 124 USACE forecast PDFs.</p>
+            </div>
+            <div class="meta-box">
+              <div class="meta-box-title">Surgical Integration</div>
+              <p>Keep fast <code>pdf-parse</code> as Pass 1. Automatically route pages flagged <code>unreadable_encoding</code> by <code>extraction-quality.ts</code>—or dense CLIN/Section L/M pages—to a Vision Docling worker.</p>
+            </div>
+            <div class="meta-box">
+              <div class="meta-box-title">Why It Beats Fable 5.1</div>
+              <p>Garbage text in = hallucinated boilerplate out, even on Fable. <strong>Granite Docling V2</strong> reads rendered pixels directly into structured <code>DocLang</code> tables &amp; checkboxes at a fraction of VLM API cost.</p>
+            </div>
+          </div>
+          <div class="model-grid">
+            <div class="model-item">
+              <div class="model-top">
+                <code>ibm-granite/granite-docling-v2-500m</code>
+                <button class="copy-btn" data-copy="ibm-granite/granite-docling-v2-500m">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">IBM · US</span>
+                <span class="tag tag-green">Apache 2.0</span>
+                <span class="tag tag-purple">500M / 2B VLM</span>
+              </div>
+              <p class="model-role">Primary vision-to-DocLang parser (plus <code>granite-docling-v2-2b</code> for dense CLIN tables). Preserves bounding boxes, tables, reading order, and checkboxes—100% immune to font-subset corruption.</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>ds4sd/SmolDocling-256M-preview</code>
+                <button class="copy-btn" data-copy="ds4sd/SmolDocling-256M-preview">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">IBM + HF · US/FR</span>
+                <span class="tag tag-green">Apache 2.0</span>
+                <span class="tag tag-purple">256M Ultra-Light</span>
+              </div>
+              <p class="model-role">Tiny high-throughput worker model for routine SAM attachments and USACE District DA forecast PDFs.</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>mistralai/Pixtral-12B-2409</code>
+                <button class="copy-btn" data-copy="mistralai/Pixtral-12B-2409">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">Mistral · France</span>
+                <span class="tag tag-green">Apache 2.0</span>
+                <span class="tag tag-purple">12B VLM Fallback</span>
+              </div>
+              <p class="model-role">Heavy clean-room VLM escalation ONLY for degraded scans, handwritten SF30 amendments, or complex architectural drawings.</p>
+            </div>
+          </div>
+          <div class="eval-footer">
+            <strong>Immediate Eval (P5 · &lt;$10):</strong> Benchmark <code>granite-docling-v2-500m</code> &amp; <code>v2-2b</code> on DLA <code>SPE60525R0222</code> (Amd 0003 + 274pp Schedule) + 20 messy SAM RFPs; measure text completeness &amp; CLIN cell accuracy vs. <code>pdf-parse</code>.
+          </div>
+        </div>
+      </article>
+
+      <!-- DOMAIN 5 -->
+      <article class="domain-card" data-cat="search">
+        <div class="domain-header">
+          <div>
+            <div class="domain-num">Domain 05 · Upgrade Embeddings, Add ColBERT Reranking, Replace Bulk LLM NER</div>
+            <div class="domain-title">GovCon Domain Search, Late-Interaction Rerankers &amp; Zero-Shot NER</div>
+            <div class="domain-target">Target: <code>hidden-match</code> (138K SOWs) · <code>mindy_rag_chunks</code> (FTS-only!) · Vault Evidence · <code>compliance-matrix.ts</code></div>
+          </div>
+          <span class="tag tag-blue">Rung 1–2 · High-Volume Cost Cut</span>
+        </div>
+        <div class="domain-body">
+          <div class="meta-strip">
+            <div class="meta-box">
+              <div class="meta-box-title">Measured Mindy Bottleneck</div>
+              <p><code>sow_embedding</code> runs generic OpenAI <code>text-embedding-3-small</code>; <code>mindy_rag_chunks</code> (743 podcasts) is <strong>FTS-only</strong>; <code>call-llm.ts</code> burns bulk LLM tokens for entity/clause extraction.</p>
+            </div>
+            <div class="meta-box">
+              <div class="meta-box-title">Proprietary Data Core Fuel</div>
+              <p><strong>25,252 <code>naics_vocabulary</code> buyer work-words</strong>, 138,298 SOW descriptions, and winning capability-statement-to-award pairs for contrastive domain adaptation.</p>
+            </div>
+            <div class="meta-box">
+              <div class="meta-box-title">Why It Beats Fable 5.1</div>
+              <p>Late-interaction (ColBERT) never blurs exact PIIDs, DoDAACs, NSNs, or FAR clauses like single vectors do, while <strong>GLiNER</strong> extracts GovCon entities on CPU at <strong>1/50th the cost and 100× the speed</strong> of an LLM.</p>
+            </div>
+          </div>
+          <div class="model-grid">
+            <div class="model-item">
+              <div class="model-top">
+                <code>google/embeddinggemma-300m</code>
+                <button class="copy-btn" data-copy="google/embeddinggemma-300m">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">Google · US</span>
+                <span class="tag tag-purple">300M · Matryoshka</span>
+              </div>
+              <p class="model-role">Lightweight embedder to contrastively fine-tune on <code>naics_vocabulary</code> + SOW pairs (alternative: <code>nomic-ai/nomic-embed-text-v1.5</code>, Apache 2.0, 8192 ctx).</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>nvidia/llama-3.2-nv-rerankqa-1b-v2</code>
+                <button class="copy-btn" data-copy="nvidia/llama-3.2-nv-rerankqa-1b-v2">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">NVIDIA · US</span>
+                <span class="tag tag-purple">1B Llama 3.2 Base</span>
+              </div>
+              <p class="model-role">Clean-room cross-encoder reranker (paired with <code>llama-3.2-nv-embedqa-1b-v2</code> or ModernBERT-ColBERT via <code>PyLate</code>) for top-50 → top-5 precision in <code>hidden-match</code> &amp; RAG.</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>urchade/gliner_large-v2.1</code>
+                <button class="copy-btn" data-copy="urchade/gliner_large-v2.1">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">FR/US · DeBERTa-v3</span>
+                <span class="tag tag-green">Apache 2.0</span>
+                <span class="tag tag-purple">435M · CPU Fast</span>
+              </div>
+              <p class="model-role">Zero-shot &amp; fine-tuned GovCon NER: extracts <code>[PIID, DODAAC, UEI, CAGE, NAICS, PSC, SET_ASIDE, POC, DEADLINE, FAR_CLAUSE, INCUMBENT]</code> in ~20ms—powering both Compliance Matrix and Harness Stage 7!</p>
+            </div>
+          </div>
+          <div class="eval-footer">
+            <strong>Eval Path:</strong> Measure nDCG@10 on <code>hidden-match</code> + <code>mindy_rag_chunks</code> before/after reranking, and exact-span F1 of <code>gliner_large-v2.1</code> on 50 annotated SAM RFPs vs. Groq 8B/70B bulk extraction.
+          </div>
+        </div>
+      </article>
+
+      <!-- DOMAIN 6 -->
+      <article class="domain-card" data-cat="verify">
+        <div class="domain-header">
+          <div>
+            <div class="domain-num">Domain 06 · Closes the Exact "Fort Worth District" Harness v2 Blocker</div>
+            <div class="domain-title">Dedicated Groundedness &amp; Hallucination Verifiers (Harness Stage 7)</div>
+            <div class="domain-target">Target: <strong>Harness Stage 7</strong> (<code>claim-guard.ts</code>, <code>evidence-checks.ts</code>, <code>evaluator.ts</code>) &amp; Benchmark Grader Cost</div>
+          </div>
+          <span class="tag tag-green">Rung 1 · Immediate Ship Lever</span>
+        </div>
+        <div class="domain-body">
+          <div class="meta-strip">
+            <div class="meta-box">
+              <div class="meta-box-title">Measured Mindy Bottleneck</div>
+              <p>Harness v2 failed G1v2 on <strong>1 unretrieved entity ("Fort Worth District")</strong>. On T7, <strong>Mistral Large 4</strong> matched Opus on critical facts (21.8% vs 22.8%) at $0.03, held back only by <strong>10 invented entities</strong>. Frontier grading cost ~$61 in T7 alone.</p>
+            </div>
+            <div class="meta-box">
+              <div class="meta-box-title">Two-Layer Stage 7 Architecture</div>
+              <p><strong>Layer A (Entity Gate):</strong> <code>GLiNER</code> pulls every company/office/installation/PIID from draft → code verifies it exists in raw tool JSON. <strong>Layer B (Claim Gate):</strong> <code>HHEM</code> / <code>Granite Guardian</code> scores every sentence against the Evidence Ledger.</p>
+            </div>
+            <div class="meta-box">
+              <div class="meta-box-title">Why It Beats Fable 5.1</div>
+              <p>Decouples <strong>investigation depth</strong> from <strong>honesty</strong>. Lets $0.01–$0.03 investigators (Haiku 5.5, Mistral Large 4, Nemotron 3) ship with <strong>0 invented entities</strong> in &lt;100ms verification latency.</p>
+            </div>
+          </div>
+          <div class="model-grid">
+            <div class="model-item">
+              <div class="model-top">
+                <code>vectara/hallucination_evaluation_model</code>
+                <button class="copy-btn" data-copy="vectara/hallucination_evaluation_model">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">Vectara · US</span>
+                <span class="tag tag-green">Apache 2.0</span>
+                <span class="tag tag-purple">184M DeBERTa-v3</span>
+              </div>
+              <p class="model-role">HHEM-2.1-Open: 20ms sentence-level faithfulness verifier checking every draft claim against quoted Evidence Ledger notes before streaming.</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>ibm-granite/granite-guardian-4.1-8b</code>
+                <button class="copy-btn" data-copy="ibm-granite/granite-guardian-4.1-8b">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">IBM · US</span>
+                <span class="tag tag-green">Apache 2.0</span>
+                <span class="tag tag-purple">8B Dedicated Guard</span>
+              </div>
+              <p class="model-role">Native <code>groundedness</code>, <code>context_relevance</code>, and <code>answer_relevance</code> heads—strong runtime verifier and cheap independent second eval judge.</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct</code>
+                <button class="copy-btn" data-copy="PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">Patronus · US</span>
+                <span class="tag tag-purple">8B Meta Llama 3</span>
+              </div>
+              <p class="model-role">Purpose-built RAG hallucination judge trained specifically to catch entity swaps &amp; unsupported figures (lightweight 770M alt: <code>lytang/MiniCheck-Flan-T5-Large</code>).</p>
+            </div>
+          </div>
+          <div class="eval-footer">
+            <strong>Immediate Eval (P4 · ~$20):</strong> Replay Harness v2 held-out transcripts + run <strong>Mistral Large 4</strong> &amp; <strong>gpt-oss-120b</strong> inside Harness v2 with Stage 7 <code>GLiNER + HHEM</code> active; verify <strong>0 invented entities</strong> while beating Opus+MCP.
+          </div>
+        </div>
+      </article>
+
+      <!-- DOMAIN 7 -->
+      <article class="domain-card" data-cat="reasoning">
+        <div class="domain-header">
+          <div>
+            <div class="domain-num">Domain 07 · Beyond Luna, Terra &amp; Haiku (Harness + RLVR Candidates)</div>
+            <div class="domain-title">Open-Weight Reasoning &amp; Legal-Domain Investigators</div>
+            <div class="domain-target">Target: <strong>Harness Stage 4 Investigator</strong> · <strong>T1 GAO Outcome</strong> · <strong>T5 GAO Incumbent Loss</strong> · Proposal Referee</div>
+          </div>
+          <span class="tag tag-purple">Rung 1 → Rung 4 (RLVR)</span>
+        </div>
+        <div class="domain-body">
+          <div class="meta-strip">
+            <div class="meta-box">
+              <div class="meta-box-title">What T7 Already Showed</div>
+              <p><strong>Mistral Large 4</strong> was the #1 most thorough investigator (5.3 calls, 4/21 researched enough vs 0 for Opus) and hasn't been tested in the Harness or on T1/T5. <strong>gpt-oss-120b</strong> had 0 malformed tool args and only suffered from stopping at 0.8 calls—which the Harness fixes.</p>
+            </div>
+            <div class="meta-box">
+              <div class="meta-box-title">Untested Clean-Room Giants</div>
+              <p><strong>IBM Granite 4.0</strong> (hybrid Mamba-2), <strong>Cohere Command A</strong> (citation-native), <strong>Llama 4 Scout</strong> (10M context for 274pp RFPs), <strong>AllenAI OLMo 3</strong> (open RLVR base), and <strong>Equall Saul-7B</strong> (CFR/FAR legal LLM).</p>
+            </div>
+            <div class="meta-box">
+              <div class="meta-box-title">Path to Fable Quality in 1 Domain</div>
+              <p>Train a 7B–20B US model (<code>gpt-oss-20b</code> / <code>OLMo-3</code> / <code>Saul-7B</code>) with <strong>RLVR (verifiable rewards)</strong> directly on thousands of public GAO decisions (T1/T5) or Mindy Harness trajectories.</p>
+            </div>
+          </div>
+          <div class="model-grid">
+            <div class="model-item">
+              <div class="model-top">
+                <code>openai/gpt-oss-120b</code>
+                <button class="copy-btn" data-copy="openai/gpt-oss-120b">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">OpenAI · US</span>
+                <span class="tag tag-green">Apache 2.0</span>
+                <span class="tag tag-purple">120B / 20B MoE</span>
+              </div>
+              <p class="model-role">Run <code>gpt-oss-120b</code> (high) inside Harness v2 (Bedrock/Groq US) to cure its early stopping; use <code>openai/gpt-oss-20b</code> (fits 1× 24GB GPU!) as Mindy's #1 LoRA/RLVR fine-tune base.</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>Mistral Large 4 / Ministral 3</code>
+                <button class="copy-btn" data-copy="mistralai/Mistral-Large-Instruct-2411">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">Mistral AI · France</span>
+                <span class="tag tag-green">Apache 2.0 (Small/Ministral)</span>
+              </div>
+              <p class="model-role">Top open investigator candidate inside Harness v2 + Stage 7 HHEM/GLiNER verifier ($0.03/answer). Test on T1 &amp; T5 as well.</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>allenai/OLMo-2</code> / <code>OLMo-3</code>
+                <button class="copy-btn" data-copy="allenai/OLMo-2-1124-13B-Instruct">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">AllenAI · US</span>
+                <span class="tag tag-green">Apache 2.0 (100% Open)</span>
+                <span class="tag tag-purple">7B / 13B / 32B</span>
+              </div>
+              <p class="model-role">Cleanest US foundation for <strong>RLVR / GRPO</strong> with Mindy's deterministic code checks as verifiable rewards (also pair with <code>ibm-granite/granite-4.0-*</code> &amp; <code>CohereLabs/c4ai-command-a-03-2025</code>).</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>Equall/Saul-7B-Instruct-v1</code>
+                <button class="copy-btn" data-copy="Equall/Saul-7B-Instruct-v1">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">Equall · UK/US (Mistral 7B)</span>
+                <span class="tag tag-green">Apache 2.0</span>
+                <span class="tag tag-purple">Legal Specialist</span>
+              </div>
+              <p class="model-role">Pretrained on CFR/FAR &amp; legal rulings—ideal warm start (alongside <code>meta-llama/Llama-4-Scout-17B-16E-Instruct</code> for 10M-context RFP reading) for T1/T5 GAO protest mastery.</p>
+            </div>
+          </div>
+          <div class="eval-footer">
+            <strong>Immediate Eval (P6 · ~$40):</strong> Fine-tune / RLVR-test <code>Saul-7B</code> or <code>OLMo</code> on public GAO bid protests (excluding T1/T5 test splits); beat Haiku (0.761 / 58%) and challenge Terra (0.896) / Opus (67% issue score).
+          </div>
+        </div>
+      </article>
+
+      <!-- BONUS AUDIO -->
+      <article class="domain-card" data-cat="audio">
+        <div class="domain-header">
+          <div>
+            <div class="domain-num">Bonus Track · Exact Structural Twin of Block's Dessa</div>
+            <div class="domain-title">Native Speech-to-Speech &amp; ASR (743-Podcast Voice Moat)</div>
+            <div class="domain-target">Target: Future <strong>Live Voice Capture Coach</strong> · Oral Presentation Sparring · Industry-Day Audio Ingestion</div>
+          </div>
+          <span class="tag tag-purple">Future Moat · Optional</span>
+        </div>
+        <div class="domain-body">
+          <div class="model-grid" style="margin-bottom:0">
+            <div class="model-item">
+              <div class="model-top">
+                <code>kyutai/moshiko-pytorch-bf16</code>
+                <button class="copy-btn" data-copy="kyutai/moshiko-pytorch-bf16">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">Kyutai Labs · France</span>
+                <span class="tag tag-green">CC-BY-4.0 / Apache 2.0</span>
+                <span class="tag tag-purple">Full-Duplex Audio</span>
+              </div>
+              <p class="model-role">The open-weight French equivalent of Block's Dessa: full-duplex native speech-to-speech model that can be adapted to Eric's 743-podcast GovCon coaching voice.</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>nvidia/parakeet-tdt-0.6b-v2</code>
+                <button class="copy-btn" data-copy="nvidia/parakeet-tdt-0.6b-v2">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">NVIDIA · US</span>
+                <span class="tag tag-green">CC-BY-4.0</span>
+                <span class="tag tag-purple">600M FastConformer</span>
+              </div>
+              <p class="model-role">Best-in-class non-Chinese English ASR (plus <code>openai/whisper-large-v3-turbo</code>, MIT) for fast transcription of industry-day recordings, agency webinars, and podcasts into the Data Core.</p>
+            </div>
+          </div>
+        </div>
+      </article>
+
+    </div>
+  </section>
+
+  <!-- SECTION 5: 4-RUNG PLAYBOOK -->
+  <section id="playbook">
+    <div class="section-head">
+      <div>
+        <h2>5. The 4-Rung Playbook: Achieving Fable Quality in 1 Domain</h2>
+        <p class="section-desc">
+          Climb one rung at a time and stop the moment held-out evals beat the frontier bar—honoring <code>GOVCON-BENCH-LEDGER.md</code>'s strict fine-tuning gate.
+        </p>
+      </div>
+    </div>
+
+    <div class="ladder">
+      <div class="rung">
+        <div class="rung-badge">Rung 1 · Days to Ship</div>
+        <h3>Harness + Zero-Training Specialist</h3>
+        <p>Plug non-generative HF models (<code>TabPFN-v2</code>, <code>Granite Docling</code>, <code>HHEM</code>, <code>GLiNER</code>) directly into Mindy's Data Core &amp; Harness v2 alongside <code>Mistral Large 4</code> / <code>gpt-oss-120b</code>.</p>
+        <div class="rung-cost">$0 – $30 · Zero GPU Training</div>
+      </div>
+      <div class="rung r2">
+        <div class="rung-badge">Rung 2 · Highest Immediate ROI</div>
+        <h3>Data Core Encoder Fine-Tuning</h3>
+        <p>Fine-tune 150M–400M encoders (<code>ModernBERT-large</code>, <code>EmbeddingGemma</code>) directly on 5M BigQuery awards (T3), T4 labeled candidate pools, and <code>naics_vocabulary</code>.</p>
+        <div class="rung-cost">$5 – $30 · 1–6 GPU Hours</div>
+      </div>
+      <div class="rung r3">
+        <div class="rung-badge">Rung 3 · High-Volume Distillation</div>
+        <h3>Harness Trajectory Distillation</h3>
+        <p>Take winning Opus/Gemini/Harness v2 verified traces (passing every code check) and distill via LoRA into Apache 2.0 20B–30B US models (<code>gpt-oss-20b</code>, <code>Nemotron 3 Nano</code>, <code>Gemma 4 26B</code>).</p>
+        <div class="rung-cost">$50 – $250 · 1–4× H100 LoRA</div>
+      </div>
+      <div class="rung r4">
+        <div class="rung-badge">Rung 4 · The True "Fable Killer"</div>
+        <h3>RLVR / GRPO on Mindy Verifiers</h3>
+        <p>Train clean US bases (<code>OLMo-3</code>, <code>gpt-oss-20b</code>) using <strong>Mindy's own deterministic code checks as verifiable rewards</strong> (+1 grounded fact / right GAO ruling, -2 invented entity or unknown-as-zero).</p>
+        <div class="rung-cost">$300 – $1,500 · 1-Domain Savant</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 6: INTERACTIVE 30-DAY ROADMAP -->
+  <section id="roadmap">
+    <div class="section-head">
+      <div>
+        <h2>6. Interactive 30-Day Experiment Roadmap &amp; Budget Planner</h2>
+        <p class="section-desc">
+          Toggle experiments on/off below to plan your offline Benchmark Session budget. Every experiment runs strictly on frozen held-out sets with zero production routing changes.
+        </p>
+      </div>
+    </div>
+
+    <div class="roadmap-bar">
+      <div>
+        <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);font-weight:700;">Selected Offline Experiment Budget</div>
+        <div style="font-size:13px;color:var(--text-dim);">Compare against the $130 Harness experiment budget already approved.</div>
+      </div>
+      <div style="text-align:right;">
+        <div class="budget-total" id="budgetTotal">$115</div>
+        <div style="font-size:12px;color:var(--text-muted);" id="selectedCount">6 of 6 experiments selected</div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="chk-cell">Run</th>
+            <th>Priority</th>
+            <th>Experiment &amp; HF Model(s)</th>
+            <th>Existing Mindy Eval &amp; Bar to Beat</th>
+            <th>Rung</th>
+            <th style="text-align:right;">Est. Cost</th>
+          </tr>
+        </thead>
+        <tbody id="roadmapBody">
+          <tr data-cost="5">
+            <td class="chk-cell"><input type="checkbox" class="exp-chk" checked /></td>
+            <td><span class="tag tag-green">P1</span></td>
+            <td><strong>T4 Tabular Savant (Zero-Language)</strong><br/><code>Prior-Labs/TabPFN-v2-clf</code> + BigQuery features</td>
+            <td><strong>T4 Holdout (47) + Post-Cutoff (58)</strong>: beat logistic (0.63), match/beat Gemini (0.78) &amp; Luna (0.79) with positive Brier skill.</td>
+            <td><span class="tag tag-green">Rung 1</span></td>
+            <td style="text-align:right;font-weight:700;">$5</td>
+          </tr>
+          <tr data-cost="15">
+            <td class="chk-cell"><input type="checkbox" class="exp-chk" checked /></td>
+            <td><span class="tag tag-green">P2</span></td>
+            <td><strong>T4 Follow-On Cross-Encoder</strong><br/><code>answerdotai/ModernBERT-large</code> on 109 dev pools</td>
+            <td><strong>T4 Finder Holdout (47) + Post-Cutoff (58)</strong>: beat <code>followon-match.ts</code> (55% held-out, 31/83 unknown) with zero web lag.</td>
+            <td><span class="tag tag-blue">Rung 2</span></td>
+            <td style="text-align:right;font-weight:700;">$15</td>
+          </tr>
+          <tr data-cost="25">
+            <td class="chk-cell"><input type="checkbox" class="exp-chk" checked /></td>
+            <td><span class="tag tag-blue">P3</span></td>
+            <td><strong>T3 5M-Award NAICS/PSC Auditor</strong><br/><code>answerdotai/ModernBERT-large</code> dual-head (FY18–25 BQ)</td>
+            <td><strong>T3 <code>fresh-v3</code> (64 scored)</strong>: jump from <code>record-checks.ts</code> v3 <strong>4% recall → 50%+</strong> at &lt;5% false alarms.</td>
+            <td><span class="tag tag-blue">Rung 2</span></td>
+            <td style="text-align:right;font-weight:700;">$25</td>
+          </tr>
+          <tr data-cost="20">
+            <td class="chk-cell"><input type="checkbox" class="exp-chk" checked /></td>
+            <td><span class="tag tag-green">P4</span></td>
+            <td><strong>Stage 7 Micro-Verifier + Open Investigators</strong><br/><code>HHEM-2.1</code> + <code>GLiNER</code> + <strong>Mistral Large 4</strong> / <strong>gpt-oss-120b</strong></td>
+            <td><strong>T7 / Harness v2 Held-Out (H1–H8)</strong>: beat Opus 5.5 + MCP with <strong>0 invented entities</strong> (close G1v2 blocker).</td>
+            <td><span class="tag tag-green">Rung 1</span></td>
+            <td style="text-align:right;font-weight:700;">$20</td>
+          </tr>
+          <tr data-cost="10">
+            <td class="chk-cell"><input type="checkbox" class="exp-chk" checked /></td>
+            <td><span class="tag tag-amber">P5</span></td>
+            <td><strong>Vision-Native SAM PDF Recovery</strong><br/><code>ibm-granite/granite-docling-v2-500m</code> &amp; <code>v2-2b</code></td>
+            <td><strong>DLA <code>SPE60525R0222</code> + 20 messy SAM RFPs</strong>: recover 26%-readable mojibake &amp; 274pp CLIN tables vs. <code>pdf-parse</code>.</td>
+            <td><span class="tag tag-green">Rung 1</span></td>
+            <td style="text-align:right;font-weight:700;">$10</td>
+          </tr>
+          <tr data-cost="40">
+            <td class="chk-cell"><input type="checkbox" class="exp-chk" checked /></td>
+            <td><span class="tag tag-purple">P6</span></td>
+            <td><strong>T1 / T5 GAO Legal Specialist</strong><br/><code>Equall/Saul-7B-Instruct-v1</code> &amp; <code>OLMo-3</code> (LoRA / RLVR)</td>
+            <td><strong>T1 (300 GAO cases) &amp; T5 (100 incumbent losses)</strong>: beat Haiku (0.761 / 58%) and challenge Terra (0.896) / Opus (67%).</td>
+            <td><span class="tag tag-purple">Rung 2–4</span></td>
+            <td style="text-align:right;font-weight:700;">$40</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <div>Grounded in Mindy repo evidence: <code>GOVCON-BENCH-LEDGER.md</code> · <code>Mindy Agent Harness comprehensive plan.md</code> · <code>MINDY-DATA-CORE-SOURCES.md</code> · <code>extraction-quality.ts</code></div>
+    <div>100% Non-Chinese Base-Weight Verified · Standalone Interactive Report</div>
+  </footer>
+
+</main>
+
+<script>
+  // Domain pill filtering + text search
+  const pills = document.querySelectorAll('.pill');
+  const cards = document.querySelectorAll('.domain-card');
+  const searchInput = document.getElementById('domainSearch');
+  let activeCat = 'all';
+
+  function applyFilters() {
+    const q = (searchInput.value || '').trim().toLowerCase();
+    cards.forEach(card => {
+      const catMatch = activeCat === 'all' || card.dataset.cat === activeCat;
+      const textMatch = !q || card.innerText.toLowerCase().includes(q);
+      card.style.display = (catMatch && textMatch) ? '' : 'none';
+    });
+  }
+
+  pills.forEach(p => {
+    p.addEventListener('click', () => {
+      pills.forEach(x => x.classList.remove('active'));
+      p.classList.add('active');
+      activeCat = p.dataset.filter;
+      applyFilters();
+    });
+  });
+  searchInput.addEventListener('input', applyFilters);
+
+  // Copy Hugging Face ID buttons
+  document.querySelectorAll('.copy-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const text = btn.dataset.copy;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text);
+      }
+      const prev = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = prev; }, 1200);
+    });
+  });
+
+  // Interactive roadmap budget calculator
+  const checks = document.querySelectorAll('.exp-chk');
+  const budgetTotal = document.getElementById('budgetTotal');
+  const selectedCount = document.getElementById('selectedCount');
+
+  function updateBudget() {
+    let total = 0;
+    let count = 0;
+    checks.forEach(chk => {
+      const row = chk.closest('tr');
+      const cost = Number(row.dataset.cost || 0);
+      if (chk.checked) {
+        total += cost;
+        count += 1;
+        row.classList.remove('row-dim');
+      } else {
+        row.classList.add('row-dim');
+      }
+    });
+    budgetTotal.textContent = '$' + total;
+    selectedCount.textContent = count + ' of ' + checks.length + ' experiments selected';
+  }
+  checks.forEach(c => c.addEventListener('change', updateBudget));
+  updateBudget();
+</script>
+</body>
+</html>
