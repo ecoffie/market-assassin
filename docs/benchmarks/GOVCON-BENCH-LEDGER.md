@@ -156,6 +156,27 @@ Reading it honestly:
   description words.
 Scorer: `score-checks-by-rule.mts --sets fresh-v3,heldout,t3,fresh [--checks <old file>]`.
 
+#### Independent label audit and re-score (2026-12-14)
+
+Both fresh label sets were written by Claude models, so Antigravity (Gemini, a non-Claude model) relabelled all 153 records blind
+from the record alone, then compared (`docs/benchmarks/runs/2026-12-14/record-label-audit/`, branch `agy/record-label-audit`
+at `dd619eac4`). Agreement where both scored the record: fresh 73/74, fresh v3 61/64. The audit calls the DLA frozen beef coded
+311991 an error (perishable prepared food vs boxed meat cuts, 311612), consistent with how fresh already labelled the same pattern.
+
+Re-score with `score-checks-by-rule.mts --sets fresh,fresh-v3`, the original labels and the audited labels, each version
+(v1 = `2baab25f3^`, v2 = `2baab25f3`, v3 = `53d4b3ab0`). The original-label rows reproduce the tables above exactly.
+
+| Checks | Fresh, original | Fresh, audited | **Fresh v3, original** | **Fresh v3, audited** |
+|---|---|---|---|---|
+| v1 | 15/27 · 5/51 | 13/30 · 6/51 | 3/10 · 0/54 | 3/13 · 0/52 |
+| v2 | 20/27 · 3/51 | 18/30 · 4/51 | 4/10 · 2/54 | 6/13 · 0/52 |
+| v3 (main) | 20/27 · 0/51 (tuned) | 18/30 · 1/51 | 4/10 · 2/54 | **6/13 · 0/52** |
+
+Reading it: on the unseen set, v3 catches 6 of 13 audited errors with no false alarms. The audit adds errors the checks don't
+look for (a start date a year early, aircraft manuals under a software code), so recall stays the gap: most errors in a fresh
+draw are still unflagged. Fresh is seen (v3 was tuned on it), so its column is not a score. Audited label files used for this
+re-score were built from the audit's blind labels only (error, clean, uncertain = excluded), not adjudicated.
+
 #### Sized option (not built): a part-number / item-name reference for wrong codes with no telltale word (2026-12-11)
 
 Read-only sizing, public data only. Pending review; this is not a build.
