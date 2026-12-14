@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { matchFollowOn, type FollowOnCandidate, type FollowOnParentRecord } from './followon-match';
 import { BRIDGE_MAX_LEAD_SHARE, BRIDGE_MIN_PARENT_DAYS, sameWorkCode, startScreened, successorStart } from './successor-screen';
+
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-14T00:00:00.000Z')); });
+afterAll(() => { vi.useRealTimers(); });
 
 // Regression cases from the #3153 re-link dry run (2026-12-14): links the finder proposed that the stored-link checks flagged.
 // Contract ids, agencies, dates, codes and descriptions are the public USAspending record; vendor names and UEIs are replaced.
