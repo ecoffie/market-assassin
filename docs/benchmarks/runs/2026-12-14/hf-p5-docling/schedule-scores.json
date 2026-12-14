@@ -322,5 +322,167 @@
     "item": "right"
    }
   ]
+ },
+ "docling-2b": {
+  "right": 73,
+  "wrong": 1,
+  "total": 74,
+  "accuracy": 0.9865,
+  "rows": [
+   {
+    "page": 28,
+    "item_no": "0440",
+    "page_missing": false,
+    "item": "right",
+    "qty": "right",
+    "nsn": "right",
+    "delivery_id": "right",
+    "base": "right"
+   },
+   {
+    "page": 28,
+    "item_no": "0441",
+    "page_missing": false,
+    "item": "right",
+    "qty": "right",
+    "nsn": "right",
+    "delivery_id": "right",
+    "base": "right"
+   },
+   {
+    "page": 29,
+    "item_no": "0464",
+    "page_missing": false,
+    "item": "right",
+    "qty": "right",
+    "nsn": "right",
+    "delivery_id": "right",
+    "base": "right"
+   },
+   {
+    "page": 32,
+    "item_no": "0541",
+    "page_missing": false,
+    "item": "right",
+    "qty": "right",
+    "nsn": "right",
+    "delivery_id": "right",
+    "base": "right"
+   },
+   {
+    "page": 32,
+    "item_no": "0597",
+    "page_missing": false,
+    "item": "right",
+    "qty": "right",
+    "nsn": "right",
+    "delivery_id": "right",
+    "base": "right"
+   },
+   {
+    "page": 89,
+    "item_no": "0131",
+    "page_missing": false,
+    "item": "right",
+    "qty": "right",
+    "nsn": "right",
+    "delivery_id": "right",
+    "base": "right"
+   },
+   {
+    "page": 89,
+    "item_no": "0330",
+    "page_missing": false,
+    "item": "right",
+    "qty": "right",
+    "nsn": "right",
+    "delivery_id": "right",
+    "base": "right"
+   },
+   {
+    "page": 116,
+    "item_no": "0350",
+    "page_missing": false,
+    "item": "right",
+    "qty": "right",
+    "nsn": "right",
+    "delivery_id": "right",
+    "base": "right"
+   },
+   {
+    "page": 116,
+    "item_no": "0503",
+    "page_missing": false,
+    "item": "right",
+    "qty": "right",
+    "base": "right"
+   },
+   {
+    "page": 132,
+    "item_no": "0067",
+    "page_missing": false,
+    "item": "right",
+    "qty": "right",
+    "nsn": "right",
+    "delivery_id": "right",
+    "base": "right"
+   },
+   {
+    "page": 199,
+    "item_no": "0053",
+    "page_missing": false,
+    "item": "right",
+    "qty": "right",
+    "nsn": "right",
+    "delivery_id": "right",
+    "base": "right"
+   },
+   {
+    "page": 203,
+    "item_no": "0445",
+    "page_missing": false,
+    "item": "right",
+    "qty": "right",
+    "nsn": "right",
+    "delivery_id": "wrong",
+    "base": "right"
+   },
+   {
+    "page": 203,
+    "item_no": "0486",
+    "page_missing": false,
+    "item": "right",
+    "qty": "right",
+    "nsn": "right",
+    "delivery_id": "right",
+    "base": "right"
+   },
+   {
+    "page": 204,
+    "item_no": "0582",
+    "page_missing": false,
+    "item": "right",
+    "qty": "right",
+    "nsn": "right",
+    "delivery_id": "right",
+    "base": "right"
+   },
+   {
+    "page": 239,
+    "item_no": "0546",
+    "page_missing": false,
+    "item": "right",
+    "qty": "right",
+    "nsn": "right",
+    "delivery_id": "right",
+    "base": "right"
+   },
+   {
+    "page": 239,
+    "item_no": "0007",
+    "page_missing": false,
+    "item": "right"
+   }
+  ]
  }
 }

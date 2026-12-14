@@ -78,7 +78,7 @@
       "domain": "document_ocr_layout",
       "rung": 1,
       "est_cost_usd": 10,
-      "status": "part A: 500m met narrowly, 2b running; part B waiting on Eric",
+      "status": "part A: 500m met narrowly, 2b not met; part B waiting on Eric",
       "eval_target": "DLA SPE60525R0222 (Amd 0003 + 274pp Schedule) + 20 failing SAM RFPs",
       "baseline_to_beat": "pdf-parse (26% readable on font-subset mojibake, broken CLIN tables)",
       "models": [
@@ -88,7 +88,7 @@
         "mistralai/Pixtral-12B-2409"
       ],
       "actual_cost_usd": 0,
-      "result": "Amd 0003: 500m 11/12 key fields vs pdf-parse 0/12; schedule: both 74/74 item fields (pdf-parse already reads the CLIN tables on this document). docs/benchmarks/runs/2026-12-14/hf-p5-docling/"
+      "result": "Amd 0003: 500m 11/12 key fields vs pdf-parse 0/12; 2b 10/12 and 73/74 with one invented delivery ID; schedule: pdf-parse and 500m 74/74 item fields (pdf-parse already reads the CLIN tables on this document). docs/benchmarks/runs/2026-12-14/hf-p5-docling/"
     },
     {
       "id": "P6",

@@ -907,9 +907,10 @@ Granite-Docling v2 checkpoints Apache-2.0 (IBM); language models Granite 4.0 (IB
 |---|---|---|---|
 | pdf-parse (production) | 0 | 74 | <1 |
 | granite-docling-v2-500m | 11 | 74 | 79 (median) |
-| granite-docling-v2-2b | running | running | |
+| granite-docling-v2-2b | 10 (strict) | 73 | 265 (median) |
 
-500m: pass marks met, narrowly. The only gain is the unreadable amendment page; its one miss puts the issuing office
+500m: pass marks met, narrowly. 2b: NOT MET (one invented delivery ID `CDGVAPHPSA` for `CDGVAPHSPA`, schedule 73/74,
+issuer code misplaced into the effective-date block). For 500m the only gain is the unreadable amendment page; its one miss puts the issuing office
 code "SPE605" into the blank effective-date block. On this schedule pdf-parse already reads every sampled CLIN field,
 so the "broken CLIN tables" baseline in `candidates.json` does not hold here. A pre-freeze speed test on Amd 0003 page 1
 was seen before freezing (disclosed in the run README). Part B (20 failing SAM RFPs) not run: picking them needs a
@@ -926,7 +927,7 @@ flag rate. $0.
 
 ## Log
 
-- 2026-12-14: HF specialist P5 part A (CPU, $0): Granite-Docling v2 500m reads 11/12 Amendment 0003 key fields vs pdf-parse 0/12; schedule tie 74/74 (pdf-parse already reads the CLIN tables). One misplaced value (SPE605 as effective date). 2b running. Failure: 2b crashed on the missing density router, runner fixed and restarted. P4 checker built, blocked on held-out transcripts.
+- 2026-12-14: HF specialist P5 part A (CPU, $0): Granite-Docling v2 500m reads 11/12 Amendment 0003 key fields vs pdf-parse 0/12; schedule tie 74/74 (pdf-parse already reads the CLIN tables). One misplaced value (SPE605 as effective date). 2b NOT MET (73/74 schedule, one invented delivery ID, 10/12 amendment fields, 3.4x slower). Failure: 2b crashed on the missing density router, runner fixed and restarted. P4 checker built, blocked on held-out transcripts.
 - 2026-12-14: HF specialist P1 (TabPFN-v2, zero training, CPU, $0): post-cutoff 58 AUC 0.75 / Brier skill 0.153 (best calibrated, below Luna 0.79); hold-out 47 AUC 0.67 / -0.009 vs logistic 0.69. NOT MET. Failures on the way: HF hosts blocked until the cloud environment allowed them; npm ci needed Node 24 for the pre-push gate.
 - 2026-12-11: Harness pilot (3 models x 3 arms, B3/B4/B6, 1 run): Mindy-enforced evidence lifted decision-critical facts for Luna 4% to 19%, Haiku 14% to 24%, Opus 20% to 37%; Haiku with the harness beat Opus alone (24% against 20%). Held-out set frozen first.
 - 2026-12-11: T7 extension: 22 setups on one pooled bar (462 answers) plus a thoroughness pass. Opus high 22.8% decision-critical, Mistral Large 4 21.8%, Sonnet 17.9%, Haiku 17.8%, GPT-4o 6.5%. 5 of 451 completed answers judged to have researched enough. gpt-oss-120b: Groq and Bedrock within two points; reasoning setting and research behaviour matter, the host does not.

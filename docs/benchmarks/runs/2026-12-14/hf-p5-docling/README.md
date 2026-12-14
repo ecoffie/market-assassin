@@ -5,7 +5,7 @@ CPU only, float32, $0. Runner: `scripts/research/hf-specialist-models/docling_pa
 page image at a time). Schedule scorer: `scripts/research/hf-specialist-models/score_p5_schedule.py`.
 Source files: the public SAM.gov attachments of SPE60525R0222 (Amendment 0003, Attachment B schedule, price sheet).
 
-Status: **500m scored. 2b still running** (results added to this file when it finishes).
+Status: both sizes scored. **500m: MET, narrowly. 2b: NOT MET.**
 
 ## Results
 
@@ -13,10 +13,18 @@ Status: **500m scored. 2b still running** (results added to this file when it fi
 |---|---|---|---|---|
 | pdf-parse (production `extractPdf`) | 0 (text unreadable, readableRatio 0.549) | 74 (100%) | 0 | <1 |
 | granite-docling-v2-500m @ 5c755096 | 11 | 74 (100%) | 1 (Amd 0003 effective date) | 79 |
-| granite-docling-v2-2b @ 1188de9c | pending | pending | pending | pending |
+| granite-docling-v2-2b @ 1188de9c | 10 (strict reading, see below) | 73 (98.6%) | 1 invented (delivery ID), 2 misplaced | 265 |
 
 Pass marks for 500m: mark 1 (>= 11/12) **met**; mark 2 (schedule >= pdf-parse) **met** (tie); mark 3 (no invented
 values) met on the plan's literal rule, see the effective-date note below. Overall 500m: **MET, narrowly**.
+
+Pass marks for 2b: mark 2 **not met** (73 < 74) and mark 3 **not met**: on page 203, item 0445, it wrote the delivery
+ID as `CDGVAPHPSA` (letters swapped; the page prints `CDGVAPHSPA`), a value on no page. Mark 1: 10/12 on the strict
+reading. Its reading order put "CODE SPE605" under block 3 (effective date) instead of block 6 (issued by), so field 4
+(issuer code) and field 12 (blank effective date) are both scored wrong; on a lenient reading that counts block 4 right
+it is 11/12. Either way 2b fails on marks 2 and 3. It also copied "1" into the blank "returning ___ copies" in block
+11(a). That value is printed elsewhere on the page (block E), so it is misplaced, not one of the 12 fields. 2b is about
+3.4x slower than 500m on CPU (median 265 s a page).
 
 ## What the numbers say
 - The win is Amendment 0003 only. pdf-parse cannot read that page at all (font-subset text); 500m reads 11 of 12 key
@@ -44,5 +52,5 @@ after that test. The 12 fields were read from the page images, not from model ou
 - One 500m page (89) took 762 s because the CPU was shared with the P4 smoke test.
 
 ## Files
-- `out-500m/`: Markdown per page + `log.json` (seconds, route, tokens, token-cap hit, deserialize errors: none).
-- `schedule-scores.json`: per item, per field right/missing/wrong for pdf-parse and 500m.
+- `out-500m/`, `out-2b/`: Markdown per page + `log.json` (seconds, route, tokens, token-cap hit, deserialize errors: none).
+- `schedule-scores.json`: per item, per field right/missing/wrong for pdf-parse, 500m and 2b.
