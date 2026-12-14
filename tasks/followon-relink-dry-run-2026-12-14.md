@@ -17,7 +17,7 @@ With database credentials the same run is `npx tsx --env-file=.env.local scripts
 
 Differences between the snapshot and the script's own reader: the snapshot matched parent PIIDs ignoring case and punctuation (the reader matches exactly); the 500-row "unlinked" sample was drawn with `md5` in SQL (the reader uses a seeded sha256 sample).
 
-## Counts (head `fd9a826c0d6e3ae05b62a1757e75f200ecabade6`, 2026-12-14)
+## Counts (run with the dry-run code at commit `fd9a826c0d6e3ae05b62a1757e75f200ecabade6`, 2026-12-14; later commits touch only the test clock and the apply path)
 
 Stored links: **1,739** (`usaspending-sync` 886, `usaspending_followon` 847, `usaspending_followon_v2` 6). Every link has its own distinct parent; every parent was found in the table.
 
