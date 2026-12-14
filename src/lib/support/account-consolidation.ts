@@ -166,6 +166,27 @@ export interface Plan {
   };
 }
 
+/**
+ * The adapter reads at most 1,000 rows and accepts at most 900 ids per `in` read, and every step updates and
+ * verifies by planned ids. A plan whose id list could be truncated, or could not be read back in one call, is
+ * refused at preflight, before the manifest is saved and before any write.
+ */
+export const MAX_PLAN_IDS = 900;
+
+export function oversizedPlanLists(plan: Plan, max = MAX_PLAN_IDS): string[] {
+  const lists: Record<string, number> = {
+    businessProfiles: plan.businessProfiles.length,
+    'watchlist.searches': plan.watchlist.searches.length,
+    'watchlist.snapshots': plan.watchlist.snapshots.length,
+    'vault.files': plan.vault.files.length,
+    'pipeline.rows': plan.pipeline.patches.length,
+    'pipeline.documents': plan.pipeline.documents.length,
+    'pipeline.changes': plan.pipeline.changes.length,
+  };
+  for (const [t, v] of Object.entries(plan.vault.rows)) lists[`vault.${t}`] = v.length;
+  return Object.entries(lists).filter(([, n]) => n >= max).map(([k, n]) => `${k}=${n}`);
+}
+
 export const STEPS = ['pro-on', 'settings', 'business-profile', 'watchlist', 'vault', 'pipeline', 'verify', 'pro-off'] as const;
 export type Step = (typeof STEPS)[number];
 

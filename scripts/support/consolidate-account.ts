@@ -29,7 +29,7 @@ import { getWorkspaceId } from '../../src/lib/app/workspace';
 import { VAULT_STORAGE_BUCKET } from '../../src/lib/vault/vault-data';
 import { acquireVaultWriteLease, captureVaultEpoch, vaultFenceRefusal } from '../../src/lib/vault/write-fence';
 import {
-  mergeList, newManifest, norm, planPipelineRow, rekeyStoragePath, runConsolidation,
+  mergeList, newManifest, norm, oversizedPlanLists, planPipelineRow, rekeyStoragePath, runConsolidation,
   type Db, type Entitlements, type Filter, type Manifest, type Plan, type PlannedFile, type VaultFence,
 } from '../../src/lib/support/account-consolidation';
 
@@ -225,10 +225,14 @@ async function buildPlan(from: string, to: string, approvedWorkspace: string | n
     : [];
   const foreignDocs = pipeIds.length ? await must<{ id: string }[]>(sb.from('pursuit_documents').select('id').in('pipeline_id', pipeIds).neq('user_email', from).limit(1), 'read pursuit docs') : [];
   if (foreignDocs.length) throw new Error('a pursuit document under these pursuits belongs to someone else: refusing');
+  // Comment visibility follows the pursuit's owner and workspace members (comments route, rowsVisibleToCaller).
+  // Moving a pursuit would hide the source's comments from the destination, so any comment means merge by hand.
+  const comments = pipeIds.length ? await must<{ id: string }[]>(sb.from('mi_beta_comments').select('id').in('pipeline_id', pipeIds).limit(1), 'read comments') : [];
+  if (comments.length) throw new Error('these pursuits have comments, which would be hidden after the move: merge by hand');
 
   const original = { id: dst.id, naics_codes: dst.naics_codes ?? [], psc_codes: dst.psc_codes ?? [], keywords: dst.keywords ?? [] };
   const lvl = async (e: string) => { const r = await resolveAccessTriState(e); return `${r.level}/${r.source}`; };
-  return {
+  const plan: Plan = {
     from, to, approval, approvedWorkspace,
     original: { destinationPro: await lvl(to), sourcePro: await lvl(from), settings: original },
     settings: {
@@ -251,6 +255,9 @@ async function buildPlan(from: string, to: string, approvedWorkspace: string | n
     },
     pipeline: { original: pipe, patches, documents, changes: await ids('pursuit_change_log', from) },
   };
+  const oversized = oversizedPlanLists(plan);
+  if (oversized.length) throw new Error(`plan too large to move and verify safely (${oversized.join(', ')}): refusing`);
+  return plan;
 }
 
 function summary(p: Plan) {

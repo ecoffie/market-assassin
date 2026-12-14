@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  mergeList, newManifest, planPipelineRow, rekeyStoragePath, runConsolidation, verifyPlan,
+  MAX_PLAN_IDS, mergeList, newManifest, oversizedPlanLists, planPipelineRow, rekeyStoragePath, runConsolidation, verifyPlan,
   type Db, type Entitlements, type Filter, type Manifest, type Plan, type RunDeps,
 } from './account-consolidation';
 
@@ -215,5 +215,17 @@ describe('runConsolidation', () => {
     const h = harness({ saveFailsAt: 1 });
     await expect(runConsolidation(newManifest(plan()), h.deps)).rejects.toThrow(/disk full/);
     expect(h.store.tables.user_notification_settings[0].psc_codes).toEqual([]);
+  });
+});
+
+describe('oversizedPlanLists', () => {
+  it('passes a plan whose every id list fits one read', () => {
+    expect(oversizedPlanLists(plan())).toEqual([]);
+  });
+  it('names each list at or over the limit, including Vault tables', () => {
+    const p = plan();
+    p.watchlist.snapshots = Array.from({ length: MAX_PLAN_IDS }, (_, i) => `s${i}`);
+    p.vault.rows.user_team_members = Array.from({ length: 1000 }, (_, i) => `t${i}`);
+    expect(oversizedPlanLists(p)).toEqual([`watchlist.snapshots=${MAX_PLAN_IDS}`, 'vault.user_team_members=1000']);
   });
 });
