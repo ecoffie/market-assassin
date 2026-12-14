@@ -148,6 +148,9 @@ const AGENCY_ONLY = /^(army|navy|air force|marine corps|army corps(?: of enginee
 /** A service word that can start a full installation name ("Marine Corps Base Camp Lejeune", "Air Force Plant 42"). */
 const SERVICE_START = /^(fort|ft|camp|army|navy|air|marine)\b/i;
 
+/** Words that report something as absent from the search results, not as existing. */
+const MISSING_FROM_RESULTS = /\b(?:(?:was|were|is|are)\s+not\s+(?:returned|found|listed|named|identified|available|in\s+the\s+(?:results|tool\s+results|data))|(?:did\s+not|didn['’]t|does\s+not|doesn['’]t|could\s+not|couldn['’]t)\s+(?:return|find|list|name|identify|show|come\s+back)|no\s+(?:results?|records?|contacts?|match(?:es)?)\b|not\s+returned|came\s+back\s+empty|none\s+(?:was|were)\s+returned)/i;
+
 /** Generic office types the answer presents as a specific office that no evidence names. */
 export function ungroundedOffices(answer: string, evidence: string): string[] {
   const records = joinJsonLines(evidence).split(/\n|\}\s*,?\s*\{/).map((r) => ` ${expandOfficeAbbrev(norm(r))} `);
@@ -156,6 +159,12 @@ export function ungroundedOffices(answer: string, evidence: string): string[] {
   answer = answer.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
   for (const m of answer.matchAll(GENERIC_OFFICE)) {
     const office = m[1];
+    // A sentence that reports the office as missing from the results ("... was not returned", "no small business office
+    // came back for ...") states a gap, not an office: the rewrite must not remove an accurate limitation.
+    const at = m.index ?? 0;
+    const sentence = answer.slice(0, at).replace(/^[\s\S]*(?<!\b(?:Ft|St|Mt|Jr|Sr|Dr|U\.S))[.!?\n]\s*/, '')
+      + answer.slice(at).replace(/(?<!\b(?:Ft|St|Mt|Jr|Sr|Dr|U\.S))[.!?\n][\s\S]*$/, '');
+    if (MISSING_FROM_RESULTS.test(sentence)) continue;
     // The place before the office stays in the office's own sentence ("... Fort Bragg. Small Business Office contacts"
     // ties nothing); "Ft." and "U.S." are not a sentence end.
     const before = answer.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0)

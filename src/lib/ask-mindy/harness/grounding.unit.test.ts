@@ -163,6 +163,14 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedOffices('Call the Ft. Bragg Small Business Office.', 'Fort Bragg')).toEqual(['Ft. Bragg Small Business Office']);
   });
 
+  it('a sentence that reports the office as missing from the results is a gap, not a claim (Codex #3370)', async () => {
+    const { ungroundedOffices } = await import('./grounding');
+    expect(ungroundedOffices('The small business office at Fort Bragg was not returned by the tools.', 'Fort Bragg')).toEqual([]);
+    expect(ungroundedOffices('The tools did not return the Fort Bragg Small Business Office.', 'Fort Bragg')).toEqual([]);
+    // The gap is per sentence: the next sentence's claim is still checked.
+    expect(ungroundedOffices('No contacts came back. Call the Fort Bragg Small Business Office.', 'Fort Bragg')).toEqual(['Fort Bragg Small Business Office']);
+  });
+
   it('groundingViolations carries all three', async () => {
     const { groundingViolations } = await import('./grounding');
     const v = groundingViolations('Contact: John Doe at the Fort Bragg Small Business Office via IMCOM.', ev);
