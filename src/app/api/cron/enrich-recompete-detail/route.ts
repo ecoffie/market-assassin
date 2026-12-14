@@ -106,7 +106,7 @@ export async function GET(request: NextRequest) {
   // Claim a batch — value DESC so the visible/high-value contracts fill first.
   const { data: rows, error } = await supabase
     .from('recompete_opportunities')
-    .select('contract_id')
+    .select('contract_id, incumbent_uei, incumbent_name')
     .is('quality_flag', null)
     .is('detail_checked_at', null)
     .order('potential_total_value', { ascending: false, nullsFirst: false })
@@ -116,7 +116,7 @@ export async function GET(request: NextRequest) {
     await reportCronOutcome(JOB, 'error', `claim failed: ${error.message}`.slice(0, 300));
     return NextResponse.json({ error: `claim failed: ${error.message}` }, { status: 500 });
   }
-  const batch = (rows || []) as { contract_id: string }[];
+  const batch = (rows || []) as { contract_id: string; incumbent_uei: string | null; incumbent_name: string | null }[];
 
   let stamped = 0, withPsc = 0, withDesc = 0, empty = 0, failed = 0, attempted = 0;
   // SERIAL: one request at a time + delay. The throttle trips on parallel/burst load,
@@ -126,7 +126,8 @@ export async function GET(request: NextRequest) {
     if (delayMs > 0) await sleep(delayMs);
     attempted++;
     try {
-      const f = await resolveRecompeteDetail(r.contract_id);
+      // #3465: a raw task-order PIID can name many awards; the row's incumbent picks the right one.
+      const f = await resolveRecompeteDetail(r.contract_id, { narrowing: { recipientUei: r.incumbent_uei, recipient: r.incumbent_uei ? null : r.incumbent_name } });
       const { error: upErr } = await supabase
         .from('recompete_opportunities')
         .update({

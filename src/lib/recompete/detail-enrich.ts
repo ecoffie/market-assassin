@@ -21,7 +21,7 @@
  * returned empty fields is stamped (honest empty; often the fields ARE present). An errored
  * fetch must NEVER be stamped as done — that permanently skips a row that has data.
  */
-import { fetchAwardDetailChecked, resolvePiidToIdChecked } from '@/lib/usaspending/award-detail';
+import { fetchAwardDetailChecked, resolvePiidToIdChecked, type PiidNarrowing } from '@/lib/usaspending/award-detail';
 
 export interface RecompeteDetailFields {
   psc_code: string | null;
@@ -58,6 +58,12 @@ export async function resolveRecompeteDetail(
     fetchDetail?: typeof fetchAwardDetailChecked;
     resolvePiid?: typeof resolvePiidToIdChecked;
     pauseMs?: (attempt: number) => number;
+    /**
+     * #3465: the row's own incumbent, used to pick the one award a shared raw PIID means (a task-order PIID can name
+     * many awards). Without it, or if several still match, the row is left NULL (never stamped, never given another
+     * award's fields).
+     */
+    narrowing?: PiidNarrowing;
   } = {},
 ): Promise<RecompeteDetailFields> {
   const maxRetries = opts.maxRetries ?? 3;
@@ -76,16 +82,19 @@ export async function resolveRecompeteDetail(
   //   not_found    → a CONFIRMED miss (every upstream query answered, nothing matched): return
   //                  empty so the caller STAMPS it, instead of retrying it every tick forever
   //   unavailable  → an upstream failure: throw DetailFetchError so the row stays NULL and retries.
+  //   ambiguous / capped → the PIID names several awards (#3465): throw too. Never stamp EMPTY, never pick one.
   //                  (Before 2026-12-03 an unavailable PIID lookup was stamped empty, permanently
   //                  skipping a row that may have data.)
   const isGeneratedId = /^(CONT_AWD_|CONT_IDV_|ASST_)/.test(contractId);
   let generatedId = contractId;
   if (!isGeneratedId) {
-    const resolved = await resolvePiid(contractId).catch(
+    const resolved = await resolvePiid(contractId, undefined, opts.narrowing ?? {}).catch(
       (err: unknown) => ({ state: 'unavailable', reason: String(err) }) as const,
     );
     if (resolved.state === 'not_found') return EMPTY;
-    if (resolved.state === 'unavailable') throw new DetailFetchError(contractId);
+    // #3465: a PIID shared by several awards (ambiguous) or a capped search is NOT a confirmed miss and must not pick
+    // one award's PSC/description either. Leave the row NULL (throw) so it is never stamped empty or stamped wrong.
+    if (resolved.state !== 'found') throw new DetailFetchError(contractId);
     generatedId = resolved.value;
   }
 

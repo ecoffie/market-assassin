@@ -16,6 +16,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { authedFetch } from '@/components/app/authHeaders';
 import { formatAwardCeiling, formatReportedAmount } from '@/lib/mindy/formatters';
 import type { AnnouncedAward } from '@/lib/dod-contracts/lookup';
+import AwardCandidateChooser, { isAwardChoice, type AwardChoicePayload } from './AwardCandidateChooser';
 
 export interface AwardDetailData {
   /** null when USASpending omits the obligation (#2784): render "not reported", never $0. */
@@ -69,11 +70,14 @@ export default function AwardDetailDrawer({
   email: string | null;
   className?: string;
 }) {
-  const [state, setState] = useState<'loading' | 'error' | 'unchecked' | AwardDetailData | { announced: AnnouncedAwardPayload }>('loading');
+  const [state, setState] = useState<'loading' | 'error' | 'unchecked' | AwardDetailData | { announced: AnnouncedAwardPayload } | { choice: AwardChoicePayload }>('loading');
+  // #3465: the award the user picked when the contract number names several awards (opened by its full id).
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const effectiveId = awardId || chosenId;
 
   const load = useCallback(async () => {
     // A PIID lookup also asks for a DoD-announced award, in case USASpending has not published it yet.
-    const q = awardId ? `id=${encodeURIComponent(awardId)}` : piid ? `piid=${encodeURIComponent(piid)}&announced=1` : '';
+    const q = effectiveId ? `id=${encodeURIComponent(effectiveId)}` : piid ? `piid=${encodeURIComponent(piid)}&announced=1` : '';
     if (!q) { setState('error'); return; }
     setState('loading');
     try {
@@ -82,11 +86,12 @@ export default function AwardDetailDrawer({
       if (data?.success && data.detail) setState(data.detail as AwardDetailData);
       else if (data?.success && data.announced) setState({ announced: data.announced as AnnouncedAwardPayload });
       else if (data?.announced_check === 'unavailable') setState('unchecked');
+      else if (isAwardChoice(data)) setState({ choice: data });
       else setState('error');
     } catch {
       setState('error');
     }
-  }, [awardId, piid, email]);
+  }, [effectiveId, piid, email]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -110,6 +115,7 @@ export default function AwardDetailDrawer({
     );
   }
   if ('announced' in state) return <AnnouncedAwardCard payload={state.announced} className={className} />;
+  if ('choice' in state) return <AwardCandidateChooser piid={piid || ''} choice={state.choice} onChoose={setChosenId} className={className} />;
   const d = state;
   return (
     <div className={`rounded-lg border border-amber-500/20 bg-amber-500/[0.04] p-4 ${className}`}>
