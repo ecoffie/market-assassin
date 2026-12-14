@@ -149,7 +149,7 @@ const AGENCY_ONLY = /^(army|navy|air force|marine corps|army corps(?: of enginee
 const SERVICE_START = /^(fort|ft|camp|army|navy|air|marine)\b/i;
 
 /** Words that report something as absent from the search results, not as existing. */
-const MISSING_FROM_RESULTS = /\b(?:(?:was|were|is|are)\s+not\s+(?:returned|found|listed|named|identified|available|in\s+the\s+(?:results|tool\s+results|data))|(?:did\s+not|didn['’]t|does\s+not|doesn['’]t|could\s+not|couldn['’]t)\s+(?:return|find|list|name|identify|show|come\s+back)|no\s+(?:results?|records?|contacts?|match(?:es)?)\b|not\s+returned|came\s+back\s+empty|none\s+(?:was|were)\s+returned)/i;
+const MISSING_FROM_RESULTS = /\b(?:(?:was|were|is|are)\s+not\s+(?:returned|found|listed|named|identified|available|in\s+the\s+(?:results|tool\s+results|data))|(?:did\s+not|didn['’]t|does\s+not|doesn['’]t|could\s+not|couldn['’]t)\s+(?:return|find|list|name|identify|show|come\s+back)|no\s+(?:results?|records?|contacts?|match(?:es)?)\b|\bno\b[^.!?\n]{0,60}\b(?:was|were|is|are)\s+(?:found|returned|listed)|not\s+returned|came\s+back\s+empty|none\s+(?:was|were)\s+returned)/i;
 
 /** Generic office types the answer presents as a specific office that no evidence names. */
 export function ungroundedOffices(answer: string, evidence: string): string[] {
