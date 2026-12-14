@@ -310,7 +310,7 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
       tree: outcomes(p.creditsPerMonth),
       secs: [
         ['Included in plan', [['Every tool — public data + proprietary layer', 2], ['Charged on success only', 1], ['Top up any time · auto-recharge', 1], ['Keyless connect via browser', 1]]],
-        ['Annual bonus', [[`+${fmt(p.creditsPerMonth * 2)} bonus credits`, useAnnual ? 2 : 0, 'annual']]],
+        ['Annual bonus', [[`${fmt(p.creditsPerMonth * 2)} credits (2 months free, in upfront)`, useAnnual ? 2 : 0, 'annual']]],
         ['Enterprise', [['High-volume API / data feed', 0], ['SSO / SAML · SLA', 0]]],
       ],
     };
@@ -388,7 +388,7 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
       cols: ['Free', ...plans.map((p) => p.label), 'Enterprise'], hl: 2, rows: [
         ['Credits'],
         ['Monthly credit allowance', `${fmt(trial)} once`, ...plans.map((p) => `${fmt(p.creditsPerMonth)}/mo`), 'Custom'],
-        ['Annual bonus credits', N, ...plans.map((p) => (p.annual ? `+${fmt(p.creditsPerMonth * 2)}` : N)), 'Custom'],
+        ['Annual bonus (in upfront)', N, ...plans.map((p) => (p.annual ? `${fmt(p.creditsPerMonth * 2)}` : N)), 'Custom'],
         ['Monthly price', '$0', ...plans.map((p) => `$${fmt(p.monthly.usd)}`), 'Custom'],
         ['Annual price (per mo)', N, ...plans.map((p) => (p.annual ? `$${fmt(p.annual.usdPerMonth)}` : N)), 'Invoiced'],
         ['Tools & billing'],
