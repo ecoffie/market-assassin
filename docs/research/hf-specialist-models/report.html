@@ -1031,7 +1031,8 @@
     </div>
 
     <div class="filter-bar">
-      <button class="pill active" data-filter="all">All Domains (7 + Audio)</button>
+      <button class="pill active" data-filter="all">All Domains (7 + MRR &amp; Audio)</button>
+      <button class="pill" data-filter="mrr">★ Follow-On: MRR (Mindy Reverse)</button>
       <button class="pill" data-filter="tabular">1. Tabular &amp; Time-Series</button>
       <button class="pill" data-filter="followon">2. Follow-On Matching</button>
       <button class="pill" data-filter="auditor">3. NAICS/PSC Auditor</button>
@@ -1524,6 +1525,83 @@
         </div>
       </article>
 
+      <!-- FOLLOW-ON: MRR MINDY REVERSE -->
+      <article class="domain-card" data-cat="mrr" style="border-color: rgba(56, 189, 248, 0.55);">
+        <div class="domain-header" style="background: linear-gradient(90deg, rgba(52, 211, 153, 0.14), rgba(56, 189, 248, 0.08));">
+          <div>
+            <div class="domain-num" style="color: var(--green);">Follow-On Track (P7) · Zero-Training Government Sales Moat</div>
+            <div class="domain-title">MRR ("Mindy Reverse"): Small-Business Discovery &amp; Audit Stack</div>
+            <div class="domain-target">Target: <strong>FAR Part 10 / Rule-of-Two MRRs</strong> (<code>src/lib/mrr/award-relevance.ts</code>, <code>section-11-suppliers.ts</code>, <code>section-12-rule-of-two.ts</code>, <code>grounding.ts</code>)</div>
+          </div>
+          <span class="tag tag-green">Rung 1 · $0 Local · FedRAMP-Ready</span>
+        </div>
+        <div class="domain-body">
+          <div class="meta-strip">
+            <div class="meta-box">
+              <div class="meta-box-title">Government Buyer Pain</div>
+              <p>Contracting Officers &amp; OSDBUs don't need 317K SAM registrations—they need to find <strong>genuinely capable small businesses missed by strict NAICS/keyword filters</strong> and defend a <strong>Rule-of-Two Set-Aside</strong> against SBA PCR review or GAO protest.</p>
+            </div>
+            <div class="meta-box">
+              <div class="meta-box-title">Killer Reverse Workflow</div>
+              <p>KO drops a draft PWS PDF + vendor Sources-Sought capability statements → Mindy parses them, semantically matches real BigQuery past awards, runs <code>corporate-family.ts</code> checks, and exports a protest-proof <code>.docx</code>/PDF memo.</p>
+            </div>
+            <div class="meta-box">
+              <div class="meta-box-title">Why Zero Training Wins Now</div>
+              <p>Four off-the-shelf, clean-room US/EU models plug straight into <code>src/lib/mrr/</code> today—<strong>self-hostable in AWS GovCloud</strong> with an auditable AIBOM and zero external data exposure.</p>
+            </div>
+          </div>
+          <div class="model-grid">
+            <div class="model-item">
+              <div class="model-top">
+                <code>nvidia/llama-3.2-nv-rerankqa-1b-v2</code>
+                <button class="copy-btn" data-copy="nvidia/llama-3.2-nv-rerankqa-1b-v2">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">NVIDIA · US</span>
+                <span class="tag tag-green">Zero-Training</span>
+              </div>
+              <p class="model-role">Paired with <code>google/embeddinggemma-300m</code> inside <code>award-relevance.ts</code> to surface capable Active/Emerging small businesses who performed the work under adjacent codes or phrasing.</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>ibm-granite/granite-docling-v2-500m</code>
+                <button class="copy-btn" data-copy="ibm-granite/granite-docling-v2-500m">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">IBM · US</span>
+                <span class="tag tag-green">Apache 2.0</span>
+              </div>
+              <p class="model-role">Parses KO draft PWS/SOW PDFs and vendor Sources-Sought capability-statement PDFs (tables, certs, past-perf matrices) cleanly with zero mojibake.</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>urchade/gliner_large-v2.1</code>
+                <button class="copy-btn" data-copy="urchade/gliner_large-v2.1">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">FR/US · DeBERTa-v3</span>
+                <span class="tag tag-green">Apache 2.0</span>
+              </div>
+              <p class="model-role">Extracts <code>[NAICS, PSC, CLEARANCE, VEHICLE, SET_ASIDE, LOCATION, DOLLAR_RANGE]</code> in ~20ms on CPU to auto-populate MRR Step 1 and vendor screening gates.</p>
+            </div>
+            <div class="model-item">
+              <div class="model-top">
+                <code>vectara/hallucination_evaluation_model</code>
+                <button class="copy-btn" data-copy="vectara/hallucination_evaluation_model">Copy ID</button>
+              </div>
+              <div class="model-badges">
+                <span class="tag tag-blue">Vectara · US</span>
+                <span class="tag tag-green">Apache 2.0</span>
+              </div>
+              <p class="model-role">Runs alongside <code>grounding.ts</code> before `.docx`/PDF export so every Section 12 (Rule of Two) &amp; Section 16 narrative claim traces strictly to retrieved evidence JSON.</p>
+            </div>
+          </div>
+          <div class="eval-footer">
+            <strong>Follow-On Eval (P7 · $0 local):</strong> Benchmark semantic reranking vs. keyword/NAICS rules in <code>award-relevance.ts</code> on real MRR samples (starting with <code>docs/market-research/samples/2026-10-07-vandenberg-saber/</code>) to measure additional genuinely capable small businesses found without raising false positives.
+          </div>
+        </div>
+      </article>
+
       <!-- BONUS AUDIO -->
       <article class="domain-card" data-cat="audio">
         <div class="domain-header">
@@ -1688,6 +1766,14 @@
             <td><strong>T1 (300 GAO cases) &amp; T5 (100 incumbent losses)</strong>: beat Haiku (0.761 / 58%) and challenge Terra (0.896) / Opus (67%).</td>
             <td><span class="tag tag-purple">Rung 2–4</span></td>
             <td style="text-align:right;font-weight:700;">$40</td>
+          </tr>
+          <tr data-cost="0">
+            <td class="chk-cell"><input type="checkbox" class="exp-chk" checked /></td>
+            <td><span class="tag tag-green">P7 ★</span></td>
+            <td><strong>MRR ("Mindy Reverse") Small-Business Discovery &amp; Audit</strong><br/><code>NV-RerankQA-1B</code> + <code>EmbeddingGemma</code> + <code>Granite Docling</code> + <code>GLiNER</code> + <code>HHEM</code></td>
+            <td><strong>Vandenberg SABER &amp; MRR samples</strong> (<code>award-relevance.ts</code>, <code>section-11-suppliers.ts</code>): surface more capable small businesses for Rule of Two with zero false-positive lift.</td>
+            <td><span class="tag tag-green">Rung 1 (Follow-On)</span></td>
+            <td style="text-align:right;font-weight:700;color:var(--green);">$0</td>
           </tr>
         </tbody>
       </table>

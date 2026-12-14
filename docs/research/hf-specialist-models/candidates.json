@@ -100,6 +100,23 @@
         "allenai/OLMo-2-1124-13B-Instruct",
         "openai/gpt-oss-20b"
       ]
+    },
+    {
+      "id": "P7",
+      "name": "MRR ('Mindy Reverse') — Small-Business Discovery & Audit Stack",
+      "domain": "mrr_gov_buyer_reverse",
+      "rung": 1,
+      "est_cost_usd": 0,
+      "status": "queued_followon",
+      "eval_target": "Real MRR samples (e.g., docs/market-research/samples/2026-10-07-vandenberg-saber/Mindy-MRR-Vandenberg-SABER-evidence.json) against src/lib/mrr/award-relevance.ts & section-11-suppliers.ts",
+      "baseline_to_beat": "Current keyword/NAICS filter in award-relevance.ts: measure additional genuinely capable small businesses surfaced (expanding Rule-of-Two pool honestly) without raising false positives, plus PWS/cap-statement extraction and grounding.ts verification.",
+      "models": [
+        "nvidia/llama-3.2-nv-rerankqa-1b-v2",
+        "google/embeddinggemma-300m",
+        "ibm-granite/granite-docling-v2-500m",
+        "urchade/gliner_large-v2.1",
+        "vectara/hallucination_evaluation_model"
+      ]
     }
   ],
   "approved_models": [

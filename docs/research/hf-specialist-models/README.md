@@ -26,3 +26,12 @@ Self-hosting open weights inside a US VPC or AWS GovCloud prevents API data leak
 | **P4** | Stage 7 Micro-Verifier + Open Investigators | `vectara/hallucination_evaluation_model` + `urchade/gliner_large-v2.1` + Mistral Large 4 / `openai/gpt-oss-120b` | T7 / Harness v2 Held-Out (`H1`–`H8`) | Rung 1 | $20 |
 | **P5** | Vision-Native SAM PDF Recovery | `ibm-granite/granite-docling-v2-500m` / `v2-2b` | DLA `SPE60525R0222` + 20 messy SAM RFPs | Rung 1 | $10 |
 | **P6** | T1 / T5 GAO Legal Specialist | `Equall/Saul-7B-Instruct-v1` & `allenai/OLMo-2` / `OLMo-3` | T1 (300 GAO) + T5 (100 incumbent losses) | Rung 2–4 | $40 |
+| **P7** *(Follow-On)* | **MRR ("Mindy Reverse") Small-Business Discovery & Audit** | `nvidia/llama-3.2-nv-rerankqa-1b-v2`, `google/embeddinggemma-300m`, `ibm-granite/granite-docling-v2-500m`, `urchade/gliner_large-v2.1`, `vectara/hallucination_evaluation_model` | Vandenberg SABER & MRR samples (`award-relevance.ts`, `section-11-suppliers.ts`, `section-12-rule-of-two.ts`, `grounding.ts`) | Rung 1 (Zero-Training) | $0 (local) |
+
+## Follow-On Track: Government-Facing MRR ("Mindy Reverse")
+
+Designed for Contracting Officers, Small Business Specialists, and OSDBUs conducting FAR Part 10 / Rule-of-Two market research—using **zero custom model training** and **100% FedRAMP/GovCloud-ready non-Chinese weights**:
+
+1. **Discover hidden capable small businesses (`award-relevance.ts`, `section-11-suppliers.ts`):** Semantically rerank past award descriptions against the buyer's PWS (`nvidia/llama-3.2-nv-rerankqa-1b-v2` + `google/embeddinggemma-300m`) to surface capable Active/Emerging small businesses operating under neighboring NAICS/PSC codes or different phrasing.
+2. **PWS & Sources-Sought capability-statement ingestion (`section-5-taxonomy.ts`, `supplier-funnel.ts`):** Parse messy draft PWS PDFs and vendor capability statements (`ibm-granite/granite-docling-v2-500m`) + extract hard eligibility gates on CPU (`urchade/gliner_large-v2.1`), then cross-check vendor claims against BigQuery award history and `corporate-family.ts`.
+3. **Protest-proof Rule-of-Two exports (`grounding.ts`, `section-12-rule-of-two.ts`, `section-16-conclusions.ts`):** Run `vectara/hallucination_evaluation_model` (20ms, Apache 2.0) before `.docx`/PDF export so every supplier capability claim traces strictly to the MRR evidence bundle.
