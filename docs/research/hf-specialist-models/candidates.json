@@ -12,7 +12,7 @@
       "domain": "tabular_and_time_series",
       "rung": 1,
       "est_cost_usd": 5,
-      "status": "run 2026-12-14: NOT MET (post-cutoff AUC 0.75 < 0.79; hold-out 0.67 below logistic 0.69). Best Brier skill on post-cutoff (0.153). docs/benchmarks/runs/2026-12-14/hf-p1-tabpfn/",
+      "status": "run 2026-12-14: NOT MET (post-cutoff AUC 0.75 < 0.79; hold-out 0.67 below logistic 0.69). Best Brier skill on post-cutoff (0.153). docs/benchmarks/runs/2026-12-14/hf-p1-tabpfn/; P1b with structured fields also NOT MET (post-cutoff 0.71, hold-out 0.67): docs/benchmarks/runs/2026-12-14/hf-p1b-tabpfn/",
       "eval_target": "T4 Holdout (47) + Post-Cutoff v3 (58) AUC & Brier skill",
       "baseline_to_beat": "Logistic baseline (0.63 AUC); match/beat Gemini 4 Neon (0.78) & GPT-6 Luna (0.79) with positive Brier skill",
       "models": [

@@ -897,6 +897,20 @@ Against the v3 table above: below GPT-6 Luna 0.79 and Gemini 4 Neon 0.78, above 
 of any system on the 58 (Gemini 0.126, Luna 0.034 in the archived summaries). Pass marks: **NOT MET** (post-cutoff AUC
 < 0.79; hold-out below the logistic). Ranges overlap everywhere. Outputs: `docs/benchmarks/runs/2026-12-14/hf-p1-tabpfn/`.
 
+### Hugging Face specialist models, rung 1, P1b: TabPFN-v2 with structured fields (2026-12-14)
+
+Plan frozen first (`docs/research/hf-specialist-models/p1b-plan.md`). It is P1 plus five categoricals (buyer, PSC family,
+NAICS sector, state, competition type), with one variant only. CPU, $0.
+
+| Set | System | AUC (95% range) | Brier skill |
+|---|---|---|---|
+| Post-cutoff 58 | TabPFN-v2 + categoricals | 0.71 (0.53-0.87) | 0.027 |
+| Hold-out 47 | TabPFN-v2 + categoricals | 0.67 (0.49-0.83) | 0.037 |
+
+**NOT MET.** It is worse than P1's base5 on post-cutoff (0.75), below Luna 0.79 (line 853) and below the same-protocol
+logistic on the hold-out (0.69). The categories are too sparse for 109 support cases: 18 of 58 post-cutoff buyers never
+appear in them. This was the last look at these sets for TabPFN. Outputs: `docs/benchmarks/runs/2026-12-14/hf-p1b-tabpfn/`.
+
 ### Hugging Face specialist models, rung 1, P5 part A: Granite-Docling v2 on DLA SPE60525R0222 (2026-12-14)
 
 Plan frozen before scoring (`docs/research/hf-specialist-models/p5-plan.md`). CPU, float32, $0. Licenses: both
@@ -950,6 +964,7 @@ pre-filter. That agrees with the smoke test above.
 
 ## Log
 
+- 2026-12-14: HF specialist P1b (TabPFN-v2 + buyer/PSC/NAICS/state/competition, CPU, $0): post-cutoff 58 AUC 0.71, hold-out 47 AUC 0.67. NOT MET, worse than base5 P1 on post-cutoff and calibration. Last TabPFN look at these sets.
 - 2026-12-14: HF specialist P4, agy run on Eric's machine (469 archived T7 + harness pilot answers, not the V1-V8 held-out set; $0): NOT MET. GLiNER answer recall 97.3% but 77.6% false alarms on clean answers; HHEM AUC 0.65. Both flagged "Fort Worth District". Failure: GPU out of memory on one 9,968-char answer, so agy capped lengths and restarted. agy files not yet committed.
 - 2026-12-14: HF specialist P5 part A (CPU, $0): Granite-Docling v2 500m reads 11/12 Amendment 0003 key fields vs pdf-parse 0/12; schedule tie 74/74 (pdf-parse already reads the CLIN tables). One misplaced value (SPE605 as effective date). 2b NOT MET (73/74 schedule, one invented delivery ID, 10/12 amendment fields, 3.4x slower). Failure: 2b crashed on the missing density router, runner fixed and restarted. P4 checker built, blocked on held-out transcripts.
 - 2026-12-14: HF specialist P1 (TabPFN-v2, zero training, CPU, $0): post-cutoff 58 AUC 0.75 / Brier skill 0.153 (best calibrated, below Luna 0.79); hold-out 47 AUC 0.67 / -0.009 vs logistic 0.69. NOT MET. Failures on the way: HF hosts blocked until the cloud environment allowed them; npm ci needed Node 24 for the pre-push gate.
