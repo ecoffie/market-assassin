@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   PIID_SEARCH_MAX_PAGES,
+  agencyInitials,
   matchesNarrowing,
   parentPiidFromGeneratedId,
   resolvePiidToIdChecked,
@@ -81,6 +82,37 @@ describe('narrowing picks the one award only when one is left', () => {
     expect(matchesNarrowing(c, { agency: 'national institutes of health' })).toBe(true);
     expect(matchesNarrowing(c, { agency: 'VA' })).toBe(false);
     expect(matchesNarrowing(c, { parentPiid: 'NONE' })).toBe(true); // standalone award
+  });
+});
+
+describe('Reviewer B on #3471: agency acronyms and empty keys', () => {
+  const cand = (agency: string, sub: string | null = null, uei: string | null = null) => ({ generatedId: 'x', piid: 'p', parentPiid: null, recipient: 'A', recipientUei: uei, awardingAgency: agency, awardingSubAgency: sub, description: null, startDate: null, endDate: null, amount: null });
+
+  it('initials keep OF and also drop the leading "Department of": DOD, DOJ, HHS and VA match', () => {
+    expect(agencyInitials('Department of Defense')).toContain('DOD');
+    expect(agencyInitials('Department of Justice')).toContain('DOJ');
+    expect(agencyInitials('Department of Health and Human Services')).toContain('HHS');
+    expect(agencyInitials('Department of Veterans Affairs')).toContain('VA');
+    expect(matchesNarrowing(cand('Department of Defense', 'Department of the Navy'), { agency: 'DOD' })).toBe(true);
+    expect(matchesNarrowing(cand('Department of Health and Human Services', 'National Institutes of Health'), { agency: 'HHS' })).toBe(true);
+    expect(matchesNarrowing(cand('Department of Veterans Affairs'), { agency: 'VA' })).toBe(true);
+    expect(matchesNarrowing(cand('Department of Veterans Affairs'), { agency: 'DOD' })).toBe(false);
+  });
+
+  it('HHS on the PR\'s own 28-award fixture keeps every award (all HHS/NIH), not a false not_found', async () => {
+    const r = await resolvePiidToIdChecked(SHARED_B, fakeUsaspending().fetcher, { agency: 'HHS' });
+    expect(r.state).toBe('ambiguous');
+    if (r.state === 'ambiguous') expect(r.candidates).toHaveLength(28);
+  });
+
+  it('a key that normalizes to nothing is not a filter: it neither matches only null-UEI rows nor removes every award', async () => {
+    // recipient_uei "---" used to match any candidate whose UEI is null; agency "The" / "---" matched every candidate.
+    expect(matchesNarrowing(cand('Department of Defense', null, 'ABC123'), { recipientUei: '---' })).toBe(true);
+    for (const n of [{ agency: '---' }, { agency: 'The' }, { recipientUei: '---' }, { recipient: 'Inc.' }, { parentPiid: '--' }]) {
+      const r = await resolvePiidToIdChecked(SHARED_B, fakeUsaspending().fetcher, n);
+      expect(r.state).toBe('ambiguous');
+      if (r.state === 'ambiguous') expect(r.candidates).toHaveLength(28);
+    }
   });
 });
 

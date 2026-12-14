@@ -91,7 +91,11 @@ export async function resolveRecompeteDetail(
     const resolved = await resolvePiid(contractId, undefined, opts.narrowing ?? {}).catch(
       (err: unknown) => ({ state: 'unavailable', reason: String(err) }) as const,
     );
-    if (resolved.state === 'not_found') return EMPTY;
+    // A CONFIRMED miss is only matched === 0: USAspending has no award for this number. A narrowed not_found
+    // (matched >= 1: awards exist, the incumbent UEI/name just didn't line up) is NOT a miss: stamping EMPTY would
+    // permanently seal an enrichable row (Reviewer B on #3471). Leave it NULL (throw) so it is never stamped empty.
+    if (resolved.state === 'not_found' && (resolved.matched ?? 0) === 0) return EMPTY;
+    if (resolved.state === 'not_found') throw new DetailFetchError(contractId);
     // #3465: a PIID shared by several awards (ambiguous) or a capped search is NOT a confirmed miss and must not pick
     // one award's PSC/description either. Leave the row NULL (throw) so it is never stamped empty or stamped wrong.
     if (resolved.state !== 'found') throw new DetailFetchError(contractId);

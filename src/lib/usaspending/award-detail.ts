@@ -241,11 +241,37 @@ function toCandidate(r: any, piid: string): AwardCandidate {
 
 const NAME_NOISE = /\b(INC|INCORPORATED|LLC|L L C|LTD|CORP|CORPORATION|CO|COMPANY|PC|P C|LP|LLP|THE)\b/g;
 const normName = (v: string) => v.toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(NAME_NOISE, ' ').replace(/\s+/g, ' ').trim();
-const STOP = new Set(['OF', 'AND', 'THE', 'FOR', 'ON', 'IN', '&']);
-const initials = (v: string) => v.toUpperCase().split(/[^A-Z]+/).filter((w) => w && !STOP.has(w)).map((w) => w[0]).join('');
+const STOP = new Set(['AND', 'THE', 'FOR', 'ON', 'IN', '&']);
+/**
+ * The acronyms an agency name answers to (Reviewer B on #3471). OF is KEPT, so "Department of Defense" gives DOD and
+ * "Department of Justice" DOJ; the leading "Department of (the)" is also dropped, so "Department of Health and Human
+ * Services" gives HHS and "Department of Veterans Affairs" VA. The old OF-less form (DD, DHHS, DVA) still matches.
+ */
+export function agencyInitials(v: string): Set<string> {
+  const words = v.toUpperCase().split(/[^A-Z]+/).filter((w) => w && !STOP.has(w));
+  const ini = (ws: string[]) => ws.map((w) => w[0]).join('');
+  const out = new Set<string>([ini(words), ini(words.filter((w) => w !== 'OF'))]);
+  if (words[0] === 'DEPARTMENT' && words[1] === 'OF') out.add(ini(words.slice(2)));
+  for (const k of [...out]) if (k.length < 2) out.delete(k);
+  return out;
+}
+
+/**
+ * A narrowing key that normalizes to nothing ("---", "The", "Inc") is not a filter (Reviewer B on #3471): it must
+ * neither match every candidate nor remove them all. Such keys are dropped before matching.
+ */
+export function usableNarrowing(n: PiidNarrowing): PiidNarrowing {
+  return {
+    parentPiid: n.parentPiid?.trim() && keyOf(n.parentPiid) ? n.parentPiid : null,
+    recipientUei: n.recipientUei?.trim() && keyOf(n.recipientUei) ? n.recipientUei : null,
+    recipient: n.recipient?.trim() && normName(n.recipient) ? n.recipient : null,
+    agency: n.agency?.trim() && normName(n.agency) ? n.agency : null,
+  };
+}
 
 /** Does a candidate satisfy every narrowing key the caller gave? Exact keys (parent, UEI) compare exactly. */
-export function matchesNarrowing(c: AwardCandidate, n: PiidNarrowing): boolean {
+export function matchesNarrowing(c: AwardCandidate, given: PiidNarrowing): boolean {
+  const n = usableNarrowing(given);
   if (n.parentPiid?.trim()) {
     const want = keyOf(n.parentPiid);
     if (keyOf(c.parentPiid ?? '-NONE-') !== want && !(want === 'NONE' && c.parentPiid === null)) return false;
@@ -259,14 +285,17 @@ export function matchesNarrowing(c: AwardCandidate, n: PiidNarrowing): boolean {
     const want = n.agency.trim();
     const hit = [c.awardingAgency, c.awardingSubAgency].some((a) => {
       if (!a) return false;
-      return normName(a).includes(normName(want)) || initials(a) === keyOf(want);
+      return normName(a).includes(normName(want)) || agencyInitials(a).has(keyOf(want));
     });
     if (!hit) return false;
   }
   return true;
 }
 
-const hasNarrowing = (n: PiidNarrowing) => !!(n.parentPiid?.trim() || n.recipient?.trim() || n.recipientUei?.trim() || n.agency?.trim());
+const hasNarrowing = (given: PiidNarrowing) => {
+  const n = usableNarrowing(given);
+  return !!(n.parentPiid || n.recipient || n.recipientUei || n.agency);
+};
 
 /**
  * PIID → generated_internal_id, without ever picking silently (#3465 Spec v2). Searches spending_by_award by EXACT
@@ -315,7 +344,7 @@ export async function resolvePiidToIdChecked(
     // A match may sit past the cap. More than one left: ambiguous (disclosed as capped). One left counts only when the
     // caller named the parent vehicle, USAspending's own key for an order; otherwise 0 or 1 is capped, never found.
     if (left.length > 1) return { state: 'ambiguous', candidates: left, matched: matches.length, capped: true };
-    if (left.length === 1 && narrowing.parentPiid?.trim()) return { state: 'found', value: left[0].generatedId, candidate: left[0], matched: matches.length };
+    if (left.length === 1 && usableNarrowing(narrowing).parentPiid) return { state: 'found', value: left[0].generatedId, candidate: left[0], matched: matches.length };
     return {
       state: 'capped', candidates: left, matched: matches.length,
       reason: `more than ${PIID_SEARCH_PAGE_SIZE * PIID_SEARCH_MAX_PAGES} awards share this contract number; the search stopped at the cap`,
