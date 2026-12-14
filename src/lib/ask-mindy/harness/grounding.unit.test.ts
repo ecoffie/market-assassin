@@ -168,6 +168,9 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedOffices('The small business office at Fort Bragg was not returned by the tools.', 'Fort Bragg')).toEqual([]);
     expect(ungroundedOffices('The tools did not return the Fort Bragg Small Business Office.', 'Fort Bragg')).toEqual([]);
     expect(ungroundedOffices('No small business office at Fort Bragg was found in the results.', 'Fort Bragg')).toEqual([]);
+    // The gap must be about the office itself: another missing detail in the same sentence does not excuse a claim.
+    expect(ungroundedOffices('The phone number was not returned, but the Fort Bragg small business office can help.', 'Fort Bragg')).toEqual(['Fort Bragg small business office']);
+    expect(ungroundedOffices('No phone came back; the Fort Bragg Small Business Office is your contact.', 'Fort Bragg')).toEqual(['Fort Bragg Small Business Office']);
     // The gap is per sentence: the next sentence's claim is still checked.
     expect(ungroundedOffices('No contacts came back. Call the Fort Bragg Small Business Office.', 'Fort Bragg')).toEqual(['Fort Bragg Small Business Office']);
   });

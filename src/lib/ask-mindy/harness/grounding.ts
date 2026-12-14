@@ -162,9 +162,11 @@ export function ungroundedOffices(answer: string, evidence: string): string[] {
     // A sentence that reports the office as missing from the results ("... was not returned", "no small business office
     // came back for ...") states a gap, not an office: the rewrite must not remove an accurate limitation.
     const at = m.index ?? 0;
-    const sentence = answer.slice(0, at).replace(/^[\s\S]*(?<!\b(?:Ft|St|Mt|Jr|Sr|Dr|U\.S))[.!?\n]\s*/, '')
-      + answer.slice(at).replace(/(?<!\b(?:Ft|St|Mt|Jr|Sr|Dr|U\.S))[.!?\n][\s\S]*$/, '');
-    if (MISSING_FROM_RESULTS.test(sentence)) continue;
+    // Only the office's own clause counts: "The phone number was not returned, but the Fort Bragg small business office
+    // can help" is a gap about the phone and a claim about the office.
+    const clause = answer.slice(0, at).replace(/^[\s\S]*(?:(?<!\b(?:Ft|St|Mt|Jr|Sr|Dr|U\.S))[.!?\n]|;|[—–]|,?\s+(?:but|while|although|though|however|yet|whereas)\b)\s*/i, '')
+      + answer.slice(at).replace(/(?:(?<!\b(?:Ft|St|Mt|Jr|Sr|Dr|U\.S))[.!?\n]|;|[—–]|,?\s+(?:but|while|although|though|however|yet|whereas)\b)[\s\S]*$/i, '');
+    if (MISSING_FROM_RESULTS.test(clause)) continue;
     // The place before the office stays in the office's own sentence ("... Fort Bragg. Small Business Office contacts"
     // ties nothing); "Ft." and "U.S." are not a sentence end.
     const before = answer.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0)
