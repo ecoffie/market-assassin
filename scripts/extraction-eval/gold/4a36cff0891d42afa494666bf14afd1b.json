@@ -1,0 +1,171 @@
+{
+  "notice_id": "4a36cff0891d42afa494666bf14afd1b",
+  "solicitation_number": "36C24926Q0264",
+  "label": "R602--Laboratory Courier Services for the Louisville, KY  VAMC",
+  "notice_type": "Presolicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "6164a9556852b0f37aa806e45522204fd6c7c0295692471f98a98d2543e64e9e",
+      "chars": 50000
+    },
+    {
+      "document_id": "b8aba55e9af042b796f62d893012ebe9",
+      "filename": "36C24926Q0264_1.docx",
+      "sha256": "a727665450e911c7efd71330ebe2666d2c1d94a8b592c28d309fe144d83e5659",
+      "chars": 57065
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A02",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "The contractor shall be responsible for furnishing all vehicles, personnel, equipment and supplies, vehicle fuel, uniforms, name tags, and/or badges for performance of services under this contract.",
+      "region": "Notice description @ 31%"
+    },
+    {
+      "id": "A03",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "4.4.3 Weekend Operations: When the Government requires services on Saturday or Sunday, the Contractor shall perform such work as requested.",
+      "region": "Notice description @ 42%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "A record of each driver must be maintained and made available on request to include but is not limited to:\nREAL ID/Driver s License expiration\nPIV badge and expiration date\nDriving record\nPhysical capabilities/limitations performing as a courier",
+      "region": "Notice description @ 49%"
+    },
+    {
+      "id": "A05",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "Documentation of completed right-seat rides and any additional shadowing, including dates, times, and signatures of both the observer and the courier, shall be provided to the COR prior to independent assignment of courier duties.",
+      "region": "Notice description @ 56%"
+    },
+    {
+      "id": "A06",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "Protect specimens and equipment from damage, loss, or tampering\nThe Contractor shall keep Items out of contact with environmental hazards such as dust, snow, and rain.",
+      "region": "Notice description @ 61%"
+    },
+    {
+      "id": "A07",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "The contractor shall immediately notify the COR upon receipt of a customer complaint in order that joint validation may be completed.",
+      "region": "Notice description @ 67%"
+    },
+    {
+      "id": "A08",
+      "document_id": "notice_description",
+      "category": "admin",
+      "sentence": "DRUG-FREE WORKPLACE REQUIREMENTS\nThe Contractor shall maintain a drug-free workplace in accordance with the Drug-Free Workplace Act and applicable federal regulations.",
+      "region": "Notice description @ 78%"
+    },
+    {
+      "id": "A09",
+      "document_id": "notice_description",
+      "category": "admin",
+      "sentence": "Any media, such as paper, magnetic tape, magnetic disks, solid state devices or optical discs that is used to store, process, or access VA information that cannot be destroyed shall be returned to VA.The contractor shall hold the appropriate material until otherwise directed by the Contracting Officer s Representative (COR) or CO.",
+      "region": "Notice description @ 96%"
+    },
+    {
+      "id": "A10",
+      "document_id": "b8aba55e9af042b796f62d893012ebe9",
+      "category": "admin",
+      "sentence": "An otherwise eligible firm further agrees to comply with the required LOS certification requirements in this solicitation (see 852.219–75 or 852.219–76 as applicable).",
+      "region": "36C24926Q0264_1.docx @ 12%"
+    },
+    {
+      "id": "A11",
+      "document_id": "b8aba55e9af042b796f62d893012ebe9",
+      "category": "technical",
+      "sentence": "The contractor shall provide scheduled and on-demand delivery.",
+      "region": "36C24926Q0264_1.docx @ 28%"
+    },
+    {
+      "id": "A12",
+      "document_id": "b8aba55e9af042b796f62d893012ebe9",
+      "category": "technical",
+      "sentence": "4.4.1 Routine Operations: The Contractor shall provide services Monday through Friday in accordance with Appendix A – COURIER DEDICATED DAILY SCHEDULE, which identifies specific days and times for performance and also potential deliveries, if needed, APPENDIX B – VETERANS AFFAIRS MOTOR VEHICLE OPERATORS DELIVERY SCHEDULE.",
+      "region": "36C24926Q0264_1.docx @ 37%"
+    },
+    {
+      "id": "A13",
+      "document_id": "b8aba55e9af042b796f62d893012ebe9",
+      "category": "technical",
+      "sentence": "All couriers must possess the ability to speak, write, and read English proficiently.",
+      "region": "36C24926Q0264_1.docx @ 44%"
+    },
+    {
+      "id": "A14",
+      "document_id": "b8aba55e9af042b796f62d893012ebe9",
+      "category": "technical",
+      "sentence": "All training must be renewed yearly on anniversary date of initial training and be provided to the COR upon renewal completion.",
+      "region": "36C24926Q0264_1.docx @ 50%"
+    },
+    {
+      "id": "A15",
+      "document_id": "b8aba55e9af042b796f62d893012ebe9",
+      "category": "technical",
+      "sentence": "The Contractor shall be responsible for the replacement cost of any containers that are lost or damaged while in the Contractor’s custody.",
+      "region": "36C24926Q0264_1.docx @ 54%"
+    },
+    {
+      "id": "A16",
+      "document_id": "b8aba55e9af042b796f62d893012ebe9",
+      "category": "technical",
+      "sentence": "Contractor must use HIPAA-compliant systems for transmission/storage of delivery information.",
+      "region": "36C24926Q0264_1.docx @ 60%"
+    },
+    {
+      "id": "A18",
+      "document_id": "b8aba55e9af042b796f62d893012ebe9",
+      "category": "technical",
+      "sentence": "The contractor shall ensure compliance with Federal and VA requirements related to data protection, data encryption, physical data segregation, logical data segregation, classification requirements and media sanitization.",
+      "region": "36C24926Q0264_1.docx @ 81%"
+    },
+    {
+      "id": "A20",
+      "document_id": "b8aba55e9af042b796f62d893012ebe9",
+      "category": "admin",
+      "sentence": "The Contractor shall comply with all applicable Federal records management laws and regulations, including the Federal Records Act, FOIA, and the Privacy Act.",
+      "region": "36C24926Q0264_1.docx @ 98%"
+    },
+    {
+      "id": "A21",
+      "document_id": "b8aba55e9af042b796f62d893012ebe9",
+      "category": "pricing",
+      "sentence": "The Contractor shall disclose its weekend labor rates in the pricing schedule and shall not invoice at straight-time rates where state law requires a higher rate of pay.",
+      "region": "36C24926Q0264_1.docx @ 39%"
+    },
+    {
+      "id": "A22",
+      "document_id": "b8aba55e9af042b796f62d893012ebe9",
+      "category": "admin",
+      "sentence": "Prior to performing work on Government property, contractor personnel shall complete the security vetting process required for access to Department of Veterans Affairs facilities.",
+      "region": "36C24926Q0264_1.docx @ 47%"
+    },
+    {
+      "id": "A23",
+      "document_id": "b8aba55e9af042b796f62d893012ebe9",
+      "category": "technical",
+      "sentence": "All reports and deliverables are to be sent by electronic mail to VHALOUEngTransportation@va.gov unless otherwise specified by the CO or COR.",
+      "region": "36C24926Q0264_1.docx @ 61%"
+    }
+  ]
+}

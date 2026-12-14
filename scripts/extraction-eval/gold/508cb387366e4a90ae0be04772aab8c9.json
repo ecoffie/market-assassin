@@ -1,0 +1,190 @@
+{
+  "notice_id": "508cb387366e4a90ae0be04772aab8c9",
+  "solicitation_number": "140D0426Q0646",
+  "label": "X--Solicit conference facilities, meeting space, audi",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "d1e1f686542a92504acbcfc22383ef5575109da71ac234e51bf4611f97a04298",
+      "chars": 328
+    },
+    {
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "filename": "B08_SOL_RFQ_140D0426Q0646_Final.pdf",
+      "sha256": "5e3c013b38f4902e48ac480fbb64efafd7b4257d92b839609917f31106356624",
+      "chars": 55644
+    },
+    {
+      "document_id": "754011631c294375a7f23487a7b33d8d",
+      "filename": "Sol_140D0426Q0646_Amd_0001.pdf",
+      "sha256": "2aff10940abf0225694f5d6f6d181a6b0086b45f497962369c6ae875abf7cebf",
+      "chars": 3708
+    },
+    {
+      "document_id": "88901a35ada048b48339e8fae449787d",
+      "filename": "Sol_140D0426Q0646.pdf",
+      "sha256": "68049f5d12588340c143e8c48f38e3d1db64e9e8930e7b2e4b3a904218425c95",
+      "chars": 4679
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "technical",
+      "sentence": "SCOPE OF WORK\nThe successful Contractor shall provide facilities, equipment, supplies, management, adequate meeting\nspace and all supportive services necessary for a fully functional 2.5 day summit venue.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 13%"
+    },
+    {
+      "id": "A02",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "technical",
+      "sentence": "The Contractor shall provide conference facilities capable of supporting approximately 300 attendees\nand all associated meeting, networking, audiovisual, technology, and logistical requirements necessary\nto execute a three-day hybrid conference.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 15%"
+    },
+    {
+      "id": "A03",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "technical",
+      "sentence": "Registration space shall be located near the primary\nconference entrance and support attendee check-in, information distribution, and event\nregistration activities.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 18%"
+    },
+    {
+      "id": "A04",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "technical",
+      "sentence": "Meeting spaces shall be located in reasonable proximity to one another to facilitate attendee\nmovement and efficient conference operations.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 20%"
+    },
+    {
+      "id": "A05",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "technical",
+      "sentence": "Setup configurations shall be coordinated with the Government prior to the event and may\ninclude conference, classroom, theater, banquet, crescent-round, or other meeting layouts as\nrequired.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 22%"
+    },
+    {
+      "id": "A06",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "technical",
+      "sentence": "Internet and technology services shall be operational, tested, and available prior to the start of\nscheduled conference activities each day.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 28%"
+    },
+    {
+      "id": "A07",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "technical",
+      "sentence": "The designated Event Manager shall have authority to coordinate venue resources and facilitate\nresolution of operational issues during conference operations.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 30%"
+    },
+    {
+      "id": "A08",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "technical",
+      "sentence": "CATERING SUPPORT\nThe Contractor shall provide access to on-site catering services capable of supporting approximately\n300 attendees throughout conference operations.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 32%"
+    },
+    {
+      "id": "A10",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "technical",
+      "sentence": "Accessible routes shall be available between meeting spaces, registration areas, restrooms, food\nand beverage service areas, and common areas.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 37%"
+    },
+    {
+      "id": "A11",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "technical",
+      "sentence": "Signage, entrances, elevators, and common areas associated with conference operations shall\ncomply with applicable accessibility requirements.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 38%"
+    },
+    {
+      "id": "A12",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "technical",
+      "sentence": "The Contractor shall provide reasonable access to designated meeting spaces on January 11, 2027, to\nsupport event setup, audiovisual testing, registration preparation, speaker preparation, material staging,\nand logistical coordination activities.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 41%"
+    },
+    {
+      "id": "A13",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "pricing",
+      "sentence": "Service Description \tTotal Price\n0010 \tFacility Fees\n0020 Catering (include Breakfast, lunch, Mid-day Snacks, Coffee, Tea &\nWater)\n0030 \tAV/IT Services and Support\n0040 \tSecurity Fee\n0050 \tService Charge\n*As a FFP requirement, the pricing within an offeror’s quotation shall reflect the cost to perform the\nassignment to include but not limited to any travel, fees, Government discounts granted.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 44%"
+    },
+    {
+      "id": "A14",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "admin",
+      "sentence": "Line Item(s)\nThe Contractor must use the IPP website to register access and use IPP for submitting requests for\npayment.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 62%"
+    },
+    {
+      "id": "A17",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "submission",
+      "sentence": "Questions shall be emailed to:\n• \tContract Specialist: Lilian Huyen — lilian_huyen@ibc.doi.gov\n• \tContracting Officer: Christina Lene — christina_lene@ibc.doi.gov\n•\nQuestions received after this deadline may not be addressed.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 92%"
+    },
+    {
+      "id": "A21",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "submission",
+      "sentence": "Quotations shall be submitted via email on or before 5:00 p.m. Eastern Time on July 23, 2026.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 93%"
+    },
+    {
+      "id": "A22",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "admin",
+      "sentence": "All quoters must be actively registered in the System for Award Management (SAM) at\nhttps://www.sam.gov at the time of submission and through award.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 90%"
+    },
+    {
+      "id": "A23",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "submission",
+      "sentence": "Quoters must identify, under separate cover, all assumptions, conditions, or exceptions to any terms and\nconditions of this RFQ.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 93%"
+    },
+    {
+      "id": "A24",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "technical",
+      "sentence": "Note*: Proposed venue must be located within 15 miles of the National Interagency Fire Center.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 91%"
+    },
+    {
+      "id": "A25",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "evaluation",
+      "sentence": "Award will be made to the responsible quoter whose quotation provides the best value to the\nGovernment, considering technical evaluation and price.\n• \tTechnical evaluation is more important than price.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 95%"
+    },
+    {
+      "id": "A26",
+      "document_id": "1396cf7bd48a489a80d8272eaae7de2a",
+      "category": "evaluation",
+      "sentence": "Price will be evaluated for fairness, reasonableness, completeness, and consistency with the technical\nquotation and solicitation requirements.",
+      "region": "B08_SOL_RFQ_140D0426Q0646_Final.pdf @ 100%"
+    },
+    {
+      "id": "A27",
+      "document_id": "88901a35ada048b48339e8fae449787d",
+      "category": "submission",
+      "sentence": "NOTE: OFFEROR TO COMPLETE BLOCKS 12, 17, 23, 24, AND 30.",
+      "region": "Sol_140D0426Q0646.pdf @ 52%"
+    }
+  ]
+}

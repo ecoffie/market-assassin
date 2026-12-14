@@ -1,0 +1,177 @@
+{
+  "notice_id": "3b444b87381244348ee96639af2b2a81",
+  "solicitation_number": "19MX5726Q0005",
+  "label": "HMO Fuel Distributor & Gas Stations",
+  "notice_type": "Presolicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "89b5787b7790f6ad9f733f6bee3af4bbd89fc360a86321c83faedfd5c58abb5a",
+      "chars": 4860
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "6f2c044803d2b95c9a8c8351302527730832850e0c1d44fe127795e5c1bf1e8f",
+      "chars": 1357
+    },
+    {
+      "document_id": "9f7180d5b7ef490885eec48810eee58b",
+      "filename": "SOW+Fuel+Services+2026-2027.pdf",
+      "sha256": "b9c7b7c92bbc805da975d13470a459a994613497648e18927d12ebb2926c459d",
+      "chars": 4862
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A04",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Tags/cards shall be delivered\nto the Contracting Officer’s Representative (COR) no later than three (3) business days after a\nproperly approved Task Order is received by the Contractor.",
+      "region": "Notice SOW text @ 22%"
+    },
+    {
+      "id": "A05",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Use of Fuel Tags/Cards\nThe Contractor shall ensure that all fuel tags/cards can be used in the authorized fuel stations.",
+      "region": "Notice SOW text @ 26%"
+    },
+    {
+      "id": "A06",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Contractor’s Personnel Responsibility\nThe Contractor’s personnel shall be responsible of providing Gasoline Provision Services under\nthis Contract to GOVs fitted with the fuel tag or upon presentation of the corresponding fuel card\n(with matching GOV plate number or the vehicle model and year).",
+      "region": "Notice SOW text @ 29%"
+    },
+    {
+      "id": "A07",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The Contractor shall be responsible of updating\nand making any necessary changes to its systems and/or databases within one business day from\nCOR’s request.",
+      "region": "Notice SOW text @ 42%"
+    },
+    {
+      "id": "A09",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Location of Fuel Stations\nThe Contractor shall ensure that the authorized GOVs have access to refuel services in at least 5\ngas stations in Hermosillo, Sonora.",
+      "region": "Notice SOW text @ 51%"
+    },
+    {
+      "id": "A11",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The COR shall be provided\nwith full 24/7 access to this system in order to:\n• Correct mileage\n• Increase or decrease fuel amounts to be assigned\n• Deactivate tags/cards\n• Generate consumption reports\n• Download invoices.",
+      "region": "Notice SOW text @ 59%"
+    },
+    {
+      "id": "A12",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Customer Service Representative\nThe Contractor shall designate a single and reliable Customer Service Representative for the daily\nand regular administration of this contract, as well as for any urgent requests.",
+      "region": "Notice SOW text @ 63%"
+    },
+    {
+      "id": "A13",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "If the designated Customer Service Representative is absent, an alternate who also meets\nadministrative requirements of this section shall serve as a replacement.",
+      "region": "Notice SOW text @ 69%"
+    },
+    {
+      "id": "A14",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "SBU - CONTRACTING AND ACQUISITIONS\nThe Contractor shall advise the COR of the alternate’s information if the designated Customer\nService Representative is to be absent.",
+      "region": "Notice SOW text @ 75%"
+    },
+    {
+      "id": "A16",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "SAM REGISTRATION\nThe offeror shall provide proof of SAM registration to include the SAM UEI number (To receive\nan award, Offerors must also have an active registration in the System for Award Management at\nthe following link: https://sam.gov/content/entity-registration )",
+      "region": "Notice SOW text @ 94%"
+    },
+    {
+      "id": "A17",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "Service must be available 24 hours per day, 7 days a week, including holidays.",
+      "region": "Notice description @ 20%"
+    },
+    {
+      "id": "A18",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "The Contractor shall keep a system to manage the USG account.",
+      "region": "Notice description @ 49%"
+    },
+    {
+      "id": "A19",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "The Contractor shall issue fuel Tags/Cards for each vehicle.",
+      "region": "Notice description @ 54%"
+    },
+    {
+      "id": "A20",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "All interested companies, please submit your contact information to the Hermosillo Procurement team at hermogsocontracts@state.gov to be included in our list of Potential Offerors.",
+      "region": "Notice description @ 87%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The Contractor shall provide Gasoline Provision Services to the Government-Owned Vehicles\n(GOV) registered by the U. S. Consulate General, Hermosillo.",
+      "region": "Notice SOW text @ 2%"
+    },
+    {
+      "id": "A22",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The Contractor’s fuel stations must be able to dispense Premium gasoline, Regular gasoline and\nDiesel fuel.",
+      "region": "Notice SOW text @ 48%"
+    },
+    {
+      "id": "A23",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The Contractor shall also have a gas station at distance of no\nmore than 4 km from the U. S. Consulate compound.",
+      "region": "Notice SOW text @ 54%"
+    },
+    {
+      "id": "A24",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Each tag/card shall be clearly marked\nstating the vehicle plates or the vehicle model and year to be used for.",
+      "region": "Notice SOW text @ 20%"
+    },
+    {
+      "id": "A25",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The Contractor’s staff shall\nverify that the fuel tag/card matches the GOV plate number and identification before refiling the\nfuel tank.",
+      "region": "Notice SOW text @ 35%"
+    },
+    {
+      "id": "A26",
+      "document_id": "notice_description",
+      "category": "admin",
+      "sentence": "Invoicing must be under a single corporate name, even if you have multiple gas stations available.",
+      "region": "Notice description @ 42%"
+    }
+  ]
+}

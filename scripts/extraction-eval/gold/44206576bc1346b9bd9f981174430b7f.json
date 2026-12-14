@@ -1,0 +1,195 @@
+{
+  "notice_id": "44206576bc1346b9bd9f981174430b7f",
+  "solicitation_number": "FA521527Q0002",
+  "label": "BAFS Construction Material and Delivery",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "97f92b4d9e1312dd1931dd6b9dacff6287d7f9cf1b64d9ed9c88b0fadb4cee8e",
+      "chars": 5611
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "c36675f83828b0a2b4fb5252447289bce5a5c0b7bb754b22f6f4a08990829860",
+      "chars": 2140
+    },
+    {
+      "document_id": "452cedd24c9d4abdad04f8a64fbc6c36",
+      "filename": "Attach+1+-+Performance+Work+Statement.pdf",
+      "sha256": "070c7ebedf3a5dea3582e3f7e4390c7652fe4565fb4342d0f0120aa4338f0902",
+      "chars": 5613
+    },
+    {
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "filename": "Attach+4+-+SF1449.pdf",
+      "sha256": "2fd3a6d6653c4e0ff9d33ff65d86535f27afb0198b31fea277d411717e0dfa00",
+      "chars": 46770
+    },
+    {
+      "document_id": "9bdf43aed88044b2ae9294126d4a2346",
+      "filename": "Attach+2+-+SCA+Wage+Determination.pdf",
+      "sha256": "7d06a7f0476b23193cba211c8c9106fca783efe71b8cc34f2b152e5d80af656c",
+      "chars": 29965
+    },
+    {
+      "document_id": "a060efdc7b5942f4ad0618ce03838ba6",
+      "filename": "Attach+3+-+Price+Proposal+Spreadsheet.xlsx",
+      "sha256": "d17d893ae9980b1789494ae41960647acc28ee2918c64b6013a5d2d264447b76",
+      "chars": 1017
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Material must conform strictly to ASTM D2940 / D2940M (Standard Specification for Graded\nAggregate Material for Bases or Subbases for Highways or Airports) and Hawaii Department of\nTransportation (HDOT) Highways Division Standard Specifications for Road and Bridge\nConstruction, Section 703.06 (Aggregate for Untreated Base).",
+      "region": "Notice SOW text @ 10%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Aggregate must have a maximum Los Angeles (LA) Abrasion loss of 500 revolutions in\naccordance with ASTM C131 / AASHTO T 96 to prevent aggregate degradation and crushing\ninto dust under heavy 80,000-lb construction and emergency vehicle wheel loads.",
+      "region": "Notice SOW text @ 47%"
+    },
+    {
+      "id": "A03",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Material must be tailgate-dumped or stockpiled along designated stations of the active Tinker\nBridge Bypass Corridor as directed by on-site Bellows CE pavement personnel.",
+      "region": "Notice SOW text @ 59%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Every truck delivery must provide a printed, automated scale weight ticket certified under NIST\nHandbook 44 showing gross, tare, and net weights.",
+      "region": "Notice SOW text @ 67%"
+    },
+    {
+      "id": "A05",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The vendor must provide a Certified Quarry Quality Control Sieve Analysis Report dated\nwithin sixty (60) calendar days of delivery verifying full compliance with ASTM D2940 and\nHDOT Section 703.06 standards.",
+      "region": "Notice SOW text @ 80%"
+    },
+    {
+      "id": "A15",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "admin",
+      "sentence": "b) Before consulting with an ombudsman, interested parties must first address their concerns, issues, disagreements, and/or recommendations to the contracting officer for\nresolution.",
+      "region": "Attach+4+-+SF1449.pdf @ 60%"
+    },
+    {
+      "id": "A16",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "admin",
+      "sentence": "Contractor personnel are required to wear or prominently display installation identification badges or contractor-furnished,\ncontractor identification badges while visiting or performing work on the installation.",
+      "region": "Attach+4+-+SF1449.pdf @ 63%"
+    },
+    {
+      "id": "A17",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "admin",
+      "sentence": "When work under this contract requires unescorted entry to controlled or restricted areas, the contractor shall comply with requirements to comply with DAFI 31-101,\nIntegrated Defense, andDODMAN5200.02_DAFMAN 16-1405 , Air Force Personnel Security Program citing the appropriate paragraphs as applicable.",
+      "region": "Attach+4+-+SF1449.pdf @ 66%"
+    },
+    {
+      "id": "A20",
+      "document_id": "a060efdc7b5942f4ad0618ce03838ba6",
+      "category": "pricing",
+      "sentence": "The Unit Price must be rounded to whole dollars.",
+      "region": "Attach+3+-+Price+Proposal+Spreadsheet.xlsx @ 27%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Deliveries must be phased at a rate of 100 - 150 tons per day (approximately 5 truckloads daily)\nover 7 to 10 consecutive business days to accommodate organic military equipment spreading\nand compaction capabilities.",
+      "region": "Notice SOW text @ 62%"
+    },
+    {
+      "id": "A22",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Delivery schedules must be coordinated at least 48 hours in advance with the Bellows CE\nTechnical POC.",
+      "region": "Notice SOW text @ 66%"
+    },
+    {
+      "id": "A23",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Commercial drivers must possess valid REAL ID driver’s licenses, current vehicle registration,\nand commercial insurance to gain entry through the Bellows AFS Main Gate.",
+      "region": "Notice SOW text @ 72%"
+    },
+    {
+      "id": "A24",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Any delivery containing subgrade soil, clay, excessive moisture, uncrushed river gravel, or non-\nconforming gradation will be rejected on-site and must be hauled away and replaced at the\nvendor's sole expense.",
+      "region": "Notice SOW text @ 83%"
+    },
+    {
+      "id": "A25",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Geological Composition: 100% crushed virgin Hawaiian basaltic lava rock (dense, hard,\ndurable, unweathered native volcanic stone). Crushed coral, river rock, alluvial gravel, uncrushed\nstone, recycled asphalt pavement (RAP), and recycled concrete aggregate (RCA) are strictly\nprohibited.",
+      "region": "Notice SOW text @ 22%"
+    },
+    {
+      "id": "A26",
+      "document_id": "a060efdc7b5942f4ad0618ce03838ba6",
+      "category": "pricing",
+      "sentence": "Do not alter the construction of this tab of the spreadsheet. On the Basis of Estimate (BOE) tab, enter price element supporting information.",
+      "region": "Attach+3+-+Price+Proposal+Spreadsheet.xlsx @ 32%"
+    },
+    {
+      "id": "A27",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "submission",
+      "sentence": "NOTE: OFFEROR TO COMPLETE BLOCKS 12, 17, 23, 24, AND 30.",
+      "region": "Attach+4+-+SF1449.pdf @ 0%"
+    },
+    {
+      "id": "A28",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "submission",
+      "sentence": "8. OFFER DUE DATE/\nLOCAL TIME\n23 Nov 2026\n11:00 AM",
+      "region": "Attach+4+-+SF1449.pdf @ 1%"
+    },
+    {
+      "id": "A29",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "admin",
+      "sentence": "(c) To access WAWF, the Contractor shall-\t\nWAWF access.\n(1) Have a designated electronic business point of contact in the System for Award Management at https://www.sam.gov; and\n(2) Be registered to use WAWF at https://wawf.eb.mil/ following the step-by-step procedures for self-registration available at this web site.",
+      "region": "Attach+4+-+SF1449.pdf @ 14%"
+    },
+    {
+      "id": "A30",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "admin",
+      "sentence": "(3) The Contractor shall use the information in the Routing Data Table below only to fill in applicable fields in WAWF when creating payment\t\nDocument routing.\nrequests and receiving reports in the system.",
+      "region": "Attach+4+-+SF1449.pdf @ 19%"
+    },
+    {
+      "id": "A31",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "evaluation",
+      "sentence": "(a) Evaluation factors. The Government will award a contract resulting from this solicitation to the responsible Offeror whose offer conforming to the solicitation will be most\nadvantageous to the Government, price and other factors considered. The following factors will be used to evaluate offers:\n[Insert evaluation factors in the relative order of importance. For requests for proposals, state: Evaluation factors other than price when combined are [significantly more\nimportant than price/approximately equal to price/significantly less important] than price. For invitations for bids, list only price and price-related factors.]\nDelivery\nTechnical Capability\nPrice",
+      "region": "Attach+4+-+SF1449.pdf @ 97%"
+    }
+  ]
+}

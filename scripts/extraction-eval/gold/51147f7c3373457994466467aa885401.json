@@ -1,0 +1,238 @@
+{
+  "notice_id": "51147f7c3373457994466467aa885401",
+  "solicitation_number": "70CMSD26Q0000018",
+  "label": "Canadian Car Insurance",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "abc6db3145248964ae71d2c379a84ca07d0d0d060baa96b8dece1b3fc343b277",
+      "chars": 6078
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "956e94f86bd6b2f0bf92abcb84be1a4de4f3d7231950267c7386d4eda7ea38ea",
+      "chars": 1312
+    },
+    {
+      "document_id": "032f2c1043f940adbeb8f4ae769aee30",
+      "filename": "2.2.1-+Provisions+and+Clauses_Attachment+1.pdf",
+      "sha256": "40df0d6376b1fd5e101741227a4705bf84c647ad50ff631cc639a1aa33e1964b",
+      "chars": 36200
+    },
+    {
+      "document_id": "0c8c28e9322444129b0a507628ee35fb",
+      "filename": "2.4.1-+Amendment+0001_SF30+signed.pdf",
+      "sha256": "8013a0bd794805f353c3b31d85fe44299cc65a20e539792c2460b3770d1bc1f8",
+      "chars": 4457
+    },
+    {
+      "document_id": "28e4a118e1944212abf0c4cb52b8cb5b",
+      "filename": "2.4.1-+Statement+of+Work_Attachment+2.pdf",
+      "sha256": "92ba21e9565093b88bdd9b7cfa2ef847d07d3d4846c95195ecb461400b0c05c4",
+      "chars": 6080
+    },
+    {
+      "document_id": "44a22eca3d3042348bcd86e5bf844c02",
+      "filename": "2.4.1-+Question+%26+Response_A0001_Attach+4.pdf",
+      "sha256": "6e9bf6a0248abd52f8825095a1857474c1797237de973535d820baccea3919a7",
+      "chars": 1568
+    },
+    {
+      "document_id": "5700a6393f444bf1b06cf13275676729",
+      "filename": "2.4.1-+Amendment+0002_Question+%26+Response_Attach+5.pdf",
+      "sha256": "54d983d330aa54273b6f3020c84462d3f313d87849aa68b03531c38572de5b65",
+      "chars": 1194
+    },
+    {
+      "document_id": "8610960ecfcc496cbf08e8dfe056a9a3",
+      "filename": "2.4.1-+Amendment+0002_SF30+signed.pdf",
+      "sha256": "8c5ab9536dbb34312c215acbfaeb6b614d505c99447058b375e38558f749ff27",
+      "chars": 4155
+    },
+    {
+      "document_id": "8ed87b9fdba14d5fb2078a2024f1216f",
+      "filename": "2.2.1-+RFQ_70CMSD26Q0000018.pdf",
+      "sha256": "1764567a081cef1607613ec0431bb4e01e12cd6fcaf25c532fd6d88693cd6f78",
+      "chars": 8092
+    },
+    {
+      "document_id": "b711d2e843a145809277c55ebcc324a6",
+      "filename": "2.2.1-Pricing+Template_Attachment+3.pdf",
+      "sha256": "849605a012c7324d8532d175fdd608de084ca512b72538f3b0b156a7a79f5641",
+      "chars": 597
+    },
+    {
+      "document_id": "ca001ef5c7894ba8ad12d4cc526ebfa8",
+      "filename": "2.2.1-+Statement+of+Work_Attachment+2.pdf",
+      "sha256": "a7d6539ee649feb7e69446ec4f002760cf22c88526100712572b7ab834f15503",
+      "chars": 6080
+    },
+    {
+      "document_id": "d3ae9f7d4d5046629927b3fd480005db",
+      "filename": "2.4.1-70CMSD26Q00000018_A0001.pdf",
+      "sha256": "38d6598bea0fa98710201b3390a1dc8a0a69bab7a1233249af0c7ceb87ff4c00",
+      "chars": 8081
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The program coverage must also\nallow the opportunity to add additional offices or functions within DHS/ICE.",
+      "region": "Notice SOW text @ 46%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "The contractor shall provide Canadian liability car insurance for six of Homeland Security Investigation&rsquo;s northern border offices to support a total of 175 vehicles in accordance with Statement of Work (SOW).",
+      "region": "Notice description @ 74%"
+    },
+    {
+      "id": "A03",
+      "document_id": "032f2c1043f940adbeb8f4ae769aee30",
+      "category": "admin",
+      "sentence": "Unless otherwise\nspecified, the training shall be completed within thirty (30) days of contract award and be completed on\nan annual basis thereafter not later than October 31st of each year.",
+      "region": "2.2.1-+Provisions+and+Clauses_Attachment+1.pdf @ 41%"
+    },
+    {
+      "id": "A04",
+      "document_id": "032f2c1043f940adbeb8f4ae769aee30",
+      "category": "admin",
+      "sentence": "Unless\notherwise specified, the DHS Rules of Behavior shall be signed within thirty (30) days of contract award.",
+      "region": "2.2.1-+Provisions+and+Clauses_Attachment+1.pdf @ 46%"
+    },
+    {
+      "id": "A07",
+      "document_id": "032f2c1043f940adbeb8f4ae769aee30",
+      "category": "technical",
+      "sentence": "In addition, each label or name shall be associated with a government approved\ndefinition which describes the content of data held therein.",
+      "region": "2.2.1-+Provisions+and+Clauses_Attachment+1.pdf @ 73%"
+    },
+    {
+      "id": "A08",
+      "document_id": "032f2c1043f940adbeb8f4ae769aee30",
+      "category": "technical",
+      "sentence": "(2) AI used to support law enforcement decisions or civil actions must include technical and\noperational safeguards to:\n• \tEstablish human-in-the loop oversight.",
+      "region": "2.2.1-+Provisions+and+Clauses_Attachment+1.pdf @ 80%"
+    },
+    {
+      "id": "A09",
+      "document_id": "032f2c1043f940adbeb8f4ae769aee30",
+      "category": "technical",
+      "sentence": "(5) ICE maintains ownership over and the Contractor must provide ICE access to:\n• \tAny derivative outputs of AI developed under the Contract, including data processed using\nAI.",
+      "region": "2.2.1-+Provisions+and+Clauses_Attachment+1.pdf @ 90%"
+    },
+    {
+      "id": "A10",
+      "document_id": "032f2c1043f940adbeb8f4ae769aee30",
+      "category": "technical",
+      "sentence": "While operating the AI system: The Contractor must re-test system performance, security,\nresiliency, and abuse/mis-use vulnerabilities before deploying new AI models, fine-tuned models,\nor other changes to AI systems that require Change Requests.",
+      "region": "2.2.1-+Provisions+and+Clauses_Attachment+1.pdf @ 97%"
+    },
+    {
+      "id": "A16",
+      "document_id": "8ed87b9fdba14d5fb2078a2024f1216f",
+      "category": "submission",
+      "sentence": "SUBMISSION INSTRUCTIONS:\nSubmit a technical approach featuring existing underwriting capability (to include quantity and\nliquidity of underwriter financial resources), understanding concerning coverage, how they\nintend to ascertain proper coverage rates for each province/territory, and their agent availability\nby province/territory.",
+      "region": "2.2.1-+RFQ_70CMSD26Q0000018.pdf @ 82%"
+    },
+    {
+      "id": "A18",
+      "document_id": "d3ae9f7d4d5046629927b3fd480005db",
+      "category": "technical",
+      "sentence": "CLIN 3001-Option Period Three: The performer shall provide vehicle liability insurance\nfor government vehicles traveling in and around Canada.",
+      "region": "2.4.1-70CMSD26Q00000018_A0001.pdf @ 23%"
+    },
+    {
+      "id": "A20",
+      "document_id": "d3ae9f7d4d5046629927b3fd480005db",
+      "category": "submission",
+      "sentence": "The quoter shall respond with one concise quote package, to include page numbers, with the\nreturned submission.",
+      "region": "2.4.1-70CMSD26Q00000018_A0001.pdf @ 87%"
+    },
+    {
+      "id": "A21",
+      "document_id": "d3ae9f7d4d5046629927b3fd480005db",
+      "category": "submission",
+      "sentence": "All quotes shall be submitted electronically via email to Cory Chandler, Contract Specialist at\nCory.Chandler@ice.dhs.gov and Tracy D. Riley, Contracting Officer at\nTracy.Riley@ice.dhs.gov.",
+      "region": "2.4.1-70CMSD26Q00000018_A0001.pdf @ 95%"
+    },
+    {
+      "id": "A22",
+      "document_id": "0c8c28e9322444129b0a507628ee35fb",
+      "category": "submission",
+      "sentence": "3) Extend solicitation due date to 7:00am CT,\nSeptember 24, 2026.\nQuoters shall acknowledge receipt of this\namendment as required by the solicitation.",
+      "region": "2.4.1-+Amendment+0001_SF30+signed.pdf @ 94%"
+    },
+    {
+      "id": "A23",
+      "document_id": "d3ae9f7d4d5046629927b3fd480005db",
+      "category": "submission",
+      "sentence": "The Technical Approach is limited to 10 pages. All\npages after page 10 will be deleted/not evaluated. Font shall be 12-point Times New Roman\nand margins shall be one (1) inch.",
+      "region": "2.4.1-70CMSD26Q00000018_A0001.pdf @ 44%"
+    },
+    {
+      "id": "A24",
+      "document_id": "d3ae9f7d4d5046629927b3fd480005db",
+      "category": "pricing",
+      "sentence": "To be considered for award quotes must be submitted\non the attached pricing template with prices provided for all contract line-item numbers\n(CLINS).",
+      "region": "2.4.1-70CMSD26Q00000018_A0001.pdf @ 41%"
+    },
+    {
+      "id": "A25",
+      "document_id": "d3ae9f7d4d5046629927b3fd480005db",
+      "category": "admin",
+      "sentence": "Also, contractors must have an active SAM registration. Provide your company's\nUEI number along with your quote.",
+      "region": "2.4.1-70CMSD26Q00000018_A0001.pdf @ 42%"
+    },
+    {
+      "id": "A26",
+      "document_id": "d3ae9f7d4d5046629927b3fd480005db",
+      "category": "evaluation",
+      "sentence": "The Government intends to select for award the one responsible quote which proposes a price\nthat is fair and reasonable, and provides the Lowest Priced, Technically Acceptable (LPTA)\nquote meeting the specifications of the requirement.",
+      "region": "2.4.1-70CMSD26Q00000018_A0001.pdf @ 76%"
+    },
+    {
+      "id": "A27",
+      "document_id": "d3ae9f7d4d5046629927b3fd480005db",
+      "category": "evaluation",
+      "sentence": "The Government will evaluate quotes for award purposes by adding the total price for all\noptions to the total price for the basic requirement.",
+      "region": "2.4.1-70CMSD26Q00000018_A0001.pdf @ 61%"
+    },
+    {
+      "id": "A28",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The insurer must be able to provide proof of insurance card(s) to the Program office no later than (NLT)\n5 calendar days prior to the expiration of that current year’s insurance card(s).",
+      "region": "Notice SOW text @ 73%"
+    },
+    {
+      "id": "A29",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "For any vehicles added or modified during the contract year, the insurer shall provide updated proof of\ninsurance cards via email to the Program office POC’s and cc the COR’s within 3 business days of\nreceiving written notification from the COR, when new cards are required.",
+      "region": "Notice SOW text @ 79%"
+    },
+    {
+      "id": "A30",
+      "document_id": "5700a6393f444bf1b06cf13275676729",
+      "category": "technical",
+      "sentence": "Policy must include\nbodily injury, property damage, medical\npayments, accident benefits, death\nbenefits, and funeral expenses.",
+      "region": "2.4.1-+Amendment+0002_Question+%26+Response_Attach+5.pdf @ 71%"
+    }
+  ]
+}

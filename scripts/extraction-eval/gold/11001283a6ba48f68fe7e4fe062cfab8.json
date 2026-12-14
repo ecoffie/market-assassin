@@ -1,0 +1,189 @@
+{
+  "notice_id": "11001283a6ba48f68fe7e4fe062cfab8",
+  "solicitation_number": "FA800327Q0002",
+  "label": "Physical Medicine Advance Course",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "79adba0bf345145fb63c86e3798c7c4a826f28b9dcae75f609efd7a255b42e77",
+      "chars": 16830
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "eb95e5545a153cb0357f54ddc9decec78174ff227f49ddb79e02e94e532ca8c3",
+      "chars": 221
+    },
+    {
+      "document_id": "1bdb27309a7042d3852c658e23ad802d",
+      "filename": "Attachment+1+-+SOW.pdf",
+      "sha256": "ac8a04b70f7178e2018b28e2bfee518af7dc65f5d62beb435d23e03d187b4d6c",
+      "chars": 16832
+    },
+    {
+      "document_id": "510bbb5973d6467e87dec14ca91f388f",
+      "filename": "Attachment+2+-+Clauses+and+Provisions.pdf",
+      "sha256": "1c754695c518aa6a4020f5f4551c92a9c00f4a82c22742a573523b6c838cf012",
+      "chars": 77108
+    },
+    {
+      "document_id": "d517c9fb97eb4bacba0b1a3366f509ef",
+      "filename": "CLSExport_FA800327Q0002+updated+2+November.pdf",
+      "sha256": "1c754695c518aa6a4020f5f4551c92a9c00f4a82c22742a573523b6c838cf012",
+      "chars": 77108
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The College is required to provide all enrolled students with\nseamless access to all materials and facilities enabling them to successfully complete the\nmilestones in earning the degree.",
+      "region": "Notice SOW text @ 21%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Program Accreditation: The Contractor shall provide a curriculum resulting in a Physical\nTherapist Assistant AAS degree.",
+      "region": "Notice SOW text @ 29%"
+    },
+    {
+      "id": "A03",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The\nContractor shall cooperate with the AF Senior Enlisted Leader (SEL) and COR to establish\nstaggered start/end dates for each cohort to prevent local facility and clinical placement\nsaturation.",
+      "region": "Notice SOW text @ 33%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "• All clinical sites must possess active affiliation agreements with the College.",
+      "region": "Notice SOW text @ 37%"
+    },
+    {
+      "id": "A05",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Solicitation Number / Contract Number TBD\nInsert Date, Mod #\n5\n• The contractor shall maintain an NPTE pass rate of no less than 85% and a minimum\nstudent retention/graduation rate of no less than 90% per cohort.",
+      "region": "Notice SOW text @ 41%"
+    },
+    {
+      "id": "A06",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "• The Contractor must document all remediation efforts and share bi-weekly progress\nupdates with the AF SEL until the student is returned to good academic standing.",
+      "region": "Notice SOW text @ 47%"
+    },
+    {
+      "id": "A07",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Facility and Resource Access: The Contractor shall grant AF students full, unrestricted\nstudent access to campus resources identical to those provided to civilian students.",
+      "region": "Notice SOW text @ 52%"
+    },
+    {
+      "id": "A08",
+      "document_id": "notice_sow",
+      "category": "pricing",
+      "sentence": "These costs must be\nincluded in the tuition structure or billed as a pre-negotiated, fixed-rate fee under this\ncontract.",
+      "region": "Notice SOW text @ 59%"
+    },
+    {
+      "id": "A09",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Under no\ncircumstances shall AF personnel be integrated, co-mingled, or share a classroom with civilian\nstudents during instructional blocks, practical exercises, or testing phases.",
+      "region": "Notice SOW text @ 66%"
+    },
+    {
+      "id": "A10",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "• Academic Failure and Student Disposition: A student who fails to meet required\nacademic or clinical performance standards shall be removed from the course and will\nnot be eligible to continue training with the current cohort.",
+      "region": "Notice SOW text @ 78%"
+    },
+    {
+      "id": "A16",
+      "document_id": "510bbb5973d6467e87dec14ca91f388f",
+      "category": "evaluation",
+      "sentence": "The Government will evaluate offers for award purposes by adding the\tOptions (if applicable)\ntotal price for all options to the total price for the basic requirement.",
+      "region": "Attachment+2+-+Clauses+and+Provisions.pdf @ 58%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "Amendment 1 : Updates the response due date to 6 November 2026 at 1200 PM.",
+      "region": "Notice description @ 35%"
+    },
+    {
+      "id": "A22",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The primary place of performance for classroom instruction, academic laboratory work, and\nadministrative support shall be in San Antonio, Texas, within a 15-mile radius of either JBSA\nFort Sam Houston or JBSA Lackland AFB.",
+      "region": "Notice SOW text @ 25%"
+    },
+    {
+      "id": "A23",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The program must maintain continuous, active programmatic\naccreditation through CAPTE.",
+      "region": "Notice SOW text @ 30%"
+    },
+    {
+      "id": "A24",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "6.6. The school program must accept Community College of the Air Force (CCAF) transfer\ncredits listed in Appendix B.",
+      "region": "Notice SOW text @ 84%"
+    },
+    {
+      "id": "A25",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "• Notification: The Contractor must notify the COR and the designated AF SEL within 24\nhours of a student’s departure.",
+      "region": "Notice SOW text @ 77%"
+    },
+    {
+      "id": "A26",
+      "document_id": "510bbb5973d6467e87dec14ca91f388f",
+      "category": "submission",
+      "sentence": "The Offeror shall provide, in the proposal, the CMMC unique\tCMMC unique identifiers\nidentifier(s) (CMMC UIDs) issued by SPRS for each contractor information system that will process,\nstore, or transmit FCI or CUI during performance of a contract, task order, or delivery order resulting\nfrom this solicitation.",
+      "region": "Attachment+2+-+Clauses+and+Provisions.pdf @ 41%"
+    },
+    {
+      "id": "A27",
+      "document_id": "510bbb5973d6467e87dec14ca91f388f",
+      "category": "admin",
+      "sentence": "The Offeror will not be eligible for award of a contract, task order, or delivery order\nresulting from this solicitation if the Offeror does not have, for each of the contractor information\nsystems that will process, store, or transmit FCI or CUI and that will be used in performance of a\ncontract resulting from this solicitation-\n(i) The current CMMC status entered in the Supplier Performance Risk System (SPRS) (\n) at the CMMC level required by paragraph (b)(1) of this provision; and\thttps://piee.eb.mil\n(ii) A current affirmation of continuous compliance with the security requirements\nidentified at 32 CFR part 170 in SPRS.",
+      "region": "Attachment+2+-+Clauses+and+Provisions.pdf @ 40%"
+    },
+    {
+      "id": "A28",
+      "document_id": "510bbb5973d6467e87dec14ca91f388f",
+      "category": "admin",
+      "sentence": "(B) For services that do not require shipment of a deliverable, submit either the\nInvoice 2in1, which meets the requirements for the invoice and receiving report, or the applicable\ninvoice and receiving report, as specified by the Contracting Officer.\n2in1",
+      "region": "Attachment+2+-+Clauses+and+Provisions.pdf @ 17%"
+    },
+    {
+      "id": "A29",
+      "document_id": "510bbb5973d6467e87dec14ca91f388f",
+      "category": "evaluation",
+      "sentence": "The Government will award a contract resulting from this solicitation to the\nresponsible Offeror whose offer conforming to the solicitation will be most advantageous to the\nGovernment, price and other factors considered.",
+      "region": "Attachment+2+-+Clauses+and+Provisions.pdf @ 57%"
+    }
+  ]
+}

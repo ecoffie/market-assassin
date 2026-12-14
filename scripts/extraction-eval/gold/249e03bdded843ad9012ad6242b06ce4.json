@@ -1,0 +1,156 @@
+{
+  "notice_id": "249e03bdded843ad9012ad6242b06ce4",
+  "solicitation_number": "36C10D26Q0155",
+  "label": "7490--Montgomery X-Ray Screening System and Maintenance",
+  "notice_type": "Presolicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "499c62c50a8638e70c6b7934074506f846c3f79a6d0eeb39f2480399b1bba6a3",
+      "chars": 7844
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "e73fa579696d3d68f3f2efb2cd4d8398bf3ef5bab8745363b46d4fc53554933b",
+      "chars": 6822
+    },
+    {
+      "document_id": "0d496c406ff043dfb25e559b3f830317",
+      "filename": "36C10D26Q0155_1.docx",
+      "sha256": "14d5229d570ff8d5b4147bc2c8d3a91273533ab2ed4df4ef2edacbe099c6ae94",
+      "chars": 7850
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A02",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The Contractor shall provide full-time on-site management, coordination, and technical assistance during installation.",
+      "region": "Notice SOW text @ 35%"
+    },
+    {
+      "id": "A03",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "All items shall be applied and installed in accordance with the manufacturer's written instructions.",
+      "region": "Notice SOW text @ 42%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The Contractor shall provide at least two sessions, one per day, to ensure that all rotating guards receive training.",
+      "region": "Notice SOW text @ 49%"
+    },
+    {
+      "id": "A05",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The Contractor shall also ensure that all work adheres to all applicable codes.",
+      "region": "Notice SOW text @ 60%"
+    },
+    {
+      "id": "A06",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "The Contractor shall complete Section I of VA Form 0711 for all employees, including subcontractor employees who will be working inside the building, and shall provide the completed forms to the COR within five (5) days of contract award.",
+      "region": "Notice SOW text @ 66%"
+    },
+    {
+      "id": "A07",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Where codes conflict, the most stringent requirement shall apply.",
+      "region": "Notice SOW text @ 76%"
+    },
+    {
+      "id": "A08",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Installation shall not proceed until the recommendations have been received and reviewed.",
+      "region": "Notice SOW text @ 81%"
+    },
+    {
+      "id": "A09",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "No recyclables, trash, or packing materials shall be discarded in facility-provided recycling containers, trash bins, or dumpsters.",
+      "region": "Notice SOW text @ 87%"
+    },
+    {
+      "id": "A10",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "The Contractor shall hold the Government harmless for any action by its employees or subcontractors that results in illness or death.",
+      "region": "Notice SOW text @ 95%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "All equipment installation shall be performed during normal working hours, from 7:30 AM - 3:30 PM.",
+      "region": "Notice SOW text @ 19%"
+    },
+    {
+      "id": "A22",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The Contractor shall also purchase and install all required equipment and components within 45 days of award.",
+      "region": "Notice SOW text @ 32%"
+    },
+    {
+      "id": "A23",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The Contractor shall provide software that includes the latest versions of automatic target, auto archive, Density Threshold Alert (OTA), Operator Training Program (OTP), and narcotic scan capability.",
+      "region": "Notice SOW text @ 36%"
+    },
+    {
+      "id": "A24",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The Contractor shall provide system capabilities including Multi-Energy Imaging (4-color), View Previous/Next Bag, Manual Image Archive, Configurable Image Processing Key, Baggage Counter, Date/Time Display, Search Indicator, UPS, and a flat-panel monitor.",
+      "region": "Notice SOW text @ 39%"
+    },
+    {
+      "id": "A25",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "Hard copies or electronic files of the manufacturer's installation instructions shall be provided to the Contracting Officer's Representative (COR) within five (5) days of the award and prior to commencing installation of any item.",
+      "region": "Notice description @ 36%"
+    },
+    {
+      "id": "A26",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "PM services shall be provided under this contract for a total period of five (5) years.",
+      "region": "Notice description @ 50%"
+    },
+    {
+      "id": "A27",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "Warranty - The Contractor shall provide a written one-year warranty for the installation and shall furnish the Regional Office with the manufacturer's warranty.",
+      "region": "Notice description @ 59%"
+    },
+    {
+      "id": "A28",
+      "document_id": "notice_description",
+      "category": "admin",
+      "sentence": "Regulatory Compliance -All work shall comply with the applicable requirements of OSHA 29 CFR 1910/1926 and OSHA 40 CFR 761, as well as all applicable state and municipal safety and health regulations.",
+      "region": "Notice description @ 88%"
+    }
+  ]
+}

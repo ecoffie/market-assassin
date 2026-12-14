@@ -1,0 +1,177 @@
+{
+  "notice_id": "0d59bbbb313847bc862303a8ca305d83",
+  "solicitation_number": "PR16169733",
+  "label": "Biotechnology Policy Advocacy",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "37bc1f5bf05acf7630a5b4b4428471fd4a9ed75338dbd50972344ac834a837f0",
+      "chars": 3591
+    },
+    {
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "filename": "Advertisement.pdf",
+      "sha256": "7d8f6439059402f19a4151605564eb4c24fbc37b57f0db60f8a30aec9b1e38b8",
+      "chars": 16131
+    },
+    {
+      "document_id": "9aaf8e2a30fa49d8bc82f7bbcacde659",
+      "filename": "EXPRESS-NDAA-CERTIFICATION-4.2026.pdf",
+      "sha256": "6f7c1d3a399d1391c909bf08d46d0bee3fd18d4f2600276a95cc95ca64da41c4",
+      "chars": 2283
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_description",
+      "category": "admin",
+      "sentence": "All contractors must be registered in the SAM (System for Award Management) Database https://www.sam.gov prior to contract award pursuant to FAR provision 52.204-7.",
+      "region": "Notice description @ 83%"
+    },
+    {
+      "id": "A03",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "submission",
+      "sentence": " \tSubmit with the quotation the technical information sheet per model/reference.",
+      "region": "Advertisement.pdf @ 4%"
+    },
+    {
+      "id": "A07",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "submission",
+      "sentence": "Deadline to\nsubmit your\noffer\nPlease use PR16169733 in the subject line.",
+      "region": "Advertisement.pdf @ 20%"
+    },
+    {
+      "id": "A08",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "submission",
+      "sentence": "Offers are due by August 24 th\n, 2026 at 4:00 PM (Bogota, Colombia - local time) via\ne‐mail to bogotagsocompras@state.gov\nAll responsible sources may submit an offer that shall be considered.",
+      "region": "Advertisement.pdf @ 20%"
+    },
+    {
+      "id": "A09",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "technical",
+      "sentence": "To support this effort, prepare and deliver a presentation to FAS Bogotá that includes\na curated list of six proposed speakers for each workshop, along with their CVs,\naccreditations, and required specialty (agricultural biotechnology, regulation,\nscientific communication, etc.).",
+      "region": "Advertisement.pdf @ 66%"
+    },
+    {
+      "id": "A10",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "technical",
+      "sentence": "Profiles must include a clear rationale for their\nrelevance to the workshop's objectives.",
+      "region": "Advertisement.pdf @ 67%"
+    },
+    {
+      "id": "A11",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "technical",
+      "sentence": "Submit this presentation to FAS Bogotá for\nreview and clearance prior to finalizing speaker selections.",
+      "region": "Advertisement.pdf @ 68%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_description",
+      "category": "evaluation",
+      "sentence": "The Government intends to award a Purchase Order resulting from this solicitation to the lowest priced technically acceptable list of prices.",
+      "region": "Notice description @ 76%"
+    },
+    {
+      "id": "A22",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "pricing",
+      "sentence": "Unite price, tax percentage, tax amount and total amount should be stipulated in\nthe quote.",
+      "region": "Advertisement.pdf @ 3%"
+    },
+    {
+      "id": "A23",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "admin",
+      "sentence": "Your \toffer \tmust \tinclude \tCONTRACTOR’S \tCERTIFICATION \tON\nCOMPLIANCE WITH NATIONAL DEFENSE AUTHORIZATION ACT\n(NDAA) 52.204-24 Representation Regarding Certain Telecommunications and\nVideo Surveillance Services or Equipment (Aug 2020)",
+      "region": "Advertisement.pdf @ 7%"
+    },
+    {
+      "id": "A24",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "submission",
+      "sentence": "Should you have any question regarding this request please send an e-mail to\nbogotagsocompras@state.gov before August 13th\n, 2026, at 4:00 PM (Bogota,\nColombia - local time).",
+      "region": "Advertisement.pdf @ 10%"
+    },
+    {
+      "id": "A25",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "pricing",
+      "sentence": "U.S. vendors: you can send a proposal in USD, but all prices must be DDP at our\nwarehouse in Bogotá - Colombia.",
+      "region": "Advertisement.pdf @ 11%"
+    },
+    {
+      "id": "A26",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "technical",
+      "sentence": "Action 6: Provide a final written report, in both Spanish and English, submitted no later\nthan Monday, January 11, 2027, at 5:00 p.m., for final payments to be processed.",
+      "region": "Advertisement.pdf @ 73%"
+    },
+    {
+      "id": "A27",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "past_performance",
+      "sentence": "The Contractor shall demonstrate prior experience and submit evidence (e.g. presentation,\nvideo, writings, etc.) in providing similar services, including samples of events related to\nbiotechnology outreach",
+      "region": "Advertisement.pdf @ 82%"
+    },
+    {
+      "id": "A28",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "evaluation",
+      "sentence": "The Contractor shall provide a bilingual English – Spanish point of contact, being Spanish\nhis/her mother tongue",
+      "region": "Advertisement.pdf @ 84%"
+    },
+    {
+      "id": "A29",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "past_performance",
+      "sentence": "The Contractor shall provide evidence that the offeror/quoter has handled contracts valued\nat USD $20,000 or greater.",
+      "region": "Advertisement.pdf @ 85%"
+    },
+    {
+      "id": "A30",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "admin",
+      "sentence": "The Contractor shall provide evidence that the offeror/quoter has all licenses and permits to\noperate as an established business entity as required by local law",
+      "region": "Advertisement.pdf @ 85%"
+    },
+    {
+      "id": "A31",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "technical",
+      "sentence": "The Contractor shall ensure 80 percent attendance at each workshop.",
+      "region": "Advertisement.pdf @ 96%"
+    },
+    {
+      "id": "A32",
+      "document_id": "3bcc5fca9d3449f29054c46ad5454c15",
+      "category": "technical",
+      "sentence": "The Contractor shall provide a proposed timetable for all Actions previously listed",
+      "region": "Advertisement.pdf @ 98%"
+    },
+    {
+      "id": "A33",
+      "document_id": "9aaf8e2a30fa49d8bc82f7bbcacde659",
+      "category": "admin",
+      "sentence": "The Offeror will report to the Government, in accordance with applicable contract\nrequirements, if it identifies covered telecommunications equipment or services during\ncontract performance.",
+      "region": "EXPRESS-NDAA-CERTIFICATION-4.2026.pdf @ 79%"
+    }
+  ]
+}

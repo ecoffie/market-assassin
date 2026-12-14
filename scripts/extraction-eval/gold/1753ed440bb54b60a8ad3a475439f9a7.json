@@ -1,0 +1,183 @@
+{
+  "notice_id": "1753ed440bb54b60a8ad3a475439f9a7",
+  "solicitation_number": "36C24426Q0928",
+  "label": "DI/RO SPS Water System - Erie VAMC",
+  "notice_type": "Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "493098aee2381a5218ebe3836ea8e2ff7dc3f5a735d3e5dea6f40348f7c8646c",
+      "chars": 521
+    },
+    {
+      "document_id": "2ee53acb33c7465aa6745935e5020efa",
+      "filename": "Limitations+on+Subcontracting.pdf",
+      "sha256": "e42c31c281464f25872ba8a0bc5a30dab13f4d2058c56363e9b1a8fefefd6c6a",
+      "chars": 4980
+    },
+    {
+      "document_id": "3809f8b738524df69efe116afa921cca",
+      "filename": "SCA+WD+No.+2015-4223+Erie+REV+35+DATED+08-22-26.pdf",
+      "sha256": "dabcabf3169f20ddd3e36b123d1457cef0c16a8b158acac255988ca66559274d",
+      "chars": 29034
+    },
+    {
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "filename": "36C24426Q0928+rv.pdf",
+      "sha256": "613f44f7f7dc0afc56ac175bff568bf64fcce174242f7fe33877ded6c99a038f",
+      "chars": 125036
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "Quotes shall be submitted to Lakeisiha Davenport via email to Lakeisiha.Davenport@va.gov no later than Tuesday, September 15, 2026, at 1:00pm EST.",
+      "region": "Notice description @ 72%"
+    },
+    {
+      "id": "A02",
+      "document_id": "2ee53acb33c7465aa6745935e5020efa",
+      "category": "admin",
+      "sentence": "(c) The offeror further agrees to cooperate fully and make available any documents or records as may be\nrequired to enable VA to determine compliance with the limitations on subcontracting requirement.",
+      "region": "Limitations+on+Subcontracting.pdf @ 77%"
+    },
+    {
+      "id": "A05",
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "category": "admin",
+      "sentence": "The Contractor shall not remove material from\nGovernment facilities or systems, or facilities or systems operated or maintained on the\nGovernment’s behalf, without the express written permission of the Head of the Contracting\nActivity.",
+      "region": "36C24426Q0928+rv.pdf @ 20%"
+    },
+    {
+      "id": "A06",
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "category": "admin",
+      "sentence": "The Contractor shall not retain, use, sell, or disseminate copies of any deliverable that\ncontains information covered by the Privacy Act of 1974 or that which is generally protected\nfrom public disclosure by an exemption to the Freedom of Information Act.",
+      "region": "36C24426Q0928+rv.pdf @ 21%"
+    },
+    {
+      "id": "A16",
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "category": "submission",
+      "sentence": "The formal certification must be completed,\nsigned and returned with the offeror’s bid, quotation, or proposal.",
+      "region": "36C24426Q0928+rv.pdf @ 68%"
+    },
+    {
+      "id": "A18",
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "category": "submission",
+      "sentence": "(B) Compliance with quote submission instructions\n(1) Quotes shall be submitted via email ONLY to Lakeisiha Davenport at\nLakeisiha.davenport@va.gov, no later than 1:00 PM EST, Tuesday,\nSeptember 15, 2026.",
+      "region": "36C24426Q0928+rv.pdf @ 83%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "Contractors are advised that any questions concerning this solicitation must be submitted in writing to the Contracting Office via email to Lakeisiha Davenport at Lakeisiha.Davenport@va.gov No later than September 11, 2026 at 10:00am est.",
+      "region": "Notice description @ 26%"
+    },
+    {
+      "id": "A22",
+      "document_id": "2ee53acb33c7465aa6745935e5020efa",
+      "category": "admin",
+      "sentence": "In the case of a contract for services (except construction), the contractor will not pay more\nthan 50% of the amount paid by the government to it to firms that are not VIP-listed SDVOSBs as set forth\nin 852.219-73 or VOSBs as set forth in 852.219-74.",
+      "region": "Limitations+on+Subcontracting.pdf @ 14%"
+    },
+    {
+      "id": "A23",
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "category": "admin",
+      "sentence": "All Invoices from the contractor shall be submitted\nelectronically in accordance with VAAR Clause 852.232-72 Electronic Submission of Payment\nRequests.",
+      "region": "36C24426Q0928+rv.pdf @ 7%"
+    },
+    {
+      "id": "A24",
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "category": "technical",
+      "sentence": "The Contractor shall provide all labor, parts, materials, equipment rental, transportation, and\nservices necessary to perform preventive maintenance, tank replacement, and repair of the DI\nwater system located at:\nErie Veterans Medical Center\n135 East 38th Street\nErie, PA 16504",
+      "region": "36C24426Q0928+rv.pdf @ 14%"
+    },
+    {
+      "id": "A25",
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "category": "technical",
+      "sentence": "At no time shall SPS be without DI water during maintenance or service activities.",
+      "region": "36C24426Q0928+rv.pdf @ 14%"
+    },
+    {
+      "id": "A26",
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "category": "technical",
+      "sentence": "Contractor must submit PM schedules and procedures to FMS.",
+      "region": "36C24426Q0928+rv.pdf @ 15%"
+    },
+    {
+      "id": "A27",
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "category": "pricing",
+      "sentence": "Price loop sanitization as a separate line item",
+      "region": "36C24426Q0928+rv.pdf @ 15%"
+    },
+    {
+      "id": "A28",
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "category": "technical",
+      "sentence": "Contractor shall provide and install new 3.6 CF DI tanks",
+      "region": "36C24426Q0928+rv.pdf @ 15%"
+    },
+    {
+      "id": "A29",
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "category": "technical",
+      "sentence": "Contractor must respond within 48 hours to service requests (within work hours)",
+      "region": "36C24426Q0928+rv.pdf @ 17%"
+    },
+    {
+      "id": "A30",
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "category": "technical",
+      "sentence": "DI tank exchange shall be within 5 business days of VA notification",
+      "region": "36C24426Q0928+rv.pdf @ 17%"
+    },
+    {
+      "id": "A31",
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "category": "evaluation",
+      "sentence": "The Government will award a Firm-Fixed contract resulting from this solicitation to the\nresponsible quoter who lowest pricing and meets all submission requirements conforming to the\nsolicitation.",
+      "region": "36C24426Q0928+rv.pdf @ 82%"
+    },
+    {
+      "id": "A32",
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "category": "pricing",
+      "sentence": "Quoters are required to complete all line items in the solicitation. Line items \tshall\nnot be edited. Pricing per unit and total per line are required as well as \tcontract total.",
+      "region": "36C24426Q0928+rv.pdf @ 83%"
+    },
+    {
+      "id": "A33",
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "category": "admin",
+      "sentence": "In accordance with the Revolutionary FAR Overhaul (RFO) part 4.203-1(a), and RFO\n52.204-7 (b)(1) quoters must be registered in the System for Award Management (SAM)\ndatabase at time of quote submission and at time of award.",
+      "region": "36C24426Q0928+rv.pdf @ 83%"
+    },
+    {
+      "id": "A34",
+      "document_id": "7299078067c04c72be36f9cc254b0164",
+      "category": "admin",
+      "sentence": "In accordance with VAAR 819.7003(3) offerors must be registered in Veteran Small\nBusiness Certification (VetCert) run by the U.S. Small Business Administration database\nat time of quote submission and time of award.",
+      "region": "36C24426Q0928+rv.pdf @ 84%"
+    }
+  ]
+}

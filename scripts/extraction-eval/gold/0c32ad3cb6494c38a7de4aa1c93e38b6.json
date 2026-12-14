@@ -1,0 +1,183 @@
+{
+  "notice_id": "0c32ad3cb6494c38a7de4aa1c93e38b6",
+  "solicitation_number": "9531BM26Q0022",
+  "label": "Commercial Off the Shelf (COTS) OGE Form 450 Software, Maintenance and Training",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "c229a4194a000ac866f51c4a8d01da6b59a2c3908724fcea9fd76a822ba8f143",
+      "chars": 7925
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "823e2866671f3a7e5136c3782aabb874009baf773f7534fb94f2785fef447edd",
+      "chars": 236
+    },
+    {
+      "document_id": "329533ddb2e347e19fbdf95f4d5ad6fb",
+      "filename": "9531BM26Q00220001+-+Responses+to+Questions.pdf",
+      "sha256": "80678dd6f1308a29fb79eb5c8580734134084423e6e42b4148e39774cb55c813",
+      "chars": 3773
+    },
+    {
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "filename": "Attachment+2+-+Clauses+.pdf",
+      "sha256": "fa4fcb94e4fe7b12b154319b3828a4b8450229bdab11e3d54040154d1a1453e3",
+      "chars": 74514
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "• \tAbility to provide access to information required for security and privacy, continuous monitoring of the\nservice, and the NTSB’s use of the service.",
+      "region": "Notice SOW text @ 22%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Software Maintenance\nSoftware maintenance is required during the performance period of this contract.",
+      "region": "Notice SOW text @ 51%"
+    },
+    {
+      "id": "A06",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "admin",
+      "sentence": "Records relating to appeals under the disputes clause or to litigation or the settlement of claims arising under or\nrelating to this contract shall be made available until such appeals, litigation, or claims are finally resolved.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 19%"
+    },
+    {
+      "id": "A10",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "admin",
+      "sentence": "With each payment request made in IPP,\nthe Contractor shall upload an original invoice as an attachment, along with any supporting documentation, as\nrequired under the contract.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 30%"
+    },
+    {
+      "id": "A12",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "admin",
+      "sentence": "If the Contractor is unable to comply with the requirement to use IPP for submitting invoices for payment, the Contractor must\nsubmit a waiver request in writing to the Contracting Officer with its proposal or quotation.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 35%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "• \tBe FedRAMP authorized and maintain the authorization throughout the period of performance.",
+      "region": "Notice SOW text @ 16%"
+    },
+    {
+      "id": "A22",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "• \tRequire communications to be encrypted using HTTPS, Transport Layer Security (TLS) version 1.2 or\nlater, and HTTPS Strict Transport Security (HSTS).",
+      "region": "Notice SOW text @ 17%"
+    },
+    {
+      "id": "A23",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "• \tAbility to support single sign on logins, multifactor authentication, and login via Okta.",
+      "region": "Notice SOW text @ 19%"
+    },
+    {
+      "id": "A24",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "• \tThe NTSB requires a total of 230 licenses for users, with the ability to adjust the number of licenses\nappropriate to the agency’s filer population on an as needed basis.",
+      "region": "Notice SOW text @ 46%"
+    },
+    {
+      "id": "A25",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "• \tThe NTSB requires a minimum of 4 super user / admin licenses.",
+      "region": "Notice SOW text @ 48%"
+    },
+    {
+      "id": "A26",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "• \tThe NTSB requires refresher training (at least one [1] training session) on an annual basis during the option\nyears.",
+      "region": "Notice SOW text @ 49%"
+    },
+    {
+      "id": "A27",
+      "document_id": "notice_sow",
+      "category": "pricing",
+      "sentence": "Quoters must fully complete the Price Charts in Section B.",
+      "region": "Notice SOW text @ 65%"
+    },
+    {
+      "id": "A28",
+      "document_id": "notice_sow",
+      "category": "evaluation",
+      "sentence": "The Government intends to award one (1) firm fixed price (FFP) Purchase Order (PO) to the responsible Contractor\nwhose proposal conforms to the RFP, will be most advantageous to the Government, price and other price factors\nconsidered, such that it provides the best value to the Government.",
+      "region": "Notice SOW text @ 67%"
+    },
+    {
+      "id": "A29",
+      "document_id": "notice_sow",
+      "category": "submission",
+      "sentence": "All questions regarding this combined synopsis/solicitation shall be directed to Ciara Bond via email at\nciara.bond@ntsb.gov.",
+      "region": "Notice SOW text @ 86%"
+    },
+    {
+      "id": "A30",
+      "document_id": "notice_sow",
+      "category": "submission",
+      "sentence": "All questions must be received by 11:00 p.m. Eastern Daylight Time (EDT) on August 9,\n2026.",
+      "region": "Notice SOW text @ 87%"
+    },
+    {
+      "id": "A31",
+      "document_id": "notice_sow",
+      "category": "submission",
+      "sentence": "Your quotation must be received no later than 12:00 p.m. EDT, on August 12, 2026.",
+      "region": "Notice SOW text @ 89%"
+    },
+    {
+      "id": "A32",
+      "document_id": "notice_sow",
+      "category": "submission",
+      "sentence": "It is the Contractor's\nresponsibility to ensure that the designated point of contact has received your quotation at the email address of the\ncontact specified above by the quotation due date.",
+      "region": "Notice SOW text @ 97%"
+    },
+    {
+      "id": "A33",
+      "document_id": "329533ddb2e347e19fbdf95f4d5ad6fb",
+      "category": "submission",
+      "sentence": "FAILURE OF YOUR ACKNOWLEDGMENT TO BE\nRECEIVED AT THE PLACE DESIGNATED FOR THE RECEIPT OF OFFERS PRIOR TO THE HOUR AND DATE SPECIFIED MAY RESULT IN REJECTION OF YOUR OFFER.",
+      "region": "9531BM26Q00220001+-+Responses+to+Questions.pdf @ 9%"
+    },
+    {
+      "id": "A34",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "admin",
+      "sentence": "Payment requests must be submitted electronically through the U.S. Department of the Treasury's Invoice Processing Platform\n{IPP) system using the \"Bill to Agency\" of Interior Business Center - FMD.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 33%"
+    },
+    {
+      "id": "A35",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "evaluation",
+      "sentence": "Except when it is determined in accordance with FAR 17.206(b) not to be in the Government's best interests, the Government will\nevaluate offers for award purposes by adding the total price for all options to the total price for the basic requirement.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 99%"
+    }
+  ]
+}

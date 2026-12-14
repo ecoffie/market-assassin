@@ -1,0 +1,171 @@
+{
+  "notice_id": "27eba2729a2c4b719fb12d7c18a254e9",
+  "solicitation_number": "15B51727Q00000011",
+  "label": "FDC Houston - 2ND QTR FY27- KOSHER",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "3b2661d32b22819df720173240bd75d879c933449a27e4a0932b3ec1524b4f63",
+      "chars": 2921
+    },
+    {
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "filename": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf",
+      "sha256": "91266e81e406ff2a1dc55d55c24bc5f62b96f645f5eaec811b3216bcb15a51c1",
+      "chars": 43213
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_description",
+      "category": "admin",
+      "sentence": "Each offeror is required per 52.212-3 to complete their representations and certifications via the online Representation and Certification Applications (SAM) at www.sam.gov.",
+      "region": "Notice description @ 45%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "Venders who submit a quote concurs that delivery dates will be met, unless otherwise noted.",
+      "region": "Notice description @ 74%"
+    },
+    {
+      "id": "A03",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "submission",
+      "sentence": "CONTRACTOR IS REQUIRED TO SIGN THIS DOCUMENT AND RETURN 1 COPIES TO\nISSUING OFFICE.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 6%"
+    },
+    {
+      "id": "A04",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "technical",
+      "sentence": "Juice must be tomato\nbased with at least five additional vegetable products in the\njuice.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 24%"
+    },
+    {
+      "id": "A05",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "admin",
+      "sentence": "(3) Prior Approval Required to Hire Subcontractors\nThe Contractor is required to obtain the Contracting Officer's approval prior to engaging in any contractual\nrelationship (Subcontractor) in support of this contract requiring the disclosure of information, documentary material\nand/or records generated under or relating to this contract.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 42%"
+    },
+    {
+      "id": "A06",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "admin",
+      "sentence": "(4) Separation Checklist for Contractor Employees\nThe Contractor shall complete and submit an appropriate separation checklist to the Contracting Officer before\nany employee or Subcontractor employee terminates working on the contract.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 43%"
+    },
+    {
+      "id": "A09",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "admin",
+      "sentence": "The Contractor should maintain copies of certificates as a record of compliance and must submit an email\nnotification annually to the COR verifying that all employees working under this contract have completed the\nrequired privacy and cybersecurity training.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 50%"
+    },
+    {
+      "id": "A11",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "admin",
+      "sentence": "(a) The Contractor must develop and maintain an internal process by which its employees and Subcontractors\nare trained to identify and report the breach, consistent with DOJ Instruction 0900.00.01[5], Reporting and\nResponse Procedures for a Breach of Personally Identifiable Information.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 58%"
+    },
+    {
+      "id": "A16",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "admin",
+      "sentence": "(c) The Contractor shall not retain, use, sell, disseminate, or dispose of any government data/records\nor deliverables without the express written permission of the Contracting Officer or Contracting Officer’s\nRepresentative.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 72%"
+    },
+    {
+      "id": "A20",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "evaluation",
+      "sentence": "The Government will evaluate offers for award purposes by adding the total price for all options\nto the total price for the basic requirement.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 98%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "Deliveries will be from Jan 01, 2027, to Jan 15, 2027 . Deliveries will be made to the Food Service Warehouse at 2502 Center Street, Houston, TX 77007 .",
+      "region": "Notice description @ 6%"
+    },
+    {
+      "id": "A22",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "Please include solicitation number 15B51727Q00000011 on subject line when emailing .",
+      "region": "Notice description @ 12%"
+    },
+    {
+      "id": "A23",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "The deadline for receipt of quotes is on or before December 14, 2026 at 9:00 a.m . Central Standard Time, Email (dcruz-ayala@bop.gov) and (m2khan@bop.gov).",
+      "region": "Notice description @ 34%"
+    },
+    {
+      "id": "A24",
+      "document_id": "notice_description",
+      "category": "pricing",
+      "sentence": "Quoted prices must remain good for 60 days after close of the solicitation.",
+      "region": "Notice description @ 42%"
+    },
+    {
+      "id": "A25",
+      "document_id": "notice_description",
+      "category": "admin",
+      "sentence": "SEND BANKING INFORMATION FOR PAYMENT.",
+      "region": "Notice description @ 58%"
+    },
+    {
+      "id": "A26",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "*Vendor shall return the completed RFQ document and bid sheets when making submissions.",
+      "region": "Notice description @ 65%"
+    },
+    {
+      "id": "A27",
+      "document_id": "notice_description",
+      "category": "evaluation",
+      "sentence": "Evaluation Factors are Price, Past Performance, and Product Conformance.",
+      "region": "Notice description @ 71%"
+    },
+    {
+      "id": "A28",
+      "document_id": "notice_description",
+      "category": "past_performance",
+      "sentence": "FDC Houston will award quoted items to vendors that have a high past performance record IAW FAR 13.106-2(4)(ii) regardless of the quotes with the lowest price.",
+      "region": "Notice description @ 90%"
+    },
+    {
+      "id": "A29",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "submission",
+      "sentence": "NOTE: OFFEROR TO COMPLETE BLOCKS 12, 17, 23, 24 AND 30.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 0%"
+    },
+    {
+      "id": "A30",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "submission",
+      "sentence": "Specify packet size on bid.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 28%"
+    }
+  ]
+}

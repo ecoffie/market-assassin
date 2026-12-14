@@ -1,0 +1,199 @@
+{
+  "notice_id": "56bef52f50984bbb8fcd9f7a076ca3df",
+  "solicitation_number": "191N6526Q0077",
+  "label": "Renovation/converting the existing bath house",
+  "notice_type": "Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "d9ff99fe6eac232a6f115d623eda2f20bd5c3bafd95cd51894f70db7e871b4d5",
+      "chars": 1795
+    },
+    {
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "filename": "191N6526Q0077+toilet+renovation.pdf",
+      "sha256": "07ac79b12e6271b0a64795593520ce1ba100f568ca4f61e707af380a546f2ebd",
+      "chars": 29380
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A02",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "If the file size exceeds 10MB, the submission must be made in separate files and attached to separate emails, each under 10MB.",
+      "region": "Notice description @ 75%"
+    },
+    {
+      "id": "A05",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "submission",
+      "sentence": "SUBMISSION & APPROVAL REQUIREMENTS\nContractor shall submit the following prior to procurement and installation:\n• Material datasheets and catalogues\n• ISI/BIS certificates or equivalent\n• Manufacturer warranty details\n• Sample approvals (where required)\n• Test certificates (where applicable)\nA5.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 24%"
+    },
+    {
+      "id": "A06",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "technical",
+      "sentence": "1.6 Contractor shall provide all labor, materials, supervision, tools, equipment, transportation, testing, permits,\nconsumables, and incidentals necessary to complete the project in accordance with this Statement of Work,\napproved drawings, and Embassy standards.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 32%"
+    },
+    {
+      "id": "A07",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "technical",
+      "sentence": "2.5 Contractor shall protect all existing utilities, structures, pavements, finishes, landscaping, and Government\nFurnished Materials (GFM) from damage during construction activities.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 35%"
+    },
+    {
+      "id": "A08",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "technical",
+      "sentence": "3.2 Demolition and Removal Works\nContractor should carefully demolish and remove all existing components required for execution of the new\nlayout.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 38%"
+    },
+    {
+      "id": "A09",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "technical",
+      "sentence": "• Contractor shall inspect existing ceiling surfaces and repair all damaged plaster, cracks, exposed conduits, and\nsurface defects.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 43%"
+    },
+    {
+      "id": "A10",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "technical",
+      "sentence": "Contractor shall verify existing invert levels and confirm gravity flow prior to installation.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 49%"
+    },
+    {
+      "id": "A11",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "technical",
+      "sentence": "General Requirements\n• All electrical products shall be ISI marked (BIS certified) and/or UL listed and/or CE marked where\navailable.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 52%"
+    },
+    {
+      "id": "A12",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "technical",
+      "sentence": "6.2 One qualified technical supervisor capable of speaking and understanding English shall always remain\npresent at site.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 58%"
+    },
+    {
+      "id": "A13",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "technical",
+      "sentence": "The Contractor shall take all necessary precautions to prevent damage to existing structures, underground\nutilities, pavements, roads, drainage systems, irrigation systems, fences, landscaping, and any other\nGovernment-owned property.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 60%"
+    },
+    {
+      "id": "A14",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "technical",
+      "sentence": "6.7 Defects Liability Period\nThe Contractor shall rectify any defects arising from workmanship or materials within 12 months from the date\nof final acceptance at no additional cost to the Government.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 63%"
+    },
+    {
+      "id": "A15",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "admin",
+      "sentence": "7.2 Security documentation shall be submitted immediately after contract award.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 65%"
+    },
+    {
+      "id": "A16",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "technical",
+      "sentence": "8\n8.3 Mandatory PPE shall include:\n• Hard hats • Safety shoes • High-visibility vests • Safety gloves • Safety glasses • Hearing protection where\nrequired • Respiratory protection where required • Fall protection equipment where required\n8.4 Work may be suspended by the Contracting Officer, COR, POSHO, or APOSHO if unsafe conditions are\nobserved.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 67%"
+    },
+    {
+      "id": "A17",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "technical",
+      "sentence": "9.2 No work shall be performed on Sundays or Embassy holidays without prior approval.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 69%"
+    },
+    {
+      "id": "A18",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "technical",
+      "sentence": "Employee exposed to hazards created by different works environment shall be\nprotected by personal protective equipment.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 76%"
+    },
+    {
+      "id": "A19",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "technical",
+      "sentence": "All workers who are arc welding must use a full-face shield with #10 or darker\nlenses.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 83%"
+    },
+    {
+      "id": "A20",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "technical",
+      "sentence": "Height of the ladder should be at least two feet above the required height for\nthe work.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 89%"
+    },
+    {
+      "id": "A21",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "submission",
+      "sentence": "Quotation is due by 2:00 p.m. (India Time) of August 4, 2026. Your quotation must be submitted\nelectronically to Newdelhibids@state.gov with the subject line “Solicitation No. 191N6526Q0077 existing\nbath house into toilet facility”.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 5%"
+    },
+    {
+      "id": "A22",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "Prospective offerors who wish to participate in the site visit should send an email with their name(s) (as per Aadhaar card) and cell number(s) to kamathsp@state.gov no later than 11:00 a.m. on July 28, 2026.",
+      "region": "Notice description @ 30%"
+    },
+    {
+      "id": "A23",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "All requests for clarification must be submitted in writing via email to kamathsp@state.gov before 3:00 p.m. on July 31, 2026.",
+      "region": "Notice description @ 42%"
+    },
+    {
+      "id": "A24",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "submission",
+      "sentence": "In order for a quotation to be considered, you must also complete and submit the following:\n1. Section-B, Prices/Costs\n2. Section-K, Representations, Certifications and Other Statements of Offeror or Quoter\n3. Section-L, Instructions, conditions, and notices to offerors and quotes\n4. Proof of SAM Registration",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 8%"
+    },
+    {
+      "id": "A25",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "evaluation",
+      "sentence": "The U.S. Government intends to award a contract/purchase order to the responsible company submitting an\nacceptable offer at the lowest price.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 7%"
+    },
+    {
+      "id": "A26",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "admin",
+      "sentence": "Offerors shall be registered in the SAM (System for Award Management) database at https://www.sam.gov\nprior to submittal of their offer.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 10%"
+    },
+    {
+      "id": "A27",
+      "document_id": "923f64db255c4f7e8586e333e767eaa1",
+      "category": "pricing",
+      "sentence": "6.3 Contractor shall include all mobilization, demobilization, overheads, profits, transportation, equipment,\ntesting, and incidental expenses within the contract price.",
+      "region": "191N6526Q0077+toilet+renovation.pdf @ 58%"
+    }
+  ]
+}

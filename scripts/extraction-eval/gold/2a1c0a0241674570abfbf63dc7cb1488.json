@@ -1,0 +1,176 @@
+{
+  "notice_id": "2a1c0a0241674570abfbf63dc7cb1488",
+  "solicitation_number": "FA560626QA022",
+  "label": "Purchase of snow removal trucks",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "94179e0e88672eea487dff222c79e9f1ac8c9030ebcfaa706f4028378ffb013d",
+      "chars": 26038
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "9e94035b7e2ab680ecd6afc56e0d8bb6422ef3ee65d22277e8f3c053435db221",
+      "chars": 458
+    },
+    {
+      "document_id": "723cad7f344d42d0a7a18ab4ae5367a9",
+      "filename": "Combined_Synopsis_Solicitation+FA560626QA022.pdf",
+      "sha256": "f2c38fa62f1179e153247690766714aecd85554aecf78a9a5452a003a7a95b67",
+      "chars": 26040
+    },
+    {
+      "document_id": "a60dde8b08a449ca9cc1341819fb038a",
+      "filename": "Charateristics+Snow+Removal+Trucks.pdf",
+      "sha256": "d3c7693a5491108c81fec466f7e470fc3df2c8e82dbfa84914a94db844e4a298",
+      "chars": 80
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A02",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "All\nrequired adjustments on vehicles and equipment shall be performed in advance and shall be included in the offer.",
+      "region": "Notice SOW text @ 9%"
+    },
+    {
+      "id": "A03",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The trucks shall be delivered with all attachments installed and ready to use for snow removal.",
+      "region": "Notice SOW text @ 9%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Each truck shall be\ndelivered with a compatible trailer.",
+      "region": "Notice SOW text @ 9%"
+    },
+    {
+      "id": "A05",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "All items shall meet the requirements of the local German road traffic regulations, general work\nsafety regulations and UVV (Unfallverhuetungsvorschrift/Accident Prevention Regulation, single and\ncombination).",
+      "region": "Notice SOW text @ 10%"
+    },
+    {
+      "id": "A08",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Before consulting with an ombudsman, interested parties must first address their concerns, issues,\ndisagreements, and/or recommendations to the contracting officer for resolution.",
+      "region": "Notice SOW text @ 32%"
+    },
+    {
+      "id": "A11",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Unique Entity Identifier (UEI): Quoters must have an active UEI in SAM.gov.",
+      "region": "Notice SOW text @ 44%"
+    },
+    {
+      "id": "A12",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "CAGE Code: Quoters must have an active CAGE code.",
+      "region": "Notice SOW text @ 44%"
+    },
+    {
+      "id": "A13",
+      "document_id": "notice_sow",
+      "category": "pricing",
+      "sentence": "SECTION 7 – QUOTATION PREPARATION INSTRUCTIONS per RFO 52.212-1\nQuoters shall provide:\n• \tPrice/cost information for each CLIN.",
+      "region": "Notice SOW text @ 44%"
+    },
+    {
+      "id": "A14",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Quoters must\ncomplete only the representations cited in Section 10A.",
+      "region": "Notice SOW text @ 50%"
+    },
+    {
+      "id": "A16",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Required Representations – Return any fill-in provisions with the quote that are not already certified in\nSAM, if they are certified in your active SAM registration, that will be sufficient.",
+      "region": "Notice SOW text @ 50%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The contractor will be asked to provide instruction/training on the equipment\nupon delivery.",
+      "region": "Notice SOW text @ 10%"
+    },
+    {
+      "id": "A22",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The vehicles may not exceed 500 KM.",
+      "region": "Notice SOW text @ 11%"
+    },
+    {
+      "id": "A23",
+      "document_id": "notice_sow",
+      "category": "evaluation",
+      "sentence": "Best value is defined\nas the lowest-priced quotation that meets the criteria for responsiveness and responsibility.",
+      "region": "Notice SOW text @ 17%"
+    },
+    {
+      "id": "A24",
+      "document_id": "notice_sow",
+      "category": "evaluation",
+      "sentence": "All submitted proposals will be subject to evaluation for quoter’s responsibility using the guidance\nand general standards set forth at RFO 9.104-1.",
+      "region": "Notice SOW text @ 19%"
+    },
+    {
+      "id": "A25",
+      "document_id": "notice_sow",
+      "category": "pricing",
+      "sentence": "A quote’s Total Evaluated Price (TEP) will be determined by populating the pricing table in “Section 4\nDESCRIPTION/STATEMENT OF WORK (SOW/PWS/SOO)” of the combined synopsis/solicitation.",
+      "region": "Notice SOW text @ 23%"
+    },
+    {
+      "id": "A26",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "SAM Registration (RFO 4.203): All quoters must be registered and active in the System for Award Management\n(SAM.gov) at the time of quotation submission and at time of award, unless an exception at RFO 4.203-1(b)\napplies.",
+      "region": "Notice SOW text @ 42%"
+    },
+    {
+      "id": "A27",
+      "document_id": "notice_sow",
+      "category": "submission",
+      "sentence": "• \tIn sufficient detail, a description of the products being provided.\nNote: Simply restating the requirement as it is written in the solicitation and/or copying and pasting\npictures from a website does NOT constitute “sufficient detail”.",
+      "region": "Notice SOW text @ 45%"
+    },
+    {
+      "id": "A28",
+      "document_id": "notice_sow",
+      "category": "submission",
+      "sentence": "Quotation Due Date/Time: \t16 July 26 no later than 1200 CEST (Central European Summer Time)\nSubmission Method: \t[X] Email to: Contract Specialist and Contracting Officer",
+      "region": "Notice SOW text @ 46%"
+    },
+    {
+      "id": "A29",
+      "document_id": "notice_sow",
+      "category": "submission",
+      "sentence": "Questions Due (Q&A): \tSubmitted in writing by 6 July 26 no later than 1200 CEST",
+      "region": "Notice SOW text @ 47%"
+    }
+  ]
+}

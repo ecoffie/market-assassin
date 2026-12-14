@@ -1,0 +1,183 @@
+{
+  "notice_id": "3da53a436f4a445aa7b883ae12656dab",
+  "solicitation_number": "15B11326Q00000013",
+  "label": "DAIRY 1ST QTR FY27",
+  "notice_type": "Presolicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "ab9ba44a0210b0e679ff69bbd47f7b1ff695feba283c47ba8acf1803123e2978",
+      "chars": 3503
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "e7fa671ec88da31bfac03d22b29b8e5d108d48fe1293f7b67e3a6d5ee6bfcd1f",
+      "chars": 2609
+    },
+    {
+      "document_id": "272c654a767e48e590216c26da28dab9",
+      "filename": "DAIRY+15B11326Q00000013+1ST+QTR+FY27.pdf",
+      "sha256": "4722b074903cf96da7e7100717ed9ec9dfaaf63440e7de8bc85ae6f69cfa0070",
+      "chars": 13230
+    },
+    {
+      "document_id": "977845fc412f40888304f756b8c150f5",
+      "filename": "DAIRY+SOW.docx",
+      "sha256": "2a974dde8c3db220b11666c308d8b8c9e02bb4c0580e90b513370b2f0099d522",
+      "chars": 3505
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Dairy, Milk, Pasteurized, Milk (Whole), No Flavor, shall meet all specified requirements in CID A-A-20338A, Group I - Pasteurized, Type A - Milk, Flavor 5 - Other (as specified by the purchaser – No Flavor), Packaging size c - 236.6 ml (8 fl oz) aseptic package or d - 236.6 ml (8 fl oz) plastic bottle, Agricultural practice (1) - Conventional).",
+      "region": "Notice SOW text @ 26%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Milk must comply with all criteria of the definition and standard of identity in 21 CFR§131.110.",
+      "region": "Notice SOW text @ 36%"
+    },
+    {
+      "id": "A03",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "*Each individual package must be marked with the kosher certification hechsher.",
+      "region": "Notice SOW text @ 43%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Dairy, Cottage Cheese, Cultured or Acidified, Unflavored, Small or Large Curd, Once the cottage cheese is packaged, the cottage cheese must have a remaining shelf life of at least 60 days.",
+      "region": "Notice SOW text @ 48%"
+    },
+    {
+      "id": "A05",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The dairy products must have an acceptable expiration date of ten days after the date of delivery.",
+      "region": "Notice SOW text @ 66%"
+    },
+    {
+      "id": "A07",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The contractor shall adhere to all regulations prescribed by the institution and the Federal Bureau of Prisons for the safety, custody, and conduct of inmates.",
+      "region": "Notice SOW text @ 95%"
+    },
+    {
+      "id": "A08",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "Offerors MUST include their Data Universal Number System (DUNS) number in their offers.",
+      "region": "Notice description @ 36%"
+    },
+    {
+      "id": "A10",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "Offers shall be received on or before the deadline of SEPTEMBER 10, 2026, 4:00pm Eastern Standard Time.",
+      "region": "Notice description @ 92%"
+    },
+    {
+      "id": "A12",
+      "document_id": "272c654a767e48e590216c26da28dab9",
+      "category": "submission",
+      "sentence": "NAME UEI#, PHONE#, POC E-MAIL ON FRONT\nPAGE OF BIDS\nVENDORS MUST BE REGISTER UNDER NAICS\nCODE IN BOX 10 FOR BIDS TO BE ACCEPTED.",
+      "region": "DAIRY+15B11326Q00000013+1ST+QTR+FY27.pdf @ 15%"
+    },
+    {
+      "id": "A14",
+      "document_id": "272c654a767e48e590216c26da28dab9",
+      "category": "technical",
+      "sentence": "The period of the contract shall be 6OCT26 to 29DEC26.",
+      "region": "DAIRY+15B11326Q00000013+1ST+QTR+FY27.pdf @ 66%"
+    },
+    {
+      "id": "A15",
+      "document_id": "272c654a767e48e590216c26da28dab9",
+      "category": "submission",
+      "sentence": "Kosher Certification must be supplied with the quote.",
+      "region": "DAIRY+15B11326Q00000013+1ST+QTR+FY27.pdf @ 67%"
+    },
+    {
+      "id": "A18",
+      "document_id": "272c654a767e48e590216c26da28dab9",
+      "category": "technical",
+      "sentence": "In addition to the CID requirements, the product\nshall be Certified Kosher Dairy by a nationally accepted Orthodox\nKashrut Organization.",
+      "region": "DAIRY+15B11326Q00000013+1ST+QTR+FY27.pdf @ 76%"
+    },
+    {
+      "id": "A20",
+      "document_id": "272c654a767e48e590216c26da28dab9",
+      "category": "technical",
+      "sentence": "ALL ORDERS SHALL BE DELIVERED IN EXACT QUANTITIES\nANY CHANGES TO LINE ITEMS DESCRIPTION OR QUANTITIES WILL NOT BE CONSIDERED.",
+      "region": "DAIRY+15B11326Q00000013+1ST+QTR+FY27.pdf @ 86%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "Only electronic quotes send by E-mail will be accepted and should be sent to bkeifer@bop.gov .",
+      "region": "Notice description @ 96%"
+    },
+    {
+      "id": "A22",
+      "document_id": "272c654a767e48e590216c26da28dab9",
+      "category": "submission",
+      "sentence": "NOTE: OFFEROR TO COMPLETE BLOCKS 12, 17, 23, 24 AND 30.",
+      "region": "DAIRY+15B11326Q00000013+1ST+QTR+FY27.pdf @ 1%"
+    },
+    {
+      "id": "A23",
+      "document_id": "272c654a767e48e590216c26da28dab9",
+      "category": "submission",
+      "sentence": "AFTER THE BID DEADLINE, YOU WILL RECEIVE AN E-MAIL\nSTATING WHAT YOU WERE LOWEST BIDDER FOR. YOU\nWILL BE ASK TO RESPOND TO THE E-MAIL. FAILURE TO\nRESPOND WILL RESULT IN AWARD GOING TO THE NEXT\nLOWEST BIDDER.",
+      "region": "DAIRY+15B11326Q00000013+1ST+QTR+FY27.pdf @ 68%"
+    },
+    {
+      "id": "A24",
+      "document_id": "notice_description",
+      "category": "evaluation",
+      "sentence": "The government will award the offerors responsible whose offer, conforming to the solicitation, are the best overall value to the government, regarding price, delivery, and past performance.",
+      "region": "Notice description @ 60%"
+    },
+    {
+      "id": "A25",
+      "document_id": "notice_description",
+      "category": "admin",
+      "sentence": "All potential offerors are required to complete the annual representations and certifications electronically via the online Representations and Certifications Application (ORCA).",
+      "region": "Notice description @ 42%"
+    },
+    {
+      "id": "A26",
+      "document_id": "notice_sow",
+      "category": "pricing",
+      "sentence": "Therefore, initial quote should contain the quoter’s best terms from a cost or price standpoint.",
+      "region": "Notice SOW text @ 13%"
+    },
+    {
+      "id": "A27",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The vendor would be obliged to respond and replace such product within 24 hours.",
+      "region": "Notice SOW text @ 72%"
+    }
+  ]
+}
