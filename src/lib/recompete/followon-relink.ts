@@ -64,7 +64,7 @@ export interface RelinkRow {
   reason: string;
   similarity: number | null;
   family: string | null;
-  /** What apply would upsert: set for changed and newly_linked, null otherwise. */
+  /** The follow-on row for the new link: set for changed and newly_linked, null otherwise. Nothing here writes it. */
   new_row: CapturedFollowOn | null;
   /** The deterministic stored-link checks run on the NEW link (changed / newly_linked only). Consistent is not "right": it takes the hand sample. */
   new_link_checks?: Record<CheckName, CheckResult> | null;
@@ -342,49 +342,4 @@ export function publicRow(r: RelinkRow) {
     old_piid: r.old_piid, old_data_source: r.old_data_source, new_piid: r.new_piid, new_outcome: r.new_outcome,
     reason_code: r.reason_code, similarity: r.similarity, new_link_verdict: r.new_link_verdict ?? null,
   };
-}
-
-/* ------------------------------------------------------------------------------------------------------------------ *
- * Writer. Only the apply path calls it; planning never does. Every write is a compare-and-set or an upsert of the row
- * the validated plan holds.
- * ------------------------------------------------------------------------------------------------------------------ */
-
-export interface RelinkWriter {
-  upsertFollowOn(row: CapturedFollowOn): Promise<void>;
-  /** Clear the link on one row, only if it still carries `expectedPredecessor`. Returns whether a row changed. */
-  clearLink(contractId: string, expectedPredecessor: string): Promise<boolean>;
-}
-
-export interface WriteSet {
-  upserts: CapturedFollowOn[];
-  clears: Array<{ contract_id: string; expected_predecessor: string; old_followon_captured_at: string | null }>;
-  /** Proposed new links the deterministic checks flag. Neither written nor used to clear the old link: left for the hand check. */
-  held_back_suspect: number;
-}
-
-/**
- * The exact writes a plan implies: upsert the new row for changed and newly_linked; clear the old link for changed and
- * removed. A proposed new link the stored-link checks mark `suspect` is held back whole (no upsert, and its old link is
- * not cleared on its account), so a link the checks reject is never written on the finder's word alone.
- */
-export function writeSetOf(plan: Pick<RelinkPlan, 'rows'>): WriteSet {
-  const upserts = new Map<string, CapturedFollowOn>();
-  const clears: WriteSet['clears'] = [];
-  let held = 0;
-  for (const r of plan.rows) {
-    const proposes = r.action === 'changed' || r.action === 'newly_linked';
-    if (proposes && r.new_link_verdict === 'suspect') { held++; continue; }
-    if (proposes && r.new_row) upserts.set(r.new_row.contract_id, r.new_row);
-    if ((r.action === 'changed' || r.action === 'removed') && r.contract_id && r.parent_piid) {
-      clears.push({ contract_id: r.contract_id, expected_predecessor: r.parent_piid, old_followon_captured_at: r.old_followon_captured_at });
-    }
-  }
-  return { upserts: [...upserts.values()], clears, held_back_suspect: held };
-}
-
-export async function applyWriteSet(ws: WriteSet, w: RelinkWriter): Promise<{ upserted: number; cleared: number; clear_skipped: number }> {
-  let upserted = 0, cleared = 0, clear_skipped = 0;
-  for (const row of ws.upserts) { await w.upsertFollowOn(row); upserted++; }
-  for (const c of ws.clears) { if (await w.clearLink(c.contract_id, c.expected_predecessor)) cleared++; else clear_skipped++; }
-  return { upserted, cleared, clear_skipped };
 }

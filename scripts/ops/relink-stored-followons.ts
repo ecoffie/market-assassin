@@ -1,7 +1,6 @@
 /**
  * Re-link stored follow-on links (#3153, #3171): recompute every stored link with the current finder and report what
- * would change. DRY RUN is the default and writes NOTHING to the database. The write path exists only behind the apply
- * flag, needs a plan file a dry run produced, and is not part of any dry run.
+ * would change. READ-ONLY: this script has no write path and nothing in it can modify the database.
  *
  *   # dry run (read-only on the database; calls the public USAspending API)
  *   npx tsx --env-file=.env.local scripts/ops/relink-stored-followons.ts
@@ -9,9 +8,6 @@
  *
  *   # dry run from a snapshot of the rows (no database access at all)
  *   npx tsx scripts/ops/relink-stored-followons.ts --snapshot <rows.json>
- *
- *   # write: ONLY after Eric's approval of a reviewed dry-run plan (this script's PR is HIGH: bulk writes)
- *   npx tsx --env-file=.env.local scripts/ops/relink-stored-followons.ts --apply --plan <plan.json> --expect-writes <N> --approved-by <name>
  *
  * Dry run: reads every stored link (`predecessor_piid` set) and its parent row, runs `findFollowOnAnyWinner` (the finder
  * the sync uses) on each parent, and prints per-row old vs new link with the reason, and counts of kept / changed /
@@ -22,32 +18,28 @@
  * per-row plan goes OUTSIDE the repository (~/.mindy-private/) with a .meta.json holding git sha and sha256. Post
  * counts and the sample only; keep the plan private.
  *
- * Apply: re-checks the plan's sha256 and age, refuses unless --expect-writes equals the plan's write count, saves the
- * old link values to a rollback file first, then upserts the new follow-on rows and clears old link fields with a
- * compare-and-set. It never deletes a row. Unknown is never zero: a failed lookup leaves the row alone.
+ * Unknown is never zero: a failed lookup leaves the row alone.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash } from 'node:crypto';
 import { execSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { findFollowOnAnyWinner } from '../../src/lib/recompete/find-followon-any';
 import {
-  applyWriteSet, LINK_SELECT, norm, PARENT_SELECT, planRelink, publicRow, seededSample, writeSetOf,
-  type Finder, type RelinkParent, type RelinkPlan, type RelinkWriter, type StoredLink,
+  LINK_SELECT, norm, PARENT_SELECT, planRelink, publicRow, seededSample,
+  type Finder, type RelinkParent, type RelinkPlan, type StoredLink,
 } from '../../src/lib/recompete/followon-relink';
 import { CAPTURED_FOLLOW_ON_SOURCES } from '../../src/lib/recompete/unverified-follow-on';
-import type { CapturedFollowOn } from '../../src/lib/recompete/find-followon';
 
 const PAGE = 999;
-const MAX_PLAN_AGE_MS = 48 * 3_600_000;
 
 interface Snapshot { links: StoredLink[]; parents: RelinkParent[]; unlinked?: RelinkParent[]; unlinked_population?: number | null }
 
 function parseArgs(argv: string[]) {
-  const KNOWN_BOOL = new Set(['--dry-run', '--apply']);
-  const KNOWN_VAL = new Set(['--snapshot', '--unlinked-limit', '--sample', '--seed', '--concurrency', '--limit-links', '--out', '--plan', '--expect-writes', '--approved-by']);
+  const KNOWN_BOOL = new Set(['--dry-run']);
+  const KNOWN_VAL = new Set(['--snapshot', '--unlinked-limit', '--sample', '--seed', '--concurrency', '--limit-links', '--out']);
   const vals = new Map<string, string>();
   const bools = new Set<string>();
   for (let i = 0; i < argv.length; i++) {
@@ -67,20 +59,14 @@ function parseArgs(argv: string[]) {
     if (!Number.isInteger(n) || n < min || n > max) fail(`${k} must be a whole number ${min}..${max} (got "${raw}")`);
     return n;
   };
-  const apply = bools.has('--apply');
-  if (apply && bools.has('--dry-run')) fail('--dry-run and --apply are mutually exclusive');
   return {
-    apply,
     snapshot: vals.get('--snapshot'),
     unlinkedLimit: int('--unlinked-limit', 500, 0, 5000),
     sample: int('--sample', 30, 1, 500),
     seed: vals.get('--seed') ?? 'relink-followons-v1',
     concurrency: int('--concurrency', 3, 1, 8),
     limitLinks: int('--limit-links', 0, 0, 100000),
-    out: vals.get('--out') ?? join(homedir(), '.mindy-private', `followon-relink-${new Date().toISOString().slice(0, 10)}${apply ? '-applied' : ''}.json`),
-    plan: vals.get('--plan'),
-    expectWrites: vals.has('--expect-writes') ? int('--expect-writes', 0, 0, 1_000_000) : undefined,
-    approvedBy: vals.get('--approved-by'),
+    out: vals.get('--out') ?? join(homedir(), '.mindy-private', `followon-relink-${new Date().toISOString().slice(0, 10)}.json`),
   };
 }
 function fail(msg: string): never { console.error(msg); process.exit(2); }
@@ -172,6 +158,7 @@ function printReport(plan: RelinkPlan, a: ReturnType<typeof parseArgs>) {
   const v = plan.new_link_validation;
   console.log(`\nNEW LINKS vs the stored-link checks (${v.proposed} proposed: changed + newly linked): suspect ${v.suspect} · unchecked ${v.unchecked} · consistent ${v.consistent}`);
   console.log(`  fails: ${Object.entries(v.fails).map(([k, n]) => `${k} ${n}`).join(' · ')}`);
+  console.log(`  strict reading (no bridge allowance): ${v.starts_over_30d_before_parent_end} start more than 30 days before the parent's end`);
   console.log('\nREASONS:');
   for (const [k, v] of Object.entries(plan.reason_codes).sort()) console.log(`  ${k}: ${v}`);
   const changed = plan.rows.filter((r) => r.action === 'changed');
@@ -190,52 +177,12 @@ async function dryRun(a: ReturnType<typeof parseArgs>) {
   printReport(plan, a);
   const body = JSON.stringify({ at: nowIso, seed: a.seed, source: a.snapshot ? 'snapshot' : 'database', counts: plan.counts, by_data_source: plan.by_data_source, reason_codes: plan.reason_codes, new_link_validation: plan.new_link_validation, rows: plan.rows }, null, 1) + '\n';
   writePrivate(a.out, body);
-  const ws = writeSetOf(plan);
-  writePrivate(`${a.out}.meta.json`, JSON.stringify({ script: 'scripts/ops/relink-stored-followons.ts', git_sha: gitSha(), output: a.out, output_sha256: sha256(body), write_set: { upserts: ws.upserts.length, clears: ws.clears.length, held_back_suspect: ws.held_back_suspect, total: ws.upserts.length + ws.clears.length } }, null, 1) + '\n');
-  console.log(`\nwrote ${a.out} (+ .meta.json). An apply of this plan would make ${ws.upserts.length} upserts and ${ws.clears.length} link clears (${ws.held_back_suspect} proposed links held back as suspect). NOTHING was written to the database.`);
-}
-
-function supabaseWriter(db: SupabaseClient): RelinkWriter {
-  return {
-    async upsertFollowOn(row: CapturedFollowOn) {
-      const { error } = await db.from('recompete_opportunities').upsert(row, { onConflict: 'contract_id' });
-      if (error) throw new Error(`upsert ${row.contract_id}: ${error.message}`);
-    },
-    async clearLink(contractId: string, expectedPredecessor: string) {
-      const { count, error } = await db.from('recompete_opportunities').update({ predecessor_piid: null, followon_captured_at: null }, { count: 'exact' }).eq('contract_id', contractId).eq('predecessor_piid', expectedPredecessor);
-      if (error) throw new Error(`clear ${contractId}: ${error.message}`);
-      if (typeof count !== 'number') throw new Error(`clear ${contractId}: the affected-row count was unavailable`);
-      return count === 1;
-    },
-  };
-}
-
-async function apply(a: ReturnType<typeof parseArgs>) {
-  if (!a.plan) fail('apply needs --plan <plan.json> from a dry run');
-  if (a.expectWrites === undefined) fail('apply needs --expect-writes <N>, the total of upserts + clears the dry run reported');
-  if (!a.approvedBy) fail('apply needs --approved-by <name>');
-  const metaPath = `${a.plan}.meta.json`;
-  if (!existsSync(a.plan!) || !existsSync(metaPath)) fail('plan file or its .meta.json is missing');
-  const body = readFileSync(a.plan!, 'utf8');
-  const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as { output_sha256?: string; write_set?: { total?: number } };
-  if (meta.output_sha256 !== sha256(body)) fail('plan file does not match its recorded sha256: it was edited after the dry run');
-  const plan = JSON.parse(body) as { at: string; source: string; rows: RelinkPlan['rows'] };
-  if (Date.now() - Date.parse(plan.at) > MAX_PLAN_AGE_MS) fail('plan is older than 48 hours: re-run the dry run');
-  const ws = writeSetOf(plan);
-  const total = ws.upserts.length + ws.clears.length;
-  if (total !== a.expectWrites || total !== meta.write_set?.total) fail(`--expect-writes ${a.expectWrites} does not match the plan (${total} writes: ${ws.upserts.length} upserts + ${ws.clears.length} clears)`);
-
-  const db = dbClient();
-  const rollback = `${a.out}.rollback.jsonl`;
-  writePrivate(rollback, ws.clears.map((c) => JSON.stringify({ contract_id: c.contract_id, predecessor_piid: c.expected_predecessor, followon_captured_at: c.old_followon_captured_at })).join('\n') + '\n');
-  console.log(`APPLY by ${a.approvedBy}: ${ws.upserts.length} upserts, ${ws.clears.length} link clears. Old link values saved to ${rollback}. Rows are never deleted.`);
-  const result = await applyWriteSet(ws, supabaseWriter(db));
-  writePrivate(`${a.out}.result.json`, JSON.stringify({ approved_by: a.approvedBy, git_sha: gitSha(), plan_sha256: meta.output_sha256, ...result, at: new Date().toISOString() }, null, 1) + '\n');
-  console.log(`done: upserted ${result.upserted}, cleared ${result.cleared}, clear skipped (row changed since the plan) ${result.clear_skipped}. Verify against the live table; a runner "ok" is not proof.`);
+  writePrivate(`${a.out}.meta.json`, JSON.stringify({ script: 'scripts/ops/relink-stored-followons.ts', git_sha: gitSha(), output: a.out, output_sha256: sha256(body) }, null, 1) + '\n');
+  console.log(`\nwrote ${a.out} (+ .meta.json). NOTHING was written to the database.`);
 }
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  await (args.apply ? apply(args) : dryRun(args));
+  await dryRun(args);
 }
 main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });

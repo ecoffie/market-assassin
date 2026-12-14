@@ -7,8 +7,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FindAnyResult } from './find-followon-any';
 import type { FollowOnCandidate } from './followon-match';
 import {
-  applyWriteSet, LINK_SELECT, PARENT_SELECT, pickParent, planRelink, publicRow, seededSample, writeSetOf,
-  type Finder, type RelinkParent, type RelinkWriter, type StoredLink,
+  LINK_SELECT, PARENT_SELECT, pickParent, planRelink, publicRow, seededSample,
+  type Finder, type RelinkParent, type StoredLink,
 } from './followon-relink';
 
 const NOW = '2026-12-14T00:00:00.000Z';
@@ -62,9 +62,7 @@ describe('planRelink: per-row old vs new link', () => {
   it('an outage is never read as "no follow-on": a failed lookup does not remove the link', async () => {
     const plan = await planRelink({ links: [link('F1', 'P-FAIL')], parents: [parent('P-FAIL')], nowIso: NOW, find: finderOf({ 'P-FAIL': failed }) });
     expect(plan.counts).toMatchObject({ removed: 0, lookup_failed: 1 });
-    const ws = writeSetOf(plan);
-    expect(ws.clears).toEqual([]);
-    expect(ws.upserts).toEqual([]);
+    expect(plan.rows[0]).toMatchObject({ action: 'lookup_failed', new_piid: null, new_row: null });
   });
 
   it('a search too large to read whole gets its own code, apart from an outage', async () => {
@@ -101,8 +99,7 @@ describe('planRelink: per-row old vs new link', () => {
     });
     expect(plan.rows.map((r) => [r.old_piid, r.action])).toEqual([['A1', 'changed'], ['B1', 'removed']]);
     expect(plan.counts.new_links_distinct).toBe(1);
-    expect(writeSetOf(plan).upserts).toHaveLength(1);
-    expect(writeSetOf(plan).clears.map((c) => c.contract_id)).toEqual(['CONT_AWD_A1', 'CONT_AWD_B1']);
+    expect(plan.rows.filter((r) => r.new_row).map((r) => r.contract_id)).toEqual(['CONT_AWD_A1']);
   });
 
   it('matches PIIDs ignoring case and punctuation, and calls the finder once per parent', async () => {
@@ -136,51 +133,12 @@ describe('planRelink: newly linked is measured on a sample and never invented', 
     });
     expect(withSample.counts).toMatchObject({ newly_linked: 1, still_unlinked: 1, unlinked_examined: 2, unlinked_population: 67_007, kept: 1 });
     expect(withSample.rows.find((r) => r.action === 'newly_linked')).toMatchObject({ contract_id: null, parent_piid: 'UNLINKED-HIT', new_piid: 'NEWAWARD3' });
-    expect(writeSetOf(withSample).upserts.map((u) => u.piid)).toEqual(['NEWAWARD3']);
-  });
-});
-
-describe('writes: nothing is written unless a plan is applied, and only what the plan holds', () => {
-  const recorder = () => {
-    const calls: string[] = [];
-    const w: RelinkWriter = {
-      upsertFollowOn: async (r) => { calls.push(`upsert ${r.piid}`); },
-      clearLink: async (id, pred) => { calls.push(`clear ${id} ${pred}`); return !id.endsWith('STALE'); },
-    };
-    return { calls, w };
-  };
-
-  it('planning never touches a writer (a plan is data only)', async () => {
-    const { calls } = recorder();
-    await planRelink({ links: [link('C1', 'PARENT-C1'), link('R1', 'P-R')], parents: [parent('PARENT-C1'), parent('P-R')], nowIso: NOW, find: finderOf({ 'PARENT-C1': ok('NEWAWARD1'), 'P-R': unknown() }) });
-    expect(calls).toEqual([]);
-  });
-
-  it('the write set is upserts for changed and newly linked, clears for changed and removed, and nothing for kept / unresolved / failed', async () => {
-    const plan = await planRelink({
-      links: [link('K1', 'P-K'), link('C1', 'PARENT-C1'), link('R1', 'P-R'), link('U1', 'P-U'), link('F1', 'P-F')],
-      parents: [parent('P-K'), parent('PARENT-C1'), parent('P-R'), parent('P-F')],
-      unlinked: [parent('UNLINKED-HIT')], nowIso: NOW,
-      find: finderOf({ 'P-K': ok('K1'), 'PARENT-C1': ok('NEWAWARD1'), 'P-R': unknown(), 'P-F': failed, 'UNLINKED-HIT': ok('NEWAWARD2') }),
-    });
-    const ws = writeSetOf(plan);
-    expect(ws.upserts.map((u) => u.piid).sort()).toEqual(['NEWAWARD1', 'NEWAWARD2']);
-    expect(ws.clears.map((c) => c.contract_id).sort()).toEqual(['CONT_AWD_C1', 'CONT_AWD_R1']);
-    expect(ws.held_back_suspect).toBe(0);
-    const { calls, w } = recorder();
-    expect(await applyWriteSet(ws, w)).toEqual({ upserted: 2, cleared: 2, clear_skipped: 0 });
-    expect(calls).toHaveLength(4);
-  });
-
-  it('a clear is a compare-and-set: a row that changed since the plan is skipped and counted, not overwritten', async () => {
-    const { w } = recorder();
-    const r = await applyWriteSet({ upserts: [], held_back_suspect: 0, clears: [{ contract_id: 'X_STALE', expected_predecessor: 'P', old_followon_captured_at: null }, { contract_id: 'Y', expected_predecessor: 'P', old_followon_captured_at: null }] }, w);
-    expect(r).toEqual({ upserted: 0, cleared: 1, clear_skipped: 1 });
+    expect(withSample.rows.filter((r) => r.new_row).map((r) => r.new_row!.piid)).toEqual(['NEWAWARD3']);
   });
 });
 
 describe('validation of the proposed new links', () => {
-  it('a new link that starts long before the parent ended is flagged, held back from the write set, and its old link is left alone', async () => {
+  it('a new link that starts long before the parent ended is flagged suspect', async () => {
     const early = { ...award('NEWAWARD1'), start: '2024-01-01' };
     const find: Finder = async () => ({ status: 'ok', outcome: 'kept', award: early, similarity: 0.7, family: 'same_uei', reasons: ['x'], runner_up: null });
     const plan = await planRelink({ links: [link('C1', 'PARENT-C1')], parents: [parent('PARENT-C1')], nowIso: NOW, find });
@@ -188,19 +146,19 @@ describe('validation of the proposed new links', () => {
     expect(plan.rows[0].new_link_checks?.starts_after_parent_end).toBe('fail');
     expect(plan.new_link_validation).toMatchObject({ proposed: 1, suspect: 1, consistent: 0 });
     expect(plan.new_link_validation.fails.starts_after_parent_end).toBe(1);
-    expect(writeSetOf(plan)).toMatchObject({ upserts: [], clears: [], held_back_suspect: 1 });
+    expect(plan.new_link_validation.starts_over_30d_before_parent_end).toBe(1);
   });
 
-  it('a clean new link is consistent and written', async () => {
+  it('a clean new link is consistent', async () => {
     const one = await planRelink({ links: [link('C1', 'PARENT-C1')], parents: [parent('PARENT-C1')], nowIso: NOW, find: finderOf({ 'PARENT-C1': ok('NEWAWARD1') }) });
     expect(one.rows[0].new_link_verdict).toBe('consistent');
-    expect(writeSetOf(one).upserts).toHaveLength(1);
+    expect(one.new_link_validation).toMatchObject({ proposed: 1, suspect: 0, consistent: 1, starts_over_30d_before_parent_end: 0 });
   });
 
   describe('one award can follow only one parent', () => {
     const better = (piid: string, similarity: number): FindAnyResult => ({ ...ok(piid), similarity });
 
-    it('the better match keeps the award; the other stored link is removed, never written as a duplicate', async () => {
+    it('the better match keeps the award; the other stored link is removed', async () => {
       const plan = await planRelink({
         links: [link('C1', 'PARENT-A1'), link('C2', 'PARENT-B1')], parents: [parent('PARENT-A1'), parent('PARENT-B1')], nowIso: NOW,
         find: finderOf({ 'PARENT-A1': better('SAMEAWARD', 0.4), 'PARENT-B1': better('SAMEAWARD', 0.7) }),
@@ -210,7 +168,6 @@ describe('validation of the proposed new links', () => {
       expect(by['PARENT-A1']).toMatchObject({ action: 'removed', new_piid: null, new_row: null, reason_code: 'award_claimed_by_better_parent' });
       expect(plan.new_link_validation.fails.not_duplicate).toBe(0);
       expect(plan.counts.new_links_distinct).toBe(1);
-      expect(writeSetOf(plan).upserts).toHaveLength(1);
     });
 
     it('an existing stored link wins a tie, then the lower parent PIID', async () => {
@@ -267,17 +224,12 @@ describe('CLI safety', () => {
   const run = (args: string[], env: Record<string, string> = {}) =>
     spawnSync(tsx, [script, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', ...env }, timeout: 60_000 });
 
-  it('apply without a plan, a write count and an approver refuses before it opens any database connection', () => {
-    for (const args of [['--apply'], ['--apply', '--plan', '/nonexistent.json'], ['--apply', '--plan', '/nonexistent.json', '--expect-writes', '1']]) {
+  it('has no write path: --apply, --go and any other unknown argument are refused', () => {
+    for (const args of [['--apply'], ['--go'], ['--plan', 'x.json'], ['--approved-by', 'me']]) {
       const r = run(args);
       expect(r.status, args.join(' ')).toBe(2);
-      expect(r.stderr).toMatch(/needs|missing/);
+      expect(r.stderr).toMatch(/unknown argument/);
     }
-  });
-
-  it('refuses dry-run together with apply, and unknown arguments', () => {
-    expect(run(['--dry-run', '--apply']).status).toBe(2);
-    expect(run(['--go']).status).toBe(2);
   });
 
   it('a dry run with no database credentials and a snapshot plans, writes only a private plan file, and says nothing was written', () => {
@@ -295,18 +247,6 @@ describe('CLI safety', () => {
       expect(existsSync(out) && existsSync(`${out}.meta.json`)).toBe(true);
       const plan = JSON.parse(readFileSync(out, 'utf8'));
       expect(plan.rows[0]).toMatchObject({ action: 'removed', reason_code: 'parent_has_no_end_date' });
-    } finally { rmSync(dir, { recursive: true, force: true }); }
-  });
-
-  it('apply refuses a plan edited after its dry run', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'relink-'));
-    try {
-      const plan = join(dir, 'plan.json');
-      writeFileSync(plan, JSON.stringify({ at: new Date().toISOString(), rows: [] }));
-      writeFileSync(`${plan}.meta.json`, JSON.stringify({ output_sha256: 'deadbeef', write_set: { total: 0 } }));
-      const r = run(['--apply', '--plan', plan, '--expect-writes', '0', '--approved-by', 'test', '--out', join(dir, 'o.json')]);
-      expect(r.status).toBe(2);
-      expect(r.stderr).toMatch(/edited after the dry run/);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });
