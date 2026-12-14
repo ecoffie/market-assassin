@@ -1,0 +1,1824 @@
+{
+  "meta": {
+    "audit_date": "2026-12-14",
+    "auditor": "Antigravity (non-Claude independent reviewer)",
+    "source_file": "scripts/record-errors-eval/fresh-labels.json",
+    "base_commit": "f87a97909",
+    "blind_protocol": "All cases labelled blind from record fields alone (errors and excluded stripped before reading); blind labels were locked before unblinding and not modified afterward.",
+    "counts": {
+      "total": 87,
+      "agree": 75,
+      "disagree": 12,
+      "audit_excluded": 6,
+      "existing_excluded": 9,
+      "agree_both_error": 25,
+      "agree_both_clean": 48,
+      "agree_both_excluded": 2,
+      "scored_by_both": 74,
+      "scored_by_both_agree": 73,
+      "disagree_error_vs_clean": 1,
+      "disagree_existing_excluded_audit_scored": 7,
+      "disagree_audit_excluded_existing_scored": 4,
+      "same_verdict_error_field_diffs": 2
+    }
+  },
+  "cases": [
+    {
+      "idx": 1,
+      "id": "CONT_AWD_80JSC026FA092_8000_80JSC024DA028_8000",
+      "piid": "80JSC026FA092",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Space biomanufacturing of nanoscale stem cell secretomes under 541713/AR12 is a defensible R&D neighbour."
+      },
+      "existing_label": {
+        "verdict": "excluded",
+        "errors": [],
+        "excluded": "NAICS 541713 nanotech vs biotech R&D: unclear"
+      },
+      "agreement": "disagree",
+      "disagreement_type": "existing_excluded_audit_clean",
+      "field_diff": false
+    },
+    {
+      "idx": 2,
+      "id": "CONT_AWD_95332426C0003_9543_-NONE-_-NONE-",
+      "piid": "95332426C0003",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Millennium Challenge Corporation platform hosting and support at UMich matches 518210/R499 and Ann Arbor PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 3,
+      "id": "CONT_AWD_36C24626N0888_3600_36C24623D0065_3600",
+      "piid": "36C24626N0888",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "VA laundry contingency services match 812332/S209 and Richmond VA PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 4,
+      "id": "CONT_AWD_SPE8E326FBC4H_9700_SPE8E326D0010_9700",
+      "piid": "SPE8E326FBC4H",
+      "blind_label": {
+        "verdict": "uncertain",
+        "fields": [],
+        "reason": "Electronic mortise lockset (Schlage AD-250) under vehicle-default 423610/5680 is borderline between electrical building hardware and hardware code 5340."
+      },
+      "existing_label": {
+        "verdict": "excluded",
+        "errors": [],
+        "excluded": "lockset under 5680 vs 5340: catalog convention unclear"
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 5,
+      "id": "CONT_AWD_36C24826P0587_3600_-NONE-_-NONE-",
+      "piid": "36C24826P0587",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "GE CT scanner tube and gasket repair matches 811210/J065 and Cape Coral FL PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 6,
+      "id": "CONT_AWD_SPE8E926P0079_9700_-NONE-_-NONE-",
+      "piid": "SPE8E926P0079",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Centrifugal housing matches fan/blower manufacturing 333413 and PSC 4140."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 7,
+      "id": "CONT_AWD_HC105026F0007_9700_HC105023D0003_9700",
+      "piid": "HC105026F0007",
+      "blind_label": {
+        "verdict": "uncertain",
+        "fields": [],
+        "reason": "Opaque codename \"GOLDEN FORGE\" does not describe the work enough to verify codes."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "disagree",
+      "disagreement_type": "existing_clean_audit_excluded",
+      "field_diff": false
+    },
+    {
+      "idx": 8,
+      "id": "CONT_AWD_N0038326FNV02_9700_N0038325GNV01_9700",
+      "piid": "N0038326FNV02",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Power supply for NAVSUP matches aircraft parts 336413 and nonrotating electrical converters 6130."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 9,
+      "id": "CONT_AWD_15USEA26F00000061_1542_15UC0C25D00000681_1542",
+      "piid": "15USEA26F00000061",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Pre-cut kits for Unicor/DLA from Blind Industries of Maryland match 315210/8305."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 10,
+      "id": "CONT_AWD_19GE5026F0251_1900_19GE5022D0031_1900",
+      "piid": "19GE5026F0251",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "recipient"
+        ],
+        "reason": "Placeholder recipient \"MISCELLANEOUS FOREIGN AWARDEES\" (with RecipLoc DC) is an error under the standard."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient",
+            "why": "Reporting placeholder MISCELLANEOUS FOREIGN AWARDEES, not the vendor paid."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 11,
+      "id": "CONT_AWD_70Z03826PW0000002_7008_-NONE-_-NONE-",
+      "piid": "70Z03826PW0000002",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "naics",
+          "psc"
+        ],
+        "reason": "HC-27J aircraft technical publications coded as Custom Computer Programming (541511) and Business Application Software (7A21)."
+      },
+      "existing_label": {
+        "verdict": "excluded",
+        "errors": [],
+        "excluded": "description truncated"
+      },
+      "agreement": "disagree",
+      "disagreement_type": "existing_excluded_audit_error",
+      "field_diff": false
+    },
+    {
+      "idx": 12,
+      "id": "CONT_AWD_HC108426F3003_9700_N6600126A0051_9700",
+      "piid": "HC108426F3003",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Microsoft products via Dell match Software Publishers 511210 and Business Application Software 7A21."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 13,
+      "id": "CONT_AWD_SPE7L326P1045_9700_-NONE-_-NONE-",
+      "piid": "SPE7L326P1045",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Vehicular seat matches 336360 and PSC 2540."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 14,
+      "id": "CONT_AWD_47QMCA26F11ZU_4732_47QMCA23D000H_4732",
+      "piid": "47QMCA26F11ZU",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "4X2 maintenance truck with crane and 11 ft body (25-26k GVWR) is a heavy-duty truck purchase matching 336120/2320."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 15,
+      "id": "CONT_AWD_205AE926F00067_2050_2032H523D00007_2050",
+      "piid": "205AE926F00067",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "IBM SME personnel supporting IRS accounting software match 541519 and IT app support labor DA01."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 16,
+      "id": "CONT_AWD_1331L526F13OS0401_1301_1331L523A13OS0066_1301",
+      "piid": "1331L526F13OS0401",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Charge card program and executive administrative support match 541611/R707."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 17,
+      "id": "CONT_AWD_SPE8E826P0436_9700_-NONE-_-NONE-",
+      "piid": "SPE8E826P0436",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Electric water heater matches PSC 4520 and defensible commercial machinery NAICS 333310."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 18,
+      "id": "CONT_AWD_70RFP426FRE700032_7001_70RFP421DE7000002_7001",
+      "piid": "70RFP426FRE700032",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Armed PSO guard services in Oklahoma match 561612/S206 and Oklahoma City OK PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 19,
+      "id": "CONT_AWD_15BBNF26F00000022_1540_15B70022D00000020_1540",
+      "piid": "15BBNF26F00000022",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "pop"
+        ],
+        "reason": "On-site electrical room investigation at FCI Atlanta (GA) has PoP recorded as Washington, DC (vendor/HQ location)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_state",
+            "why": "Emergency investigation of an electrical room at FCI Atlanta; the PoP is the A&E firm's own city (Washington, DC)."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 20,
+      "id": "CONT_AWD_15B61626F00000009_1540_15BFA023D00000016_1540",
+      "piid": "15B61626F00000009",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Medical and dental assistant staffing at FCC Victorville matches 561320/Q201 and Victorville CA PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 21,
+      "id": "CONT_AWD_SPE4AX26F9370_9700_SPE4AX25D9406_9700",
+      "piid": "SPE4AX26F9370",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Fluid filter from CFM International for DLA Aviation matches aircraft engine parts 336412/2915."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 22,
+      "id": "CONT_AWD_SPE2D826F08B6_9700_SPE2DX22D0069_9700",
+      "piid": "SPE2D826F08B6",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "DLA Pharmaceutical Prime Vendor order to AmerisourceBergen matches 325411 (FAR nonmanufacturer rule) and 6505."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 23,
+      "id": "CONT_AWD_28321326FAC021027_2800_28321321AC0240012_2800",
+      "piid": "28321326FAC021027",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "SSA NY disability medical case file reviews by a physician match 621111/Q999 and Mamaroneck NY PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 24,
+      "id": "CONT_AWD_HT001426PE012_9700_-NONE-_-NONE-",
+      "piid": "HT001426PE012",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Third party collection agency for DHA matches 561440/R705."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 25,
+      "id": "CONT_AWD_SPE8E326FBCMH_9700_SPE8E326D0010_9700",
+      "piid": "SPE8E326FBCMH",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc",
+          "naics"
+        ],
+        "reason": "Compressors coded under Misc Construction Materials (5680) and Electrical Apparatus Wholesalers (423610) instead of compressors (4310/333912)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "Compressors coded 5680 miscellaneous construction materials; compressors are 4310."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": true
+    },
+    {
+      "idx": 26,
+      "id": "CONT_AWD_SPE30026FWPX0_9700_SPE30022DA001_9700",
+      "piid": "SPE30026FWPX0",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "naics"
+        ],
+        "reason": "Frozen beef chuck short ribs coded as Commercial Bakeries (311812)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "why": "Beef short ribs coded NAICS 311812 commercial bakeries; meat is 3116xx."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 27,
+      "id": "CONT_AWD_140M0126P0015_1435_-NONE-_-NONE-",
+      "piid": "140M0126P0015",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Lab analysis of offshore Texas mineral cores performed in Tampa, FL matches 541715/B529 and Tampa PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 28,
+      "id": "CONT_AWD_SPE30026F1C6L_9700_SPE30022DA001_9700",
+      "piid": "SPE30026F1C6L",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "naics"
+        ],
+        "reason": "Frozen boneless beef ribeye roll coded as Commercial Bakeries (311812)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "why": "Beef ribeye coded NAICS 311812 commercial bakeries."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 29,
+      "id": "CONT_AWD_75H70926F07025_7527_75H70923D00016_7527",
+      "piid": "75H70926F07025",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Billings Area IHS option exercise for Northern Cheyenne Service Unit (Lame Deer, MT) to LabCorp matches 621511/Q301."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 30,
+      "id": "CONT_AWD_SPE2D826F13A2_9700_SPE2DX22D0069_9700",
+      "piid": "SPE2D826F13A2",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "DLA Pharmaceutical Prime Vendor order to AmerisourceBergen matches 325411/6505."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 31,
+      "id": "CONT_AWD_HT001126FE003_9700_HT001123G0001_9700",
+      "piid": "HT001126FE003",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Multiple blood products from American Red Cross match 621991 and defensible medical supply PSC 6515."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "Blood products coded 6515 surgical instruments; blood products are 6506."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "disagree",
+      "disagreement_type": "existing_error_audit_clean",
+      "field_diff": false
+    },
+    {
+      "idx": 32,
+      "id": "CONT_AWD_FA853826F0006_9700_FA853824D0012_9700",
+      "piid": "FA853826F0006",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "Depot-level maintenance and condemnation of F-15 central computers coded under product supply PSC 1270 instead of maintenance/repair J012."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "Depot-level maintenance of F-15 computers coded 1270 (a product code); repair is a J code."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 33,
+      "id": "CONT_AWD_SPE2D826FBA25_9700_SPE2DX22D0010_9700",
+      "piid": "SPE2D826FBA25",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "DLA Pharmaceutical Prime Vendor order to AmerisourceBergen matches 325411/6505."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 34,
+      "id": "CONT_AWD_70B04C26F00000822_7014_47QTCA25D00C1_4732",
+      "piid": "70B04C26F00000822",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "naics",
+          "psc"
+        ],
+        "reason": "Procurement of safety equipment and training coded as Electronic Computer Manufacturing (334111) and Equipment Testing (H242)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "A purchase of safety equipment and training coded H242, a fire-safety equipment TESTING service."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": true
+    },
+    {
+      "idx": 35,
+      "id": "CONT_AWD_36C25026N0168_3600_36C25026D0024_3600",
+      "piid": "36C25026N0168",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "In-home sleep study with physician raw-data review for Ann Arbor VAMC performed remotely by Columbus OH provider matches 621610/Q403."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 36,
+      "id": "CONT_AWD_1202SC26M0374_12C2_1202SC22T2400_12C2",
+      "piid": "1202SC26M0374",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "USFS wildfire incident order (UTFIF = Fishlake NF, UT) to forestry firm matches 115310/F003 and Monroe UT PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 37,
+      "id": "CONT_AWD_36C24826F0084_3600_36F79723D0108_3600",
+      "piid": "36C24826F0084",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Sleep study monitor watches from Itamar Medical match 334510/6515."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 38,
+      "id": "CONT_AWD_80TECH26FA226_8000_80TECH26AA002_8000",
+      "piid": "80TECH26FA226",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Microsoft software licenses via IT reseller match standard 541519 and SaaS PSC DA10."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 39,
+      "id": "CONT_AWD_36C24426P0318_3600_-NONE-_-NONE-",
+      "piid": "36C24426P0318",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Triennial electrical inspection matches PSC H961 and defensible industrial repair/maint NAICS 811310."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 40,
+      "id": "CONT_AWD_1305M326F0195_1330_1305M424D0026_1330",
+      "piid": "1305M326F0195",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "NOAA Sea Grant professional/technical/management services match 541620/R408 and Silver Spring MD PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 41,
+      "id": "CONT_AWD_SPE8EL26F19WR_9700_SPE8EJ21D0020_9700",
+      "piid": "SPE8EL26F19WR",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "PS31A night vision binoculars coded as Marine Lifesaving and Diving Equipment (4220) instead of night vision (5855)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "Night vision binoculars coded 4220 marine lifesaving and diving; night vision is 5855."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 42,
+      "id": "CONT_AWD_SPE1C126F3000_9700_SPE1C123D0065_9700",
+      "piid": "SPE1C126F3000",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "naics"
+        ],
+        "reason": "TEMPER air-supported military tent coded as Household Furniture Manufacturing (337126) instead of canvas/tents (314910)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "why": "A temper air-supported tent coded NAICS 337126 household furniture; tents are 314910."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 43,
+      "id": "CONT_AWD_19AQMM26F0436_1900_NNG15SD74B_8000",
+      "piid": "19AQMM26F0436",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "Purchase of ADP equipment (hardware) coded as Business Application Software (7A21)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "Purchase of ADP equipment (hardware) coded 7A21 business application software."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 44,
+      "id": "CONT_AWD_SPE30026FWXP9_9700_SPE30022DA001_9700",
+      "piid": "SPE30026FWXP9",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "naics"
+        ],
+        "reason": "Frozen boneless beef ribeye roll coded as Commercial Bakeries (311812)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "why": "Beef ribeye coded NAICS 311812 commercial bakeries."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 45,
+      "id": "CONT_AWD_SPE4A626P9147_9700_-NONE-_-NONE-",
+      "piid": "SPE4A626P9147",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "naics"
+        ],
+        "reason": "Mechanical diaphragm housing from Leslie Controls coded as Power, Distribution, and Specialty Transformer Manufacturing (335311)."
+      },
+      "existing_label": {
+        "verdict": "excluded",
+        "errors": [],
+        "excluded": "diaphragm housing for a valve maker under 6350: unclear"
+      },
+      "agreement": "disagree",
+      "disagreement_type": "existing_excluded_audit_error",
+      "field_diff": false
+    },
+    {
+      "idx": 46,
+      "id": "CONT_AWD_FA239626FB071_9700_FA805522A3003_9700",
+      "piid": "FA239626FB071",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "Laptops (end-user computer hardware) coded as Business Application Software (7A21)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "Laptops coded 7A21 business application software; laptops are 7E20 end-user hardware."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 47,
+      "id": "CONT_AWD_W564KV26CA018_9700_-NONE-_-NONE-",
+      "piid": "W564KV26CA018",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "recipient",
+          "naics"
+        ],
+        "reason": "Placeholder recipient \"MISCELLANEOUS FOREIGN AWARDEES\" and gym building repair/design coded as Fitness and Recreational Sports Centers (713940)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient",
+            "why": "Reporting placeholder MISCELLANEOUS FOREIGN AWARDEES."
+          },
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "why": "A building repair design coded NAICS 713940 fitness centers."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 48,
+      "id": "CONT_AWD_123J1426C0656_12K2_-NONE-_-NONE-",
+      "piid": "123J1426C0656",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Frozen highbush blueberries for USDA food donations match 311411/8915."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 49,
+      "id": "CONT_AWD_N0017426P1114_9700_-NONE-_-NONE-",
+      "piid": "N0017426P1114",
+      "blind_label": {
+        "verdict": "uncertain",
+        "fields": [],
+        "reason": "Opaque description \"MK46\" does not specify the item enough to verify 334220/1260."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "disagree",
+      "disagreement_type": "existing_clean_audit_excluded",
+      "field_diff": false
+    },
+    {
+      "idx": 50,
+      "id": "CONT_AWD_47QMCA26F1FS1_4732_GS30F019DA_4732",
+      "piid": "47QMCA26F1FS1",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "number_of_offers"
+        ],
+        "reason": "Placeholder filler value 999 in number_of_offers."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "offers",
+            "wrong_field": "number_of_offers",
+            "why": "999 offers is the FPDS filler value, not a count."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 51,
+      "id": "CONT_AWD_15M10426FA4700135_1544_15M10421AA4700042_1544",
+      "piid": "15M10426FA4700135",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Generic professional services order to Mayvin for USMS has no clear contradiction with 541330/R699."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 52,
+      "id": "CONT_AWD_36C24726K0095_3600_36C24724D0023_3600",
+      "piid": "36C24726K0095",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Home oxygen and ventilator services match home health equipment rental 532283 and PSC W065."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 53,
+      "id": "CONT_AWD_SPE30026F0JQV_9700_SPE30024DA051_9700",
+      "piid": "SPE30026F0JQV",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "naics"
+        ],
+        "reason": "Frozen raw boneless beef strip steaks coded as Perishable Prepared Food Manufacturing (311991; boxed/cut beef is 311612)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "why": "Beef strip steak coded NAICS 311991 perishable prepared food."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 54,
+      "id": "CONT_AWD_SPE7M526P0379_9700_-NONE-_-NONE-",
+      "piid": "SPE7M526P0379",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Dummy connector plug matches electronic connector manufacturing 334417 and PSC 5935."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 55,
+      "id": "CONT_AWD_SPE2D826F22L6_9700_SPE2DX22D0069_9700",
+      "piid": "SPE2D826F22L6",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "DLA Pharmaceutical Prime Vendor order to AmerisourceBergen matches 325411/6505."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 56,
+      "id": "CONT_AWD_12639526F0120_12K3_12639523A0037_12K3",
+      "piid": "12639526F0120",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "ServiceNow subscription licenses coded under Application Development Support Services (LABOR) (DA01) instead of software/SaaS (DA10/7A21)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "ServiceNow subscription LICENSES coded DA01, application development and support LABOR."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 57,
+      "id": "CONT_AWD_36C24926F0022_3600_47PA0421D0037_4740",
+      "piid": "36C24926F0022",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Utilities natural gas matches 221210/S111."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 58,
+      "id": "CONT_AWD_19E13026F0417_1900_19E13026D0006_1900",
+      "piid": "19E13026F0417",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "recipient"
+        ],
+        "reason": "Placeholder recipient \"MISCELLANEOUS FOREIGN AWARDEES\" (with RecipLoc DC)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "recipient",
+            "wrong_field": "recipient",
+            "why": "Reporting placeholder MISCELLANEOUS FOREIGN AWARDEES."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 59,
+      "id": "CONT_AWD_15B51426F00000081_1540_15BFA022A00000017_1540",
+      "piid": "15B51426F00000081",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "pop"
+        ],
+        "reason": "Unarmed guard services for FCI Seagoville (Texas) have PoP recorded as Sandston, VA (vendor HQ)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_state",
+            "why": "Unarmed guard services for FCI Seagoville (TX office) with the PoP the vendor's own town in VA."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 60,
+      "id": "CONT_AWD_693JJ126P000003_6925_-NONE-_-NONE-",
+      "piid": "693JJ126P000003",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "24-month subscription to IMPLAN datasets and tools matches 513210/DA10."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 61,
+      "id": "CONT_AWD_36C25926N0376_3600_VA797H17D0024_3600",
+      "piid": "36C25926N0376",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "GE imaging preventive maintenance and repair matches maintenance PSC J065; OEM irradiation apparatus NAICS 334517 is a defensible IDV neighbour."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 62,
+      "id": "CONT_AWD_W912CH26CA025_9700_-NONE-_-NONE-",
+      "piid": "W912CH26CA025",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Evaluation system R&D at DETS in Jordan matches 541715/AC12 and Jordan PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 63,
+      "id": "CONT_AWD_6933A226F00098N_6938_693JF725D000034_6938",
+      "piid": "6933A226F00098N",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "MARAD vessel drydock management task order matches ship-management IDV codes 483111/M1PZ and Newport News VA PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 64,
+      "id": "CONT_AWD_36C24926N0054_3600_36C24925A0033_3600",
+      "piid": "36C24926N0054",
+      "blind_label": {
+        "verdict": "uncertain",
+        "fields": [],
+        "reason": "VA VISN 9 hematology equipment/services order to Sysmex (IL) under Q301 with Lincolnshire IL PoP is ambiguous between shipped equipment/reagents vs on-site testing at Quillen VAMC (TN)."
+      },
+      "existing_label": {
+        "verdict": "excluded",
+        "errors": [],
+        "excluded": "hematology reagent rental under Q301: unclear"
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 65,
+      "id": "CONT_AWD_W519TC26FA002_9700_W52P1J19D0051_9700",
+      "piid": "W519TC26FA002",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "200 standard HP EliteBook laptops coded as High Performance Compute (7B20) instead of end-user hardware (7E20/7E21)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "200 HP EliteBook laptops coded 7B20 high-performance compute."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 66,
+      "id": "CONT_AWD_7571TE26F80278_7571_HHSN316201500040W_7529",
+      "piid": "7571TE26F80278",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "Cisco data center networking/switching hardware coded as High Performance Compute (7B20) instead of network/data center hardware (7D20/7C20)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "Cisco data center NETWORKING hardware coded 7B20 high-performance compute; networking is 7G."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 67,
+      "id": "CONT_AWD_28321326FAC071013_2800_28321321AC0740008_2800",
+      "piid": "28321326FAC071013",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "SSA disability medical consultant file reviews match 621112/Q999 and Topeka KS PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 68,
+      "id": "CONT_AWD_W9123726PA011_9700_-NONE-_-NONE-",
+      "piid": "W9123726PA011",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Submersible pumps match PSC 4320 and defensible pump manufacturing NAICS 333996."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 69,
+      "id": "CONT_AWD_SPE30026FZ9SR_9700_SPE30026DA067_9700",
+      "piid": "SPE30026FZ9SR",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "naics"
+        ],
+        "reason": "Frozen raw boneless beef ribeye coded as Perishable Prepared Food Manufacturing (311991; boxed/cut beef is 311612)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "why": "Beef ribeye coded NAICS 311991 perishable prepared food."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 70,
+      "id": "CONT_AWD_HTC71126F7111_9700_HTC71124DW013_9700",
+      "piid": "HTC71126F7111",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "USTRANSCOM ocean freight shipments match 483111/V115."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 71,
+      "id": "CONT_AWD_15JE1R26F00000001_1501_NNG15SC55B_8000",
+      "piid": "15JE1R26F00000001",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "150 laptops, keyboards, and monitors coded as Data Center Products (7C20) instead of end-user hardware (7E20/7E21)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "150 laptops, keyboards and monitors coded 7C20 data center products; end-user hardware is 7E20."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 72,
+      "id": "CONT_AWD_75H70126C00011_7527_-NONE-_-NONE-",
+      "piid": "75H70126C00011",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "White Swan dental clinic ramp and staircase replacement matches 236220/Z2DA and White Swan WA PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 73,
+      "id": "CONT_AWD_140P4326F0029_1443_140P2026D0010_1443",
+      "piid": "140P4326F0029",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Colonial NHP James River shoreline stabilization A/E in Yorktown VA matches 541330/C212 and Yorktown VA PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 74,
+      "id": "CONT_AWD_N0018926FL048_9700_N0018925D0017_9700",
+      "piid": "N0018926FL048",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Precise time clock development post-doc in Washington DC matches 541715/R405."
+      },
+      "existing_label": {
+        "verdict": "excluded",
+        "errors": [],
+        "excluded": "post-doc R&D support under R405: unclear"
+      },
+      "agreement": "disagree",
+      "disagreement_type": "existing_excluded_audit_clean",
+      "field_diff": false
+    },
+    {
+      "idx": 75,
+      "id": "CONT_AWD_15A00026PAQA00161_1560_-NONE-_-NONE-",
+      "piid": "15A00026PAQA00161",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "IBML scanner hardware/software maintenance matches 334118 and IT product code 7E20 (maintenance on 7xxx is not an error per standard)."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 76,
+      "id": "CONT_AWD_SPE8EL26FW0CZ_9700_SPE8EJ21D0022_9700",
+      "piid": "SPE8EL26FW0CZ",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "Vectronix PLRF25C pocket laser rangefinder coded as Marine Lifesaving and Diving Equipment (4220)."
+      },
+      "existing_label": {
+        "verdict": "excluded",
+        "errors": [],
+        "excluded": "PLRF25C may be a personal locator beacon (lifesaving): unclear"
+      },
+      "agreement": "disagree",
+      "disagreement_type": "existing_excluded_audit_error",
+      "field_diff": false
+    },
+    {
+      "idx": 77,
+      "id": "CONT_AWD_HE125426FE164_9700_HE125424D0006_9700",
+      "piid": "HE125426FE164",
+      "blind_label": {
+        "verdict": "uncertain",
+        "fields": [],
+        "reason": "Heart rate monitor system for DoDEA PE classes under U009 (Education/Training) is borderline between athletic hardware purchase and bundled PE curriculum system."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "A heart rate monitor system (a product) coded U009 general education/training services."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "disagree",
+      "disagreement_type": "existing_error_audit_excluded",
+      "field_diff": false
+    },
+    {
+      "idx": 78,
+      "id": "CONT_AWD_SPE8EL26FJ4W5_9700_SPE8EJ21D0025_9700",
+      "piid": "SPE8EL26FJ4W5",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "CPS communication system (CP725) coded as Marine Lifesaving and Diving Equipment (4220) instead of communications equipment (58xx)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "A communication system coded 4220 marine lifesaving and diving."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 79,
+      "id": "CONT_AWD_7571TE26F00354_7571_47QTCA19D00ML_4732",
+      "piid": "7571TE26F00354",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "Computer laptops coded as Compute: Servers (7B22) instead of end-user hardware (7E20/7E21)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "Computer laptops coded 7B22 servers."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 80,
+      "id": "CONT_AWD_SPE8EM26F10C9_9700_SPE8EJ21D0026_9700",
+      "piid": "SPE8EM26F10C9",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "MIRCS mobile mortuary processing area shelter coded as Marine Lifesaving and Diving Equipment (4220)."
+      },
+      "existing_label": {
+        "verdict": "excluded",
+        "errors": [],
+        "excluded": "MIRCS processing area: item unknown"
+      },
+      "agreement": "disagree",
+      "disagreement_type": "existing_excluded_audit_error",
+      "field_diff": false
+    },
+    {
+      "idx": 81,
+      "id": "CONT_AWD_41311426P0015MSP_4100_-NONE-_-NONE-",
+      "piid": "41311426P0015MSP",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Westlaw legal research service renewal under 541199/R418 is a defensible legal-services neighbour."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 82,
+      "id": "CONT_AWD_13ADDC26P0002_1323_-NONE-_-NONE-",
+      "piid": "13ADDC26P0002",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "Redwood RunMyJobs software and maintenance subscription renewal coded as Management Support: Other (R799) instead of IT software/SaaS."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "A software and maintenance subscription renewal coded R799 management support."
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 83,
+      "id": "CONT_AWD_75N98026F00054_7529_75N95021D00011_7529",
+      "piid": "75N98026F00054",
+      "blind_label": {
+        "verdict": "uncertain",
+        "fields": [],
+        "reason": "Opaque description \"SOAR TO #438\" does not state the task order work."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "disagree",
+      "disagreement_type": "existing_clean_audit_excluded",
+      "field_diff": false
+    },
+    {
+      "idx": 84,
+      "id": "CONT_AWD_SPE2D326F0171_9700_SPE2D124D0018_9700",
+      "piid": "SPE2D326F0171",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "ZOLL M330 portable aspirator/ventilator coded as Medical Imaging Equipment (6525) instead of medical equipment (6515)."
+      },
+      "existing_label": {
+        "verdict": "excluded",
+        "errors": [],
+        "excluded": "ventilator assembly under 6525: unclear"
+      },
+      "agreement": "disagree",
+      "disagreement_type": "existing_excluded_audit_error",
+      "field_diff": false
+    },
+    {
+      "idx": 85,
+      "id": "CONT_AWD_75N99026F00019_7529_75N99024D00011_7529",
+      "piid": "75N99026F00019",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "NIH small construction JOC funding matches 236220/Y1JZ and Bethesda MD PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 86,
+      "id": "CONT_AWD_1202SC26M0580_12C2_1202SC21T2437_12C2",
+      "piid": "1202SC26M0580",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "USFS wildfire incident order (CASHF = Shasta-Trinity NF, CA) matches 115310/F003 and Redding CA PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 87,
+      "id": "CONT_AWD_SPE7L126P1972_9700_-NONE-_-NONE-",
+      "piid": "SPE7L126P1972",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Spur gear matches mechanical power transmission manufacturing 333613 and PSC 3020."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    }
+  ]
+}
