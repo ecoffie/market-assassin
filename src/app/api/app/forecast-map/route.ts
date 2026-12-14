@@ -10,7 +10,7 @@
  * Mirrors recompete-map's response contract exactly so the client's toRow renders it with no
  * branching: { success, mode, totalForFilters, totalInView, capped, pins }.
  */
-import { logCoverageGaps } from '@/lib/coverage/log-gap';
+import { logCoverageGaps, marketWideMatches } from '@/lib/coverage/log-gap';
 import { NextRequest, NextResponse } from 'next/server';
 import { getForecastViewportPins, getUnplacedForecastRows } from '@/lib/opportunities/map-data';
 import { mapsForecastRequest, mapsForecastDiscoveryMeta, forecastCoverageUnavailable } from '@/lib/opportunities/maps-forecast-discovery';
@@ -138,8 +138,9 @@ export async function GET(request: NextRequest) {
 
     // Demand for forecast data we do not hold (docs/PLAN-data-coverage-loop.md). Only on the counted response — one per
     // search intent — never on counts=0 pans, which would turn one search into dozens of hits. Fire-and-forget.
-    // Served = market-wide matches for this search (not just pins in view); an unknown count stays unknown.
-    void logCoverageGaps('forecast', 'maps', forecastReq.plan.horizons.forecast.coverageGaps, undefined, noCoverage ? 0 : (typeof totalForFilters === 'number' ? totalForFilters : null));
+    // Served = market-wide matches for this search: pins (any viewport) + location-less rows served in `unplaced`.
+    // An unknown count stays unknown.
+    void logCoverageGaps('forecast', 'maps', forecastReq.plan.horizons.forecast.coverageGaps, undefined, noCoverage ? 0 : marketWideMatches(totalForFilters, unmappedForFilters));
 
     return NextResponse.json({
       success: true,

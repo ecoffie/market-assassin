@@ -102,6 +102,19 @@ export function servedReason(servedRows: number | null | undefined): 'served_row
 }
 
 /**
+ * Market-wide matches for a Maps search = rows WITH a coordinate + rows WITHOUT one (the latter are served in the
+ * `unplaced` list). A missing geocode is not a missing forecast. Both known → their sum. One known and > 0 → that
+ * value (a lower bound, enough to say rows were served). Otherwise UNKNOWN (null), never 0.
+ */
+export function marketWideMatches(mapped: number | null | undefined, unmapped: number | null | undefined): number | null {
+  const ok = (n: number | null | undefined): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+  if (ok(mapped) && ok(unmapped)) return mapped + unmapped;
+  if (ok(mapped) && mapped > 0) return mapped;
+  if (ok(unmapped) && unmapped > 0) return unmapped;
+  return null;
+}
+
+/**
  * Record one served forecast request and the coverage gaps it reported. Never awaited by callers; never throws.
  * Inside a request scope the write is handed to Next's after(), so it completes after the response instead of being
  * cut off when a serverless function returns. Outside one (scripts, tests) it runs as a plain promise.

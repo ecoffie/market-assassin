@@ -4,7 +4,7 @@ const afterCalls = vi.hoisted(() => ({ n: 0, scope: true }));
 vi.mock('next/server', () => ({
   after: vi.fn(() => { if (!afterCalls.scope) throw new Error('after() outside a request scope'); afterCalls.n++; }),
 }));
-import { logCoverageGaps, gapIncrements, normalizeGapToken, REDACTED, MAX_GAPS_PER_CALL, REQUEST_ROW, servedReason, withoutDemandLogging, __resetCoverageLoggerForTests } from './log-gap';
+import { logCoverageGaps, gapIncrements, normalizeGapToken, REDACTED, MAX_GAPS_PER_CALL, REQUEST_ROW, servedReason, marketWideMatches, withoutDemandLogging, __resetCoverageLoggerForTests } from './log-gap';
 
 const okClient = () => ({ rpc: vi.fn().mockResolvedValue({ data: null, error: null }) });
 
@@ -84,6 +84,16 @@ describe('logCoverageGaps — fire-and-forget contract', () => {
     await logCoverageGaps('forecast', 'mcp', [], c, 0);
     await logCoverageGaps('forecast', 'mcp', [], c, 12);
     expect(c.rpc.mock.calls.map((x) => x[1].p_reason)).toEqual(['served_empty', 'served_rows']);
+  });
+  it('Maps served count includes location-less matches (Codex P2 on #3338); unknown stays unknown', () => {
+    expect(marketWideMatches(0, 7)).toBe(7);          // only unmapped matches → rows WERE served
+    expect(servedReason(marketWideMatches(0, 7))).toBe('served_rows');
+    expect(marketWideMatches(5, 2)).toBe(7);
+    expect(marketWideMatches(0, 0)).toBe(0);
+    expect(marketWideMatches(4, null)).toBe(4);       // lower bound is enough to say "served rows"
+    expect(marketWideMatches(null, 3)).toBe(3);
+    expect(marketWideMatches(0, null)).toBeNull();    // could be empty or not: unknown
+    expect(marketWideMatches(null, null)).toBeNull();
   });
   it('a request with one gap sends the request row and the gap row', async () => {
     const c = okClient();
