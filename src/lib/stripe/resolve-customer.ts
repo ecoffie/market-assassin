@@ -26,12 +26,10 @@ import type Stripe from 'stripe';
  *
  * Fetches up to 100 records rather than 1, so the choice is made over the whole set.
  *
- * KNOWN LIMIT — Stripe's `customers.list({ email })` is an EXACT match. Records whose email
- * differs only by case or surrounding whitespace are invisible to it, so this helper cannot
- * unify those. Found while verifying: enroll@itmasterkey.com returns 1 record via the email
- * filter but has siblings visible in a full customer scan. Catching those needs a normalized
- * sweep (lower+trim across all customers), which belongs in the identity work
- * (docs/PRD-identity-model.md), not in a per-request lookup.
+ * CASE — Stripe's `customers.list({ email })` is an EXACT, case-sensitive match, so records
+ * whose email differs only by case were invisible to it. The case-insensitive Search API is
+ * now unioned in (best-effort), which catches those siblings too. Whitespace-only variants
+ * still need the normalized sweep in the identity work (docs/PRD-identity-model.md).
  */
 
 export interface ResolvedCustomer {
@@ -44,6 +42,23 @@ export interface ResolvedCustomer {
 
 const LIVE_STATUSES: Stripe.Subscription.Status[] = ['active', 'trialing'];
 
+/**
+ * Case-insensitive email match via the Search API. Best-effort: Search has a short indexing
+ * lag and its own rate limit, so a failure falls back to the exact-match list alone (the
+ * pre-fix behaviour) rather than failing the caller.
+ */
+async function searchCaseInsensitive(stripe: Stripe, normalized: string): Promise<Stripe.Customer[]> {
+  if (typeof stripe.customers?.search !== 'function') return [];
+  try {
+    const query = `email:'${normalized.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+    const res = await stripe.customers.search({ query, limit: 100 });
+    return res.data;
+  } catch (err) {
+    console.warn('[stripe/resolve-customer] case-insensitive search failed; using exact match only:', err);
+    return [];
+  }
+}
+
 export async function resolveStripeCustomerByEmail(
   stripe: Stripe,
   email: string,
@@ -52,7 +67,15 @@ export async function resolveStripeCustomerByEmail(
   if (!normalized) return { customer: null, all: [], reason: 'none' };
 
   // limit:100 — NEVER limit:1. The whole point is to see the duplicates.
-  const { data: all } = await stripe.customers.list({ email: normalized, limit: 100 });
+  const { data: exact } = await stripe.customers.list({ email: normalized, limit: 100 });
+  // The list filter is CASE-SENSITIVE: a checkout typed as "Jane@example.com" is invisible to
+  // a lookup for "jane@example.com" (Dec 2026: a customer's trial sat on the capitalised record, the
+  // lookup found only an empty lowercase sibling, so Billing showed no plan and no cancel
+  // button). Search IS case-insensitive, so union its matches in.
+  const all = [...exact];
+  for (const c of await searchCaseInsensitive(stripe, normalized)) {
+    if ((c.email || '').toLowerCase().trim() === normalized && !all.some((x) => x.id === c.id)) all.push(c);
+  }
   if (!all.length) return { customer: null, all: [], reason: 'none' };
 
   // Fast path: the common case is still one record.

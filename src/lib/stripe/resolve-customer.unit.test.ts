@@ -132,3 +132,51 @@ describe('resolveStripeCustomerByEmail', () => {
     expect(r.all).toHaveLength(3);
   });
 });
+
+describe('resolveStripeCustomerByEmail — case-insensitive siblings', () => {
+  // REGRESSION (Dec 2026): trial on "Jane@example.com"; an empty
+  // "jane@example.com" record was the only one the case-sensitive list filter returned,
+  // so Billing showed no plan and no Manage / cancel button.
+  function stub(listed: Array<{ id: string; created: number; email: string }>,
+                searched: Array<{ id: string; created: number; email: string }> | 'throws' | 'absent',
+                subs: Record<string, string[]>) {
+    const customers: Record<string, unknown> = { list: vi.fn(async () => ({ data: listed })) };
+    if (searched !== 'absent') {
+      customers.search = vi.fn(async () => {
+        if (searched === 'throws') throw new Error('search unavailable');
+        return { data: searched };
+      });
+    }
+    return {
+      customers,
+      subscriptions: {
+        list: vi.fn(async ({ customer }: { customer: string }) => ({
+          data: (subs[customer] || []).map((status) => ({ status })),
+        })),
+      },
+    } as never;
+  }
+
+  it('finds the capitalised record holding the trial', async () => {
+    const lower = { id: 'cus_lower_empty', created: 200, email: 'jane@example.com' };
+    const upper = { id: 'cus_upper_trial', created: 100, email: 'Jane@example.com' };
+    const r = await resolveStripeCustomerByEmail(
+      stub([lower], [lower, upper], { cus_upper_trial: ['trialing'] }), 'jane@example.com');
+    expect(r.customer!.id).toBe('cus_upper_trial');
+    expect(r.all).toHaveLength(2);
+  });
+
+  it('ignores search hits whose email is not the same address', async () => {
+    const other = { id: 'cus_other', created: 1, email: 'xjane@example.com' };
+    const r = await resolveStripeCustomerByEmail(stub([], [other], { cus_other: ['active'] }), 'jane@example.com');
+    expect(r.customer).toBeNull();
+  });
+
+  it('falls back to the exact-match list when search fails or is unavailable', async () => {
+    const only = { id: 'cus_only', created: 1, email: 'a@b.com' };
+    for (const mode of ['throws', 'absent'] as const) {
+      const r = await resolveStripeCustomerByEmail(stub([only], mode, {}), 'a@b.com');
+      expect(r.customer!.id).toBe('cus_only');
+    }
+  });
+});
