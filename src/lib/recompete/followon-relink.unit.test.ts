@@ -232,6 +232,105 @@ describe('validation of the proposed new links', () => {
       expect(plan.counts.newly_linked).toBe(0);
     });
   });
+
+  describe('same_sub_agency compares the award, not the parent copied onto it', () => {
+    const fromAgency = (piid: string, subAgency: string | null): FindAnyResult => ({ ...ok(piid), award: { ...award(piid), awarding_sub_agency: subAgency } });
+    const planFor = (subAgency: string | null) => planRelink({
+      links: [link('C1', 'PARENT-C1')], parents: [parent('PARENT-C1')], nowIso: NOW, find: finderOf({ 'PARENT-C1': fromAgency('NEWAWARD1', subAgency) }),
+    });
+
+    it('a Navy award for an Army parent is not consistent: it fails the check, is suspect, and is held back from the write set', async () => {
+      const plan = await planFor('Department of the Navy');
+      expect(plan.rows[0].new_row?.awarding_sub_agency).toBe('Department of the Army');
+      expect(plan.rows[0].new_link_checks?.same_sub_agency).toBe('fail');
+      expect(plan.rows[0].new_link_verdict).toBe('suspect');
+      expect(plan.new_link_validation).toMatchObject({ proposed: 1, suspect: 1, consistent: 0 });
+      expect(plan.new_link_validation.fails.same_sub_agency).toBe(1);
+      expect(writeSetOf(plan)).toMatchObject({ upserts: [], clears: [], held_back_suspect: 1 });
+    });
+
+    it('the same sub-agency (case and punctuation aside) is consistent and written', async () => {
+      const plan = await planFor('DEPARTMENT OF THE ARMY');
+      expect(plan.rows[0].new_link_checks?.same_sub_agency).toBe('pass');
+      expect(plan.rows[0].new_link_verdict).toBe('consistent');
+      expect(writeSetOf(plan).upserts).toHaveLength(1);
+    });
+
+    it('an award with no reported sub-agency is unknown, never a pass', async () => {
+      const plan = await planFor(null);
+      expect(plan.rows[0].new_link_checks?.same_sub_agency).toBe('unknown');
+      expect(plan.rows[0].new_link_verdict).toBe('unchecked');
+    });
+
+    it('a newly linked parent is checked the same way', async () => {
+      const plan = await planRelink({ links: [], parents: [], unlinked: [parent('PARENT-U1')], nowIso: NOW, find: finderOf({ 'PARENT-U1': fromAgency('NEWAWARD1', 'Department of the Navy') }) });
+      expect(plan.rows[0]).toMatchObject({ action: 'newly_linked', new_link_verdict: 'suspect' });
+      expect(plan.rows[0].new_link_checks?.same_sub_agency).toBe('fail');
+    });
+  });
+
+  describe('a stored link left in place still owns its award', () => {
+    it('a lookup_failed link owns its award: another parent proposing it is blocked, and nothing is written for either', async () => {
+      const plan = await planRelink({
+        links: [link('NEWAWARD1', 'PARENT-1'), link('OLD2', 'PARENT-2')], parents: [parent('PARENT-1'), parent('PARENT-2')], nowIso: NOW,
+        find: finderOf({ 'PARENT-1': failed, 'PARENT-2': ok('NEWAWARD1') }),
+      });
+      const by = Object.fromEntries(plan.rows.map((r) => [r.parent_piid, r]));
+      expect(by['PARENT-1']).toMatchObject({ action: 'lookup_failed', old_piid: 'NEWAWARD1' });
+      expect(by['PARENT-2']).toMatchObject({ action: 'unresolved', old_piid: 'OLD2', new_piid: null, new_row: null, reason_code: 'award_owned_by_unresolved_link' });
+      expect(by['PARENT-2'].new_link_verdict).toBeUndefined();
+      expect(plan.counts).toMatchObject({ changed: 0, lookup_failed: 1, unresolved: 1, new_links_distinct: 0 });
+      expect(writeSetOf(plan)).toMatchObject({ upserts: [], clears: [] });
+    });
+
+    it('an unresolved link (parent not in the table) owns its award too', async () => {
+      const plan = await planRelink({
+        links: [link('NEWAWARD1', 'PARENT-GONE'), link('OLD2', 'PARENT-2')], parents: [parent('PARENT-2')], nowIso: NOW,
+        find: finderOf({ 'PARENT-2': ok('NEWAWARD1') }),
+      });
+      const by = Object.fromEntries(plan.rows.map((r) => [r.parent_piid, r]));
+      expect(by['PARENT-GONE']).toMatchObject({ action: 'unresolved', reason_code: 'parent_not_in_table' });
+      expect(by['PARENT-2']).toMatchObject({ action: 'unresolved', reason_code: 'award_owned_by_unresolved_link', new_row: null });
+      expect(writeSetOf(plan)).toMatchObject({ upserts: [], clears: [] });
+    });
+
+    it('matches the owned award ignoring case and punctuation', async () => {
+      const plan = await planRelink({
+        links: [link('new-award-1', 'PARENT-1'), link('OLD2', 'PARENT-2')], parents: [parent('PARENT-1'), parent('PARENT-2')], nowIso: NOW,
+        find: finderOf({ 'PARENT-1': failed, 'PARENT-2': ok('NEWAWARD1') }),
+      });
+      expect(plan.rows.find((r) => r.parent_piid === 'PARENT-2')).toMatchObject({ action: 'unresolved', reason_code: 'award_owned_by_unresolved_link' });
+    });
+
+    it('an unlinked parent that would take the owned award stays unlinked', async () => {
+      const plan = await planRelink({
+        links: [link('NEWAWARD1', 'PARENT-1')], parents: [parent('PARENT-1')], unlinked: [parent('PARENT-U1')], nowIso: NOW,
+        find: finderOf({ 'PARENT-1': failed, 'PARENT-U1': ok('NEWAWARD1') }),
+      });
+      expect(plan.rows.find((r) => r.parent_piid === 'PARENT-U1')).toMatchObject({ action: 'still_unlinked', new_piid: null, new_row: null, reason_code: 'award_owned_by_unresolved_link' });
+      expect(plan.counts.newly_linked).toBe(0);
+      expect(writeSetOf(plan).upserts).toEqual([]);
+    });
+
+    it('a blocked change leaves the parent\'s second stored link alone too (it was only to be cleared because of the replacement)', async () => {
+      const plan = await planRelink({
+        links: [link('NEWAWARD1', 'PARENT-1'), link('OLD2', 'PARENT-2'), link('OLD3', 'PARENT-2', { period_of_performance_start: '2026-03-01' })],
+        parents: [parent('PARENT-1'), parent('PARENT-2')], nowIso: NOW,
+        find: finderOf({ 'PARENT-1': failed, 'PARENT-2': ok('NEWAWARD1') }),
+      });
+      expect(plan.rows.filter((r) => r.parent_piid === 'PARENT-2').map((r) => r.action)).toEqual(['unresolved', 'unresolved']);
+      expect(writeSetOf(plan)).toMatchObject({ upserts: [], clears: [] });
+    });
+
+    it('an unrelated award is unaffected by a lookup_failed link', async () => {
+      const plan = await planRelink({
+        links: [link('OLDAWARD1', 'PARENT-1'), link('OLD2', 'PARENT-2')], parents: [parent('PARENT-1'), parent('PARENT-2')], nowIso: NOW,
+        find: finderOf({ 'PARENT-1': failed, 'PARENT-2': ok('NEWAWARD2') }),
+      });
+      expect(plan.rows.find((r) => r.parent_piid === 'PARENT-2')).toMatchObject({ action: 'changed', new_piid: 'NEWAWARD2' });
+      expect(writeSetOf(plan).upserts).toHaveLength(1);
+    });
+  });
 });
 
 describe('report and inputs', () => {

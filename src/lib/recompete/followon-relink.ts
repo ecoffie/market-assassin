@@ -66,6 +66,11 @@ export interface RelinkRow {
   family: string | null;
   /** What apply would upsert: set for changed and newly_linked, null otherwise. */
   new_row: CapturedFollowOn | null;
+  /**
+   * The selected award's own sub-agency as USAspending reports it (changed / newly_linked only). `new_row.awarding_sub_agency` is
+   * copied from the PARENT, so it can never say whether the award is from a different buyer; this field can. null = not reported.
+   */
+  new_award_sub_agency?: string | null;
   /** The deterministic stored-link checks run on the NEW link (changed / newly_linked only). Consistent is not "right": it takes the hand sample. */
   new_link_checks?: Record<CheckName, CheckResult> | null;
   new_link_verdict?: RowVerdict | null;
@@ -210,7 +215,7 @@ export async function planRelink(input: PlanInput): Promise<RelinkPlan> {
         if (l === match) rows.push({ ...base(l), ...common, action: 'kept', reason_code: 'finder_confirms_stored_link', reason: d.reasons.join('; '), new_row: null });
         else rows.push({ ...base(l), ...common, action: 'removed', reason_code: 'another_stored_link_is_confirmed', reason: `the finder names ${newPiid}, which another stored row already is`, new_row: null });
       } else if (l === primaryWhenNoMatch) {
-        rows.push({ ...base(l), ...common, action: 'changed', reason_code: 'finder_names_different_award', reason: d.reasons.join('; '), new_row: d.newRow });
+        rows.push({ ...base(l), ...common, action: 'changed', reason_code: 'finder_names_different_award', reason: d.reasons.join('; '), new_row: d.newRow, new_award_sub_agency: d.award.awarding_sub_agency ?? null });
       } else {
         rows.push({ ...base(l), ...common, action: 'removed', reason_code: 'superseded_by_changed_link', reason: `the finder names ${newPiid}; this row is a second link for the same parent`, new_row: null });
       }
@@ -227,7 +232,7 @@ export async function planRelink(input: PlanInput): Promise<RelinkPlan> {
       const base = { contract_id: null, old_piid: null, old_data_source: null, old_followon_captured_at: null, parent_piid: p.piid, parent_contract_id: p.contract_id, awarding_sub_agency: p.awarding_sub_agency };
       if (d.kind === 'failed') unlinkedRows.push({ ...base, action: 'lookup_failed', new_piid: null, new_outcome: null, reason_code: d.code, reason: d.error, similarity: null, family: null, new_row: null });
       else if (d.kind === 'none') unlinkedRows.push({ ...base, action: 'still_unlinked', new_piid: null, new_outcome: null, reason_code: d.code, reason: d.reason, similarity: d.similarity, family: null, new_row: null });
-      else unlinkedRows.push({ ...base, action: 'newly_linked', new_piid: d.award.piid, new_outcome: d.outcome, reason_code: 'finder_links_unlinked_parent', reason: d.reasons.join('; '), similarity: d.similarity, family: d.family, new_row: d.newRow });
+      else unlinkedRows.push({ ...base, action: 'newly_linked', new_piid: d.award.piid, new_outcome: d.outcome, reason_code: 'finder_links_unlinked_parent', reason: d.reasons.join('; '), similarity: d.similarity, family: d.family, new_row: d.newRow, new_award_sub_agency: d.award.awarding_sub_agency ?? null });
     }
   }
 
@@ -246,7 +251,7 @@ export function attachNewLinkChecks(rows: RelinkRow[], parentById: ReadonlyMap<s
   const proposed = rows.filter((r) => (r.action === 'changed' || r.action === 'newly_linked') && r.new_row);
   const asStored = (r: RelinkRow): StoredLinkRow => ({
     contract_id: r.new_row!.contract_id, piid: r.new_row!.piid, predecessor_piid: r.parent_piid, data_source: r.new_row!.data_source,
-    incumbent_uei: r.new_row!.incumbent_uei, awarding_sub_agency: r.new_row!.awarding_sub_agency, naics_code: r.new_row!.naics_code,
+    incumbent_uei: r.new_row!.incumbent_uei, awarding_sub_agency: r.new_award_sub_agency ?? null, naics_code: r.new_row!.naics_code,
     psc_code: r.new_row!.psc_code, period_of_performance_start: r.new_row!.period_of_performance_start,
   });
   const dup = duplicateCounts(proposed.map(asStored));
@@ -260,12 +265,48 @@ export function attachNewLinkChecks(rows: RelinkRow[], parentById: ReadonlyMap<s
 }
 
 /**
- * One award has one predecessor_piid, so two parents cannot both own it. Of the parents whose finder result names the same
- * award (kept, changed or newly linked), the better match keeps it: the higher similarity, then an existing stored link,
- * then the lower parent PIID. A loser is not linked at all (a stored row is removed, an unlinked parent stays unlinked).
- * Mutates `rows`; returns how many claims lost.
+ * One award has one predecessor_piid, so two parents cannot both own it. Two kinds of claim are resolved here:
+ *
+ * 1. A stored link left in place because its parent could not be searched (`lookup_failed`) or is not in the table
+ *    (`unresolved`) still owns its award. Any OTHER parent whose result would write that award (changed / newly linked) is
+ *    blocked: nothing is written for it and its own stored link is left as stored (`unresolved`), because who the award
+ *    really follows is unknown until the owner's lookup succeeds. Never a "replacement" next to a link the plan promises to keep.
+ * 2. Of the remaining parents whose finder result names the same award (kept, changed or newly linked), the better match keeps
+ *    it: the higher similarity, then an existing stored link, then the lower parent PIID. A loser is not linked at all (a
+ *    stored row is removed, an unlinked parent stays unlinked).
+ *
+ * Mutates `rows`; returns how many claims lost or were blocked.
  */
 export function resolveContestedAwards(rows: RelinkRow[]): number {
+  let lost = 0;
+  const reserved = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if ((r.action === 'lookup_failed' || r.action === 'unresolved') && r.old_piid) {
+      const k = norm(r.old_piid);
+      reserved.set(k, (reserved.get(k) ?? new Set()).add(norm(r.parent_piid)));
+    }
+  }
+  for (const r of rows) {
+    if ((r.action !== 'changed' && r.action !== 'newly_linked') || !r.new_piid) continue;
+    const owners = reserved.get(norm(r.new_piid));
+    if (!owners || [...owners].every((o) => o === norm(r.parent_piid))) continue;
+    const owner = [...owners].find((o) => o !== norm(r.parent_piid))!;
+    const blocked = r.new_piid;
+    r.reason_code = 'award_owned_by_unresolved_link';
+    r.reason = `${blocked} is already linked to ${owner}, whose stored link is left as it is (lookup failed or parent not in the table); one award cannot follow two contracts, so no link is proposed for this parent until that lookup succeeds`;
+    r.new_piid = null; r.new_outcome = null; r.family = null; r.new_row = null; r.new_award_sub_agency = null;
+    r.action = r.action === 'newly_linked' ? 'still_unlinked' : 'unresolved';
+    lost++;
+    // A second stored link of this parent was only to be cleared because the changed link replaced it; with no replacement it stays too.
+    for (const sib of rows) {
+      if (sib.action === 'removed' && sib.reason_code === 'superseded_by_changed_link' && norm(sib.parent_piid) === norm(r.parent_piid)) {
+        sib.action = 'unresolved'; sib.reason_code = 'award_owned_by_unresolved_link';
+        sib.reason = `${blocked} is already linked to ${owner}, so this parent's replacement link is blocked and this second stored link is left as stored`;
+        sib.new_piid = null; sib.new_outcome = null; sib.family = null;
+      }
+    }
+  }
+
   const claims = new Map<string, RelinkRow[]>();
   for (const r of rows) {
     if ((r.action === 'kept' || r.action === 'changed' || r.action === 'newly_linked') && r.new_piid) {
@@ -273,7 +314,6 @@ export function resolveContestedAwards(rows: RelinkRow[]): number {
       claims.set(k, [...(claims.get(k) ?? []), r]);
     }
   }
-  let lost = 0;
   for (const [, group] of [...claims.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     if (new Set(group.map((r) => norm(r.parent_piid))).size < 2) continue;
     const rank = (r: RelinkRow) => [r.similarity ?? -1, r.action === 'kept' ? 1 : 0] as const;
@@ -283,7 +323,7 @@ export function resolveContestedAwards(rows: RelinkRow[]): number {
       const reason = `${r.new_piid} is the better match of ${best.parent_piid}; one award cannot follow two contracts`;
       r.reason_code = 'award_claimed_by_better_parent';
       r.reason = reason;
-      r.new_piid = null; r.new_outcome = null; r.family = null; r.new_row = null;
+      r.new_piid = null; r.new_outcome = null; r.family = null; r.new_row = null; r.new_award_sub_agency = null;
       r.action = r.action === 'newly_linked' ? 'still_unlinked' : 'removed';
       lost++;
     }
