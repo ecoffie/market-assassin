@@ -1,7 +1,7 @@
 /**
  * Re-link of stored follow-on links (#3153, #3171): recompute every stored link with the current finder
- * (`findFollowOnAnyWinner`) and say, per row, what would change. Pure planning plus a gated writer; the IO lives in
- * `scripts/ops/relink-stored-followons.ts`.
+ * (`findFollowOnAnyWinner`) and say, per row, what would change. Pure planning only: nothing here writes (the gated
+ * writer lives in the stacked apply PR, #3457); the IO lives in `scripts/ops/relink-stored-followons.ts`.
  *
  * A stored link is a `recompete_opportunities` row carrying `predecessor_piid`: the follow-on row, pointing at the
  * parent contract it continues. Measured 2026-12-07 (AG-2, #3147): about 84% of the stored links are wrong, and the

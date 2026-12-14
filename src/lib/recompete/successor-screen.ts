@@ -27,11 +27,14 @@ export const BRIDGE_MAX_LEAD_SHARE = 0.2;
 
 const DAY_MS = 86_400_000;
 
-function dayOf(v: string | null | undefined): number {
+/** Days since the epoch for the calendar date in the first 10 characters; NaN for a missing, malformed or impossible date (2024-02-30). */
+export function calendarDay(v: string | null | undefined): number {
   if (!v || !/^\d{4}-\d{2}-\d{2}/.test(v)) return NaN;
-  const t = Date.parse(`${v.slice(0, 10)}T00:00:00Z`);
-  return Number.isFinite(t) ? t / DAY_MS : NaN;
+  const date = v.slice(0, 10);
+  const t = Date.parse(`${date}T00:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === date ? t / DAY_MS : NaN;
 }
+const dayOf = calendarDay;
 
 export type StartVerdict =
   /** Starts no earlier than START_TOLERANCE_DAYS before the parent's end. */

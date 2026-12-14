@@ -55,7 +55,11 @@ export interface FollowOnParentRecord {
   description: string | null;
   place_of_performance_state: string | null;
   period_of_performance_current_end: string | null;
-  /** For the size check. Any of the three missing means the check does not run (unknown is never zero). */
+  /**
+   * For the size check: any of the three missing means that check does not run (unknown is never zero). The start screen
+   * (`successor-screen.ts`) also reads it and fails CLOSED the other way: with this missing, a candidate that starts more
+   * than 30 days before the parent's end cannot be told from an overlapping order and is screened out.
+   */
   period_of_performance_start?: string | null;
   total_obligation?: number | null;
   potential_total_value?: number | null;
