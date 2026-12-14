@@ -897,8 +897,36 @@ Against the v3 table above: below GPT-6 Luna 0.79 and Gemini 4 Neon 0.78, above 
 of any system on the 58 (Gemini 0.126, Luna 0.034 in the archived summaries). Pass marks: **NOT MET** (post-cutoff AUC
 < 0.79; hold-out below the logistic). Ranges overlap everywhere. Outputs: `docs/benchmarks/runs/2026-12-14/hf-p1-tabpfn/`.
 
+### Hugging Face specialist models, rung 1, P5 part A: Granite-Docling v2 on DLA SPE60525R0222 (2026-12-14)
+
+Plan frozen before scoring (`docs/research/hf-specialist-models/p5-plan.md`). CPU, float32, $0. Licenses: both
+Granite-Docling v2 checkpoints Apache-2.0 (IBM); language models Granite 4.0 (IBM); vision encoders SigLIP2 (Google,
+2b; shape match for 500m, origin not named on the card). No Chinese base weights.
+
+| Extractor | Amd 0003 key fields (of 12) | Schedule item fields (of 74) | CPU s/page |
+|---|---|---|---|
+| pdf-parse (production) | 0 | 74 | <1 |
+| granite-docling-v2-500m | 11 | 74 | 79 (median) |
+| granite-docling-v2-2b | running | running | |
+
+500m: pass marks met, narrowly. The only gain is the unreadable amendment page; its one miss puts the issuing office
+code "SPE605" into the blank effective-date block. On this schedule pdf-parse already reads every sampled CLIN field,
+so the "broken CLIN tables" baseline in `candidates.json` does not hold here. A pre-freeze speed test on Amd 0003 page 1
+was seen before freezing (disclosed in the run README). Part B (20 failing SAM RFPs) not run: picking them needs a
+production read or a SAM search, waiting on Eric. Outputs: `docs/benchmarks/runs/2026-12-14/hf-p5-docling/`.
+
+### Hugging Face specialist models, rung 1, P4: checkers on Harness v2 held-out (2026-12-14, blocked)
+
+Checker built, not scored: `scripts/research/hf-specialist-models/p4_checkers.py` (GLiNER large v2.1 @ abd49a1f,
+Apache-2.0, base DeBERTa-v3-large (Microsoft); HHEM-2.1-open @ de9a5e6b, Apache-2.0, base flan-t5-base (Google)).
+Blocked: the raw V1-V8 harness2 held-out transcripts with tool JSON are not in the repo, project files or the MacBook
+folder (only pooled grades are in `docs/benchmarks/harness/heldout-v2-2026-12-11/`). Smoke test on one non-held-out A1
+trace (not scored): 6 of 36 entities and 15 of 26 sentences flagged, mostly generic phrases, so expect a high false
+flag rate. $0.
+
 ## Log
 
+- 2026-12-14: HF specialist P5 part A (CPU, $0): Granite-Docling v2 500m reads 11/12 Amendment 0003 key fields vs pdf-parse 0/12; schedule tie 74/74 (pdf-parse already reads the CLIN tables). One misplaced value (SPE605 as effective date). 2b running. Failure: 2b crashed on the missing density router, runner fixed and restarted. P4 checker built, blocked on held-out transcripts.
 - 2026-12-14: HF specialist P1 (TabPFN-v2, zero training, CPU, $0): post-cutoff 58 AUC 0.75 / Brier skill 0.153 (best calibrated, below Luna 0.79); hold-out 47 AUC 0.67 / -0.009 vs logistic 0.69. NOT MET. Failures on the way: HF hosts blocked until the cloud environment allowed them; npm ci needed Node 24 for the pre-push gate.
 - 2026-12-11: Harness pilot (3 models x 3 arms, B3/B4/B6, 1 run): Mindy-enforced evidence lifted decision-critical facts for Luna 4% to 19%, Haiku 14% to 24%, Opus 20% to 37%; Haiku with the harness beat Opus alone (24% against 20%). Held-out set frozen first.
 - 2026-12-11: T7 extension: 22 setups on one pooled bar (462 answers) plus a thoroughness pass. Opus high 22.8% decision-critical, Mistral Large 4 21.8%, Sonnet 17.9%, Haiku 17.8%, GPT-4o 6.5%. 5 of 451 completed answers judged to have researched enough. gpt-oss-120b: Groq and Bedrock within two points; reasoning setting and research behaviour matter, the host does not.

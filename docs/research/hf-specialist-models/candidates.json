@@ -59,7 +59,7 @@
       "domain": "groundedness_and_harness",
       "rung": 1,
       "est_cost_usd": 20,
-      "status": "queued",
+      "status": "checker built (scripts/research/hf-specialist-models/p4_checkers.py); blocked: raw V1-V8 harness2 held-out transcripts not found",
       "eval_target": "T7 / Harness v2 Frozen Held-Out (H1-H8, 3 runs)",
       "baseline_to_beat": "Claude Opus 5.5 + MCP with 0 invented entities (closing G1v2 'Fort Worth District' check)",
       "models": [
@@ -69,7 +69,8 @@
         "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct",
         "lytang/MiniCheck-Flan-T5-Large",
         "openai/gpt-oss-120b"
-      ]
+      ],
+      "actual_cost_usd": 0
     },
     {
       "id": "P5",
@@ -77,7 +78,7 @@
       "domain": "document_ocr_layout",
       "rung": 1,
       "est_cost_usd": 10,
-      "status": "queued",
+      "status": "part A: 500m met narrowly, 2b running; part B waiting on Eric",
       "eval_target": "DLA SPE60525R0222 (Amd 0003 + 274pp Schedule) + 20 failing SAM RFPs",
       "baseline_to_beat": "pdf-parse (26% readable on font-subset mojibake, broken CLIN tables)",
       "models": [
@@ -85,7 +86,9 @@
         "ibm-granite/granite-docling-v2-2b",
         "ds4sd/SmolDocling-256M-preview",
         "mistralai/Pixtral-12B-2409"
-      ]
+      ],
+      "actual_cost_usd": 0,
+      "result": "Amd 0003: 500m 11/12 key fields vs pdf-parse 0/12; schedule: both 74/74 item fields (pdf-parse already reads the CLIN tables on this document). docs/benchmarks/runs/2026-12-14/hf-p5-docling/"
     },
     {
       "id": "P6",

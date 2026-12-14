@@ -30,7 +30,11 @@ for p in a.pages:
                                                  return_tensors='pt', processor_kwargs={'fine_route': fine})
     t0 = time.time()
     inputs = prep(False)
-    fine = bool(model.model.predict_fine_route(inputs['pixel_values'], inputs['pixel_attention_mask'])[0])
+    # The 2b checkpoint ships no density router (config has no density_router_hidden_size): it always
+    # runs the standard route, so fine_route is recorded as None there.
+    fine = None
+    if getattr(model.config, 'density_router_hidden_size', None):
+        fine = bool(model.model.predict_fine_route(inputs['pixel_values'], inputs['pixel_attention_mask'])[0])
     if fine:
         inputs = prep(True)
     with torch.inference_mode():
