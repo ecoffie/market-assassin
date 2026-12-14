@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FindAnyResult } from './find-followon-any';
 import type { FollowOnCandidate } from './followon-match';
 import {
-  applyWriteSet, attachNewLinkChecks, LINK_SELECT, PARENT_SELECT, pickParent, planRefusal, planRelink, publicRow, rollbackLines, seededSample, writeSetOf,
+  applyWriteSet, attachNewLinkChecks, countOverwrites, LINK_SELECT, PARENT_SELECT, pickParent, PLAN_FORMAT, planRefusal, planRelink, publicRow, rollbackLines, seededSample, uniqueRunName, writeSetOf,
   type Finder, type RelinkParent, type RelinkRow, type RelinkWriter, type StoredLink,
 } from './followon-relink';
 
@@ -485,16 +485,26 @@ describe('ownership of awards left as stored, held-back proposals, and a fail-cl
 
     it('planRefusal rejects a missing, unparseable, future or old at, and a proposed row that is not fully validated', () => {
       const now = Date.parse(NOW);
-      const good = { at: NOW, rows: [{ ...proposed('consistent'), new_award_sub_agency: null, new_award_naics_code: null }] };
+      const full = { format: PLAN_FORMAT, source: 'database', limit_links: 0 };
+      const good = { ...full, at: NOW, rows: [{ ...proposed('consistent'), new_award_sub_agency: null, new_award_naics_code: null }] };
       expect(planRefusal(good, now)).toBeNull();
       for (const at of [undefined, null, '', 'garbage', 12345, '2026-12-20T00:00:00.000Z']) expect(planRefusal({ ...good, at }, now), String(at)).toMatch(/at|future/);
       expect(planRefusal({ ...good, at: '2026-12-10T00:00:00.000Z' }, now)).toMatch(/older than 48 hours/);
-      expect(planRefusal({ at: NOW }, now)).toMatch(/no rows/);
-      expect(planRefusal({ at: NOW, rows: [proposed(undefined)] }, now)).toMatch(/new_link_verdict/);
-      expect(planRefusal({ at: NOW, rows: [proposed('fine')] }, now)).toMatch(/new_link_verdict/);
-      expect(planRefusal({ at: NOW, rows: [{ ...proposed('consistent'), new_row: null }] }, now)).toMatch(/no new row/);
-      expect(planRefusal({ at: NOW, rows: [{ ...proposed('consistent'), new_award_naics_code: undefined }] }, now)).toMatch(/before the award sub-agency and NAICS/);
-      expect(planRefusal({ at: NOW, rows: [{ ...proposed('consistent'), new_award_sub_agency: undefined }] }, now)).toMatch(/before the award sub-agency and NAICS/);
+      expect(planRefusal({ ...full, at: NOW }, now)).toMatch(/no rows/);
+      expect(planRefusal({ ...full, at: NOW, rows: [proposed(undefined)] }, now)).toMatch(/new_link_verdict/);
+      expect(planRefusal({ ...full, at: NOW, rows: [proposed('fine')] }, now)).toMatch(/new_link_verdict/);
+      expect(planRefusal({ ...full, at: NOW, rows: [{ ...proposed('consistent'), new_row: null }] }, now)).toMatch(/no new row/);
+      expect(planRefusal({ ...full, at: NOW, rows: [{ ...proposed('consistent'), new_award_naics_code: undefined }] }, now)).toMatch(/before the award sub-agency and NAICS/);
+      expect(planRefusal({ ...full, at: NOW, rows: [{ ...proposed('consistent'), new_award_sub_agency: undefined }] }, now)).toMatch(/before the award sub-agency and NAICS/);
+    });
+
+    it('planRefusal refuses any plan not built from the full live table in the current format', () => {
+      const now = Date.parse(NOW);
+      const good = { format: PLAN_FORMAT, source: 'database', limit_links: 0, at: NOW, rows: [] as unknown[] };
+      expect(planRefusal(good, now)).toBeNull();
+      for (const format of [undefined, null, 'followon-relink-plan/v2', 'followon-relink-plan/v4', 3]) expect(planRefusal({ ...good, format }, now), String(format)).toMatch(/plan format/);
+      for (const source of [undefined, 'snapshot', 'file', 'DATABASE']) expect(planRefusal({ ...good, source }, now), String(source)).toMatch(/not "database"/);
+      for (const limit_links of [undefined, null, 200, 1, '0']) expect(planRefusal({ ...good, limit_links }, now), String(limit_links)).toMatch(/limited sample/);
     });
   });
 
@@ -509,18 +519,44 @@ describe('ownership of awards left as stored, held-back proposals, and a fail-cl
   });
 
   describe('the rollback file', () => {
-    it('captures cleared links and the rows an upsert overwrites, and notes the rows it creates', async () => {
-      const row = (piid: string) => ({ contract_id: cont(piid), piid, predecessor_piid: 'P' }) as never;
+    const row = (piid: string) => ({ contract_id: cont(piid), piid, predecessor_piid: 'P' }) as never;
+    const existingOnly = (suffix: string, asked: string[][] = []) => ({ readRows: async (ids: string[], cols: string[]) => { asked.push(cols); return ids.filter((i) => i.endsWith(suffix)).map((i) => ({ contract_id: i, piid: 'OLDPIID', predecessor_piid: 'OLDPRED' })); } });
+
+    it('captures cleared links and the rows an upsert overwrites, notes the rows it creates, and counts the overwrites', async () => {
       const ws = { upserts: [row('OVERWRITTEN'), row('CREATED')], clears: [{ contract_id: 'C9', expected_predecessor: 'P9', old_followon_captured_at: '2026-09-15' }], held_back_suspect: 0, held_back_owned: 0 };
       const asked: string[][] = [];
-      const lines = (await rollbackLines(ws, { readRows: async (ids, cols) => { asked.push(cols); return ids.filter((i) => i.endsWith('OVERWRITTEN')).map((i) => ({ contract_id: i, piid: 'OLDPIID', predecessor_piid: 'OLDPRED' })); } })).map((l) => JSON.parse(l));
-      expect(lines).toEqual([
+      const saved = await rollbackLines(ws, existingOnly('OVERWRITTEN', asked));
+      expect(saved.overwritten).toBe(1);
+      expect(saved.lines.map((l) => JSON.parse(l))).toEqual([
         { kind: 'cleared_link', contract_id: 'C9', predecessor_piid: 'P9', followon_captured_at: '2026-09-15' },
         { kind: 'overwritten_row', contract_id: cont('OVERWRITTEN'), row: { contract_id: cont('OVERWRITTEN'), piid: 'OLDPIID', predecessor_piid: 'OLDPRED' } },
         { kind: 'inserted_row', contract_id: cont('CREATED') },
       ]);
       expect(asked[0]).toEqual(['contract_id', 'piid', 'predecessor_piid']);
     });
+
+    it('countOverwrites (the dry run summary) reads only contract_id, in chunks, and counts the upserts that replace an existing row', async () => {
+      const upserts = Array.from({ length: 250 }, (_, i) => row(`A${i}`));
+      const asked: string[][] = [];
+      let reads = 0;
+      const n = await countOverwrites({ upserts }, { readRows: async (ids, cols) => { reads++; asked.push(cols); return ids.filter((i) => Number(i.replace('CONT_AWD_A', '')) % 2 === 0).map((i) => ({ contract_id: i })); } });
+      expect(n).toBe(125);
+      expect(reads).toBe(3);
+      expect(asked.every((c) => c.length === 1 && c[0] === 'contract_id')).toBe(true);
+      expect(await countOverwrites({ upserts: [] }, { readRows: async () => { throw new Error('no read needed'); } })).toBe(0);
+    });
+
+    it('a failed read stops the apply before any write: the pre-image is never skipped', async () => {
+      const ws = { upserts: [row('A')], clears: [], held_back_suspect: 0, held_back_owned: 0 };
+      await expect(rollbackLines(ws, { readRows: async () => { throw new Error('rollback read failed: boom'); } })).rejects.toThrow(/rollback read failed/);
+    });
+  });
+
+  it('a run name is unique per run, so a second apply the same day never overwrites the first one\'s rollback', () => {
+    const a = uniqueRunName('2026-12-14T13:44:05.123Z', true), b = uniqueRunName('2026-12-14T13:44:06.456Z', true);
+    expect(a).toBe('followon-relink-2026-12-14T13-44-05-123Z-applied');
+    expect(a).not.toBe(b);
+    expect(uniqueRunName('2026-12-14T13:44:05.123Z', false)).not.toBe(a);
   });
 });
 
@@ -601,11 +637,12 @@ describe('CLI safety', () => {
   });
 
   const realNow = () => new Date(performance.timeOrigin + performance.now()).toISOString();
-  const signed = (dir: string, body: unknown, writeSet: unknown) => {
+  const full = { format: PLAN_FORMAT, source: 'database', limit_links: 0 };
+  const signed = (dir: string, body: Record<string, unknown>, writeSet: unknown, metaExtra: Record<string, unknown> = full) => {
     const plan = join(dir, 'plan.json');
     const text = JSON.stringify(body);
     writeFileSync(plan, text);
-    writeFileSync(`${plan}.meta.json`, JSON.stringify({ output_sha256: createHash('sha256').update(text).digest('hex'), write_set: writeSet }));
+    writeFileSync(`${plan}.meta.json`, JSON.stringify({ output_sha256: createHash('sha256').update(text).digest('hex'), write_set: writeSet, ...metaExtra }));
     return plan;
   };
   const applyArgs = (plan: string, dir: string, n: number) => ['--apply', '--plan', plan, '--expect-writes', String(n), '--approved-by', 'test', '--out', join(dir, 'o.json')];
@@ -614,7 +651,7 @@ describe('CLI safety', () => {
     const dir = mkdtempSync(join(tmpdir(), 'relink-'));
     try {
       for (const at of [undefined, 'not-a-date', '2099-01-01T00:00:00.000Z']) {
-        const plan = signed(dir, { at, rows: [] }, { upserts: 0, clears: 0, total: 0 });
+        const plan = signed(dir, { ...full, at, rows: [] }, { upserts: 0, clears: 0, total: 0 });
         const r = run(applyArgs(plan, dir, 0));
         expect(r.status, String(at)).toBe(2);
         expect(r.stderr, String(at)).toMatch(/"at" timestamp|future/);
@@ -627,11 +664,45 @@ describe('CLI safety', () => {
     try {
       const rows = [{ action: 'changed', contract_id: 'C1', parent_piid: 'P1', old_followon_captured_at: null, new_piid: 'NEWAWARD1', new_row: { contract_id: 'CONT_NEW', piid: 'NEWAWARD1' }, new_link_verdict: 'consistent', new_award_sub_agency: null, new_award_naics_code: null }];
       for (const recorded of [{ upserts: 2, clears: 0, total: 2 }, { upserts: 1, clears: 0, total: 1 }, { upserts: 1, clears: 1 }]) {
-        const plan = signed(dir, { at: realNow(), rows }, recorded);
+        const plan = signed(dir, { ...full, at: realNow(), rows }, recorded);
         const r = run(applyArgs(plan, dir, 2));
         expect(r.status, JSON.stringify(recorded)).toBe(2);
         expect(r.stderr, JSON.stringify(recorded)).toMatch(/recorded write_set/);
       }
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('apply refuses a plan not built from the full live table, in the current format, even with a valid hash', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'relink-'));
+    try {
+      const zero = { upserts: 0, clears: 0, total: 0 };
+      const cases: Array<[string, Record<string, unknown>, Record<string, unknown> | undefined, RegExp]> = [
+        ['snapshot plan', { ...full, source: 'snapshot', at: realNow(), rows: [] }, { ...full, source: 'snapshot' }, /not "database"/],
+        ['limited plan', { ...full, limit_links: 200, at: realNow(), rows: [] }, { ...full, limit_links: 200 }, /limited sample/],
+        ['no limit recorded', { format: PLAN_FORMAT, source: 'database', at: realNow(), rows: [] }, undefined, /limited sample/],
+        ['old format', { ...full, format: 'followon-relink-plan/v2', at: realNow(), rows: [] }, { ...full, format: 'followon-relink-plan/v2' }, /plan format/],
+        ['no format', { source: 'database', limit_links: 0, at: realNow(), rows: [] }, undefined, /plan format/],
+        ['body fine, meta says snapshot', { ...full, at: realNow(), rows: [] }, { ...full, source: 'snapshot' }, /meta\.json does not say/],
+        ['body fine, meta says limited', { ...full, at: realNow(), rows: [] }, { ...full, limit_links: 5 }, /meta\.json does not say/],
+      ];
+      for (const [name, body, meta, expected] of cases) {
+        const plan = signed(dir, body, zero, meta);
+        const r = run(applyArgs(plan, dir, 0));
+        expect(r.status, name).toBe(2);
+        expect(r.stderr, name).toMatch(expected);
+      }
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('apply never overwrites an earlier apply\'s rollback or result file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'relink-'));
+    try {
+      const plan = signed(dir, { ...full, at: realNow(), rows: [] }, { upserts: 0, clears: 0, total: 0 });
+      writeFileSync(join(dir, 'o.json.rollback.jsonl'), 'earlier rollback\n');
+      const r = run(applyArgs(plan, dir, 0));
+      expect(r.status).toBe(2);
+      expect(r.stderr).toMatch(/already exists/);
+      expect(readFileSync(join(dir, 'o.json.rollback.jsonl'), 'utf8')).toBe('earlier rollback\n');
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 

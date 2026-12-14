@@ -524,16 +524,28 @@ export function writeSetOf(plan: Pick<RelinkPlan, 'rows'>): WriteSet {
 export const MAX_PLAN_AGE_MS = 48 * 3_600_000;
 const MAX_PLAN_SKEW_MS = 5 * 60_000;
 
+/** The plan file format apply accepts. Bump it whenever the meaning of a plan row changes, so an older plan cannot drive a write. */
+export const PLAN_FORMAT = 'followon-relink-plan/v3';
+
+/** `followon-relink-2026-12-14T13-44-05-123Z[-applied]`: unique per run, so a second apply on the same day never overwrites the first one's rollback or result. */
+export function uniqueRunName(nowIso: string, applied: boolean): string {
+  return `followon-relink-${nowIso.replace(/[:.]/g, '-')}${applied ? '-applied' : ''}`;
+}
+
 /**
- * What apply must see in a plan before it trusts it. Returns a refusal, or null. Fails closed: a missing or unparseable `at`
- * is not "fresh", a plan from the future is not fresh, and every proposed row must carry a recognised verdict and the award's
- * own fields (a plan made before those checks compared the parent with itself).
+ * What apply must see in a plan before it trusts it. Returns a refusal, or null. Fails closed: the plan must be the one
+ * format apply knows, built from the full live table (ownership and contest resolution only hold over the whole population,
+ * and a snapshot file is not the database), a missing or unparseable `at` is not "fresh", a plan from the future is not
+ * fresh, and every proposed row must carry a recognised verdict and the award's own fields.
  */
-export function planRefusal(plan: { at?: unknown; rows?: unknown }, nowMs: number): string | null {
+export function planRefusal(plan: { at?: unknown; rows?: unknown; format?: unknown; source?: unknown; limit_links?: unknown }, nowMs: number): string | null {
   const at = typeof plan.at === 'string' ? Date.parse(plan.at) : NaN;
   if (!Number.isFinite(at)) return 'plan has no valid "at" timestamp: re-run the dry run';
   if (at > nowMs + MAX_PLAN_SKEW_MS) return 'plan is dated in the future: re-run the dry run';
   if (nowMs - at > MAX_PLAN_AGE_MS) return 'plan is older than 48 hours: re-run the dry run';
+  if (plan.format !== PLAN_FORMAT) return `plan format ${JSON.stringify(plan.format ?? null)} is not ${PLAN_FORMAT}: re-run the dry run`;
+  if (plan.source !== 'database') return `plan source is ${JSON.stringify(plan.source ?? null)}, not "database": only a dry run on the live table can drive a write`;
+  if (plan.limit_links !== 0) return `plan was built on a limited sample of links (limit_links ${JSON.stringify(plan.limit_links ?? null)}): only a dry run on every stored link can drive a write`;
   if (!Array.isArray(plan.rows)) return 'plan has no rows: re-run the dry run';
   for (const r of plan.rows as RelinkRow[]) {
     if (r.action !== 'changed' && r.action !== 'newly_linked') continue;
@@ -546,22 +558,38 @@ export function planRefusal(plan: { at?: unknown; rows?: unknown }, nowMs: numbe
   return null;
 }
 
+/** The rows an apply's upserts would overwrite, as they are now (read-only). A row not in the map does not exist: the upsert would create it. */
+export async function existingUpsertRows(ws: Pick<WriteSet, 'upserts'>, w: Pick<RelinkWriter, 'readRows'>, columns?: string[]): Promise<Map<string, Record<string, unknown>>> {
+  const existing = new Map<string, Record<string, unknown>>();
+  if (!ws.upserts.length) return existing;
+  const cols = columns ?? Object.keys(ws.upserts[0]);
+  const ids = ws.upserts.map((u) => u.contract_id);
+  for (let i = 0; i < ids.length; i += 100) {
+    for (const row of await w.readRows(ids.slice(i, i + 100), cols)) existing.set(String(row.contract_id), row);
+  }
+  return existing;
+}
+
 /**
  * The rollback file: what apply is about to change, captured before any write. A link it clears is saved as it was; a row an
  * upsert overwrites is saved whole (the columns the upsert sets); a row an upsert creates is noted so it can be found.
+ * `overwritten` is how many upserts replace a row that already exists.
  */
-export async function rollbackLines(ws: WriteSet, w: Pick<RelinkWriter, 'readRows'>): Promise<string[]> {
+export async function rollbackLines(ws: WriteSet, w: Pick<RelinkWriter, 'readRows'>): Promise<{ lines: string[]; overwritten: number }> {
   const lines = ws.clears.map((c) => JSON.stringify({ kind: 'cleared_link', contract_id: c.contract_id, predecessor_piid: c.expected_predecessor, followon_captured_at: c.old_followon_captured_at }));
-  if (ws.upserts.length) {
-    const columns = Object.keys(ws.upserts[0]);
-    const ids = ws.upserts.map((u) => u.contract_id);
-    const existing = new Map<string, Record<string, unknown>>();
-    for (let i = 0; i < ids.length; i += 100) {
-      for (const row of await w.readRows(ids.slice(i, i + 100), columns)) existing.set(String(row.contract_id), row);
-    }
-    for (const id of ids) lines.push(JSON.stringify(existing.has(id) ? { kind: 'overwritten_row', contract_id: id, row: existing.get(id) } : { kind: 'inserted_row', contract_id: id }));
+  const existing = await existingUpsertRows(ws, w);
+  let overwritten = 0;
+  for (const u of ws.upserts) {
+    const row = existing.get(u.contract_id);
+    if (row) overwritten++;
+    lines.push(JSON.stringify(row ? { kind: 'overwritten_row', contract_id: u.contract_id, row } : { kind: 'inserted_row', contract_id: u.contract_id }));
   }
-  return lines;
+  return { lines, overwritten };
+}
+
+/** How many of a plan's upserts overwrite a row that already exists (read-only). The dry run reports it, and apply refuses if it changed. */
+export async function countOverwrites(ws: Pick<WriteSet, 'upserts'>, w: Pick<RelinkWriter, 'readRows'>): Promise<number> {
+  return (await existingUpsertRows(ws, w, ['contract_id'])).size;
 }
 
 export async function applyWriteSet(ws: WriteSet, w: RelinkWriter): Promise<{ upserted: number; cleared: number; clear_skipped: number }> {

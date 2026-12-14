@@ -34,7 +34,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { findFollowOnAnyWinner } from '../../src/lib/recompete/find-followon-any';
 import {
-  applyWriteSet, LINK_SELECT, norm, PARENT_SELECT, planRelink, planRefusal, publicRow, rollbackLines, seededSample, writeSetOf,
+  applyWriteSet, countOverwrites, LINK_SELECT, norm, PARENT_SELECT, PLAN_FORMAT, planRelink, planRefusal, publicRow, rollbackLines, seededSample, uniqueRunName, writeSetOf,
   type Finder, type RelinkParent, type RelinkPlan, type RelinkWriter, type StoredLink,
 } from '../../src/lib/recompete/followon-relink';
 import { CAPTURED_FOLLOW_ON_SOURCES } from '../../src/lib/recompete/unverified-follow-on';
@@ -76,7 +76,7 @@ function parseArgs(argv: string[]) {
     seed: vals.get('--seed') ?? 'relink-followons-v1',
     concurrency: int('--concurrency', 3, 1, 8),
     limitLinks: int('--limit-links', 0, 0, 100000),
-    out: vals.get('--out') ?? join(homedir(), '.mindy-private', `followon-relink-${new Date().toISOString().slice(0, 10)}${apply ? '-applied' : ''}.json`),
+    out: vals.get('--out') ?? join(homedir(), '.mindy-private', `${uniqueRunName(new Date().toISOString(), apply)}.json`),
     plan: vals.get('--plan'),
     expectWrites: vals.has('--expect-writes') ? int('--expect-writes', 0, 0, 1_000_000) : undefined,
     approvedBy: vals.get('--approved-by'),
@@ -188,11 +188,13 @@ async function dryRun(a: ReturnType<typeof parseArgs>) {
   const nowIso = new Date().toISOString();
   const plan = await planRelink({ links: snap.links, parents: snap.parents, unlinked, unlinkedPopulation: snap.unlinked_population ?? null, find: finder, nowIso, concurrency: a.concurrency });
   printReport(plan, a);
-  const body = JSON.stringify({ at: nowIso, seed: a.seed, source: a.snapshot ? 'snapshot' : 'database', counts: plan.counts, by_data_source: plan.by_data_source, reason_codes: plan.reason_codes, new_link_validation: plan.new_link_validation, rows: plan.rows }, null, 1) + '\n';
+  const body = JSON.stringify({ format: PLAN_FORMAT, at: nowIso, seed: a.seed, source: a.snapshot ? 'snapshot' : 'database', limit_links: a.limitLinks, counts: plan.counts, by_data_source: plan.by_data_source, reason_codes: plan.reason_codes, new_link_validation: plan.new_link_validation, rows: plan.rows }, null, 1) + '\n';
   writePrivate(a.out, body);
   const ws = writeSetOf(plan);
-  writePrivate(`${a.out}.meta.json`, JSON.stringify({ script: 'scripts/ops/relink-stored-followons.ts', git_sha: gitSha(), output: a.out, output_sha256: sha256(body), write_set: { upserts: ws.upserts.length, clears: ws.clears.length, held_back_suspect: ws.held_back_suspect, held_back_owned: ws.held_back_owned, total: ws.upserts.length + ws.clears.length } }, null, 1) + '\n');
-  console.log(`\nwrote ${a.out} (+ .meta.json). An apply of this plan would make ${ws.upserts.length} upserts and ${ws.clears.length} link clears (${ws.held_back_suspect} proposed links held back as suspect or unvalidated, ${ws.held_back_owned} because their award is owned by a link left as stored). NOTHING was written to the database.`);
+  // Read-only: how many upserts would replace a row that already exists. Not examined without a database (never 0).
+  const overwrites = a.snapshot ? null : await countOverwrites(ws, supabaseWriter(dbClient()));
+  writePrivate(`${a.out}.meta.json`, JSON.stringify({ script: 'scripts/ops/relink-stored-followons.ts', format: PLAN_FORMAT, git_sha: gitSha(), output: a.out, output_sha256: sha256(body), source: a.snapshot ? 'snapshot' : 'database', limit_links: a.limitLinks, existing_rows_overwritten: overwrites, write_set: { upserts: ws.upserts.length, clears: ws.clears.length, held_back_suspect: ws.held_back_suspect, held_back_owned: ws.held_back_owned, total: ws.upserts.length + ws.clears.length } }, null, 1) + '\n');
+  console.log(`\nwrote ${a.out} (+ .meta.json). An apply of this plan would make ${ws.upserts.length} upserts and ${ws.clears.length} link clears (${ws.held_back_suspect} proposed links held back as suspect or unvalidated, ${ws.held_back_owned} because their award is owned by a link left as stored). ${overwrites === null ? 'Upserts that would overwrite an existing row: not examined (no database).' : `${overwrites} of the ${ws.upserts.length} upserts would overwrite a row that already exists (saved to the rollback file before any write).`} ${a.snapshot || a.limitLinks ? 'This plan can NOT drive an apply (snapshot or limited sample). ' : ''}NOTHING was written to the database.`);
 }
 
 function supabaseWriter(db: SupabaseClient): RelinkWriter {
@@ -222,12 +224,13 @@ async function apply(a: ReturnType<typeof parseArgs>) {
   const metaPath = `${a.plan}.meta.json`;
   if (!existsSync(a.plan!) || !existsSync(metaPath)) fail('plan file or its .meta.json is missing');
   const body = readFileSync(a.plan!, 'utf8');
-  const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as { output_sha256?: string; write_set?: { upserts?: number; clears?: number; total?: number } };
+  const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as { output_sha256?: string; format?: string; source?: string; limit_links?: number; existing_rows_overwritten?: number | null; write_set?: { upserts?: number; clears?: number; total?: number } };
   if (meta.output_sha256 !== sha256(body)) fail('plan file does not match its recorded sha256: it was edited after the dry run');
-  let plan: { at?: unknown; rows?: RelinkPlan['rows'] };
+  let plan: { at?: unknown; rows?: RelinkPlan['rows']; format?: unknown; source?: unknown; limit_links?: unknown };
   try { plan = JSON.parse(body); } catch { fail('plan file is not valid JSON'); }
   const refusal = planRefusal(plan!, Date.now());
   if (refusal) fail(refusal);
+  if (meta.format !== PLAN_FORMAT || meta.source !== 'database' || meta.limit_links !== 0) fail('the plan\'s .meta.json does not say it was built from the full live table in the current format: re-run the dry run');
   const ws = writeSetOf({ rows: plan!.rows! });
   const total = ws.upserts.length + ws.clears.length;
   const recorded = meta.write_set;
@@ -236,14 +239,18 @@ async function apply(a: ReturnType<typeof parseArgs>) {
   }
   if (total !== a.expectWrites) fail(`--expect-writes ${a.expectWrites} does not match the plan (${total} writes: ${ws.upserts.length} upserts + ${ws.clears.length} clears)`);
 
+  const rollback = `${a.out}.rollback.jsonl`;
+  if (existsSync(rollback) || existsSync(`${a.out}.result.json`)) fail(`${rollback} or its .result.json already exists: use a new --out (an earlier apply's rollback is never overwritten)`);
   const db = dbClient();
   const writer = supabaseWriter(db);
-  const rollback = `${a.out}.rollback.jsonl`;
   const saved = await rollbackLines(ws, writer);
-  writePrivate(rollback, saved.length ? saved.join('\n') + '\n' : '');
-  console.log(`APPLY by ${a.approvedBy}: ${ws.upserts.length} upserts, ${ws.clears.length} link clears. Old values (cleared links, overwritten rows) saved to ${rollback}. Rows are never deleted.`);
+  if (typeof meta.existing_rows_overwritten === 'number' && meta.existing_rows_overwritten !== saved.overwritten) {
+    fail(`the dry run counted ${meta.existing_rows_overwritten} upserts overwriting an existing row; the table now has ${saved.overwritten}. The table changed since the plan: re-run the dry run`);
+  }
+  writePrivate(rollback, saved.lines.length ? saved.lines.join('\n') + '\n' : '');
+  console.log(`APPLY by ${a.approvedBy}: ${ws.upserts.length} upserts (${saved.overwritten} overwrite an existing row, ${ws.upserts.length - saved.overwritten} create one), ${ws.clears.length} link clears. Old values (cleared links, overwritten rows) saved to ${rollback}. Rows are never deleted.`);
   const result = await applyWriteSet(ws, writer);
-  writePrivate(`${a.out}.result.json`, JSON.stringify({ approved_by: a.approvedBy, git_sha: gitSha(), plan_sha256: meta.output_sha256, ...result, at: new Date().toISOString() }, null, 1) + '\n');
+  writePrivate(`${a.out}.result.json`, JSON.stringify({ approved_by: a.approvedBy, git_sha: gitSha(), plan_sha256: meta.output_sha256, upserts_overwriting_existing_row: saved.overwritten, ...result, at: new Date().toISOString() }, null, 1) + '\n');
   console.log(`done: upserted ${result.upserted}, cleared ${result.cleared}, clear skipped (row changed since the plan) ${result.clear_skipped}. Verify against the live table; a runner "ok" is not proof.`);
 }
 
