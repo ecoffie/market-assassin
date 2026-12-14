@@ -12,7 +12,7 @@
       "domain": "tabular_and_time_series",
       "rung": 1,
       "est_cost_usd": 5,
-      "status": "queued",
+      "status": "run 2026-12-14: NOT MET (post-cutoff AUC 0.75 < 0.79; hold-out 0.67 below logistic 0.69). Best Brier skill on post-cutoff (0.153). docs/benchmarks/runs/2026-12-14/hf-p1-tabpfn/",
       "eval_target": "T4 Holdout (47) + Post-Cutoff v3 (58) AUC & Brier skill",
       "baseline_to_beat": "Logistic baseline (0.63 AUC); match/beat Gemini 4 Neon (0.78) & GPT-6 Luna (0.79) with positive Brier skill",
       "models": [
@@ -20,7 +20,8 @@
         "Prior-Labs/TabPFN-v2-reg",
         "amazon/chronos-2",
         "google/timesfm-2.5-200m-transformers"
-      ]
+      ],
+      "actual_cost_usd": 0
     },
     {
       "id": "P2",
@@ -107,16 +108,16 @@
       "hf_id": "Prior-Labs/TabPFN-v2-clf",
       "maker": "Prior Labs",
       "origin": "Germany",
-      "base_weights": "Custom Tabular Transformer",
-      "license": "Prior Labs License (verify commercial terms)",
+      "base_weights": "Custom tabular transformer trained on synthetic data (no language-model base)",
+      "license": "Prior Labs License 1.1 (Apache-2.0 + para 10: show \"Built with PriorLabs-TabPFN\" when distributed or in a product; derived models named \"TabPFN...\"; internal benchmarking exempt). Checked 2026-12-14 at clf rev 275f19d2.",
       "domain": "tabular_and_time_series"
     },
     {
       "hf_id": "Prior-Labs/TabPFN-v2-reg",
       "maker": "Prior Labs",
       "origin": "Germany",
-      "base_weights": "Custom Tabular Transformer",
-      "license": "Prior Labs License (verify commercial terms)",
+      "base_weights": "Custom tabular transformer trained on synthetic data (no language-model base)",
+      "license": "Prior Labs License 1.1 (Apache-2.0 + para 10: show \"Built with PriorLabs-TabPFN\" when distributed or in a product; derived models named \"TabPFN...\"; internal benchmarking exempt). Checked 2026-12-14 at clf rev 275f19d2.",
       "domain": "tabular_and_time_series"
     },
     {
@@ -163,7 +164,7 @@
       "hf_id": "ibm-granite/granite-docling-v2-500m",
       "maker": "IBM",
       "origin": "US",
-      "base_weights": "IBM Granite",
+      "base_weights": "Language: ibm-granite/granite-4.0-350m (card base_model). Vision encoder 157M: card does not name its origin (shape matches SigLIP2-base, Google). Checked 2026-12-14 at rev 5c755096.",
       "license": "Apache-2.0",
       "domain": "document_ocr_layout"
     },
@@ -171,7 +172,7 @@
       "hf_id": "ibm-granite/granite-docling-v2-2b",
       "maker": "IBM",
       "origin": "US",
-      "base_weights": "IBM Granite",
+      "base_weights": "Language: ibm-granite/granite-4.0-1b; vision encoder SigLIP2 (Google, 27 layers), per model card. Checked 2026-12-14 at rev 1188de9c.",
       "license": "Apache-2.0",
       "domain": "document_ocr_layout"
     },
@@ -227,7 +228,7 @@
       "hf_id": "urchade/gliner_large-v2.1",
       "maker": "Urchade / Fastino",
       "origin": "France / US",
-      "base_weights": "Microsoft DeBERTa-v3",
+      "base_weights": "Microsoft deberta-v3-large (gliner_config.json model_name, checked 2026-12-14)",
       "license": "Apache-2.0",
       "domain": "search_rerank_ner"
     },
@@ -235,7 +236,7 @@
       "hf_id": "vectara/hallucination_evaluation_model",
       "maker": "Vectara",
       "origin": "US",
-      "base_weights": "Microsoft DeBERTa-v3-base",
+      "base_weights": "Google flan-t5-base (HHEM-2.1-open; model card base_model, checked 2026-12-14). Was listed as DeBERTa-v3-base, which was HHEM v1.",
       "license": "Apache-2.0",
       "domain": "groundedness_verifier"
     },

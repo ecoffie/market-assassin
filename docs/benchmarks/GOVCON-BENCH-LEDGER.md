@@ -877,8 +877,29 @@ verifier could not confirm favours clear-cut cases, which may flatter every mode
 Dashboard: `#incumbent-postcutoff` now shows the 58-case numbers (datasets `incumbentPost` / `incumbentPostFind` rebuilt by
 `scripts/benchmarks-dashboard/build-incumbent-postcutoff.cjs`, which now reads the v3 archive by default).
 
+### Hugging Face specialist models, rung 1, P1: TabPFN-v2 on T4 (2026-12-14)
+
+Study: `docs/research/hf-specialist-models/` (non-Chinese weights down to the base). Plan and pass marks frozen before the
+run (`p1-plan.md`). `Prior-Labs/TabPFN-v2-clf` @ `275f19d2` (Prior Labs License 1.1: Apache-2.0 plus a "Built with
+PriorLabs-TabPFN" attribution duty when shipped; internal benchmarking exempt), zero training, CPU, $0. In-context
+support = the 109 dev cases; scored blind on the finder hold-out 47 and post-cutoff v3 58, same five record fields as
+the no-model baseline. Facts for the 109 and 58 rebuilt from USAspending (the old parent files are git-ignored); the
+baseline refit on them reproduces the archived numbers (109 exact, 58 within 0.0002).
+
+| Set | System | AUC (95% range) | Brier skill |
+|---|---|---|---|
+| Post-cutoff 58 | TabPFN-v2 | 0.75 (0.59-0.90) | 0.153 |
+| Post-cutoff 58 | Logistic fit on 109 | 0.69 (0.48-0.88) | 0.026 |
+| Hold-out 47 | TabPFN-v2 | 0.67 (0.50-0.84) | -0.009 |
+| Hold-out 47 | Logistic fit on 109 | 0.69 (0.51-0.84) | 0.107 |
+
+Against the v3 table above: below GPT-6 Luna 0.79 and Gemini 4 Neon 0.78, above the LOO baseline 0.63; best Brier skill
+of any system on the 58 (Gemini 0.126, Luna 0.034 in the archived summaries). Pass marks: **NOT MET** (post-cutoff AUC
+< 0.79; hold-out below the logistic). Ranges overlap everywhere. Outputs: `docs/benchmarks/runs/2026-12-14/hf-p1-tabpfn/`.
+
 ## Log
 
+- 2026-12-14: HF specialist P1 (TabPFN-v2, zero training, CPU, $0): post-cutoff 58 AUC 0.75 / Brier skill 0.153 (best calibrated, below Luna 0.79); hold-out 47 AUC 0.67 / -0.009 vs logistic 0.69. NOT MET. Failures on the way: HF hosts blocked until the cloud environment allowed them; npm ci needed Node 24 for the pre-push gate.
 - 2026-12-11: Harness pilot (3 models x 3 arms, B3/B4/B6, 1 run): Mindy-enforced evidence lifted decision-critical facts for Luna 4% to 19%, Haiku 14% to 24%, Opus 20% to 37%; Haiku with the harness beat Opus alone (24% against 20%). Held-out set frozen first.
 - 2026-12-11: T7 extension: 22 setups on one pooled bar (462 answers) plus a thoroughness pass. Opus high 22.8% decision-critical, Mistral Large 4 21.8%, Sonnet 17.9%, Haiku 17.8%, GPT-4o 6.5%. 5 of 451 completed answers judged to have researched enough. gpt-oss-120b: Groq and Bedrock within two points; reasoning setting and research behaviour matter, the host does not.
 - 2026-12-11: T7 archive correction: one transcript's account-scoped tool result removed; the runner no longer offers the nine account-scoped connector tools (`ACCOUNT_TOOLS`).
