@@ -268,14 +268,11 @@ export function codexStatus(reviews: PullReview[], login: string | null | undefi
   const untrusted = onHead.filter((r) => !codexEditTrusted(r, who));
   const fails = verdicts.filter((v) => v.verdict === 'FAIL');
   if (fails.some((f) => !latest || f.at >= latest.at)) return { state: 'fail', reason: `${who} verdict on ${headSha.slice(0, 9)} is FAIL` };
-  // Unresolved inline comments on this head, read before any verdict: with no summary comment they are all there is.
-  if (untrusted.some((r) => r.commitId !== null && r.threadResolved !== true)) return { state: 'fail', reason: `${who} has an unresolved untrusted item on ${headSha.slice(0, 9)}` };
+  // Any Codex item on this head that was edited by someone else, or whose edit history could not be read, fails closed
+  // whether or not a verdict can still be parsed from it: the edit may be what removed the FAIL.
+  if (untrusted.length) return { state: 'fail', reason: `${who} has an edited or unverified item on ${headSha.slice(0, 9)}` };
   if (onHead.some((r) => r.commitId !== null && r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { state: 'fail', reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
-  if (!latest) {
-    if (verdicts.length) return { state: 'fail', reason: `${who} verdict on ${headSha.slice(0, 9)} is edited or its edit history was unreadable, so it does not count` };
-    return { state: 'none', reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
-  }
-  if (untrusted.some((r) => r.submittedAt >= latest.at || (r.lastEditedAt && r.lastEditedAt >= latest.at))) return { state: 'fail', reason: `${who} has untrusted evidence after the PASS on ${headSha.slice(0, 9)}` };
+  if (!latest) return { state: 'none', reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   if (onHead.some((r) => r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { state: 'fail', reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
   if (latest.verdict !== 'PASS' && latest.verdict !== 'PASS WITH NITS') return { state: 'none', reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   return { state: 'pass', reason: `${who} verdict ${latest.verdict} on ${headSha.slice(0, 9)}` };
@@ -346,6 +343,8 @@ export interface ReviewerVerdict {
   verdict: ReviewerVerdictKind;
   login: string;
   at: string;
+  /** A PASS that was edited after posting. It cannot count, and it blocks until the reviewer posts a fresh verdict. */
+  edited?: boolean;
   /** The model description from the header, kept so an unplaced reviewer's FAIL can name itself. */
   description: string;
 }
@@ -364,10 +363,38 @@ const MODEL_HEAD_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])
  * note or a quotation of someone else's verdict further down never reads as one. A short sha counts only when it is a
  * prefix of the head (7+ hex characters). `NEEDS CHANGES` is a FAIL.
  */
-export function reviewerHeaderVerdict(body: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind } | null {
+export function reviewerHeaderVerdict(body: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind; strict: boolean } | null {
   const first = body.split(/\r?\n/).find((line) => line.trim() !== '');
   if (!first) return null;
   const line = first.trim();
+  const strict = strictHeaderVerdict(line, headSha);
+  if (strict) return { ...strict, strict: true };
+  const loose = looseBlockingHeader(line, headSha);
+  return loose ? { ...loose, strict: false } : null;
+}
+
+const LOOSE_START = /^(?:#{1,6}\s*)?[*_`\s]*Reviewer\s+([AB])\b/i;
+const LOOSE_BLOCK = /\b(FAIL|NEEDS\s+CHANGES)\b/i;
+
+/**
+ * A first line that starts with `Reviewer A|B`, says FAIL or NEEDS CHANGES (any case, markdown allowed), and carries a
+ * sha of 7+ hex characters that prefixes the head. This reads what the strict forms do not (trailing text, `**FAIL**`,
+ * a backticked or short sha), and only ever blocks: a PASS never counts from it. A FAIL that goes unread because of
+ * formatting is the failure this gate must not have.
+ */
+function looseBlockingHeader(line: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind } | null {
+  const start = LOOSE_START.exec(line);
+  if (!start || !LOOSE_BLOCK.test(line)) return null;
+  const head = headSha.toLowerCase();
+  const names = (line.match(/[0-9a-f]{7,40}/gi) ?? []).filter((token) => head.startsWith(token.toLowerCase()));
+  if (!names.length) return null;
+  const description = /Reviewer\s+[AB]\s*\(([^)]*)\)/i.exec(line)?.[1]
+    ?? /model:\s*(.+?)\s+[—–-]+\s+(?:head|verdict)\b/i.exec(line)?.[1]
+    ?? '';
+  return { role: start[1]!.toUpperCase() as 'A' | 'B', description, verdict: 'FAIL' };
+}
+
+function strictHeaderVerdict(line: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind } | null {
   let role: string; let description: string; let verdict: string; let sha: string;
   const dash = DASH_HEADER.exec(line);
   if (dash) { [, role, description, verdict, sha] = dash as unknown as string[]; }
@@ -383,10 +410,12 @@ export function reviewerHeaderVerdict(body: string, headSha: string): { role: 'A
 }
 
 /**
- * Reviewer A/B verdicts on this exact head from the accepted accounts. An edited body never yields a PASS (a verdict
- * is not edited into a different one; post a new comment), but still yields a FAIL. Verdicts from an excluded family
- * are dropped. A reviewer whose family cannot be placed gets no PASS credit (named in `unplaced`), but its FAIL is
- * kept with family 'unknown': an accepted account's objection never disappears over a header the gate cannot read.
+ * Reviewer A/B verdicts on this exact head from the accepted accounts. Verdicts from an excluded family are dropped.
+ * A FAIL is read from any first line that says so (see `looseBlockingHeader`); a PASS only from the strict forms.
+ * An edited PASS never counts and, because the edit may have turned a FAIL into it, it blocks (`edited`) until the
+ * same reviewer posts a fresh verdict; post a new comment instead of editing. A reviewer whose family cannot be placed
+ * gets no PASS credit (named in `unplaced`), but its FAIL is kept with family 'unknown': an accepted account's
+ * objection never disappears over a header the gate cannot read.
  */
 export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { verdicts: ReviewerVerdict[]; unplaced: string[] } {
   const verdicts: ReviewerVerdict[] = [];
@@ -400,9 +429,9 @@ export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { ve
     if (!parsed) continue;
     const family = modelFamilyOf(parsed.description);
     if (family === 'excluded') continue;
-    if (family === 'unknown' && parsed.verdict === 'PASS') { unplaced.push(`Reviewer ${parsed.role} (${parsed.description.trim()})`); continue; }
-    if (parsed.verdict === 'PASS' && (r.lastEditedAt || r.editUnchecked)) continue;
-    verdicts.push({ role: parsed.role, family, verdict: parsed.verdict, login: r.login, at: r.submittedAt, description: parsed.description.trim() });
+    const edited = parsed.verdict === 'PASS' && !!(r.lastEditedAt || r.editUnchecked);
+    if (family === 'unknown' && parsed.verdict === 'PASS' && !edited) { unplaced.push(`Reviewer ${parsed.role} (${parsed.description.trim()})`); continue; }
+    verdicts.push({ role: parsed.role, family, verdict: edited ? 'FAIL' : parsed.verdict, login: r.login, at: r.submittedAt, ...(edited ? { edited: true } : {}), description: parsed.description.trim() });
   }
   return { verdicts, unplaced };
 }
@@ -430,7 +459,7 @@ export function crossFamilyApproval(reviews: PullReview[], headSha: string, opts
   const failed = [...newest.values()].filter((v) => v.verdict === 'FAIL');
   const codex = codexStatus(reviews, opts.codexLogin, headSha);
 
-  const problems: string[] = failed.map((v) => `Reviewer ${v.role} (${v.family === 'unknown' ? v.description : v.family}) FAIL on ${short}`);
+  const problems: string[] = failed.map((v) => `Reviewer ${v.role} (${v.family === 'unknown' ? v.description : v.family}) ${v.edited ? 'PASS was edited after posting, so it blocks until a fresh verdict is posted' : 'FAIL'} on ${short}`);
   if (codex.state === 'fail') problems.push(codex.reason);
 
   const passing = new Set<ModelFamily>();

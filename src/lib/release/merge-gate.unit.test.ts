@@ -233,25 +233,25 @@ describe('Reviewer A/B verdict headers', () => {
   const v = (body: string, sha = HEAD) => reviewerHeaderVerdict(body, sha);
 
   it('reads the forms posted on #3452, #3457 and #3463', () => {
-    expect(v(`## Reviewer A (Max, Grok) — PASS @${HEAD}`)).toEqual({ role: 'A', description: 'Max, Grok', verdict: 'PASS' });
+    expect(v(`## Reviewer A (Max, Grok) — PASS @${HEAD}`)).toMatchObject({ role: 'A', description: 'Max, Grok', verdict: 'PASS' });
     expect(v(`## Reviewer A (Max, Grok) — delta PASS @${HEAD}\n\nDelta from bfc1024a.`)?.verdict).toBe('PASS');
     expect(v(`Reviewer A (Max, Grok) — PASS (delta) @${HEAD}`)?.verdict).toBe('PASS');
-    expect(v(`## Reviewer B (Gemini 4 Neon) — PASS @${HEAD}`)).toEqual({ role: 'B', description: 'Gemini 4 Neon', verdict: 'PASS' });
+    expect(v(`## Reviewer B (Gemini 4 Neon) — PASS @${HEAD}`)).toMatchObject({ role: 'B', description: 'Gemini 4 Neon', verdict: 'PASS' });
     expect(v(`## Reviewer B (Gemini 4 Neon) — NEEDS CHANGES @${HEAD}`)?.verdict).toBe('FAIL');
-    expect(v(`Reviewer B (gemini-4-neon) review at ${HEAD}: PASS`)).toEqual({ role: 'B', description: 'gemini-4-neon', verdict: 'PASS' });
-    expect(v(`Reviewer A (Grok, Max) review at ${HEAD}: FAIL`)).toEqual({ role: 'A', description: 'Grok, Max', verdict: 'FAIL' });
+    expect(v(`Reviewer B (gemini-4-neon) review at ${HEAD}: PASS`)).toMatchObject({ role: 'B', description: 'gemini-4-neon', verdict: 'PASS' });
+    expect(v(`Reviewer A (Grok, Max) review at ${HEAD}: FAIL`)).toMatchObject({ role: 'A', description: 'Grok, Max', verdict: 'FAIL' });
     expect(v(`Reviewer A (Grok, Max) review at ${HEAD}: PASS WITH NITS`)?.verdict).toBe('PASS');
   });
 
   it('reads the live model/head/verdict form, using the real #3468 Reviewer B comment as the fixture', () => {
     const real = `${REAL_3468_REVIEWER_B}\n\n### Findings\n\n- **P1 — \`src/lib/release/merge-gate.ts:261-274\`: \`codexStatus()\` fails open.**`;
     const fail = reviewerHeaderVerdict(real, REAL_3468_HEAD);
-    expect(fail).toEqual({ role: 'B', description: 'gemini-4-neon', verdict: 'FAIL' });
+    expect(fail).toMatchObject({ role: 'B', description: 'gemini-4-neon', verdict: 'FAIL' });
     expect(reviewerHeaderVerdict(real, HEAD)).toBeNull();
     const pass = real.replace('verdict: FAIL', 'verdict: PASS');
     expect(reviewerHeaderVerdict(pass, REAL_3468_HEAD)?.verdict).toBe('PASS');
     expect(reviewerHeaderVerdict(pass.replace('verdict: PASS', 'verdict: NEEDS CHANGES'), REAL_3468_HEAD)?.verdict).toBe('FAIL');
-    expect(reviewerHeaderVerdict(`## Reviewer A — model: Grok (Max) — head: ${HEAD} — verdict: PASS`, HEAD)).toEqual({ role: 'A', description: 'Grok (Max)', verdict: 'PASS' });
+    expect(reviewerHeaderVerdict(`## Reviewer A — model: Grok (Max) — head: ${HEAD} — verdict: PASS`, HEAD)).toMatchObject({ role: 'A', description: 'Grok (Max)', verdict: 'PASS' });
     expect(reviewerHeaderVerdict(`Reviewer A — model: grok — head: ${HEAD.slice(0, 12)} — verdict: PASS`, HEAD)).toBeNull();
   });
 
@@ -329,6 +329,72 @@ describe('Reviewer A/B verdict headers', () => {
     expect(gate({ files, reviews: [reviewerA(), unknownPass] }).pass).toBe(false);
     const edited = { ...unknownFail, lastEditedAt: '2024-12-01T03:00:00Z' };
     expect(gate({ files, reviews: [...both, edited] }).pass).toBe(false);
+  });
+
+  it('a FAIL with trailing text, markdown, a backticked or short sha still blocks (asymmetric parsing)', () => {
+    const files = ['package.json'];
+    const both = [reviewerA(), reviewerB()];
+    const SHORT = HEAD.slice(0, 9);
+    const lines = [
+      `Reviewer B — model: gemini-4-neon — head: ${HEAD} — verdict: FAIL — 2 P1s`,
+      `Reviewer B — model: gemini-4-neon — head: ${HEAD} — verdict: FAIL (see below)`,
+      `## Reviewer B (Gemini 4 Neon) — FAIL @${HEAD} — fail-open P1`,
+      `Reviewer B (gemini-4-neon) review at ${HEAD}: FAIL — see P1`,
+      `Reviewer B — model: gemini-4-neon — head: ${HEAD} — verdict: **FAIL**`,
+      `Reviewer B — model: gemini-4-neon — head: \`${HEAD}\` — verdict: FAIL`,
+      `Reviewer B — model: gemini-4-neon — head: ${SHORT} — verdict: FAIL`,
+      `## Reviewer B (Gemini 4 Neon) — **NEEDS CHANGES** @\`${SHORT}\``,
+      `Reviewer B — model: gemini-4-neon — head: ${HEAD} — verdict: fail, see below`,
+    ];
+    for (const text of lines) {
+      const posted = reviewer({ text, login: 'cursor[bot]', userType: 'Bot', submittedAt: '2024-12-01T02:00:00Z' });
+      expect(reviewerHeaderVerdict(text, HEAD), text).toMatchObject({ role: 'B', verdict: 'FAIL' });
+      const result = gate({ files, reviews: [...both, posted, codex()] });
+      expect(result.pass, text).toBe(false);
+      expect(result.summary, text).toMatch(/Reviewer B \(gemini\) FAIL/);
+    }
+  });
+
+  it('the loose FAIL read needs a reviewer header and a sha that prefixes the head, and never counts a PASS', () => {
+    expect(reviewerHeaderVerdict(`Reviewer B — model: gemini — head: ${OLD} — verdict: FAIL — 2 P1s`, HEAD)).toBeNull();
+    expect(reviewerHeaderVerdict(`Reviewer B — model: gemini — head: ${HEAD.slice(0, 6)} — verdict: FAIL — 2 P1s`, HEAD)).toBeNull();
+    expect(reviewerHeaderVerdict(`Routing note: Reviewer B FAIL at ${HEAD}`, HEAD)).toBeNull();
+    expect(reviewerHeaderVerdict(`Reviewer B — model: gemini — head: ${HEAD} — verdict: needs changes`, HEAD)?.verdict).toBe('FAIL');
+  });
+
+  it('a PASS with trailing text still needs the strict form to count', () => {
+    const files = ['package.json'];
+    const strictA = reviewerA();
+    for (const text of [
+      `Reviewer B — model: gemini-4-neon — head: ${HEAD} — verdict: PASS — no P1s`,
+      `Reviewer B — model: gemini-4-neon — head: ${HEAD} — verdict: **PASS**`,
+      `## Reviewer B (Gemini 4 Neon) — PASS @${HEAD} — clean`,
+      `Reviewer B (gemini-4-neon) review at ${HEAD}: PASS — see notes`,
+      `Reviewer B — model: gemini-4-neon — head: ${HEAD.slice(0, 9)} — verdict: PASS`,
+    ]) {
+      expect(reviewerHeaderVerdict(text, HEAD), text).toBeNull();
+      const posted = reviewer({ text, login: 'cursor[bot]', userType: 'Bot' });
+      expect(gate({ files, reviews: [strictA, posted] }).pass, text).toBe(false);
+    }
+    expect(gate({ files, reviews: [strictA, reviewerB()] }).pass).toBe(true);
+  });
+
+  it('a later fresh verdict from the same reviewer replaces a loose FAIL', () => {
+    const files = ['package.json'];
+    const loose = reviewer({ text: `Reviewer B (Gemini 4 Neon) — FAIL @${HEAD} — see P1`, login: 'cursor[bot]', userType: 'Bot', submittedAt: '2024-12-01T01:00:00Z' });
+    expect(gate({ files, reviews: [reviewerA(), loose] }).pass).toBe(false);
+    expect(gate({ files, reviews: [reviewerA(), loose, reviewerB('PASS', { submittedAt: '2024-12-01T03:00:00Z' })] }).pass).toBe(true);
+  });
+
+  it('a FAIL edited into a PASS blocks until the reviewer posts a fresh verdict', () => {
+    const files = ['package.json'];
+    const editedPass = reviewerB('PASS', { lastEditedAt: '2024-12-01T02:00:00Z', submittedAt: '2024-12-01T01:00:00Z' });
+    const blocked = gate({ files, reviews: [reviewerA(), editedPass] });
+    expect(blocked.pass).toBe(false);
+    expect(blocked.summary).toMatch(/PASS was edited after posting/);
+    expect(gate({ files, reviews: [reviewerA(), reviewerB('PASS', { editUnchecked: true })] }).pass).toBe(false);
+    const fresh = reviewerB('PASS', { submittedAt: '2024-12-01T04:00:00Z' });
+    expect(gate({ files, reviews: [reviewerA(), editedPass, fresh] }).pass).toBe(true);
   });
 
   it('a Claude Shipping report from cursor[bot] is not a reviewer verdict', () => {
@@ -553,7 +619,8 @@ describe('codexStatus fails closed when no trusted verdict exists', () => {
     const forgedPass = codex({ body: `Codex verdict: PASS ${HEAD}`, ...edited });
     expect(codexStatus([forgedPass], null, HEAD).state).toBe('fail');
     expect(codexApproved([forgedPass], null, HEAD).ok).toBe(false);
-    expect(codexStatus([codex({ body: `Codex verdict: FAIL ${HEAD}`, commitId: null, ...edited }), codex({ submittedAt: '2024-12-01T03:00:00Z' })], null, HEAD).state).toBe('pass');
+    expect(codexStatus([codex({ body: `Codex verdict: FAIL ${HEAD}`, commitId: null, ...edited }), codex({ submittedAt: '2024-12-01T03:00:00Z' })], null, HEAD).state).toBe('fail');
+    expect(codexStatus([codex({ body: `Codex verdict: FAIL ${HEAD}`, commitId: null, submittedAt: '2024-12-01T00:00:00Z' }), codex({ submittedAt: '2024-12-01T03:00:00Z' })], null, HEAD).state).toBe('pass');
   });
 
   it('an unresolved inline Codex comment on the head blocks with no summary, even after its text was edited', () => {
@@ -561,9 +628,19 @@ describe('codexStatus fails closed when no trusted verdict exists', () => {
     expect(codexStatus([inline({ ...edited })], null, HEAD).state).toBe('fail');
     expect(codexStatus([inline({ editUnchecked: true, threadResolved: null })], null, HEAD).state).toBe('fail');
     expect(codexStatus([inline({ body: 'P1: open' })], null, HEAD).state).toBe('fail');
-    expect(codexStatus([inline({ ...edited, threadResolved: true })], null, HEAD).state).toBe('none');
-    expect(codexStatus([inline({ threadResolved: true })], null, HEAD).state).toBe('none');
+    expect(codexStatus([inline({ ...edited, threadResolved: true })], null, HEAD).state).toBe('fail');
+    expect(codexStatus([inline({ threadResolved: true, body: 'resolved nit' })], null, HEAD).state).toBe('none');
     expect(codexStatus([inline({ commitId: OLD, ...edited })], null, HEAD).state).toBe('none');
+  });
+
+  it('an edited, untrusted Codex conversation comment fails closed even when it no longer holds a parseable verdict', () => {
+    const wiped = codex({ commitId: null, body: 'Codex Review Summary', ...edited });
+    expect(codexStatus([wiped], null, HEAD).state).toBe('fail');
+    expect(codexStatus([wiped, codex({ submittedAt: '2024-12-01T03:00:00Z' })], null, HEAD).state).toBe('fail');
+    expect(codexStatus([codex({ commitId: null, body: 'Codex Review Summary', lastEditedAt: '2024-12-01T02:00:00Z', editorLogin: DEFAULT_CODEX_LOGIN, editorType: 'Bot' })], null, HEAD).state).toBe('none');
+    expect(codexStatus([codex({ commitId: null, body: 'Codex Review Summary', lastEditedAt: '2024-12-01T02:00:00Z', editorLogin: null, editorType: null })], null, HEAD).state).toBe('fail');
+    const files = ['package.json'];
+    expect(gate({ files, reviews: [reviewerA(), reviewerB(), wiped] }).pass).toBe(false);
   });
 
   it('with Reviewer A and B passing, each of the three paths still blocks HIGH', () => {
