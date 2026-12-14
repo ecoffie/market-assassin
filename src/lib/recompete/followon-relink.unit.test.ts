@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FindAnyResult } from './find-followon-any';
 import type { FollowOnCandidate } from './followon-match';
 import {
@@ -12,6 +12,9 @@ import {
 } from './followon-relink';
 
 const NOW = '2026-12-14T00:00:00.000Z';
+
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(NOW)); });
+afterAll(() => { vi.useRealTimers(); });
 
 const parent = (piid: string, extra: Partial<RelinkParent> = {}): RelinkParent => ({
   contract_id: `CONT_AWD_${piid}`, piid, incumbent_name: 'ACME LLC', incumbent_uei: 'UEI111111111', naics_code: '541512', psc_code: 'D302',
