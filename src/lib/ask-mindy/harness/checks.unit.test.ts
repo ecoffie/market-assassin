@@ -166,6 +166,22 @@ describe('name check: fewer false flags, same catches (re-run replay: 14 flags o
   });
 });
 
+describe('confirm run 4 (5686c1176): two misses the claim check let through', () => {
+  it('r10:R7 run 1: "about $44 per hour at market median" next to a table cell "$44.08" under Hourly', () => {
+    const answer = '**GSA CALC+ ceiling rates: about $44 per hour at market median.**\n\n| Rate | Hourly |\n|---|---|\n| Competitive (market median) | $44.08 |';
+    expect(roundedFigures(answer)).toEqual(['rounded figure: "about $44" is $44.08 elsewhere in the answer']);
+    // A scale unit still never pairs with a plain or per-hour figure.
+    expect(roundedFigures('Market median obligations about $44 million.\n| Competitive (market median) | $44.08 |')).toEqual([]);
+    // Another measure after the figure does not pair with the median.
+    expect(roundedFigures('| Competitive (market median) | $44.08 |\n\nVendors with the most matching rates: EPS Corporation (average about $44 per hour, 8 records).')).toEqual([]);
+  });
+  it('r10:R1 run 2: a link label "Fort Campbell W91YTZ24P0018" is the place, not a new name', () => {
+    const ev = '{"place":"FORT CAMPBELL","piid":"W91YTZ24P0018"}';
+    expect(nameViolations('Award links: [Fort Campbell W91YTZ24P0018](https://x).', ev)).toEqual([]);
+    expect(nameViolations('Award links: [Fort Invented W91YTZ24P0018](https://x).', ev)).toHaveLength(1);
+  });
+});
+
 describe('claimViolations on a whole saved answer (r10:R1 run 1 shape)', () => {
   it('raises the id and the none sentence together, so one rewrite fixes both', () => {
     const answer = '| 89243124CSC000172 | x |\n| W91YTZ24P0018 | y |\n| 15JA7523F00000024 | $507,509.08 |\n- **Arkansas, admin support:** none found under the screen.';

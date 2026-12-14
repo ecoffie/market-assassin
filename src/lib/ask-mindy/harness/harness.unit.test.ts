@@ -333,6 +333,17 @@ describe('in-app gate run 2026-12-13 blockers', () => {
       [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist', ASK_MINDY_HARNESS_ALLOWLIST: '*' }, 'customer@example.com', false],
       [{ ASK_MINDY_HARNESS_PRODUCTION: 'all' }, 'customer@example.com', true],
       [{ ASK_MINDY_HARNESS_PRODUCTION: 'all', ASK_MINDY_HARNESS: undefined }, 'customer@example.com', false],
+      // Edge rows (Gemini 4 Neon review of #3433).
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist', ASK_MINDY_HARNESS_ALLOWLIST: undefined }, 'staff@govcongiants.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'all' }, '   ', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist' }, 'evil-staff@govcongiants.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist' }, 'staff@govcongiants.co', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist', ASK_MINDY_HARNESS_ALLOWLIST: '*,staff@govcongiants.com' }, 'staff@govcongiants.com', true],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist', ASK_MINDY_HARNESS_ALLOWLIST: '*,staff@govcongiants.com' }, 'customer@example.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist', ASK_MINDY_HARNESS_ALLOWLIST: '*' }, '*', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: ' ALLOWLIST ' }, 'staff@govcongiants.com', true],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'ALL' }, 'customer@example.com', true],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'all-users' }, 'customer@example.com', false],
     ])('%o for %s -> %s', (extra, email, on) => {
       expect(harnessEnabledFor(email, { ...prod, ...extra } as Record<string, string | undefined>)).toBe(on);
     });

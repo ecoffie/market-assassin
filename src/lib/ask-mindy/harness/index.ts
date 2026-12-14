@@ -1,10 +1,10 @@
 /**
  * Ask Mindy harness v2 for research mode (Eric 2026-12-12: "port harness v2 into Ask Mindy research mode").
  *
- * OFF by default. Runs only when ALL hold: ASK_MINDY_HARNESS=true, the deployment is NOT production (VERCEL_ENV !==
- * 'production'), and the signed-in email is on ASK_MINDY_HARNESS_ALLOWLIST (exact addresses; internal or test accounts;
- * '*' admits every account, used only by the preview staging arm research-haiku-5.5-harness). The production refusal is a
- * denylist on VERCEL_ENV: a local run with no VERCEL_ENV and the flag set runs the harness.
+ * OFF by default. Runs only when ASK_MINDY_HARNESS=true and the signed-in email is on ASK_MINDY_HARNESS_ALLOWLIST (exact
+ * addresses; '*' admits every account, used only by the preview staging arm research-haiku-5.5-harness). In production
+ * (VERCEL_ENV === 'production') it also needs ASK_MINDY_HARNESS_PRODUCTION, set only by Eric: allowlist = named accounts
+ * only ('*' ignored), all = every account (harnessEnabledFor). A local run with no VERCEL_ENV and the flag set runs it.
  * The model is ASK_MINDY_HARNESS_MODEL (default claude-haiku-5-5). With the flag off, research mode is byte-identical to
  * before (flag-off-identical.unit.test.ts).
  *
@@ -37,9 +37,11 @@ type Env = Record<string, string | undefined>;
  * account. Any other value, or none, keeps production on the old research path.
  */
 export function harnessEnabledFor(email: string | null | undefined, env: Env = process.env): boolean {
-  if (env.ASK_MINDY_HARNESS !== 'true' || !email) return false;
+  const addr = email?.trim().toLowerCase();
+  if (env.ASK_MINDY_HARNESS !== 'true' || !addr) return false;
   const list = (env.ASK_MINDY_HARNESS_ALLOWLIST || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-  const named = list.includes(email.trim().toLowerCase());
+  // Exact address only: '*' is the preview wildcard below, never a named account (Gemini 4 Neon review of #3433).
+  const named = addr !== '*' && list.includes(addr);
   if (env.VERCEL_ENV === 'production') {
     const stage = (env.ASK_MINDY_HARNESS_PRODUCTION || '').trim().toLowerCase();
     return stage === 'all' || (stage === 'allowlist' && named);
