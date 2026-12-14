@@ -8,8 +8,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FindAnyResult } from './find-followon-any';
 import type { FollowOnCandidate } from './followon-match';
 import {
-  applyWriteSet, LINK_SELECT, PARENT_SELECT, pickParent, planRelink, publicRow, seededSample, writeSetOf,
-  type Finder, type RelinkParent, type RelinkWriter, type StoredLink,
+  applyWriteSet, attachNewLinkChecks, LINK_SELECT, PARENT_SELECT, pickParent, planRefusal, planRelink, publicRow, rollbackLines, seededSample, writeSetOf,
+  type Finder, type RelinkParent, type RelinkRow, type RelinkWriter, type StoredLink,
 } from './followon-relink';
 
 const NOW = '2026-12-14T00:00:00.000Z';
@@ -147,14 +147,16 @@ describe('writes: nothing is written unless a plan is applied, and only what the
     const w: RelinkWriter = {
       upsertFollowOn: async (r) => { calls.push(`upsert ${r.piid}`); },
       clearLink: async (id, pred) => { calls.push(`clear ${id} ${pred}`); return !id.endsWith('STALE'); },
+      readRows: async () => { calls.push('read'); return []; },
     };
     return { calls, w };
   };
 
-  it('planning never touches a writer (a plan is data only)', async () => {
-    const { calls } = recorder();
-    await planRelink({ links: [link('C1', 'PARENT-C1'), link('R1', 'P-R')], parents: [parent('PARENT-C1'), parent('P-R')], nowIso: NOW, find: finderOf({ 'PARENT-C1': ok('NEWAWARD1'), 'P-R': unknown() }) });
-    expect(calls).toEqual([]);
+  it('a plan is plain data: it survives a JSON round trip and the write set computed from either copy is the same', async () => {
+    const plan = await planRelink({ links: [link('C1', 'PARENT-C1'), link('R1', 'P-R')], parents: [parent('PARENT-C1'), parent('P-R')], nowIso: NOW, find: finderOf({ 'PARENT-C1': ok('NEWAWARD1'), 'P-R': unknown() }) });
+    const revived = JSON.parse(JSON.stringify(plan)) as typeof plan;
+    expect(writeSetOf(revived)).toEqual(writeSetOf(plan));
+    expect(writeSetOf(plan).upserts).toHaveLength(1);
   });
 
   it('the write set is upserts for changed and newly linked, clears for changed and removed, and nothing for kept / unresolved / failed', async () => {
@@ -175,7 +177,7 @@ describe('writes: nothing is written unless a plan is applied, and only what the
 
   it('a clear is a compare-and-set: a row that changed since the plan is skipped and counted, not overwritten', async () => {
     const { w } = recorder();
-    const r = await applyWriteSet({ upserts: [], held_back_suspect: 0, clears: [{ contract_id: 'X_STALE', expected_predecessor: 'P', old_followon_captured_at: null }, { contract_id: 'Y', expected_predecessor: 'P', old_followon_captured_at: null }] }, w);
+    const r = await applyWriteSet({ upserts: [], held_back_suspect: 0, held_back_owned: 0, clears: [{ contract_id: 'X_STALE', expected_predecessor: 'P', old_followon_captured_at: null }, { contract_id: 'Y', expected_predecessor: 'P', old_followon_captured_at: null }] }, w);
     expect(r).toEqual({ upserted: 0, cleared: 1, clear_skipped: 1 });
   });
 });
@@ -334,6 +336,194 @@ describe('validation of the proposed new links', () => {
   });
 });
 
+describe('ownership of awards left as stored, held-back proposals, and a fail-closed write set', () => {
+  const cont = (piid: string) => `CONT_AWD_${piid}`;
+  const early = (piid: string, extra: Partial<FollowOnCandidate> = {}): FindAnyResult => ({ ...ok(piid), award: { ...award(piid), start: '2024-01-01', ...extra } });
+  const by = (rows: RelinkRow[]) => Object.fromEntries(rows.map((r) => [r.parent_piid, r]));
+
+  describe('ownership is transitive', () => {
+    it('a parent blocked because its proposal is owned also owns ITS stored award: a third parent cannot take it', async () => {
+      const plan = await planRelink({
+        links: [link('AWARD-1', 'PARENT-1'), link('AWARD-2', 'PARENT-2'), link('AWARD-3', 'PARENT-3')],
+        parents: [parent('PARENT-1'), parent('PARENT-2'), parent('PARENT-3')], nowIso: NOW,
+        find: finderOf({ 'PARENT-1': failed, 'PARENT-2': ok('AWARD-1'), 'PARENT-3': ok('AWARD-2') }),
+      });
+      const r = by(plan.rows);
+      expect(r['PARENT-1']).toMatchObject({ action: 'lookup_failed' });
+      expect(r['PARENT-2']).toMatchObject({ action: 'unresolved', reason_code: 'award_owned_by_unresolved_link', new_row: null });
+      expect(r['PARENT-3']).toMatchObject({ action: 'unresolved', reason_code: 'award_owned_by_unresolved_link', new_row: null });
+      expect(writeSetOf(plan)).toMatchObject({ upserts: [], clears: [] });
+      expect(plan.counts.new_links_distinct).toBe(0);
+    });
+
+    it('an unlinked parent at the end of the chain stays unlinked', async () => {
+      const plan = await planRelink({
+        links: [link('AWARD-1', 'PARENT-1'), link('AWARD-2', 'PARENT-2')], parents: [parent('PARENT-1'), parent('PARENT-2')], unlinked: [parent('PARENT-U')], nowIso: NOW,
+        find: finderOf({ 'PARENT-1': failed, 'PARENT-2': ok('AWARD-1'), 'PARENT-U': ok('AWARD-2') }),
+      });
+      expect(by(plan.rows)['PARENT-U']).toMatchObject({ action: 'still_unlinked', reason_code: 'award_owned_by_unresolved_link' });
+      expect(writeSetOf(plan).upserts).toEqual([]);
+    });
+
+    it('the reverted second stored link of a blocked parent is reserved too', async () => {
+      const plan = await planRelink({
+        links: [link('AWARD-1', 'PARENT-1'), link('AWARD-2', 'PARENT-2'), link('AWARD-2B', 'PARENT-2', { period_of_performance_start: '2026-03-01' }), link('AWARD-3', 'PARENT-3')],
+        parents: [parent('PARENT-1'), parent('PARENT-2'), parent('PARENT-3')], nowIso: NOW,
+        find: finderOf({ 'PARENT-1': failed, 'PARENT-2': ok('AWARD-1'), 'PARENT-3': ok('AWARD-2B') }),
+      });
+      expect(plan.rows.find((x) => x.parent_piid === 'PARENT-3')).toMatchObject({ action: 'unresolved', reason_code: 'award_owned_by_unresolved_link' });
+      expect(writeSetOf(plan)).toMatchObject({ upserts: [], clears: [] });
+    });
+
+    it('a legacy link with a null or corrupt PIID owns its award by contract_id', async () => {
+      const plan = await planRelink({
+        links: [link('X', 'PARENT-1', { piid: null, contract_id: cont('NEWAWARD1') }), link('OLD2', 'PARENT-2')], parents: [parent('PARENT-1'), parent('PARENT-2')], nowIso: NOW,
+        find: finderOf({ 'PARENT-1': failed, 'PARENT-2': ok('NEWAWARD1') }),
+      });
+      expect(by(plan.rows)['PARENT-2']).toMatchObject({ action: 'unresolved', reason_code: 'award_owned_by_unresolved_link' });
+      expect(writeSetOf(plan)).toMatchObject({ upserts: [], clears: [] });
+    });
+
+    it('a stored link with an empty normalised PIID reserves nothing', async () => {
+      const plan = await planRelink({
+        links: [link('X', 'PARENT-1', { piid: '--' }), link('OLD2', 'PARENT-2')], parents: [parent('PARENT-1'), parent('PARENT-2')], nowIso: NOW,
+        find: finderOf({ 'PARENT-1': failed, 'PARENT-2': ok('NEWAWARD1') }),
+      });
+      expect(by(plan.rows)['PARENT-2']).toMatchObject({ action: 'changed', new_piid: 'NEWAWARD1' });
+    });
+
+    it('the duplicate check counts every claim on an award, not only the proposals', () => {
+      const base = { contract_id: 'C', old_piid: null, old_data_source: null, old_followon_captured_at: null, parent_contract_id: null, awarding_sub_agency: null, new_outcome: null, reason_code: '', reason: '', similarity: null, family: null } as const;
+      const newRow = (piid: string) => ({ contract_id: cont(piid), piid, data_source: 'usaspending_followon_v2', incumbent_uei: null, awarding_sub_agency: null, naics_code: null, psc_code: null, period_of_performance_start: null }) as unknown as RelinkRow['new_row'];
+      const kept: RelinkRow = { ...base, action: 'kept', parent_piid: 'PARENT-1', old_piid: 'AWARD-X', new_piid: 'AWARD-X', new_row: null };
+      const proposal: RelinkRow = { ...base, action: 'newly_linked', parent_piid: 'PARENT-2', new_piid: 'AWARD-X', new_row: newRow('AWARD-X') };
+      attachNewLinkChecks([kept, proposal], new Map());
+      expect(proposal.new_link_checks?.not_duplicate).toBe('fail');
+      expect(proposal.new_link_verdict).toBe('suspect');
+    });
+  });
+
+  describe('a proposal held back as suspect leaves its parent as stored, end to end', () => {
+    it('its second stored link is not cleared', async () => {
+      const plan = await planRelink({
+        links: [link('OLD1', 'PARENT-1'), link('OLD2', 'PARENT-1', { period_of_performance_start: '2026-03-01' })], parents: [parent('PARENT-1')], nowIso: NOW,
+        find: finderOf({ 'PARENT-1': early('NEWAWARD1') }),
+      });
+      expect(plan.rows.find((x) => x.old_piid === 'OLD1')).toMatchObject({ action: 'changed', new_link_verdict: 'suspect' });
+      expect(plan.rows.find((x) => x.old_piid === 'OLD2')).toMatchObject({ action: 'unresolved' });
+      expect(writeSetOf(plan)).toMatchObject({ upserts: [], clears: [], held_back_suspect: 1 });
+    });
+
+    it('writeSetOf alone also keeps the second link when the plan file says removed (defence in depth)', async () => {
+      const plan = await planRelink({
+        links: [link('OLD1', 'PARENT-1'), link('OLD2', 'PARENT-1', { period_of_performance_start: '2026-03-01' })], parents: [parent('PARENT-1')], nowIso: NOW,
+        find: finderOf({ 'PARENT-1': early('NEWAWARD1') }),
+      });
+      const sib = plan.rows.find((x) => x.old_piid === 'OLD2')!;
+      Object.assign(sib, { action: 'removed', reason_code: 'superseded_by_changed_link' });
+      expect(writeSetOf(plan).clears).toEqual([]);
+    });
+
+    it('its old award stays reserved: another parent cannot overwrite it', async () => {
+      const plan = await planRelink({
+        links: [link('AWARD-Y', 'PARENT-1'), link('OLD2', 'PARENT-2')], parents: [parent('PARENT-1'), parent('PARENT-2')], nowIso: NOW,
+        find: finderOf({ 'PARENT-1': early('NEWAWARD1'), 'PARENT-2': ok('AWARD-Y') }),
+      });
+      expect(by(plan.rows)['PARENT-1']).toMatchObject({ action: 'changed', new_link_verdict: 'suspect' });
+      expect(by(plan.rows)['PARENT-2']).toMatchObject({ action: 'unresolved', reason_code: 'award_owned_by_unresolved_link' });
+      expect(writeSetOf(plan)).toMatchObject({ upserts: [], clears: [] });
+    });
+
+    it('a suspect proposal cannot evict a confirmed link', async () => {
+      const navy = 'Department of the Navy';
+      const plan = await planRelink({
+        links: [link('AWARD-N', 'PARENT-1', { awarding_sub_agency: navy }), link('OLD2', 'PARENT-2')],
+        parents: [parent('PARENT-1', { awarding_sub_agency: navy }), parent('PARENT-2')], nowIso: NOW,
+        find: finderOf({
+          'PARENT-1': { ...ok('AWARD-N'), similarity: 0.4, award: { ...award('AWARD-N'), awarding_sub_agency: navy } },
+          'PARENT-2': { ...ok('AWARD-N'), similarity: 0.7, award: { ...award('AWARD-N'), awarding_sub_agency: navy } },
+        }),
+      });
+      expect(by(plan.rows)['PARENT-1']).toMatchObject({ action: 'kept', new_piid: 'AWARD-N' });
+      expect(by(plan.rows)['PARENT-2']).toMatchObject({ action: 'changed', new_link_verdict: 'suspect' });
+      expect(writeSetOf(plan)).toMatchObject({ upserts: [], clears: [], held_back_suspect: 1 });
+    });
+  });
+
+  describe('the write set fails closed', () => {
+    const proposed = (verdict: unknown): RelinkRow => ({
+      action: 'changed', contract_id: 'C1', old_piid: 'OLD1', old_data_source: null, old_followon_captured_at: null, parent_piid: 'PARENT-1', parent_contract_id: null,
+      awarding_sub_agency: null, new_piid: 'NEWAWARD1', new_outcome: 'kept', reason_code: '', reason: '', similarity: 0.5, family: null,
+      new_row: { contract_id: 'CONT_NEW', piid: 'NEWAWARD1' } as unknown as RelinkRow['new_row'], new_award_sub_agency: null, new_award_naics_code: null,
+      ...(verdict === undefined ? {} : { new_link_verdict: verdict as RelinkRow['new_link_verdict'] }),
+    });
+
+    it('writes only an explicit consistent or unchecked verdict; anything else is held back with its old link', () => {
+      for (const v of ['consistent', 'unchecked']) {
+        expect(writeSetOf({ rows: [proposed(v)] })).toMatchObject({ upserts: [{ piid: 'NEWAWARD1' }], clears: [{ contract_id: 'C1' }], held_back_suspect: 0 });
+      }
+      for (const v of [undefined, null, 'suspect', 'CONSISTENT', 'fine']) {
+        expect(writeSetOf({ rows: [proposed(v)] }), String(v)).toMatchObject({ upserts: [], clears: [], held_back_suspect: 1 });
+      }
+    });
+
+    it('holds back a proposal whose award is owned by a stored link left as it is, even when the plan file says consistent', () => {
+      const owner: RelinkRow = { ...proposed('consistent'), action: 'lookup_failed', parent_piid: 'PARENT-0', contract_id: 'C0', old_piid: 'NEWAWARD1', new_piid: null, new_row: null };
+      expect(writeSetOf({ rows: [owner, proposed('consistent')] })).toMatchObject({ upserts: [], clears: [], held_back_owned: 1 });
+    });
+
+    it('never clears the row an upsert already rewrites (a legacy row sharing the new row\'s contract_id)', async () => {
+      const plan = await planRelink({
+        links: [link('X', 'PARENT-1', { piid: null, contract_id: cont('NEWAWARD1') })], parents: [parent('PARENT-1')], nowIso: NOW,
+        find: finderOf({ 'PARENT-1': ok('NEWAWARD1') }),
+      });
+      expect(plan.rows[0]).toMatchObject({ action: 'changed' });
+      const ws = writeSetOf(plan);
+      expect(ws.upserts).toHaveLength(1);
+      expect(ws.clears).toEqual([]);
+    });
+
+    it('planRefusal rejects a missing, unparseable, future or old at, and a proposed row that is not fully validated', () => {
+      const now = Date.parse(NOW);
+      const good = { at: NOW, rows: [{ ...proposed('consistent'), new_award_sub_agency: null, new_award_naics_code: null }] };
+      expect(planRefusal(good, now)).toBeNull();
+      for (const at of [undefined, null, '', 'garbage', 12345, '2026-12-20T00:00:00.000Z']) expect(planRefusal({ ...good, at }, now), String(at)).toMatch(/at|future/);
+      expect(planRefusal({ ...good, at: '2026-12-10T00:00:00.000Z' }, now)).toMatch(/older than 48 hours/);
+      expect(planRefusal({ at: NOW }, now)).toMatch(/no rows/);
+      expect(planRefusal({ at: NOW, rows: [proposed(undefined)] }, now)).toMatch(/new_link_verdict/);
+      expect(planRefusal({ at: NOW, rows: [proposed('fine')] }, now)).toMatch(/new_link_verdict/);
+      expect(planRefusal({ at: NOW, rows: [{ ...proposed('consistent'), new_row: null }] }, now)).toMatch(/no new row/);
+      expect(planRefusal({ at: NOW, rows: [{ ...proposed('consistent'), new_award_naics_code: undefined }] }, now)).toMatch(/before the award sub-agency and NAICS/);
+      expect(planRefusal({ at: NOW, rows: [{ ...proposed('consistent'), new_award_sub_agency: undefined }] }, now)).toMatch(/before the award sub-agency and NAICS/);
+    });
+  });
+
+  describe('the award\'s own fields are what is checked', () => {
+    it('an award with no NAICS or PSC is unknown for the work code, not a pass on the parent\'s copied NAICS', async () => {
+      const bare: FindAnyResult = { ...ok('NEWAWARD1'), award: { ...award('NEWAWARD1'), naics_code: null, psc_code: null } };
+      const plan = await planRelink({ links: [link('C1', 'PARENT-C1')], parents: [parent('PARENT-C1')], nowIso: NOW, find: finderOf({ 'PARENT-C1': bare }) });
+      expect(plan.rows[0].new_row?.naics_code).toBe('541512');
+      expect(plan.rows[0].new_link_checks?.same_work_code).toBe('unknown');
+      expect(plan.rows[0].new_link_verdict).toBe('unchecked');
+    });
+  });
+
+  describe('the rollback file', () => {
+    it('captures cleared links and the rows an upsert overwrites, and notes the rows it creates', async () => {
+      const row = (piid: string) => ({ contract_id: cont(piid), piid, predecessor_piid: 'P' }) as never;
+      const ws = { upserts: [row('OVERWRITTEN'), row('CREATED')], clears: [{ contract_id: 'C9', expected_predecessor: 'P9', old_followon_captured_at: '2026-09-15' }], held_back_suspect: 0, held_back_owned: 0 };
+      const asked: string[][] = [];
+      const lines = (await rollbackLines(ws, { readRows: async (ids, cols) => { asked.push(cols); return ids.filter((i) => i.endsWith('OVERWRITTEN')).map((i) => ({ contract_id: i, piid: 'OLDPIID', predecessor_piid: 'OLDPRED' })); } })).map((l) => JSON.parse(l));
+      expect(lines).toEqual([
+        { kind: 'cleared_link', contract_id: 'C9', predecessor_piid: 'P9', followon_captured_at: '2026-09-15' },
+        { kind: 'overwritten_row', contract_id: cont('OVERWRITTEN'), row: { contract_id: cont('OVERWRITTEN'), piid: 'OLDPIID', predecessor_piid: 'OLDPRED' } },
+        { kind: 'inserted_row', contract_id: cont('CREATED') },
+      ]);
+      expect(asked[0]).toEqual(['contract_id', 'piid', 'predecessor_piid']);
+    });
+  });
+});
+
 describe('report and inputs', () => {
   it('the public row carries contract ids, agency and reason code but no vendor names or descriptions', async () => {
     const plan = await planRelink({ links: [link('C1', 'PARENT-C1')], parents: [parent('PARENT-C1')], nowIso: NOW, find: finderOf({ 'PARENT-C1': ok('NEWAWARD1', 'lost') }) });
@@ -410,11 +600,46 @@ describe('CLI safety', () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
+  const realNow = () => new Date(performance.timeOrigin + performance.now()).toISOString();
+  const signed = (dir: string, body: unknown, writeSet: unknown) => {
+    const plan = join(dir, 'plan.json');
+    const text = JSON.stringify(body);
+    writeFileSync(plan, text);
+    writeFileSync(`${plan}.meta.json`, JSON.stringify({ output_sha256: createHash('sha256').update(text).digest('hex'), write_set: writeSet }));
+    return plan;
+  };
+  const applyArgs = (plan: string, dir: string, n: number) => ['--apply', '--plan', plan, '--expect-writes', String(n), '--approved-by', 'test', '--out', join(dir, 'o.json')];
+
+  it('apply refuses a missing, unparseable or future plan.at, even with a valid hash', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'relink-'));
+    try {
+      for (const at of [undefined, 'not-a-date', '2099-01-01T00:00:00.000Z']) {
+        const plan = signed(dir, { at, rows: [] }, { upserts: 0, clears: 0, total: 0 });
+        const r = run(applyArgs(plan, dir, 0));
+        expect(r.status, String(at)).toBe(2);
+        expect(r.stderr, String(at)).toMatch(/"at" timestamp|future/);
+      }
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('apply refuses a recorded write_set that does not match the one recomputed, upserts and clears separately', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'relink-'));
+    try {
+      const rows = [{ action: 'changed', contract_id: 'C1', parent_piid: 'P1', old_followon_captured_at: null, new_piid: 'NEWAWARD1', new_row: { contract_id: 'CONT_NEW', piid: 'NEWAWARD1' }, new_link_verdict: 'consistent', new_award_sub_agency: null, new_award_naics_code: null }];
+      for (const recorded of [{ upserts: 2, clears: 0, total: 2 }, { upserts: 1, clears: 0, total: 1 }, { upserts: 1, clears: 1 }]) {
+        const plan = signed(dir, { at: realNow(), rows }, recorded);
+        const r = run(applyArgs(plan, dir, 2));
+        expect(r.status, JSON.stringify(recorded)).toBe(2);
+        expect(r.stderr, JSON.stringify(recorded)).toMatch(/recorded write_set/);
+      }
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
   it('apply refuses a plan made before the sub-agency fix, even with a valid hash: its verdicts compared the parent with itself', () => {
     const dir = mkdtempSync(join(tmpdir(), 'relink-'));
     try {
       const plan = join(dir, 'plan.json');
-      const body = JSON.stringify({ at: new Date().toISOString(), rows: [{ action: 'changed', new_row: { piid: 'NEWAWARD1' }, new_link_verdict: 'consistent' }] });
+      const body = JSON.stringify({ at: realNow(), rows: [{ action: 'changed', new_row: { piid: 'NEWAWARD1' }, new_link_verdict: 'consistent' }] });
       writeFileSync(plan, body);
       writeFileSync(`${plan}.meta.json`, JSON.stringify({ output_sha256: createHash('sha256').update(body).digest('hex'), write_set: { total: 2 } }));
       const r = run(['--apply', '--plan', plan, '--expect-writes', '2', '--approved-by', 'test', '--out', join(dir, 'o.json')]);

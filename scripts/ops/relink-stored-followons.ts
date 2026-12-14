@@ -34,14 +34,13 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { findFollowOnAnyWinner } from '../../src/lib/recompete/find-followon-any';
 import {
-  applyWriteSet, LINK_SELECT, norm, PARENT_SELECT, planRelink, publicRow, seededSample, writeSetOf,
+  applyWriteSet, LINK_SELECT, norm, PARENT_SELECT, planRelink, planRefusal, publicRow, rollbackLines, seededSample, writeSetOf,
   type Finder, type RelinkParent, type RelinkPlan, type RelinkWriter, type StoredLink,
 } from '../../src/lib/recompete/followon-relink';
 import { CAPTURED_FOLLOW_ON_SOURCES } from '../../src/lib/recompete/unverified-follow-on';
 import type { CapturedFollowOn } from '../../src/lib/recompete/find-followon';
 
 const PAGE = 999;
-const MAX_PLAN_AGE_MS = 48 * 3_600_000;
 
 interface Snapshot { links: StoredLink[]; parents: RelinkParent[]; unlinked?: RelinkParent[]; unlinked_population?: number | null }
 
@@ -163,7 +162,7 @@ function printReport(plan: RelinkPlan, a: ReturnType<typeof parseArgs>) {
   const c = plan.counts;
   const show = (v: number | null) => (v === null ? 'not examined' : String(v));
   console.log(`\nSTORED LINKS: ${c.links_total}`);
-  console.log(`  kept ${c.kept} · changed ${c.changed} · removed ${c.removed} · unresolved (parent not in table) ${c.unresolved} · lookup failed (left alone) ${c.lookup_failed}`);
+  console.log(`  kept ${c.kept} · changed ${c.changed} · removed ${c.removed} · unresolved (parent not in table, or its award is owned by a link left as stored) ${c.unresolved} · lookup failed (left alone) ${c.lookup_failed}`);
   console.log(`  distinct new follow-on awards (changed + newly linked): ${c.new_links_distinct}`);
   console.log(`UNLINKED EXPIRED PARENTS (seeded sample, not extrapolated): population ${show(c.unlinked_population)} · examined ${show(c.unlinked_examined)}`);
   console.log(`  newly linked ${show(c.newly_linked)} · still unlinked ${show(c.still_unlinked)} · lookup failed ${show(c.unlinked_lookup_failed)}`);
@@ -192,8 +191,8 @@ async function dryRun(a: ReturnType<typeof parseArgs>) {
   const body = JSON.stringify({ at: nowIso, seed: a.seed, source: a.snapshot ? 'snapshot' : 'database', counts: plan.counts, by_data_source: plan.by_data_source, reason_codes: plan.reason_codes, new_link_validation: plan.new_link_validation, rows: plan.rows }, null, 1) + '\n';
   writePrivate(a.out, body);
   const ws = writeSetOf(plan);
-  writePrivate(`${a.out}.meta.json`, JSON.stringify({ script: 'scripts/ops/relink-stored-followons.ts', git_sha: gitSha(), output: a.out, output_sha256: sha256(body), write_set: { upserts: ws.upserts.length, clears: ws.clears.length, held_back_suspect: ws.held_back_suspect, total: ws.upserts.length + ws.clears.length } }, null, 1) + '\n');
-  console.log(`\nwrote ${a.out} (+ .meta.json). An apply of this plan would make ${ws.upserts.length} upserts and ${ws.clears.length} link clears (${ws.held_back_suspect} proposed links held back as suspect). NOTHING was written to the database.`);
+  writePrivate(`${a.out}.meta.json`, JSON.stringify({ script: 'scripts/ops/relink-stored-followons.ts', git_sha: gitSha(), output: a.out, output_sha256: sha256(body), write_set: { upserts: ws.upserts.length, clears: ws.clears.length, held_back_suspect: ws.held_back_suspect, held_back_owned: ws.held_back_owned, total: ws.upserts.length + ws.clears.length } }, null, 1) + '\n');
+  console.log(`\nwrote ${a.out} (+ .meta.json). An apply of this plan would make ${ws.upserts.length} upserts and ${ws.clears.length} link clears (${ws.held_back_suspect} proposed links held back as suspect or unvalidated, ${ws.held_back_owned} because their award is owned by a link left as stored). NOTHING was written to the database.`);
 }
 
 function supabaseWriter(db: SupabaseClient): RelinkWriter {
@@ -208,6 +207,11 @@ function supabaseWriter(db: SupabaseClient): RelinkWriter {
       if (typeof count !== 'number') throw new Error(`clear ${contractId}: the affected-row count was unavailable`);
       return count === 1;
     },
+    async readRows(contractIds: string[], columns: string[]) {
+      const { data, error } = await db.from('recompete_opportunities').select(columns.join(',')).in('contract_id', contractIds);
+      if (error || !Array.isArray(data)) throw new Error(`rollback read failed: ${error?.message ?? 'no data'}`);
+      return data as unknown as Array<Record<string, unknown>>;
+    },
   };
 }
 
@@ -218,22 +222,27 @@ async function apply(a: ReturnType<typeof parseArgs>) {
   const metaPath = `${a.plan}.meta.json`;
   if (!existsSync(a.plan!) || !existsSync(metaPath)) fail('plan file or its .meta.json is missing');
   const body = readFileSync(a.plan!, 'utf8');
-  const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as { output_sha256?: string; write_set?: { total?: number } };
+  const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as { output_sha256?: string; write_set?: { upserts?: number; clears?: number; total?: number } };
   if (meta.output_sha256 !== sha256(body)) fail('plan file does not match its recorded sha256: it was edited after the dry run');
-  const plan = JSON.parse(body) as { at: string; source: string; rows: RelinkPlan['rows'] };
-  if (Date.now() - Date.parse(plan.at) > MAX_PLAN_AGE_MS) fail('plan is older than 48 hours: re-run the dry run');
-  if (plan.rows.some((r) => (r.action === 'changed' || r.action === 'newly_linked') && r.new_row && r.new_award_sub_agency === undefined)) {
-    fail('plan was made before the award sub-agency check (same_sub_agency compared the parent with itself): re-run the dry run');
-  }
-  const ws = writeSetOf(plan);
+  let plan: { at?: unknown; rows?: RelinkPlan['rows'] };
+  try { plan = JSON.parse(body); } catch { fail('plan file is not valid JSON'); }
+  const refusal = planRefusal(plan!, Date.now());
+  if (refusal) fail(refusal);
+  const ws = writeSetOf({ rows: plan!.rows! });
   const total = ws.upserts.length + ws.clears.length;
-  if (total !== a.expectWrites || total !== meta.write_set?.total) fail(`--expect-writes ${a.expectWrites} does not match the plan (${total} writes: ${ws.upserts.length} upserts + ${ws.clears.length} clears)`);
+  const recorded = meta.write_set;
+  if (recorded?.upserts !== ws.upserts.length || recorded?.clears !== ws.clears.length || recorded?.total !== total) {
+    fail(`the plan's recorded write_set (${recorded?.upserts} upserts, ${recorded?.clears} clears) does not match the one recomputed from its rows (${ws.upserts.length} upserts, ${ws.clears.length} clears)`);
+  }
+  if (total !== a.expectWrites) fail(`--expect-writes ${a.expectWrites} does not match the plan (${total} writes: ${ws.upserts.length} upserts + ${ws.clears.length} clears)`);
 
   const db = dbClient();
+  const writer = supabaseWriter(db);
   const rollback = `${a.out}.rollback.jsonl`;
-  writePrivate(rollback, ws.clears.map((c) => JSON.stringify({ contract_id: c.contract_id, predecessor_piid: c.expected_predecessor, followon_captured_at: c.old_followon_captured_at })).join('\n') + '\n');
-  console.log(`APPLY by ${a.approvedBy}: ${ws.upserts.length} upserts, ${ws.clears.length} link clears. Old link values saved to ${rollback}. Rows are never deleted.`);
-  const result = await applyWriteSet(ws, supabaseWriter(db));
+  const saved = await rollbackLines(ws, writer);
+  writePrivate(rollback, saved.length ? saved.join('\n') + '\n' : '');
+  console.log(`APPLY by ${a.approvedBy}: ${ws.upserts.length} upserts, ${ws.clears.length} link clears. Old values (cleared links, overwritten rows) saved to ${rollback}. Rows are never deleted.`);
+  const result = await applyWriteSet(ws, writer);
   writePrivate(`${a.out}.result.json`, JSON.stringify({ approved_by: a.approvedBy, git_sha: gitSha(), plan_sha256: meta.output_sha256, ...result, at: new Date().toISOString() }, null, 1) + '\n');
   console.log(`done: upserted ${result.upserted}, cleared ${result.cleared}, clear skipped (row changed since the plan) ${result.clear_skipped}. Verify against the live table; a runner "ok" is not proof.`);
 }
