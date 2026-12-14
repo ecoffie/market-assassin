@@ -916,7 +916,7 @@ so the "broken CLIN tables" baseline in `candidates.json` does not hold here. A 
 was seen before freezing (disclosed in the run README). Part B (20 failing SAM RFPs) not run: picking them needs a
 production read or a SAM search, waiting on Eric. Outputs: `docs/benchmarks/runs/2026-12-14/hf-p5-docling/`.
 
-### Hugging Face specialist models, rung 1, P4: checkers on Harness v2 held-out (2026-12-14, blocked)
+### Hugging Face specialist models, rung 1, P4: checkers on Harness v2 answers (2026-12-14)
 
 Checker built, not scored: `scripts/research/hf-specialist-models/p4_checkers.py` (GLiNER large v2.1 @ abd49a1f,
 Apache-2.0, base DeBERTa-v3-large (Microsoft); HHEM-2.1-open @ de9a5e6b, Apache-2.0, base flan-t5-base (Google)).
@@ -925,8 +925,32 @@ folder (only pooled grades are in `docs/benchmarks/harness/heldout-v2-2026-12-11
 trace (not scored): 6 of 36 entities and 15 of 26 sentences flagged, mostly generic phrases, so expect a high false
 flag rate. $0.
 
+**Second run, by agy on Eric's machine (reported 2026-12-14 12:43Z, pasted into the project thread; its files are not
+committed yet, so it can't be reproduced from this repo).** M5 Pro GPU, offline, $0, 16.5 min. agy's own runner
+(`run_p4_checkers.py`) and pass marks (`p4-plan.md`), not the script above. The freeze time of those marks can't be
+checked here. Set: the 469 archived answers with tool JSON (451 T7 + 18 harness pilot), **not** the V1-V8 held-out
+set the study names. Scored slice: 369 T7 answers that used tools, judged by Gemini 4 Neon (74 with at least one
+invented entity, 151 invented mentions in total; 295 clean). GLiNER threshold was 0.60. Mid-run, a 9,968-character
+repeated string ran the GPU out of memory, so agy capped sentences at 380 chars and chunks at 900 chars and restarted.
+agy says thresholds and labels were not changed.
+
+| agy pass mark | Bar | Result | Verdict |
+|---|---|---|---|
+| GLiNER recall | mentions >= 70% and answers >= 75% | 71.5% (108/151) and 97.3% (72/74) | pass |
+| GLiNER false alarms | <= 20% of clean answers | 77.6% (229/295) | **fail** |
+| HHEM ROC AUC | >= 0.70 | 0.650 (invented), 0.630 (any unsupported); <0.5 flags 99.3% of clean answers | **fail** |
+| Cost and speed | $0, median <= 1.5 s/answer | $0; GLiNER 0.74 s, HHEM 1.27 s | pass |
+| "Fort Worth District" | caught | GLiNER 0.898, HHEM 0.033 (flagged) | pass |
+
+Overall: **NOT MET**. False alarms come from generic phrases ("your name", "your company", "SDVOSB set-asides";
+the contract-program label alone caused 176), renamed places (Fort Bragg vs Fort Liberty) and the 24 KB archive cut.
+HHEM flags advice and synthesis that raw tool rows don't literally entail. agy's view: neither checker should be a
+blocking gate. A narrower GLiNER (proper-noun labels only, a placeholder filter, an alias map) could work as a
+pre-filter. That agrees with the smoke test above.
+
 ## Log
 
+- 2026-12-14: HF specialist P4, agy run on Eric's machine (469 archived T7 + harness pilot answers, not the V1-V8 held-out set; $0): NOT MET. GLiNER answer recall 97.3% but 77.6% false alarms on clean answers; HHEM AUC 0.65. Both flagged "Fort Worth District". Failure: GPU out of memory on one 9,968-char answer, so agy capped lengths and restarted. agy files not yet committed.
 - 2026-12-14: HF specialist P5 part A (CPU, $0): Granite-Docling v2 500m reads 11/12 Amendment 0003 key fields vs pdf-parse 0/12; schedule tie 74/74 (pdf-parse already reads the CLIN tables). One misplaced value (SPE605 as effective date). 2b NOT MET (73/74 schedule, one invented delivery ID, 10/12 amendment fields, 3.4x slower). Failure: 2b crashed on the missing density router, runner fixed and restarted. P4 checker built, blocked on held-out transcripts.
 - 2026-12-14: HF specialist P1 (TabPFN-v2, zero training, CPU, $0): post-cutoff 58 AUC 0.75 / Brier skill 0.153 (best calibrated, below Luna 0.79); hold-out 47 AUC 0.67 / -0.009 vs logistic 0.69. NOT MET. Failures on the way: HF hosts blocked until the cloud environment allowed them; npm ci needed Node 24 for the pre-push gate.
 - 2026-12-11: Harness pilot (3 models x 3 arms, B3/B4/B6, 1 run): Mindy-enforced evidence lifted decision-critical facts for Luna 4% to 19%, Haiku 14% to 24%, Opus 20% to 37%; Haiku with the harness beat Opus alone (24% against 20%). Held-out set frozen first.

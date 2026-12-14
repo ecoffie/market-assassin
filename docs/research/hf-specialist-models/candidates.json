@@ -59,7 +59,7 @@
       "domain": "groundedness_and_harness",
       "rung": 1,
       "est_cost_usd": 20,
-      "status": "checker built (scripts/research/hf-specialist-models/p4_checkers.py); blocked: raw V1-V8 harness2 held-out transcripts not found",
+      "status": "run 2026-12-14 by agy on 469 archived T7 + pilot answers: NOT MET (GLiNER 97.3% answer recall, 77.6% false alarms; HHEM AUC 0.65). V1-V8 held-out not yet scored. See ledger.",
       "eval_target": "T7 / Harness v2 Frozen Held-Out (H1-H8, 3 runs)",
       "baseline_to_beat": "Claude Opus 5.5 + MCP with 0 invented entities (closing G1v2 'Fort Worth District' check)",
       "models": [
