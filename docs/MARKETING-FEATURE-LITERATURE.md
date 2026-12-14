@@ -7915,3 +7915,17 @@ the notices. Test: `federal-events-ranking.unit.test.ts`.
 **SEO:** Save government contract searches / federal opportunity alerts by set-aside / SAM.gov saved search alerts.
 
 **Proof:** 12 signed-in users hit a failed save in the 35 days to 2026-11-14 (`user_engagement`, `watch_save_failed`); 7 never saved a search afterward (`saved_searches`). End-to-end tests run the real map save handler against the real saved-search service (`src/app/opportunity-map/save-search-errors.unit.test.ts`).
+
+---
+
+## Mindy in ChatGPT: the full Mindy toolset, not a 15-tool subset (2026-12-14)
+
+**What.** The Mindy connector in ChatGPT now carries every tool the Claude connector does: opportunity and recompete search, award and contractor intelligence, forecasts, events, pursuit dossiers, compliance matrices, proposal drafts, saved market watches, your company profile and past performance, and a plain balance check. Tools that save, change, delete or generate something are labeled so ChatGPT asks before running them.
+
+**Why it matters.** A user who works in ChatGPT no longer hits a wall where Mindy "can't do that here". The same questions get the same grounded answers, with record IDs and source links.
+
+**Honest scope.** Not yet submitted to OpenAI. No prices, purchase links or card prompts appear in ChatGPT; it uses an existing Mindy account's credits and never creates any. CRM actions stay Claude-only. After the release, the connector's tool list must be refreshed in ChatGPT.
+
+**SEO.** federal contracting ChatGPT connector / GovCon tools in ChatGPT / SAM.gov search in ChatGPT.
+
+**Proof.** `src/lib/mcp/chatgpt-profile.unit.test.ts` and `src/app/chatgpt/mcp/__tests__/route.unit.test.ts`: ChatGPT's tool names equal the public catalog; write tools are not read-only and only delete_market_schedule is destructive; no commerce wording in any description; per-user tools run as the signed-in OAuth user, never an email argument.
