@@ -160,6 +160,13 @@ export function unknownParentAward(
 }
 
 /**
+ * Time limit for the optional parent-award detail fetch (#3469 follow-up). The parent is context, not the answer:
+ * a stalled USAspending call must never hold the child award hostage. Well under the app route's 20 s maxDuration
+ * (and the MCP tool's own budget), so the child award still returns, with parent_award.status: 'unknown'.
+ */
+export const PARENT_FETCH_TIMEOUT_MS = 4_000;
+
+/**
  * Fetch compact parent-vehicle context for an order under an IDV/vehicle.
  * - Standalone contracts (no parent id or piid) → returns null with zero fetches.
  * - Orders with a parent id → cache-first (in-process 1h TTL → mcp_external_cache 24h TTL → USAspending detail).
@@ -168,7 +175,7 @@ export function unknownParentAward(
  */
 export async function fetchParentAwardContext(
   parent: ParentAwardRef,
-  opts: { fetcher?: typeof fetch } = {},
+  opts: { fetcher?: typeof fetch; timeoutMs?: number } = {},
 ): Promise<ParentAwardContext | null> {
   const parentId = cleanText(parent.id);
   const parentPiid = cleanText(parent.piid);
@@ -197,9 +204,27 @@ export async function fetchParentAwardContext(
     return shared;
   }
 
-  // 3. Upstream USAspending detail fetch (single-award, never recurses)
+  // 3. Upstream USAspending detail fetch (single-award, never recurses), time-boxed: on timeout the request is
+  //    aborted and the parent reads 'unknown' (never cached), so the child award is returned regardless.
+  const timeoutMs = opts.timeoutMs ?? PARENT_FETCH_TIMEOUT_MS;
+  const controller = new AbortController();
+  const baseFetch = opts.fetcher ?? fetch;
+  const timedFetch = ((input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+    baseFetch(input, { ...init, signal: controller.signal })) as typeof fetch;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve('timeout');
+    }, timeoutMs);
+  });
   try {
-    const res = await fetchAwardDetailChecked(parentId, opts.fetcher);
+    // The race also covers a fetcher that ignores the abort signal and never settles.
+    const res = await Promise.race([fetchAwardDetailChecked(parentId, timedFetch), timedOut]);
+    if (res === 'timeout') {
+      console.warn(`[award-detail] parent award fetch timed out after ${timeoutMs}ms: ${parentId}`);
+      return unknownParentAward({ id: parentId, piid: parentPiid }, `unavailable: timeout after ${timeoutMs}ms`);
+    }
     if (res.state === 'found') {
       const ctx = compactParentAward(res.value, { id: parentId, piid: parentPiid });
       putInMemoryCache(parentId, ctx);
@@ -211,7 +236,12 @@ export async function fetchParentAwardContext(
     }
     return unknownParentAward({ id: parentId, piid: parentPiid }, `unavailable: ${res.reason}`);
   } catch (err) {
+    if (controller.signal.aborted) {
+      return unknownParentAward({ id: parentId, piid: parentPiid }, `unavailable: timeout after ${timeoutMs}ms`);
+    }
     console.error('[award-detail] parent award fetch failed:', err);
     return unknownParentAward({ id: parentId, piid: parentPiid }, 'unavailable: fetch_error');
+  } finally {
+    clearTimeout(timer);
   }
 }

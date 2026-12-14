@@ -10,6 +10,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { checkAwardRecord } from './record-checks';
 import {
+  PARENT_FETCH_TIMEOUT_MS,
   clearParentAwardCache,
   compactParentAward,
   fetchParentAwardContext,
@@ -297,6 +298,75 @@ describe('parent_award context and surface parity', () => {
       recipient: null,
       reason: 'not_found',
     });
+  });
+});
+
+describe('parent_award lookup is time-boxed (#3469 follow-up)', () => {
+  const STALL_ID = 'CONT_IDV_SYNTH21D0555_9900';
+  const STALL_PIID = 'SYNTH21D0555';
+
+  it('the limit is a few seconds, well under the app route\'s 20 s maxDuration', () => {
+    expect(PARENT_FETCH_TIMEOUT_MS).toBeGreaterThanOrEqual(1_000);
+    expect(PARENT_FETCH_TIMEOUT_MS).toBeLessThanOrEqual(10_000);
+  });
+
+  it('a stalled parent fetch is aborted at the limit and reads status: unknown (not cached, retried next time)', async () => {
+    let signal: AbortSignal | undefined;
+    let calls = 0;
+    const stalled = vi.fn((_input: unknown, init?: RequestInit) => {
+      calls += 1;
+      signal = init?.signal ?? undefined;
+      return new Promise<Response>((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      });
+    }) as unknown as typeof fetch;
+    const started = performance.now();
+    const ctx = await fetchParentAwardContext({ id: STALL_ID, piid: STALL_PIID }, { fetcher: stalled, timeoutMs: 50 });
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(signal?.aborted).toBe(true);
+    expect(ctx).toMatchObject({ status: 'unknown', id: STALL_ID, piid: STALL_PIID, recipient: null, reason: 'unavailable: timeout after 50ms' });
+    await fetchParentAwardContext({ id: STALL_ID, piid: STALL_PIID }, { fetcher: stalled, timeoutMs: 50 });
+    expect(calls).toBe(2);
+  });
+
+  it('a fetcher that ignores the abort signal and never settles still returns at the limit', async () => {
+    const hung = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    const ctx = await fetchParentAwardContext({ id: STALL_ID, piid: STALL_PIID }, { fetcher: hung, timeoutMs: 50 });
+    expect(ctx).toMatchObject({ status: 'unknown', reason: 'unavailable: timeout after 50ms' });
+  });
+
+  it('the child award is still returned on both surfaces when its parent stalls', async () => {
+    const orderId = 'CONT_AWD_SYNTH26F0555_9900_SYNTH21D0555_9900';
+    vi.stubGlobal('fetch', vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes(encodeURIComponent(orderId))) {
+        return Promise.resolve(jsonResp(200, makeOrderPayload('SYNTH26F0555', { generated_unique_award_id: STALL_ID, piid: STALL_PIID })));
+      }
+      if (url.includes(encodeURIComponent(STALL_ID))) {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+        });
+      }
+      return Promise.resolve(jsonResp(404, {}));
+    }));
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(NOW);
+
+    const mcpPending = getAwardDetail({ id: orderId }, { now: NOW });
+    await vi.advanceTimersByTimeAsync(PARENT_FETCH_TIMEOUT_MS);
+    const mcp = await mcpPending;
+    expect(mcp._meta.grounded).toBe(true);
+    expect(mcp.award).not.toBeNull();
+    expect(mcp.parent_award).toMatchObject({ status: 'unknown', id: STALL_ID, reason: `unavailable: timeout after ${PARENT_FETCH_TIMEOUT_MS}ms` });
+
+    const appPending = getAppAwardDetail({
+      nextUrl: new URL(`https://x.test/api/app/award-detail?id=${encodeURIComponent(orderId)}`),
+    } as never);
+    await vi.advanceTimersByTimeAsync(PARENT_FETCH_TIMEOUT_MS);
+    const body = await (await appPending).json();
+    expect(body.success).toBe(true);
+    expect(body.detail).not.toBeNull();
+    expect(body.parent_award).toMatchObject({ status: 'unknown', id: STALL_ID, reason: `unavailable: timeout after ${PARENT_FETCH_TIMEOUT_MS}ms` });
   });
 });
 
