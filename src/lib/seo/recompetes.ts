@@ -462,6 +462,15 @@ function realRowFilters(q: any, today: string): any {
 }
 
 /**
+ * ISR revalidate (seconds) for the /recompetes hub page. Must not exceed the recompete sync
+ * cadence: the hourly sync (`src/app/api/cron/sync-recompete-contracts`) sets `quality_flag` on
+ * rows it reclassifies, and `getRecompeteById` returns null (→ 404) for those rows. A hub cache
+ * that outlives the sync serves links to rows that now 404 — observed at 6 h: 95 / 200 hub
+ * links dead (47.5 %). One hour matches the sync, minimising the stale-link window.
+ */
+export const RECOMPETE_HUB_REVALIDATE_SECONDS = 3600;
+
+/**
  * The /recompetes hub: the soonest-expiring indexable contracts from today forward. Every gate
  * runs in the query BEFORE the limit (filter-before-rank); the TS gate then re-checks each row
  * (headroom covers what it drops). Throws on a read error — the hub renders "unavailable",
