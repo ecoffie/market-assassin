@@ -27,6 +27,7 @@ const seen = new Set<string>([
   ...JSON.parse(readFileSync(join(import.meta.dirname, 'labels.json'), 'utf8')).cases.map((c: { id: string }) => c.id),
   // Every earlier fresh sample is seen too.
   ...(existsSync(join(import.meta.dirname, 'fresh-labels.json')) ? JSON.parse(readFileSync(join(import.meta.dirname, 'fresh-labels.json'), 'utf8')).cases.map((c: { id: string }) => c.id) : []),
+  ...(existsSync(join(import.meta.dirname, 'fresh-v3-labels.json')) ? JSON.parse(readFileSync(join(import.meta.dirname, 'fresh-v3-labels.json'), 'utf8')).cases.map((c: { id: string }) => c.id) : []),
 ]);
 const { records } = JSON.parse(readFileSync(join(OUT_DIR, POOL), 'utf8')) as { records: any[] };
 const pool = records.filter((r) => !seen.has(r.id));
