@@ -202,9 +202,10 @@ function supabaseWriter(db: SupabaseClient): RelinkWriter {
       if (error) throw new Error(`upsert ${row.contract_id}: ${error.message}`);
     },
     async clearLink(contractId: string, expectedPredecessor: string) {
-      const { data, error } = await db.from('recompete_opportunities').update({ predecessor_piid: null, followon_captured_at: null }).eq('contract_id', contractId).eq('predecessor_piid', expectedPredecessor).select('contract_id');
+      const { count, error } = await db.from('recompete_opportunities').update({ predecessor_piid: null, followon_captured_at: null }, { count: 'exact' }).eq('contract_id', contractId).eq('predecessor_piid', expectedPredecessor);
       if (error) throw new Error(`clear ${contractId}: ${error.message}`);
-      return Array.isArray(data) && data.length === 1;
+      if (typeof count !== 'number') throw new Error(`clear ${contractId}: the affected-row count was unavailable`);
+      return count === 1;
     },
   };
 }
