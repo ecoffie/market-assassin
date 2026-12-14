@@ -3,12 +3,16 @@
 **FAIL against the pre-registered pass mark** (`preregistration.md`, committed at `19dc119e4` before any model call): the Mindy
 arm caught 19 of 23 labelled errors, plain Haiku 20. The pass mark needed more catches and no more false alarms.
 
-| Arm | Errors caught | False alarms on clean records | Weighted recall over the 875-record pool |
-|---|---|---|---|
-| Plain Haiku (`haiku-5.5 (no web)`) | 20/23 | 27/125 | 85% |
-| Mindy's checks (`record-checks.ts`, no model) | 3/23 | 0/125 | 3% |
-| Haiku + Mindy data | 19/23 | 14/125 | 81% |
-| Mindy arm (checks OR Haiku + Mindy data) | 19/23 | 14/125 | 81% |
+| Arm | Errors caught (record flagged) | Errors caught (right field named) | False alarms on clean records | Weighted recall over the 875-record pool |
+|---|---|---|---|---|
+| Plain Haiku (`haiku-5.5 (no web)`) | 20/23 | 19/23 | 27/125 | 85% |
+| Mindy's checks (`record-checks.ts`, no model) | 3/23 | 3/23 | 0/125 | 3% |
+| Haiku + Mindy data | 19/23 | 18/23 | 14/125 | 81% |
+| Mindy arm (checks OR Haiku + Mindy data) | 19/23 | 18/23 | 14/125 | 81% |
+
+The pass mark counts a record as caught when the arm flags it at all, as pre-registered. "Right field named" is the breakdown the
+pre-registration also promised: the arm named a labelled error's field (for codes, the same code, NAICS or PSC, when both say which).
+It moves each model arm down by one and does not change the verdict.
 
 What the numbers say:
 - Giving Haiku Mindy's record of the award roughly halved its false alarms (27 to 14) for one fewer catch. Of the records each
