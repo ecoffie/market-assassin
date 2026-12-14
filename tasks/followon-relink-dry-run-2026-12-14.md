@@ -97,3 +97,9 @@ Stored links: **1,739** (`usaspending-sync` 886, `usaspending_followon` 847, `us
 ## Apply (not in this PR)
 
 The write path (rollback file, upsert, compare-and-set clear, plan hash and age check) lives in a separate draft PR stacked on this one, labelled `no-auto-merge`, tier HIGH (a script that carries a write switch). It needs Eric's explicit OK and a second reviewer. This PR's script cannot write: it has no write flag and refuses `--apply` and `--go` as unknown arguments.
+
+### Apply path (this stacked PR only)
+
+HIGH tier: the script carries a write switch, so the release classifier labels it HIGH, which needs a second reviewer plus Eric's explicit OK. Do not merge on a green `verify` alone, and do not apply the current plan without the hand check of the bridge-profile links (33 of 295 proposed links start more than 30 days before the parent's end).
+
+Needs the plan file and its `.meta.json` from a dry run (sha256 checked, under 48 hours old), `--expect-writes <total>`, and `--approved-by <name>`. It saves the old link values to a rollback file first, upserts the new follow-on rows, and clears old link fields with a compare-and-set on `predecessor_piid` (`{count:'exact'}`, INT-005). It never deletes a row. A proposed link the stored-link checks mark suspect is held back whole. Production rows must be re-verified afterwards; a runner "ok" is not proof.
