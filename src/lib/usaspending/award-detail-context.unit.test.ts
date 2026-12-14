@@ -11,6 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { checkAwardRecord } from './record-checks';
 import {
   clearParentAwardCache,
+  compactParentAward,
   fetchParentAwardContext,
   recordChecksNote,
 } from './award-detail-context';
@@ -296,5 +297,31 @@ describe('parent_award context and surface parity', () => {
       recipient: null,
       reason: 'not_found',
     });
+  });
+});
+
+describe('compactParentAward reports only what USAspending reported', () => {
+  const parentDetail = {
+    awardId: PARENT_PIID,
+    generatedId: PARENT_ID,
+    description: 'BLANKET VEHICLE',
+    recipientName: 'NORTHWIND INFRASTRUCTURE GROUP LLC',
+    naicsCode: '561210',
+    naicsDescription: 'FACILITIES SUPPORT SERVICES',
+    pscCode: 'Z1AA',
+    pscDescription: 'MAINTENANCE OF OFFICE BUILDINGS',
+    popStart: '2021-10-01',
+    popEnd: '2026-09-30',
+    popPotentialEnd: '2026-09-30',
+  } as never;
+
+  it('potential_end is null when AwardDetail only fell back to the end date (USAspending reported none)', () => {
+    expect(compactParentAward(parentDetail).period).toEqual({ start: '2021-10-01', end: '2026-09-30', potential_end: null });
+  });
+
+  it('piid is the order-supplied parent PIID, not the generated id, when the record has no PIID of its own', () => {
+    const noPiid = { ...(parentDetail as object), awardId: PARENT_ID } as never;
+    expect(compactParentAward(noPiid, { id: PARENT_ID, piid: PARENT_PIID }).piid).toBe(PARENT_PIID);
+    expect(compactParentAward(noPiid).piid).toBeNull();
   });
 });

@@ -117,14 +117,19 @@ export function compactParentAward(
 ): ParentAwardContext {
   const start = cleanText(detail.popStart);
   const end = cleanText(detail.popEnd);
-  const potentialEnd = cleanText(detail.popPotentialEnd);
+  // AwardDetail.popPotentialEnd falls back to the end date when USAspending reports no potential end, so a value
+  // equal to `end` cannot be told apart from "not reported". Only a date past `end` is a reported potential end.
+  const rawPotentialEnd = cleanText(detail.popPotentialEnd);
+  const potentialEnd = rawPotentialEnd && rawPotentialEnd !== end ? rawPotentialEnd : null;
   const period: ParentAwardPeriod | null = start || end || potentialEnd
     ? { start, end, potential_end: potentialEnd }
     : null;
+  // AwardDetail.awardId falls back to the generated id when the record has no PIID/FAIN/URI; that is not a PIID.
+  const awardIdIsPiid = cleanText(detail.awardId) !== cleanText(detail.generatedId);
   return {
     status: 'found',
     id: cleanText(detail.generatedId) ?? cleanText(fallback?.id),
-    piid: cleanText(detail.awardId) ?? cleanText(fallback?.piid),
+    piid: awardIdIsPiid ? cleanText(detail.awardId) : cleanText(fallback?.piid),
     recipient: cleanText(detail.recipientName),
     naics_code: cleanText(detail.naicsCode),
     naics_description: cleanText(detail.naicsDescription),
