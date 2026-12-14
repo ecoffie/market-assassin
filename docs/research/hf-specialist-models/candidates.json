@@ -104,6 +104,26 @@
         "allenai/OLMo-2-1124-13B-Instruct",
         "openai/gpt-oss-20b"
       ]
+    },
+    {
+      "id": "P7",
+      "name": "MRR ('Mindy Reverse') — Small-Business Discovery & Audit Stack",
+      "domain": "mrr_gov_buyer_reverse",
+      "rung": 1,
+      "est_cost_usd": 0,
+      "actual_cost_usd": 0,
+      "status": "run 2026-12-14 (840 hand-labeled GovCon pairs + Vandenberg MRR diagnostic, $0): NOT MET against strict 0.85 zero-shot bar, but huge real lift over literal award-relevance.ts (+0.15 AUC, +0.17 to +0.27 NDCG@10). Pure-US 33M cross-encoder/ms-marco-MiniLM-L12-v2 (0.30s/50 items) tied 400M distilled ettin-reranker (0.767/0.749 AUC, 0.673/0.813 NDCG@10 vs literal 0.617/0.618 AUC, 0.502/0.546 NDCG@10). Vandenberg MRR diagnostic found 25/25 awards had generic 'FIRM FIXED PRICE' titles and null descriptions. docs/benchmarks/runs/2026-12-14/hf-p7-mrr-relevance/ | P7b (rung 2, agy): fine-tuning MiniLM-L12 / ELECTRA on 335 pairs NOT MET (flat on unseen intents; ELECTRA overfit). docs/benchmarks/runs/2026-12-14/hf-p7b-finetune-reranker/",
+      "eval_target": "Real MRR samples (e.g., docs/market-research/samples/2026-10-07-vandenberg-saber/Mindy-MRR-Vandenberg-SABER-evidence.json) against src/lib/mrr/award-relevance.ts & section-11-suppliers.ts",
+      "baseline_to_beat": "Current keyword/NAICS filter in award-relevance.ts: measure additional genuinely capable small businesses surfaced (expanding Rule-of-Two pool honestly) without raising false positives, plus PWS/cap-statement extraction and grounding.ts verification.",
+      "models": [
+        "nvidia/llama-3.2-nv-rerankqa-1b-v2",
+        "google/embeddinggemma-300m",
+        "ibm-granite/granite-docling-v2-500m",
+        "urchade/gliner_large-v2.1",
+        "vectara/hallucination_evaluation_model"
+      ],
+      "lineage_note": "cross-encoder/ettin-reranker-150m-v1 and -400m-v1 (run in P7) were MSE-distilled from mixedbread-ai/mxbai-rerank-large-v2, which is on excluded_chinese_base_traps (Qwen2 base). Their base weights are US (Ettin/ModernBERT), but their training signal comes from an excluded model; not clean-room for shipping. The clean-room models run were ms-marco-MiniLM-L12-v2, ms-marco-electra-base and lightonai/modernbert-embed-large.",
+      "run_by": "agy (Antigravity) on Eric's M5 Pro"
     }
   ],
   "approved_models": [

@@ -261,8 +261,17 @@ Respecting the current Harness Plan's scope guardrail (*no production routing ch
 | **P4** | **Harness Stage 7 Micro-Verifier + Open Investigators** | `vectara/hallucination_evaluation_model` + `urchade/gliner_large-v2.1` paired with **Mistral Large 4** & **`gpt-oss-120b` (high)** inside Harness v2 | **T7 / Harness v2 frozen held-out (H1–H8)**. Beat Opus 5.5 + MCP with **0 invented entities** (closing the "Fort Worth District" G1v2 blocker). | Very High (unlocks $0.01–$0.03 Frontier-grade non-Anthropic research) | **~$20** |
 | **P5** | **Vision-Native SAM PDF Recovery** | `ibm-granite/granite-docling-v2-500m` / `v2-2b` | Run on the known failing DLA / SF1449 / USACE PDF corpus (`SPE60525R0222` Amendment 0003 + 274pp Schedule + 20 messy SAM RFPs). Measure readable ratio & CLIN table exactness vs. `pdf-parse`. | High (eliminates silent mojibake & table-loss hallucinations in Proposal Assist) | **<$10** |
 | **P6** | **T1 / T5 GAO Legal Specialist** | `Equall/Saul-7B-Instruct-v1` & `ModernBERT-large` / `OLMo-3` (LoRA/RLVR on public GAO dataset excluding T1/T5 test splits) | **T1 (300 GAO cases)** & **T5 (100 incumbent losses)**. Beat Haiku (0.761 / 58%) and challenge Terra (0.896) / Opus (67% issue score). | High (proves the 1-domain "Fable-killer" training loop end-to-end) | **~$40** |
+| **P7** *(Follow-On)* | **MRR ("Mindy Reverse") Small-Business Discovery & Audit** | `nvidia/llama-3.2-nv-rerankqa-1b-v2`, `google/embeddinggemma-300m`, `ibm-granite/granite-docling-v2-500m`, `urchade/gliner_large-v2.1`, `vectara/hallucination_evaluation_model` | **Real MRR samples** (e.g., `docs/market-research/samples/2026-10-07-vandenberg-saber/Mindy-MRR-Vandenberg-SABER-evidence.json`) vs. `src/lib/mrr/award-relevance.ts` & `section-11-suppliers.ts`. Measure additional genuinely capable small businesses surfaced without raising false positives. | Very High (zero-training government-sales moat for FAR Part 10 / Rule-of-Two MRRs) | **$0** (local) |
 
-**Total estimated compute + eval cost for all 6 experiments:** **~$115** (comparable to the existing $130 Harness experiment budget, with every model 100% non-Chinese and tested on frozen held-out benchmarks).
+**Total estimated compute + eval cost for all 7 experiments:** **~$115** (comparable to the existing $130 Harness experiment budget, with every model 100% non-Chinese and tested on frozen held-out benchmarks).
+
+### Follow-On Track (P7): Government-Facing MRR ("Mindy Reverse")
+
+For selling Mindy directly to federal Contracting Officers, Small Business Specialists, and OSDBUs without building a custom model from scratch, the exact same clean-room Rung 1 plug-ins map directly into `src/lib/mrr/`:
+
+- **Expand the Rule-of-Two pool honestly (`award-relevance.ts` + `section-11-suppliers.ts`):** Semantic reranking (`nvidia/llama-3.2-nv-rerankqa-1b-v2` + `google/embeddinggemma-300m`) scores small businesses by their *actual past award descriptions* against the KO's PWS—catching capable firms performing adjacent work under neighboring NAICS/PSC codes while filtering out registered-only false positives.
+- **One-click PWS + Sources-Sought Capability Statement cross-check (`section-5-taxonomy.ts` + `corporate-family.ts`):** `ibm-granite/granite-docling-v2-500m` + `urchade/gliner_large-v2.1` parse uploaded PWS PDFs and vendor capability statements into structured eligibility gates, cross-checked against verified BigQuery award history and corporate-family links.
+- **Protest-proof official contract-file exports (`grounding.ts` + `section-12-rule-of-two.ts`):** `vectara/hallucination_evaluation_model` verifies every narrative claim in the MRR memo against the retrieved evidence JSON before `.docx`/PDF export—clean-room US/EU and AWS GovCloud / FedRAMP ready.
 
 ---
 

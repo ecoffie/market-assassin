@@ -911,6 +911,38 @@ NAICS sector, state, competition type), with one variant only. CPU, $0.
 logistic on the hold-out (0.69). The categories are too sparse for 109 support cases: 18 of 58 post-cutoff buyers never
 appear in them. This was the last look at these sets for TabPFN. Outputs: `docs/benchmarks/runs/2026-12-14/hf-p1b-tabpfn/`.
 
+### Hugging Face specialist models, P7 and P7b: MRR relevance rerankers (2026-12-14, run by agy)
+
+Run by agy (Antigravity) on Eric's M5 Pro, $0. P7 at agy commit `af0a5dd9` (branch `research/hf-specialist-models`),
+P7b copied unchanged from agy's local worktree. Plans `p7-plan.md`, `p7b-plan.md` (files saved before the results;
+file times only). Sets: hand-labelled fixtures `tests/fixtures/anyword-matching-2026-11-14/` (403 pairs) and
+`saved-search-relevance-2026-11-14/` (437 pairs), scored against a Python port of `src/lib/mrr/award-relevance.ts`.
+
+| System | Set 1 AUC / NDCG@10 | Set 2 AUC / NDCG@10 | s per 50 items |
+|---|---|---|---|
+| `award-relevance.ts` (term count) | 0.617 / 0.502 | 0.618 / 0.546 | 0.00 |
+| `ms-marco-MiniLM-L12-v2` (33M, clean-room) | 0.767 / 0.673 | 0.749 / 0.813 | 0.30 |
+| `ms-marco-electra-base` (110M, clean-room) | 0.714 / 0.577 | 0.738 / 0.720 | 0.62 |
+| `ettin-reranker-400m-v1` (see lineage note) | 0.770 / 0.642 | 0.756 / 0.805 | 2.89 |
+
+P7: **NOT MET** (bar AUC >= 0.85 on both sets), but the best clean-room model beats the literal matcher by +0.13 to
++0.15 AUC. Errors cluster on medical staffing vs research (NAICS/PSC boundaries).
+P7b (rung 2: fine-tuning on 335 Set 1 pairs, blind on Set 2): **NOT MET**. MiniLM +0.005 AUC overall, flat on unseen
+intents; ELECTRA overfit (-0.055 AUC). Set 2 had already been scored once in P7 before the P7b plan was written; no
+tuning on it is reported.
+
+Lineage note (guardrail check by Claude): the two `ettin-reranker` models were distilled from
+`mixedbread-ai/mxbai-rerank-large-v2` (model card, "teacher"), which this study lists in `excluded_chinese_base_traps`
+(Qwen2 base). agy disclosed it. Their base weights are US, but they learned from an excluded model, so they are not
+counted as clean-room here. The clean-room result is MiniLM-L12.
+
+Data finding (verified in this repo): in the saved sample
+`docs/market-research/samples/2026-10-07-vandenberg-saber/Mindy-MRR-Vandenberg-SABER-evidence.json`, all 25
+`history.awards` have `title: "FIRM FIXED PRICE"` (a pricing type, not a scope) and `description: null`, so no
+relevance scorer can read their scope. Whether current MRR code still does this is not checked here. No product
+change in this study.
+Outputs: `docs/benchmarks/runs/2026-12-14/hf-p7-mrr-relevance/`, `hf-p7b-finetune-reranker/`.
+
 ### Hugging Face specialist models, rung 1, P5 part A: Granite-Docling v2 on DLA SPE60525R0222 (2026-12-14)
 
 Plan frozen before scoring (`docs/research/hf-specialist-models/p5-plan.md`). CPU, float32, $0. Licenses: both
@@ -964,6 +996,8 @@ pre-filter. That agrees with the smoke test above.
 
 ## Log
 
+- 2026-12-14: HF specialist P7b (agy, rung 2 fine-tune on 335 pairs, M5 Pro, $0): NOT MET, flat on unseen intents; ELECTRA overfit.
+- 2026-12-14: HF specialist P7 (agy, MRR relevance, 840 labelled pairs, M5 Pro, $0): NOT MET (bar 0.85); clean-room MiniLM-L12 0.767/0.749 AUC vs literal 0.617/0.618. ettin rerankers flagged: distilled from an excluded Qwen2-based teacher. Vandenberg MRR sample: 25/25 buyer-history awards titled "FIRM FIXED PRICE" with no description.
 - 2026-12-14: HF specialist P1b (TabPFN-v2 + buyer/PSC/NAICS/state/competition, CPU, $0): post-cutoff 58 AUC 0.71, hold-out 47 AUC 0.67. NOT MET, worse than base5 P1 on post-cutoff and calibration. Last TabPFN look at these sets.
 - 2026-12-14: HF specialist P4, agy run on Eric's machine (469 archived T7 + harness pilot answers, not the V1-V8 held-out set; $0): NOT MET. GLiNER answer recall 97.3% but 77.6% false alarms on clean answers; HHEM AUC 0.65. Both flagged "Fort Worth District". Failure: GPU out of memory on one 9,968-char answer, so agy capped lengths and restarted. agy's files copied into the repo unchanged.
 - 2026-12-14: HF specialist P5 part A (CPU, $0): Granite-Docling v2 500m reads 11/12 Amendment 0003 key fields vs pdf-parse 0/12; schedule tie 74/74 (pdf-parse already reads the CLIN tables). One misplaced value (SPE605 as effective date). 2b NOT MET (73/74 schedule, one invented delivery ID, 10/12 amendment fields, 3.4x slower). Failure: 2b crashed on the missing density router, runner fixed and restarted. P4 checker built, blocked on held-out transcripts.
