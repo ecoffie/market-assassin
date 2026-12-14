@@ -221,6 +221,9 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
       'Contact the Department of Veterans Affairs Small Business Office.',
       'Contact the Department of Homeland Security Small Business Office.',
     ]) expect(ungroundedOffices(a, '')).toEqual([]);
+    // A Title-Case place prefix that is also vocabulary is still a place (Codex #3370).
+    expect(ungroundedOffices('Contact the small business office at Ft. Bragg.', 'Ft. Bragg')).toEqual(['small business office at Ft. Bragg']);
+    expect(ungroundedOffices('Contact the small business office in New York.', 'New York')).toEqual(['small business office at New York']);
     // A place label still ties the office.
     expect(ungroundedOffices('**Fort Bragg:** Small Business Office', '')).toEqual(['Fort Bragg Small Business Office']);
   });

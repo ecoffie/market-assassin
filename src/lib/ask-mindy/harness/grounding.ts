@@ -208,7 +208,8 @@ export function ungroundedOffices(answer: string, evidence: string): string[] {
     if (afterPlace) {
       const first = afterPlace.split(/\s+/)[0];
       // A term, code or instruction is not a place ("for NAICS 561720", "for SDVOSB set-asides", "in Q4", "- Request").
-      if (/\d/.test(first) || ACRONYM_VOCAB.has(norm(first)) || SHOUTED.test(norm(first)) || NOT_PLACE_START.test(first)) afterPlace = undefined;
+      // Only a capitals term counts: a Title-Case place prefix ("Ft. Bragg", "New York") stays a place.
+      if (/\d/.test(first) || (/^[A-Z&]+$/.test(first) && (ACRONYM_VOCAB.has(norm(first)) || SHOUTED.test(norm(first)))) || NOT_PLACE_START.test(first)) afterPlace = undefined;
       // After a comma or dash, one lone word is too weak to be a place.
       else if (am?.[2] && !/\s/.test(afterPlace) && !/^(fort|ft|camp)/i.test(afterPlace)) afterPlace = undefined;
     }
