@@ -356,6 +356,9 @@ describe('/chatgpt/mcp — tools/call', () => {
       ['update_market_schedule', { userEmail: 'attacker@example.com', schedule_id: 'abc', alerts_enabled: false }],
       ['delete_market_schedule', { userEmail: 'attacker@example.com', schedule_id: 'abc', confirm: true }],
       ['get_balance', {}],
+      ['draft_proposal', { userEmail: 'attacker@example.com', vaultEmail: 'attacker@example.com', rfp_text: 'The contractor shall provide help desk support.' }],
+      ['draft_proposal_section', { userEmail: 'attacker@example.com', vaultEmail: 'attacker@example.com', section_type: 'technical', rfp_text: 'The contractor shall provide help desk support.' }],
+      ['generate_market_report', { userEmail: 'attacker@example.com', vaultEmail: 'attacker@example.com', keyword: 'help desk' }],
     ];
     for (const [name, args] of calls) {
       await rpcResult(await POST(callTool(chatgptToken(), name, args)));

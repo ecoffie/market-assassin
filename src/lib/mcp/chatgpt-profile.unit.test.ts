@@ -30,6 +30,8 @@ import {
 import { buildChatgptRefusal, CHATGPT_REFUSAL_CODES } from './chatgpt-refusals';
 import { mcpRegistrationList, toolWriteKind } from './tool-schemas';
 import { listMcpTools } from './tool-registry';
+import { annotateResultContract } from './result-contract';
+import { annotateIgnoredParams } from './unknown-params';
 import { HIDDEN_FROM_PUBLIC_MCP, isPublicMcpTool, PUBLIC_MCP_TOOLS } from './public-catalog-config';
 
 const FIX = join(__dirname, '__fixtures__', 'chatgpt-profile');
@@ -712,6 +714,93 @@ describe('projection — shape fixtures for the other tools', () => {
       for (const m of metaObjects(p)) for (const k of Object.keys(m)) expect(CHATGPT_META_ALLOW.has(k)).toBe(true);
       expect(JSON.stringify(p)).not.toMatch(/getmindy\.ai\/mcp|continue_url|"credits"/);
     }
+  });
+});
+
+describe('projection — the live route\'s real _meta shape (annotateResultContract + annotateIgnoredParams)', () => {
+  /** What the route hands the projection: the tool result, then the contract, then ignored parameters. */
+  const asRouteSees = (tool: string, raw: Record<string, unknown>, params: Record<string, unknown> = {}) => {
+    const ignored = [{ name: 'userEmail', did_you_mean: null }];
+    const def = listMcpTools().find((t) => (t as { function: { name: string } }).function.name === tool) as
+      | { function: { parameters?: Parameters<typeof annotateResultContract>[2] } }
+      | undefined;
+    const withContract = annotateResultContract(structuredClone(raw), params, def?.function.parameters);
+    return projectChatgptResult(tool, annotateIgnoredParams(withContract as Record<string, unknown>, ignored));
+  };
+
+  it('get_balance: grounded/degraded are derived even though the route already set _meta; ignored_parameters survive', () => {
+    const raw = { account: 'buyer@example.com', account_hint: 'If this is not the Mindy account you expected: …API key…', balance: 42 };
+    const sent = annotateResultContract(structuredClone(raw), {}, undefined) as Record<string, unknown>;
+    expect(sent._meta, 'precondition: the contract wrapper really sets _meta before projection').toBeTruthy();
+    expect((sent._meta as Record<string, unknown>).grounded).toBeUndefined();
+
+    const p = asRouteSees('get_balance', raw);
+    expect(p._meta).toMatchObject({ grounded: true, degraded: false, ignored_parameters: [{ name: 'userEmail', did_you_mean: null }] });
+    expect(p.balance).toBe(42);
+  });
+
+  it('get_balance: an unreadable balance is degraded, never grounded, never zero', () => {
+    const p = asRouteSees('get_balance', { account: 'buyer@example.com', balance: 'unknown' });
+    expect(p._meta).toMatchObject({ grounded: false, degraded: true });
+    expect(p.balance).toBe('unknown');
+  });
+
+  it('get_contractor_profile and find_capable_contractors also derive grounding behind a route-set _meta', () => {
+    expect(asRouteSees('get_contractor_profile', { ok: true, found: true, resolution: 'unique' })._meta).toMatchObject({ grounded: true, degraded: false });
+    expect(asRouteSees('find_capable_contractors', { ok: true, count: 3, items: [{}, {}, {}] })._meta).toMatchObject({ grounded: true, degraded: false });
+    expect(asRouteSees('find_capable_contractors', { ok: false, error: 'naics_or_psc_required', count: 0, items: [] })._meta)
+      .toMatchObject({ grounded: false, degraded: false, validation_error: 'naics_or_psc_required' });
+  });
+
+  it('a tool that sets its own boolean grounded keeps it (not overwritten by the derivation)', () => {
+    const p = projectChatgptResult('get_balance', { balance: 5, _meta: { grounded: false, degraded: true, result_state: 'results', ignored_args: [] } });
+    expect(p._meta).toEqual({ grounded: false, degraded: true });
+  });
+
+  it('get_balance: reconnect hint is reworded (no API-key wording) and the balance is untouched', () => {
+    const p = asRouteSees('get_balance', {
+      account: 'buyer@example.com',
+      account_hint: 'If this is not the Mindy account you expected: in an AI app, disconnect and reconnect Mindy in its connector settings while signed into the right Mindy account; with an API key, use a key issued to that account.',
+      balance: 120,
+    });
+    expect(p.account_hint).toBe("If this is not the Mindy account you expected, disconnect and reconnect Mindy in the app's settings while signed in to the right Mindy account.");
+    expect(String(p.account_hint)).not.toMatch(/API key/i);
+    expect(p.balance).toBe(120);
+    expect(p.account).toBe('buyer@example.com');
+    // no hint on the result: nothing is invented
+    expect(projectChatgptResult('get_balance', { balance: 1 })).not.toHaveProperty('account_hint');
+  });
+});
+
+describe('projection — incumbent scoring internals never reach ChatGPT', () => {
+  const award = { awardId: 'W91', recipientName: 'X Corp', usaSpendingUrl: 'https://www.usaspending.gov/award/CONT_AWD_X', matchConfidence: 'medium', matchScore: 71, distinctiveHits: ['a'], workHits: 2, locationHits: 1, noticeSector: 'x', awardSector: 'y' };
+  const INTERNALS = ['matchScore', 'distinctiveHits', 'workHits', 'locationHits', 'noticeSector', 'awardSector'];
+
+  it('build_pursuit_dossier: the embedded incumbent and prior_awards are stripped like get_solicitation_incumbent', () => {
+    const raw = {
+      subject: 'X', opportunity: { notice_id: 'n1' }, incumbent: { ...award }, incumbent_financials: null,
+      prior_awards: [{ ...award }, { ...award, awardId: 'W92' }], competition: null, price_to_win: null,
+      buying_office_contacts: [], documents: null, next_step: 'x',
+      _meta: { grounded: true, degraded: false, grounded_incumbent: true },
+    };
+    const p = projectChatgptResult('build_pursuit_dossier', raw);
+    const inc = p.incumbent as Record<string, unknown>;
+    expect(inc.matchConfidence).toBe('medium');
+    expect(inc.usaSpendingUrl).toMatch(/usaspending\.gov/);
+    for (const k of INTERNALS) expect(inc, k).not.toHaveProperty(k);
+    const prior = p.prior_awards as Record<string, unknown>[];
+    expect(prior).toHaveLength(2);
+    for (const a of prior) for (const k of INTERNALS) expect(a, k).not.toHaveProperty(k);
+    expect(prior[1].awardId).toBe('W92');
+    // the input is not mutated
+    expect(raw.incumbent).toHaveProperty('matchScore');
+    expect(p._meta).toEqual({ grounded: true, degraded: false, grounded_incumbent: true });
+  });
+
+  it('a null incumbent and empty prior_awards pass through', () => {
+    const p = projectChatgptResult('build_pursuit_dossier', { subject: 's', incumbent: null, prior_awards: [], _meta: { grounded: false, degraded: false } });
+    expect(p.incumbent).toBeNull();
+    expect(p.prior_awards).toEqual([]);
   });
 });
 

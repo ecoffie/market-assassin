@@ -735,7 +735,7 @@ const STRIP_EVERYWHERE: ReadonlySet<string> = new Set([
   'continue_url', 'continuation_available', 'attempt_id', 'attemptId', '_ai_hint',
 ]);
 
-/** Incumbent-match scoring internals (get_solicitation_incumbent incumbent / prior_awards[]). */
+/** Incumbent-match scoring internals (incumbent / prior_awards[] of get_solicitation_incumbent and build_pursuit_dossier). */
 const INCUMBENT_SCORING_INTERNALS: readonly string[] = [
   'matchScore', 'distinctiveHits', 'workHits', 'locationHits', 'noticeSector', 'awardSector',
 ];
@@ -866,7 +866,10 @@ function projectDocuments(r: Obj): Obj {
  * the two grounding flags from the tool's OWN fields, no inference beyond them.
  */
 function deriveTier2Meta(tool: string, r: Obj): Obj | null {
-  if (isObj(r._meta)) return null;
+  // The route always attaches an object `_meta` (result contract, ignored parameters) before
+  // projection, so "has a _meta" says nothing about grounding: only a boolean `grounded`
+  // means the tool made its own claim.
+  if (isObj(r._meta) && typeof r._meta.grounded === 'boolean') return null;
   if (tool === 'get_contractor_profile') {
     // found=true ⇒ grounded; lookup_failed ⇒ degraded.
     return { grounded: r.found === true, degraded: r.resolution === 'lookup_failed' };
@@ -914,11 +917,11 @@ function projectIncumbent(r: Obj): Obj {
 export function projectChatgptResult(tool: string, result: Record<string, unknown>): Record<string, unknown> {
   let r: Obj = { ...result };
   if (tool === 'find_opportunities') r = projectFind(r);
-  if (tool === 'get_solicitation_incumbent') r = projectIncumbent(r);
+  if (tool === 'get_solicitation_incumbent' || tool === 'build_pursuit_dossier') r = projectIncumbent(r);
   if (tool === 'get_solicitation_documents') r = projectDocuments(r);
   if (tool === 'get_balance') r = projectBalance(r);
   const derived = deriveTier2Meta(tool, r);
-  if (derived) r._meta = derived;
+  if (derived) r._meta = { ...(isObj(r._meta) ? r._meta : {}), ...derived };
   if ('_next' in r) r._next = projectNext(r._next);
   const cleaned = deepClean(r) as Obj;
   // Every tool result keeps an object `_meta` (empty when the tool emits none — e.g.
