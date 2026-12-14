@@ -355,6 +355,44 @@ describe('Reviewer A/B verdict headers', () => {
     }
   });
 
+  it('Reviewer A on #3468: a FAIL written with a colon, no separator, bold before the dash, or a label still blocks', () => {
+    const files = ['package.json'];
+    const both = [reviewerA(), reviewerB()];
+    const lines = [
+      // colon separator
+      `Reviewer B: FAIL @${HEAD}`,
+      `Reviewer B (Gemini 4 Neon): FAIL @${HEAD}`,
+      // no separator
+      `Reviewer B FAIL @${HEAD}`,
+      `Reviewer B (Gemini 4 Neon) FAIL @${HEAD}`,
+      // bold closes before the dash
+      `**Reviewer B (Gemini 4 Neon)** — FAIL @${HEAD}`,
+      `**Reviewer B** FAIL @${HEAD}`,
+      // labelled
+      `Reviewer B — verdict: FAIL @${HEAD}`,
+      `Reviewer B — verdict — FAIL @${HEAD}`,
+      `Reviewer B — model: gemini-4-neon — head: ${HEAD} — verdict — FAIL`,
+      `Reviewer B — model: gemini-4-neon — head: ${HEAD} — **verdict:** FAIL`,
+      `Reviewer B — review: FAIL @${HEAD}`,
+      `Reviewer B — re-review FAIL @${HEAD}`,
+      `Reviewer B — result: FAIL @${HEAD}`,
+    ];
+    for (const text of lines) {
+      expect(reviewerHeaderVerdict(text, HEAD), text).toMatchObject({ role: 'B', verdict: 'FAIL' });
+      const posted = reviewer({ text, login: 'cursor[bot]', userType: 'Bot', submittedAt: '2024-12-01T02:00:00Z' });
+      expect(gate({ files, reviews: [...both, posted, codex()] }).pass, text).toBe(false);
+    }
+    // Still not a block: the token after the header is not the verdict, or the verdict is PASS.
+    for (const text of [
+      `Reviewer B: note on fail-open fix @${HEAD}`,
+      `Reviewer B — verdict: PASS — re-review FAIL fixed @${HEAD}`,
+      `Reviewer B failure analysis @${HEAD}`,
+      `**Reviewer B** — PASS @${HEAD} — fail-closed`,
+    ]) {
+      expect(reviewerHeaderVerdict(text, HEAD)?.verdict, text).not.toBe('FAIL');
+    }
+  });
+
   it('the loose FAIL read needs a reviewer header and a sha that prefixes the head, and never counts a PASS', () => {
     expect(reviewerHeaderVerdict(`Reviewer B — model: gemini — head: ${OLD} — verdict: FAIL — 2 P1s`, HEAD)).toBeNull();
     expect(reviewerHeaderVerdict(`Reviewer B — model: gemini — head: ${HEAD.slice(0, 6)} — verdict: FAIL — 2 P1s`, HEAD)).toBeNull();
@@ -698,6 +736,28 @@ describe('codexStatus fails closed when no trusted verdict exists', () => {
     expect(codexStatus([humanEdited], null, HEAD).state).toBe('none');
     const files = ['package.json'];
     expect(gate({ files, reviews: [reviewerA(), reviewerB(), blip(NATIVE_SUMMARY), humanEdited, codex()] }).pass).toBe(true);
+  });
+
+  it('Reviewer A on #3468: only a FULL 40-hex sha counts as naming another commit; short hex, ids and dates do not', () => {
+    const blip = (body: string) => codex({ commitId: null, body, submittedAt: '2024-12-01T13:23:42Z', lastEditedAt: '2024-12-01T13:24:53Z', editorLogin: null, editorType: null });
+    // A head's own comment whose only hex is short (an abbreviated sha, a comment id, a date) is NOT "about another head": it still blocks.
+    for (const body of [
+      `Codex verdict: FAIL ${OLD.slice(0, 9)}`,
+      'Codex verdict: FAIL see https://github.com/o/r/pull/1#issuecomment-7702978077',
+      'Codex verdict: FAIL (2026-12-14, 20261214)',
+      `Codex verdict: FAIL ${HEAD.slice(0, 12)}`,
+    ]) {
+      expect(codexStatus([blip(body)], null, HEAD).state, body).toBe('fail');
+    }
+    // A full sha of another commit still marks it as about that commit.
+    expect(codexStatus([blip(`Codex verdict: FAIL ${OLD}`)], null, HEAD).state).toBe('none');
+    // A full head sha among other full shas is about this head.
+    expect(codexStatus([blip(`Codex verdict: FAIL ${OLD} ${HEAD}`)], null, HEAD).state).toBe('fail');
+  });
+
+  it('Reviewer A on #3468: an untrusted comment whose edit could not be checked is never superseded by a later PASS', () => {
+    const unchecked = codex({ commitId: null, body: 'Codex Review Summary', submittedAt: '2024-12-01T00:00:00Z', editUnchecked: true });
+    expect(codexStatus([unchecked, codex({ submittedAt: '2024-12-01T03:00:00Z' })], null, HEAD).state).toBe('fail');
   });
 
   it('an old edited comment that names no sha is superseded only by a trusted PASS on this head strictly after it', () => {

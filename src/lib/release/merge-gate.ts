@@ -243,15 +243,21 @@ function signalVerdict(body: string, headSha: string): NativeCodexVerdict {
   return null;
 }
 
-/** True when the body names at least one commit sha (7+ hex) and none of them is the head. */
+/**
+ * True when the body names at least one FULL commit sha (exactly 40 hex characters) and none of them is the head.
+ * Short hex is never read as a sha here (Reviewer A on #3468): a comment id, a date like 20261214 or an abbreviated sha
+ * could otherwise make a head's own comment look like it was about another commit and slip past the untrusted check.
+ */
 function namesOnlyOtherShas(body: string, headSha: string): boolean {
   const head = headSha.toLowerCase();
-  const tokens = body.match(/\b[0-9a-f]{7,40}\b/gi) ?? [];
-  return tokens.length > 0 && tokens.every((t) => !head.startsWith(t.toLowerCase()) && !t.toLowerCase().startsWith(head));
+  const tokens = (body.match(/(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/gi) ?? []).map((t) => t.toLowerCase());
+  return tokens.length > 0 && tokens.every((t) => t !== head);
 }
 
 /** A trusted Codex verdict on the head strictly after both the creation and the last edit of an older conversation comment. */
 function supersededBy(r: PullReview, latest: { at: string } | undefined): boolean {
+  // An edit we could not check has no trustworthy edit time, so nothing can be "strictly after" it.
+  if (r.editUnchecked) return false;
   return !!latest && latest.at > r.submittedAt && (!r.lastEditedAt || latest.at > r.lastEditedAt);
 }
 
@@ -394,9 +400,13 @@ const LOOSE_VERDICT = '(?:FAIL|NEEDS\\s+CHANGES)';
 const WRAP = '[*_`\\s]*';
 const ROLE = 'Reviewer\\s+([AB])';
 /** The three places a verdict token sits. `FAIL` anywhere else on the line (a note, a hyphenated word) is not one. */
+const LABEL = '(?:verdict|re-?review|review|result)';
+const SEP = '[:—–-]*';
 const LOOSE_FORMS: RegExp[] = [
-  new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}(?:\\([^)]*\\))?\\s*[—–-]+\\s*${WRAP}(?:delta\\s+)?${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
-  new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}\\b.*?\\bverdict:${WRAP}${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
+  // The token is the FIRST word after the header. Separator: colon, dash or plain space; bold may close before it;
+  // an optional label (verdict / review / re-review / result) may sit between (Reviewer A on #3468).
+  new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}(?:\\([^)]*\\))?${WRAP}${SEP}${WRAP}(?:${LABEL}${WRAP}${SEP}${WRAP})?(?:delta\\s+)?${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
+  new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}\\b.*?\\bverdict${WRAP}${SEP}${WRAP}${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
   new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}\\([^)]*\\)\\s*review at\\s+[\`]?[0-9a-f]{7,40}[\`]?\\s*:${WRAP}${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
 ];
 
