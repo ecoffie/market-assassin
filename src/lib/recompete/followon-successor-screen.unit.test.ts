@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { matchFollowOn, type FollowOnCandidate, type FollowOnParentRecord } from './followon-match';
-import { BRIDGE_MAX_LEAD_SHARE, BRIDGE_MIN_PARENT_DAYS, sameWorkCode, startScreened, successorStart } from './successor-screen';
+import { BRIDGE_MAX_LEAD_SHARE, BRIDGE_MIN_PARENT_DAYS, calendarDay, sameWorkCode, startScreened, successorStart } from './successor-screen';
 
 beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-14T00:00:00.000Z')); });
 afterAll(() => { vi.useRealTimers(); });
@@ -119,6 +119,23 @@ describe('successorStart', () => {
     expect(successorStart({ parentStart: '2025-01-01', parentEnd: null, candidateStart: '2026-01-01' }).verdict).toBe('unknown');
     expect(successorStart({ parentStart: '2025-01-01', parentEnd: '2026-10-31', candidateStart: 'soon' }).verdict).toBe('unknown');
     expect(startScreened('unknown')).toBe(false);
+  });
+});
+
+describe('calendarDay', () => {
+  it('reads a real date, with or without a time part', () => {
+    expect(calendarDay('2024-02-29')).toBe(Date.UTC(2024, 1, 29) / 86_400_000);
+    expect(calendarDay('2026-10-31T00:00:00.000Z')).toBe(Date.UTC(2026, 9, 31) / 86_400_000);
+  });
+
+  it('rejects an impossible calendar date instead of rolling it over (2024-02-30 is not 2024-03-01)', () => {
+    for (const v of ['2024-02-30', '2023-02-29', '2026-04-31', '2026-13-01', '2026-00-10', '2026-01-00', 'soon', '', null, undefined]) expect(calendarDay(v), String(v)).toBeNaN();
+  });
+
+  it('an impossible date is unknown to the start rule, not a rolled-over date', () => {
+    expect(successorStart({ parentStart: '2025-01-01', parentEnd: '2026-02-30', candidateStart: '2026-01-01' }).verdict).toBe('unknown');
+    expect(successorStart({ parentStart: '2025-01-01', parentEnd: '2026-10-31', candidateStart: '2026-09-31' }).verdict).toBe('unknown');
+    expect(successorStart({ parentStart: '2025-02-30', parentEnd: '2026-10-31', candidateStart: '2026-01-01' }).verdict).toBe('unknown_parent_start');
   });
 });
 

@@ -8,7 +8,7 @@
  * "Consistent" means only that these checks found nothing, NOT that the link is right: that takes the hand sample.
  */
 import { createHash } from 'node:crypto';
-import { sameWorkCode, START_TOLERANCE_DAYS, successorStart } from './successor-screen';
+import { calendarDay, sameWorkCode, START_TOLERANCE_DAYS, successorStart } from './successor-screen';
 
 export interface StoredLinkRow {
   contract_id?: string | number | null;
@@ -40,7 +40,7 @@ export { START_TOLERANCE_DAYS };
 
 const normPiid = (s: unknown) => (typeof s === 'string' ? s.toUpperCase().replace(/[^A-Z0-9]/g, '') : '');
 const normText = (s: unknown) => (typeof s === 'string' ? s.toUpperCase().replace(/[^A-Z0-9]/g, '') : '');
-const day = (s: string | null) => (s ? Date.parse(`${s.slice(0, 10)}T00:00:00Z`) : NaN);
+const day = (s: string | null) => calendarDay(s) * 86_400_000;
 
 /** A usable PIID: letters and digits, at least 5 of them, and not a serialised object ("[object Object]", #3154). */
 export function piidValid(s: unknown): boolean {

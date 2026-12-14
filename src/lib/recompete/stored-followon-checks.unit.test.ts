@@ -33,6 +33,11 @@ describe('stored follow-on link checks (harness phase 0)', () => {
     expect(checkRow(row({ naics_code: '236220', psc_code: 'R425' }), parent({ psc_code: 'R425' }), 1).same_work_code).toBe('pass');
     expect(checkRow(row({ naics_code: '236220', psc_code: 'Y111' }), parent({ psc_code: 'R425' }), 1).same_work_code).toBe('fail');
   });
+  it('an impossible calendar date is unknown, never rolled over to the next month', () => {
+    expect(checkRow(row({ period_of_performance_start: '2023-02-30' }), parent(), 1).starts_after_parent_end).toBe('unknown');
+    expect(checkRow(row(), parent({ period_of_performance_current_end: '2023-06-31' }), 1).starts_after_parent_end).toBe('unknown');
+    expect(startsWithinFlatTolerance(row({ period_of_performance_start: '2023-02-30' }), parent())).toBe(null);
+  });
   it('another sub-agency or NAICS subsector fails', () => {
     const r = checkRow(row({ awarding_sub_agency: 'Department of the Navy', naics_code: '236220' }), parent(), 1);
     expect(r.same_sub_agency).toBe('fail');

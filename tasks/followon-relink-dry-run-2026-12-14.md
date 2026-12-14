@@ -29,7 +29,17 @@ The fix is in the finder, so every follow-on lookup gets it (`src/lib/recompete/
 1. **Start.** A candidate may start at most 30 days before the parent's end. The one exception is measured, not assumed: on the 109 hand labels, 27 true follow-ons start earlier because a bridge extension moved the parent's end after the successor was awarded, and every one of them has a parent period of performance of at least 1,034 days and a lead of at most 18.4% of it. So an earlier start is allowed only for a parent of 1,000 days or more, and only up to 20% of that period. With the parent's start unknown an early start cannot be told from an overlap, so it is screened.
 2. **Work.** A candidate must share the parent's PSC or the first three digits of its NAICS (107 of the 109 labelled follow-ons do). With no comparable code on either side there is nothing to screen on.
 
-Replay of the hand-labelled sets through the live finder (`scripts/incumbent-eval/replay-followon-matcher.mts`, same cache, matcher before vs after): 109 dev labels kept-right 49 to 49, false-kept 1 to 1; post-cutoff 22: 10 to 10 and 1 to 1; holdout 47: 17 to 17 and 0 to 0. No label moved to a worse outcome (the one-case differences in `unknown` and `failed` columns are lookup noise from the live API).
+Replay of the hand-labelled sets through the live finder (`scripts/incumbent-eval/replay-followon-matcher.mts`), matcher on `main` (`f87a97909`) vs this branch, same cache. Columns: kept-right / false-kept / lost-right / false-lost / unknown.
+
+| set | old | new |
+|--|--|--|
+| dev 109 | 49 / 1 / 26 / 2 / 29 | identical |
+| post-cutoff 22 | 10 / 1 / 6 / 1 / 4 | 10 / 1 / 6 / 0 / 5 |
+| holdout 47 | 18 / 0 / 13 / 0 / 15 | 17 / 0 / 13 / 0 / 16 |
+
+Dev 109 does not change. Post-cutoff 22 is a swap, not "unchanged": `75N90025C00004` improved (the old finder called it a loss, the new one names the labelled follow-on `75N98027C00002`) and `47QDCA19C0002` got worse (the old finder named the labelled follow-on `47QPCA26F0022`, the new one says unknown). The cause is the work-code screen: the parent is NAICS 561450 / PSC R611 and the true follow-on is 541211 / DA10, so they share neither code. **That is the measured cost of the work screen: 1 true follow-on newly hidden across the 178 labelled cases (109 + 22 + 47)**, against the different-work suspect links it removes. Holdout kept-right moves 18 to 17 on `HHSD200201793432C`: the old "kept" was `75N94023F00001`, an NIH research award (NAICS 541715 / PSC AN11) for a parent in 621498 / Q201 whose label is `75D30122C15522`; the old call was the right outcome on the wrong award, and the new screen drops it. Neither version names the labelled award. All three label files are DEV/SEEN in the harness, so this is a regression check, not a release gate.
+
+An earlier version of this record said holdout 17 to 17 and 0 to 0 and "No label moved to a worse outcome", and put the differences down to lookup noise. That was wrong: it compared against a baseline whose holdout run had one failed lookup, which hid the 18 to 17 move. The numbers above replace it.
 
 Regression tests (`followon-successor-screen.unit.test.ts`) use six real suspect links (contract ids, agency, dates, codes and descriptions are public USAspending data; vendor names and UEIs are replaced), plus a bridge and a NAICS-reclassification positive control. All six fail on the pre-fix matcher and pass on this one. The duplicate class is covered in `followon-relink.unit.test.ts`.
 
