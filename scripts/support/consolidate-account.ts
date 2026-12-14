@@ -1,204 +1,315 @@
 /**
- * Consolidate one customer's two Mindy accounts into one (support repair).
+ * Consolidate one customer's two Mindy accounts into one (support repair). HIGH risk:
+ * runs only with Eric's explicit OK after independent review.
  *
- *   npx tsx scripts/support/consolidate-account.ts --from <old email> --to <kept email>          # dry run
- *   npx tsx scripts/support/consolidate-account.ts --from <old email> --to <kept email> --go     # writes
+ *   # dry run: preflight + guards + plan, no writes, no manifest
+ *   npx tsx scripts/support/consolidate-account.ts --from <old> --to <kept> --workspace <old's domain> --approval <support ref>
+ *   # write: persists a private manifest FIRST, then runs
+ *   ... --go
+ *   # resume a failed run from its manifest (same plan, same ids; guards re-run)
+ *   npx tsx scripts/support/consolidate-account.ts --resume <manifest.json> --go
  *
- * Emails are arguments, never committed (this repo is public). A rollback inventory of
- * every row touched is written OUTSIDE the repo (--rollback-dir, default ~/docs/support).
- *
- * Order (each step is idempotent: it selects by the source email, so a re-run resumes):
- *   0. Guards: both accounts exist; the destination holds an active entitling Stripe
- *      subscription; the source holds none (so nobody is billed twice).
- *   1. Pro ON for the destination (profile flag + KV), verified before anything else.
- *   2. Settings: destination keeps its NAICS/PSC/keywords; source values are added.
- *   3. Watchlist: saved searches + their daily snapshots move (same ids, same history).
- *   4. Vault: Storage objects are COPIED to the destination prefix and verified first,
- *      then rows move with re-keyed paths. Source objects are kept.
- *   5. Pipeline: rows move into the destination's personal workspace; documents and
- *      change-log rows follow. created_by/updated_by/is_archived are untouched.
- *   6. Pro OFF for the source, only after 1-5 verify.
+ * Emails are arguments, never committed (this repo is public). The manifest (original
+ * values, exact ids, progress) is written outside the repo, mode 0600 in a 0700 folder.
+ * Step logic, verification and retry rules: src/lib/support/account-consolidation.ts.
  */
 import { config } from 'dotenv';
 config({ path: '.env.local' });
 
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import Stripe from 'stripe';
-import { grantBriefingsAccess, hasBriefingsAccess, revokeBriefingsAccessBothSides } from '../../src/lib/briefings/access';
+import { grantBriefingsAccess, revokeBriefingsAccessBothSides } from '../../src/lib/briefings/access';
+import { resolveAccessTriState } from '../../src/lib/access/resolve-access';
 import { isEntitling } from '../../src/lib/billing/paid-entitlement';
-import { mergeList, norm, planPipelineRow, rekeyStoragePath } from '../../src/lib/support/account-consolidation';
+import { getWorkspaceId } from '../../src/lib/app/workspace';
+import { VAULT_STORAGE_BUCKET } from '../../src/lib/vault/vault-data';
+import { acquireVaultWriteLease, captureVaultEpoch, vaultFenceRefusal } from '../../src/lib/vault/write-fence';
+import {
+  mergeList, newManifest, norm, planPipelineRow, rekeyStoragePath, runConsolidation,
+  type Db, type Entitlements, type Filter, type Manifest, type Plan, type PlannedFile, type VaultFence,
+} from '../../src/lib/support/account-consolidation';
 
 const arg = (k: string) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : undefined; };
-const FROM = norm(arg('--from') ?? '');
-const TO = norm(arg('--to') ?? '');
 const GO = process.argv.includes('--go');
-const ROLLBACK_DIR = arg('--rollback-dir') ?? path.join(os.homedir(), 'docs', 'support');
-const BUCKET = 'vault-assets';
-if (!FROM.includes('@') || !TO.includes('@') || FROM === TO) {
-  console.error('Usage: --from <old email> --to <kept email> [--go] [--rollback-dir <dir>]');
-  process.exit(1);
-}
+const RESUME = arg('--resume');
+const DIR = arg('--manifest-dir') ?? path.join(os.homedir(), 'docs', 'support', 'consolidations');
+const out = (o: Record<string, unknown>) => console.log(JSON.stringify({ mode: GO ? 'go' : 'dry', ...o }));
 
 const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
-const log = (step: string, detail: unknown) => console.log(JSON.stringify({ step, mode: GO ? 'go' : 'dry', ...((typeof detail === 'object' && detail) || { detail }) }));
-const rollback: Record<string, unknown> = { from: FROM, to: TO, at: new Date().toISOString() };
-
-async function must<T>(p: PromiseLike<{ data: T; error: { message: string } | null }>, what: string): Promise<T> {
+type Res<T> = PromiseLike<{ data: T | null; error: { message: string } | null }>;
+async function must<T>(p: Res<T>, what: string): Promise<T> {
   const { data, error } = await p;
   if (error) throw new Error(`${what}: ${error.message}`);
-  return data;
+  return data as T;
 }
-const rows = <T>(table: string, cols: string, col: string, email: string) =>
-  must<T[]>(sb.from(table).select(cols).eq(col, email).range(0, 999) as unknown as PromiseLike<{ data: T[]; error: { message: string } | null }>, `read ${table}`);
 
-async function stripeEntitled(email: string): Promise<boolean> {
-  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
-  const customers = await stripe.customers.list({ email, limit: 100 });
-  for (const c of customers.data) {
-    const subs = await stripe.subscriptions.list({ customer: c.id, status: 'active', limit: 100 });
-    for (const s of subs.data) for (const item of s.items.data) {
-      const productId = typeof item.price.product === 'string' ? item.price.product : item.price.product.id;
-      const product = await stripe.products.retrieve(productId);
-      const interval = (item.price.recurring?.interval ?? 'once') as 'month' | 'year' | 'once';
-      if (isEntitling({ productName: product?.name ?? '', amount: (item.price.unit_amount ?? 0) / 100, interval })) return true;
+// ─── Adapters ───────────────────────────────────────────────────────────────
+
+function applyFilter<Q extends { eq(c: string, v: string): Q; in(c: string, v: string[]): Q }>(q: Q, f: Filter): Q {
+  for (const [k, v] of Object.entries(f.eq ?? {})) q = q.eq(k, v);
+  if (f.in) q = q.in(f.in.col, f.in.values);
+  return q;
+}
+const db: Db = {
+  async select<T>(table: string, cols: string, f: Filter) {
+    if (f.in && f.in.values.length > 900) throw new Error('id list too long for one read');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return must<T[]>(applyFilter(sb.from(table).select(cols) as any, f).range(0, 999), `read ${table}`);
+  },
+  async update(table, patch, f) {
+    if (!f.eq && !f.in) throw new Error('refusing an unfiltered update');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rows = await must<unknown[]>(applyFilter(sb.from(table).update(patch) as any, f).select('*'), `update ${table}`);
+    return rows.length;
+  },
+};
+
+const entitlements: Entitlements = {
+  async grant(email) {
+    await must(sb.from('user_profiles').update({ access_briefings: true, updated_at: new Date().toISOString() }).eq('email', email).select('email'), 'grant profile');
+    if (!(await grantBriefingsAccess(email))) throw new Error('KV grant failed');
+  },
+  async revoke(email) {
+    const r = await revokeBriefingsAccessBothSides(email);
+    if (!r.ok) throw new Error(`revoke incomplete: ${r.failures.join('; ')}`);
+  },
+  async level(email) {
+    const r = await resolveAccessTriState(email);
+    if (r.level === 'unknown') return 'unknown';
+    if (r.level === 'free') return 'free';
+    return r.source === 'trial' ? 'pro-trial' : 'pro-paid';
+  },
+};
+
+const sha256 = (b: ArrayBuffer) => createHash('sha256').update(Buffer.from(b)).digest('hex');
+const files = {
+  async copyVerified(src: string, dst: string) {
+    const store = sb.storage.from(VAULT_STORAGE_BUCKET);
+    const { data: there, error: existsErr } = await store.exists(dst);
+    if (existsErr && !/not.?found|404/i.test(existsErr.message)) throw new Error(`exists check failed: ${existsErr.message}`);
+    if (!there) {
+      const { error } = await store.copy(src, dst);
+      if (error) throw new Error(`copy failed: ${error.message}`);
+    }
+    const [a, b] = await Promise.all([store.download(src), store.download(dst)]);
+    if (a.error || b.error || !a.data || !b.data) throw new Error('download for digest failed');
+    const [ha, hb] = [sha256(await a.data.arrayBuffer()), sha256(await b.data.arrayBuffer())];
+    if (ha !== hb) throw new Error(`digest mismatch on copied object`);
+    return { sha256: hb };
+  },
+};
+
+function fenceFor(epoch: Awaited<ReturnType<typeof captureVaultEpoch>>): VaultFence {
+  return async (owners, fn) => {
+    const releases: Array<() => Promise<void>> = [];
+    const releaseAll = async () => { for (const r of releases.reverse()) await r(); };
+    for (const owner of [...owners].sort()) { // sorted, same as reKeyAccountEmail, so two movers cannot deadlock
+      const lease = await acquireVaultWriteLease(owner, epoch);
+      if (!lease.ok) { await releaseAll(); throw new Error(`Vault fence refused: ${vaultFenceRefusal(lease).error}`); }
+      releases.push(lease.release);
+    }
+    try { return await fn(); } finally { await releaseAll(); }
+  };
+}
+
+function manifestStore(file: string) {
+  return {
+    async save(m: Manifest) {
+      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+      const tmp = `${file}.tmp-${process.pid}`;
+      const fd = fs.openSync(tmp, 'w', 0o600);
+      try { fs.writeSync(fd, JSON.stringify(m, null, 2)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      fs.renameSync(tmp, file);
+      fs.chmodSync(file, 0o600);
+    },
+  };
+}
+
+// ─── Guards ─────────────────────────────────────────────────────────────────
+
+/** Billable = can still charge: anything but canceled / incomplete_expired. */
+const BILLABLE = new Set(['active', 'trialing', 'past_due', 'unpaid', 'incomplete', 'paused']);
+
+async function billing(email: string) {
+  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { maxNetworkRetries: 2, timeout: 20000 });
+  // Every customer record we know for this email: Stripe's own email match + our mirrors.
+  const ids = new Set<string>();
+  for (const c of await stripe.customers.list({ email, limit: 100 }).autoPagingToArray({ limit: 10000 })) ids.add(c.id);
+  for (const r of await must<{ id: string }[]>(sb.from('stripe_customers').select('id').eq('email', email), 'read stripe_customers')) ids.add(r.id);
+  for (const r of await must<{ customer_id: string | null }[]>(sb.from('customer_classifications').select('customer_id').eq('email', email), 'read classifications')) if (r.customer_id) ids.add(r.customer_id);
+  const subs: Array<{ status: string; entitling: boolean }> = [];
+  for (const id of ids) {
+    const c = await stripe.customers.retrieve(id);
+    if (c.deleted) continue;
+    for (const s of await stripe.subscriptions.list({ customer: id, status: 'all', limit: 100 }).autoPagingToArray({ limit: 10000 })) {
+      if (!BILLABLE.has(s.status)) continue;
+      let entitling = false;
+      for (const item of s.items.data) {
+        const pid = typeof item.price.product === 'string' ? item.price.product : item.price.product.id;
+        const product = await stripe.products.retrieve(pid);
+        const interval = (item.price.recurring?.interval ?? 'once') as 'month' | 'year' | 'once';
+        entitling ||= isEntitling({ productName: product.name, amount: (item.price.unit_amount ?? 0) / 100, interval });
+      }
+      subs.push({ status: s.status, entitling });
     }
   }
-  return false;
+  return { customers: ids.size, billable: subs };
 }
 
-async function proFlag(email: string): Promise<boolean> {
-  const p = await must<{ access_briefings: boolean } | null>(sb.from('user_profiles').select('access_briefings').eq('email', email).maybeSingle(), 'read profile');
-  return !!p?.access_briefings;
+async function guards(plan: Pick<Plan, 'from' | 'to' | 'approvedWorkspace'>) {
+  const { from, to, approvedWorkspace } = plan;
+  for (const e of [from, to]) {
+    const p = await must<{ email: string } | null>(sb.from('user_profiles').select('email').eq('email', e).maybeSingle(), 'read profile');
+    if (!p) throw new Error('both accounts must have an app profile');
+  }
+  // Pair: neither address may be a verified alias claimed by a third party.
+  const claims = await must<{ owner_email: string }[]>(sb.from('account_linked_emails').select('owner_email').in('linked_email', [from, to]).not('verified_at', 'is', null), 'read linked emails');
+  if (claims.some((c) => ![from, to].includes(norm(c.owner_email)))) throw new Error('an address is a verified alias of another account: refusing');
+
+  // Workspace authority: the approved company workspace is the source's own domain, and the source is its
+  // only active member; nobody else has Pipeline rows in it; it is not a coach-managed client workspace.
+  if (approvedWorkspace) {
+    if (approvedWorkspace !== getWorkspaceId(from)) throw new Error('--workspace is not the source account\'s domain workspace');
+    const members = await must<{ user_email: string; status: string }[]>(sb.from('mi_beta_team_members').select('user_email, status').eq('workspace_id', approvedWorkspace), 'read members');
+    const others = members.filter((m) => m.status === 'active' && norm(m.user_email) !== from);
+    if (others.length) throw new Error(`workspace has ${others.length} other active member(s): refusing`);
+    const foreign = await must<{ id: string }[]>(sb.from('user_pipeline').select('id').eq('workspace_id', approvedWorkspace).neq('user_email', from).limit(1), 'read workspace pipeline');
+    if (foreign.length) throw new Error('workspace holds another user\'s Pipeline rows: refusing');
+    const client = await must<{ workspace_id: string }[]>(sb.from('org_clients').select('workspace_id').eq('workspace_id', approvedWorkspace).limit(1), 'read org_clients');
+    if (client.length) throw new Error('workspace is a coach-managed client workspace: refusing');
+  }
+
+  // Billing: destination holds exactly one billable entitling subscription; source holds none that can bill.
+  const [dst, src] = await Promise.all([billing(to), billing(from)]);
+  out({ step: 'guards', destination: { customers: dst.customers, billable: dst.billable }, source: { customers: src.customers, billable: src.billable } });
+  if (dst.billable.filter((s) => s.entitling && s.status === 'active').length !== 1 || dst.billable.length !== 1) {
+    throw new Error('destination must hold exactly one billable subscription, active and entitling: refusing');
+  }
+  if (src.billable.length) throw new Error('source holds a subscription that can still bill: resolve billing first');
 }
+
+// ─── Plan ───────────────────────────────────────────────────────────────────
+
+const ids = async (table: string, email: string) =>
+  (await must<{ id: string }[]>(sb.from(table).select('id').eq('user_email', email).range(0, 999), `read ${table}`)).map((r) => r.id);
+
+async function buildPlan(from: string, to: string, approvedWorkspace: string | null, approval: string): Promise<Plan> {
+  type NS = { id: string; naics_codes: string[] | null; psc_codes: string[] | null; keywords: string[] | null };
+  const sel = 'id, naics_codes, psc_codes, keywords';
+  const src = await must<NS | null>(sb.from('user_notification_settings').select(sel).eq('user_email', from).maybeSingle(), 'read settings');
+  const dst = await must<NS | null>(sb.from('user_notification_settings').select(sel).eq('user_email', to).maybeSingle(), 'read settings');
+  if (!dst) throw new Error('destination has no notification settings row');
+
+  if ((await ids('user_business_profiles', to)).length) throw new Error('destination already has a business profile: merge by hand');
+  const srcIdentity = await must<unknown[]>(sb.from('user_identity_profile').select('user_email').eq('user_email', from), 'read identity');
+  const dstIdentity = await must<unknown[]>(sb.from('user_identity_profile').select('user_email').eq('user_email', to), 'read identity');
+  if (srcIdentity.length && dstIdentity.length) throw new Error('both accounts have an identity profile: merge by hand');
+
+  const team = await must<{ id: string; resume_storage_path: string | null }[]>(sb.from('user_team_members').select('id, resume_storage_path').eq('user_email', from).range(0, 999), 'read team');
+  const docs = await must<{ id: string; storage_path: string | null }[]>(sb.from('user_boilerplate_docs').select('id, storage_path').eq('user_email', from).range(0, 999), 'read docs');
+  const filesPlanned: PlannedFile[] = [];
+  for (const t of team) if (t.resume_storage_path) filesPlanned.push({ table: 'user_team_members', col: 'resume_storage_path', id: t.id, src: t.resume_storage_path, dst: rekeyStoragePath(t.resume_storage_path, from, to) ?? '' });
+  for (const d of docs) if (d.storage_path) filesPlanned.push({ table: 'user_boilerplate_docs', col: 'storage_path', id: d.id, src: d.storage_path, dst: rekeyStoragePath(d.storage_path, from, to) ?? '' });
+  if (filesPlanned.some((f) => !f.dst)) throw new Error('a Vault path is outside the source prefix: refusing');
+
+  const pipe = await must<Plan['pipeline']['original']>(sb.from('user_pipeline').select('id, user_email, owner_email, workspace_id').eq('user_email', from).range(0, 999), 'read pipeline');
+  const patches = pipe.map((r) => planPipelineRow(r, from, to, approvedWorkspace));
+  const pipeIds = pipe.map((r) => r.id);
+  const documents = pipeIds.length
+    ? (await must<{ id: string }[]>(sb.from('pursuit_documents').select('id').in('pipeline_id', pipeIds).range(0, 999), 'read pursuit docs')).map((r) => r.id)
+    : [];
+  const foreignDocs = pipeIds.length ? await must<{ id: string }[]>(sb.from('pursuit_documents').select('id').in('pipeline_id', pipeIds).neq('user_email', from).limit(1), 'read pursuit docs') : [];
+  if (foreignDocs.length) throw new Error('a pursuit document under these pursuits belongs to someone else: refusing');
+
+  const original = { id: dst.id, naics_codes: dst.naics_codes ?? [], psc_codes: dst.psc_codes ?? [], keywords: dst.keywords ?? [] };
+  const lvl = async (e: string) => { const r = await resolveAccessTriState(e); return `${r.level}/${r.source}`; };
+  return {
+    from, to, approval, approvedWorkspace,
+    original: { destinationPro: await lvl(to), sourcePro: await lvl(from), settings: original },
+    settings: {
+      id: dst.id,
+      naics_codes: mergeList(original.naics_codes, src?.naics_codes),
+      psc_codes: mergeList(original.psc_codes, src?.psc_codes),
+      keywords: mergeList(original.keywords, src?.keywords),
+    },
+    businessProfiles: await ids('user_business_profiles', from),
+    watchlist: { searches: await ids('saved_searches', from), snapshots: await ids('daily_saved_search_snapshots', from) },
+    vault: {
+      identity: srcIdentity.length === 1,
+      rows: {
+        user_past_performance: await ids('user_past_performance', from),
+        user_capabilities_library: await ids('user_capabilities_library', from),
+        user_team_members: team.map((t) => t.id),
+        user_boilerplate_docs: docs.map((d) => d.id),
+      },
+      files: filesPlanned,
+    },
+    pipeline: { original: pipe, patches, documents, changes: await ids('pursuit_change_log', from) },
+  };
+}
+
+function summary(p: Plan) {
+  return {
+    approval: p.approval, workspace: p.approvedWorkspace, pro: p.original,
+    settings: { naics: [p.original.settings.naics_codes.length, p.settings.naics_codes.length], psc: [p.original.settings.psc_codes.length, p.settings.psc_codes.length], keywords: [p.original.settings.keywords.length, p.settings.keywords.length] },
+    businessProfiles: p.businessProfiles.length,
+    watchlist: { searches: p.watchlist.searches.length, snapshots: p.watchlist.snapshots.length },
+    vault: { identity: p.vault.identity, ...Object.fromEntries(Object.entries(p.vault.rows).map(([k, v]) => [k, v.length])), files: p.vault.files.length },
+    pipeline: { rows: p.pipeline.patches.length, intoPersonalWorkspace: p.pipeline.patches.filter((x) => x.workspace_id).length, noWorkspace: p.pipeline.patches.filter((x) => !x.workspace_id).length, documents: p.pipeline.documents.length, changes: p.pipeline.changes.length },
+  };
+}
+
+// ─── Main ───────────────────────────────────────────────────────────────────
 
 async function main() {
-  // 0. Guards
-  for (const e of [FROM, TO]) {
-    const p = await must<{ email: string } | null>(sb.from('user_profiles').select('email').eq('email', e).maybeSingle(), 'read profile');
-    if (!p) throw new Error(`no app profile for ${e === FROM ? 'source' : 'destination'}`);
-  }
-  const [toPaid, fromPaid] = await Promise.all([stripeEntitled(TO), stripeEntitled(FROM)]);
-  log('0-guards', { destinationPaid: toPaid, sourcePaid: fromPaid });
-  if (!toPaid) throw new Error('destination has no active entitling Stripe subscription: refusing');
-  if (fromPaid) throw new Error('source also has an active entitling subscription: resolve billing first');
-
-  // 1. Pro ON for destination
-  rollback.pro = { toBefore: await proFlag(TO), fromBefore: await proFlag(FROM) };
-  log('1-pro-on', { destinationProBefore: (rollback.pro as { toBefore: boolean }).toBefore });
-  if (GO) {
-    await must(sb.from('user_profiles').update({ access_briefings: true, updated_at: new Date().toISOString() }).eq('email', TO), 'grant profile');
-    if (!(await grantBriefingsAccess(TO))) throw new Error('KV grant failed');
-    if (!(await proFlag(TO)) || !(await hasBriefingsAccess(TO))) throw new Error('destination Pro did not verify');
+  let manifest: Manifest;
+  let file: string;
+  if (RESUME) {
+    file = path.resolve(RESUME);
+    manifest = JSON.parse(fs.readFileSync(file, 'utf8')) as Manifest;
+    if (manifest.version !== 1) throw new Error('unknown manifest version');
+    for (const k of ['--from', '--to', '--workspace', '--approval']) if (arg(k)) throw new Error(`${k} is fixed by the manifest on resume; do not pass it`);
+    out({ step: 'resume', completed: Object.keys(manifest.progress), lastAttempt: manifest.attempts.at(-1) ?? null });
+    const epoch = await captureVaultEpoch(manifest.plan.from, manifest.plan.to);
+    await guards(manifest.plan);
+    if (!GO) return out({ step: 'plan', ...summary(manifest.plan) });
+    return finish(manifest, file, epoch);
   }
 
-  // 2. Settings
-  type NS = { id: string; naics_codes: string[] | null; psc_codes: string[] | null; keywords: string[] | null };
-  const [src] = await rows<NS>('user_notification_settings', 'id, naics_codes, psc_codes, keywords', 'user_email', FROM);
-  const [dst] = await rows<NS>('user_notification_settings', 'id, naics_codes, psc_codes, keywords', 'user_email', TO);
-  if (!dst) throw new Error('destination has no notification settings row');
-  const merged = {
-    naics_codes: mergeList(dst.naics_codes, src?.naics_codes),
-    psc_codes: mergeList(dst.psc_codes, src?.psc_codes),
-    keywords: mergeList(dst.keywords, src?.keywords),
-  };
-  rollback.settings = dst;
-  log('2-settings', { naics: [dst.naics_codes?.length ?? 0, merged.naics_codes.length], psc: [dst.psc_codes?.length ?? 0, merged.psc_codes.length], keywords: [dst.keywords?.length ?? 0, merged.keywords.length] });
-  if (GO) await must(sb.from('user_notification_settings').update({ ...merged, updated_at: new Date().toISOString() }).eq('id', dst.id), 'merge settings');
+  const from = norm(arg('--from') ?? '');
+  const to = norm(arg('--to') ?? '');
+  const approvedWorkspace = arg('--workspace') ? norm(arg('--workspace')!) : null;
+  const approval = (arg('--approval') ?? '').trim();
+  if (!from.includes('@') || !to.includes('@') || from === to) throw new Error('need --from and --to (different emails)');
+  if (!approval) throw new Error('need --approval <support reference> binding this pair');
 
-  // 3. Watchlist
-  const searches = await rows<{ id: string }>('saved_searches', 'id', 'user_email', FROM);
-  const snaps = await rows<{ id: string }>('daily_saved_search_snapshots', 'id', 'user_email', FROM);
-  rollback.watchlist = { searches: searches.map((r) => r.id), snapshots: snaps.map((r) => r.id) };
-  log('3-watchlist', { searches: searches.length, snapshots: snaps.length });
-  if (GO) {
-    await must(sb.from('saved_searches').update({ user_email: TO }).eq('user_email', FROM), 'move searches');
-    await must(sb.from('daily_saved_search_snapshots').update({ user_email: TO }).eq('user_email', FROM), 'move snapshots');
-  }
+  const epoch = await captureVaultEpoch(from, to); // before any slow work, as the fence contract requires
+  await guards({ from, to, approvedWorkspace });
+  const plan = await buildPlan(from, to, approvedWorkspace, approval);
+  out({ step: 'plan', ...summary(plan) });
+  if (!GO) return;
 
-  // 4. Vault
-  const docs = await rows<{ id: string; storage_path: string | null }>('user_boilerplate_docs', 'id, storage_path', 'user_email', FROM);
-  const team = await rows<{ id: string; resume_storage_path: string | null }>('user_team_members', 'id, resume_storage_path', 'user_email', FROM);
-  const copies = [
-    ...docs.map((d) => ({ table: 'user_boilerplate_docs', col: 'storage_path', id: d.id, src: d.storage_path })),
-    ...team.map((t) => ({ table: 'user_team_members', col: 'resume_storage_path', id: t.id, src: t.resume_storage_path })),
-  ].filter((c) => c.src).map((c) => ({ ...c, dst: rekeyStoragePath(c.src, FROM, TO) }));
-  const foreign = copies.filter((c) => !c.dst);
-  if (foreign.length) throw new Error(`${foreign.length} Vault paths are outside the source prefix: refusing`);
-  const counts = {
-    identity: (await rows('user_identity_profile', 'user_email', 'user_email', FROM)).length,
-    pastPerformance: (await rows('user_past_performance', 'id', 'user_email', FROM)).length,
-    capabilities: (await rows('user_capabilities_library', 'id', 'user_email', FROM)).length,
-    teamMembers: team.length, myDocuments: docs.length, storageObjects: copies.length,
-  };
-  const destIdentity = await rows('user_identity_profile', 'user_email', 'user_email', TO);
-  if (counts.identity && destIdentity.length) throw new Error('both accounts have an identity profile: merge by hand');
-  rollback.vault = { paths: copies.map(({ table, id, src }) => ({ table, id, src })) };
-  log('4-vault', counts);
-  if (GO) {
-    const store = sb.storage.from(BUCKET);
-    for (const c of copies) {
-      const { data: there } = await store.exists(c.dst!);
-      if (!there) {
-        const { error } = await store.copy(c.src!, c.dst!);
-        if (error) throw new Error(`copy failed for ${c.table}/${c.id}: ${error.message}`);
-      }
-      const [{ data: a }, { data: b }] = await Promise.all([store.info(c.src!), store.info(c.dst!)]);
-      if (!a || !b || a.size !== b.size) throw new Error(`copy did not verify for ${c.table}/${c.id}`);
-    }
-    for (const c of copies) await must(sb.from(c.table).update({ [c.col]: c.dst }).eq('id', c.id), `re-key ${c.table}`);
-    for (const t of ['user_identity_profile', 'user_past_performance', 'user_capabilities_library', 'user_team_members', 'user_boilerplate_docs']) {
-      await must(sb.from(t).update({ user_email: TO }).eq('user_email', FROM), `move ${t}`);
-    }
-  }
-
-  // 5. Pipeline
-  const pipe = await rows<{ id: string; user_email: string; owner_email: string | null; workspace_id: string | null }>('user_pipeline', 'id, user_email, owner_email, workspace_id', 'user_email', FROM);
-  const patches = pipe.map((r) => planPipelineRow(r, FROM, TO)); // throws before any write if a row is not ours
-  const pipeIds = pipe.map((r) => r.id);
-  const pdocs = pipeIds.length ? await must<{ id: string }[]>(sb.from('pursuit_documents').select('id').in('pipeline_id', pipeIds).eq('user_email', FROM).range(0, 999) as unknown as PromiseLike<{ data: { id: string }[]; error: { message: string } | null }>, 'read pursuit docs') : [];
-  const changes = await rows<{ id: string }>('pursuit_change_log', 'id', 'user_email', FROM);
-  rollback.pipeline = { rows: pipe, documents: pdocs.map((d) => d.id), changes: changes.map((c) => c.id) };
-  log('5-pipeline', { rows: pipe.length, intoWorkspace: patches.filter((p) => p.workspace_id).length, legacyNoWorkspace: patches.filter((p) => !p.workspace_id).length, documents: pdocs.length, changes: changes.length });
-  if (GO) {
-    for (const p of patches) await must(sb.from('user_pipeline').update({ user_email: p.user_email, owner_email: p.owner_email, workspace_id: p.workspace_id }).eq('id', p.id).eq('user_email', FROM), 'move pipeline row');
-    if (pipeIds.length) await must(sb.from('pursuit_documents').update({ user_email: TO }).in('pipeline_id', pipeIds).eq('user_email', FROM), 'move pursuit docs');
-    await must(sb.from('pursuit_change_log').update({ user_email: TO }).eq('user_email', FROM), 'move change log');
-  }
-
-  // Verify 2-5 before switching the source off
-  if (GO) {
-    const left = {
-      searches: (await rows('saved_searches', 'id', 'user_email', FROM)).length,
-      pipeline: (await rows('user_pipeline', 'id', 'user_email', FROM)).length,
-      vaultDocs: (await rows('user_boilerplate_docs', 'id', 'user_email', FROM)).length,
-      team: (await rows('user_team_members', 'id', 'user_email', FROM)).length,
-    };
-    const got = {
-      searches: (await rows('saved_searches', 'id', 'user_email', TO)).length,
-      pipeline: (await rows('user_pipeline', 'id', 'user_email', TO)).length,
-    };
-    log('verify', { leftOnSource: left, onDestination: got });
-    if (Object.values(left).some((n) => n !== 0)) throw new Error('rows remain on the source: NOT switching source Pro off');
-  }
-
-  // 6. Pro OFF for source
-  log('6-pro-off-source', { sourceProBefore: (rollback.pro as { fromBefore: boolean }).fromBefore });
-  if (GO) {
-    const r = await revokeBriefingsAccessBothSides(FROM);
-    if (!r.ok) throw new Error(`source revoke incomplete: ${r.failures.join('; ')}`);
-    log('final', { destinationPro: await hasBriefingsAccess(TO), sourcePro: await hasBriefingsAccess(FROM) });
-  }
+  manifest = newManifest(plan);
+  const pair = createHash('sha256').update(`${from}|${to}`).digest('hex').slice(0, 12);
+  file = path.join(DIR, `consolidation-${pair}-${Date.now()}.json`);
+  await manifestStore(file).save(manifest); // persisted BEFORE the first write; a failure here stops the run
+  out({ step: 'manifest', file });
+  return finish(manifest, file, epoch);
 }
 
-main()
-  .catch((e) => { console.error(e instanceof Error ? e.message : e); process.exitCode = 1; })
-  .finally(() => {
-    if (!GO) return;
-    fs.mkdirSync(ROLLBACK_DIR, { recursive: true });
-    const file = path.join(ROLLBACK_DIR, `consolidation-rollback-${Date.now()}.json`);
-    fs.writeFileSync(file, JSON.stringify(rollback, null, 2));
-    console.log(JSON.stringify({ rollbackInventory: file }));
+async function finish(manifest: Manifest, file: string, epoch: Awaited<ReturnType<typeof captureVaultEpoch>>) {
+  const result = await runConsolidation(manifest, {
+    db, entitlements, files, fence: fenceFor(epoch), manifests: manifestStore(file),
+    log: (step, detail) => out({ step, ...detail }),
   });
+  out({ step: 'done', manifest: file, completed: Object.keys(result.progress) });
+}
+
+main().catch((e) => {
+  console.error(JSON.stringify({ error: e instanceof Error ? e.message : String(e), resumeWith: '--resume <manifest> --go (if a manifest was written)' }));
+  process.exitCode = 1;
+});

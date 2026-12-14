@@ -1,8 +1,19 @@
 /**
- * Pure rules for consolidating one customer's two Mindy accounts (support repair).
+ * Consolidate one customer's two Mindy accounts into one (support repair).
  *
- * The runner is scripts/support/consolidate-account.ts. Every decision that could
- * be wrong in a way a reviewer must check lives here, so it is unit-tested.
+ * The CLI is scripts/support/consolidate-account.ts. It builds a Plan from a read-only
+ * preflight (exact row ids + original values), persists it as a private manifest BEFORE
+ * the first write, then calls runConsolidation(). Everything that decides what moves, in
+ * what order, and whether the source may lose Pro lives here behind narrow ports, so the
+ * failure paths are unit-tested (account-consolidation.unit.test.ts).
+ *
+ * Retry model: every step acts on the PLANNED ids, never on "rows still on the source".
+ * A step that half-finished is simply re-run on resume. The source keeps Pro until
+ * verifyPlan() has read every planned row and child back at the destination.
+ *
+ * Relation to reKeyAccountEmail (src/lib/mindy/rekey-account-email.ts): that moves an
+ * account onto an EMPTY address and refuses a collision ("route to support merge"). This
+ * is that support merge: both accounts exist, so it moves selected data by id instead.
  */
 
 import { getWorkspaceId, personalWorkspaceIdFor } from '../app/workspace';
@@ -56,22 +67,282 @@ export interface PipelinePatch {
  * Where a source Pipeline row lands in the destination's personal workspace.
  * - user_email always becomes the destination (the read filter is workspace OR user_email).
  * - owner_email moves only when it named the source; null or a third party is kept.
- * - workspace_id moves only from the source's own workspaces (domain or personal id);
- *   null stays null; any other workspace is refused (it belongs to someone else).
+ * - workspace_id moves only from the APPROVED source workspace (or the source's personal id);
+ *   null stays null; any other workspace throws (it belongs to someone else).
  * created_by / updated_by / is_archived are never touched: they are history.
  */
-export function planPipelineRow(row: PipelineRowIn, from: string, to: string): PipelinePatch {
+export function planPipelineRow(row: PipelineRowIn, from: string, to: string, approvedWorkspace?: string | null): PipelinePatch {
   const f = norm(from);
   const t = norm(to);
   if (norm(row.user_email) !== f) throw new Error(`row ${row.id} is not the source account's`);
-  const sourceWorkspaces = new Set([getWorkspaceId(f), personalWorkspaceIdFor(f)]);
+  const allowed = new Set([personalWorkspaceIdFor(f)]);
+  if (approvedWorkspace) {
+    if (approvedWorkspace !== getWorkspaceId(f)) throw new Error('approved workspace is not the source account\'s own domain workspace');
+    allowed.add(approvedWorkspace);
+  }
   let workspace_id = row.workspace_id;
   if (workspace_id !== null) {
-    if (!sourceWorkspaces.has(workspace_id)) {
-      throw new Error(`row ${row.id} sits in a workspace the source does not own: refusing to move it`);
+    if (!allowed.has(workspace_id)) {
+      throw new Error(`row ${row.id} sits in a workspace the source does not own or that was not approved: refusing to move it`);
     }
     workspace_id = personalWorkspaceIdFor(t);
   }
   const owner_email = row.owner_email && norm(row.owner_email) === f ? t : row.owner_email;
   return { id: row.id, user_email: t, owner_email, workspace_id };
+}
+
+// ─── Ports ──────────────────────────────────────────────────────────────────
+
+export interface Filter {
+  eq?: Record<string, string>;
+  in?: { col: string; values: string[] };
+}
+
+/** The only database operations the runner may use. Update returns rows changed. */
+export interface Db {
+  select<T = Record<string, unknown>>(table: string, cols: string, filter: Filter): Promise<T[]>;
+  update(table: string, patch: Record<string, unknown>, filter: Filter): Promise<number>;
+}
+
+export interface Entitlements {
+  /** Turn paid Pro on in BOTH stores (profile flag + KV). Throws if either write fails. */
+  grant(email: string): Promise<void>;
+  /** Turn paid Pro off in BOTH stores. Throws if either write fails. */
+  revoke(email: string): Promise<void>;
+  /** Shared resolver, tri-state: 'pro-paid' | 'pro-trial' | 'free' | 'unknown'. */
+  level(email: string): Promise<'pro-paid' | 'pro-trial' | 'free' | 'unknown'>;
+}
+
+export interface Files {
+  /** Copy src→dst (skip when dst exists) and prove dst has the same SHA-256 as src. Throws otherwise. */
+  copyVerified(src: string, dst: string): Promise<{ sha256: string }>;
+}
+
+/** Holds both owners' Vault write fences for the duration of fn, or throws without running it. */
+export type VaultFence = <T>(owners: string[], fn: () => Promise<T>) => Promise<T>;
+
+export interface ManifestStore {
+  /** Durable, private write. Throws if it cannot persist (the run must then stop). */
+  save(m: Manifest): Promise<void>;
+}
+
+// ─── Plan + manifest ────────────────────────────────────────────────────────
+
+export type VaultTable =
+  | 'user_identity_profile' | 'user_past_performance' | 'user_capabilities_library'
+  | 'user_team_members' | 'user_boilerplate_docs';
+
+export interface PlannedFile {
+  table: 'user_team_members' | 'user_boilerplate_docs';
+  col: 'resume_storage_path' | 'storage_path';
+  id: string;
+  src: string;
+  dst: string;
+}
+
+export interface Plan {
+  from: string;
+  to: string;
+  approval: string;
+  approvedWorkspace: string | null;
+  original: {
+    destinationPro: string;
+    sourcePro: string;
+    settings: { id: string; naics_codes: string[]; psc_codes: string[]; keywords: string[] };
+  };
+  settings: { id: string; naics_codes: string[]; psc_codes: string[]; keywords: string[] };
+  businessProfiles: string[];
+  watchlist: { searches: string[]; snapshots: string[] };
+  vault: {
+    identity: boolean;
+    rows: Record<Exclude<VaultTable, 'user_identity_profile'>, string[]>;
+    files: PlannedFile[];
+  };
+  pipeline: {
+    original: PipelineRowIn[];
+    patches: PipelinePatch[];
+    documents: string[];
+    changes: string[];
+  };
+}
+
+export const STEPS = ['pro-on', 'settings', 'business-profile', 'watchlist', 'vault', 'pipeline', 'verify', 'pro-off'] as const;
+export type Step = (typeof STEPS)[number];
+
+export interface Manifest {
+  version: 1;
+  createdAt: string;
+  plan: Plan;
+  progress: Partial<Record<Step, string>>; // step → ISO time it completed
+  fileDigests: Record<string, string>; // dst path → sha256
+  attempts: Array<{ at: string; failedStep?: Step; error?: string }>;
+}
+
+export function newManifest(plan: Plan, now = new Date()): Manifest {
+  return { version: 1, createdAt: now.toISOString(), plan, progress: {}, fileDigests: {}, attempts: [] };
+}
+
+// ─── Verification ───────────────────────────────────────────────────────────
+
+const byIds = (values: string[]): Filter => ({ in: { col: 'id', values } });
+
+/**
+ * Read every planned row back. Returns the list of mismatches; empty means the destination
+ * holds everything the plan moved, with the planned values. Never reads "what is left on the
+ * source" as proof: a row that silently failed to move would look the same as one never planned.
+ */
+export async function verifyPlan(db: Db, plan: Plan): Promise<string[]> {
+  const bad: string[] = [];
+  const to = plan.to;
+  const expectOwned = async (table: string, ids: string[]) => {
+    if (!ids.length) return;
+    const rows = await db.select<{ id: string; user_email: string }>(table, 'id, user_email', byIds(ids));
+    const got = new Map(rows.map((r) => [r.id, norm(r.user_email)]));
+    for (const id of ids) {
+      if (!got.has(id)) bad.push(`${table}/${id}: missing`);
+      else if (got.get(id) !== to) bad.push(`${table}/${id}: not on destination`);
+    }
+  };
+
+  const [s] = await db.select<{ naics_codes: string[] | null; psc_codes: string[] | null; keywords: string[] | null }>(
+    'user_notification_settings', 'naics_codes, psc_codes, keywords', { eq: { id: plan.settings.id } });
+  for (const k of ['naics_codes', 'psc_codes', 'keywords'] as const) {
+    const have = new Set((s?.[k] ?? []).map((v) => v.toLowerCase()));
+    const missing = plan.settings[k].filter((v) => !have.has(v.toLowerCase()));
+    if (missing.length) bad.push(`settings.${k}: ${missing.length} planned values missing`);
+  }
+
+  await expectOwned('user_business_profiles', plan.businessProfiles);
+  await expectOwned('saved_searches', plan.watchlist.searches);
+  await expectOwned('daily_saved_search_snapshots', plan.watchlist.snapshots);
+
+  if (plan.vault.identity) {
+    const rows = await db.select('user_identity_profile', 'user_email', { eq: { user_email: to } });
+    if (rows.length !== 1) bad.push('user_identity_profile: not on destination');
+  }
+  for (const [table, ids] of Object.entries(plan.vault.rows)) await expectOwned(table, ids);
+  for (const f of plan.vault.files) {
+    const [row] = await db.select<Record<string, string>>(f.table, `id, user_email, ${f.col}`, { eq: { id: f.id } });
+    if (!row || norm(row.user_email) !== to || row[f.col] !== f.dst) bad.push(`${f.table}/${f.id}: path or owner not switched`);
+  }
+
+  const ids = plan.pipeline.patches.map((p) => p.id);
+  if (ids.length) {
+    const rows = await db.select<PipelinePatch>('user_pipeline', 'id, user_email, owner_email, workspace_id', byIds(ids));
+    const got = new Map(rows.map((r) => [r.id, r]));
+    for (const p of plan.pipeline.patches) {
+      const r = got.get(p.id);
+      if (!r) bad.push(`user_pipeline/${p.id}: missing`);
+      else if (norm(r.user_email) !== p.user_email || r.owner_email !== p.owner_email || r.workspace_id !== p.workspace_id) {
+        bad.push(`user_pipeline/${p.id}: not at planned destination`);
+      }
+    }
+  }
+  await expectOwned('pursuit_documents', plan.pipeline.documents);
+  await expectOwned('pursuit_change_log', plan.pipeline.changes);
+  return bad;
+}
+
+// ─── Runner ─────────────────────────────────────────────────────────────────
+
+export interface RunDeps {
+  db: Db;
+  entitlements: Entitlements;
+  files: Files;
+  fence: VaultFence;
+  manifests: ManifestStore;
+  log?: (step: Step, detail: Record<string, unknown>) => void;
+  now?: () => Date;
+}
+
+/**
+ * Execute (or resume) a persisted plan. The caller MUST have saved the manifest once before
+ * calling this. Steps re-run on resume act only on planned ids, so a half-finished step is
+ * completed, never skipped. 'pro-off' runs only after 'verify' passed IN THIS RUN.
+ */
+export async function runConsolidation(manifest: Manifest, deps: RunDeps): Promise<Manifest> {
+  const { db, entitlements, files, fence, manifests } = deps;
+  const now = deps.now ?? (() => new Date());
+  const log = deps.log ?? (() => {});
+  const { plan } = manifest;
+  const { from, to } = plan;
+  let current: Step = 'pro-on';
+
+  const done = async (step: Step) => {
+    manifest.progress[step] = now().toISOString();
+    await manifests.save(manifest);
+  };
+
+  try {
+    current = 'pro-on';
+    await entitlements.grant(to);
+    const toLevel = await entitlements.level(to);
+    if (toLevel !== 'pro-paid') throw new Error(`destination Pro did not verify (${toLevel})`);
+    log(current, { destination: toLevel });
+    await done(current);
+
+    current = 'settings';
+    await db.update('user_notification_settings', {
+      naics_codes: plan.settings.naics_codes, psc_codes: plan.settings.psc_codes, keywords: plan.settings.keywords,
+    }, { eq: { id: plan.settings.id } });
+    await done(current);
+
+    current = 'business-profile';
+    if (plan.businessProfiles.length) await db.update('user_business_profiles', { user_email: to }, byIds(plan.businessProfiles));
+    await done(current);
+
+    current = 'watchlist';
+    if (plan.watchlist.searches.length) await db.update('saved_searches', { user_email: to }, byIds(plan.watchlist.searches));
+    if (plan.watchlist.snapshots.length) await db.update('daily_saved_search_snapshots', { user_email: to }, byIds(plan.watchlist.snapshots));
+    await done(current);
+
+    current = 'vault';
+    await fence([from, to], async () => {
+      // Files first: every object is copied and digest-verified before any row points at it.
+      for (const f of plan.vault.files) {
+        const { sha256 } = await files.copyVerified(f.src, f.dst);
+        manifest.fileDigests[f.dst] = sha256;
+      }
+      await manifests.save(manifest);
+      // Path and owner change together, one row at a time, by id.
+      for (const f of plan.vault.files) {
+        await db.update(f.table, { user_email: to, [f.col]: f.dst }, { eq: { id: f.id } });
+      }
+      const withFile = new Set(plan.vault.files.map((f) => `${f.table}/${f.id}`));
+      for (const [table, ids] of Object.entries(plan.vault.rows)) {
+        const rest = ids.filter((id) => !withFile.has(`${table}/${id}`));
+        if (rest.length) await db.update(table, { user_email: to }, byIds(rest));
+      }
+      if (plan.vault.identity) await db.update('user_identity_profile', { user_email: to }, { eq: { user_email: from } });
+    });
+    await done(current);
+
+    current = 'pipeline';
+    for (const p of plan.pipeline.patches) {
+      await db.update('user_pipeline', { user_email: p.user_email, owner_email: p.owner_email, workspace_id: p.workspace_id }, { eq: { id: p.id } });
+    }
+    if (plan.pipeline.documents.length) await db.update('pursuit_documents', { user_email: to }, byIds(plan.pipeline.documents));
+    if (plan.pipeline.changes.length) await db.update('pursuit_change_log', { user_email: to }, byIds(plan.pipeline.changes));
+    await done(current);
+
+    current = 'verify';
+    const bad = await verifyPlan(db, plan);
+    log(current, { mismatches: bad.length, sample: bad.slice(0, 5) });
+    if (bad.length) throw new Error(`verify failed: ${bad.length} planned rows are not at the destination (first: ${bad[0]})`);
+    await done(current);
+
+    current = 'pro-off';
+    await entitlements.revoke(from);
+    log(current, { source: await entitlements.level(from), destination: await entitlements.level(to) });
+    await done(current);
+
+    manifest.attempts.push({ at: now().toISOString() });
+    await manifests.save(manifest);
+    return manifest;
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    manifest.attempts.push({ at: now().toISOString(), failedStep: current, error });
+    try { await manifests.save(manifest); } catch { /* the original error matters more */ }
+    throw err;
+  }
 }
