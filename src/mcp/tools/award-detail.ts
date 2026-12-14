@@ -20,9 +20,17 @@ import {
   type AwardDetail,
   type PiidNarrowing,
 } from '@/lib/usaspending/award-detail';
+import {
+  buildRecordChecksBlock,
+  fetchParentAwardContext,
+  recordChecksNote,
+  type ParentAwardContext,
+} from '@/lib/usaspending/award-detail-context';
 import { mcpFlags } from '@/lib/mcp/flags';
 import type { ResultState } from '@/lib/mcp/result-contract';
 import type { RecordChecks } from '@/lib/usaspending/record-checks';
+
+export { recordChecksNote, type ParentAwardContext };
 import {
   computeAwardStatus,
   probeSuccessor,
@@ -85,6 +93,12 @@ export interface AwardDetailResult {
    */
   successor: SuccessorProbe | null;
   /**
+   * Compact parent vehicle (IDV) context when `award` is an order under a vehicle: parent PIID, recipient,
+   * NAICS/PSC, description, and period. `status: 'unknown'` when the order names a parent that could not be
+   * fetched (never omitted silently, never zero); `null` for standalone contracts or when no award was returned.
+   */
+  parent_award: ParentAwardContext | null;
+  /**
    * What Mindy checked in this record and what it found (record-checks.ts). Always ships with a grounded award:
    * a host must not present a field listed in passed_through as verified, and must show an issue as
    * "the record says X; the evidence points to Y", never silently pick one.
@@ -126,16 +140,6 @@ export interface AwardDetailResult {
     /** An ambiguous or capped answer chose no award, so it is not charged (credit-integrity precedence 1). */
     billing_outcome?: 'nonbillable_invalid_input';
   };
-}
-
-/** One plain sentence for the host: what was checked, what was found, what was only passed through. */
-export function recordChecksNote(c: RecordChecks): string {
-  const found = c.issues.length
-    ? `${c.issues.length} problem${c.issues.length === 1 ? '' : 's'} found in this USAspending record: ${c.issues.map((i) => `${i.field} (${i.status}${i.likely ? `; likely ${i.likely}` : ''})`).join('; ')}. Report each as "the record says X; the evidence points to Y".`
-    : c.checked.length ? 'No conflicts found in the checked fields.' : '';
-  const checked = c.checked.length ? `Mindy checked ${c.checked.join(', ')} against the rest of the record.` : 'Mindy could not check any field against the rest of the record.';
-  const notChecked = c.not_checked?.length ? ` The record does not report enough for these, so they are unknown: not reported, so not checked: ${c.not_checked.join(', ')}.` : '';
-  return `${checked}${found ? ` ${found}` : ''}${notChecked} Shown as reported and NOT verified: ${c.passed_through.join(', ')}. USAspending records contain errors; do not present an unverified field as confirmed.`;
 }
 
 export async function getAwardDetail(
@@ -218,14 +222,22 @@ export async function getAwardDetail(
       .map((k) => [k, String(input[k] ?? '').trim()])
       .filter(([, v]) => v),
   );
+  const foundAward = award as AwardDetail | null;
+  const parent_award = foundAward
+    ? await fetchParentAwardContext(
+        { id: foundAward.parentIdvId, piid: foundAward.parentIdvPiid, selfId: foundAward.generatedId },
+        { fetcher: opts.fetcher },
+      )
+    : null;
   const result: AwardDetailResult = {
     queried: { ...(piid ? { piid } : {}), ...(rawId ? { id: rawId } : {}), ...narrowed },
-    award,
+    award: foundAward,
     status: statusResult?.status ?? 'unknown',
     days_until_end: statusResult?.days_until_end ?? null,
     status_basis: statusResult?.status_basis ?? null,
     successor,
-    record_checks: award && (award as AwardDetail).recordChecks ? { ...(award as AwardDetail).recordChecks!, note: recordChecksNote((award as AwardDetail).recordChecks!) } : null,
+    parent_award,
+    record_checks: buildRecordChecksBlock(foundAward?.recordChecks),
     _meta: { grounded, degraded, resolved_id: id, resolution, piid_matches: piidMatches },
   };
   // Several awards (or a capped search) and none chosen: list them, ask, charge nothing. No announced-award fallback:
