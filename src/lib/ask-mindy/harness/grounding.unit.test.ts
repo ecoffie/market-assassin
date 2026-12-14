@@ -175,6 +175,91 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     expect(ungroundedOffices('No contacts came back. Call the Fort Bragg Small Business Office.', 'Fort Bragg')).toEqual(['Fort Bragg Small Business Office']);
   });
 
+  it('stated gaps: domains, U.S., dotted places and the rewrite\'s own wording are not split or missed (Neon #3370)', async () => {
+    const { ungroundedOffices } = await import('./grounding');
+    for (const a of [
+      'The Fort Bragg Small Business Office on SAM.gov was not returned by the tools.',
+      'The tools did not return SAM.gov records for the Fort Bragg Small Business Office.',
+      'The Fort Bragg Small Business Office at U.S. Army Garrison was not returned.',
+      'The records Mindy searched do not show a Fort Bragg Small Business Office.',
+      'The records Mindy searched do not show a Small Business Office at Fort Bragg.',
+      'The Fort Bragg Small Business Office does not appear in the tool results.',
+      'No Ft. Bragg small business office was found in the results.',
+    ]) expect(ungroundedOffices(a, 'Fort Bragg')).toEqual([]);
+    expect(ungroundedOffices('No St. Louis small business office was found in the results.', 'St. Louis')).toEqual([]);
+    // ", so" and ", and" start a new clause: the gap is about the contacts, the claim about the office.
+    expect(ungroundedOffices('No contacts came back, so call the Fort Bragg Small Business Office.', 'Fort Bragg')).toEqual(['Fort Bragg Small Business Office']);
+    expect(ungroundedOffices('No phone number was returned, and the Fort Bragg Small Business Office can help.', 'Fort Bragg')).toEqual(['Fort Bragg Small Business Office']);
+  });
+
+  it('an agency in front of the office does not hide the place after it; "at the <Place>" is checked (Neon #3370)', async () => {
+    const { ungroundedOffices } = await import('./grounding');
+    expect(ungroundedOffices('Call the USACE Small Business Office at Fort Bragg.', 'Fort Bragg')).toEqual(['Small Business Office at Fort Bragg']);
+    expect(ungroundedOffices('Call the DoD Small Business Office at Fort Bragg.', 'Fort Bragg')).toEqual(['Small Business Office at Fort Bragg']);
+    expect(ungroundedOffices('Contact the VA Small Business Office at Tampa.', 'Tampa')).toEqual(['Small Business Office at Tampa']);
+    expect(ungroundedOffices('Contact the Air Force Small Business Office at Wright-Patterson.', 'Wright-Patterson')).toEqual(['Small Business Office at Wright-Patterson']);
+    expect(ungroundedOffices('Contact the Marine Corps Small Business Office at Camp Lejeune.', 'Camp Lejeune')).toEqual(['Small Business Office at Camp Lejeune']);
+    expect(ungroundedOffices('Contact the Small Business Office at the Fort Worth District.', 'Fort Worth District')).toEqual(['Small Business Office at Fort Worth District']);
+    expect(ungroundedOffices('Reach out to the Small Business Office for the Savannah District.', 'Savannah District')).toEqual(['Small Business Office at Savannah District']);
+    // Grounded: office and place in one record.
+    expect(ungroundedOffices('Call the USACE Small Business Office at Fort Bragg.', 'Fort Bragg Small Business Office, sb@example.mil')).toEqual([]);
+  });
+
+  it('GovCon terms, labels and whole agencies are not places (Neon #3370)', async () => {
+    const { ungroundedOffices } = await import('./grounding');
+    for (const a of [
+      'Contact the Small Business Office for NAICS 561720.',
+      'Contact the Small Business Office for SDVOSB set-asides.',
+      'Contact the Small Business Office in Q4 FY2026.',
+      'Ask the Small Business Office - Request a capability briefing.',
+      '**Primary Target:** Small Business Office',
+      '**Recommended:** Small Business Office',
+      'Contact the U.S. Army Small Business Office.',
+      'Contact the U.S. Navy Small Business Office.',
+      'Contact the Coast Guard Small Business Office.',
+      'Contact the Space Force Small Business Office.',
+      'Contact the Department of Veterans Affairs Small Business Office.',
+      'Contact the Department of Homeland Security Small Business Office.',
+    ]) expect(ungroundedOffices(a, '')).toEqual([]);
+    // A place label still ties the office.
+    expect(ungroundedOffices('**Fort Bragg:** Small Business Office', '')).toEqual(['Fort Bragg Small Business Office']);
+  });
+
+  it('an outer JSON wrapper is not part of the first record (Neon #3370)', async () => {
+    const { ungroundedOffices } = await import('./grounding');
+    expect(ungroundedOffices('Contact Fort Bragg small business office.', '{"query":"Fort Bragg","results":[{"office":"Fort Liberty small business office"}]}')).toEqual(['Fort Bragg small business office']);
+  });
+
+  it('people: suffixes keep the sentence end, roles after a name, Mc/O\' surnames, one record (Neon #3370)', async () => {
+    const { ungroundedPeople } = await import('./grounding');
+    expect(ungroundedPeople('Call John Doe Jr. They handle HVAC.', 'POC: John Doe Jr.')).toEqual([]);
+    expect(ungroundedPeople('Call John Doe Jr. He leads the office.', 'POC: John Doe Jr.')).toEqual([]);
+    expect(ungroundedPeople('Contact John Doe, Sr. Advisor for small business.', 'John Doe')).toEqual([]);
+    expect(ungroundedPeople('Contact **John Smith** Senior Buyer at john.smith@va.gov.', 'John Smith')).toEqual([]);
+    expect(ungroundedPeople('Contact **John Smith** Branch Chief at john.smith@va.gov.', 'John Smith')).toEqual([]);
+    expect(ungroundedPeople('Contact **John Smith** Executive Officer at john.smith@va.gov.', 'John Smith')).toEqual([]);
+    expect(ungroundedPeople('Contact John Michael McDonald, Small Business Specialist.', 'McDonald, John Michael')).toEqual([]);
+    expect(ungroundedPeople("Contact John Michael O'Brien, Small Business Specialist.", "O'Brien, John Michael")).toEqual([]);
+    expect(ungroundedPeople('Contact John Quincy McDonald, Small Business Specialist.', 'John Quincy Jones')).toEqual(['John Quincy McDonald']);
+    expect(ungroundedPeople('Contact John O’Brien, Small Business Specialist.', '')).toEqual(['John O’Brien']);
+    // First and last name from two different records never make one person.
+    expect(ungroundedPeople('Contact John Doe, Small Business Specialist.', 'Agency: Camp Doe\nJohn Smith')).toEqual(['John Doe']);
+    // Title-Case terms that start with a first name are not people.
+    expect(ungroundedPeople('Contact Patrick Space Force Base at sb@spaceforce.mil.', 'PATRICK SFB sb@spaceforce.mil')).toEqual([]);
+    expect(ungroundedPeople('Contact the contracting officer for Bill Rate details.', '')).toEqual([]);
+    expect(ungroundedPeople('Contact the contracting officer about Grace Period extensions.', '')).toEqual([]);
+    expect(ungroundedPeople('Contact the contracting officer about Mark Up rules.', '')).toEqual([]);
+  });
+
+  it('acronyms: hyphenated to a lower-case word, common GovCon forms, Roman numerals, shouted headings (Neon #3370)', async () => {
+    const { ungroundedAcronyms } = await import('./grounding');
+    expect(ungroundedAcronyms('Contact the IMCOM-level office for DPW-managed work.', '')).toEqual(['IMCOM', 'DPW']);
+    expect(ungroundedAcronyms('Check the CLIN, PIID, ATO, IFB, OMB, USSF, SF 330 and DD 254 by 5 PM EDT, CDT, PDT or PT.', '')).toEqual([]);
+    expect(ungroundedAcronyms('SBIR Phase II and Phase III awards under Tier IV.', '')).toEqual([]);
+    expect(ungroundedAcronyms('## HIGH PRIORITY\n## ACTION ITEMS\n**NO RECORDS FOUND**', '')).toEqual([]);
+    expect(ungroundedAcronyms('The domain ACME.com is not an acronym claim.', '')).toEqual([]);
+  });
+
   it('groundingViolations carries all three', async () => {
     const { groundingViolations } = await import('./grounding');
     const v = groundingViolations('Contact: John Doe at the Fort Bragg Small Business Office via IMCOM.', ev);

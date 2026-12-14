@@ -100,13 +100,14 @@ const ACRONYM_VOCAB = new Set(('naics psc sam uei cage far dfars rfp rfq rfi rfp
   + 'na n a tba ok vs eg ie etc aka jv mas sap sat ffp t m cpff tm ceo cfo cto ein duns sbir sttr cmmc fedramp nist pii '
   + 'ndaa gao ig oig fpds usaspending api csv json kpi roi q1 q2 q3 q4 ft afb mil gov hq utc asap tv usb qr crm po pdf ppt xls '
   + 'sblo sblos sbl sbls sbs sdb sdbs ada cac milcon idv idvs sop sops fcl pc ac mb gb kb em cs mat doc docs tam emi cpars ppirs pmp osd ptac apex '
+  + 'clin clins piid ato ifb omb ussf sf dd edt cdt pdt mdt mst pt ii iii iv vi vii viii '
   // Cabinet departments and large federal agencies: naming one is not a specific-office claim.
   + 'dod dos doe doj dot dhs hhs hud doi dol usda va ed epa gsa nasa nsf nih cdc fda faa noaa nps usps opm ssa sec ftc fcc irs dla disa '
   + 'osha fema usace navfac afcec uscg usmc usaf usn cbp uscis ice tsa fbi dea atf bop usms '
   // US state and territory codes.
   + 'al ak az ar ca co ct de fl ga hi id il in ia ks ky la me md ma mi mn ms mo mt ne nv nh nj nm ny nc nd oh ok or pa ri sc sd tn tx ut vt va wa wv wi wy pr gu vi').split(/\s+/));
 /** Ordinary words written in capitals for emphasis ("START HERE"), not acronyms. */
-const SHOUTED = /^(a|an|and|are|at|be|but|by|can|do|for|from|go|here|how|if|in|is|it|no|not|now|of|on|or|see|so|start|stop|than|that|the|then|this|to|up|we|what|when|where|who|why|will|with|would|yet|you|your|money|must|only|all|new|note|tip|key|step|warning|important|action|next|done|yes|limited|llc|inc|corp|contact|contacts|source|sources|summary|notes|overview|details|detail|results|result|answer|findings|caveat|caveats|steps|budget|award|awards|agency|office|offices|open|closed|active|pending|total|totals|data|method|risks|risk|actions|options|today|update|status|why|faq|tl|dr|bottom|line|first|last|best|top|bid|bids|tips|plan|next|verdict|context)$/;
+const SHOUTED = /^(a|an|and|are|at|be|but|by|can|do|for|from|go|here|how|if|in|is|it|no|not|now|of|on|or|see|so|start|stop|than|that|the|then|this|to|up|we|what|when|where|who|why|will|with|would|yet|you|your|money|must|only|all|new|note|tip|key|step|warning|important|action|next|done|yes|limited|llc|inc|corp|contact|contacts|source|sources|summary|notes|overview|details|detail|results|result|answer|findings|caveat|caveats|steps|budget|award|awards|agency|office|offices|open|closed|active|pending|total|totals|data|method|risks|risk|actions|options|today|update|status|why|faq|tl|dr|bottom|line|first|last|best|top|bid|bids|tips|plan|next|verdict|context|high|low|medium|priority|critical|urgent|item|items|record|records|found|none|missing|unknown|recommended|recommendation)$/;
 
 /** Acronyms (2-7 capitals, digits allowed after the first letter) the answer states that are not in the evidence. */
 export function ungroundedAcronyms(answer: string, evidence: string): string[] {
@@ -122,7 +123,7 @@ export function ungroundedAcronyms(answer: string, evidence: string): string[] {
   const out = new Set<string>();
   const text = answer.replace(/\]\([^)]*\)/g, ' ').replace(/https?:\/\/\S+/g, ' ');
   // An optional lowercase plural ("OSBPs", "DPWs") is part of the match, so a plural never slips past the check.
-  for (const m of text.matchAll(/(?<![\w@.-])([A-Z][A-Z0-9]{1,6}(?:[&+-][A-Z0-9]{1,4})?)(s?)\+?(?![\w@]|[-.]\w)/g)) {
+  for (const m of text.matchAll(/(?<![\w@.-])([A-Z][A-Z0-9]{1,6}(?:[&+-][A-Z0-9]{1,4})?)(s?)\+?(?![\w@]|\.\w|-[A-Z0-9])/g)) {
     const raw = m[1];
     const plural = m[2] === 's';
     const key = raw.toLowerCase().replace(/[&+-]/g, '');
@@ -143,17 +144,31 @@ const GENERIC_OFFICE = /\b(small[\s-]+business\s+(?:office|programs?\s+office)|o
 // Numbers are part of a place ("Air Force Plant 42"), so another numbered installation never grounds it.
 const TIED = /([A-Z][\w.'’-]*(?:[ \t\u202f]+(?:[A-Z][\w.'’-]*|\d+[A-Z]?)){0,3})[ \t\u202f]*:?[ \t\u202f]*$/; // "Fort Bragg: Small Business Office" too
 /** A place or agency word that, alone, names a whole department, not one office ("Army small business office"). */
-const AGENCY_ONLY = /^(army|navy|air force|marine corps|army corps(?: of engineers)?|us army(?: corps of engineers)?|usace|va|dod|doe|gsa|dla|nasa|dhs|usda|sba|federal|agency|mindy|i)(?:['’]s)?(?:[ -]wide)?$/i;
+const AGENCY_ONLY = /^(?:us )?(army|navy|air force|marine corps|coast guard|space force|army corps(?: of engineers)?|usace|va|dod|doe|gsa|dla|nasa|dhs|usda|sba|federal|agency|mindy|i|veterans affairs|defense|homeland security|energy|state|interior|agriculture|commerce|labor|transportation|treasury|justice|education|health and human services|housing and urban development)(?:['’]s)?(?:[ -]wide)?$/i;
+/** A place with its abbreviation dots dropped ("U.S. Army" -> "US Army"), for the AGENCY_ONLY test. */
+const undot = (p: string) => p.trim().replace(/(?<![A-Za-z]{2})\./g, '');
+/** A Title-Case word after an office that is a term, a code or an instruction, never a place ("for NAICS 561720", "- Request"). */
+const NOT_PLACE_START = /^(request|schedule|submit|share|send|prepare|introduce|follow|set|book|bring|ask|offer|provide|register|attend|review|confirm|explain|mention|include|reference|highlight|phase|tier|part|section|step|option|fy\d*|q[1-4])$/i;
+/** A label before a colon is a place only when it looks like one ("Fort Bragg:", not "Primary Target:"). */
+const PLACE_LIKE = /^(?:fort|ft\.?|camp|naval|joint|marine corps base)\b|\b(?:base|afb|district|garrison|station|yard|depot|arsenal|installation|center|command)$/i;
 
 /** A service word that can start a full installation name ("Marine Corps Base Camp Lejeune", "Air Force Plant 42"). */
 const SERVICE_START = /^(fort|ft|camp|army|navy|air|marine)\b/i;
 
 /** Words that report something as absent from the search results, not as existing. */
-const MISSING_FROM_RESULTS = /\b(?:(?:was|were|is|are)\s+not\s+(?:returned|found|listed|named|identified|available|in\s+the\s+(?:results|tool\s+results|data))|(?:did\s+not|didn['’]t|does\s+not|doesn['’]t|could\s+not|couldn['’]t)\s+(?:return|find|list|name|identify|show|come\s+back)|no\s+(?:results?|records?|contacts?|match(?:es)?)\b|\bno\b[^.!?\n]{0,60}\b(?:was|were|is|are)\s+(?:found|returned|listed)|not\s+returned|came\s+back\s+empty|none\s+(?:was|were)\s+returned)/i;
+const MISSING_FROM_RESULTS = /\b(?:(?:was|were|is|are)\s+not\s+(?:returned|found|listed|named|identified|available|in\s+the\s+(?:results|tool\s+results|data))|(?:did\s+not|didn['’]t|does\s+not|doesn['’]t|do\s+not|don['’]t|could\s+not|couldn['’]t)\s+(?:return|find|list|name|identify|show|come\s+back|appear|include|contain|mention)|no\s+(?:results?|records?|contacts?|match(?:es)?)\b|\bno\b[^!?\n]{0,60}\b(?:was|were|is|are)\s+(?:found|returned|listed|in\s+the\s+(?:results|tool\s+results|records|data))|not\s+returned|came\s+back\s+empty|none\s+(?:was|were)\s+returned)/i;
+
+/**
+ * Where a clause ends: sentence punctuation at the end of a token (so "SAM.gov" and the first dot of "U.S." do not end
+ * one, and "Ft." / "U.S." / "D.C." never do), a line break, ";", a dash, or a joining word that starts a new statement.
+ */
+const CLAUSE_END = String.raw`(?<!\b(?:Ft|St|Mt|Jr|Sr|Dr|U\.S|D\.C))[.!?](?=\s|$)|\n|;|[—–]|,?\s+(?:but|while|although|though|however|yet|whereas)\b|,\s+(?:so|and)\b`;
+const CLAUSE_HEAD = new RegExp(String.raw`^[\s\S]*(?:${CLAUSE_END})\s*`, 'i');
+const CLAUSE_TAIL = new RegExp(String.raw`(?:${CLAUSE_END})[\s\S]*$`, 'i');
 
 /** Generic office types the answer presents as a specific office that no evidence names. */
 export function ungroundedOffices(answer: string, evidence: string): string[] {
-  const records = joinJsonLines(evidence).split(/\n|\}\s*,?\s*\{/).map((r) => ` ${expandOfficeAbbrev(norm(r))} `);
+  const records = joinJsonLines(evidence).split(/\n|\}\s*,?\s*\{|\[\s*\{/).map((r) => ` ${expandOfficeAbbrev(norm(r))} `);
   const out = new Set<string>();
   // Markdown emphasis and links ("**Fort Bragg**", "[Fort Bragg](url)") must not hide the place an office is tied to.
   answer = answer.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
@@ -164,8 +179,8 @@ export function ungroundedOffices(answer: string, evidence: string): string[] {
     const at = m.index ?? 0;
     // Only the office's own clause counts: "The phone number was not returned, but the Fort Bragg small business office
     // can help" is a gap about the phone and a claim about the office.
-    const clause = answer.slice(0, at).replace(/^[\s\S]*(?:(?<!\b(?:Ft|St|Mt|Jr|Sr|Dr|U\.S))[.!?\n]|;|[—–]|,?\s+(?:but|while|although|though|however|yet|whereas)\b)\s*/i, '')
-      + answer.slice(at).replace(/(?:(?<!\b(?:Ft|St|Mt|Jr|Sr|Dr|U\.S))[.!?\n]|;|[—–]|,?\s+(?:but|while|although|though|however|yet|whereas)\b)[\s\S]*$/i, '');
+    const clause = answer.slice(Math.max(0, at - 300), at).replace(CLAUSE_HEAD, '')
+      + answer.slice(at, at + 300).replace(CLAUSE_TAIL, '');
     if (MISSING_FROM_RESULTS.test(clause)) continue;
     // The place before the office stays in the office's own sentence ("... Fort Bragg. Small Business Office contacts"
     // ties nothing); "Ft." and "U.S." are not a sentence end.
@@ -175,7 +190,7 @@ export function ungroundedOffices(answer: string, evidence: string): string[] {
     const after = answer.slice((m.index ?? 0) + office.length, (m.index ?? 0) + office.length + 80)
       .replace(/(?<!\b(?:Ft|St|Mt|Jr|Sr|Dr|U\.S))[.!?](?=\s|$)[\s\S]*$/, '');
     // "the agency's small business office" / "a Directorate of Public Works" is advice about a kind of office, not a claim.
-    if (/\b(?:[Tt]he|[Aa]n?|[Ii]ts|[Tt]heir|[Ee]ach|[Aa]ny|[Tt]hat|[Tt]his)\s+(?:[a-z][\w’']*\s+){0,2}$/.test(before) && !/^\s*(?:at|for|of|in|,|–|-)\s+[A-Z]/.test(after)) continue;
+    if (/\b(?:[Tt]he|[Aa]n?|[Ii]ts|[Tt]heir|[Ee]ach|[Aa]ny|[Tt]hat|[Tt]his)\s+(?:[a-z][\w’']*\s+){0,2}$/.test(before) && !/^\s*(?:(?:at|for|of|in)\s+(?:the\s+)?|,\s+|[–-]\s+)[A-Z]/.test(after)) continue;
     // A letter's salutation ("Dear Small Business Office") addresses a kind of office; it names none.
     if (/\b(?:dear|hello|hi|to|attn:?)[ \t\u202f]*$/i.test(before)) continue;
     // Drop sentence words in front of the place ("Contact Fort Bragg ...", "The Fort Bragg ...") so the place is still checked.
@@ -183,11 +198,25 @@ export function ungroundedOffices(answer: string, evidence: string): string[] {
     while (tiedBefore && /\s/.test(tiedBefore) && NOT_FIRST.test(tiedBefore.split(/\s+/)[0]) && !SERVICE_START.test(tiedBefore)) tiedBefore = tiedBefore.replace(/^\S+\s+/, '');
     // A lone instruction word ("Contact Small Business Office at Fort Bragg") is no place: read the place after the office.
     if (tiedBefore && !/\s/.test(tiedBefore.trim()) && NOT_FIRST.test(tiedBefore.trim()) && !/^(fort|ft|camp)$/i.test(tiedBefore.trim())) tiedBefore = undefined;
-    const place = tiedBefore || after.match(/^[ \t\u202f]*(?:at|for|of|in|,|–|-)[ \t\u202f]+((?:Fort|Ft\.?|Camp|[A-Z][\w.'’-]*)(?:[ \t\u202f]+(?:[A-Z][\w.'’-]*|\d+[A-Z]?\b)){0,5})/)?.[1]?.replace(/[.'’-]+$/, '');
+    // A colon label is a place only when it looks like one ("Fort Bragg:", not "Primary Target:").
+    const label = /:[ \t\u202f]*$/.test(before);
+    // A whole agency or a too-short word in front ("the USACE Small Business Office at Fort Bragg") is not the place:
+    // read the place after the office instead.
+    if (tiedBefore && (undot(tiedBefore).length < 3 || AGENCY_ONLY.test(undot(tiedBefore)) || (label && !PLACE_LIKE.test(tiedBefore.trim())))) tiedBefore = undefined;
+    const am = tiedBefore ? undefined : after.match(/^[ \t\u202f]*(?:(at|for|of|in)[ \t\u202f]+(?:the[ \t\u202f]+)?|(,|–|-)[ \t\u202f]+)((?:Fort|Ft\.?|Camp|[A-Z][\w.'’-]*)(?:[ \t\u202f]+(?:[A-Z][\w.'’-]*|\d+[A-Z]?\b)){0,5})/);
+    let afterPlace = am?.[3]?.replace(/[.'’-]+$/, '');
+    if (afterPlace) {
+      const first = afterPlace.split(/\s+/)[0];
+      // A term, code or instruction is not a place ("for NAICS 561720", "for SDVOSB set-asides", "in Q4", "- Request").
+      if (/\d/.test(first) || ACRONYM_VOCAB.has(norm(first)) || SHOUTED.test(norm(first)) || NOT_PLACE_START.test(first)) afterPlace = undefined;
+      // After a comma or dash, one lone word is too weak to be a place.
+      else if (am?.[2] && !/\s/.test(afterPlace) && !/^(fort|ft|camp)/i.test(afterPlace)) afterPlace = undefined;
+    }
+    const place = tiedBefore || afterPlace;
     // An office named only by its type ("the Office of Small Business Programs") makes no claim about which one; tied to a
     // place or agency ("Fort Bragg Small Business Office", "Small Business Office at Fort Bragg") it does.
     // A bare service ("Army", "Air Force") is AGENCY_ONLY; a full installation that starts with one is a place.
-    if (!place || place.length < 3 || AGENCY_ONLY.test(place.trim()) || (NOT_FIRST.test(place.split(/\s+/)[0]) && !(SERVICE_START.test(place) && /\s/.test(place.trim())))) continue;
+    if (!place || place.length < 3 || AGENCY_ONLY.test(undot(place)) || (NOT_FIRST.test(place.split(/\s+/)[0]) && !(SERVICE_START.test(place) && /\s/.test(place.trim())))) continue;
     // The evidence names this office for this place: both inside ONE record (a line, or one object of a JSON array), so a
     // neighbouring record for another installation never grounds it. A possessive ("Fort Bragg's") is the same place.
     const o = norm(office), pl = expandOfficeAbbrev(norm(place.replace(/['’]s$/i, '')));
@@ -217,6 +246,11 @@ const FIRST_NAMES = new Set(('james john robert michael mike william bill david 
   + 'abigail julia judy grace denise amber marilyn beverly danielle theresa sophia marie diana brittany natalie isabella charlotte rose alexis kayla jane '
   + 'daphne tanya tonya monica wanda yolanda latoya keisha darnell tyrone marcus terrence derrick').split(/\s+/));
 
+/** A surname: "Smith", "Doe-Smith", "McDonald", "O'Brien" / "O’Brien". Mc and O' come first so "Mc" is never the whole surname. */
+const SURNAME = String.raw`(?:Mc[A-Z][a-z]+|[A-Z]['’][A-Z][a-z]+|[A-Z][a-z]+(?:-[A-Z][a-z]+)?)(?![A-Za-z])`;
+/** Words after a name that are a role, a pronoun or a term, never the third part of the name ("John Smith Senior Buyer"). */
+const NOT_SURNAME = /^(senior|junior|branch|executive|advisor|adviser|outreach|primary|alternate|lead|supervisory|principal|assistant|associate|he|she|they|his|her|their|is|was|will|can|at|rate|rates|period|periods|up|space|force|base|card|order|orders|plan|plans)$/i;
+
 /** People named in a contact context ("Contact: John Doe", "John Doe, Small Business Specialist") who are in no evidence. */
 /** First and last name together in normalised evidence: "first [middle] last", or "last first [middle]" as contact records list them. */
 function personInEvidence(first: string, last: string, ev: string): boolean {
@@ -226,23 +260,29 @@ function personInEvidence(first: string, last: string, ev: string): boolean {
 export function ungroundedPeople(answer: string, evidence: string): string[] {
   // A name suffix (Jr., Sr., II-IV) is never the surname: dropped on both sides, so "John Doe Jr." is checked as
   // John Doe and "John Smith Jr." in the evidence never grounds him.
-  const ev = ` ${norm(evidence)} `.replace(/ (?:jr|sr|ii|iii|iv)(?= )/g, '');
+  // One record at a time (a line, or one JSON object): a first name in one record and a surname in the next are no person.
+  const evs = joinJsonLines(evidence).split(/\n|\}\s*,?\s*\{|\[\s*\{/).map((r) => ` ${norm(r)} `.replace(/ (?:jr|sr|ii|iii|iv)(?= )/g, ''));
+  const inEv = (needle: string) => evs.some((r) => r.includes(needle));
+  const personIn = (first: string, last: string) => evs.some((r) => personInEvidence(first, last, r));
   const out = new Set<string>();
   // Markdown emphasis and links ("John **Doe**", "[John Doe](mailto:...)") must not split a name.
   answer = answer.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '')
-    .replace(/,?[ \t]+(?:Jr|Sr)\.?(?![\w])|[ \t]+(?:II|III|IV)\b/g, '');
+    .replace(/,?[ \t]+(?:Jr|Sr)\.?(?![\w])|[ \t]+(?:II|III|IV)\b/g, ',');
   // A lookahead so candidates overlap: "Contact John Doe" must still try "John Doe" after "Contact John" fails.
-  const person = /\b(?=([A-Z][a-z]+(?:\s+[A-Z]\.?)?\s+(?:[A-Z][a-z]+(?:-[A-Z][a-z]+)?|[A-Z]'[A-Z][a-z]+|Mc[A-Z][a-z]+))\b)/g;
+  const person = new RegExp(String.raw`\b(?=([A-Z][a-z]+(?:\s+[A-Z]\.?)?\s+${SURNAME}))`, 'g');
+  const three = new RegExp(String.raw`\b(?=(([A-Z][a-z]+)\s+([A-Z][a-z]+)\s+(${SURNAME})))`, 'g');
   for (const line of answer.split(/\n/)) {
     if (!/(@|\(\d{3}\)|\d{3}[-.]\d{3}[-.]\d{4}|\bcontact\b|\bcall\b|\breach out\b|\bwrite to\b|\bpoc\b|\bspecialist\b|\bdirector\b|\bofficer\b|\bliaison\b|\bmanager\b|\bchief\b|\bmeet\b|\bask for\b|\bemail\b)/i.test(line)) continue;
     // A full three-part name ("John Michael Smith") that the evidence holds as one person covers its own words, so the
     // overlapping pairs inside it ("Michael Smith") are not checked as separate people.
     const covered: Array<[number, number]> = [];
-    for (const t of line.matchAll(/\b(?=(([A-Z][a-z]+)\s+([A-Z][a-z]+)\s+([A-Z][a-z]+(?:-[A-Z][a-z]+)?))\b)/g)) {
+    for (const t of line.matchAll(three)) {
       if (!FIRST_NAMES.has(t[2].toLowerCase())) continue;
       const [f, mid, l] = [t[2], t[3], t[4]].map((w) => norm(w));
       const span: [number, number] = [t.index ?? 0, (t.index ?? 0) + t[1].length];
-      if (personInEvidence(f, l, ev) || ev.includes(` ${l} ${f} ${mid} `)) { covered.push(span); continue; }
+      if (personIn(f, l) || inEv(` ${l} ${f} ${mid} `)) { covered.push(span); continue; }
+      // A role or pronoun after "First Last" is not a third name part: the pair is checked on its own below.
+      if (NOT_SURNAME.test(t[4])) continue;
       // An unsupported full name is checked whole ("John Quincy Smith" is not grounded by "John Quincy Jones").
       if (NOT_FIRST.test(t[4]) || NOT_FIRST.test(t[3]) || GENERIC.has(l) || ORG_TAIL.test(l)) continue;
       out.add(t[1]);
@@ -252,13 +292,13 @@ export function ungroundedPeople(answer: string, evidence: string): string[] {
       if (covered.some(([a, b]) => (m.index ?? 0) >= a && (m.index ?? 0) < b)) continue;
       const name = m[1];
       const parts = name.split(/\s+/);
-      if (!FIRST_NAMES.has(parts[0].toLowerCase()) || NOT_FIRST.test(parts[0]) || NOT_FIRST.test(parts[parts.length - 1]) || GENERIC.has(norm(parts[parts.length - 1])) || ORG_TAIL.test(norm(parts[parts.length - 1]))) continue;
+      if (!FIRST_NAMES.has(parts[0].toLowerCase()) || NOT_FIRST.test(parts[0]) || NOT_FIRST.test(parts[parts.length - 1]) || NOT_SURNAME.test(parts[parts.length - 1]) || GENERIC.has(norm(parts[parts.length - 1])) || ORG_TAIL.test(norm(parts[parts.length - 1]))) continue;
       const n = norm(name).split(' ').filter((w) => w.length > 1);
       // The person is in the evidence as one name: first and last together (a middle name or initial may differ),
       // or "Last, First" as contact records list them. Names from two different records never combine.
       // The whole surname counts: "Doe-Smith" is not "Smith" with a middle name "Doe".
       const last = norm(parts[parts.length - 1]);
-      if (ev.includes(` ${n.join(' ')} `) || (n.length >= 2 && personInEvidence(norm(parts[0]), last, ev))) continue;
+      if (inEv(` ${n.join(' ')} `) || (n.length >= 2 && personIn(norm(parts[0]), last))) continue;
       out.add(name);
     }
   }
