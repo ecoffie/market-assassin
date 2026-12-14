@@ -285,6 +285,53 @@ export function completionDate(text: string): string | null {
   return null;
 }
 
+/**
+ * A work location without a trailing completion clause. DoD sometimes omits the comma before it ("Wilmington, North
+ * Carolina with an estimated completion date of April 30, 2027"); rows stored before the parser handled that are cleaned
+ * here at read time too. Null when nothing is left.
+ */
+export function cleanWorkLocation(v: string | null | undefined): string | null {
+  const s = String(v ?? '')
+    .replace(/\s*,?\s+with\s+an?\s+(?:estimated\s+|expected\s+|anticipated\s+)?completion\b.*$/i, '')
+    .replace(/\s*,?\s+and\s+is\s+expected\s+to\b.*$/i, '')
+    .replace(/[\s,;]+$/, '')
+    .trim();
+  return s || null;
+}
+
+/** What a DoD CORRECTION paragraph changes, read from its text. Null for any other paragraph. */
+export interface CorrectionNotice {
+  /** The corrected contract number, when the correction is to the contract number. */
+  correct_contract_number: string | null;
+  /** The contract number originally announced, when stated. */
+  replaced_contract_number: string | null;
+  /** The date of the original announcement the correction refers to ("announced on Oct. 14, 2026"). */
+  original_announcement_date: string | null;
+  /** The firm named in the correction ("to Shift5 Inc.,* Arlington, Virginia"). */
+  contractor: string | null;
+  amount_usd: number | null;
+  /** Every contract number the correction text mentions. */
+  contract_numbers: string[];
+}
+
+export function parseCorrection(raw: string): CorrectionNotice | null {
+  const text = String(raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!/^correction\b/i.test(text)) return null;
+  const nums = contractNumbers(text);
+  const correctM = text.match(/\bcorrect\s+contract\s+number\s+is\s*\(?\s*([A-Z0-9-]{10,20})/i);
+  const correct = correctM ? (contractNumbers(correctM[1])[0] ?? null) : null;
+  const announced = text.match(/\b(?:announced|awarded|published)\s+on\s+([A-Z][a-z]{2,8}\.?\s+\d{1,2},\s+\d{4})/i);
+  const firm = text.match(/\bto\s+([A-Z0-9][^,;()]{1,80}?)\s*,\*?\s/);
+  return {
+    correct_contract_number: correct,
+    replaced_contract_number: correct ? (nums.find((n) => n !== correct) ?? null) : null,
+    original_announcement_date: announced ? parseDate(announced[1]) : null,
+    contractor: firm ? firm[1].replace(/\*+$/, '').trim() : null,
+    amount_usd: parseMoney(text),
+    contract_numbers: nums,
+  };
+}
+
 export function parseParagraph(raw: string, component: string | null, ordinal: number): AwardParagraph {
   const text = raw.replace(/\s+/g, ' ').trim();
   const base: AwardParagraph = {
@@ -302,10 +349,12 @@ export function parseParagraph(raw: string, component: string | null, ordinal: n
   const list = !headList.length && multiple ? listAfterColon(text) : headList;
 
   const nums = contractNumbers(text);
-  const closing = text.match(/\(([^()]*)\)\s*\.?\s*$/);
+  // A trailing "(Awarded on Oct. 28, 2026)" / "(Issued Nov. 3, 2026)" is a date note, not the closing contract number
+  // (FA8806-27-C-B003, 2026-11-20): read the closing parentheses before it.
+  const closing = text.replace(/\s*\((?:awarded|issued|signed|announced)\b[^()]*\)\s*\.?\s*$/i, '').match(/\(([^()]*)\)\s*\.?\s*$/);
   const closingNums = closing ? contractNumbers(closing[1]) : [];
   const mod = text.match(/\bmodification\s*\(?\s*(P\d{5}|A\d{5}|\d{4,6})\)?/i);
-  const where = text.match(/Work will be performed (?:at|in)\s+(.+?)(?:,\s+(?:with|and is)\b|\s+and is expected\b|\.\s)/i)
+  const where = text.match(/Work will be performed (?:at|in)\s+(.+?)(?:,\s+(?:with|and is)\b|\s+and is expected\b|\s+with\s+an?\s+(?:estimated\s+|expected\s+|anticipated\s+)?completion\b|\.\s)/i)
     // DLA: "Location of performance is Georgia, with a ..." / "Locations of performance are Maryland and Illinois, with ..."
     ?? text.match(/\bLocations?\s+of\s+performance\s+(?:is|are)\s+(.+?)(?:,?\s+with\b|\.\s|\.$)/i);
   const activity = contractingActivity(text);
@@ -327,7 +376,7 @@ export function parseParagraph(raw: string, component: string | null, ordinal: n
     contract_numbers: nums,
     primary_contract_number: closingNums.filter((n) => !isSolicitationNumber(n)).at(-1) ?? null,
     modification_number: mod ? mod[1].toUpperCase() : null,
-    work_locations: where ? where[1].trim() : null,
+    work_locations: where ? cleanWorkLocation(where[1]) : null,
     completion_date: completionDate(text),
     contracting_activity: activity,
     competed,

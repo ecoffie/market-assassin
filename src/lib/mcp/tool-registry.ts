@@ -410,6 +410,14 @@ const AWARD_DETAIL_TOOL_DEF = {
       'description). Its amount is the value announced on the award date (often a maximum or ceiling), not money obligated. ' +
       'A multiple_award row\'s shared_ceiling_usd is one ceiling shared by every listed contractor, never one firm\'s amount. ' +
       'When parse_status is "partial", state which fields are not stated rather than asserting them as fact. ' +
+      'When award is present and it is a Defense award, dod_announcement shows the matching DoD contract announcement beside ' +
+      'the record: per field (description, work location, completion date, every firm on a multiple award) the record\'s ' +
+      'value first, the announcement\'s beside it with its source ("from DoD announcement, <date>"); a field the record ' +
+      'leaves empty is filled from the announcement and labelled. Never replace a record value; never take an amount from it. ' +
+      'If dod_announcement.shared or announced_awards_sharing_number lists more than one announcement, the contract number is ' +
+      'shared by different announced awards: show all, pick none. ' +
+      'An announced award may carry corrections (DoD CORRECTION notices, verbatim with their date): state them; a corrected ' +
+      'contract number is the one shown. ' +
       'related_announced_actions are orders or modifications referencing that contract: each amount is that action\'s value, ' +
       'never the award\'s; never present them as the parent award.',
     parameters: {

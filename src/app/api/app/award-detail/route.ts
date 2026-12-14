@@ -11,6 +11,11 @@
  *   404 { success: false, announced_check: 'unavailable', ... }                                    — check could not run
  *   404 (as before)                                                                                 — checked, nothing announced
  * It is opt-in because older callers read `success` as "a USASpending record is in `detail`".
+ *
+ * A Defense award that IS on USAspending also carries `announcement` (the shared announcementForAward decision, also in
+ * MCP get_award_detail as dod_announcement): the matching DoD announcement beside the record, each field with the
+ * record's value first and the announcement's beside it, labelled with its source; only empty record fields are filled,
+ * never an amount. Read-time display only.
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchAwardDetail, resolvePiidToId } from '@/lib/usaspending/award-detail';
@@ -20,6 +25,8 @@ import {
   defaultDodAwardsSource,
   resolveAnnouncedForContract,
 } from '@/lib/dod-contracts/lookup';
+import { announcementForAward, type AwardAnnouncement } from '@/lib/dod-contracts/award-fill';
+import type { AwardDetail } from '@/lib/usaspending/award-detail';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,7 +34,18 @@ export const maxDuration = 20;
 
 // Small in-process cache — award detail is stable; avoids re-hitting USASpending
 // on repeat opens of the same award in a session.
-const _cache = new Map<string, { at: number; detail: unknown }>();
+const _cache = new Map<string, { at: number; detail: unknown; announcement: AwardAnnouncement | null }>();
+
+/** The DoD announcement beside a Defense award; null when not a Defense award. A failed check is still reported. */
+async function announcementBlock(detail: AwardDetail, piid: string | null): Promise<AwardAnnouncement | null> {
+  try {
+    const block = await announcementForAward(defaultDodAwardsSource(), detail, piid || detail.awardId);
+    return block.check === 'not_applicable' ? null : block;
+  } catch (err) {
+    console.error('[award-detail] DoD announcement check failed:', err);
+    return null;
+  }
+}
 const TTL = 60 * 60 * 1000; // 1h
 
 async function announcedResponse(piid: string, notFound: NextResponse): Promise<NextResponse> {
@@ -47,6 +65,7 @@ async function announcedResponse(piid: string, notFound: NextResponse): Promise<
     announced: {
       award: r.announced,
       related: r.related,
+      shared: r.shared ?? [],
       result_state: r.result_state,
       incomplete_reason: r.incomplete_reason ?? null,
       label: ANNOUNCED_NOT_PUBLISHED_LABEL,
@@ -70,7 +89,7 @@ export async function GET(request: NextRequest) {
 
   const cached = _cache.get(id);
   if (cached && Date.now() - cached.at < TTL) {
-    return NextResponse.json({ success: true, cached: true, detail: cached.detail });
+    return NextResponse.json({ success: true, cached: true, detail: cached.detail, ...(cached.announcement ? { announcement: cached.announcement } : {}) });
   }
 
   const detail = await fetchAwardDetail(id);
@@ -79,6 +98,8 @@ export async function GET(request: NextRequest) {
     return wantAnnounced ? announcedResponse(piid!, notFound) : notFound;
   }
 
-  _cache.set(id, { at: Date.now(), detail });
-  return NextResponse.json({ success: true, detail });
+  const announcement = await announcementBlock(detail, piid);
+  // An unavailable check is not cached, so the next open retries it.
+  _cache.set(id, { at: Date.now(), detail, announcement: announcement?.check === 'unavailable' ? null : announcement });
+  return NextResponse.json({ success: true, detail, ...(announcement ? { announcement } : {}) });
 }
