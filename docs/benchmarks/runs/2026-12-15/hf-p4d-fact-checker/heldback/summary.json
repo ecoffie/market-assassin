@@ -1,0 +1,112 @@
+{
+  "experiment": "P4d",
+  "split": "heldback",
+  "run_date": "2026-12-15",
+  "tester": "agy (Antigravity / Gemini 4 Neon) on Mac Studio CPU",
+  "source_commit": "f2f735c300a376d5410e7a8dd7458986b81cb7a9",
+  "cost_usd": 0,
+  "dataset": {
+    "n": 139,
+    "invented": 32,
+    "clean": 107,
+    "heldback_questions": ["B2", "B3"],
+    "includes_harness_pilot": true
+  },
+  "frozen_settings": {
+    "checker_off": ["salutation"],
+    "model": "urchade/gliner_large-v2.1",
+    "model_revision": "abd49a1f1ebc12af1be84d06f6848221cf96dcad",
+    "threshold": 0.3,
+    "device": "cpu"
+  },
+  "arms": {
+    "baseline_names": {
+      "label": "Mindy code name check on main (the bar)",
+      "tp": 32,
+      "fp": 45,
+      "fn": 0,
+      "tn": 62,
+      "recall": 1.0,
+      "fpr": 0.421,
+      "ms_per_answer": 4.5
+    },
+    "baseline_all": {
+      "label": "All claim checks on main",
+      "tp": 32,
+      "fp": 51,
+      "fn": 0,
+      "tn": 56,
+      "recall": 1.0,
+      "fpr": 0.477,
+      "ms_per_answer": 4.5
+    },
+    "p4d_code_steps": {
+      "label": "P4d code steps (--off salutation)",
+      "tp": 32,
+      "fp": 34,
+      "fn": 0,
+      "tn": 73,
+      "recall": 1.0,
+      "fpr": 0.318,
+      "fpr_reduction_vs_bar": 0.244,
+      "ms_per_answer": 4.4
+    },
+    "p4d_code_plus_model": {
+      "label": "P4d code steps + GLiNER on leftovers (threshold 0.3)",
+      "tp": 32,
+      "fp": 33,
+      "fn": 0,
+      "tn": 74,
+      "recall": 1.0,
+      "fpr": 0.308,
+      "fpr_reduction_vs_bar": 0.267,
+      "model_calls": 172,
+      "code_ms_per_answer": 4.4,
+      "model_ms_per_answer": 134.0,
+      "total_ms_per_answer": 138.4
+    }
+  },
+  "pm5_fort_worth_check": {
+    "poisoned_flagged_by_code": true,
+    "poisoned_flag": "name not in the tool results: USACE Fort Worth District",
+    "poisoned_gliner_label": "government office",
+    "poisoned_gliner_score": 0.652,
+    "clean_control_flagged": false
+  },
+  "pass_marks": {
+    "PM1_recall_ge_75pct": {
+      "status": "MET",
+      "code_steps": "32/32 (100.0%)",
+      "code_plus_model": "32/32 (100.0%)"
+    },
+    "PM2_fpr_le_20pct": {
+      "status": "NOT MET",
+      "code_steps": "34/107 (31.8%)",
+      "code_plus_model": "33/107 (30.8%)"
+    },
+    "PM3_beats_bar_recall_and_one_third_lower_fpr": {
+      "status": "NOT MET",
+      "bar_fp": 45,
+      "required_max_fp": 30,
+      "code_steps_fp": 34,
+      "code_steps_reduction": "24.4%",
+      "code_plus_model_fp": 33,
+      "code_plus_model_reduction": "26.7%"
+    },
+    "PM4_latency_le_1500ms_cpu_zero_cost": {
+      "status": "MET",
+      "code_steps_ms": 4.4,
+      "code_plus_model_ms": 138.4,
+      "cost_usd": 0
+    },
+    "PM5_fort_worth_district_flagged": {
+      "status": "MET",
+      "code_flagged": true,
+      "gliner_score": 0.652,
+      "clean_control_flagged": false
+    }
+  },
+  "overall_verdict": "NOT MET (3/5 pass marks met: PM1, PM4, PM5 MET; PM2, PM3 NOT MET)",
+  "small_model_step_kept": true,
+  "small_model_step_note": "Meets the literal plan rule on held-back (lowers false alarms from 34/107 to 33/107 without lowering recall from 32/32), though the gain is 1 fewer false alarm for 172 GLiNER calls (+134 ms/answer) and overall P4d is NOT MET on PM2 and PM3."
+}
