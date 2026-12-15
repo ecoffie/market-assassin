@@ -233,7 +233,7 @@ export interface ForecastChildIdentity {
 }
 
 /**
- * The 35 shipped child identities. Values are COPIED FROM MEASURED EVIDENCE (the audit queries),
+ * The 40 shipped child identities. Values are COPIED FROM MEASURED EVIDENCE (the audit queries),
  * never reconstructed from memory. Re-derive with `npm run verify:forecast-agency` before editing.
  */
 export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
@@ -307,12 +307,26 @@ export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
     aliases: ['BEP', 'BUREAU OF ENGRAVING AND PRINTING', 'ENGRAVING AND PRINTING'],
     anchor: { kind: 'bureau_exact', values: ['BUREAU OF ENGRAVING AND PRINTING'] },
     coverage: 'represented', confidence: 'deterministic', auditedRows: 23 },
+  // MEASURED 2026-12-12T18:53:34.447Z (held rows) and confirmed the same day against the live Treasury source: the
+  // source's bureau Name is written verbatim as `bureau` (treasury-forecast.ts), and the live counts equal the held ones.
+  { key: 'FISCAL_SERVICE', label: 'Bureau of the Fiscal Service', parent: 'Treasury', parentSourceAgency: 'Treasury',
+    aliases: ['FISCAL SERVICE', 'BUREAU OF THE FISCAL SERVICE', 'BUREAU OF FISCAL SERVICE', 'BFS'],
+    anchor: { kind: 'bureau_exact', values: ['BUREAU OF THE FISCAL SERVICE'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 31 },
+  { key: 'FINCEN', label: 'Financial Crimes Enforcement Network', parent: 'Treasury', parentSourceAgency: 'Treasury',
+    aliases: ['FINCEN', 'FINANCIAL CRIMES ENFORCEMENT NETWORK', 'FINANCIAL CRIME ENFORCEMENT NETWORK'],
+    anchor: { kind: 'bureau_exact', values: ['FINANCIAL CRIME ENFORCEMENT NETWORK'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 53 },
+  { key: 'TTB', label: 'Alcohol and Tobacco Tax and Trade Bureau', parent: 'Treasury', parentSourceAgency: 'Treasury',
+    aliases: ['TTB', 'ALCOHOL AND TOBACCO TAX AND TRADE BUREAU', 'ALCOHOL AND TOBACCO TAX'],
+    anchor: { kind: 'bureau_exact', values: ['ALCOHOL AND TOBACCO TAX AND TRADE BUREAU'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 18 },
 
   // ── DOJ — source-native bureau name with a code suffix ("BOP-1540") ──────────────────
   // MEASURED 2026-12-12T18:53:34.447Z. DOJ bureau and contracting_office values are identical.
   // FBI/DEA/ATF sat above as coverage:'none' until this measurement found their bureau rows.
   { key: 'BOP', label: 'Federal Bureau of Prisons', parent: 'DOJ', parentSourceAgency: 'DOJ',
-    aliases: ['BOP', 'BUREAU OF PRISONS', 'FEDERAL BUREAU OF PRISONS', 'FEDERAL PRISON SYSTEM'],
+    aliases: ['BOP', 'BUREAU OF PRISONS', 'FEDERAL BUREAU OF PRISONS', 'FEDERAL PRISON SYSTEM', 'FEDERAL PRISON SYSTEM / BUREAU OF PRISONS'],
     anchor: { kind: 'bureau_exact', values: ['BOP-1540'] },
     coverage: 'represented', confidence: 'deterministic', auditedRows: 417 },
   { key: 'FBI', label: 'Federal Bureau of Investigation', parent: 'DOJ', parentSourceAgency: 'DOJ',
@@ -328,13 +342,23 @@ export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
     anchor: { kind: 'bureau_exact', values: ['USMS-1544'] },
     coverage: 'represented', confidence: 'deterministic', auditedRows: 53 },
   { key: 'ATF', label: 'Bureau of Alcohol, Tobacco, Firearms and Explosives', parent: 'DOJ', parentSourceAgency: 'DOJ',
-    aliases: ['ATF', 'BATFE', 'ALCOHOL TOBACCO FIREARMS', 'BUREAU OF ALCOHOL TOBACCO FIREARMS AND EXPLOSIVES'],
+    aliases: ['ATF', 'BATFE', 'ALCOHOL TOBACCO FIREARMS', 'BUREAU OF ALCOHOL TOBACCO FIREARMS AND EXPLOSIVES',
+      'BUREAU OF ALCOHOL, TOBACCO, FIREARMS AND EXPLOSIVES ACQUISITION AND PROPERTY MANAGEMENT DIVISION'],
     anchor: { kind: 'bureau_exact', values: ['ATF-1560'] },
     coverage: 'represented', confidence: 'deterministic', auditedRows: 43 },
   { key: 'OBDS', label: 'DOJ Offices, Boards and Divisions', parent: 'DOJ', parentSourceAgency: 'DOJ',
     aliases: ['OBDS', 'OFFICES BOARDS AND DIVISIONS', 'OFFICES, BOARDS AND DIVISIONS'],
     anchor: { kind: 'bureau_exact', values: ['OBDs-1501'] },
     coverage: 'represented', confidence: 'deterministic', auditedRows: 29 },
+  // MEASURED 2026-12-12T18:53:34.447Z (same read-only measurement as batch 2; listed then as bonus bureaus).
+  { key: 'FPI', label: 'Federal Prison Industries (UNICOR)', parent: 'DOJ', parentSourceAgency: 'DOJ',
+    aliases: ['FPI', 'UNICOR', 'FEDERAL PRISON INDUSTRIES', 'FEDERAL PRISON INDUSTRIES / UNICOR'],
+    anchor: { kind: 'bureau_exact', values: ['FPI-1542'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 57 },
+  { key: 'OJP', label: 'Office of Justice Programs', parent: 'DOJ', parentSourceAgency: 'DOJ',
+    aliases: ['OJP', 'OFFICE OF JUSTICE PROGRAMS'],
+    anchor: { kind: 'bureau_exact', values: ['OJP-1550'] },
+    coverage: 'represented', confidence: 'deterministic', auditedRows: 52 },
 
   // ── DOL — source-native bureau name ───────────────────────────────────────────────────
   // MEASURED 2026-12-12T18:53:34.447Z: two OASAM bureau spellings, 46 + 2 = 48 rows.
