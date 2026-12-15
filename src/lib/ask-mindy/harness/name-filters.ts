@@ -13,7 +13,8 @@
  *   alias     an installation renamed in 2023 or 2025 is the same place under either name (Fort Liberty = Fort Bragg);
  *             never for a company name ("Fort Bragg Services LLC" is not "Fort Liberty Services LLC").
  * Measured on archived answers (P4d): same answers caught (build 38/43, held back 32/32); false alarms on clean answers
- * 33.2% -> 20.0% (build) and 42.1% -> 34.6% (held back). Code only, no model; identifier and vehicle flags untouched.
+ * 33.2% -> 20.5% (build, 68 -> 42 of 205) and 42.1% -> 38.3% (held back, 45 -> 41 of 107) after the review safety fixes
+ * (study numbers before them: 20.0% and 34.6%). Code only, no model; identifier and vehicle flags untouched.
  */
 
 import { COMPANY_TAIL } from './grounding';
@@ -71,6 +72,27 @@ function claimedAsCompany(name: string, answer: string): boolean {
   return after.test(plain) || before.test(plain);
 }
 
+/** The name's words sit together in the field, in any order, with nothing between them but link and kind-of-work
+ *  words (at most three of those): a reworded title ("O&M Services for TSIF & Freedom Center"), never words gathered
+ *  from across a sentence ("Vega Training Center supports the Orion mission" does not ground "Orion Training Center";
+ *  Codex review of #3489). Fields are at most 200 characters, so the brute-force scan is cheap. */
+function tightRun(words: string[], field: string): boolean {
+  const toks = field.trim().split(' ');
+  const want = new Set(words);
+  for (let a = 0; a < toks.length; a++) {
+    if (!want.has(toks[a])) continue;
+    const seen = new Set<string>(); let extra = 0;
+    for (let b = a; b < toks.length; b++) {
+      const t = toks[b];
+      if (want.has(t)) seen.add(t);
+      else if ((LINK.has(t) || CATEGORY.has(t)) && extra < 3) extra++;
+      else break;
+      if (seen.size === want.size) return true;
+    }
+  }
+  return false;
+}
+
 /** Why a flag is a false alarm, or null to keep it. */
 export function falseNameFlag(flag: string, answer: string, evidence: string, grounding: string, fields?: string[]): string | null {
   const m = FLAG.exec(flag);
@@ -107,7 +129,7 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
   // Program" does not ground "Orion Research Program"). A program is a named thing, so word order counts there too.
   const program = last === 'program' || last === 'programme';
   if ((isName || m[1] === 'office') && words.length >= 2 && !company && !program
-    && (fields ?? fieldsOf(evidence)).some((f) => words.every((w) => f.includes(` ${w} `)))) return 'orderfree';
+    && (fields ?? fieldsOf(evidence)).some((f) => tightRun(words, f))) return 'orderfree';
   if (m[1] === 'acronym' && /^[A-Z0-9&]+$/.test(name)) {
     // Only a heading or a line with no lower-case letter is emphasis; "Contact the USACE NWD POC." is prose (Codex).
     const shouted = answer.split('\n').filter((l) => /^\s*#/.test(l) || !/[a-z]/.test(l));
