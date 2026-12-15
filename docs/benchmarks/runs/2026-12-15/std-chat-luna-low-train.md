@@ -34,3 +34,37 @@ Eleven turns took more than 5 s to the first token, and 7 of them used 0 answer 
 - `incumbent-atlanta-va` took 19.0 s with `search_past_contracts` at limit 100, and 12.2 s at limit 25. gpt-4o used the default and took 3 to 7 s on 2026-12-15.
 
 The slow tail is mostly planner or tool time, not answer reasoning. The traces did not record per-step times, so they cannot split planner time from tool time. PR #3496 adds per-step timing to preview traces: each planner call, each tool's run time, the answer request and the first model token. The next run will show which step is slow before any speed fix is chosen.
+
+## Timed run: luna-low vs gpt-4o, same build (2026-12-15, later)
+
+- **Build:** branch `claude/project-thread-n4bn1a-lunalow-run` at `b9bf5d4ff01bd202312f1faa8c5e6a56ce412dab`. This is the build above plus PR #3496 (the signed-figure fix and per-step timing). It ran on a preview deployment of that commit.
+- **Run:** the same 18 train cases, 3 runs each, gpt-4o first, then luna-low, in one invocation. Spend $3.63.
+- **Review first:** Gemini 4 Neon reviewed PR #3496 and this run prompt and said GO, with no blocking findings.
+
+| Arm | pass^3 | per-run | cost/answer | TTFT p50 / p95 | median s/answer |
+|---|---|---|---|---|---|
+| gpt-4o (`standard`) | 17/18 | 52/54 | $0.0661 | 3.0 s / 19.9 s | 3.5 s |
+| GPT-6 Luna, answer effort low | 18/18 | 54/54 | $0.0011 | 3.3 s / 9.7 s | 4.0 s |
+
+- Both arms had 0 fallback, 0 ungraded and 0 truncated turns.
+- gpt-4o failed `top-hvac-air-force` in 2 of 3 runs. This is its known "$23.9 million" rounding slip, which is in no tool result.
+- gpt-4o had `expiring-va-janitorial` n/a in all 3 runs. The undecided figures are the window dates (2027-03-15, 2027-12-15) past the 200,000-character trace cut.
+- luna-low had no fails and no n/a.
+
+**luna-low meets both train marks on this run:** 18/18 on quality, and 3.3 s / 9.7 s against the 5 s / 10 s ceiling.
+
+### Where the time goes (per-step timing, all 54 turns per arm timed)
+
+| Median per turn | gpt-4o | luna-low |
+|---|---|---|
+| planner | 959 ms | 1,248 ms |
+| tools | 906 ms | 854 ms |
+| answer request to first model token | 531 ms | 507 ms |
+
+- At the median, the only gap is the planner: Luna's is about 0.3 s slower.
+- The tail is tool time, not answer reasoning:
+  - **Luna `follow-up-why-first` run 2 (21.9 s).** 19.4 s was in `find_predecessor_award`. Luna called it on a "why" follow-up. That tool is still offered there; only the search tools are withheld.
+  - **`incumbent-atlanta-va`.** `search_past_contracts` took 2.8 to 7.4 s on Luna (limit 100) and 3.4 to 45.1 s on gpt-4o (default limit), so the tool itself is slow on both arms.
+- The 5 to 6 s band is a mix of planner spikes (`greeting` 4.4 s, `known-id-due-date` 2.7 s) and short answer reasoning (172 to 276 tokens).
+
+Next: the one-shot held-out check, luna-low vs gpt-4o, after a Neon review of its prompt.
