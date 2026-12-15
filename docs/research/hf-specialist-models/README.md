@@ -28,6 +28,22 @@ Self-hosting open weights inside a US VPC or AWS GovCloud prevents API data leak
 | **P6** | T1 / T5 GAO Legal Specialist | `Equall/Saul-7B-Instruct-v1` & `allenai/OLMo-2` / `OLMo-3` | T1 (300 GAO) + T5 (100 incumbent losses) | Rung 2–4 | $40 |
 | **P7** *(Follow-On)* | **MRR ("Mindy Reverse") Small-Business Discovery & Audit** | `nvidia/llama-3.2-nv-rerankqa-1b-v2`, `google/embeddinggemma-300m`, `ibm-granite/granite-docling-v2-500m`, `urchade/gliner_large-v2.1`, `vectara/hallucination_evaluation_model` | Vandenberg SABER & MRR samples (`award-relevance.ts`, `section-11-suppliers.ts`, `section-12-rule-of-two.ts`, `grounding.ts`) | Rung 1 (Zero-Training) | $0 (local) |
 
+## Results So Far (2026-12-15)
+
+Every run was local and cost $0. Full numbers, licenses and run notes are in `docs/benchmarks/GOVCON-BENCH-LEDGER.md`.
+"agy" = run by Antigravity on Eric's Macs, copied unchanged.
+
+| Run | What was tried | Verdict | Best result |
+|---|---|---|---|
+| P1 / P1b | TabPFN-v2 predicts incumbent retention (T4), with and without 5 category fields | NOT MET | Post-cutoff AUC 0.75 (best calibrated); hold-out 0.67 vs logistic 0.69 |
+| P2 (agy) | Cross-encoders match a contract to its follow-on (T4) | NOT MET | Fine-tuned ModernBERT-base ranks the right follow-on first 51/57 vs production 48; rescues 3/17 unknowns (bar 5) |
+| P4 / P4b / P4c (agy) | 5 off-the-shelf groundedness checkers on 369 archived answers | NOT MET | Small checkers flag 78-100% of clean answers; 8B judges miss 86-97% of invented ones |
+| P5 part A | Granite-Docling vs pdf-parse on a DLA amendment + CLIN schedule | 500m MET (narrowly), 2b NOT MET | 500m read 11/12 amendment fields vs pdf-parse 0/12; both 74/74 on the schedule |
+| P7 / P7b (agy) | Rerankers score award relevance for MRR | NOT MET (bar AUC 0.85) | Clean MiniLM-L12 AUC 0.77/0.75 vs literal matcher 0.62 |
+
+What is still open: P5 part B (20 failing SAM RFPs, needs Eric's pick), P3 (needs an award data export),
+P6, and scoring P4 on the V1-V8 held-out answers (raw transcripts are not archived).
+
 ## Follow-On Track: Government-Facing MRR ("Mindy Reverse")
 
 Designed for Contracting Officers, Small Business Specialists, and OSDBUs conducting FAR Part 10 / Rule-of-Two market research—using **zero custom model training** and **100% FedRAMP/GovCloud-ready non-Chinese weights**:
