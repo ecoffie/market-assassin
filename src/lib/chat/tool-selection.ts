@@ -205,6 +205,8 @@ export function filterToolsForTurn<T extends { function?: Record<string, unknown
   openOnly: boolean;
   marketResearch: boolean;
   federalMarketProfile: boolean;
+  /** The ask is only about Mindy's previous answer: its searches are withheld and no tool may be forced. */
+  aboutPriorAnswer: boolean;
 } {
   // A strategy-plan turn runs the same company-first research pipeline as the Federal Market Profile.
   const federalMarketProfile = isFederalMarketProfileRequest(customerText) || !!opts.strategyPlan;
@@ -256,30 +258,33 @@ export function filterToolsForTurn<T extends { function?: Record<string, unknown
   // A question about Mindy's own previous answer ("Why did you put the first one at the top?") is answered from that
   // answer: the opportunity searches are not offered, so no planner re-runs the search (replace-gpt4o run 2026-12-15:
   // Luna re-ran find_opportunities on it in 3 of 3 runs; gpt-4o and Haiku answered from the prior turn).
-  if (priorCustomerText && isAboutPriorAnswer(customerText)) {
+  const aboutPriorAnswer = !!priorCustomerText && isAboutPriorAnswer(customerText);
+  if (aboutPriorAnswer) {
     kept = kept.filter((d) => {
       const name = String(d.function?.name ?? '');
       if (name === FIND_TOOL || name === SAM_ONLY_TOOL || name === EXPIRING_CONTRACTS_TOOL) { if (!removed.includes(name)) removed.push(name); return false; }
       return true;
     });
   }
-  return { defs: kept, removed, intent, openOnly, marketResearch, federalMarketProfile };
+  // An explanation of the previous answer is not a search: intent OTHER, and the caller must not force a tool on it
+  // (gemini-4-neon review of #3487: OPP_INTENT forced tool_choice 'required' on "How did you rank those opportunities?").
+  return { defs: kept, removed, intent: aboutPriorAnswer ? 'OTHER' : intent, openOnly, marketResearch, federalMarketProfile, aboutPriorAnswer };
 }
 
 /**
  * The customer asks why Mindy's previous answer said or ranked something, and asks nothing else. Any new request in the
  * same message keeps the search tools: a search verb anywhere ("why did you pick that? also find roofing bids"), a
- * second sentence that is more than a courtesy ("Why that one first? Are there open landscaping bids in Georgia?"), or
- * a joined discovery clause ("why did you pick that one and which VA contracts expire next year") (Codex review of #3487).
+ * second sentence or ";" clause that is more than a courtesy ("Why that one first? Are there open landscaping bids in
+ * Georgia?"), "what about …" anywhere ("Why did you put that first, what about Georgia?"), or a joined discovery clause ("why did you pick that one and which VA contracts expire next year") (Codex review of #3487).
  */
 const ABOUT_PRIOR_ANSWER = /\b(?:why\s+(?:did|do|would)\s+you|how\s+did\s+you\s+(?:rank|pick|choose|order|sort|decide)|what\s+made\s+you|why\s+(?:is|was)\s+(?:that|this|the\s+first|it|number\s+\w+)\s+(?:one\s+)?(?:first|at\s+the\s+top|ranked|on\s+top|#?\d))\b/i;
-const NEW_SEARCH_IN_ASK = /\b(?:find|search|look\s+(?:up|for)|show\s+me|pull|list|any\s+(?:more|other))\b/i;
+const NEW_SEARCH_IN_ASK = /\b(?:find|search|look\s+(?:up|for)|show\s+me|pull|list|any\s+(?:more|other)|(?:what|how)\s+about|what\s+else|check)\b/i;
 const COURTESY_ONLY = /^(?:thanks|thank\s+you|ok(?:ay)?|just\s+curious|curious|hmm+|got\s+it)[\s.!?]*$/i;
 const JOINED_DISCOVERY = /\b(?:and|also|plus)\b[^.?!\n]*\b(?:(?:are|is)\s+there|which|where|expir\w*|opportunit\w*|bids?|solicitations?|rfps?)\b/i;
 export function isAboutPriorAnswer(customerText: string): boolean {
   const text = String(customerText || '');
   if (NEW_SEARCH_IN_ASK.test(text)) return false;
-  const sentences = text.split(/(?<=[.?!])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
+  const sentences = text.split(/(?<=[.?!;])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
   let about = false;
   for (const sentence of sentences) {
     const m = ABOUT_PRIOR_ANSWER.exec(sentence);

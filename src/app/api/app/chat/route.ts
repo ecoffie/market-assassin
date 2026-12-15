@@ -1884,7 +1884,7 @@ export async function POST(request: NextRequest) {
           if (fixedToolOrder) turnTrace.notices.push('staging:fixed_tool_order');
           const removedThisTurn = fixedToolOrder ? [] : toolOffer.removed;
           const notOfferedThisTurn = new Set(removedThisTurn);
-          for (const n of removedThisTurn) turnTrace.notices.push(`tool_not_offered:${n}:${n === SAM_ONLY_TOOL ? 'current_find_uses_three_horizons' : 'open_opportunity_question'}`);
+          for (const n of removedThisTurn) turnTrace.notices.push(`tool_not_offered:${n}:${toolOffer.aboutPriorAnswer ? 'about_prior_answer' : n === SAM_ONLY_TOOL ? 'current_find_uses_three_horizons' : 'open_opportunity_question'}`);
           // Document text in the planner (a create_document turn, or a "revise that document" turn): create_document
           // is the only write tool. Removed tools join notOfferedThisTurn, so a planned call to one is refused
           // before execution.
@@ -2021,7 +2021,9 @@ export async function POST(request: NextRequest) {
             if (plannerFit.droppedHistory) turnTrace.notices.push(`planner_history_dropped:${plannerFit.droppedHistory}`);
             if (!plannerFit.fits) return { ok: false, status: null, detail: `request_too_large: est ${plannerFit.estimate} > budget ${plannerFit.budget} tokens` };
             const plannerMessages = plannerFit.messages;
-            const requireTools = !plannerOpts.forceAutoToolChoice && !forcedToolName && OPP_INTENT;
+            // Not on a question about the previous answer: its search tools are withheld, so forcing a tool would make
+            // the planner call an unrelated one (gemini-4-neon review of #3487).
+            const requireTools = !plannerOpts.forceAutoToolChoice && !forcedToolName && OPP_INTENT && !toolOffer.aboutPriorAnswer;
             // The tool this call must use: the turn's forced tool, else find on a round-1 CURRENT_FIND call.
             const choiceName = forcedToolName ?? (!plannerOpts.forceAutoToolChoice && findForceTool ? findForceTool : null);
             try {
@@ -3162,7 +3164,7 @@ export async function POST(request: NextRequest) {
         {
           const want = staging?.config.answerProvider;
           if (want && answerChain[0]?.provider !== want) {
-            const target = { provider: want, model: staging?.config.answerPrimary ?? chatModel } as AnswerTarget;
+            const target: AnswerTarget = { provider: want, model: staging?.config.answerPrimary ?? chatModel };
             turnTrace.notices.push(`staging_arm_dropped:answer:${want}:${!answerKey(modelEnv, target) ? 'no_api_key' : !providerApprovedForPrivate(want) ? 'not_on_sensitive_providers' : 'unavailable'}`);
           }
         }

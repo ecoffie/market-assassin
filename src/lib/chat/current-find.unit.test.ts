@@ -619,7 +619,15 @@ describe('filterToolsForTurn', () => {
       'Why did you put the first one at the top? Are there open landscaping opportunities in Georgia?',
       'Why did you pick that one? Which VA janitorial contracts expire in the next 12 months?',
       'Why did you pick that one and which VA janitorial contracts expire next year?',
+      // gemini-4-neon review of #3487: ";" clauses and "what about" follow-ups are new searches.
+      'Why did you put that first, what about Georgia?',
+      'Why did you pick that one and what about Navy?',
+      'Why did you pick that one; are there open bids in Georgia?',
+      'Why did you pick that one and what else is out there?',
     ]) expect(isAboutPriorAnswer(ask), ask).toBe(false);
+    const rank = filterToolsForTurn(CHAT_TOOLS, 'How did you rank those opportunities?', prior);
+    expect(rank).toMatchObject({ aboutPriorAnswer: true, intent: 'OTHER' });
+    expect(filterToolsForTurn(CHAT_TOOLS, 'Show me janitorial bids', prior).aboutPriorAnswer).toBe(false);
     for (const ask of ['Why did you pick that? Also find roofing bids in Texas', 'Why do agencies set aside janitorial work?', 'Show me janitorial bids']) {
       expect(names(filterToolsForTurn(CHAT_TOOLS, ask, prior).defs), ask).toContain('find_opportunities');
     }

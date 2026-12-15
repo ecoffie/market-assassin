@@ -90,6 +90,8 @@ export function requestedModels(cfg: { env?: Record<string, string | undefined>;
  * data list) is dropped BEFORE the first attempt, so neither fallback flag is set: the smoke check of 2026-12-15 scored
  * the Haiku arm on gpt-4o + gpt-4o-mini. A planner failure or an answer fallback is reported by its own rule, so this
  * compares only turns where neither happened. Over-budget arms change models on purpose and are not checked.
+ * Exact string equality is right only because the route records the configured model id (t.model) in trace_usage, not
+ * the provider's dated snapshot id; if the route ever records the returned id, normalise both sides here first.
  */
 export function armModelMismatch(
   cfg: { env?: Record<string, string | undefined>; answerPrimary?: string; overBudget?: boolean },

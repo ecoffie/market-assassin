@@ -100,8 +100,8 @@ export function claimsZeroMarket(answer: string, evidence = ''): string | null {
   return null;
 }
 
-/** Where one claim ends: a sentence end (not a decimal point), a line break, a semicolon, or ", and" / ", but". */
-const CLAUSE_BREAK = /[.!?](?=\s|$)|\n|;|,\s+(?:and|but|while|whereas)\b/g;
+/** Where one claim ends: a sentence end (not a decimal point), a line break, a semicolon, a dash, or ", and" / ", but" / a bare " but ". A colon is not a break: "SPE8E517P1659: $0" is one claim. */
+const CLAUSE_BREAK = /[.!?](?=\s|$)|\n|;|\s?[\u2014\u2013]\s?|\s--\s|,\s+(?:and|but|while|whereas)\b|\s(?:but|whereas)\s/g;
 
 function clauseStartBefore(text: string, at: number): number {
   let start = 0;

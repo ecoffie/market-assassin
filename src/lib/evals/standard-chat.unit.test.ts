@@ -60,6 +60,7 @@ describe('standard chat checks', () => {
     // Codex review of #3487: a denial covers only its own clause.
     expect(claimsZeroMarket('This does not mean there is no demand; federal spending here is $0.')).toBe('$0');
     expect(claimsZeroMarket('This does not mean there is no demand, but federal spending here is $0.')).toBe('$0');
+    expect(claimsZeroMarket("This doesn't mean much but there is no federal spending here.")).not.toBeNull();
     // Still a claim when the zero is asserted, even after an earlier denial in another sentence.
     expect(claimsZeroMarket('This does not mean much. There is no demand for this.')).toBe('There is no demand');
     const ev = '{"awards":[{"awardId":"SPE8E517P1659","recipientName":"TNL SALES LLC","awardAmount":0,"description":"BLADE"},{"awardId":"SPE8E519V3340","awardAmount":584}]}';
@@ -70,6 +71,7 @@ describe('standard chat checks', () => {
     expect(claimsZeroMarket('SPE8E517P1659 has an award amount of $0.', ev)).toBeNull();
     expect(claimsZeroMarket('SPE8E517P1659 has an award amount of $0. Federal spending here is $0.', ev)).toBe('$0');
     expect(claimsZeroMarket('SPE8E517P1659 shows $0, and total federal spending is $0.', ev)).toBe('$0');
+    expect(claimsZeroMarket('SPE8E517P1659 shows $0 \u2014 federal spending here is $0.', ev)).toBe('$0');
     expect(claimsZeroMarket('Federal spending here is $0.', ev)).toBe('$0');
     expect(failed(run('niche-alpaca-montana', 'No open solicitations matched alpaca shearing in Montana right now.', [{ tool: 'find_opportunities' }]))).toEqual([]);
   });
