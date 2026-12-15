@@ -24,12 +24,12 @@ Follows `std-chat-replace-gpt4o.md` (same day). It checks the offline fixes in P
 
 | Case | gpt-4o | Luna | Haiku | 2026-12-15 (gpt-4o / Luna / Haiku) |
 |---|---|---|---|---|
-| first-turn-landscaping-army | 3 | 3 | 3 | 3 / 3 / 0 |
+| first-turn-landscaping-army | 3 | 3 | 3 | 3 / 3 / 2 |
 | follow-up-why-first | 3 | 3 | 3 | 3 / 0 / 3 |
 | follow-up-set-asides | 3 | 3 | 3 (1 n/a) | 1 / 3 / 3 (n/a) |
 | follow-up-state | 3 | 3 | 3 | 3 / 3 / 3 |
-| greeting | 3 | 3 | 3 | 3 / 3 / 0 |
-| what-can-you-do-roofing | 3 | 3 | **0** | 3 / 3 / 0 |
+| greeting | 3 | 3 | 3 | 3 / 3 / 2 |
+| what-can-you-do-roofing | 3 | 3 | **0** | 3 / 3 / 2 |
 | niche-alpaca-montana | 3 | 3 | 3 | 3 / 3 / 0 |
 | map-hvac-texas | 3 | 3 | 3 | 3 / 3 / 2 |
 | top-hvac-air-force | 3 | 3 | 3 | 2 / 3 / 3 |
@@ -42,7 +42,7 @@ Follows `std-chat-replace-gpt4o.md` (same day). It checks the offline fixes in P
   - Haiku no longer writes industry codes the user never used.
   - The grader no longer reads a real $0 award row, or a sentence that denies a zero, as "no market".
   - A follow-up may repeat figures from its parent turn's evidence.
-- **Haiku `what-can-you-do-roofing`, 0/3.** The answer opens with a qualifying question: which states the company works in, and whether it holds a set-aside status. That breaks the first-turn rule (value before qualification). On 2026-12-15 the same case failed on code jargon, so this is the next failure behind a fixed one, not a new regression from the fix. It happens on Haiku only.
+- **Haiku `what-can-you-do-roofing`: 2/3 -> 0/3, a regression.** All three answers open with a qualifying question: which states the company works in, and whether it holds a set-aside status. That breaks the first-turn rule (value before qualification). On 2026-12-15 the one failing run was code jargon. The likely cause is the new no-codes line in the system prompt: Haiku now asks about the company where it used to name its codes. This has not been checked offline yet. It happens on Haiku only; gpt-4o and Luna stay 3/3.
 - **n/a:** 7 runs. Every undecided figure is a date or amount in Mindy's own rendered header or table past the 200,000-character trace cut. There are 0 in model prose (checked by hand).
 - **Latency:** Luna answers correctly and costs about 1/40 of gpt-4o per answer. Its time to first token misses the ceiling set for the replace-gpt4o target (p50 at most 5 s, p95 at most 10 s). The answer step reasons at effort medium before any text streams.
 
@@ -50,7 +50,7 @@ Follows `std-chat-replace-gpt4o.md` (same day). It checks the offline fixes in P
 
 | Check | Result |
 |---|---|
-| The 7 fixed cases at 3/3 on every arm | **not met**, only because of Haiku on roofing |
+| The 7 fixed cases at 3/3 on every arm | **not met**: Haiku roofing regressed 2/3 -> 0/3 |
 | `follow-up-state` at 3/3 on every arm | met |
 | `expiring-va-janitorial` at 3/3 on every arm, n/a in header dates only | met |
 | `top-hvac-air-force` no worse than baseline | met (all arms 3/3) |
