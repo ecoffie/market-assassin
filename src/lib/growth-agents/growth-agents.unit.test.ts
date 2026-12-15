@@ -155,7 +155,8 @@ describe('live-state relevance (guardrail 2)', () => {
 });
 
 describe('free-to-trial value moment (3 solicitations viewed)', () => {
-  const ev = (eventType: string, noticeId: string | null): { eventType: string; noticeId: string | null } => ({ eventType, noticeId });
+  // `action` is the event's metadata.action — the real emitters log event_type 'tool_use' for every view.
+  const ev = (action: string, noticeId: string | null): { action: string | null; noticeId: string | null } => ({ action, noticeId });
   it('counts distinct solicitations: 3 unique notices → due', () => {
     expect(distinctSolicitationsViewed([
       ev('listing_open', 'N1'), ev('open_details', 'N2'), ev('listing_open', 'N3'),
@@ -173,9 +174,9 @@ describe('free-to-trial value moment (3 solicitations viewed)', () => {
       ev('listing_open', 'N1'), ev('listing_open', 'N1'), ev('listing_open', 'N1'),
     ])).toBe(1);
   });
-  it('ignores non-view events and events with no notice id', () => {
+  it('ignores non-view actions and events with no notice id', () => {
     expect(distinctSolicitationsViewed([
-      ev('save_to_pipeline', 'N1'), ev('listing_open', null), ev('email_open', 'N2'),
+      ev('save_to_pipeline', 'N1'), ev('listing_open', null), ev('map_search', 'N2'),
       ev('open_details', 'N3'), ev('open_details', 'N4'), ev('listing_open', 'N5'),
     ])).toBe(3); // N3, N4, N5 only
   });

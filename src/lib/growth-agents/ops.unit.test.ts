@@ -36,6 +36,13 @@ function fakeDb(tables: Tables) {
   for (const rows of Object.values(tables)) for (const r of rows) nextId = Math.max(nextId, Number(r.id ?? 0) + 1);
   const likeRe = (p: string) => new RegExp(`^${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*')}$`);
 
+  // PostgREST JSON paths ('metadata->>action') resolve into the jsonb column, as the real DB does.
+  const val = (r: Row, c: string): unknown => {
+    const [col, key] = c.split('->>');
+    if (key === undefined) return r[c];
+    const v = (r[col] as Record<string, unknown> | null | undefined)?.[key];
+    return v === undefined || v === null ? null : String(v);
+  };
   function from(table: string) {
     tables[table] ??= [];
     const preds: ((r: Row) => boolean)[] = [];
@@ -64,11 +71,11 @@ function fakeDb(tables: Tables) {
     };
     const b = {
       select() { return b; },
-      eq(c: string, v: unknown) { preds.push((r) => r[c] === v); return b; },
+      eq(c: string, v: unknown) { preds.push((r) => val(r, c) === v); return b; },
       neq(c: string, v: unknown) { preds.push((r) => r[c] !== v); return b; },
       gt(c: string, v: number) { preds.push((r) => Number(r[c]) > v); return b; },
       gte(c: string, v: string) { preds.push((r) => String(r[c]) >= v); return b; },
-      in(c: string, vs: unknown[]) { preds.push((r) => vs.includes(r[c])); return b; },
+      in(c: string, vs: unknown[]) { preds.push((r) => vs.includes(val(r, c))); return b; },
       like(c: string, p: string) { preds.push((r) => likeRe(p).test(String(r[c]))); return b; },
       not(c: string, op: string, p: string) { if (op === 'like') preds.push((r) => !likeRe(p).test(String(r[c]))); return b; },
       order(c: string, o: { ascending: boolean }) { orders.push({ col: c, asc: o.ascending }); return b; },
@@ -554,10 +561,14 @@ describe('Reviewer B round 2 (open findings on #3394, fixed on top of #3404)', (
 });
 
 describe('free-to-trial nudge trigger (expansion: 3 solicitations viewed)', () => {
-  // A user_engagement row carrying a notice id under any of the emitter keys.
-  const view = (email: string, eventType: string, noticeId: string, minsAgo = 60) => ({
-    user_email: email, event_type: eventType, created_at: ago(minsAgo * 60_000),
-    metadata: { notice_id: noticeId },
+  // A user_engagement row in the REAL emitter shape: event_type 'tool_use', the view token in metadata.action
+  // (opportunity-map __track('tool_use','listing_open',{notice_id}) / AlertsPanel trackAlertEvent('tool_use', …,
+  // 'open_details') with opportunity_id).
+  const view = (email: string, action: string, noticeId: string, minsAgo = 60) => ({
+    user_email: email, event_type: 'tool_use', created_at: ago(minsAgo * 60_000),
+    metadata: action === 'open_details'
+      ? { action, opportunity_id: noticeId, title: 'Example notice', agency: 'Example Agency' }
+      : { action, notice_id: noticeId, surface: 'opportunity_map' },
   });
 
   it('queues a nudge for a free user who viewed 3 distinct solicitations', async () => {
@@ -642,12 +653,26 @@ describe('free-to-trial nudge trigger (expansion: 3 solicitations viewed)', () =
     expect(janRow?.source_event_id).toBe('free_to_trial_3viewed:idem@example.com:2027-01');
   });
 
+  it('counts only view actions: other tool_use events carrying a notice id (map_search, save) do not count', async () => {
+    const tables: Tables = {
+      user_engagement: [
+        view('mix@example.com', 'listing_open', 'N1'),
+        view('mix@example.com', 'open_details', 'N2'),
+        { user_email: 'mix@example.com', event_type: 'tool_use', created_at: ago(30_000), metadata: { action: 'save_to_pipeline', notice_id: 'N3' } },
+        { user_email: 'mix@example.com', event_type: 'tool_use', created_at: ago(20_000), metadata: { action: 'map_search', notice_id: 'N4' } },
+      ],
+      growth_agent_queue: [],
+    };
+    const report = await queueFreeTrialNudges(fakeDb(tables), [{ email: 'mix@example.com', stripeCustomer: 'cus_mix' }], NOW);
+    expect(report.queued).toEqual([]);
+  });
+
   it('reads notice_id under any emitter key (noticeId / opportunity_id), not just notice_id', async () => {
     const tables: Tables = {
       user_engagement: [
-        { user_email: 'k@example.com', event_type: 'listing_open', created_at: ago(60_000), metadata: { noticeId: 'N1' } },
-        { user_email: 'k@example.com', event_type: 'open_details', created_at: ago(50_000), metadata: { opportunity_id: 'N2' } },
-        { user_email: 'k@example.com', event_type: 'listing_open', created_at: ago(40_000), metadata: { notice_id: 'N3' } },
+        { user_email: 'k@example.com', event_type: 'tool_use', created_at: ago(60_000), metadata: { action: 'listing_open', noticeId: 'N1' } },
+        { user_email: 'k@example.com', event_type: 'tool_use', created_at: ago(50_000), metadata: { action: 'open_details', opportunity_id: 'N2' } },
+        { user_email: 'k@example.com', event_type: 'tool_use', created_at: ago(40_000), metadata: { action: 'listing_open', notice_id: 'N3' } },
       ],
       growth_agent_queue: [],
     };

@@ -140,23 +140,26 @@ export function bodyToHtml(body: string): string {
 // threshold is on DISTINCT solicitations (the same notice viewed twice is one value signal, not two).
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Event types that count as viewing a solicitation — a listing/detail open. Mirrors the `listing_open`
- *  step of analytics/journey-steps.ts (tokens `listing_open`, `open_details`). `click` is excluded: it is
- *  too generic to mean "opened a solicitation" on its own. */
+/** `metadata.action` values that count as viewing a solicitation — a listing/detail open. Both real view
+ *  emitters log `event_type: 'tool_use'` and put the token in `metadata.action`: the map's `listing_open`
+ *  (src/app/opportunity-map/route.ts `__track('tool_use','listing_open',…)`) and the app feed's
+ *  `open_details` (AlertsPanel.tsx `trackAlertEvent('tool_use', alert, 'open_details')`). Mirrors the
+ *  `listing_open` step of analytics/journey-steps.ts. `click` is excluded: too generic on its own. */
 export const SOLICITATION_VIEW_TOKENS = ['listing_open', 'open_details'] as const;
 
 /** The value-moment threshold: a free user who viewed this many DISTINCT solicitations gets a trial nudge. */
 export const FREE_TRIAL_NUDGE_VIEWS = 3;
 
 export interface SolicitationViewEvent {
-  eventType: string;
+  /** The event's `metadata.action` (NOT its event_type, which is the generic 'tool_use'). */
+  action: string | null;
   /** The notice/opportunity id carried in the event metadata. Null/absent events do not count. */
   noticeId: string | null;
 }
 
 /**
  * Count the DISTINCT solicitations viewed: unique non-null notice ids on view events. The same notice
- * viewed again is counted once. Null/absent notice ids and non-view event types are ignored.
+ * viewed again is counted once. Null/absent notice ids and non-view actions are ignored.
  * Pure: the DB read (queue.distinctSolicitationsViewedBy) maps onto this shape.
  */
 export function distinctSolicitationsViewed(
@@ -167,7 +170,7 @@ export function distinctSolicitationsViewed(
   const seen = new Set<string>();
   for (const e of events) {
     if (!e || !e.noticeId) continue;
-    if (!tokens.has(e.eventType)) continue;
+    if (!e.action || !tokens.has(e.action)) continue;
     seen.add(e.noticeId);
   }
   return seen.size;

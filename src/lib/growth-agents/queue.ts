@@ -258,11 +258,18 @@ function noticeIdOf(metadata: Record<string, unknown> | null): string | null {
   return null;
 }
 
+/** The event's `metadata.action` (where the view token lives), or null. */
+function actionOf(metadata: Record<string, unknown> | null): string | null {
+  const v = metadata?.action;
+  return typeof v === 'string' && v ? v : null;
+}
+
 /**
  * The DISTINCT solicitations a user has viewed (listing/detail opens carrying a notice id). Null = unknown
  * (the read failed), never 0 — a free-to-trial nudge is never queued on a guess (CLAUDE.md §5).
  * Reads the user's view events (paged past the 1000-row PostgREST cap); distinct notice ids are counted
- * in JS by the pure rule in core.ts.
+ * in JS by the pure rule in core.ts. View events are matched on `metadata.action`: every real emitter logs
+ * them as `event_type: 'tool_use'` with the view token in the metadata (see SOLICITATION_VIEW_TOKENS).
  */
 export async function distinctSolicitationsViewedBy(
   sb: SupabaseClient,
@@ -274,30 +281,30 @@ export async function distinctSolicitationsViewedBy(
   const sinceIso = (opts.now ?? new Date()).toISOString();
   const sinceCutoff = new Date(Date.parse(sinceIso) - since * 86_400_000).toISOString();
   try {
-    const events: { event_type: string; metadata: Record<string, unknown> | null }[] = [];
+    const events: { metadata: Record<string, unknown> | null }[] = [];
     // Keyset pages on created_at so a view logged mid-scan cannot shift the pages; cap at 5000 (a free user
     // who opened 5000 listings plainly crossed the threshold — the exact count past 3 is not used).
     let after: string | undefined;
     for (let page = 0; page < 50; page++) {
       let q = sb
         .from('user_engagement')
-        .select('event_type, metadata, created_at')
+        .select('metadata, created_at')
         .eq('user_email', email.toLowerCase())
-        .in('event_type', [...viewTokens])
+        .in('metadata->>action', [...viewTokens])
         .gte('created_at', sinceCutoff)
         .order('created_at', { ascending: false })
         .limit(100);
       if (after) q = q.lt('created_at', after);
       const { data, error } = await q;
       if (error) return null; // read failed → unknown, never 0
-      const rows = (data || []) as { event_type: string; metadata: Record<string, unknown> | null; created_at: string }[];
-      events.push(...rows.map((r) => ({ event_type: r.event_type, metadata: r.metadata })));
+      const rows = (data || []) as { metadata: Record<string, unknown> | null; created_at: string }[];
+      events.push(...rows.map((r) => ({ metadata: r.metadata })));
       if (rows.length < 100) break;
       after = rows[rows.length - 1].created_at;
       if (events.length >= 5000) break;
     }
     return distinctSolicitationsViewed(
-      events.map((e) => ({ eventType: e.event_type, noticeId: noticeIdOf(e.metadata) })),
+      events.map((e) => ({ action: actionOf(e.metadata), noticeId: noticeIdOf(e.metadata) })),
       viewTokens,
     );
   } catch {
