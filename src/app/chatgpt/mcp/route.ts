@@ -6,8 +6,9 @@
  * untouched. Same origin, same authorization server, different resource + audience.
  *
  * What differs from the Claude/general endpoint — and nothing else does:
- *   · TOOLS: exactly the 15-tool allowlist in src/lib/mcp/chatgpt-profile.ts, with
- *     ChatGPT-specific titles/descriptions/annotations. Input schemas are the registry's
+ *   · TOOLS: the whole public MCP catalog (Eric, 2026-12-14), derived from PUBLIC_MCP_TOOLS in
+ *     src/lib/mcp/chatgpt-profile.ts (no separate allowlist), with ChatGPT-specific
+ *     titles/descriptions/annotations (write tools are never read-only). Input schemas are the registry's
  *     (types/required/enums unchanged); only some parameter DESCRIPTIONS are reworded
  *     (CHATGPT_PARAM_COPY). Any other tool name is unknown here and is never dispatched or billed.
  *   · AUTH: OAuth access tokens minted for the ChatGPT resource ONLY. Full-endpoint tokens

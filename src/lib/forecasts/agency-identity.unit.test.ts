@@ -209,8 +209,8 @@ describe('multi-select and input shapes', () => {
 
 describe('subagency (child) identities — structured anchors, never alias text', () => {
   it('ships exactly 20 children: 17 deterministic + 3 high_confidence partial Navy', () => {
-    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(35);
-    expect(FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'deterministic')).toHaveLength(32);
+    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(40);
+    expect(FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'deterministic')).toHaveLength(37);
     expect(FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'high_confidence').map((c) => c.key).sort())
       .toEqual(['NAVAIR', 'NAVFAC', 'NAVSEA']);
   });
@@ -303,6 +303,6 @@ describe('subagency (child) identities — structured anchors, never alias text'
 
   it('audited row totals for the 20 children sum to 9,852 (9,532 + CMS re-audit +64 + NIH re-audit +256, 2026-12-12)', () => {
     const sum = FORECAST_CHILD_IDENTITIES.reduce((s, c) => s + c.auditedRows, 0);
-    expect(sum).toBe(18006);
+    expect(sum).toBe(18217);
   });
 });

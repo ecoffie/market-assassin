@@ -19,6 +19,7 @@
 import { factViolations } from '@/lib/chat/eval/benchmark-grade';
 import { CLAUDE_FAST_MODEL } from '@/lib/llm/claude-models';
 import { nameViolations } from './names';
+import { groundingViolations } from './grounding';
 import {
   KEYWORDS_RETRY, dataDateWording, keywordAnswerIssues, keywordsNarrowedByCaller, missingDataCutoff, noneClaimsInListing, roundedFigures, ungroundedVehicles, unsupportedIds,
 } from './checks';
@@ -92,6 +93,7 @@ export function claimViolations(
   return [
     ...factViolations({ answer, evidence, attachments: opts.attachments ?? '' }),
     ...nameViolations(answer, `${evidence}\n${own}`),
+    ...groundingViolations(answer, `${evidence}\n${own}`),
     ...uncitedToolContacts(answer, evidence, own).map((e) => `${UNCITED}${e}`),
     ...unsupportedIds(answer, evidence, own),
     ...noneClaimsInListing(answer, type, opts.today ?? new Date()),
