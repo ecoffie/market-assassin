@@ -63,6 +63,10 @@ describe('standard chat checks', () => {
     expect(claimsZeroMarket('| 4. SPE8E517P1659 | $0 | Tnl Sales LLC | 2017-06-22 |', ev)).toBeNull();
     // A $0 on a row whose record has a non-zero amount, or with no record id, is still a claim.
     expect(claimsZeroMarket('| 3. SPE8E519V3340 | $0 | Tnl Sales LLC |', ev)).toBe('$0');
+    // Codex review of #3487: the record's own clause is exempt, a market-wide $0 after it on the same line is not.
+    expect(claimsZeroMarket('SPE8E517P1659 has an award amount of $0.', ev)).toBeNull();
+    expect(claimsZeroMarket('SPE8E517P1659 has an award amount of $0. Federal spending here is $0.', ev)).toBe('$0');
+    expect(claimsZeroMarket('SPE8E517P1659 shows $0, and total federal spending is $0.', ev)).toBe('$0');
     expect(claimsZeroMarket('Federal spending here is $0.', ev)).toBe('$0');
     expect(failed(run('niche-alpaca-montana', 'No open solicitations matched alpaca shearing in Montana right now.', [{ tool: 'find_opportunities' }]))).toEqual([]);
   });

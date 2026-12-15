@@ -82,7 +82,7 @@ const ZERO_AMOUNT_FIELD = /"[A-Za-z_]*(?:amount|Amount|obligat\w*|value|Value)"\
 /**
  * A market-wide zero claim in the answer, or null. Two things are not claims (replace-gpt4o run 2026-12-15):
  * - the zero phrase is denied in the same sentence ("It does not mean there is no demand");
- * - "$0" in a line that names a record id whose tool result itself carries a zero amount (a real $0 award row).
+ * - "$0" in the clause that names a record id whose tool result itself carries a zero amount (a real $0 award row).
  */
 export function claimsZeroMarket(answer: string, evidence = ''): string | null {
   const text = String(answer || '');
@@ -99,11 +99,20 @@ export function claimsZeroMarket(answer: string, evidence = ''): string | null {
   return null;
 }
 
+/** Where one claim ends: a sentence end (not a decimal point), a line break, a semicolon, or ", and" / ", but". */
+const CLAUSE_BREAK = /[.!?](?=\s|$)|\n|;|,\s+(?:and|but|while|whereas)\b/g;
+
 function zeroRecordRow(text: string, at: number, evidence: string): boolean {
   if (!evidence) return false;
-  const lineStart = text.lastIndexOf('\n', at - 1) + 1;
-  const lineEnd = text.indexOf('\n', at);
-  const line = text.slice(lineStart, lineEnd < 0 ? text.length : lineEnd);
+  // Only the clause that holds this "$0" (Codex review of #3487): a market-wide "$0" in the next sentence, or after
+  // "; " / ", and" / ", but" on the same line, is not covered by the record named before it.
+  const before = text.slice(0, at);
+  let clauseStart = 0;
+  for (const m of before.matchAll(CLAUSE_BREAK)) clauseStart = (m.index ?? 0) + m[0].length;
+  CLAUSE_BREAK.lastIndex = 0;
+  const afterBreak = CLAUSE_BREAK.exec(text.slice(at));
+  CLAUSE_BREAK.lastIndex = 0;
+  const line = text.slice(clauseStart, afterBreak ? at + (afterBreak.index ?? 0) : text.length);
   for (const id of line.match(/\b[A-Z0-9][A-Z0-9-]{7,}\b/g) ?? []) {
     if (!/\d/.test(id) || !/[A-Z]/.test(id)) continue;
     for (let i = evidence.indexOf(id); i >= 0; i = evidence.indexOf(id, i + 1)) {
