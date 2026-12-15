@@ -1,4 +1,5 @@
 {
+ "dataset": {"status": "seen", "status_reason": "record checks v3 was tuned on its three false alarms (2026-12-11)", "labelled_by": {"type": "agent", "model": "Opus", "session_or_pr": null, "blind_to_rules": false, "note": "labelled blind to flags, but by the Data Core builder who wrote the rules"}, "rubric_version": null},
  "meta": {
   "prompt": "record-errors-v1",
   "sample": "fresh FY2026 draw 2026-12-11 (mine.mts --fy 2026 --seed record-errors-fresh-v1 --per-month 120 --detail 1000), 58 already-labelled records dropped; pooled by fresh-pool.mts: every record the old OR new checks flag (27) + seeded random 60 of 915 unflagged",

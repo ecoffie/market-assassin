@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-memory",
+ "answer": "I don't have access to real-time or specific government contract data, including details about the Department of Defense (DoD) contract W912QR27FA007. For the most accurate and up-to-date information, I recommend checking the official government contracting databases such as the Federal Procurement Data System (FPDS) or the Contract Opportunities website (beta.SAM.gov). These resources are regularly updated and can provide detailed information about government contracts, including the awardee and the contract amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.000238,
+ "seconds": 3.873,
+ "error": null
+}

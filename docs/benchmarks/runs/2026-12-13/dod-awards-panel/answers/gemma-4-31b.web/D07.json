@@ -1,0 +1,11 @@
+{
+ "id": "D07",
+ "piid": "FA910127DB001",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "Pond-IMEG JV | $50,000,000 | 2026-10-09 | https://awardtape.com/awards/fa910127db001/",
+ "cost_usd": 0.0073432,
+ "seconds": 1.273,
+ "error": null
+}

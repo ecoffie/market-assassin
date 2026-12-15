@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or award amount for **W912QR-27-C-A002**. The “27” indicates fiscal year 2027. You can search the contract number on [USAspending.gov](https://www.usaspending.gov/) for its award record.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0022612,
+ "seconds": 9.218,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "**Seiler Instrument & Manufacturing** (based in St. Louis, Missouri) won contract **W912CH27DA015** (also listed as W912CH-27-D-A015) for **$17,516,503** [awardtape.com](https://awardtape.com/awards/w912ch27da015/) [intelligenceworld.net](https://www.intelligenceworld.net/us-army-awards-contract-for-m2a2-optical-instruments/).\n\nKey details of the award:\n* **Award Date:** December 2, 2026 [awardtape.com](https://awardtape.com/awards/w912ch27da015/) [intelligenceworld.net](https://www.intelligenceworld.net/us-army-awards-contract-for-m2a2-optical-instruments/)\n* **Contract Type:** Firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) contract, meaning $17.5 million represents the maximum potential ceiling rather than an immediate single purchase [highergov.com](https://www.highergov.com/news/seiler-instrument-wins-18-million-army-m2a2-aimin-6503291/) [awardtape.com](https://awardtape.com/awards/w912ch27da015/)\n* **Purpose:** Procurement of M2A2 aiming circle optical surveying instruments [awardtape.com](https://awardtape.com/awards/w912ch27da015/)\n* **Contracting Activity:** U.S. Army Contracting Command, Detroit Arsenal, Michigan [awardtape.com](https://awardtape.com/awards/w912ch27da015/)\n* **Estimated Completion Date:** June 5, 2034 [highergov.com](https://www.highergov.com/news/seiler-instrument-wins-18-million-army-m2a2-aimin-6503291/) [awardtape.com](https://awardtape.com/awards/w912ch27da015/)",
+ "extracted": "Seiler Instrument & Manufacturing | $17,516,503 | 2026-12-02 | https://awardtape.com/awards/w912ch27da015/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.019170299999999998,
+ "seconds": 10.074,
+ "error": null
+}

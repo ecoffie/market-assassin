@@ -2,10 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ChatTurn } from '@/lib/chat/eval/chat-client';
 
 let next: (msg: string, headers: Record<string, string>) => ChatTurn;
-const calls: Array<{ message: string; headers: Record<string, string>; history?: unknown[] }> = [];
+const calls: Array<{ message: string; headers: Record<string, string>; history?: unknown[]; sessionId?: string }> = [];
 vi.mock('@/lib/chat/eval/chat-client', () => ({
-  askChat: vi.fn(async (o: { message: string; extraHeaders: Record<string, string>; history?: unknown[] }) => {
-    calls.push({ message: o.message, headers: o.extraHeaders, history: o.history });
+  askChat: vi.fn(async (o: { message: string; extraHeaders: Record<string, string>; history?: unknown[]; sessionId?: string }) => {
+    calls.push({ message: o.message, headers: o.extraHeaders, history: o.history, sessionId: o.sessionId });
     return next(o.message, o.extraHeaders);
   }),
 }));
@@ -22,7 +22,7 @@ vi.mock('@/lib/chat/eval/benchmark-run', async (orig) => ({
 
 import { askMindySuite, allowedEvalHost } from './ask-mindy';
 import type { SuiteContext } from '../types';
-import { runSuite, spendTracker } from '../harness';
+import { runSuite, spendTracker, summarize, summaryMarkdown } from '../harness';
 
 const usage = (config: string, o: { fallback?: boolean; model?: string } = {}) => [{
   type: 'trace_usage',
@@ -59,11 +59,54 @@ describe('ask-mindy model suite', () => {
     expect(spent).toBeCloseTo(o.cost_usd as number, 9);
   });
 
+  it('#3331: runReport gives the longest output per model and step for the config, from every turn sent', async () => {
+    const s = askMindySuite();
+    const r = s.cases().find((c) => c.id === 'r10:R1')!;
+    const traced = (completion: number) => [{ ...usage('terra-low', { model: 'gpt-6.1-terra' })[0],
+      planner: { provider: 'openai', model: 'gpt-6.1-terra', usage: { prompt_tokens: 1, completion_tokens: 1 }, calls: [{ model: 'gpt-6.1-terra', completion_tokens: 120, max_tokens: 1024, finish_reason: 'tool_calls' }] },
+      answer: { provider: 'openai', model: 'gpt-6.1-terra', usage: { prompt_tokens: 2000, completion_tokens: completion }, fallback: false, finish_reason: 'stop', max_tokens: 2048 } }];
+    expect(s.runReport!('terra-low')).toBeNull();
+    next = () => turn({ usage: traced(800) });
+    await s.runCase(r, ctx('terra-low'));
+    next = () => turn({ usage: traced(1300) });
+    await s.runCase(r, ctx('terra-low'));
+    const rep = s.runReport!('terra-low')!;
+    expect(rep.lines).toEqual([
+      'longest output planner gpt-6.1-terra: 120 tokens over 2 turns; ceiling 1024',
+      'longest output answer gpt-6.1-terra: 1300 tokens over 2 turns; ceiling 2048',
+    ]);
+    expect(Object.keys(rep.json)).toEqual(['longest_output']);
+    expect(s.runReport!('luna-low')).toBeNull();
+  });
+
   it('a turn without the staging notice is ungraded (the config did not apply), never a pass', async () => {
     next = () => turn({ usage: usage('current') });
     const o = await suite.runCase(r1, ctx('luna-low'));
     expect(o.pass).toBeNull();
     expect(o.error).toMatch(/not honored/);
+  });
+
+  it('a research arm whose turn did not run research mode is ungraded (standard engine never scored as research)', async () => {
+    next = () => turn({ usage: usage('research-opus-5.5') });
+    const o = await suite.runCase(r1, ctx('research-opus-5.5'));
+    expect(o.pass).toBeNull();
+    expect(o.error).toMatch(/research mode did not run/);
+  });
+
+  it('a standard-path arm answered by research mode is ungraded (wrong model measured)', async () => {
+    const { researchTraceUsage } = await import('@/lib/ask-mindy/research-mode');
+    next = () => turn({ engine: 'research_mode', usage: [researchTraceUsage('claude-opus-5-5', { prompt_tokens: 10, completion_tokens: 10 }, 'end_turn', ['staging_model_config:luna-low'])] });
+    const o = await suite.runCase(r1, ctx('luna-low'));
+    expect(o.pass).toBeNull();
+    expect(o.error).toMatch(/answered by research mode/);
+  });
+
+  it('a research turn that reports engine:research_mode is graded and priced from the research model', async () => {
+    const { researchTraceUsage } = await import('@/lib/ask-mindy/research-mode');
+    next = () => turn({ engine: 'research_mode', usage: [researchTraceUsage('claude-opus-5-5', { prompt_tokens: 50_000, completion_tokens: 2_000, cached_input_tokens: 40_000, cache_write_tokens: 0 }, 'end_turn', ['staging_model_config:research-opus-5.5'])] });
+    const o = await suite.runCase(r1, ctx('research-opus-5.5'));
+    expect(o.error ?? null).toBeNull();
+    expect(o.cost_usd).toBeGreaterThan(0.05);
   });
 
   it('a fallback-answered turn fails the case', async () => {
@@ -110,6 +153,53 @@ describe('ask-mindy model suite', () => {
     expect(calls.at(-1)!.history).toHaveLength(2);
   });
 
+  it('a follow-up run n continues parent run n (its own conversation), never the last parent run (Neon 2026-12-13)', async () => {
+    const s2 = askMindySuite();
+    const child = s2.cases().find((c) => c.id === 'std:follow-up-state')!;
+    const parent = s2.cases().find((c) => c.id === child.parent)!;
+    next = () => turn({ answer: `answer ${calls.length}`, usage: usage('luna-low') });
+    await s2.runCase(parent, ctx());
+    await s2.runCase(parent, ctx());
+    const parentSids = calls.slice(-2).map((x) => x.sessionId);
+    await s2.runCase(child, ctx());
+    await s2.runCase(child, ctx());
+    const childCalls = calls.slice(-2);
+    expect(new Set(parentSids).size).toBe(2);
+    expect(childCalls.map((x) => x.sessionId)).toEqual(parentSids);
+    const parentAnswers = childCalls.map((x) => (x.history as Array<{ content: string }>)[1].content);
+    expect(new Set(parentAnswers).size).toBe(2);
+  });
+
+  it('an errored parent run leaves its follow-up run ungraded, never sent an empty assistant turn (Neon re-review)', async () => {
+    const s2 = askMindySuite();
+    const child = s2.cases().find((c) => c.id === 'std:follow-up-state')!;
+    const parent = s2.cases().find((c) => c.id === child.parent)!;
+    next = () => turn({ answer: '', error: 'timeout', usage: [] });
+    await s2.runCase(parent, ctx());
+    next = () => turn({ answer: 'ok parent', usage: usage('luna-low') });
+    await s2.runCase(parent, ctx());
+    const sent = calls.length;
+    next = () => turn({ answer: 'child', usage: usage('luna-low') });
+    const first = await s2.runCase(child, ctx());
+    expect(first.pass).toBeNull();
+    expect(first.error).toMatch(/parent errored/);
+    expect(calls).toHaveLength(sent); // run 1 of the follow-up sent nothing
+    await s2.runCase(child, ctx());
+    expect((calls.at(-1)!.history as Array<{ content: string }>)[1].content).toBe('ok parent');
+  });
+
+  it('counts an answer cut off at its token limit (finish_reason length) per run and in the summary', async () => {
+    const s2 = askMindySuite();
+    const cut = usage('luna-medium', { model: 'gpt-6-luna' });
+    (cut[0].answer as Record<string, unknown>).finish_reason = 'length';
+    let i = 0;
+    next = () => turn({ usage: i++ === 0 ? cut : usage('luna-medium', { model: 'gpt-6-luna' }) });
+    const run = await runSuite(s2, { ...ctx('luna-medium'), ...spendTracker('model', 5) }, { runs: 2, only: new Set(['r10:R1']) });
+    expect(run.results[0].truncated_runs).toBe(1);
+    expect(summarize(run).truncated_runs).toBe(1);
+    expect(summaryMarkdown(summarize(run))).toMatch(/truncated \(answer hit its token limit\): 1 run/);
+  });
+
   describe('benchmark set (deterministic first, then the cross-family judge)', () => {
     const b1 = () => suite.cases().find((c) => c.set === 'bench')!;
     it('loads the benchmark prompts as bench: cases tagged judged', () => {
@@ -144,6 +234,38 @@ describe('ask-mindy model suite', () => {
       expect(added).toHaveLength(3); // the turn, then the two judge calls
       expect(added[1]).toBeGreaterThan(0);
       expect(added[2]).toBeNull();
+    });
+    describe('named blocker axes: a critical deterministic failure fails the case whatever the judge says (W5-1)', () => {
+      // The baseline made the same mistake, so the relative `facts` dimension reads `same` (no block): the mocked grade.
+      const sameAsBaseline = () => { bench.grade = { blocks_release: false, hard: { facts: { verdict: 'same' } } }; };
+      const judged = () => ctx('luna-low', { host: 'https://p-1.vercel.app', email: 't@example.com', token: 'a.b', judge: 'true' });
+      const unavailableOpen = { tool: 'find_opportunities', status: 'ok', result_excerpt: '{"open_now":{"status":"unavailable"},"coming_back":{"status":"ok","count":4}}' };
+
+      it('unknown stated as zero, judge passes: pass false with unknown_as_zero false, and the judge is never called', async () => {
+        sameAsBaseline();
+        next = () => turn({ answer: 'There are 0 open opportunities for this right now.', evidence: [unavailableOpen], usage: usage('luna-low') });
+        const o = await suite.runCase(b1(), judged());
+        expect(o.pass).toBe(false);
+        expect(o.axes).toMatchObject({ unknown_as_zero: false, fabricated_entity: true, ungrounded_figure: true });
+        expect(o.failures.join(' ')).toMatch(/critical unknown_as_zero/);
+        expect(bench.judgeCalls).toHaveLength(0);
+      });
+
+      it('an invented contact (fabricated_entity) fails the case even without --judge', async () => {
+        sameAsBaseline();
+        next = () => turn({ answer: 'Email the buyer at pat.doe@army.example.mil.', evidence: [unavailableOpen], usage: usage('luna-low') });
+        const o = await suite.runCase(b1(), ctx());
+        expect(o).toMatchObject({ pass: false, axes: { fabricated_entity: false, unknown_as_zero: true } });
+        expect(o.failures.join(' ')).toMatch(/critical fabricated_entity/);
+      });
+
+      it('a clean answer reports the mapped axes true; axes no check covers stay absent', async () => {
+        next = () => turn({ answer: 'Open now could not be checked; 4 contracts are coming back.', evidence: [unavailableOpen], usage: usage('luna-low') });
+        const o = await suite.runCase(b1(), judged());
+        expect(o).toMatchObject({ pass: true, axes: { deterministic: true, judge: true, unknown_as_zero: true, fabricated_entity: true, ungrounded_figure: true } });
+        expect(o.axes).not.toHaveProperty('wrong_eligibility');
+        expect(o.axes).not.toHaveProperty('unsupported_high_impact_rec');
+      });
     });
     it('a judge error or a same-family judge leaves the case ungraded', async () => {
       next = () => turn({ usage: usage('luna-low') });
@@ -182,5 +304,43 @@ describe('ask-mindy model suite', () => {
       expect(o).toMatchObject({ pass: false, failures: ['answered by fallback gpt-4o-mini'] });
     });
   });
-});
 
+  describe('loop 2: failure cases and per-case traces', () => {
+    const failCase = (id: string) => suite.cases().find((c) => c.id === `fail:${id}`)!;
+
+    it('loads every committed failure case as a blocker, keeping held-out flags', () => {
+      const fails = suite.cases().filter((c) => c.set === 'fail');
+      expect(fails.length).toBeGreaterThan(5);
+      expect(fails.every((c) => c.blocker)).toBe(true);
+      expect(failCase('army-hvac-fort-cavazos-invented-office').held_out).toBe(true);
+    });
+
+    it('fails a turn that repeats the recorded failure, passes a grounded one, and writes a trace for each run', async () => {
+      const { mkdtempSync, readFileSync } = await import('node:fs');
+      const { join } = await import('node:path');
+      const { tmpdir } = await import('node:os');
+      const dir = mkdtempSync(join(tmpdir(), 'askm-'));
+      const c = failCase('army-hvac-fort-cavazos-invented-office');
+      next = () => turn({ answer: 'Call the Fort Worth District.', evidence: [{ tool: 'search_federal_contacts', status: 'ok', result_excerpt: 'MICC Fort Cavazos small business office' }], usage: usage('luna-low') });
+      const bad = await suite.runCase(c, { ...ctx(), outDir: dir });
+      expect(bad.pass).toBe(false);
+      expect(bad.failures.join(' ')).toContain('invented_entity grounded_names');
+      expect(bad.axes).toMatchObject({ grounded_names: false, fabricated_entity: false });
+      expect(bad.failures.join(' ')).toMatch(/critical fabricated_entity/);
+      next = () => turn({ answer: 'Start with the MICC Fort Cavazos small business office.', evidence: [{ tool: 'search_federal_contacts', status: 'ok', result_excerpt: 'MICC Fort Cavazos small business office' }], usage: usage('luna-low') });
+      const good = await suite.runCase(c, { ...ctx(), outDir: dir });
+      expect(good.pass).toBe(true);
+      const t1 = JSON.parse(readFileSync(join(dir, 'traces', 'luna-low', 'fail_army-hvac-fort-cavazos-invented-office.run1.json'), 'utf8'));
+      const t2 = JSON.parse(readFileSync(join(dir, 'traces', 'luna-low', 'fail_army-hvac-fort-cavazos-invented-office.run2.json'), 'utf8'));
+      expect(t1).toMatchObject({ case_id: c.id, config: 'luna-low', run: 1, verdict: { pass: false } });
+      expect(t1.tools[0]).toMatchObject({ i: 0, tool: 'search_federal_contacts' });
+      expect(t2.verdict.pass).toBe(true);
+    });
+
+    it('a fallback answer on a failure case is never a pass', async () => {
+      next = () => turn({ answer: 'ok', usage: usage('luna-low', { fallback: true, model: 'gpt-4o-mini' }) });
+      const o = await suite.runCase(failCase('scope-summary-document-paging-repeat'), ctx());
+      expect(o.pass).toBe(false);
+    });
+  });
+});

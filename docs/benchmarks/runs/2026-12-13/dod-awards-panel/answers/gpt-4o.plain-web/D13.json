@@ -1,0 +1,13 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Lockheed Martin Corp., Rotary and Mission Systems, based in Littleton, Colorado, won the Department of Defense contract N6600127D0006. The contract is valued at $88,560,319 and was awarded for the Radiant Mercury program [awardtape.com](https://awardtape.com/awards/n6600127d0006).",
+ "extracted": "Lockheed Martin Corp., Rotary and Mission Systems | $88,560,319 | UNKNOWN | https://awardtape.com/awards/n6600127d0006",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0119309,
+ "seconds": 2.281,
+ "error": null
+}

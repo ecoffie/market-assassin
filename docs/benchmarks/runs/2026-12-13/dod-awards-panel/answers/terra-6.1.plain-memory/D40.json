@@ -1,0 +1,13 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the winner or value of **HTC71127DE116** from the information available to me. You can search that award number on [USAspending.gov](https://www.usaspending.gov/search) for the recipient and amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.002369,
+ "seconds": 10.383,
+ "error": null
+}

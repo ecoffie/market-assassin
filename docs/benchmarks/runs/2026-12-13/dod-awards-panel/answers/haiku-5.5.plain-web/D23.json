@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find any record of contract W911SA27DA002 in my searches, so I can't tell you the awardee or the amount.\n\nThe searches returned only other W911SA contracts, such as Patriot Strategies' Indefinite Delivery Contract W911SA24D2027, which is a different award. The number's \"27\" suggests a fiscal year 2027 award. Fiscal year 2027 began October 1, 2026, so the award may be very recent or not yet public. DoD also restricts some award data: DoD Unrevealed data (within the 90 days from the signed date) is not available to non-government users.\n\nTo check directly, you could:\n- **Search FPDS.gov or SAM.gov Contract Awards** using the full contract number as the PIID. SAM.gov requires a free account to search contract data.\n- **Search USAspending.gov** by the award ID, which shows the vendor and obligated amount once the data is published.\n- **Contact the issuing office**, which for the W911SA prefix is typically an Army contracting command (the Army Reserve Command issued several of the W911SA contracts I found).\n\nIf you can tell me where you saw the number, or whether it appears as a solicitation or a contract, I can search for more specific information.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0223963,
+ "seconds": 6.557,
+ "error": null
+}

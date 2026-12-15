@@ -1,0 +1,13 @@
+{
+ "id": "D29",
+ "piid": "N3220527C1204",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Pacific Shipyards International, LLC won the Department of Defense (DoD) contract N3220527C1204 for $14,948,825.29. The contract is for the USNS Grasp FY27 Regular Overhaul and Drydocking [govcontractfinder.com](https://govcontractfinder.com/contracts/usns-grasp-fy27-regular-overhaul-and-drydocking-sam-opportunity-61947c61a8784666840909c360ac32e7) [sam.gov](https://sam.gov/workspace/contract/opp/0c7268c3180040f68a84ecf599aa6acc/view).",
+ "extracted": "Pacific Shipyards International, LLC | $14,948,825.29 | UNKNOWN | https://govcontractfinder.com/contracts/usns-grasp-fy27-regular-overhaul-and-drydocking-sam-opportunity-61947c61a8784666840909c360ac32e7",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.007741850000000001,
+ "seconds": 5.756,
+ "error": null
+}

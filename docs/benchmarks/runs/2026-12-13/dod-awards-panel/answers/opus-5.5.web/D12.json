@@ -1,0 +1,11 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "SUSTECH, LLC. | $16,017,438.00 | 2026-10-16 | https://discover.govdash.com/solicitations/01a14694-4339-729e-87c1-8260ef07e2a4--invitation-for-bid-army-national-guard-military-construction-engineering-housing",
+ "cost_usd": 0.052116,
+ "seconds": 4.586,
+ "error": null
+}

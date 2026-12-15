@@ -1,0 +1,13 @@
+{
+ "id": "D22",
+ "piid": "W5168W27CA001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Chimes District of Columbia Inc. | 50,577,780 | 2026-10-30 | [highergov.com](https://www.highergov.com/news/chimes-wins-51-million-army-contract-for-carlisle-6496272/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0119975,
+ "seconds": 1.888,
+ "error": null
+}

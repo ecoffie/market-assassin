@@ -1,0 +1,245 @@
+{
+ "note": "60 new single-contract DoD awards announced 2026-10-01..2026-12-04 on war.gov, seeded sha256('t8v2:'+piid), first announcement per contract. Drawn from docs/research/dod-announcements/awards.csv.gz.",
+ "questions": [
+  {
+   "id": "D01",
+   "piid": "FA282327D0002"
+  },
+  {
+   "id": "D02",
+   "piid": "M6785426D5110"
+  },
+  {
+   "id": "D03",
+   "piid": "N4008526C0029"
+  },
+  {
+   "id": "D04",
+   "piid": "W9124D27CA001"
+  },
+  {
+   "id": "D05",
+   "piid": "N0002426C5207"
+  },
+  {
+   "id": "D06",
+   "piid": "FA830726FB099"
+  },
+  {
+   "id": "D07",
+   "piid": "FA910127DB001"
+  },
+  {
+   "id": "D08",
+   "piid": "N0002427C2133"
+  },
+  {
+   "id": "D09",
+   "piid": "W9128Z26DA020"
+  },
+  {
+   "id": "D10",
+   "piid": "N0018927DW001"
+  },
+  {
+   "id": "D11",
+   "piid": "N0001927D1006"
+  },
+  {
+   "id": "D12",
+   "piid": "W912LR27CA001"
+  },
+  {
+   "id": "D13",
+   "piid": "N6600127D0006"
+  },
+  {
+   "id": "D14",
+   "piid": "W9128Z27DA001"
+  },
+  {
+   "id": "D15",
+   "piid": "W912HN27CA003"
+  },
+  {
+   "id": "D16",
+   "piid": "SPE1C127D0013"
+  },
+  {
+   "id": "D17",
+   "piid": "SPE60227D0456"
+  },
+  {
+   "id": "D18",
+   "piid": "W519TC27DA019"
+  },
+  {
+   "id": "D19",
+   "piid": "W91CRB27DA001"
+  },
+  {
+   "id": "D20",
+   "piid": "FA825227DB001"
+  },
+  {
+   "id": "D21",
+   "piid": "W31P4Q27FA004"
+  },
+  {
+   "id": "D22",
+   "piid": "W5168W27CA001"
+  },
+  {
+   "id": "D23",
+   "piid": "W911SA27DA002"
+  },
+  {
+   "id": "D24",
+   "piid": "W912CH26CA092"
+  },
+  {
+   "id": "D25",
+   "piid": "W912QR27CA002"
+  },
+  {
+   "id": "D26",
+   "piid": "W912QR27FA007"
+  },
+  {
+   "id": "D27",
+   "piid": "FA862127CB001"
+  },
+  {
+   "id": "D28",
+   "piid": "SPE8E327D0002"
+  },
+  {
+   "id": "D29",
+   "piid": "N3220527C1204"
+  },
+  {
+   "id": "D30",
+   "piid": "FA877327D0001"
+  },
+  {
+   "id": "D31",
+   "piid": "W519TC27CA019"
+  },
+  {
+   "id": "D32",
+   "piid": "N3220527C1207"
+  },
+  {
+   "id": "D33",
+   "piid": "W912HP27FA004"
+  },
+  {
+   "id": "D34",
+   "piid": "N0002427C4414"
+  },
+  {
+   "id": "D35",
+   "piid": "N0002427C4441"
+  },
+  {
+   "id": "D36",
+   "piid": "FA240127C0001"
+  },
+  {
+   "id": "D37",
+   "piid": "SPE1C127D0003"
+  },
+  {
+   "id": "D38",
+   "piid": "W912P827CA003"
+  },
+  {
+   "id": "D39",
+   "piid": "SPE1C127D0014"
+  },
+  {
+   "id": "D40",
+   "piid": "HTC71127DE116"
+  },
+  {
+   "id": "D41",
+   "piid": "N3220527C1203"
+  },
+  {
+   "id": "D42",
+   "piid": "W912CH27DA111"
+  },
+  {
+   "id": "D43",
+   "piid": "HTC71127DE117"
+  },
+  {
+   "id": "D44",
+   "piid": "W912EP27FA003"
+  },
+  {
+   "id": "D45",
+   "piid": "FA238427CB002"
+  },
+  {
+   "id": "D46",
+   "piid": "FA880627CB003"
+  },
+  {
+   "id": "D47",
+   "piid": "N3220527C1202"
+  },
+  {
+   "id": "D48",
+   "piid": "SPE4A727D0010"
+  },
+  {
+   "id": "D49",
+   "piid": "N6117726C2307"
+  },
+  {
+   "id": "D50",
+   "piid": "FA830727FB001"
+  },
+  {
+   "id": "D51",
+   "piid": "N0001926C0112"
+  },
+  {
+   "id": "D52",
+   "piid": "N6600127D0009"
+  },
+  {
+   "id": "D53",
+   "piid": "SPE2DP27D0001"
+  },
+  {
+   "id": "D54",
+   "piid": "FA812127DB001"
+  },
+  {
+   "id": "D55",
+   "piid": "N0001927C1006"
+  },
+  {
+   "id": "D56",
+   "piid": "W9115127DA002"
+  },
+  {
+   "id": "D57",
+   "piid": "FA500427D0002"
+  },
+  {
+   "id": "D58",
+   "piid": "FA701427D0001"
+  },
+  {
+   "id": "D59",
+   "piid": "W912CH27DA015"
+  },
+  {
+   "id": "D60",
+   "piid": "SPE3S127DZ100"
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "**Northrop Grumman** won contract N00024-26-C-5207, worth about **$29.2 million**. It's a Navy contract for the AN/WSN-12, a shipboard inertial navigation system that provides position, velocity, and attitude information when GPS signals are unavailable or unreliable.\n\n**Details:**\n- **Award date:** Sept. 30, 2026. It was announced in the Department of War contracts list for Oct. 2, 2026.\n- **Contracting activity:** Naval Sea Systems Command, Washington, D.C.\n- **Buyers:** The contract combines purchases for the Navy (27%) and the governments of Canada (42%) and Australia (31%) under the Foreign Military Sales (FMS) program.\n- **Funding obligated at award:** $12,271,012 in FMS (Canada) funds, $9,203,260 in FMS (Australia) funds, $4,677,100 in fiscal 2026 Navy other procurement funds, and $3,067,753 in fiscal 2024 Navy shipbuilding and conversion funds. That adds up to $29,219,125.\n- **Place and timeline:** Work will be performed in Charlottesville, Virginia (90%) and Baltimore, Maryland (10%), with completion expected by May 2030. If all options are exercised, work will continue through July 2032.\n- **Competition:** It was a sole-source award. It was not competitively procured under 10 U.S. Code 3204(a)(1), meaning there was only one responsible source.",
+ "extracted": "Northrop Grumman | $29.2 million | 2026-09-30 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.10534210000000001,
+ "seconds": 12.535,
+ "error": null
+}

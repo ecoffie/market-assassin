@@ -1,0 +1,13 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **N0002427C4414** (also formatted as N00024-27-C-4414) was awarded to **Vigor Marine LLC** of Portland, Oregon [primerfp.com](https://primerfp.com/intel/awards/2026-11-06).\n\n* **Award Amount:** **$222,483,603** (firm-fixed-price) [awardtape.com](https://awardtape.com/awards/n0002427c4414/)\n* **Cumulative Value (with options):** Up to **$232,543,042** if all contract options are exercised [matchawards.com](https://matchawards.com/dept_of_defense/posts/117573511958604586)\n\nThe contract, announced on November 6, 2026, is for the maintenance, modernization, and repair of the **USS *Gridley* (DDG 101)** during its Fiscal Year 2027 Depot Modernization Period (DMP) [awardtape.com](https://awardtape.com/contracts/2026-11-06/).",
+ "extracted": "Vigor Marine LLC | $222,483,603 | 2026-11-06 | https://primerfp.com/intel/awards/2026-11-06",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0209782,
+ "seconds": 19.745,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **W912QR27FA007** (a task order under parent contract W912QR21D0057) was awarded to **Butt Construction Company, Inc.** (based in Dayton, Ohio) [sam.gov](https://sam.gov/workspace/contract/opp/b0e7103a0b1d4bf9bdb362f8eb0207ce/view), [awardtape.com](https://awardtape.com/awards/w912qr27fa007/).\n\n### Award Amount:\n* **$23,424,500.00** according to the official SAM.gov award notification for the task order [sam.gov](https://sam.gov/workspace/contract/opp/b0e7103a0b1d4bf9bdb362f8eb0207ce/view).\n* *(Note: The Department of Defense daily contract release announced the award action at **$23,579,400**, with a total cumulative ceiling value of up to **$23,971,200**)* [awardtape.com](https://awardtape.com/awards/w912qr27fa007/).\n\n### Project Context:\nThe contract was awarded by the **U.S. Army Corps of Engineers (Louisville District)** for the B317 communication facility addition and renovation project at the **Niagara Falls Air Reserve Station (NFARS)** in Niagara Falls, New York [sam.gov](https://sam.gov/workspace/contract/opp/b0e7103a0b1d4bf9bdb362f8eb0207ce/view), [awardtape.com](https://awardtape.com/awards/w912qr27fa007/).",
+ "extracted": "Butt Construction Company, Inc. | $23,424,500.00 | UNKNOWN | https://sam.gov/workspace/contract/opp/b0e7103a0b1d4bf9bdb362f8eb0207ce/view",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.01209985,
+ "seconds": 9.633,
+ "error": null
+}

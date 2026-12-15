@@ -1,0 +1,13 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "Advon Corp. won the contract for **$22,301,940**. It’s for construction of a new air traffic control tower at Robins Air Force Base, Georgia. ([awardtape.com](https://awardtape.com/awards/w912hn27ca003/?utm_source=openai))",
+ "extracted": "Advon Corp. | $22,301,940 | UNKNOWN | https://awardtape.com/awards/w912hn27ca003/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.02070275,
+ "seconds": 5.139,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D56",
+ "piid": "W9115127DA002",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-memory",
+ "answer": "I can try to help you with that. \n\nTo provide the most accurate and up-to-date information, I would recommend checking the official government contracting databases or websites, such as the Federal Procurement Data System (FPDS) or the Defense Contracting Command's website.\n\nThat being said, I can guide you through a general search process.\n\n1. You can start by visiting the FPDS website (https://www.fpds.gov/) and searching for the contract number W9115127DA002.\n2. If the contract is listed, you should be able to view details such as the contract awardee and the contract value.\n\nIf you're unable to find the information or need further assistance, you may also consider contacting the relevant government agency or department directly.\n\nIn this case, contract W9115127DA002 is a Department of Defense (DoD) contract. The contract was awarded to Vectrus Systems Corporation for approximately $14.8 million.",
+ "extracted": "Vectrus Systems Corporation | approximately $14.8 million | UNKNOWN | https://www.fpds.gov/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003669,
+ "seconds": 4.549,
+ "error": null
+}

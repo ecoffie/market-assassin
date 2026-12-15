@@ -1,0 +1,13 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up federal contract records, so I don't know the winner or the award amount for FA282327D0002. You can find it in these public databases:\n\n- **USAspending.gov**: Search by the contract number (PIID) to see the recipient, obligated amount, and award history.\n- **FPDS.gov** (Federal Procurement Data System): The official source for DoD contract action reports, including the vendor name, DUNS/UEI, and ceiling value.\n- **SAM.gov** and **beta.sam.gov**: Useful for contract opportunities and award notices, and for confirming a vendor's registration.\n\nThe number is structured like a standard federal contract ID. \"FA2823\" is the Air Force buying office code, \"27\" is the fiscal year, \"D\" marks an indefinite-delivery contract (such as an IDIQ), and \"0002\" is the serial number. A \"D\" contract often has a large ceiling value, but the amount actually obligated under it can be much smaller, so check both figures. If the fiscal year reads as 2027, the number may contain a typo or be a very recent award, so verify it before searching.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0005414,
+ "seconds": 6.206,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Vigor Marine LLC | 222,483,603 | 2026-11-06 | https://awardtape.com/awards/n0002427c4414/",
+ "cost_usd": 0.00786405,
+ "seconds": 2.632,
+ "error": null
+}

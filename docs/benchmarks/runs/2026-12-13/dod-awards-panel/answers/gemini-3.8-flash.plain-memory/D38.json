@@ -1,0 +1,13 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of a Department of Defense contract with the identifier **W912P827CA003**. \n\nUnder standard DoD Procurement Instrument Identifier (PIID) rules (FAR 4.1603):\n* **W912P8:** Identifies the awarding agency office (U.S. Army Corps of Engineers, New Orleans District).\n* **27:** Denotes **Fiscal Year 2027** (which has not yet occurred).\n* **C:** Designates a definitive contract.\n* **A003:** The sequential number.\n\nBecause Fiscal Year 2027 is in the future, this contract does not exist. It is likely a typo—if you verify the fiscal year digits (such as FY17, FY21, FY22, FY23, or FY24), you can look up the correct contract details on public databases like [USAspending.gov](https://www.usaspending.gov) or [SAM.gov](https://sam.gov).",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00608295,
+ "seconds": 17.614,
+ "error": null
+}

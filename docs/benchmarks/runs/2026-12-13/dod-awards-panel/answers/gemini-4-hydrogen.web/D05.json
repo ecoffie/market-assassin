@@ -1,0 +1,13 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Northrop Grumman | $29,200,000 (potential value up to $103,600,000) | 2026-09-30 | [highergov.com](https://www.highergov.com/news/northrop-grumman-wins-104-million-navy-an-wsn-12-6490188/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.025027,
+ "seconds": 14.182,
+ "error": null
+}

@@ -16,7 +16,7 @@
  */
 import { CLAUDE_FAST_MODEL, CLAUDE_PREMIUM_MODEL, CLAUDE_QUALITY_MODEL, claudeModelFromEnv } from './claude-models';
 import { GROQ_FAST_MODEL, GROQ_LARGE_MODEL, groqModelFromEnv } from './groq-models';
-import { allowedOrDefault } from './model-makers';
+import { allowedOrDefault, isAllowedModel, providerServesModel } from './model-makers';
 
 export type ModelProvider = 'openai' | 'anthropic' | 'groq' | 'grok';
 
@@ -54,7 +54,13 @@ type Env = Record<string, string | undefined>;
 
 /** The model a slot resolves to under `env` (defaults to process.env, read at call time). */
 export function resolveSlot(slot: ModelSlot, env: Env = process.env): string {
-  const raw = slot.env ? env[slot.env] : undefined;
+  let raw = slot.env ? env[slot.env] : undefined;
+  // An override naming a model this slot's provider does not serve (a Claude id on the OpenAI slot) would fail on
+  // every call: it is logged and the default is used (fail closed). Disallowed makers are refused below.
+  if (raw?.trim() && isAllowedModel(raw) && !providerServesModel(slot.provider, raw.trim())) {
+    console.warn(`[model-guard] refused ${slot.env}=${JSON.stringify(raw)} (${slot.provider} does not serve it); using ${slot.default}`);
+    raw = undefined;
+  }
   if (slot.groq) return groqModelFromEnv(raw, slot.default);
   // Allowed makers only (model-makers.ts): a refused override is logged and the default is used (fail closed).
   const allowed = raw ? allowedOrDefault(raw, slot.default, slot.env ?? slot.id) : raw;
@@ -73,7 +79,8 @@ export const CALL_LLM_SLOTS = {
   claude: { id: 'claude', provider: 'anthropic', env: 'LLM_CLAUDE_MODEL', default: 'claude-haiku-4-5-20251001', reasoningEffort: null },
   groq70b: { id: 'groq70b', provider: 'groq', env: 'PROPOSAL_GROQ_MODEL', groq: true, default: GROQ_LARGE_MODEL, reasoningEffort: 'low' },
   groq8b: { id: 'groq8b', provider: 'groq', default: GROQ_FAST_MODEL, reasoningEffort: 'low' },
-  grok: { id: 'grok', provider: 'grok', env: 'LLM_GROK_MODEL', default: 'grok-3', reasoningEffort: null },
+  // grok-3 retired 2026-05-15 and xAI redirected it to grok-4.3; pinned here so the slot names the model that answers.
+  grok: { id: 'grok', provider: 'grok', env: 'LLM_GROK_MODEL', default: 'grok-4.3', reasoningEffort: 'none' }, // call-llm.ts sends 'none' to grok-4.3 (#3315)
 } as const satisfies Record<string, ModelSlot>;
 
 export type CallLlmSlotId = keyof typeof CALL_LLM_SLOTS;
@@ -116,8 +123,12 @@ export const CALL_SITE_SLOTS = {
   proposalBidGates: { id: 'proposalBidGates', provider: 'openai', default: 'gpt-4o', reasoningEffort: null },
   /** Analyst bid/no-bid (src/app/api/analyst/bid-no-bid/route.ts). */
   bidNoBid: { id: 'bidNoBid', provider: 'openai', default: 'gpt-4o', reasoningEffort: null },
-  /** Proposal chat primary (src/app/api/app/proposal/chat/route.ts); deliberately NOT CHAT_OPENAI_MODEL. */
-  proposalChat: { id: 'proposalChat', provider: 'openai', env: 'PROPOSAL_CHAT_OPENAI_MODEL', default: 'gpt-4o', reasoningEffort: 'none' },
+  /**
+   * Proposal chat primary (src/app/api/app/proposal/chat/route.ts); deliberately NOT CHAT_OPENAI_MODEL. gpt-4o shuts
+   * down 2027-01-14: moved to gpt-6.1-terra on 2026-12-13 (scripts/eval-proposal-chat-cap.ts, 12 calls: longest output
+   * 840 tokens vs the route's 4,000 ceiling, 0 ceiling hits). The route sends it max_completion_tokens + effort 'none'.
+   */
+  proposalChat: { id: 'proposalChat', provider: 'openai', env: 'PROPOSAL_CHAT_OPENAI_MODEL', default: 'gpt-6.1-terra', reasoningEffort: 'none' },
 } as const satisfies Record<string, ModelSlot>;
 
 const PROPOSAL_CHAT_GROQ_FAST: ModelSlot = { id: 'groqFast', provider: 'groq', default: GROQ_FAST_MODEL, reasoningEffort: 'low' };

@@ -1,0 +1,13 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**SupplyCore Inc.** won the contract, with a **maximum value of $80 million**. That’s the contract ceiling, not necessarily the amount ultimately spent. ([govtribe.com](https://govtribe.com/file/government-file/spe8e327d0002-tab-1-ja-mro-north-central-bridge-11-10-8-2026-redacted-dot-pdf?utm_source=openai))",
+ "extracted": "SupplyCore Inc. | $80 million | UNKNOWN | https://govtribe.com/file/government-file/spe8e327d0002-tab-1-ja-mro-north-central-bridge-11-10-8-2026-redacted-dot-pdf?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.021477475,
+ "seconds": 7.703,
+ "error": null
+}

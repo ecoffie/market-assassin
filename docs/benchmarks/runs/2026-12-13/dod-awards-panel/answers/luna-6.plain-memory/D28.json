@@ -1,0 +1,13 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an awardee or dollar amount for **SPE8E327D0002**. It parses as **SPE8E3-27-D-0002**; “27” indicates fiscal year 2027, and “D” denotes an indefinite-delivery contract. The number alone doesn’t establish a winner or contract value, and an IDIQ’s ceiling can differ from the amount actually obligated.\n\nIf you have a related solicitation number or suspect a digit is wrong, share it and I can help identify the award.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0006676999999999999,
+ "seconds": 9.899,
+ "error": null
+}

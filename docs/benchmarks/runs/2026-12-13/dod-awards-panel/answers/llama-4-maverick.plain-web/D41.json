@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Air Center Helicopters, Inc. won the DoD contract N3220527C1203 for $87,357,186 to provide vertical replenishment services [helihub.com](https://www.helihub.com/2026/12/04/air-center-helicopters-awarded-87m-vertrep-contract/). The contract is a firm-fixed-price contract [awardtape.com](https://awardtape.com/awards/n3220527c1203/).",
+ "extracted": "Air Center Helicopters, Inc. | $87,357,186 | UNKNOWN | https://www.helihub.com/2026/12/04/air-center-helicopters-awarded-87m-vertrep-contract/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0079199,
+ "seconds": 3.771,
+ "error": null
+}

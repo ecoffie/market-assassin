@@ -1,0 +1,11 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Carahsoft Technology Corp. | $413,793,192 | 2026-11-27 | https://ebs.publicnow.com/view/BAE6F09CD980B751448A5B545C1D6A908E984CEC",
+ "cost_usd": 0.02989225,
+ "seconds": 5.783,
+ "error": null
+}

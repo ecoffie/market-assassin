@@ -5,6 +5,7 @@
  * Implements PROMPT 6 from the Daily Briefings spec.
  */
 
+import { isTruncatedStop, reportTruncation } from '@/lib/llm/truncation';
 import { SearchResult, WebSignal, WebIntelUserProfile, SignalType, Urgency } from './types';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
 import { GROQ_FAST_MODEL, groqChatParams } from '@/lib/llm/groq-models';
@@ -107,6 +108,13 @@ async function processBatch(
       model: data.model || GROQ_MODEL,
       usage: data.usage,
     });
+
+    // Cut off at the token ceiling: the JSON array cannot parse and parseSignals would return [] (the whole batch lost).
+    // Use the heuristic scoring instead, as on any other failure (#2970).
+    if (isTruncatedStop(data.choices?.[0]?.finish_reason)) {
+      void reportTruncation({ site: 'web_intel.filter', tool: 'web_intel_filter', provider: 'groq', model: data.model || GROQ_MODEL, handling: 'fallback', maxTokens: 2000 });
+      return fallbackScoring(results, userProfile);
+    }
 
     return parseSignals(content, results);
   } catch (error) {

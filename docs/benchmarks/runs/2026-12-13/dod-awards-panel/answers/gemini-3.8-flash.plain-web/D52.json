@@ -1,0 +1,13 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **N6600127D0009** was awarded to **Carahsoft Technology Corp.** (based in Reston, Virginia) for **$413,793,192** [news.clearancejobs.com](https://news.clearancejobs.com/2026/11/29/navy-awards-carahsoft-414m-for-enterprise-wide-salesforce-software-and-services/).\n\nThe single-award, firm-fixed-price indefinite-delivery/indefinite-quantity (IDIQ) contract was issued by the Naval Information Warfare Command (NIWC) in San Diego, California, to provide Salesforce commercial products and services across enterprise defense components [news.clearancejobs.com](https://news.clearancejobs.com/2026/11/29/navy-awards-carahsoft-414m-for-enterprise-wide-salesforce-software-and-services/, ciomonitor.com](https://ciomonitor.com/articles/navy-hands-carahsoft-a-414m-enterprise-salesforce-contract).",
+ "extracted": "Carahsoft Technology Corp. | $413,793,192 | UNKNOWN | https://news.clearancejobs.com/2026/11/29/navy-awards-carahsoft-414m-for-enterprise-wide-salesforce-software-and-services/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010225550000000002,
+ "seconds": 5.866,
+ "error": null
+}

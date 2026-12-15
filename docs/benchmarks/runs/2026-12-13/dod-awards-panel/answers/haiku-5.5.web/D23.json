@@ -1,0 +1,11 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "UNKNOWN | UNKNOWN | 2026-10-30 | https://www.forth.news/lists/dod/CgZ8s2GpmskEbVPTGBHAx",
+ "cost_usd": 0.022335,
+ "seconds": 5.521,
+ "error": null
+}

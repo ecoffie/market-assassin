@@ -1,0 +1,11 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "Crowley Government Services Inc. | 270425765 | 2026-11-20 | https://www.war.gov/News/Contracts/Contract/Article/4657624/contracts-for-nov-20-2026/",
+ "cost_usd": 0.022564,
+ "seconds": 3.065,
+ "error": null
+}

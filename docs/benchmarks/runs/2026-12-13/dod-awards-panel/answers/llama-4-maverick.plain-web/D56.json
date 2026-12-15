@@ -1,0 +1,13 @@
+{
+ "id": "D56",
+ "piid": "W9115127DA002",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Training, Rehabilitation & Development Institute Inc. of San Antonio, Texas, was awarded the Department of the Army contract W91151-27-D-A002 (also referred to as W9115127DA002) for $19,829,957. The contract is for landscape services at Fort Hood, Texas, and is a firm-fixed-price contract with an estimated completion date of November 30, 2026 [highergov.com](https://www.highergov.com/news/training-rehabilitation-development-institute-w-6502873/) [awardtape.com](https://awardtape.com/awards/w9115127da002/).",
+ "extracted": "Training, Rehabilitation & Development Institute Inc. | $19,829,957 | UNKNOWN | https://www.highergov.com/news/training-rehabilitation-development-institute-w-6502873/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0078223,
+ "seconds": 4.984,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Deloitte Financial Advisory Services LLP | $37,490,565 | 2026-10-29 | https://awardtape.com/awards/w91crb27da001/",
+ "cost_usd": 0.04400825,
+ "seconds": 7.525,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D56",
+ "piid": "W9115127DA002",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't find reliable information on contract **W9115127DA002**, so I can't tell you who won it or its value. Here's what the number suggests and how to look it up.\n\n**Decoding the number** (standard DoD contract numbering format):\n- **W91151**: The issuing contracting office code. \"W\" indicates an Army office.\n- **27**: The fiscal year the award was made. FY2027 would mean October 2026 or later, which may mean the award is very recent, not yet public, or the number has a typo (e.g., \"21\" or \"22\").\n- **D**: An indefinite-delivery contract (often an IDIQ).\n- **A002**: The serial number.\n\n**Where to look it up:**\n1. **USASpending.gov**: Search the contract number (try it with and without dashes, e.g., W91151-27-D-A002). It shows the recipient, obligated amounts, and ceiling value.\n2. **SAM.gov**: Search Contract Data (which replaced FPDS) and Contract Opportunities for the award notice.\n3. **Defense.gov Contract Announcements**: DoD publishes daily announcements for awards of $7.5 million or more, usually including the contractor, value, and contracting office.\n4. **The contracting office directly**: Look up the W91151 office code to find the issuing command, then contact its public affairs or contracting staff.\n\nFor an IDIQ, note the difference between the **ceiling value** (the maximum possible) and the **obligated amount** (money actually committed so far). Announcements usually report the ceiling.\n\nIf you can share where you saw this number, I can help you interpret what you find.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0168189,
+ "seconds": 10.543,
+ "error": null
+}

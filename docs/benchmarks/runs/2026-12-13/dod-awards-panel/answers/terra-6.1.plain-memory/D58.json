@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or value of **FA701427D0001** without access to a current contract database.\n\nThe “27” indicates fiscal year 2027, which begins October 1, 2026. You can search the contract number on [USAspending.gov](https://www.usaspending.gov/) to check for an award record.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0024978,
+ "seconds": 8.58,
+ "error": null
+}

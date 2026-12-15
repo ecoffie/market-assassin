@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "As of now, **no contract exists under the identifier W911SA27DA002**. \n\nIn standard Department of Defense Procurement Instrument Identifier (PIID) formatting:\n* **`W911SA`**: Contracting office (MICC – Fort McCoy)\n* **`27`**: The fiscal year of award (**Fiscal Year 2027**)\n* **`D`**: Indefinite Delivery Contract\n\nBecause Fiscal Year 2027 is in the future, this contract has not been solicited or awarded. \n\nIf this was a typo for a different fiscal year (such as FY17: `W911SA-17-D-...` or FY22: `W911SA-22-D-...`), please verify the contract number, and I would be happy to help look up the details.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00350725,
+ "seconds": 9.061,
+ "error": null
+}

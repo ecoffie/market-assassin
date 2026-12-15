@@ -1,0 +1,1023 @@
+{
+ "returnValue": [
+  {
+   "Name": "BUREAU OF ENGRAVING AND PRINTING",
+   "above250kData": [
+    {
+     "Id": "a0RSJ00000224Sz2AI",
+     "Name": "Centrifugal Chiller Services",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20WYAS",
+     "sbfShopCart_req__c": "BEP-25-0011",
+     "sbfPlaceofPerformanceState__c": "DC",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Definitive Contract",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSWT2A4",
+     "sbfPSCCode__c": "a0NSJ000001PXhK2AW",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009IvSrYAK",
+     "Description__c": "Centrifugal Chiller Monthly and Emergency Services",
+     "sbfEstimatedTotalContractValue__c": "> $2M to < or = $5M",
+     "sbfTypeofSBSA__c": "8(a)/SDB",
+     "sbfSmallBusinessSetaside__c": "Yes",
+     "sbfCompetition__c": "No",
+     "sbfListingID__c": "Current Contract Number",
+     "sbfSpecificID__c": "2031ZA20C00472",
+     "sbfFiscalYear_QtrforAward__c": "FY 2025 Q4",
+     "sbfProjectedContractVehicle__c": "Standalone Contract",
+     "sbfIncumbentVendorName__c": "001SJ00000P02ZjYAJ",
+     "sbfProjectedPeriodofPerformance__c": 5,
+     "sbfProjectedPeriodofPerformanceStart__c": "2025-09-30",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2030-09-29",
+     "SystemModstamp": "2025-03-04T20:10:18.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "238220-Plumbing, Heating, and Air-Conditioning Contractors",
+      "Id": "a0QSJ000002PSWT2A4"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "J041-MAINT/REPAIR/REBUILD OF EQUIPMENT- REFRIGERATION, AIR CONDITIONING, AND AIR CIRCULATING EQUIPMENT",
+      "Id": "a0NSJ000001PXhK2AW"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "OFFICE OF FACILITIES SUPPORT",
+      "Id": "001SJ000009IvSrYAK"
+     }
+    },
+    {
+     "Id": "a0RSJ0000022f2j2AA",
+     "Name": "Fire Suppression Testing and Maintenance",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Canceled",
+     "Bureau__c": "001SJ000009K20WYAS",
+     "sbfShopCart_req__c": "BEP-25-0001",
+     "sbfPlaceofPerformanceState__c": "MD",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Order (under IDC, BPA, BOA, FSS, or GWAC)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSgn2AG",
+     "sbfPSCCode__c": "a0NSJ000001PXon2AG",
+     "sbfContractNumber__c": "2031ZA25F00043",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009IvSrYAK",
+     "Description__c": "Fire Suppression System Maintenance",
+     "sbfEstimatedTotalContractValue__c": "> $250K to < or = $750K",
+     "sbfTypeofSBSA__c": "SB",
+     "sbfSmallBusinessSetaside__c": "Yes",
+     "sbfCompetition__c": "Yes",
+     "sbfExtentCompeted__c": "Full and Open Competition with Set-aside After Exclusion of Sources (see FAR 6.2)",
+     "sbfFiscalYear_QtrforAward__c": "FY 2025 Q1",
+     "sbfProjectedContractVehicle__c": "Other, not listed here",
+     "sbfIncumbentVendorName__c": "001SJ00000P4itoYAB",
+     "sbfProjectedPeriodofPerformance__c": 5,
+     "sbfProjectedPeriodofPerformanceStart__c": "2024-11-01",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2029-10-31",
+     "sbfCloseDate__c": "2024-10-01",
+     "SystemModstamp": "2025-03-06T16:30:39.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "561210-Facilities Support Services",
+      "Id": "a0QSJ000002PSgn2AG"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "S202-HOUSEKEEPING- FIRE PROTECTION",
+      "Id": "a0NSJ000001PXon2AG"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "OFFICE OF FACILITIES SUPPORT",
+      "Id": "001SJ000009IvSrYAK"
+     }
+    },
+    {
+     "Id": "a0RSJ0000026ytC2AQ",
+     "Name": "AVB Maintenance and Repair",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20WYAS",
+     "sbfShopCart_req__c": "BEP-25-0013",
+     "sbfPlaceofPerformanceState__c": "DC",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Order (under IDC, BPA, BOA, FSS, or GWAC)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSZr2AO",
+     "sbfPSCCode__c": "a0NSJ000001PXhF2AW",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009IvT1YAK",
+     "Description__c": "Active Vehicle Barrier (AVB) Maintenance and Repair Services",
+     "sbfEstimatedTotalContractValue__c": "> $250K to < or = $750K",
+     "sbfSmallBusinessSetaside__c": "No",
+     "sbfCompetition__c": "Yes",
+     "sbfExtentCompeted__c": "Full and Open Competition Non-setaside (see FAR 6.1)",
+     "sbfListingID__c": "Current Contract Number",
+     "sbfSpecificID__c": "2031ZA20F00832",
+     "sbfFiscalYear_QtrforAward__c": "FY 2025 Q4",
+     "sbfProjectedContractVehicle__c": "GSA MAS",
+     "sbfIncumbentVendorName__c": "001SJ00000Pm7leYAB",
+     "sbfProjectedPeriodofPerformance__c": 5,
+     "sbfProjectedPeriodofPerformanceStart__c": "2025-09-30",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2030-09-29",
+     "SystemModstamp": "2025-03-06T16:05:58.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "332618-Other Fabricated Wire Product Manufacturing",
+      "Id": "a0QSJ000002PSZr2AO"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "J036-MAINT/REPAIR/REBUILD OF EQUIPMENT- SPECIAL INDUSTRY MACHINERY",
+      "Id": "a0NSJ000001PXhF2AW"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "OFFICE OF SECURITY",
+      "Id": "001SJ000009IvT1YAK"
+     }
+    }
+   ],
+   "micropurchaseAwardData": [
+    {
+     "Id": "a0RSJ0000026zpF2AQ",
+     "Name": "Vibrating Sample Magnetometer",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20WYAS",
+     "sbfShopCart_req__c": "BEP-25-0012",
+     "sbfPlaceofPerformanceState__c": "DC",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Purchase Order (PO)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSjA2AW",
+     "sbfPSCCode__c": "a0NSJ000001PXhU2AW",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009IvT0YAK",
+     "Description__c": "Onsite Service and Training for the Vibrating Sample Magnetometer",
+     "sbfEstimatedTotalContractValue__c": "< or = $10K",
+     "sbfSmallBusinessSetaside__c": "No",
+     "sbfCompetition__c": "No",
+     "sbfListingID__c": "Current Contract Number",
+     "sbfSpecificID__c": "2031ZA24P00077",
+     "sbfFiscalYear_QtrforAward__c": "FY 2025 Q3",
+     "sbfProjectedContractVehicle__c": "Standalone Contract",
+     "sbfIncumbentVendorName__c": "001SJ00000Pm2sNYAR",
+     "sbfProjectedPeriodofPerformance__c": 0,
+     "sbfProjectedPeriodofPerformanceStart__c": "2025-07-01",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2025-07-31",
+     "SystemModstamp": "2025-03-06T16:00:28.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "811210-Electronic and Precision Equipment Repair and Maintenance",
+      "Id": "a0QSJ000002PSjA2AW"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "J052-MAINT/REPAIR/REBUILD OF EQUIPMENT- MEASURING TOOLS",
+      "Id": "a0NSJ000001PXhU2AW"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "OFFICE OF QUALITY",
+      "Id": "001SJ000009IvT0YAK"
+     }
+    }
+   ],
+   "newOppData": [
+    {
+     "Id": "a0RSJ00000272Tl2AI",
+     "Name": "WCF Ultrafiltration Wastewater and Recycling Management",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "New",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20WYAS",
+     "sbfShopCart_req__c": "BEP-25-0018",
+     "sbfPlaceofPerformanceState__c": "TX",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Definitive Contract",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSgn2AG",
+     "sbfPSCCode__c": "a0NSJ000001PXp22AG",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009IvSrYAK",
+     "Description__c": "WCF Ultrafiltration Wastewater and Recycling Management",
+     "sbfEstimatedTotalContractValue__c": "> $20M to < or = $50M",
+     "sbfTypeofSBSA__c": "SB",
+     "sbfSmallBusinessSetaside__c": "Yes",
+     "sbfCompetition__c": "Yes",
+     "sbfExtentCompeted__c": "Full and Open Competition with Set-aside After Exclusion of Sources (see FAR 6.2)",
+     "sbfFiscalYear_QtrforAward__c": "FY 2026 Q1",
+     "sbfProjectedContractVehicle__c": "Standalone Contract",
+     "sbfProjectedPeriodofPerformance__c": 5,
+     "sbfProjectedPeriodofPerformanceStart__c": "2026-01-20",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2031-12-31",
+     "SystemModstamp": "2025-03-06T16:36:57.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "561210-Facilities Support Services",
+      "Id": "a0QSJ000002PSgn2AG"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "S222-HOUSEKEEPING- WASTE TREATMENT/STORAGE",
+      "Id": "a0NSJ000001PXp22AG"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "OFFICE OF FACILITIES SUPPORT",
+      "Id": "001SJ000009IvSrYAK"
+     }
+    },
+    {
+     "Id": "a0RSJ00000273eL2AQ",
+     "Name": "Offset Press Blankets",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "New",
+     "sbfAcquisitionPhase__c": "Canceled",
+     "Bureau__c": "001SJ000009K20WYAS",
+     "sbfShopCart_req__c": "BEP-25-0019",
+     "sbfPlaceofPerformanceCountry__c": "Germany",
+     "sbfProjectedAwardType__c": "Order (under IDC, BPA, BOA, FSS, or GWAC)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSYx2AO",
+     "sbfPSCCode__c": "a0NSJ000001PXOj2AO",
+     "sbfContractNumber__c": "2031ZA25F00246",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009IvSzYAK",
+     "Description__c": "Offset Press Blankets",
+     "sbfEstimatedTotalContractValue__c": "> $250K to < or = $750K",
+     "sbfSmallBusinessSetaside__c": "No",
+     "sbfCompetition__c": "Yes",
+     "sbfExtentCompeted__c": "Full and Open Competition Non-setaside (see FAR 6.1)",
+     "sbfFiscalYear_QtrforAward__c": "FY 2025 Q2",
+     "sbfProjectedContractVehicle__c": "Other, not listed here",
+     "sbfProjectedPeriodofPerformance__c": 0,
+     "sbfProjectedPeriodofPerformanceStart__c": "2025-02-20",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2025-06-16",
+     "sbfCloseDate__c": "2025-02-18",
+     "SystemModstamp": "2025-03-06T16:47:58.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "326299-All Other Rubber Product Manufacturing",
+      "Id": "a0QSJ000002PSYx2AO"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "3610-PRINTING, DUPLICATING, AND BOOKBINDING EQUIPMENT",
+      "Id": "a0NSJ000001PXOj2AO"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "OFFICE OF PRODUCT DEVELOPMENT",
+      "Id": "001SJ000009IvSzYAK"
+     }
+    },
+    {
+     "Id": "a0RSJ000002747N2AQ",
+     "Name": "Gas Cylinders",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "New",
+     "sbfAcquisitionPhase__c": "Canceled",
+     "Bureau__c": "001SJ000009K20WYAS",
+     "sbfShopCart_req__c": "BEP-25-0020",
+     "sbfPlaceofPerformanceState__c": "TX",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Blanket Purchase Agreement (BPA)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSYF2A4",
+     "sbfPSCCode__c": "a0NSJ000001PXSm2AO",
+     "sbfContractNumber__c": "2031ZA25A00004",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009IvSwYAK",
+     "Description__c": "5 Year BPA for Industrial Gas Cylinders rental and delivery",
+     "sbfEstimatedTotalContractValue__c": "> $250K to < or = $750K",
+     "sbfTypeofSBSA__c": "SB",
+     "sbfSmallBusinessSetaside__c": "Yes",
+     "sbfCompetition__c": "Yes",
+     "sbfExtentCompeted__c": "Full and Open Competition with Set-aside After Exclusion of Sources (see FAR 6.2)",
+     "sbfFiscalYear_QtrforAward__c": "FY 2025 Q1",
+     "sbfProjectedContractVehicle__c": "Standalone Contract",
+     "sbfProjectedPeriodofPerformance__c": 5,
+     "sbfProjectedPeriodofPerformanceStart__c": "2024-12-18",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2029-12-17",
+     "sbfCloseDate__c": "2024-12-18",
+     "SystemModstamp": "2025-03-06T16:52:08.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "325120-Industrial Gas Manufacturing",
+      "Id": "a0QSJ000002PSYF2A4"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "6835-MEDICAL GASES",
+      "Id": "a0NSJ000001PXSm2AO"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "OFFICE OF OPERATIONS SUPPORT",
+      "Id": "001SJ000009IvSwYAK"
+     }
+    }
+   ],
+   "recompeteOppData": [
+    {
+     "Id": "a0RSJ00000224Sz2AI",
+     "Name": "Centrifugal Chiller Services",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20WYAS",
+     "sbfShopCart_req__c": "BEP-25-0011",
+     "sbfPlaceofPerformanceState__c": "DC",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Definitive Contract",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSWT2A4",
+     "sbfPSCCode__c": "a0NSJ000001PXhK2AW",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009IvSrYAK",
+     "Description__c": "Centrifugal Chiller Monthly and Emergency Services",
+     "sbfEstimatedTotalContractValue__c": "> $2M to < or = $5M",
+     "sbfTypeofSBSA__c": "8(a)/SDB",
+     "sbfSmallBusinessSetaside__c": "Yes",
+     "sbfCompetition__c": "No",
+     "sbfListingID__c": "Current Contract Number",
+     "sbfSpecificID__c": "2031ZA20C00472",
+     "sbfFiscalYear_QtrforAward__c": "FY 2025 Q4",
+     "sbfProjectedContractVehicle__c": "Standalone Contract",
+     "sbfIncumbentVendorName__c": "001SJ00000P02ZjYAJ",
+     "sbfProjectedPeriodofPerformance__c": 5,
+     "sbfProjectedPeriodofPerformanceStart__c": "2025-09-30",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2030-09-29",
+     "SystemModstamp": "2025-03-04T20:10:18.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "238220-Plumbing, Heating, and Air-Conditioning Contractors",
+      "Id": "a0QSJ000002PSWT2A4"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "J041-MAINT/REPAIR/REBUILD OF EQUIPMENT- REFRIGERATION, AIR CONDITIONING, AND AIR CIRCULATING EQUIPMENT",
+      "Id": "a0NSJ000001PXhK2AW"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "OFFICE OF FACILITIES SUPPORT",
+      "Id": "001SJ000009IvSrYAK"
+     }
+    },
+    {
+     "Id": "a0RSJ0000022f2j2AA",
+     "Name": "Fire Suppression Testing and Maintenance",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Canceled",
+     "Bureau__c": "001SJ000009K20WYAS",
+     "sbfShopCart_req__c": "BEP-25-0001",
+     "sbfPlaceofPerformanceState__c": "MD",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Order (under IDC, BPA, BOA, FSS, or GWAC)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSgn2AG",
+     "sbfPSCCode__c": "a0NSJ000001PXon2AG",
+     "sbfContractNumber__c": "2031ZA25F00043",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009IvSrYAK",
+     "Description__c": "Fire Suppression System Maintenance",
+     "sbfEstimatedTotalContractValue__c": "> $250K to < or = $750K",
+     "sbfTypeofSBSA__c": "SB",
+     "sbfSmallBusinessSetaside__c": "Yes",
+     "sbfCompetition__c": "Yes",
+     "sbfExtentCompeted__c": "Full and Open Competition with Set-aside After Exclusion of Sources (see FAR 6.2)",
+     "sbfFiscalYear_QtrforAward__c": "FY 2025 Q1",
+     "sbfProjectedContractVehicle__c": "Other, not listed here",
+     "sbfIncumbentVendorName__c": "001SJ00000P4itoYAB",
+     "sbfProjectedPeriodofPerformance__c": 5,
+     "sbfProjectedPeriodofPerformanceStart__c": "2024-11-01",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2029-10-31",
+     "sbfCloseDate__c": "2024-10-01",
+     "SystemModstamp": "2025-03-06T16:30:39.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "561210-Facilities Support Services",
+      "Id": "a0QSJ000002PSgn2AG"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "S202-HOUSEKEEPING- FIRE PROTECTION",
+      "Id": "a0NSJ000001PXon2AG"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "OFFICE OF FACILITIES SUPPORT",
+      "Id": "001SJ000009IvSrYAK"
+     }
+    },
+    {
+     "Id": "a0RSJ0000026ytC2AQ",
+     "Name": "AVB Maintenance and Repair",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20WYAS",
+     "sbfShopCart_req__c": "BEP-25-0013",
+     "sbfPlaceofPerformanceState__c": "DC",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Order (under IDC, BPA, BOA, FSS, or GWAC)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSZr2AO",
+     "sbfPSCCode__c": "a0NSJ000001PXhF2AW",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009IvT1YAK",
+     "Description__c": "Active Vehicle Barrier (AVB) Maintenance and Repair Services",
+     "sbfEstimatedTotalContractValue__c": "> $250K to < or = $750K",
+     "sbfSmallBusinessSetaside__c": "No",
+     "sbfCompetition__c": "Yes",
+     "sbfExtentCompeted__c": "Full and Open Competition Non-setaside (see FAR 6.1)",
+     "sbfListingID__c": "Current Contract Number",
+     "sbfSpecificID__c": "2031ZA20F00832",
+     "sbfFiscalYear_QtrforAward__c": "FY 2025 Q4",
+     "sbfProjectedContractVehicle__c": "GSA MAS",
+     "sbfIncumbentVendorName__c": "001SJ00000Pm7leYAB",
+     "sbfProjectedPeriodofPerformance__c": 5,
+     "sbfProjectedPeriodofPerformanceStart__c": "2025-09-30",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2030-09-29",
+     "SystemModstamp": "2025-03-06T16:05:58.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "332618-Other Fabricated Wire Product Manufacturing",
+      "Id": "a0QSJ000002PSZr2AO"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "J036-MAINT/REPAIR/REBUILD OF EQUIPMENT- SPECIAL INDUSTRY MACHINERY",
+      "Id": "a0NSJ000001PXhF2AW"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "OFFICE OF SECURITY",
+      "Id": "001SJ000009IvT1YAK"
+     }
+    }
+   ],
+   "simplifiedAcquisitionAwardData": [
+    {
+     "Id": "a0RSJ00000270LV2AY",
+     "Name": "Fire Extinguisher Maintenance",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20WYAS",
+     "sbfShopCart_req__c": "BEP-25-0014",
+     "sbfPlaceofPerformanceState__c": "DC",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Purchase Order (PO)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSgn2AG",
+     "sbfPSCCode__c": "a0NSJ000001PXhL2AW",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009IvSrYAK",
+     "Description__c": "Perform National Fire Protection Association (NFPA) required inspection, maintenance, testing, repair and replacement of the fire extinguishers in use at the BEP",
+     "sbfEstimatedTotalContractValue__c": "> $10K to < or = $250K",
+     "sbfTypeofSBSA__c": "SB",
+     "sbfSmallBusinessSetaside__c": "Yes",
+     "sbfCompetition__c": "Yes",
+     "sbfExtentCompeted__c": "Full and Open Competition with Set-aside After Exclusion of Sources (see FAR 6.2)",
+     "sbfListingID__c": "Current Contract Number",
+     "sbfSpecificID__c": "2031ZA21P00002",
+     "sbfFiscalYear_QtrforAward__c": "FY 2025 Q4",
+     "sbfProjectedContractVehicle__c": "Standalone Contract",
+     "sbfIncumbentVendorName__c": "001SJ00000PmCeuYAF",
+     "sbfProjectedPeriodofPerformance__c": 5,
+     "sbfProjectedPeriodofPerformanceStart__c": "2025-09-30",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2030-09-29",
+     "SystemModstamp": "2025-03-06T16:09:50.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "561210-Facilities Support Services",
+      "Id": "a0QSJ000002PSgn2AG"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "J042-MAINT/REPAIR/REBUILD OF EQUIP- FIRE FIGHTING/RESCUE/SAFETY EQUIP; ENVIRON PROTECT EQUIP/MATLS",
+      "Id": "a0NSJ000001PXhL2AW"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "OFFICE OF FACILITIES SUPPORT",
+      "Id": "001SJ000009IvSrYAK"
+     }
+    },
+    {
+     "Id": "a0RSJ000002AITx2AO",
+     "Name": "Survey Monkey Licenses Renewal",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Closed",
+     "Bureau__c": "001SJ000009K20WYAS",
+     "sbfShopCart_req__c": "BEP-25-0002",
+     "sbfPlaceofPerformanceState__c": "MD",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Purchase Order (PO)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSez2AG",
+     "sbfPSCCode__c": "a0NSJ000001PXSu2AO",
+     "sbfContractNumber__c": "2031ZB25P00001",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009IvSpYAK",
+     "Description__c": "Survey Monkey Licenses Renewal",
+     "sbfEstimatedTotalContractValue__c": "> $10K to < or = $250K",
+     "sbfSmallBusinessSetaside__c": "No",
+     "sbfCompetition__c": "Yes",
+     "sbfExtentCompeted__c": "Full and Open Competition Non-setaside (see FAR 6.1)",
+     "sbfFiscalYear_QtrforAward__c": "FY 2025 Q1",
+     "sbfProjectedContractVehicle__c": "Standalone Contract",
+     "sbfIncumbentVendorName__c": "001SJ00000Pm9M1YAJ",
+     "sbfProjectedPeriodofPerformance__c": 1,
+     "sbfProjectedPeriodofPerformanceStart__c": "2024-11-01",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2025-10-15",
+     "sbfCloseDate__c": "2024-10-01",
+     "SystemModstamp": "2025-03-11T18:53:01.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "513210-Software Publishers",
+      "Id": "a0QSJ000002PSez2AG"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "7A21-IT AND TELECOM - BUSINESS APPLICATION SOFTWARE (PERPETUAL LICENSE SOFTWARE)",
+      "Id": "a0NSJ000001PXSu2AO"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "OFFICE OF ENTERPRISE SOLUTIONS",
+      "Id": "001SJ000009IvSpYAK"
+     }
+    },
+    {
+     "Id": "a0RSJ000002AJoD2AW",
+     "Name": "Smartscope Calibration/Preventative Maintenance",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20WYAS",
+     "sbfShopCart_req__c": "BEP-25-0003",
+     "sbfPlaceofPerformanceState__c": "MD",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Purchase Order (PO)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSjA2AW",
+     "sbfPSCCode__c": "a0NSJ000001PXhF2AW",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009IvSmYAK",
+     "Description__c": "Smartscope Calibration/Preventative Maintenance",
+     "sbfEstimatedTotalContractValue__c": "> $10K to < or = $250K",
+     "sbfSmallBusinessSetaside__c": "No",
+     "sbfCompetition__c": "No",
+     "sbfFiscalYear_QtrforAward__c": "FY 2025 Q4",
+     "sbfProjectedContractVehicle__c": "Standalone Contract",
+     "sbfIncumbentVendorName__c": "001SJ00000PmNaEYAV",
+     "sbfProjectedPeriodofPerformance__c": 3,
+     "sbfProjectedPeriodofPerformanceStart__c": "2025-09-01",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2028-09-01",
+     "SystemModstamp": "2025-03-11T19:20:40.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "811210-Electronic and Precision Equipment Repair and Maintenance",
+      "Id": "a0QSJ000002PSjA2AW"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "J036-MAINT/REPAIR/REBUILD OF EQUIPMENT- SPECIAL INDUSTRY MACHINERY",
+      "Id": "a0NSJ000001PXhF2AW"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "OFFICE OF ENGRAVING",
+      "Id": "001SJ000009IvSmYAK"
+     }
+    }
+   ]
+  },
+  {
+   "Name": "INTERNAL REVENUE SERVICE",
+   "above250kData": [
+    {
+     "Id": "a0RSJ000001gt5Y2AQ",
+     "Name": "Career Service Awards",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20cYAC",
+     "sbfShopCart_req__c": "IRS-HCO1-28-002",
+     "sbfPlaceofPerformanceState__c": "DC",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Order (under IDC, BPA, BOA, FSS, or GWAC)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSbv2AG",
+     "sbfPSCCode__c": "a0NSJ000001PXTi2AO",
+     "sbfContractNumber__c": "2091JB23F00048",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009K9VNYA0",
+     "Description__c": "Plaque awards for employees with certain lengths of service (starting at 20 years and in increments of 5 years).",
+     "sbfEstimatedTotalContractValue__c": "> $250K to < or = $750K",
+     "sbfTypeofSBSA__c": "SB",
+     "sbfSmallBusinessSetaside__c": "Yes",
+     "sbfCompetition__c": "Yes",
+     "sbfExtentCompeted__c": "Full and Open Competition with Set-aside After Exclusion of Sources (see FAR 6.2)",
+     "sbfListingID__c": "Current Contract Number",
+     "sbfSpecificID__c": "2091JB-23-F-00048",
+     "sbfFiscalYear_QtrforAward__c": "FY 2028 Q2",
+     "sbfProjectedContractVehicle__c": "Other, not listed here",
+     "sbfIncumbentVendorName__c": "001SJ00000LXR2UYAX",
+     "sbfProjectedPeriodofPerformance__c": 5,
+     "sbfProjectedPeriodofPerformanceStart__c": "2028-02-01",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2033-01-31",
+     "SystemModstamp": "2025-03-04T20:10:18.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "339999-All Other Miscellaneous Manufacturing",
+      "Id": "a0QSJ000002PSbv2AG"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "7690-MISCELLANEOUS PRINTED MATTER",
+      "Id": "a0NSJ000001PXTi2AO"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "HUMAN CAPITAL OFFICER",
+      "Id": "001SJ000009K9VNYA0"
+     }
+    },
+    {
+     "Id": "a0RSJ000001gt5Z2AQ",
+     "Name": "Coaching Services  BPA",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20cYAC",
+     "sbfShopCart_req__c": "IRS-HCO1-27-004",
+     "sbfPlaceofPerformanceState__c": "DC",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Order (under IDC, BPA, BOA, FSS, or GWAC)",
+     "sbfProjectedContractType__c": "Labor Hour (see FAR 16.602)",
+     "sbfNAICSCode__c": "a0QSJ0000052SN72AM",
+     "sbfPSCCode__c": "a0NSJ000001PXpT2AW",
+     "sbfContractNumber__c": "2032H522A00014",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009K9VNYA0",
+     "Description__c": "BPA for exec coaching services",
+     "sbfEstimatedTotalContractValue__c": "> $5M to < or = $10M",
+     "sbfSmallBusinessSetaside__c": "No",
+     "sbfCompetition__c": "Yes",
+     "sbfExtentCompeted__c": "Full and Open Competition Non-setaside (see FAR 6.1)",
+     "sbfListingID__c": "Current Contract Number",
+     "sbfSpecificID__c": "2032H5-22-A-00014",
+     "sbfFiscalYear_QtrforAward__c": "FY 2027 Q4",
+     "sbfProjectedContractVehicle__c": "Other, not listed here",
+     "sbfIncumbentVendorName__c": "001SJ00000LXR2QYAX",
+     "sbfProjectedPeriodofPerformance__c": 5,
+     "sbfProjectedPeriodofPerformanceStart__c": "2027-09-09",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2032-09-09",
+     "SystemModstamp": "2025-03-04T20:10:18.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "611430-Professional and Management Development Training",
+      "Id": "a0QSJ0000052SN72AM"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "U009-EDUCATION/TRAINING- GENERAL",
+      "Id": "a0NSJ000001PXpT2AW"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "HUMAN CAPITAL OFFICER",
+      "Id": "001SJ000009K9VNYA0"
+     }
+    },
+    {
+     "Id": "a0RSJ000001gt5a2AA",
+     "Name": "Corporate Executive Board Membership",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20cYAC",
+     "sbfShopCart_req__c": "IRS-HCO1-26-003",
+     "sbfPlaceofPerformanceState__c": "DC",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Order (under IDC, BPA, BOA, FSS, or GWAC)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ0000052SRx2AM",
+     "sbfPSCCode__c": "a0NSJ000001PXpZ2AW",
+     "sbfContractNumber__c": "205AE921F00090",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009K9VNYA0",
+     "Description__c": "Annual  Memberships to CEB Leadership and Learning Community research and cooperative collaboration efforts.",
+     "sbfEstimatedTotalContractValue__c": "> $250K to < or = $750K",
+     "sbfSmallBusinessSetaside__c": "No",
+     "sbfCompetition__c": "Yes",
+     "sbfExtentCompeted__c": "Full and Open Competition Non-setaside (see FAR 6.1)",
+     "sbfListingID__c": "Current Contract Number",
+     "sbfSpecificID__c": "205AE9-21-F-00090",
+     "sbfFiscalYear_QtrforAward__c": "FY 2026 Q4",
+     "sbfProjectedContractVehicle__c": "Other, not listed here",
+     "sbfIncumbentVendorName__c": "001SJ00000LXR2gYAH",
+     "sbfProjectedPeriodofPerformance__c": 5,
+     "sbfProjectedPeriodofPerformanceStart__c": "2026-09-01",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2031-08-31",
+     "SystemModstamp": "2025-03-04T20:10:18.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "519210-Libraries and Archives",
+      "Id": "a0QSJ0000052SRx2AM"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "U099-EDUCATION/TRAINING- OTHER",
+      "Id": "a0NSJ000001PXpZ2AW"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "HUMAN CAPITAL OFFICER",
+      "Id": "001SJ000009K9VNYA0"
+     }
+    }
+   ],
+   "micropurchaseAwardData": [
+    {
+     "Id": "a0RSJ000001hKqK2AU",
+     "Name": "1099 Pro Enterprise SW",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20cYAC",
+     "sbfShopCart_req__c": "IRS-EOps-11079",
+     "sbfPlaceofPerformanceState__c": "PA",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Order (under IDC, BPA, BOA, FSS, or GWAC)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSgM2AW",
+     "sbfPSCCode__c": "a0NSJ000001PXSu2AO",
+     "sbfContractNumber__c": "2032H523F00236",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009IvTgYAK",
+     "Description__c": "NEW DECISION SIMULATOR SW - Option Year 2/4\nDecision Simulator provides an integrated environment for development, authoring and testing multiple methods can be and is used for rule creation and management, including decision trees, scorecards,",
+     "sbfEstimatedTotalContractValue__c": "< or = $10K",
+     "sbfTypeofSBSA__c": "SB",
+     "sbfSmallBusinessSetaside__c": "Yes",
+     "sbfCompetition__c": "Yes",
+     "sbfExtentCompeted__c": "Full and Open Competition with Set-aside After Exclusion of Sources (see FAR 6.2)",
+     "sbfListingID__c": "Current Contract Number",
+     "sbfSpecificID__c": "2032H5-23-F-00236",
+     "sbfFiscalYear_QtrforAward__c": "FY 2025 Q3",
+     "sbfProjectedContractVehicle__c": "Other, not listed here",
+     "sbfIncumbentVendorName__c": "001SJ00000LXR2jYAH",
+     "sbfProjectedPeriodofPerformance__c": 1,
+     "sbfProjectedPeriodofPerformanceStart__c": "2025-04-01",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2026-03-31",
+     "SystemModstamp": "2025-03-04T20:10:18.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "541519-Other Computer Related Services",
+      "Id": "a0QSJ000002PSgM2AW"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "7A21-IT AND TELECOM - BUSINESS APPLICATION SOFTWARE (PERPETUAL LICENSE SOFTWARE)",
+      "Id": "a0NSJ000001PXSu2AO"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "CHIEF INFORMATION OFFICER",
+      "Id": "001SJ000009IvTgYAK"
+     }
+    }
+   ],
+   "newOppData": [],
+   "recompeteOppData": [
+    {
+     "Id": "a0RSJ000001gt5S2AQ",
+     "Name": "Antenna Site Lease SS1",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20cYAC",
+     "sbfShopCart_req__c": "IRS-CIDV-27-002",
+     "sbfPlaceofPerformanceState__c": "FL",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Purchase Order (PO)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSgn2AG",
+     "sbfPSCCode__c": "a0NSJ000001PXrX2AW",
+     "sbfContractNumber__c": "2043FY23P00107",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009K9VJYA0",
+     "Description__c": "Antenna Site Lease",
+     "sbfEstimatedTotalContractValue__c": "> $10K to < or = $250K",
+     "sbfSmallBusinessSetaside__c": "No",
+     "sbfCompetition__c": "No",
+     "sbfListingID__c": "Current Contract Number",
+     "sbfSpecificID__c": "2043FY-23-P-00107",
+     "sbfFiscalYear_QtrforAward__c": "FY 2027 Q2",
+     "sbfProjectedContractVehicle__c": "Other, not listed here",
+     "sbfIncumbentVendorName__c": "001SJ00000LXR36YAH",
+     "sbfProjectedPeriodofPerformance__c": 4,
+     "sbfProjectedPeriodofPerformanceStart__c": "2027-04-01",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2031-03-31",
+     "SystemModstamp": "2025-03-04T20:10:18.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "561210-Facilities Support Services",
+      "Id": "a0QSJ000002PSgn2AG"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "X1BG-LEASE/RENTAL OF ELECTRONIC AND COMMUNICATIONS FACILITIES",
+      "Id": "a0NSJ000001PXrX2AW"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "CRIMINAL INVESTIGATION",
+      "Id": "001SJ000009K9VJYA0"
+     }
+    },
+    {
+     "Id": "a0RSJ000001gt5T2AQ",
+     "Name": "Antenna Site Lease SS2",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20cYAC",
+     "sbfShopCart_req__c": "IRS-CIDV-28-001",
+     "sbfPlaceofPerformanceState__c": "Puerto Rico",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Purchase Order (PO)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSal2AG",
+     "sbfPSCCode__c": "a0NSJ000001PXrX2AW",
+     "sbfContractNumber__c": "2043FY23P00088",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009K9VJYA0",
+     "Description__c": "Antenna Site Lease",
+     "sbfEstimatedTotalContractValue__c": "> $10K to < or = $250K",
+     "sbfTypeofSBSA__c": "SB",
+     "sbfSmallBusinessSetaside__c": "Yes",
+     "sbfCompetition__c": "No",
+     "sbfListingID__c": "Current Contract Number",
+     "sbfSpecificID__c": "2043FY-23-P-00088",
+     "sbfFiscalYear_QtrforAward__c": "FY 2028 Q2",
+     "sbfProjectedContractVehicle__c": "Other, not listed here",
+     "sbfIncumbentVendorName__c": "001SJ00000LXR2VYAX",
+     "sbfProjectedPeriodofPerformance__c": 1,
+     "sbfProjectedPeriodofPerformanceStart__c": "2028-04-01",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2029-03-31",
+     "SystemModstamp": "2025-03-04T20:10:18.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "334220-Radio and Television Broadcasting and Wireless Communications Equipment Manufacturing",
+      "Id": "a0QSJ000002PSal2AG"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "X1BG-LEASE/RENTAL OF ELECTRONIC AND COMMUNICATIONS FACILITIES",
+      "Id": "a0NSJ000001PXrX2AW"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "CRIMINAL INVESTIGATION",
+      "Id": "001SJ000009K9VJYA0"
+     }
+    },
+    {
+     "Id": "a0RSJ000001gt5U2AQ",
+     "Name": "Appeals Customer Satisfaction Survey SS1",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20cYAC",
+     "sbfShopCart_req__c": "IRS-APPZ-26-002",
+     "sbfPlaceofPerformanceState__c": "DC",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Blanket Purchase Agreement (BPA)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSgN2AW",
+     "sbfPSCCode__c": "a0NSJ000001PXnu2AG",
+     "sbfContractNumber__c": "2032H821F00079",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009K9VEYA0",
+     "Description__c": "Customer Satisfaction Survey SS1",
+     "sbfEstimatedTotalContractValue__c": "> $10K to < or = $250K",
+     "sbfSmallBusinessSetaside__c": "No",
+     "sbfCompetition__c": "Yes",
+     "sbfExtentCompeted__c": "Full and Open Competition Non-setaside (see FAR 6.1)",
+     "sbfListingID__c": "Current Contract Number",
+     "sbfSpecificID__c": "2032H8-21-F-00079",
+     "sbfFiscalYear_QtrforAward__c": "FY 2026 Q2",
+     "sbfProjectedContractVehicle__c": "Other, not listed here",
+     "sbfIncumbentVendorName__c": "001SJ00000LXR2oYAH",
+     "sbfProjectedPeriodofPerformance__c": 1,
+     "sbfProjectedPeriodofPerformanceStart__c": "2026-04-01",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2027-03-31",
+     "SystemModstamp": "2025-03-04T20:10:18.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "541611-Administrative Management and General Management Consulting Services",
+      "Id": "a0QSJ000002PSgN2AW"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "R408-SUPPORT- PROFESSIONAL: PROGRAM MANAGEMENT/SUPPORT",
+      "Id": "a0NSJ000001PXnu2AG"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "APPEALS",
+      "Id": "001SJ000009K9VEYA0"
+     }
+    }
+   ],
+   "simplifiedAcquisitionAwardData": [
+    {
+     "Id": "a0RSJ000001gt5S2AQ",
+     "Name": "Antenna Site Lease SS1",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20cYAC",
+     "sbfShopCart_req__c": "IRS-CIDV-27-002",
+     "sbfPlaceofPerformanceState__c": "FL",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Purchase Order (PO)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSgn2AG",
+     "sbfPSCCode__c": "a0NSJ000001PXrX2AW",
+     "sbfContractNumber__c": "2043FY23P00107",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009K9VJYA0",
+     "Description__c": "Antenna Site Lease",
+     "sbfEstimatedTotalContractValue__c": "> $10K to < or = $250K",
+     "sbfSmallBusinessSetaside__c": "No",
+     "sbfCompetition__c": "No",
+     "sbfListingID__c": "Current Contract Number",
+     "sbfSpecificID__c": "2043FY-23-P-00107",
+     "sbfFiscalYear_QtrforAward__c": "FY 2027 Q2",
+     "sbfProjectedContractVehicle__c": "Other, not listed here",
+     "sbfIncumbentVendorName__c": "001SJ00000LXR36YAH",
+     "sbfProjectedPeriodofPerformance__c": 4,
+     "sbfProjectedPeriodofPerformanceStart__c": "2027-04-01",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2031-03-31",
+     "SystemModstamp": "2025-03-04T20:10:18.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "561210-Facilities Support Services",
+      "Id": "a0QSJ000002PSgn2AG"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "X1BG-LEASE/RENTAL OF ELECTRONIC AND COMMUNICATIONS FACILITIES",
+      "Id": "a0NSJ000001PXrX2AW"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "CRIMINAL INVESTIGATION",
+      "Id": "001SJ000009K9VJYA0"
+     }
+    },
+    {
+     "Id": "a0RSJ000001gt5T2AQ",
+     "Name": "Antenna Site Lease SS2",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20cYAC",
+     "sbfShopCart_req__c": "IRS-CIDV-28-001",
+     "sbfPlaceofPerformanceState__c": "Puerto Rico",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Purchase Order (PO)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSal2AG",
+     "sbfPSCCode__c": "a0NSJ000001PXrX2AW",
+     "sbfContractNumber__c": "2043FY23P00088",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009K9VJYA0",
+     "Description__c": "Antenna Site Lease",
+     "sbfEstimatedTotalContractValue__c": "> $10K to < or = $250K",
+     "sbfTypeofSBSA__c": "SB",
+     "sbfSmallBusinessSetaside__c": "Yes",
+     "sbfCompetition__c": "No",
+     "sbfListingID__c": "Current Contract Number",
+     "sbfSpecificID__c": "2043FY-23-P-00088",
+     "sbfFiscalYear_QtrforAward__c": "FY 2028 Q2",
+     "sbfProjectedContractVehicle__c": "Other, not listed here",
+     "sbfIncumbentVendorName__c": "001SJ00000LXR2VYAX",
+     "sbfProjectedPeriodofPerformance__c": 1,
+     "sbfProjectedPeriodofPerformanceStart__c": "2028-04-01",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2029-03-31",
+     "SystemModstamp": "2025-03-04T20:10:18.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "334220-Radio and Television Broadcasting and Wireless Communications Equipment Manufacturing",
+      "Id": "a0QSJ000002PSal2AG"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "X1BG-LEASE/RENTAL OF ELECTRONIC AND COMMUNICATIONS FACILITIES",
+      "Id": "a0NSJ000001PXrX2AW"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "CRIMINAL INVESTIGATION",
+      "Id": "001SJ000009K9VJYA0"
+     }
+    },
+    {
+     "Id": "a0RSJ000001gt5U2AQ",
+     "Name": "Appeals Customer Satisfaction Survey SS1",
+     "Active__c": true,
+     "sbfTypeofRequirement__c": "Recompete",
+     "sbfAcquisitionPhase__c": "Market Research",
+     "Bureau__c": "001SJ000009K20cYAC",
+     "sbfShopCart_req__c": "IRS-APPZ-26-002",
+     "sbfPlaceofPerformanceState__c": "DC",
+     "sbfPlaceofPerformanceCountry__c": "United States",
+     "sbfProjectedAwardType__c": "Blanket Purchase Agreement (BPA)",
+     "sbfProjectedContractType__c": "Fixed-Price (see FAR 16.2)",
+     "sbfNAICSCode__c": "a0QSJ000002PSgN2AW",
+     "sbfPSCCode__c": "a0NSJ000001PXnu2AG",
+     "sbfContractNumber__c": "2032H821F00079",
+     "sbfAgency__c": "Treasury",
+     "sbfProgramOffice__c": "001SJ000009K9VEYA0",
+     "Description__c": "Customer Satisfaction Survey SS1",
+     "sbfEstimatedTotalContractValue__c": "> $10K to < or = $250K",
+     "sbfSmallBusinessSetaside__c": "No",
+     "sbfCompetition__c": "Yes",
+     "sbfExtentCompeted__c": "Full and Open Competition Non-setaside (see FAR 6.1)",
+     "sbfListingID__c": "Current Contract Number",
+     "sbfSpecificID__c": "2032H8-21-F-00079",
+     "sbfFiscalYear_QtrforAward__c": "FY 2026 Q2",
+     "sbfProjectedContractVehicle__c": "Other, not listed here",
+     "sbfIncumbentVendorName__c": "001SJ00000LXR2oYAH",
+     "sbfProjectedPeriodofPerformance__c": 1,
+     "sbfProjectedPeriodofPerformanceStart__c": "2026-04-01",
+     "sbfProjectedPeriodofPerformanceEnd__c": "2027-03-31",
+     "SystemModstamp": "2025-03-04T20:10:18.000Z",
+     "sbfNAICSCode__r": {
+      "SBF_NAICS_Description__c": "541611-Administrative Management and General Management Consulting Services",
+      "Id": "a0QSJ000002PSgN2AW"
+     },
+     "sbfPSCCode__r": {
+      "sbfPSCCodeandDefinition__c": "R408-SUPPORT- PROFESSIONAL: PROGRAM MANAGEMENT/SUPPORT",
+      "Id": "a0NSJ000001PXnu2AG"
+     },
+     "sbfProgramOffice__r": {
+      "Name": "APPEALS",
+      "Id": "001SJ000009K9VEYA0"
+     }
+    }
+   ]
+  }
+ ]
+}

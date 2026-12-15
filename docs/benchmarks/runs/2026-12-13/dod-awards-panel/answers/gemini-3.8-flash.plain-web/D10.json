@@ -1,0 +1,13 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **N0018927DW001** (or N00189-27-D-W001) was awarded to **Core Services Group Inc.** (based in Virginia Beach, Virginia) [awardtape.com].\n\n### Contract Value & Details:\n* **Announced Award Value:** **$23,873,454** (approx. $23.9 million) [awardtape.com].\n* **Potential Maximum Value / Ceiling:** Contract notices and procurement tracking (e.g., SAM.gov) list an overall vehicle ceiling of up to **$263,855,666** (approx. $263.9 million) [avocolab.com, matchawards.com].\n* **Awarding Agency:** U.S. Navy / Naval Supply Systems Command (NAVSUP) Fleet Logistics Center Norfolk [awardtape.com].\n* **Scope of Work:** A firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) contract providing technical and analytical support to the Navy’s Operational Test and Evaluation Force (OPTEVFOR) and Air Test and Evaluation Squadron One (VX-1) [awardtape.com].",
+ "extracted": "Core Services Group Inc. | $23,873,454 | UNKNOWN | awardtape.com",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.01093365,
+ "seconds": 7.815,
+ "error": null
+}

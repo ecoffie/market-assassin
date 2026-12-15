@@ -3,7 +3,7 @@
  * header that is honored (TRACE_EVENTS is false there), and every production call keeps reasoning_effort 'none'.
  */
 import { describe, it, expect } from 'vitest';
-import { openAiChatParams } from './planner-config';
+import { openAiChatParams, OPENAI_REASONING_HEADROOM } from './planner-config';
 import { STAGING_MODEL_CONFIGS, stagingModelConfig } from './staging-model-config';
 
 describe('openAiChatParams reasoning effort', () => {
@@ -13,6 +13,13 @@ describe('openAiChatParams reasoning effort', () => {
   it('sends the named effort when one is given', () => {
     expect(openAiChatParams('gpt-6.1-terra', { temperature: 0.2, maxTokens: 100, reasoningEffort: 'low' })).toMatchObject({ reasoning_effort: 'low' });
     expect(openAiChatParams('gpt-6-luna', { temperature: 0.2, maxTokens: 100, reasoningEffort: 'medium' })).toMatchObject({ reasoning_effort: 'medium' });
+  });
+  it('gives a reasoning answer headroom above the text budget, like the Claude arms (Neon re-review)', () => {
+    // Reasoning tokens count against max_completion_tokens: without headroom luna-medium had 2048 for thinking AND text.
+    expect(openAiChatParams('gpt-6-luna', { temperature: 0.2, maxTokens: 2048, reasoningEffort: 'medium' })).toEqual({ max_completion_tokens: 2048 + OPENAI_REASONING_HEADROOM, reasoning_effort: 'medium' });
+    expect(openAiChatParams('gpt-6.1-terra', { temperature: 0.2, maxTokens: 2048, reasoningEffort: 'low' })).toMatchObject({ max_completion_tokens: 2048 + OPENAI_REASONING_HEADROOM });
+    // Effort 'none' (every production call, and the planner) keeps the exact budget.
+    expect(openAiChatParams('gpt-6-luna', { temperature: 0.2, maxTokens: 2048, reasoningEffort: 'none' })).toEqual({ max_completion_tokens: 2048, reasoning_effort: 'none' });
   });
   it('never sends reasoning_effort to gpt-4o, even when asked', () => {
     expect(openAiChatParams('gpt-4o', { temperature: 0.2, maxTokens: 100, reasoningEffort: 'medium' })).toEqual({ temperature: 0.2, max_tokens: 100 });
@@ -73,3 +80,12 @@ describe('benchmark staging configs: research model (preview only)', () => {
   });
 });
 
+
+describe('plannerClaudeEffort (standard chat, 2026-12-13)', () => {
+  it('a planner call that must use a named tool runs without effort, so the forcing holds on a Claude arm', async () => {
+    const { plannerClaudeEffort } = await import('./staging-model-config');
+    expect(plannerClaudeEffort('medium', 'find_opportunities')).toBeUndefined();
+    expect(plannerClaudeEffort('medium', null)).toBe('medium');
+    expect(plannerClaudeEffort(undefined, 'schedule_market_search')).toBeUndefined();
+  });
+});

@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up federal contract records, and I don't have a reliable record of this contract number, so I can't tell you the winner or the amount.\n\nYou can find it in these public databases:\n\n- **USAspending.gov**: Search by the contract number (PIID). It shows the recipient, obligated amount, period of performance, and awarding office.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for contract action reports, including the vendor name, DUNS/UEI, and award value. Searching by PIID works here too.\n- **SAM.gov**: Useful for contract opportunities and award notices, and for confirming a vendor's registration.\n- **defense.gov contract announcements**: DoD publishes daily awards over $7.5 million, though not every contract appears there.\n\nThe prefix W519 is an Army contracting office code, so the Army Contracting Command is the likely issuing office. If you find the record, check whether the amount is the base award, the total including options, or the current obligated amount, since these often differ.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00039190000000000004,
+ "seconds": 4.296,
+ "error": null
+}

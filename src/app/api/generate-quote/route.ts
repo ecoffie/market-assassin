@@ -56,6 +56,8 @@ Return just the quote text, nothing else.`;
     // Groq → Claude → OpenAI → Grok fallback chain (no single-provider failure).
     const { text } = await callLLM({
       system: 'You extract powerful, shareable quotes from LinkedIn posts.',
+      // A reply cut off at the token ceiling is a failed attempt (next provider), never shown or stored as complete.
+      requireComplete: true,
       user: prompt,
       maxTokens: 200,
       temperature: 0.7,

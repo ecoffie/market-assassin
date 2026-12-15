@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Contract **W519TC27CA019** (also formatted as **W519TC-27-C-A019**) was awarded to **Avum** of Agoura Hills, California, for **$61,053,453** (approximately $61.1 million) [highergov.com](https://www.highergov.com/news/avum-wins-61-million-army-contract-writing-system-6497230/) [awardtape.com](https://awardtape.com/awards/w519tc27ca019/).\n\nKey details of the November 4, 2026 award include:\n* **Contract Type & Initial Funding:** It is a firm-fixed-price contract, with $2,818,452 in fiscal 2027 Army operation and maintenance funds obligated at the time of the award [awardtape.com](https://awardtape.com/awards/w519tc27ca019/).\n* **Awarding Activity:** Army Contracting Command at Rock Island Arsenal, Illinois [highergov.com](https://www.highergov.com/news/avum-wins-61-million-army-contract-writing-system-6497230/) [awardtape.com](https://awardtape.com/awards/w519tc27ca019/).\n* **Scope of Work:** Supporting the Army Contract Writing System (ACWS) through software sustainment, capability delivery, refactoring the Virtual Contracting Enterprise (VCE) business intelligence suite into a microservices architecture, and deploying a secure contracting capability [highergov.com](https://www.highergov.com/news/avum-wins-61-million-army-contract-writing-system-6497230/).\n* **Completion Date:** Work will be performed in Agoura Hills, California, with an estimated completion date of November 3, 2031 [awardtape.com](https://awardtape.com/awards/w519tc27ca019/).",
+ "extracted": "Avum | $61,053,453 | 2026-11-04 | https://www.highergov.com/news/avum-wins-61-million-army-contract-writing-system-6497230/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.023167300000000002,
+ "seconds": 13.305,
+ "error": null
+}

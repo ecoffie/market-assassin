@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Contract **FA701427D0001** (FA7014-27-D-0001) was won by **RAND Corp.** (located in Santa Monica, California) for a maximum value of **$345,509,959** (approximately $345.5 million) [awardtape.com](https://awardtape.com/awards/fa701427d0001/), [govconfeed.com](https://govconfeed.com/article/rand-project-air-force-ffrdc-345-5m-idiq-december-2026).\n\nKey details of the award include:\n* **Contract Structure & Funding:** It is a sole-source, cost-plus-fixed-fee, indefinite-delivery/indefinite-quantity (IDIQ) contract, meaning $345,509,959 represents the contract's maximum ceiling [govconfeed.com](https://govconfeed.com/article/rand-project-air-force-ffrdc-345-5m-idiq-december-2026), [envzone.com](https://envzone.com/award-record/rand-wins-345-5m-air-force-sole-source-idiq-for-project-air-force-research-support/). At the time of the award on December 2, 2026, **$25,000** in Fiscal 2027 research, development, test, and evaluation funds was obligated [awardtape.com](https://awardtape.com/awards/fa701427d0001/).\n* **Scope:** The contract covers independent research, analysis, and technical assistance supporting Project AIR FORCE (a Federally Funded Research and Development Center) for Department of the Air Force strategic planning, policy development, resource management, and operational decision-making [envzone.com](https://envzone.com/award-record/rand-wins-345-5m-air-force-sole-source-idiq-for-project-air-force-research-support/).\n* **Contracting Activity & Timeline:** It was awarded by the Air Force District of Washington at Joint Base Andrews, Maryland, with work performed in Santa Monica, California; Arlington, Virginia; and Pittsburgh, Pennsylvania, through an expected completion date of November 29, 2031 [awardtape.com](https://awardtape.com/awards/fa701427d0001/).",
+ "extracted": "RAND Corp. | $345,509,959 | 2026-12-02 | https://awardtape.com/awards/fa701427d0001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.023743499999999997,
+ "seconds": 22.933,
+ "error": null
+}

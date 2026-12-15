@@ -1,0 +1,13 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is currently **no record of DoD contract N3220527C1207**, and it has not been awarded. \n\nUnder the Department of Defense's procurement numbering system (PIID):\n* **N32205** is the activity address code (DoDAAC) for the **U.S. Navy's Military Sealift Command (MSC)**.\n* The following two digits (**27**) denote the **Fiscal Year** in which the contract is awarded (FY 2027). \n\nBecause Fiscal Year 2027 has not yet begun, a contract with this number does not exist. \n\nIf this was a typo for an earlier fiscal year (such as FY17: **N3220517C1207**, FY21: **N3220521C1207**, or FY23: **N3220523C1207**), please check the number and provide the corrected code.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0063986500000000005,
+ "seconds": 11.437,
+ "error": null
+}

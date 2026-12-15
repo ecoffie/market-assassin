@@ -1,0 +1,11 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Northrop Grumman Corp. | $29,219,125 | 2026-10-02 | https://ebs.publicnow.com/view/1528CE21C3BD7C797528E2E9225A9247688DF53E ([ebs.publicnow.com](https://ebs.publicnow.com/view/1528CE21C3BD7C797528E2E9225A9247688DF53E?utm_source=openai))",
+ "cost_usd": 0.05887225,
+ "seconds": 8.758,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D42",
+ "piid": "W912CH27DA111",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify a winner or dollar amount for **W912CH27DA111**. In DoD contract numbers, **“27” usually denotes fiscal year 2027**, so the number may be a typo or may not yet have a public award record. If you share where you found it—or confirm the contract number—I can help identify the award.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003409,
+ "seconds": 5.17,
+ "error": null
+}

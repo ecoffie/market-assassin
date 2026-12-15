@@ -191,7 +191,7 @@ export function checkClaims(text: string, evidence: string[], today: string): Cl
 
 /** The rewrite instruction for a revise step (tools off). */
 export function claimRewriteNote(issues: ClaimIssue[]): string {
-  return `These claims in your answer contradict this turn's records: ${issues.map((i) => i.correction).join(' ')} Rewrite the answer so every claim matches the records (pitch on capability and past work where a set-aside claim was wrong). Do not call tools.`;
+  return `These claims in your answer contradict this turn's records: ${issues.map((i) => i.correction).join(' ')} Rewrite the answer so every claim matches the records (pitch on capability and past work where a set-aside claim was wrong). Keep every citation marker [n] as written. Do not call tools.`;
 }
 
 /** The correction block when a claim survives the rewrite: honest, deterministic, shown first. */

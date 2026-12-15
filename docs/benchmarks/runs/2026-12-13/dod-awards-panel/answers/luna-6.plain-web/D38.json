@@ -1,0 +1,13 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**TKTMJ, Inc.** won DoD contract **W912P827CA003** for **$53,254,517**. The award was posted November 10, 2026. ([sam.gov](https://sam.gov/workspace/contract/opp/7cd327e1ca7d4285be3c319d3ee4ddbd/view?utm_source=openai))",
+ "extracted": "TKTMJ, Inc. | $53,254,517 | 2026-11-10 | https://sam.gov/workspace/contract/opp/7cd327e1ca7d4285be3c319d3ee4ddbd/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010721149999999999,
+ "seconds": 4.991,
+ "error": null
+}

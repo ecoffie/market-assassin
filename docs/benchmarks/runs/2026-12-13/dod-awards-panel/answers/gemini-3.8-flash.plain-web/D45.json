@@ -1,0 +1,13 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **FA2384-27-C-B002** was awarded to **Applied Research Associates, Inc.** (based in Albuquerque, New Mexico) for **$65,514,830** [awardtape.com](https://awardtape.com/awards/fa238427cb002/). \n\nKey details of the award:\n* **Contract Type:** Cost-plus-fixed-fee [awardtape.com](https://awardtape.com/awards/fa238427cb002/)\n* **Project Scope:** Optical radiation bioeffects and safety II (research on directed energy-based devices and systems) [awardtape.com](https://awardtape.com/awards/fa238427cb002/)\n* **Contracting Activity:** Air Force Research Laboratory (AFRL), Wright-Patterson Air Force Base, Ohio [awardtape.com](https://awardtape.com/awards/fa238427cb002/)\n* **Performance Location:** Joint Base San Antonio-Fort Sam Houston, Texas [awardtape.com](https://awardtape.com/awards/fa238427cb002/)\n* **Estimated Completion Date:** December 1, 2029 [awardtape.com](https://awardtape.com/awards/fa238427cb002/)",
+ "extracted": "Applied Research Associates, Inc. | 65514830 | UNKNOWN | https://awardtape.com/awards/fa238427cb002/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.009713550000000001,
+ "seconds": 4.39,
+ "error": null
+}

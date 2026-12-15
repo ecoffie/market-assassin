@@ -1,0 +1,13 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Northrop Grumman Corp.** won contract **N00024-26-C-5207** for **$29,219,125**. If all options are exercised, its cumulative value could reach **$103,629,832**.\n\nThe Navy awarded the contract on September 30, 2026, for production and support of the AN/WSN-12 Inertial Navigation System. ([forth.news](https://www.forth.news/lists/dod/Cfe8jNZnAYokgT86t58gA?utm_source=openai))",
+ "extracted": "Northrop Grumman Corp. | $29,219,125 | 2026-09-30 | https://www.forth.news/lists/dod/Cfe8jNZnAYokgT86t58gA?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.036163,
+ "seconds": 8.147,
+ "error": null
+}

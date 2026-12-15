@@ -1,0 +1,13 @@
+{
+ "id": "D42",
+ "piid": "W912CH27DA111",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "General Dynamics Land Systems Inc. won the Department of Defense contract W912CH27DA111 for $332.5 million [awardtape.com](https://awardtape.com/awards/w912ch27da111/). The contract is for sustainment services for the Stryker family of vehicles, including total package fielding, deprocessing, new equipment training, and field-level maintenance support [highergov.com](https://www.highergov.com/news/general-dynamics-land-systems-wins-333-million-ar-6500443/).",
+ "extracted": "General Dynamics Land Systems Inc. | 332500000 | UNKNOWN | https://awardtape.com/awards/w912ch27da111/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0077582,
+ "seconds": 4.219,
+ "error": null
+}

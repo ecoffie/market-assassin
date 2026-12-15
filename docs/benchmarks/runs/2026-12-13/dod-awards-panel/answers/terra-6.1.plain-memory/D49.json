@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably identify the awardee or contract amount without access to the award record. You can search for **N61177-26-C-2307** on [USAspending.gov](https://www.usaspending.gov/search) or share a link to the record for me to interpret.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0019421,
+ "seconds": 10.271,
+ "error": null
+}

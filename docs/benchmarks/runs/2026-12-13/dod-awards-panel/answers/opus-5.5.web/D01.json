@@ -1,0 +1,11 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "AHNTECH Inc. | 30000000 | 2026-10-01 | https://www.war.gov/News/Contracts/Contract/Article/4616977/contracts-for-oct-1-2026/",
+ "cost_usd": 0.297748,
+ "seconds": 17.896,
+ "error": null
+}

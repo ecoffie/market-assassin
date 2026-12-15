@@ -1,0 +1,13 @@
+{
+ "id": "D35",
+ "piid": "N0002427C4441",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "BAE Systems Maritime Solutions Inc. (also referred to as BAE Systems Maritime Solutions San Diego Inc.) won the Department of Defense contract N0002427C4441 for $56,639,711. The contract is a firm-fixed-price action for maintenance, modernization, and repair of USS Cincinnati (LCS 20) during the Fiscal Year 2027 Docking Selected Restricted Availability (DSRA). If all options are exercised, the cumulative value of the contract could reach $60,385,105 [primerfp.com](https://primerfp.com/intel/awards/2026-11-06/piid%3AN0002427C4441).",
+ "extracted": "BAE Systems Maritime Solutions Inc. | $56,639,711 | 2026-11-06 | https://primerfp.com/intel/awards/2026-11-06/piid%3AN0002427C4441",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0081092,
+ "seconds": 6.645,
+ "error": null
+}

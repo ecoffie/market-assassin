@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { ungroundedFigures, plainNumbersIn } from './figure-grounding';
+import { ungroundedFigures, plainNumbersIn, ungroundedFiguresInText } from './figure-grounding';
+import { ungroundedContactsInText, redactUngroundedContacts } from './figure-grounding';
 import { evaluateDecision } from './evaluator';
 import type { AnalystDecision } from './analyst';
 
@@ -98,5 +99,51 @@ describe('Mindy\'s own contract values (plain JSON numbers in tool results) are 
   it('plain numbers inside identifiers and dates are not values', () => {
     expect(plainNumbersIn('piid W912PL26C4200 date 2026-11-20 uei ABC123DEF456 value 25000')).toEqual([25000]);
     expect(plainNumbersIn('{"naics_code":"541810","zip":"20001","amount":"1,234,567","obligated":"98765.5"}')).toEqual([1234567, 98765.5]);
+  });
+});
+
+describe('ungroundedContactsInText (A1 bench:B3)', () => {
+  const ev = '{"office":"USACE OSBP","email":"jane.doe@usace.army.mil","phone":"(202) 555-0142","alt":"2025550199"}';
+  it('a phone in no result is named', () => {
+    expect(ungroundedContactsInText('Call the Army OSBP at 703-555-0100.', ev)).toEqual(['703-555-0100']);
+  });
+  it('a returned phone matches whatever the punctuation, including a bare 10-digit value', () => {
+    expect(ungroundedContactsInText('Call 202.555.0142 or (202) 555-0199.', ev)).toEqual([]);
+  });
+  it('an email with a dropped subdomain is a different address', () => {
+    expect(ungroundedContactsInText('Email jane.doe@army.mil.', ev)).toEqual(['jane.doe@army.mil']);
+  });
+  it('a returned email matches case-insensitively', () => {
+    expect(ungroundedContactsInText('Email Jane.Doe@USACE.army.mil.', ev)).toEqual([]);
+  });
+  it('dollar amounts, dates and contract numbers are not phones', () => {
+    expect(ungroundedContactsInText('W912EQ24P0035 for $1,302,252.96 ends 2027-09-07; NAICS 561320.', ev)).toEqual([]);
+  });
+  it('redaction replaces each untraced value', () => {
+    expect(redactUngroundedContacts('Call 703-555-0100 today.', ev).text).toBe('Call (contact detail not verified) today.');
+  });
+  it('unformatted phones in the answer are checked too (Codex review)', () => {
+    expect(ungroundedContactsInText('Call 7035550100 or +17035550101.', ev)).toEqual(['7035550100', '+17035550101']);
+    expect(ungroundedContactsInText('Call 2025550142.', ev)).toEqual([]);
+  });
+  it('a long amount or id is not a bare phone', () => {
+    expect(ungroundedContactsInText('Obligated $12345678901 under id 123456789012 and $7035550100.', ev)).toEqual([]);
+  });
+  it('redaction never cuts into a grounded address that contains an untraced one (Codex review)', () => {
+    const e2 = 'mary.jane@army.mil';
+    expect(redactUngroundedContacts('Use jane@army.mil or mary.jane@army.mil.', e2).text).toBe('Use (contact detail not verified) or mary.jane@army.mil.');
+  });
+});
+
+describe('small amounts in tool data (gate re-run 2026-12-13, r10:R7)', () => {
+  const pricing = JSON.stringify({ result_state: 'results', median: 44.08, small_business_median: 43.93, by_title: [{ title: 'Material Handler', median: 38.385, vendor_average: 44.38875 }] });
+  it('JSON price fields and cents ground the stated rates, with rounding either way', () => {
+    expect(ungroundedFiguresInText('Median $44.08; small business $43.93; Material Handler $38.39 (vendor average $44.39); also $38.385.', pricing)).toEqual([]);
+  });
+  it('a rate that is not in the data is still flagged', () => {
+    expect(ungroundedFiguresInText('Median $52.17.', pricing)).toEqual(['$52.17']);
+  });
+  it('an id or a code is never read as a small amount', () => {
+    expect(ungroundedFiguresInText('About $541.', '{"naics":"541611","piid":"W912EQ-19-D-0001"}')).toEqual(['$541']);
   });
 });

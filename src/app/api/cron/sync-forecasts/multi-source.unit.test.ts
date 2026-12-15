@@ -87,7 +87,9 @@ describe('DOE source', () => {
   it('upserts on the composite key, matching the table constraint', () => {
     // The real unique constraint is (source_agency, external_id) — targeting
     // external_id alone throws "no unique or exclusion constraint matching".
-    expect(SRC).toContain("onConflict: 'source_agency,external_id'");
+    const helper = readFileSync(join(__dirname, '../../../../lib/forecasts/upsert-batches.ts'), 'utf8');
+    expect(SRC).toContain('upsertForecastRows(supabase, writable)');
+    expect(helper).toContain("onConflict: 'source_agency,external_id'");
   });
 });
 

@@ -1,0 +1,13 @@
+{
+ "id": "D56",
+ "piid": "W9115127DA002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Training, Rehabilitation & Development Institute Inc.** of San Antonio, Texas, won contract **W91151-27-D-A002** for **$19,829,957**. The Army contract is for landscape services at Fort Hood, Texas. ([envzone.com](https://envzone.com/award-record/training-rehabilitation-development-institute-wins-19-8m-army-fort-hood-landscape-deal/?utm_source=openai))",
+ "extracted": "Training, Rehabilitation & Development Institute Inc. | $19,829,957 | UNKNOWN | https://envzone.com/award-record/training-rehabilitation-development-institute-wins-19-8m-army-fort-hood-landscape-deal/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.04386165,
+ "seconds": 8.23,
+ "error": null
+}

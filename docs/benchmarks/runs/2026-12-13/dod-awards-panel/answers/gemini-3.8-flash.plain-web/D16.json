@@ -1,0 +1,13 @@
+{
+ "id": "D16",
+ "piid": "SPE1C127D0013",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **SPE1C127D0013** was awarded to **S by S Studio Inc.** (based in Brooklyn, New York) [highergov.com](https://www.highergov.com/news/s-by-s-studio-wins-15-million-coast-guard-uniform-6496035/). \n\nThe contract details include:\n* **Contract Value:** A maximum ceiling of **$15,261,914** (approx. $15.3 million) [awardtape.com](https://awardtape.com/awards/spe1c127d0013/).\n* **Contract Type:** Firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) [awardtape.com](https://awardtape.com/awards/spe1c127d0013/).\n* **Awarding Agency:** Defense Logistics Agency (DLA) Troop Support, Philadelphia, PA [awardtape.com](https://awardtape.com/awards/spe1c127d0013/).\n* **Scope:** Supply of trousers, wash-and-wear trousers, slacks, and wash-and-wear slacks for the U.S. Coast Guard [highergov.com](https://www.highergov.com/news/s-by-s-studio-wins-15-million-coast-guard-uniform-6496035/).",
+ "extracted": "S by S Studio Inc. | $15,261,914 | UNKNOWN | https://www.highergov.com/news/s-by-s-studio-wins-15-million-coast-guard-uniform-6496035/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0097812,
+ "seconds": 5.883,
+ "error": null
+}

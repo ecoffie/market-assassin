@@ -1,0 +1,13 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "**Valneva USA Inc.** of Bethesda, Maryland, won contract SPE2DP-27-D-0001 (the number you gave, SPE2DP27D0001, without hyphens).\n\n- **Value:** a maximum of $75,386,573 under a firm-fixed-price, indefinite-delivery/indefinite-quantity contract for the Japanese Encephalitis Virus Vaccine.\n- **Award type:** It was a sole-source acquisition.\n- **Term:** It is an 18-month contract with no option periods. Work will be performed in Scotland, and the ordering period ends May 26, 2028.\n- **Customers:** The Army, Navy, Air Force, Marine Corps and Coast Guard.\n- **Contracting activity:** Defense Logistics Agency Troop Support, Philadelphia, Pennsylvania.\n\nThe award was announced in the Department of War's contract list for Nov. 27, 2026.",
+ "extracted": "Valneva USA Inc. | $75,386,573 | 2026-11-27 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0759817,
+ "seconds": 6.868,
+ "error": null
+}

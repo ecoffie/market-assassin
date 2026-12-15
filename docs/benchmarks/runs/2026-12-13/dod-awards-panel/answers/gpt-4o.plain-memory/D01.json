@@ -1,0 +1,13 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-memory",
+ "answer": "According to available information, DoD contract FA282327D0002 was awarded to HII Mission Technologies Corp., based in Huntsville, Alabama. The contract is valued at $995 million and involves competitive acquisition, obligating $2,000 in fiscal 2023 research, development, test, and evaluation funding at the time of the award. The contract is set to provide for the development, design, integration, testing, and delivery of the Miniature Self Defense Munition. The work is expected to be completed by September 2032.",
+ "extracted": "HII Mission Technologies Corp. | $995 million | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0012588999999999999,
+ "seconds": 2.481,
+ "error": null
+}

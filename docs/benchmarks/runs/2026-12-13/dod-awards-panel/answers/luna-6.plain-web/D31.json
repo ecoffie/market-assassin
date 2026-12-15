@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Avum** of Agoura Hills, California, won contract **W519TC27CA019** for **$61,053,453** (about **$61.1 million**). The Army obligated **$2,818,452** at the time of award; that’s the initial funding, not the full contract value. ([awardtape.com](https://awardtape.com/foia/?piid=W519TC27CA019&utm_source=openai))",
+ "extracted": "Avum | 61053453 | UNKNOWN | https://awardtape.com/foia/?piid=W519TC27CA019&utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.02071815,
+ "seconds": 5.643,
+ "error": null
+}

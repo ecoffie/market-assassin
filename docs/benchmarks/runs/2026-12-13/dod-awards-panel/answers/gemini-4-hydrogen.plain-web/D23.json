@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Department of Defense contract **W911SA27DA002** (also formatted as **W911SA-27-D-A002**) was won by **Khotol Services Corp.** (Khotol Services Corporation), of Warrensburg, Missouri, for **$15,000,000** ($15 million) [highergov.com](https://www.highergov.com/news/khotol-services-wins-15-million-army-reserve-regi-6496275/) [awardtape.com](https://awardtape.com/awards/w911sa27da002/).\n\nAdditional details of the award include:\n* **Awarding Activity:** Department of the Army (Army 419th Contracting Support Brigade / MICC Fort McCoy, Wisconsin) [awardtape.com](https://awardtape.com/awards/w911sa27da002/) [sealedbidder.com](https://sealedbidder.com/opportunities/w911sa26ra025).\n* **Contract Structure:** Firm-fixed-price, indefinite-delivery/indefinite-quantity (job-order) contract awarded as a HUBZone small business set-aside [highergov.com](https://www.highergov.com/news/khotol-services-wins-15-million-army-reserve-regi-6496275/) [avocolab.com](https://www.avocolab.com/government-contracts/f3941ed7bd4f46e5b5286f651a295943) [awardtape.com](https://awardtape.com/awards/w911sa27da002/).\n* **Scope:** Repair, maintenance, and minor construction services for Army Reserve facilities in Arkansas and Oklahoma [highergov.com](https://www.highergov.com/news/khotol-services-wins-15-million-army-reserve-regi-6496275/).\n* **Timeline:** Announced on October 30, 2026, signed on November 6, 2026, with an estimated completion date of November 5, 2031 [avocolab.com](https://www.avocolab.com/government-contracts/f3941ed7bd4f46e5b5286f651a295943) [awardtape.com](https://awardtape.com/awards/w911sa27da002/).",
+ "extracted": "Khotol Services Corp. | $15,000,000 | 2026-11-06 | https://www.highergov.com/news/khotol-services-wins-15-million-army-reserve-regi-6496275/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0246067,
+ "seconds": 22.012,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Mehrs Global LLC | 26975174 | 2026-11-18 | https://www.hillsignal.com/contracts",
+ "cost_usd": 0.046462,
+ "seconds": 3.633,
+ "error": null
+}

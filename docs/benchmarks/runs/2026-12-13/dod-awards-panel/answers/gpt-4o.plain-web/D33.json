@@ -1,0 +1,13 @@
+{
+ "id": "D33",
+ "piid": "W912HP27FA004",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Enviremedial Services Inc., based in Oceanside, California, was awarded the Department of Defense contract W912HP27FA004 for $19,562,841. The contract involves providing facility investment services at 81st Readiness Division facilities throughout Puerto Rico with an estimated completion date of May 26, 2032. The U.S. Army Corps of Engineers, Charleston, South Carolina, is the contracting activity [awardtape.com](https://awardtape.com/awards/w912hp27fa004/) [aerotechnews.com](https://www.aerotechnews.com/blog/2026/11/09/contract-briefs-802/).",
+ "extracted": "Enviremedial Services Inc. | $19,562,841 | UNKNOWN | https://awardtape.com/awards/w912hp27fa004/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0126683,
+ "seconds": 4.412,
+ "error": null
+}

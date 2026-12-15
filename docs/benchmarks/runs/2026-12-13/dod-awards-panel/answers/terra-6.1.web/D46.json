@@ -1,0 +1,11 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Parsons Government Services Inc. | $29,754,691 | 2026-11-20 | https://www.war.gov/News/Contracts/Contract/Article/4657624/contracts-for-nov-20-2026/ ([publicnow.com](https://www.publicnow.com/view/9DE864A23F89F6DE6EDD9DF3D46E881D4B1B8B69?utm_source=openai))",
+ "cost_usd": 0.05839975,
+ "seconds": 9.644,
+ "error": null
+}

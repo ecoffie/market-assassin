@@ -1,0 +1,11 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "cost_usd": 0.0001263,
+ "seconds": 1.473,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "L3 TECHNOLOGIES, INC. | $47,975,910 | 2026-11-23 | https://sam.gov/workspace/contract/opp/cf8a38bc2c38436eb680b13b92f063a5/view",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00761535,
+ "seconds": 2.107,
+ "error": null
+}

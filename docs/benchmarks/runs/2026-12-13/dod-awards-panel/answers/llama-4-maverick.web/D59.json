@@ -1,0 +1,13 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Seiler Instrument & Manufacturing | 17516503 | 2026-12-02 | https://awardtape.com/awards/w912ch27da015/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00766955,
+ "seconds": 2.142,
+ "error": null
+}

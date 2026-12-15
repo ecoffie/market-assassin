@@ -1,0 +1,11 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Advon Corp. | $22,301,940 | 2026-10-28 | https://awardtape.com/awards/w912hn27ca003/ ([awardtape.com](https://awardtape.com/awards/w912hn27ca003/?utm_source=openai))",
+ "cost_usd": 0.043974,
+ "seconds": 8.173,
+ "error": null
+}

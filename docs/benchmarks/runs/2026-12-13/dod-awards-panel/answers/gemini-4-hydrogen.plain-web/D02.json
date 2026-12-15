@@ -1,0 +1,13 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **M6785426D5110** (also formatted as **M67854-26-D-5110**) was won by **Keysight Technologies Inc.** (of Colorado Springs, Colorado) for **$11,376,546** (widely reported as **$11.4 million**) [envzone.com](https://envzone.com/award-record/keysight-technologies-wins-11-4m-marine-corps-idiq-for-microwave-radio-test-sets/), [awardtape.com](https://awardtape.com/awards/m6785426d5110/).\n\nKey details of the award include:\n* **Contracting Activity:** Marine Corps Systems Command (Quantico, Virginia) [milspecmagazine.com](https://www.milspecmagazine.com/news/marine-corps-awards-keysight-microwave-radio-test-set-support-contract), [envzone.com](https://envzone.com/award-record/keysight-technologies-wins-11-4m-marine-corps-idiq-for-microwave-radio-test-sets/)\n* **Contract Type:** Firm-fixed-price, sole-source, indefinite-delivery/indefinite-quantity (IDIQ) contract [envzone.com](https://envzone.com/award-record/keysight-technologies-wins-11-4m-marine-corps-idiq-for-microwave-radio-test-sets/)\n* **Scope:** Calibration, repair, operations and maintenance support for existing Microwave Radio Test Sets (MRTS), and procurement of new MRTS units [envzone.com](https://envzone.com/award-record/keysight-technologies-wins-11-4m-marine-corps-idiq-for-microwave-radio-test-sets/)\n* **Timeline:** Awarded on September 30, 2026, with a maximum four-year ordering period expected to conclude in September 2030 [highergov.com](https://www.highergov.com/contract-opportunity/microwave-radio-test-sets-mrts-m6785426d5110-u-248cc/), [milspecmagazine.com](https://www.milspecmagazine.com/news/marine-corps-awards-keysight-microwave-radio-test-set-support-contract)",
+ "extracted": "Keysight Technologies Inc. | 11376546 | 2026-09-30 | https://envzone.com/award-record/keysight-technologies-wins-11-4m-marine-corps-idiq-for-microwave-radio-test-sets/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020651899999999997,
+ "seconds": 11.357,
+ "error": null
+}

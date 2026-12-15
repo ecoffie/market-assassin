@@ -1,0 +1,13 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find any record of contract FA238427CB002, so I can't tell you the awardee or the amount. Searches on the exact number returned nothing relevant.\n\nThe number's format points to Air Force Research Laboratory (AFRL) contracting. An AFRL portfolio list shows that the 711 HPW office uses similar FA2384-prefixed \"CB\" numbers, such as FA238424CB015, with values and awardees listed alongside. That suggests FA238427CB002 may be a 711th Human Performance Wing action, but I couldn't confirm it, so treat that as an inference.\n\nTo find the answer:\n\n- **SAM.gov contract data:** The FPDS.gov ezSearch has been retired, so users should conduct all contract awards data searches in SAM.gov. Search by the PIID \"FA238427CB002.\" Note that these are actions with an estimated value of $10,000 or more.\n- **USAspending.gov:** You can search by the contract number to find the recipient and obligated amount.\n- **DoD daily contract announcements:** If the award was $7.5 million or more, it may appear in the Department of War's daily contract listings.\n\nIf you have a source that cites this number, such as a news article or solicitation, I can help you interpret it. Keep in mind that a newly issued award may not be public yet. Recent DoD awards can be withheld from public view for 90 days after signing.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0351732,
+ "seconds": 7.524,
+ "error": null
+}

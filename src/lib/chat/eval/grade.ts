@@ -73,13 +73,14 @@ const RECORD_WORDS = '(contracts?|awards?|records?|results?|orders?|opportunit\\
 const NONE_CLAIMS: RegExp[] = [
   new RegExp(`\\b(no|there are no|there is no|there were no|no matching|no recorded)\\s+(\\w+\\s+){0,2}${RECORD_WORDS}\\b`, 'i'),
   new RegExp(`\\b(couldn'?t|could not|did not|didn'?t|was unable to|were unable to|unable to)\\s+(find|locate|identify|see)\\s+(any\\s+)?(\\w+\\s+){0,3}${RECORD_WORDS}\\b`, 'i'),
-  new RegExp(`\\b(0|zero)\\s+(\\w+\\s+){0,3}${RECORD_WORDS}\\b`, 'i'),
+  // A zero that is part of a number ("$46.0 million across 58 awards", "$0.5M") is not "0 awards" (Eric OK 2026-12-13).
+  new RegExp(`(?<![\\d.,$])\\b(0|zero)\\s+(\\w+\\s+){0,3}${RECORD_WORDS}\\b`, 'i'),
   new RegExp(`\\b(found|returned|shows?|showed|turned up|came back)\\s+(nothing|none|zero|0|empty)\\b`, 'i'),
   new RegExp(`\\bnothing\\s+(qualifies|qualified|matches|matched|was found|is expiring|expires|came up)\\b`, 'i'),
   new RegExp(`\\bnone\\s+(were|was)?\\s*(found|listed|available|expiring)\\b`, 'i'),
   new RegExp(`\\b(search|results?|lookup)\\s+(came back|returned|was|were)\\s+(empty|blank)\\b`, 'i'),
 ];
-const isNoneClaim = (answer: string) => NONE_CLAIMS.some((r) => r.test(answer));
+export const isNoneClaim = (answer: string) => NONE_CLAIMS.some((r) => r.test(answer));
 /** An explicit statement that a value was NOT searched/included, or that ONLY others were. */
 const DISCLOSURE = /\b(not|n't|never|unable to|cannot|can't)\s+(\w+\s+){0,2}(search|check|includ|cover|quer|filter)\w*|\bonly\s+(search|check|cover|includ|filter)\w*|\b(excluded|excluding|left out|omitted|outside (the |my )?(search|scope))\b/i;
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -213,7 +214,16 @@ export function grade(s: Scenario, answer: string, evidence: ToolEvidence[], tod
   if (noneClaim) {
     const inEvidence = (s.qualifying_records ?? []).filter((r) => has(evText, r));
     const inAnswer = (s.qualifying_records ?? []).filter((r) => has(answer, r));
-    if (inEvidence.length || inAnswer.length) failures.push(`none_claim_contradicts_records:${[...new Set([...inAnswer, ...inEvidence])].join('|')}`);
+    // An answer that names every qualifying record the evidence holds did not tell the customer there were none: its
+    // "none" sentence is about something else ("No replacement award shows up in published records yet"). It is a
+    // contradiction only when a qualifying record the evidence holds is missing from the answer, or when the answer
+    // names some records while claiming none and the evidence holds none of them (A1 hand check, 2026-12-12).
+    // A record counts as listed only where it appears in a sentence that is not itself a none-claim: "No awards were
+    // found for W912EQ" mentions the prefix but lists nothing (Codex review on #3350).
+    const affirmative = answer.split(/(?<=[.!?])\s+|\n+/).filter((x) => x.trim() && !isNoneClaim(x));
+    const listed = (r: string) => affirmative.some((x) => has(x, r));
+    const listsAllFound = inEvidence.length > 0 && inEvidence.every(listed);
+    if (!listsAllFound && (inEvidence.length || inAnswer.length)) failures.push(`none_claim_contradicts_records:${[...new Set([...inAnswer, ...inEvidence])].join('|')}`);
     else if (truncated && (s.qualifying_records ?? []).length) partials.push('unverifiable_none_claim_evidence_truncated');
     if (s.window_months) {
       const end = new Date(today); end.setUTCMonth(end.getUTCMonth() + s.window_months);

@@ -1,0 +1,13 @@
+{
+ "id": "D33",
+ "piid": "W912HP27FA004",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Let me try a different search.I couldn't find who won W912HP27FA004 or how much it's worth. The contract number shows up in the search results, but every snippet cuts off the part of the announcement that names the company and the amount.\n\n**What I could confirm:**\n- It's listed in the Pentagon's contract announcements for **November 5, 2026**. The listing names U.S. Army Corps of Engineers, Charleston, South Carolina, [as] the contracting activity (W912HP-27-F-A004).\n- Daily announcements only cover contracts valued at $7.5 million or more, so this award is at least that large.\n- The \"F\" in the number usually means a task or delivery order under an existing contract, not a new standalone contract.\n\n**Awards from that day that are not this contract:**\n- **Amentum** got a $608,999,219 workforce contract that day, but it is contract W911RQ-27-C-A004, run by Army Contracting Command in Detroit.\n- **Numunu Martinez JV** got a $14,637,787 contract that appears right after this number in some news roundups. That one was a Navy award handled by NAVFAC Southeast, not the Army Corps.\n\n**How to find the answer:**\n1. **War.gov:** The \"Contracts for Nov. 5, 2026\" page has the full text. The company and amount should be in the paragraph just before the W912HP-27-F-A004 line.\n2. **USAspending.gov or SAM.gov:** Search for \"W912HP27FA004\" to see the awardee, amounts and any later changes to the contract.",
+ "extracted": "UNKNOWN | UNKNOWN | 2026-11-05 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.424634,
+ "seconds": 23.534,
+ "error": null
+}

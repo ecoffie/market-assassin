@@ -1,0 +1,11 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "General Dynamics NASSCO-Norfolk | $20,971,962 | 2026-11-24 | https://awardtape.com/awards/n6117726c2307/",
+ "cost_usd": 0.0077179,
+ "seconds": 2.376,
+ "error": null
+}

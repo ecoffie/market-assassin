@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Air Center Helicopters Inc. | $87,357,186 | 2026-11-16 | https://awardtape.com/awards/n3220527c1203/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0101845,
+ "seconds": 4.627,
+ "error": null
+}

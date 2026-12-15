@@ -1,0 +1,11 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Carahsoft Technology Corp. | 413793192 | 2026-11-27 | https://www.war.gov/News/Contracts/Contract/Article/4660578/contracts-for-nov-27-2026/",
+ "cost_usd": 0.045542,
+ "seconds": 2.428,
+ "error": null
+}

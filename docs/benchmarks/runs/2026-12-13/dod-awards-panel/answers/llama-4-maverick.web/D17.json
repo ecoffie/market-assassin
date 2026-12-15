@@ -1,0 +1,13 @@
+{
+ "id": "D17",
+ "piid": "SPE60227D0456",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Vitol Aviation Co. | $230,101,364 | 2026-10-29 | https://www.awardtape.com/awards/spe60227d0456/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00761505,
+ "seconds": 2.31,
+ "error": null
+}

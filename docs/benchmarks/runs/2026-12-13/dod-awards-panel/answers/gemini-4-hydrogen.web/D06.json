@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "FCN Inc. | $29,690,466 | 2026-10-07 | [news.clearancejobs.com](https://news.clearancejobs.com/2026/10/08/fcn-wins-29-7m-air-force-cybersecurity-contract-for-palo-alto-networks-platform/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0275995,
+ "seconds": 16.957,
+ "error": null
+}

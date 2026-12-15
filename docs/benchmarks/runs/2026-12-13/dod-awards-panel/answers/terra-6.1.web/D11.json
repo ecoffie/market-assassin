@@ -1,0 +1,11 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "The Boeing Company | $80,000,000 | 2026-10-16 | https://www.war.gov/News/Contracts/Contract/Article/4627497/contracts-for-oct-16-2026/",
+ "cost_usd": 0.04903825,
+ "seconds": 9.138,
+ "error": null
+}

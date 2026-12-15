@@ -402,9 +402,12 @@ const AWARD_DETAIL_TOOL_DEF = {
       'with its evidence; or state none_found with exactly what was checked). If you only have a description ' +
       '("the Navy ID card order in Millington"), first find the PIID with search_past_contracts (keyword + agency, ' +
       'e.g. keyword "identification card"), then call this. ' +
-      'record_checks: Mindy checks the record against itself (NAICS/PSC vs the work described, place of performance ' +
+      'parent_award: when the award is an order under a vehicle, compact parent-vehicle context (PIID, recipient, ' +
+      'NAICS/PSC, description, period), or status "unknown" if the parent could not be fetched; null for standalone contracts. ' +
+      'record_checks: Mindy compares record fields against each other (NAICS/PSC vs the work described, place of performance ' +
       'vs the site named, placeholder recipients, filler offer counts) and lists issues as recorded vs likely, plus the ' +
-      'fields passed through unverified. USAspending records contain errors: report an issue, never repeat a flagged value as fact. ' +
+      'fields passed through unverified. No automated conflict does not show the codes, place, or dates are right for the work ' +
+      'described; USAspending records contain errors — report an issue and never repeat an unverified value as confirmed. ' +
       'When award is null but announced_award is present, the award exists (announced by DoD; not yet in the federal award ' +
       'record): present announced_award as the award (contractor(s), announced_amount_usd, announcement_date, buying command, ' +
       'description). Its amount is the value announced on the award date (often a maximum or ceiling), not money obligated. ' +

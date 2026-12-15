@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Parsons Government Services Inc. won the Department of Defense contract FA880627CB003. The contract has a firm-fixed price undefinitized contract ceiling of approximately $29.8 million, with $1.1 million obligated at the time of the award. Work on this contract will be performed in Los Angeles, California, and is expected to be completed by November 9, 2027. The contract was awarded on a sole-source basis by the Space Systems Command at Los Angeles Air Force Base, California [highergov.com](https://www.highergov.com/news/parsons-wins-30-million-space-force-issa-sustainm-6501122) and [awardtape.com](https://awardtape.com/awards/fa880627cb003/).",
+ "extracted": "Parsons Government Services Inc. | $29.8 million | UNKNOWN | https://www.highergov.com/news/parsons-wins-30-million-space-force-issa-sustainm-6501122",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.013160999999999999,
+ "seconds": 3.969,
+ "error": null
+}

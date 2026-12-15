@@ -1,0 +1,13 @@
+{
+ "id": "D27",
+ "piid": "FA862127CB001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-memory",
+ "answer": "Contract FA862127CB001 was awarded to Lockheed Martin. The contract value is approximately $49.5 million.",
+ "extracted": "Lockheed Martin | 49500000 | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00032970000000000005,
+ "seconds": 1.425,
+ "error": null
+}

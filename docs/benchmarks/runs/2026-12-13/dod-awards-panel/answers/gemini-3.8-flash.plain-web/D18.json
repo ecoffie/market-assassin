@@ -1,0 +1,13 @@
+{
+ "id": "D18",
+ "piid": "W519TC27DA019",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **W519TC27DA019** (W519TC-27-D-A019) was awarded to **Pegasystems Inc.** (based in Waltham, Massachusetts) [awardtape.com](https://awardtape.com/awards/w519tc27da019/). \n\nThe firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) enterprise contract has a ceiling value of **$419,008,836** (approximately **$419 million**) [awardtape.com](https://awardtape.com/awards/w519tc27da019/). \n\nAwarded by the **Army Contracting Command, Rock Island, Illinois**, the contract provides Pega commercial software subscriptions, technical support, and professional services across the enterprise [awardtape.com](https://awardtape.com/awards/w519tc27da019/).",
+ "extracted": "Pegasystems Inc. | 419008836 | UNKNOWN | https://awardtape.com/awards/w519tc27da019/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0103118,
+ "seconds": 5.018,
+ "error": null
+}

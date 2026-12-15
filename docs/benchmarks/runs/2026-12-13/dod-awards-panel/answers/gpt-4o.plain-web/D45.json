@@ -1,0 +1,13 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The contract FA238427CB002 was awarded to Applied Research Associates, Albuquerque, New Mexico. The contract is valued at $65,514,830. It is a cost-plus-fixed-fee contract for research on optical radiation bioeffects and safety [awardtape.com](https://awardtape.com/awards/fa238427cb002) and [envzone.com](https://envzone.com/award-record/applied-research-associates-wins-65-5m-air-force-contract-for-optical-radiation-safety/).",
+ "extracted": "Applied Research Associates | $65,514,830 | UNKNOWN | awardtape.com/awards/fa238427cb002",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0122311,
+ "seconds": 3.818,
+ "error": null
+}

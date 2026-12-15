@@ -15,6 +15,7 @@
  * words that are not there.
  */
 import Anthropic from '@anthropic-ai/sdk';
+import { createHash } from 'node:crypto';
 import type { DeterministicGrade, Verdict } from './benchmark-grade';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
 
@@ -73,6 +74,24 @@ const CHECK_SCHEMA = {
   },
 } as const;
 
+/**
+ * Everything the judge is TOLD, in send order: each call's system rubric and its output schema. An eval run's
+ * fingerprint hashes this (`judgeRubricSha256`), so a run graded under another rubric never shares an id with this
+ * one (evaluation principle 8). Built from the constants the calls send, never a copy.
+ */
+export const JUDGE_RUBRIC = {
+  extract: { system: EXTRACT_RUBRIC, schema: EXTRACT_SCHEMA },
+  check: { system: CHECK_RUBRIC, schema: CHECK_SCHEMA },
+} as const;
+
+/** sha256 of the judge rubric (system prompts + output schemas). Pure; the default is the rubric the judge sends. */
+export function judgeRubricSha256(rubric: { extract: { system: string; schema: unknown }; check: { system: string; schema: unknown } } = JUDGE_RUBRIC): string {
+  return createHash('sha256').update(JSON.stringify([
+    ['extract', rubric.extract.system, rubric.extract.schema],
+    ['check', rubric.check.system, rubric.check.schema],
+  ])).digest('hex');
+}
+
 type Client = Pick<Anthropic, 'messages'>;
 
 /** Judge usage: Anthropic's usage shape; an OpenRouter judge adds the provider-reported charge as `cost_usd`. */
@@ -94,7 +113,7 @@ const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
  * schema. Usage comes back in Anthropic field names plus OpenRouter's own charge (`cost_usd`), so the caller's budget
  * counts what was billed; a response without that charge leaves `cost_usd` unset (unmeasured, never $0).
  */
-export function openRouterJudgeClient(apiKey = process.env.OPENROUTER_API_KEY, fetchImpl: typeof fetch = fetch): Client {
+export function openRouterJudgeClient(apiKey = process.env.OPENROUTER_API_KEY, fetchImpl: typeof fetch = fetch, routing: { dataCollection?: 'deny' } = {}): Client {
   const create = async (body: Record<string, any>, reqOpts?: { timeout?: number }) => { // eslint-disable-line @typescript-eslint/no-explicit-any
     if (!apiKey) throw new Error('OPENROUTER_API_KEY is not set (needed for an OpenRouter judge model)');
     const r = await fetchImpl(OPENROUTER_URL, {
@@ -102,6 +121,9 @@ export function openRouterJudgeClient(apiKey = process.env.OPENROUTER_API_KEY, f
       headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
         model: body.model, max_tokens: body.max_tokens, temperature: 0, usage: { include: true },
+        // data_collection 'deny': OpenRouter routes only to providers that do not store or train on prompts; with none
+        // available it returns an error (the case is then ungraded), never a provider that trains.
+        ...(routing.dataCollection === 'deny' ? { provider: { data_collection: 'deny' } } : {}),
         response_format: { type: 'json_schema', json_schema: { name: 'out', strict: true, schema: body.output_config?.format?.schema } },
         messages: [{ role: 'system', content: body.system }, ...body.messages],
       }),
@@ -112,8 +134,8 @@ export function openRouterJudgeClient(apiKey = process.env.OPENROUTER_API_KEY, f
     const choice = j.choices?.[0];
     const text = String(choice?.message?.content ?? '').trim().replace(/^```(?:json)?\s*/, '').replace(/```$/, '');
     const u = j.usage;
-    const usage = u ? { input_tokens: u.prompt_tokens ?? 0, output_tokens: u.completion_tokens ?? 0, ...(typeof u.cost === 'number' ? { cost_usd: u.cost } : {}) } : undefined;
-    return { content: [{ type: 'text', text }], stop_reason: choice?.finish_reason === 'length' ? 'max_tokens' : 'end_turn', usage };
+    const usage = u ? { input_tokens: u.prompt_tokens ?? 0, output_tokens: u.completion_tokens ?? 0, ...(typeof u.cost === 'number' && Number.isFinite(u.cost) ? { cost_usd: u.cost } : {}) } : undefined;
+    return { content: [{ type: 'text', text }], stop_reason: choice?.finish_reason === 'length' ? 'max_tokens' : choice?.finish_reason === 'content_filter' ? 'refusal' : 'end_turn', usage };
   };
   return { messages: { create } } as unknown as Client;
 }
@@ -152,7 +174,7 @@ export async function judgeBenchmark(
   const baselineErrors: string[] = [];
   if (args.baseline) {
     const ex = await callJson<{ facts: Array<{ fact: string; kind: FactKind; supported: boolean; evidence_quote: string }> }>(
-      client, model, EXTRACT_RUBRIC, EXTRACT_SCHEMA,
+      client, model, JUDGE_RUBRIC.extract.system, JUDGE_RUBRIC.extract.schema,
       `REFERENCE ANSWER:\n${args.baseline.answer}\n\nREFERENCE TOOL RESULTS:\n${args.baseline.evidence}`, opts.onUsage,
     );
     for (const f of ex.facts ?? []) {
@@ -167,7 +189,7 @@ export async function judgeBenchmark(
 
   const askEvidence = `${args.ask.evidence}\n${args.ask.attachments ?? ''}`;
   const ck = await callJson<{ checks: Array<{ index: number; status: FactCheck['status']; answer_quote: string }>; invented_entities: string[] }>(
-    client, model, CHECK_RUBRIC, CHECK_SCHEMA,
+    client, model, JUDGE_RUBRIC.check.system, JUDGE_RUBRIC.check.schema,
     `FACTS:\n${supported.map((f, i) => `${i}. ${f.fact}`).join('\n') || '(none)'}\n\nANSWER:\n${args.ask.answer}\n\nEVIDENCE:\n${askEvidence}`, opts.onUsage,
   );
   const checks: FactCheck[] = supported.map((f, i) => {

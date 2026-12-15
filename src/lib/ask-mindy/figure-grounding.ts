@@ -90,16 +90,34 @@ export function plainNumbersIn(text: string): number[] {
   return out;
 }
 
-/** Does an evidence value round to the figure as the answer states it (its unit and decimals)? */
+/**
+ * Does an evidence value round to the figure as the answer states it (its unit and decimals)? Within half a unit of
+ * the last stated decimal, so 38.385 grounds "$38.39" whichever way float rounding lands (gate re-run 2026-12-13, R7).
+ */
 const roundsTo = (e: number, w: { num: number; unit: number; decimals: number }) => {
   const scaled = e / w.unit;
-  return Number(scaled.toFixed(w.decimals)) === w.num || (w.decimals === 0 && Math.trunc(scaled) === w.num);
+  const half = 0.5 * 10 ** -w.decimals + 1e-9;
+  // Mindy's own renderer rounds to whole dollars before it scales (record-render.ts money/moneyColumn), so 365784.65
+  // is shown as $365.79K (365785 / 1000), not $365.78K: that rendering is grounded too (standard-chat baseline 2026-12-13).
+  // Only for a scaled figure ($K/$M/$B): an unscaled "$44.00" must not be grounded by 43.51 (Neon review 2026-12-13).
+  const wholeScaled = w.unit > 1 ? Math.round(e) / w.unit : scaled;
+  return Math.abs(scaled - w.num) <= half || Math.abs(wholeScaled - w.num) <= half || (w.decimals === 0 && Math.trunc(scaled) === w.num);
 };
+
+/** A JSON field that holds a price or amount: its number is a dollar value at any size ("median": 43.93). */
+const MONEY_KEY = /"([A-Za-z_]*(?:price|rate|amount|value|cost|median|mean|avg|average|min|max|low|high|p\d{2}|obligat|ceiling|total)[A-Za-z_]*)"\s*:\s*(-?\d+(?:\.\d+)?)/gi;
+/** Small amounts in tool results: any JSON money field, and any number with cents (2 or more decimals, e.g. 38.385). */
+export function smallAmountsIn(text: string): number[] {
+  const out: number[] = [];
+  for (const m of text.matchAll(MONEY_KEY)) out.push(Number(m[2]));
+  for (const m of text.matchAll(/(?<![\w.\-/])(\d{1,3})\.(\d{2,6})(?![\w\-/]|\.\d)/g)) out.push(Number(`${m[1]}.${m[2]}`));
+  return out.filter(Number.isFinite);
+}
 
 /** The same check on any free text (research mode's answer): figures stated that the evidence does not contain. */
 export function ungroundedFiguresInText(text: string, evidence: string): string[] {
   // Dollar figures written in the evidence AND plain numbers from tool results (Mindy's own contract values).
-  const evMoney = [...moneyIn(evidence).map((x) => x.num * x.unit), ...plainNumbersIn(evidence)];
+  const evMoney = [...moneyIn(evidence).map((x) => x.num * x.unit), ...plainNumbersIn(evidence), ...smallAmountsIn(evidence)];
   const evDates = datesIn(evidence);
   const bad = new Set<string>();
   for (const w of moneyIn(text)) {
@@ -112,4 +130,67 @@ export function ungroundedFiguresInText(text: string, evidence: string): string[
     if (!ok) bad.add(w.text);
   }
   return [...bad];
+}
+
+/*
+ * Contact details (A1 hand check 2026-12-12, bench:B3): an answer gave an Army small business office phone that was in
+ * no tool result, and an email that differed from the returned one by a subdomain. Every phone number and email
+ * address the answer states must appear in the evidence, by VALUE: a phone matches on its 10 digits whatever the
+ * punctuation, an email matches case-insensitively and exactly (a dropped subdomain is a different address).
+ */
+const PHONE_IN_TEXT_RE = /(?:\+?1[\s.-]?)?\(?\b(\d{3})\)?[\s.-]?(\d{3})[\s.-](\d{4})\b/g;
+const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g;
+
+/** Every 10-digit phone value in the evidence: punctuated numbers and bare 10/11-digit runs (11 = leading 1). */
+function evidencePhones(evidence: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of evidence.matchAll(PHONE_IN_TEXT_RE)) out.add(`${m[1]}${m[2]}${m[3]}`);
+  for (const m of evidence.matchAll(/(?<!\d)1?(\d{10})(?!\d)/g)) out.add(m[1]);
+  return out;
+}
+
+/** A bare phone in answer text: 10 digits, or 11 with a leading 1 / +1, not part of a longer number or amount. */
+const BARE_PHONE_TEXT_RE = /(?<![\w$.,+-])(?:\+?1)?(\d{10})(?![\w]|[.,]\d)/g;
+
+interface ContactSpan { text: string; start: number; end: number; grounded: boolean }
+
+/** Every phone and email stated in `text`, with its position and whether `evidence` holds it. */
+function contactSpans(text: string, evidence: string): ContactSpan[] {
+  const phones = evidencePhones(evidence);
+  const emails = new Set([...evidence.matchAll(EMAIL_RE)].map((m) => m[0].toLowerCase()));
+  const spans: ContactSpan[] = [];
+  const add = (m: RegExpMatchArray, grounded: boolean) => {
+    const start = m.index ?? 0;
+    const lead = m[0].length - m[0].trimStart().length;
+    const t = m[0].trim();
+    if (spans.some((x) => start < x.end && start + m[0].length > x.start)) return;
+    spans.push({ text: t, start: start + lead, end: start + lead + t.length, grounded });
+  };
+  for (const m of text.matchAll(PHONE_IN_TEXT_RE)) add(m, phones.has(`${m[1]}${m[2]}${m[3]}`));
+  for (const m of text.matchAll(BARE_PHONE_TEXT_RE)) add(m, phones.has(m[1]));
+  for (const m of text.matchAll(EMAIL_RE)) add(m, emails.has(m[0].toLowerCase()));
+  return spans.sort((x, y) => x.start - y.start);
+}
+
+/** Phones and emails stated in `text` that appear nowhere in `evidence`, as written in the text. */
+export function ungroundedContactsInText(text: string, evidence: string): string[] {
+  return [...new Set(contactSpans(text, evidence).filter((c) => !c.grounded).map((c) => c.text))];
+}
+
+/**
+ * Replace each untraced phone or email with a plain marker, so a wrong number or address never reaches the customer.
+ * Only the matched spans are replaced: a grounded contact that happens to contain an untraced one ("mary.jane@x" vs
+ * "jane@x") is left whole.
+ */
+export function redactUngroundedContacts(text: string, evidence: string): { text: string; redacted: string[] } {
+  const bad = contactSpans(text, evidence).filter((c) => !c.grounded);
+  let out = text;
+  for (const c of [...bad].reverse()) out = `${out.slice(0, c.start)}(contact detail not verified)${out.slice(c.end)}`;
+  return { text: out, redacted: bad.map((c) => c.text) };
+}
+
+/** Figures stated in the text that the evidence DOES contain (exact text as written, de-duplicated). */
+export function groundedFiguresInText(text: string, evidence: string): string[] {
+  const bad = new Set(ungroundedFiguresInText(text, evidence));
+  return [...new Set([...moneyIn(text).map((x) => x.text), ...datesIn(text).map((x) => x.text)])].filter((t) => !bad.has(t));
 }

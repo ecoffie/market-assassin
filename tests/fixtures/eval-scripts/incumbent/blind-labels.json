@@ -1,0 +1,25 @@
+{
+ "dataset": {
+  "status": "blind",
+  "status_reason": "script-test fixture",
+  "labelled_by": {
+   "type": "agent",
+   "model": null,
+   "session_or_pr": null,
+   "blind_to_rules": true
+  },
+  "rubric_version": null
+ },
+ "labels": {
+  "AAA1": {
+   "outcome": "KEPT",
+   "followon": "AAA2",
+   "winner": "X"
+  },
+  "BBB1": {
+   "outcome": "LOST",
+   "followon": null,
+   "winner": "Y"
+  }
+ }
+}

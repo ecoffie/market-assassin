@@ -7,6 +7,8 @@
  *   model         — calls a model (a preview chat route or a provider); costs money; nightly / on demand, k-of-n.
  *   http          — read-only HTTP checks against a deployment (--base); no model, no writes; on demand and post-deploy.
  */
+import type { CheckResult } from './checks/registry';
+
 export type SuiteKind = 'deterministic' | 'db' | 'model' | 'http';
 
 /**
@@ -47,6 +49,12 @@ export interface CaseOutcome {
   ttft_ms?: number | null;
   latency_ms?: number | null;
   error?: string | null;
+  /** Registered check results (checks/registry.ts). Absent when no check ran. */
+  checks?: CheckResult[];
+  /** Checks that could not be decided on this turn (e.g. figures behind a cut tool result): `id: detail`. */
+  not_applicable?: string[];
+  /** The answer hit its token limit and was cut off (finish_reason 'length'). Counted per config, never hidden. */
+  truncated?: true;
 }
 
 export interface SuiteContext {
@@ -84,6 +92,12 @@ export interface Suite<C extends EvalCase = EvalCase> {
    * establish is null (never invented). Absent = the harness records only SHA, case inputs and case ids.
    */
   fingerprintInputs?(ctx: SuiteContext): FingerprintInputs;
+  /**
+   * Extra per-config report a suite measured while its cases ran (Ask Mindy: longest output per model and step).
+   * `json` is appended to the summary file AFTER its existing keys; `lines` are printed after the summary. Absent or
+   * null = nothing extra (the summary file and printed report are unchanged).
+   */
+  runReport?(config: string | null): { json: Record<string, unknown>; lines: string[] } | null;
 }
 
 export interface FingerprintInputs {
@@ -105,6 +119,10 @@ export interface CaseResult extends CaseOutcome {
   held_out: boolean;
   runs: number;
   passes: number;
+  /** Runs that had at least one undecided (n/a) check. */
+  na_runs?: number;
+  /** Runs whose answer was cut off at its token limit. */
+  truncated_runs?: number;
 }
 
 export interface SuiteRun {

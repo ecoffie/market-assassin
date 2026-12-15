@@ -1,0 +1,11 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Applied Research Associates | $65,514,830 | 2026-11-20 | https://www.war.gov/News/Contracts/Contract/Article/4657624/contracts-for-nov-20-2026/ ([publicnow.com](https://www.publicnow.com/view/9DE864A23F89F6DE6EDD9DF3D46E881D4B1B8B69?utm_source=openai))",
+ "cost_usd": 0.04487375,
+ "seconds": 8.31,
+ "error": null
+}

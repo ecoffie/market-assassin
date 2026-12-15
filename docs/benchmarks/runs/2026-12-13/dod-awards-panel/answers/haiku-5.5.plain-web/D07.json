@@ -1,0 +1,13 @@
+{
+ "id": "D07",
+ "piid": "FA910127DB001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The best match I found is a HigherGov article reporting that a Pond-IMEG joint venture won a $50 million architect-engineer services contract at Arnold Air Force Base. The article's headline says Pond-IMEG JV Wins $50 Million Arnold AFB Architect-Engineer Services Contract. The snippet I could see also says that additional contract details will be available on HigherGov in approximately 90 days under FA910127DB001 after the contract is formally awarded, so the contract number is tied to that announcement.\n\nI couldn't confirm the details directly from official records. DoD procurement data is published with a delay: procurement data (such as for contracts and indefinite delivery vehicles (IDV)) for the Department of Defense (DOD) and U.S. Army Corps of Engineers (USACE) are published on a 90-day delay in the Federal Procurement Data System (FPDS). The $50 million figure comes from a headline, so it may be a ceiling or total value rather than the obligated amount. For the official record, check SAM.gov or USAspending.gov under FA910127DB001 once the award data posts.",
+ "extracted": "Pond-IMEG joint venture | $50 million | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0225127,
+ "seconds": 6.866,
+ "error": null
+}

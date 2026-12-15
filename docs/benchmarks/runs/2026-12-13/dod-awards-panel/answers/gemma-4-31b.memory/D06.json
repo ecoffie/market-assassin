@@ -1,0 +1,11 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "cost_usd": 0.000026,
+ "seconds": 1.163,
+ "error": null
+}

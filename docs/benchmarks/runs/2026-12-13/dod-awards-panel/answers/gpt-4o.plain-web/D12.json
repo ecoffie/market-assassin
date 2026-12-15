@@ -1,0 +1,13 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The Department of Defense contract W912LR27CA001 was awarded to Sustech LLC. The total contract amount is $17,467,183, awarded on October 16, 2026. This contract is for the construction of the Engineering/Housing Maintenance Shop for the Puerto Rico Army National Guard at Camp Santiago, Salinas, Puerto Rico [pragmonica.com](https://pragmonica.com/opportunities/engineering-housing-maintenance-shop-construction-at-camp-sa-241ba7bd), [abierto.us](https://abierto.us/opportunities/w912lr27ca001), [matchawards.com](https://matchawards.com/dept_of_defense/posts/117459922148453004).",
+ "extracted": "Sustech LLC | $17,467,183 | 2026-10-16 | https://pragmonica.com/opportunities/engineering-housing-maintenance-shop-construction-at-camp-sa-241ba7bd",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.013129199999999999,
+ "seconds": 3.775,
+ "error": null
+}

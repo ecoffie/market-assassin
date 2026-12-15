@@ -10,6 +10,7 @@
  * Mirrors recompete-map's response contract exactly so the client's toRow renders it with no
  * branching: { success, mode, totalForFilters, totalInView, capped, pins }.
  */
+import { logCoverageGaps } from '@/lib/coverage/log-gap';
 import { NextRequest, NextResponse } from 'next/server';
 import { getForecastViewportPins, getUnplacedForecastRows } from '@/lib/opportunities/map-data';
 import { mapsForecastRequest, mapsForecastDiscoveryMeta, forecastCoverageUnavailable } from '@/lib/opportunities/maps-forecast-discovery';
@@ -134,6 +135,10 @@ export async function GET(request: NextRequest) {
         pins,
       });
     }
+
+    // Demand for forecast data we do not hold (docs/PLAN-data-coverage-loop.md). Only on the counted response — one per
+    // search intent — never on counts=0 pans, which would turn one search into dozens of hits. Fire-and-forget.
+    void logCoverageGaps('forecast', 'maps', forecastReq.plan.horizons.forecast.coverageGaps);
 
     return NextResponse.json({
       success: true,

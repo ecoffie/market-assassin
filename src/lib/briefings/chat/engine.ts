@@ -8,6 +8,7 @@
 
 import { createClient } from '@supabase/supabase-js';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
+import { isTruncatedStop, reportTruncation, TRUNCATION_NOTICE_PLAIN } from '@/lib/llm/truncation';
 import type { ChatMessage, ChatContext, ChatResponse, BriefingSnapshot, BriefingItemSummary } from './types';
 import { GROQ_LARGE_MODEL, groqChatParams } from '@/lib/llm/groq-models';
 
@@ -67,8 +68,11 @@ export async function generateChatResponse(
         model: result.model || CHAT_MODEL,
         usage: result.usage,
       });
+      // A reply cut off at the token ceiling keeps its text but never reads as complete (#2970). Plain text: SMS too.
+      const cutOff = isTruncatedStop(result.choices[0].finish_reason);
+      if (cutOff) void reportTruncation({ site: 'briefing_chat.reply', tool: 'briefing_chat', provider: 'groq', model: result.model || CHAT_MODEL, handling: 'notice', maxTokens: 400 });
       return {
-        message: result.choices[0].message.content,
+        message: cutOff ? result.choices[0].message.content + TRUNCATION_NOTICE_PLAIN : result.choices[0].message.content,
         tokensUsed: result.usage?.total_tokens,
         model: CHAT_MODEL,
       };

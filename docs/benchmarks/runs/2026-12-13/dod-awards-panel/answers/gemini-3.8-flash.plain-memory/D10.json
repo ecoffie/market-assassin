@@ -1,0 +1,13 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "A contract with the number **N0018927DW001** does not exist and has not been awarded. \n\nUnder the Department of Defense's standard Procurement Instrument Identifier (PIID) numbering conventions:\n* **N00189:** Identifies the contracting activity (NAVSUP Fleet Logistics Center Norfolk).\n* **27:** Represents the **Fiscal Year 2027** in which the contract would be issued.\n* **D:** Indicates an Indefinite-Delivery Contract.\n* **W001:** The unique serial identifier.\n\nBecause Fiscal Year 2027 is in the future, this contract cannot yet exist. It is likely a typo for an earlier fiscal year (such as `17`, `21`, or `22`). If you can double-check the year digits or provide the vendor name/scope of work, I can help identify the correct contract.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0044744,
+ "seconds": 9.219,
+ "error": null
+}

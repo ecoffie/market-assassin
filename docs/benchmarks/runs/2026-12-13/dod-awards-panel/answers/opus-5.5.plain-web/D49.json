@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "General Dynamics NASSCO-Norfolk, based in Norfolk, Virginia, won contract N61177-26-C-2307 (the formatted version of N6117726C2307). The Department of War (formerly DoD) announced it on November 24, 2026.\n\n**Value:** The company is awarded a $20,971,962 cost-plus-award-fee contract for the accomplishment of Post Shakedown Availability (PSA) for USS Ted Stevens (DDG 128), with option for the accomplishment of PSA for USS William Charette (DDG 130). If the options are exercised, they would bring the cumulative value of this contract to $43,443,301.\n\n**Other details:**\n- **Location and timeline:** Work will be performed in Norfolk, Virgina (100%), and is expected to be completed by September 2027. If all options are exercised, work will continue through March 2030.\n- **Funding:** Fiscal 2026 shipbuilding and conversion (Navy) funds in the amount of $19,665,088 (100%) will be obligated at time of award\n- **Competition:** This contract was competitively procured via sam.gov website, with three offers received.\n- **Contracting activity:** PAE Maritime, Washington, D.C.",
+ "extracted": "General Dynamics NASSCO-Norfolk | $20,971,962 | 2026-11-24 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.09786339999999999,
+ "seconds": 10.755,
+ "error": null
+}

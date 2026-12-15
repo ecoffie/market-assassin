@@ -1,0 +1,13 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "SupplyCore Inc. | $80,000,000 | 2026-11-02 | [awardtape.com](https://awardtape.com/awards/spe8e327d0002/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0232555,
+ "seconds": 20.562,
+ "error": null
+}

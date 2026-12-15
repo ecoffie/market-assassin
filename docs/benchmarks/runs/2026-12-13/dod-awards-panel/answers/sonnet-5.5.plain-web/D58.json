@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "RAND Corp. won the contract, and the award was worth $345.5 million. The contract number is written FA7014-27-D-0001.\n\nHillSignal's headline is \"RAND Corp. wins a $345.5 million contract from the Air Force\", and it lists the Air Force District of Washington, Joint Base Andrews, Maryland, as the contracting activity (FA7014-27-D-0001). The award appeared in the Department of War's daily contract announcements for Dec. 2, 2026. That page also names the Air Force District of Washington as the contracting activity for FA7014-27-D-0001.\n\nI only saw the headline figure and the contract number in the search snippets. I didn't see the full announcement text, so I can't confirm the contract type or period of performance. The earlier RAND Project AIR FORCE contract was FA7014-22-D-0001, so this one looks like its successor. That's my inference, not something the sources say. The official war.gov release for Dec. 2, 2026 has the full text.",
+ "extracted": "RAND Corp. | $345.5 million | 2026-12-02 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0930795,
+ "seconds": 8.382,
+ "error": null
+}

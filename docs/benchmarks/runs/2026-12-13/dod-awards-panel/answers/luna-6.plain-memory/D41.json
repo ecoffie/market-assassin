@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an awardee or amount for **N32205-27-C-1203**. The “27” indicates a **FY2027** contract, so the number may be mistyped or the award may not yet be publicly reported. If you share where you found it—or confirm the contract number—I can help narrow it down.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003393,
+ "seconds": 37.523,
+ "error": null
+}

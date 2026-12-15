@@ -1,0 +1,13 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "SpaceX won the contract. Its legal name is Space Exploration Technologies Corp., based in Hawthorne, California. The base award is $9,921,992, and it could grow to $12,666,379 if all options are used. The contract is for a risk reduction study on their Plug and Play Laser, also known as Plaser.\n\n**Details:**\n- **Award date:** Nov. 9, 2026\n- **Contracting agency:** The Space Development Agency, Washington, D.C.\n- **Scope:** The contract covers the risk reduction study, the delivery of representative hardware, and support to missile warning and tracking system integration.\n- **Location and timeline:** Work will be performed in Hawthorne, California; and Redmond, Washington, and is expected to be completed by Oct. 7, 2027.\n- **Funding:** Fiscal 2026 research, development, test, and evaluation funds in the amount of $9,921,992 are being obligated at the time of award. The extra money up to the $12.67M ceilinguess is only paid if the options are exercised.\n- **Competition:** It was a competitive award under the Systems, Technologies, and Emerging Capabilities Broad Agency Announcement. That announcement takes proposals all year, so the number of proposals received is unknown.\n\nThe award doesn't mean the laser will be used operationally. The contract does not establish that Plaser has been selected for operational deployment or that it will be installed on SDA satellites.",
+ "extracted": "SpaceX | $9,921,992 | 2026-11-09 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.07911420000000001,
+ "seconds": 8.479,
+ "error": null
+}

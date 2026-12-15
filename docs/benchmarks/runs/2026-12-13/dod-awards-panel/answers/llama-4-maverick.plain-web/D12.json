@@ -1,0 +1,13 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Sustech LLC won the Department of Defense (DoD) contract W912LR27CA001. The award amount is reported to be either $16,017,438 or $17,467,183. The discrepancy in the award amount is seen across different sources: \n- [avocolab.com](https://www.avocolab.com/government-contracts/3adde6af79594779981c5c9ed3d92de1), [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/invitation-for-bid-army-national-guard-military-construction-engineeringhousing-maintenance-shop-camp-santiago-salinas-pr-w912lr27ca001), [pragmonica.com](https://pragmonica.com/opportunities/engineering-housing-maintenance-shop-construction-at-camp-sa-241ba7bd), and [matchawards.com](https://matchawards.com/dept_of_defense/posts/117459922148453004) report the contract was for an Engineering/Housing Maintenance Shop construction project at Camp Santiago, Salinas, Puerto Rico, with [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/invitation-for-bid-army-national-guard-military-construction-engineeringhousing-maintenance-shop-camp-santiago-salinas-pr-w912lr27ca001) and [matchawards.com](https://matchawards.com/dept_of_defense/posts/117459922148453004) stating the awarded amount as $16,017,438, while [avocolab.com](https://www.avocolab.com/government-contracts/3adde6af79594779981c5c9ed3d92de1) and [pragmonica.com](https://pragmonica.com/opportunities/engineering-housing-maintenance-shop-construction-at-camp-sa-241ba7bd) report the amounts as $17,467,183 and $16,017,438 respectively.\n- [awardtape.com](https://awardtape.com/awards/w912lr27ca001/) also reports the contract amount as $16,017,438 and provides additional details such as the estimated completion date (2028-10-15).\n\nThe contract was awarded on October 16, 2026, under a Total Small Business set-aside following competitive sealed bidding (IFB W912LR26BA002) [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/invitation-for-bid-army-national-guard-military-construction-engineeringhousing-maintenance-shop-camp-santiago-salinas-pr-w912lr27ca001).",
+ "extracted": "Sustech LLC | $16,017,438 or $17,467,183 | 2026-10-16 | https://govtribe.com/opportunity/federal-contract-opportunity/invitation-for-bid-army-national-guard-military-construction-engineeringhousing-maintenance-shop-camp-santiago-salinas-pr-w912lr27ca001",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00849735,
+ "seconds": 13.358,
+ "error": null
+}
