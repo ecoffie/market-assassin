@@ -432,12 +432,47 @@ the research method, the minimum evidence and the completion check. Pilot only: 
 - war.gov pages refuse automated requests: never evade. DoD daily contract announcements come by email subscription
   (PR #3056). GAO is never scraped.
 
+### T4 facts frozen at the prediction date: rerun on both case sets (2026-12-15)
+
+A post-merge review of #3189 found that T4's facts came from the CURRENT award record (latest end date, latest value
+with options, latest transaction's competition fields), while the prompt says the record is "as it stood about six
+months before the contract ended". A contract extended after that date therefore showed its extension to the models and
+to the no-model baseline. `scripts/incumbent-eval/build-asof.mts` now downloads each scored award's public USAspending
+transaction file and rebuilds the record from the transactions signed on or before (final end date - 182 days); value
+with all options, competition, offers and set-aside come from the base award, as the prompt says. How much changed: the
+end date differs from the snapshot in **53 of 109** original cases and **25 of 58** post-cutoff cases (value in 66 and
+45). No contract was awarded inside the six-month window; one post-cutoff follow-on was signed before the as-of date.
+
+The same 9 models plus the no-model baseline were rerun on both sets (no new models). Spend: OpenRouter key usage
+502.44 -> 507.29 = **$4.85** (budgets $6 and $4 run side by side; each runner counted the other's spend). Cost "—" in
+the archive tables is unknown, not $0. Outputs: `docs/benchmarks/runs/2026-12-15/incumbent-asof/{t4,post}/`.
+
+| System | Original T4 n=109, snapshot -> **as-of** | Post-cutoff n=58, snapshot (v3) -> **as-of** |
+|---|---|---|
+| Gemini 4 Neon | 0.84 -> **0.81** (0.72-0.89) | 0.78 -> **0.78** (0.64-0.91) |
+| GPT-6.1 Terra (Low) | 0.77 -> **0.79** (0.70-0.87) | 0.75 -> **0.78** (0.62-0.91) |
+| GPT-6 Luna (Xhigh) | 0.75 -> **0.75** (0.65-0.85) | 0.79 -> **0.83** (0.68-0.95) |
+| GLM 5.3 | 0.73 -> **0.77** (0.68-0.86) | 0.72 -> **0.72** (0.54-0.87) |
+| MiMo-V2.6-Flash | 0.71 -> **0.73** (0.63-0.82) | 0.71 -> **0.63** (0.46-0.77) |
+| Claude Haiku 5.5 (Medium) | 0.62 -> **0.68** (0.58-0.77) | 0.69 -> **0.68** (0.50-0.83) |
+| Claude Sonnet 5.5 (Medium) | 0.73 -> **0.66** (0.55-0.77) | 0.73 -> **0.70** (0.54-0.87) |
+| DeepSeek V4 Pro | 0.73 -> **0.57** (0.45-0.68) | 0.64 -> **0.67** (0.48-0.82) |
+| Record numbers only (no model) | 0.79 -> **0.80** (0.71-0.88) | 0.63 -> **0.63** (0.43-0.80) |
+| GPT-4o mini | 0.47 -> **0.46** (0.41-0.50) | 0.46 -> **0.52** (0.42-0.64) |
+
+Reading: the leak did not drive the results. The no-model baseline is unchanged (0.79 -> 0.80), so its strength on the
+original set was not the leaked end date. The leaders are the same on both sets (Gemini 4 Neon, GPT-6.1 Terra, GPT-6
+Luna), every model moved by less than its 95% range except DeepSeek V4 Pro on the original set (0.73 -> 0.57), and
+Claude Sonnet drops 0.07 there. The as-of numbers replace the snapshot numbers as the figures of record for T4; the
+snapshot runs stay archived for comparison. Still small samples: no order among the top five is supported.
+
 ## Related PRs and branches
 
 | What | Where | State |
 |---|---|---|
 | Eval code (T1–T6), ledger, archive | branch `claude/recompete-defense-eval` | merged into `claude/t4-postcutoff` (2026-12-10) |
-| T4 post-cutoff, labeller/verifier agents, `benchmark-run` skill, tooling | branch `claude/t4-postcutoff` | draft PR to main (2026-12-10) |
+| T4 post-cutoff, labeller/verifier agents, `benchmark-run` skill, tooling | PR #3189 `claude/t4-postcutoff` | merged 2026-12-11 |
+| T4 facts as of the prediction date; challenger checks keep unknowns; finder scores fingerprinted (#3189 review follow-up) | branch `claude/t4-postcutoff` | draft PR (2026-12-15) |
 | Mindy record checks | PR #3071 `claude/mindy-record-checks` | merged |
 | DoD contract announcements by email | PR #3056 `claude/dod-contract-announcements` | merged; migration not applied |
 | DoD intake parser fix | PR #3167 | merged |
