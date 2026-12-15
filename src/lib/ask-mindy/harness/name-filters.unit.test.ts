@@ -1,0 +1,68 @@
+import { describe, it, expect } from 'vitest';
+import { falseNameFlag, dropFalseNameFlags } from './name-filters';
+import { claimViolations } from './index';
+
+/** P4d false-alarm filters for the name-family checks. Synthetic records only. */
+
+const EV = '{"title":"O&M SERVICES TSIF FREEDOM CENTER","office":"MICC FORT BRAGG","awardee":"RIVER STONE LLC"}';
+const flag = (kind: string, text: string) => `${kind} not in the tool results: ${text}`;
+
+describe('falseNameFlag: each filter', () => {
+  it('category: a kind-of-work phrase with no organisation head is a description', () => {
+    expect(falseNameFlag(flag('name', 'Facilities Support Services'), '', EV, EV)).toBe('category');
+    expect(falseNameFlag(flag('name', 'Key Product Service Codes'), '', EV, EV)).toBe('category');
+  });
+  it('category never drops a phrase ending in an organisation head', () => {
+    expect(falseNameFlag(flag('name', 'Facilities Support Office'), '', EV, EV)).toBeNull();
+    expect(falseNameFlag(flag('name', 'Mission and Installation Contracting Command'), '', EV, EV)).toBeNull();
+  });
+  it('title: a document title built from grounded or generic parts', () => {
+    const g = `${EV}\nMy company is Larkspur Field Services LLC`;
+    expect(falseNameFlag(flag('name', 'Market Report for Larkspur Field Services LLC'), '', EV, g)).toBe('title');
+    expect(falseNameFlag(flag('name', 'Market Report for Larkspur Field Services LLC'), '', EV, EV)).toBeNull();
+  });
+  it('orderfree: a reworded notice title whose words are all in one short field', () => {
+    expect(falseNameFlag(flag('name', 'Freedom Center TSIF O&M Services'), '', EV, EV)).toBe('orderfree');
+  });
+  it('orderfree never grounds a company with a legal suffix in another order', () => {
+    expect(falseNameFlag(flag('name', 'Stone River LLC'), '', EV, EV)).toBeNull();
+  });
+  it('orderfree ignores long description fields', () => {
+    const long = `{"description":"${'filler words '.repeat(20)}freedom center tsif services"}`;
+    expect(falseNameFlag(flag('name', 'Freedom Center TSIF Services'), '', long, long)).toBeNull();
+  });
+  it('shout: an all-caps word in a run of three all-caps words is emphasis', () => {
+    const answer = '### ONE QUESTION TO SHARPEN THE HUNT\nWhat do you sell?';
+    expect(falseNameFlag(flag('acronym', 'SHARPEN'), answer, EV, EV)).toBe('shout');
+  });
+  it('shout keeps an acronym in a comma list or in prose', () => {
+    expect(falseNameFlag(flag('acronym', 'OSDBU'), 'Call the OSDBU, OSBP, SBA offices.', EV, EV)).toBeNull();
+    expect(falseNameFlag(flag('acronym', 'DISO'), 'Ask the DISO about it.', EV, EV)).toBeNull();
+  });
+  it('alias: a renamed installation is grounded by its other name', () => {
+    expect(falseNameFlag(flag('name', 'Fort Liberty'), '', EV, EV)).toBe('alias');
+    expect(falseNameFlag(flag('name', 'Fort Cavazos'), '', EV, EV)).toBeNull();
+  });
+  it('identifier and vehicle flags are never touched', () => {
+    expect(falseNameFlag('identifier not in the tool results: W912XX26R0001', '', EV, EV)).toBeNull();
+    expect(falseNameFlag('vehicle not named in the tool results: OASIS+', '', EV, EV)).toBeNull();
+  });
+  it('an invented office stays flagged', () => {
+    expect(falseNameFlag(flag('name', 'Fort Worth District'), '', EV, EV)).toBeNull();
+  });
+});
+
+describe('dropFalseNameFlags + claimViolations', () => {
+  it('drops only the false alarms', () => {
+    const out = dropFalseNameFlags([flag('name', 'Fort Liberty'), flag('name', 'Fort Worth District')], '', EV, EV);
+    expect(out).toEqual([flag('name', 'Fort Worth District')]);
+  });
+  it('claimViolations: Fort Liberty passes when the results say Fort Bragg; Fort Worth District is still caught', () => {
+    const calls = [{ tool: 'find_opportunities', result_excerpt: EV }];
+    const q = 'Find facilities work for me.';
+    const ok = claimViolations(q, 'other', 'Work at Fort Liberty is bought by MICC Fort Bragg.', calls);
+    expect(ok.some((v) => v.includes('Fort Liberty'))).toBe(false);
+    const bad = claimViolations(q, 'other', 'Contact the Fort Worth District about it.', calls);
+    expect(bad.some((v) => v.includes('Fort Worth District'))).toBe(true);
+  });
+});

@@ -1,0 +1,78 @@
+/**
+ * False-alarm filters for the name-family claim checks (names.ts, grounding.ts), from the P4d fact-checker study
+ * (docs/research/hf-specialist-models/p4d-plan.md). A flag is dropped only when the flagged text is not a name at all,
+ * or is grounded in a way the exact-match checks miss:
+ *   category  a phrase made only of kind-of-work or document words with no organisation head ("Facilities Support
+ *             Services", "Key Product Service Codes") is a description, not a name;
+ *   title     a document or section title built from grounded or generic parts ("Market Report for <customer>");
+ *   orderfree every word of the name sits in one short tool-result field, in any order (a reworded notice title:
+ *             "O&M Services for TSIF & Freedom Center"); never for a company with a legal suffix;
+ *   shout     an all-caps word inside a run of three or more all-caps words is emphasis, not an acronym
+ *             ("ONE QUESTION TO SHARPEN THE HUNT");
+ *   alias     an installation renamed in 2023 or 2025 is the same place under either name (Fort Liberty = Fort Bragg).
+ * Measured on archived answers (P4d): same answers caught (build 38/43, held back 32/32); false alarms on clean answers
+ * 33.2% -> 19.0% (build) and 42.1% -> 31.8% (held back). Code only, no model; identifier and vehicle flags untouched.
+ */
+
+const norm = (s: string) => s.toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z0-9&]+/g, ' ').trim();
+const LINK = new Set(['of', 'and', 'the', 'for', 'a', 'an', '&', 'to', 'at', 'in', 'on']);
+/** Organisation heads: a phrase ending in one of these names an office or unit, so it is never a mere description. */
+const HEAD = new Set(['command', 'district', 'office', 'center', 'centre', 'agency', 'directorate', 'division', 'garrison',
+  'station', 'depot', 'arsenal', 'shipyard', 'wing', 'squadron', 'bureau', 'administration', 'department', 'corps',
+  'activity', 'laboratory', 'lab', 'hospital', 'institute', 'llc', 'inc', 'corp', 'company', 'ltd', 'llp', 'group', 'team']);
+/** Kind-of-work and document words: what a description or title is made of. */
+const CATEGORY = new Set(('services service support facilities facility maintenance operations operation management ' +
+  'consulting janitorial custodial professional technical program engineering base installation installations readiness codes code ' +
+  'product key other admin administrative buildings building repair integrated delivery systems system o&m om general ' +
+  'research deep dive contract contracts construction grounds landscaping security environmental design build community ' +
+  'living medical logistics training equipment range information technology it hvac keeping running introduction ' +
+  'capability statement market report overview summary plan action next steps opportunities opportunity area local ' +
+  'federal government small business specific related mission critical facilities-related o m bos fm mep').split(' '));
+const LEGAL = new Set(['llc', 'inc', 'corp', 'ltd', 'llp']);
+/** Installations renamed in 2023 and (most) renamed back in 2025: one place, either name is a correct name. */
+const ALIASES: string[][] = [
+  ['fort liberty', 'fort bragg'], ['fort cavazos', 'fort hood'], ['fort gregg adams', 'fort lee'], ['fort novosel', 'fort rucker'],
+  ['fort barfoot', 'fort pickett'], ['fort johnson', 'fort polk'], ['fort walker', 'fort a p hill'], ['fort eisenhower', 'fort gordon'],
+  ['fort moore', 'fort benning'],
+];
+const FLAG = /^(name|acronym|person|office)[^:]*: (.*)$/;
+const MAX_FIELD = 200;
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function fieldsOf(evidence: string): string[] {
+  return evidence.split(/\n|"\s*[,:]\s*"|\t|\||\}\s*,?\s*\{/).map((f) => ` ${norm(f)} `).filter((f) => f.trim() && f.length <= MAX_FIELD + 2);
+}
+
+/** Why a flag is a false alarm, or null to keep it. */
+export function falseNameFlag(flag: string, answer: string, evidence: string, grounding: string, fields?: string[]): string | null {
+  const m = FLAG.exec(flag);
+  if (!m) return null;
+  const name = m[2];
+  const words = norm(name).split(' ').filter((w) => w && !LINK.has(w));
+  if (!words.length) return null;
+  if (words.every((w) => CATEGORY.has(w)) && !HEAD.has(words[words.length - 1])) return 'category';
+  const gn = ` ${norm(grounding)} `;
+  const parts = name.split(/\s+(?:for|of|at)\s+/i);
+  const partOk = (p: string) => {
+    const ws = norm(p).split(' ').filter((w) => w && !LINK.has(w));
+    return ws.every((w) => CATEGORY.has(w)) || gn.includes(` ${norm(p)} `);
+  };
+  if (parts.length > 1 && parts.every(partOk)) return 'title';
+  if (words.length >= 2 && !words.some((w) => LEGAL.has(w)) && (fields ?? fieldsOf(evidence)).some((f) => words.every((w) => f.includes(` ${w} `)))) return 'orderfree';
+  if (m[1] === 'acronym' && /^[A-Z0-9&]+$/.test(name)) {
+    const runs = answer.match(/(?:\b[A-Z]{2,}\b[ \t]+){2,}\b[A-Z]{2,}\b/g) ?? [];
+    if (runs.some((r) => new RegExp(`\\b${escapeRe(name)}\\b`).test(r))) return 'shout';
+  }
+  const n = norm(name);
+  for (const set of ALIASES) for (const a of set) {
+    if (n.includes(a) && set.some((b) => b !== a && gn.includes(` ${n.replace(a, b)} `))) return 'alias';
+  }
+  return null;
+}
+
+/** The name-family flags minus the false alarms above. `evidence` = tool results; `grounding` = evidence + own words. */
+export function dropFalseNameFlags(flags: string[], answer: string, evidence: string, grounding: string): string[] {
+  if (!flags.length) return flags;
+  const fields = fieldsOf(evidence);
+  return flags.filter((f) => !falseNameFlag(f, answer, evidence, grounding, fields));
+}
