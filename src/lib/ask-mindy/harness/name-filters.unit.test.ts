@@ -38,6 +38,11 @@ describe('falseNameFlag: each filter', () => {
     // Nor from two entities joined by "and" (Codex review of #3489).
     const ev5 = '{"sites":"Vega Research Center and Orion Training Center"}';
     expect(falseNameFlag(flag('name', 'Orion Research Center'), 'Contact the Orion Research Center.', ev5, ev5)).toBeNull();
+    // Nor across a sentence end, while an abbreviation inside one name does not split it (Codex review of #3489).
+    const ev6 = '{"sites":"Vega Research Center. Orion Training Center"}';
+    expect(falseNameFlag(flag('name', 'Orion Research Center'), 'Contact the Orion Research Center.', ev6, ev6)).toBeNull();
+    const ev7 = '{"site":"Support Center Ft. Orion"}';
+    expect(falseNameFlag(flag('name', 'Ft. Orion Support Center'), '', ev7, ev7)).toBe('orderfree');
   });
   it('title never excuses an invented installation or program named in it (Codex)', () => {
     expect(falseNameFlag(flag('name', 'Market Report for Federal Training Base'), '', '{}', '{}')).toBeNull();

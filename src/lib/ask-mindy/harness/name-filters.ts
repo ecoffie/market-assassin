@@ -52,8 +52,11 @@ const FLAG = /^(name|acronym|person|office)[^:]*: (.*)$/;
 const MAX_FIELD = 200;
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// A sentence end: '.', '!' or '?' then a space, except after an initial or a short abbreviation ("U.S. Army", "Ft. Bragg",
+// "St. Louis") that is part of one name (Codex review of #3489: "Vega Research Center. Orion Training Center").
+const SENTENCE_END = /(?<!\b(?:[A-Z]|Ft|St|Mt|Dept|Inc|Co|Corp|Jr|Sr|No|Bldg|Ave|Blvd|Rd|Dr|Mr|Ms|Mrs|Gen|Col|Lt|Capt|Maj|Sgt|Cmdr|Adm))[.!?]\s+/;
 function fieldsOf(evidence: string): string[] {
-  return evidence.split(/\n|;|,|"\s*[,:]\s*"|\t|\||\}\s*,?\s*\{/).map((f) => ` ${norm(f)} `).filter((f) => f.trim() && f.length <= MAX_FIELD + 2);
+  return evidence.split(new RegExp(`\\n|;|,|"\\s*[,:]\\s*"|\\t|\\||\\}\\s*,?\\s*\\{|${SENTENCE_END.source}`)).map((f) => ` ${norm(f)} `).filter((f) => f.trim() && f.length <= MAX_FIELD + 2);
 }
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
