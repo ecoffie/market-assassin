@@ -1,10 +1,10 @@
 /**
  * Ask Mindy harness v2 for research mode (Eric 2026-12-12: "port harness v2 into Ask Mindy research mode").
  *
- * OFF by default. Runs only when ALL hold: ASK_MINDY_HARNESS=true, the deployment is NOT production (VERCEL_ENV !==
- * 'production'), and the signed-in email is on ASK_MINDY_HARNESS_ALLOWLIST (exact addresses; internal or test accounts;
- * '*' admits every account, used only by the preview staging arm research-haiku-5.5-harness). The production refusal is a
- * denylist on VERCEL_ENV: a local run with no VERCEL_ENV and the flag set runs the harness.
+ * OFF by default. Runs only when ASK_MINDY_HARNESS=true and the signed-in email is on ASK_MINDY_HARNESS_ALLOWLIST (exact
+ * addresses; '*' admits every account, used only by the preview staging arm research-haiku-5.5-harness). In production
+ * (VERCEL_ENV === 'production') it also needs ASK_MINDY_HARNESS_PRODUCTION, set only by Eric: allowlist = named accounts
+ * only ('*' ignored), all = every account (harnessEnabledFor). A local run with no VERCEL_ENV and the flag set runs it.
  * The model is ASK_MINDY_HARNESS_MODEL (default claude-haiku-5-5). With the flag off, research mode is byte-identical to
  * before (flag-off-identical.unit.test.ts).
  *
@@ -19,6 +19,7 @@
 import { factViolations } from '@/lib/chat/eval/benchmark-grade';
 import { CLAUDE_FAST_MODEL } from '@/lib/llm/claude-models';
 import { nameViolations } from './names';
+import { groundingViolations } from './grounding';
 import {
   KEYWORDS_RETRY, dataDateWording, keywordAnswerIssues, keywordsNarrowedByCaller, missingDataCutoff, noneClaimsInListing, roundedFigures, ungroundedVehicles, unsupportedIds,
 } from './checks';
@@ -30,12 +31,23 @@ export const HARNESS_MAX_CONTINUATIONS = 2;
 
 type Env = Record<string, string | undefined>;
 
+/**
+ * Who gets the harness. Off production: ASK_MINDY_HARNESS=true and the account in ASK_MINDY_HARNESS_ALLOWLIST ('*' = any
+ * signed-in account, for the preview staging arm). In production a second switch, set only by Eric, is also needed:
+ * ASK_MINDY_HARNESS_PRODUCTION=allowlist admits the named accounts only ('*' does not count), and =all admits every
+ * account. Any other value, or none, keeps production on the old research path.
+ */
 export function harnessEnabledFor(email: string | null | undefined, env: Env = process.env): boolean {
-  if (env.ASK_MINDY_HARNESS !== 'true' || !email) return false;
-  if (env.VERCEL_ENV === 'production') return false; // preview only, whatever the allowlist says
+  const addr = email?.trim().toLowerCase();
+  if (env.ASK_MINDY_HARNESS !== 'true' || !addr) return false;
   const list = (env.ASK_MINDY_HARNESS_ALLOWLIST || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-  // '*' = every signed-in account, for the preview staging arm (research-haiku-5.5-harness). Never production (above).
-  return list.includes('*') || list.includes(email.trim().toLowerCase());
+  // Exact address only: '*' is the preview wildcard below, never a named account (Gemini 4 Neon review of #3433).
+  const named = addr !== '*' && list.includes(addr);
+  if (env.VERCEL_ENV === 'production') {
+    const stage = (env.ASK_MINDY_HARNESS_PRODUCTION || '').trim().toLowerCase();
+    return stage === 'all' || (stage === 'allowlist' && named);
+  }
+  return list.includes('*') || named;
 }
 
 export function harnessModel(env: Env = process.env): string {
@@ -81,6 +93,7 @@ export function claimViolations(
   return [
     ...factViolations({ answer, evidence, attachments: opts.attachments ?? '' }),
     ...nameViolations(answer, `${evidence}\n${own}`),
+    ...groundingViolations(answer, `${evidence}\n${own}`),
     ...uncitedToolContacts(answer, evidence, own).map((e) => `${UNCITED}${e}`),
     ...unsupportedIds(answer, evidence, own),
     ...noneClaimsInListing(answer, type, opts.today ?? new Date()),

@@ -56,7 +56,9 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   current: { env: {} },
   // The standard (non-research) engine on the preview's own models: like `current`, but research mode is skipped even for
   // an account on the research allowlist (researchSkippedForStaging), so the standard-chat set measures standard chat.
-  standard: { env: {} },
+  // Pinned (Neon review 2026-12-13): production's gpt-4o planner and answer, Claude off, so a preview env override can't
+  // leak into the baseline arm of a model comparison.
+  standard: { env: { CHAT_OPENAI_MODEL: 'gpt-4o', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK } },
   // Proposed long-term primary with both fallbacks configured.
   terra: { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: 'openai:gpt-6-luna,groq:openai/gpt-oss-120b' } },
   // Same-provider fallback: the answer primary fails for real, gpt-6-luna must answer.
@@ -73,7 +75,7 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   // step at the named effort. The runner treats any fallback-answered item as invalid for the candidate.
   'terra-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
   'luna-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
-  'luna-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium' },
+  'luna-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium' },
   'terra-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium' },
   // Benchmark Claude arms: Claude plans (CHAT_CLAUDE_ENABLED) and answers on the named model at the named effort.
   // If the Claude planner fails, the OpenAI primary (gpt-4o) plans that turn: trace_usage.planner shows it, and the
@@ -90,7 +92,7 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   // Mindy Agent Harness arm (Eric 2026-12-12: Haiku + harness v2 + name check vs Opus research mode, preview only):
   // research mode on Haiku at medium effort (the effort harness v2 was evaluated at) with the harness gate on.
   // This overlay exists only where the trace gate is on (never production). Allowlist '*' is for this preview arm only;
-  // a production rollout would name accounts (and main refuses production in harnessEnabledFor today).
+  // production also needs ASK_MINDY_HARNESS_PRODUCTION (allowlist = named accounts only, all = everyone; Eric sets it).
   'research-haiku-5.5-harness': { env: { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*', ASK_MINDY_HARNESS_MODEL: 'claude-haiku-5-5', ASK_MINDY_HARNESS_EFFORT: 'medium' } },
   // Eval (#2970 step 2D): the current model selection with a fixed tool list, compared with `current`.
   'current-fixed-tools': { env: {}, fixedToolOrder: true },

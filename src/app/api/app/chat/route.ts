@@ -80,7 +80,7 @@ import { resolveChatActingScope, vaultEmailFor } from '@/lib/chat/chat-acting-sc
 import type { BidderProfile } from '@/lib/proposal/types';
 import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
 import { createContactFilter } from '@/lib/chat/contact-filter';
-import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, resolveAnswerReasoningEffort, type PlannerTarget } from '@/lib/chat/planner-config';
+import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, anthropicSystemText, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, openAiCompletionBudget, resolveAnswerReasoningEffort, type PlannerTarget, type AnswerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { stagingModelConfig, STAGING_CONFIG_HEADER, plannerClaudeEffort } from '@/lib/chat/staging-model-config';
 import { customerErrorMessage } from '@/lib/chat/customer-errors';
@@ -107,6 +107,7 @@ import {
   findToolForcedForTurn,
   scheduleToolForcedForTurn,
   alertsNoteForTurn,
+  alertAnswerNote,
   SCHEDULE_TOOL,
   SAM_ONLY_TOOL,
   MARKET_REPORT_TOOL,
@@ -381,7 +382,7 @@ GROUNDING:
 YOUR DATA TOOLS:
 You have a LARGE toolset over the federal Data Core — each tool's own description says exactly when to use it. USE them instead of giving generic advice: if a tool can answer a question with real data, call it. Never tell the user to "go check SAM.gov / the panel" for something a tool covers. What you can reach, by category:
 - THEIR OWN account (private): get_my_pipeline (their tracked pursuits/deadlines/stages) and search_my_vault (retrieves the records in their identity, past performance/CPARS, capabilities and team that match a query — always pass what they are asking about; it returns the relevant records, not the whole Vault) and search_my_pursuit_documents (passages from one tracked pursuit's stored RFP/SOW/Q&A/uploads that answer the question — name the pursuit by its title words or pursuit_id). These return ONLY the workspace this user is working in — their own, or a client workspace they are authorized to coach (the result then carries workspace:"client"; say "this client's" rather than "your"). Never anyone else's.
-- ALERTS: when they ask to be sent new work on a schedule ("send me new X bids every week", "alert me when…"), call schedule_market_search when it is offered: it creates the alert (a turn without it carries its own ALERTS note). Then say in plain words what was set up (the search, how often, where it is sent). Never say you cannot set up alerts, and never write a tool name in the answer.
+- ALERTS: when they ask to be sent new work on a schedule ("send me new X bids every week", "alert me when…"), call schedule_market_search when it is offered: it creates the alert (a turn without it carries its own ALERTS note). Say an alert was set up only when that call succeeded in this turn, then say in plain words what was set up (the search, how often, where it is sent). When the tool is offered, don't tell them alerts aren't possible: set it up. Never write a tool name in the answer.
 - ADD / SAVE / TRACK requests: chat cannot write to their pipeline or saved list. When they ask to add, save or track an opportunity, do NOT stop at "I can't": point them to the step that does it — the "Start pursuit" button on the opportunity's map card (adds it to their pursuits), or "Generate proposal" on that card to start a proposal workspace for it. When the opportunity is attached to this chat (its notice chip shows above the message box), the chip's "Start a proposal" button does both: it saves it to My Pursuits and opens a proposal workspace. For an ongoing alert on a market, set it up as described under ALERTS.
 - OPPORTUNITIES: open SAM.gov solicitations (general + by buying office), agency forecasts, expiring/recompete contracts, IDV/GWAC vehicles, grants.
   ⚠️ LABEL THE TYPE of every opportunity you list — never blend them into one flat list. There are three distinct kinds, and mixing them misleads the user:
@@ -1618,8 +1619,8 @@ export async function POST(request: NextRequest) {
             // Beta label: the chat tags this answer and its progress line (only research turns carry it).
             send({ type: 'mode', mode: 'research', beta: true, label: RESEARCH_BETA_LABEL });
             // A preview staging config may name the research model (benchmark arms); production reads the env.
-            // Harness v2 (src/lib/ask-mindy/harness): off by default; preview + allowlist only. VERCEL_ENV is read from the
-            // real environment, never from a staging overlay. Off = the turn below is unchanged (flag-off-identical test).
+            // Harness v2 (src/lib/ask-mindy/harness): off by default; allowlist, and in production also
+            // ASK_MINDY_HARNESS_PRODUCTION (harnessEnabledFor). VERCEL_ENV is read from the real environment, never from a staging overlay. Off = the turn below is unchanged (flag-off-identical test).
             const harness = harnessEnabledFor(auth.email, { ...modelEnv, VERCEL_ENV: process.env.VERCEL_ENV })
               ? createHarness(splitViewPreamble(message).rest || message, { attachments: [documentContext?.block, connectedFiles?.block].filter(Boolean).join('\n'), context: userProfileBlock })
               : null;
@@ -1636,6 +1637,9 @@ export async function POST(request: NextRequest) {
               ...(connectedFiles?.block ? { connected_files: connectedFiles.read } : {}),
               ...(researchCap ? { research_cap: { plan: researchCap.plan, cap: researchCap.cap, used: researchCap.used, ...(researchCap.countUnknown ? { count_unknown: true } : {}) } } : {}),
             };
+            // Written before the loop (the log array fills as it runs), so a turn that errors or times out still carries
+            // its harness block for the post-launch check (Gemini 4 Neon review of the go-live steps, 2026-12-13).
+            if (harness) rmTrace.harness = { type: harness.type, model, log: harness.log };
             // Awaited: after() keeps the function alive only until this turn settles, so the save must finish first.
             const finish = async (answer: string, extra: Record<string, unknown> = {}, sources: typeof turnSources = []) => {
               send({ type: 'token', content: answer });
@@ -1744,8 +1748,6 @@ export async function POST(request: NextRequest) {
               rmUsage = addUsage(rmUsage, researchUsage(loop.usage));
               for (const r of loop.requests) rmRequests.push(r ? researchUsage(r) : null);
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
-              // The harness steps (statuses, continuations, final step, claim check with the name check), for review.
-              if (harness) rmTrace.harness = { type: harness.type, model, log: harness.log };
               Object.assign(rmTrace, { stop: loop.stop, steps: loop.steps, call_count: loop.calls, calls: callLog, results_cut: loop.resultsCut, sam_cache_only: true });
               if (!loop.text) { await finish(RESEARCH_NO_ANSWER, {}, rmSources); return; }
               // #2970: the final step stopped at max_tokens. The answer keeps its text but ends with the incomplete notice.
@@ -2023,7 +2025,9 @@ export async function POST(request: NextRequest) {
             const choiceName = forcedToolName ?? (!plannerOpts.forceAutoToolChoice && findForceTool ? findForceTool : null);
             try {
               if (t.provider === 'anthropic') {
-                const sys = plannerMessages.find((m) => m.role === 'system')?.content || '';
+                // Every system message (the base prompt and each turn note: round-1 results, alert note, ledger, card
+                // context), joined in order, so a Claude planner sees what an OpenAI planner sees (Neon review 2026-12-13).
+                const sys = anthropicSystemText(plannerMessages);
                 const convo = plannerMessages
                   .filter((m) => m.role === 'user' || m.role === 'assistant')
                   .map((m) => ({ role: m.role, content: m.content }));
@@ -2031,7 +2035,8 @@ export async function POST(request: NextRequest) {
                 // tool_choice cannot be combined with thinking, so the planner runs on auto. Production: unchanged.
                 // A planner call with a tool it MUST call (find on a CURRENT_FIND turn, an alert, a forced report) runs
                 // without the effort setting, so the forced choice holds on a Claude arm too (the answer step keeps it).
-                const stagingClaudeEffort = plannerClaudeEffort(staging?.config.claudeEffort, choiceName);
+                // OPP_INTENT 'required' is forcing too: drop effort there as well, so every arm gets the same forcing.
+                const stagingClaudeEffort = plannerClaudeEffort(staging?.config.claudeEffort, choiceName ?? (requireTools ? 'any' : null));
                 const forced = (requireTools || !!choiceName) && anthropicSupportsForcedToolChoice(t.model) && !stagingClaudeEffort;
                 const cbody: Record<string, unknown> = {
                   model: t.model, max_tokens: plannerMaxTokens, system: sys,
@@ -2097,6 +2102,11 @@ export async function POST(request: NextRequest) {
             if (!chain.includes(t)) {
               void recordProviderEvent({ kind: 'planner_unavailable', provider: t.provider, model: t.model, detail: 'provider not on the approved list for private data (SENSITIVE_LLM_PROVIDERS)', userEmail: auth.email! });
             }
+          }
+          // A staging arm that asks for the Claude planner but cannot get one says why in the trace (preview only), so
+          // an eval never scores another model as the arm (smoke check 2026-12-15: Haiku arm silently ran gpt-4o).
+          if (staging && modelEnv.CHAT_CLAUDE_ENABLED === 'true' && !chain.some((t) => t.provider === 'anthropic')) {
+            turnTrace.notices.push(`staging_arm_dropped:planner:anthropic:${!modelEnv.ANTHROPIC_API_KEY ? 'no_api_key' : !providerApprovedForPrivate('anthropic') ? 'not_on_sensitive_providers' : 'budget_downgrade'}`);
           }
           let first: { provider: string; model: string; json: unknown } | null = null;
           for (let i = 0; i < chain.length; i++) {
@@ -3118,6 +3128,12 @@ export async function POST(request: NextRequest) {
           const evidenceNote = contractEvidenceNote(contractEvidence(focus, turnSources.map((x) => ({ tool: x.tool, status: x.status, content: x.content })), priorAwardIds(priorLedgers)));
           if (evidenceNote) { messages.push({ role: 'system', content: evidenceNote }); turnTrace.notices.push('contract_evidence_note'); }
         }
+        // Alert honesty: an alert ask with no successful alert write this turn never reads as "your alert is set up".
+        {
+          const toolGap = turnTrace.notices.find((n) => n.startsWith('alert_setup:no_schedule_tool:'));
+          const alertNote = alertAnswerNote(customerAskForContract, turnTrace.tool_executions, toolGap ? (toolGap.endsWith(':app_action') ? 'app_action' : 'unavailable') : null);
+          if (alertNote) { messages.push({ role: 'system', content: alertNote }); turnTrace.notices.push('alert_answer_note'); }
+        }
         const chatModel = chatModelEarly;
         const answerReasoningEffort = staging?.config.answerReasoningEffort ?? resolveAnswerReasoningEffort(modelEnv);
         const streamFrom = (url: string, key: string, model: string, msgs: unknown[], signal: AbortSignal) => fetch(url, {
@@ -3141,6 +3157,14 @@ export async function POST(request: NextRequest) {
             void recordProviderEvent({ kind: 'answer_failure', provider: t.provider, model: t.model, detail: 'answer model skipped: provider not on the approved list for private data', userEmail: auth.email! });
             return false;
           });
+        // Same for the answer step: the arm's answer provider was dropped before the first attempt (no fallback is flagged).
+        {
+          const want = staging?.config.answerProvider;
+          if (want && answerChain[0]?.provider !== want) {
+            const target = { provider: want, model: staging?.config.answerPrimary ?? chatModel } as AnswerTarget;
+            turnTrace.notices.push(`staging_arm_dropped:answer:${want}:${!answerKey(modelEnv, target) ? 'no_api_key' : !providerApprovedForPrivate(want) ? 'not_on_sensitive_providers' : 'unavailable'}`);
+          }
+        }
         let groqRes: Response | null = null;
         // Track which provider/model actually served the response for cost attribution.
         let usedProvider = '';
@@ -3491,8 +3515,11 @@ export async function POST(request: NextRequest) {
           send({
             type: 'trace_usage',
             planner: plannerTraceStep(toolProvider, toolModel, toolUsageForCost, plannerOutputCalls, plannerBilledFailures),
-            answer: { provider: usedProvider, model: usedModel, usage: usageForCost, fallback: answerFallback, finish_reason: finishReason, max_tokens: usedProvider === 'anthropic' ? MAX_TOKENS + CLAUDE_THINKING_HEADROOM : MAX_TOKENS },
+            answer: { provider: usedProvider, model: usedModel, usage: usageForCost, fallback: answerFallback, finish_reason: finishReason, max_tokens: usedProvider === 'anthropic' ? MAX_TOKENS + CLAUDE_THINKING_HEADROOM : openAiCompletionBudget(usedModel, MAX_TOKENS, answerReasoningEffort) },
             answer_attempts: turnTrace.answer_attempts,
+            // A planner attempt failed this turn, so another planner (e.g. gpt-4o on a Claude arm) planned some of it.
+            planner_attempts: turnTrace.planner_attempts,
+            planner_fallback: turnTrace.planner_attempts.some((a) => !a.ok),
             notices: turnTrace.notices,
           });
         }
