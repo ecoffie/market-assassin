@@ -18,7 +18,9 @@ describe('falseNameFlag: each filter', () => {
       'Incumbent: **Integrated Technical Services**', 'Integrated Technical Services won the last award.',
       'Integrated Technical Services is a subcontractor on it.', 'Team with Integrated Technical Services on the recompete.',
       'Vendor: Integrated Technical Services', 'Contractor: Integrated Technical Services', 'Sub: Integrated Technical Services',
-      'The incumbent is Integrated Technical Services.']) {
+      'The incumbent is Integrated Technical Services.',
+      '[Integrated Technical Services](https://example.com) is the incumbent.',
+      'The incumbent is [Integrated Technical Services](https://example.com).', 'The incumbent is _Integrated Technical Services_.']) {
       expect(falseNameFlag(flag('name', 'Integrated Technical Services'), a, rs, rs)).toBeNull();
     }
     expect(falseNameFlag(flag('name', 'Integrated Technical Services'), 'They buy Integrated Technical Services every year.', rs, rs)).toBe('category');

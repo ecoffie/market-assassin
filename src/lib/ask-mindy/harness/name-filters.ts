@@ -66,7 +66,9 @@ function claimedAsCompany(name: string, answer: string): boolean {
   const after = new RegExp(`${n}\\W{0,3}\\s+(?:is|was|are|were|remains|has been)\\s+(?:the\\s+|an?\\s+)?${ROLE}\\b|${n}\\W{0,3}\\s+(?:holds|held|won|wins|owns)\\b`, 'i');
   // "Vendor: X", "the incumbent is X", "awarded to X", "team with X"
   const before = new RegExp(`\\b(?:${ROLE}|awarded to|held by|won by|went to|team with|partner with)\\W{0,3}\\s*(?:is\\s+|was\\s+)?(?:\\*\\*)?${n}`, 'i');
-  return after.test(answer) || before.test(answer);
+  // Read the answer as plain text: "[X](url) is the incumbent" and "**X**" are the same claim (Codex review of #3489).
+  const plain = answer.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
+  return after.test(plain) || before.test(plain);
 }
 
 /** Why a flag is a false alarm, or null to keep it. */
