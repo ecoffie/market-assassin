@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CRITERIA, MAX_SCORE, PLAN_JUDGE_SCHEMA, candidateFirst, cell, contains, planJudgeContent, scorePair, summarizePlans, type JudgeOut, type PairRow } from './action-plan';
+import { CRITERIA, MAX_SCORE, PLAN_JUDGE_SCHEMA, candidateFirst, cell, contains, mergePasses, planJudgeContent, scorePair, summarizePlans, type JudgeOut, type PairRow } from './action-plan';
 
 const full = Object.fromEntries(CRITERIA.map((c) => [c.id, 2])) as JudgeOut['A']['scores'];
 const half = Object.fromEntries(CRITERIA.map((c) => [c.id, 1])) as JudgeOut['A']['scores'];
@@ -92,6 +92,18 @@ describe('action-plan judge: software checks', () => {
     expect(contains('call 910-396-1234 today', '(910) 396-1234')).toBe(true);
     expect(contains('call 1910-396-12345', '(910) 396-1234')).toBe(false);
     expect(contains('Fort Bragg SBO', 'Nowhere Office')).toBe(false);
+  });
+  it('dual pass: scores averaged, winner only if both orders agree, invented items unioned', () => {
+    const o1: JudgeOut = { A: { scores: full, invented: [] }, B: { scores: half, invented: ['Jane Doe'] }, better: 'A', reason: 'r1' };
+    const o2: JudgeOut = { A: { scores: full, invented: ['Camp Invented', 'jane doe'] }, B: { scores: full, invented: [] }, better: 'A', reason: 'r2' };
+    const m = mergePasses(scorePair('B3', 1, A, B, o1), scorePair('B3', 1, B, A, o2));
+    expect(m.score).toEqual({ opus: MAX_SCORE, haiku: (CRITERIA.length + MAX_SCORE) / 2 });
+    expect(m.winner).toBe('tie'); // pass 1 picked opus (A), pass 2 picked haiku (A)
+    expect(m.invented.haiku).toEqual(['Jane Doe', 'Camp Invented']);
+    expect(m.passes).toBe(2);
+    const agree = mergePasses(scorePair('B3', 1, A, B, o1), scorePair('B3', 1, B, A, { ...o2, better: 'B' }));
+    expect(agree.winner).toBe('opus');
+    expect(() => mergePasses(scorePair('B3', 1, A, B, o1), scorePair('AP1', 1, B, A, o2))).toThrow();
   });
   it('a table cell has no pipes or line breaks', () => {
     expect(cell('a|b\nc')).toBe('a/b c');

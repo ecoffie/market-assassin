@@ -2,8 +2,8 @@
 /**
  * Blind pairwise action-plan judge (Eric 2026-12-15): is research mode on Haiku + harness as good at action plans as
  * Opus research mode (Opus + the same Mindy tools)? Reads the transcripts scripts/eval/app-arm/run.mts wrote, shows
- * each question's two plans to a judge of another family as Plan A / Plan B (order fixed per question and run), and
- * writes <runDir>/plan-judge.json plus a markdown table. Rubric, checks and pass mark: src/lib/evals/action-plan.ts.
+ * each question's two plans to a judge of another family as Plan A / Plan B, twice (once in each order, merged by
+ * mergePasses against position bias), and writes <runDir>/plan-judge.json plus a markdown table. Rubric, checks and pass mark: src/lib/evals/action-plan.ts.
  *
  * Usage (repo root):
  *   npx tsx --tsconfig tsconfig.json scripts/eval/app-arm/plan-judge.mts <runDir> \
@@ -20,7 +20,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { makeJudge } from '../mcp-arm/grade-lib.mjs';
-import { GRADING_VERSION, PLAN_JUDGE_SCHEMA, PLAN_JUDGE_SYSTEM, candidateFirst, cell, planJudgeContent, scorePair, summarizePlans, CRITERIA, type PairRow, type PlanSide } from '../../../src/lib/evals/action-plan';
+import { GRADING_VERSION, PLAN_JUDGE_SCHEMA, PLAN_JUDGE_SYSTEM, candidateFirst, cell, mergePasses, planJudgeContent, scorePair, summarizePlans, CRITERIA, type PairRow, type PlanSide } from '../../../src/lib/evals/action-plan';
 
 const runDir = process.argv[2];
 const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -99,8 +99,8 @@ for (const p of prompts) {
     const [first] = candidateFirst(p.id, run, candidate, reference);
     const [a, b] = first === candidate ? [side(candidate, c), side(reference, r)] : [side(reference, r), side(candidate, c)];
     try {
-      const out = await rawCreate({ system: PLAN_JUDGE_SYSTEM, schema: PLAN_JUDGE_SCHEMA, content: planJudgeContent(p.prompt, attachment, a, b) });
-      const row = { ...scorePair(p.id, run, a, b, out, attachment, p.prompt), transcripts: inputHash(p, attachment, c, r) };
+      const judge = async (x: PlanSide, y: PlanSide) => scorePair(p.id, run, x, y, await rawCreate({ system: PLAN_JUDGE_SYSTEM, schema: PLAN_JUDGE_SCHEMA, content: planJudgeContent(p.prompt, attachment, x, y) }), attachment, p.prompt);
+      const row = { ...mergePasses(await judge(a, b), await judge(b, a)), transcripts: inputHash(p, attachment, c, r) };
       graded.set(`${p.id}:${run}`, row);
       console.log(`${p.id}.r${run}: ${candidate} ${row.score[candidate]} vs ${reference} ${row.score[reference]} -> ${row.winner} (judge $${(priorCost + cost()).toFixed(3)})`);
     } catch (e) {
@@ -118,7 +118,7 @@ const totalCost = priorCost + cost(), unpricedCalls = priorUnpriced + unpriced()
 const list = (xs: string[] | undefined) => (xs?.length ? xs.map(cell).join('; ') : '-');
 const md = [
   `# Action plans: ${candidate} vs ${reference}`, '',
-  `Judge ${judgeModel} (blind A/B), ${summary.pairs} of ${summary.expected_pairs} pairs graded, judge cost $${totalCost.toFixed(2)}${unpricedCalls ? ` plus ${unpricedCalls} call(s) with no price reported` : ''}. Skipped: ${skipped.length ? skipped.map(cell).join('; ') : 'none'}.`, '',
+  `Judge ${judgeModel} (blind A/B, each pair judged in both orders), ${summary.pairs} of ${summary.expected_pairs} pairs graded, judge cost $${totalCost.toFixed(2)}${unpricedCalls ? ` plus ${unpricedCalls} call(s) with no price reported` : ''}. Skipped: ${skipped.length ? skipped.map(cell).join('; ') : 'none'}.`, '',
   `**Verdict: ${summary.pass ? 'PASS' : 'FAIL'}**: ${Object.entries(summary.marks).map(([k, v]) => `${k} ${v ? 'yes' : 'NO'}`).join(', ')}.`, '',
   `Wins / ties / losses for ${candidate}: ${summary.wins} / ${summary.ties} / ${summary.losses}. Invented items: ${candidate} ${summary.invented[candidate]}, ${reference} ${summary.invented[reference]}. Unverifiable (a tool result was cut short): ${candidate} ${summary.unverifiable[candidate]}, counted against it on no_more_invented; ${reference} ${summary.unverifiable[reference]}, not counted.`, '',
   `| Criterion (0-2) | ${candidate} | ${reference} |`, '|---|---|---|',

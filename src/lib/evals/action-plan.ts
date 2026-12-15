@@ -3,9 +3,10 @@
  * scripts/eval/app-arm/plan-judge.mts: the rubric, the blind A/B prompt, the software checks on the judge's output,
  * and the summary with its pass mark. No network here.
  *
- * Per question and run, a judge of another family (Gemini 4 Neon) sees the two plans as "Plan A" and "Plan B" (order:
- * a per-question hash bit XOR run parity, so every question shows each system first on at least one of its runs), each
- * with its own tool evidence, and scores both on six criteria (0-2). Every "invented" item the judge names must be
+ * Per question and run, a judge of another family (Gemini 4 Neon) sees the two plans as "Plan A" and "Plan B", each
+ * with its own tool evidence, and scores both on six criteria (0-2). Every pair is judged twice, once in each order
+ * (dual pass, mergePasses): scores are averaged, a winner stands only if both orders agree (else tie), and invented
+ * items are the union. candidateFirst (a per-question hash bit XOR run parity) fixes which order is pass 1. Every "invented" item the judge names must be
  * quoted from that plan and be absent from that plan's successful tool results, the question and the attachment,
  * checked here in software; items not quoted from the plan are dropped and counted in `dropped`. When a side's
  * successful tool results were cut short (truncated), absence cannot be shown, so its items go to "unverifiable".
@@ -38,7 +39,7 @@ const SIDE = { type: 'object', additionalProperties: false, required: ['scores',
 export const PLAN_JUDGE_SCHEMA = { type: 'object', additionalProperties: false, required: ['A', 'B', 'better', 'reason'], properties: { A: SIDE, B: SIDE, better: { type: 'string', enum: ['A', 'B', 'tie'] }, reason: { type: 'string' } } };
 
 /** Bump when the software checks change meaning (matching, validation, scoring). Part of GRADING_VERSION. */
-export const CHECKS_REVISION = 3;
+export const CHECKS_REVISION = 4;
 /** Fingerprint of everything that decides a grade: prompt, schema and software checks. A resumed run with another value starts fresh. */
 export const GRADING_VERSION = createHash('sha256').update(JSON.stringify([PLAN_JUDGE_SYSTEM, PLAN_JUDGE_SCHEMA, CHECKS_REVISION])).digest('hex').slice(0, 16);
 
@@ -137,6 +138,8 @@ export interface PairRow {
   invented: Record<string, string[]>; unverifiable: Record<string, string[]>;
   /** Judge items dropped because the plan does not contain them as quoted. */
   dropped: Record<string, number>;
+  /** Judge passes merged into this row: 2 = both orders (A,B) and (B,A). */
+  passes?: number;
   /** Hash of the question, attachment and both transcripts judged, so a resumed run re-judges a pair whose inputs changed. */
   transcripts?: string;
   winner: string | 'tie'; reason: string;
@@ -192,6 +195,31 @@ export function scorePair(question: string, run: number, a: PlanSide, b: PlanSid
   };
 }
 
+/**
+ * Merges the two orders of one pair (dual pass, against position bias): mean score and criteria per system, the winner
+ * only when both passes agree (otherwise a tie), invented and unverifiable items as the union (deduped by normal form),
+ * dropped items summed.
+ */
+export function mergePasses(p1: PairRow, p2: PairRow): PairRow {
+  if (p1.question !== p2.question || p1.run !== p2.run) throw new Error('mergePasses: different pairs');
+  const systems = Object.keys(p1.score);
+  const union = (x: string[] = [], y: string[] = []) => {
+    const seen = new Set<string>();
+    return [...x, ...y].filter((i) => { const k = norm(i); if (seen.has(k)) return false; seen.add(k); return true; });
+  };
+  const by = <T>(f: (s: string) => T) => Object.fromEntries(systems.map((s) => [s, f(s)]));
+  return {
+    question: p1.question, run: p1.run, shown: p1.shown, passes: 2,
+    score: by((s) => (p1.score[s] + p2.score[s]) / 2),
+    criteria: by((s) => Object.fromEntries(CRITERIA.map((c) => [c.id, (p1.criteria[s][c.id] + p2.criteria[s][c.id]) / 2])) as Record<CriterionId, number>),
+    invented: by((s) => union(p1.invented[s], p2.invented[s])),
+    unverifiable: by((s) => union(p1.unverifiable[s], p2.unverifiable[s])),
+    dropped: by((s) => (p1.dropped?.[s] ?? 0) + (p2.dropped?.[s] ?? 0)),
+    winner: p1.winner === p2.winner ? p1.winner : 'tie',
+    reason: `${p1.reason} / swapped: ${p2.reason}`,
+  };
+}
+
 // ---- summary and pass mark ----
 
 export interface PlanSummary {
@@ -211,8 +239,8 @@ export const MIN_WIN_SHARE = 0.4;
  * - all_pairs_graded: every requested (question, run) pair was graded once (skipped or errored pairs fail the run,
  *   though their scores are still reported);
  * - win_share: wins + ties/2 >= MIN_WIN_SHARE of the pairs;
- * - score_within_1: summed candidate score >= summed reference score - pairs (mean within 1 point of 12, integer
- *   arithmetic);
+ * - score_within_1: summed candidate score >= summed reference score - pairs (mean within 1 point of 12; sums of
+ *   whole and half points, exact in floating point);
  * - no_more_invented: candidate invented + candidate unverifiable <= reference invented (fail closed);
  * - no_question_clearly_worse: no question where the candidate lost every run AND its mean there is 1+ point lower
  *   (a 3-run losing streak alone is too often chance).
