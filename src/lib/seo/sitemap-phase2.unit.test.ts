@@ -17,6 +17,10 @@ const m = vi.hoisted(() => ({
   // shared queue: it pages by notice_id bucket, so its call count is not fixed.
   sowCalls: [] as string[][],
   sowPage: null as null | ((filters: string[]) => { data: unknown[] | null; error: { message: string } | null }),
+  // Optional description-half dataset: when set, non-sow .limit() reads answer from it by keyset
+  // (gt:notice_id, ascending), like Postgres would; failAtCall makes one statement time out.
+  descRows: null as null | Array<{ notice_id: string }>,
+  descFailAtCall: -1,
 }));
 
 vi.mock('@vercel/kv', () => ({ kv: { mget: m.mget } }));
@@ -48,6 +52,14 @@ vi.mock('@supabase/supabase-js', () => ({
           return Promise.resolve(m.sowPage ? m.sowPage([...filters, `limit:${n}`]) : { data: [], error: null });
         }
         m.oppCalls.push({ filters: [...filters, `limit:${n}`], range: [0, n - 1] });
+        if (m.descRows) {
+          if (m.oppCalls.length - 1 === m.descFailAtCall) {
+            return Promise.resolve({ data: null, error: { message: 'canceling statement due to statement timeout' } });
+          }
+          const gt = filters.find((f) => f.startsWith('gt:notice_id|'))?.slice('gt:notice_id|'.length);
+          const sorted = [...m.descRows].sort((a, b) => (a.notice_id < b.notice_id ? -1 : 1));
+          return Promise.resolve({ data: sorted.filter((r) => gt === undefined || r.notice_id > gt).slice(0, n), error: null });
+        }
         return Promise.resolve(m.oppPages.shift() ?? { data: [], error: null });
       };
       return q;
@@ -79,6 +91,8 @@ beforeEach(() => {
   m.oppCalls = [];
   m.sowCalls = [];
   m.sowPage = null;
+  m.descRows = null;
+  m.descFailAtCall = -1;
 });
 
 describe('lastmod is a data date or nothing', () => {
@@ -226,8 +240,7 @@ describe('opportunity sitemap pagination (the 798 cap)', () => {
     m.oppPages = [page(0, 1000), page(1000, 1000), page(2000, 500)];
     const rows = await getOpportunitySitemapEntries(NOW);
     expect(rows).toHaveLength(2500);
-    const ranges = m.oppCalls.map((c) => c.range[0]);
-    expect(ranges).toEqual(expect.arrayContaining([0, 1000, 2000]));
+    expect(m.oppCalls).toHaveLength(3);
     for (const c of m.oppCalls) {
       const select = c.filters.find((f) => f.startsWith('select:'))!;
       expect(select).not.toMatch(/description|sow_text/);
@@ -255,6 +268,35 @@ describe('opportunity sitemap pagination (the 798 cap)', () => {
   it('throws when the description half fails instead of returning a partial list', async () => {
     m.oppPages = [page(0, 1000), { data: null, error: { message: 'canceling statement due to statement timeout' } }];
     await expect(getOpportunitySitemapEntries(NOW)).rejects.toThrow(/\(description\).*statement timeout/);
+  });
+
+  // Production 2026-12-13T20:08Z (after #3388): "opportunity sitemap (description) page 8:
+  // canceling statement due to statement timeout". OFFSET 8000 re-walks every earlier match.
+  it('the description half pages by notice_id keyset, never by offset, and lists the same URLs', async () => {
+    // Ids deliberately not in insertion order: the keyset must follow notice_id order.
+    const ids = Array.from({ length: 2345 }, (_, i) => `${((i * 7919) % 2345).toString(16).padStart(6, '0')}cafe`);
+    m.descRows = ids.map((id, i) => row(i, { notice_id: id, title: `Engineering support services ${id}` }));
+    const rows = await getOpportunitySitemapEntries(NOW);
+    const expected = [...ids].sort().map((id) => `engineering-support-services-${id}-${id.slice(-8)}`);
+    expect(rows.map((r) => r.slug)).toEqual(expected);
+    expect(m.oppCalls.length).toBeGreaterThan(2);
+    // No statement skips rows by offset: each is a LIMIT from the start of its keyset.
+    for (const c of m.oppCalls) {
+      expect(c.range[0]).toBe(0);
+      expect(c.filters).toContain('order:notice_id|[object Object]');
+      expect(c.filters).toContain(`like:description|${'_'.repeat(200)}*`);
+    }
+    expect(m.oppCalls[0].filters.some((f) => f.startsWith('gt:notice_id'))).toBe(false);
+    for (let k = 1; k < m.oppCalls.length; k++) {
+      const n = Number(m.oppCalls[k - 1].filters.find((f) => f.startsWith('limit:'))!.slice(6));
+      expect(m.oppCalls[k].filters).toContain(`gt:notice_id|${[...ids].sort()[k * n - 1]}`);
+    }
+  });
+
+  it('a description page that still times out fails the family (503), never a partial list', async () => {
+    m.descRows = Array.from({ length: 3000 }, (_, i) => row(i));
+    m.descFailAtCall = 2;
+    await expect(getOpportunitySitemapEntries(NOW)).rejects.toThrow(/\(description\) page 2: canceling statement due to statement timeout/);
   });
 
   // Production 2026-11-18 → 2026-12-13: "opportunity sitemap (sow) page 0: canceling statement

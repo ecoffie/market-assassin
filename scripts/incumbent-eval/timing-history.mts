@@ -28,17 +28,38 @@ const parents = new Map<string, any>();
 for (const f of [join(OUT_DIR, 'pilot', 'parents.json'), join(OUT_DIR, 'parents.json')]) {
   if (existsSync(f)) for (const p of JSON.parse(readFileSync(f, 'utf8')).parents) parents.set(p.piid, p);
 }
-const cands: Record<string, Array<{ piid: string; start?: string }>> = JSON.parse(readFileSync(join(OUT_DIR, 'candidates.json'), 'utf8'));
+const CANDS = join(OUT_DIR, 'candidates.json');
+const cands: Record<string, Array<{ piid: string; start?: string }>> = existsSync(CANDS) ? JSON.parse(readFileSync(CANDS, 'utf8')) : {};
 const day = (s?: string | null) => (s ? Date.parse(s.slice(0, 10)) / 86_400_000 : null);
 
 type Case = { piid: string; id: string; outcome: string; start: number; end: number | null };
 const cases: Case[] = [];
-for (const [piid, l] of Object.entries(labels)) {
+// --cohort <csv>: score a list of verified links instead of the T4 hand labels (B3 at scale, #3148). Columns:
+// predecessor_award_id, predecessor_piid, followon_start, outcome (KEPT/LOST; anything else counts as UNKNOWN).
+// Rows without a follow-on start are skipped and counted, never scored as zero.
+const COHORT = process.argv.includes('--cohort') ? process.argv[process.argv.indexOf('--cohort') + 1] : null;
+for (const [piid, l] of COHORT ? [] : Object.entries(labels)) {
   if ((l.outcome !== 'KEPT' && l.outcome !== 'LOST') || !l.followon) continue;
   const p = parents.get(piid);
   const f = p && (cands[p.id] ?? []).find((c) => c.piid === l.followon);
   const start = day(f?.start);
   if (start != null) cases.push({ piid, id: p.id, outcome: l.outcome, start, end: day(p.end) });
+}
+let cohortSkipped = 0;
+if (COHORT) {
+  const [head, ...rows] = parseCsv(readFileSync(COHORT, 'utf8'));
+  const i = (n: string) => head.indexOf(n);
+  const [iAw, iPiid, iStart, iOut] = [i('predecessor_award_id'), i('predecessor_piid'), i('followon_start'), i('outcome')];
+  if ([iAw, iPiid, iStart].some((x) => x < 0)) throw new Error('cohort csv missing columns (predecessor_award_id, predecessor_piid, followon_start)');
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (r.length <= iStart || !r[iAw]) continue;
+    const start = day(r[iStart]);
+    if (start == null || seen.has(r[iAw])) { cohortSkipped++; continue; }
+    seen.add(r[iAw]);
+    const o = iOut >= 0 ? (r[iOut] || '').toUpperCase() : '';
+    cases.push({ piid: r[iPiid], id: r[iAw], outcome: o === 'KEPT' || o === 'LOST' ? o : 'UNKNOWN', start, end: null });
+  }
 }
 
 // Minimal CSV line parser (quoted fields, doubled quotes).
@@ -125,7 +146,7 @@ const knownEnd = (mods: Mod[], asOf: number): number | null | undefined => {
 
 const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const pct = (n: number, d: number) => (d ? `${Math.round((100 * n) / d)}%` : '—');
-console.log(`${cases.length} contracts with a confirmed follow-on start`);
+console.log(`${cases.length} contracts with a confirmed follow-on start${COHORT ? ` (cohort ${COHORT}; ${cohortSkipped} rows skipped: no follow-on start or a repeated predecessor)` : ''}`);
 const summary: any[] = [];
 for (const lead of [0, 90, 180, 365]) {
   const gaps: Array<{ g: number; outcome: string }> = []; let noMod = 0, noFile = 0, noEnd = 0;
@@ -161,4 +182,4 @@ if (BQ) {
   console.log(`BigQuery vs USAspending files: ${agree}/${both} as-of end dates agree`); differ.slice(0, 15).forEach((d) => console.log('  ' + d));
   console.log(`awards in BQ export: ${cases.filter((c) => bqMods.has(c.id)).length}/${cases.length}`);
 }
-writeFileSync(join(OUT_DIR, BQ ? 'timing-history-bq.json' : 'timing-history.json'), JSON.stringify({ cases: cases.length, source: BQ ? 'bigquery' : 'usaspending files', summary }, null, 1));
+writeFileSync(join(OUT_DIR, COHORT ? 'timing-history-cohort.json' : BQ ? 'timing-history-bq.json' : 'timing-history.json'), JSON.stringify({ cases: cases.length, cohort: COHORT, cohort_skipped: COHORT ? cohortSkipped : undefined, source: BQ ? 'bigquery' : 'usaspending files', summary }, null, 1));

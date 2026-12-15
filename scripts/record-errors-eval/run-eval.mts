@@ -41,8 +41,9 @@ if (localDetail) for (const s of systems) if (s.kind === 'mindy') s.id += ' [loc
 
 async function mindyTool(name: string, args: Record<string, unknown>): Promise<string> {
   if (localDetail && name === 'get_award_detail') {
-    const t = localDetail[String(args.piid)];
-    if (!t) throw new Error(`no local detail for ${String(args.piid)}`);
+    // Keyed by full award id or by PIID (older files are PIID-keyed).
+    const t = localDetail[String(args.id ?? '')] ?? localDetail[String(args.piid ?? '')];
+    if (!t) throw new Error(`no local detail for ${String(args.id ?? args.piid)}`);
     return t;
   }
   for (let i = 0; ; i++) {
@@ -63,6 +64,10 @@ async function mindyTool(name: string, args: Record<string, unknown>): Promise<s
   }
 }
 
+// Look an award up by its full USAspending id when the record has one: a task-order PIID can name many awards (#3465),
+// and the PIID-only lookup returns the first match, which may be another award.
+const awardRef = (r: { id?: string; piid?: string }) => (/^CONT_(AWD|IDV)_/i.test(r.id ?? '') ? { id: r.id } : { piid: r.piid });
+
 const summaries: Array<Summary & { fingerprint: string }> = [];
 const adjudicate: string[] = [];
 for (const s of systems) {
@@ -70,7 +75,7 @@ for (const s of systems) {
   const rows = await pool(cases, concurrency, async (c) => {
     let { system, user } = promptFor(c);
     try {
-      if (s.kind === 'mindy') user += `\n\nMindy's own record for this award (get_award_detail):\n${(await mindyTool('get_award_detail', { piid: c.record.piid })).slice(0, 12000)}`;
+      if (s.kind === 'mindy') user += `\n\nMindy's own record for this award (get_award_detail):\n${(await mindyTool('get_award_detail', awardRef(c.record))).slice(0, 12000)}`;
       let caller = openAiCompatibleCaller({ timeout_ms: 240_000, ...s.model });
       let r;
       for (let attempt = 0; ; attempt++) {

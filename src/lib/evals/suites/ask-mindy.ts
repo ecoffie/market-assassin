@@ -85,6 +85,29 @@ export function requestedModels(cfg: { env?: Record<string, string | undefined>;
   return out.length ? out : null;
 }
 
+/**
+ * Why a turn did not run the arm's own models, or null. A provider the preview cannot use (no key, not on the private
+ * data list) is dropped BEFORE the first attempt, so neither fallback flag is set: the smoke check of 2026-12-15 scored
+ * the Haiku arm on gpt-4o + gpt-4o-mini. A planner failure or an answer fallback is reported by its own rule, so this
+ * compares only turns where neither happened. Over-budget arms change models on purpose and are not checked.
+ */
+export function armModelMismatch(
+  cfg: { env?: Record<string, string | undefined>; answerPrimary?: string; overBudget?: boolean },
+  u: { planner_model: string | null; answer_model: string | null; fallback: boolean; planner_fallback: boolean },
+  notices: readonly string[] = [],
+): string | null {
+  if (cfg.overBudget) return null;
+  const env = cfg.env ?? {};
+  const wantPlanner = env.CHAT_CLAUDE_ENABLED === 'true' && env.CHAT_CLAUDE_MODEL ? env.CHAT_CLAUDE_MODEL : env.CHAT_OPENAI_MODEL ?? null;
+  const wantAnswer = cfg.answerPrimary ?? env.CHAT_OPENAI_MODEL ?? null;
+  const why: string[] = [];
+  if (wantPlanner && !u.planner_fallback && u.planner_model && u.planner_model !== wantPlanner) why.push(`planner ran ${u.planner_model}, arm asks for ${wantPlanner}`);
+  if (wantAnswer && !u.fallback && u.answer_model && u.answer_model !== wantAnswer) why.push(`answer ran ${u.answer_model}, arm asks for ${wantAnswer}`);
+  if (!why.length) return null;
+  const dropped = notices.filter((n) => n.startsWith('staging_arm_dropped:'));
+  return `arm not honored: ${why.join('; ')}${dropped.length ? ` (${dropped.join(', ')})` : ''}`;
+}
+
 export interface AskMindyCase extends EvalCase {
   set: 'r10' | 'comp' | 'bench' | 'traj' | 'fail' | 'std';
   scenario?: Scenario;
@@ -131,7 +154,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
   // A follow-up needs its parent's answer from the same config and run.
   // Keyed by config and case, one entry per run in order: follow-up run n continues parent run n's conversation, so the
   // 3 runs are 3 separate sessions, never all on the last parent run's session (Neon review 2026-12-13).
-  const answers = new Map<string, Array<{ answer: string; sid: string }>>();
+  // A run whose turn errored is recorded as null, so run n stays aligned and its follow-up is ungraded, never sent an
+  // empty assistant turn (Neon re-review 2026-12-14).
+  const answers = new Map<string, Array<{ answer: string; sid: string } | null>>();
   const followUpSends = new Map<string, number>();
   const runKey = (ctx: SuiteContext, id: string) => `${ctx.config ?? 'current'}\u0000${id}`;
   /** The parent's answer from the same config and the same run number (run n of a follow-up continues run n). */
@@ -140,9 +165,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     const runs = answers.get(runKey(ctx, c.parent));
     const nth = followUpSends.get(runKey(ctx, c.id)) ?? 0;
     followUpSends.set(runKey(ctx, c.id), nth + 1);
-    return runs?.length ? runs[Math.min(nth, runs.length - 1)] : undefined;
+    return runs?.length ? runs[Math.min(nth, runs.length - 1)] ?? undefined : undefined;
   };
-  const recordAnswer = (ctx: SuiteContext, id: string, a: { answer: string; sid: string }) => {
+  const recordAnswer = (ctx: SuiteContext, id: string, a: { answer: string; sid: string } | null) => {
     const list = answers.get(runKey(ctx, id)) ?? [];
     list.push(a);
     answers.set(runKey(ctx, id), list);
@@ -181,6 +206,11 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     if (!turn.error && config.startsWith('research-') && !notices.includes(RESEARCH_ENGINE_NOTICE)) turn.error = `research config ${config}: research mode did not run (account not on the preview's ASK_MINDY_RESEARCH_MODE_ALLOWLIST, or over its research cap)`;
     // And the reverse: a standard-path arm answered by research mode measured the wrong model.
     if (!turn.error && !config.startsWith('research-') && config !== 'current' && notices.includes(RESEARCH_ENGINE_NOTICE)) turn.error = `config ${config}: answered by research mode, not the configured model (preview lacks the staging research skip?)`;
+    // The arm's own models must have run: ungraded otherwise, never scored as the arm.
+    if (!turn.error && !config.startsWith('research-')) {
+      const mismatch = armModelMismatch(STAGING_MODEL_CONFIGS[config], spend, notices);
+      if (mismatch) turn.error = `config ${config}: ${mismatch}`;
+    }
     current = { turn, message };
     const list = tracedTurns.get(config) ?? [];
     list.push({ id: currentCaseId, events: turn.usage });
@@ -188,10 +218,12 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     return turn;
   }
 
-  const measured = (c: AskMindyCase, t: ChatTurn): Pick<CaseOutcome, 'id' | 'cost_usd' | 'ttft_ms' | 'latency_ms' | 'error'> => {
+  const measured = (c: AskMindyCase, t: ChatTurn): Pick<CaseOutcome, 'id' | 'cost_usd' | 'ttft_ms' | 'latency_ms' | 'error' | 'truncated'> => {
     const u = turnUsage(t.usage);
+    const answerStep = (t.usage.at(-1) as { answer?: { finish_reason?: unknown } } | undefined)?.answer;
     return {
       id: c.id, error: t.error,
+      ...(answerStep?.finish_reason === 'length' ? { truncated: true as const } : {}),
       // A turn without trace_usage, or with a trace but no token counts, has an unknown cost, never $0.
       // …and tokens priced at $0 (a model missing from the price table) is unmeasured too.
       cost_usd: isUnmeasuredUsage(u) ? null : u.cost_usd,
@@ -269,11 +301,11 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
       if (c.set === 'std' && c.std) {
         const s = c.std;
         const parent = parentFor(ctx, c);
-        if (c.parent && !parent) return { id: c.id, pass: null, failures: [], error: `follow-up of ${c.parent}, which has no answer in this run (run it with --only including the parent)` };
+        if (c.parent && !parent) return { id: c.id, pass: null, failures: [], error: `follow-up of ${c.parent}, which has no answer in this run (the parent errored, or run it with --only including the parent)` };
         const parentAsk = c.parent ? all().find((x) => x.id === c.parent)?.std?.ask ?? '' : '';
         const sid = parent?.sid ?? randomUUID();
         const t = await ask(ctx, s.ask, sid, { surface: s.surface, history: parent ? [{ role: 'user', content: parentAsk }, { role: 'assistant', content: parent.answer }] : [] });
-        recordAnswer(ctx, c.id, { answer: t.answer, sid });
+        recordAnswer(ctx, c.id, t.error ? null : { answer: t.answer, sid });
         const m = measured(c, t);
         if (t.error) return { ...m, pass: null, failures: [`error: ${t.error}`] };
         // Research mode is not the engine under test: ungraded, never a pass or a fail.
@@ -368,11 +400,11 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
       }
       const p = c.prompt!;
       const parent = parentFor(ctx, c);
-      if (c.parent && !parent) return { id: c.id, pass: null, failures: [], error: `follow-up of ${c.parent}, which has no answer in this run (run it with --only including the parent)` };
+      if (c.parent && !parent) return { id: c.id, pass: null, failures: [], error: `follow-up of ${c.parent}, which has no answer in this run (the parent errored, or run it with --only including the parent)` };
       const parentPrompt = c.parent ? all().find((x) => x.id === c.parent)?.prompt?.prompt ?? '' : '';
       const sid = parent?.sid ?? randomUUID();
       const t = await ask(ctx, p.prompt, sid, { surface: p.surface, history: parent ? [{ role: 'user', content: parentPrompt }, { role: 'assistant', content: parent.answer }] : [] });
-      recordAnswer(ctx, c.id, { answer: t.answer, sid });
+      recordAnswer(ctx, c.id, t.error ? null : { answer: t.answer, sid });
       const m = measured(c, t);
       if (t.error) return { ...m, pass: null, failures: [`error: ${t.error}`] };
       if (turnUsage(t.usage).fallback) return { ...m, pass: false, failures: [`answered by fallback ${turnUsage(t.usage).answer_model ?? '?'}`] };
