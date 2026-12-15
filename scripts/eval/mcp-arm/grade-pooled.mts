@@ -52,7 +52,8 @@ async function gradeCell(p: any, run: string) {
     per[s] = row;
     if (t.error || !t.answer) { row.failed = t.error || 'no answer'; row.facts = []; return; }
     const ev = evidenceOf(t);
-    const input = customerInput(p, attach, questionIsInput);
+    // A multi-turn transcript lists every customer message (`turns`): facts the customer stated in any of them count.
+    const input = customerInput(Array.isArray(t.turns) ? { ...p, prompt: t.turns.join('\n\n') } : p, attach, questionIsInput);
     row.ungrounded = customerViolations(t.answer, ev, input);
     try {
       const ex = await rawCreate({ system: EXTRACT, schema: EXTRACT_SCHEMA, content: `ANSWER:\n${t.answer}\n\nTOOL RESULTS:\n${ev || '(no tools called)'}` });

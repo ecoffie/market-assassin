@@ -1,5 +1,5 @@
 {
-  "status": "DRAFT v3 (after Eric's 2026-12-15 reviews and the 30-day production question mix): not frozen. Eric approves the set before it is frozen; after freezing, held-out cases are measured, never tuned on.",
+  "status": "FROZEN 2026-12-15 (v3, Eric: \"Approve all to freeze\"). Do not edit: the unit test pins this file's prompts by SHA-256. A change is a new version in a reviewed PR with its reason, and held-out cases are measured, never tuned on.",
   "created": "2026-12-15",
   "rules": "src/lib/evals/research-coverage.ts (draw from tests/fixtures/ask-mindy-regression-300.json by hash, held-out = 2 lowest held-out hashes per job). Public federal buyers and public companies only; customer companies are the fictional Larkspur Field Services LLC, Bluefjord Mechanical LLC and Harrowgate Facility Services Inc. or unnamed.",
   "runner": "scripts/eval/app-arm/run.mts --prompts docs/benchmarks/research-coverage/candidates.json --only <ids> (reads `prompts`); grade with scripts/eval/mcp-arm/grade-pooled.mts --prompts <same file>.",
@@ -44,7 +44,8 @@
       "source": "new",
       "prompt": "What small purchases under $15,000 are federal agencies buying right now in safety gear like gloves, cones and high-visibility vests?",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "reference": "Public rule the answer may cite (Eric, 2026-12-15): buys under the $25,000 SAM.gov synopsis threshold are often never posted as public notices, so a good answer may say so and point to small past awards instead of live notices under $15,000. It must not report zero demand because no live notice was found."
     },
     {
       "id": "RC-OO6",
@@ -1262,7 +1263,8 @@
       "source": "new",
       "prompt": "I resell safety gear. Should I chase small purchases under $15,000 from bases near me or try for a DLA long-term supply contract?",
       "attachments": [],
-      "split": "heldout"
+      "split": "heldout",
+      "reference": "Public rule the answer may cite (Eric, 2026-12-15): buys under the $25,000 SAM.gov synopsis threshold are often never posted as public notices, so a good answer may say so and point to small past awards instead of live notices under $15,000. It must not report zero demand because no live notice was found."
     },
     {
       "id": "RC-PS1",
@@ -1426,5 +1428,6 @@
       "attachments": [],
       "split": "practice"
     }
-  ]
+  ],
+  "reference_why": "`reference` on a case is public rule text the customer could have looked up; the grader treats it like the customer's own words, so a figure from it (for example $25,000) is not flagged as invented. It never supports an absence, zero or contact claim."
 }

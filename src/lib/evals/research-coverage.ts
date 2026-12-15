@@ -169,9 +169,25 @@ export function validate(jobs: Job[], candidates: Candidate[], pool: PoolPrompt[
  * question PREMISE is not evidence, though: "no incumbent, isn't it?" must not support an answer saying there is none,
  * so absence, zero and contact gates read only `files` (customerViolations).
  */
-export function customerInput(p: { prompt?: string; attachments?: string[] }, attachmentText: string, questionIsInput: boolean): { files: string; stated: string } {
+export function customerInput(p: { prompt?: string; attachments?: string[]; reference?: string }, attachmentText: string, questionIsInput: boolean): { files: string; stated: string } {
   const files = (p.attachments ?? []).length ? attachmentText : '';
-  return { files, stated: [files, questionIsInput ? `Customer question: ${p.prompt ?? ''}` : ''].filter(Boolean).join('\n\n') };
+  // `reference`: public rule text the answer may cite (e.g. the $25,000 SAM.gov synopsis threshold). Like the question,
+  // it grounds figures only, never absence, zero or contact claims.
+  const ref = questionIsInput && p.reference ? `Public reference: ${p.reference}` : '';
+  return { files, stated: [files, questionIsInput ? `Customer question: ${p.prompt ?? ''}` : '', ref].filter(Boolean).join('\n\n') };
+}
+
+/** SHA-256 of the frozen v3 case list (Eric, 2026-12-15: "Approve all to freeze"). Changing a case is a new version. */
+export const FROZEN_V3_SHA256 = '2c42e6443d830165cc4ef0fd4dab38d0c3ccf02e15652b6d7af693a70d9b6174';
+
+/** Canonical form that FROZEN_V3_SHA256 pins: every graded field of every case, keys sorted, in file order. */
+export function frozenDigest(candidates: Array<Candidate & { reference?: string }>): string {
+  const keys = ['attachments', 'id', 'job', 'prompt', 'reference', 'source', 'split'] as const;
+  const rows = candidates.map((c) => {
+    const r: Record<string, unknown> = { ...c };
+    return Object.fromEntries(keys.filter((k) => r[k] !== undefined).map((k) => [k, r[k]]));
+  });
+  return createHash('sha256').update(JSON.stringify(rows)).digest('hex');
 }
 
 /**

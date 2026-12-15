@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  coverage, customerInput, customerViolations, demandWeights, drawFromPool, heldOutIds, newNeeded, normPrompt, targetCases, validate, weightedPassRate, HELDOUT_PER_JOB, MIN_CASES_PER_JOB,
+  coverage, customerInput, customerViolations, demandWeights, drawFromPool, frozenDigest, FROZEN_V3_SHA256, heldOutIds, newNeeded, normPrompt, targetCases, validate, weightedPassRate, HELDOUT_PER_JOB, MIN_CASES_PER_JOB,
   type Candidate, type Job, type PoolPrompt,
 } from './research-coverage';
 
@@ -151,5 +151,20 @@ describe('research-coverage: weighting by real usage', () => {
     expect(weightedPassRate({ a: 1, b: 0 }, w)).toEqual({ rate: 0.75, unmeasured: [] });
     expect(weightedPassRate({ a: 1, b: null }, w)).toEqual({ rate: 1, unmeasured: ['b'] });
     expect(weightedPassRate({}, w)).toEqual({ rate: null, unmeasured: ['a', 'b'] });
+  });
+});
+
+describe('research-coverage: frozen v3', () => {
+  it('candidates.json is the frozen v3 set (a change is a new version in a reviewed PR)', () => {
+    expect(cand.status).toMatch(/^FROZEN 2026-12-15/);
+    expect(frozenDigest(candidates)).toBe(FROZEN_V3_SHA256);
+  });
+
+  it('a reference grounds its figures but never an absence claim', () => {
+    const p = { prompt: 'small buys under $15,000?', reference: 'buys under the $25,000 SAM.gov synopsis threshold are often never posted' };
+    const input = customerInput(p, '', true);
+    expect(input.stated).toContain('$25,000');
+    expect(input.files).toBe('');
+    expect(customerInput(p, '', false).stated).toBe('');
   });
 });

@@ -1,4 +1,4 @@
-# Research mode: job coverage eval set (draft)
+# Research mode: job coverage eval set (frozen v3, 2026-12-15)
 
 Eric, 2026-12-15: "we keep testing one off research mode ... First it was market reports now action plans. Should I be
 creating more evals to test? ... capability statements would be one also."
@@ -10,7 +10,7 @@ gets** and fills the gaps, so one run says whether Haiku + harness holds up ever
 | File | What |
 |---|---|
 | `jobs.json` | 31 jobs in five groups (find, market, lookup, deliverable, cross-cutting), each with the earlier cases that already test it and its real-usage count (`demand`) |
-| `candidates.json` | 175 cases, **DRAFT v3** (after Eric's two reviews and the production question mix): not frozen until Eric approves each job's set |
+| `candidates.json` | 175 cases, **FROZEN v3** (Eric 2026-12-15: "Approve all to freeze"; pinned by SHA-256 in the unit test): not frozen until Eric approves each job's set |
 | `src/lib/evals/research-coverage.ts` | the draw, split and size rules, demand weights (`demandWeights`, `weightedPassRate`), plus `customerInput` used by the grader |
 | `scripts/eval/research-coverage.mts` | prints the table below, checks the rules, prints case ids for `--only` |
 
@@ -60,6 +60,16 @@ Blocked for now: action plans (AP1-AP8 are mid-run in #3482; split by the same r
 searches. Follow-ups are **65% of real messages** (210 of 321) and every saved-search ask was a later turn, so a
 multi-turn runner is the next build. Saved searches also write a schedule on the account, so they need a test account
 that is cleaned up after each run.
+
+**Frozen.** Eric approved all 175 cases on 2026-12-15. `FROZEN_V3_SHA256` in `research-coverage.ts` pins every
+case; changing one is a new version in a reviewed PR with its reason. Two cases (RC-OO5, RC-BNB7, buys under $15,000)
+carry a `reference`: the $25,000 SAM.gov synopsis threshold, which a good answer may cite while pointing to small past
+awards instead of live notices. The grader treats a reference like the customer's words: it grounds figures only.
+
+**Multi-turn.** `scripts/eval/app-arm/run.mts` now runs cases with `turns` (or the pool's `follow_up_of`) in one chat
+session and grades only the last answer (`src/lib/evals/multi-turn.ts`): evidence is every turn's tool results, an
+earlier answer's text is never evidence, a failed earlier turn fails the case, and session cost is unmeasured if any
+turn's is. Follow-up and saved-search cases will be a v4 addition for Eric's approval; v3 stays as frozen.
 
 **Weighted score.** Each job's pass rate is weighted by its share of real messages (`demandWeights`). A job with no
 measured cases is listed as unmeasured and left out of the weighted score, never counted as zero. Jobs with no real
