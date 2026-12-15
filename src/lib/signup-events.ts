@@ -358,14 +358,17 @@ export function scheduleAccountVerified(email: string, accountCreatedAt: string 
 // account. The external funnels project (govcongiants.com /api/lead, source=mindy-launch) records the
 // lead locally, then calls /api/mindy-launch/send-confirmation on getmindy.ai to send the save-the-date
 // email. That call is the first server-side signal on this side that a registration happened. The event
-// writes to signup_events (event_type is unconstrained TEXT — no migration), idempotent on email so a
-// retried call writes one row, not many. Never throws, never blocks the response (fire-and-forget).
+// writes to signup_events, idempotent on email so a retried call writes one row, not many. The prior-row
+// lookup handles retries; two OVERLAPPING calls both pass it, so the partial unique index
+// signup_events_mindy_day_registered_once (20261215_signup_events_mindy_day_registered_once.sql) makes the
+// losing insert fail with 23505, read below as already_recorded. Never throws, never blocks the response.
 
 export type MindyDayRegisteredOutcome = 'recorded' | 'already_recorded' | 'error' | 'skipped';
 
 /**
  * Record a mindy_day_registered event. Idempotent on email: a prior row short-circuits, so a retried
- * send-confirmation call writes one row, not two. Never throws; never blocks the response.
+ * send-confirmation call writes one row, not two; a concurrent duplicate insert hits the partial unique
+ * index (23505) and is reported as already_recorded. Never throws; never blocks the response.
  */
 export async function recordMindyDayRegistered(
   p: { email: string; source?: string; metadata?: Record<string, unknown> },
