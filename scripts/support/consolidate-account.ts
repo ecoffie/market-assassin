@@ -90,8 +90,14 @@ const sha256 = (b: ArrayBuffer) => createHash('sha256').update(Buffer.from(b)).d
 const files = {
   async copyVerified(src: string, dst: string) {
     const store = sb.storage.from(VAULT_STORAGE_BUCKET);
-    const { data: there, error: existsErr } = await store.exists(dst);
-    if (existsErr && !/not.?found|404/i.test(existsErr.message)) throw new Error(`exists check failed: ${existsErr.message}`);
+    // Not store.exists(): storage-js 2.90 reports a missing object as a StorageUnknownError with message '{}'
+    // (a body-less HEAD), indistinguishable from a real failure. List the folder and match the exact name instead.
+    // A wrong "absent" is still safe: copy() refuses to overwrite, and both objects are digest-checked below.
+    const slash = dst.lastIndexOf('/');
+    const [dir, name] = [dst.slice(0, slash), dst.slice(slash + 1)];
+    const { data: listing, error: listErr } = await store.list(dir, { search: name, limit: 1000 });
+    if (listErr || !listing) throw new Error(`exists check failed: ${listErr?.message ?? 'no listing'}`);
+    const there = listing.some((o) => o.name === name);
     if (!there) {
       const { error } = await store.copy(src, dst);
       if (error) throw new Error(`copy failed: ${error.message}`);
