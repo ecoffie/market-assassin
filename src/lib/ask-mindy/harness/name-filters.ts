@@ -60,8 +60,8 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  *  kind-of-work words are a company's name, not a description (Codex P2 on #3489: Integrated Technical Services). */
 function claimedAsCompany(name: string, answer: string): boolean {
   const n = esc(name.trim()).replace(/\s+/g, '\\s+');
-  const after = new RegExp(`${n}\\W{0,3}\\s+(?:is|was|are|were|remains|has been)\\s+(?:the\\s+|an?\\s+)?(?:current\\s+|incumbent\\s+)?(?:incumbent|prime|awardee|contractor|vendor|holder|winner)\\b|${n}\\W{0,3}\\s+(?:holds|held|won|wins|owns)\\b`, 'i');
-  const before = new RegExp(`\\b(?:incumbent|awardee|prime contractor|holder|winner|awarded to|held by|won by|went to)\\W{0,3}\\s+(?:is\\s+|was\\s+)?(?:\\*\\*)?${n}`, 'i');
+  const after = new RegExp(`${n}\\W{0,3}\\s+(?:is|was|are|were|remains|has been)\\s+(?:the\\s+|an?\\s+)?(?:current\\s+|incumbent\\s+)?(?:incumbent|prime|awardee|contractor|subcontractor|sub|teaming\\s+partner|vendor|holder|winner)\\b|${n}\\W{0,3}\\s+(?:holds|held|won|wins|owns)\\b`, 'i');
+  const before = new RegExp(`\\b(?:incumbent|awardee|prime contractor|prime|subcontractor|teaming partner|holder|winner|awarded to|held by|won by|went to|team with|partner with)\\W{0,3}\\s+(?:is\\s+|was\\s+)?(?:\\*\\*)?${n}`, 'i');
   return after.test(answer) || before.test(answer);
 }
 

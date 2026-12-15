@@ -15,7 +15,8 @@ describe('falseNameFlag: each filter', () => {
   it('category never drops a kind-of-work phrase the answer states as the company holding the work (Codex P2)', () => {
     const rs = '{"awardee":"River Stone LLC"}';
     for (const a of ['Integrated Technical Services is the incumbent.', 'The contract was awarded to Integrated Technical Services.',
-      'Incumbent: **Integrated Technical Services**', 'Integrated Technical Services won the last award.']) {
+      'Incumbent: **Integrated Technical Services**', 'Integrated Technical Services won the last award.',
+      'Integrated Technical Services is a subcontractor on it.', 'Team with Integrated Technical Services on the recompete.']) {
       expect(falseNameFlag(flag('name', 'Integrated Technical Services'), a, rs, rs)).toBeNull();
     }
     expect(falseNameFlag(flag('name', 'Integrated Technical Services'), 'They buy Integrated Technical Services every year.', rs, rs)).toBe('category');
