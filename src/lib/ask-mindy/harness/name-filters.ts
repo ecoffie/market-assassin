@@ -52,7 +52,7 @@ const MAX_FIELD = 200;
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function fieldsOf(evidence: string): string[] {
-  return evidence.split(/\n|"\s*[,:]\s*"|\t|\||\}\s*,?\s*\{/).map((f) => ` ${norm(f)} `).filter((f) => f.trim() && f.length <= MAX_FIELD + 2);
+  return evidence.split(/\n|;|"\s*[,:]\s*"|\t|\||\}\s*,?\s*\{/).map((f) => ` ${norm(f)} `).filter((f) => f.trim() && f.length <= MAX_FIELD + 2);
 }
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -95,7 +95,11 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
   const docTitle = (p: string) => generic(p) && norm(p).split(' ').some((w) => DOC.has(w));
   // A document title: it opens with a document word ("Market Report for <customer>"), the rest grounded or generic.
   if (isName && parts.length > 1 && docTitle(parts[0]) && parts.slice(1).every((p) => generic(p) || gn.includes(` ${norm(p)} `))) return 'title';
-  if ((isName || m[1] === 'office') && words.length >= 2 && !company && (fields ?? fieldsOf(evidence)).some((f) => words.every((w) => f.includes(` ${w} `)))) return 'orderfree';
+  // A field is cut at ';' so words from two listed entries never combine (Codex: "Orion Training Program; Vega Research
+  // Program" does not ground "Orion Research Program"). A program is a named thing, so word order counts there too.
+  const program = last === 'program' || last === 'programme';
+  if ((isName || m[1] === 'office') && words.length >= 2 && !company && !program
+    && (fields ?? fieldsOf(evidence)).some((f) => words.every((w) => f.includes(` ${w} `)))) return 'orderfree';
   if (m[1] === 'acronym' && /^[A-Z0-9&]+$/.test(name)) {
     // Only a heading or a line with no lower-case letter is emphasis; "Contact the USACE NWD POC." is prose (Codex).
     const shouted = answer.split('\n').filter((l) => /^\s*#/.test(l) || !/[a-z]/.test(l));
