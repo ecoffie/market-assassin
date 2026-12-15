@@ -1,0 +1,53 @@
+{
+  "models": [
+    {
+      "id": "equall/saul-7b-instruct-v1-q8",
+      "base_url": "http://127.0.0.1:18080/v1",
+      "model": "hf.co/mradermacher/Saul-7B-Instruct-v1-GGUF:Q8_0",
+      "price_in_per_m": 0,
+      "price_out_per_m": 0,
+      "price_source": "local Apple M4 Max via Ollama ($0)",
+      "json_mode": true,
+      "timeout_ms": 180000,
+      "extra_body": {
+        "merge_system_into_user": true,
+        "num_predict_cap": 1024,
+        "ollama_options": {
+          "num_ctx": 8192
+        }
+      }
+    },
+    {
+      "id": "allenai/olmo-2-1124-13b-instruct-q8",
+      "base_url": "http://127.0.0.1:18080/v1",
+      "model": "hf.co/allenai/OLMo-2-1124-13B-Instruct-GGUF:Q8_0",
+      "price_in_per_m": 0,
+      "price_out_per_m": 0,
+      "price_source": "local Apple M4 Max via Ollama ($0)",
+      "json_mode": true,
+      "timeout_ms": 180000,
+      "extra_body": {
+        "num_predict_cap": 1024,
+        "ollama_options": {
+          "num_ctx": 4096
+        }
+      }
+    },
+    {
+      "id": "openai/gpt-oss-20b-mxfp4",
+      "base_url": "http://127.0.0.1:18080/v1",
+      "model": "p6-gpt-oss-20b-mxfp4",
+      "price_in_per_m": 0,
+      "price_out_per_m": 0,
+      "price_source": "local Apple M4 Max via Ollama ($0)",
+      "json_mode": false,
+      "timeout_ms": 240000,
+      "extra_body": {
+        "num_predict_cap": 4096,
+        "ollama_options": {
+          "num_ctx": 16384
+        }
+      }
+    }
+  ]
+}
