@@ -81,6 +81,11 @@ describe('falseNameFlag: each filter', () => {
     expect(falseNameFlag(flag('name', 'Fort Liberty Services'), '', co, co)).toBeNull();
     const fh = '{"awardee":"Fort Bragg Holdings"}';
     expect(falseNameFlag(flag('name', 'Fort Liberty Holdings'), '', fh, fh)).toBeNull();
+    // Trailing status or state tags don't hide the company ending (Codex review of #3489).
+    for (const [ev, n] of [['Fort Bragg Services SDVOSB', 'Fort Liberty Services SDVOSB'], ['Fort Bragg Services TX', 'Fort Liberty Services TX']]) {
+      const e = `{"awardee":"${ev}"}`;
+      expect(falseNameFlag(flag('name', n), `${n} is the incumbent.`, e, e)).toBeNull();
+    }
     const lee = '{"office":"FORT LEE CONTRACTING"}';
     expect(falseNameFlag(flag('name', 'Fort Gregg-Adams'), '', lee, lee)).toBe('alias');
     expect(falseNameFlag(flag('name', 'Fort Leeds Depot'), '', lee, lee)).toBeNull();

@@ -17,7 +17,7 @@
  */
 
 import { COMPANY_TAIL } from './grounding';
-import { COMPANY_SUFFIX } from './names';
+import { COMPANY_SUFFIX, TAIL_TOKEN } from './names';
 
 const norm = (s: string) => s.toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z0-9&]+/g, ' ').trim();
 /** Company suffixes from names.ts, normalised to single words (L.L.C is caught by the 'l l c' test). */
@@ -79,9 +79,14 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
   if (words.every((w) => CATEGORY.has(w)) && !HEAD.has(words[words.length - 1]) && !claimedAsCompany(name, answer)) return 'category';
   const gn = ` ${norm(grounding)} `;
   // A company: word order and full spelling tell companies apart, so neither orderfree nor alias applies (Codex).
-  const last = words[words.length - 1];
+  // Trim trailing status / state / record-id tokens first, as names.ts pieces() does: "Fort Liberty Services SDVOSB"
+  // and "... Services TX" are still companies (Codex review of #3489).
+  const raw = name.trim().split(/\s+/);
+  while (raw.length > 1 && TAIL_TOKEN(raw[raw.length - 1])) raw.pop();
+  const core = norm(raw.join(' ')).split(' ').filter((w) => w && !LINK.has(w));
+  const last = core[core.length - 1] ?? words[words.length - 1];
   // A company is any name with a legal word or ending in a company suffix from grounding.ts or names.ts (Codex P2: Holdings).
-  const company = words.some((w) => LEGAL.has(w)) || COMPANY_TAIL.test(last) || COMPANY_WORDS.has(last) || /\bl l c\b/.test(norm(name));
+  const company = core.some((w) => LEGAL.has(w)) || COMPANY_TAIL.test(last) || COMPANY_WORDS.has(last) || /\bl l c\b/.test(norm(name));
   // Only a name flag is exempted below: person and office flags keep their own same-record rules (Codex review of
   // #3489: "John Doe" from two contacts in one field; "Small Business Office at Fort Bragg" from two records).
   const isName = m[1] === 'name';
