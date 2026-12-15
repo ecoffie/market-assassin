@@ -456,11 +456,11 @@ export function shouldRecordTrialStarted(sub: TrialSubscriptionSlice): boolean {
 export type TrialStartedOutcome = 'recorded' | 'already_recorded' | 'error' | 'skipped';
 
 /**
- * Record a trial_started event. Idempotent on the Stripe subscription id (stored in metadata), so a
- * `customer.subscription.updated` that re-fires while still trialing writes one row, not many. The
- * email is best-effort: the webhook resolves it from the stripe_customers mirror (or subscription
- * metadata); when it cannot, the row is still written with the customer id in metadata so the
- * scorecard can join later. Never throws.
+ * Record a trial_started event. Called from the active Stripe webhook (/api/stripe-webhook) on a trial
+ * checkout.session.completed. Idempotent on the Stripe subscription id (stored in metadata), so a Stripe
+ * redelivery of the same checkout writes one row, not many. The email is the checkout's customer email;
+ * when it is missing, the row is still written with the customer id in metadata so the scorecard can
+ * join later. Never throws.
  */
 export async function recordTrialStarted(
   p: {

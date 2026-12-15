@@ -11,7 +11,7 @@ import { scheduleSalesSignupAlert } from '@/lib/sales/signup-alert';
 import { signupEmailFormatError, isInvalidRecipientError, MISTYPED_EMAIL_MESSAGE } from '@/lib/mindy/signup-email';
 import {
   logSignupEvent, logSignupFailed, logExistingAccountRedirect, extractIpAddress, extractUserAgent,
-  SignupEventType, SignupStep, scheduleFreeAccountCreated,
+  SignupEventType, SignupStep, scheduleFreeAccountCreated, shouldRecordFreeAccountCreated,
 } from '@/lib/signup-events';
 
 export const runtime = 'nodejs';
@@ -327,6 +327,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // free_account_created — the top of the free→trial funnel (scorecard lever 9). Recorded as soon as the
+    // invite link exists, because that is when generateSetupLink has CREATED the auth user: a welcome-email
+    // failure below must not lose it, since a retry finds the account and takes the recovery branch.
+    // One row per email; fire-and-forget, never changes the response.
+    if (shouldRecordFreeAccountCreated(link.type)) {
+      scheduleFreeAccountCreated(email, signupSource, {
+        link_type: link.type,
+        utm_source: attribution.utm_source || null,
+        attribution_source: typeof body.source === 'string' ? body.source : null,
+      });
+    }
+
     // Send welcome email. If both providers PERMANENTLY reject the recipient address, that is
     // the user's typo, not our outage: answer 400 with a fix-it message instead of a 500.
     // Outages, timeouts, rate limits and every other send failure still fall through to the
@@ -391,13 +403,6 @@ export async function POST(request: NextRequest) {
       // SALES_SIGNUP_SLACK_WEBHOOK_URL, the bot in SLACK_SALES_CHANNEL, or SLACK_LEAD_WEBHOOK_URL,
       // so it goes live on deploy if any of those is already set. Runs after the response.
       scheduleSalesSignupAlert({ email, source: signupSource, attribution, referralCode });
-      // free_account_created — the top of the free→trial funnel (scorecard lever 9). One row per email;
-      // a retried invite short-circuits. Fire-and-forget: never changes the response.
-      scheduleFreeAccountCreated(email, signupSource, {
-        link_type: link.type,
-        utm_source: attribution.utm_source || null,
-        attribution_source: typeof body.source === 'string' ? body.source : null,
-      });
     } else {
       logExistingAccountRedirect(signupSource, email).catch(() => {});
     }
