@@ -20,14 +20,17 @@ vi.mock('@/lib/chat/eval/benchmark-run', async (orig) => ({
   }),
 }));
 
-import { askMindySuite, allowedEvalHost } from './ask-mindy';
+import { askMindySuite, allowedEvalHost, armModelMismatch } from './ask-mindy';
+import { STAGING_MODEL_CONFIGS } from '@/lib/chat/staging-model-config';
 import type { SuiteContext } from '../types';
 import { runSuite, spendTracker, summarize, summaryMarkdown } from '../harness';
 
-const usage = (config: string, o: { fallback?: boolean; model?: string } = {}) => [{
+// The arm's own model by default (luna-low plans and answers on gpt-6-luna); a turn on another model is "arm not honored".
+const armModel = (config: string) => STAGING_MODEL_CONFIGS[config]?.env.CHAT_OPENAI_MODEL ?? 'gpt-4o';
+const usage = (config: string, o: { fallback?: boolean; model?: string; planner?: string } = {}) => [{
   type: 'trace_usage',
-  planner: { provider: 'openai', model: 'gpt-4o', usage: { prompt_tokens: 1000, completion_tokens: 10 } },
-  answer: { provider: 'openai', model: o.model ?? 'gpt-4o', usage: { prompt_tokens: 2000, completion_tokens: 300 }, fallback: o.fallback ?? false },
+  planner: { provider: 'openai', model: o.planner ?? armModel(config), usage: { prompt_tokens: 1000, completion_tokens: 10 } },
+  answer: { provider: 'openai', model: o.model ?? armModel(config), usage: { prompt_tokens: 2000, completion_tokens: 300 }, fallback: o.fallback ?? false },
   notices: [`staging_model_config:${config}`],
 }];
 const turn = (over: Partial<ChatTurn> = {}): ChatTurn => ({ answer: 'x', evidence: [], actions: [], engine: 'standard', error: null, sessionId: 's', usage: [], timing: { ttft_ms: 700, total_ms: 5000 }, ...over });
@@ -200,6 +203,20 @@ describe('ask-mindy model suite', () => {
     expect(summaryMarkdown(summarize(run))).toMatch(/truncated \(answer hit its token limit\): 1 run/);
   });
 
+  it('a turn that ran another model than the arm is ungraded, with the reason the route gave (smoke check 2026-12-15)', async () => {
+    const haiku = STAGING_MODEL_CONFIGS['haiku-5.5-medium'];
+    const silent = { planner_model: 'gpt-4o', answer_model: 'gpt-4o-mini', fallback: false, planner_fallback: false };
+    expect(armModelMismatch(haiku, silent, ['staging_arm_dropped:planner:anthropic:no_api_key'])).toMatch(/planner ran gpt-4o, arm asks for claude-haiku-5-5; answer ran gpt-4o-mini.*no_api_key/);
+    expect(armModelMismatch(haiku, { ...silent, planner_model: 'claude-haiku-5-5', answer_model: 'claude-haiku-5-5' })).toBeNull();
+    // A flagged planner failure or answer fallback has its own rule; an over-budget arm changes models on purpose.
+    expect(armModelMismatch(haiku, { ...silent, planner_fallback: true, fallback: true })).toBeNull();
+    expect(armModelMismatch(STAGING_MODEL_CONFIGS['over-budget-terra'], silent)).toBeNull();
+    next = () => turn({ usage: usage('luna-low', { planner: 'gpt-4o', model: 'gpt-4o' }) });
+    const o = await askMindySuite().runCase(r1, ctx());
+    expect(o.pass).toBeNull();
+    expect(o.error).toMatch(/arm not honored: planner ran gpt-4o, arm asks for gpt-6-luna/);
+  });
+
   describe('benchmark set (deterministic first, then the cross-family judge)', () => {
     const b1 = () => suite.cases().find((c) => c.set === 'bench')!;
     it('loads the benchmark prompts as bench: cases tagged judged', () => {
@@ -219,7 +236,7 @@ describe('ask-mindy model suite', () => {
       expect(bench.judgeCalls).toHaveLength(0);
       const judged = ctx('luna-low', { host: 'https://p-1.vercel.app', email: 't@example.com', token: 'a.b', judge: 'true' });
       expect(await suite.runCase(b1(), judged)).toMatchObject({ pass: true, axes: { deterministic: true, judge: true } });
-      expect(bench.judgeCalls[0]).toMatchObject({ answeringModel: 'gpt-4o' });
+      expect(bench.judgeCalls[0]).toMatchObject({ answeringModel: 'gpt-6-luna' });
       bench.judgeBlocks = true;
       expect(await suite.runCase(b1(), judged)).toMatchObject({ pass: false, axes: { judge: false } });
     });

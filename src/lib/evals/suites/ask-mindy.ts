@@ -85,6 +85,29 @@ export function requestedModels(cfg: { env?: Record<string, string | undefined>;
   return out.length ? out : null;
 }
 
+/**
+ * Why a turn did not run the arm's own models, or null. A provider the preview cannot use (no key, not on the private
+ * data list) is dropped BEFORE the first attempt, so neither fallback flag is set: the smoke check of 2026-12-15 scored
+ * the Haiku arm on gpt-4o + gpt-4o-mini. A planner failure or an answer fallback is reported by its own rule, so this
+ * compares only turns where neither happened. Over-budget arms change models on purpose and are not checked.
+ */
+export function armModelMismatch(
+  cfg: { env?: Record<string, string | undefined>; answerPrimary?: string; overBudget?: boolean },
+  u: { planner_model: string | null; answer_model: string | null; fallback: boolean; planner_fallback: boolean },
+  notices: readonly string[] = [],
+): string | null {
+  if (cfg.overBudget) return null;
+  const env = cfg.env ?? {};
+  const wantPlanner = env.CHAT_CLAUDE_ENABLED === 'true' && env.CHAT_CLAUDE_MODEL ? env.CHAT_CLAUDE_MODEL : env.CHAT_OPENAI_MODEL ?? null;
+  const wantAnswer = cfg.answerPrimary ?? env.CHAT_OPENAI_MODEL ?? null;
+  const why: string[] = [];
+  if (wantPlanner && !u.planner_fallback && u.planner_model && u.planner_model !== wantPlanner) why.push(`planner ran ${u.planner_model}, arm asks for ${wantPlanner}`);
+  if (wantAnswer && !u.fallback && u.answer_model && u.answer_model !== wantAnswer) why.push(`answer ran ${u.answer_model}, arm asks for ${wantAnswer}`);
+  if (!why.length) return null;
+  const dropped = notices.filter((n) => n.startsWith('staging_arm_dropped:'));
+  return `arm not honored: ${why.join('; ')}${dropped.length ? ` (${dropped.join(', ')})` : ''}`;
+}
+
 export interface AskMindyCase extends EvalCase {
   set: 'r10' | 'comp' | 'bench' | 'traj' | 'fail' | 'std';
   scenario?: Scenario;
@@ -183,6 +206,11 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     if (!turn.error && config.startsWith('research-') && !notices.includes(RESEARCH_ENGINE_NOTICE)) turn.error = `research config ${config}: research mode did not run (account not on the preview's ASK_MINDY_RESEARCH_MODE_ALLOWLIST, or over its research cap)`;
     // And the reverse: a standard-path arm answered by research mode measured the wrong model.
     if (!turn.error && !config.startsWith('research-') && config !== 'current' && notices.includes(RESEARCH_ENGINE_NOTICE)) turn.error = `config ${config}: answered by research mode, not the configured model (preview lacks the staging research skip?)`;
+    // The arm's own models must have run: ungraded otherwise, never scored as the arm.
+    if (!turn.error && !config.startsWith('research-')) {
+      const mismatch = armModelMismatch(STAGING_MODEL_CONFIGS[config], spend, notices);
+      if (mismatch) turn.error = `config ${config}: ${mismatch}`;
+    }
     current = { turn, message };
     const list = tracedTurns.get(config) ?? [];
     list.push({ id: currentCaseId, events: turn.usage });
