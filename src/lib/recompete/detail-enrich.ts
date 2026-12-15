@@ -152,3 +152,13 @@ export function enrichOutcome(r: { attempted: number; stamped: number; failed: n
   if (r.failed > 0) return 'partial';
   return 'success';
 }
+
+/** The enrichment cron's walk cursor: the last row a tick visited (Codex on #3471). */
+export interface WalkCursor { v: number | null; id: string }
+
+/** PostgREST `or` filter for rows strictly after `c` in (potential_total_value DESC NULLS LAST, contract_id ASC). */
+export function afterCursorFilter(c: WalkCursor): string {
+  const id = `"${c.id.replace(/["\\]/g, '')}"`;
+  if (c.v == null) return `and(potential_total_value.is.null,contract_id.gt.${id})`;
+  return `potential_total_value.lt.${c.v},and(potential_total_value.eq.${c.v},contract_id.gt.${id}),potential_total_value.is.null`;
+}

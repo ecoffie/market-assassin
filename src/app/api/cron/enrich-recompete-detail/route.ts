@@ -32,8 +32,11 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { kv } from '@vercel/kv';
 import { reportCronOutcome } from '@/lib/cron-self-report';
-import { resolveRecompeteDetail, DetailFetchError, DetailUnresolvedError, enrichOutcome } from '@/lib/recompete/detail-enrich';
+import {
+  resolveRecompeteDetail, DetailFetchError, DetailUnresolvedError, enrichOutcome, afterCursorFilter, type WalkCursor,
+} from '@/lib/recompete/detail-enrich';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
@@ -49,6 +52,24 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** cron_jobs.job_name. The dispatcher fire-and-forgets this long job (records `dispatched` at ~12s with a
  *  null http_status), so the route must report its own terminal outcome or every run reads "unconfirmed". */
 const JOB = 'enrich-recompete-detail';
+
+/**
+ * Walk cursor (Codex on #3471). A shared PIID the incumbent cannot pick stays NULL (unresolved), so it stays in the
+ * queue. Without a cursor every tick re-claimed the same first `limit` rows by value: once unresolved rows filled a
+ * batch, nothing below them was ever reached. The cursor is the last row a tick visited; the next tick claims the rows
+ * after it in the same order (value DESC NULLS LAST, contract_id ASC) and wraps to the top when it reaches the end, so
+ * every row is visited once per lap and unresolved rows are retried each lap. A KV failure starts at the top.
+ */
+const CURSOR_KEY = 'cron:enrich-recompete-detail:cursor';
+async function readCursor(): Promise<WalkCursor | null> {
+  try {
+    const c = await kv.get<WalkCursor>(CURSOR_KEY);
+    return c && typeof c.id === 'string' && (c.v === null || typeof c.v === 'number') ? c : null;
+  } catch (err) {
+    console.warn('[enrich-recompete-detail] cursor read failed, starting at the top:', err);
+    return null;
+  }
+}
 
 
 export async function GET(request: NextRequest) {
@@ -103,12 +124,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, mode: 'preview', remaining, wouldProcess: Math.min(limit, remaining) });
   }
 
-  // Claim a batch — value DESC so the visible/high-value contracts fill first.
-  const { data: rows, error } = await supabase
+  // Claim a batch — value DESC so the visible/high-value contracts fill first — after the walk cursor.
+  const cursor = await readCursor();
+  let claim = supabase
     .from('recompete_opportunities')
-    .select('contract_id, incumbent_uei, incumbent_name')
+    .select('contract_id, incumbent_uei, incumbent_name, potential_total_value')
     .is('quality_flag', null)
-    .is('detail_checked_at', null)
+    .is('detail_checked_at', null);
+  if (cursor) claim = claim.or(afterCursorFilter(cursor));
+  const { data: rows, error } = await claim
     .order('potential_total_value', { ascending: false, nullsFirst: false })
     .order('contract_id', { ascending: true })
     .limit(limit);
@@ -116,14 +140,19 @@ export async function GET(request: NextRequest) {
     await reportCronOutcome(JOB, 'error', `claim failed: ${error.message}`.slice(0, 300));
     return NextResponse.json({ error: `claim failed: ${error.message}` }, { status: 500 });
   }
-  const batch = (rows || []) as { contract_id: string; incumbent_uei: string | null; incumbent_name: string | null }[];
+  const batch = (rows || []) as {
+    contract_id: string; incumbent_uei: string | null; incumbent_name: string | null; potential_total_value: number | null;
+  }[];
+  let lastVisited: WalkCursor | null = null;
+  let stoppedEarly = false;
 
   let stamped = 0, withPsc = 0, withDesc = 0, empty = 0, failed = 0, unresolved = 0, attempted = 0;
   // SERIAL: one request at a time + delay. The throttle trips on parallel/burst load,
   // so concurrency > 1 is deliberately NOT offered here.
   for (const r of batch) {
-    if (Date.now() - startedAt > budgetMs) break; // soft budget — never get platform-killed
+    if (Date.now() - startedAt > budgetMs) { stoppedEarly = true; break; } // soft budget — never get platform-killed
     if (delayMs > 0) await sleep(delayMs);
+    lastVisited = { v: r.potential_total_value ?? null, id: r.contract_id };
     attempted++;
     try {
       // #3465: a raw task-order PIID can name many awards; the row's incumbent picks the right one.
@@ -156,6 +185,15 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // Advance the cursor past the rows this tick visited. A short claim that was walked to its end reached the end of the
+  // queue: wrap to the top. A tick stopped by the budget resumes after the last row it visited.
+  const nextCursor = !stoppedEarly && batch.length < limit ? null : lastVisited ?? cursor;
+  try {
+    await kv.set(CURSOR_KEY, nextCursor);
+  } catch (err) {
+    console.warn('[enrich-recompete-detail] cursor write failed:', err);
+  }
+
   const outcome = enrichOutcome({ attempted, stamped, failed });
   await reportCronOutcome(
     JOB,
@@ -173,6 +211,7 @@ export async function GET(request: NextRequest) {
     genuinelyEmpty: empty,
     failed,
     unresolved,
+    cursor: nextCursor,
     remaining: Math.max(0, remaining - stamped),
     elapsedMs: Date.now() - startedAt,
   });

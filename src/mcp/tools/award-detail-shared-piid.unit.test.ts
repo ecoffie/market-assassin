@@ -122,6 +122,20 @@ describe('/api/app/award-detail matches the MCP tool', () => {
     expect(announcedSource.calls).toBe(before);
   });
 
+  it('returns every candidate, not a first page of 50, so the app chooser can reach each one (Codex on #3471)', async () => {
+    const extra = Array.from({ length: 45 }, (_, i) => ({
+      ...rowsFor(SHARED_A)[0],
+      generated_internal_id: `CONT_AWD_${SHARED_A}_7529_EXTRA${String(i).padStart(3, '0')}_7529`,
+    }));
+    globalThis.fetch = fakeUsaspending({ noise: extra }).fetcher;
+    const res = await get(`piid=${SHARED_A}`);
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.candidates_total).toBe(64);
+    expect(body.candidates).toHaveLength(64);
+    expect(body.candidates.map((c: { generatedId: string }) => c.generatedId)).toContain(extra[44].generated_internal_id);
+  });
+
   it('narrowing params resolve the same award as the tool', async () => {
     globalThis.fetch = fakeUsaspending().fetcher;
     const res = await get(`piid=${SHARED_B}&parent_piid=75N99022A00018`);

@@ -56,3 +56,16 @@ describe('AwardDetailDrawer — shared contract numbers', () => {
     expect(host.textContent).not.toContain('isn’t on file');
   });
 });
+
+describe('AwardCandidateChooser is honest about hidden candidates (Codex on #3471)', () => {
+  it('says how many are shown when the list is shorter than the total', async () => {
+    const { default: AwardCandidateChooser } = await import('./AwardCandidateChooser');
+    act(() => root.render(<AwardCandidateChooser piid="SHARED1" choice={{ ...choice, candidates_total: 3 }} onChoose={() => {}} />));
+    expect(host.querySelector('[data-testid="award-candidate-chooser"]')?.textContent).toContain('Showing 2 of 3');
+  });
+  it('says nothing extra when every candidate is listed', async () => {
+    const { default: AwardCandidateChooser } = await import('./AwardCandidateChooser');
+    act(() => root.render(<AwardCandidateChooser piid="SHARED1" choice={choice} onChoose={() => {}} />));
+    expect(host.querySelector('[data-testid="award-candidate-chooser"]')?.textContent).not.toContain('Showing');
+  });
+});

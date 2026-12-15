@@ -82,7 +82,9 @@ export async function GET(request: NextRequest) {
         capped: r.state === 'capped' || (r.state === 'ambiguous' && r.capped),
         piid_matches: r.matched,
         candidates_total: r.candidates.length,
-        candidates: r.candidates.slice(0, 50),
+        // Every candidate, never a first page (Codex on #3471): the app chooser has no pagination, so a truncated list
+        // would hide the award the user means. The search itself bounds this (PIID_SEARCH_PAGE_SIZE x MAX_PAGES per group).
+        candidates: r.candidates,
         error: r.state === 'ambiguous'
           ? `Contract number ${piid} names ${r.candidates.length} different awards. Choose one.`
           : `Contract number ${piid} matched more awards than the search returns; narrow it with the parent vehicle.`,

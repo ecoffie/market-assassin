@@ -52,6 +52,7 @@ export default function AwardCandidateChooser({
           ? <>Contract number <span className="font-mono text-white">{piid}</span> names {total} different awards. Choose the one you mean.</>
           : <>Contract number <span className="font-mono text-white">{piid}</span> matches more awards than one search returns, so these may not be all of them.</>}
         {ambiguous && capped && ' More may exist past the search limit.'}
+        {candidates.length > 0 && candidates.length < total && ` Showing ${candidates.length} of ${total}; narrow by the parent vehicle to reach the rest.`}
       </p>
       {candidates.length === 0 ? (
         <p className="text-faint">None of the returned awards fit. Search by the parent vehicle instead.</p>
