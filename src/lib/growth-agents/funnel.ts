@@ -37,6 +37,7 @@ import { countContactsByTag } from '@/lib/ghl/event-registration';
 import { LAZY_CONTRACTORS_BLUEPRINT as EVENT } from '@/lib/events/lazy-contractors-blueprint';
 import { COURSE_GHL_TAG } from '@/lib/course/govcon-roadmap';
 import type { Lever } from './metrics';
+import { invoiceSubscriptionId } from './live-state';
 
 /** The four 14-day app trial payment links (src/components/public-site/pricing/app-plan-links.ts). */
 const TRIAL_LINK_IDS = new Set([
@@ -73,26 +74,52 @@ export function pct(part: number | null, whole: number | null): number | null {
   return Math.round((part / whole) * 1000) / 10;
 }
 
-/** Completed 14-day app-trial checkouts in [startSec, endSec). */
+/**
+ * Completed 14-day app-trial checkouts in [startSec, endSec). A trial starts through one of the four trial
+ * payment links OR through a checkout the app creates itself (`/api/checkout/pro-credits`, monthly
+ * `/api/checkout/team-seats`: `checkout.sessions.create` with `subscription_data.trial_period_days`, no
+ * payment link). The second kind is recognised from the subscription it created: a Mindy app subscription
+ * with a trial.
+ */
 async function trialStarts(stripe: Stripe, startSec: number, endSec: number): Promise<number> {
   let n = 0;
-  for await (const s of stripe.checkout.sessions.list({ created: { gte: startSec, lt: endSec }, status: 'complete', limit: 100 })) {
+  for await (const s of stripe.checkout.sessions.list({ created: { gte: startSec, lt: endSec }, status: 'complete', limit: 100, expand: ['data.subscription'] })) {
     const link = typeof s.payment_link === 'string' ? s.payment_link : s.payment_link?.id;
-    if (link && TRIAL_LINK_IDS.has(link)) n++;
+    if (link && TRIAL_LINK_IDS.has(link)) { n++; continue; }
+    if (s.mode !== 'subscription' || !s.subscription) continue;
+    // Expanded above; an id here means the subscription could not be read — unknown, never "not a trial".
+    if (typeof s.subscription === 'string') throw new Error(`checkout ${s.id}: subscription not expanded`);
+    const sub = s.subscription;
+    if ((sub.trial_end || sub.trial_start) && isMindyAppSubscription(sub)) n++;
   }
   return n;
 }
 
-/** Mindy app subscriptions first charged (trial converted) in [startSec, endSec). */
+/** Look-back for paid sign-ups: a 14-day trial plus Stripe's payment retries can put the first successful
+ *  charge well after the subscription was created. */
+const PAID_LOOKBACK_DAYS = 60;
+
+/**
+ * Mindy app subscriptions whose FIRST successful non-zero charge was paid in [startSec, endSec), dated by
+ * that invoice's paid time. A trial whose first charge failed (past_due → unpaid / canceled) has no paid
+ * invoice and is not a conversion; a late successful retry counts in the window it was actually paid.
+ */
 async function paidSignups(stripe: Stripe, startSec: number, endSec: number): Promise<number> {
-  const nowSec = Math.floor(Date.now() / 1000);
+  const fromSec = startSec - PAID_LOOKBACK_DAYS * 86_400;
+  // A subscription's invoices are all created after it, so this window holds every invoice of every
+  // subscription created since fromSec.
+  const firstPaidAt = new Map<string, number>();
+  for await (const inv of stripe.invoices.list({ status: 'paid', created: { gte: fromSec, lt: endSec }, limit: 100 })) {
+    const paidAt = inv.status_transitions?.paid_at;
+    const subId = invoiceSubscriptionId(inv);
+    if (!subId || !paidAt || !(inv.amount_paid > 0)) continue;
+    const prev = firstPaidAt.get(subId);
+    if (prev === undefined || paidAt < prev) firstPaidAt.set(subId, paidAt);
+  }
   let n = 0;
-  // Look back 30 extra days so a trial that converts inside the window is found by its charge date.
-  for await (const s of stripe.subscriptions.list({ created: { gte: startSec - FUNNEL_DAYS * 86_400, lt: endSec }, status: 'all', limit: 100 })) {
-    if (s.status === 'incomplete_expired' || s.status === 'incomplete' || s.status === 'trialing') continue;
-    const paidAt = s.trial_end ?? s.created;
-    if (paidAt > nowSec || paidAt < startSec || paidAt >= endSec) continue;
-    if (s.trial_end && s.canceled_at && s.canceled_at <= s.trial_end) continue; // cancelled before the first charge
+  for await (const s of stripe.subscriptions.list({ created: { gte: fromSec, lt: endSec }, status: 'all', limit: 100 })) {
+    const paidAt = firstPaidAt.get(s.id);
+    if (paidAt === undefined || paidAt < startSec || paidAt >= endSec) continue;
     if (isMindyAppSubscription(s)) n++;
   }
   return n;

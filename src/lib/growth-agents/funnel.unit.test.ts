@@ -31,15 +31,35 @@ import { collectFunnel, pct, ga4Configured } from './funnel';
 
 const NOW = new Date('2026-12-13T12:00:00Z');
 
-/** A fake Stripe with checkout.sessions.list and subscriptions.list async iterators. */
-function fakeStripe(opts: { trialLinks?: string[]; subs?: any[] }) {
-  const sessions = (opts.trialLinks ?? []).map((link, i) => ({ id: `cs_${i}`, payment_link: link, status: 'complete' }));
+/** A fake Stripe with checkout.sessions.list, subscriptions.list and invoices.list async iterators.
+ *  `sessions` are extra completed checkout sessions (e.g. app-created trials with no payment link). */
+function fakeStripe(opts: { trialLinks?: string[]; sessions?: any[]; subs?: any[]; invoices?: any[] }) {
+  const sessions = [
+    ...(opts.trialLinks ?? []).map((link, i) => ({ id: `cs_${i}`, mode: 'subscription', payment_link: link, status: 'complete', subscription: null })),
+    ...(opts.sessions ?? []),
+  ];
   const iter = (rows: any[]) => ({ async *[Symbol.asyncIterator]() { for (const r of rows) yield r; } });
   return {
     checkout: { sessions: { list: vi.fn(() => iter(sessions)) } },
     subscriptions: { list: vi.fn(() => iter(opts.subs ?? [])) },
+    invoices: { list: vi.fn(() => iter(opts.invoices ?? [])) },
   } as unknown as Stripe;
 }
+
+const NOW_SEC = Math.floor(NOW.getTime() / 1000);
+const DAY = 86_400;
+const APP_ITEMS = { data: [{ price: { product: 'prod_UI5RXVGKsdywuf' } }] };
+/** A Mindy app subscription created `createdDaysAgo` with a 14-day trial. */
+const appSub = (id: string, status: string, createdDaysAgo: number, extra: Record<string, unknown> = {}) => ({
+  id, status, created: NOW_SEC - createdDaysAgo * DAY, trial_start: NOW_SEC - createdDaysAgo * DAY,
+  trial_end: NOW_SEC - (createdDaysAgo - 14) * DAY, canceled_at: null, items: APP_ITEMS, ...extra,
+});
+/** A paid invoice for `subId`, paid `paidDaysAgo` (new-API `parent.subscription_details` shape). */
+const paidInvoice = (subId: string, paidDaysAgo: number, amountPaid = 14900) => ({
+  id: `in_${subId}_${paidDaysAgo}`, status: 'paid', amount_paid: amountPaid,
+  created: NOW_SEC - paidDaysAgo * DAY, status_transitions: { paid_at: NOW_SEC - paidDaysAgo * DAY },
+  parent: { subscription_details: { subscription: subId } },
+});
 
 /** A fake Supabase client whose from(table).select(...).count returns a configured number. */
 function fakeSupabase(counts: Record<string, number | { error: string }>) {
@@ -104,10 +124,8 @@ describe('collectFunnel — happy path', () => {
     // 4 trial checkouts; 2 of them converted to paid app subs in the window.
     const stripe = fakeStripe({
       trialLinks: ['plink_1Uaz3tK5zyiZ50PBQslxgml9', 'plink_1Uaz3tK5zyiZ50PBxaXnC6Sx', 'plink_1Uaz3tK5zyiZ50PB59vthuYO', 'plink_1Uaz3tK5zyiZ50PBtVGngPdq'],
-      subs: [
-        { status: 'active', created: Math.floor(NOW.getTime() / 1000) - 10 * 86400, trial_end: Math.floor(NOW.getTime() / 1000) - 5 * 86400, canceled_at: null, items: { data: [{ price: { product: 'prod_UI5RXVGKsdywuf' } }] } },
-        { status: 'active', created: Math.floor(NOW.getTime() / 1000) - 20 * 86400, trial_end: Math.floor(NOW.getTime() / 1000) - 12 * 86400, canceled_at: null, items: { data: [{ price: { product: 'prod_UI5RXVGKsdywuf' } }] } },
-      ],
+      subs: [appSub('sub_a', 'active', 19), appSub('sub_b', 'active', 26)],
+      invoices: [paidInvoice('sub_a', 5), paidInvoice('sub_b', 12)],
     });
     const sb = fakeSupabase({ user_notification_settings: 800 });
     const levers = await collectFunnel(stripe, sb, NOW);
@@ -180,5 +198,89 @@ describe('collectFunnel — unknown is never zero', () => {
 
     expect(levers['6_pricing_to_trial'].value).toBeNull();     // 0 pricing visitors
     expect(levers['5_trial_to_paid'].value).toBe(0);           // 0 paid, 1 trial -> 0% (real zero, not unknown)
+  });
+});
+
+describe('trial starts include app-created trial checkouts (no payment link)', () => {
+  beforeEach(() => {
+    ga4.pageVisitors.mockResolvedValue({ '/': 5000, '/pricing': 1000, '/lazy-contractors-blueprint': 0, '/course': 0 });
+    ga4.visitorsFromHomepage.mockResolvedValue(600);
+    ga4.trialButtonClickers.mockResolvedValue({ people: 200, clicks: 240 });
+    ga4.avgEngagedSeconds.mockResolvedValue(72);
+    report.runGa4Report.mockResolvedValue({ rows: [{ metricValues: [{ value: '42000' }] }] });
+    ghl.countContactsByTag.mockResolvedValue(0);
+  });
+
+  it('counts a /api/checkout/pro-credits trial (checkout.sessions.create, no payment_link) as a trial start', async () => {
+    const stripe = fakeStripe({
+      sessions: [
+        // pro-credits: Pro + add-on, 14-day trial, metadata.source pricing_pro_card, no payment link
+        { id: 'cs_pc', mode: 'subscription', status: 'complete', payment_link: null, metadata: { tier: 'pro_monthly', source: 'pricing_pro_card' },
+          subscription: appSub('sub_pc', 'trialing', 3, { metadata: { tier: 'pro_monthly', source: 'pricing_pro_card' } }) },
+        // team-seats monthly: same shape
+        { id: 'cs_ts', mode: 'subscription', status: 'complete', payment_link: null, metadata: { tier: 'team_monthly', source: 'pricing_team_seats' },
+          subscription: appSub('sub_ts', 'trialing', 2) },
+        // NOT trials: team-seats annual (charged today, no trial), another product's trial, a one-off payment
+        { id: 'cs_ann', mode: 'subscription', status: 'complete', payment_link: null,
+          subscription: { ...appSub('sub_ann', 'active', 1), trial_start: null, trial_end: null } },
+        { id: 'cs_other', mode: 'subscription', status: 'complete', payment_link: null,
+          subscription: { ...appSub('sub_other', 'trialing', 1), items: { data: [{ price: { product: 'prod_other' } }] } } },
+        { id: 'cs_pay', mode: 'payment', status: 'complete', payment_link: null, subscription: null },
+      ],
+    });
+    const levers = await collectFunnel(stripe, fakeSupabase({ user_notification_settings: 100 }), NOW);
+    expect(levers['9_free_to_trial'].value).toBe(2);           // 2 trials / 100 accounts
+    expect(levers['5_trial_to_paid'].note).toMatch(/2 trials, 0 paid/);
+    // the subscription is expanded so its trial fields can be read
+    expect((stripe.checkout.sessions.list as any).mock.calls[0][0].expand).toEqual(['data.subscription']);
+  });
+
+  it('a subscription that could not be expanded makes trials unknown, never a silent miss', async () => {
+    const stripe = fakeStripe({ sessions: [{ id: 'cs_x', mode: 'subscription', status: 'complete', payment_link: null, subscription: 'sub_x' }] });
+    const levers = await collectFunnel(stripe, fakeSupabase({ user_notification_settings: 100 }), NOW);
+    expect(levers['9_free_to_trial'].value).toBeNull();
+    expect(levers['9_free_to_trial'].note).toMatch(/trials unavailable/);
+  });
+});
+
+describe('paid sign-ups need a successful non-zero charge, dated by the invoice', () => {
+  const trials = ['plink_1Uaz3tK5zyiZ50PBQslxgml9', 'plink_1Uaz3tK5zyiZ50PBxaXnC6Sx', 'plink_1Uaz3tK5zyiZ50PB59vthuYO', 'plink_1Uaz3tK5zyiZ50PBtVGngPdq'];
+  const run = async (subs: any[], invoices: any[]) =>
+    (await collectFunnel(fakeStripe({ trialLinks: trials, subs, invoices }), fakeSupabase({ user_notification_settings: 100 }), NOW))['5_trial_to_paid'];
+
+  it('past_due, unpaid and canceled trials whose first charge never succeeded are not conversions', async () => {
+    const lever = await run(
+      [appSub('sub_pd', 'past_due', 20), appSub('sub_up', 'unpaid', 25), appSub('sub_cx', 'canceled', 28, { canceled_at: NOW_SEC - 2 * DAY })],
+      [],
+    );
+    expect(lever.value).toBe(0);
+    expect(lever.note).toMatch(/4 trials, 0 paid/);
+  });
+
+  it('a $0 paid invoice (the trial itself) is not a conversion', async () => {
+    const lever = await run([appSub('sub_z', 'trialing', 5)], [paidInvoice('sub_z', 5, 0)]);
+    expect(lever.note).toMatch(/0 paid/);
+  });
+
+  it('a late successful retry counts in the window it was paid, not at trial end', async () => {
+    // Trial ended 33 days ago (before the window); the retry paid 3 days ago (inside it).
+    const lateIn = await run([appSub('sub_late', 'active', 47)], [paidInvoice('sub_late', 3)]);
+    expect(lateIn.note).toMatch(/1 paid/);
+    // Trial ended 5 days ago (inside the window) but the charge has not succeeded yet: not counted.
+    const notYet = await run([appSub('sub_wait', 'past_due', 19)], []);
+    expect(notYet.note).toMatch(/0 paid/);
+  });
+
+  it('only the FIRST paid invoice counts: a renewal of an older subscription is not a new sign-up', async () => {
+    const lever = await run(
+      [appSub('sub_old', 'active', 55)],
+      [paidInvoice('sub_old', 41), paidInvoice('sub_old', 11)], // first paid before the window, renewal inside it
+    );
+    expect(lever.note).toMatch(/0 paid/);
+  });
+
+  it('another product\'s paid invoice is not a Mindy sign-up', async () => {
+    const lever = await run([{ ...appSub('sub_o', 'active', 20), items: { data: [{ price: { product: 'prod_other' } }] } }], [paidInvoice('sub_o', 6)]);
+    expect(lever.note).toMatch(/0 paid/);
   });
 });
