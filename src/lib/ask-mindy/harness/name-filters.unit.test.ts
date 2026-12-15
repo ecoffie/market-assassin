@@ -62,6 +62,9 @@ describe('falseNameFlag: each filter', () => {
   it('shout: an all-caps word in a run of three all-caps words is emphasis', () => {
     const answer = '### ONE QUESTION TO SHARPEN THE HUNT\nWhat do you sell?';
     expect(falseNameFlag(flag('acronym', 'SHARPEN'), answer, EV, EV)).toBe('shout');
+    // The same acronym in a claim elsewhere keeps the flag (Codex review of #3489).
+    const both = '### ONE QUESTION TO SHARPEN THE HUNT\nContact the SHARPEN office for awards.';
+    expect(falseNameFlag(flag('acronym', 'SHARPEN'), both, '{}', '{}')).toBeNull();
   });
   it('shout keeps an acronym in a comma list or in prose', () => {
     expect(falseNameFlag(flag('acronym', 'OSDBU'), 'Call the OSDBU, OSBP, SBA offices.', EV, EV)).toBeNull();

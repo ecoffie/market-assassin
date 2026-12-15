@@ -91,7 +91,10 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
     // Only a heading or a line with no lower-case letter is emphasis; "Contact the USACE NWD POC." is prose (Codex).
     const shouted = answer.split('\n').filter((l) => /^\s*#/.test(l) || !/[a-z]/.test(l));
     const runs = shouted.flatMap((l) => l.match(/(?:\b[A-Z]{2,}\b[ \t]+){2,}\b[A-Z]{2,}\b/g) ?? []);
-    if (runs.some((r) => new RegExp(`\\b${escapeRe(name)}\\b`).test(r))) return 'shout';
+    // Every use must be emphasis: a heading never excuses the same acronym in a claim elsewhere (Codex review of #3489).
+    const count = (t: string) => (t.match(new RegExp(`\\b${escapeRe(name)}\\b`, 'g')) ?? []).length;
+    const inRuns = runs.reduce((k, r) => k + count(r), 0);
+    if (inRuns > 0 && inRuns === count(answer)) return 'shout';
   }
   // Word-bounded: "fort lee" never matches inside "fort leeds" (Max review of #3489).
   const n = ` ${norm(name)} `;
