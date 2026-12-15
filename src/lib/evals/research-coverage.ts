@@ -1,0 +1,128 @@
+/**
+ * Research-mode job coverage (Eric 2026-12-15: "do we not need to expand our research mode tests? ... capability
+ * statements would be one also"). Pure helpers for docs/benchmarks/research-coverage/: the job map, the draw of
+ * cases from the synthetic regression pool, and the practice / held-out split. No network, no file writes.
+ *
+ * Every rule here is mechanical so nobody picks which cases are easy or hard:
+ *  - A job whose kind of question already exists in tests/fixtures/ask-mindy-regression-300.json draws from that pool:
+ *    single-turn prompts of the mapped category, not already used by an earlier research-mode set, lowest
+ *    sha256(`${SALT}:draw:${id}`) first.
+ *  - Inside each job, the new cases with the lowest sha256(`${SALT}:heldout:${id}`) are held out (HELDOUT_PER_JOB).
+ *    Held-out cases are measured, never tuned on. Earlier sets (V, B, H, R, AP) were already used for tuning, so they
+ *    only ever count as practice.
+ */
+import { createHash } from 'node:crypto';
+
+export const SALT = 'research-coverage-v1';
+export const MIN_CASES_PER_JOB = 6;
+export const MIN_NEW_PER_JOB = 3;
+export const HELDOUT_PER_JOB = 2;
+
+export type Split = 'practice' | 'heldout';
+
+export interface Job {
+  id: string;
+  group: 'find' | 'market' | 'lookup' | 'deliverable' | 'cross-cutting';
+  what: string;
+  /** Category in the regression-300 pool this job draws from; absent = cases are written new. */
+  pool?: { category: string; count: number }[];
+  /** Earlier research-mode cases of this job, as `<set>:<id>` (sets named in jobs.json `sets`). */
+  existing: string[];
+  /** True when the job cannot run yet (e.g. multi-turn needs runner support); it is listed, never silently skipped. */
+  blocked?: string;
+}
+
+export interface Candidate {
+  id: string;
+  job: string;
+  split: Split;
+  /** `regression-300:<id>` (copied verbatim) or `new`. */
+  source: string;
+  prompt: string;
+  attachments: string[];
+}
+
+export interface PoolPrompt { id: string; category: string; prompt: string; follow_up_of?: string }
+
+const h = (s: string) => createHash('sha256').update(s).digest('hex');
+
+/** Number of new cases a job needs: enough to reach MIN_CASES_PER_JOB, and never fewer than MIN_NEW_PER_JOB. */
+export function newNeeded(job: Job): number {
+  if (job.blocked) return 0;
+  return Math.max(MIN_NEW_PER_JOB, MIN_CASES_PER_JOB - job.existing.length);
+}
+
+/**
+ * Draw from the pool for one category: single-turn prompts whose text is not in `used`, lowest draw hash first.
+ * `used` holds prompt texts (normalized) already taken by an earlier research-mode set or by an earlier draw.
+ */
+export function drawFromPool(pool: PoolPrompt[], category: string, count: number, used: Set<string>): PoolPrompt[] {
+  return pool
+    .filter((p) => p.category === category && !p.follow_up_of && !used.has(normPrompt(p.prompt)))
+    .sort((a, b) => (h(`${SALT}:draw:${a.id}`) < h(`${SALT}:draw:${b.id}`) ? -1 : 1))
+    .slice(0, count);
+}
+
+/** Held-out ids of one job's NEW cases: the HELDOUT_PER_JOB lowest held-out hashes. */
+export function heldOutIds(newIds: string[]): Set<string> {
+  return new Set([...newIds].sort((a, b) => (h(`${SALT}:heldout:${a}`) < h(`${SALT}:heldout:${b}`) ? -1 : 1)).slice(0, HELDOUT_PER_JOB));
+}
+
+export const normPrompt = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+
+export interface CoverageRow { job: string; group: string; existing: number; practice: number; heldout: number; total: number; blocked?: string }
+
+/** One row per job: earlier cases (practice only), new practice, new held-out. */
+export function coverage(jobs: Job[], candidates: Candidate[]): CoverageRow[] {
+  return jobs.map((j) => {
+    const mine = candidates.filter((c) => c.job === j.id);
+    const practice = mine.filter((c) => c.split === 'practice').length;
+    const heldout = mine.filter((c) => c.split === 'heldout').length;
+    return { job: j.id, group: j.group, existing: j.existing.length, practice, heldout, total: j.existing.length + mine.length, ...(j.blocked ? { blocked: j.blocked } : {}) };
+  });
+}
+
+/** Problems with a candidate file against its job map; empty = consistent. */
+export function validate(jobs: Job[], candidates: Candidate[], pool: PoolPrompt[]): string[] {
+  const out: string[] = [];
+  const jobIds = new Set(jobs.map((j) => j.id));
+  const ids = new Set<string>();
+  const texts = new Set<string>();
+  const poolById = new Map(pool.map((p) => [p.id, p]));
+  for (const c of candidates) {
+    if (ids.has(c.id)) out.push(`duplicate id ${c.id}`);
+    ids.add(c.id);
+    if (!/^[A-Za-z0-9-]+$/.test(c.id)) out.push(`${c.id}: id must be letters, digits and dashes (runner writes <id>.r<n>.json)`);
+    if (!jobIds.has(c.job)) out.push(`${c.id}: unknown job ${c.job}`);
+    const t = normPrompt(c.prompt);
+    if (texts.has(t)) out.push(`${c.id}: duplicate prompt text`);
+    texts.add(t);
+    if (c.source.startsWith('regression-300:')) {
+      const p = poolById.get(c.source.slice('regression-300:'.length));
+      if (!p) out.push(`${c.id}: ${c.source} not in pool`);
+      else if (p.prompt !== c.prompt) out.push(`${c.id}: prompt differs from ${c.source}`);
+    } else if (c.source !== 'new') out.push(`${c.id}: source must be new or regression-300:<id>`);
+  }
+  for (const j of jobs) {
+    const mine = candidates.filter((c) => c.job === j.id);
+    if (j.blocked) { if (mine.length) out.push(`${j.id}: blocked job has cases`); continue; }
+    if (mine.length < newNeeded(j)) out.push(`${j.id}: ${mine.length} new cases, needs ${newNeeded(j)}`);
+    const want = heldOutIds(mine.map((c) => c.id));
+    for (const c of mine) if ((c.split === 'heldout') !== want.has(c.id)) out.push(`${c.id}: split ${c.split} does not follow the held-out rule`);
+    // Drawn cases must be exactly the rule's draw (no hand-picking inside the pool).
+    for (const src of j.pool ?? []) {
+      const drawn = mine.filter((c) => c.source.startsWith('regression-300:') && poolById.get(c.source.slice(15))?.category === src.category).map((c) => c.source.slice(15));
+      if (drawn.length !== src.count) out.push(`${j.id}: ${drawn.length} drawn from ${src.category}, map says ${src.count}`);
+    }
+  }
+  return out;
+}
+
+/**
+ * What the customer gave Mindy for one case: the attached file (when the case attaches one) and, for a prompt file that
+ * opts in, the question itself. A fact the customer stated ("we're an SDVOSB in Norfolk with 14 employees") is never
+ * an invented or ungrounded claim when the answer repeats it.
+ */
+export function customerInput(p: { prompt?: string; attachments?: string[] }, attachmentText: string, questionIsInput: boolean): string {
+  return [(p.attachments ?? []).length ? attachmentText : '', questionIsInput ? `Customer question: ${p.prompt ?? ''}` : ''].filter(Boolean).join('\n\n');
+}
