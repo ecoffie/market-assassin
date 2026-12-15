@@ -25,11 +25,13 @@ describe('falseNameFlag: each filter', () => {
     }
     expect(falseNameFlag(flag('name', 'Integrated Technical Services'), 'They buy Integrated Technical Services every year.', rs, rs)).toBe('category');
   });
-  it('orderfree never combines words from two listed entries, and never applies to a program (Codex)', () => {
+  it('orderfree never combines words from two listed entries (; or ,), and never applies to a program (Codex)', () => {
     const ev = '{"programs":"Orion Training Program; Vega Research Program"}';
     expect(falseNameFlag(flag('name', 'Orion Research Program'), 'Contact the Orion Research Program.', ev, ev)).toBeNull();
     const ev2 = '{"sites":"Orion Training Center; Vega Research Center"}';
     expect(falseNameFlag(flag('name', 'Orion Research Center'), '', ev2, ev2)).toBeNull();
+    const ev3 = '{"sites":"Orion Training Center, Vega Research Center"}';
+    expect(falseNameFlag(flag('name', 'Orion Research Center'), 'Contact the Orion Research Center.', ev3, ev3)).toBeNull();
   });
   it('title never excuses an invented installation or program named in it (Codex)', () => {
     expect(falseNameFlag(flag('name', 'Market Report for Federal Training Base'), '', '{}', '{}')).toBeNull();
