@@ -37,6 +37,11 @@ const SCORE = { type: 'object', additionalProperties: false, required: CRITERIA.
 const SIDE = { type: 'object', additionalProperties: false, required: ['scores', 'invented'], properties: { scores: SCORE, invented: { type: 'array', items: { type: 'string' } } } };
 export const PLAN_JUDGE_SCHEMA = { type: 'object', additionalProperties: false, required: ['A', 'B', 'better', 'reason'], properties: { A: SIDE, B: SIDE, better: { type: 'string', enum: ['A', 'B', 'tie'] }, reason: { type: 'string' } } };
 
+/** Bump when the software checks change meaning (matching, validation, scoring). Part of GRADING_VERSION. */
+export const CHECKS_REVISION = 3;
+/** Fingerprint of everything that decides a grade: prompt, schema and software checks. A resumed run with another value starts fresh. */
+export const GRADING_VERSION = createHash('sha256').update(JSON.stringify([PLAN_JUDGE_SYSTEM, PLAN_JUDGE_SCHEMA, CHECKS_REVISION])).digest('hex').slice(0, 16);
+
 /**
  * evidence: what the judge sees (failed calls tagged "(error)"). grounding: successful tool results only, used for the
  * invented-item check (defaults to evidence). truncated: a successful result was cut short.
@@ -132,7 +137,7 @@ export interface PairRow {
   invented: Record<string, string[]>; unverifiable: Record<string, string[]>;
   /** Judge items dropped because the plan does not contain them as quoted. */
   dropped: Record<string, number>;
-  /** Hash of the two transcripts judged, so a resumed run re-judges a pair whose transcripts changed. */
+  /** Hash of the question, attachment and both transcripts judged, so a resumed run re-judges a pair whose inputs changed. */
   transcripts?: string;
   winner: string | 'tie'; reason: string;
 }

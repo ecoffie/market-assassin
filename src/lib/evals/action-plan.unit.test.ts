@@ -85,6 +85,9 @@ describe('action-plan judge: software checks', () => {
     expect(contains('Award value $1,500,000 to Acme', '$500,000')).toBe(false);
     expect(contains('Ceiling $2,500,000', '$500,000')).toBe(false);
     expect(contains('notice W912DY-25-R-0012', 'W912DY25R001')).toBe(false);
+    expect(contains('{"amount":1500000}', '$500,000')).toBe(false);
+    expect(contains('{"amount":12000000}', '$1.2M')).toBe(false);
+    expect(contains('{"amount":500000}', '$500,000')).toBe(true);
     expect(contains('notice W912DY-25-R-0012', 'W912DY25R0012')).toBe(true);
     expect(contains('call 910-396-1234 today', '(910) 396-1234')).toBe(true);
     expect(contains('call 1910-396-12345', '(910) 396-1234')).toBe(false);
