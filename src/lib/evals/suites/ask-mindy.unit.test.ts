@@ -195,10 +195,10 @@ describe('ask-mindy model suite', () => {
     const s2 = askMindySuite();
     const child = s2.cases().find((c) => c.id === 'std:follow-up-set-asides')!;
     const parent = s2.cases().find((c) => c.id === child.parent)!;
-    const ev = [{ tool: 'find_opportunities', status: 'success', result_excerpt: '{"open_now":[{"title":"Grounds","value":4800000,"response_deadline":"2026-12-18"}]}', truncated: false }];
-    next = () => turn({ answer: 'Grounds maintenance, about $4.8M, closes December 18, 2026.', evidence: ev as ChatTurn['evidence'], usage: usage('luna-low') });
+    const ev = [{ tool: 'find_opportunities', status: 'success', result_excerpt: '{"open_now":[{"title":"Grounds","value":4800000,"response_deadline":"2020-01-18"}]}', truncated: false }];
+    next = () => turn({ answer: 'Grounds maintenance, about $4.8M, closes January 18, 2020.', evidence: ev as ChatTurn['evidence'], usage: usage('luna-low') });
     await s2.runCase(parent, ctx());
-    next = () => turn({ answer: 'Grounds maintenance, about $4.8M, closes December 18, 2026, and is a small-business set-aside.', usage: usage('luna-low') });
+    next = () => turn({ answer: 'Grounds maintenance, about $4.8M, closes January 18, 2020, and is a small-business set-aside.', usage: usage('luna-low') });
     const o = await s2.runCase(child, ctx());
     expect(o.failures.join(' ')).not.toMatch(/grounded_figures/);
   });

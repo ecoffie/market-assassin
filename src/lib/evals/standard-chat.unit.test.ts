@@ -130,8 +130,8 @@ describe('baseline 2026-12-13 grader artifacts', () => {
 
   it("a follow-up answered from the parent's tool results is grounded; its own tool order still counts (replace-gpt4o run 2026-12-15)", () => {
     const c = caseOf('follow-up-set-asides');
-    const parent = [{ tool: 'find_opportunities', result_excerpt: '{"open_now":[{"title":"Grounds maintenance","value":4800000,"response_deadline":"2026-12-18"}]}', truncated: false }];
-    const answer = 'The grounds maintenance notice, about $4.8M, closes December 18, 2026.';
+    const parent = [{ tool: 'find_opportunities', result_excerpt: '{"open_now":[{"title":"Grounds maintenance","value":4800000,"response_deadline":"2020-01-18"}]}', truncated: false }];
+    const answer = 'The grounds maintenance notice, about $4.8M, closes January 18, 2020.';
     const without = checkStandardCase(c, { tools: [], answer, actions: [] }, TOOLS).assertions;
     expect(failed(without)).toContain('grounded_figures');
     const withParent = checkStandardCase(c, { tools: [], answer, actions: [], priorTools: parent }, TOOLS).assertions;
