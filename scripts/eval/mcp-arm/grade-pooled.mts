@@ -13,9 +13,8 @@
  */
 import { readFileSync, readdirSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { factViolations } from '../../../src/lib/chat/eval/benchmark-grade';
 import { judgeBenchmark, contains, DECISION_CRITICAL_KINDS } from '../../../src/lib/chat/eval/benchmark-judge';
-import { customerInput } from '../../../src/lib/evals/research-coverage';
+import { customerInput, customerViolations } from '../../../src/lib/evals/research-coverage';
 import { makeJudge, EXTRACT, EXTRACT_SCHEMA, MERGE, MERGE_SCHEMA } from './grade-lib.mjs';
 
 const runDir = process.argv[2];
@@ -53,13 +52,13 @@ async function gradeCell(p: any, run: string) {
     per[s] = row;
     if (t.error || !t.answer) { row.failed = t.error || 'no answer'; row.facts = []; return; }
     const ev = evidenceOf(t);
-    const att = customerInput(p, attach, questionIsInput);
-    row.ungrounded = factViolations({ answer: t.answer, evidence: ev, attachments: att });
+    const input = customerInput(p, attach, questionIsInput);
+    row.ungrounded = customerViolations(t.answer, ev, input);
     try {
       const ex = await rawCreate({ system: EXTRACT, schema: EXTRACT_SCHEMA, content: `ANSWER:\n${t.answer}\n\nTOOL RESULTS:\n${ev || '(no tools called)'}` });
       row.facts = (ex.facts ?? []).filter((f: any) => f.supported && contains(ev, f.evidence_quote)).map((f: any) => ({ fact: f.fact, kind: f.kind }));
       row.claimed_unsupported = (ex.facts ?? []).filter((f: any) => !(f.supported && contains(ev, f.evidence_quote))).length;
-      const j = await judgeBenchmark({ ask: { answer: t.answer, evidence: ev, attachments: att }, baseline: null }, { client: shim, model: judgeModel, answeringModel: t.model });
+      const j = await judgeBenchmark({ ask: { answer: t.answer, evidence: ev, attachments: input.stated }, baseline: null }, { client: shim, model: judgeModel, answeringModel: t.model });
       row.invented = j.invented_entities;
     } catch (e: any) { row.judge_error = e.message; row.facts = row.facts ?? []; }
   }));

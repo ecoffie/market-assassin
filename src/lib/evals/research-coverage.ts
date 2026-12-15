@@ -12,6 +12,7 @@
  *    only ever count as practice.
  */
 import { createHash } from 'node:crypto';
+import { factViolations, figureViolations } from '../chat/eval/benchmark-grade';
 
 export const SALT = 'research-coverage-v1';
 export const MIN_CASES_PER_JOB = 6;
@@ -119,10 +120,25 @@ export function validate(jobs: Job[], candidates: Candidate[], pool: PoolPrompt[
 }
 
 /**
- * What the customer gave Mindy for one case: the attached file (when the case attaches one) and, for a prompt file that
- * opts in, the question itself. A fact the customer stated ("we're an SDVOSB in Norfolk with 14 employees") is never
- * an invented or ungrounded claim when the answer repeats it.
+ * What the customer gave Mindy for one case. `files`: the attached file (when the case attaches one). `stated`: that
+ * plus, for a prompt file that opts in, the question itself. A figure or name the customer stated ("we're an SDVOSB in
+ * Norfolk with 14 employees") is not invented when the answer repeats it, so `stated` grounds figures and names. A
+ * question PREMISE is not evidence, though: "no incumbent, isn't it?" must not support an answer saying there is none,
+ * so absence, zero and contact gates read only `files` (customerViolations).
  */
-export function customerInput(p: { prompt?: string; attachments?: string[] }, attachmentText: string, questionIsInput: boolean): string {
-  return [(p.attachments ?? []).length ? attachmentText : '', questionIsInput ? `Customer question: ${p.prompt ?? ''}` : ''].filter(Boolean).join('\n\n');
+export function customerInput(p: { prompt?: string; attachments?: string[] }, attachmentText: string, questionIsInput: boolean): { files: string; stated: string } {
+  const files = (p.attachments ?? []).length ? attachmentText : '';
+  return { files, stated: [files, questionIsInput ? `Customer question: ${p.prompt ?? ''}` : ''].filter(Boolean).join('\n\n') };
+}
+
+/**
+ * factViolations with the question allowed to ground figures only: every gate runs on `files`, and a figure violation
+ * is dropped when the customer's own words (`stated`) contain that figure. Absence, zero and contact gates are unchanged.
+ */
+export function customerViolations(answer: string, evidence: string, input: { files: string; stated: string }): string[] {
+  const all = factViolations({ answer, evidence, attachments: input.files });
+  if (input.stated === input.files) return all;
+  const figsFiles = new Set(figureViolations({ answer, evidence, attachments: input.files }));
+  const figsStated = new Set(figureViolations({ answer, evidence, attachments: input.stated }));
+  return all.filter((v) => !figsFiles.has(v) || figsStated.has(v));
 }

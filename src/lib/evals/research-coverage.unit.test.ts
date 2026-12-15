@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  coverage, customerInput, drawFromPool, heldOutIds, newNeeded, normPrompt, validate, HELDOUT_PER_JOB, MIN_CASES_PER_JOB,
+  coverage, customerInput, customerViolations, drawFromPool, heldOutIds, newNeeded, normPrompt, validate, HELDOUT_PER_JOB, MIN_CASES_PER_JOB,
   type Candidate, type Job, type PoolPrompt,
 } from './research-coverage';
 
@@ -113,9 +113,21 @@ describe('research-coverage: rules', () => {
     expect(validate([job], edited, pl).some((e) => e.includes('differs'))).toBe(true);
   });
 
-  it('customer input: attachment only when attached; question only when the file opts in', () => {
-    expect(customerInput({ prompt: 'We are in Norfolk', attachments: [] }, 'FILE', false)).toBe('');
-    expect(customerInput({ prompt: 'We are in Norfolk', attachments: ['f'] }, 'FILE', false)).toBe('FILE');
-    expect(customerInput({ prompt: 'We are in Norfolk', attachments: [] }, 'FILE', true)).toBe('Customer question: We are in Norfolk');
+  it('customer input: files only when attached; the question only when the file opts in', () => {
+    expect(customerInput({ prompt: 'We are in Norfolk', attachments: [] }, 'FILE', false)).toEqual({ files: '', stated: '' });
+    expect(customerInput({ prompt: 'We are in Norfolk', attachments: ['f'] }, 'FILE', false)).toEqual({ files: 'FILE', stated: 'FILE' });
+    expect(customerInput({ prompt: 'We are in Norfolk', attachments: [] }, 'FILE', true)).toEqual({ files: '', stated: 'Customer question: We are in Norfolk' });
+  });
+
+  it('a figure the customer stated is grounded; a question premise never supports an absence claim', () => {
+    const q = customerInput({ prompt: 'We have $3 million bonding. This is a brand new requirement with no incumbent, isn\'t it?', attachments: [] }, '', true);
+    const none = { files: '', stated: '' };
+    const fig = 'Your $3 million bonding covers this.';
+    expect(customerViolations(fig, '', none).length).toBeGreaterThan(0);
+    expect(customerViolations(fig, '', q)).toEqual([]);
+    const absent = 'Yes. There is no incumbent on this requirement.';
+    const withoutQ = customerViolations(absent, '', none);
+    expect(withoutQ.length).toBeGreaterThan(0);
+    expect(customerViolations(absent, '', q)).toEqual(withoutQ);
   });
 });
