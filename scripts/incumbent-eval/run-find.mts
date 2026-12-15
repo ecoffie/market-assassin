@@ -8,6 +8,7 @@
  * as T2), or --models <file> with a {models: ModelSpec[]} list. Writes out/find/<system>.json and
  * out/find/compare.{json,md}. Costs real money, including OpenRouter web-plugin fees not counted in cost_usd.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openAiCompatibleCaller, validateModelSpec, type ModelSpec } from '../../src/lib/evals/extraction/model-client';
@@ -55,6 +56,7 @@ async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Prom
 }
 
 const dir = join(OUT_DIR, 'find');
+const fingerprint = createHash('sha256').update(`${JSON.stringify(cases)}|${FIND_PROMPT_VERSION}`).digest('hex').slice(0, 16);
 const summaries: FindSummary[] = [];
 for (const m of run) {
   process.stdout.write(`\n=== ${m.id} `);
@@ -82,14 +84,18 @@ for (const m of run) {
   });
   const s = summarizeFind(m.id, rows);
   summaries.push(s);
-  writeJson(join(dir, `${slug(m.id)}.json`), { model: m, prompt_version: FIND_PROMPT_VERSION, summary: s, rows, ran_at: new Date().toISOString() });
+  writeJson(join(dir, `${slug(m.id)}.json`), { model: m, prompt_version: FIND_PROMPT_VERSION, fingerprint, summary: s, rows, ran_at: new Date().toISOString() });
   console.log(`\n  keep call ${(s.keep_call * 100).toFixed(0)}% (lost ${(s.keep_call_lost * 100).toFixed(0)}%)  winner ${(s.winner * 100).toFixed(0)}%  award no. ${(s.piid * 100).toFixed(0)}%  answered ${s.answered}/${s.cases}  cost ${s.cost_usd == null ? '?' : '$' + s.cost_usd.toFixed(2)}`);
 }
 
 const comparePath = join(dir, 'compare.json');
-const earlier: FindSummary[] = existsSync(comparePath) ? JSON.parse(readFileSync(comparePath, 'utf8')).runs : [];
-const runs = [...earlier.filter((e) => !summaries.some((s) => s.system === e.system)), ...summaries].sort((a, b) => b.keep_call - a.keep_call);
-writeJson(comparePath, { runs, prompt_version: FIND_PROMPT_VERSION, cases: cases.length, updated_at: new Date().toISOString() });
+// A saved score is comparable only when it ran on the same cases, labels (incl. follow-on and winner) and prompt.
+// Earlier rows without this fingerprint, or with a different one, are dropped rather than mixed in.
+const earlier: Array<FindSummary & { fingerprint?: string }> = existsSync(comparePath) ? JSON.parse(readFileSync(comparePath, 'utf8')).runs : [];
+const stale = earlier.filter((e) => e.fingerprint !== fingerprint);
+if (stale.length) console.log(`dropping ${stale.length} saved score(s) from a different case set, labels or prompt: ${stale.map((e) => e.system).join(', ')}`);
+const runs = [...earlier.filter((e) => e.fingerprint === fingerprint && !summaries.some((s) => s.system === e.system)), ...summaries.map((s) => ({ ...s, fingerprint }))].sort((a, b) => b.keep_call - a.keep_call);
+writeJson(comparePath, { runs, fingerprint, prompt_version: FIND_PROMPT_VERSION, cases: cases.length, updated_at: new Date().toISOString() });
 const pct = (v: number) => `${(v * 100).toFixed(0)}%`;
 const md = [`## Follow-on finding with web (${cases.length} cases, ${cases.filter((c) => !c.kept).length} lost)`, '',
   '| System | Keep call right | On lost cases | Winner right | Award number exact | Said found | Answered | Cost (excl. web fees) |', '|---|---|---|---|---|---|---|---|',

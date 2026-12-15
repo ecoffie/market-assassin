@@ -84,4 +84,15 @@ describe('summarize', () => {
     expect(s.challengers_verified).toBe(1);
     expect(s.cost_usd_total).toBe(null);
   });
+
+  it('counts a failed challenger check as unchecked, never as unverified', () => {
+    const good = { ...blank, incumbent: 'Chickasaw Defense Logistics' };
+    const s = summarize('sys', [
+      { id: '1', answer: good, verdicts: gradeCase(c, good), challengers: [{ name: 'X', verified: null }, { name: 'Y', verified: false }, { name: 'Z', verified: true }], ms: 10, cost_usd: 0.01, ok: true },
+    ]);
+    expect(s.challengers_named).toBe(3);
+    expect(s.challengers_verified).toBe(1);
+    expect(s.challengers_unverified).toBe(1);
+    expect(s.challengers_unchecked).toBe(1);
+  });
 });

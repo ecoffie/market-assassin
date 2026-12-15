@@ -234,6 +234,8 @@ export interface Summary {
   challengers_named: number;
   challengers_verified: number;
   challengers_unverified: number;
+  /** Named challengers whose USAspending check failed: unknown, counted as neither verified nor unverified. */
+  challengers_unchecked: number;
   cost_usd_total: number | null;
   ms_p50: number;
 }
@@ -267,6 +269,7 @@ export function summarize(system: string, rows: CaseResult[]): Summary {
     challengers_named: named.length,
     challengers_verified: named.filter((c) => c.verified === true).length,
     challengers_unverified: named.filter((c) => c.verified === false).length,
+    challengers_unchecked: named.filter((c) => c.verified === null).length,
     cost_usd_total: costs.some((c) => c === null) ? null : costs.reduce((sum: number, c) => sum + (c as number), 0),
     ms_p50: ms.length ? ms[Math.floor(ms.length / 2)] : 0,
   };
