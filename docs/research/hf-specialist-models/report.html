@@ -691,8 +691,9 @@
       </table>
     </div>
     <p class="section-desc" id="scoreSync"></p>
-    <script type="application/json" id="studyData">{
- "synced": "2026-12-15 from PR 3454 head (candidates.json, ledger, run folders)",
+    <script type="application/json" id="studyData">
+{
+ "synced": "2026-12-15 from PR 3454 head (candidates.json, ledger, run folders; P4d build)",
  "experiments": [
   {
    "id": "P1",
@@ -747,6 +748,15 @@
    "v": "not_met",
    "nums": "Granite caught 10/74 (AUC 0.59), Lynx 2/74 (AUC 0.56). Few false alarms, but most invented offices pass. ~10–14 s/answer.",
    "run": "runs/2026-12-15/hf-p4c-8b-verifiers/"
+  },
+  {
+   "id": "P4d",
+   "job": "Fact-checking answers (built, not bought)",
+   "models": "Mindy code name check + filters + urchade/gliner_large-v2.1 on leftovers",
+   "by": "Claude (build) / agy (held-back)",
+   "v": "next",
+   "nums": "Build set (248 answers): still catches 88% of answers with invented names; false alarms 33% -> 18%. Held-back 139 answers not yet scored.",
+   "run": "runs/2026-12-15/hf-p4d-fact-checker/build/"
   },
   {
    "id": "P5A",
@@ -821,7 +831,8 @@
    "run": ""
   }
  ]
-}</script>
+}
+</script>
     <div class="alert-danger">
       <h3>Claims below that the runs did not support</h3>
       <ul>
@@ -2073,7 +2084,7 @@
     const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     document.getElementById('scoreBody').innerHTML=d.experiments.map(e=>'<tr><td><strong>'+esc(e.id)+'</strong></td><td>'+esc(e.job)+'</td><td><code>'+esc(e.models)+'</code></td><td><span class="tag '+V[e.v][0]+'">'+V[e.v][1]+'</span></td><td>'+esc(e.nums)+(e.run?'<br><small><code>docs/benchmarks/'+esc(e.run)+'</code></small>':'')+'</td><td>'+esc(e.by)+'</td></tr>').join('');
     const n=v=>d.experiments.filter(e=>e.v===v).length;
-    document.getElementById('scoreTiles').innerHTML=[['c-green',n('met'),'Passed','granite-docling 500m on the garbled amendment'],['c-red',n('not_met')+n('partial'),'Not met','against bars frozen before each run'],['c-amber',n('next')+n('open'),'Open','next: document reading on 20 SAM PDFs'],['c-green','$0','Spent','every run local on Eric\'s Macs or the cloud CPU']].map(t=>'<div class="kpi"><div class="kpi-val '+t[0]+'">'+t[1]+'</div><div class="kpi-label">'+t[2]+'</div><div class="kpi-note">'+esc(t[3])+'</div></div>').join('');
+    document.getElementById('scoreTiles').innerHTML=[['c-green',n('met'),'Passed','granite-docling 500m on the garbled amendment'],['c-red',n('not_met')+n('partial'),'Not met','against bars frozen before each run'],['c-amber',n('next')+n('open'),'Open','next: built fact-checker on held-back answers'],['c-green','$0','Spent','every run local on Eric\'s Macs or the cloud CPU']].map(t=>'<div class="kpi"><div class="kpi-val '+t[0]+'">'+t[1]+'</div><div class="kpi-label">'+t[2]+'</div><div class="kpi-note">'+esc(t[3])+'</div></div>').join('');
     document.getElementById('scoreSync').textContent='Data synced '+d.synced+'.';
   }catch(err){document.getElementById('scoreSync').textContent='Scoreboard data failed to load.';}
 }

@@ -958,6 +958,21 @@ NAICS sector, state, competition type), with one variant only. CPU, $0.
 logistic on the hold-out (0.69). The categories are too sparse for 109 support cases: 18 of 58 post-cutoff buyers never
 appear in them. This was the last look at these sets for TabPFN. Outputs: `docs/benchmarks/runs/2026-12-14/hf-p1b-tabpfn/`.
 
+### Hugging Face specialist models, P4d: our own fact-checker around the code name check (2026-12-15, build set only)
+Plan frozen before any held-back score: `docs/research/hf-specialist-models/p4d-plan.md`. Same 369 + 18 answers and judge
+labels as P4, split by question: build B1/B4/B5/B6/B7 (248 answers, 43 invented), held back B2/B3 + pilot (139, 32).
+Build only, container CPU, $0:
+
+| Arm | Answers caught | False alarms (clean) | ms/answer |
+|---|---|---|---|
+| Mindy code name check on main (bar) | 38/43 = 88.4% | 68/205 = 33.2% | 9 |
+| P4d code steps (category, title, order-free, shout, alias) | 38/43 = 88.4% | 39/205 = 19.0% | 7 |
+| P4d + GLiNER on leftovers only (0.3) | 38/43 = 88.4% | 37/205 = 18.0% | 196 |
+
+Held-back score pending (Tester). Note: the code name check already beats every bought checker on this set (P4 GLiNER
+97.3% / 77.6%; Granite Guardian 3.3 13.5% / 7.8%); most remaining false alarms are real places the judge is
+inconsistent about (Fort Liberty: invented in 4 answers, fine in 14).
+
 ### Hugging Face specialist models, P4b (partial) and P4c: groundedness verifiers (2026-12-14/15, run by agy)
 
 Run by agy (Antigravity) on Eric's Mac Studio (M4 Max), $0, copied unchanged from agy commits `5a0ef4d1`, `97005870`,
@@ -1093,6 +1108,7 @@ pre-filter. That agrees with the smoke test above.
 
 ## Log
 
+- 2026-12-15: HF specialist P4d build (Claude, container CPU, $0): our own checker around the code name check, build split 248 answers: 88.4% caught, false alarms 33.2% -> 18.0% (code steps 19.0%, GLiNER on leftovers -2 answers). Plan frozen in p4d-plan.md; held-back 139 not yet scored.
 - 2026-12-15: HF specialist P4c (agy, 8B groundedness judges on the 369 archived T7 answers, M4 Max, $0, 2h43m): NOT MET. granite-guardian-3.3-8b caught 10/74 invented answers, 7.8% false alarms, AUC 0.585; Lynx-8B v1.1 (non-commercial) 2/74, 0.7%, AUC 0.560. Also P4b partial (agy, 12-14): MiniCheck-Flan-T5-Large AUC 0.536, flagged all 295 clean answers; arms 2-4 not run (Mac shut down).
 - 2026-12-14: HF specialist P2 (agy, T4 follow-on cross-encoders, trained on dev109 only, M4 Max MPS, $0): NOT MET on both arms. Fine-tuned ModernBERT-base / deberta-v3-base Top-1 51 / 50 of 57 post-cutoff vs production 48; Arm B best 3/17 rescued, 0 wrong (bar 5). No-neural logistic led on holdout (33/42).
 - 2026-12-14: HF specialist P7b (agy, rung 2 fine-tune on 335 pairs, M5 Pro, $0): NOT MET, flat on unseen intents; ELECTRA overfit.

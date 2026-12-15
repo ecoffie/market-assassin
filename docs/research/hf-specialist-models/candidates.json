@@ -160,6 +160,18 @@
       ],
       "lineage_note": "cross-encoder/ettin-reranker-150m-v1 and -400m-v1 (run in P7) were MSE-distilled from mixedbread-ai/mxbai-rerank-large-v2, which is on excluded_chinese_base_traps (Qwen2 base). Their base weights are US (Ettin/ModernBERT), but their training signal comes from an excluded model; not clean-room for shipping. The clean-room models run were ms-marco-MiniLM-L12-v2, ms-marco-electra-base and lightonai/modernbert-embed-large.",
       "run_by": "agy (Antigravity) on Eric's M5 Pro"
+    },
+    {
+      "id": "P4d",
+      "name": "Built fact-checker: Mindy code name check + junk filters + GLiNER on leftovers only",
+      "domain": "answer_groundedness",
+      "rung": 1,
+      "est_cost_usd": 0,
+      "actual_cost_usd": 0,
+      "status": "build split done 2026-12-15 (Claude, container CPU, $0): 248 build answers, recall 88.4% kept, false alarms 33.2% (code name check on main) -> 18.0%. Plan frozen docs/research/hf-specialist-models/p4d-plan.md; held-back 139 answers (B2, B3, pilot) to be scored once by the Tester. docs/benchmarks/runs/2026-12-15/hf-p4d-fact-checker/",
+      "models": [
+        "urchade/gliner_large-v2.1"
+      ]
     }
   ],
   "approved_models": [
