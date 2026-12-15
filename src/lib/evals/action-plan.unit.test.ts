@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CRITERIA, MAX_SCORE, PLAN_JUDGE_SCHEMA, candidateFirst, planJudgeContent, scorePair, summarizePlans, type JudgeOut, type PairRow } from './action-plan';
+import { CRITERIA, MAX_SCORE, PLAN_JUDGE_SCHEMA, candidateFirst, cell, contains, planJudgeContent, scorePair, summarizePlans, type JudgeOut, type PairRow } from './action-plan';
 
 const full = Object.fromEntries(CRITERIA.map((c) => [c.id, 2])) as JudgeOut['A']['scores'];
 const half = Object.fromEntries(CRITERIA.map((c) => [c.id, 1])) as JudgeOut['A']['scores'];
@@ -26,7 +26,7 @@ describe('action-plan judge: software checks', () => {
   it('cannot pass while requested pairs are missing', () => {
     const out: JudgeOut = { A: { scores: full, invented: [] }, B: { scores: full, invented: [] }, better: 'tie', reason: 'r' };
     const r = scorePair('B3', 1, A, B, out);
-    expect(summarizePlans([r], 'haiku', 'opus').pass).toBe(true);
+    expect(summarizePlans([r], 'haiku', 'opus', 1).pass).toBe(true);
     const s = summarizePlans([r], 'haiku', 'opus', 27);
     expect(s.marks.all_pairs_graded).toBe(false);
     expect(s.pass).toBe(false);
@@ -37,18 +37,56 @@ describe('action-plan judge: software checks', () => {
     const r = scorePair('B3', 1, A, { ...B, truncated: true }, out);
     expect(r.invented.haiku).toEqual([]);
     expect(r.unverifiable.haiku).toEqual(['Jane Doe']);
-    const s = summarizePlans([r], 'haiku', 'opus');
+    const s = summarizePlans([r], 'haiku', 'opus', 1);
     expect(s.invented.haiku).toBe(0);
     expect(s.unverifiable.haiku).toBe(1);
     // fail closed: the candidate's unverifiable item counts against it on no_more_invented
     expect(s.marks.no_more_invented).toBe(false);
-    expect(summarizePlans([r], 'opus', 'haiku').marks.no_more_invented).toBe(true);
+    expect(summarizePlans([r], 'opus', 'haiku', 1).marks.no_more_invented).toBe(true);
   });
   it('a missing judge score is an error, not a zero', () => {
     const partial: Record<string, number> = { ...full };
     delete partial.grounded;
     const out = { A: { scores: partial, invented: [] }, B: { scores: full, invented: [] }, better: 'tie', reason: '' } as unknown as JudgeOut;
     expect(() => scorePair('q', 1, A, B, out)).toThrow(/grounded/);
+    for (const bad of [null, '', '2', false]) {
+      const o = { A: { scores: { ...full, grounded: bad }, invented: [] }, B: { scores: full, invented: [] }, better: 'tie', reason: '' } as unknown as JudgeOut;
+      expect(() => scorePair('q', 1, A, B, o)).toThrow(/grounded/);
+    }
+  });
+  it('malformed judge output throws instead of picking a winner', () => {
+    const ok = { A: { scores: full, invented: [] }, B: { scores: full, invented: [] }, reason: 'r' };
+    for (const better of ['Plan A', undefined, 'neither']) expect(() => scorePair('q', 1, A, B, { ...ok, better } as unknown as JudgeOut)).toThrow(/better/);
+    expect(() => scorePair('q', 1, A, B, { ...ok, better: 'A', reason: 3 } as unknown as JudgeOut)).toThrow(/reason/);
+    expect(() => scorePair('q', 1, A, B, { ...ok, better: 'A', B: { scores: full, invented: 'x' } } as unknown as JudgeOut)).toThrow(/invented/);
+    expect(() => scorePair('q', 1, A, B, { ...ok, better: 'A', A: undefined } as unknown as JudgeOut)).toThrow(/Plan A/);
+  });
+  it('a failed tool call is never grounding, and a cut-short failed call does not make the plan unverifiable', () => {
+    const plan = { system: 'haiku', answer: 'Call Jane Doe.', evidence: '[x] (error) Jane Doe', grounding: '', truncated: false };
+    const out: JudgeOut = { A: { scores: full, invented: [] }, B: { scores: full, invented: ['Jane Doe'] }, better: 'A', reason: 'r' };
+    expect(scorePair('q', 1, A, plan, out).invented.haiku).toEqual(['Jane Doe']);
+  });
+  it('dedupes by normal form and counts judge items not quoted from the plan', () => {
+    const out: JudgeOut = { A: { scores: full, invented: [] }, B: { scores: full, invented: ['Jane Doe', 'jane doe', 'Jane Doe.', 'Bob Roe'] }, better: 'A', reason: 'r' };
+    const r = scorePair('q', 1, A, B, out);
+    expect(r.invented.haiku).toEqual(['Jane Doe']);
+    expect(r.dropped.haiku).toBe(1);
+  });
+  it('matches the same value written another way, but not a longer number', () => {
+    expect(contains('{"amount":1200000}', '$1.2M')).toBe(true);
+    expect(contains('about $1.2 million', '$1.2M')).toBe(true);
+    expect(contains('$640,000', '$640K')).toBe(true);
+    expect(contains('"due":"2031-01-09"', 'January 9, 2031')).toBe(true);
+    expect(contains('W9124727QA003', 'W91247-27-Q-A003')).toBe(true);
+    expect(contains('9103961234', '(910) 396-1234')).toBe(true);
+    expect(contains('MICC – Fort Bragg', 'MICC-Fort Bragg')).toBe(true);
+    expect(contains('US Army', 'U.S. Army')).toBe(true);
+    expect(contains('$500,000', '$500')).toBe(false);
+    expect(contains('Fort Bragg SBO', 'Nowhere Office')).toBe(false);
+  });
+  it('a table cell has no pipes or line breaks', () => {
+    expect(cell('a|b\nc')).toBe('a/b c');
+    expect(cell(undefined)).toBe('');
   });
   it('clamps out-of-range scores', () => {
     const bad = { ...full, grounded: 7, sequence: -2 } as JudgeOut['A']['scores'];
@@ -56,11 +94,12 @@ describe('action-plan judge: software checks', () => {
     expect(r.criteria.opus.grounded).toBe(2);
     expect(r.criteria.opus.sequence).toBe(0);
   });
-  it('shows a fixed, balanced order and never names the systems to the judge', () => {
+  it('shows a fixed order, never 3:0 within a question, and never names the systems to the judge', () => {
     expect(candidateFirst('AP1', 1, 'haiku', 'opus')).toEqual(candidateFirst('AP1', 1, 'haiku', 'opus'));
-    const firsts = ['B3', 'AP1', 'AP2', 'AP3', 'AP4', 'AP5', 'AP6', 'AP7', 'AP8'].flatMap((q) => [1, 2, 3].map((r) => candidateFirst(q, r, 'haiku', 'opus')[0]));
-    expect(firsts.filter((s) => s === 'haiku').length).toBeGreaterThan(5);
-    expect(firsts.filter((s) => s === 'opus').length).toBeGreaterThan(5);
+    for (const q of ['B3', 'AP1', 'AP2', 'AP3', 'AP4', 'AP5', 'AP6', 'AP7', 'AP8']) {
+      const n = [1, 2, 3].filter((r) => candidateFirst(q, r, 'haiku', 'opus')[0] === 'haiku').length;
+      expect([1, 2]).toContain(n);
+    }
     const c = planJudgeContent('Q?', '', A, B);
     expect(c).not.toMatch(/opus|haiku/i);
     expect(c).toMatch(/Plan A[\s\S]*Plan B/);
@@ -73,21 +112,39 @@ describe('action-plan judge: software checks', () => {
 
 describe('action-plan pass mark', () => {
   const row = (q: string, run: number, cand: number, ref: number, winner: string, inv: [number, number] = [0, 0]): PairRow => ({
-    question: q, run, shown: ['haiku', 'opus'], score: { haiku: cand, opus: ref }, criteria: {}, invented: { haiku: Array(inv[0]).fill('x'), opus: Array(inv[1]).fill('y') }, unverifiable: {}, winner, reason: '',
+    question: q, run, shown: ['haiku', 'opus'], score: { haiku: cand, opus: ref }, criteria: {}, invented: { haiku: Array(inv[0]).fill('x'), opus: Array(inv[1]).fill('y') }, unverifiable: {}, dropped: {}, winner, reason: '',
   });
-  it('passes when the candidate wins or ties half, is within a point, invents no more, and no question is always worse', () => {
-    const s = summarizePlans([row('AP1', 1, 10, 10, 'tie'), row('AP1', 2, 9, 10, 'opus'), row('AP2', 1, 11, 10, 'haiku'), row('AP2', 2, 10, 11, 'opus')], 'haiku', 'opus', 4);
-    expect(s.marks).toEqual({ all_pairs_graded: true, wins_or_ties_half: true, score_within_1: true, no_more_invented: true, no_question_always_worse: true });
+  it('passes when the candidate wins enough, is within a point, invents no more, and no question is clearly worse', () => {
+    const s = summarizePlans([row('AP1', 1, 10, 10, 'tie'), row('AP1', 2, 9, 10, 'opus'), row('AP2', 1, 11, 10, 'haiku'), row('AP2', 2, 11, 11, 'haiku')], 'haiku', 'opus', 4);
+    expect(s.marks).toEqual({ all_pairs_graded: true, win_share: true, score_within_1: true, no_more_invented: true, no_question_clearly_worse: true });
     expect(s.pass).toBe(true);
   });
-  it('fails on a question lost every run, or on more invented items', () => {
-    const s = summarizePlans([row('AP1', 1, 8, 10, 'opus'), row('AP1', 2, 8, 10, 'opus'), row('AP2', 1, 12, 10, 'haiku', [1, 0]), row('AP2', 2, 12, 10, 'haiku')], 'haiku', 'opus');
+  it('fails on a question lost every run by 1+ point, or on more invented items', () => {
+    const s = summarizePlans([row('AP1', 1, 8, 10, 'opus'), row('AP1', 2, 8, 10, 'opus'), row('AP2', 1, 12, 10, 'haiku', [1, 0]), row('AP2', 2, 12, 10, 'haiku')], 'haiku', 'opus', 4);
     expect(s.worse_questions).toEqual(['AP1']);
     expect(s.marks.no_more_invented).toBe(false);
     expect(s.pass).toBe(false);
   });
+  it('a close losing streak is not clearly worse', () => {
+    const s = summarizePlans([row('AP1', 1, 10, 10, 'opus'), row('AP1', 2, 10, 11, 'opus'), row('AP1', 3, 10, 10, 'opus')], 'haiku', 'opus', 3);
+    expect(s.worse_questions).toEqual([]);
+  });
+  it('ties count half: no wins and just under half ties is not enough', () => {
+    const rows = [...Array(10)].map((_, i) => row('AP1', i + 1, 10, 10, i < 7 ? 'tie' : 'opus'));
+    expect(summarizePlans(rows, 'haiku', 'opus', 10).marks.win_share).toBe(false); // 3.5 < 4
+    const rows2 = [...Array(10)].map((_, i) => row('AP1', i + 1, 10, 10, i < 8 ? 'tie' : 'opus'));
+    expect(summarizePlans(rows2, 'haiku', 'opus', 10).marks.win_share).toBe(true); // 4 >= 4
+  });
+  it('score_within_1 uses whole-number sums (no float edge)', () => {
+    const rows = [...Array(27)].map((_, i) => row(`Q${i}`, 1, i < 10 ? 9 : 10, i < 10 ? 10 : 11, 'tie'));
+    expect(summarizePlans(rows, 'haiku', 'opus', 27).marks.score_within_1).toBe(true);
+  });
+  it('a duplicated pair does not count toward coverage', () => {
+    const r = row('AP1', 1, 10, 10, 'tie');
+    expect(summarizePlans([r, r], 'haiku', 'opus', 2).marks.all_pairs_graded).toBe(false);
+  });
   it('no pairs is never a pass', () => {
-    expect(summarizePlans([], 'haiku', 'opus').pass).toBe(false);
+    expect(summarizePlans([], 'haiku', 'opus', 0).pass).toBe(false);
   });
 });
 
