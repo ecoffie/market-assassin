@@ -48,8 +48,9 @@ const load = (sys: string, id: string, run: number): any | null => {
   let t: any;
   try { t = JSON.parse(readFileSync(f, 'utf8')); } catch { return null; }
   if (t.error || !String(t.answer ?? '').trim()) return null;
-  const model = String(t.model ?? '').trim();
-  if (!model) die(`${f}: no answer model recorded, so the judge-family check cannot run`);
+  // The app may not report the answer model on every turn: then the config name must name a known family.
+  const model = String(t.model ?? '').trim() || (familyOf(sys) >= 0 ? sys : '');
+  if (!model) die(`${f}: no answer model recorded and the config name ${sys} names no known model family, so the judge-family check cannot run`);
   if (model === judgeModel || (familyOf(model) >= 0 && familyOf(model) === familyOf(judgeModel))) die(`${f}: answer model ${model} is the judge or the judge's family`);
   return t;
 };
