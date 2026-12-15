@@ -55,6 +55,16 @@ function fieldsOf(evidence: string): string[] {
   return evidence.split(/\n|"\s*[,:]\s*"|\t|\||\}\s*,?\s*\{/).map((f) => ` ${norm(f)} `).filter((f) => f.trim() && f.length <= MAX_FIELD + 2);
 }
 
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** The answer states the name as a company that holds or won work ("X is the incumbent", "awarded to X"): then
+ *  kind-of-work words are a company's name, not a description (Codex P2 on #3489: Integrated Technical Services). */
+function claimedAsCompany(name: string, answer: string): boolean {
+  const n = esc(name.trim()).replace(/\s+/g, '\\s+');
+  const after = new RegExp(`${n}\\W{0,3}\\s+(?:is|was|are|were|remains|has been)\\s+(?:the\\s+|an?\\s+)?(?:current\\s+|incumbent\\s+)?(?:incumbent|prime|awardee|contractor|vendor|holder|winner)\\b|${n}\\W{0,3}\\s+(?:holds|held|won|wins|owns)\\b`, 'i');
+  const before = new RegExp(`\\b(?:incumbent|awardee|prime contractor|holder|winner|awarded to|held by|won by|went to)\\W{0,3}\\s+(?:is\\s+|was\\s+)?(?:\\*\\*)?${n}`, 'i');
+  return after.test(answer) || before.test(answer);
+}
+
 /** Why a flag is a false alarm, or null to keep it. */
 export function falseNameFlag(flag: string, answer: string, evidence: string, grounding: string, fields?: string[]): string | null {
   const m = FLAG.exec(flag);
@@ -62,7 +72,7 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
   const name = m[2];
   const words = norm(name).split(' ').filter((w) => w && !LINK.has(w));
   if (!words.length) return null;
-  if (words.every((w) => CATEGORY.has(w)) && !HEAD.has(words[words.length - 1])) return 'category';
+  if (words.every((w) => CATEGORY.has(w)) && !HEAD.has(words[words.length - 1]) && !claimedAsCompany(name, answer)) return 'category';
   const gn = ` ${norm(grounding)} `;
   // A company: word order and full spelling tell companies apart, so neither orderfree nor alias applies (Codex).
   const last = words[words.length - 1];

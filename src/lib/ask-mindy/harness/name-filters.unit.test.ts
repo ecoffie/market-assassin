@@ -12,6 +12,14 @@ describe('falseNameFlag: each filter', () => {
     expect(falseNameFlag(flag('name', 'Facilities Support Services'), '', EV, EV)).toBe('category');
     expect(falseNameFlag(flag('name', 'Key Product Service Codes'), '', EV, EV)).toBe('category');
   });
+  it('category never drops a kind-of-work phrase the answer states as the company holding the work (Codex P2)', () => {
+    const rs = '{"awardee":"River Stone LLC"}';
+    for (const a of ['Integrated Technical Services is the incumbent.', 'The contract was awarded to Integrated Technical Services.',
+      'Incumbent: **Integrated Technical Services**', 'Integrated Technical Services won the last award.']) {
+      expect(falseNameFlag(flag('name', 'Integrated Technical Services'), a, rs, rs)).toBeNull();
+    }
+    expect(falseNameFlag(flag('name', 'Integrated Technical Services'), 'They buy Integrated Technical Services every year.', rs, rs)).toBe('category');
+  });
   it('category never drops a phrase ending in an organisation head', () => {
     expect(falseNameFlag(flag('name', 'Facilities Support Office'), '', EV, EV)).toBeNull();
     expect(falseNameFlag(flag('name', 'Mission and Installation Contracting Command'), '', EV, EV)).toBeNull();
