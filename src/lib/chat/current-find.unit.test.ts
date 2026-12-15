@@ -613,6 +613,13 @@ describe('filterToolsForTurn', () => {
     expect(names(r.defs)).toContain('lookup_solicitation');
     for (const ask of ['How did you rank these?', 'What made you pick that one?', 'Why is the first one at the top?']) expect(isAboutPriorAnswer(ask), ask).toBe(true);
     // A new search in the same ask, a first turn, and ordinary questions keep the search tools.
+    expect(isAboutPriorAnswer('Why did you put the first one at the top? Thanks.')).toBe(true);
+    // Codex review of #3487: an explanation plus a new discovery ask keeps the search tools.
+    for (const ask of [
+      'Why did you put the first one at the top? Are there open landscaping opportunities in Georgia?',
+      'Why did you pick that one? Which VA janitorial contracts expire in the next 12 months?',
+      'Why did you pick that one and which VA janitorial contracts expire next year?',
+    ]) expect(isAboutPriorAnswer(ask), ask).toBe(false);
     for (const ask of ['Why did you pick that? Also find roofing bids in Texas', 'Why do agencies set aside janitorial work?', 'Show me janitorial bids']) {
       expect(names(filterToolsForTurn(CHAT_TOOLS, ask, prior).defs), ask).toContain('find_opportunities');
     }

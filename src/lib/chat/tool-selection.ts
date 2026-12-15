@@ -267,13 +267,30 @@ export function filterToolsForTurn<T extends { function?: Record<string, unknown
 }
 
 /**
- * The customer asks why Mindy's previous answer said or ranked something, with no new search in the same ask. A new
- * search request in the same message ("why did you pick that? also find roofing bids") keeps the search tools.
+ * The customer asks why Mindy's previous answer said or ranked something, and asks nothing else. Any new request in the
+ * same message keeps the search tools: a search verb anywhere ("why did you pick that? also find roofing bids"), a
+ * second sentence that is more than a courtesy ("Why that one first? Are there open landscaping bids in Georgia?"), or
+ * a joined discovery clause ("why did you pick that one and which VA contracts expire next year") (Codex review of #3487).
  */
 const ABOUT_PRIOR_ANSWER = /\b(?:why\s+(?:did|do|would)\s+you|how\s+did\s+you\s+(?:rank|pick|choose|order|sort|decide)|what\s+made\s+you|why\s+(?:is|was)\s+(?:that|this|the\s+first|it|number\s+\w+)\s+(?:one\s+)?(?:first|at\s+the\s+top|ranked|on\s+top|#?\d))\b/i;
 const NEW_SEARCH_IN_ASK = /\b(?:find|search|look\s+(?:up|for)|show\s+me|pull|list|any\s+(?:more|other))\b/i;
+const COURTESY_ONLY = /^(?:thanks|thank\s+you|ok(?:ay)?|just\s+curious|curious|hmm+|got\s+it)[\s.!?]*$/i;
+const JOINED_DISCOVERY = /\b(?:and|also|plus)\b[^.?!\n]*\b(?:(?:are|is)\s+there|which|where|expir\w*|opportunit\w*|bids?|solicitations?|rfps?)\b/i;
 export function isAboutPriorAnswer(customerText: string): boolean {
-  return ABOUT_PRIOR_ANSWER.test(customerText) && !NEW_SEARCH_IN_ASK.test(customerText);
+  const text = String(customerText || '');
+  if (NEW_SEARCH_IN_ASK.test(text)) return false;
+  const sentences = text.split(/(?<=[.?!])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
+  let about = false;
+  for (const sentence of sentences) {
+    const m = ABOUT_PRIOR_ANSWER.exec(sentence);
+    if (!m) {
+      if (!COURTESY_ONLY.test(sentence)) return false;
+      continue;
+    }
+    if (JOINED_DISCOVERY.test(sentence.slice(m.index + m[0].length))) return false;
+    about = true;
+  }
+  return about;
 }
 
 /**

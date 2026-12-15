@@ -102,6 +102,10 @@ export function armModelMismatch(
   const wantAnswer = cfg.answerPrimary ?? env.CHAT_OPENAI_MODEL ?? null;
   const why: string[] = [];
   if (wantPlanner && !u.planner_fallback && u.planner_model && u.planner_model !== wantPlanner) why.push(`planner ran ${u.planner_model}, arm asks for ${wantPlanner}`);
+  // No planner ran at all because its only target was dropped (empty chain): the answer may still be the arm's own, but
+  // the turn did not plan with the arm (gemini-4-neon review of #3483, P2). Only on the route's own drop notice, so a
+  // turn that legitimately records no planner model is not ungraded.
+  if (wantPlanner && !u.planner_fallback && !u.planner_model && notices.some((n) => n.startsWith('staging_arm_dropped:planner:'))) why.push(`no planner ran, arm asks for ${wantPlanner}`);
   if (wantAnswer && !u.fallback && u.answer_model && u.answer_model !== wantAnswer) why.push(`answer ran ${u.answer_model}, arm asks for ${wantAnswer}`);
   if (!why.length) return null;
   const dropped = notices.filter((n) => n.startsWith('staging_arm_dropped:'));
