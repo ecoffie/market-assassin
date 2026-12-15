@@ -20,8 +20,10 @@ import { COMPANY_TAIL } from './grounding';
 
 const norm = (s: string) => s.toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z0-9&]+/g, ' ').trim();
 const LINK = new Set(['of', 'and', 'the', 'for', 'a', 'an', '&', 'to', 'at', 'in', 'on']);
-/** Organisation heads: a phrase ending in one of these names an office or unit, so it is never a mere description. */
-const HEAD = new Set(['command', 'district', 'office', 'center', 'centre', 'agency', 'directorate', 'division', 'garrison',
+/** Organisation heads: a phrase ending in one of these names an office, unit, installation or program, so it is never
+ *  a mere description. Covers every organisation word in names.ts (Codex P2 on #3489: Federal Training Base). */
+const HEAD = new Set(['base', 'installation', 'program', 'programme', 'camp', 'yard', 'region', 'laboratories', 'service',
+  'command', 'district', 'office', 'center', 'centre', 'agency', 'directorate', 'division', 'garrison',
   'station', 'depot', 'arsenal', 'shipyard', 'wing', 'squadron', 'bureau', 'administration', 'department', 'corps',
   'activity', 'laboratory', 'lab', 'hospital', 'institute', 'llc', 'inc', 'corp', 'company', 'ltd', 'llp', 'group', 'team']);
 /** Kind-of-work and document words: what a description or title is made of. */

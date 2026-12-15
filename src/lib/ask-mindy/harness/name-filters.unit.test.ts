@@ -15,6 +15,9 @@ describe('falseNameFlag: each filter', () => {
   it('category never drops a phrase ending in an organisation head', () => {
     expect(falseNameFlag(flag('name', 'Facilities Support Office'), '', EV, EV)).toBeNull();
     expect(falseNameFlag(flag('name', 'Mission and Installation Contracting Command'), '', EV, EV)).toBeNull();
+    // Installations and programs are organisations too (Codex P2 on #3489).
+    expect(falseNameFlag(flag('name', 'Federal Training Base'), '', '{}', '{}')).toBeNull();
+    expect(falseNameFlag(flag('name', 'Community Living Program'), '', '{}', '{}')).toBeNull();
   });
   it('title: a document title built from grounded or generic parts', () => {
     const g = `${EV}\nMy company is Larkspur Field Services LLC`;
@@ -84,5 +87,7 @@ describe('dropFalseNameFlags + claimViolations', () => {
     expect(ok.some((v) => v.includes('Fort Liberty'))).toBe(false);
     const bad = claimViolations(q, 'other', 'Contact the Fort Worth District about it.', calls);
     expect(bad.some((v) => v.includes('Fort Worth District'))).toBe(true);
+    const base = claimViolations(q, 'other', 'Contact the Federal Training Base.', [{ tool: 'find_opportunities', result_excerpt: '{}' }]);
+    expect(base.some((v) => v.includes('Federal Training Base'))).toBe(true);
   });
 });
