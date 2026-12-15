@@ -171,6 +171,29 @@ describe('runConsolidation', () => {
     expect(Object.keys(m.progress)).toEqual(['pro-on', 'settings', 'business-profile', 'watchlist', 'vault', 'pipeline', 'verify', 'pro-off']);
   });
 
+  it('a resume after the Vault moved keeps a resume file the user replaced in between, and still revokes', async () => {
+    const h = harness();
+    h.store.failOn('pursuit_documents');
+    const m = newManifest(plan());
+    await expect(runConsolidation(m, h.deps)).rejects.toThrow();
+    expect(m.progress.vault).toBeDefined();
+    h.store.tables.user_team_members[0].resume_storage_path = `${TO}/resumes/replaced.pdf`;
+    await runConsolidation(m, h.deps);
+    expect(h.store.tables.user_team_members[0]).toMatchObject({ user_email: TO, resume_storage_path: `${TO}/resumes/replaced.pdf` });
+    expect(h.ent.calls.at(-1)).toBe(`revoke:${FROM}`);
+  });
+
+  it('a pursuit an earlier attempt moved keeps the workspace the user changed it to', async () => {
+    const h = harness();
+    h.store.failOn('pursuit_documents');
+    const m = newManifest(plan());
+    await expect(runConsolidation(m, h.deps)).rejects.toThrow();
+    h.store.tables.user_pipeline[0].workspace_id = 'team-ws';
+    await runConsolidation(m, h.deps);
+    expect(h.store.tables.user_pipeline[0]).toMatchObject({ user_email: TO, workspace_id: 'team-ws' });
+    expect(h.ent.calls.at(-1)).toBe(`revoke:${FROM}`);
+  });
+
   it('a resume keeps targeting the destination added after the first attempt', async () => {
     const h = harness();
     h.store.failOn('saved_searches');

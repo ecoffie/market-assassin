@@ -251,18 +251,25 @@ export async function verifyPlan(db: Db, plan: Plan): Promise<string[]> {
   for (const [table, ids] of Object.entries(plan.vault.rows)) await expectOwned(table, ids);
   for (const f of plan.vault.files) {
     const [row] = await db.select<Record<string, string>>(f.table, `id, user_email, ${f.col}`, { eq: { id: f.id } });
-    if (!row || norm(row.user_email) !== to || row[f.col] !== f.dst) bad.push(`${f.table}/${f.id}: path or owner not switched`);
+    // The planned copy, or a file the destination user replaced it with since; never a path under the source.
+    const path = row?.[f.col];
+    if (!row || norm(row.user_email) !== to || !path || rekeyStoragePath(path, plan.from, to) !== null) {
+      bad.push(`${f.table}/${f.id}: path or owner not switched`);
+    }
   }
 
   const ids = plan.pipeline.patches.map((p) => p.id);
+  const sourceWorkspaces = new Set([norm(plan.from), ...(plan.approvedWorkspace ? [plan.approvedWorkspace] : [])]);
   if (ids.length) {
     const rows = await db.select<PipelinePatch>('user_pipeline', 'id, user_email, owner_email, workspace_id', byIds(ids));
     const got = new Map(rows.map((r) => [r.id, r]));
     for (const p of plan.pipeline.patches) {
       const r = got.get(p.id);
       if (!r) bad.push(`user_pipeline/${p.id}: missing`);
-      else if (norm(r.user_email) !== p.user_email || r.owner_email !== p.owner_email || r.workspace_id !== p.workspace_id) {
-        bad.push(`user_pipeline/${p.id}: not at planned destination`);
+      else if (norm(r.user_email) !== p.user_email) bad.push(`user_pipeline/${p.id}: not at planned destination`);
+      // Owner and workspace may have been edited by the destination user since; they must just not point back.
+      else if (norm(r.owner_email ?? '') === norm(plan.from) || (r.workspace_id && sourceWorkspaces.has(r.workspace_id))) {
+        bad.push(`user_pipeline/${p.id}: still points at the source`);
       }
     }
   }
@@ -301,6 +308,9 @@ export async function runConsolidation(manifest: Manifest, deps: RunDeps): Promi
     await manifests.save(manifest);
   };
 
+  // A resume never replays a data step that already finished: the user may have edited those rows since.
+  const pending = (step: Step) => !manifest.progress[step];
+
   try {
     current = 'pro-on';
     await entitlements.grant(to);
@@ -310,38 +320,48 @@ export async function runConsolidation(manifest: Manifest, deps: RunDeps): Promi
     await done(current);
 
     current = 'settings';
-    // Merge onto the destination's CURRENT lists, never the plan-time snapshot: a resume after the user edited their
-    // targeting must keep those edits. Verify still requires every planned value to be present.
-    const [live] = await db.select<{ naics_codes: string[] | null; psc_codes: string[] | null; keywords: string[] | null }>(
-      'user_notification_settings', 'naics_codes, psc_codes, keywords', { eq: { id: plan.settings.id } });
-    if (!live) throw new Error('destination settings row is gone');
-    await db.update('user_notification_settings', {
-      naics_codes: mergeList(live.naics_codes, plan.settings.naics_codes),
-      psc_codes: mergeList(live.psc_codes, plan.settings.psc_codes),
-      keywords: mergeList(live.keywords, plan.settings.keywords),
-    }, { eq: { id: plan.settings.id } });
-    await done(current);
+    if (pending(current)) {
+      // Merge onto the destination's CURRENT lists, never the plan-time snapshot: a resume after the user edited their
+      // targeting must keep those edits. Verify still requires every planned value to be present.
+      const [live] = await db.select<{ naics_codes: string[] | null; psc_codes: string[] | null; keywords: string[] | null }>(
+        'user_notification_settings', 'naics_codes, psc_codes, keywords', { eq: { id: plan.settings.id } });
+      if (!live) throw new Error('destination settings row is gone');
+      await db.update('user_notification_settings', {
+        naics_codes: mergeList(live.naics_codes, plan.settings.naics_codes),
+        psc_codes: mergeList(live.psc_codes, plan.settings.psc_codes),
+        keywords: mergeList(live.keywords, plan.settings.keywords),
+      }, { eq: { id: plan.settings.id } });
+      await done(current);
+    }
 
     current = 'business-profile';
-    if (plan.businessProfiles.length) await db.update('user_business_profiles', { user_email: to }, byIds(plan.businessProfiles));
-    await done(current);
+    if (pending(current)) {
+      if (plan.businessProfiles.length) await db.update('user_business_profiles', { user_email: to }, byIds(plan.businessProfiles));
+      await done(current);
+    }
 
     current = 'watchlist';
-    if (plan.watchlist.searches.length) await db.update('saved_searches', { user_email: to }, byIds(plan.watchlist.searches));
-    if (plan.watchlist.snapshots.length) await db.update('daily_saved_search_snapshots', { user_email: to }, byIds(plan.watchlist.snapshots));
-    await done(current);
+    if (pending(current)) {
+      if (plan.watchlist.searches.length) await db.update('saved_searches', { user_email: to }, byIds(plan.watchlist.searches));
+      if (plan.watchlist.snapshots.length) await db.update('daily_saved_search_snapshots', { user_email: to }, byIds(plan.watchlist.snapshots));
+      await done(current);
+    }
 
     current = 'vault';
-    await fence([from, to], async () => {
+    if (pending(current)) await fence([from, to], async () => {
       // Files first: every object is copied and digest-verified before any row points at it.
       for (const f of plan.vault.files) {
         const { sha256 } = await files.copyVerified(f.src, f.dst);
         manifest.fileDigests[f.dst] = sha256;
       }
       await manifests.save(manifest);
-      // Path and owner change together, one row at a time, by id.
+      // Path and owner change together, one row at a time, by id, and only while the row still holds the planned
+      // source path. A row an earlier attempt already moved is left alone, so a file the user replaced since is kept.
       for (const f of plan.vault.files) {
-        await db.update(f.table, { user_email: to, [f.col]: f.dst }, { eq: { id: f.id } });
+        if (await db.update(f.table, { user_email: to, [f.col]: f.dst }, { eq: { id: f.id, [f.col]: f.src } })) continue;
+        const [row] = await db.select<Record<string, string | null>>(f.table, `id, user_email, ${f.col}`, { eq: { id: f.id } });
+        if (!row) throw new Error(`${f.table}/${f.id}: row is gone`);
+        if (norm(row.user_email ?? '') !== to) throw new Error(`${f.table}/${f.id}: file changed on the source before the move: reconcile by hand`);
       }
       const withFile = new Set(plan.vault.files.map((f) => `${f.table}/${f.id}`));
       for (const [table, ids] of Object.entries(plan.vault.rows)) {
@@ -349,16 +369,21 @@ export async function runConsolidation(manifest: Manifest, deps: RunDeps): Promi
         if (rest.length) await db.update(table, { user_email: to }, byIds(rest));
       }
       if (plan.vault.identity) await db.update('user_identity_profile', { user_email: to }, { eq: { user_email: from } });
+      await done(current);
     });
-    await done(current);
 
     current = 'pipeline';
-    for (const p of plan.pipeline.patches) {
-      await db.update('user_pipeline', { user_email: p.user_email, owner_email: p.owner_email, workspace_id: p.workspace_id }, { eq: { id: p.id } });
+    if (pending(current)) {
+      // Only rows still on the source are patched: a pursuit an earlier attempt moved keeps any edit made since.
+      const originalOwner = new Map(plan.pipeline.original.map((r) => [r.id, r.user_email]));
+      for (const p of plan.pipeline.patches) {
+        await db.update('user_pipeline', { user_email: p.user_email, owner_email: p.owner_email, workspace_id: p.workspace_id },
+          { eq: { id: p.id, user_email: originalOwner.get(p.id) ?? from } });
+      }
+      if (plan.pipeline.documents.length) await db.update('pursuit_documents', { user_email: to }, byIds(plan.pipeline.documents));
+      if (plan.pipeline.changes.length) await db.update('pursuit_change_log', { user_email: to }, byIds(plan.pipeline.changes));
+      await done(current);
     }
-    if (plan.pipeline.documents.length) await db.update('pursuit_documents', { user_email: to }, byIds(plan.pipeline.documents));
-    if (plan.pipeline.changes.length) await db.update('pursuit_change_log', { user_email: to }, byIds(plan.pipeline.changes));
-    await done(current);
 
     current = 'verify';
     const bad = await verifyPlan(db, plan);
