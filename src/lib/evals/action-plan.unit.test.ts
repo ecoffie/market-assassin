@@ -93,6 +93,54 @@ describe('action-plan judge: software checks', () => {
     expect(contains('call 1910-396-12345', '(910) 396-1234')).toBe(false);
     expect(contains('Fort Bragg SBO', 'Nowhere Office')).toBe(false);
   });
+  it('dates match in every direction and format (Neon 88ba7db92 #1)', () => {
+    const iso = '"responseDeadLine":"2031-10-08T16:00:00+00:00"';
+    expect(contains(iso, 'October 8, 2031')).toBe(true);
+    expect(contains(iso, 'Oct 8, 2031')).toBe(true);
+    expect(contains(iso, '2031-10-08')).toBe(true);
+    expect(contains('due October 8, 2031', '2031-10-08')).toBe(true);
+    expect(contains('due October 8, 2031', 'Oct. 8, 2031')).toBe(true);
+    expect(contains('due Sept 8, 2031', 'September 8, 2031')).toBe(true);
+    expect(contains('Jan 9, 2031', 'January 9, 2031')).toBe(true);
+    expect(contains('January 9, 2031', 'Jan 9, 2031')).toBe(true);
+    expect(contains(iso, 'October 9, 2031')).toBe(false);
+    expect(contains('due 2031-10-08', '2031-10')).toBe(false);
+  });
+  it('a dollar needle never reaches the id fallback (Neon 88ba7db92 #2)', () => {
+    expect(contains('FY 2031-01 report', '$203,101')).toBe(false);
+    expect(contains('qty 1200.000 kg', '$1.2M')).toBe(false);
+  });
+  it('a hyphen or a decimal point never ends a token (Neon 88ba7db92 #3)', () => {
+    expect(contains('notice W912DY-25-R-0012', 'W912DY-25-R')).toBe(false);
+    expect(contains('notice W912DY-25-R-0012', '25-R-0012')).toBe(false);
+    expect(contains('Price is $1.25', '$1')).toBe(false);
+    expect(contains('FAR 52.219-8', '$52')).toBe(false);
+    expect(contains('due 2031-01-09', '$2031')).toBe(false);
+    expect(contains('notice W912DY-25-R-0012.', 'W912DY-25-R-0012')).toBe(true);
+    expect(contains('Price is $1,000.00 per unit', '$1,000')).toBe(true);
+    expect(contains('range $1M-$2M', '$2M')).toBe(true);
+    expect(contains('range $1M-$2M', '$1M')).toBe(true);
+    expect(contains('MICC - Fort Bragg-area', 'Fort Bragg')).toBe(true);
+  });
+  it('only real month names make a date, and $1,200K is $1.2M (Neon 88ba7db92 #4, #5)', () => {
+    expect(contains('2031-04-09', 'A 9, 2031')).toBe(false);
+    expect(contains('2031-03-09', 'Marching 9, 2031')).toBe(false);
+    expect(contains('$1,200K', '$1.2M')).toBe(true);
+    expect(contains('$1,200,000', '$1,200K')).toBe(true);
+  });
+  it('a phone matches with or without the leading 1', () => {
+    expect(contains('call 1-910-396-1234', '(910) 396-1234')).toBe(true);
+    expect(contains('call (910) 396-1234', '1-910-396-1234')).toBe(true);
+    expect(contains('call 1-910-396-1235', '(910) 396-1234')).toBe(false);
+  });
+  it('counts order disagreements', () => {
+    const o1: JudgeOut = { A: { scores: full, invented: [] }, B: { scores: half, invented: [] }, better: 'A', reason: 'r1' };
+    const split = mergePasses(scorePair('B3', 1, A, B, o1), scorePair('B3', 1, B, A, o1));
+    const same = mergePasses(scorePair('B3', 2, A, B, o1), scorePair('B3', 2, B, A, { ...o1, better: 'B' }));
+    expect(split.agreed).toBe(false);
+    expect(same.agreed).toBe(true);
+    expect(summarizePlans([split, same], 'haiku', 'opus', 2).order_disagreements).toBe(1);
+  });
   it('dual pass: scores averaged, winner only if both orders agree, invented items unioned', () => {
     const o1: JudgeOut = { A: { scores: full, invented: [] }, B: { scores: half, invented: ['Jane Doe'] }, better: 'A', reason: 'r1' };
     const o2: JudgeOut = { A: { scores: full, invented: ['Camp Invented', 'jane doe'] }, B: { scores: full, invented: [] }, better: 'A', reason: 'r2' };

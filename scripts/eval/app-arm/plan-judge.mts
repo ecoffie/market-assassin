@@ -18,7 +18,7 @@
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { makeJudge } from '../mcp-arm/grade-lib.mjs';
 import { GRADING_VERSION, PLAN_JUDGE_SCHEMA, PLAN_JUDGE_SYSTEM, candidateFirst, cell, mergePasses, planJudgeContent, scorePair, summarizePlans, CRITERIA, type PairRow, type PlanSide } from '../../../src/lib/evals/action-plan';
 
@@ -28,7 +28,7 @@ const candidate = arg('candidate', 'research-haiku-5.5-harness');
 const reference = arg('reference', 'research-opus-5.5');
 const runs = arg('runs', '1,2,3').split(',').map(Number);
 const judgeModel = arg('judge', 'google/gemini-4-neon');
-const promptsPath = arg('prompts', 'docs/benchmarks/action-plan/prompts.json');
+const promptsPath = resolve(arg('prompts', 'docs/benchmarks/action-plan/prompts.json'));
 const die = (m: string) => { console.error(m); process.exit(2); };
 if (!runDir) die('usage: plan-judge.mts <runDir> --candidate A --reference B [--prompts file] [--runs 1,2,3] [--judge model]');
 if (!runs.length || runs.some((r) => !Number.isInteger(r) || r < 1) || new Set(runs).size !== runs.length) die(`--runs must be distinct positive integers, got ${arg('runs', '')}`);
@@ -48,7 +48,9 @@ const load = (sys: string, id: string, run: number): any | null => {
   let t: any;
   try { t = JSON.parse(readFileSync(f, 'utf8')); } catch { return null; }
   if (t.error || !String(t.answer ?? '').trim()) return null;
-  if (t.model && familyOf(String(t.model)) >= 0 && familyOf(String(t.model)) === familyOf(judgeModel)) die(`${f}: answer model ${t.model} is the judge's family`);
+  const model = String(t.model ?? '').trim();
+  if (!model) die(`${f}: no answer model recorded, so the judge-family check cannot run`);
+  if (model === judgeModel || (familyOf(model) >= 0 && familyOf(model) === familyOf(judgeModel))) die(`${f}: answer model ${model} is the judge or the judge's family`);
   return t;
 };
 /** Fingerprint of one pair's inputs: the question, attachment and both transcripts. */
@@ -71,12 +73,12 @@ let priorCost = 0, priorUnpriced = 0;
 if (existsSync(outJson)) {
   try {
     const prev = JSON.parse(readFileSync(outJson, 'utf8'));
-    if (prev.grading_version === GRADING_VERSION && prev.judge === judgeModel && prev.prompts === promptsPath && prev.summary?.candidate === candidate && prev.summary?.reference === reference) {
+    if (prev.grading_version === GRADING_VERSION && prev.judge === judgeModel && prev.prompts === promptsPath && JSON.stringify(prev.runs) === JSON.stringify(runs) && prev.summary?.candidate === candidate && prev.summary?.reference === reference) {
       for (const r of prev.rows ?? []) graded.set(`${r.question}:${r.run}`, r);
       priorCost = Number(prev.judge_cost_usd) || 0;
       priorUnpriced = Number(prev.judge_calls_unpriced) || 0;
       console.log(`resuming: ${graded.size} pairs already graded ($${priorCost.toFixed(3)})`);
-    } else console.log('existing plan-judge.json is for another grading version, judge, prompt file or pair of systems: starting fresh');
+    } else console.log('existing plan-judge.json is for another grading version, judge, prompt file, run list or pair of systems: starting fresh');
   } catch { console.log('existing plan-judge.json unreadable: starting fresh'); }
 }
 
@@ -120,12 +122,12 @@ const md = [
   `# Action plans: ${candidate} vs ${reference}`, '',
   `Judge ${judgeModel} (blind A/B, each pair judged in both orders), ${summary.pairs} of ${summary.expected_pairs} pairs graded, judge cost $${totalCost.toFixed(2)}${unpricedCalls ? ` plus ${unpricedCalls} call(s) with no price reported` : ''}. Skipped: ${skipped.length ? skipped.map(cell).join('; ') : 'none'}.`, '',
   `**Verdict: ${summary.pass ? 'PASS' : 'FAIL'}**: ${Object.entries(summary.marks).map(([k, v]) => `${k} ${v ? 'yes' : 'NO'}`).join(', ')}.`, '',
-  `Wins / ties / losses for ${candidate}: ${summary.wins} / ${summary.ties} / ${summary.losses}. Invented items: ${candidate} ${summary.invented[candidate]}, ${reference} ${summary.invented[reference]}. Unverifiable (a tool result was cut short): ${candidate} ${summary.unverifiable[candidate]}, counted against it on no_more_invented; ${reference} ${summary.unverifiable[reference]}, not counted.`, '',
+  `Wins / ties / losses for ${candidate}: ${summary.wins} / ${summary.ties} / ${summary.losses}. Invented items: ${candidate} ${summary.invented[candidate]}, ${reference} ${summary.invented[reference]}. Unverifiable (a tool result was cut short): ${candidate} ${summary.unverifiable[candidate]}, counted against it on no_more_invented; ${reference} ${summary.unverifiable[reference]}, not counted. Order disagreements (the two orders named different winners, merged to a tie): ${summary.order_disagreements} of ${summary.pairs}.`, '',
   `| Criterion (0-2) | ${candidate} | ${reference} |`, '|---|---|---|',
   ...CRITERIA.map((c) => `| ${c.id} | ${summary.mean_criteria[candidate][c.id]} | ${summary.mean_criteria[reference][c.id]} |`),
   `| **total (of 12)** | **${summary.mean_score[candidate]}** | **${summary.mean_score[reference]}** |`, '',
-  '| Question | Run | Score cand / ref | Winner | Invented cand / ref | Unverifiable cand / ref | Reason |', '|---|---|---|---|---|---|---|',
-  ...rows.map((r) => `| ${r.question} | ${r.run} | ${r.score[candidate]} / ${r.score[reference]} | ${r.winner} | ${list(r.invented[candidate])} / ${list(r.invented[reference])} | ${list(r.unverifiable?.[candidate])} / ${list(r.unverifiable?.[reference])} | ${cell(r.reason)} |`),
+  '| Question | Run | Score cand / ref | Winner | Orders agree | Invented cand / ref | Unverifiable cand / ref | Reason |', '|---|---|---|---|---|---|---|---|',
+  ...rows.map((r) => `| ${r.question} | ${r.run} | ${r.score[candidate]} / ${r.score[reference]} | ${r.winner} | ${r.agreed === false ? 'no' : 'yes'} | ${list(r.invented[candidate])} / ${list(r.invented[reference])} | ${list(r.unverifiable?.[candidate])} / ${list(r.unverifiable?.[reference])} | ${cell(r.reason)} |`),
   '', summary.worse_questions.length ? `Questions where ${candidate} lost every run by 1+ point on average: ${summary.worse_questions.join(', ')}.` : `No question where ${candidate} lost every run by 1+ point on average.`,
 ].join('\n');
 writeFileSync(join(runDir, 'plan-judge.md'), md + '\n');

@@ -39,7 +39,7 @@ const SIDE = { type: 'object', additionalProperties: false, required: ['scores',
 export const PLAN_JUDGE_SCHEMA = { type: 'object', additionalProperties: false, required: ['A', 'B', 'better', 'reason'], properties: { A: SIDE, B: SIDE, better: { type: 'string', enum: ['A', 'B', 'tie'] }, reason: { type: 'string' } } };
 
 /** Bump when the software checks change meaning (matching, validation, scoring). Part of GRADING_VERSION. */
-export const CHECKS_REVISION = 4;
+export const CHECKS_REVISION = 5;
 /** Fingerprint of everything that decides a grade: prompt, schema and software checks. A resumed run with another value starts fresh. */
 export const GRADING_VERSION = createHash('sha256').update(JSON.stringify([PLAN_JUDGE_SYSTEM, PLAN_JUDGE_SCHEMA, CHECKS_REVISION])).digest('hex').slice(0, 16);
 
@@ -70,64 +70,79 @@ export function planJudgeContent(question: string, attachment: string, a: PlanSi
 
 const MULT: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mm: 1e6, million: 1e6, b: 1e9, billion: 1e9 };
 
-/** Lower case, one dash, dollar amounts as whole dollars, no markdown/quotes/periods/parens/commas, single spaces. */
+/** Month names and abbreviations only (never a 1-2 letter word or a longer word that starts like a month). */
+const MONTH_RE = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/g;
+const MONTH_KEYS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const toIso = (_: string, mon: string, d: string, y: string) => {
+  const day = Number(d);
+  if (day < 1 || day > 31) return `${mon} ${d} ${y}`;
+  return `${y}-${String(MONTH_KEYS.indexOf(mon.slice(0, 3)) + 1).padStart(2, '0')}-${d.padStart(2, '0')}`;
+};
+
+/**
+ * Lower case; dates as ISO (October 8, 2026 / Oct 8, 2026 / 2026-10-08T16:00 -> 2026-10-08); dollar amounts as whole
+ * dollars ($1.2M, $1,200K, $1,200,000.00 -> $1200000); a spaced dash is a separator, a dollar range is two amounts;
+ * no markdown, quotes, parens, commas or sentence periods; single spaces.
+ */
 export const norm = (s: string) => s.toLowerCase()
   .replace(/[‐‑‒–—−]/g, '-')
-  .replace(/(\d),(?=\d{3}\b)/g, '$1')
+  .replace(MONTH_RE, toIso)
+  .replace(/(\d{4}-\d{2}-\d{2})t(?=\d{2})/g, '$1 ')
+  .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
+  .replace(/-\s*\$/g, ' $')
+  .replace(/\$\s?(\d+)\.00(?!\d)/g, '$$$1')
   .replace(/\$\s?(\d+(?:\.\d+)?)\s?(k|thousand|mm|m|million|b|billion)\b/g, (_, n: string, u: string) => `$${Math.round(Number(n) * MULT[u])}`)
   .replace(/[\s*_`"'’‘“”()[\]{},;:!?]+/g, ' ')
   .replace(/\.(?=\s|$)/g, ' ')
   .replace(/(?<=[a-z])\.(?=[a-z])/g, '')
-  .replace(/\s*-\s*/g, '-')
+  .replace(/\s+-\s*|\s*-\s+/g, ' ')
   .replace(/\s+/g, ' ')
   .trim();
 const alnum = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A US phone number with or without the leading country code 1. */
+const phoneKey = (s: string) => (/^1\d{10}$/.test(s) ? s.slice(1) : s);
 
-const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-
-/** Other spellings of the same value: $1.2M -> 1200000, January 9, 2027 -> 2027-01-09. */
+/** Other spellings of the same dollar value: $1.2M -> 1200000 and 1,200,000. Dates are made ISO by norm itself. */
 export function valueVariants(item: string): string[] {
-  const out: string[] = [];
   const money = item.match(/^\$?\s*([\d,]+(?:\.\d+)?)\s*(k|thousand|m|mm|million|b|billion)?$/i);
-  if (money) {
-    const base = Number(money[1].replace(/,/g, ''));
-    const mult = MULT[(money[2] ?? '').toLowerCase()] ?? 1;
-    if (Number.isFinite(base)) {
-      const v = Math.round(base * mult);
-      out.push(String(v), v.toLocaleString('en-US'));
-    }
-  }
-  const date = item.match(/^([a-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})$/i);
-  if (date) {
-    const m = MONTHS.findIndex((x) => x.startsWith(date[1].toLowerCase().slice(0, 3)));
-    if (m >= 0) out.push(`${date[3]}-${String(m + 1).padStart(2, '0')}-${date[2].padStart(2, '0')}`);
-  }
-  return out;
+  if (!money) return [];
+  const base = Number(money[1].replace(/,/g, ''));
+  const mult = MULT[(money[2] ?? '').toLowerCase()] ?? 1;
+  if (!Number.isFinite(base)) return [];
+  const v = Math.round(base * mult);
+  return [String(v), v.toLocaleString('en-US')];
 }
 
 /**
- * Whole-token match of the normalised needle. For ids and phones (6+ alphanumerics with a digit, no dollar sign) also
- * an alphanumeric-only match, but only against whole runs of 1-6 tokens, never inside a longer token: so
- * W91247-27-Q-A003 matches W9124727QA003, while W912DY25R001 does not match W912DY-25-R-0012.
+ * Whole-token match of the normalised needle: a hyphen, a period before a digit, or a letter or digit next to it means
+ * it is part of a longer token (W912DY-25-R is not in W912DY-25-R-0012, $1 is not in $1.25). For ids and phones (6+
+ * alphanumerics with a digit, no dollar sign; never for a value variant) also an alphanumeric-only match, but only
+ * against whole runs of 1-6 tokens, never inside a longer token: so W91247-27-Q-A003 matches W9124727QA003, while
+ * W912DY25R001 does not match W912DY-25-R-0012. A phone matches with or without a leading 1. In a needle with no digit a
+ * hyphen counts as a space.
  */
 export function contains(hay: string, needle: string, variants = true): boolean {
-  const n = norm(needle).replace(/[-]+$/, '');
+  let n = norm(needle).replace(/[-]+$/, '');
   if (!n) return false;
-  const h = norm(hay);
-  if (new RegExp(`(?<![a-z0-9])${escapeRe(n)}(?![a-z0-9])`).test(h)) return true;
+  let h = norm(hay);
+  // Words with no digit (MICC-Fort Bragg, MICC - Fort Bragg): a hyphen is a space. Ids and numbers keep it.
+  if (!/\d/.test(n)) { n = n.replace(/-/g, ' ').trim(); h = h.replace(/-/g, ' '); }
+  if (new RegExp(`(?<![a-z0-9.-])${escapeRe(n)}(?![a-z0-9-]|\\.\\d)`).test(h)) return true;
+  if (!variants) return false;
   const a = alnum(needle);
   if (a.length >= 6 && /\d/.test(a) && !needle.includes('$')) {
+    const key = phoneKey(a);
     const toks = h.split(' ').map(alnum);
     for (let i = 0; i < toks.length; i++) {
       let run = '';
       for (let k = i; k < Math.min(toks.length, i + 6) && run.length < a.length; k++) {
         run += toks[k];
-        if (run === a) return true;
+        if (run === a || phoneKey(run) === key) return true;
       }
     }
   }
-  return variants && valueVariants(needle.trim()).some((v) => contains(hay, v, false));
+  return valueVariants(needle.trim()).some((v) => contains(hay, v, false));
 }
 
 // ---- scoring one pair ----
@@ -140,6 +155,8 @@ export interface PairRow {
   dropped: Record<string, number>;
   /** Judge passes merged into this row: 2 = both orders (A,B) and (B,A). */
   passes?: number;
+  /** Dual pass only: both orders named the same winner (false = position-dependent, counted as a tie). */
+  agreed?: boolean;
   /** Hash of the question, attachment and both transcripts judged, so a resumed run re-judges a pair whose inputs changed. */
   transcripts?: string;
   winner: string | 'tie'; reason: string;
@@ -216,6 +233,7 @@ export function mergePasses(p1: PairRow, p2: PairRow): PairRow {
     unverifiable: by((s) => union(p1.unverifiable[s], p2.unverifiable[s])),
     dropped: by((s) => (p1.dropped?.[s] ?? 0) + (p2.dropped?.[s] ?? 0)),
     winner: p1.winner === p2.winner ? p1.winner : 'tie',
+    agreed: p1.winner === p2.winner,
     reason: `${p1.reason} / swapped: ${p2.reason}`,
   };
 }
@@ -228,6 +246,8 @@ export interface PlanSummary {
   mean_score: Record<string, number>; mean_criteria: Record<string, Record<CriterionId, number>>;
   invented: Record<string, number>; unverifiable: Record<string, number>;
   worse_questions: string[];
+  /** Dual-pass pairs whose two orders named different winners (merged to a tie). */
+  order_disagreements: number;
   pass: boolean; marks: Record<string, boolean>;
 }
 
@@ -271,7 +291,8 @@ export function summarizePlans(rows: PairRow[], candidate: string, reference: st
     mean_criteria: { [candidate]: roundAll(meanCrit(candidate)), [reference]: roundAll(meanCrit(reference)) },
     invented: { [candidate]: inv(candidate), [reference]: inv(reference) },
     unverifiable: { [candidate]: unv(candidate), [reference]: unv(reference) },
-    worse_questions: worse, pass: Object.values(marks).every(Boolean), marks,
+    worse_questions: worse, order_disagreements: rows.filter((r) => r.agreed === false).length,
+    pass: Object.values(marks).every(Boolean), marks,
   };
 }
 
