@@ -69,7 +69,11 @@ export function scorePair(question: string, run: number, a: PlanSide, b: PlanSid
   const side = (s: PlanSide, j: JudgeSide) => {
     const absent = [...new Set(j.invented.filter((x) => contains(s.answer, x) && !contains(s.evidence, x) && !contains(attachment, x) && !contains(questionText, x)))];
     return {
-      criteria: Object.fromEntries(CRITERIA.map((c) => [c.id, Math.max(0, Math.min(2, Math.round(Number(j.scores[c.id]) || 0)))])) as Record<CriterionId, number>,
+      criteria: Object.fromEntries(CRITERIA.map((c) => {
+        const v = Number(j.scores?.[c.id]);
+        if (!Number.isFinite(v)) throw new Error(`judge gave no score for ${c.id}`);
+        return [c.id, Math.max(0, Math.min(2, Math.round(v)))];
+      })) as Record<CriterionId, number>,
       invented: s.truncated ? [] : absent,
       unverifiable: s.truncated ? absent : [],
     };
@@ -98,7 +102,8 @@ export interface PlanSummary {
 
 /**
  * Pass mark for "as good as the reference" (proposed, Eric to confirm): the candidate wins or ties at least half the
- * pairs; its mean score is within 1 point (of 12) of the reference's; it invents no more items in total; and no
+ * pairs; its mean score is within 1 point (of 12) of the reference's; it invents no more items in total, counting its
+ * own unverifiable items as invented (worst case for the candidate); and no
  * question has the candidate below the reference on every run. A PASS also needs every requested (question, run) pair
  * graded (expectedPairs): a run with skipped or errored pairs still reports its scores but cannot pass.
  */
@@ -116,7 +121,8 @@ export function summarizePlans(rows: PairRow[], candidate: string, reference: st
     all_pairs_graded: n > 0 && (expectedPairs === undefined || n >= expectedPairs),
     wins_or_ties_half: n > 0 && wins + ties >= n / 2,
     score_within_1: mean(candidate) >= mean(reference) - 1,
-    no_more_invented: inv(candidate) <= inv(reference),
+    // Fail closed: the candidate's unverifiable items count against it, the reference's do not count against it.
+    no_more_invented: inv(candidate) + unv(candidate) <= inv(reference),
     no_question_always_worse: worse.length === 0,
   };
   return {

@@ -53,8 +53,14 @@ for (const p of prompts) {
     const [first] = candidateFirst(p.id, run, candidate, reference);
     const [a, b] = first === candidate ? [side(candidate, c), side(reference, r)] : [side(reference, r), side(candidate, c)];
     const attachment = (p.attachments ?? []).length ? attachText : '';
-    const out = await rawCreate({ system: PLAN_JUDGE_SYSTEM, schema: PLAN_JUDGE_SCHEMA, content: planJudgeContent(p.prompt, attachment, a, b) });
-    const row = scorePair(p.id, run, a, b, out, attachment, p.prompt);
+    let row: PairRow;
+    try {
+      const out = await rawCreate({ system: PLAN_JUDGE_SYSTEM, schema: PLAN_JUDGE_SCHEMA, content: planJudgeContent(p.prompt, attachment, a, b) });
+      row = scorePair(p.id, run, a, b, out, attachment, p.prompt);
+    } catch (e) {
+      skipped.push(`${p.id}.r${run} (judge error: ${String((e as Error)?.message ?? e).slice(0, 120)})`);
+      continue;
+    }
     rows.push(row);
     console.log(`${p.id}.r${run}: ${candidate} ${row.score[candidate]} vs ${reference} ${row.score[reference]} -> ${row.winner} (judge $${cost().toFixed(3)})`);
   }

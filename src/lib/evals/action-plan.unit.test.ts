@@ -40,6 +40,15 @@ describe('action-plan judge: software checks', () => {
     const s = summarizePlans([r], 'haiku', 'opus');
     expect(s.invented.haiku).toBe(0);
     expect(s.unverifiable.haiku).toBe(1);
+    // fail closed: the candidate's unverifiable item counts against it on no_more_invented
+    expect(s.marks.no_more_invented).toBe(false);
+    expect(summarizePlans([r], 'opus', 'haiku').marks.no_more_invented).toBe(true);
+  });
+  it('a missing judge score is an error, not a zero', () => {
+    const partial: Record<string, number> = { ...full };
+    delete partial.grounded;
+    const out = { A: { scores: partial, invented: [] }, B: { scores: full, invented: [] }, better: 'tie', reason: '' } as unknown as JudgeOut;
+    expect(() => scorePair('q', 1, A, B, out)).toThrow(/grounded/);
   });
   it('clamps out-of-range scores', () => {
     const bad = { ...full, grounded: 7, sequence: -2 } as JudgeOut['A']['scores'];
