@@ -911,6 +911,29 @@ NAICS sector, state, competition type), with one variant only. CPU, $0.
 logistic on the hold-out (0.69). The categories are too sparse for 109 support cases: 18 of 58 post-cutoff buyers never
 appear in them. This was the last look at these sets for TabPFN. Outputs: `docs/benchmarks/runs/2026-12-14/hf-p1b-tabpfn/`.
 
+### Hugging Face specialist models, P4b (partial) and P4c: groundedness verifiers (2026-12-14/15, run by agy)
+
+Run by agy (Antigravity) on Eric's Mac Studio (M4 Max), $0, copied unchanged from agy commits `5a0ef4d1`, `97005870`,
+`5e1199e2`, `9b43e9e1` (branch `research/hf-specialist-models`). Same archived answers as P4: 369 with-tool T7
+answers (74 with an invented entity, 295 clean, Gemini 4 Neon grades) + 18 harness-pilot answers. V1-V8 not used.
+- P4b (plan `p4b-plan.md`, frozen at `5a0ef4d1`): only arm 1 ran before the Mac shut down.
+  `lytang/MiniCheck-Flan-T5-Large` (MIT, base Flan-T5-Large): AUC 0.536, flagged 295/295 clean answers. NOT MET.
+  Arms 2-4 (granite-guardian-4.1-8b, Lynx v1.0) never ran.
+- P4c (plan `p4c-plan.md`, pushed 01:46Z, scored run 04:30Z; P4's bars: recall >= 75%, false alarms <= 20%, AUC >= 0.70,
+  judge's own yes/no at 0.5, no tuning):
+
+| Model | License | Answers with invented names caught (of 74) | Clean answers flagged (of 295) | AUC | s/answer |
+|---|---|---|---|---|---|
+| `ibm-granite/granite-guardian-3.3-8b` (IBM Granite 3.3) | Apache-2.0 | 10 (13.5%) | 23 (7.8%) | 0.585 | 10.2 |
+| `PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct-v1.1` (Llama 3.1) | CC-BY-NC-4.0, cannot ship | 2 (2.7%) | 2 (0.7%) | 0.560 | 14.4 |
+
+P4c: **NOT MET** for both. The 8B judges flip P4's failure: few false alarms, but they pass almost every invented office.
+Both rank worse than HHEM (0.650). Lynx called "USACE Fort Worth District" a "reasonable extension"; Granite flagged it
+but also flagged the clean control. Claude re-computed recall, false alarms and AUC from `rows-t7.json`: they match.
+License correction from agy, verified: Lynx v1.0 is also CC-BY-NC-4.0 (was listed as Llama 3 Community).
+Result across P4/P4b/P4c: none of 5 off-the-shelf checkers is usable as a blocking check; Mindy's code name check stays.
+Outputs: `docs/benchmarks/runs/2026-12-14/hf-p4b-verifiers-partial/`, `docs/benchmarks/runs/2026-12-15/hf-p4c-8b-verifiers/`.
+
 ### Hugging Face specialist models, P2: T4 follow-on matching cross-encoders (2026-12-14, run by agy)
 
 Run by agy (Antigravity) on Eric's Mac Studio (M4 Max, MPS), $0, 40m51s, at agy commit `791ef706`
@@ -1023,6 +1046,7 @@ pre-filter. That agrees with the smoke test above.
 
 ## Log
 
+- 2026-12-15: HF specialist P4c (agy, 8B groundedness judges on the 369 archived T7 answers, M4 Max, $0, 2h43m): NOT MET. granite-guardian-3.3-8b caught 10/74 invented answers, 7.8% false alarms, AUC 0.585; Lynx-8B v1.1 (non-commercial) 2/74, 0.7%, AUC 0.560. Also P4b partial (agy, 12-14): MiniCheck-Flan-T5-Large AUC 0.536, flagged all 295 clean answers; arms 2-4 not run (Mac shut down).
 - 2026-12-14: HF specialist P2 (agy, T4 follow-on cross-encoders, trained on dev109 only, M4 Max MPS, $0): NOT MET on both arms. Fine-tuned ModernBERT-base / deberta-v3-base Top-1 51 / 50 of 57 post-cutoff vs production 48; Arm B best 3/17 rescued, 0 wrong (bar 5). No-neural logistic led on holdout (33/42).
 - 2026-12-14: HF specialist P7b (agy, rung 2 fine-tune on 335 pairs, M5 Pro, $0): NOT MET, flat on unseen intents; ELECTRA overfit.
 - 2026-12-14: HF specialist P7 (agy, MRR relevance, 840 labelled pairs, M5 Pro, $0): NOT MET (bar 0.85); clean-room MiniLM-L12 0.767/0.749 AUC vs literal 0.617/0.618. ettin rerankers flagged: distilled from an excluded Qwen2-based teacher. Vandenberg MRR sample: 25/25 buyer-history awards titled "FIRM FIXED PRICE" with no description.

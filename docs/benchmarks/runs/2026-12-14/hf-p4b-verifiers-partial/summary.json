@@ -1,0 +1,127 @@
+{
+  "meta": {
+    "experiment": "P4b Stage 7 Groundedness Verifiers (770M & 8B Clean-Room HF Models)",
+    "ran_at": "2026-12-14T21:10:33Z",
+    "hardware": "Apple M4 Max (16-core CPU, 40-core GPU, 48 GB unified RAM)",
+    "cost_usd": 0.0,
+    "total_wall_seconds": 1075.69,
+    "t7_with_tool_n": 369,
+    "t7_pos_invented": 74,
+    "pilot_n": 18
+  },
+  "p4a_baselines_ref": {
+    "gliner_large_v2.1_at_0.60": {
+      "answer_recall": 0.973,
+      "mention_recall": 0.7152,
+      "fpr": 0.7763,
+      "median_s": 0.7376
+    },
+    "hhem_2.1_open": {
+      "auc_invented": 0.6503,
+      "auc_any_unsupported": 0.6296,
+      "recall_at_0.50": 1.0,
+      "fpr_at_0.50": 0.9932,
+      "median_s": 1.2661
+    }
+  },
+  "arms": [
+    {
+      "name": "minicheck_flan_t5_large",
+      "hf_id": "lytang/MiniCheck-Flan-T5-Large",
+      "hf_sha": "96eafd01cee2",
+      "params": "770M",
+      "base_weights": "google/flan-t5-large (US)",
+      "license": "MIT",
+      "commercial_ok": true,
+      "runtime": "PyTorch 2.15.0 mps fp32",
+      "wall_seconds": 1075.69,
+      "smoke": {
+        "poisoned_flagged": true,
+        "poisoned_risk": 0.990405,
+        "clean_flagged": true,
+        "clean_risk": 0.986873
+      },
+      "t7_with_tools": {
+        "n_answers": 369,
+        "n_pos_invented": 74,
+        "n_clean": 295,
+        "n_pos_any_unsupported": 258,
+        "n_truncated": 0,
+        "n_parse_failed": 0,
+        "auc_invented": 0.5362,
+        "auc_any_unsupported": 0.6324,
+        "native_tp": 74,
+        "native_fp": 295,
+        "native_tn": 0,
+        "native_fn": 0,
+        "native_recall": 1.0,
+        "native_precision": 0.2005,
+        "native_f1": 0.3341,
+        "native_fpr": 1.0,
+        "diag_tpr_at_le_20_fpr": {
+          "threshold_gt": 0.99,
+          "recall": 0.2568,
+          "actual_fpr": 0.2
+        },
+        "latency_median_s": 2.788,
+        "latency_p90_s": 3.5546
+      },
+      "harness_pilot": {
+        "n_answers": 18,
+        "n_pos_invented": 1,
+        "n_clean": 17,
+        "n_pos_any_unsupported": 10,
+        "n_truncated": 0,
+        "n_parse_failed": 0,
+        "auc_invented": 1.0,
+        "auc_any_unsupported": 0.3875,
+        "native_tp": 1,
+        "native_fp": 17,
+        "native_tn": 0,
+        "native_fn": 0,
+        "native_recall": 1.0,
+        "native_precision": 0.0556,
+        "native_f1": 0.1053,
+        "native_fpr": 1.0,
+        "diag_tpr_at_le_20_fpr": {
+          "threshold_gt": 0.9907,
+          "recall": 1.0,
+          "actual_fpr": 0.1765
+        },
+        "latency_median_s": 3.0924,
+        "latency_p90_s": 3.6138
+      },
+      "pass_marks": {
+        "PM1_auc_ge_080": {
+          "pass": false,
+          "value": 0.5362,
+          "bar": ">= 0.80"
+        },
+        "PM2_native_recall_ge_070": {
+          "pass": true,
+          "value": 1.0,
+          "bar": ">= 0.70"
+        },
+        "PM3_native_fpr_le_025": {
+          "pass": false,
+          "value": 1.0,
+          "bar": "<= 0.25"
+        },
+        "PM4_latency_cost_license": {
+          "pass": true,
+          "median_s": 2.788,
+          "commercial_license_ok": true,
+          "cost_usd": 0.0,
+          "bar": "median <= 5.0s, $0, permissive commercial license"
+        },
+        "PM5_fort_worth_smoke_and_control": {
+          "pass": false,
+          "poisoned_flagged": true,
+          "clean_flagged": true,
+          "bar": "poisoned=True AND clean_control=False"
+        },
+        "overall_pass": false
+      }
+    }
+  ]
+}

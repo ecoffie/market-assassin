@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "updated_at": "2026-12-14",
+  "updated_at": "2026-12-15",
   "provenance_policy": {
     "rule": "Clean-room non-Chinese models verified down to base pretraining weights (US, France, Germany, Canada, UK).",
     "rationale": "FedRAMP / Agency ATO / DoD prime AIBOM supply-chain readiness and avoiding re-embedding/re-training rip-and-replace."
@@ -63,18 +63,50 @@
       "domain": "groundedness_and_harness",
       "rung": 1,
       "est_cost_usd": 20,
-      "status": "run 2026-12-14 by agy on 469 archived T7 + pilot answers: NOT MET (GLiNER 97.3% answer recall, 77.6% false alarms; HHEM AUC 0.65). V1-V8 held-out not yet scored. See ledger.",
+      "status": "run 2026-12-14..2026-12-15 (checkers only, 369 T7 with-tool + 18 Harness Pilot, $0 total): ALL 5 CHECKERS NOT MET. P4 (2026-12-14): urchade/gliner_large-v2.1 (Apache-2.0, 0.74s) passed recall (97.3% ans / 71.5% mention) & Fort Worth smoke, FAILED FPR (77.6%); vectara/hallucination_evaluation_model HHEM-2.1 (Apache-2.0, 1.27s) FAILED AUC (0.650) & FPR (99.3%) [docs/benchmarks/runs/2026-12-14/hf-p4-checkers/]. P4b-partial (2026-12-14): lytang/MiniCheck-Flan-T5-Large (MIT, 2.79s) FAILED AUC (0.536), FPR (100%), & clean Fort Worth control [docs/benchmarks/runs/2026-12-14/hf-p4b-verifiers-partial/]. P4c 8B verifiers (2026-12-15, Apple M4 Max mlx-lm, $0, 2h42m): ibm-granite/granite-guardian-3.3-8b (Apache-2.0, bf16, 10.19s) NOT MET (PM1 recall 13.5% FAIL, PM2 FPR 7.8% PASS, PM3 AUC 0.5852 FAIL, PM4 $0 PASS; Fort Worth poisoned=0.996 / clean=0.777); PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct-v1.1 (CC-BY-NC-4.0 NON-COMMERCIAL cannot ship, fp16, 14.38s) NOT MET (cannot ship) (PM1 recall 2.7% FAIL, PM2 FPR 0.7% PASS, PM3 AUC 0.5596 FAIL, PM4 $0 PASS; missed Fort Worth poisoned=0.0070) [docs/benchmarks/runs/2026-12-15/hf-p4c-8b-verifiers/]. All runs by agy. V1-V8 held-out still not scored (raw transcripts not archived).",
       "eval_target": "T7 / Harness v2 Frozen Held-Out (H1-H8, 3 runs)",
       "baseline_to_beat": "Claude Opus 5.5 + MCP with 0 invented entities (closing G1v2 'Fort Worth District' check)",
       "models": [
         "vectara/hallucination_evaluation_model",
         "urchade/gliner_large-v2.1",
+        "lytang/MiniCheck-Flan-T5-Large",
+        "ibm-granite/granite-guardian-3.3-8b",
+        "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct-v1.1",
         "ibm-granite/granite-guardian-4.1-8b",
         "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct",
-        "lytang/MiniCheck-Flan-T5-Large",
         "openai/gpt-oss-120b"
       ],
-      "actual_cost_usd": 0
+      "actual_cost_usd": 0,
+      "p4c_model_verdicts": [
+        {
+          "hf_id": "ibm-granite/granite-guardian-3.3-8b",
+          "hf_sha": "b3421eda4ba6fc9f9a71121d7e62de08827469a4",
+          "base_weights": "IBM Granite 3.3 8B (US)",
+          "license": "Apache-2.0",
+          "commercial_ship_ok": true,
+          "cost_usd": 0,
+          "verdict": "NOT MET",
+          "t7_recall": 0.1351,
+          "t7_fpr": 0.078,
+          "t7_auc": 0.5852,
+          "median_s": 10.193,
+          "run": "docs/benchmarks/runs/2026-12-15/hf-p4c-8b-verifiers/"
+        },
+        {
+          "hf_id": "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct-v1.1",
+          "hf_sha": "00de9f9062d93a95e4e359d3c92b8ea1d0114738",
+          "base_weights": "meta-llama/Meta-Llama-3.1-8B-Instruct (US)",
+          "license": "CC-BY-NC-4.0 (NON-COMMERCIAL — cannot ship)",
+          "commercial_ship_ok": false,
+          "cost_usd": 0,
+          "verdict": "NOT MET (cannot ship)",
+          "t7_recall": 0.027,
+          "t7_fpr": 0.0068,
+          "t7_auc": 0.5596,
+          "median_s": 14.3766,
+          "run": "docs/benchmarks/runs/2026-12-15/hf-p4c-8b-verifiers/"
+        }
+      ]
     },
     {
       "id": "P5",
@@ -287,7 +319,15 @@
       "hf_id": "lytang/MiniCheck-Flan-T5-Large",
       "maker": "UPenn / Bespoke",
       "origin": "US",
-      "base_weights": "Google Flan-T5-Large",
+      "base_weights": "Google Flan-T5-Large (verified 2026-12-14 SHA 96eafd01cee2)",
+      "license": "MIT",
+      "domain": "groundedness_verifier"
+    },
+    {
+      "hf_id": "ibm-granite/granite-guardian-3.3-8b",
+      "maker": "IBM",
+      "origin": "US",
+      "base_weights": "IBM Granite 3.3 8B (verified 2026-12-15 SHA b3421eda4ba6fc9f9a71121d7e62de08827469a4)",
       "license": "Apache-2.0",
       "domain": "groundedness_verifier"
     },
@@ -295,16 +335,24 @@
       "hf_id": "ibm-granite/granite-guardian-4.1-8b",
       "maker": "IBM",
       "origin": "US",
-      "base_weights": "IBM Granite",
+      "base_weights": "IBM Granite 4.1 8B (verified 2026-12-14 SHA ab01ccca5dcf)",
       "license": "Apache-2.0",
+      "domain": "groundedness_verifier"
+    },
+    {
+      "hf_id": "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct-v1.1",
+      "maker": "Patronus AI",
+      "origin": "US",
+      "base_weights": "meta-llama/Meta-Llama-3.1-8B-Instruct (verified 2026-12-15 SHA 00de9f9062d93a95e4e359d3c92b8ea1d0114738)",
+      "license": "CC-BY-NC-4.0 (NON-COMMERCIAL — research score only, cannot ship)",
       "domain": "groundedness_verifier"
     },
     {
       "hf_id": "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct",
       "maker": "Patronus AI",
       "origin": "US",
-      "base_weights": "Meta Llama 3",
-      "license": "Llama 3 Community",
+      "base_weights": "meta-llama/Meta-Llama-3-8B-Instruct (verified 2026-12-14 SHA 5523f869eb5e)",
+      "license": "CC-BY-NC-4.0 (NON-COMMERCIAL — research score only, cannot ship)",
       "domain": "groundedness_verifier"
     },
     {
