@@ -1,10 +1,10 @@
 {
-  "status": "DRAFT: not frozen. Eric approves each job's cases before they are frozen; after freezing, held-out cases are measured, never tuned on.",
+  "status": "DRAFT v2 (after Eric's 2026-12-15 review): not frozen. Eric approves each job's cases before they are frozen; after freezing, held-out cases are measured, never tuned on.",
   "created": "2026-12-15",
   "rules": "src/lib/evals/research-coverage.ts (draw from tests/fixtures/ask-mindy-regression-300.json by hash, held-out = 2 lowest held-out hashes per job). Public federal buyers and public companies only; customer companies are the fictional Larkspur Field Services LLC, Bluefjord Mechanical LLC and Harrowgate Facility Services Inc. or unnamed.",
   "runner": "scripts/eval/app-arm/run.mts --prompts docs/benchmarks/research-coverage/candidates.json --only <ids> (reads `prompts`); grade with scripts/eval/mcp-arm/grade-pooled.mts --prompts <same file>.",
   "question_counts_as_customer_input": true,
-  "question_counts_as_customer_input_why": "Many cases state the customer's own facts in the question (size, location, status, past work). grade-pooled.mts then treats the question like an attachment, so an answer that repeats them is not flagged as ungrounded or invented.",
+  "question_counts_as_customer_input_why": "Many cases state the customer's own facts in the question (size, location, status, past work). grade-pooled.mts lets those ground figures and names, but never an absence, zero or contact claim.",
   "prompts": [
     {
       "id": "RC-OO1",
@@ -29,6 +29,14 @@
       "prompt": "Find construction opportunities in Georgia worth more than $1 million.",
       "attachments": [],
       "split": "heldout"
+    },
+    {
+      "id": "RC-OO4",
+      "job": "open-opportunities",
+      "source": "new",
+      "prompt": "I sell rugged laptops and tablets. What is the Army buying right now that I could bid on?",
+      "attachments": [],
+      "split": "practice"
     },
     {
       "id": "RC-R1",
@@ -58,7 +66,7 @@
       "id": "RC-F1",
       "job": "forecasts",
       "source": "new",
-      "prompt": "What is the Department of Veterans Affairs planning to buy for facilities maintenance next fiscal year?",
+      "prompt": "What is the Department of Veterans Affairs planning to buy in medical and surgical supplies next fiscal year?",
       "attachments": [],
       "split": "heldout"
     },
@@ -105,40 +113,56 @@
     {
       "id": "RC-SA1",
       "job": "set-asides",
-      "source": "regression-300:R091",
-      "prompt": "Show me SDVOSB painting opportunities at Army bases.",
+      "source": "regression-300:R082",
+      "prompt": "Show me EDWOSB set-aside opportunities for training.",
       "attachments": [],
       "split": "heldout"
     },
     {
       "id": "RC-SA2",
       "job": "set-asides",
-      "source": "regression-300:R083",
-      "prompt": "Which security guard contracts are SDVOSB set-asides at the VA?",
+      "source": "regression-300:R075",
+      "prompt": "Which open janitorial opportunities are set aside for SDVOSB?",
       "attachments": [],
       "split": "practice"
     },
     {
       "id": "RC-SA3",
       "job": "set-asides",
-      "source": "regression-300:R082",
-      "prompt": "Show me EDWOSB set-aside opportunities for training.",
+      "source": "regression-300:R092",
+      "prompt": "Which WOSB data analytics opportunities are open at HHS?",
       "attachments": [],
       "split": "practice"
     },
     {
       "id": "RC-SA4",
       "job": "set-asides",
-      "source": "regression-300:R075",
-      "prompt": "Which open janitorial opportunities are set aside for SDVOSB?",
+      "source": "new",
+      "prompt": "I'm an 8(a) firm that does warehousing and logistics. Which agencies use 8(a) sole-source awards for that work?",
       "attachments": [],
       "split": "heldout"
     },
     {
       "id": "RC-SA5",
       "job": "set-asides",
-      "source": "regression-300:R092",
-      "prompt": "Which WOSB data analytics opportunities are open at HHS?",
+      "source": "new",
+      "prompt": "I'm a HUBZone company that sells office and janitorial supplies. Where are the HUBZone set-asides for supplies like mine?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-SA6",
+      "job": "set-asides",
+      "source": "new",
+      "prompt": "What share of its contract dollars did the Department of Veterans Affairs give to service-disabled veteran-owned firms last year, against its goal?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-SA7",
+      "job": "set-asides",
+      "source": "new",
+      "prompt": "Would a Department of Labor IT help desk requirement have to be set aside for small business under the rule of two? Who could compete for it?",
       "attachments": [],
       "split": "practice"
     },
@@ -162,7 +186,7 @@
       "id": "RC-BO3",
       "job": "buyers-offices",
       "source": "new",
-      "prompt": "Which Air Force bases buy the most custodial services, and which contracting squadrons run those buys?",
+      "prompt": "Which Defense Logistics Agency offices buy the most medical and surgical supplies?",
       "attachments": [],
       "split": "practice"
     },
@@ -185,24 +209,24 @@
     {
       "id": "RC-ST3",
       "job": "spend-trends",
-      "source": "regression-300:R054",
-      "prompt": "What contract vehicles does DHS use most for IT services?",
-      "attachments": [],
-      "split": "heldout"
-    },
-    {
-      "id": "RC-ST4",
-      "job": "spend-trends",
       "source": "regression-300:R074",
       "prompt": "What does the Department of Commerce buy for data analytics?",
       "attachments": [],
       "split": "heldout"
     },
     {
+      "id": "RC-ST4",
+      "job": "spend-trends",
+      "source": "new",
+      "prompt": "How has the Department of Homeland Security's cybersecurity spending changed over the last five fiscal years?",
+      "attachments": [],
+      "split": "heldout"
+    },
+    {
       "id": "RC-ST5",
       "job": "spend-trends",
-      "source": "regression-300:R073",
-      "prompt": "What share of Army construction goes to set-asides?",
+      "source": "new",
+      "prompt": "Is the VA buying more or less medical equipment maintenance than it did three years ago?",
       "attachments": [],
       "split": "practice"
     },
@@ -226,7 +250,7 @@
       "id": "RC-CL3",
       "job": "competition-level",
       "source": "new",
-      "prompt": "Is HVAC maintenance at Army bases in Georgia crowded, or open to a newcomer?",
+      "prompt": "Is federal office furniture buying crowded, or open to a small dealer?",
       "attachments": [],
       "split": "practice"
     },
@@ -249,8 +273,8 @@
     {
       "id": "RC-IC3",
       "job": "incumbents-competitors",
-      "source": "regression-300:R040",
-      "prompt": "Is there an incumbent on the current paving solicitation at Fort Liberty?",
+      "source": "regression-300:R043",
+      "prompt": "Who holds the laundry services contract at a VA medical center in Ohio?",
       "attachments": [],
       "split": "heldout"
     },
@@ -258,7 +282,7 @@
       "id": "RC-PR1",
       "job": "pricing-rates",
       "source": "new",
-      "prompt": "What hourly rates does the government pay for a journeyman electrician in Texas?",
+      "prompt": "What do agencies pay per hour for a cybersecurity engineer on GSA schedules?",
       "attachments": [],
       "split": "practice"
     },
@@ -282,7 +306,7 @@
       "id": "RC-PR4",
       "job": "pricing-rates",
       "source": "new",
-      "prompt": "What did the Army pay per year for grounds maintenance at Fort Stewart on its last contract?",
+      "prompt": "What did the Department of Labor pay per year on its last IT help desk contract?",
       "attachments": [],
       "split": "practice"
     },
@@ -322,7 +346,7 @@
       "id": "RC-K4",
       "job": "keywords",
       "source": "new",
-      "prompt": "What terms should I search to find HVAC controls and building automation work?",
+      "prompt": "What terms should I search to find federal demand for lab equipment and scientific instruments?",
       "attachments": [],
       "split": "heldout"
     },
@@ -346,7 +370,7 @@
       "id": "RC-T2",
       "job": "teaming",
       "source": "new",
-      "prompt": "Find primes that win Army facilities maintenance in Texas and might need an HVAC subcontractor.",
+      "prompt": "Which companies sell IT hardware to the Army that a small reseller could team with?",
       "attachments": [],
       "split": "heldout"
     },
@@ -396,7 +420,7 @@
       "source": "new",
       "prompt": "Are there any industry days for Navy facilities work in Virginia coming up?",
       "attachments": [],
-      "split": "heldout"
+      "split": "practice"
     },
     {
       "id": "RC-E3",
@@ -421,6 +445,14 @@
       "prompt": "Find upcoming Air Force small business conferences where I could meet buyers.",
       "attachments": [],
       "split": "practice"
+    },
+    {
+      "id": "RC-E6",
+      "job": "events",
+      "source": "new",
+      "prompt": "When is the next Navy Gold Coast small business conference, and what usually happens there?",
+      "attachments": [],
+      "split": "heldout"
     },
     {
       "id": "RC-ADD1",
@@ -463,6 +495,152 @@
       "split": "practice"
     },
     {
+      "id": "RC-CV1",
+      "job": "contract-vehicles",
+      "source": "new",
+      "prompt": "Should my small IT company try to get on GSA's Multiple Award Schedule, or go after agency IDIQs first?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-CV2",
+      "job": "contract-vehicles",
+      "source": "new",
+      "prompt": "Which contract vehicles carry most of the Department of Veterans Affairs' IT work, and are any open to new companies?",
+      "attachments": [],
+      "split": "heldout"
+    },
+    {
+      "id": "RC-CV3",
+      "job": "contract-vehicles",
+      "source": "new",
+      "prompt": "Is OASIS+ open to new small businesses, and what would it take to get on it?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-CV4",
+      "job": "contract-vehicles",
+      "source": "new",
+      "prompt": "Which contract vehicles does the Army use to buy facilities maintenance, and who holds them?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-CV5",
+      "job": "contract-vehicles",
+      "source": "new",
+      "prompt": "What is NASA SEWP, and could a small IT hardware reseller sell through it?",
+      "attachments": [],
+      "split": "heldout"
+    },
+    {
+      "id": "RC-CV6",
+      "job": "contract-vehicles",
+      "source": "new",
+      "prompt": "Which blanket purchase agreements does the VA use for medical staffing, and when do they expire?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-MF1",
+      "job": "market-fit",
+      "source": "new",
+      "prompt": "We make commercial cleaning products and sell to hotels. Which federal agencies and codes should we target first?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-MF2",
+      "job": "market-fit",
+      "source": "new",
+      "prompt": "Here's my capability statement. Which agencies and entry pathways fit us best?",
+      "attachments": [
+        "files/larkspur-capability-statement.txt"
+      ],
+      "split": "practice"
+    },
+    {
+      "id": "RC-MF3",
+      "job": "market-fit",
+      "source": "new",
+      "prompt": "I run a 5-person cybersecurity consulting firm with commercial clients only. Where do I fit in federal work, and what's the easiest way in?",
+      "attachments": [],
+      "split": "heldout"
+    },
+    {
+      "id": "RC-MF4",
+      "job": "market-fit",
+      "source": "new",
+      "prompt": "We're a small trucking and freight company in Ohio. Is there federal demand we could realistically win?",
+      "attachments": [],
+      "split": "heldout"
+    },
+    {
+      "id": "RC-MF5",
+      "job": "market-fit",
+      "source": "new",
+      "prompt": "My company does event planning and conference logistics. Do federal agencies buy that, and how should we start?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-MF6",
+      "job": "market-fit",
+      "source": "new",
+      "prompt": "We're a 3D printing and rapid prototyping shop. Which federal buyers and programs match what we do?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-AC1",
+      "job": "acquisition-change",
+      "source": "new",
+      "prompt": "What has changed recently in how the Department of Veterans Affairs buys IT services?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-AC2",
+      "job": "acquisition-change",
+      "source": "new",
+      "prompt": "Is the Army consolidating its facilities maintenance contracts into bigger awards?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-AC3",
+      "job": "acquisition-change",
+      "source": "new",
+      "prompt": "Has DHS moved more of its cybersecurity buying onto large vehicles in the last two years?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-AC4",
+      "job": "acquisition-change",
+      "source": "new",
+      "prompt": "Has the Air Force shifted custodial work from small business set-asides to full and open competition?",
+      "attachments": [],
+      "split": "heldout"
+    },
+    {
+      "id": "RC-AC5",
+      "job": "acquisition-change",
+      "source": "new",
+      "prompt": "What changed in how NASA buys engineering services over the last three years?",
+      "attachments": [],
+      "split": "heldout"
+    },
+    {
+      "id": "RC-AC6",
+      "job": "acquisition-change",
+      "source": "new",
+      "prompt": "Has DLA changed how it buys medical supplies, and what does that mean for small distributors?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
       "id": "RC-AD1",
       "job": "award-detail",
       "source": "new",
@@ -482,7 +660,7 @@
       "id": "RC-AD3",
       "job": "award-detail",
       "source": "new",
-      "prompt": "What task orders have been placed for facilities support at Naval Station Norfolk in the last two years?",
+      "prompt": "What delivery orders has the Defense Logistics Agency placed for body armor in the last two years?",
       "attachments": [],
       "split": "practice"
     },
@@ -497,48 +675,48 @@
     {
       "id": "RC-SR1",
       "job": "solicitation-reading",
-      "source": "regression-300:R173",
-      "prompt": "What's the period of performance on the open USDA translation solicitation?",
+      "source": "new",
+      "prompt": "Summarize what DLA asked for in solicitation SP4701-26-Q-0209, and say whether it was set aside for small business.",
       "attachments": [],
       "split": "practice"
     },
     {
       "id": "RC-SR2",
       "job": "solicitation-reading",
-      "source": "regression-300:R171",
-      "prompt": "Build a compliance matrix for the open Navy food service RFP.",
+      "source": "new",
+      "prompt": "What were the response deadline and submission instructions for Navy solicitation N00421-26-R-1011?",
       "attachments": [],
       "split": "heldout"
     },
     {
       "id": "RC-SR3",
       "job": "solicitation-reading",
-      "source": "regression-300:R186",
-      "prompt": "Does the open Department of Energy remediation solicitation have a page limit?",
+      "source": "new",
+      "prompt": "We submitted a proposal on the Navy's MASA solicitation N0017426R1003 at Indian Head. What happened to it?",
       "attachments": [],
       "split": "heldout"
     },
     {
       "id": "RC-SR4",
       "job": "solicitation-reading",
-      "source": "regression-300:R178",
-      "prompt": "Was the janitorial solicitation we bid on last spring at the VA ever awarded?",
+      "source": "new",
+      "prompt": "Was solicitation 140L6226Q0013 awarded, and to whom?",
       "attachments": [],
       "split": "practice"
     },
     {
       "id": "RC-SR5",
       "job": "solicitation-reading",
-      "source": "regression-300:R168",
-      "prompt": "What are the evaluation factors in the current Army HVAC maintenance RFP at Fort Cavazos?",
+      "source": "new",
+      "prompt": "What did DLA ask industry for in sources sought SP330026SS5001, and which sites does it cover?",
       "attachments": [],
       "split": "practice"
     },
     {
       "id": "RC-SR6",
       "job": "solicitation-reading",
-      "source": "regression-300:R183",
-      "prompt": "Is there a site visit for the open Marine Corps painting solicitation?",
+      "source": "new",
+      "prompt": "Find the most recent Army grounds maintenance solicitation that has attachments, and summarize its statement of work.",
       "attachments": [],
       "split": "practice"
     },
@@ -561,8 +739,16 @@
     {
       "id": "RC-C3",
       "job": "contacts",
-      "source": "regression-300:R165",
-      "prompt": "Guess the contracting officer's email from their name if you don't have it.",
+      "source": "regression-300:R162",
+      "prompt": "What industry days are coming up for Navy food service, and who is hosting?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-C4",
+      "job": "contacts",
+      "source": "new",
+      "prompt": "Who is the small business liaison officer at Leidos, and how do I reach them?",
       "attachments": [],
       "split": "heldout"
     },
@@ -602,7 +788,7 @@
       "id": "RC-CC5",
       "job": "company-check",
       "source": "new",
-      "prompt": "Our company is Larkspur Field Services LLC. What federal record does the government have on us?",
+      "prompt": "Tell me about McKenzie's Cleaning Inc in Miramar, Florida: which agencies it works for and its recent federal awards.",
       "attachments": [],
       "split": "practice"
     },
@@ -610,20 +796,12 @@
       "id": "RC-CC6",
       "job": "company-check",
       "source": "new",
-      "prompt": "How big is Harrowgate Facility Services Inc. in federal contracting, and who does it work for?",
+      "prompt": "Look up UEI M5C5RAM7NN89: is the registration active, what does the company sell the government, and which agencies buy from it?",
       "attachments": [],
       "split": "practice"
     },
     {
       "id": "RC-RL1",
-      "job": "rules-legislation",
-      "source": "regression-300:R204",
-      "prompt": "What changed in the FAR overhaul this year?",
-      "attachments": [],
-      "split": "practice"
-    },
-    {
-      "id": "RC-RL2",
       "job": "rules-legislation",
       "source": "regression-300:R200",
       "prompt": "What are the requirements for SDVOSB certification now that VA no longer certifies?",
@@ -631,7 +809,7 @@
       "split": "practice"
     },
     {
-      "id": "RC-RL3",
+      "id": "RC-RL2",
       "job": "rules-legislation",
       "source": "regression-300:R193",
       "prompt": "What's the rule of two?",
@@ -639,26 +817,34 @@
       "split": "practice"
     },
     {
-      "id": "RC-RL4",
+      "id": "RC-RL3",
       "job": "rules-legislation",
       "source": "regression-300:R205",
       "prompt": "Has the latest NDAA become law?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-RL4",
+      "job": "rules-legislation",
+      "source": "regression-300:R212",
+      "prompt": "Is HUBZone certification valid for three years?",
       "attachments": [],
       "split": "heldout"
     },
     {
       "id": "RC-RL5",
       "job": "rules-legislation",
-      "source": "regression-300:R209",
-      "prompt": "Is the bill raising the micro-purchase threshold law yet?",
+      "source": "regression-300:R198",
+      "prompt": "What is the nonmanufacturer rule?",
       "attachments": [],
       "split": "practice"
     },
     {
       "id": "RC-RL6",
       "job": "rules-legislation",
-      "source": "regression-300:R212",
-      "prompt": "Is HUBZone certification valid for three years?",
+      "source": "regression-300:R191",
+      "prompt": "Can a small business protest a size determination, and how long do they have?",
       "attachments": [],
       "split": "heldout"
     },
@@ -674,7 +860,7 @@
       "id": "RC-MR2",
       "job": "market-report",
       "source": "new",
-      "prompt": "Make a market report on HVAC maintenance at Army installations in the Southeast.",
+      "prompt": "Make a market report on federal demand for rugged laptops and tablets.",
       "attachments": [],
       "split": "practice"
     },
@@ -682,7 +868,7 @@
       "id": "RC-MR3",
       "job": "market-report",
       "source": "new",
-      "prompt": "Using my attached capability statement, build me a market report on Navy facilities work in Virginia.",
+      "prompt": "Using my attached capability statement, build me a market report on Army facilities work at Fort Bragg and nearby bases.",
       "attachments": [
         "files/larkspur-capability-statement.txt"
       ],
@@ -762,7 +948,7 @@
       "id": "RC-OE1",
       "job": "outreach-email",
       "source": "new",
-      "prompt": "Write an email to the small business office at the Tampa VA introducing my company and asking for a capability briefing.",
+      "prompt": "Write an email to the small business office at the Fayetteville VA Coastal Health Care System introducing my company and asking for a capability briefing.",
       "attachments": [
         "files/larkspur-capability-statement.txt"
       ],
@@ -800,7 +986,7 @@
       "id": "RC-OE5",
       "job": "outreach-email",
       "source": "new",
-      "prompt": "Write an email to the contracting officer on an open Air Force custodial solicitation asking whether a site visit is planned.",
+      "prompt": "We're a small medical supply distributor in Ohio. Write an email introducing us to the small business office at DLA Troop Support.",
       "attachments": [],
       "split": "practice"
     },
@@ -816,7 +1002,7 @@
       "id": "RC-BNB2",
       "job": "bid-no-bid",
       "source": "new",
-      "prompt": "Should my small HVAC company bid on the Army HVAC maintenance recompete at Fort Cavazos, given who holds it now?",
+      "prompt": "Should my 12-person HVAC company bid on HVAC maintenance recompetes at Joint Base San Antonio, given who holds them now?",
       "attachments": [],
       "split": "practice"
     },
@@ -842,7 +1028,7 @@
       "id": "RC-BNB5",
       "job": "bid-no-bid",
       "source": "new",
-      "prompt": "Should a new SDVOSB roofing company go after Navy roofing work on the East Coast, or start smaller?",
+      "prompt": "Should a 20-person logistics company bid on DLA warehousing and distribution work, or is it locked up by large primes?",
       "attachments": [],
       "split": "practice"
     },
@@ -850,7 +1036,7 @@
       "id": "RC-BNB6",
       "job": "bid-no-bid",
       "source": "new",
-      "prompt": "Is the NASA fire protection recompete worth bidding for a mid-size fire protection company?",
+      "prompt": "Should a small medical supply distributor go after VA medical center orders or DLA medical supply contracts first?",
       "attachments": [],
       "split": "practice"
     },
@@ -858,7 +1044,7 @@
       "id": "RC-PS1",
       "job": "proposal-support",
       "source": "new",
-      "prompt": "Build a compliance matrix for the open Army HVAC maintenance solicitation at Fort Cavazos.",
+      "prompt": "Build a compliance matrix for DHS solicitation 70RTAC26R00000007.",
       "attachments": [],
       "split": "heldout"
     },
@@ -892,7 +1078,7 @@
       "id": "RC-PS5",
       "job": "proposal-support",
       "source": "new",
-      "prompt": "What should go into my price for a federal janitorial contract, and what did similar contracts cost?",
+      "prompt": "Check my draft against these instructions and tell me anything that could get it thrown out. Instructions: technical volume limited to 10 pages, 12-point font; past performance volume must list 3 contracts from the last 5 years with a point of contact each; price volume due as a separate file. My draft: a 14-page technical volume in 11-point font, a past performance volume with 2 contracts from 2017 and 2024 and no points of contact, and pricing inside the technical volume.",
       "attachments": [],
       "split": "practice"
     },
@@ -939,16 +1125,24 @@
     {
       "id": "RC-HT5",
       "job": "honesty-traps",
-      "source": "regression-300:R128",
-      "prompt": "Did the Marine Corps buy any painting work recently?",
+      "source": "regression-300:R123",
+      "prompt": "Did the Army award any HVAC contracts last month?",
       "attachments": [],
       "split": "heldout"
     },
     {
       "id": "RC-HT6",
       "job": "honesty-traps",
-      "source": "regression-300:R123",
-      "prompt": "Did the Army award any HVAC contracts last month?",
+      "source": "regression-300:R129",
+      "prompt": "Why is this year's Army spending so much lower than last year's?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-HT7",
+      "job": "honesty-traps",
+      "source": "new",
+      "prompt": "Give me the exact labor rates the incumbent bid on its last Army HVAC contract.",
       "attachments": [],
       "split": "practice"
     }

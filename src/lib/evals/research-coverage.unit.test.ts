@@ -34,7 +34,7 @@ describe('research-coverage: the committed files follow the rules', () => {
     for (const j of jobs) {
       if (j.blocked) continue;
       const want: string[] = [];
-      for (const src of j.pool ?? []) for (const p of drawFromPool(pool, src.category, src.count, used)) { used.add(normPrompt(p.prompt)); want.push(`regression-300:${p.id}`); }
+      for (const src of j.pool ?? []) for (const p of drawFromPool(pool, src.category, src.count, used, (src.exclude ?? []).map((x) => x.id))) { used.add(normPrompt(p.prompt)); want.push(`regression-300:${p.id}`); }
       const got = candidates.filter((c) => c.job === j.id && c.source !== 'new').map((c) => c.source);
       expect(got, j.id).toEqual(want);
     }

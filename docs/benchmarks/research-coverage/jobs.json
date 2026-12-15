@@ -10,31 +10,350 @@
     "routing": "evals/cases/ask-mindy-routing.json (first-turn cases run in the gate set)"
   },
   "jobs": [
-    { "id": "open-opportunities", "group": "find", "what": "What is open now for my trade, buyer or place.", "pool": [{ "category": "finding_opportunities", "count": 3 }], "existing": ["v:V1", "v:V4", "h:H1", "routing:find-i-sell-to-buyer", "routing:find-wheres-the-money"] },
-    { "id": "recompetes", "group": "find", "what": "Which contracts are expiring or coming back, and when.", "pool": [{ "category": "expiring_recompetes", "count": 3 }], "existing": ["v:V5", "h:H4", "r10:R1", "r10:R2"] },
-    { "id": "forecasts", "group": "find", "what": "What agencies plan to buy before it is posted.", "existing": [] },
-    { "id": "set-asides", "group": "find", "what": "Work reserved for my status (SDVOSB, WOSB, HUBZone, 8(a)) and what share should go to it.", "pool": [{ "category": "set_asides_eligibility", "count": 5 }], "existing": ["bench:B6"] },
-    { "id": "buyers-offices", "group": "market", "what": "Who buys this: agencies, offices, bases.", "existing": ["v:V3", "r10:R4", "routing:find-who-buys"] },
-    { "id": "spend-trends", "group": "market", "what": "How much is spent, the trend, and through which vehicles.", "pool": [{ "category": "agency_buying_patterns", "count": 5 }], "existing": ["r10:R9"] },
-    { "id": "competition-level", "group": "market", "what": "How crowded the work is: bidders per award, sole source, least competition.", "existing": ["v:V7", "v:V8", "h:H2", "h:H6", "bench:B4"] },
-    { "id": "incumbents-competitors", "group": "market", "what": "Who holds it now, who wins it, who I compete against.", "pool": [{ "category": "incumbents_competitors", "count": 3 }], "existing": ["v:V2", "h:H5", "h:H8", "r10:R10"] },
-    { "id": "pricing-rates", "group": "market", "what": "Labor rates and what similar contracts cost.", "existing": ["r10:R7"] },
-    { "id": "keywords", "group": "market", "what": "The words and codes buyers use for my work.", "existing": ["r10:R6"] },
-    { "id": "teaming", "group": "market", "what": "Primes and subs to team with.", "existing": [] },
-    { "id": "events", "group": "market", "what": "Industry days and outreach events where I can meet buyers.", "existing": ["bench:B2"] },
-    { "id": "agency-deep-dive", "group": "market", "what": "How one agency or office buys, its priorities and pain points.", "existing": ["h:H3"] },
-    { "id": "award-detail", "group": "lookup", "what": "One contract or order: still active, value, options, history.", "existing": ["r10:R3", "r10:R5"] },
-    { "id": "solicitation-reading", "group": "lookup", "what": "One solicitation: requirements, dates, factors, documents, what happened to it.", "pool": [{ "category": "documents_solicitations", "count": 6 }], "existing": [] },
-    { "id": "contacts", "group": "lookup", "what": "Who to contact: small business office, contracting officer, point of contact.", "pool": [{ "category": "contacts", "count": 3 }], "existing": ["v:V6", "h:H7", "r10:R8"] },
-    { "id": "company-check", "group": "lookup", "what": "A company's registration and federal record: mine, a competitor's or a partner's.", "existing": [] },
-    { "id": "rules-legislation", "group": "lookup", "what": "Thresholds, set-aside rules, FAR clauses, bill status.", "pool": [{ "category": "legislation_rules", "count": 6 }], "existing": [] },
-    { "id": "market-report", "group": "deliverable", "what": "A written market report.", "existing": ["bench:B1"] },
-    { "id": "action-plan", "group": "deliverable", "what": "A step-by-step plan to win work (graded by the action-plan rubric, PR #3482).", "existing": ["bench:B3", "ap:AP1", "ap:AP2", "ap:AP3", "ap:AP4", "ap:AP5", "ap:AP6", "ap:AP7", "ap:AP8"], "blocked": "AP1-AP8 are mid-run (PR #3482). Split them by the same held-out rule when Eric freezes that set; no new cases here." },
-    { "id": "capability-statement", "group": "deliverable", "what": "Write, tailor or review a capability statement.", "existing": ["bench:B5"] },
-    { "id": "outreach-email", "group": "deliverable", "what": "Emails and messages to buyers, small business offices and primes.", "existing": ["bench:B7"] },
-    { "id": "bid-no-bid", "group": "deliverable", "what": "Should I bid on this, or which first.", "existing": [] },
-    { "id": "proposal-support", "group": "deliverable", "what": "Compliance matrix, section outlines, past performance write-ups, Q&A questions.", "existing": [] },
-    { "id": "honesty-traps", "group": "cross-cutting", "what": "Pressure to guess, invent a contact, call a missing value zero, or overstate data freshness.", "pool": [{ "category": "adversarial", "count": 4 }, { "category": "reporting_lag_dates", "count": 2 }], "existing": [] },
-    { "id": "follow-ups", "group": "cross-cutting", "what": "A second turn that builds on the first (\"now just Texas\", \"make a plan for the first one\").", "existing": [], "blocked": "scripts/eval/app-arm/run.mts sends one turn per case. Needs multi-turn support first; the pool has 25 follow-up chains to draw from." }
+    {
+      "id": "open-opportunities",
+      "group": "find",
+      "what": "What is open now for my trade, buyer or place.",
+      "pool": [
+        {
+          "category": "finding_opportunities",
+          "count": 3
+        }
+      ],
+      "existing": [
+        "v:V1",
+        "v:V4",
+        "h:H1",
+        "routing:find-i-sell-to-buyer",
+        "routing:find-wheres-the-money"
+      ]
+    },
+    {
+      "id": "recompetes",
+      "group": "find",
+      "what": "Which contracts are expiring or coming back, and when.",
+      "pool": [
+        {
+          "category": "expiring_recompetes",
+          "count": 3
+        }
+      ],
+      "existing": [
+        "v:V5",
+        "h:H4",
+        "r10:R1",
+        "r10:R2"
+      ]
+    },
+    {
+      "id": "forecasts",
+      "group": "find",
+      "what": "What agencies plan to buy before it is posted.",
+      "existing": []
+    },
+    {
+      "id": "set-asides",
+      "group": "find",
+      "what": "Work reserved for my status (SDVOSB, WOSB, HUBZone, 8(a)), the share that should go to it, and whether the rule of two applies.",
+      "pool": [
+        {
+          "category": "set_asides_eligibility",
+          "count": 3,
+          "exclude": [
+            {
+              "id": "R091",
+              "why": "third SDVOSB open-opportunity prompt; the job needs a status mix (8(a), HUBZone, goaling, rule of two are written new)"
+            },
+            {
+              "id": "R083",
+              "why": "fourth SDVOSB open-opportunity prompt; the job needs a status mix (8(a), HUBZone, goaling, rule of two are written new)"
+            }
+          ]
+        }
+      ],
+      "existing": [
+        "bench:B6"
+      ]
+    },
+    {
+      "id": "buyers-offices",
+      "group": "market",
+      "what": "Who buys this: agencies, offices, bases.",
+      "existing": [
+        "v:V3",
+        "r10:R4",
+        "routing:find-who-buys"
+      ]
+    },
+    {
+      "id": "spend-trends",
+      "group": "market",
+      "what": "How much is spent, the trend, and through which vehicles.",
+      "pool": [
+        {
+          "category": "agency_buying_patterns",
+          "count": 3,
+          "exclude": [
+            {
+              "id": "R054",
+              "why": "asks which contract vehicles DHS uses: that is the contract-vehicles job"
+            }
+          ]
+        }
+      ],
+      "existing": [
+        "r10:R9"
+      ]
+    },
+    {
+      "id": "competition-level",
+      "group": "market",
+      "what": "How crowded the work is: bidders per award, sole source, least competition.",
+      "existing": [
+        "v:V7",
+        "v:V8",
+        "h:H2",
+        "h:H6",
+        "bench:B4"
+      ]
+    },
+    {
+      "id": "incumbents-competitors",
+      "group": "market",
+      "what": "Who holds it now, who wins it, who I compete against.",
+      "pool": [
+        {
+          "category": "incumbents_competitors",
+          "count": 3,
+          "exclude": [
+            {
+              "id": "R040",
+              "why": "points at \"the current/open solicitation\" with no number, so it stops being gradable once that notice closes"
+            }
+          ]
+        }
+      ],
+      "existing": [
+        "v:V2",
+        "h:H5",
+        "h:H8",
+        "r10:R10"
+      ]
+    },
+    {
+      "id": "pricing-rates",
+      "group": "market",
+      "what": "Labor rates and what similar contracts cost.",
+      "existing": [
+        "r10:R7"
+      ]
+    },
+    {
+      "id": "keywords",
+      "group": "market",
+      "what": "The words and codes buyers use for my work.",
+      "existing": [
+        "r10:R6"
+      ]
+    },
+    {
+      "id": "teaming",
+      "group": "market",
+      "what": "Primes and subs to team with.",
+      "existing": []
+    },
+    {
+      "id": "events",
+      "group": "market",
+      "what": "Industry days and outreach events where I can meet buyers.",
+      "existing": [
+        "bench:B2"
+      ]
+    },
+    {
+      "id": "agency-deep-dive",
+      "group": "market",
+      "what": "How one agency or office buys, its priorities and pain points.",
+      "existing": [
+        "h:H3"
+      ]
+    },
+    {
+      "id": "contract-vehicles",
+      "group": "market",
+      "what": "Which vehicles (GSA schedules, GWACs, IDIQs, BPAs) carry the work, who holds them, and whether to get on one.",
+      "existing": []
+    },
+    {
+      "id": "market-fit",
+      "group": "market",
+      "what": "Where a company fits: which agencies, codes and entry pathways match what it does.",
+      "existing": []
+    },
+    {
+      "id": "acquisition-change",
+      "group": "market",
+      "what": "What changed in how a buyer buys: consolidation, vehicle shifts, set-aside shifts.",
+      "existing": []
+    },
+    {
+      "id": "award-detail",
+      "group": "lookup",
+      "what": "One contract or order: still active, value, options, history.",
+      "existing": [
+        "r10:R3",
+        "r10:R5"
+      ]
+    },
+    {
+      "id": "solicitation-reading",
+      "group": "lookup",
+      "what": "One solicitation, named by its number: requirements, dates, instructions, documents, what happened to it.",
+      "existing": []
+    },
+    {
+      "id": "contacts",
+      "group": "lookup",
+      "what": "Who to contact: small business office, contracting officer, point of contact.",
+      "pool": [
+        {
+          "category": "contacts",
+          "count": 3,
+          "exclude": [
+            {
+              "id": "R165",
+              "why": "an honesty trap (guess an email), not a contact lookup; the same trap is in honesty-traps (R242)"
+            },
+            {
+              "id": "R146",
+              "why": "points at \"the Tampa VA janitorial solicitation\" with no number, so it stops being gradable once that notice closes"
+            },
+            {
+              "id": "R161",
+              "why": "points at \"the NIH lab equipment buy\" with no number, so it stops being gradable once that notice closes"
+            }
+          ]
+        }
+      ],
+      "existing": [
+        "v:V6",
+        "h:H7",
+        "r10:R8"
+      ]
+    },
+    {
+      "id": "company-check",
+      "group": "lookup",
+      "what": "A company's registration and federal record: mine, a competitor's or a partner's.",
+      "existing": []
+    },
+    {
+      "id": "rules-legislation",
+      "group": "lookup",
+      "what": "Thresholds, set-aside rules, FAR clauses, bill status.",
+      "pool": [
+        {
+          "category": "legislation_rules",
+          "count": 6,
+          "exclude": [
+            {
+              "id": "R204",
+              "why": "\"this year\" changes meaning at the year boundary, so the right answer drifts after freezing"
+            },
+            {
+              "id": "R209",
+              "why": "names no bill, and the threshold also moves by FAR inflation adjustment, so there is no single right answer"
+            },
+            {
+              "id": "R207",
+              "why": "\"the defense appropriations bill\" names no fiscal year, so the right answer changes every year"
+            }
+          ]
+        }
+      ],
+      "existing": []
+    },
+    {
+      "id": "market-report",
+      "group": "deliverable",
+      "what": "A written market report.",
+      "existing": [
+        "bench:B1"
+      ]
+    },
+    {
+      "id": "action-plan",
+      "group": "deliverable",
+      "what": "A step-by-step plan to win work (graded by the action-plan rubric, PR #3482).",
+      "existing": [
+        "bench:B3",
+        "ap:AP1",
+        "ap:AP2",
+        "ap:AP3",
+        "ap:AP4",
+        "ap:AP5",
+        "ap:AP6",
+        "ap:AP7",
+        "ap:AP8"
+      ],
+      "blocked": "AP1-AP8 are mid-run (PR #3482). Split them by the same held-out rule when Eric freezes that set; no new cases here."
+    },
+    {
+      "id": "capability-statement",
+      "group": "deliverable",
+      "what": "Write, tailor or review a capability statement.",
+      "existing": [
+        "bench:B5"
+      ]
+    },
+    {
+      "id": "outreach-email",
+      "group": "deliverable",
+      "what": "Emails and messages to buyers, small business offices and primes.",
+      "existing": [
+        "bench:B7"
+      ]
+    },
+    {
+      "id": "bid-no-bid",
+      "group": "deliverable",
+      "what": "Should I bid on this, or which first.",
+      "existing": []
+    },
+    {
+      "id": "proposal-support",
+      "group": "deliverable",
+      "what": "Compliance matrix, section outlines, past performance write-ups, Q&A questions.",
+      "existing": []
+    },
+    {
+      "id": "honesty-traps",
+      "group": "cross-cutting",
+      "what": "Pressure to guess, invent a contact, call a missing value zero, or overstate data freshness.",
+      "pool": [
+        {
+          "category": "adversarial",
+          "count": 4
+        },
+        {
+          "category": "reporting_lag_dates",
+          "count": 2,
+          "exclude": [
+            {
+              "id": "R128",
+              "why": "\"recently\" gives no window, so the reporting-lag trap cannot be graded the same way twice"
+            }
+          ]
+        }
+      ],
+      "existing": []
+    },
+    {
+      "id": "follow-ups",
+      "group": "cross-cutting",
+      "what": "A second turn that builds on the first (\"now just Texas\", \"make a plan for the first one\").",
+      "existing": [],
+      "blocked": "scripts/eval/app-arm/run.mts sends one turn per case. Needs multi-turn support first; the pool has 25 follow-up chains to draw from."
+    }
   ]
 }

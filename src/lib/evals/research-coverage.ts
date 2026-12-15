@@ -6,7 +6,8 @@
  * Every rule here is mechanical so nobody picks which cases are easy or hard:
  *  - A job whose kind of question already exists in tests/fixtures/ask-mindy-regression-300.json draws from that pool:
  *    single-turn prompts of the mapped category, not already used by an earlier research-mode set, lowest
- *    sha256(`${SALT}:draw:${id}`) first.
+ *    sha256(`${SALT}:draw:${id}`) first. A pool prompt can be excluded only with a written reason in jobs.json
+ *    (e.g. it points at "the open solicitation" with no number, so it stops being gradable when the notice closes).
  *  - Inside each job, the new cases with the lowest sha256(`${SALT}:heldout:${id}`) are held out (HELDOUT_PER_JOB).
  *    Held-out cases are measured, never tuned on. Earlier sets (V, B, H, R, AP) were already used for tuning, so they
  *    only ever count as practice.
@@ -26,12 +27,15 @@ export interface Job {
   group: 'find' | 'market' | 'lookup' | 'deliverable' | 'cross-cutting';
   what: string;
   /** Category in the regression-300 pool this job draws from; absent = cases are written new. */
-  pool?: { category: string; count: number }[];
+  pool?: PoolSource[];
   /** Earlier research-mode cases of this job, as `<set>:<id>` (sets named in jobs.json `sets`). */
   existing: string[];
   /** True when the job cannot run yet (e.g. multi-turn needs runner support); it is listed, never silently skipped. */
   blocked?: string;
 }
+
+/** One pool category a job draws from. `exclude` removes named prompts, each with the reason written down. */
+export interface PoolSource { category: string; count: number; exclude?: { id: string; why: string }[] }
 
 export interface Candidate {
   id: string;
@@ -57,9 +61,10 @@ export function newNeeded(job: Job): number {
  * Draw from the pool for one category: single-turn prompts whose text is not in `used`, lowest draw hash first.
  * `used` holds prompt texts (normalized) already taken by an earlier research-mode set or by an earlier draw.
  */
-export function drawFromPool(pool: PoolPrompt[], category: string, count: number, used: Set<string>): PoolPrompt[] {
+export function drawFromPool(pool: PoolPrompt[], category: string, count: number, used: Set<string>, exclude: string[] = []): PoolPrompt[] {
+  const skip = new Set(exclude);
   return pool
-    .filter((p) => p.category === category && !p.follow_up_of && !used.has(normPrompt(p.prompt)))
+    .filter((p) => p.category === category && !p.follow_up_of && !skip.has(p.id) && !used.has(normPrompt(p.prompt)))
     .sort((a, b) => (h(`${SALT}:draw:${a.id}`) < h(`${SALT}:draw:${b.id}`) ? -1 : 1))
     .slice(0, count);
 }
@@ -112,6 +117,11 @@ export function validate(jobs: Job[], candidates: Candidate[], pool: PoolPrompt[
     for (const c of mine) if ((c.split === 'heldout') !== want.has(c.id)) out.push(`${c.id}: split ${c.split} does not follow the held-out rule`);
     // Drawn cases must be exactly the rule's draw (no hand-picking inside the pool).
     for (const src of j.pool ?? []) {
+      for (const x of src.exclude ?? []) {
+        const p = poolById.get(x.id);
+        if (!p || p.category !== src.category) out.push(`${j.id}: excluded ${x.id} is not in ${src.category}`);
+        if (!x.why || x.why.length < 15) out.push(`${j.id}: excluded ${x.id} needs a written reason`);
+      }
       const drawn = mine.filter((c) => c.source.startsWith('regression-300:') && poolById.get(c.source.slice(15))?.category === src.category).map((c) => c.source.slice(15));
       if (drawn.length !== src.count) out.push(`${j.id}: ${drawn.length} drawn from ${src.category}, map says ${src.count}`);
     }
