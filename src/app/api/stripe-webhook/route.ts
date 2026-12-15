@@ -255,7 +255,9 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
     // Every Mindy Pro/Team trial starts through a subscription Checkout, so this is where it is counted. It sits
     // BEFORE the purchase dedupe below, so a Stripe redelivery reaches it too; the recorder is idempotent on the
     // subscription id (one row per trial) and never throws. Non-fatal: it never changes the billing outcome.
-    if (session.mode === 'subscription' && session.subscription) {
+    // Test-mode events (test signing secret, or livemode === false) are skipped so test checkouts never
+    // land in the production funnel (signup_events has no live/test column).
+    if (!isTestMode && event.livemode !== false && session.mode === 'subscription' && session.subscription) {
       try {
         const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
         const sub = checkoutSub ?? await stripe.subscriptions.retrieve(subId);

@@ -4,7 +4,7 @@
  * 2026-11-29), so an event recorded only there never fires in production. Drives the real route with mocked
  * Stripe / Supabase and pins: a Mindy Pro/Team trial checkout records one trial_started for its subscription,
  * a Stripe redelivery (already-processed session) still reaches the idempotent recorder, and a paid (active)
- * subscription or a non-Mindy subscription records nothing.
+ * subscription, a non-Mindy subscription or a test-mode checkout records nothing.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
@@ -103,13 +103,14 @@ const appSub = (overrides: Record<string, unknown> = {}) => ({
 });
 
 let eventSeq = 0;
-async function checkoutCompleted() {
+async function checkoutCompleted(eventExtra: Record<string, unknown> = {}) {
   const { POST } = await import('./route');
   return POST(new NextRequest('https://getmindy.ai/api/stripe-webhook', {
     method: 'POST',
     headers: { 'stripe-signature': 't=1,v1=sig' },
     body: JSON.stringify({
       id: `evt_checkout_trial_${++eventSeq}`, type: 'checkout.session.completed', created: 1798790400,
+      ...eventExtra,
       data: { object: {
         id: 'cs_trial_1', mode: 'subscription', amount_total: 0, customer: 'cus_1', subscription: 'sub_trial_1',
         customer_details: { email: 'Trial.Buyer@Example.com', name: 'Test Buyer' },
@@ -160,6 +161,12 @@ describe('stripe-webhook (active handler): trial_started', () => {
   it('a trialing subscription that is not the Mindy app records nothing', async () => {
     h.retrievedSub = appSub({ items: { data: [{ price: { id: 'price_other', product: 'prod_other', unit_amount: 9900 }, quantity: 1 }] } });
     await checkoutCompleted();
+    expect(h.recordTrialStarted).not.toHaveBeenCalled();
+  });
+
+  it('a test-mode checkout (livemode: false) records nothing', async () => {
+    const res = await checkoutCompleted({ livemode: false });
+    expect(res.status).toBe(200);
     expect(h.recordTrialStarted).not.toHaveBeenCalled();
   });
 
