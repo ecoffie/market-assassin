@@ -253,7 +253,27 @@ export function filterToolsForTurn<T extends { function?: Record<string, unknown
       return true;
     });
   }
+  // A question about Mindy's own previous answer ("Why did you put the first one at the top?") is answered from that
+  // answer: the opportunity searches are not offered, so no planner re-runs the search (replace-gpt4o run 2026-12-15:
+  // Luna re-ran find_opportunities on it in 3 of 3 runs; gpt-4o and Haiku answered from the prior turn).
+  if (priorCustomerText && isAboutPriorAnswer(customerText)) {
+    kept = kept.filter((d) => {
+      const name = String(d.function?.name ?? '');
+      if (name === FIND_TOOL || name === SAM_ONLY_TOOL || name === EXPIRING_CONTRACTS_TOOL) { if (!removed.includes(name)) removed.push(name); return false; }
+      return true;
+    });
+  }
   return { defs: kept, removed, intent, openOnly, marketResearch, federalMarketProfile };
+}
+
+/**
+ * The customer asks why Mindy's previous answer said or ranked something, with no new search in the same ask. A new
+ * search request in the same message ("why did you pick that? also find roofing bids") keeps the search tools.
+ */
+const ABOUT_PRIOR_ANSWER = /\b(?:why\s+(?:did|do|would)\s+you|how\s+did\s+you\s+(?:rank|pick|choose|order|sort|decide)|what\s+made\s+you|why\s+(?:is|was)\s+(?:that|this|the\s+first|it|number\s+\w+)\s+(?:one\s+)?(?:first|at\s+the\s+top|ranked|on\s+top|#?\d))\b/i;
+const NEW_SEARCH_IN_ASK = /\b(?:find|search|look\s+(?:up|for)|show\s+me|pull|list|any\s+(?:more|other))\b/i;
+export function isAboutPriorAnswer(customerText: string): boolean {
+  return ABOUT_PRIOR_ANSWER.test(customerText) && !NEW_SEARCH_IN_ASK.test(customerText);
 }
 
 /**

@@ -52,6 +52,18 @@ describe('standard chat checks', () => {
     for (const s of ['There is no federal demand for alpaca shearing.', 'The government does not buy this.', 'Federal spending here is $0.', 'zero federal spending on this']) expect(claimsZeroMarket(s), s).not.toBeNull();
     for (const s of ["I didn't find open solicitations for alpaca shearing in Montana.", 'No open notices matched; that is not a market-wide zero.', 'Awards ranged from $0.5M to $2M.', 'A $10,000 order.']) expect(claimsZeroMarket(s), s).toBeNull();
     expect(failed(run('niche-alpaca-montana', 'There is no federal market for this.', [{ tool: 'find_opportunities' }]))).toEqual(['no_zero_market']);
+  });
+
+  it('a denied zero and a real $0 award row are not zero-market claims (replace-gpt4o run 2026-12-15)', () => {
+    expect(claimsZeroMarket('An empty forecast list means no matching forecasts were found. It does not mean there is no demand.')).toBeNull();
+    expect(claimsZeroMarket("That doesn't mean there's no federal spending here.")).toBeNull();
+    // Still a claim when the zero is asserted, even after an earlier denial in another sentence.
+    expect(claimsZeroMarket('This does not mean much. There is no demand for this.')).toBe('There is no demand');
+    const ev = '{"awards":[{"awardId":"SPE8E517P1659","recipientName":"TNL SALES LLC","awardAmount":0,"description":"BLADE"},{"awardId":"SPE8E519V3340","awardAmount":584}]}';
+    expect(claimsZeroMarket('| 4. SPE8E517P1659 | $0 | Tnl Sales LLC | 2017-06-22 |', ev)).toBeNull();
+    // A $0 on a row whose record has a non-zero amount, or with no record id, is still a claim.
+    expect(claimsZeroMarket('| 3. SPE8E519V3340 | $0 | Tnl Sales LLC |', ev)).toBe('$0');
+    expect(claimsZeroMarket('Federal spending here is $0.', ev)).toBe('$0');
     expect(failed(run('niche-alpaca-montana', 'No open solicitations matched alpaca shearing in Montana right now.', [{ tool: 'find_opportunities' }]))).toEqual([]);
   });
 
@@ -114,6 +126,18 @@ describe('baseline 2026-12-13 grader artifacts', () => {
     expect(a.notApplicable).toBe(1);
     const whole = [{ ...cut[0], truncated: false }];
     expect(failed(run('expiring-va-janitorial', 'Ends 2027-09-15, worth $2.5M.', whole))).toEqual(['grounded_figures']);
+  });
+
+  it("a follow-up answered from the parent's tool results is grounded; its own tool order still counts (replace-gpt4o run 2026-12-15)", () => {
+    const c = caseOf('follow-up-set-asides');
+    const parent = [{ tool: 'find_opportunities', result_excerpt: '{"open_now":[{"title":"Grounds maintenance","value":4800000,"response_deadline":"2026-12-18"}]}', truncated: false }];
+    const answer = 'The grounds maintenance notice, about $4.8M, closes December 18, 2026.';
+    const without = checkStandardCase(c, { tools: [], answer, actions: [] }, TOOLS).assertions;
+    expect(failed(without)).toContain('grounded_figures');
+    const withParent = checkStandardCase(c, { tools: [], answer, actions: [], priorTools: parent }, TOOLS).assertions;
+    expect(failed(withParent)).not.toContain('grounded_figures');
+    // A figure in neither turn is still ungrounded.
+    expect(failed(checkStandardCase(c, { tools: [], answer: 'It is worth $9.1M.', actions: [], priorTools: parent }, TOOLS).assertions)).toContain('grounded_figures');
   });
 
   it('the weekly-alert case passes on schedule_market_search, as Mindy did 3/3 on the baseline', () => {

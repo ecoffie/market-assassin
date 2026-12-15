@@ -191,6 +191,18 @@ describe('ask-mindy model suite', () => {
     expect((calls.at(-1)!.history as Array<{ content: string }>)[1].content).toBe('ok parent');
   });
 
+  it("grounds a follow-up's figures in its parent run's tool results (replace-gpt4o run 2026-12-15)", async () => {
+    const s2 = askMindySuite();
+    const child = s2.cases().find((c) => c.id === 'std:follow-up-set-asides')!;
+    const parent = s2.cases().find((c) => c.id === child.parent)!;
+    const ev = [{ tool: 'find_opportunities', status: 'success', result_excerpt: '{"open_now":[{"title":"Grounds","value":4800000,"response_deadline":"2026-12-18"}]}', truncated: false }];
+    next = () => turn({ answer: 'Grounds maintenance, about $4.8M, closes December 18, 2026.', evidence: ev as ChatTurn['evidence'], usage: usage('luna-low') });
+    await s2.runCase(parent, ctx());
+    next = () => turn({ answer: 'Grounds maintenance, about $4.8M, closes December 18, 2026, and is a small-business set-aside.', usage: usage('luna-low') });
+    const o = await s2.runCase(child, ctx());
+    expect(o.failures.join(' ')).not.toMatch(/grounded_figures/);
+  });
+
   it('counts an answer cut off at its token limit (finish_reason length) per run and in the summary', async () => {
     const s2 = askMindySuite();
     const cut = usage('luna-medium', { model: 'gpt-6-luna' });
