@@ -92,6 +92,13 @@ async function gradeCell(p: any, run: string) {
 
 const cells: Array<[any, string]> = [];
 for (const r of runs) for (const p of prompts) cells.push([p, r]);
-for (const [p, r] of cells) await gradeCell(p, r); // one cell at a time: ~14 judge calls each, under the rate limit
-writeFileSync(join(runDir, 'grades-pooled.json'), JSON.stringify({ judge: judgeModel, judge_cost_usd: cost(), runs, results }, null, 1));
+// A case marked grader 'rubric' (docs/benchmarks/research-coverage) may rightly answer with no tools, so tool-backed
+// fact counts would misread it: it is listed as unscored, never as a pass or a fail, until its rubric grader exists.
+const unscored: string[] = [];
+for (const [p, r] of cells) {
+  if (p.grader === 'rubric') { unscored.push(`${p.id} r${r}`); continue; }
+  await gradeCell(p, r); // one cell at a time: ~14 judge calls each, under the rate limit
+}
+if (unscored.length) console.log(`unscored (needs a rubric grader): ${unscored.length} cells: ${unscored.join(', ')}`);
+writeFileSync(join(runDir, 'grades-pooled.json'), JSON.stringify({ judge: judgeModel, judge_cost_usd: cost(), runs, results, ...(unscored.length ? { unscored_rubric: unscored } : {}) }, null, 1));
 console.log(`done, judge cost ~$${cost().toFixed(2)}`);

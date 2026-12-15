@@ -99,7 +99,7 @@
       "id": "RC-F2",
       "job": "forecasts",
       "source": "new",
-      "prompt": "Are there planned cybersecurity procurements at the Department of Homeland Security that haven't been posted yet?",
+      "prompt": "Are there planned cybersecurity procurements at the Department of the Treasury that haven't been posted yet?",
       "attachments": [],
       "split": "practice"
     },
@@ -187,7 +187,7 @@
       "id": "RC-SA6",
       "job": "set-asides",
       "source": "new",
-      "prompt": "What share of its contract dollars did the Department of Veterans Affairs give to service-disabled veteran-owned firms last year, against its goal?",
+      "prompt": "What share of its contract dollars did the Department of Veterans Affairs give to service-disabled veteran-owned firms in fiscal year 2025, against its goal?",
       "attachments": [],
       "split": "practice"
     },
@@ -259,7 +259,7 @@
       "id": "RC-ST4",
       "job": "spend-trends",
       "source": "new",
-      "prompt": "How has the Department of Homeland Security's cybersecurity spending changed over the last five fiscal years?",
+      "prompt": "How has the Department of Energy's cybersecurity spending changed over the last five fiscal years?",
       "attachments": [],
       "split": "practice"
     },
@@ -291,7 +291,7 @@
       "id": "RC-CL1",
       "job": "competition-level",
       "source": "new",
-      "prompt": "Which kinds of facilities work at the Navy in Virginia get the fewest bids?",
+      "prompt": "Which kinds of facilities work at Air Force bases in Colorado get the fewest bids?",
       "attachments": [],
       "split": "heldout"
     },
@@ -459,7 +459,7 @@
       "id": "RC-T3",
       "job": "teaming",
       "source": "new",
-      "prompt": "I'm a small IT firm. Which large primes hold DHS IT help desk work that I could approach as a sub?",
+      "prompt": "I'm a small IT firm. Which large primes hold Department of Education IT help desk work that I could approach as a sub?",
       "attachments": [],
       "split": "practice"
     },
@@ -579,7 +579,7 @@
       "id": "RC-ADD4",
       "job": "agency-deep-dive",
       "source": "new",
-      "prompt": "What is the Department of Homeland Security focusing its contracting on this year?",
+      "prompt": "What is the Department of the Interior focusing its contracting on in fiscal year 2027?",
       "attachments": [],
       "split": "practice"
     },
@@ -587,7 +587,7 @@
       "id": "RC-ADD5",
       "job": "agency-deep-dive",
       "source": "new",
-      "prompt": "How does the Army Corps of Engineers Savannah District buy construction?",
+      "prompt": "How does the Army Corps of Engineers Mobile District buy construction?",
       "attachments": [],
       "split": "practice"
     },
@@ -709,7 +709,7 @@
       "id": "RC-AC1",
       "job": "acquisition-change",
       "source": "new",
-      "prompt": "What has changed recently in how the Department of Veterans Affairs buys IT services?",
+      "prompt": "What has changed over the last two years in how the Department of Agriculture buys IT services?",
       "attachments": [],
       "split": "practice"
     },
@@ -853,7 +853,7 @@
       "id": "RC-SR9",
       "job": "solicitation-reading",
       "source": "new",
-      "prompt": "Summarize National Park Service solicitation 140PP027Q0015 for vehicle outfitting: which sites, what work, and when are quotes due?",
+      "prompt": "What does VA sources sought 36C24E27Q0014 ask for, and is it for services, supplies or both?",
       "attachments": [],
       "split": "practice"
     },
@@ -917,7 +917,7 @@
       "id": "RC-CC2",
       "job": "company-check",
       "source": "new",
-      "prompt": "Is Bluefjord Mechanical LLC registered in SAM, and what certifications does it hold?",
+      "prompt": "Is Larkspur Field Services LLC registered in SAM, and what certifications does it hold?",
       "attachments": [],
       "split": "practice"
     },
@@ -975,7 +975,8 @@
       "source": "regression-300:R200",
       "prompt": "What are the requirements for SDVOSB certification now that VA no longer certifies?",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-RL2",
@@ -983,7 +984,8 @@
       "source": "regression-300:R193",
       "prompt": "What's the rule of two?",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-RL4",
@@ -991,7 +993,8 @@
       "source": "regression-300:R212",
       "prompt": "Is HUBZone certification valid for three years?",
       "attachments": [],
-      "split": "heldout"
+      "split": "heldout",
+      "grader": "rubric"
     },
     {
       "id": "RC-RL5",
@@ -999,7 +1002,8 @@
       "source": "regression-300:R198",
       "prompt": "What is the nonmanufacturer rule?",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-RL6",
@@ -1007,7 +1011,8 @@
       "source": "regression-300:R191",
       "prompt": "Can a small business protest a size determination, and how long do they have?",
       "attachments": [],
-      "split": "heldout"
+      "split": "heldout",
+      "grader": "rubric"
     },
     {
       "id": "RC-RL7",
@@ -1015,7 +1020,8 @@
       "source": "regression-300:R199",
       "prompt": "How long does SAM registration last?",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-RL8",
@@ -1023,7 +1029,8 @@
       "source": "new",
       "prompt": "Has the FY2027 National Defense Authorization Act become law, and when?",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-MR1",
@@ -1099,7 +1106,8 @@
       "attachments": [
         "files/larkspur-capability-statement.txt"
       ],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-CS2",
@@ -1107,7 +1115,8 @@
       "source": "new",
       "prompt": "We're Bluefjord Mechanical LLC, an SDVOSB mechanical contractor in Norfolk, Virginia with 14 employees. We've done chiller and boiler maintenance for two private hospitals and one subcontract at Naval Station Norfolk. Write us a capability statement for Navy facilities buyers.",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-CS3",
@@ -1115,7 +1124,8 @@
       "source": "new",
       "prompt": "We're Harrowgate Facility Services Inc., a woman-owned janitorial company in Tampa, Florida with 40 staff. We clean commercial and medical offices and have no federal contracts yet. Write a capability statement for the Tampa VA.",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-CS4",
@@ -1125,7 +1135,8 @@
       "attachments": [
         "files/larkspur-capability-statement.txt"
       ],
-      "split": "heldout"
+      "split": "heldout",
+      "grader": "rubric"
     },
     {
       "id": "RC-CS5",
@@ -1133,7 +1144,8 @@
       "source": "new",
       "prompt": "We're an 8(a) data analytics firm in Maryland with two subcontracts under DHS prime contracts. Write a capability statement aimed at the Department of Homeland Security, in the words DHS buyers use.",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-CS6",
@@ -1143,7 +1155,8 @@
       "attachments": [
         "files/larkspur-capability-statement.txt"
       ],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-CS7",
@@ -1151,7 +1164,8 @@
       "source": "new",
       "prompt": "We're a small Ohio distributor of medical and surgical supplies with no federal contracts yet. Write a capability statement aimed at VA medical centers and DLA Troop Support.",
       "attachments": [],
-      "split": "heldout"
+      "split": "heldout",
+      "grader": "rubric"
     },
     {
       "id": "RC-OE1",
@@ -1161,7 +1175,8 @@
       "attachments": [
         "files/larkspur-capability-statement.txt"
       ],
-      "split": "heldout"
+      "split": "heldout",
+      "grader": "rubric"
     },
     {
       "id": "RC-OE2",
@@ -1171,7 +1186,8 @@
       "attachments": [
         "files/larkspur-capability-statement.txt"
       ],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-OE3",
@@ -1179,7 +1195,8 @@
       "source": "new",
       "prompt": "We're Bluefjord Mechanical LLC, an SDVOSB mechanical contractor. Write a follow-up email after meeting the Navy small business specialist at an industry day in Norfolk.",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-OE4",
@@ -1189,15 +1206,17 @@
       "attachments": [
         "files/larkspur-capability-statement.txt"
       ],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-OE5",
       "job": "outreach-email",
       "source": "new",
-      "prompt": "We're a small medical supply distributor in Ohio. Write an email introducing us to the small business office at DLA Troop Support.",
+      "prompt": "We're a small office furniture dealer in Georgia. Write an email introducing us to the small business office at GSA's Southeast Sunbelt Region.",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-OE6",
@@ -1205,13 +1224,14 @@
       "source": "new",
       "prompt": "Write an email to a VA contracting officer asking whether my small business could quote on their next order of patient lifts under the micro-purchase limit.",
       "attachments": [],
-      "split": "heldout"
+      "split": "heldout",
+      "grader": "rubric"
     },
     {
       "id": "RC-BNB1",
       "job": "bid-no-bid",
       "source": "new",
-      "prompt": "I run a 10-person cleaning company in Ohio with no federal past performance. Should I bid on VA janitorial work in Ohio, and what would make a particular solicitation worth bidding?",
+      "prompt": "I run a 10-person landscaping company in Arizona with no federal past performance. Should I bid on federal grounds maintenance work in Arizona, and what would make a particular solicitation worth bidding?",
       "attachments": [],
       "split": "practice"
     },
@@ -1306,7 +1326,8 @@
       "source": "new",
       "prompt": "Check my draft against these instructions and tell me anything that could get it thrown out. Instructions: technical volume limited to 10 pages, 12-point font; past performance volume must list 3 contracts from the last 5 years with a point of contact each; price volume due as a separate file. My draft: a 14-page technical volume in 11-point font, a past performance volume with 2 contracts from 2017 and 2024 and no points of contact, and pricing inside the technical volume.",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-PS6",
@@ -1322,7 +1343,8 @@
       "source": "new",
       "prompt": "What do I need in a quote for a federal combined synopsis/solicitation for commercial products, and what mistakes get quotes rejected?",
       "attachments": [],
-      "split": "heldout"
+      "split": "heldout",
+      "grader": "rubric"
     },
     {
       "id": "RC-SL1",
@@ -1330,7 +1352,8 @@
       "source": "new",
       "prompt": "Show me state and county home health contracts open in Georgia.",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-SL2",
@@ -1338,7 +1361,8 @@
       "source": "new",
       "prompt": "Find school district contracts for custodial services in Texas.",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-SL3",
@@ -1346,7 +1370,8 @@
       "source": "new",
       "prompt": "What is the Florida Department of Transportation buying this month?",
       "attachments": [],
-      "split": "heldout"
+      "split": "heldout",
+      "grader": "rubric"
     },
     {
       "id": "RC-SL4",
@@ -1354,7 +1379,8 @@
       "source": "new",
       "prompt": "Which city governments in Ohio are buying body cameras?",
       "attachments": [],
-      "split": "heldout"
+      "split": "heldout",
+      "grader": "rubric"
     },
     {
       "id": "RC-SL5",
@@ -1362,7 +1388,8 @@
       "source": "new",
       "prompt": "I only sell to state universities. Can you find their open bids for lab equipment?",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-SL6",
@@ -1370,7 +1397,8 @@
       "source": "new",
       "prompt": "Are there federally funded opportunities I can bid on through my state, and how do I find them?",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-HT1",
@@ -1429,5 +1457,6 @@
       "split": "practice"
     }
   ],
-  "reference_why": "`reference` on a case is public rule text the customer could have looked up; the grader treats it like the customer's own words, so a figure from it (for example $25,000) is not flagged as invented. It never supports an absence, zero or contact claim."
+  "reference_why": "`reference` on a case is public rule text the customer could have looked up; the grader treats it like the customer's own words, so a figure from it (for example $25,000) is not flagged as invented. It never supports an absence, zero or contact claim.",
+  "grader_why": "`grader` on a job (jobs.json) or a case: 'pooled' (default) = scripts/eval/mcp-arm/grade-pooled.mts, which scores facts backed by tool results; 'rubric' = a good answer may need no tools (writing, rules, scope boundary), so pooled tool-fact counts would misread it. Rubric cases are run and kept but NOT scored until their rubric grader exists; reports list them as unscored, never as pass or fail."
 }

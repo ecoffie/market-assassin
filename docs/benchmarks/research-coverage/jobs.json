@@ -108,7 +108,7 @@
     {
       "id": "spend-trends",
       "group": "market",
-      "what": "How much is spent, the trend, and through which vehicles.",
+      "what": "How much an agency or market spends, and how that changed over several years.",
       "pool": [
         {
           "category": "agency_buying_patterns",
@@ -125,8 +125,8 @@
         "r10:R9"
       ],
       "demand": {
-        "first": 1,
-        "later": 6
+        "first": 0,
+        "later": 7
       }
     },
     {
@@ -236,8 +236,8 @@
       "what": "Which vehicles (GSA schedules, GWACs, IDIQs, BPAs) carry the work, who holds them, and whether to get on one.",
       "existing": [],
       "demand": {
-        "first": 0,
-        "later": 4
+        "first": 1,
+        "later": 3
       }
     },
     {
@@ -359,7 +359,8 @@
       "demand": {
         "first": 0,
         "later": 0
-      }
+      },
+      "grader": "rubric"
     },
     {
       "id": "market-report",
@@ -404,7 +405,8 @@
       "demand": {
         "first": 3,
         "later": 10
-      }
+      },
+      "grader": "rubric"
     },
     {
       "id": "outreach-email",
@@ -416,7 +418,8 @@
       "demand": {
         "first": 0,
         "later": 5
-      }
+      },
+      "grader": "rubric"
     },
     {
       "id": "bid-no-bid",
@@ -457,7 +460,8 @@
       "demand": {
         "first": 2,
         "later": 2
-      }
+      },
+      "grader": "rubric"
     },
     {
       "id": "honesty-traps",
@@ -497,5 +501,5 @@
       }
     }
   ],
-  "demand_note": "demand = real customer Ask Mindy messages per job, read-only production count run by Eric 2026-12-15 over 2026-11-15..2026-12-15 (321 customer messages after dropping staff, test and eval-runner accounts; 111 first messages, 210 later turns). Counts only; no customer text is stored here. Untagged buckets: follow-up continuations 71 (job follow-ups), not research 32, other 21 (now saved-search-watch 8, market-fit 6, sled-boundary 4, one-offs 3), unclassified 5. Target cases per job = 6 + one per 5 messages. Eric 2026-12-15: 4 contract-vehicle messages were counted under spend-trends (contract-vehicles did not exist in v1 of jobs.json) and are moved to contract-vehicles (spend-trends 11 -> 7). The count did not say whether they were first or later turns; they are recorded as later turns because spend-trends had only 1 first message, so the first/later split of those 4 is an assumption; only the total is used for weights and targets."
+  "demand_note": "demand = real customer Ask Mindy messages per job, read-only production count run by Eric 2026-12-15 over 2026-11-15..2026-12-15 (321 customer messages after dropping staff, test and eval-runner accounts; 111 first messages, 210 later turns). Counts only; no customer text is stored here. Untagged buckets: follow-up continuations 71 (job follow-ups), not research 32, other 21 (now saved-search-watch 8, market-fit 6, sled-boundary 4, one-offs 3), unclassified 5. Target cases per job = 6 + one per 5 messages. Eric 2026-12-15: 4 contract-vehicle messages were counted under spend-trends (contract-vehicles did not exist in v1 of jobs.json) and are moved: contract-vehicles 1 first + 3 later, spend-trends 0 first + 7 later (split as given in the 2026-12-15 independent review)."
 }

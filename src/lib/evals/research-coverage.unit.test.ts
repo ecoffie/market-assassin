@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  coverage, customerInput, customerViolations, demandWeights, drawFromPool, frozenDigest, FROZEN_V3_SHA256, heldOutIds, newNeeded, normPrompt, targetCases, validate, weightedPassRate, HELDOUT_PER_JOB, MIN_CASES_PER_JOB,
+  coverage, customerInput, customerViolations, demandWeights, drawFromPool, earlierPromptTexts, frozenDigest, FROZEN_V3_SHA256, heldOutIds, newNeeded, normPrompt, targetCases, validate, weightedPassRate, HELDOUT_PER_JOB, MIN_CASES_PER_JOB,
   type Candidate, type Job, type PoolPrompt,
 } from './research-coverage';
 
@@ -13,20 +13,11 @@ const candidates: Candidate[] = cand.prompts;
 const pool: PoolPrompt[] = read('tests/fixtures/ask-mindy-regression-300.json').prompts;
 
 /** Every prompt an earlier research-mode set already used (they were tuned on, so a draw must skip them). */
-function earlierPrompts(): Set<string> {
-  const s = new Set<string>();
-  const add = (xs: { prompt: string }[]) => xs.forEach((x) => s.add(normPrompt(x.prompt)));
-  add(read('docs/benchmarks/harness/frozen-v2-2026-12-11.json').held_out_questions);
-  add(read('docs/benchmarks/harness/frozen-2026-12-11.json').held_out_questions);
-  add(read('tests/fixtures/claude-mcp-baseline/prompts.json').prompts);
-  add(read('docs/benchmarks/action-plan/prompts.json').prompts);
-  add(read('tests/fixtures/ask-mindy-regression.json').scenarios);
-  return s;
-}
+const earlierPrompts = () => earlierPromptTexts(read);
 
 describe('research-coverage: the committed files follow the rules', () => {
   it('candidates.json is consistent with jobs.json and the pool', () => {
-    expect(validate(jobs, candidates, pool)).toEqual([]);
+    expect(validate(jobs, candidates, pool, earlierPrompts())).toEqual([]);
   });
 
   it('drawn cases are exactly the hash draw, in job order, skipping earlier sets', () => {
@@ -148,9 +139,41 @@ describe('research-coverage: weighting by real usage', () => {
   it('weights are message shares; an unmeasured job is reported, not scored as zero', () => {
     const w = demandWeights([j('a', 3, 0), j('b', 1, 0), j('c', 0, 0)]);
     expect(w).toEqual({ a: 0.75, b: 0.25, c: 0 });
-    expect(weightedPassRate({ a: 1, b: 0 }, w)).toEqual({ rate: 0.75, unmeasured: [] });
-    expect(weightedPassRate({ a: 1, b: null }, w)).toEqual({ rate: 1, unmeasured: ['b'] });
-    expect(weightedPassRate({}, w)).toEqual({ rate: null, unmeasured: ['a', 'b'] });
+    expect(weightedPassRate({ a: 1, b: 0, c: 1 }, w)).toEqual({ rate: 0.75, measured_share: 1, unmeasured: [], unweighted: { c: 1 } });
+    expect(weightedPassRate({ a: 1, b: null, c: 1 }, w)).toEqual({ rate: 1, measured_share: 0.75, unmeasured: ['b'], unweighted: { c: 1 } });
+    expect(weightedPassRate({}, w)).toEqual({ rate: null, measured_share: 0, unmeasured: ['a', 'b', 'c'], unweighted: {} });
+  });
+
+  it('a zero-weight safety job that fails or is skipped is still visible', () => {
+    const w = demandWeights([j('a', 1, 0), j('traps', 0, 0)]);
+    expect(weightedPassRate({ a: 1, traps: 0 }, w)).toMatchObject({ rate: 1, unweighted: { traps: 0 } });
+    expect(weightedPassRate({ a: 1 }, w)).toMatchObject({ rate: 1, unmeasured: ['traps'] });
+  });
+
+  it('blocked demand lowers measured_share; NaN or out-of-range rates are unmeasured', () => {
+    const w = demandWeights([j('a', 7, 0), j('blocked', 3, 0)]);
+    expect(weightedPassRate({ a: 1 }, w).measured_share).toBeCloseTo(0.7);
+    expect(weightedPassRate({ a: Number.NaN, blocked: 1.5 }, w)).toMatchObject({ rate: null, unmeasured: ['a', 'blocked'] });
+  });
+
+  it('validate with earlier sets catches a hand-picked pool case and a repeated earlier prompt', () => {
+    const pl = [{ id: 'P1', category: 'c', prompt: 'one' }, { id: 'P2', category: 'c', prompt: 'two' }];
+    const draw = drawFromPool(pl, 'c', 1, new Set())[0];
+    const other = pl.find((x) => x.id !== draw.id)!;
+    const job: Job = { id: 'x', group: 'find', what: 'w', existing: [], pool: [{ category: 'c', count: 1 }] };
+    const mk = (src: { id: string; prompt: string }, extra: Candidate[] = []): Candidate[] => {
+      const cs: Candidate[] = [{ id: 'X1', job: 'x', split: 'practice', source: `regression-300:${src.id}`, prompt: src.prompt, attachments: [] },
+        ...['X2', 'X3', 'X4', 'X5', 'X6'].map((id) => ({ id, job: 'x', split: 'practice' as const, source: 'new', prompt: `new ${id}`, attachments: [] })), ...extra];
+      const ho = heldOutIds(cs.map((c) => c.id));
+      return cs.map((c) => ({ ...c, split: ho.has(c.id) ? 'heldout' : 'practice' }));
+    };
+    expect(validate([job], mk(draw), pl, new Set())).toEqual([]);
+    expect(validate([job], mk(other), pl, new Set()).join()).toMatch(/but the rule draws/);
+    expect(validate([job], mk(draw), pl, new Set([normPrompt('new X2')])).join()).toMatch(/X2: repeats a prompt of an earlier/);
+  });
+
+  it('every case of a rubric job is marked rubric', () => {
+    for (const jb of jobs.filter((x) => x.grader === 'rubric')) for (const c of candidates.filter((x) => x.job === jb.id)) expect(c.grader, c.id).toBe('rubric');
   });
 });
 

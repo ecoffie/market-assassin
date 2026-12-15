@@ -34,7 +34,15 @@ export interface Job {
   demand?: { first: number; later: number };
   /** True when the job cannot run yet (e.g. multi-turn needs runner support); it is listed, never silently skipped. */
   blocked?: string;
+  /**
+   * 'pooled' (default): graded by scripts/eval/mcp-arm/grade-pooled.mts (facts backed by tool results). 'rubric': a
+   * good answer may need no tools (writing, rules, the federal-only scope boundary), so tool-fact counts would misread
+   * it; its cases run but stay UNSCORED until a rubric grader exists. Every case of a rubric job carries grader 'rubric'.
+   */
+  grader?: Grader;
 }
+
+export type Grader = 'pooled' | 'rubric';
 
 /** One pool category a job draws from. `exclude` removes named prompts, each with the reason written down. */
 export interface PoolSource { category: string; count: number; exclude?: { id: string; why: string }[] }
@@ -47,6 +55,10 @@ export interface Candidate {
   source: string;
   prompt: string;
   attachments: string[];
+  /** Public rule text the answer may cite; grounds figures only (customerInput). */
+  reference?: string;
+  /** 'rubric' = not scored by grade-pooled (see Job.grader). Absent = pooled. */
+  grader?: Grader;
 }
 
 export interface PoolPrompt { id: string; category: string; prompt: string; follow_up_of?: string }
@@ -80,14 +92,40 @@ export function demandWeights(jobs: Job[]): Record<string, number> {
 }
 
 /**
- * Demand-weighted pass rate over jobs that were measured. A job with no measured cases is left out and listed in
- * `unmeasured` (unknown is never zero), and the weights of the measured jobs are renormalised.
+ * Demand-weighted pass rate over the jobs that were measured, plus what it leaves out, so a partial run can never
+ * read as complete (unknown is never zero, and never 100% either):
+ *  - `measured_share`: the share of ALL real demand (blocked and unmeasured jobs included) behind `rate`.
+ *  - `unmeasured`: every job with no finite pass rate, whatever its weight (a skipped honesty-trap run is listed).
+ *  - `unweighted`: jobs with no real demand in the window (honesty traps, rules...): reported on their own, because
+ *    a weight of 0 must not hide a failing safety job.
+ * A rate that is not a finite number in [0, 1] (NaN, Infinity, 1.5) counts as unmeasured.
  */
-export function weightedPassRate(passRateByJob: Record<string, number | null | undefined>, weights: Record<string, number>): { rate: number | null; unmeasured: string[] } {
-  const unmeasured = Object.keys(weights).filter((j) => weights[j] > 0 && (passRateByJob[j] === null || passRateByJob[j] === undefined));
-  const measured = Object.keys(weights).filter((j) => weights[j] > 0 && typeof passRateByJob[j] === 'number');
+export function weightedPassRate(passRateByJob: Record<string, number | null | undefined>, weights: Record<string, number>): { rate: number | null; measured_share: number; unmeasured: string[]; unweighted: Record<string, number> } {
+  const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
+  const jobs = Object.keys(weights);
+  const unmeasured = jobs.filter((j) => !ok(passRateByJob[j]));
+  const measured = jobs.filter((j) => weights[j] > 0 && ok(passRateByJob[j]));
+  const total = jobs.reduce((s, j) => s + weights[j], 0);
   const w = measured.reduce((s, j) => s + weights[j], 0);
-  return { rate: w ? measured.reduce((s, j) => s + weights[j] * (passRateByJob[j] as number), 0) / w : null, unmeasured };
+  const unweighted = Object.fromEntries(jobs.filter((j) => !(weights[j] > 0) && ok(passRateByJob[j])).map((j) => [j, passRateByJob[j] as number]));
+  return { rate: w ? measured.reduce((s, j) => s + weights[j] * (passRateByJob[j] as number), 0) / w : null, measured_share: total ? w / total : 0, unmeasured, unweighted };
+}
+
+/**
+ * Prompt texts (normalized) of every earlier research-mode set: they were tuned on, so a draw skips them and a new
+ * case must not repeat them. `read` returns a repo JSON file. Sets: V, H (frozen gate sets), bench B, action plans AP,
+ * R1-R10 and the routing cases.
+ */
+export function earlierPromptTexts(read: (path: string) => any): Set<string> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const s = new Set<string>();
+  const add = (xs: Array<{ prompt?: string; ask?: string }>) => xs.forEach((x) => { const t = x.prompt ?? x.ask; if (t) s.add(normPrompt(t)); });
+  add(read('docs/benchmarks/harness/frozen-v2-2026-12-11.json').held_out_questions);
+  add(read('docs/benchmarks/harness/frozen-2026-12-11.json').held_out_questions);
+  add(read('tests/fixtures/claude-mcp-baseline/prompts.json').prompts);
+  add(read('docs/benchmarks/action-plan/prompts.json').prompts);
+  add(read('tests/fixtures/ask-mindy-regression.json').scenarios);
+  add(read('evals/cases/ask-mindy-routing.json').cases);
+  return s;
 }
 
 /**
@@ -122,7 +160,11 @@ export function coverage(jobs: Job[], candidates: Candidate[]): CoverageRow[] {
 }
 
 /** Problems with a candidate file against its job map; empty = consistent. */
-export function validate(jobs: Job[], candidates: Candidate[], pool: PoolPrompt[]): string[] {
+/**
+ * Every rule candidates.json must follow. With `earlier` (earlierPromptTexts), drawn cases must be EXACTLY the rule's
+ * draw in job order, and no case may repeat an earlier set's prompt; the CLI and the unit test both pass it.
+ */
+export function validate(jobs: Job[], candidates: Candidate[], pool: PoolPrompt[], earlier?: Set<string>): string[] {
   const out: string[] = [];
   const jobIds = new Set(jobs.map((j) => j.id));
   const ids = new Set<string>();
@@ -142,8 +184,11 @@ export function validate(jobs: Job[], candidates: Candidate[], pool: PoolPrompt[
       else if (p.prompt !== c.prompt) out.push(`${c.id}: prompt differs from ${c.source}`);
     } else if (c.source !== 'new') out.push(`${c.id}: source must be new or regression-300:<id>`);
   }
+  if (earlier) for (const c of candidates) if (earlier.has(normPrompt(c.prompt))) out.push(`${c.id}: repeats a prompt of an earlier research-mode set`);
+  const used = new Set(earlier ?? []);
   for (const j of jobs) {
     const mine = candidates.filter((c) => c.job === j.id);
+    for (const c of mine) if ((c.grader ?? 'pooled') !== (j.grader ?? 'pooled') && !(c.grader === 'rubric' && (j.grader ?? 'pooled') === 'pooled')) out.push(`${c.id}: grader ${c.grader ?? 'pooled'} but job ${j.id} is ${j.grader}`);
     if (j.blocked) { if (mine.length) out.push(`${j.id}: blocked job has cases`); continue; }
     if (mine.length < newNeeded(j)) out.push(`${j.id}: ${mine.length} new cases, needs ${newNeeded(j)}`);
     const want = heldOutIds(mine.map((c) => c.id));
@@ -157,6 +202,11 @@ export function validate(jobs: Job[], candidates: Candidate[], pool: PoolPrompt[
       }
       const drawn = mine.filter((c) => c.source.startsWith('regression-300:') && poolById.get(c.source.slice(15))?.category === src.category).map((c) => c.source.slice(15));
       if (drawn.length !== src.count) out.push(`${j.id}: ${drawn.length} drawn from ${src.category}, map says ${src.count}`);
+      if (earlier) {
+        const want = drawFromPool(pool, src.category, src.count, used, (src.exclude ?? []).map((x) => x.id));
+        want.forEach((p) => used.add(normPrompt(p.prompt)));
+        if (want.map((p) => p.id).join() !== drawn.join()) out.push(`${j.id}: drawn ${drawn.join(',') || '(none)'} but the rule draws ${want.map((p) => p.id).join(',')} from ${src.category}`);
+      }
     }
   }
   return out;
@@ -177,12 +227,15 @@ export function customerInput(p: { prompt?: string; attachments?: string[]; refe
   return { files, stated: [files, questionIsInput ? `Customer question: ${p.prompt ?? ''}` : '', ref].filter(Boolean).join('\n\n') };
 }
 
-/** SHA-256 of the frozen v3 case list (Eric, 2026-12-15: "Approve all to freeze"). Changing a case is a new version. */
-export const FROZEN_V3_SHA256 = '2c42e6443d830165cc4ef0fd4dab38d0c3ccf02e15652b6d7af693a70d9b6174';
+/**
+ * SHA-256 of the frozen v3 case list (Eric, 2026-12-15: "Approve all to freeze"; then the independent review's
+ * drift and practice/held-out overlap fixes, which Eric's approval covers). Changing a case is a new version.
+ */
+export const FROZEN_V3_SHA256 = 'efb6b573fc47090f0f8b80a6749b7f8bbcfa99126525ca953ae33012cc93790d';
 
 /** Canonical form that FROZEN_V3_SHA256 pins: every graded field of every case, keys sorted, in file order. */
-export function frozenDigest(candidates: Array<Candidate & { reference?: string }>): string {
-  const keys = ['attachments', 'id', 'job', 'prompt', 'reference', 'source', 'split'] as const;
+export function frozenDigest(candidates: Candidate[]): string {
+  const keys = ['attachments', 'grader', 'id', 'job', 'prompt', 'reference', 'source', 'split'] as const;
   const rows = candidates.map((c) => {
     const r: Record<string, unknown> = { ...c };
     return Object.fromEntries(keys.filter((k) => r[k] !== undefined).map((k) => [k, r[k]]));

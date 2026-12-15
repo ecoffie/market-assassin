@@ -29,7 +29,7 @@ Each job's target is 6 cases plus one per 5 real messages, so the jobs customers
 | forecasts | find | 8 | 7 | 0 | 5 | 2 | 7 |
 | set-asides | find | 4 | 6 | 1 | 5 | 2 | 8 |
 | buyers-offices | market | 8 | 7 | 3 | 2 | 2 | 7 |
-| spend-trends | market | 11 | 8 | 1 | 5 | 2 | 8 |
+| spend-trends | market | 7 | 7 | 1 | 5 | 2 | 8 |
 | competition-level | market | 1 | 6 | 5 | 2 | 2 | 9 |
 | incumbents-competitors | market | 5 | 7 | 4 | 1 | 2 | 7 |
 | pricing-rates | market | 3 | 6 | 1 | 4 | 2 | 7 |
@@ -37,7 +37,7 @@ Each job's target is 6 cases plus one per 5 real messages, so the jobs customers
 | teaming | market | 11 | 8 | 0 | 6 | 2 | 8 |
 | events | market | 2 | 6 | 1 | 4 | 2 | 7 |
 | agency-deep-dive | market | 5 | 7 | 1 | 4 | 2 | 7 |
-| contract-vehicles | market | 0 | 6 | 0 | 4 | 2 | 6 |
+| contract-vehicles | market | 4 | 6 | 0 | 4 | 2 | 6 |
 | market-fit | market | 6 | 7 | 0 | 5 | 2 | 7 |
 | acquisition-change | market | 0 | 6 | 0 | 4 | 2 | 6 |
 | award-detail | lookup | 3 | 6 | 2 | 2 | 2 | 6 |
@@ -66,13 +66,30 @@ case; changing one is a new version in a reviewed PR with its reason. Two cases 
 carry a `reference`: the $25,000 SAM.gov synopsis threshold, which a good answer may cite while pointing to small past
 awards instead of live notices. The grader treats a reference like the customer's words: it grounds figures only.
 
+**Review fixes folded into v3 before running** (independent review at e0b56522c; Eric's approval covers them): drift
+words pinned (RC-ADD4 fiscal year 2027, RC-AC1 last two years, RC-SA6 fiscal year 2025), and practice cases that
+shared an agency and trade with a held-out case moved to another target (RC-AC1 USDA IT, RC-OE5 Georgia furniture
+dealer to GSA, RC-T3 Education help desk, RC-BNB1 Arizona landscaping, RC-SR9 VA notice 36C24E27Q0014, RC-F2 Treasury
+cyber, RC-ST4 Energy cyber, RC-CC2 Larkspur, RC-ADD5 USACE Mobile; held-out RC-CL1 moved off Navy Virginia, which an
+action-plan case uses).
+
 **Multi-turn.** `scripts/eval/app-arm/run.mts` now runs cases with `turns` (or the pool's `follow_up_of`) in one chat
 session and grades only the last answer (`src/lib/evals/multi-turn.ts`): evidence is every turn's tool results, an
 earlier answer's text is never evidence, a failed earlier turn fails the case, and session cost is unmeasured if any
 turn's is. Follow-up and saved-search cases will be a v4 addition for Eric's approval; v3 stays as frozen.
 
-**Weighted score.** Each job's pass rate is weighted by its share of real messages (`demandWeights`). A job with no
-measured cases is listed as unmeasured and left out of the weighted score, never counted as zero. Jobs with no real
+**Which grader scores what.** `grade-pooled.mts` scores facts backed by tool results. Four jobs, where a good answer may
+need no tools, are marked `grader: "rubric"` with all their cases: `sled-boundary` (must state the federal-only scope,
+must not report a federal zero as a state zero, must not invent state bids, must not be penalized for calling no
+tools), `capability-statement`, `outreach-email` and `rules-legislation`; plus two self-contained proposal cases
+(RC-PS5, RC-PS7). They run and their transcripts are kept, but grade-pooled lists them under `unscored_rubric` and
+never scores them until a rubric grader exists (next build, on the action-plan blind A/B judge). Use
+`research-coverage.mts --ids practice --grader pooled` for the cases grade-pooled can score.
+
+**Weighted score.** Each job's pass rate is weighted by its share of real messages (`demandWeights`).
+`weightedPassRate` also returns `measured_share`, the share of ALL real demand behind the rate (blocked follow-ups,
+saved searches and action plans are about 31% today), every unmeasured job whatever its weight, and the jobs with no
+real demand (honesty traps etc.) on their own, so a failing zero-weight job stays visible. NaN counts as unmeasured. Jobs with no real
 messages in the window (honesty traps, rules, contract vehicles, acquisition change) are still run and reported on
 their own: they guard against wrong answers, not traffic.
 
