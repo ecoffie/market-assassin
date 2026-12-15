@@ -80,7 +80,7 @@ import { resolveChatActingScope, vaultEmailFor } from '@/lib/chat/chat-acting-sc
 import type { BidderProfile } from '@/lib/proposal/types';
 import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
 import { createContactFilter } from '@/lib/chat/contact-filter';
-import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, anthropicSystemText, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, resolveAnswerReasoningEffort, type PlannerTarget } from '@/lib/chat/planner-config';
+import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, anthropicSystemText, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, openAiCompletionBudget, resolveAnswerReasoningEffort, type PlannerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { stagingModelConfig, STAGING_CONFIG_HEADER, plannerClaudeEffort } from '@/lib/chat/staging-model-config';
 import { customerErrorMessage } from '@/lib/chat/customer-errors';
@@ -3502,7 +3502,7 @@ export async function POST(request: NextRequest) {
           send({
             type: 'trace_usage',
             planner: plannerTraceStep(toolProvider, toolModel, toolUsageForCost, plannerOutputCalls, plannerBilledFailures),
-            answer: { provider: usedProvider, model: usedModel, usage: usageForCost, fallback: answerFallback, finish_reason: finishReason, max_tokens: usedProvider === 'anthropic' ? MAX_TOKENS + CLAUDE_THINKING_HEADROOM : MAX_TOKENS },
+            answer: { provider: usedProvider, model: usedModel, usage: usageForCost, fallback: answerFallback, finish_reason: finishReason, max_tokens: usedProvider === 'anthropic' ? MAX_TOKENS + CLAUDE_THINKING_HEADROOM : openAiCompletionBudget(usedModel, MAX_TOKENS, answerReasoningEffort) },
             answer_attempts: turnTrace.answer_attempts,
             // A planner attempt failed this turn, so another planner (e.g. gpt-4o on a Claude arm) planned some of it.
             planner_attempts: turnTrace.planner_attempts,
