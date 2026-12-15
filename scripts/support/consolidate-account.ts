@@ -29,7 +29,7 @@ import { getWorkspaceId } from '../../src/lib/app/workspace';
 import { VAULT_STORAGE_BUCKET } from '../../src/lib/vault/vault-data';
 import { acquireVaultWriteLease, captureVaultEpoch, vaultFenceRefusal } from '../../src/lib/vault/write-fence';
 import {
-  mergeList, newManifest, norm, oversizedPlanLists, planPipelineRow, rekeyStoragePath, runConsolidation,
+  MAX_PLAN_IDS, mergeList, newManifest, norm, overlappingNotices, oversizedPlanLists, planPipelineRow, rekeyStoragePath, runConsolidation,
   type Db, type Entitlements, type Filter, type Manifest, type Plan, type PlannedFile, type VaultFence,
 } from '../../src/lib/support/account-consolidation';
 
@@ -224,6 +224,11 @@ async function buildPlan(from: string, to: string, approvedWorkspace: string | n
   if (filesPlanned.some((f) => !f.dst)) throw new Error('a Vault path is outside the source prefix: refusing');
 
   const pipe = await must<Plan['pipeline']['original']>(sb.from('user_pipeline').select('id, user_email, owner_email, workspace_id').eq('user_email', from).range(0, 999), 'read pipeline');
+  const srcNotices = await must<{ notice_id: string | null }[]>(sb.from('user_pipeline').select('notice_id').eq('user_email', from).range(0, 999), 'read source notices');
+  const dstNotices = await must<{ notice_id: string | null }[]>(sb.from('user_pipeline').select('notice_id').eq('user_email', to).range(0, 999), 'read destination notices');
+  if (dstNotices.length >= MAX_PLAN_IDS) throw new Error('destination pipeline too large to check for overlap: refusing');
+  const overlap = overlappingNotices(srcNotices.map((r) => r.notice_id), dstNotices.map((r) => r.notice_id));
+  if (overlap.length) throw new Error(`both accounts track ${overlap.length} of the same notices: merge those pursuits by hand`);
   const patches = pipe.map((r) => planPipelineRow(r, from, to, approvedWorkspace));
   const pipeIds = pipe.map((r) => r.id);
   const documents = pipeIds.length

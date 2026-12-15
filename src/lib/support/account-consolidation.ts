@@ -187,6 +187,13 @@ export function oversizedPlanLists(plan: Plan, max = MAX_PLAN_IDS): string[] {
   return Object.entries(lists).filter(([, n]) => n >= max).map(([k, n]) => `${k}=${n}`);
 }
 
+/** Notice ids tracked by both accounts. `user_pipeline` is UNIQUE (user_email, notice_id), so any overlap would
+ * fail the pipeline step after everything before it had moved; preflight refuses instead (merge by hand). */
+export function overlappingNotices(source: Array<string | null>, destination: Array<string | null>): string[] {
+  const dst = new Set(destination.filter((n): n is string => !!n));
+  return [...new Set(source.filter((n): n is string => !!n && dst.has(n)))];
+}
+
 export const STEPS = ['pro-on', 'settings', 'business-profile', 'watchlist', 'vault', 'pipeline', 'verify', 'pro-off'] as const;
 export type Step = (typeof STEPS)[number];
 
@@ -303,8 +310,15 @@ export async function runConsolidation(manifest: Manifest, deps: RunDeps): Promi
     await done(current);
 
     current = 'settings';
+    // Merge onto the destination's CURRENT lists, never the plan-time snapshot: a resume after the user edited their
+    // targeting must keep those edits. Verify still requires every planned value to be present.
+    const [live] = await db.select<{ naics_codes: string[] | null; psc_codes: string[] | null; keywords: string[] | null }>(
+      'user_notification_settings', 'naics_codes, psc_codes, keywords', { eq: { id: plan.settings.id } });
+    if (!live) throw new Error('destination settings row is gone');
     await db.update('user_notification_settings', {
-      naics_codes: plan.settings.naics_codes, psc_codes: plan.settings.psc_codes, keywords: plan.settings.keywords,
+      naics_codes: mergeList(live.naics_codes, plan.settings.naics_codes),
+      psc_codes: mergeList(live.psc_codes, plan.settings.psc_codes),
+      keywords: mergeList(live.keywords, plan.settings.keywords),
     }, { eq: { id: plan.settings.id } });
     await done(current);
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_PLAN_IDS, mergeList, newManifest, oversizedPlanLists, planPipelineRow, rekeyStoragePath, runConsolidation, verifyPlan,
+  MAX_PLAN_IDS, mergeList, newManifest, overlappingNotices, oversizedPlanLists, planPipelineRow, rekeyStoragePath, runConsolidation, verifyPlan,
   type Db, type Entitlements, type Filter, type Manifest, type Plan, type RunDeps,
 } from './account-consolidation';
 
@@ -171,6 +171,21 @@ describe('runConsolidation', () => {
     expect(Object.keys(m.progress)).toEqual(['pro-on', 'settings', 'business-profile', 'watchlist', 'vault', 'pipeline', 'verify', 'pro-off']);
   });
 
+  it('a resume keeps targeting the destination added after the first attempt', async () => {
+    const h = harness();
+    h.store.failOn('saved_searches');
+    const m = newManifest(plan());
+    await expect(runConsolidation(m, h.deps)).rejects.toThrow();
+    const row = h.store.tables.user_notification_settings[0];
+    row.keywords = [...(row.keywords as string[]), 'solar'];
+    row.naics_codes = [...(row.naics_codes as string[]), '9'];
+    await runConsolidation(m, h.deps);
+    expect(h.store.tables.user_notification_settings[0]).toMatchObject({
+      naics_codes: ['1', '2', '9'], psc_codes: ['R499'], keywords: ['roofing', 'solar'],
+    });
+    expect(h.ent.calls.at(-1)).toBe(`revoke:${FROM}`);
+  });
+
   it('pipeline parents move but documents fail: no revoke; a resume moves the documents from the planned ids', async () => {
     const h = harness();
     h.store.failOn('pursuit_documents', 1);
@@ -227,5 +242,12 @@ describe('oversizedPlanLists', () => {
     p.watchlist.snapshots = Array.from({ length: MAX_PLAN_IDS }, (_, i) => `s${i}`);
     p.vault.rows.user_team_members = Array.from({ length: 1000 }, (_, i) => `t${i}`);
     expect(oversizedPlanLists(p)).toEqual([`watchlist.snapshots=${MAX_PLAN_IDS}`, 'vault.user_team_members=1000']);
+  });
+});
+
+describe('overlappingNotices', () => {
+  it('finds notices both accounts track, once each, ignoring nulls', () => {
+    expect(overlappingNotices(['n1', 'n2', null, 'n2'], ['n2', null, 'n3'])).toEqual(['n2']);
+    expect(overlappingNotices(['n1'], [])).toEqual([]);
   });
 });
