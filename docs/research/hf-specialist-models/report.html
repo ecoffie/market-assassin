@@ -693,7 +693,7 @@
     <p class="section-desc" id="scoreSync"></p>
     <script type="application/json" id="studyData">
 {
- "synced": "2026-12-15 from PR 3454 head (candidates.json, ledger, run folders; P4d build)",
+ "synced": "2026-12-15 from PR 3454 head (candidates.json, ledger, run folders; P4d build, P4b arms 2-3)",
  "experiments": [
   {
    "id": "P1",
@@ -808,9 +808,9 @@
    "job": "Answer checking",
    "models": "granite-guardian-4.1-8b (2 arms)",
    "by": "agy",
-   "v": "open",
-   "nums": "Runner ready; waits on Eric's go.",
-   "run": ""
+   "v": "not_met",
+   "nums": "Entity rubric caught 1/74 (AUC 0.65), built-in groundedness 2/74 (AUC 0.59); 8.5 s/answer. Off-the-shelf checkers closed: 0 of 7 met.",
+   "run": "runs/2026-12-15/hf-p4b-arms2-3/"
   },
   {
    "id": "P3",
@@ -2071,7 +2071,7 @@
   updateBudget();
 
 {
-  const S={"Prior-Labs/TabPFN-v2-clf": ["fail", "P1/P1b not met"], "answerdotai/ModernBERT-large": ["untested", "base size tested in P2: not met"], "jhu-clsp/ettin-encoder-400m": ["untested", "encoder untested; ettin rerankers were distilled from an excluded Qwen2 model"], "microsoft/deberta-v3-large": ["untested", "base size tested in P2: not met"], "microsoft/deberta-v3-base": ["fail", "P2 not met"], "ibm-granite/granite-docling-v2-500m": ["pass", "P5 part A met (narrow)"], "urchade/gliner_large-v2.1": ["fail", "P4: 78% false alarms"], "vectara/hallucination_evaluation_model": ["fail", "P4: AUC 0.65"], "ibm-granite/granite-guardian-4.1-8b": ["pending", "P4b arms not run; 3.3 failed in P4c"], "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct": ["fail", "v1.1 failed P4c; CC-BY-NC, cannot ship"]};
+  const S={"Prior-Labs/TabPFN-v2-clf": ["fail", "P1/P1b not met"], "answerdotai/ModernBERT-large": ["untested", "base size tested in P2: not met"], "jhu-clsp/ettin-encoder-400m": ["untested", "encoder untested; ettin rerankers were distilled from an excluded Qwen2 model"], "microsoft/deberta-v3-large": ["untested", "base size tested in P2: not met"], "microsoft/deberta-v3-base": ["fail", "P2 not met"], "ibm-granite/granite-docling-v2-500m": ["pass", "P5 part A met (narrow)"], "urchade/gliner_large-v2.1": ["fail", "P4: 78% false alarms"], "vectara/hallucination_evaluation_model": ["fail", "P4: AUC 0.65"], "ibm-granite/granite-guardian-4.1-8b": ["fail", "P4b arms 2-3 not met (1-2 of 74 caught)"], "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct": ["fail", "v1.1 failed P4c; CC-BY-NC, cannot ship"]};
   const L={pass:['tag-green','Passed'],fail:['tag-red','Failed'],pending:['tag-amber','Pending'],untested:['tag-blue','Untested']};
   document.querySelectorAll('.model-item').forEach(m=>{
     const b=m.querySelector('[data-copy]'), box=m.querySelector('.model-badges'); if(!b||!box) return;

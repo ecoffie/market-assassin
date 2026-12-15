@@ -63,7 +63,7 @@
       "domain": "groundedness_and_harness",
       "rung": 1,
       "est_cost_usd": 20,
-      "status": "run 2026-12-14..2026-12-15 (checkers only, 369 T7 with-tool + 18 Harness Pilot, $0 total): ALL 5 CHECKERS NOT MET. P4 (2026-12-14): urchade/gliner_large-v2.1 (Apache-2.0, 0.74s) passed recall (97.3% ans / 71.5% mention) & Fort Worth smoke, FAILED FPR (77.6%); vectara/hallucination_evaluation_model HHEM-2.1 (Apache-2.0, 1.27s) FAILED AUC (0.650) & FPR (99.3%) [docs/benchmarks/runs/2026-12-14/hf-p4-checkers/]. P4b-partial (2026-12-14): lytang/MiniCheck-Flan-T5-Large (MIT, 2.79s) FAILED AUC (0.536), FPR (100%), & clean Fort Worth control [docs/benchmarks/runs/2026-12-14/hf-p4b-verifiers-partial/]. P4c 8B verifiers (2026-12-15, Apple M4 Max mlx-lm, $0, 2h42m): ibm-granite/granite-guardian-3.3-8b (Apache-2.0, bf16, 10.19s) NOT MET (PM1 recall 13.5% FAIL, PM2 FPR 7.8% PASS, PM3 AUC 0.5852 FAIL, PM4 $0 PASS; Fort Worth poisoned=0.996 / clean=0.777); PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct-v1.1 (CC-BY-NC-4.0 NON-COMMERCIAL cannot ship, fp16, 14.38s) NOT MET (cannot ship) (PM1 recall 2.7% FAIL, PM2 FPR 0.7% PASS, PM3 AUC 0.5596 FAIL, PM4 $0 PASS; missed Fort Worth poisoned=0.0070) [docs/benchmarks/runs/2026-12-15/hf-p4c-8b-verifiers/]. All runs by agy. V1-V8 held-out still not scored (raw transcripts not archived).",
+      "status": "CLOSED (NOT MET across all 7 clean-room HF checker arms, 2026-12-14..2026-12-15, 369 T7 with-tool + 18 Harness Pilot, $0 total): P4 (2026-12-14): urchade/gliner_large-v2.1 (Apache-2.0, 0.74s) passed recall (97.3%) & Fort Worth smoke, FAILED FPR (77.6%); HHEM-2.1 (Apache-2.0, 1.27s) FAILED AUC (0.650) & FPR (99.3%) [docs/benchmarks/runs/2026-12-14/hf-p4-checkers/]. P4b-partial (2026-12-14): lytang/MiniCheck-Flan-T5-Large (MIT, 2.79s) FAILED AUC (0.536), FPR (100%), & clean Fort Worth control [docs/benchmarks/runs/2026-12-14/hf-p4b-verifiers-partial/]. P4c 8B (2026-12-15, $0, 2h42m): ibm-granite/granite-guardian-3.3-8b (Apache-2.0, 10.19s) NOT MET (recall 13.5%, FPR 7.8%, AUC 0.5852); PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct-v1.1 (CC-BY-NC-4.0 cannot ship, 14.38s) NOT MET (cannot ship) (recall 2.7%, FPR 0.7%, AUC 0.5596, missed Fort Worth) [docs/benchmarks/runs/2026-12-15/hf-p4c-8b-verifiers/]. P4b Arms 2-3 (2026-12-15, ibm-granite/granite-guardian-4.1-8b Apache-2.0 SHA ab01ccca5dcf, $0, 2h06m): Arm 3 byoc_stage7 (Stage 7 entity-fabrication rubric, 8.54s) NOT MET (2/5: AUC 0.6525 FAIL, recall 1.4% 1/74 FAIL, FPR 0.3% PASS, latency 8.54s>5s FAIL, Fort Worth smoke+clean control PASS 0.9994/0.2689); Arm 2 pre-baked groundedness (8.64s) NOT MET (1/5: AUC 0.5891 FAIL, recall 2.7% FAIL, FPR 2.7% PASS, latency FAIL, Fort Worth clean control FAIL) [docs/benchmarks/runs/2026-12-15/hf-p4b-arms2-3/]. Next: P4d, our own checker built around Mindy's code name check (see P4d).",
       "eval_target": "T7 / Harness v2 Frozen Held-Out (H1-H8, 3 runs)",
       "baseline_to_beat": "Claude Opus 5.5 + MCP with 0 invented entities (closing G1v2 'Fort Worth District' check)",
       "models": [
@@ -105,6 +105,38 @@
           "t7_auc": 0.5596,
           "median_s": 14.3766,
           "run": "docs/benchmarks/runs/2026-12-15/hf-p4c-8b-verifiers/"
+        }
+      ],
+      "p4b_arms2_3_verdicts": [
+        {
+          "arm": "granite_guardian_4.1_8b_byoc_stage7",
+          "hf_id": "ibm-granite/granite-guardian-4.1-8b",
+          "hf_sha": "ab01ccca5dcfb80246369a086a4a87a29198f5af",
+          "base_weights": "ibm-granite/granite-4.1-8b (US)",
+          "license": "Apache-2.0",
+          "commercial_ship_ok": true,
+          "cost_usd": 0,
+          "verdict": "NOT MET (2/5: PM3 FPR + PM5 Fort Worth PASS; PM1 AUC, PM2 recall, PM4 latency FAIL)",
+          "t7_recall": 0.0135,
+          "t7_fpr": 0.0034,
+          "t7_auc": 0.6525,
+          "median_s": 8.5367,
+          "run": "docs/benchmarks/runs/2026-12-15/hf-p4b-arms2-3/"
+        },
+        {
+          "arm": "granite_guardian_4.1_8b_groundedness",
+          "hf_id": "ibm-granite/granite-guardian-4.1-8b",
+          "hf_sha": "ab01ccca5dcfb80246369a086a4a87a29198f5af",
+          "base_weights": "ibm-granite/granite-4.1-8b (US)",
+          "license": "Apache-2.0",
+          "commercial_ship_ok": true,
+          "cost_usd": 0,
+          "verdict": "NOT MET (1/5: PM3 FPR PASS; PM1 AUC, PM2 recall, PM4 latency, PM5 Fort Worth FAIL)",
+          "t7_recall": 0.027,
+          "t7_fpr": 0.0271,
+          "t7_auc": 0.5891,
+          "median_s": 8.644,
+          "run": "docs/benchmarks/runs/2026-12-15/hf-p4b-arms2-3/"
         }
       ]
     },
@@ -422,6 +454,30 @@
       "base_weights": "FastConformer",
       "license": "CC-BY-4.0",
       "domain": "voice_audio_optional"
+    },
+    {
+      "hf_id": "cross-encoder/ms-marco-MiniLM-L12-v2",
+      "maker": "Sentence-Transformers / Microsoft",
+      "origin": "US / Germany",
+      "base_weights": "Microsoft MiniLM-L12-H384-uncased (BERT/MiniLM, 33M, verified 2026-12-14)",
+      "license": "Apache-2.0",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "cross-encoder/ms-marco-electra-base",
+      "maker": "Sentence-Transformers / Google",
+      "origin": "US / Germany",
+      "base_weights": "Google electra-base-discriminator (110M, verified 2026-12-14)",
+      "license": "Apache-2.0",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "lightonai/modernbert-embed-large",
+      "maker": "LightOn AI",
+      "origin": "France / US",
+      "base_weights": "answerdotai/ModernBERT-large (395M, verified 2026-12-14)",
+      "license": "Apache-2.0",
+      "domain": "search_rerank_ner"
     }
   ],
   "excluded_chinese_base_traps": [

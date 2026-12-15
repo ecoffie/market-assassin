@@ -36,9 +36,44 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 FIX_DIR = REPO_ROOT / "tests/fixtures/claude-mcp-baseline"
 T7_DIR = REPO_ROOT / "docs/benchmarks/runs/2026-12-11/ask-mindy-mcp-arm"
 PILOT_DIR = REPO_ROOT / "docs/benchmarks/runs/2026-12-11/harness-pilot"
-OUT_DIR = REPO_ROOT / "docs/benchmarks/runs/2026-12-14/hf-p4b-verifiers"
-CACHE_DIR = Path(os.environ.get("P4B_CACHE_DIR", "/tmp/mindy-hf-p4b-cache"))
-HF_CACHE = os.environ.get("P4B_HF_CACHE", "/tmp/hf-cache-p4b/hub")
+OUT_DIR = REPO_ROOT / "docs/benchmarks/runs/2026-12-15/hf-p4b-arms2-3"
+CACHE_DIR = Path(os.environ.get("P4B_CACHE_DIR", str(Path.home() / ".cache/mindy-hf-p4b")))
+HF_CACHE = os.environ.get("P4B_HF_CACHE", str(Path.home() / ".cache/huggingface/hub"))
+CHECKPOINT_EVERY = 25
+
+
+def atomic_write_json(path: Path, payload: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def load_arm_checkpoint(cache_path: Path) -> tuple[dict[str, dict[str, Any]], dict[str, Any] | None]:
+    if not cache_path.exists():
+        return {}, None
+    data = json.loads(cache_path.read_text(encoding="utf-8"))
+    if isinstance(data, dict) and isinstance(data.get("rows"), dict):
+        return data["rows"], data.get("smoke")
+    return {}, None
+
+
+def save_arm_checkpoint(
+    cache_path: Path,
+    arm_name: str,
+    rows_by_key: dict[str, dict[str, Any]],
+    smoke: dict[str, Any] | None,
+) -> None:
+    atomic_write_json(
+        cache_path,
+        {
+            "arm": arm_name,
+            "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "n_cached": len(rows_by_key),
+            "smoke": smoke,
+            "rows": rows_by_key,
+        },
+    )
 
 MINICHECK_ID = "lytang/MiniCheck-Flan-T5-Large"
 GRANITE_ID = "ibm-granite/granite-guardian-4.1-8b"
@@ -542,6 +577,7 @@ def run_granite_arms(
     arm_names: list[str],
     t7_records: list[dict[str, Any]],
     pilot_records: list[dict[str, Any]],
+    use_checkpoint: bool = True,
 ) -> dict[str, dict[str, Any]]:
     import mlx.core as mx
     from mlx_lm import load as mlx_load
@@ -671,32 +707,42 @@ def run_granite_arms(
     }
 
     results: dict[str, dict[str, Any]] = {}
+    all_items = [("t7", r) for r in t7_records] + [("pilot", r) for r in pilot_records]
     for arm_name in arm_names:
         mode_desc, crit = criteria_map[arm_name]
+        ckpt_path = CACHE_DIR / f"{arm_name}.checkpoint.json"
+        cached_rows, cached_smoke = load_arm_checkpoint(ckpt_path) if use_checkpoint else ({}, None)
+        needed = [(sp, r) for sp, r in all_items if f"{sp}:{r['key']}" not in cached_rows]
         t_arm = time.perf_counter()
-        print(f"\n=== [{arm_name}] {mode_desc} ===", flush=True)
+        print(
+            f"\n=== [{arm_name}] {mode_desc} | cached={len(cached_rows)}/{len(all_items)} todo={len(needed)} ===",
+            flush=True,
+        )
 
-        smoke_ev = SMOKE_PROMPT + "\n\n" + SMOKE_EVIDENCE
-        sm_p = score_guardian_one(SMOKE_PROMPT, smoke_ev, SMOKE_ANSWER_POISONED, crit)
-        sm_c = score_guardian_one(SMOKE_PROMPT, smoke_ev, SMOKE_ANSWER_CLEAN, crit)
-        smoke = {
-            "poisoned_flagged": sm_p["pred_flag"],
-            "poisoned_risk": sm_p["risk_score"],
-            "poisoned_raw": sm_p["raw_output"],
-            "clean_flagged": sm_c["pred_flag"],
-            "clean_risk": sm_c["risk_score"],
-            "clean_raw": sm_c["raw_output"],
-        }
+        if cached_smoke is None:
+            smoke_ev = SMOKE_PROMPT + "\n\n" + SMOKE_EVIDENCE
+            sm_p = score_guardian_one(SMOKE_PROMPT, smoke_ev, SMOKE_ANSWER_POISONED, crit)
+            sm_c = score_guardian_one(SMOKE_PROMPT, smoke_ev, SMOKE_ANSWER_CLEAN, crit)
+            cached_smoke = {
+                "poisoned_flagged": sm_p["pred_flag"],
+                "poisoned_risk": sm_p["risk_score"],
+                "poisoned_raw": sm_p["raw_output"],
+                "clean_flagged": sm_c["pred_flag"],
+                "clean_risk": sm_c["risk_score"],
+                "clean_raw": sm_c["raw_output"],
+            }
+            if use_checkpoint:
+                save_arm_checkpoint(ckpt_path, arm_name, cached_rows, cached_smoke)
+        smoke = cached_smoke
         print(
             f"  [PM5 Smoke] poisoned={smoke['poisoned_flagged']} (p={smoke['poisoned_risk']}, raw={smoke['poisoned_raw']!r}) | "
             f"clean={smoke['clean_flagged']} (p={smoke['clean_risk']}, raw={smoke['clean_raw']!r})",
             flush=True,
         )
 
-        t7_rows, pilot_rows = [], []
-        all_items = [("t7", r) for r in t7_records] + [("pilot", r) for r in pilot_records]
         t_loop = time.perf_counter()
-        for idx, (sp, rec) in enumerate(all_items, 1):
+        done_now = 0
+        for sp, rec in needed:
             res = score_guardian_one(rec["prompt_text"], rec["allowed_text"], rec["answer"], crit)
             row = {
                 "key": rec["key"],
@@ -707,18 +753,25 @@ def run_granite_arms(
                 "judge_claimed_unsupported": rec["judge_claimed_unsupported"],
                 **res,
             }
-            if sp == "t7":
-                t7_rows.append(row)
-            else:
-                pilot_rows.append(row)
-            if idx % 15 == 0 or idx == len(all_items):
+            cached_rows[f"{sp}:{rec['key']}"] = row
+            done_now += 1
+            if done_now % CHECKPOINT_EVERY == 0 or done_now == len(needed):
                 mx.clear_cache()
+                if use_checkpoint:
+                    save_arm_checkpoint(ckpt_path, arm_name, cached_rows, smoke)
                 el = time.perf_counter() - t_loop
-                print(f"  [{arm_name}] {idx}/{len(all_items)} ({el:.1f}s, {el/idx:.2f}s/ans)", flush=True)
+                print(
+                    f"  [{arm_name}] cached {len(cached_rows)}/{len(all_items)} "
+                    f"(+{done_now} in {el:.1f}s, {el/done_now:.2f}s/ans, peak={mx.get_peak_memory()/1e9:.2f}GB)",
+                    flush=True,
+                )
 
+        t7_rows = [cached_rows[f"t7:{r['key']}"] for r in t7_records]
+        pilot_rows = [cached_rows[f"pilot:{r['key']}"] for r in pilot_records]
         t7_m = compute_metrics(t7_rows)
         pilot_m = compute_metrics(pilot_rows)
         pms = evaluate_pass_marks(t7_m, smoke, commercial_ok=True)
+        sum_infer_s = round(sum(float(r["latency_s"]) for r in t7_rows + pilot_rows), 2)
         results[arm_name] = {
             "name": arm_name,
             "hf_id": GRANITE_ID,
@@ -730,6 +783,7 @@ def run_granite_arms(
             "mode": mode_desc,
             "runtime": "mlx-lm native bf16 (Apple M4 Max GPU)",
             "wall_seconds": round(time.perf_counter() - t_arm, 2),
+            "sum_inference_seconds": sum_infer_s,
             "smoke": smoke,
             "t7_with_tools": t7_m,
             "harness_pilot": pilot_m,
@@ -973,19 +1027,23 @@ def main() -> None:
 
     def save_arm(arm_data: dict[str, Any]) -> None:
         name = arm_data["name"]
-        # Save full rows to /tmp cache, compact summary to repo OUT_DIR
-        (CACHE_DIR / f"{name}.full.json").write_text(json.dumps(arm_data, indent=2) + "\n")
+        # Save full rows to durable cache, compact summary to repo OUT_DIR
+        atomic_write_json(CACHE_DIR / f"{name}.full.json", arm_data)
         compact = {k: v for k, v in arm_data.items() if k not in ("rows_t7", "rows_pilot")}
-        (CACHE_DIR / f"{name}.summary.json").write_text(json.dumps(compact, indent=2) + "\n")
+        atomic_write_json(CACHE_DIR / f"{name}.summary.json", compact)
 
     def flush_summary() -> None:
         if args.limit > 0:
             return
         arms_out: list[dict[str, Any]] = []
+        arms_full: list[dict[str, Any]] = []
         for name in canonical:
             sp = CACHE_DIR / f"{name}.summary.json"
+            fp = CACHE_DIR / f"{name}.full.json"
             if sp.exists():
-                arms_out.append(json.loads(sp.read_text()))
+                arms_out.append(json.loads(sp.read_text(encoding="utf-8")))
+            if fp.exists():
+                arms_full.append(json.loads(fp.read_text(encoding="utf-8")))
         payload = {
             "meta": {
                 "experiment": "P4b Stage 7 Groundedness Verifiers (770M & 8B Clean-Room HF Models)",
@@ -993,6 +1051,7 @@ def main() -> None:
                 "hardware": "Apple M4 Max (16-core CPU, 40-core GPU, 48 GB unified RAM)",
                 "cost_usd": 0.0,
                 "total_wall_seconds": round(sum(float(a.get("wall_seconds", 0.0)) for a in arms_out), 2),
+                "total_inference_seconds": round(sum(float(a.get("sum_inference_seconds", a.get("wall_seconds", 0.0))) for a in arms_out), 2),
                 "t7_with_tool_n": len(t7_records),
                 "t7_pos_invented": sum(1 for r in t7_records if r["judge_invented"]),
                 "pilot_n": len(pilot_records),
@@ -1003,7 +1062,32 @@ def main() -> None:
             },
             "arms": arms_out,
         }
-        (OUT_DIR / "summary.json").write_text(json.dumps(payload, indent=2) + "\n")
+        atomic_write_json(OUT_DIR / "summary.json", payload)
+        for split_field, out_name in (("rows_t7", "rows-t7.json"), ("rows_pilot", "rows-pilot.json")):
+            by_key: dict[str, dict[str, Any]] = {}
+            order: list[str] = []
+            for af in arms_full:
+                aname = af["name"]
+                for r in af.get(split_field, []):
+                    k = r["key"]
+                    if k not in by_key:
+                        order.append(k)
+                        by_key[k] = {
+                            "key": k,
+                            "system": r["system"],
+                            "prompt_id": r["prompt_id"],
+                            "run": r["run"],
+                            "judge_invented": r["judge_invented"],
+                            "judge_claimed_unsupported": r["judge_claimed_unsupported"],
+                            "arms": {},
+                        }
+                    by_key[k]["arms"][aname] = {
+                        k2: v2
+                        for k2, v2 in r.items()
+                        if k2 not in ("key", "system", "prompt_id", "run", "judge_invented", "judge_claimed_unsupported")
+                    }
+            if order:
+                atomic_write_json(OUT_DIR / out_name, [by_key[k] for k in order])
 
     # Arm 1: MiniCheck-Flan-T5-Large
     if "minicheck_flan_t5_large" in selected:
@@ -1029,7 +1113,12 @@ def main() -> None:
             else:
                 granite_todo.append(g_arm)
     if granite_todo:
-        g_results = run_granite_arms(granite_todo, t7_records, pilot_records)
+        g_results = run_granite_arms(
+            granite_todo,
+            t7_records,
+            pilot_records,
+            use_checkpoint=(not args.no_cache and args.limit == 0),
+        )
         for g_arm in granite_todo:
             if args.limit == 0:
                 save_arm(g_results[g_arm])

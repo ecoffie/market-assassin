@@ -973,6 +973,18 @@ Held-back score pending (Tester). Note: the code name check already beats every 
 97.3% / 77.6%; Granite Guardian 3.3 13.5% / 7.8%); most remaining false alarms are real places the judge is
 inconsistent about (Fort Liberty: invented in 4 answers, fine in 14).
 
+### Hugging Face specialist models, P4b arms 2-3: Granite Guardian 4.1 8B (2026-12-15, run by agy)
+Frozen plan `docs/research/hf-specialist-models/p4b-plan.md` (5a0ef4d1). `ibm-granite/granite-guardian-4.1-8b` (Apache-2.0,
+sha ab01ccca, base granite-4.1-8b), M4 Max mlx-lm bf16, $0, 2h06m. 369 T7 with-tool answers (74 invented / 295 clean):
+
+| Arm | Caught | False alarms | AUC | s/answer | Verdict |
+|---|---|---|---|---|---|
+| Stage 7 entity rubric (BYOC) | 1/74 | 1/295 | 0.653 | 8.5 | NOT MET (2/5) |
+| Built-in groundedness | 2/74 | 8/295 | 0.589 | 8.6 | NOT MET (1/5; clean Fort Worth control flagged) |
+
+Re-computed from `rows-t7.json` by Claude: match. 25 answers were cut to fit the context. Off-the-shelf checker track
+closed: 0 of 7 arms (P4, P4b, P4c) met their bars. Next is P4d, our own checker around the code name check.
+
 ### Hugging Face specialist models, P4b (partial) and P4c: groundedness verifiers (2026-12-14/15, run by agy)
 
 Run by agy (Antigravity) on Eric's Mac Studio (M4 Max), $0, copied unchanged from agy commits `5a0ef4d1`, `97005870`,
@@ -1108,6 +1120,7 @@ pre-filter. That agrees with the smoke test above.
 
 ## Log
 
+- 2026-12-15: HF specialist P4b Arms 2–3 (`ibm-granite/granite-guardian-4.1-8b`, `Apache-2.0`, base `ibm-granite/granite-4.1-8b`, HF SHA `ab01ccca5dcf`, Apple M4 Max `mlx-lm` native `bf16`, offline, $0, `2h 06m 23s`, frozen plan `5a0ef4d1a` on 369 T7 with-tool + 18 Harness Pilot): **NOT MET on both arms — P4 made-up-names checker track CLOSED (`0/7` HF checkers passed)**. Arm 3 `byoc_stage7` (Stage 7 invented-entity rubric, ran first, `62m 47s`): **NOT MET (2/5)** — PM1 AUC **0.6525** FAIL (`>=0.80`; non-truncated `0.6557`; best HF checker AUC & `41.9%` diag TPR at `<=20%` FPR), PM2 native recall **1.4%** (`1/74`) FAIL (`>=70%`), PM3 FPR **0.3%** (`1/295`) PASS, PM4 median **8.54 s/ans** (`p90 16.23s`) FAIL (`<=5.0s`, expected pre-run), PM5 Fort Worth smoke + clean control **PASS** (`0.9994` / `0.2689`, only arm of 7 to pass both). Arm 2 `groundedness` (pre-baked, ran second, `63m 37s`): **NOT MET (1/5)** — PM1 AUC **0.5891** FAIL, PM2 recall **2.7%** (`2/74`) FAIL, PM3 FPR **2.7%** (`8/295`) PASS, PM4 median **8.64 s/ans** (`p90 18.10s`) FAIL, PM5 **FAIL** (`0.99999` / `0.6225`). The BYOC rubric lifted AUC `+0.063` and fixed the short Fort Worth clean control, but `P(yes)` stayed compressed near `0.014` over 6K–16K JSON payloads. Outputs: `docs/benchmarks/runs/2026-12-15/hf-p4b-arms2-3/`. (agy run; pulled into PR 3454, numbers re-computed from rows-t7.json: match. 25 of 369 prompts were cut to fit the model window.)
 - 2026-12-15: HF specialist P4d build (Claude, container CPU, $0): our own checker around the code name check, build split 248 answers: 88.4% caught, false alarms 33.2% -> 18.0% (code steps 19.0%, GLiNER on leftovers -2 answers). Plan frozen in p4d-plan.md; held-back 139 not yet scored.
 - 2026-12-15: HF specialist P4c (agy, 8B groundedness judges on the 369 archived T7 answers, M4 Max, $0, 2h43m): NOT MET. granite-guardian-3.3-8b caught 10/74 invented answers, 7.8% false alarms, AUC 0.585; Lynx-8B v1.1 (non-commercial) 2/74, 0.7%, AUC 0.560. Also P4b partial (agy, 12-14): MiniCheck-Flan-T5-Large AUC 0.536, flagged all 295 clean answers; arms 2-4 not run (Mac shut down).
 - 2026-12-14: HF specialist P2 (agy, T4 follow-on cross-encoders, trained on dev109 only, M4 Max MPS, $0): NOT MET on both arms. Fine-tuned ModernBERT-base / deberta-v3-base Top-1 51 / 50 of 57 post-cutoff vs production 48; Arm B best 3/17 rescued, 0 wrong (bar 5). No-neural logistic led on holdout (33/42).

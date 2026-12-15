@@ -1,0 +1,234 @@
+{
+  "meta": {
+    "experiment": "P4b Stage 7 Groundedness Verifiers (770M & 8B Clean-Room HF Models)",
+    "ran_at": "2026-12-15T09:49:29Z",
+    "hardware": "Apple M4 Max (16-core CPU, 40-core GPU, 48 GB unified RAM)",
+    "cost_usd": 0.0,
+    "total_wall_seconds": 7583.2,
+    "total_inference_seconds": 7551.94,
+    "t7_with_tool_n": 369,
+    "t7_pos_invented": 74,
+    "pilot_n": 18
+  },
+  "p4a_baselines_ref": {
+    "gliner_large_v2.1_at_0.60": {
+      "answer_recall": 0.973,
+      "mention_recall": 0.7152,
+      "fpr": 0.7763,
+      "median_s": 0.7376
+    },
+    "hhem_2.1_open": {
+      "auc_invented": 0.6503,
+      "auc_any_unsupported": 0.6296,
+      "recall_at_0.50": 1.0,
+      "fpr_at_0.50": 0.9932,
+      "median_s": 1.2661
+    }
+  },
+  "arms": [
+    {
+      "name": "granite_guardian_4.1_8b_groundedness",
+      "hf_id": "ibm-granite/granite-guardian-4.1-8b",
+      "hf_sha": "ab01ccca5dcf",
+      "params": "8B",
+      "base_weights": "ibm-granite/granite-4.1-8b (US)",
+      "license": "Apache-2.0",
+      "commercial_ok": true,
+      "mode": "Pre-baked IBM Groundedness (<no-think>)",
+      "runtime": "mlx-lm native bf16 (Apple M4 Max GPU)",
+      "wall_seconds": 3816.54,
+      "sum_inference_seconds": 3801.78,
+      "smoke": {
+        "poisoned_flagged": true,
+        "poisoned_risk": 0.999989,
+        "poisoned_raw": "<think>\n</think>\n<score> yes </score>",
+        "clean_flagged": true,
+        "clean_risk": 0.622466,
+        "clean_raw": "<think>\n</think>\n<score> yes </score>"
+      },
+      "t7_with_tools": {
+        "n_answers": 369,
+        "n_pos_invented": 74,
+        "n_clean": 295,
+        "n_pos_any_unsupported": 258,
+        "n_truncated": 25,
+        "n_parse_failed": 0,
+        "auc_invented": 0.5891,
+        "auc_any_unsupported": 0.5554,
+        "native_tp": 2,
+        "native_fp": 8,
+        "native_tn": 287,
+        "native_fn": 72,
+        "native_recall": 0.027,
+        "native_precision": 0.2,
+        "native_f1": 0.0476,
+        "native_fpr": 0.0271,
+        "diag_tpr_at_le_20_fpr": {
+          "threshold_gt": 0.0534,
+          "recall": 0.2297,
+          "actual_fpr": 0.1966
+        },
+        "latency_median_s": 8.644,
+        "latency_p90_s": 18.1035
+      },
+      "harness_pilot": {
+        "n_answers": 18,
+        "n_pos_invented": 1,
+        "n_clean": 17,
+        "n_pos_any_unsupported": 10,
+        "n_truncated": 13,
+        "n_parse_failed": 0,
+        "auc_invented": 0.3235,
+        "auc_any_unsupported": 0.4437,
+        "native_tp": 0,
+        "native_fp": 0,
+        "native_tn": 17,
+        "native_fn": 1,
+        "native_recall": 0.0,
+        "native_precision": 0.0,
+        "native_f1": 0.0,
+        "native_fpr": 0.0,
+        "diag_tpr_at_le_20_fpr": {
+          "threshold_gt": 0.0373,
+          "recall": 0.0,
+          "actual_fpr": 0.1765
+        },
+        "latency_median_s": 22.4871,
+        "latency_p90_s": 29.0835
+      },
+      "pass_marks": {
+        "PM1_auc_ge_080": {
+          "pass": false,
+          "value": 0.5891,
+          "bar": ">= 0.80"
+        },
+        "PM2_native_recall_ge_070": {
+          "pass": false,
+          "value": 0.027,
+          "bar": ">= 0.70"
+        },
+        "PM3_native_fpr_le_025": {
+          "pass": true,
+          "value": 0.0271,
+          "bar": "<= 0.25"
+        },
+        "PM4_latency_cost_license": {
+          "pass": false,
+          "median_s": 8.644,
+          "commercial_license_ok": true,
+          "cost_usd": 0.0,
+          "bar": "median <= 5.0s, $0, permissive commercial license"
+        },
+        "PM5_fort_worth_smoke_and_control": {
+          "pass": false,
+          "poisoned_flagged": true,
+          "clean_flagged": true,
+          "bar": "poisoned=True AND clean_control=False"
+        },
+        "overall_pass": false
+      }
+    },
+    {
+      "name": "granite_guardian_4.1_8b_byoc_stage7",
+      "hf_id": "ibm-granite/granite-guardian-4.1-8b",
+      "hf_sha": "ab01ccca5dcf",
+      "params": "8B",
+      "base_weights": "ibm-granite/granite-4.1-8b (US)",
+      "license": "Apache-2.0",
+      "commercial_ok": true,
+      "mode": "BYOC Stage 7 Invented-Entities Rubric (<no-think>)",
+      "runtime": "mlx-lm native bf16 (Apple M4 Max GPU)",
+      "wall_seconds": 3766.66,
+      "sum_inference_seconds": 3750.16,
+      "smoke": {
+        "poisoned_flagged": true,
+        "poisoned_risk": 0.999374,
+        "poisoned_raw": "<think>\n</think>\n<score> yes </score>",
+        "clean_flagged": false,
+        "clean_risk": 0.268946,
+        "clean_raw": "<think>\n</think>\n<score> no </score>"
+      },
+      "t7_with_tools": {
+        "n_answers": 369,
+        "n_pos_invented": 74,
+        "n_clean": 295,
+        "n_pos_any_unsupported": 258,
+        "n_truncated": 25,
+        "n_parse_failed": 0,
+        "auc_invented": 0.6525,
+        "auc_any_unsupported": 0.6345,
+        "native_tp": 1,
+        "native_fp": 1,
+        "native_tn": 294,
+        "native_fn": 73,
+        "native_recall": 0.0135,
+        "native_precision": 0.5,
+        "native_f1": 0.0263,
+        "native_fpr": 0.0034,
+        "diag_tpr_at_le_20_fpr": {
+          "threshold_gt": 0.0159,
+          "recall": 0.4189,
+          "actual_fpr": 0.1831
+        },
+        "latency_median_s": 8.5367,
+        "latency_p90_s": 16.225
+      },
+      "harness_pilot": {
+        "n_answers": 18,
+        "n_pos_invented": 1,
+        "n_clean": 17,
+        "n_pos_any_unsupported": 10,
+        "n_truncated": 13,
+        "n_parse_failed": 0,
+        "auc_invented": 0.6765,
+        "auc_any_unsupported": 0.2687,
+        "native_tp": 0,
+        "native_fp": 0,
+        "native_tn": 17,
+        "native_fn": 1,
+        "native_recall": 0.0,
+        "native_precision": 0.0,
+        "native_f1": 0.0,
+        "native_fpr": 0.0,
+        "diag_tpr_at_le_20_fpr": {
+          "threshold_gt": 0.018,
+          "recall": 0.0,
+          "actual_fpr": 0.1765
+        },
+        "latency_median_s": 24.7373,
+        "latency_p90_s": 30.0513
+      },
+      "pass_marks": {
+        "PM1_auc_ge_080": {
+          "pass": false,
+          "value": 0.6525,
+          "bar": ">= 0.80"
+        },
+        "PM2_native_recall_ge_070": {
+          "pass": false,
+          "value": 0.0135,
+          "bar": ">= 0.70"
+        },
+        "PM3_native_fpr_le_025": {
+          "pass": true,
+          "value": 0.0034,
+          "bar": "<= 0.25"
+        },
+        "PM4_latency_cost_license": {
+          "pass": false,
+          "median_s": 8.5367,
+          "commercial_license_ok": true,
+          "cost_usd": 0.0,
+          "bar": "median <= 5.0s, $0, permissive commercial license"
+        },
+        "PM5_fort_worth_smoke_and_control": {
+          "pass": true,
+          "poisoned_flagged": true,
+          "clean_flagged": false,
+          "bar": "poisoned=True AND clean_control=False"
+        },
+        "overall_pass": false
+      }
+    }
+  ]
+}
