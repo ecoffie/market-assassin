@@ -624,6 +624,7 @@
     </div>
     <div class="nav-links">
       <a href="#results">Measured Results</a>
+      <a href="#next">Next &amp; Handoff</a>
       <a href="#thesis">Dessa Thesis</a>
       <a href="#benchmarks">Mindy Benchmarks</a>
       <a href="#provenance">Provenance Traps</a>
@@ -675,32 +676,152 @@
       <div>
         <h2>0. Measured Results (Dec 14–15, 2026)</h2>
         <p class="section-desc">
-          This report was written <strong>before</strong> any model was run. Everything below section 0 is the original plan and its
+          This report was written <strong>before</strong> any model was run (by agy, Dec 14). Everything below section 0 is the original plan and its
           expectations. These are the measured outcomes, each against bars frozen before the run, on Mindy's existing labelled sets.
           All runs were local and cost $0. Full numbers, licenses and run notes: <code>docs/benchmarks/GOVCON-BENCH-LEDGER.md</code>.
           Runs marked “agy” were made by Antigravity on Eric's Macs and copied unchanged.
         </p>
       </div>
     </div>
+    <div class="kpi-grid" id="scoreTiles"></div>
     <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th>Run</th><th>Model(s)</th><th>Test</th><th>Verdict</th><th>Key numbers</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>P1</td><td><code>Prior-Labs/TabPFN-v2-clf</code></td><td>T4 retention: 47 hold-out + 58 post-cutoff</td><td><span class="tag tag-red">Not met</span></td><td>Post-cutoff AUC 0.75 (0.59–0.90), Brier skill +0.153 (best calibrated of any arm). Hold-out AUC 0.67, below a plain logistic model's 0.69.</td></tr>
-          <tr><td>P1b</td><td>TabPFN-v2 + 5 category fields</td><td>Same sets</td><td><span class="tag tag-red">Not met</span></td><td>Post-cutoff AUC 0.71, hold-out 0.67. Last look at these two sets; any further try needs fresh labels.</td></tr>
-          <tr><td>P2 (agy)</td><td><code>ModernBERT-base</code>, <code>deberta-v3-base</code>, <code>ms-marco-MiniLM-L12-v2</code>, logistic</td><td>T4 follow-on matching, trained on 109 dev parents only</td><td><span class="tag tag-red">Not met</span></td><td>Fine-tuned ModernBERT-base puts the right follow-on first 51/57 post-cutoff vs production 48, but made almost no “lost” calls (standalone 29/58 at best, bar 43). Rescuing production's unknowns: best 3/17 with 0 wrong (bar 5). The no-neural logistic model was best on hold-out (33/42).</td></tr>
-          <tr><td>P4 (agy)</td><td><code>gliner_large-v2.1</code>, HHEM-2.1-Open</td><td>369 archived Ask Mindy answers (74 with an invented name)</td><td><span class="tag tag-red">Not met</span></td><td>GLiNER caught 97% of answers with invented names but flagged 78% of clean answers. HHEM AUC 0.65; flagged 99% of clean answers.</td></tr>
-          <tr><td>P4b (agy, partial)</td><td><code>lytang/MiniCheck-Flan-T5-Large</code></td><td>Same 369 answers</td><td><span class="tag tag-red">Not met</span></td><td>AUC 0.54; flagged all 295 clean answers. Granite Guardian 4.1 arms of this plan are pending.</td></tr>
-          <tr><td>P4c (agy)</td><td><code>granite-guardian-3.3-8b</code>, <code>Patronus-Lynx-8B-v1.1</code></td><td>Same 369 answers</td><td><span class="tag tag-red">Not met</span></td><td>Granite caught 10/74 (AUC 0.59), Lynx 2/74 (AUC 0.56). Few false alarms, but both let almost every invented office through. Lynx called the “Fort Worth District” invention “a reasonable extension”. ~10–14 s per answer.</td></tr>
-          <tr><td>P5 part A</td><td><code>granite-docling-v2-500m</code> / <code>-2b</code></td><td>DLA SPE60525R0222: Amendment 0003 + CLIN schedule</td><td><span class="tag tag-green">500m met (narrowly)</span> <span class="tag tag-red">2b not met</span></td><td>500m read 11/12 amendment fields vs pdf-parse 0/12; schedule 74/74 for both 500m and pdf-parse (pdf-parse was fine on the CLIN pages). 2b invented one delivery ID. ~79 s/page (500m). Part B (20 messy RFPs) not run.</td></tr>
-          <tr><td>P7 (agy)</td><td><code>ms-marco-MiniLM-L12-v2</code> and others</td><td>840 hand-labelled relevance pairs (anyword + saved-search sets)</td><td><span class="tag tag-red">Not met (bar AUC 0.85)</span></td><td>MiniLM AUC 0.77 / 0.75 vs the literal matcher's 0.62. The real lift found in this study, but on /try and saved-search data, not MRR buyer history.</td></tr>
-          <tr><td>P7b (agy)</td><td>Fine-tuned MiniLM / ELECTRA</td><td>Same, unseen intents</td><td><span class="tag tag-red">Not met</span></td><td>Flat on unseen intents; ELECTRA overfit.</td></tr>
-          <tr><td>P3, P6</td><td colspan="4">Not run. P3 needs an award data export; P6 not started.</td></tr>
-        </tbody>
+      <table class="stack">
+        <thead><tr><th>Run</th><th>Job</th><th>Model(s)</th><th>Verdict</th><th>Key numbers</th><th>By</th></tr></thead>
+        <tbody id="scoreBody"></tbody>
       </table>
     </div>
+    <p class="section-desc" id="scoreSync"></p>
+    <script type="application/json" id="studyData">{
+ "synced": "2026-12-15 from PR 3454 head (candidates.json, ledger, run folders)",
+ "experiments": [
+  {
+   "id": "P1",
+   "job": "Incumbent retention (T4)",
+   "models": "Prior-Labs/TabPFN-v2-clf",
+   "by": "Claude",
+   "v": "not_met",
+   "nums": "Post-cutoff AUC 0.75 (0.59–0.90), Brier skill +0.153, best calibrated. Hold-out 0.67 vs logistic 0.69.",
+   "run": "runs/2026-12-14/hf-p1-tabpfn/"
+  },
+  {
+   "id": "P1b",
+   "job": "Incumbent retention (T4)",
+   "models": "TabPFN-v2 + 5 category fields",
+   "by": "Claude",
+   "v": "not_met",
+   "nums": "Post-cutoff 0.71, hold-out 0.67. Last look at these sets; next try needs fresh labels.",
+   "run": "runs/2026-12-14/hf-p1b-tabpfn/"
+  },
+  {
+   "id": "P2",
+   "job": "Follow-on matching (T4)",
+   "models": "ModernBERT-base, deberta-v3-base, MiniLM-L12, logistic",
+   "by": "agy",
+   "v": "not_met",
+   "nums": "ModernBERT ranks the right follow-on first 51/57 vs production 48, but standalone 29/58 at best (bar 43). Unknowns rescued 3/17, 0 wrong (bar 5). Logistic best on hold-out, 33/42.",
+   "run": "runs/2026-12-14/hf-p2-followon/"
+  },
+  {
+   "id": "P4",
+   "job": "Answer checking (Stage 7)",
+   "models": "gliner_large-v2.1, HHEM-2.1-Open",
+   "by": "agy",
+   "v": "not_met",
+   "nums": "GLiNER caught 97% of invented answers but flagged 78% of clean ones. HHEM AUC 0.65, flagged 99% of clean.",
+   "run": "runs/2026-12-14/hf-p4-checkers/"
+  },
+  {
+   "id": "P4b",
+   "job": "Answer checking (Stage 7)",
+   "models": "MiniCheck-Flan-T5-Large (Granite Guardian 4.1 arms pending)",
+   "by": "agy",
+   "v": "partial",
+   "nums": "MiniCheck AUC 0.54, flagged all 295 clean answers. Granite Guardian 4.1 arms not run yet.",
+   "run": "runs/2026-12-14/hf-p4b-verifiers-partial/"
+  },
+  {
+   "id": "P4c",
+   "job": "Answer checking (Stage 7)",
+   "models": "granite-guardian-3.3-8b, Lynx-8B v1.1",
+   "by": "agy",
+   "v": "not_met",
+   "nums": "Granite caught 10/74 (AUC 0.59), Lynx 2/74 (AUC 0.56). Few false alarms, but most invented offices pass. ~10–14 s/answer.",
+   "run": "runs/2026-12-15/hf-p4c-8b-verifiers/"
+  },
+  {
+   "id": "P5A",
+   "job": "Document reading",
+   "models": "granite-docling-v2-500m",
+   "by": "Claude",
+   "v": "met",
+   "nums": "Garbled DLA amendment: 11/12 fields vs pdf-parse 0/12. CLIN schedule 74/74 (pdf-parse also 74/74). ~79 s/page.",
+   "run": "runs/2026-12-14/hf-p5-docling/"
+  },
+  {
+   "id": "P5A",
+   "job": "Document reading",
+   "models": "granite-docling-v2-2b",
+   "by": "Claude",
+   "v": "not_met",
+   "nums": "Schedule 73/74 with one invented delivery ID; amendment 10/12; 265 s/page.",
+   "run": "runs/2026-12-14/hf-p5-docling/"
+  },
+  {
+   "id": "P7",
+   "job": "Relevance ranking",
+   "models": "ms-marco-MiniLM-L12-v2 (+4 others)",
+   "by": "agy",
+   "v": "not_met",
+   "nums": "MiniLM AUC 0.77 / 0.75 vs literal matcher 0.62 (bar 0.85). Real lift, measured on /try and saved-search data, not MRR.",
+   "run": "runs/2026-12-14/hf-p7-mrr-relevance/"
+  },
+  {
+   "id": "P7b",
+   "job": "Relevance ranking",
+   "models": "Fine-tuned MiniLM / ELECTRA",
+   "by": "agy",
+   "v": "not_met",
+   "nums": "Flat on unseen intents; ELECTRA overfit.",
+   "run": "runs/2026-12-14/hf-p7b-finetune-reranker/"
+  },
+  {
+   "id": "P5B",
+   "job": "Document reading",
+   "models": "granite-docling-v2-500m vs pdf-parse",
+   "by": "agy",
+   "v": "next",
+   "nums": "20 SAM solicitation PDFs that pdf-parse fails on, picked from public SAM notices. Plan to be frozen before scoring.",
+   "run": ""
+  },
+  {
+   "id": "P4b",
+   "job": "Answer checking",
+   "models": "granite-guardian-4.1-8b (2 arms)",
+   "by": "agy",
+   "v": "open",
+   "nums": "Runner ready; waits on Eric's go.",
+   "run": ""
+  },
+  {
+   "id": "P3",
+   "job": "NAICS/PSC auditor (T3)",
+   "models": "ModernBERT / DeBERTa-v3",
+   "by": "",
+   "v": "open",
+   "nums": "Needs an award data export (Eric's OK).",
+   "run": ""
+  },
+  {
+   "id": "P6",
+   "job": "GAO legal (T1/T5)",
+   "models": "Saul-7B, OLMo, gpt-oss-20b",
+   "by": "",
+   "v": "open",
+   "nums": "Not started.",
+   "run": ""
+  }
+ ]
+}</script>
     <div class="alert-danger">
       <h3>Claims below that the runs did not support</h3>
       <ul>
@@ -715,11 +836,41 @@
       <h3>What's next</h3>
       <ul>
         <li><strong>P4b Granite Guardian 4.1 (rubric arm first)</strong>: agy is preparing the frozen arms (runner change pushed); waits on Eric's go. Likely to fail the 5 s/answer bar on speed alone.</li>
-        <li><strong>P5 part B</strong>: 500m vs pdf-parse on 20 messy SAM RFPs. Needs Eric's pick of the 20.</li>
+        <li><strong>P5 part B</strong>: 500m vs pdf-parse on 20 SAM solicitation PDFs that pdf-parse fails on, picked from public SAM notices (Eric approved, no production read).</li>
         <li><strong>P3</strong> NAICS/PSC auditor: needs an award data export (Eric's OK). <strong>P6</strong> GAO legal specialist: not started.</li>
         <li><strong>P4 on the V1–V8 held-out answers</strong>: blocked, the raw transcripts were never archived.</li>
       </ul>
       <p>Worth turning into product changes, after more testing: MiniLM-L12 as a relevance ranking signal, and the logistic rescue for production's “unknown” follow-ons. Design notes: <code>docs/research/hf-specialist-models/adoption-notes.md</code>.</p>
+    </div>
+  </section>
+
+  <!-- SECTION 0b: NEXT JOBS + HANDOFF (added 2026-12-15) -->
+  <section id="next">
+    <div class="section-head">
+      <div>
+        <h2>Next: four narrow jobs, one at a time</h2>
+        <p class="section-desc">Same method as the harness work: frozen plan and pass marks before any scored run, scored against what production uses today, on cost and quality. A job moves on only when its verdict is logged.</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="stack">
+        <thead><tr><th>Order</th><th>Job</th><th>Open model to test</th><th>Today's baseline</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>Document reading (P5 part B)</td><td><code>granite-docling-v2-500m</code></td><td><code>pdf-parse</code></td><td><span class="tag tag-amber">Next: plan being frozen</span></td></tr>
+          <tr><td>2</td><td>Extraction</td><td>To pick (clean-room, non-Chinese)</td><td>Current LLM extraction prompt</td><td><span class="tag tag-blue">Queued</span></td></tr>
+          <tr><td>3</td><td>Relevance ranking</td><td><code>ms-marco-MiniLM-L12-v2</code></td><td><code>award-relevance.ts</code> literal matcher</td><td><span class="tag tag-blue">Queued: needs an MRR labelled set</span></td></tr>
+          <tr><td>4</td><td>DIBBS scraper</td><td>To pick</td><td>Current paid scraper</td><td><span class="tag tag-blue">Queued</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="alert-danger" style="border-color:rgba(56,189,248,.35);background:rgba(56,189,248,.08)">
+      <h3>Builder ↔ Tester handoff</h3>
+      <ul>
+        <li><strong>agy (tester, Eric's Macs)</strong> works only on <code>research/hf-specialist-models</code>. Per experiment it pushes, in this order: (1) <code>docs/research/hf-specialist-models/pN-plan.md</code> with pass marks, <em>before</em> any scored run; (2) the runner under <code>scripts/research/hf-specialist-models/</code>; (3) a run folder <code>docs/benchmarks/runs/&lt;date&gt;/hf-pN-&lt;slug&gt;/</code> with <code>README.md</code>, <code>summary.json</code> (verdict, each pass mark with bar / value / pass, each model with HF sha, license, base weights, cost, wall time) and per-item rows; (4) its own experiment's entry in <code>candidates.json</code>; (5) one appended line in the ledger's Log.</li>
+        <li>agy never edits this report, another experiment's entry, or the PR branch. That is what keeps pulls conflict-free.</li>
+        <li><strong>Claude (builder)</strong> copies agy's files unchanged by commit sha into PR 3454, re-computes the headline numbers from the per-item rows, writes the ledger section, and updates this page's scoreboard.</li>
+        <li>Never tune or select on the held-out sets: <code>labels-holdout.json</code>, <code>labels-postcutoff-all.json</code>, <code>fresh-v3-labels.json</code>, <code>frozen-v2-2026-12-11.json</code>. Every model is checked down to its base weights and any distillation teacher (no Chinese bases), with its license recorded. Any paid call or GPU rental needs Eric's OK on plan, bars and spend first.</li>
+      </ul>
     </div>
   </section>
 
@@ -748,9 +899,9 @@
         <div class="compare-title"><span class="tag tag-green">Mindy Specialist Model</span> Deterministic Harness + 7 Single-Domain Savants</div>
         <ul class="bullet-list">
           <li><strong>Zero-language tabular &amp; time-series models</strong> (<code>TabPFN-v2</code>, <code>Chronos-2/3</code>) score T4 retention &amp; T6 timing drift directly from numeric tables.</li>
-          <li><strong>400M encoders trained on 5M–10M BQ awards</strong> (<code>ModernBERT-large</code>) beat frontier LLMs on T3 error auditing &amp; T4 follow-on matching at <strong>$0.00001/contract</strong>.</li>
-          <li><strong>Vision-native PDF parsers</strong> (<code>Granite Docling V2</code>) recover mojibake amendments &amp; 274-page CLIN schedules before any LLM reads them.</li>
-          <li><strong>20ms groundedness verifiers</strong> (<code>Vectara HHEM</code> + <code>GLiNER</code>) lock Stage 7 so $0.01–$0.03 investigators ship with <strong>0 invented entities</strong>.</li>
+          <li><strong>400M encoders trained on 5M–10M BQ awards</strong> (<code>ModernBERT-large</code>) beat frontier LLMs on T3 error auditing &amp; T4 follow-on matching at <strong>$0.00001/contract</strong>. <span class="tag tag-red">Measured: P2 not met; T3 untested</span></li>
+          <li><strong>Vision-native PDF parsers</strong> (<code>Granite Docling V2</code>) recover mojibake amendments &amp; 274-page CLIN schedules before any LLM reads them. <span class="tag tag-green">Measured: 500m won on the amendment; pdf-parse already read the CLIN pages</span></li>
+          <li><strong>20ms groundedness verifiers</strong> (<code>Vectara HHEM</code> + <code>GLiNER</code>) lock Stage 7 so $0.01–$0.03 investigators ship with <strong>0 invented entities</strong>. <span class="tag tag-red">Measured: not supported (P4, P4b, P4c)</span></li>
         </ul>
       </div>
     </div>
@@ -810,7 +961,7 @@
 
         <rect x="330" y="92" width="380" height="44" rx="8" fill="url(#gTeal)" stroke="#2dd4bf" stroke-opacity="0.5"/>
         <text x="344" y="111" fill="#e8eefc" font-size="12.5" font-weight="700">2. Pairwise Follow-On Cross-Encoder</text>
-        <text x="344" y="127" fill="#99f6e4" font-size="11">ModernBERT-large · Ettin-400M/1B · DeBERTa-v3</text>
+        <text x="344" y="127" fill="#99f6e4" font-size="11">ModernBERT · DeBERTa-v3 (P2: not met)</text>
 
         <rect x="330" y="144" width="380" height="44" rx="8" fill="url(#gTeal)" stroke="#2dd4bf" stroke-opacity="0.5"/>
         <text x="344" y="163" fill="#e8eefc" font-size="12.5" font-weight="700">3. Self-Supervised NAICS/PSC Auditor</text>
@@ -837,19 +988,19 @@
         <text x="816" y="68" fill="#34d399" font-size="13.5" font-weight="700">Data Core Intelligence Panels</text>
         <text x="816" y="88" fill="#e8eefc" font-size="12">• Calibrated P(keep) &amp; P10–P90 timing</text>
         <text x="816" y="106" fill="#e8eefc" font-size="12">• Any-winner Follow-On Map (no web lag)</text>
-        <text x="816" y="124" fill="#e8eefc" font-size="12">• 50%+ recall NAICS/PSC error flags</text>
+        <text x="816" y="124" fill="#e8eefc" font-size="12">• NAICS/PSC error flags (untested)</text>
 
         <rect x="800" y="160" width="280" height="100" rx="10" fill="#132630" stroke="#34d399" stroke-opacity="0.5"/>
         <text x="816" y="186" fill="#34d399" font-size="13.5" font-weight="700">Proposal Assist &amp; Hidden-Match</text>
         <text x="816" y="206" fill="#e8eefc" font-size="12">• Zero mojibake / intact CLIN tables</text>
-        <text x="816" y="224" fill="#e8eefc" font-size="12">• 50× cheaper FAR/SHALL extraction</text>
+        <text x="816" y="224" fill="#e8eefc" font-size="12">• Cheaper extraction (hypothesis)</text>
         <text x="816" y="242" fill="#e8eefc" font-size="12">• Domain-tuned semantic + ColBERT RAG</text>
 
         <rect x="800" y="278" width="280" height="118" rx="10" fill="#1f1a3d" stroke="#818cf8" stroke-opacity="0.7"/>
         <text x="816" y="304" fill="#a5b4fc" font-size="13.5" font-weight="700">Ask Mindy Harness (Stages 4 &amp; 7)</text>
         <text x="816" y="324" fill="#e8eefc" font-size="12">• Deep $0.01–$0.03 investigators</text>
-        <text x="816" y="342" fill="#e8eefc" font-size="12">• 20ms HHEM + GLiNER entity gate</text>
-        <text x="816" y="360" fill="#e8eefc" font-size="12">• 0 invented entities (beats Opus+MCP)</text>
+        <text x="816" y="342" fill="#e8eefc" font-size="12">• Off-the-shelf checkers failed (P4)</text>
+        <text x="816" y="360" fill="#e8eefc" font-size="12">• Code name check stays the gate</text>
         <text x="816" y="378" fill="#c084fc" font-size="11.5">• Deterministic checks → RLVR rewards</text>
 
         <!-- Connectors Left -> Mid -->
@@ -1907,6 +2058,25 @@
   }
   checks.forEach(c => c.addEventListener('change', updateBudget));
   updateBudget();
+
+{
+  const S={"Prior-Labs/TabPFN-v2-clf": ["fail", "P1/P1b not met"], "answerdotai/ModernBERT-large": ["untested", "base size tested in P2: not met"], "jhu-clsp/ettin-encoder-400m": ["untested", "encoder untested; ettin rerankers were distilled from an excluded Qwen2 model"], "microsoft/deberta-v3-large": ["untested", "base size tested in P2: not met"], "microsoft/deberta-v3-base": ["fail", "P2 not met"], "ibm-granite/granite-docling-v2-500m": ["pass", "P5 part A met (narrow)"], "urchade/gliner_large-v2.1": ["fail", "P4: 78% false alarms"], "vectara/hallucination_evaluation_model": ["fail", "P4: AUC 0.65"], "ibm-granite/granite-guardian-4.1-8b": ["pending", "P4b arms not run; 3.3 failed in P4c"], "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct": ["fail", "v1.1 failed P4c; CC-BY-NC, cannot ship"]};
+  const L={pass:['tag-green','Passed'],fail:['tag-red','Failed'],pending:['tag-amber','Pending'],untested:['tag-blue','Untested']};
+  document.querySelectorAll('.model-item').forEach(m=>{
+    const b=m.querySelector('[data-copy]'), box=m.querySelector('.model-badges'); if(!b||!box) return;
+    const [k,why]=S[b.dataset.copy]||['untested','not run in this study'];
+    const t=document.createElement('span'); t.className='tag '+L[k][0]; t.textContent=L[k][1]+': '+why; box.appendChild(t);
+  });
+  try{
+    const d=JSON.parse(document.getElementById('studyData').textContent);
+    const V={met:['tag-green','Met'],not_met:['tag-red','Not met'],partial:['tag-amber','Partial'],next:['tag-amber','Next'],open:['tag-blue','Open']};
+    const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    document.getElementById('scoreBody').innerHTML=d.experiments.map(e=>'<tr><td><strong>'+esc(e.id)+'</strong></td><td>'+esc(e.job)+'</td><td><code>'+esc(e.models)+'</code></td><td><span class="tag '+V[e.v][0]+'">'+V[e.v][1]+'</span></td><td>'+esc(e.nums)+(e.run?'<br><small><code>docs/benchmarks/'+esc(e.run)+'</code></small>':'')+'</td><td>'+esc(e.by)+'</td></tr>').join('');
+    const n=v=>d.experiments.filter(e=>e.v===v).length;
+    document.getElementById('scoreTiles').innerHTML=[['c-green',n('met'),'Passed','granite-docling 500m on the garbled amendment'],['c-red',n('not_met')+n('partial'),'Not met','against bars frozen before each run'],['c-amber',n('next')+n('open'),'Open','next: document reading on 20 SAM PDFs'],['c-green','$0','Spent','every run local on Eric\'s Macs or the cloud CPU']].map(t=>'<div class="kpi"><div class="kpi-val '+t[0]+'">'+t[1]+'</div><div class="kpi-label">'+t[2]+'</div><div class="kpi-note">'+esc(t[3])+'</div></div>').join('');
+    document.getElementById('scoreSync').textContent='Data synced '+d.synced+'.';
+  }catch(err){document.getElementById('scoreSync').textContent='Scoreboard data failed to load.';}
+}
 </script>
 </body>
 </html>
