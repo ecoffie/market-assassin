@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Mindy Specialist Model Strategy — Non-Chinese Hugging Face Report</title>
+<meta name="claude:search" content="Research report on small specialist Hugging Face models for a GovCon intelligence product. Opens with a table of measured experiment results and verdicts, then the original plan: provenance checks, specialist domains, a four-rung playbook and an interactive experiment budget planner. Dark dashboard style.">
 <style>
   :root {
     --bg: #0b1020;
@@ -622,6 +623,7 @@
       <span>Mindy · Specialist Model Architecture Report</span>
     </div>
     <div class="nav-links">
+      <a href="#results">Measured Results</a>
       <a href="#thesis">Dessa Thesis</a>
       <a href="#benchmarks">Mindy Benchmarks</a>
       <a href="#provenance">Provenance Traps</a>
@@ -636,7 +638,7 @@
 
   <!-- HERO -->
   <header class="hero">
-    <div class="eyebrow">Dec 14, 2026 · Clean-Room Non-Chinese Hugging Face Audit</div>
+    <div class="eyebrow">Dec 14, 2026 · Clean-Room Non-Chinese Hugging Face Audit · Updated Dec 15 with measured results (see “Measured Results”)</div>
     <h1>Beyond Generalist Chatbots: Laser-Beam Hugging Face Specialists for Mindy</h1>
     <p class="hero-sub">
       Why chasing Fable 5.1 (or stopping at Luna, Terra, and Haiku) misses the biggest leverage on Hugging Face.
@@ -666,6 +668,60 @@
       </div>
     </div>
   </header>
+
+  <!-- SECTION 0: MEASURED RESULTS (added 2026-12-15) -->
+  <section id="results">
+    <div class="section-head">
+      <div>
+        <h2>0. Measured Results (Dec 14–15, 2026)</h2>
+        <p class="section-desc">
+          This report was written <strong>before</strong> any model was run. Everything below section 0 is the original plan and its
+          expectations. These are the measured outcomes, each against bars frozen before the run, on Mindy's existing labelled sets.
+          All runs were local and cost $0. Full numbers, licenses and run notes: <code>docs/benchmarks/GOVCON-BENCH-LEDGER.md</code>.
+          Runs marked “agy” were made by Antigravity on Eric's Macs and copied unchanged.
+        </p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Run</th><th>Model(s)</th><th>Test</th><th>Verdict</th><th>Key numbers</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>P1</td><td><code>Prior-Labs/TabPFN-v2-clf</code></td><td>T4 retention: 47 hold-out + 58 post-cutoff</td><td><span class="tag tag-red">Not met</span></td><td>Post-cutoff AUC 0.75 (0.59–0.90), Brier skill +0.153 (best calibrated of any arm). Hold-out AUC 0.67, below a plain logistic model's 0.69.</td></tr>
+          <tr><td>P1b</td><td>TabPFN-v2 + 5 category fields</td><td>Same sets</td><td><span class="tag tag-red">Not met</span></td><td>Post-cutoff AUC 0.71, hold-out 0.67. Last look at these two sets; any further try needs fresh labels.</td></tr>
+          <tr><td>P2 (agy)</td><td><code>ModernBERT-base</code>, <code>deberta-v3-base</code>, <code>ms-marco-MiniLM-L12-v2</code>, logistic</td><td>T4 follow-on matching, trained on 109 dev parents only</td><td><span class="tag tag-red">Not met</span></td><td>Fine-tuned ModernBERT-base puts the right follow-on first 51/57 post-cutoff vs production 48, but made almost no “lost” calls (standalone 29/58 at best, bar 43). Rescuing production's unknowns: best 3/17 with 0 wrong (bar 5). The no-neural logistic model was best on hold-out (33/42).</td></tr>
+          <tr><td>P4 (agy)</td><td><code>gliner_large-v2.1</code>, HHEM-2.1-Open</td><td>369 archived Ask Mindy answers (74 with an invented name)</td><td><span class="tag tag-red">Not met</span></td><td>GLiNER caught 97% of answers with invented names but flagged 78% of clean answers. HHEM AUC 0.65; flagged 99% of clean answers.</td></tr>
+          <tr><td>P4b (agy, partial)</td><td><code>lytang/MiniCheck-Flan-T5-Large</code></td><td>Same 369 answers</td><td><span class="tag tag-red">Not met</span></td><td>AUC 0.54; flagged all 295 clean answers. Granite Guardian 4.1 arms of this plan are pending.</td></tr>
+          <tr><td>P4c (agy)</td><td><code>granite-guardian-3.3-8b</code>, <code>Patronus-Lynx-8B-v1.1</code></td><td>Same 369 answers</td><td><span class="tag tag-red">Not met</span></td><td>Granite caught 10/74 (AUC 0.59), Lynx 2/74 (AUC 0.56). Few false alarms, but both let almost every invented office through. Lynx called the “Fort Worth District” invention “a reasonable extension”. ~10–14 s per answer.</td></tr>
+          <tr><td>P5 part A</td><td><code>granite-docling-v2-500m</code> / <code>-2b</code></td><td>DLA SPE60525R0222: Amendment 0003 + CLIN schedule</td><td><span class="tag tag-green">500m met (narrowly)</span> <span class="tag tag-red">2b not met</span></td><td>500m read 11/12 amendment fields vs pdf-parse 0/12; schedule 74/74 for both 500m and pdf-parse (pdf-parse was fine on the CLIN pages). 2b invented one delivery ID. ~79 s/page (500m). Part B (20 messy RFPs) not run.</td></tr>
+          <tr><td>P7 (agy)</td><td><code>ms-marco-MiniLM-L12-v2</code> and others</td><td>840 hand-labelled relevance pairs (anyword + saved-search sets)</td><td><span class="tag tag-red">Not met (bar AUC 0.85)</span></td><td>MiniLM AUC 0.77 / 0.75 vs the literal matcher's 0.62. The real lift found in this study, but on /try and saved-search data, not MRR buyer history.</td></tr>
+          <tr><td>P7b (agy)</td><td>Fine-tuned MiniLM / ELECTRA</td><td>Same, unseen intents</td><td><span class="tag tag-red">Not met</span></td><td>Flat on unseen intents; ELECTRA overfit.</td></tr>
+          <tr><td>P3, P6</td><td colspan="4">Not run. P3 needs an award data export; P6 not started.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="alert-danger">
+      <h3>Claims below that the runs did not support</h3>
+      <ul>
+        <li><strong>“20ms HHEM + GLiNER entity gate → 0 invented entities”</strong>: not supported. No checker tried (GLiNER, HHEM, MiniCheck, Granite Guardian 3.3, Lynx) can be a blocking check. The small ones flag most clean answers; the 8B ones miss most invented names. Mindy's own code name check stays.</li>
+        <li><strong>“Encoders beat frontier LLMs on T4 follow-on matching”</strong>: not shown. They rank better than production on post-cutoff, but fail as a standalone matcher with 109 training parents.</li>
+        <li><strong>“TabPFN-v2 matches/beats Gemini (0.78) and Luna (0.79)”</strong>: not shown on hold-out (0.67). Post-cutoff 0.75 with the best calibration of any arm.</li>
+        <li><strong>“Granite Docling recovers 274-page CLIN tables vs pdf-parse”</strong>: pdf-parse already read the CLIN pages correctly (74/74). The 500m model's measured win is the mojibake amendment (11/12 vs 0/12), at ~79 s/page.</li>
+        <li><strong>Lynx-8B (v1.0 and v1.1)</strong> is CC-BY-NC-4.0, non-commercial: research score only, cannot ship. <strong>HHEM-2.1-Open</strong> is built on <code>google/flan-t5-base</code>, not DeBERTa-v3. <strong>TabPFN-v2</strong> is Apache-2.0 with an attribution clause.</li>
+        <li><strong><code>jhu-clsp/ettin-reranker-150m/400m</code></strong> were distilled from <code>mxbai-rerank-large-v2</code> (Qwen2 base, excluded), so they are not counted as clean-room. The base <code>ettin-encoder</code> models are not affected.</li>
+        <li>Budget: actual spend so far is <strong>$0</strong> (all local), not the ~$115 estimate.</li>
+      </ul>
+      <h3>What's next</h3>
+      <ul>
+        <li><strong>P4b Granite Guardian 4.1 (rubric arm first)</strong>: agy is preparing the frozen arms (runner change pushed); waits on Eric's go. Likely to fail the 5 s/answer bar on speed alone.</li>
+        <li><strong>P5 part B</strong>: 500m vs pdf-parse on 20 messy SAM RFPs. Needs Eric's pick of the 20.</li>
+        <li><strong>P3</strong> NAICS/PSC auditor: needs an award data export (Eric's OK). <strong>P6</strong> GAO legal specialist: not started.</li>
+        <li><strong>P4 on the V1–V8 held-out answers</strong>: blocked, the raw transcripts were never archived.</li>
+      </ul>
+      <p>Worth turning into product changes, after more testing: MiniLM-L12 as a relevance ranking signal, and the logistic rescue for production's “unknown” follow-ons. Design notes: <code>docs/research/hf-specialist-models/adoption-notes.md</code>.</p>
+    </div>
+  </section>
 
   <!-- SECTION 1: THESIS & ARCHITECTURE -->
   <section id="thesis">
@@ -1080,7 +1136,7 @@
               <div class="model-badges">
                 <span class="tag tag-blue">Germany</span>
                 <span class="tag tag-purple">~11M Tabular Transformer</span>
-                <span class="tag tag-amber">Check commercial license</span>
+                <span class="tag tag-amber">Apache-2.0 + attribution</span>
               </div>
               <p class="model-role">In-context tabular classifier (plus <code>TabPFN-v2-reg</code> for days-of-slip regression). Excels on 50–10K row datasets with razor-sharp Brier calibration.</p>
             </div>
@@ -1411,7 +1467,7 @@
               <div class="model-badges">
                 <span class="tag tag-blue">Vectara · US</span>
                 <span class="tag tag-green">Apache 2.0</span>
-                <span class="tag tag-purple">184M DeBERTa-v3</span>
+                <span class="tag tag-purple">flan-t5-base (corrected)</span>
               </div>
               <p class="model-role">HHEM-2.1-Open: 20ms sentence-level faithfulness verifier checking every draft claim against quoted Evidence Ledger notes before streaming.</p>
             </div>
@@ -1435,6 +1491,7 @@
               <div class="model-badges">
                 <span class="tag tag-blue">Patronus · US</span>
                 <span class="tag tag-purple">8B Meta Llama 3</span>
+                <span class="tag tag-red">CC-BY-NC-4.0 · cannot ship</span>
               </div>
               <p class="model-role">Purpose-built RAG hallucination judge trained specifically to catch entity swaps &amp; unsupported figures (lightweight 770M alt: <code>lytang/MiniCheck-Flan-T5-Large</code>).</p>
             </div>
