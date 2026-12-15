@@ -56,12 +56,16 @@ function fieldsOf(evidence: string): string[] {
 }
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Role words that name an entity holding, winning or sharing the work; one list for both sides of the name. */
+const ROLE = '(?:current\\s+|incumbent\\s+)?(?:incumbent|prime(?:\\s+contractor)?|awardee|contractor|subcontractor|sub|teaming\\s+partner|partner|vendor|holder|winner)';
 /** The answer states the name as a company that holds or won work ("X is the incumbent", "awarded to X"): then
  *  kind-of-work words are a company's name, not a description (Codex P2 on #3489: Integrated Technical Services). */
 function claimedAsCompany(name: string, answer: string): boolean {
   const n = esc(name.trim()).replace(/\s+/g, '\\s+');
-  const after = new RegExp(`${n}\\W{0,3}\\s+(?:is|was|are|were|remains|has been)\\s+(?:the\\s+|an?\\s+)?(?:current\\s+|incumbent\\s+)?(?:incumbent|prime|awardee|contractor|subcontractor|sub|teaming\\s+partner|vendor|holder|winner)\\b|${n}\\W{0,3}\\s+(?:holds|held|won|wins|owns)\\b`, 'i');
-  const before = new RegExp(`\\b(?:incumbent|awardee|prime contractor|prime|subcontractor|teaming partner|holder|winner|awarded to|held by|won by|went to|team with|partner with)\\W{0,3}\\s+(?:is\\s+|was\\s+)?(?:\\*\\*)?${n}`, 'i');
+  // "X is the incumbent", "X won ..."
+  const after = new RegExp(`${n}\\W{0,3}\\s+(?:is|was|are|were|remains|has been)\\s+(?:the\\s+|an?\\s+)?${ROLE}\\b|${n}\\W{0,3}\\s+(?:holds|held|won|wins|owns)\\b`, 'i');
+  // "Vendor: X", "the incumbent is X", "awarded to X", "team with X"
+  const before = new RegExp(`\\b(?:${ROLE}|awarded to|held by|won by|went to|team with|partner with)\\W{0,3}\\s*(?:is\\s+|was\\s+)?(?:\\*\\*)?${n}`, 'i');
   return after.test(answer) || before.test(answer);
 }
 

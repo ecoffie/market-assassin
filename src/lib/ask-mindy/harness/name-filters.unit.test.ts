@@ -16,7 +16,9 @@ describe('falseNameFlag: each filter', () => {
     const rs = '{"awardee":"River Stone LLC"}';
     for (const a of ['Integrated Technical Services is the incumbent.', 'The contract was awarded to Integrated Technical Services.',
       'Incumbent: **Integrated Technical Services**', 'Integrated Technical Services won the last award.',
-      'Integrated Technical Services is a subcontractor on it.', 'Team with Integrated Technical Services on the recompete.']) {
+      'Integrated Technical Services is a subcontractor on it.', 'Team with Integrated Technical Services on the recompete.',
+      'Vendor: Integrated Technical Services', 'Contractor: Integrated Technical Services', 'Sub: Integrated Technical Services',
+      'The incumbent is Integrated Technical Services.']) {
       expect(falseNameFlag(flag('name', 'Integrated Technical Services'), a, rs, rs)).toBeNull();
     }
     expect(falseNameFlag(flag('name', 'Integrated Technical Services'), 'They buy Integrated Technical Services every year.', rs, rs)).toBe('category');
