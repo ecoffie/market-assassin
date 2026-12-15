@@ -69,6 +69,8 @@ export function planJudgeContent(question: string, attachment: string, a: PlanSi
 // ---- matching an invented item against text ----
 
 const MULT: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mm: 1e6, million: 1e6, b: 1e9, billion: 1e9 };
+/** A dollar value as text: whole dollars when it has no cents, else exact to the cent (never rounded to a whole dollar). */
+const dollars = (x: number) => { const c = Math.round(x * 100); return c % 100 === 0 ? String(c / 100) : (c / 100).toFixed(2); };
 
 /** Month names and abbreviations only (never a 1-2 letter word or a longer word that starts like a month). */
 const MONTH_RE = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/g;
@@ -91,7 +93,7 @@ export const norm = (s: string) => s.toLowerCase()
   .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
   .replace(/-\s*\$/g, ' $')
   .replace(/\$\s?(\d+)\.00(?!\d)/g, '$$$1')
-  .replace(/\$\s?(\d+(?:\.\d+)?)\s?(k|thousand|mm|m|million|b|billion)\b/g, (_, n: string, u: string) => `$${Math.round(Number(n) * MULT[u])}`)
+  .replace(/\$\s?(\d+(?:\.\d+)?)\s?(k|thousand|mm|m|million|b|billion)\b/g, (_, n: string, u: string) => `$${dollars(Number(n) * MULT[u])}`)
   .replace(/[\s*_`"'’‘“”()[\]{},;:!?]+/g, ' ')
   .replace(/\.(?=\s|$)/g, ' ')
   .replace(/(?<=[a-z])\.(?=[a-z])/g, '')
@@ -103,15 +105,15 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** A US phone number with or without the leading country code 1. */
 const phoneKey = (s: string) => (/^1\d{10}$/.test(s) ? s.slice(1) : s);
 
-/** Other spellings of the same dollar value: $1.2M -> 1200000 and 1,200,000. Dates are made ISO by norm itself. */
+/** Other spellings of the same dollar value: $1.2M -> 1200000 and 1,200,000; $1.25 stays 1.25. Dates are made ISO by norm itself. */
 export function valueVariants(item: string): string[] {
   const money = item.match(/^\$?\s*([\d,]+(?:\.\d+)?)\s*(k|thousand|m|mm|million|b|billion)?$/i);
   if (!money) return [];
   const base = Number(money[1].replace(/,/g, ''));
   const mult = MULT[(money[2] ?? '').toLowerCase()] ?? 1;
   if (!Number.isFinite(base)) return [];
-  const v = Math.round(base * mult);
-  return [String(v), v.toLocaleString('en-US')];
+  const v = dollars(base * mult);
+  return [...new Set([v, String(Number(v)), Number(v).toLocaleString('en-US', { minimumFractionDigits: v.includes('.') ? 2 : 0 })])];
 }
 
 /**

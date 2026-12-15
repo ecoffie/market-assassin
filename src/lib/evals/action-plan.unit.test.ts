@@ -128,6 +128,13 @@ describe('action-plan judge: software checks', () => {
     expect(contains('$1,200K', '$1.2M')).toBe(true);
     expect(contains('$1,200,000', '$1,200K')).toBe(true);
   });
+  it('cents are never rounded away (Codex P2 at 0e9126791)', () => {
+    expect(contains('{"price":1}', '$1.25')).toBe(false);
+    expect(contains('{"price":1.25}', '$1.25')).toBe(true);
+    expect(contains('{"amount":1234.5}', '$1.2345K')).toBe(true);
+    expect(contains('{"amount":1235}', '$1.2345K')).toBe(false);
+    expect(contains('total 1,234.50', '$1,234.50')).toBe(true);
+  });
   it('a phone matches with or without the leading 1', () => {
     expect(contains('call 1-910-396-1234', '(910) 396-1234')).toBe(true);
     expect(contains('call (910) 396-1234', '1-910-396-1234')).toBe(true);
