@@ -80,7 +80,7 @@ import { resolveChatActingScope, vaultEmailFor } from '@/lib/chat/chat-acting-sc
 import type { BidderProfile } from '@/lib/proposal/types';
 import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
 import { createContactFilter } from '@/lib/chat/contact-filter';
-import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, anthropicSystemText, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, resolveAnswerReasoningEffort, type PlannerTarget } from '@/lib/chat/planner-config';
+import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, anthropicSystemText, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, openAiCompletionBudget, resolveAnswerReasoningEffort, type PlannerTarget, type AnswerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { stagingModelConfig, STAGING_CONFIG_HEADER, plannerClaudeEffort } from '@/lib/chat/staging-model-config';
 import { customerErrorMessage } from '@/lib/chat/customer-errors';
@@ -2103,6 +2103,11 @@ export async function POST(request: NextRequest) {
               void recordProviderEvent({ kind: 'planner_unavailable', provider: t.provider, model: t.model, detail: 'provider not on the approved list for private data (SENSITIVE_LLM_PROVIDERS)', userEmail: auth.email! });
             }
           }
+          // A staging arm that asks for the Claude planner but cannot get one says why in the trace (preview only), so
+          // an eval never scores another model as the arm (smoke check 2026-12-15: Haiku arm silently ran gpt-4o).
+          if (staging && modelEnv.CHAT_CLAUDE_ENABLED === 'true' && !chain.some((t) => t.provider === 'anthropic')) {
+            turnTrace.notices.push(`staging_arm_dropped:planner:anthropic:${!modelEnv.ANTHROPIC_API_KEY ? 'no_api_key' : !providerApprovedForPrivate('anthropic') ? 'not_on_sensitive_providers' : 'budget_downgrade'}`);
+          }
           let first: { provider: string; model: string; json: unknown } | null = null;
           for (let i = 0; i < chain.length; i++) {
             const t = chain[i];
@@ -3152,6 +3157,14 @@ export async function POST(request: NextRequest) {
             void recordProviderEvent({ kind: 'answer_failure', provider: t.provider, model: t.model, detail: 'answer model skipped: provider not on the approved list for private data', userEmail: auth.email! });
             return false;
           });
+        // Same for the answer step: the arm's answer provider was dropped before the first attempt (no fallback is flagged).
+        {
+          const want = staging?.config.answerProvider;
+          if (want && answerChain[0]?.provider !== want) {
+            const target = { provider: want, model: staging?.config.answerPrimary ?? chatModel } as AnswerTarget;
+            turnTrace.notices.push(`staging_arm_dropped:answer:${want}:${!answerKey(modelEnv, target) ? 'no_api_key' : !providerApprovedForPrivate(want) ? 'not_on_sensitive_providers' : 'unavailable'}`);
+          }
+        }
         let groqRes: Response | null = null;
         // Track which provider/model actually served the response for cost attribution.
         let usedProvider = '';
@@ -3502,7 +3515,7 @@ export async function POST(request: NextRequest) {
           send({
             type: 'trace_usage',
             planner: plannerTraceStep(toolProvider, toolModel, toolUsageForCost, plannerOutputCalls, plannerBilledFailures),
-            answer: { provider: usedProvider, model: usedModel, usage: usageForCost, fallback: answerFallback, finish_reason: finishReason, max_tokens: usedProvider === 'anthropic' ? MAX_TOKENS + CLAUDE_THINKING_HEADROOM : MAX_TOKENS },
+            answer: { provider: usedProvider, model: usedModel, usage: usageForCost, fallback: answerFallback, finish_reason: finishReason, max_tokens: usedProvider === 'anthropic' ? MAX_TOKENS + CLAUDE_THINKING_HEADROOM : openAiCompletionBudget(usedModel, MAX_TOKENS, answerReasoningEffort) },
             answer_attempts: turnTrace.answer_attempts,
             // A planner attempt failed this turn, so another planner (e.g. gpt-4o on a Claude arm) planned some of it.
             planner_attempts: turnTrace.planner_attempts,

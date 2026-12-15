@@ -7,6 +7,7 @@ import { sendEmail } from '@/lib/send-email';
 import { getPartnerReferralByCode } from '@/lib/mindy/partner-referrals';
 import { enqueuePendingSignup } from '@/lib/resilience/signup-queue';
 import { normalizeAttribution, pushLeadToGhl, isYouTubeSource } from '@/lib/mindy/lead-attribution';
+import { scheduleSalesSignupAlert } from '@/lib/sales/signup-alert';
 import { signupEmailFormatError, isInvalidRecipientError, MISTYPED_EMAIL_MESSAGE } from '@/lib/mindy/signup-email';
 import {
   logSignupEvent, logSignupFailed, logExistingAccountRedirect, extractIpAddress, extractUserAgent,
@@ -314,6 +315,8 @@ export async function POST(request: NextRequest) {
           eventType: SignupEventType.SIGNUP_COMPLETED, status: 'success', source: signupSource, userEmail: email,
           metadata: { queued: true },
         }).catch(() => {});
+        // Runs after the response is sent, so the user never waits on Slack.
+        scheduleSalesSignupAlert({ email, source: signupSource, attribution, referralCode, queued: true });
         return NextResponse.json({ success: true, message: QUEUED_MESSAGE, queued: true });
       }
       logSignupFailed(signupSource, new Error('database unavailable: setup link and queue both failed'), email).catch(() => {});
@@ -384,6 +387,10 @@ export async function POST(request: NextRequest) {
         eventType: SignupEventType.SIGNUP_COMPLETED, status: 'success', source: signupSource, userEmail: email,
         metadata: { link_type: link.type, utm_source: attribution.utm_source || null },
       }).catch(() => {});
+      // Tell sales about the new account. Posts to the first configured target:
+      // SALES_SIGNUP_SLACK_WEBHOOK_URL, the bot in SLACK_SALES_CHANNEL, or SLACK_LEAD_WEBHOOK_URL,
+      // so it goes live on deploy if any of those is already set. Runs after the response.
+      scheduleSalesSignupAlert({ email, source: signupSource, attribution, referralCode });
     } else {
       logExistingAccountRedirect(signupSource, email).catch(() => {});
     }
