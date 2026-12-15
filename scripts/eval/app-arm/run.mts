@@ -90,6 +90,8 @@ async function runOne(config: string, p: any) {
     history.push({ role: 'user', content: message }, { role: 'assistant', content: t.answer, ...(t.ledger ? { sources: t.ledger } : {}) });
   }
   const m = mergeTurns(results);
+  // mergeTurns names the turn only when it saw more than one; a multi-turn case that failed on turn 1 says so too.
+  if (m.error && msgs.length > 1 && results.length === 1) m.error = `turn 1 of ${msgs.length}: ${m.error}`;
   if (!m.error && results.length < msgs.length) m.error = `stopped after turn ${results.length} of ${msgs.length}`;
   const error = m.error, cost = m.cost_usd;
   const evidence = m.evidence as Awaited<ReturnType<typeof askChat>>['evidence'];

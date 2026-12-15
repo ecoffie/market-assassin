@@ -20,6 +20,7 @@ describe('caseTurns', () => {
     expect(() => caseTurns(loop.get('L1')!, loop)).toThrow(/loops/);
     expect(() => caseTurns({ id: 'E', prompt: 'q', turns: [' '] })).toThrow(/non-empty/);
     expect(() => caseTurns({ id: 'B', prompt: 'q', turns: ['a'], follow_up_of: 'A' })).toThrow(/not both/);
+    expect(() => caseTurns({ id: 'B0', prompt: 'q', turns: [], follow_up_of: 'A' })).toThrow(/not both/);
   });
 });
 

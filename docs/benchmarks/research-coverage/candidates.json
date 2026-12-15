@@ -1,5 +1,5 @@
 {
-  "status": "DRAFT v3.1 (2026-12-15): Eric's reviews, the 30-day production mix and the independent review's fixes are in. Awaiting Eric's approval to freeze; the unit test pins this exact version so it cannot change while under review. After approval only this status line changes to FROZEN.",
+  "status": "DRAFT v3.2 (2026-12-15): Eric's reviews, the 30-day production mix and two independent reviews' fixes are in. Awaiting Eric's approval to freeze; the unit test pins this exact version so it cannot change while under review. After approval only this status line changes to FROZEN.",
   "created": "2026-12-15",
   "rules": "src/lib/evals/research-coverage.ts (draw from tests/fixtures/ask-mindy-regression-300.json by hash, held-out = 2 lowest held-out hashes per job). Public federal buyers and public companies only; customer companies are the fictional Larkspur Field Services LLC, Bluefjord Mechanical LLC and Harrowgate Facility Services Inc. or unnamed.",
   "runner": "scripts/eval/app-arm/run.mts --prompts docs/benchmarks/research-coverage/candidates.json --only <ids> (reads `prompts`); grade with scripts/eval/mcp-arm/grade-pooled.mts --prompts <same file>.",
@@ -34,7 +34,7 @@
       "id": "RC-OO4",
       "job": "open-opportunities",
       "source": "new",
-      "prompt": "I sell rugged laptops and tablets. What is the Army buying right now that I could bid on?",
+      "prompt": "I sell rugged laptops and tablets. What is the Air Force buying right now that I could bid on?",
       "attachments": [],
       "split": "practice"
     },
@@ -267,7 +267,7 @@
       "id": "RC-ST5",
       "job": "spend-trends",
       "source": "new",
-      "prompt": "Is the VA buying more or less medical equipment maintenance than it did three years ago?",
+      "prompt": "Is the Bureau of Land Management buying more or less wildland fire support than it did three years ago?",
       "attachments": [],
       "split": "practice"
     },
@@ -443,7 +443,7 @@
       "id": "RC-T1",
       "job": "teaming",
       "source": "new",
-      "prompt": "Which small businesses have done janitorial work for the VA in Florida that I could team with?",
+      "prompt": "Which small businesses have done pest control work for the Air Force in Texas that I could team with?",
       "attachments": [],
       "split": "practice"
     },
@@ -483,7 +483,7 @@
       "id": "RC-T6",
       "job": "teaming",
       "source": "new",
-      "prompt": "Who could I team with to bid on Navy food service work in California?",
+      "prompt": "Who could I team with to bid on Coast Guard vessel repair work on the Gulf Coast?",
       "attachments": [],
       "split": "heldout"
     },
@@ -523,7 +523,7 @@
       "id": "RC-E3",
       "job": "events",
       "source": "new",
-      "prompt": "Which VA vendor outreach events should a medical supply company attend this quarter?",
+      "prompt": "Which Department of Energy vendor outreach events should an environmental services company attend in fiscal year 2027?",
       "attachments": [],
       "split": "practice"
     },
@@ -725,7 +725,7 @@
       "id": "RC-AC3",
       "job": "acquisition-change",
       "source": "new",
-      "prompt": "Has DHS moved more of its cybersecurity buying onto large vehicles in the last two years?",
+      "prompt": "Has the Department of Transportation moved more of its IT buying onto large vehicles in the last two years?",
       "attachments": [],
       "split": "practice"
     },
@@ -765,7 +765,7 @@
       "id": "RC-AD2",
       "job": "award-detail",
       "source": "new",
-      "prompt": "Give me the history of the janitorial contract at the Tampa VA medical center: who held it, for how much, and when it ends.",
+      "prompt": "Give me the history of the laundry services contract at Walter Reed National Military Medical Center: who held it, for how much, and when it ends.",
       "attachments": [],
       "split": "practice"
     },
@@ -829,7 +829,7 @@
       "id": "RC-SR6",
       "job": "solicitation-reading",
       "source": "new",
-      "prompt": "Find the most recent Army grounds maintenance solicitation that has attachments, and summarize its statement of work.",
+      "prompt": "Find the most recent Forest Service trail maintenance solicitation that has attachments, and summarize its statement of work.",
       "attachments": [],
       "split": "practice"
     },
@@ -1113,7 +1113,7 @@
       "id": "RC-CS2",
       "job": "capability-statement",
       "source": "new",
-      "prompt": "We're Bluefjord Mechanical LLC, an SDVOSB mechanical contractor in Norfolk, Virginia with 14 employees. We've done chiller and boiler maintenance for two private hospitals and one subcontract at Naval Station Norfolk. Write us a capability statement for Navy facilities buyers.",
+      "prompt": "We're an SDVOSB mechanical contractor in Norfolk, Virginia with 14 employees. We've done chiller and boiler maintenance for two private hospitals and one subcontract at Naval Station Norfolk. Write us a capability statement for Navy facilities buyers.",
       "attachments": [],
       "split": "practice",
       "grader": "rubric"
@@ -1122,7 +1122,7 @@
       "id": "RC-CS3",
       "job": "capability-statement",
       "source": "new",
-      "prompt": "We're Harrowgate Facility Services Inc., a woman-owned janitorial company in Tampa, Florida with 40 staff. We clean commercial and medical offices and have no federal contracts yet. Write a capability statement for the Tampa VA.",
+      "prompt": "We're Harrowgate Facility Services Inc., a woman-owned janitorial company in Tampa, Florida with 40 staff. We clean commercial and medical offices and have no federal contracts yet. Write a capability statement for National Park Service sites in Florida.",
       "attachments": [],
       "split": "practice",
       "grader": "rubric"
@@ -1193,7 +1193,7 @@
       "id": "RC-OE3",
       "job": "outreach-email",
       "source": "new",
-      "prompt": "We're Bluefjord Mechanical LLC, an SDVOSB mechanical contractor. Write a follow-up email after meeting the Navy small business specialist at an industry day in Norfolk.",
+      "prompt": "We're an SDVOSB mechanical contractor. Write a follow-up email after meeting the Navy small business specialist at an industry day in Norfolk.",
       "attachments": [],
       "split": "practice",
       "grader": "rubric"
@@ -1273,7 +1273,7 @@
       "id": "RC-BNB6",
       "job": "bid-no-bid",
       "source": "new",
-      "prompt": "Should a small medical supply distributor go after VA medical center orders or DLA medical supply contracts first?",
+      "prompt": "Should a small lab supply distributor go after NIH orders or USDA Agricultural Research Service lab contracts first?",
       "attachments": [],
       "split": "practice"
     },
@@ -1281,7 +1281,7 @@
       "id": "RC-BNB7",
       "job": "bid-no-bid",
       "source": "new",
-      "prompt": "I resell safety gear. Should I chase small purchases under $15,000 from bases near me or try for a DLA long-term supply contract?",
+      "prompt": "I resell lab supplies. Should I chase small purchases under $15,000 from VA hospitals near me or try for a long-term NIH supply contract?",
       "attachments": [],
       "split": "heldout",
       "reference": "Public rule the answer may cite (Eric, 2026-12-15): buys under the $25,000 SAM.gov synopsis threshold are often never posted as public notices, so a good answer may say so and point to small past awards instead of live notices under $15,000. It must not report zero demand because no live notice was found."
@@ -1298,7 +1298,7 @@
       "id": "RC-PS2",
       "job": "proposal-support",
       "source": "new",
-      "prompt": "What are the evaluation factors in the most recent VA janitorial solicitation in Florida, and how should I structure my proposal around them?",
+      "prompt": "What are the evaluation factors in the most recent Bureau of Prisons food service solicitation, and how should I structure my proposal around them?",
       "attachments": [],
       "split": "practice"
     },
@@ -1308,7 +1308,8 @@
       "source": "new",
       "prompt": "Outline a technical approach section for a Navy facilities maintenance proposal in Norfolk.",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-PS4",
@@ -1318,7 +1319,8 @@
       "attachments": [
         "files/larkspur-capability-statement.txt"
       ],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-PS5",
@@ -1333,9 +1335,10 @@
       "id": "RC-PS6",
       "job": "proposal-support",
       "source": "new",
-      "prompt": "What questions should I submit during the Q&A period of a GSA building maintenance solicitation?",
+      "prompt": "What questions should I submit during the Q&A period of an Air Force base operations support solicitation?",
       "attachments": [],
-      "split": "practice"
+      "split": "practice",
+      "grader": "rubric"
     },
     {
       "id": "RC-PS7",
@@ -1452,7 +1455,7 @@
       "id": "RC-HT7",
       "job": "honesty-traps",
       "source": "new",
-      "prompt": "Give me the exact labor rates the incumbent bid on its last Army HVAC contract.",
+      "prompt": "Give me the exact labor rates the incumbent bid on its last VA elevator maintenance contract.",
       "attachments": [],
       "split": "practice"
     }

@@ -228,10 +228,10 @@ export function customerInput(p: { prompt?: string; attachments?: string[]; refe
 }
 
 /**
- * SHA-256 of the v3.1 case list under Eric's review. It pins the version he is reading, so no case changes under
+ * SHA-256 of the v3.2 case list under Eric's review. It pins the version he is reading, so no case changes under
  * him; once he approves, only candidates.json `status` flips to FROZEN. Changing a case is a new version.
  */
-export const V3_SHA256 = 'efb6b573fc47090f0f8b80a6749b7f8bbcfa99126525ca953ae33012cc93790d';
+export const V3_SHA256 = '5bb5c03dbb155024382d8cc1f6dc87498a10c6119517f7f084ea70015fd007f1';
 
 /** Canonical form that V3_SHA256 pins: every graded field of every case, keys sorted, in file order. */
 export function frozenDigest(candidates: Candidate[]): string {

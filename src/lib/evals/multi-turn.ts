@@ -19,7 +19,7 @@ export interface TurnCase { id: string; prompt: string; turns?: string[]; follow
 
 /** Earlier customer messages of a case, oldest first, then its own prompt last. Throws on a broken or circular chain. */
 export function caseTurns(c: TurnCase, byId: ReadonlyMap<string, TurnCase> = new Map()): string[] {
-  if (c.turns?.length && c.follow_up_of) throw new Error(`${c.id}: use turns or follow_up_of, not both`);
+  if (c.turns !== undefined && c.follow_up_of) throw new Error(`${c.id}: use turns or follow_up_of, not both`);
   if (c.turns) {
     if (c.turns.some((t) => typeof t !== 'string' || !t.trim())) throw new Error(`${c.id}: every earlier turn must be a non-empty message`);
     return [...c.turns, c.prompt];
