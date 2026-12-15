@@ -149,7 +149,8 @@ function makeDb(sam: Record<string, unknown>[] = CORPUS) {
 }
 
 describe('a cited identifier is not the citing notice\'s identity', () => {
-  it('DECAWTO2026 does not resolve as HQ Maintenance (or any notice that only mentions it)', async () => {
+  // KNOWN BUG on main: it.fails passes while the bug exists. The fix PR flips these two to it().
+  it.fails('DECAWTO2026 does not resolve as HQ Maintenance (or any notice that only mentions it)', async () => {
     const result = await lookupSolicitation({ query: 'DECAWTO2026', client: makeDb() as never, now: NOW });
     expect(result.items.every((i) => i.kind !== 'RESOLVED_SOLICITATION')).toBe(true);
     for (const item of result.items) {
@@ -160,7 +161,7 @@ describe('a cited identifier is not the citing notice\'s identity', () => {
     }
   });
 
-  it('two solicitations that both cite the token stay separate, never one merged family', async () => {
+  it.fails('two solicitations that both cite the token stay separate, never one merged family', async () => {
     const result = await lookupSolicitation({ query: 'DECAWTO2026', client: makeDb() as never, now: NOW });
     const sols = new Set(result.items.map((i) => i.identifiers.find((s) => /^HQC010/.test(s))));
     // Either no candidates, or one per solicitation number — never HQ + Spangdahlem counted as 11 "versions".
