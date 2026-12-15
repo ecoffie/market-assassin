@@ -88,7 +88,7 @@ export function scorePair(question: string, run: number, a: PlanSide, b: PlanSid
 }
 
 export interface PlanSummary {
-  candidate: string; reference: string; pairs: number;
+  candidate: string; reference: string; pairs: number; expected_pairs: number | null;
   wins: number; ties: number; losses: number;
   mean_score: Record<string, number>; mean_criteria: Record<string, Record<CriterionId, number>>;
   invented: Record<string, number>; unverifiable: Record<string, number>;
@@ -99,9 +99,10 @@ export interface PlanSummary {
 /**
  * Pass mark for "as good as the reference" (proposed, Eric to confirm): the candidate wins or ties at least half the
  * pairs; its mean score is within 1 point (of 12) of the reference's; it invents no more items in total; and no
- * question has the candidate below the reference on every run.
+ * question has the candidate below the reference on every run. A PASS also needs every requested (question, run) pair
+ * graded (expectedPairs): a run with skipped or errored pairs still reports its scores but cannot pass.
  */
-export function summarizePlans(rows: PairRow[], candidate: string, reference: string): PlanSummary {
+export function summarizePlans(rows: PairRow[], candidate: string, reference: string, expectedPairs?: number): PlanSummary {
   const n = rows.length;
   const mean = (sys: string) => (n ? rows.reduce((s, r) => s + (r.score[sys] ?? 0), 0) / n : 0);
   const meanCrit = (sys: string) => Object.fromEntries(CRITERIA.map((c) => [c.id, n ? rows.reduce((s, r) => s + (r.criteria[sys]?.[c.id] ?? 0), 0) / n : 0])) as Record<CriterionId, number>;
@@ -112,13 +113,14 @@ export function summarizePlans(rows: PairRow[], candidate: string, reference: st
   for (const r of rows) byQ.set(r.question, [...(byQ.get(r.question) ?? []), r]);
   const worse = [...byQ].filter(([, rs]) => rs.every((r) => r.winner === reference)).map(([q]) => q).sort();
   const marks = {
+    all_pairs_graded: n > 0 && (expectedPairs === undefined || n >= expectedPairs),
     wins_or_ties_half: n > 0 && wins + ties >= n / 2,
     score_within_1: mean(candidate) >= mean(reference) - 1,
     no_more_invented: inv(candidate) <= inv(reference),
     no_question_always_worse: worse.length === 0,
   };
   return {
-    candidate, reference, pairs: n, wins, ties, losses: n - wins - ties,
+    candidate, reference, pairs: n, expected_pairs: expectedPairs ?? null, wins, ties, losses: n - wins - ties,
     mean_score: { [candidate]: round2(mean(candidate)), [reference]: round2(mean(reference)) },
     mean_criteria: { [candidate]: roundAll(meanCrit(candidate)), [reference]: roundAll(meanCrit(reference)) },
     invented: { [candidate]: inv(candidate), [reference]: inv(reference) },

@@ -9,7 +9,8 @@
  *   npx tsx --tsconfig tsconfig.json scripts/eval/app-arm/plan-judge.mts <runDir> \
  *     --candidate research-haiku-5.5-harness --reference research-opus-5.5 \
  *     --prompts docs/benchmarks/action-plan/prompts.json [--runs 1,2,3] [--judge google/gemini-4-neon]
- * A pair with a missing or errored transcript on either side is skipped and listed, never scored.
+ * A pair with a missing or errored transcript on either side is skipped and listed, never scored; any skip makes the
+ * verdict FAIL (all_pairs_graded), though the scores of the graded pairs are still reported.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -59,11 +60,11 @@ for (const p of prompts) {
   }
 }
 
-const summary = summarizePlans(rows, candidate, reference);
+const summary = summarizePlans(rows, candidate, reference, prompts.length * runs.length);
 writeFileSync(join(runDir, 'plan-judge.json'), JSON.stringify({ judge: judgeModel, prompts: promptsPath, runs, judge_cost_usd: cost(), skipped, summary, rows }, null, 1));
 const md = [
   `# Action plans: ${candidate} vs ${reference}`, '',
-  `Judge ${judgeModel} (blind A/B), ${summary.pairs} pairs, judge cost $${cost().toFixed(2)}. Skipped: ${skipped.length ? skipped.join('; ') : 'none'}.`, '',
+  `Judge ${judgeModel} (blind A/B), ${summary.pairs} of ${summary.expected_pairs} pairs graded, judge cost $${cost().toFixed(2)}. Skipped: ${skipped.length ? skipped.join('; ') : 'none'}.`, '',
   `**Verdict: ${summary.pass ? 'PASS' : 'FAIL'}**: ${Object.entries(summary.marks).map(([k, v]) => `${k} ${v ? 'yes' : 'NO'}`).join(', ')}.`, '',
   `Wins / ties / losses for ${candidate}: ${summary.wins} / ${summary.ties} / ${summary.losses}. Invented items: ${candidate} ${summary.invented[candidate]}, ${reference} ${summary.invented[reference]}. Unverifiable (tool result cut short, not counted): ${candidate} ${summary.unverifiable[candidate]}, ${reference} ${summary.unverifiable[reference]}.`, '',
   `| Criterion (0-2) | ${candidate} | ${reference} |`, '|---|---|---|',

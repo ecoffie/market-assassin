@@ -23,6 +23,15 @@ describe('action-plan judge: software checks', () => {
     const out: JudgeOut = { A: { scores: full, invented: [] }, B: { scores: full, invented: ['Camp Invented', 'Jane Doe'] }, better: 'tie', reason: 'r' };
     expect(scorePair('AP1', 1, A, B, out, '', 'We are a small firm near Camp Invented.').invented.haiku).toEqual(['Jane Doe']);
   });
+  it('cannot pass while requested pairs are missing', () => {
+    const out: JudgeOut = { A: { scores: full, invented: [] }, B: { scores: full, invented: [] }, better: 'tie', reason: 'r' };
+    const r = scorePair('B3', 1, A, B, out);
+    expect(summarizePlans([r], 'haiku', 'opus').pass).toBe(true);
+    const s = summarizePlans([r], 'haiku', 'opus', 27);
+    expect(s.marks.all_pairs_graded).toBe(false);
+    expect(s.pass).toBe(false);
+    expect(s.expected_pairs).toBe(27);
+  });
   it('with cut-short evidence, missing items are unverifiable, not invented', () => {
     const out: JudgeOut = { A: { scores: full, invented: [] }, B: { scores: full, invented: ['Jane Doe'] }, better: 'tie', reason: 'r' };
     const r = scorePair('B3', 1, A, { ...B, truncated: true }, out);
@@ -58,8 +67,8 @@ describe('action-plan pass mark', () => {
     question: q, run, shown: ['haiku', 'opus'], score: { haiku: cand, opus: ref }, criteria: {}, invented: { haiku: Array(inv[0]).fill('x'), opus: Array(inv[1]).fill('y') }, unverifiable: {}, winner, reason: '',
   });
   it('passes when the candidate wins or ties half, is within a point, invents no more, and no question is always worse', () => {
-    const s = summarizePlans([row('AP1', 1, 10, 10, 'tie'), row('AP1', 2, 9, 10, 'opus'), row('AP2', 1, 11, 10, 'haiku'), row('AP2', 2, 10, 11, 'opus')], 'haiku', 'opus');
-    expect(s.marks).toEqual({ wins_or_ties_half: true, score_within_1: true, no_more_invented: true, no_question_always_worse: true });
+    const s = summarizePlans([row('AP1', 1, 10, 10, 'tie'), row('AP1', 2, 9, 10, 'opus'), row('AP2', 1, 11, 10, 'haiku'), row('AP2', 2, 10, 11, 'opus')], 'haiku', 'opus', 4);
+    expect(s.marks).toEqual({ all_pairs_graded: true, wins_or_ties_half: true, score_within_1: true, no_more_invented: true, no_question_always_worse: true });
     expect(s.pass).toBe(true);
   });
   it('fails on a question lost every run, or on more invented items', () => {
