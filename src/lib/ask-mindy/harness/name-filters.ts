@@ -84,6 +84,9 @@ function tightRun(words: string[], field: string): boolean {
     const seen = new Set<string>(); let extra = 0;
     for (let b = a; b < toks.length; b++) {
       const t = toks[b];
+      // "X Center and Y Center" lists two entities: a conjunction right after an organisation head ends the run
+      // (Codex review of #3489: "Vega Research Center and Orion Training Center" does not ground "Orion Research Center").
+      if (b > a && (t === 'and' || t === '&' || t === 'or') && HEAD.has(toks[b - 1])) break;
       if (want.has(t)) seen.add(t);
       else if ((LINK.has(t) || CATEGORY.has(t)) && extra < 3) extra++;
       else break;

@@ -35,6 +35,9 @@ describe('falseNameFlag: each filter', () => {
     // Words gathered from across a sentence are not a reworded title (Codex review of #3489).
     const ev4 = '{"description":"Vega Training Center supports the Orion mission"}';
     expect(falseNameFlag(flag('name', 'Orion Training Center'), 'Contact the Orion Training Center.', ev4, ev4)).toBeNull();
+    // Nor from two entities joined by "and" (Codex review of #3489).
+    const ev5 = '{"sites":"Vega Research Center and Orion Training Center"}';
+    expect(falseNameFlag(flag('name', 'Orion Research Center'), 'Contact the Orion Research Center.', ev5, ev5)).toBeNull();
   });
   it('title never excuses an invented installation or program named in it (Codex)', () => {
     expect(falseNameFlag(flag('name', 'Market Report for Federal Training Base'), '', '{}', '{}')).toBeNull();
