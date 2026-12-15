@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  coverage, customerInput, customerViolations, drawFromPool, heldOutIds, newNeeded, normPrompt, validate, HELDOUT_PER_JOB, MIN_CASES_PER_JOB,
+  coverage, customerInput, customerViolations, demandWeights, drawFromPool, heldOutIds, newNeeded, normPrompt, targetCases, validate, weightedPassRate, HELDOUT_PER_JOB, MIN_CASES_PER_JOB,
   type Candidate, type Job, type PoolPrompt,
 } from './research-coverage';
 
@@ -129,5 +129,27 @@ describe('research-coverage: rules', () => {
     const withoutQ = customerViolations(absent, '', none);
     expect(withoutQ.length).toBeGreaterThan(0);
     expect(customerViolations(absent, '', q)).toEqual(withoutQ);
+  });
+});
+
+describe('research-coverage: weighting by real usage', () => {
+  const j = (id: string, first: number, later: number, existing = 0): Job => ({ id, group: 'g', what: 'w', existing: Array(existing).fill('v:V1'), demand: { first, later } });
+
+  it('target grows by one case per 5 real messages, never below the minimum', () => {
+    expect(targetCases(j('a', 0, 0))).toBe(MIN_CASES_PER_JOB);
+    expect(targetCases(j('a', 12, 8))).toBe(MIN_CASES_PER_JOB + 4);
+    expect(newNeeded(j('a', 12, 8, 9))).toBe(3);
+  });
+
+  it('every runnable job in jobs.json meets its demand target', () => {
+    for (const r of coverage(jobs, candidates)) if (!r.blocked) expect(r.total, r.job).toBeGreaterThanOrEqual(r.target);
+  });
+
+  it('weights are message shares; an unmeasured job is reported, not scored as zero', () => {
+    const w = demandWeights([j('a', 3, 0), j('b', 1, 0), j('c', 0, 0)]);
+    expect(w).toEqual({ a: 0.75, b: 0.25, c: 0 });
+    expect(weightedPassRate({ a: 1, b: 0 }, w)).toEqual({ rate: 0.75, unmeasured: [] });
+    expect(weightedPassRate({ a: 1, b: null }, w)).toEqual({ rate: 1, unmeasured: ['b'] });
+    expect(weightedPassRate({}, w)).toEqual({ rate: null, unmeasured: ['a', 'b'] });
   });
 });

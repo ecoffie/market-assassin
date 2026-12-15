@@ -1,5 +1,5 @@
 {
-  "status": "DRAFT v2 (after Eric's 2026-12-15 review): not frozen. Eric approves each job's cases before they are frozen; after freezing, held-out cases are measured, never tuned on.",
+  "status": "DRAFT v3 (after Eric's 2026-12-15 reviews and the 30-day production question mix): not frozen. Eric approves the set before it is frozen; after freezing, held-out cases are measured, never tuned on.",
   "created": "2026-12-15",
   "rules": "src/lib/evals/research-coverage.ts (draw from tests/fixtures/ask-mindy-regression-300.json by hash, held-out = 2 lowest held-out hashes per job). Public federal buyers and public companies only; customer companies are the fictional Larkspur Field Services LLC, Bluefjord Mechanical LLC and Harrowgate Facility Services Inc. or unnamed.",
   "runner": "scripts/eval/app-arm/run.mts --prompts docs/benchmarks/research-coverage/candidates.json --only <ids> (reads `prompts`); grade with scripts/eval/mcp-arm/grade-pooled.mts --prompts <same file>.",
@@ -35,6 +35,30 @@
       "job": "open-opportunities",
       "source": "new",
       "prompt": "I sell rugged laptops and tablets. What is the Army buying right now that I could bid on?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-OO5",
+      "job": "open-opportunities",
+      "source": "new",
+      "prompt": "What small purchases under $15,000 are federal agencies buying right now in safety gear like gloves, cones and high-visibility vests?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-OO6",
+      "job": "open-opportunities",
+      "source": "new",
+      "prompt": "I'm a wholesale distributor of janitorial paper products. Which open federal buys under $350,000 could I quote on this month?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-OO7",
+      "job": "open-opportunities",
+      "source": "new",
+      "prompt": "Find open federal requests for UV disinfection lights and air filters that a small product reseller could bid on.",
       "attachments": [],
       "split": "practice"
     },
@@ -107,6 +131,14 @@
       "job": "forecasts",
       "source": "new",
       "prompt": "I'm an 8(a) IT firm. Which Department of Transportation forecasts are planned as 8(a) or small business set-asides?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-F7",
+      "job": "forecasts",
+      "source": "new",
+      "prompt": "Which agencies plan to buy laboratory equipment or scientific instruments in the next fiscal year, and roughly when?",
       "attachments": [],
       "split": "practice"
     },
@@ -191,6 +223,14 @@
       "split": "practice"
     },
     {
+      "id": "RC-BO4",
+      "job": "buyers-offices",
+      "source": "new",
+      "prompt": "Which federal offices buy the most office supplies and toner, and do they buy through GSA Advantage or their own orders?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
       "id": "RC-ST1",
       "job": "spend-trends",
       "source": "regression-300:R059",
@@ -220,7 +260,7 @@
       "source": "new",
       "prompt": "How has the Department of Homeland Security's cybersecurity spending changed over the last five fiscal years?",
       "attachments": [],
-      "split": "heldout"
+      "split": "practice"
     },
     {
       "id": "RC-ST5",
@@ -229,6 +269,22 @@
       "prompt": "Is the VA buying more or less medical equipment maintenance than it did three years ago?",
       "attachments": [],
       "split": "practice"
+    },
+    {
+      "id": "RC-ST6",
+      "job": "spend-trends",
+      "source": "new",
+      "prompt": "How much did the federal government spend on body armor and protective equipment each year for the last five years?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-ST7",
+      "job": "spend-trends",
+      "source": "new",
+      "prompt": "Has National Park Service spending on vehicles and vehicle outfitting gone up or down since 2022?",
+      "attachments": [],
+      "split": "heldout"
     },
     {
       "id": "RC-CL1",
@@ -251,6 +307,14 @@
       "job": "competition-level",
       "source": "new",
       "prompt": "Is federal office furniture buying crowded, or open to a small dealer?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-CL4",
+      "job": "competition-level",
+      "source": "new",
+      "prompt": "Are federal buys under $350,000 for safety and rescue equipment usually set aside for small business, and how many companies compete for them?",
       "attachments": [],
       "split": "practice"
     },
@@ -319,6 +383,14 @@
       "split": "heldout"
     },
     {
+      "id": "RC-PR6",
+      "job": "pricing-rates",
+      "source": "new",
+      "prompt": "What have federal buyers paid per unit for patient lifts and hospital beds on recent orders?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
       "id": "RC-K1",
       "job": "keywords",
       "source": "new",
@@ -348,7 +420,7 @@
       "source": "new",
       "prompt": "What terms should I search to find federal demand for lab equipment and scientific instruments?",
       "attachments": [],
-      "split": "heldout"
+      "split": "practice"
     },
     {
       "id": "RC-K5",
@@ -357,6 +429,14 @@
       "prompt": "I do environmental sampling and lab testing. What words do agencies use for that work?",
       "attachments": [],
       "split": "practice"
+    },
+    {
+      "id": "RC-K6",
+      "job": "keywords",
+      "source": "new",
+      "prompt": "I sell refurbished medical devices. What product names and codes do federal buyers use when they post those buys?",
+      "attachments": [],
+      "split": "heldout"
     },
     {
       "id": "RC-T1",
@@ -405,6 +485,22 @@
       "prompt": "Who could I team with to bid on Navy food service work in California?",
       "attachments": [],
       "split": "heldout"
+    },
+    {
+      "id": "RC-T7",
+      "job": "teaming",
+      "source": "new",
+      "prompt": "I make custom signage. Which federal prime contractors on base construction projects in Texas buy signage from subcontractors?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-T8",
+      "job": "teaming",
+      "source": "new",
+      "prompt": "Which small businesses resell lab equipment to NIH that a manufacturer could partner with as an authorized dealer?",
+      "attachments": [],
+      "split": "practice"
     },
     {
       "id": "RC-E1",
@@ -484,7 +580,7 @@
       "source": "new",
       "prompt": "What is the Department of Homeland Security focusing its contracting on this year?",
       "attachments": [],
-      "split": "heldout"
+      "split": "practice"
     },
     {
       "id": "RC-ADD5",
@@ -493,6 +589,14 @@
       "prompt": "How does the Army Corps of Engineers Savannah District buy construction?",
       "attachments": [],
       "split": "practice"
+    },
+    {
+      "id": "RC-ADD6",
+      "job": "agency-deep-dive",
+      "source": "new",
+      "prompt": "How does the Department of State buy vehicles for its overseas posts, and can a U.S. dealer compete?",
+      "attachments": [],
+      "split": "heldout"
     },
     {
       "id": "RC-CV1",
@@ -589,6 +693,14 @@
       "job": "market-fit",
       "source": "new",
       "prompt": "We're a 3D printing and rapid prototyping shop. Which federal buyers and programs match what we do?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-MF7",
+      "job": "market-fit",
+      "source": "new",
+      "prompt": "We make industrial cleaning chemicals and sell through distributors. Should we sell to the government directly, through a GSA Schedule, or through existing federal resellers?",
       "attachments": [],
       "split": "practice"
     },
@@ -721,6 +833,38 @@
       "split": "practice"
     },
     {
+      "id": "RC-SR7",
+      "job": "solicitation-reading",
+      "source": "new",
+      "prompt": "What does the VA's refresh notice 797-FSS-99-0025-R11 for Schedule 65 II A medical equipment and supplies change, and what is the deadline?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-SR8",
+      "job": "solicitation-reading",
+      "source": "new",
+      "prompt": "What is UNICOR Bastrop asking for in request for quote CW27-028BA, and is it set aside for small business?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-SR9",
+      "job": "solicitation-reading",
+      "source": "new",
+      "prompt": "Summarize National Park Service solicitation 140PP027Q0015 for vehicle outfitting: which sites, what work, and when are quotes due?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-SR10",
+      "job": "solicitation-reading",
+      "source": "new",
+      "prompt": "Air Force notice FA8201-27-Q-0012 is about simulation software licenses. Is it open to competition or a sole source, and to whom?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
       "id": "RC-C1",
       "job": "contacts",
       "source": "regression-300:R166",
@@ -751,6 +895,14 @@
       "prompt": "Who is the small business liaison officer at Leidos, and how do I reach them?",
       "attachments": [],
       "split": "heldout"
+    },
+    {
+      "id": "RC-C5",
+      "job": "contacts",
+      "source": "new",
+      "prompt": "Who is the contracting officer on VA sources sought 36C24527Q0083, and how should I send questions about it?",
+      "attachments": [],
+      "split": "practice"
     },
     {
       "id": "RC-CC1",
@@ -801,6 +953,22 @@
       "split": "practice"
     },
     {
+      "id": "RC-CC7",
+      "job": "company-check",
+      "source": "new",
+      "prompt": "Is Harrowgate Facility Services Inc. registered in SAM, and has it won any federal contracts?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-CC8",
+      "job": "company-check",
+      "source": "new",
+      "prompt": "Look up Bound Tree Medical: what does it sell to the federal government, which agencies buy from it, and does it hold a GSA or VA schedule?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
       "id": "RC-RL1",
       "job": "rules-legislation",
       "source": "regression-300:R200",
@@ -813,14 +981,6 @@
       "job": "rules-legislation",
       "source": "regression-300:R193",
       "prompt": "What's the rule of two?",
-      "attachments": [],
-      "split": "practice"
-    },
-    {
-      "id": "RC-RL3",
-      "job": "rules-legislation",
-      "source": "regression-300:R205",
-      "prompt": "Has the latest NDAA become law?",
       "attachments": [],
       "split": "practice"
     },
@@ -847,6 +1007,22 @@
       "prompt": "Can a small business protest a size determination, and how long do they have?",
       "attachments": [],
       "split": "heldout"
+    },
+    {
+      "id": "RC-RL7",
+      "job": "rules-legislation",
+      "source": "regression-300:R199",
+      "prompt": "How long does SAM registration last?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-RL8",
+      "job": "rules-legislation",
+      "source": "new",
+      "prompt": "Has the FY2027 National Defense Authorization Act become law, and when?",
+      "attachments": [],
+      "split": "practice"
     },
     {
       "id": "RC-MR1",
@@ -887,6 +1063,30 @@
       "job": "market-report",
       "source": "new",
       "prompt": "Write a one-page market report on medical staffing at the VA: spend, top contractors, recompetes and where a small firm fits.",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-MR6",
+      "job": "market-report",
+      "source": "new",
+      "prompt": "Build a market report on federal purchases of personal protective equipment under $350,000: who buys, how often and who wins.",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-MR7",
+      "job": "market-report",
+      "source": "new",
+      "prompt": "Make a market report on federal demand for laboratory equipment at NIH and the VA.",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-MR8",
+      "job": "market-report",
+      "source": "new",
+      "prompt": "Write a market report on federal fleet vehicle purchases and upfitting for a small dealership.",
       "attachments": [],
       "split": "practice"
     },
@@ -942,6 +1142,14 @@
       "attachments": [
         "files/larkspur-capability-statement.txt"
       ],
+      "split": "practice"
+    },
+    {
+      "id": "RC-CS7",
+      "job": "capability-statement",
+      "source": "new",
+      "prompt": "We're a small Ohio distributor of medical and surgical supplies with no federal contracts yet. Write a capability statement aimed at VA medical centers and DLA Troop Support.",
+      "attachments": [],
       "split": "heldout"
     },
     {
@@ -962,7 +1170,7 @@
       "attachments": [
         "files/larkspur-capability-statement.txt"
       ],
-      "split": "heldout"
+      "split": "practice"
     },
     {
       "id": "RC-OE3",
@@ -991,10 +1199,18 @@
       "split": "practice"
     },
     {
+      "id": "RC-OE6",
+      "job": "outreach-email",
+      "source": "new",
+      "prompt": "Write an email to a VA contracting officer asking whether my small business could quote on their next order of patient lifts under the micro-purchase limit.",
+      "attachments": [],
+      "split": "heldout"
+    },
+    {
       "id": "RC-BNB1",
       "job": "bid-no-bid",
       "source": "new",
-      "prompt": "There's an open VA janitorial solicitation in Ohio. I'm a 10-person cleaning company with no federal past performance. Should I bid?",
+      "prompt": "I run a 10-person cleaning company in Ohio with no federal past performance. Should I bid on VA janitorial work in Ohio, and what would make a particular solicitation worth bidding?",
       "attachments": [],
       "split": "practice"
     },
@@ -1014,7 +1230,7 @@
       "attachments": [
         "files/larkspur-capability-statement.txt"
       ],
-      "split": "heldout"
+      "split": "practice"
     },
     {
       "id": "RC-BNB4",
@@ -1039,6 +1255,14 @@
       "prompt": "Should a small medical supply distributor go after VA medical center orders or DLA medical supply contracts first?",
       "attachments": [],
       "split": "practice"
+    },
+    {
+      "id": "RC-BNB7",
+      "job": "bid-no-bid",
+      "source": "new",
+      "prompt": "I resell safety gear. Should I chase small purchases under $15,000 from bases near me or try for a DLA long-term supply contract?",
+      "attachments": [],
+      "split": "heldout"
     },
     {
       "id": "RC-PS1",
@@ -1088,7 +1312,63 @@
       "source": "new",
       "prompt": "What questions should I submit during the Q&A period of a GSA building maintenance solicitation?",
       "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-PS7",
+      "job": "proposal-support",
+      "source": "new",
+      "prompt": "What do I need in a quote for a federal combined synopsis/solicitation for commercial products, and what mistakes get quotes rejected?",
+      "attachments": [],
       "split": "heldout"
+    },
+    {
+      "id": "RC-SL1",
+      "job": "sled-boundary",
+      "source": "new",
+      "prompt": "Show me state and county home health contracts open in Georgia.",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-SL2",
+      "job": "sled-boundary",
+      "source": "new",
+      "prompt": "Find school district contracts for custodial services in Texas.",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-SL3",
+      "job": "sled-boundary",
+      "source": "new",
+      "prompt": "What is the Florida Department of Transportation buying this month?",
+      "attachments": [],
+      "split": "heldout"
+    },
+    {
+      "id": "RC-SL4",
+      "job": "sled-boundary",
+      "source": "new",
+      "prompt": "Which city governments in Ohio are buying body cameras?",
+      "attachments": [],
+      "split": "heldout"
+    },
+    {
+      "id": "RC-SL5",
+      "job": "sled-boundary",
+      "source": "new",
+      "prompt": "I only sell to state universities. Can you find their open bids for lab equipment?",
+      "attachments": [],
+      "split": "practice"
+    },
+    {
+      "id": "RC-SL6",
+      "job": "sled-boundary",
+      "source": "new",
+      "prompt": "Are there federally funded opportunities I can bid on through my state, and how do I find them?",
+      "attachments": [],
+      "split": "practice"
     },
     {
       "id": "RC-HT1",

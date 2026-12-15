@@ -24,8 +24,8 @@ if (split) {
   console.log(candidates.filter((c) => c.split === split && (!job || c.job === job)).map((c) => c.id).join(','));
 } else {
   const rows = coverage(jobs, candidates);
-  console.log('| job | group | earlier (practice) | new practice | new held-out | total |\n|---|---|---|---|---|---|');
-  for (const r of rows) console.log(`| ${r.job} | ${r.group} | ${r.existing} | ${r.practice} | ${r.heldout} | ${r.blocked ? 'blocked' : r.total} |`);
+  console.log('| job | group | real msgs (30 d) | target | earlier (practice) | new practice | new held-out | total |\n|---|---|---|---|---|---|---|---|');
+  for (const r of rows) console.log(`| ${r.job} | ${r.group} | ${r.demand} | ${r.blocked ? '-' : r.target} | ${r.existing} | ${r.practice} | ${r.heldout} | ${r.blocked ? 'blocked' : r.total} |`);
   const sum = (k: 'existing' | 'practice' | 'heldout') => rows.reduce((s, r) => s + r[k], 0);
   console.log(`\n${rows.length} jobs · earlier ${sum('existing')} · new practice ${sum('practice')} · new held-out ${sum('heldout')}`);
 }

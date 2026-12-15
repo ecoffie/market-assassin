@@ -9,46 +9,68 @@ gets** and fills the gaps, so one run says whether Haiku + harness holds up ever
 
 | File | What |
 |---|---|
-| `jobs.json` | 29 jobs in five groups (find, market, lookup, deliverable, cross-cutting), each with the earlier cases that already test it |
-| `candidates.json` | 140 new cases, **DRAFT v2** (after Eric's review): not frozen until Eric approves each job's set |
-| `src/lib/evals/research-coverage.ts` | the draw and split rules, plus `customerInput` used by the grader |
+| `jobs.json` | 31 jobs in five groups (find, market, lookup, deliverable, cross-cutting), each with the earlier cases that already test it and its real-usage count (`demand`) |
+| `candidates.json` | 175 cases, **DRAFT v3** (after Eric's two reviews and the production question mix): not frozen until Eric approves each job's set |
+| `src/lib/evals/research-coverage.ts` | the draw, split and size rules, demand weights (`demandWeights`, `weightedPassRate`), plus `customerInput` used by the grader |
 | `scripts/eval/research-coverage.mts` | prints the table below, checks the rules, prints case ids for `--only` |
 
-## Coverage (2026-12-15, v2)
+## Coverage (2026-12-15, v3)
 
-Earlier cases were already used to tune the harness, so they count as practice only.
+Earlier cases were already used to tune the harness, so they count as practice only. "real msgs" is how many real
+customer messages of that job reached Ask Mindy from 2026-11-15 to 2026-12-15 (read-only production count Eric ran on
+2026-12-15; counts only, no customer text is kept here). 321 customer messages remained after dropping staff, test
+and eval-runner accounts (one outside eval-runner account alone sent 1,821 messages; it is not customer demand).
+Each job's target is 6 cases plus one per 5 real messages, so the jobs customers use most get the most cases.
 
-| job | group | earlier | new practice | new held-out | total |
-|---|---|---|---|---|---|
-| open-opportunities | find | 5 | 2 | 2 | 9 |
-| recompetes | find | 4 | 1 | 2 | 7 |
-| forecasts | find | 0 | 4 | 2 | 6 |
-| set-asides | find | 1 | 5 | 2 | 8 |
-| buyers-offices | market | 3 | 1 | 2 | 6 |
-| spend-trends | market | 1 | 3 | 2 | 6 |
-| competition-level | market | 5 | 1 | 2 | 8 |
-| incumbents-competitors | market | 4 | 1 | 2 | 7 |
-| pricing-rates | market | 1 | 3 | 2 | 6 |
-| keywords | market | 1 | 3 | 2 | 6 |
-| teaming | market | 0 | 4 | 2 | 6 |
-| events | market | 1 | 4 | 2 | 7 |
-| agency-deep-dive | market | 1 | 3 | 2 | 6 |
-| contract-vehicles | market | 0 | 4 | 2 | 6 |
-| market-fit | market | 0 | 4 | 2 | 6 |
-| acquisition-change | market | 0 | 4 | 2 | 6 |
-| award-detail | lookup | 2 | 2 | 2 | 6 |
-| solicitation-reading | lookup | 0 | 4 | 2 | 6 |
-| contacts | lookup | 3 | 2 | 2 | 7 |
-| company-check | lookup | 0 | 4 | 2 | 6 |
-| rules-legislation | lookup | 0 | 4 | 2 | 6 |
-| market-report | deliverable | 1 | 3 | 2 | 6 |
-| action-plan | deliverable | 9 | 0 | 0 | blocked |
-| capability-statement | deliverable | 1 | 4 | 2 | 7 |
-| outreach-email | deliverable | 1 | 3 | 2 | 6 |
-| bid-no-bid | deliverable | 0 | 4 | 2 | 6 |
-| proposal-support | deliverable | 0 | 4 | 2 | 6 |
-| honesty-traps | cross-cutting | 0 | 5 | 2 | 7 |
-| follow-ups | cross-cutting | 0 | 0 | 0 | blocked |
+| job | group | real msgs (30 d) | target | earlier (practice) | new practice | new held-out | total |
+|---|---|---|---|---|---|---|---|
+| open-opportunities | find | 30 | 12 | 5 | 5 | 2 | 12 |
+| recompetes | find | 1 | 6 | 4 | 1 | 2 | 7 |
+| forecasts | find | 8 | 7 | 0 | 5 | 2 | 7 |
+| set-asides | find | 4 | 6 | 1 | 5 | 2 | 8 |
+| buyers-offices | market | 8 | 7 | 3 | 2 | 2 | 7 |
+| spend-trends | market | 11 | 8 | 1 | 5 | 2 | 8 |
+| competition-level | market | 1 | 6 | 5 | 2 | 2 | 9 |
+| incumbents-competitors | market | 5 | 7 | 4 | 1 | 2 | 7 |
+| pricing-rates | market | 3 | 6 | 1 | 4 | 2 | 7 |
+| keywords | market | 6 | 7 | 1 | 4 | 2 | 7 |
+| teaming | market | 11 | 8 | 0 | 6 | 2 | 8 |
+| events | market | 2 | 6 | 1 | 4 | 2 | 7 |
+| agency-deep-dive | market | 5 | 7 | 1 | 4 | 2 | 7 |
+| contract-vehicles | market | 0 | 6 | 0 | 4 | 2 | 6 |
+| market-fit | market | 6 | 7 | 0 | 5 | 2 | 7 |
+| acquisition-change | market | 0 | 6 | 0 | 4 | 2 | 6 |
+| award-detail | lookup | 3 | 6 | 2 | 2 | 2 | 6 |
+| solicitation-reading | lookup | 20 | 10 | 0 | 8 | 2 | 10 |
+| contacts | lookup | 8 | 7 | 3 | 3 | 2 | 8 |
+| company-check | lookup | 11 | 8 | 0 | 6 | 2 | 8 |
+| rules-legislation | lookup | 0 | 6 | 0 | 5 | 2 | 7 |
+| market-report | deliverable | 17 | 9 | 1 | 6 | 2 | 9 |
+| action-plan | deliverable | 7 | - | 9 | 0 | 0 | blocked |
+| capability-statement | deliverable | 13 | 8 | 1 | 5 | 2 | 8 |
+| outreach-email | deliverable | 5 | 7 | 1 | 4 | 2 | 7 |
+| bid-no-bid | deliverable | 8 | 7 | 0 | 5 | 2 | 7 |
+| proposal-support | deliverable | 5 | 7 | 0 | 5 | 2 | 7 |
+| saved-search-watch | cross-cutting | 8 | - | 0 | 0 | 0 | blocked |
+| sled-boundary | cross-cutting | 4 | 6 | 0 | 4 | 2 | 6 |
+| honesty-traps | cross-cutting | 0 | 6 | 0 | 5 | 2 | 7 |
+| follow-ups | cross-cutting | 71 | - | 0 | 0 | 0 | blocked |
+
+Blocked for now: action plans (AP1-AP8 are mid-run in #3482; split by the same rule once frozen), follow-ups and saved
+searches. Follow-ups are **65% of real messages** (210 of 321) and every saved-search ask was a later turn, so a
+multi-turn runner is the next build. Saved searches also write a schedule on the account, so they need a test account
+that is cleaned up after each run.
+
+**Weighted score.** Each job's pass rate is weighted by its share of real messages (`demandWeights`). A job with no
+measured cases is listed as unmeasured and left out of the weighted score, never counted as zero. Jobs with no real
+messages in the window (honesty traps, rules, contract vehicles, acquisition change) are still run and reported on
+their own: they guard against wrong answers, not traffic.
+
+What v3 added from the production mix: solicitation reading 6 -> 10 (real notice numbers), company check 6 -> 8,
+market report 6 -> 9, open opportunities 9 -> 12, more product, supply and equipment buyers, small buys under
+$15,000 and $350,000 (about 10 real asks), and a new `sled-boundary` job: state, county and school-district asks,
+where the answer must say plainly that Mindy covers federal buying, never invent state bids and never report a
+false zero (4 real asks).
 
 Before this set, nine jobs had **no** research-mode case at all: forecasts, teaming, solicitation reading, company
 checks, rules and legislation, bid/no-bid, proposal support, honesty traps and follow-ups. Capability statements,
@@ -62,7 +84,7 @@ market reports and outreach emails had one case each (B5, B1, B7).
   A pool prompt is skipped only with a written reason in `jobs.json` (`exclude`): it points at "the open/current
   solicitation" with no number (stops being gradable when that notice closes), its answer changes with the calendar
   ("this year", no fiscal year), it belongs to another job, or it repeats a status mix the job already has.
-- **Written new** (110 cases): jobs the pool lacks (forecasts, buyers, competition, pricing, keywords, teaming, events,
+- **Written new** (145 cases): jobs the pool lacks (forecasts, buyers, competition, pricing, keywords, teaming, events,
   agency deep dives, contract vehicles, market fit, acquisition change, award detail, solicitation reading, company
   checks and all deliverables). Solicitation cases name a real notice number checked in Mindy on 2026-12-15
   (archived notices stay readable). Industry mix: facilities, janitorial and construction are about a quarter of

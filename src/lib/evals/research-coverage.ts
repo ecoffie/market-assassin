@@ -30,6 +30,8 @@ export interface Job {
   pool?: PoolSource[];
   /** Earlier research-mode cases of this job, as `<set>:<id>` (sets named in jobs.json `sets`). */
   existing: string[];
+  /** Real customer messages of this job in the production count (first messages, later turns). Counts only, no text. */
+  demand?: { first: number; later: number };
   /** True when the job cannot run yet (e.g. multi-turn needs runner support); it is listed, never silently skipped. */
   blocked?: string;
 }
@@ -51,10 +53,41 @@ export interface PoolPrompt { id: string; category: string; prompt: string; foll
 
 const h = (s: string) => createHash('sha256').update(s).digest('hex');
 
-/** Number of new cases a job needs: enough to reach MIN_CASES_PER_JOB, and never fewer than MIN_NEW_PER_JOB. */
+/** Extra cases per this many real customer messages of the job (production count), on top of MIN_CASES_PER_JOB. */
+export const MESSAGES_PER_EXTRA_CASE = 5;
+
+/** Cases a job should have in all: MIN_CASES_PER_JOB, plus one per MESSAGES_PER_EXTRA_CASE real messages of that job. */
+export function targetCases(job: Job): number {
+  const n = (job.demand?.first ?? 0) + (job.demand?.later ?? 0);
+  return MIN_CASES_PER_JOB + Math.floor(n / MESSAGES_PER_EXTRA_CASE);
+}
+
+/** Number of new cases a job needs: enough to reach its target, and never fewer than MIN_NEW_PER_JOB. */
 export function newNeeded(job: Job): number {
   if (job.blocked) return 0;
-  return Math.max(MIN_NEW_PER_JOB, MIN_CASES_PER_JOB - job.existing.length);
+  return Math.max(MIN_NEW_PER_JOB, targetCases(job) - job.existing.length);
+}
+
+/**
+ * Demand weight of each job: its share of real customer messages that were tagged with a job in jobs.json. A job with
+ * no recorded demand gets 0 weight in the weighted score but is still run and reported on its own (honesty traps and
+ * rules are safety checks, not traffic).
+ */
+export function demandWeights(jobs: Job[]): Record<string, number> {
+  const n = (j: Job) => (j.demand?.first ?? 0) + (j.demand?.later ?? 0);
+  const total = jobs.reduce((s, j) => s + n(j), 0);
+  return Object.fromEntries(jobs.map((j) => [j.id, total ? n(j) / total : 0]));
+}
+
+/**
+ * Demand-weighted pass rate over jobs that were measured. A job with no measured cases is left out and listed in
+ * `unmeasured` (unknown is never zero), and the weights of the measured jobs are renormalised.
+ */
+export function weightedPassRate(passRateByJob: Record<string, number | null | undefined>, weights: Record<string, number>): { rate: number | null; unmeasured: string[] } {
+  const unmeasured = Object.keys(weights).filter((j) => weights[j] > 0 && (passRateByJob[j] === null || passRateByJob[j] === undefined));
+  const measured = Object.keys(weights).filter((j) => weights[j] > 0 && typeof passRateByJob[j] === 'number');
+  const w = measured.reduce((s, j) => s + weights[j], 0);
+  return { rate: w ? measured.reduce((s, j) => s + weights[j] * (passRateByJob[j] as number), 0) / w : null, unmeasured };
 }
 
 /**
@@ -76,7 +109,7 @@ export function heldOutIds(newIds: string[]): Set<string> {
 
 export const normPrompt = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
-export interface CoverageRow { job: string; group: string; existing: number; practice: number; heldout: number; total: number; blocked?: string }
+export interface CoverageRow { job: string; group: string; demand: number; target: number; existing: number; practice: number; heldout: number; total: number; blocked?: string }
 
 /** One row per job: earlier cases (practice only), new practice, new held-out. */
 export function coverage(jobs: Job[], candidates: Candidate[]): CoverageRow[] {
@@ -84,7 +117,7 @@ export function coverage(jobs: Job[], candidates: Candidate[]): CoverageRow[] {
     const mine = candidates.filter((c) => c.job === j.id);
     const practice = mine.filter((c) => c.split === 'practice').length;
     const heldout = mine.filter((c) => c.split === 'heldout').length;
-    return { job: j.id, group: j.group, existing: j.existing.length, practice, heldout, total: j.existing.length + mine.length, ...(j.blocked ? { blocked: j.blocked } : {}) };
+    return { job: j.id, group: j.group, demand: (j.demand?.first ?? 0) + (j.demand?.later ?? 0), target: targetCases(j), existing: j.existing.length, practice, heldout, total: j.existing.length + mine.length, ...(j.blocked ? { blocked: j.blocked } : {}) };
   });
 }
 

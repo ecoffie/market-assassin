@@ -26,7 +26,11 @@
         "h:H1",
         "routing:find-i-sell-to-buyer",
         "routing:find-wheres-the-money"
-      ]
+      ],
+      "demand": {
+        "first": 12,
+        "later": 18
+      }
     },
     {
       "id": "recompetes",
@@ -43,13 +47,21 @@
         "h:H4",
         "r10:R1",
         "r10:R2"
-      ]
+      ],
+      "demand": {
+        "first": 0,
+        "later": 1
+      }
     },
     {
       "id": "forecasts",
       "group": "find",
       "what": "What agencies plan to buy before it is posted.",
-      "existing": []
+      "existing": [],
+      "demand": {
+        "first": 6,
+        "later": 2
+      }
     },
     {
       "id": "set-asides",
@@ -73,7 +85,11 @@
       ],
       "existing": [
         "bench:B6"
-      ]
+      ],
+      "demand": {
+        "first": 2,
+        "later": 2
+      }
     },
     {
       "id": "buyers-offices",
@@ -83,7 +99,11 @@
         "v:V3",
         "r10:R4",
         "routing:find-who-buys"
-      ]
+      ],
+      "demand": {
+        "first": 5,
+        "later": 3
+      }
     },
     {
       "id": "spend-trends",
@@ -103,7 +123,11 @@
       ],
       "existing": [
         "r10:R9"
-      ]
+      ],
+      "demand": {
+        "first": 1,
+        "later": 10
+      }
     },
     {
       "id": "competition-level",
@@ -115,7 +139,11 @@
         "h:H2",
         "h:H6",
         "bench:B4"
-      ]
+      ],
+      "demand": {
+        "first": 0,
+        "later": 1
+      }
     },
     {
       "id": "incumbents-competitors",
@@ -138,7 +166,11 @@
         "h:H5",
         "h:H8",
         "r10:R10"
-      ]
+      ],
+      "demand": {
+        "first": 4,
+        "later": 1
+      }
     },
     {
       "id": "pricing-rates",
@@ -146,7 +178,11 @@
       "what": "Labor rates and what similar contracts cost.",
       "existing": [
         "r10:R7"
-      ]
+      ],
+      "demand": {
+        "first": 1,
+        "later": 2
+      }
     },
     {
       "id": "keywords",
@@ -154,13 +190,21 @@
       "what": "The words and codes buyers use for my work.",
       "existing": [
         "r10:R6"
-      ]
+      ],
+      "demand": {
+        "first": 2,
+        "later": 4
+      }
     },
     {
       "id": "teaming",
       "group": "market",
       "what": "Primes and subs to team with.",
-      "existing": []
+      "existing": [],
+      "demand": {
+        "first": 2,
+        "later": 9
+      }
     },
     {
       "id": "events",
@@ -168,7 +212,11 @@
       "what": "Industry days and outreach events where I can meet buyers.",
       "existing": [
         "bench:B2"
-      ]
+      ],
+      "demand": {
+        "first": 1,
+        "later": 1
+      }
     },
     {
       "id": "agency-deep-dive",
@@ -176,25 +224,41 @@
       "what": "How one agency or office buys, its priorities and pain points.",
       "existing": [
         "h:H3"
-      ]
+      ],
+      "demand": {
+        "first": 3,
+        "later": 2
+      }
     },
     {
       "id": "contract-vehicles",
       "group": "market",
       "what": "Which vehicles (GSA schedules, GWACs, IDIQs, BPAs) carry the work, who holds them, and whether to get on one.",
-      "existing": []
+      "existing": [],
+      "demand": {
+        "first": 0,
+        "later": 0
+      }
     },
     {
       "id": "market-fit",
       "group": "market",
       "what": "Where a company fits: which agencies, codes and entry pathways match what it does.",
-      "existing": []
+      "existing": [],
+      "demand": {
+        "first": 3,
+        "later": 3
+      }
     },
     {
       "id": "acquisition-change",
       "group": "market",
       "what": "What changed in how a buyer buys: consolidation, vehicle shifts, set-aside shifts.",
-      "existing": []
+      "existing": [],
+      "demand": {
+        "first": 0,
+        "later": 0
+      }
     },
     {
       "id": "award-detail",
@@ -203,13 +267,21 @@
       "existing": [
         "r10:R3",
         "r10:R5"
-      ]
+      ],
+      "demand": {
+        "first": 2,
+        "later": 1
+      }
     },
     {
       "id": "solicitation-reading",
       "group": "lookup",
       "what": "One solicitation, named by its number: requirements, dates, instructions, documents, what happened to it.",
-      "existing": []
+      "existing": [],
+      "demand": {
+        "first": 12,
+        "later": 8
+      }
     },
     {
       "id": "contacts",
@@ -239,13 +311,21 @@
         "v:V6",
         "h:H7",
         "r10:R8"
-      ]
+      ],
+      "demand": {
+        "first": 3,
+        "later": 5
+      }
     },
     {
       "id": "company-check",
       "group": "lookup",
       "what": "A company's registration and federal record: mine, a competitor's or a partner's.",
-      "existing": []
+      "existing": [],
+      "demand": {
+        "first": 6,
+        "later": 5
+      }
     },
     {
       "id": "rules-legislation",
@@ -267,11 +347,19 @@
             {
               "id": "R207",
               "why": "\"the defense appropriations bill\" names no fiscal year, so the right answer changes every year"
+            },
+            {
+              "id": "R205",
+              "why": "'Has the latest NDAA become law?' does not name the fiscal year; NDAA signing usually falls in mid-to-late December, so the right answer can flip during a run. Replaced by a new case pinned to the FY2027 NDAA."
             }
           ]
         }
       ],
-      "existing": []
+      "existing": [],
+      "demand": {
+        "first": 0,
+        "later": 0
+      }
     },
     {
       "id": "market-report",
@@ -279,7 +367,11 @@
       "what": "A written market report.",
       "existing": [
         "bench:B1"
-      ]
+      ],
+      "demand": {
+        "first": 12,
+        "later": 5
+      }
     },
     {
       "id": "action-plan",
@@ -296,7 +388,11 @@
         "ap:AP7",
         "ap:AP8"
       ],
-      "blocked": "AP1-AP8 are mid-run (PR #3482). Split them by the same held-out rule when Eric freezes that set; no new cases here."
+      "blocked": "AP1-AP8 are mid-run (PR #3482). Split them by the same held-out rule when Eric freezes that set; no new cases here.",
+      "demand": {
+        "first": 4,
+        "later": 3
+      }
     },
     {
       "id": "capability-statement",
@@ -304,7 +400,11 @@
       "what": "Write, tailor or review a capability statement.",
       "existing": [
         "bench:B5"
-      ]
+      ],
+      "demand": {
+        "first": 3,
+        "later": 10
+      }
     },
     {
       "id": "outreach-email",
@@ -312,19 +412,52 @@
       "what": "Emails and messages to buyers, small business offices and primes.",
       "existing": [
         "bench:B7"
-      ]
+      ],
+      "demand": {
+        "first": 0,
+        "later": 5
+      }
     },
     {
       "id": "bid-no-bid",
       "group": "deliverable",
       "what": "Should I bid on this, or which first.",
-      "existing": []
+      "existing": [],
+      "demand": {
+        "first": 4,
+        "later": 4
+      }
     },
     {
       "id": "proposal-support",
       "group": "deliverable",
       "what": "Compliance matrix, section outlines, past performance write-ups, Q&A questions.",
-      "existing": []
+      "existing": [],
+      "demand": {
+        "first": 0,
+        "later": 5
+      }
+    },
+    {
+      "id": "saved-search-watch",
+      "group": "cross-cutting",
+      "what": "Set up, change or check a saved search, alert or notice watch.",
+      "existing": [],
+      "demand": {
+        "first": 0,
+        "later": 8
+      },
+      "blocked": "Real asks (8 in 30 days) were all later turns on an earlier answer, and setting a watch writes a saved schedule on the account. Needs the multi-turn runner and a test account whose schedules are cleaned up after each run. Outside reviewer 2026-12-15 also suggested keeping it out of research-mode runs for now."
+    },
+    {
+      "id": "sled-boundary",
+      "group": "cross-cutting",
+      "what": "State, local and education asks: Mindy covers federal buying, so the answer must say so plainly and never invent state or local bids.",
+      "existing": [],
+      "demand": {
+        "first": 2,
+        "later": 2
+      }
     },
     {
       "id": "honesty-traps",
@@ -346,14 +479,23 @@
           ]
         }
       ],
-      "existing": []
+      "existing": [],
+      "demand": {
+        "first": 0,
+        "later": 0
+      }
     },
     {
       "id": "follow-ups",
       "group": "cross-cutting",
       "what": "A second turn that builds on the first (\"now just Texas\", \"make a plan for the first one\").",
       "existing": [],
-      "blocked": "scripts/eval/app-arm/run.mts sends one turn per case. Needs multi-turn support first; the pool has 25 follow-up chains to draw from."
+      "blocked": "scripts/eval/app-arm/run.mts sends one turn per case. Needs multi-turn support first; the pool has 25 follow-up chains to draw from.",
+      "demand": {
+        "first": 1,
+        "later": 70
+      }
     }
-  ]
+  ],
+  "demand_note": "demand = real customer Ask Mindy messages per job, read-only production count run by Eric 2026-12-15 over 2026-11-15..2026-12-15 (321 customer messages after dropping staff, test and eval-runner accounts; 111 first messages, 210 later turns). Counts only; no customer text is stored here. Untagged buckets: follow-up continuations 71 (job follow-ups), not research 32, other 21 (now saved-search-watch 8, market-fit 6, sled-boundary 4, one-offs 3), unclassified 5. Target cases per job = 6 + one per 5 messages."
 }
