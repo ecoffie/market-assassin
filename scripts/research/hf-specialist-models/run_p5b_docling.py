@@ -186,8 +186,11 @@ def run_one_page(proc, model, device: str, dtype: torch.dtype, img_path: Path, m
     if fine:
         inputs = prep(True)
 
+    gen_kwargs = {"max_new_tokens": max_new_tokens, "do_sample": False}
+    if fine:
+        gen_kwargs["fine_route"] = True
     with torch.inference_mode():
-        o = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
+        o = model.generate(**inputs, **gen_kwargs)
     if device == "mps":
         torch.mps.synchronize()
     elapsed = round(time.time() - t0, 2)
