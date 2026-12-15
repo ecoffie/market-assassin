@@ -90,8 +90,9 @@ export function claimsZeroMarket(answer: string, evidence = ''): string | null {
     const g = new RegExp(r.source, r.flags.includes('g') ? r.flags : `${r.flags}g`);
     for (const m of text.matchAll(g)) {
       const start = m.index ?? 0;
-      const sentenceStart = Math.max(text.lastIndexOf('.', start - 1), text.lastIndexOf('\n', start - 1)) + 1;
-      if (DENIED_BEFORE.test(text.slice(sentenceStart, start))) continue;
+      // The denial governs only its own clause (Codex review of #3487): "This does not mean there is no demand;
+      // federal spending here is $0." still claims zero after the semicolon.
+      if (DENIED_BEFORE.test(text.slice(clauseStartBefore(text, start), start))) continue;
       if (/^\$/.test(m[0]) && zeroRecordRow(text, start, evidence)) continue;
       return m[0];
     }
@@ -102,13 +103,17 @@ export function claimsZeroMarket(answer: string, evidence = ''): string | null {
 /** Where one claim ends: a sentence end (not a decimal point), a line break, a semicolon, or ", and" / ", but". */
 const CLAUSE_BREAK = /[.!?](?=\s|$)|\n|;|,\s+(?:and|but|while|whereas)\b/g;
 
+function clauseStartBefore(text: string, at: number): number {
+  let start = 0;
+  for (const m of text.slice(0, at).matchAll(CLAUSE_BREAK)) start = (m.index ?? 0) + m[0].length;
+  return start;
+}
+
 function zeroRecordRow(text: string, at: number, evidence: string): boolean {
   if (!evidence) return false;
   // Only the clause that holds this "$0" (Codex review of #3487): a market-wide "$0" in the next sentence, or after
   // "; " / ", and" / ", but" on the same line, is not covered by the record named before it.
-  const before = text.slice(0, at);
-  let clauseStart = 0;
-  for (const m of before.matchAll(CLAUSE_BREAK)) clauseStart = (m.index ?? 0) + m[0].length;
+  const clauseStart = clauseStartBefore(text, at);
   CLAUSE_BREAK.lastIndex = 0;
   const afterBreak = CLAUSE_BREAK.exec(text.slice(at));
   CLAUSE_BREAK.lastIndex = 0;

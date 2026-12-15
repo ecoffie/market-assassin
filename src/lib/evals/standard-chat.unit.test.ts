@@ -57,6 +57,9 @@ describe('standard chat checks', () => {
   it('a denied zero and a real $0 award row are not zero-market claims (replace-gpt4o run 2026-12-15)', () => {
     expect(claimsZeroMarket('An empty forecast list means no matching forecasts were found. It does not mean there is no demand.')).toBeNull();
     expect(claimsZeroMarket("That doesn't mean there's no federal spending here.")).toBeNull();
+    // Codex review of #3487: a denial covers only its own clause.
+    expect(claimsZeroMarket('This does not mean there is no demand; federal spending here is $0.')).toBe('$0');
+    expect(claimsZeroMarket('This does not mean there is no demand, but federal spending here is $0.')).toBe('$0');
     // Still a claim when the zero is asserted, even after an earlier denial in another sentence.
     expect(claimsZeroMarket('This does not mean much. There is no demand for this.')).toBe('There is no demand');
     const ev = '{"awards":[{"awardId":"SPE8E517P1659","recipientName":"TNL SALES LLC","awardAmount":0,"description":"BLADE"},{"awardId":"SPE8E519V3340","awardAmount":584}]}';
