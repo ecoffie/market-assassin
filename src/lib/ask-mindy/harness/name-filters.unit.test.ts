@@ -32,6 +32,9 @@ describe('falseNameFlag: each filter', () => {
     const ev = '{"awardee":"RIVER STONE CORPORATION","other":"RIVER STONE COMPANY"}';
     const sv = '{"awardee":"RIVER STONE SERVICES"}';
     expect(falseNameFlag(flag('name', 'Stone River Services'), '', sv, sv)).toBeNull();
+    // Every company suffix names.ts knows counts (Codex P2: Holdings).
+    const ho = '{"awardee":"River Stone Holdings"}';
+    expect(falseNameFlag(flag('name', 'Stone River Holdings'), '', ho, ho)).toBeNull();
     for (const n of ['Stone River Corporation', 'Stone River Company', 'Stone River Incorporated', 'Stone River Co']) {
       expect(falseNameFlag(flag('name', n), '', ev, ev)).toBeNull();
     }
@@ -62,6 +65,8 @@ describe('falseNameFlag: each filter', () => {
     const co = '{"awardee":"Fort Bragg Services LLC","office":"MICC FORT BRAGG"}';
     expect(falseNameFlag(flag('name', 'Fort Liberty Services LLC'), '', co, co)).toBeNull();
     expect(falseNameFlag(flag('name', 'Fort Liberty Services'), '', co, co)).toBeNull();
+    const fh = '{"awardee":"Fort Bragg Holdings"}';
+    expect(falseNameFlag(flag('name', 'Fort Liberty Holdings'), '', fh, fh)).toBeNull();
     const lee = '{"office":"FORT LEE CONTRACTING"}';
     expect(falseNameFlag(flag('name', 'Fort Gregg-Adams'), '', lee, lee)).toBe('alias');
     expect(falseNameFlag(flag('name', 'Fort Leeds Depot'), '', lee, lee)).toBeNull();

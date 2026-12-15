@@ -17,8 +17,11 @@
  */
 
 import { COMPANY_TAIL } from './grounding';
+import { COMPANY_SUFFIX } from './names';
 
 const norm = (s: string) => s.toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z0-9&]+/g, ' ').trim();
+/** Company suffixes from names.ts, normalised to single words (L.L.C is caught by the 'l l c' test). */
+const COMPANY_WORDS = new Set(COMPANY_SUFFIX.map((w) => w.toLowerCase()).filter((w) => /^[a-z]+$/.test(w)));
 const LINK = new Set(['of', 'and', 'the', 'for', 'a', 'an', '&', 'to', 'at', 'in', 'on']);
 /** Organisation heads: a phrase ending in one of these names an office, unit, installation or program, so it is never
  *  a mere description. Covers every organisation word in names.ts (Codex P2 on #3489: Federal Training Base). */
@@ -62,7 +65,9 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
   if (words.every((w) => CATEGORY.has(w)) && !HEAD.has(words[words.length - 1])) return 'category';
   const gn = ` ${norm(grounding)} `;
   // A company: word order and full spelling tell companies apart, so neither orderfree nor alias applies (Codex).
-  const company = words.some((w) => LEGAL.has(w)) || COMPANY_TAIL.test(words[words.length - 1]) || /\bl l c\b/.test(norm(name));
+  const last = words[words.length - 1];
+  // A company is any name with a legal word or ending in a company suffix from grounding.ts or names.ts (Codex P2: Holdings).
+  const company = words.some((w) => LEGAL.has(w)) || COMPANY_TAIL.test(last) || COMPANY_WORDS.has(last) || /\bl l c\b/.test(norm(name));
   // Only a name flag is exempted below: person and office flags keep their own same-record rules (Codex review of
   // #3489: "John Doe" from two contacts in one field; "Small Business Office at Fort Bragg" from two records).
   const isName = m[1] === 'name';

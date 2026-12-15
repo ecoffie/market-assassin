@@ -22,7 +22,7 @@ const ORG_WORDS = [
   'Corps', 'Activity', 'Region', 'Garrison', 'Installation', 'Hospital', 'Institute', 'Bureau', 'Service',
 ];
 const LEGAL_SUFFIX = ['Inc', 'LLC', 'L.L.C', 'Corp', 'Corporation', 'Company', 'Co', 'Ltd', 'LLP', 'LP', 'PLLC'];
-const COMPANY_SUFFIX = [...LEGAL_SUFFIX, 'Technologies', 'Solutions', 'Services', 'Systems', 'Associates', 'Partners', 'Enterprises', 'Industries', 'Holdings', 'Consulting', 'Group'];
+export const COMPANY_SUFFIX = [...LEGAL_SUFFIX, 'Technologies', 'Solutions', 'Services', 'Systems', 'Associates', 'Partners', 'Enterprises', 'Industries', 'Holdings', 'Consulting', 'Group'];
 const FIRST_WORDS = ['Fort', 'Camp', 'Joint Base', 'Naval', 'Marine Corps'];
 
 /** Words that start a sentence or a phrase in front of a name, never part of it (Codex review of #3355). */
