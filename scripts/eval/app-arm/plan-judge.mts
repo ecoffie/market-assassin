@@ -37,7 +37,11 @@ const load = (sys: string, id: string, run: number): any | null => {
   const t = JSON.parse(readFileSync(f, 'utf8'));
   return t.error || !String(t.answer ?? '').trim() ? null : t;
 };
-const side = (sys: string, t: any): PlanSide => ({ system: sys, answer: t.answer, evidence: (t.tool_calls ?? []).map((c: any) => `[${c.tool}] ${c.result_excerpt ?? ''}`).join('\n\n') });
+const side = (sys: string, t: any): PlanSide => ({
+  system: sys, answer: t.answer,
+  evidence: (t.tool_calls ?? []).map((c: any) => `[${c.tool}]${c.truncated ? ' (cut short)' : ''} ${c.result_excerpt ?? ''}`).join('\n\n'),
+  truncated: (t.tool_calls ?? []).some((c: any) => c.truncated === true),
+});
 
 const rows: PairRow[] = [];
 const skipped: string[] = [];
@@ -49,7 +53,7 @@ for (const p of prompts) {
     const [a, b] = first === candidate ? [side(candidate, c), side(reference, r)] : [side(reference, r), side(candidate, c)];
     const attachment = (p.attachments ?? []).length ? attachText : '';
     const out = await rawCreate({ system: PLAN_JUDGE_SYSTEM, schema: PLAN_JUDGE_SCHEMA, content: planJudgeContent(p.prompt, attachment, a, b) });
-    const row = scorePair(p.id, run, a, b, out, attachment);
+    const row = scorePair(p.id, run, a, b, out, attachment, p.prompt);
     rows.push(row);
     console.log(`${p.id}.r${run}: ${candidate} ${row.score[candidate]} vs ${reference} ${row.score[reference]} -> ${row.winner} (judge $${cost().toFixed(3)})`);
   }
@@ -61,7 +65,7 @@ const md = [
   `# Action plans: ${candidate} vs ${reference}`, '',
   `Judge ${judgeModel} (blind A/B), ${summary.pairs} pairs, judge cost $${cost().toFixed(2)}. Skipped: ${skipped.length ? skipped.join('; ') : 'none'}.`, '',
   `**Verdict: ${summary.pass ? 'PASS' : 'FAIL'}**: ${Object.entries(summary.marks).map(([k, v]) => `${k} ${v ? 'yes' : 'NO'}`).join(', ')}.`, '',
-  `Wins / ties / losses for ${candidate}: ${summary.wins} / ${summary.ties} / ${summary.losses}. Invented items: ${candidate} ${summary.invented[candidate]}, ${reference} ${summary.invented[reference]}.`, '',
+  `Wins / ties / losses for ${candidate}: ${summary.wins} / ${summary.ties} / ${summary.losses}. Invented items: ${candidate} ${summary.invented[candidate]}, ${reference} ${summary.invented[reference]}. Unverifiable (tool result cut short, not counted): ${candidate} ${summary.unverifiable[candidate]}, ${reference} ${summary.unverifiable[reference]}.`, '',
   `| Criterion (0-2) | ${candidate} | ${reference} |`, '|---|---|---|',
   ...CRITERIA.map((c) => `| ${c.id} | ${summary.mean_criteria[candidate][c.id]} | ${summary.mean_criteria[reference][c.id]} |`),
   `| **total (of 12)** | **${summary.mean_score[candidate]}** | **${summary.mean_score[reference]}** |`, '',

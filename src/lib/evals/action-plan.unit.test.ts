@@ -19,6 +19,19 @@ describe('action-plan judge: software checks', () => {
     const out: JudgeOut = { A: { scores: full, invented: [] }, B: { scores: full, invented: ['Camp Invented'] }, better: 'tie', reason: 'r' };
     expect(scorePair('AP8', 1, A, B, out, 'Larkspur works at Camp Invented').invented.haiku).toEqual([]);
   });
+  it('a fact the customer gave in the question is not invented', () => {
+    const out: JudgeOut = { A: { scores: full, invented: [] }, B: { scores: full, invented: ['Camp Invented', 'Jane Doe'] }, better: 'tie', reason: 'r' };
+    expect(scorePair('AP1', 1, A, B, out, '', 'We are a small firm near Camp Invented.').invented.haiku).toEqual(['Jane Doe']);
+  });
+  it('with cut-short evidence, missing items are unverifiable, not invented', () => {
+    const out: JudgeOut = { A: { scores: full, invented: [] }, B: { scores: full, invented: ['Jane Doe'] }, better: 'tie', reason: 'r' };
+    const r = scorePair('B3', 1, A, { ...B, truncated: true }, out);
+    expect(r.invented.haiku).toEqual([]);
+    expect(r.unverifiable.haiku).toEqual(['Jane Doe']);
+    const s = summarizePlans([r], 'haiku', 'opus');
+    expect(s.invented.haiku).toBe(0);
+    expect(s.unverifiable.haiku).toBe(1);
+  });
   it('clamps out-of-range scores', () => {
     const bad = { ...full, grounded: 7, sequence: -2 } as JudgeOut['A']['scores'];
     const r = scorePair('q', 1, A, B, { A: { scores: bad, invented: [] }, B: { scores: full, invented: [] }, better: 'tie', reason: '' });
@@ -42,7 +55,7 @@ describe('action-plan judge: software checks', () => {
 
 describe('action-plan pass mark', () => {
   const row = (q: string, run: number, cand: number, ref: number, winner: string, inv: [number, number] = [0, 0]): PairRow => ({
-    question: q, run, shown: ['haiku', 'opus'], score: { haiku: cand, opus: ref }, criteria: {}, invented: { haiku: Array(inv[0]).fill('x'), opus: Array(inv[1]).fill('y') }, winner, reason: '',
+    question: q, run, shown: ['haiku', 'opus'], score: { haiku: cand, opus: ref }, criteria: {}, invented: { haiku: Array(inv[0]).fill('x'), opus: Array(inv[1]).fill('y') }, unverifiable: {}, winner, reason: '',
   });
   it('passes when the candidate wins or ties half, is within a point, invents no more, and no question is always worse', () => {
     const s = summarizePlans([row('AP1', 1, 10, 10, 'tie'), row('AP1', 2, 9, 10, 'opus'), row('AP2', 1, 11, 10, 'haiku'), row('AP2', 2, 10, 11, 'opus')], 'haiku', 'opus');
