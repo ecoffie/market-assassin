@@ -1,57 +1,65 @@
 /**
- * The ChatGPT MCP profile (/chatgpt/mcp) — allowlist, copy, annotations, instructions,
- * projection and neutral refusals. Owner decisions: tasks/chatgpt-plugin-path-a.md.
+ * The ChatGPT MCP profile (/chatgpt/mcp) — tool set, copy, annotations, instructions,
+ * projection and neutral refusals. Owner decisions: tasks/chatgpt-plugin-path-a.md
+ * (incl. Eric's 2026-12-14 decision: the ChatGPT app matches the full public catalog).
  *
  * Fixtures under __fixtures__/chatgpt-profile/ were CAPTURED from the real tool
  * functions on 2026-10-02 (read-only calls; government contact details redacted), so the
  * projection is tested against real output shapes, not guessed ones.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  CHATGPT_TOOL_ALLOWLIST,
+  CHATGPT_COMMERCE_LEAK,
   CHATGPT_TOOL_COPY,
   CHATGPT_SERVER_INFO,
   CHATGPT_SERVER_INSTRUCTIONS,
   CHATGPT_META_ALLOW,
   CHATGPT_META_DENY_DOCUMENTED,
   CHATGPT_PARAM_COPY,
+  chatgptAnnotations,
+  chatgptEntryFor,
   chatgptInputSchema,
   chatgptRegistrationList,
   chatgptToolResultFromMeteredError,
   isChatgptTool,
   projectChatgptResult,
+  scrubForChatgpt,
 } from './chatgpt-profile';
 import { buildChatgptRefusal, CHATGPT_REFUSAL_CODES } from './chatgpt-refusals';
-import { mcpRegistrationList } from './tool-schemas';
+import { mcpRegistrationList, toolWriteKind } from './tool-schemas';
 import { listMcpTools } from './tool-registry';
-import { isPublicMcpTool } from './public-catalog-config';
+import { annotateResultContract } from './result-contract';
+import { annotateIgnoredParams } from './unknown-params';
+import { HIDDEN_FROM_PUBLIC_MCP, isPublicMcpTool, PUBLIC_MCP_TOOLS } from './public-catalog-config';
 
 const FIX = join(__dirname, '__fixtures__', 'chatgpt-profile');
 const load = (name: string) => JSON.parse(readFileSync(join(FIX, `${name}.json`), 'utf8')) as Record<string, unknown>;
 
-// Owner-confirmed FINAL Path A 15 (2026-10-03). Removed: search_contractors (replaced by
-// find_capable_contractors), search_federal_events, get_award_detail.
-const EXPECTED = [
+/** The Phase-1 15 (frozen 2026-10-03). Their copy keeps the strict commerce word list below. */
+const ORIGINAL_15 = [
   'find_opportunities', 'lookup_solicitation', 'get_solicitation_documents', 'get_solicitation_incumbent',
   'get_expiring_contracts', 'search_past_contracts', 'search_grants', 'find_capable_contractors',
   'get_contractor_profile', 'lookup_sam_entity', 'assess_market_depth', 'get_agency_intel',
   'get_legislation_status', 'capability_market_match', 'get_keyword_coverage',
 ];
-const DROPPED = ['search_contractors', 'search_federal_events', 'get_award_detail'];
+/** What the ChatGPT surface serves: the public catalog, nothing derived from a second list. */
+const PUBLIC = [...PUBLIC_MCP_TOOLS];
 const ALL_TOOL_NAMES = listMcpTools().map((t) => (t as { function: { name: string } }).function.name);
-/** Every registered tool name (full registry, 64) outside the 15 that a string mentions. */
-const foreignToolsIn = (text: string) =>
-  ALL_TOOL_NAMES.filter((n) => !EXPECTED.includes(n) && new RegExp(`\\b${n}\\b`).test(text));
+/** Registered tools that are NOT public: callable nowhere on this surface, so never named on it. */
+const HIDDEN = ALL_TOOL_NAMES.filter((n) => !isPublicMcpTool(n));
+const foreignToolsIn = (text: string) => HIDDEN.filter((n) => new RegExp(`\\b${n}\\b`).test(text));
 
-/** Commerce words banned from ChatGPT descriptions and refusal copy. Word-bounded so
+/** Commerce words banned from the ORIGINAL 15 descriptions and from refusal copy. Word-bounded so
  *  legitimate GovCon vocabulary ("buyer", "buying office") is not a false positive. */
 const BANNED: RegExp[] = [
   /\$/, /\bprices?\b/i, /\bpricing\b/i, /\bbuy\b/i, /\bpurchas/i, /\btop[ -]?up\b/i, /\bupgrad/i,
   /\bsubscri/i, /\bcheckout\b/i, /\bstripe\b/i, /getmindy\.ai\/mcp/i, /\bcontinue/i,
 ];
 const bannedHits = (text: string) => BANNED.filter((re) => re.test(text)).map(String);
+/** Mindy-commerce wording banned from EVERY tool's copy (GovCon "price-to-win" / "pricing volume" is not commerce). */
+const leakHits = (text: string) => CHATGPT_COMMERCE_LEAK.filter((re) => re.test(text)).map(String);
 
 // zod 4 keeps .describe() text on the inner type of an optional()
 function descOf(s: unknown): string | undefined {
@@ -77,31 +85,43 @@ function metaObjects(v: unknown, out: Record<string, unknown>[] = []): Record<st
   return out;
 }
 
-describe('allowlist', () => {
-  it('is exactly the 15 owner-approved tools', () => {
-    expect([...CHATGPT_TOOL_ALLOWLIST].sort()).toEqual([...EXPECTED].sort());
-    expect(CHATGPT_TOOL_ALLOWLIST).toHaveLength(15);
+describe('tool set = the public catalog (Eric, 2026-12-14)', () => {
+  it('the ChatGPT tool set EQUALS the public MCP catalog (same names, no extras, no omissions)', () => {
+    const names = chatgptRegistrationList().map((r) => r.name);
+    expect(new Set(names).size).toBe(names.length);
+    expect([...names].sort()).toEqual([...PUBLIC].sort());
+    expect(names).toHaveLength(PUBLIC.length);
+    // the same set the Claude/general endpoint is built from
+    expect([...names].sort()).toEqual(mcpRegistrationList().map((e) => e.name).sort());
   });
 
-  it('registers exactly those 15, every one present in the registry', () => {
-    const reg = chatgptRegistrationList();
-    expect(reg.map((r) => r.name)).toEqual([...CHATGPT_TOOL_ALLOWLIST]);
-    const registryNames = new Set(listMcpTools().map((t) => (t as { function: { name: string } }).function.name));
-    for (const n of EXPECTED) expect(registryNames.has(n)).toBe(true);
+  it('there is no hand-maintained allowlist: the module exports none', async () => {
+    const ns = await import('./chatgpt-profile');
+    expect('CHATGPT_TOOL_ALLOWLIST' in ns).toBe(false);
   });
 
-  it('every allowlisted tool is in the PUBLIC MCP catalog (#1777), not just the registry', () => {
-    const publicNames = new Set(mcpRegistrationList().map((e) => e.name));
-    for (const n of EXPECTED) {
-      expect(isPublicMcpTool(n), n).toBe(true);
-      expect(publicNames.has(n), n).toBe(true);
+  it('isChatgptTool is true for every public tool and false for every hidden or unknown name', () => {
+    for (const n of PUBLIC) expect(isChatgptTool(n), n).toBe(true);
+    for (const n of Object.keys(HIDDEN_FROM_PUBLIC_MCP)) expect(isChatgptTool(n), n).toBe(false);
+    for (const n of ['nope', '', 'add_contacts_to_crm', 'get_winning_playbook']) expect(isChatgptTool(n), n).toBe(false);
+  });
+
+  it('the original Path-A 15 are all still present (the change only adds)', () => {
+    const names = new Set(chatgptRegistrationList().map((r) => r.name));
+    for (const n of ORIGINAL_15) expect(names.has(n), n).toBe(true);
+  });
+
+  it('write and drafting tools that were never on the old 15 are on the surface', () => {
+    const names = new Set(chatgptRegistrationList().map((r) => r.name));
+    for (const n of ['get_balance', 'get_company_profile', 'save_past_performance', 'schedule_market_search', 'list_market_schedules',
+      'update_market_schedule', 'delete_market_schedule', 'draft_proposal', 'draft_proposal_section', 'generate_market_report']) {
+      expect(names.has(n), n).toBe(true);
     }
   });
 
-  it('rejects other names (isChatgptTool), including the three dropped from the final 15', () => {
-    for (const n of [...DROPPED, 'get_balance', 'draft_proposal', 'add_contacts_to_crm', 'schedule_market_search', 'get_winning_playbook', 'nope']) {
-      expect(isChatgptTool(n)).toBe(false);
-    }
+  it('ChatGPT copy exists only for public tools (a rename or un-publish fails registration loudly)', () => {
+    const pub = new Set(PUBLIC);
+    for (const n of [...Object.keys(CHATGPT_TOOL_COPY), ...Object.keys(CHATGPT_PARAM_COPY)]) expect(pub.has(n), n).toBe(true);
   });
 
   it('reuses the registry input schemas (same params; only description text may differ)', () => {
@@ -110,13 +130,96 @@ describe('allowlist', () => {
       expect(Object.keys(e.inputSchema).sort()).toEqual(Object.keys(full.get(e.name)!.inputSchema).sort());
     }
   });
+
+  describe('a tool published tomorrow reaches ChatGPT with no change to this module', () => {
+    afterEach(() => {
+      vi.doUnmock('./public-catalog-config');
+      vi.resetModules();
+    });
+
+    it('publishing a registered tool adds it, with scrubbed registry copy and the registry annotations', async () => {
+      const candidate = 'search_sbir'; // registered, hidden, and has NO ChatGPT copy entry
+      expect(isPublicMcpTool(candidate)).toBe(false);
+      expect(CHATGPT_TOOL_COPY[candidate]).toBeUndefined();
+      vi.resetModules();
+      vi.doMock('./public-catalog-config', async (orig) => {
+        const real = await orig<typeof import('./public-catalog-config')>();
+        const names = new Set([...real.PUBLIC_MCP_TOOLS, candidate]);
+        return { ...real, PUBLIC_MCP_TOOLS: [...names], isPublicMcpTool: (n: string) => names.has(n) };
+      });
+      const fresh = await import('./chatgpt-profile');
+      const entries = fresh.chatgptRegistrationList();
+      expect(entries).toHaveLength(PUBLIC.length + 1);
+      const added = entries.find((e) => e.name === candidate)!;
+      expect(added).toBeDefined();
+      const registry = (await import('./tool-schemas')).mcpRegistrationList().find((e) => e.name === candidate)!;
+      expect(added.annotations).toEqual({ ...registry.annotations, title: registry.title });
+      expect(added.description.length).toBeGreaterThan(20);
+      expect(fresh.isChatgptTool(candidate)).toBe(true);
+    });
+  });
+});
+
+describe('fallback copy for a public tool with no ChatGPT entry', () => {
+  const synthetic = (over: Partial<ReturnType<typeof mcpRegistrationList>[number]> = {}) => ({
+    name: 'future_tool',
+    title: 'Future Tool',
+    description:
+      'Find things for the user. Credits: 5. Pass userEmail to load the vault. Then run export_proposal on the result. Returns a list. Top up at getmindy.ai/mcp for more.',
+    inputSchema: {},
+    annotations: { title: 'Future Tool', readOnlyHint: true, destructiveHint: undefined, idempotentHint: true, openWorldHint: true },
+    ...over,
+  });
+
+  it('drops every sentence that contradicts the surface and keeps the rest verbatim', () => {
+    const e = chatgptEntryFor(synthetic() as never);
+    expect(e.description).toBe('Find things for the user. Returns a list.');
+    expect(e.title).toBe('Future Tool');
+  });
+
+  it('never leaves an empty description', () => {
+    const e = chatgptEntryFor(synthetic({ description: 'Credits: 5.' }) as never);
+    expect(e.description).toBe('Future Tool.');
+  });
+
+  it('keeps the registry annotations, so a registry-declared write stays a write', () => {
+    const write = chatgptEntryFor(synthetic({
+      annotations: { title: 'Future Tool', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    }) as never);
+    expect(write.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false });
+  });
+
+  it('scrubs a parameter description that carries per-call cost talk, and only that sentence', () => {
+    const base = mcpRegistrationList().find((e) => e.name === 'search_contractors')!.inputSchema;
+    const registryText = descOf((base as Record<string, unknown>).limit)!;
+    expect(registryText).toMatch(/per-call cost/);
+    const mine = chatgptInputSchema('search_contractors', base);
+    expect(descOf((mine as Record<string, unknown>).limit)).toBe('Max rows (default 50, max 100).');
+    expect(descOf((base as Record<string, unknown>).limit)).toBe(registryText); // registry untouched
+  });
+
+  it('scrubForChatgpt does not touch GovCon vocabulary that merely sounds commercial', () => {
+    const text = 'Price-to-win labor rates for a pricing volume. Use a free-text keyword. Required plans are listed.';
+    expect(scrubForChatgpt(text)).toBe(text);
+  });
+
+  it('the scrub leaves every REAL public registry description clean and non-empty', () => {
+    for (const e of mcpRegistrationList()) {
+      const out = scrubForChatgpt(e.description);
+      // get_balance's whole registry text is credit talk, so it has explicit copy and nothing survives
+      if (e.name !== 'get_balance') expect(out.length, e.name).toBeGreaterThan(40);
+      expect(leakHits(out), e.name).toEqual([]);
+      expect(foreignToolsIn(out), e.name).toEqual([]);
+      expect(out, e.name).not.toMatch(/userEmail/);
+    }
+  });
 });
 
 describe('ChatGPT-only parameter descriptions (owner decision 2)', () => {
   const registryParams = (tool: string) =>
     new Set(Object.keys(mcpRegistrationList().find((e) => e.name === tool)!.inputSchema));
 
-  it('every override names an allowlisted tool and a parameter the registry really has', () => {
+  it('every override names a public tool and a parameter the registry really has', () => {
     for (const [tool, params] of Object.entries(CHATGPT_PARAM_COPY)) {
       expect(isChatgptTool(tool)).toBe(true);
       const known = registryParams(tool);
@@ -141,7 +244,7 @@ describe('ChatGPT-only parameter descriptions (owner decision 2)', () => {
   it('overridden params keep optionality; the description is the ChatGPT text', () => {
     const full = new Map(mcpRegistrationList().map((e) => [e.name, e]));
     for (const e of chatgptRegistrationList()) {
-      const overrides = CHATGPT_PARAM_COPY[e.name as keyof typeof CHATGPT_PARAM_COPY] ?? {};
+      const overrides = CHATGPT_PARAM_COPY[e.name] ?? {};
       for (const [p, text] of Object.entries(overrides)) {
         const mine = (e.inputSchema as Record<string, { isOptional(): boolean; description?: string }>)[p];
         const theirs = (full.get(e.name)!.inputSchema as Record<string, { isOptional(): boolean }>)[p];
@@ -150,12 +253,26 @@ describe('ChatGPT-only parameter descriptions (owner decision 2)', () => {
       }
     }
   });
+
+  it('no parameter of any tool carries commerce wording or names a non-public tool', () => {
+    let checked = 0;
+    for (const e of chatgptRegistrationList()) {
+      for (const [p, schema] of Object.entries(e.inputSchema)) {
+        const d = descOf(schema);
+        if (d === undefined) continue;
+        checked++;
+        expect(leakHits(d), `${e.name}.${p}`).toEqual([]);
+        expect(foreignToolsIn(d), `${e.name}.${p}`).toEqual([]);
+      }
+    }
+    expect(checked).toBeGreaterThan(200);
+  });
 });
 
 describe('descriptions + titles', () => {
-  for (const name of EXPECTED) {
-    const copy = CHATGPT_TOOL_COPY[name as keyof typeof CHATGPT_TOOL_COPY];
-    it(`${name}: ≤600 chars, no commerce, no internals`, () => {
+  for (const name of ORIGINAL_15) {
+    const copy = CHATGPT_TOOL_COPY[name];
+    it(`${name} (original 15): ≤600 chars, no commerce, no internals`, () => {
       expect(copy.description.length).toBeLessThanOrEqual(600);
       expect(bannedHits(copy.description)).toEqual([]);
       expect(copy.description).not.toMatch(/Credits:/);
@@ -165,30 +282,48 @@ describe('descriptions + titles', () => {
       expect(copy.description).not.toMatch(/Potato|first-value|FIND-first/i);
       expect(bannedHits(copy.title)).toEqual([]);
     });
-    it(`${name}: mentions only sibling tools inside the subset`, () => {
-      const others = listMcpTools().map((t) => (t as { function: { name: string } }).function.name).filter((n) => !EXPECTED.includes(n));
-      for (const o of others) expect(copy.description.includes(o)).toBe(false);
-    });
   }
 
-  it('no ChatGPT-facing string names a tool outside the 15 (descriptions, titles, param descriptions, instructions, server info)', () => {
+  it('every tool has a title and a description of a sensible length, free of commerce and internals', () => {
+    const titles = new Set<string>();
+    for (const e of chatgptRegistrationList()) {
+      expect(e.title.length, e.name).toBeGreaterThan(2);
+      expect(titles.has(e.title), `duplicate title ${e.title}`).toBe(false);
+      titles.add(e.title);
+      expect(e.description.length, e.name).toBeGreaterThan(80);
+      expect(e.description.length, e.name).toBeLessThanOrEqual(900);
+      for (const text of [e.title, e.description]) {
+        expect(leakHits(text), e.name).toEqual([]);
+        expect(text, e.name).not.toMatch(/Credits:|Mindy Pro|userEmail|\$\d/);
+        expect(text, e.name).not.toMatch(/RESOLVED_SOLICITATION|MATCHED_CANDIDATE|DIRECT_MATCH|host_rules|presentation\.|Potato|FIND-first/);
+        expect(text, e.name).not.toMatch(/sam_opportunities|recompete_opportunities|agency_forecasts|institute_sources|usaspending\.awards|recompete_changes|sam_events/);
+      }
+    }
+  });
+
+  it('no ChatGPT-facing string names a tool outside the public catalog (descriptions, titles, params, instructions, server info)', () => {
     const hits: string[] = [];
     for (const e of chatgptRegistrationList()) {
       for (const t of foreignToolsIn(`${e.title}\n${e.description}`)) hits.push(`${e.name}: ${t}`);
       for (const [p, schema] of Object.entries(e.inputSchema)) {
-        const d = descOf(schema) ?? '';
-        for (const t of foreignToolsIn(d)) hits.push(`${e.name}.${p}: ${t}`);
+        for (const t of foreignToolsIn(descOf(schema) ?? '')) hits.push(`${e.name}.${p}: ${t}`);
       }
     }
     for (const t of foreignToolsIn(CHATGPT_SERVER_INSTRUCTIONS)) hits.push(`instructions: ${t}`);
     for (const t of foreignToolsIn(String(CHATGPT_SERVER_INFO.description ?? ''))) hits.push(`serverInfo: ${t}`);
     expect(hits).toEqual([]);
-    // the guard really sees a foreign name
-    expect(foreignToolsIn('then use get_award_detail')).toEqual(['get_award_detail']);
+    // the guard really sees a hidden name
+    expect(foreignToolsIn('then run export_proposal')).toEqual(['export_proposal']);
+  });
+
+  it('commerce guard really catches the wording it is meant to catch', () => {
+    for (const bad of ['Credits: 5', 'costs 10 credits', 'no per-call cost', 'Top up at getmindy.ai/mcp', 'upgrade to Mindy Pro', 'purchase more']) {
+      expect(leakHits(bad), bad).not.toEqual([]);
+    }
   });
 
   it('overlapping tools each state a distinct intent', () => {
-    const d = (n: keyof typeof CHATGPT_TOOL_COPY) => CHATGPT_TOOL_COPY[n].description;
+    const d = (n: string) => CHATGPT_TOOL_COPY[n].description;
     // documents vs lookup vs incumbent
     expect(d('get_solicitation_documents')).toMatch(/^Read the full text and attachments of one federal solicitation/);
     expect(d('lookup_solicitation')).toMatch(/get_solicitation_documents/);
@@ -201,6 +336,9 @@ describe('descriptions + titles', () => {
     expect(d('assess_market_depth')).toMatch(/Rule of Two/);
     expect(d('assess_market_depth')).toMatch(/find_capable_contractors/);
     expect(d('capability_market_match')).toMatch(/find_capable_contractors or assess_market_depth/);
+    // the two contractor rankings point at each other
+    expect(d('search_contractors')).toMatch(/find_capable_contractors/);
+    expect(d('search_sam_opportunities')).toMatch(/find_opportunities/);
   });
 
   it('resolves the lookup vs incumbent routing conflict explicitly', () => {
@@ -208,36 +346,104 @@ describe('descriptions + titles', () => {
     expect(CHATGPT_TOOL_COPY.lookup_solicitation.description).toMatch(/get_solicitation_incumbent/);
     expect(CHATGPT_TOOL_COPY.get_solicitation_incumbent.description).toMatch(/^Who currently holds the contract behind a solicitation/);
   });
+
+  it('write and drafting tools say so, and say to confirm first', () => {
+    const d = (n: string) => CHATGPT_TOOL_COPY[n].description;
+    expect(d('save_past_performance')).toMatch(/confirm_real/);
+    expect(d('save_past_performance')).toMatch(/never invent/i);
+    expect(d('delete_market_schedule')).toMatch(/Permanently delete/);
+    expect(d('delete_market_schedule')).toMatch(/confirm with the user/i);
+    expect(d('schedule_market_search')).toMatch(/Confirm the filters and cadence with the user/);
+    expect(d('draft_proposal')).toMatch(/DRAFT/);
+    expect(d('draft_proposal')).toMatch(/not saved/);
+    expect(d('draft_proposal_section')).toMatch(/not saved/);
+    expect(d('generate_market_report')).toMatch(/anyone with the link/);
+  });
+
+  it('get_balance copy states the plain facts and no commerce', () => {
+    const e = chatgptRegistrationList().find((x) => x.name === 'get_balance')!;
+    expect(e.description).toMatch(/balance/);
+    expect(e.description).toMatch(/Nothing is charged/);
+    expect(leakHits(e.description)).toEqual([]);
+  });
 });
 
 describe('annotations', () => {
   const ann = JSON.parse(readFileSync(join(process.cwd(), 'docs/chatgpt-plugin/annotations.json'), 'utf8')) as {
     tools: Record<string, Record<string, [boolean, string]>>;
   };
+  const byName = () => new Map(chatgptRegistrationList().map((e) => [e.name, e.annotations]));
 
-  it('every tool is read-only, non-destructive, idempotent, titled', () => {
+  /** The tools that save, change, delete, publish or draft something, and how. */
+  const EFFECTS: Record<string, { destructive: boolean; idempotent: boolean }> = {
+    save_past_performance: { destructive: false, idempotent: false },
+    schedule_market_search: { destructive: false, idempotent: true },
+    update_market_schedule: { destructive: false, idempotent: true },
+    delete_market_schedule: { destructive: true, idempotent: true },
+    generate_market_report: { destructive: false, idempotent: false },
+    draft_proposal: { destructive: false, idempotent: false },
+    draft_proposal_section: { destructive: false, idempotent: false },
+  };
+
+  it('write, delete and drafting tools are NOT read-only; only delete_market_schedule is destructive', () => {
+    const a = byName();
+    for (const [name, want] of Object.entries(EFFECTS)) {
+      expect(a.get(name), name).toMatchObject({ readOnlyHint: false, destructiveHint: want.destructive, idempotentHint: want.idempotent });
+    }
+    expect(a.get('delete_market_schedule')!.destructiveHint).toBe(true);
+    expect([...a].filter(([, h]) => h.destructiveHint).map(([n]) => n)).toEqual(['delete_market_schedule']);
+  });
+
+  it('every other tool is read-only, non-destructive, idempotent and titled', () => {
     for (const e of chatgptRegistrationList()) {
-      expect(e.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true });
       expect(e.annotations.title).toBe(e.title);
       expect(typeof e.annotations.openWorldHint).toBe('boolean');
+      if (EFFECTS[e.name]) continue;
+      expect(e.annotations, e.name).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true });
     }
   });
 
-  it('openWorldHint follows the implementation (live external call vs stored copy)', () => {
-    const ow = Object.fromEntries(chatgptRegistrationList().map((e) => [e.name, e.annotations.openWorldHint]));
-    expect(ow.get_legislation_status).toBe(false); // stored Congress record
-    expect(ow.get_solicitation_documents).toBe(true); // live SAM.gov download for a cold notice
-    expect(ow.find_capable_contractors).toBe(false); // Mindy's BigQuery award warehouse only
-    expect(ow.assess_market_depth).toBe(false); // stored SAM entities + BigQuery only
+  it('is never less restrictive than the registry (fail closed): a registry write can never be read-only here', () => {
+    const registry = new Map(mcpRegistrationList().map((e) => [e.name, e.annotations]));
+    for (const [name, mine] of byName()) {
+      const theirs = registry.get(name)!;
+      if (theirs.readOnlyHint === false) expect(mine.readOnlyHint, name).toBe(false);
+      if (theirs.destructiveHint === true) expect(mine.destructiveHint, name).toBe(true);
+      if (toolWriteKind(name)) expect(mine.readOnlyHint, name).toBe(false);
+      if (toolWriteKind(name) === 'destructive') expect(mine.destructiveHint, name).toBe(true);
+    }
   });
 
-  it('docs/chatgpt-plugin/annotations.json agrees with the module, with a justification per hint', () => {
-    expect(Object.keys(ann.tools).sort()).toEqual([...EXPECTED].sort());
+  it('a copy entry that would weaken a registry write throws instead of shipping', () => {
+    const copy = { title: 'T', description: 'd', openWorldHint: true };
+    expect(() => chatgptAnnotations('x', copy, { readOnlyHint: false, destructiveHint: false })).toThrow(/write in the registry/);
+    expect(() => chatgptAnnotations('x', { ...copy, effect: { kind: 'additive', idempotent: true } }, { readOnlyHint: false, destructiveHint: true }))
+      .toThrow(/destructive in the registry/);
+    expect(chatgptAnnotations('x', copy, { readOnlyHint: true })).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+  });
+
+  it('openWorldHint follows the implementation (live external call vs Mindy-owned data only)', () => {
+    const ow = Object.fromEntries([...byName()].map(([n, h]) => [n, h.openWorldHint]));
+    // stored / Mindy-owned
+    for (const n of ['get_legislation_status', 'find_capable_contractors', 'assess_market_depth', 'search_sam_opportunities',
+      'get_agency_forecasts', 'list_market_schedules', 'get_company_profile', 'delete_market_schedule', 'get_balance',
+      'scan_proposal_compliance', 'evaluate_bid_decision', 'lookup_federal_osbp', 'get_federal_event_series']) {
+      expect(ow[n], n).toBe(false);
+    }
+    // live external call (SAM.gov, USASpending, USAJobs, GSA CALC, a model API, a public link)
+    for (const n of ['get_solicitation_documents', 'get_pricing_intel', 'get_award_detail', 'search_govcon_jobs', 'draft_proposal',
+      'referee_proposal_compliance', 'generate_market_report', 'save_past_performance', 'schedule_market_search']) {
+      expect(ow[n], n).toBe(true);
+    }
+  });
+
+  it('docs/chatgpt-plugin/annotations.json agrees with the module for EVERY public tool, with a justification per hint', () => {
+    expect(Object.keys(ann.tools).sort()).toEqual([...PUBLIC].sort());
     for (const e of chatgptRegistrationList()) {
       const row = ann.tools[e.name];
       for (const hint of ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'] as const) {
-        expect(row[hint][0]).toBe(e.annotations[hint]);
-        expect(row[hint][1].length).toBeGreaterThan(10);
+        expect(row[hint][0], `${e.name}.${hint}`).toBe(e.annotations[hint]);
+        expect(row[hint][1].length, `${e.name}.${hint}`).toBeGreaterThan(10);
       }
     }
   });
@@ -255,13 +461,28 @@ describe('server instructions + identity', () => {
     expect(CHATGPT_SERVER_INSTRUCTIONS).not.toMatch(/credit|Potato|first value|journey/i);
   });
 
-  it('references only subset tools and keeps the no-fabrication rules', () => {
-    const tools = listMcpTools().map((t) => (t as { function: { name: string } }).function.name);
-    for (const t of tools) {
-      if (CHATGPT_SERVER_INSTRUCTIONS.includes(t)) expect(EXPECTED).toContain(t);
+  it('references only public tools, never a hidden one, and keeps the no-fabrication rules', () => {
+    expect(foreignToolsIn(CHATGPT_SERVER_INSTRUCTIONS)).toEqual([]);
+    for (const t of ALL_TOOL_NAMES) {
+      if (new RegExp(`\\b${t}\\b`).test(CHATGPT_SERVER_INSTRUCTIONS)) expect(PUBLIC, t).toContain(t);
     }
     expect(CHATGPT_SERVER_INSTRUCTIONS).toMatch(/not bill text/i);
     expect(CHATGPT_SERVER_INSTRUCTIONS).toMatch(/never invent/i);
+  });
+
+  it('covers the account tools: confirm before saving/changing/deleting, never pass an email, drafts are drafts', () => {
+    for (const n of ['get_company_profile', 'save_past_performance', 'schedule_market_search', 'list_market_schedules',
+      'update_market_schedule', 'delete_market_schedule', 'generate_market_report', 'draft_proposal', 'draft_proposal_section', 'get_balance']) {
+      expect(CHATGPT_SERVER_INSTRUCTIONS, n).toContain(n);
+    }
+    expect(CHATGPT_SERVER_INSTRUCTIONS).toMatch(/wait for the user's yes/);
+    expect(CHATGPT_SERVER_INSTRUCTIONS).toMatch(/Never pass an email address/);
+    expect(CHATGPT_SERVER_INSTRUCTIONS).toMatch(/never present a draft as ready to submit/);
+  });
+
+  it('does not describe the surface as a fixed 15-tool subset anywhere', () => {
+    const all = [CHATGPT_SERVER_INSTRUCTIONS, String(CHATGPT_SERVER_INFO.description)].join('\n');
+    expect(all).not.toMatch(/\b15\b|fifteen|subset/i);
   });
 
   it('websiteUrl is the product site, not the MCP console', () => {
@@ -299,17 +520,18 @@ describe('projection — real captured outputs', () => {
       }
       expect(h.filters_unsupported).toBeDefined();
     }
-    // presentation kept; host rules no longer steer to tools this surface lacks
+    // presentation kept; host rules never steer to a tool that is not public here (or to `_next`)
     expect(p.presentation_note).toBe(raw.presentation_note);
     const pres = p.presentation as { host_rules: string[]; sections: unknown };
     expect(pres.sections).toBeDefined();
     for (const rule of pres.host_rules) {
-      expect(rule).not.toMatch(/understand_customer|get_current_acquisition_intelligence|schedule_market_search|_next/);
+      expect(rule).not.toMatch(/_next/);
+      expect(foreignToolsIn(rule)).toEqual([]);
     }
     // _next: offers for absent tools dropped, no credits anywhere
     for (const n of (p._next as Record<string, unknown>[]) ?? []) {
       expect(n).not.toHaveProperty('credits');
-      if (n.tool) expect(EXPECTED).toContain(n.tool);
+      if (n.tool) expect(PUBLIC).toContain(n.tool);
     }
     // public-record identifiers survive
     const open = (p.horizons as Record<string, { items: Record<string, unknown>[] }>).open_now.items;
@@ -492,6 +714,93 @@ describe('projection — shape fixtures for the other tools', () => {
       for (const m of metaObjects(p)) for (const k of Object.keys(m)) expect(CHATGPT_META_ALLOW.has(k)).toBe(true);
       expect(JSON.stringify(p)).not.toMatch(/getmindy\.ai\/mcp|continue_url|"credits"/);
     }
+  });
+});
+
+describe('projection — the live route\'s real _meta shape (annotateResultContract + annotateIgnoredParams)', () => {
+  /** What the route hands the projection: the tool result, then the contract, then ignored parameters. */
+  const asRouteSees = (tool: string, raw: Record<string, unknown>, params: Record<string, unknown> = {}) => {
+    const ignored = [{ name: 'userEmail', did_you_mean: null }];
+    const def = listMcpTools().find((t) => (t as { function: { name: string } }).function.name === tool) as
+      | { function: { parameters?: Parameters<typeof annotateResultContract>[2] } }
+      | undefined;
+    const withContract = annotateResultContract(structuredClone(raw), params, def?.function.parameters);
+    return projectChatgptResult(tool, annotateIgnoredParams(withContract as Record<string, unknown>, ignored));
+  };
+
+  it('get_balance: grounded/degraded are derived even though the route already set _meta; ignored_parameters survive', () => {
+    const raw = { account: 'buyer@example.com', account_hint: 'If this is not the Mindy account you expected: …API key…', balance: 42 };
+    const sent = annotateResultContract(structuredClone(raw), {}, undefined) as Record<string, unknown>;
+    expect(sent._meta, 'precondition: the contract wrapper really sets _meta before projection').toBeTruthy();
+    expect((sent._meta as Record<string, unknown>).grounded).toBeUndefined();
+
+    const p = asRouteSees('get_balance', raw);
+    expect(p._meta).toMatchObject({ grounded: true, degraded: false, ignored_parameters: [{ name: 'userEmail', did_you_mean: null }] });
+    expect(p.balance).toBe(42);
+  });
+
+  it('get_balance: an unreadable balance is degraded, never grounded, never zero', () => {
+    const p = asRouteSees('get_balance', { account: 'buyer@example.com', balance: 'unknown' });
+    expect(p._meta).toMatchObject({ grounded: false, degraded: true });
+    expect(p.balance).toBe('unknown');
+  });
+
+  it('get_contractor_profile and find_capable_contractors also derive grounding behind a route-set _meta', () => {
+    expect(asRouteSees('get_contractor_profile', { ok: true, found: true, resolution: 'unique' })._meta).toMatchObject({ grounded: true, degraded: false });
+    expect(asRouteSees('find_capable_contractors', { ok: true, count: 3, items: [{}, {}, {}] })._meta).toMatchObject({ grounded: true, degraded: false });
+    expect(asRouteSees('find_capable_contractors', { ok: false, error: 'naics_or_psc_required', count: 0, items: [] })._meta)
+      .toMatchObject({ grounded: false, degraded: false, validation_error: 'naics_or_psc_required' });
+  });
+
+  it('a tool that sets its own boolean grounded keeps it (not overwritten by the derivation)', () => {
+    const p = projectChatgptResult('get_balance', { balance: 5, _meta: { grounded: false, degraded: true, result_state: 'results', ignored_args: [] } });
+    expect(p._meta).toEqual({ grounded: false, degraded: true });
+  });
+
+  it('get_balance: reconnect hint is reworded (no API-key wording) and the balance is untouched', () => {
+    const p = asRouteSees('get_balance', {
+      account: 'buyer@example.com',
+      account_hint: 'If this is not the Mindy account you expected: in an AI app, disconnect and reconnect Mindy in its connector settings while signed into the right Mindy account; with an API key, use a key issued to that account.',
+      balance: 120,
+    });
+    expect(p.account_hint).toBe("If this is not the Mindy account you expected, disconnect and reconnect Mindy in the app's settings while signed in to the right Mindy account.");
+    expect(String(p.account_hint)).not.toMatch(/API key/i);
+    expect(p.balance).toBe(120);
+    expect(p.account).toBe('buyer@example.com');
+    // no hint on the result: nothing is invented
+    expect(projectChatgptResult('get_balance', { balance: 1 })).not.toHaveProperty('account_hint');
+  });
+});
+
+describe('projection — incumbent scoring internals never reach ChatGPT', () => {
+  const award = { awardId: 'W91', recipientName: 'X Corp', usaSpendingUrl: 'https://www.usaspending.gov/award/CONT_AWD_X', matchConfidence: 'medium', matchScore: 71, distinctiveHits: ['a'], workHits: 2, locationHits: 1, noticeSector: 'x', awardSector: 'y' };
+  const INTERNALS = ['matchScore', 'distinctiveHits', 'workHits', 'locationHits', 'noticeSector', 'awardSector'];
+
+  it('build_pursuit_dossier: the embedded incumbent and prior_awards are stripped like get_solicitation_incumbent', () => {
+    const raw = {
+      subject: 'X', opportunity: { notice_id: 'n1' }, incumbent: { ...award }, incumbent_financials: null,
+      prior_awards: [{ ...award }, { ...award, awardId: 'W92' }], competition: null, price_to_win: null,
+      buying_office_contacts: [], documents: null, next_step: 'x',
+      _meta: { grounded: true, degraded: false, grounded_incumbent: true },
+    };
+    const p = projectChatgptResult('build_pursuit_dossier', raw);
+    const inc = p.incumbent as Record<string, unknown>;
+    expect(inc.matchConfidence).toBe('medium');
+    expect(inc.usaSpendingUrl).toMatch(/usaspending\.gov/);
+    for (const k of INTERNALS) expect(inc, k).not.toHaveProperty(k);
+    const prior = p.prior_awards as Record<string, unknown>[];
+    expect(prior).toHaveLength(2);
+    for (const a of prior) for (const k of INTERNALS) expect(a, k).not.toHaveProperty(k);
+    expect(prior[1].awardId).toBe('W92');
+    // the input is not mutated
+    expect(raw.incumbent).toHaveProperty('matchScore');
+    expect(p._meta).toEqual({ grounded: true, degraded: false, grounded_incumbent: true });
+  });
+
+  it('a null incumbent and empty prior_awards pass through', () => {
+    const p = projectChatgptResult('build_pursuit_dossier', { subject: 's', incumbent: null, prior_awards: [], _meta: { grounded: false, degraded: false } });
+    expect(p.incumbent).toBeNull();
+    expect(p.prior_awards).toEqual([]);
   });
 });
 

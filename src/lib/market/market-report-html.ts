@@ -148,6 +148,9 @@ interface ReportLike {
       note?: string | null;
     }[] | null;
     undercount_note?: string | null;
+    /** #3420: window + source of the agency and contractor tables (see section-window.ts). */
+    sections_window?: { label: string; source: string; scope: string | null } | null;
+    section_total_check?: { exceeds_total: boolean; note: string | null } | null;
     naics_count: number | null;
     top_psc: { code: string; name: string } | null;
     buying_agencies: number | null;
@@ -264,7 +267,16 @@ export function provenanceRows(report: Pick<ReportLike, 'summary' | 'sections'>)
     if (source || window) rows.push({ section: 'Total market and market composition', source, window });
   }
   const basisTier = (report.summary.size_tiers ?? []).find((t) => t.role === 'sections_basis');
-  if (basisTier?.method) rows.push({ section: 'Who is buying · Competitive landscape', source: '', window: basisTier.method });
+  const sw = report.summary.sections_window;
+  if (sw) {
+    // #3420: every money section names its window and source (the agency + contractor tables share one query window).
+    const window = [sw.label, sw.scope].filter(Boolean).join(' · ');
+    const source = basisTier?.method ? `${sw.source} — ${basisTier.method}` : sw.source;
+    rows.push({ section: 'Who is buying', source, window });
+    rows.push({ section: 'Competitive landscape', source, window });
+  } else if (basisTier?.method) {
+    rows.push({ section: 'Who is buying · Competitive landscape', source: '', window: basisTier.method });
+  }
   const contacts = report.sections.contacts as { source_label?: unknown; as_of?: unknown; as_of_label?: unknown; people?: unknown[] } | null | undefined;
   if (contacts && contacts.people?.length) {
     const source = typeof contacts.source_label === 'string' ? contacts.source_label : '';
@@ -344,6 +356,10 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
   // Every section states WHAT IT MEASURED. An unlabelled figure loses the "your data is
   // wrong" argument even when it's the more accurate one.
   const basisNote = report.basis?.label ? ` — ranked by ${report.basis.label}` : '';
+  // #3420: the agency + contractor tables name their window, and a row above the headline total is never silent.
+  const sw = summary.sections_window;
+  const sectionsWindowNote = sw ? `, ${sw.label}${sw.scope ? `, ${sw.scope}` : ''} (${sw.source})` : '';
+  const totalCheckNote = summary.section_total_check?.note ? `<p class="note">${esc(summary.section_total_check.note)}</p>` : '';
 
   /**
    * "How to reconcile this with a NAICS-based tool." Show THEIR number on OUR page and
@@ -620,7 +636,7 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
     reconcileHtml,
     section(
       'Who is buying',
-      `Top federal buying sub-agencies by obligated dollars${basisNote}.${
+      `Top federal buying sub-agencies by obligated dollars${basisNote}${sectionsWindowNote}.${
         isUnmeasuredStatus(st('top_agencies'))
           ? ''
           : ` Showing the top ${sections.top_agencies.length}${
@@ -629,10 +645,10 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
                 : ''
             }. Share is of the shown agencies, not of the whole market.`
       }`,
-      partialNote('top_agencies') + (agencyRows.length ? '' : phraseEmptyNote) + table(['Buying sub-agency', 'Obligated', 'Share of shown'], agencyRows, emptyText(st('top_agencies'), rsn('top_agencies')))
+      totalCheckNote + partialNote('top_agencies') + (agencyRows.length ? '' : phraseEmptyNote) + table(['Buying sub-agency', 'Obligated', 'Share of shown'], agencyRows, emptyText(st('top_agencies'), rsn('top_agencies')))
     ),
     contactsHtml,
-    section('Competitive landscape', `Leading contractors by obligated dollars${basisNote} — the incumbents you would be up against.${isUnmeasuredStatus(st('competition')) ? '' : ` Showing the top ${vendorRows.length}.`}`,
+    section('Competitive landscape', `Leading contractors by obligated dollars${basisNote}${sectionsWindowNote} — the incumbents you would be up against.${isUnmeasuredStatus(st('competition')) ? '' : ` Showing the top ${vendorRows.length}.`}`,
       partialNote('competition') + (vendorRows.length ? '' : phraseEmptyNote) + table(['Contractor', 'UEI', 'Obligated'], vendorRows, emptyText(st('competition'), rsn('competition')))),
     section('Recompetes on the horizon',
       `Contracts whose current period of performance ends soonest — soonest first. "Ends" is the period-of-performance end date.${

@@ -211,8 +211,20 @@ export type ReasoningEffort = 'none' | 'low' | 'medium';
  * call sends no tools, so the gpt-6-luna function-calling limit above does not apply to it. The planner always sends
  * 'none'.
  */
+/**
+ * Reasoning tokens count against max_completion_tokens, so an answer at effort 'low'/'medium' gets this much headroom
+ * above the visible-text budget (Neon re-review 2026-12-14: luna-medium had 2048 for thinking AND text, Claude arms get
+ * 2048 + CLAUDE_THINKING_HEADROOM). Same size as the Claude headroom so the arms are compared on equal room.
+ */
+export const OPENAI_REASONING_HEADROOM = 16_000;
+
+/** max_completion_tokens an OpenAI reasoning-family call sends: the text budget, plus headroom when effort is on. */
+export function openAiCompletionBudget(model: string, maxTokens: number, reasoningEffort?: ReasoningEffort): number {
+  return isReasoningFamily(model) && reasoningEffort && reasoningEffort !== 'none' ? maxTokens + OPENAI_REASONING_HEADROOM : maxTokens;
+}
+
 export function openAiChatParams(model: string, opts: { temperature: number; maxTokens: number; reasoningEffort?: ReasoningEffort }): Record<string, unknown> {
-  if (isReasoningFamily(model)) return { max_completion_tokens: opts.maxTokens, reasoning_effort: opts.reasoningEffort ?? 'none' };
+  if (isReasoningFamily(model)) return { max_completion_tokens: openAiCompletionBudget(model, opts.maxTokens, opts.reasoningEffort), reasoning_effort: opts.reasoningEffort ?? 'none' };
   return { temperature: opts.temperature, max_tokens: opts.maxTokens };
 }
 
