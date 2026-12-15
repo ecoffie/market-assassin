@@ -74,7 +74,8 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   // Eval candidates (#2970 step 2A): planner and answer on the named model, planner at reasoning 'none', the answer
   // step at the named effort. The runner treats any fallback-answered item as invalid for the candidate.
   'terra-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
-  'luna-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
+  // luna-low pins CHAT_CLAUDE_ENABLED off like luna-medium, so a preview with Claude on cannot plan its turns on Claude.
+  'luna-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
   'luna-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium' },
   'terra-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium' },
   // Benchmark Claude arms: Claude plans (CHAT_CLAUDE_ENABLED) and answers on the named model at the named effort.
