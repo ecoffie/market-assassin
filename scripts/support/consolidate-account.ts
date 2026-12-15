@@ -177,6 +177,14 @@ async function guards(plan: Pick<Plan, 'from' | 'to' | 'approvedWorkspace'>) {
     const p = await must<{ email: string } | null>(sb.from('user_profiles').select('email').eq('email', e).maybeSingle(), 'read profile');
     if (!p) throw new Error('both accounts must have an app profile');
   }
+  // The source's Pro must be one the revoke can remove (briefings flag + KV). resolveAccess also grants Pro from these
+  // profile flags, which revokeBriefingsAccessBothSides leaves alone, so the run could never confirm pro-off.
+  const OTHER_PRO = ['access_team', 'access_assassin_standard', 'access_assassin_premium', 'access_content_standard',
+    'access_content_full_fix', 'access_hunter_pro', 'access_recompete', 'access_contractor_db'] as const;
+  const srcFlags = await must<Record<string, boolean | null> | null>(
+    sb.from('user_profiles').select(OTHER_PRO.join(', ')).eq('email', from).maybeSingle(), 'read source access flags');
+  const held = OTHER_PRO.filter((k) => srcFlags?.[k]);
+  if (held.length) throw new Error(`source holds Pro the script cannot revoke (${held.join(', ')}): handle by hand first`);
   // Pair: neither address may be a verified alias claimed by a third party.
   const claims = await must<{ owner_email: string }[]>(sb.from('account_linked_emails').select('owner_email').in('linked_email', [from, to]).not('verified_at', 'is', null), 'read linked emails');
   if (claims.some((c) => ![from, to].includes(norm(c.owner_email)))) throw new Error('an address is a verified alias of another account: refusing');
