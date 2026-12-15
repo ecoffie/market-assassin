@@ -1,0 +1,13 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "**Pratt & Whitney** (part of RTX, based in Hartford, Connecticut) won contract **FA825227DB001** (also listed as **FA8252-27-D-B001**) with a ceiling value of **$25,193,724** (approximately **$25.2 million**) [highergov.com](https://www.highergov.com/news/pratt-whitney-wins-25-million-air-force-compone-6496283/), [awardtape.com](https://awardtape.com/awards/fa82527db001/).\n\n### Key Contract Details:\n* **Contract Type:** Sole-source, ceiling cost-plus-fixed-fee contract [awardtape.com](https://awardtape.com/awards/fa82527db001/).\n* **Awarding Activity:** Air Force Sustainment Center at Hill Air Force Base, Utah (Department of the Air Force) [awardtape.com](https://awardtape.com/awards/fa82527db001/).\n* **Award Date:** October 28, 2026 (announced October 30, 2026) [awardtape.com](https://awardtape.com/awards/fa82527db001/).\n* **Scope:** Engineering services and research and development under the component improvement program for secondary power systems and small gas turbine engines, aimed at improving the safety, reliability, and maintainability of parts used to start main engines [highergov.com](https://www.highergov.com/news/pratt-whitney-wins-25-million-air-force-compone-6496283/), [awardtape.com](https://awardtape.com/awards/fa82527db001/).\n* **Funding & Timeline:** No funds were obligated at the time of the award; fiscal 2026 RDT&E funds will be incrementally obligated over a 10-year period, with work performed in West Palm Beach, Florida, through an estimated completion date of October 27, 2036 [awardtape.com](https://awardtape.com/awards/fa82527db001/).",
+ "extracted": "Pratt & Whitney | $25,193,724 | 2026-10-28 | https://www.highergov.com/news/pratt-whitney-wins-25-million-air-force-compone-6496283/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020860899999999998,
+ "seconds": 10.68,
+ "error": null
+}

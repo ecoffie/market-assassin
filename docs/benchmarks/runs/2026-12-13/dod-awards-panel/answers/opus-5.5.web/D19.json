@@ -1,0 +1,11 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Deloitte Financial Advisory Services LLP | $37.5 million | 2026-10-29 | https://www.war.gov/News/Contracts/Contract/Article/4637206/contracts-for-oct-29-2026/",
+ "cost_usd": 0.09644,
+ "seconds": 6.996,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **N0001927D1006** was won by **The Boeing Company** (of St. Louis, Missouri) for a ceiling value of **$80 million** ($80,000,000) [sam.gov](https://sam.gov/workspace/contract/opp/1606e29c27364b86956d88aab68b9104/view), [defensewarroom.com](https://defensewarroom.com/2026/10/16/mq-25a-stingray-contract-boeing/).\n\nKey details of the award include:\n* **Awarding Agency:** U.S. Navy's Naval Air Systems Command (NAVAIR) [defensewarroom.com](https://defensewarroom.com/2026/10/16/mq-25a-stingray-contract-boeing/), [sam.gov](https://sam.gov/workspace/contract/opp/1606e29c27364b86956d88aab68b9104/view)\n* **Award Date:** October 16, 2026 [sam.gov](https://sam.gov/workspace/contract/opp/1606e29c27364b86956d88aab68b9104/view)\n* **Contract Structure:** It is a sole-source, indefinite-delivery/indefinite-quantity (IDIQ) contract using cost-plus-fixed-fee and cost-no-fee pricing [defensewarroom.com](https://defensewarroom.com/2026/10/16/mq-25a-stingray-contract-boeing/), [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/mq-25-software-idiq-n0001923rfpreqwpm2680017). Because it is an IDIQ contract, no funds were obligated at the time of award; the $80 million represents a not-to-exceed ceiling across base and all options, with funds obligated as individual task orders are issued [defensewarroom.com](https://defensewarroom.com/2026/10/16/mq-25a-stingray-contract-boeing/), [sam.gov](https://sam.gov/workspace/contract/opp/1606e29c27364b86956d88aab68b9104/view).\n* **Scope:** Procured as the MQ-25 Software IDIQ, the contract covers system improvements, configuration development, integration, production readiness, and sustainment for the MQ-25A Stingray unmanned aircraft system, with work expected to run through October 2031 [sam.gov](https://sam.gov/workspace/contract/opp/1606e29c27364b86956d88aab68b9104/view), [defensewarroom.com](https://defensewarroom.com/2026/10/16/mq-25a-stingray-contract-boeing/).",
+ "extracted": "The Boeing Company | $80 million ($80,000,000) | 2026-10-16 | https://sam.gov/workspace/contract/opp/1606e29c27364b86956d88aab68b9104/view",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0250171,
+ "seconds": 22.134,
+ "error": null
+}

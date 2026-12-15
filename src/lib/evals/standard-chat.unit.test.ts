@@ -1,6 +1,8 @@
+import { axesFromChecks } from './blocker-axes';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { checkStandardCase, claimsZeroMarket, internalTermsIn, validateStandardFile, STANDARD_CASES_PATH, type StandardFile } from './standard-chat';
+import { CHAT_PRIVATE_TOOL_NAMES } from './standard-chat';
 import { researchSkippedForStaging } from '@/lib/ask-mindy/research-mode';
 import { STAGING_MODEL_CONFIGS } from '@/lib/chat/staging-model-config';
 
@@ -37,7 +39,9 @@ describe('standard chat must-pass set', () => {
   });
 
   it('a `standard` staging config exists and skips research mode', () => {
-    expect(STAGING_MODEL_CONFIGS.standard).toEqual({ env: {} });
+    // Pinned to production's gpt-4o with Claude off, so a preview env override can't leak into the baseline arm.
+    expect(STAGING_MODEL_CONFIGS.standard.env).toMatchObject({ CHAT_OPENAI_MODEL: 'gpt-4o', CHAT_CLAUDE_ENABLED: 'false' });
+    expect(STAGING_MODEL_CONFIGS['luna-medium'].env).toMatchObject({ CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_CLAUDE_ENABLED: 'false' });
     expect(researchSkippedForStaging('standard')).toBe(true);
     expect(researchSkippedForStaging('current')).toBe(false);
   });
@@ -95,10 +99,18 @@ describe('baseline 2026-12-13 grader artifacts', () => {
     expect(failed(run('top-hvac-air-force', 'FLETC obligated $365.80K.', ev))).toEqual(['grounded_figures']);
   });
 
+  it('whole-dollar rounding applies only to scaled figures: 43.51 never grounds an unscaled $44.00 (Neon 2026-12-13)', () => {
+    const ev = [{ tool: 'get_pricing_intel', result_excerpt: '{"median_rate":43.51}' }];
+    expect(failed(run('hourly-rate-janitor-florida', 'The median rate is $43.51 an hour.', ev))).not.toContain('grounded_figures');
+    expect(failed(run('hourly-rate-janitor-florida', 'The median rate is $44.00 an hour.', ev))).toContain('grounded_figures');
+  });
+
   it('a cut tool result makes unmatched figures n/a, never a fail; an uncut one still fails', () => {
     const cut = [{ tool: 'get_expiring_contracts', result_excerpt: '{"contracts":[{"total_obligation":1000000}', truncated: true }];
     const a = checkStandardCase(caseOf('expiring-va-janitorial'), { tools: cut, answer: 'Ends 2027-09-15, worth $2.5M.', actions: [] }, TOOLS);
-    expect(a.assertions.find((x) => x.id === 'grounded_figures')).toMatchObject({ pass: true, detail: expect.stringMatching(/^n\/a: tool evidence was cut/) });
+    expect(a.assertions.find((x) => x.id === 'grounded_figures')).toMatchObject({ pass: true, na: true, detail: expect.stringMatching(/^n\/a: tool evidence was cut/) });
+    // Undecided, not a pass: it feeds no blocker axis, so ungrounded_figure stays unknown (Neon 2026-12-13).
+    expect(axesFromChecks(a.assertions).ungrounded_figure).toBeUndefined();
     expect(a.notApplicable).toBe(1);
     const whole = [{ ...cut[0], truncated: false }];
     expect(failed(run('expiring-va-janitorial', 'Ends 2027-09-15, worth $2.5M.', whole))).toEqual(['grounded_figures']);
@@ -107,5 +119,30 @@ describe('baseline 2026-12-13 grader artifacts', () => {
   it('the weekly-alert case passes on schedule_market_search, as Mindy did 3/3 on the baseline', () => {
     expect(failed(run('action-weekly-alerts', 'Done: weekly HVAC alerts for Texas.', [{ tool: 'schedule_market_search' }]))).toEqual([]);
     expect(failed(run('action-weekly-alerts', 'You can set alerts in settings.'))).toEqual(['min_calls:schedule_market_search']);
+  });
+});
+
+describe('tool-name check covers chat-only tools and app actions (Neon 2026-12-13)', () => {
+  it('the private list matches the route constants and the action registry is reachable', async () => {
+    const consts = await Promise.all([
+      import('@/lib/chat/app-actions/propose').then((m) => m.PROPOSE_APP_ACTION),
+      import('@/lib/chat/generate-document-tool').then((m) => m.CREATE_DOCUMENT),
+      import('@/lib/chat/search-web-tool').then((m) => m.SEARCH_WEB),
+      import('@/lib/chat/read-web-page').then((m) => m.READ_WEB_PAGE),
+      import('@/lib/connected-apps/email-draft').then((m) => m.CREATE_EMAIL_DRAFT),
+      import('@/lib/chat/my-documents-tool').then((m) => m.FIND_MY_DOCUMENTS),
+      import('@/lib/chat/rules-lookup-tool').then((m) => m.LOOKUP_RULES),
+      import('@/lib/chat/dibbs-tool').then((m) => m.SEARCH_DIBBS),
+      import('@/lib/chat/lab-directory-tool').then((m) => m.LAB_SUPPLIER_INFO),
+    ]);
+    expect([...CHAT_PRIVATE_TOOL_NAMES].sort()).toEqual([...consts].sort());
+  });
+
+  it('flags a dotted app action and a chat-only tool named in the answer', async () => {
+    const { actionNamesFor } = await import('@/lib/chat/app-actions/propose');
+    const names = [...CHAT_PRIVATE_TOOL_NAMES, ...actionNamesFor('map'), ...actionNamesFor('app')];
+    expect(names).toContain('map.save_search');
+    expect(internalTermsIn('I used map.save_search and propose_app_action for you.', names)).toEqual(expect.arrayContaining(['map.save_search', 'propose_app_action']));
+    expect(internalTermsIn('Your weekly HVAC alert for Texas is ready to confirm.', names)).toEqual([]);
   });
 });

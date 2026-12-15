@@ -1,0 +1,13 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The contract was won by **Valneva USA Inc.** of Bethesda, Maryland, for a **maximum value of $75,386,573**.\n\n- **Contract details:** The award was a firm-fixed-price, indefinite-delivery/indefinite-quantity contract for the Japanese encephalitis vaccine. Valneva USA Inc., Bethesda, Maryland, has been awarded a maximum $75,386,573 firm-fixed-price, indefinite-delivery/indefinite-quantity contract for the Japanese Encephalitis…\n- **Contracting office:** The award came from DLA Troop Support in Philadelphia. The contracting activity is Defense Logistics Agency Troop Support, Philadelphia, Pennsylvania (SPE2DP-27-D-0001).\n- **Term and ceiling:** The $75 million figure is a ceiling, not a guaranteed purchase. Reuters reported that the DOD will purchase IXIARO vaccines for between $53 million and $75 million over 18 months.\n- **Timing:** Published reports date the award to late November 2026. The contract number appears as SPE2DP-27-D-0001 in those reports, with the hyphens added.\n\nI did not find the official DoD announcement text itself, so the winner and amount rest on secondary reporting, which is consistent across the sources I found.",
+ "extracted": "Valneva USA Inc. | $75,386,573 | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.057346600000000005,
+ "seconds": 10.052,
+ "error": null
+}

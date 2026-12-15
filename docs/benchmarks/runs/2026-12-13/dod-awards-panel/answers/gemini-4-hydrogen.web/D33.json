@@ -1,0 +1,13 @@
+{
+ "id": "D33",
+ "piid": "W912HP27FA004",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Enviremedial Services Inc. | $19,562,841 | 2026-11-05 | [awardtape.com](https://awardtape.com/awards/w912hp27fa004/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.020368,
+ "seconds": 18.677,
+ "error": null
+}

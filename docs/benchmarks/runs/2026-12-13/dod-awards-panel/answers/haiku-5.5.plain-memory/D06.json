@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up live federal contract records, so I can't tell you the winner or the award amount for FA830726FB099. You can find it quickly in these sources:\n\n- **USAspending.gov**: Search the contract number in the search bar. It shows the recipient, obligated amount, award dates, and funding agency.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for contract action reports, including the vendor name, DUNS/UEI, and total contract value.\n- **SAM.gov**: Useful for checking the vendor's registration and any contract opportunity notice tied to the solicitation.\n- **GovTribe or HigherGov**: Third-party sites that index federal awards and are often easier to search.\n\nThe \"FA\" prefix indicates an Air Force contracting office. Note that the contract number and the PIID (Procurement Instrument Identifier) can be formatted differently across systems, so if the first search returns nothing, try the number with and without hyphens, or search by the PIID alone.\n\nIf you paste the details from the record, I can help you interpret the award type, the period of performance, or the modifications.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0005387,
+ "seconds": 6.451,
+ "error": null
+}

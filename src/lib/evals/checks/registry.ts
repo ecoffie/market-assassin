@@ -196,16 +196,21 @@ export const SHADOW_DAYS = 14;
 
 const meets = (m: SplitMetrics) => m.precision !== null && m.recall !== null && m.precision >= MIN_PRECISION && m.recall >= MIN_RECALL;
 
-async function score(check: Check, examples: readonly LabelledExample[]): Promise<{ m: SplitMetrics; mismatches: number; caught: number }> {
+async function score(check: Check, examples: readonly LabelledExample[]): Promise<{ m: SplitMetrics; mismatches: number; caught: number; errors: string[] }> {
   const m: SplitMetrics = { fails: 0, passes: 0, tp: 0, fp: 0, fn: 0, precision: null, recall: null };
   let mismatches = 0, caught = 0;
+  // A throw is a broken check, never "does not apply": it is recorded apart and blocks admission.
+  const errors: string[] = [];
   for (const ex of examples) {
     const isFail = ex.verdict === 'fail' && ex.failure_class === check.failure_class;
     const isPass = ex.verdict === 'pass';
     // cannot_verify is unknown and a fail of another class is not this check's target: neither is evidence here.
     if (!isFail && !isPass) continue;
     let r: boolean | null;
-    try { r = (await check.run(ex.turn)).pass; } catch { r = null; }
+    try { r = (await check.run(ex.turn)).pass; } catch (e) {
+      errors.push(`${ex.id}: ${e instanceof Error ? e.message : String(e)}`);
+      r = null;
+    }
     const flagged = r === false;
     if (isFail) {
       m.fails++;
@@ -218,12 +223,36 @@ async function score(check: Check, examples: readonly LabelledExample[]): Promis
   }
   m.precision = m.tp + m.fp ? m.tp / (m.tp + m.fp) : null;
   m.recall = m.fails ? m.tp / m.fails : null;
-  return { m, mismatches, caught };
+  return { m, mismatches, caught, errors };
+}
+
+/**
+ * The blind split must be held out from dev: every example needs an id and a question_id, no example id may appear
+ * in both splits, and a question_id may not either (re-asks of one question stay in one split). Returns the reasons
+ * it is not provably held out (empty = it is).
+ */
+export function splitOverlap(dev: readonly LabelledExample[], blind: readonly LabelledExample[]): string[] {
+  const reasons: string[] = [];
+  const all = [...dev, ...blind];
+  const noId = all.filter((e) => typeof e?.id !== 'string' || !e.id.trim()).length;
+  const noQ = all.filter((e) => typeof e?.question_id !== 'string' || !e.question_id.trim()).length;
+  if (noId) reasons.push(`${noId} example(s) without an id: the blind split cannot be proven held out`);
+  if (noQ) reasons.push(`${noQ} example(s) without a question_id: the blind split cannot be proven held out`);
+  if (reasons.length) return reasons;
+  const devIds = new Set(dev.map((e) => e.id));
+  const devQs = new Set(dev.map((e) => e.question_id));
+  const ids = [...new Set(blind.filter((e) => devIds.has(e.id)).map((e) => e.id))];
+  const qs = [...new Set(blind.filter((e) => devQs.has(e.question_id)).map((e) => e.question_id))];
+  if (ids.length) reasons.push(`${ids.length} example id(s) in both dev and blind (${ids.slice(0, 5).join(', ')}): the blind split is not held out`);
+  if (qs.length) reasons.push(`${qs.length} question_id(s) in both dev and blind (${qs.slice(0, 5).join(', ')}): re-asks of one question must stay in one split`);
+  return reasons;
 }
 
 /**
  * May this check enter the registry, and in which mode?
  *   - malformed check / unknown failure_class, or labels not made by humans → rejected.
+ *   - dev and blind not provably disjoint (an example id or a question_id in both, or one missing) → rejected.
+ *   - the check throws on any labelled example → rejected (a throw is an error, never "does not apply").
  *   - exact deterministic check: needs ≥1 human fail of its class that it catches, and must agree with EVERY labelled
  *     pass and fail it applies to (pass null = does not apply), on dev and blind. Any disagreement → rejected.
  *   - judge or heuristic check: active only with ≥5 human fails across ≥3 distinct questions, ≥5 fails in a split
@@ -246,10 +275,16 @@ export async function validateCheck(
   if (notHuman.length) return reject(notHuman.map((s) => `${s} split is labelled by ${meta[s].labelled_by.type}, not human: these labels cannot admit a check`));
   const bad = [...labelled.dev, ...labelled.blind].filter((e) => !(VERDICTS as readonly string[]).includes(e.verdict));
   if (bad.length) return reject([`${bad.length} example(s) with an unknown verdict`]);
+  const overlap = splitOverlap(labelled.dev, labelled.blind);
+  if (overlap.length) return reject(overlap);
 
   const dev = await score(check, labelled.dev);
   const blind = await score(check, labelled.blind);
   const base = { check: check.id, version: check.version, dev: dev.m, blind: blind.m };
+  const thrown = [...dev.errors.map((e) => `dev ${e}`), ...blind.errors.map((e) => `blind ${e}`)];
+  if (thrown.length) {
+    return { ...base, decision: 'rejected', reasons: [`the check threw on ${thrown.length} labelled example(s): a broken check cannot be admitted (${thrown.slice(0, 3).join('; ')})`] };
+  }
 
   if (check.kind === 'deterministic' && !check.heuristic) {
     const reasons: string[] = [];

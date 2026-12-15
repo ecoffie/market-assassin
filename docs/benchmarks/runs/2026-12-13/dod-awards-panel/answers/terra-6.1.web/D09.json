@@ -1,0 +1,11 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | https://www.war.gov/News/Contracts/Contract/Article/4634810/contracts-for-oct-27-2026/",
+ "cost_usd": 0.06325425,
+ "seconds": 10.683,
+ "error": null
+}

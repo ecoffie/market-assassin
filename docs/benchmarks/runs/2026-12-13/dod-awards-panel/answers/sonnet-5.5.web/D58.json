@@ -1,0 +1,11 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "RAND Corp. | 345500000 | 2026-12-02 | https://www.war.gov/News/Contracts/Contract/Article/4662936/contracts-for-dec-2-2026/",
+ "cost_usd": 0.07512,
+ "seconds": 4.445,
+ "error": null
+}

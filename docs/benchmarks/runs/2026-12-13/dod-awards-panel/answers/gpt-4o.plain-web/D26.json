@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The DoD contract W912QR27FA007 was awarded to Butt Construction Company, Inc. The contract amount is approximately $23,424,500 [sam.gov](https://sam.gov/workspace/contract/opp/b0e7103a0b1d4bf9bdb362f8eb0207ce/view) [awardtape.com](https://awardtape.com/awards/w912qr27fa007).",
+ "extracted": "Butt Construction Company, Inc. | approximately $23,424,500 | UNKNOWN | https://sam.gov/workspace/contract/opp/b0e7103a0b1d4bf9bdb362f8eb0207ce/view, https://awardtape.com/awards/w912qr27fa007",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.012039900000000001,
+ "seconds": 5.435,
+ "error": null
+}

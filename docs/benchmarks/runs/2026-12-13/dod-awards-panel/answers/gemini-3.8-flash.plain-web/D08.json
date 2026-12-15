@@ -1,0 +1,13 @@
+{
+ "id": "D08",
+ "piid": "N0002427C2133",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **N00024-27-C-2133** was awarded by the U.S. Navy (Naval Sea Systems Command) to **Huntington Ingalls Inc.-Newport News Shipbuilding** [awardtape.com].\n\n* **Base Contract Value:** **$56,178,573** (approximately $56.2 million) [primerfp.com].\n* **Potential Cumulative Value:** Up to **$91,142,608** if the included option is exercised [primerfp.com].\n* **Funds Obligated at Award:** $19,115,000 in Foreign Partner funds [awardtape.com].\n\n**Scope of Work:** Support for engineering, technical, design agent, and design transfer activities for nuclear submarine capabilities and sustainment in support of Foreign Military Sales (FMS) requirements [primerfp.com].",
+ "extracted": "Huntington Ingalls Inc.-Newport News Shipbuilding | $56,178,573 | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0096341,
+ "seconds": 5.639,
+ "error": null
+}

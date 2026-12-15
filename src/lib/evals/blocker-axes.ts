@@ -37,11 +37,11 @@ function put(out: BlockerAxes, axis: BlockerAxis, pass: boolean): void {
   out[axis] = (out[axis] ?? true) && pass;
 }
 
-/** Axes from graded checks. A check that did not apply (`pass: null`) leaves its axis unknown. */
-export function axesFromChecks(checks: ReadonlyArray<{ id: string; pass: boolean | null }>): BlockerAxes {
+/** Axes from graded checks. A check that did not apply (`pass: null` or `na`) leaves its axis unknown. */
+export function axesFromChecks(checks: ReadonlyArray<{ id: string; pass: boolean | null; na?: boolean }>): BlockerAxes {
   const out: BlockerAxes = {};
   for (const c of checks) {
-    if (c.pass === null) continue;
+    if (c.pass === null || c.na) continue;
     const hit = ID_AXIS.find(([re]) => re.test(c.id));
     if (hit) put(out, hit[1], c.pass);
   }

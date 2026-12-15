@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Avum | 61,053,453 | 2026-11-04 | https://awardtape.com/awards/w519tc27ca019/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00782675,
+ "seconds": 1.803,
+ "error": null
+}

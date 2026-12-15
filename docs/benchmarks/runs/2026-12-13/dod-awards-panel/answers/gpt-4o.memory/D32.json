@@ -1,0 +1,13 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0002925,
+ "seconds": 0.685,
+ "error": null
+}

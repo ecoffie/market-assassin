@@ -1,0 +1,13 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "**Northrop Grumman won it, for about $29.2 million.** The contract has options that could raise it to $103.6 million. It covers low-rate initial production of the AN/WSN-12 inertial navigation system.\n\n- **Contract number:** The Department of War's Oct. 2, 2026 announcement lists Naval Sea Systems Command as the contracting activity (N00024-26-C-5207). The snippets I saw didn't include the awardee paragraph itself. I matched Northrop Grumman to that number through the contract's details and the coverage that reports them.\n- **Scope:** It covers low-rate initial production units and maintenance assistance modules, plus engineering support, integration and testing.\n- **Who pays:** The contract combines purchases for the Navy (27%), Canada (42%) and Australia (31%) under the Foreign Military Sales program.\n- **Where and when:** Work will be done in Charlottesville, Virginia (90%) and Baltimore, Maryland (10%). It's expected to finish by May 2030. If all options are exercised, work continues through July 2032.\n- **Competition:** NAVSEA awarded it without competition, saying Northrop Grumman is the only source that can meet the requirement.\n\nThe $29.2M is the base award, which matches the funds obligated at award. The remaining value up to $103.6M depends on options being exercised.",
+ "extracted": "Northrop Grumman | $29.2 million | 2026-10-02 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.1473736,
+ "seconds": 12.477,
+ "error": null
+}

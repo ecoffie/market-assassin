@@ -124,6 +124,10 @@ function unitAfter(text: string, at: number): string {
 /** The measure a figure is about, read from the words just before it ("market median about $44"). */
 const METRIC = /\b(median|average|mean|competitive|aggressive|premium|ceiling|budget|obligated|obligations?|value|total|rate)\b/gi;
 const metricsBefore = (text: string, at: number) => new Set([...text.slice(Math.max(0, at - 60), at).matchAll(METRIC)].map((m) => m[1].toLowerCase()));
+/** Measure words right after a figure in the same sentence or cell ("about $44 per hour at market median."). */
+const metricsAfter = (text: string, at: number) => new Set([...(text.slice(at, at + 40).split(/[\n|]|\.(?:\s|$)/)[0]).matchAll(METRIC)].map((m) => m[1].toLowerCase()));
+/** A table cell often drops the unit its column header gives ("| $44.08 |" under "Hourly"): a per-time unit pairs with none. */
+const sameUnit = (a: string, b: string) => a === b || (['hour', 'month', 'year'].includes(a) && b === '') || (a === '' && ['hour', 'month', 'year'].includes(b));
 
 /**
  * A dollar figure written rounded ("about $44/hour") where the answer also gives the same measure exactly ("market
@@ -141,10 +145,10 @@ export function roundedFigures(answer: string): string[] {
     const n = Number(m[1].replace(/,/g, ''));
     const at = m.index ?? 0;
     const unit = unitAfter(answer, at + m[0].length);
-    const metrics = metricsBefore(answer, at);
+    const metrics = new Set([...metricsBefore(answer, at), ...metricsAfter(answer, at + m[0].length)]);
     // A figure in millions, billions or thousands is never the twin of a plain one: unitAfter must agree, and a scale
     // word on either side ("about $44M", "$44.08 million") makes the units differ.
-    const twin = exact.find((e) => Math.round(e.value) === n && e.unit === unit && [...metrics].some((w) => e.metrics.has(w)));
+    const twin = exact.find((e) => Math.round(e.value) === n && sameUnit(e.unit, unit) && [...metrics].some((w) => e.metrics.has(w)));
     if (twin) out.add(`${ROUNDED}"${m[0].trim()}" is ${twin.text} elsewhere in the answer`);
   }
   return [...out];

@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Butt Construction Co. Inc. | $23,579,400 | 2026-10-30 | [awardtape.com](https://awardtape.com/awards/w912qr27fa007/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0256435,
+ "seconds": 13.984,
+ "error": null
+}

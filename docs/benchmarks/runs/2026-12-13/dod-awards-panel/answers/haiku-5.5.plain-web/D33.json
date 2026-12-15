@@ -1,0 +1,13 @@
+{
+ "id": "D33",
+ "piid": "W912HP27FA004",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The best match I found is a Pine Bluff Sand and Gravel award, though the source is ambiguous. Aerotech News' contract briefs (Nov. 9, 2026) list the U.S. Army Corps of Engineers, Charleston, as the contracting activity for W912HP-27-F-A004. The entry that follows names Pine Bluff Sand and Gravel Co. of White Hall, Arkansas, as the awardee, with a $15,419,322 firm-fixed-price contract for on-call dredging equipment, materials, supplies, and manpower.\n\nThe number also appears in an earlier entry in the same brief, tied to work in Texarkana, Texas, with Fiscal 2027 consolidated working fund, Army, engineers, civil funds in the amount of $121,946,770 obligated at the time of the award. The excerpt I could see doesn't name that entry's awardee, so I can't confirm whether the two entries refer to the same contract. The $15.4 million Pine Bluff figure is the most likely answer, but I'd verify it on USAspending.gov or FPDS.gov before relying on it.",
+ "extracted": "Pine Bluff Sand and Gravel Co. | $15,419,322 | 2026-11-09 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0241853,
+ "seconds": 17.254,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D33",
+ "piid": "W912HP27FA004",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Enviremedial Services Inc. won it. The Nov. 5, 2026 announcement lists the $19,562,841 award to Enviremedial for facility investment services at 81st Readiness Division facilities in Puerto Rico. The contracting activity line that follows it is W912HP-27-F-A004.\n\nEnviremedial Services Inc. | 19562841 | 2026-11-05 | https://www.war.gov/News/Contracts/Contract/Article/4642767/contracts-for-nov-5-2026/",
+ "cost_usd": 0.310458,
+ "seconds": 16.816,
+ "error": null
+}

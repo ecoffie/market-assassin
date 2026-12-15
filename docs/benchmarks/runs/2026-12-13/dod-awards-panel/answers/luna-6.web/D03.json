@@ -1,0 +1,13 @@
+{
+ "id": "D03",
+ "piid": "N4008526C0029",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "SEAWARD MARINE CORPORATION | 15264000 | 2026-09-29 | https://sam.gov/opp/428c1382f6e047c7aa68100f69bf6ef6/view",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.01054,
+ "seconds": 2.26,
+ "error": null
+}

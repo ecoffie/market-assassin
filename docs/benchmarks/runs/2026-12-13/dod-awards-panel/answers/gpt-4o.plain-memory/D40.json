@@ -1,0 +1,13 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-memory",
+ "answer": "I'm sorry, but I do not have direct access to specific contract data, such as contract HTC71127DE116. You may want to check the official U.S. Department of Defense website or acquisition databases such as the Federal Procurement Data System (FPDS) or USAspending.gov for detailed information about specific government contracts, including the award details and the winning contractor.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0008374000000000001,
+ "seconds": 1.484,
+ "error": null
+}

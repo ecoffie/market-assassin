@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-memory",
+ "answer": "I currently don't have access to specific contract details such as DoD contract SPE3S127DZ100. To find this information, you may need to consult official government databases or public records that detail government contracts, such as the Federal Procurement Data System (FPDS) or websites that publish government contract award information.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0007175,
+ "seconds": 1.742,
+ "error": null
+}

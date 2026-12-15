@@ -1,0 +1,13 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**L3 Technologies, Inc.** won contract SPE4A727D0010 for night-vision image intensifier tubes. The award notice lists **$47,975,910**. A DoD contracts release reports a maximum value of **$47,062,133**, so the published figures differ. ([govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/image-intensifier-tube-night-vision-spe4a726r0675?utm_source=openai))",
+ "extracted": "L3 Technologies, Inc. | $47,975,910 | UNKNOWN | https://govtribe.com/opportunity/federal-contract-opportunity/image-intensifier-tube-night-vision-spe4a726r0675?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.021421775,
+ "seconds": 6.521,
+ "error": null
+}

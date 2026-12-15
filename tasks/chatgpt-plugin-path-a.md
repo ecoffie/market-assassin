@@ -21,6 +21,34 @@ ChatGPT at `https://mcp.getmindy.ai/chatgpt/mcp`. Same origin as the Claude MCP 
 plugin's origin cannot change after submission), same OAuth authorization server, a
 different resource/audience and a different handler. No ChatGPT-specific UI.
 
+## Decision 2026-12-14 (Eric): ChatGPT matches the full public catalog
+
+Eric, 2026-12-14, 9:16 AM ET: the ChatGPT Mindy app at `https://mcp.getmindy.ai/chatgpt/mcp` matches
+ALL public Mindy MCP tools (55 on 2026-12-14), **reversing the 2026-10-03 freeze of 15** (owner decision 5
+below is superseded). Implemented in the PR that carries this section:
+
+- **Derived, not listed.** The ChatGPT set is `PUBLIC_MCP_TOOLS` (`public-catalog-config.ts`) through
+  `mcpRegistrationList()`; `CHATGPT_TOOL_ALLOWLIST` is gone. A test asserts ChatGPT's tool names equal the
+  public catalog, and a tool published tomorrow reaches ChatGPT with registry copy (commerce sentences
+  scrubbed) and registry annotations until it gets a `CHATGPT_TOOL_COPY` entry.
+- **Annotations are honest.** save_past_performance, schedule_market_search, update_market_schedule,
+  generate_market_report and draft_proposal / draft_proposal_section are NOT read-only;
+  delete_market_schedule is the only destructive tool. draft_proposal* persist nothing (audited), but
+  Eric asked for non-read-only so the host confirms first. The ChatGPT annotation may never be less
+  restrictive than the registry's (fail-closed, tested).
+- **Commerce rules unchanged.** Same projection (no links, no footer, no `_meta.credits`, no auto-recharge
+  prompt), billing still through `runMeteredTool` with `channel: 'chatgpt'`. get_balance returns the
+  balance plainly (the tool copy states it, no purchase wording).
+- **Per-user tools** (get_company_profile, save_past_performance, schedules, get_balance) run as the
+  OAuth user (`claims.sub`) exactly as on the main endpoint; a caller-supplied email is never identity
+  (route test).
+- **Still hidden** (not in the public catalog, so unknown here): the CRM writes (add_contacts_to_crm) and
+  every other `HIDDEN_FROM_PUBLIC_MCP` tool.
+- **Open for Eric:** the existing-credit question below is now larger (tools cost up to 100 credits and
+  several write or publish); the "no submission until OpenAI answers" hard stop still stands. See the PR
+  body for the policy flags.
+- **After deploy:** press "Refresh tools" in ChatGPT's Mindy plugin settings so ChatGPT re-reads the list.
+
 ## Owner decisions (frozen 2026-10-02; do not reinterpret)
 
 1. **Commerce cleanup is `/chatgpt/mcp`-ONLY.** The Claude/general endpoint
@@ -38,7 +66,7 @@ different resource/audience and a different handler. No ChatGPT-specific UI.
 4. **A ChatGPT call may decrement an existing balance** (via `runMeteredTool`, billing
    seam intact) **but never triggers auto-recharge in-request.** The out-of-band cron is
    an open item (below).
-5. **Exactly 15 tools — owner-confirmed FINAL (2026-10-03, ceiling unchanged):**
+5. **SUPERSEDED 2026-12-14 (see the decision above): the set is the whole public catalog.** Was: exactly 15 tools — owner-confirmed FINAL (2026-10-03, ceiling unchanged):
    find_opportunities, lookup_solicitation, get_solicitation_documents,
    get_solicitation_incumbent, get_expiring_contracts, search_past_contracts, search_grants,
    find_capable_contractors, get_contractor_profile, lookup_sam_entity, assess_market_depth,
@@ -175,14 +203,15 @@ why the backfill is not draining the active NULL rows.
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Correctness of the tools themselves (lookup_solicitation scoring, find_opportunities copy, recompete dedupe) | **LIVE** (#1772–#1775, prod-accepted 2026-10-03) |
-| 1 | This profile: routing, OAuth audience binding, 15-tool allowlist, descriptions, annotations, instructions, projection, neutral refusals, tests | **LIVE** (#1776 → `6f1e74ce`, production-proven 2026-10-03) |
+| 1 | This profile: routing, OAuth audience binding, 15-tool allowlist (since 2026-12-14: the public catalog, derived), descriptions, annotations, instructions, projection, neutral refusals, tests | **LIVE** (#1776 → `6f1e74ce`, production-proven 2026-10-03) |
 | 2 | OAuth / public readiness: real ChatGPT developer-mode connect, consent page review, DCR behaviour with OpenAI's client, auto-recharge decision, param-description cleanup | param descriptions **done**; auto-recharge attribution **LIVE (#1778)**; `mcp_call_log.channel` telemetry **LIVE** (#1781 → `ed98e8c6`, proven: ChatGPT refusal row `channel=chatgpt`, Claude `get_balance` row NULL); developer-mode acceptance **next** (`tasks/chatgpt-devmode-acceptance.md`) |
 | 3 | Reviewer account + submission package (annotations.json, test prompts, screenshots of ChatGPT itself, privacy/terms review) | not started |
 
 ## Hard stops
 
-- No React UI / iframe widgets / Map / screenshots-in-tool / write tools / proposal
-  drafting / CRM on the ChatGPT surface.
+- No React UI / iframe widgets / Map / screenshots-in-tool / CRM on the ChatGPT surface.
+  (Write tools and proposal drafting were allowed on 2026-12-14 with honest annotations; CRM stays
+  hidden because it is not in the public catalog.)
 - **No submission until OpenAI answers the existing-credit question** (can a plugin
   spend a balance the user bought outside ChatGPT?) **or Eric explicitly accepts the risk.**
 
@@ -190,7 +219,7 @@ why the backfill is not draining the active NULL rows.
 
 | What | File |
 |---|---|
-| Allowlist, copy, annotations, instructions, projection, refusal mapping | `src/lib/mcp/chatgpt-profile.ts` |
+| Public-catalog derivation, copy, annotations, instructions, projection, refusal mapping | `src/lib/mcp/chatgpt-profile.ts` |
 | Neutral refusal copy | `src/lib/mcp/chatgpt-refusals.ts` |
 | Handler | `src/app/chatgpt/mcp/route.ts` |
 | Resources / audiences (RFC 8707/9728) | `src/lib/mcp/oauth/resources.ts` |

@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an awardee or amount for **FA8806-27-C-B003**. The “27” typically denotes fiscal year 2027, and the contract number itself doesn’t reveal the winner or value. If you share where you saw it, I can help check the listing.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00044919999999999997,
+ "seconds": 6.079,
+ "error": null
+}

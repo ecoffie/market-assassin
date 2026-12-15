@@ -1,0 +1,13 @@
+{
+ "id": "D18",
+ "piid": "W519TC27DA019",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Pegasystems Inc., based in Waltham, Massachusetts, won the Department of Defense contract W519TC27DA019. The contract is valued at approximately $419 million ([highergov.com](https://highergov.com/news/pegasystems-wins-419-million-army-enterprise-soft-6496037/) and [awardtape.com](https://awardtape.com/awards/w519TC27DA019/)).",
+ "extracted": "Pegasystems Inc. | approximately $419 million | UNKNOWN | https://highergov.com/news/pegasystems-wins-419-million-army-enterprise-soft-6496037/ and https://awardtape.com/awards/w519TC27DA019/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0127837,
+ "seconds": 3.874,
+ "error": null
+}

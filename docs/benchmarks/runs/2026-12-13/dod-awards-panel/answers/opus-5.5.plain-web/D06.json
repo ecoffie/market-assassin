@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "**FCN Inc.** won contract FA8307-26-F-B099. It's a $29,690,466 firm-fixed-price award.\n\n- **Winner and value:** FCN Inc., a small business in Rockville, Maryland, was awarded a $29,690,466 firm-fixed-price contract for Palo Alto Cortex Extended Security Orchestration, Automation, and Response (XSOAR) Platform sustainment renewal.\n- **What it covers:** Renewal of the XSOAR Platform and intelligence management licenses and subscriptions, plus dedicated expertise.\n- **Money committed so far:** $14,493,234 in fiscal 2026 operation and maintenance funds was obligated when the contract was awarded.\n- **How it was bought:** It was a competitive purchase under the Department of War Enterprise Software Initiative, using NASA's Solutions for Enterprise-Wide Procurement (SEWP) contract vehicle.\n- **Where and how long:** Work will be done at sites inside and outside the continental U.S. and should be finished by Sept. 29, 2028.\n- **Contracting office:** The Air Force Life Cycle Management Center at Joint Base San Antonio, Texas.\n\nThe award appeared in the Department of War's Oct. 7, 2026 contract announcements.",
+ "extracted": "FCN Inc. | $29,690,466 | 2026-10-07 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.1399465,
+ "seconds": 15.065,
+ "error": null
+}

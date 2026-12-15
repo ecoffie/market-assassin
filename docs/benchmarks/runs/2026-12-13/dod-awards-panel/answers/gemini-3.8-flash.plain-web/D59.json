@@ -1,0 +1,13 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **W912CH27DA015** was awarded to **Seiler Instrument & Manufacturing** (based in St. Louis, Missouri) for **$17,516,503** (approximately $17.5 million) [highergov.com](https://www.highergov.com/news/seiler-instrument-wins-18-million-army-m2a2-aimin-6503291/), [awardtape.com](https://awardtape.com/awards/w912ch27da015/).\n\n**Key Details:**\n* **Awarding Agency:** U.S. Department of the Army (Army Contracting Command, Detroit Arsenal, Michigan) [awardtape.com](https://awardtape.com/awards/w912ch27da015/)\n* **Contract Type:** Firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) [highergov.com](https://www.highergov.com/news/seiler-instrument-wins-18-million-army-m2a2-aimin-6503291/)\n* **Scope:** Procurement of M2A2 aiming circle optical surveying instruments [highergov.com](https://www.highergov.com/news/seiler-instrument-wins-18-million-army-m2a2-aimin-6503291/)\n* **Estimated Completion Date:** June 5, 2034 [highergov.com](https://www.highergov.com/news/seiler-instrument-wins-18-million-army-m2a2-aimin-6503291/)",
+ "extracted": "Seiler Instrument & Manufacturing | $17,516,503 | UNKNOWN | https://www.highergov.com/news/seiler-instrument-wins-18-million-army-m2a2-aimin-6503291/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010635100000000001,
+ "seconds": 6.901,
+ "error": null
+}

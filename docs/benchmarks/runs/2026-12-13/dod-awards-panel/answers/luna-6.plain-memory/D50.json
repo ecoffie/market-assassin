@@ -1,0 +1,13 @@
+{
+ "id": "D50",
+ "piid": "FA830727FB001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify a public awardee or amount for **FA830727FB001**. It appears to format as **FA8307-27-F-B001**; the “27” indicates fiscal year 2027, so it may be a planned or future award rather than a completed one.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00035969999999999996,
+ "seconds": 6.16,
+ "error": null
+}

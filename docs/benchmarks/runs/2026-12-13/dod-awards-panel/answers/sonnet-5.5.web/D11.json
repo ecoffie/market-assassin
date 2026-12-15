@@ -1,0 +1,11 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "The Oct. 16, 2026 announcement gives the contract number N0001927D1006 for Boeing's award, which has an $80 million ceiling.\n\nBoeing | 80000000 | 2026-10-16 | https://www.war.gov/News/Contracts/Contract/Article/4627497/contracts-for-oct-16-2026/",
+ "cost_usd": 0.036436,
+ "seconds": 2.965,
+ "error": null
+}

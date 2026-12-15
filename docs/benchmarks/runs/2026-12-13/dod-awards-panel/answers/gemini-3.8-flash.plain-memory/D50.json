@@ -1,0 +1,13 @@
+{
+ "id": "D50",
+ "piid": "FA830727FB001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of DoD contract **FA830727FB001** having been awarded. \n\nBased on the standard Department of Defense Procurement Instrument Identifier (PIID) format (FAR 4.1603):\n\n* **FA8307:** Contracting office code (DoDAAC) for the Air Force Life Cycle Management Center (AFLCMC), Cryptologic and Cyber Systems Division at Joint Base San Antonio–Lackland, Texas.\n* **27:** Designates **Fiscal Year 2027** (October 1, 2026 – September 30, 2027), which is in the future.\n* **F:** Represents a delivery order or task order.\n* **B001:** Order identifier.\n\nBecause FY 2027 has not yet occurred, this contract does not currently exist. \n\nIf this contract number contains a typo (such as a misread fiscal year like `17`, `21`, or `22`), please double-check the identifier for the correct year and digits.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00666375,
+ "seconds": 15.792,
+ "error": null
+}

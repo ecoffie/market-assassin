@@ -1,0 +1,11 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "MilSup LLC | 25000000 | 2026-12-01 | https://www.war.gov/News/Contracts/Contract/Article/4662062/contracts-for-dec-1-2026/",
+ "cost_usd": 0.080328,
+ "seconds": 4.276,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "NORTH STAR TERMINAL AND STEVEDORE COMPANY, LLC | 21841385.84 | 2026-11-13 | https://sam.gov/workspace/contract/opp/4d62053b457c419c8fa6d266b1452fe1/view",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.01054505,
+ "seconds": 7.369,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-memory",
+ "answer": "I don't have access to real-time or specific government contract data, including details about the contract FA240127C0001. For the most accurate and up-to-date information, I recommend checking directly with official government contract databases or resources such as the US Government's Contracting Opportunities website (e.g., SAM.gov) or the Federal Procurement Data System (FPDS). These platforms provide comprehensive details on government contracts, including contract awards and their values.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.000145,
+ "seconds": 2.099,
+ "error": null
+}

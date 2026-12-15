@@ -1,0 +1,13 @@
+{
+ "id": "D07",
+ "piid": "FA910127DB001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Pond-IMEG JV** won DoD contract **FA910127DB001**, with an announced contract value of **$50 million**. The Air Force obligated **$6,875 at award**. ([awardtape.com](https://awardtape.com/contracts/2026-10-09?utm_source=openai))",
+ "extracted": "Pond-IMEG JV | $50 million | UNKNOWN | https://awardtape.com/contracts/2026-10-09?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020777325000000003,
+ "seconds": 6.07,
+ "error": null
+}

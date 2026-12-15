@@ -1,0 +1,13 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the awardee or amount for contract **N0002426C5207** from the information available to me. The contract number can be searched on [USAspending.gov](https://www.usaspending.gov/search).",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | https://www.usaspending.gov/search",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0018109,
+ "seconds": 8.571,
+ "error": null
+}

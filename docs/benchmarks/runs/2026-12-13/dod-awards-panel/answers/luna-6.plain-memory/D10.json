@@ -1,0 +1,13 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t confirm a winner or award amount for **N00189-27-D-W001** from the information available to me. The number appears to be a NAVSUP Fleet Logistics Center Norfolk contract identifier, but I don’t want to guess at the awardee or value. Check **USAspending.gov** or **SAM.gov** using the exact number; if you share a listing or solicitation link, I can help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0005626,
+ "seconds": 7.765,
+ "error": null
+}

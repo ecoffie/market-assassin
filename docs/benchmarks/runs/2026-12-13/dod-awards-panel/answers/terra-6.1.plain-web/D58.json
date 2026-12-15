@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**RAND Corp.** of Santa Monica, California, won contract **FA7014-27-D-0001**, with a maximum value of **$345,509,959**. The Air Force obligated $25,000 at the time of award. ([awardtape.com](https://awardtape.com/awards/fa701427d0001/?utm_source=openai))\n\nThe sole-source contract supports Project AIR FORCE research and analysis. It was announced on December 2, 2026, and is expected to run through November 29, 2031. ([awardtape.com](https://awardtape.com/awards/fa701427d0001/?utm_source=openai))",
+ "extracted": "RAND Corp. | $345,509,959 | 2026-12-02 | https://awardtape.com/awards/fa701427d0001/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.03562745,
+ "seconds": 7.47,
+ "error": null
+}

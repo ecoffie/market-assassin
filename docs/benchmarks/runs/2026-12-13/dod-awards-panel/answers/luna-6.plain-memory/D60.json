@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t identify a winner or award amount for **SPE3S127DZ100**. The **“27”** in the identifier appears to indicate fiscal year 2027, which is in the future as of today (June 2025), so it may be a typo or a planned award rather than an awarded contract. If you share where you found the number—or confirm it’s correct—I can help narrow it down.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003501,
+ "seconds": 5.908,
+ "error": null
+}

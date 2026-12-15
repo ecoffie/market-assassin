@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { resolvePlannerChain, anthropicSupportsForcedToolChoice } from './planner-config';
+import { anthropicSystemText, resolvePlannerChain, anthropicSupportsForcedToolChoice } from './planner-config';
 
 const KEYS = { OPENAI_API_KEY: 'o', ANTHROPIC_API_KEY: 'a' };
 
@@ -136,5 +136,18 @@ describe('resolveAnswerReasoningEffort (CHAT_ANSWER_REASONING_EFFORT)', () => {
   it('a non-reasoning model ignores it', async () => {
     const { openAiChatParams } = await import('./planner-config');
     expect(openAiChatParams('gpt-4o', { temperature: 0.3, maxTokens: 10, reasoningEffort: 'low' })).toEqual({ temperature: 0.3, max_tokens: 10 });
+  });
+});
+
+describe('anthropicSystemText (Neon review 2026-12-13)', () => {
+  it('joins every system message in order, so a Claude planner sees the turn notes an OpenAI planner sees', () => {
+    const msgs = [
+      { role: 'system', content: 'BASE PROMPT' },
+      { role: 'user', content: 'Send me new HVAC bids in Texas every week' },
+      { role: 'system', content: 'ALERTS on this turn: no alert can be created from this conversation.' },
+      { role: 'assistant', content: 'x' },
+      { role: 'system', content: 'Round 1 tool results: ...' },
+    ];
+    expect(anthropicSystemText(msgs)).toBe('BASE PROMPT\n\nALERTS on this turn: no alert can be created from this conversation.\n\nRound 1 tool results: ...');
   });
 });

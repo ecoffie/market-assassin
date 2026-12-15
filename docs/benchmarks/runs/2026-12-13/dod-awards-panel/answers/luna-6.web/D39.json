@@ -1,0 +1,13 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Hardwick Tactical Corp. | 20240482 | 2026-11-12 | https://www.war.gov/News/Contracts/Contract/Article/4647086/contracts-for-nov-12-2026/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0422794,
+ "seconds": 14.147,
+ "error": null
+}

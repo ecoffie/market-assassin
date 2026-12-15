@@ -1,0 +1,11 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "SpaceX | 9921992 | 2026-11-09 | https://news.clearancejobs.com/2026/11/10/navy-expands-gdit-contract-by-56-million-to-consolidate-legacy-help-desks/",
+ "cost_usd": 0.0118891,
+ "seconds": 5.53,
+ "error": null
+}

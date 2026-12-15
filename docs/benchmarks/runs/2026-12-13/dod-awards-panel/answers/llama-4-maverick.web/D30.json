@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Computer World Services Corp. | 33842284 | 2026-11-04 | https://awardtape.com/awards/fa877327d0001/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0078141,
+ "seconds": 1.738,
+ "error": null
+}

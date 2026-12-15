@@ -1,0 +1,13 @@
+{
+ "id": "D42",
+ "piid": "W912CH27DA111",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **W912CH27DA111** (W912CH-27-D-A111) was awarded to **General Dynamics Land Systems Inc.** for **$332,500,000** ($332.5 million) [awardtape.com](https://awardtape.com/awards/w912ch27da111/). \n\nAwarded by the U.S. Army Contracting Command (Detroit Arsenal, Michigan) in November 2026, the indefinite-delivery/indefinite-quantity (IDIQ) contract covers sustainment services for the Stryker family of vehicles—including total package fielding, deprocessing, new equipment training, and field-level maintenance support—with an estimated completion date of November 17, 2031 [highergov.com](https://highergov.com/news/general-dynamics-land-systems-wins-333-million-ar-6500443/).",
+ "extracted": "General Dynamics Land Systems Inc. | $332,500,000 | UNKNOWN | https://awardtape.com/awards/w912ch27da111/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.01073275,
+ "seconds": 6.97,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D50",
+ "piid": "FA830727FB001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Dell Federal Systems L.P. | $10,000,000 | 2026-11-25 | https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/ ([ebs.publicnow.com](https://ebs.publicnow.com/view/10D68D1BE889D06557D389C2E4D0B230FD171F74?utm_source=openai))",
+ "cost_usd": 0.04484775,
+ "seconds": 9.569,
+ "error": null
+}

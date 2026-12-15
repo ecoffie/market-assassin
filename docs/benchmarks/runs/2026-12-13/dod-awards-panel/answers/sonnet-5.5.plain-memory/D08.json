@@ -1,0 +1,13 @@
+{
+ "id": "D08",
+ "piid": "N0002427C2133",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have any record of contract N0002427C2133, so I can't tell you who won it or its value. I'd rather not guess.\n\nThe number does tell us a few things:\n- **N00024** is the contracting activity code for Naval Sea Systems Command (NAVSEA).\n- **27** would normally be the fiscal year of award, which is probably later than my reliable knowledge.\n- **C** means it's a contract, and **2133** is the sequence number.\n\nYou can look it up in these places:\n1. **Department of War/Defense daily contract announcements** (war.gov or defense.gov/News/Contracts). Awards of $7.5 million or more are announced there, and you can search the page for the contract number.\n2. **USAspending.gov**: search by award ID (PIID) for the recipient, obligated amount, and modifications.\n3. **SAM.gov** (Contract Data/FPDS): search the PIID for the award details.\n4. **GovTribe, GovWin, or Bloomberg Government**, if you have access, for searchable summaries.\n\nIf you paste the announcement text or other details here, I can help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0054543,
+ "seconds": 5.605,
+ "error": null
+}

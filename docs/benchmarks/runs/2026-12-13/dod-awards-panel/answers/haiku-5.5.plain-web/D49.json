@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find any record of contract N6117726C2307 in my search results. Neither search returned an awardee or a dollar value for that number, and none of the matching items were for this award.\n\nYou can look it up directly in these federal databases:\n\n- **USAspending.gov** lets you search by award ID and shows the recipient and obligated amount. Its [federal awards search](https://www.usaspending.gov/search) is the main public option.\n- **FPDS (Federal Procurement Data System)** is the official source for DoD contract action reports, including the awardee, total contract value, and action obligation.\n- **SAM.gov** can also show contract opportunities and award notices.\n\nTwo caveats: DoD sometimes delays release of award details. One award-tracking site notes that for security reasons, DOD delays the release of award decision details for up to 90 days. If the award is very recent, it may not be in public databases yet. Also, the number may have a typo, so check it against the original document if you have one.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | https://www.usaspending.gov/search",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.022591200000000002,
+ "seconds": 6.285,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D22",
+ "piid": "W5168W27CA001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The Department of Defense contract W5168W27CA001 was awarded to Chimes District of Columbia Inc. for an amount of $50,577,780. This firm-fixed-price contract is for base operations support services at Carlisle Barracks, Pennsylvania, with a completion date estimated for October 31, 2033. The contract was awarded by the Army Field Directorate Office at Fort Sam Houston, Texas, and only one bid was solicited and received for this contract [awardtape.com](https://awardtape.com/awards/w5168w27ca001) [highergov.com](https://www.highergov.com/news/chimes-wins-51-million-army-contract-for-carlisle-6496272/).",
+ "extracted": "Chimes District of Columbia Inc. | $50,577,780 | UNKNOWN | https://awardtape.com/awards/w5168w27ca001",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.012799000000000001,
+ "seconds": 3.389,
+ "error": null
+}

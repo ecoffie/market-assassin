@@ -1,0 +1,13 @@
+{
+ "id": "D35",
+ "piid": "N0002427C4441",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "BAE Systems Maritime Solutions Inc. | $56,639,711 | 2026-11-06 | [awardtape.com](https://awardtape.com/awards/n0002427c4441/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0253585,
+ "seconds": 13.543,
+ "error": null
+}

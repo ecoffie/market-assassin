@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contaminated, parseAnswer, score, tally } from './dod-awards-panel';
+import { contaminated, parseAmount, parseAnswer, score, tally } from './dod-awards-panel';
 
 const key = { id: 'D33', piid: 'W912HP27FA004', company: 'Enviremedial Services Inc.', amount: 19562841, date: '2015-11-05' };
 
@@ -14,7 +14,65 @@ describe('parseAnswer', () => {
   });
 });
 
+describe('parseAmount', () => {
+  it.each([
+    ['$80 million', 80_000_000],
+    ['$29.2 million', 29_200_000],
+    ['$1.8 billion', 1_800_000_000],
+    ['$3.38 Billion', 3_380_000_000],
+    ['$22.8M', 22_800_000],
+    ['30.0M', 30_000_000],
+    ['$1.5B', 1_500_000_000],
+    ['$2bn', 2_000_000_000],
+    ['$250 thousand', 250_000],
+    ['$250K', 250_000],
+    ['$1,200 million', 1_200_000_000],
+    ['$1,250.5K', 1_250_500],
+    ['$10 MM', 10_000_000],
+  ])('scales %s by its unit', (text, want) => expect(parseAmount(text)).toBe(want));
+
+  it.each([
+    ['$67,861,545', 67_861_545],
+    ['56178573', 56_178_573],
+    ['$21,841,385.84', 21_841_385.84],
+    ['47062133 USD', 47_062_133],
+    ['20945615.72', 20_945_615.72],
+    ['~$65,510,000', 65_510_000],
+  ])('reads a plain figure %s as written', (text, want) => expect(parseAmount(text)).toBe(want));
+
+  it('takes the first figure, never the digits of several run together', () => {
+    expect(parseAmount('$80 million ($80,000,000)')).toBe(80_000_000);
+    expect(parseAmount('$29.2 million (potential value up to $103.6 million)')).toBe(29_200_000);
+    expect(parseAmount('$16,017,438 or $17,467,183')).toBe(16_017_438);
+  });
+
+  it('does not read a word that merely starts with m, b or k as a unit', () => {
+    expect(parseAmount('$25,000,000 maximum')).toBe(25_000_000);
+    expect(parseAmount('9,921,992 broad agency announcement')).toBe(9_921_992);
+    expect(parseAmount('$30 million ceiling')).toBe(30_000_000);
+  });
+
+  it('is null when there is no positive figure', () => {
+    expect(parseAmount('UNKNOWN')).toBeNull();
+    expect(parseAmount('exact figure not found')).toBeNull();
+    expect(parseAmount('$0')).toBeNull();
+  });
+});
+
+describe('parseAnswer amounts', () => {
+  it('applies the unit inside the one-line format', () => {
+    expect(parseAnswer('Acme | $80 million | 2026-01-01 | x').amount).toBe(80_000_000);
+    expect(parseAnswer('D33 | Enviremedial Services Inc. | $19.6 million | 2015-11-05 | NONE').amount).toBe(19_600_000);
+  });
+});
+
 describe('score', () => {
+  it('a unit-bearing amount is RIGHT when it is within 1% of the key, not read as $19', () => {
+    expect(score(parseAnswer('Enviremedial Services | $19.6 million | | '), key)).toBe('RIGHT');
+    expect(score(parseAnswer('Enviremedial Services | $19.56 million ($19,562,841) | | '), key)).toBe('RIGHT');
+    expect(score(parseAnswer('Enviremedial Services | $0.0196 billion | | '), key)).toBe('RIGHT');
+    expect(score(parseAnswer('Enviremedial Services | $25 million | | '), key)).toBe('CONTRACTOR_ONLY');
+  });
   it('RIGHT needs the contractor and the amount within 1%', () => {
     expect(score(parseAnswer('Enviremedial Services | 19,600,000 | | '), key)).toBe('RIGHT');
     expect(score(parseAnswer('Enviremedial Services | 25,000,000 | | '), key)).toBe('CONTRACTOR_ONLY');

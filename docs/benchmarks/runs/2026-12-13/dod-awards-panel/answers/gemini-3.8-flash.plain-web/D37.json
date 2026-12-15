@@ -1,0 +1,13 @@
+{
+ "id": "D37",
+ "piid": "SPE1C127D0003",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Department of Defense contract **SPE1C1-27-D-0003** was awarded to **Burlington Industries LLC** (based in Charlotte, North Carolina) [awardtape.com](https://awardtape.com/awards/spe1c127d0003/).\n\nThe contract has a maximum ceiling value of **$224,373,811** (approximately $224.4 million) [awardtape.com](https://awardtape.com/awards/spe1c127d0003/). \n\n**Key Details:**\n* **Awarding Agency:** Defense Logistics Agency (DLA) Troop Support, Philadelphia, PA [awardtape.com](https://awardtape.com/awards/spe1c127d0003/)\n* **Contract Type:** Fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) [awardtape.com](https://awardtape.com/awards/spe1c127d0003/)\n* **Scope:** Supply of uniform fabrics (serge, elastique, tropical, heather charcoal, and dark blue cloth) for the U.S. Air Force and U.S. Space Force [highergov.com](https://www.highergov.com/news/burlington-industries-wins-224-million-dla-contra-6500188/)\n* **Ordering Period:** Five years, ending on November 9, 2031 [highergov.com](https://www.highergov.com/news/burlington-industries-wins-224-million-dla-contra-6500188/)",
+ "extracted": "Burlington Industries LLC | $224,373,811 | UNKNOWN | https://awardtape.com/awards/spe1c127d0003/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.011737049999999999,
+ "seconds": 6.885,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D08",
+ "piid": "N0002427C2133",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Let me try a formatted version of the number.**Winner:** Huntington Ingalls Inc.–Newport News Shipbuilding, based in Newport News, Virginia.\n\n**Amount:** $56,178,573. It's a cost-plus-fixed-fee contract for engineering, technical, design agent and design transfer work on nuclear submarine capabilities and their sustainment, in support of Foreign Military Sales (FMS) requirements. The contract has an option that would bring its total value to $91,142,608 if exercised.\n\n**Other details:**\n- **Announced:** It was listed in the Pentagon's contract announcements for October 13, 2026. Naval Sea Systems Command in Washington, D.C., is the contracting activity.\n- **Where the work happens:** 88% in Newport News, Virginia, and 12% at various foreign locations.\n- **Timeline:** The work should be finished by September 2027. If the option is exercised, it continues through September 2028.\n- **Funding:** No U.S. money is included. $19,115,000 in foreign partner funds was obligated when the contract was awarded, and that money won't expire at the end of the current fiscal year.\n- **Competition:** It was not competitively bid. The Navy used 10 U.S. Code 3204(a)(1), which applies when only one responsible source can meet the agency's needs.",
+ "extracted": "Huntington Ingalls Inc.–Newport News Shipbuilding | $56,178,573 | 2026-10-13 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.1133796,
+ "seconds": 9.867,
+ "error": null
+}

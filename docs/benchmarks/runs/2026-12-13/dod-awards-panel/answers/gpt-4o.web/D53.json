@@ -1,0 +1,11 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Valneva USA Inc. | 75,386,573 | 2026-11-27 | [highergov.com](https://www.highergov.com/news/valneva-wins-75-million-dla-japanese-encephalitis-6502426/)",
+ "cost_usd": 0.0133525,
+ "seconds": 1.767,
+ "error": null
+}

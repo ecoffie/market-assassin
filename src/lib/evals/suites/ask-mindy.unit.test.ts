@@ -2,10 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ChatTurn } from '@/lib/chat/eval/chat-client';
 
 let next: (msg: string, headers: Record<string, string>) => ChatTurn;
-const calls: Array<{ message: string; headers: Record<string, string>; history?: unknown[] }> = [];
+const calls: Array<{ message: string; headers: Record<string, string>; history?: unknown[]; sessionId?: string }> = [];
 vi.mock('@/lib/chat/eval/chat-client', () => ({
-  askChat: vi.fn(async (o: { message: string; extraHeaders: Record<string, string>; history?: unknown[] }) => {
-    calls.push({ message: o.message, headers: o.extraHeaders, history: o.history });
+  askChat: vi.fn(async (o: { message: string; extraHeaders: Record<string, string>; history?: unknown[]; sessionId?: string }) => {
+    calls.push({ message: o.message, headers: o.extraHeaders, history: o.history, sessionId: o.sessionId });
     return next(o.message, o.extraHeaders);
   }),
 }));
@@ -22,7 +22,7 @@ vi.mock('@/lib/chat/eval/benchmark-run', async (orig) => ({
 
 import { askMindySuite, allowedEvalHost } from './ask-mindy';
 import type { SuiteContext } from '../types';
-import { runSuite, spendTracker } from '../harness';
+import { runSuite, spendTracker, summarize, summaryMarkdown } from '../harness';
 
 const usage = (config: string, o: { fallback?: boolean; model?: string } = {}) => [{
   type: 'trace_usage',
@@ -151,6 +151,53 @@ describe('ask-mindy model suite', () => {
     await suite.runCase(parent, ctx());
     await suite.runCase(child, ctx());
     expect(calls.at(-1)!.history).toHaveLength(2);
+  });
+
+  it('a follow-up run n continues parent run n (its own conversation), never the last parent run (Neon 2026-12-13)', async () => {
+    const s2 = askMindySuite();
+    const child = s2.cases().find((c) => c.id === 'std:follow-up-state')!;
+    const parent = s2.cases().find((c) => c.id === child.parent)!;
+    next = () => turn({ answer: `answer ${calls.length}`, usage: usage('luna-low') });
+    await s2.runCase(parent, ctx());
+    await s2.runCase(parent, ctx());
+    const parentSids = calls.slice(-2).map((x) => x.sessionId);
+    await s2.runCase(child, ctx());
+    await s2.runCase(child, ctx());
+    const childCalls = calls.slice(-2);
+    expect(new Set(parentSids).size).toBe(2);
+    expect(childCalls.map((x) => x.sessionId)).toEqual(parentSids);
+    const parentAnswers = childCalls.map((x) => (x.history as Array<{ content: string }>)[1].content);
+    expect(new Set(parentAnswers).size).toBe(2);
+  });
+
+  it('an errored parent run leaves its follow-up run ungraded, never sent an empty assistant turn (Neon re-review)', async () => {
+    const s2 = askMindySuite();
+    const child = s2.cases().find((c) => c.id === 'std:follow-up-state')!;
+    const parent = s2.cases().find((c) => c.id === child.parent)!;
+    next = () => turn({ answer: '', error: 'timeout', usage: [] });
+    await s2.runCase(parent, ctx());
+    next = () => turn({ answer: 'ok parent', usage: usage('luna-low') });
+    await s2.runCase(parent, ctx());
+    const sent = calls.length;
+    next = () => turn({ answer: 'child', usage: usage('luna-low') });
+    const first = await s2.runCase(child, ctx());
+    expect(first.pass).toBeNull();
+    expect(first.error).toMatch(/parent errored/);
+    expect(calls).toHaveLength(sent); // run 1 of the follow-up sent nothing
+    await s2.runCase(child, ctx());
+    expect((calls.at(-1)!.history as Array<{ content: string }>)[1].content).toBe('ok parent');
+  });
+
+  it('counts an answer cut off at its token limit (finish_reason length) per run and in the summary', async () => {
+    const s2 = askMindySuite();
+    const cut = usage('luna-medium', { model: 'gpt-6-luna' });
+    (cut[0].answer as Record<string, unknown>).finish_reason = 'length';
+    let i = 0;
+    next = () => turn({ usage: i++ === 0 ? cut : usage('luna-medium', { model: 'gpt-6-luna' }) });
+    const run = await runSuite(s2, { ...ctx('luna-medium'), ...spendTracker('model', 5) }, { runs: 2, only: new Set(['r10:R1']) });
+    expect(run.results[0].truncated_runs).toBe(1);
+    expect(summarize(run).truncated_runs).toBe(1);
+    expect(summaryMarkdown(summarize(run))).toMatch(/truncated \(answer hit its token limit\): 1 run/);
   });
 
   describe('benchmark set (deterministic first, then the cross-family judge)', () => {

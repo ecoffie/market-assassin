@@ -1,0 +1,13 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify a winner or dollar amount for **FA5004-27-D-0002** from the contract number alone. The “27” indicates a **FY2027** contract, and the number itself doesn’t reveal the awardee or value. Check the exact ID on [USAspending.gov](https://www.usaspending.gov/) or share a listing link and I can help interpret it—including whether the amount is an IDIQ ceiling or funds actually obligated.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | https://www.usaspending.gov/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00045390000000000003,
+ "seconds": 7.872,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "RTX Corp. (Pratt & Whitney) | 2525033340 | 2026-11-25 | https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/",
+ "cost_usd": 0.0224077,
+ "seconds": 4.683,
+ "error": null
+}

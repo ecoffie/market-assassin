@@ -1,0 +1,13 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "SUSTECH LLC | $17,467,183 | 2026-10-16 | https://govtribe.com/opportunity/federal-contract-opportunity/invitation-for-bid-army-national-guard-military-construction-engineeringhousing-maintenance-shop-camp-santiago-salinas-pr-w912lr27ca001",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.01078675,
+ "seconds": 4.329,
+ "error": null
+}

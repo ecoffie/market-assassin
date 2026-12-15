@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **W912QR27CA002** was won by **Dominion Privatization Texas LLC**, based in Richmond, Virginia [awardtape.com](https://awardtape.com/awards/w912qr27ca002/). \n\nThe firm-fixed-price contract was awarded with **$61,011,748** obligated at the time of the award, and a total cumulative face value (maximum ceiling) of **$61,532,140** [awardtape.com](https://awardtape.com/awards/w912qr27ca002/) [avocolab.com](https://www.avocolab.com/government-contracts/fc55e7ec53784897adfe134bb03deca6).\n\nKey contract details include:\n* **Award Date:** October 30, 2026 [avocolab.com](https://www.avocolab.com/government-contracts/fc55e7ec53784897adfe134bb03deca6)\n* **Project:** Construction of the ERCIP Ft. Hood Phantom Warrior Microgrid at Fort Hood, Texas [avocolab.com](https://www.avocolab.com/government-contracts/fc55e7ec53784897adfe134bb03deca6)\n* **Contracting Activity:** U.S. Army Corps of Engineers, Louisville District [highergov.com](https://www.highergov.com/news/dominion-wins-62-million-army-contract-for-fort-h-6496271/)\n* **Estimated Completion Date:** May 7, 2029 [highergov.com](https://www.highergov.com/news/dominion-wins-62-million-army-contract-for-fort-h-6496271/)",
+ "extracted": "Dominion Privatization Texas LLC | $61,011,748 | 2026-10-30 | https://awardtape.com/awards/w912qr27ca002/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0243505,
+ "seconds": 14.461,
+ "error": null
+}

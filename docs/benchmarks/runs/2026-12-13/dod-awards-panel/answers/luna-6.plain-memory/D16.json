@@ -1,0 +1,13 @@
+{
+ "id": "D16",
+ "piid": "SPE1C127D0013",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the awardee or dollar amount for **SPE1C1-17-D-0013** from the information available to me, and I don’t want to guess. The **“D”** indicates a contract vehicle, so any listed amount may be its maximum ceiling rather than money actually paid.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0016319,
+ "seconds": 18.384,
+ "error": null
+}

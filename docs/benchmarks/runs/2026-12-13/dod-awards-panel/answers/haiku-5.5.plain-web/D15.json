@@ -1,0 +1,13 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find any record of contract W912HN27CA003 in my search results, so I can't tell you the awardee or the amount.\n\nThe \"W912\" prefix indicates an Army contracting office, and the search results didn't confirm which one. A few places should have the award record:\n\n- **SAM.gov contract award search:** The FPDS.gov \"ezSearch\" feature has been retired and users should conduct all contract awards data searches in SAM.gov. Searching by the contract number there should return the awardee and obligated amount. Note that DoD's 90-day award data is restricted, so a recent award may not show publicly until that window passes.\n- **USAspending.gov:** You can search by award ID or keyword. Keyword Search lets you find federal awards such as loans, grants, and contracts through submitted keywords.\n- **War.gov / defense.gov contract announcements:** Awards of $7.5 million or more are typically announced daily, so if the contract is large, searching the announcements for the number may work.\n\nIf you can tell me the contract's approximate award date or the contracting office, I can run a more targeted search.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0231344,
+ "seconds": 6.693,
+ "error": null
+}

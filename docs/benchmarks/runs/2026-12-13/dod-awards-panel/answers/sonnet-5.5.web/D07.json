@@ -1,0 +1,11 @@
+{
+ "id": "D07",
+ "piid": "FA910127DB001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Pond-IMEG JV | 50000000 | 2026-10-09 | https://www.war.gov/News/Contracts/Contract/Article/4623681/contracts-for-oct-9-2026/",
+ "cost_usd": 0.074178,
+ "seconds": 5.016,
+ "error": null
+}

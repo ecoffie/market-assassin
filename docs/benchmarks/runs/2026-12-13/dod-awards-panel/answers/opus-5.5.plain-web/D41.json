@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "The contract went to **Air Center Helicopters Inc.** of Burleson, Texas. It's worth **$87,357,186**. Air Center Helicopters Inc., Burleson, Texas, is awarded an $87,357,186 firm-fixed-price contract (N3220527C1203) to provide vertical replenishment services.\n\nThe award was in the U.S. Department of War Contracts for November 16, 2026. The \"N322\" prefix suggests the Navy's Military Sealift Command was the buyer. Vertical replenishment means using helicopters to move supplies to ships at sea. For the full details, like the period of performance, work locations and funding, see the official War.gov contracts page for Nov. 16, 2026.",
+ "extracted": "Air Center Helicopters Inc. | $87,357,186 | 2026-11-16 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0512075,
+ "seconds": 5.623,
+ "error": null
+}

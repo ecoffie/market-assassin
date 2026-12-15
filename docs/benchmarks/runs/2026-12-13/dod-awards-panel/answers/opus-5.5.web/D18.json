@@ -1,0 +1,11 @@
+{
+ "id": "D18",
+ "piid": "W519TC27DA019",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Pegasystems Inc. | $419 million | 2026-10-29 | https://www.war.gov/News/Contracts/Contract/Article/4637206/contracts-for-oct-29-2026/",
+ "cost_usd": 0.092748,
+ "seconds": 6.739,
+ "error": null
+}

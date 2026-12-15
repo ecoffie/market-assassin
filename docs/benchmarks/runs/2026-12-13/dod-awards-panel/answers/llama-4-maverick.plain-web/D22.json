@@ -1,0 +1,13 @@
+{
+ "id": "D22",
+ "piid": "W5168W27CA001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Chimes District of Columbia Inc. won the Department of the Army contract W5168W-27-C-A001 (also known as W5168W27CA001) for $50,577,780. The contract is for base operations support services at Carlisle Barracks, Pennsylvania [awardtape.com](https://awardtape.com/awards/w5168w27ca001/).",
+ "extracted": "Chimes District of Columbia Inc. | $50,577,780 | UNKNOWN | https://awardtape.com/awards/w5168w27ca001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0077817,
+ "seconds": 3.35,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D07",
+ "piid": "FA910127DB001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-memory",
+ "answer": "I don't have access to real-time or specific government contract data, including details about the contract FA910127DB001. For the most accurate and up-to-date information, I recommend checking the official government contracting databases or websites such as the USASpending.gov or the Federal Procurement Data System (FPDS). These resources are regularly updated and can provide detailed information on government contracts, including the awardee and the contract amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00013945,
+ "seconds": 1.989,
+ "error": null
+}

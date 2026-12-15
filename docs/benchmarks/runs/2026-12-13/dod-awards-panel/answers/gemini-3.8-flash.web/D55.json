@@ -1,0 +1,13 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Sikorsky Aircraft Corp. | $1,800,000,000 | 2026-11-30 | https://www.navy.mil/Press-Office/Press-Releases/display-pressreleases/Article/4661420/coast-guard-navy-announce-18b-contract-award-for-next-generation-mh-60rcg-aircr/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.01028575,
+ "seconds": 6.172,
+ "error": null
+}

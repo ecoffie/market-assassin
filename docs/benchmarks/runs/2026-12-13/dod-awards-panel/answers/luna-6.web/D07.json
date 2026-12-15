@@ -1,0 +1,11 @@
+{
+ "id": "D07",
+ "piid": "FA910127DB001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Pond-IMEG JV | 50000000 USD | 2026-10-09 | https://www.war.gov/News/Contracts/Contract/Article/4623681/contracts-for-oct-9-2026/",
+ "cost_usd": 0.042165075,
+ "seconds": 5.767,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find the winner or the dollar amount for M6785426D5110.\n\nThe only match was a SAM.gov-derived listing. It shows M6785426D5110 as a \"Justification\" notice titled \"Microwave Radio Test Sets (MRTS).\" The Marine Corps Systems Command (MARCORSYSCOM) issued it, and the listing is dated October 2, 2026. A justification notice explains why an agency is awarding without full competition. It isn't an award announcement, so it may not name a winner or a value.\n\nRelated context:\n- A MARCORSYSCOM request for information on this equipment said that the Marine Corps has employed more than 70 Keysight FieldFox MRTS systems across the enterprise to support satellite communications.\n- That same RFI sought lifecycle maintenance, repair, sustainment, technical training, and technical and warranty support for those units.\n- This suggests the justification may cover sustainment or support for the Keysight FieldFox test sets. That is my inference, and the results don't confirm it. The awardee could be Keysight or an authorized reseller or service provider.\n\nTo get a definite answer, you could:\n- Search the number on SAM.gov under Contract Opportunities. The justification document is usually attached.\n- Search it on USAspending.gov or FPDS.gov. The \"D\" in the number marks an indefinite-delivery contract, and the award record would list the vendor and obligated or ceiling value.\n- Check the daily DoD contract announcements, but only awards above $7.5 million appear there.\n\nIf you have the SAM.gov page or the justification PDF, send me the text and I can help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | 2026-10-02 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0838157,
+ "seconds": 9.093,
+ "error": null
+}

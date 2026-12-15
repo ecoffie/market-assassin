@@ -1,0 +1,11 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Avum | 61050000 | 2026-11-04 | https://www.war.gov/News/Contracts/Contract/Article/4641708/contracts-for-nov-4-2026/",
+ "cost_usd": 0.079002,
+ "seconds": 4.879,
+ "error": null
+}

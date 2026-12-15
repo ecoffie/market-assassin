@@ -278,17 +278,21 @@ export const RESEARCH_ENGINE_NOTICE = 'engine:research_mode';
  * model is reported as the answer step, with the summed usage of the loop and any rewrite calls, so an eval runner
  * can price the turn and know which family answered. `requests` adds each model request's own usage (cost-log shape),
  * which a runner needs for a model whose price depends on the request's size. `usage` undefined (nothing reported) leaves the step unpriced,
- * which the runner counts as unmeasured, never $0.
+ * which the runner counts as unmeasured, never $0. A `requests` list holding a null (a lost request) makes `usage` null
+ * too: the sum would understate the turn.
  */
 export function researchTraceUsage(model: string, usage: TokenUsage | undefined, stop: string, notices: readonly string[], requests?: readonly (TokenUsage | null)[]) {
   // Per-request usage (Codex on #3372): sent only when EVERY request this turn reported its usage, so a runner never
   // prices an incomplete list as the whole turn. Omitted, the runner falls back to the sum (and to unknown where the
   // sum crosses a price tier).
   const complete = requests && requests.length && requests.every((r) => r !== null) ? (requests as TokenUsage[]) : null;
+  // A null request is one that timed out or was lost (possibly billed, usage unknown): the summed usage then covers only
+  // the other requests, so it is dropped (unpriced) rather than reported as the turn's lower-bound cost.
+  const incomplete = !!requests && requests.some((r) => r === null);
   return {
     type: 'trace_usage' as const,
     planner: null,
-    answer: { provider: 'anthropic', model, usage, fallback: false, finish_reason: stop, ...(complete ? { requests: complete } : {}) },
+    answer: { provider: 'anthropic', model, usage: incomplete ? null : usage, fallback: false, finish_reason: stop, ...(complete ? { requests: complete } : {}) },
     answer_attempts: [] as unknown[],
     notices: [...notices, RESEARCH_ENGINE_NOTICE],
   };
@@ -299,6 +303,18 @@ export function billedInputTokens(u: { input: number; cacheRead: number; cacheWr
 }
 
 class StepDeadline extends Error {}
+const isTimeout = (err: unknown) => err instanceof StepDeadline || /timed? ?out/i.test(String((err as Error)?.message));
+
+/**
+ * Whether a model request that threw may still have been billed, so its unknown usage must mark the trace incomplete
+ * (a null per-request entry). A timed-out request reported no usage, yet it may be billed: within() and the SDK timeout
+ * stop waiting without cancelling the provider's work. So may a request lost without an HTTP response (connection
+ * reset). An HTTP error response (e.g. 400 credit_balance_too_low, 529 overloaded) is a refused request, not a billed
+ * one. Shared by the research loop and the route's figure / claim rewrites.
+ */
+export function failedRequestMayBeBilled(err: unknown): boolean {
+  return isTimeout(err) || typeof (err as { status?: unknown } | null)?.status !== 'number';
+}
 function within<T>(p: Promise<T>, ms: number): Promise<T> {
   let t: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([p, new Promise<T>((_, rej) => { t = setTimeout(() => rej(new StepDeadline(`step deadline ${ms}ms`)), ms); })]).finally(() => clearTimeout(t));
@@ -415,7 +431,9 @@ export async function runResearchLoop(a: {
         ...(a.effort ? { output_config: { effort: a.effort } } : {}),
       } as unknown as Anthropic.MessageCreateParamsNonStreaming, { timeout: stepMs, maxRetries: 0 }), stepMs);
     } catch (err) {
-      const timedOut = err instanceof StepDeadline || /timed? ?out/i.test(String((err as Error)?.message));
+      const timedOut = isTimeout(err);
+      // A null marks the per-request list incomplete, so the trace never prices the turn as if it were whole (Codex on #3384).
+      if (failedRequestMayBeBilled(err)) requests.push(null);
       if (timedOut && !forced) { forced = 'deadline'; continue; }
       if (timedOut) return { text: '', stop: forced ?? 'deadline', calls, steps, usage, requests, evidence, resultsCut };
       // A provider failure still carries what the turn cost so far and how far it got (logged and traced by the caller).

@@ -1,0 +1,11 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Crowley Government Services Inc. | 270,425,765 | 2026-11-20 | [forth.news](https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR)",
+ "cost_usd": 0.0121125,
+ "seconds": 2.1,
+ "error": null
+}

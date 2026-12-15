@@ -1,0 +1,13 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "**Mehrs Global LLC** of Winter Springs, Florida won contract HTC71127DE117. It was awarded a $26,975,174 firm-fixed-price contract. That is roughly $27.0 million.\n\nThe \"HTC711\" prefix belongs to the U.S. Transportation Command. HillSignal also lists the award as a $27.0 million contract from the U.S. Transportation Command, dated 18 November 2026. The announcement appeared in the DoD daily contract listings that were republished in late November 2026.\n\nThe snippets I found were truncated, so I couldn't see what the contract is for. The full DoD contract announcement for that date should have the scope, place of performance and period of performance.",
+ "extracted": "Mehrs Global LLC | $26,975,174 | 2026-11-18 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0473812,
+ "seconds": 4.806,
+ "error": null
+}

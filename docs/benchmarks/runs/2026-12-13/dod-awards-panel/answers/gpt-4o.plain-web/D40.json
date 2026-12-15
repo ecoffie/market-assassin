@@ -1,0 +1,13 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The Department of Defense contract HTC71127DE116 was awarded to North Star Terminal and Stevedore Company, LLC. The contract, valued at $21,841,385.84, was awarded on November 13, 2026. It is an indefinite delivery, indefinite quantity contract with work taking place in Alaska from November 15, 2026, through November 14, 2031, and an expected completion date of May 14, 2032 [sealedbidder.com](https://sealedbidder.com/opportunities/htc71127de116) [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/alaska-srts-htc71127de116).",
+ "extracted": "North Star Terminal and Stevedore Company, LLC | $21,841,385.84 | 2026-11-13 | https://sealedbidder.com/opportunities/htc71127de116",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.012680799999999999,
+ "seconds": 3.549,
+ "error": null
+}

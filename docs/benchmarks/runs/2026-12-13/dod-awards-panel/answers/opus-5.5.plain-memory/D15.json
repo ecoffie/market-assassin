@@ -1,0 +1,13 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have any record of contract **W912HN27CA003**, so I can't tell you the awardee or value without risking a made-up answer.\n\nThe number itself does reveal some things:\n\n- **W912HN** is the activity code for the **U.S. Army Corps of Engineers, Savannah District**.\n- **27** indicates **fiscal year 2027**, which likely postdates my training data. That would explain why I have no information on it.\n- **C** means it's a definitive contract (as opposed to, say, a delivery order or agreement).\n\nYou can look it up in these places:\n\n1. **USASpending.gov**: Search the contract number for the recipient, obligated amount, and modifications.\n2. **SAM.gov**: Search Contract Data (formerly FPDS) or Contract Opportunities for the award notice and solicitation history.\n3. **Defense.gov \"Contracts\" page**: DoD publishes daily announcements for awards of $7.5 million or more, usually listing the winner, amount, location, and completion date.\n4. **USACE Savannah District**: Their public affairs or contracting office may have released details, especially for major construction projects.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0121274,
+ "seconds": 7.146,
+ "error": null
+}

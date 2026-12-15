@@ -1,0 +1,13 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **FA282327D0002** (FA2823-27-D-0002) was won by **AHNTECH** (Ahntech Inc.) for **$30,000,000** ($30.0 million) [awardtape.com](https://awardtape.com/awards/fa282327d0002/).\n\nAnnounced on October 1, 2026, the Department of the Air Force contract covers relocatable facilities maintenance and repair services for the Air Force Test Center, with $1,000 obligated at the time of the award and work expected to run through March 31, 2032 [awardtape.com](https://awardtape.com/awards/fa282327d0002/), [awardtape.com](https://awardtape.com/companies/ahntech/).",
+ "extracted": "AHNTECH | $30,000,000 | 2026-10-01 | https://awardtape.com/awards/fa282327d0002/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0154404,
+ "seconds": 7.546,
+ "error": null
+}

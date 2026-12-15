@@ -1,0 +1,13 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "MilSup LLC | $25,000,000 (maximum) | 2026-12-01 | https://www.war.gov/News/Contracts/Contract/Article/4662062/contracts-for-dec-1-2026/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.044129,
+ "seconds": 7.453,
+ "error": null
+}
