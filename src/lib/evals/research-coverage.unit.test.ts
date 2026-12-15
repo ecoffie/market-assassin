@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  coverage, customerInput, customerViolations, demandWeights, drawFromPool, earlierPromptTexts, frozenDigest, FROZEN_V3_SHA256, heldOutIds, newNeeded, normPrompt, targetCases, validate, weightedPassRate, HELDOUT_PER_JOB, MIN_CASES_PER_JOB,
+  coverage, customerInput, customerViolations, demandWeights, drawFromPool, earlierPromptTexts, frozenDigest, V3_SHA256, heldOutIds, newNeeded, normPrompt, targetCases, validate, weightedPassRate, HELDOUT_PER_JOB, MIN_CASES_PER_JOB,
   type Candidate, type Job, type PoolPrompt,
 } from './research-coverage';
 
@@ -177,10 +177,10 @@ describe('research-coverage: weighting by real usage', () => {
   });
 });
 
-describe('research-coverage: frozen v3', () => {
-  it('candidates.json is the frozen v3 set (a change is a new version in a reviewed PR)', () => {
-    expect(cand.status).toMatch(/^FROZEN 2026-12-15/);
-    expect(frozenDigest(candidates)).toBe(FROZEN_V3_SHA256);
+describe('research-coverage: v3.1 pin', () => {
+  it('candidates.json is exactly the v3.1 set under review (a change is a new version)', () => {
+    expect(cand.status).toMatch(/^(DRAFT v3\.1|FROZEN)/);
+    expect(frozenDigest(candidates)).toBe(V3_SHA256);
   });
 
   it('a reference grounds its figures but never an absence claim', () => {

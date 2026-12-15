@@ -1,4 +1,4 @@
-# Research mode: job coverage eval set (frozen v3, 2026-12-15)
+# Research mode: job coverage eval set (v3.1, awaiting approval to freeze)
 
 Eric, 2026-12-15: "we keep testing one off research mode ... First it was market reports now action plans. Should I be
 creating more evals to test? ... capability statements would be one also."
@@ -10,7 +10,7 @@ gets** and fills the gaps, so one run says whether Haiku + harness holds up ever
 | File | What |
 |---|---|
 | `jobs.json` | 31 jobs in five groups (find, market, lookup, deliverable, cross-cutting), each with the earlier cases that already test it and its real-usage count (`demand`) |
-| `candidates.json` | 175 cases, **FROZEN v3** (Eric 2026-12-15: "Approve all to freeze"; pinned by SHA-256 in the unit test): not frozen until Eric approves each job's set |
+| `candidates.json` | 175 cases, **DRAFT v3.1**: awaiting Eric's approval to freeze; pinned by SHA-256 in the unit test while under review: not frozen until Eric approves each job's set |
 | `src/lib/evals/research-coverage.ts` | the draw, split and size rules, demand weights (`demandWeights`, `weightedPassRate`), plus `customerInput` used by the grader |
 | `scripts/eval/research-coverage.mts` | prints the table below, checks the rules, prints case ids for `--only` |
 
@@ -61,12 +61,12 @@ searches. Follow-ups are **65% of real messages** (210 of 321) and every saved-s
 multi-turn runner is the next build. Saved searches also write a schedule on the account, so they need a test account
 that is cleaned up after each run.
 
-**Frozen.** Eric approved all 175 cases on 2026-12-15. `FROZEN_V3_SHA256` in `research-coverage.ts` pins every
-case; changing one is a new version in a reviewed PR with its reason. Two cases (RC-OO5, RC-BNB7, buys under $15,000)
+**Pinned for review.** `V3_SHA256` in `research-coverage.ts` pins every case of v3.1 while Eric reviews it; on his
+approval only the `status` line flips to FROZEN. Changing a case is a new version. Two cases (RC-OO5, RC-BNB7, buys under $15,000)
 carry a `reference`: the $25,000 SAM.gov synopsis threshold, which a good answer may cite while pointing to small past
 awards instead of live notices. The grader treats a reference like the customer's words: it grounds figures only.
 
-**Review fixes folded into v3 before running** (independent review at e0b56522c; Eric's approval covers them): drift
+**Review fixes folded into v3 before running** (independent review at e0b56522c): drift
 words pinned (RC-ADD4 fiscal year 2027, RC-AC1 last two years, RC-SA6 fiscal year 2025), and practice cases that
 shared an agency and trade with a held-out case moved to another target (RC-AC1 USDA IT, RC-OE5 Georgia furniture
 dealer to GSA, RC-T3 Education help desk, RC-BNB1 Arizona landscaping, RC-SR9 VA notice 36C24E27Q0014, RC-F2 Treasury
@@ -76,7 +76,7 @@ action-plan case uses).
 **Multi-turn.** `scripts/eval/app-arm/run.mts` now runs cases with `turns` (or the pool's `follow_up_of`) in one chat
 session and grades only the last answer (`src/lib/evals/multi-turn.ts`): evidence is every turn's tool results, an
 earlier answer's text is never evidence, a failed earlier turn fails the case, and session cost is unmeasured if any
-turn's is. Follow-up and saved-search cases will be a v4 addition for Eric's approval; v3 stays as frozen.
+turn's is. Follow-up and saved-search cases will be a v4 addition for Eric's approval.
 
 **Which grader scores what.** `grade-pooled.mts` scores facts backed by tool results. Four jobs, where a good answer may
 need no tools, are marked `grader: "rubric"` with all their cases: `sled-boundary` (must state the federal-only scope,

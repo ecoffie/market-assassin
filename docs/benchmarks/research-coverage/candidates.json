@@ -1,5 +1,5 @@
 {
-  "status": "FROZEN 2026-12-15 (v3, Eric: \"Approve all to freeze\"). Do not edit: the unit test pins this file's prompts by SHA-256. A change is a new version in a reviewed PR with its reason, and held-out cases are measured, never tuned on.",
+  "status": "DRAFT v3.1 (2026-12-15): Eric's reviews, the 30-day production mix and the independent review's fixes are in. Awaiting Eric's approval to freeze; the unit test pins this exact version so it cannot change while under review. After approval only this status line changes to FROZEN.",
   "created": "2026-12-15",
   "rules": "src/lib/evals/research-coverage.ts (draw from tests/fixtures/ask-mindy-regression-300.json by hash, held-out = 2 lowest held-out hashes per job). Public federal buyers and public companies only; customer companies are the fictional Larkspur Field Services LLC, Bluefjord Mechanical LLC and Harrowgate Facility Services Inc. or unnamed.",
   "runner": "scripts/eval/app-arm/run.mts --prompts docs/benchmarks/research-coverage/candidates.json --only <ids> (reads `prompts`); grade with scripts/eval/mcp-arm/grade-pooled.mts --prompts <same file>.",

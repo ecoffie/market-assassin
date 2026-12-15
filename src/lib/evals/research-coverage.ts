@@ -228,12 +228,12 @@ export function customerInput(p: { prompt?: string; attachments?: string[]; refe
 }
 
 /**
- * SHA-256 of the frozen v3 case list (Eric, 2026-12-15: "Approve all to freeze"; then the independent review's
- * drift and practice/held-out overlap fixes, which Eric's approval covers). Changing a case is a new version.
+ * SHA-256 of the v3.1 case list under Eric's review. It pins the version he is reading, so no case changes under
+ * him; once he approves, only candidates.json `status` flips to FROZEN. Changing a case is a new version.
  */
-export const FROZEN_V3_SHA256 = 'efb6b573fc47090f0f8b80a6749b7f8bbcfa99126525ca953ae33012cc93790d';
+export const V3_SHA256 = 'efb6b573fc47090f0f8b80a6749b7f8bbcfa99126525ca953ae33012cc93790d';
 
-/** Canonical form that FROZEN_V3_SHA256 pins: every graded field of every case, keys sorted, in file order. */
+/** Canonical form that V3_SHA256 pins: every graded field of every case, keys sorted, in file order. */
 export function frozenDigest(candidates: Candidate[]): string {
   const keys = ['attachments', 'grader', 'id', 'job', 'prompt', 'reference', 'source', 'split'] as const;
   const rows = candidates.map((c) => {
