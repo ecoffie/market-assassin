@@ -78,15 +78,15 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
   const name = m[2];
   const words = norm(name).split(' ').filter((w) => w && !LINK.has(w));
   if (!words.length) return null;
-  if (words.every((w) => CATEGORY.has(w)) && !HEAD.has(words[words.length - 1]) && !claimedAsCompany(name, answer)) return 'category';
-  const gn = ` ${norm(grounding)} `;
-  // A company: word order and full spelling tell companies apart, so neither orderfree nor alias applies (Codex).
-  // Trim trailing status / state / record-id tokens first, as names.ts pieces() does: "Fort Liberty Services SDVOSB"
-  // and "... Services TX" are still companies (Codex review of #3489).
+  // Trim trailing status / state / work-tag / record-id tokens first, as names.ts pieces() does: "Fort Liberty Services
+  // SDVOSB" is still a company, and "Federal Training Base HVAC" still ends in an organisation head (Codex review of #3489).
   const raw = name.trim().split(/\s+/);
   while (raw.length > 1 && TAIL_TOKEN(raw[raw.length - 1])) raw.pop();
   const core = norm(raw.join(' ')).split(' ').filter((w) => w && !LINK.has(w));
   const last = core[core.length - 1] ?? words[words.length - 1];
+  if (words.every((w) => CATEGORY.has(w)) && !HEAD.has(last) && !claimedAsCompany(name, answer)) return 'category';
+  const gn = ` ${norm(grounding)} `;
+  // A company: word order and full spelling tell companies apart, so neither orderfree nor alias applies (Codex).
   // A company is any name with a legal word or ending in a company suffix from grounding.ts or names.ts (Codex P2: Holdings).
   const company = core.some((w) => LEGAL.has(w)) || COMPANY_TAIL.test(last) || COMPANY_WORDS.has(last) || /\bl l c\b/.test(norm(name));
   // Only a name flag is exempted below: person and office flags keep their own same-record rules (Codex review of
@@ -95,7 +95,11 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
   const parts = name.split(/\s+(?:for|of|at)\s+/i);
   const generic = (p: string) => norm(p).split(' ').filter((w) => w && !LINK.has(w)).every((w) => CATEGORY.has(w));
   // A description has no organisation head: "Federal Training Base" inside a title is still a place to ground (Codex).
-  const descriptive = (p: string) => { const ws = norm(p).split(' ').filter((w) => w && !LINK.has(w)); return generic(p) && !HEAD.has(ws[ws.length - 1]); };
+  const descriptive = (p: string) => {
+    const r = p.trim().split(/\s+/); while (r.length > 1 && TAIL_TOKEN(r[r.length - 1])) r.pop();
+    const ws = norm(r.join(' ')).split(' ').filter((w) => w && !LINK.has(w));
+    return generic(p) && !HEAD.has(ws[ws.length - 1]);
+  };
   const docTitle = (p: string) => generic(p) && norm(p).split(' ').some((w) => DOC.has(w));
   // A document title: it opens with a document word ("Market Report for <customer>"), the rest grounded or generic.
   if (isName && parts.length > 1 && docTitle(parts[0]) && parts.slice(1).every((p) => descriptive(p) || gn.includes(` ${norm(p)} `))) return 'title';

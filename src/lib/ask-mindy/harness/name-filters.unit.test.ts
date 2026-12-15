@@ -43,6 +43,9 @@ describe('falseNameFlag: each filter', () => {
     // Installations and programs are organisations too (Codex P2 on #3489).
     expect(falseNameFlag(flag('name', 'Federal Training Base'), '', '{}', '{}')).toBeNull();
     expect(falseNameFlag(flag('name', 'Community Living Program'), '', '{}', '{}')).toBeNull();
+    // A trailing work tag doesn't hide the head (Codex review of #3489).
+    expect(falseNameFlag(flag('name', 'Federal Training Base HVAC'), 'Contact the Federal Training Base HVAC team.', '{}', '{}')).toBeNull();
+    expect(falseNameFlag(flag('name', 'Market Report for Federal Training Base HVAC'), '', '{}', '{}')).toBeNull();
   });
   it('title: a document title built from grounded or generic parts', () => {
     const g = `${EV}\nMy company is Larkspur Field Services LLC`;
