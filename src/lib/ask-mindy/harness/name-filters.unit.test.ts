@@ -22,11 +22,13 @@ describe('falseNameFlag: each filter', () => {
     expect(falseNameFlag(flag('name', 'Market Report for Larkspur Field Services LLC'), '', EV, EV)).toBeNull();
   });
   it('orderfree: a reworded notice title whose words are all in one short field', () => {
-    expect(falseNameFlag(flag('name', 'Freedom Center TSIF O&M Services'), '', EV, EV)).toBe('orderfree');
+    expect(falseNameFlag(flag('name', 'O&M Services TSIF Freedom Center'), '', EV, EV)).toBe('orderfree');
   });
   it('orderfree never grounds a company with a legal suffix in another order', () => {
     expect(falseNameFlag(flag('name', 'Stone River LLC'), '', EV, EV)).toBeNull();
     const ev = '{"awardee":"RIVER STONE CORPORATION","other":"RIVER STONE COMPANY"}';
+    const sv = '{"awardee":"RIVER STONE SERVICES"}';
+    expect(falseNameFlag(flag('name', 'Stone River Services'), '', sv, sv)).toBeNull();
     for (const n of ['Stone River Corporation', 'Stone River Company', 'Stone River Incorporated', 'Stone River Co']) {
       expect(falseNameFlag(flag('name', n), '', ev, ev)).toBeNull();
     }
@@ -49,6 +51,7 @@ describe('falseNameFlag: each filter', () => {
   it('shout keeps an acronym in a comma list or in prose', () => {
     expect(falseNameFlag(flag('acronym', 'OSDBU'), 'Call the OSDBU, OSBP, SBA offices.', EV, EV)).toBeNull();
     expect(falseNameFlag(flag('acronym', 'DISO'), 'Ask the DISO about it.', EV, EV)).toBeNull();
+    expect(falseNameFlag(flag('acronym', 'NWD'), 'Contact the USACE NWD POC.', EV, EV)).toBeNull();
   });
   it('alias: a renamed installation is grounded by its other name', () => {
     expect(falseNameFlag(flag('name', 'Fort Liberty'), '', EV, EV)).toBe('alias');

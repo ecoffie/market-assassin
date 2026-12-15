@@ -6,13 +6,13 @@
  *             Services", "Key Product Service Codes") is a description, not a name;
  *   title     a document title: opens with a document word, the rest grounded or generic ("Market Report for <customer>");
  *   orderfree every word of the name sits in one short tool-result field, in any order (a reworded notice title:
- *             "O&M Services for TSIF & Freedom Center"); never for a company with a legal suffix;
+ *             "O&M Services for TSIF & Freedom Center"); never for a company (legal suffix or a company ending such as Services);
  *   (title applies to name flags only, orderfree to name and office flags; person flags keep their own rules)
- *   shout     an all-caps word inside a run of three or more all-caps words is emphasis, not an acronym
- *             ("ONE QUESTION TO SHARPEN THE HUNT");
+ *   shout     in a heading or a line with no lower-case letter, an all-caps word inside a run of three or more
+ *             is emphasis, not an acronym ("ONE QUESTION TO SHARPEN THE HUNT");
  *   alias     an installation renamed in 2023 or 2025 is the same place under either name (Fort Liberty = Fort Bragg).
  * Measured on archived answers (P4d): same answers caught (build 38/43, held back 32/32); false alarms on clean answers
- * 33.2% -> 19.5% (build) and 42.1% -> 34.6% (held back). Code only, no model; identifier and vehicle flags untouched.
+ * 33.2% -> 20.0% (build) and 42.1% -> 34.6% (held back). Code only, no model; identifier and vehicle flags untouched.
  */
 
 const norm = (s: string) => s.toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z0-9&]+/g, ' ').trim();
@@ -30,6 +30,8 @@ const CATEGORY = new Set(('services service support facilities facility maintena
   'capability statement market report overview summary plan action next steps opportunities opportunity area local ' +
   'federal government small business specific related mission critical facilities-related o m bos fm mep').split(' '));
 /** Every legal-suffix spelling the name checks know (names.ts LEGAL_SUFFIX + long forms): word order names a company. */
+/** A name ending in one of these is a company's: word order tells companies apart (grounding.ts COMPANY_TAIL; Codex review of #3489). */
+const COMPANY_TAIL = new Set(['group', 'services', 'solutions', 'technologies', 'systems', 'associates', 'partners', 'enterprises', 'contractors', 'construction', 'industries', 'consulting', 'international']);
 /** Words that make a phrase a document or section title. */
 const DOC = new Set(['report', 'statement', 'introduction', 'overview', 'summary', 'plan', 'capability', 'brief', 'proposal', 'letter', 'email']);
 const LEGAL = new Set(['llc', 'l l c', 'inc', 'incorporated', 'corp', 'corporation', 'company', 'co', 'ltd', 'limited', 'llp', 'lp', 'pllc']);
@@ -64,9 +66,11 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
   const docTitle = (p: string) => generic(p) && norm(p).split(' ').some((w) => DOC.has(w));
   // A document title: it opens with a document word ("Market Report for <customer>"), the rest grounded or generic.
   if (isName && parts.length > 1 && docTitle(parts[0]) && parts.slice(1).every((p) => generic(p) || gn.includes(` ${norm(p)} `))) return 'title';
-  if ((isName || m[1] === 'office') && words.length >= 2 && !words.some((w) => LEGAL.has(w)) && !/\bl l c\b/.test(norm(name)) && (fields ?? fieldsOf(evidence)).some((f) => words.every((w) => f.includes(` ${w} `)))) return 'orderfree';
+  if ((isName || m[1] === 'office') && words.length >= 2 && !words.some((w) => LEGAL.has(w)) && !COMPANY_TAIL.has(words[words.length - 1]) && !/\bl l c\b/.test(norm(name)) && (fields ?? fieldsOf(evidence)).some((f) => words.every((w) => f.includes(` ${w} `)))) return 'orderfree';
   if (m[1] === 'acronym' && /^[A-Z0-9&]+$/.test(name)) {
-    const runs = answer.match(/(?:\b[A-Z]{2,}\b[ \t]+){2,}\b[A-Z]{2,}\b/g) ?? [];
+    // Only a heading or a line with no lower-case letter is emphasis; "Contact the USACE NWD POC." is prose (Codex).
+    const shouted = answer.split('\n').filter((l) => /^\s*#/.test(l) || !/[a-z]/.test(l));
+    const runs = shouted.flatMap((l) => l.match(/(?:\b[A-Z]{2,}\b[ \t]+){2,}\b[A-Z]{2,}\b/g) ?? []);
     if (runs.some((r) => new RegExp(`\\b${escapeRe(name)}\\b`).test(r))) return 'shout';
   }
   // Word-bounded: "fort lee" never matches inside "fort leeds" (Max review of #3489).
