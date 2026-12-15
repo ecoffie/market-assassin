@@ -23,7 +23,17 @@ beforeAll(async () => {
     await ins(`CURRENT_DATE - ${d}`, 'request', '*', 'served', 10);
     await ins(`CURRENT_DATE - ${d}`, 'agency', 'NOAA', 'unresolved_publisher', 2);
     await ins(`CURRENT_DATE - ${d}`, 'agency', 'AIR FORCE', 'publisher_without_forecasts', 3);
+    // Per-request indicators: 2 requests hit an unresolved gap, 4 hit any gap (one hit both).
+    await ins(`CURRENT_DATE - ${d}`, 'request_gap', '*', 'unresolved_publisher', 2);
+    await ins(`CURRENT_DATE - ${d}`, 'request_gap', '*', 'publisher_without_forecasts', 3);
+    await ins(`CURRENT_DATE - ${d}`, 'request_gap', '*', 'any', 4);
   }
+  // ONE request naming TWO unresolved buyers: two token rows, one affected request (Codex P2 on #3338).
+  await ins(`CURRENT_DATE - 9`, 'request', '*', 'served_empty', 1, 'find');
+  await ins(`CURRENT_DATE - 9`, 'agency', 'NOAA', 'unresolved_publisher', 1, 'find');
+  await ins(`CURRENT_DATE - 9`, 'agency', 'USPTO X', 'unresolved_publisher', 1, 'find');
+  await ins(`CURRENT_DATE - 9`, 'request_gap', '*', 'unresolved_publisher', 1, 'find');
+  await ins(`CURRENT_DATE - 9`, 'request_gap', '*', 'any', 1, 'find');
   await ins(`CURRENT_DATE - 5`, 'agency', 'LONELY', 'unresolved_publisher', 1, 'maps'); // a gap day with no requests counted
   // Fill-rate day: 6 requests with rows, 2 empty, 2 with an unknown count; 3 gap hits (1 unresolved, 2 dispositioned).
   await ins(`CURRENT_DATE - 7`, 'request', '*', 'served_rows', 6, 'api_forecasts');
@@ -31,6 +41,9 @@ beforeAll(async () => {
   await ins(`CURRENT_DATE - 7`, 'request', '*', 'served', 2, 'api_forecasts');
   await ins(`CURRENT_DATE - 7`, 'agency', 'NOAA', 'unresolved_publisher', 1, 'api_forecasts');
   await ins(`CURRENT_DATE - 7`, 'agency', 'AIR FORCE', 'publisher_without_forecasts', 2, 'api_forecasts');
+  await ins(`CURRENT_DATE - 7`, 'request_gap', '*', 'unresolved_publisher', 1, 'api_forecasts');
+  await ins(`CURRENT_DATE - 7`, 'request_gap', '*', 'publisher_without_forecasts', 2, 'api_forecasts');
+  await ins(`CURRENT_DATE - 7`, 'request_gap', '*', 'any', 3, 'api_forecasts');
   await ins(`CURRENT_DATE - 200`, 'agency', 'ANCIENT', 'unresolved_publisher', 1);
 });
 
@@ -53,6 +66,17 @@ describe('v2 migration', () => {
     expect(r).toEqual({ requests: 10, fill_rate: '0.7500', unserved_demand_rate: '0.3000', unresolved_gap_rate: '0.1000' });
   });
 
+  it('rates count affected REQUESTS, not tokens: one search naming two unresolved buyers is rate 1, not 2', async () => {
+    const r = (await db.query<{ requests: number; unresolved_gap_hits: number; unresolved_gap_rate: string; unserved_demand_rate: string; requests_with_unresolved_gap: number }>(
+      `SELECT requests::int, unresolved_gap_hits::int, unresolved_gap_rate::text, unserved_demand_rate::text, requests_with_unresolved_gap::int FROM coverage_gap_rate WHERE day = CURRENT_DATE - 9 AND surface = 'find'`)).rows[0];
+    expect(r).toEqual({ requests: 1, unresolved_gap_hits: 2, unresolved_gap_rate: '1.0000', unserved_demand_rate: '1.0000', requests_with_unresolved_gap: 1 });
+  });
+
+  it('request_gap indicator rows are never demand', async () => {
+    const kinds = (await db.query<{ gap_kind: string }>(`SELECT DISTINCT gap_kind FROM coverage_gap_backlog`)).rows.map((x) => x.gap_kind);
+    expect(kinds).toEqual(['agency']);
+  });
+
   it('no requests counted → rate is NULL (unknown), never 0', async () => {
     const r = (await db.query<{ unresolved_gap_rate: string | null }>(`SELECT unresolved_gap_rate FROM coverage_gap_rate WHERE day = CURRENT_DATE - 5 AND surface = 'maps'`)).rows[0];
     expect(r.unresolved_gap_rate).toBeNull();
@@ -62,7 +86,7 @@ describe('v2 migration', () => {
     const n = (await db.query<{ purge_coverage_gaps: number }>(`SELECT purge_coverage_gaps(1)`)).rows[0].purge_coverage_gaps;
     expect(n).toBe(1); // only the 200-day-old row: a 1-day request is raised to the 30-day floor
     const left = (await db.query<{ c: number }>(`SELECT COUNT(*)::int AS c FROM data_coverage_gaps WHERE token = 'NOAA'`)).rows[0].c;
-    expect(left).toBe(4); // 3 recent days + the fill-rate fixture day; nothing recent purged
+    expect(left).toBe(5); // 3 recent days + the fill-rate day + the two-buyer day; nothing recent purged
   });
 
   it('anon and authenticated cannot read the rate or purge', async () => {

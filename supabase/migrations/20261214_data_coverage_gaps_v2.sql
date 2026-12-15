@@ -8,6 +8,9 @@
 --    It also carries the CUSTOMER OUTCOME: fill_rate = requests that returned >= 1 row ÷ requests whose row count is
 --    known (request reason served_rows / served_empty; 'served' = count unknown, excluded from the fill-rate base).
 --    unserved_demand_rate counts ALL gap hits (unresolved + dispositioned), so a disposition cannot move it.
+--    Both RATES count affected REQUESTS, not tokens: the logger writes one gap_kind = 'request_gap' row per request
+--    that hit a gap (reason 'any') and one per distinct gap reason it hit. A search naming two unresolved buyers is ONE
+--    affected request (rate <= 1). The per-token *_gap_hits columns stay as demand volume; they are not rates.
 -- 3. purge_coverage_gaps(): 90-day retention for gap rows (the daily census cron calls it).
 
 CREATE OR REPLACE VIEW coverage_gap_backlog AS
@@ -20,14 +23,14 @@ SELECT domain, gap_kind, token, reason,
        COUNT(DISTINCT day) >= 3                    AS is_candidate
 FROM data_coverage_gaps
 WHERE day >= CURRENT_DATE - 30
-  AND gap_kind <> 'request'
+  AND gap_kind NOT IN ('request', 'request_gap')
 GROUP BY domain, gap_kind, token, reason;
 
 CREATE OR REPLACE VIEW coverage_gap_rate AS
 SELECT day, domain, surface,
        COALESCE(SUM(hits) FILTER (WHERE gap_kind = 'request'), 0)                                   AS requests,
-       COALESCE(SUM(hits) FILTER (WHERE gap_kind <> 'request' AND reason = 'unresolved_publisher'), 0) AS unresolved_gap_hits,
-       COALESCE(SUM(hits) FILTER (WHERE gap_kind <> 'request' AND reason = 'publisher_without_forecasts'), 0) AS dispositioned_gap_hits,
+       COALESCE(SUM(hits) FILTER (WHERE gap_kind NOT IN ('request', 'request_gap') AND reason = 'unresolved_publisher'), 0) AS unresolved_gap_hits,
+       COALESCE(SUM(hits) FILTER (WHERE gap_kind NOT IN ('request', 'request_gap') AND reason = 'publisher_without_forecasts'), 0) AS dispositioned_gap_hits,
        COALESCE(SUM(hits) FILTER (WHERE gap_kind = 'request' AND reason = 'served_rows'), 0)  AS requests_with_rows,
        COALESCE(SUM(hits) FILTER (WHERE gap_kind = 'request' AND reason = 'served_empty'), 0) AS requests_empty,
        -- NULL (unknown), never 0, when no request with a known row count was counted.
@@ -36,14 +39,16 @@ SELECT day, domain, surface,
                        / SUM(hits) FILTER (WHERE gap_kind = 'request' AND reason IN ('served_rows', 'served_empty')), 4)
        END                                                                                            AS fill_rate,
        CASE WHEN SUM(hits) FILTER (WHERE gap_kind = 'request') > 0
-            THEN ROUND(COALESCE(SUM(hits) FILTER (WHERE gap_kind <> 'request'), 0)::numeric
+            THEN ROUND(COALESCE(SUM(hits) FILTER (WHERE gap_kind = 'request_gap' AND reason = 'any'), 0)::numeric
                        / SUM(hits) FILTER (WHERE gap_kind = 'request'), 4)
        END                                                                                            AS unserved_demand_rate,
        -- NULL (unknown), never 0, when no request was counted that day.
        CASE WHEN SUM(hits) FILTER (WHERE gap_kind = 'request') > 0
-            THEN ROUND(COALESCE(SUM(hits) FILTER (WHERE gap_kind <> 'request' AND reason = 'unresolved_publisher'), 0)::numeric
+            THEN ROUND(COALESCE(SUM(hits) FILTER (WHERE gap_kind = 'request_gap' AND reason = 'unresolved_publisher'), 0)::numeric
                        / SUM(hits) FILTER (WHERE gap_kind = 'request'), 4)
-       END                                                                                            AS unresolved_gap_rate
+       END                                                                                            AS unresolved_gap_rate,
+       COALESCE(SUM(hits) FILTER (WHERE gap_kind = 'request_gap' AND reason = 'any'), 0)                   AS requests_with_gap,
+       COALESCE(SUM(hits) FILTER (WHERE gap_kind = 'request_gap' AND reason = 'unresolved_publisher'), 0)  AS requests_with_unresolved_gap
 FROM data_coverage_gaps
 GROUP BY day, domain, surface;
 

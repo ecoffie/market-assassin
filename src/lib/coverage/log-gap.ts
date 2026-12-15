@@ -85,6 +85,19 @@ export function gapIncrements(domain: CoverageDomain, surface: CoverageSurface, 
 }
 
 /**
+ * Once-per-REQUEST gap indicators (the gap-rate numerators). gapIncrements() writes one row per distinct token —
+ * backlog DEMAND — so a search naming two unresolved buyers would count twice against one request (rate 2.0). These
+ * rows count the request once: one 'any' row if it hit any gap, plus one row per distinct gap reason it hit.
+ * Pure — exported for tests.
+ */
+export const REQUEST_GAP_KIND = 'request_gap';
+export function requestGapRows(domain: CoverageDomain, surface: CoverageSurface, increments: ReadonlyArray<{ p_reason: string }>) {
+  if (!increments.length) return [];
+  const reasons = ['any', ...new Set(increments.map((i) => i.p_reason))];
+  return reasons.map((reason) => ({ p_domain: domain, p_gap_kind: REQUEST_GAP_KIND, p_token: '*', p_reason: reason, p_surface: surface, p_hits: 1 }));
+}
+
+/**
  * Record the coverage gaps one response reported. Never awaited by callers; never throws.
  * Returns the in-flight promise only so tests (and a route's waitUntil, if it has one) can settle it.
  */
@@ -129,7 +142,8 @@ export function logCoverageGaps(
 ): Promise<void> {
   try {
     if (disabled || demandLoggingSuppressed()) return Promise.resolve();
-    const rows = [{ p_domain: domain, ...REQUEST_ROW, p_reason: servedReason(servedRows), p_surface: surface, p_hits: 1 }, ...gapIncrements(domain, surface, gaps)];
+    const increments = gapIncrements(domain, surface, gaps);
+    const rows = [{ p_domain: domain, ...REQUEST_ROW, p_reason: servedReason(servedRows), p_surface: surface, p_hits: 1 }, ...increments, ...requestGapRows(domain, surface, increments)];
     const db = client ?? defaultClient();
     if (!db) return Promise.resolve();
     const work = Promise.all(rows.map((r) => Promise.resolve(db.rpc('log_coverage_gap', r)).then(

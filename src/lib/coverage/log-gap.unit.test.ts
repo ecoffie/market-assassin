@@ -4,7 +4,7 @@ const afterCalls = vi.hoisted(() => ({ n: 0, scope: true }));
 vi.mock('next/server', () => ({
   after: vi.fn(() => { if (!afterCalls.scope) throw new Error('after() outside a request scope'); afterCalls.n++; }),
 }));
-import { logCoverageGaps, gapIncrements, normalizeGapToken, REDACTED, MAX_GAPS_PER_CALL, REQUEST_ROW, servedReason, marketWideMatches, withoutDemandLogging, __resetCoverageLoggerForTests } from './log-gap';
+import { logCoverageGaps, gapIncrements, normalizeGapToken, REDACTED, MAX_GAPS_PER_CALL, REQUEST_ROW, servedReason, marketWideMatches, requestGapRows, withoutDemandLogging, __resetCoverageLoggerForTests } from './log-gap';
 
 const okClient = () => ({ rpc: vi.fn().mockResolvedValue({ data: null, error: null }) });
 
@@ -95,10 +95,26 @@ describe('logCoverageGaps — fire-and-forget contract', () => {
     expect(marketWideMatches(0, null)).toBeNull();    // could be empty or not: unknown
     expect(marketWideMatches(null, null)).toBeNull();
   });
-  it('a request with one gap sends the request row and the gap row', async () => {
+  it('a request with one gap sends the request row, the gap row, and its once-per-request indicators', async () => {
     const c = okClient();
     await logCoverageGaps('forecast', 'maps', [{ requested: 'NOAA', reason: 'unresolved_publisher' }], c);
-    expect(c.rpc.mock.calls.map((x) => x[1].p_gap_kind)).toEqual(['request', 'agency']);
+    expect(c.rpc.mock.calls.map((x) => `${x[1].p_gap_kind}/${x[1].p_reason}`))
+      .toEqual(['request/served', 'agency/unresolved_publisher', 'request_gap/any', 'request_gap/unresolved_publisher']);
+  });
+  it('two unresolved buyers in ONE request = two demand rows but ONE affected request (Codex P2 on #3338)', async () => {
+    const c = okClient();
+    await logCoverageGaps('forecast', 'find', [
+      { requested: 'NOAA', reason: 'unresolved_publisher' },
+      { requested: 'USPTO X', reason: 'unresolved_publisher' },
+      { requested: 'AIR FORCE', reason: 'publisher_without_forecasts' },
+    ], c);
+    const rows = c.rpc.mock.calls.map((x) => x[1]);
+    expect(rows.filter((r) => r.p_gap_kind === 'agency')).toHaveLength(3);
+    expect(rows.filter((r) => r.p_gap_kind === 'request_gap').map((r) => [r.p_reason, r.p_hits]))
+      .toEqual([['any', 1], ['unresolved_publisher', 1], ['publisher_without_forecasts', 1]]);
+  });
+  it('a request with no gaps writes no request_gap row', () => {
+    expect(requestGapRows('forecast', 'mcp', [])).toEqual([]);
   });
   it('inside a request scope the write is handed to after(); outside one it still runs', async () => {
     const c = okClient();
@@ -131,10 +147,10 @@ describe('logCoverageGaps — fire-and-forget contract', () => {
     const missing = { rpc: vi.fn().mockResolvedValue({ error: { code: 'PGRST202', message: 'Could not find the function' } }) };
     const g = [{ requested: 'NOAA', reason: 'unresolved_publisher' }];
     await logCoverageGaps('forecast', 'mcp', g, missing);
-    const firstCall = missing.rpc.mock.calls.length; // request row + gap row, sent together
+    const firstCall = missing.rpc.mock.calls.length; // request row + gap row + 2 request_gap indicators, sent together
     await logCoverageGaps('forecast', 'mcp', g, missing);
-    expect(firstCall).toBe(2);
-    expect(missing.rpc).toHaveBeenCalledTimes(2); // nothing more once disabled
+    expect(firstCall).toBe(4);
+    expect(missing.rpc).toHaveBeenCalledTimes(4); // nothing more once disabled
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
