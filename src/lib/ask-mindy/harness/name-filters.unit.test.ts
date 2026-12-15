@@ -26,6 +26,10 @@ describe('falseNameFlag: each filter', () => {
   });
   it('orderfree never grounds a company with a legal suffix in another order', () => {
     expect(falseNameFlag(flag('name', 'Stone River LLC'), '', EV, EV)).toBeNull();
+    const ev = '{"awardee":"RIVER STONE CORPORATION","other":"RIVER STONE COMPANY"}';
+    for (const n of ['Stone River Corporation', 'Stone River Company', 'Stone River Incorporated', 'Stone River Co']) {
+      expect(falseNameFlag(flag('name', n), '', ev, ev)).toBeNull();
+    }
   });
   it('orderfree ignores long description fields', () => {
     const long = `{"description":"${'filler words '.repeat(20)}freedom center tsif services"}`;
@@ -42,6 +46,9 @@ describe('falseNameFlag: each filter', () => {
   it('alias: a renamed installation is grounded by its other name', () => {
     expect(falseNameFlag(flag('name', 'Fort Liberty'), '', EV, EV)).toBe('alias');
     expect(falseNameFlag(flag('name', 'Fort Cavazos'), '', EV, EV)).toBeNull();
+    const lee = '{"office":"FORT LEE CONTRACTING"}';
+    expect(falseNameFlag(flag('name', 'Fort Gregg-Adams'), '', lee, lee)).toBe('alias');
+    expect(falseNameFlag(flag('name', 'Fort Leeds Depot'), '', lee, lee)).toBeNull();
   });
   it('identifier and vehicle flags are never touched', () => {
     expect(falseNameFlag('identifier not in the tool results: W912XX26R0001', '', EV, EV)).toBeNull();

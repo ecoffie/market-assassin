@@ -28,7 +28,8 @@ const CATEGORY = new Set(('services service support facilities facility maintena
   'living medical logistics training equipment range information technology it hvac keeping running introduction ' +
   'capability statement market report overview summary plan action next steps opportunities opportunity area local ' +
   'federal government small business specific related mission critical facilities-related o m bos fm mep').split(' '));
-const LEGAL = new Set(['llc', 'inc', 'corp', 'ltd', 'llp']);
+/** Every legal-suffix spelling the name checks know (names.ts LEGAL_SUFFIX + long forms): word order names a company. */
+const LEGAL = new Set(['llc', 'l l c', 'inc', 'incorporated', 'corp', 'corporation', 'company', 'co', 'ltd', 'limited', 'llp', 'lp', 'pllc']);
 /** Installations renamed in 2023 and (most) renamed back in 2025: one place, either name is a correct name. */
 const ALIASES: string[][] = [
   ['fort liberty', 'fort bragg'], ['fort cavazos', 'fort hood'], ['fort gregg adams', 'fort lee'], ['fort novosel', 'fort rucker'],
@@ -58,14 +59,15 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
     return ws.every((w) => CATEGORY.has(w)) || gn.includes(` ${norm(p)} `);
   };
   if (parts.length > 1 && parts.every(partOk)) return 'title';
-  if (words.length >= 2 && !words.some((w) => LEGAL.has(w)) && (fields ?? fieldsOf(evidence)).some((f) => words.every((w) => f.includes(` ${w} `)))) return 'orderfree';
+  if (words.length >= 2 && !words.some((w) => LEGAL.has(w)) && !/\bl l c\b/.test(norm(name)) && (fields ?? fieldsOf(evidence)).some((f) => words.every((w) => f.includes(` ${w} `)))) return 'orderfree';
   if (m[1] === 'acronym' && /^[A-Z0-9&]+$/.test(name)) {
     const runs = answer.match(/(?:\b[A-Z]{2,}\b[ \t]+){2,}\b[A-Z]{2,}\b/g) ?? [];
     if (runs.some((r) => new RegExp(`\\b${escapeRe(name)}\\b`).test(r))) return 'shout';
   }
-  const n = norm(name);
+  // Word-bounded: "fort lee" never matches inside "fort leeds" (Max review of #3489).
+  const n = ` ${norm(name)} `;
   for (const set of ALIASES) for (const a of set) {
-    if (n.includes(a) && set.some((b) => b !== a && gn.includes(` ${n.replace(a, b)} `))) return 'alias';
+    if (n.includes(` ${a} `) && set.some((b) => b !== a && gn.includes(n.replace(` ${a} `, ` ${b} `)))) return 'alias';
   }
   return null;
 }
