@@ -269,3 +269,32 @@ describe('record checks v3', () => {
     expect(rules({ ...vendor('TAMPA', 'FL'), pscCode: 'B529', naicsCode: '541715', description: 'CRITICAL MINERAL INVESTIGATION OF TEXAS CORES COLLECTED IN OFFSHORE WATERS' })).toEqual([]);
   });
 });
+
+// Fresh v4 head-to-head (docs/benchmarks/runs/2026-12-14/fresh-v4, PR #3463): the rule checks caught 3 of 23 labelled
+// errors while plain Haiku caught 20, so the check layer that ships with every award detail lost to the baseline it
+// replaces. v4 widens the term vocabulary with the three classes that carried the mark. Measured 2026-12-15 with
+// scripts/record-errors-eval/score-checks-by-rule.mts --sets heldout,t3,fresh,fresh-v3: no new rule fires on a clean
+// record in any labelled set.
+describe('fresh v4 head-to-head misses (2026-12-14): cyber, publications, cabling', () => {
+  it('flags cyber work outside the IT, training and printed-matter PSC families', () => {
+    // CONT_AWD_SPE8EL26F17DJ: a C-RAM trainer software update coded PSC 4220 marine lifesaving/diving equipment.
+    expect(rules({ pscCode: '4220', naicsCode: '339999', description: '4571727972!CRAM OMT 2026 CYBER UPDATE Q1' })).toContain('term_outside_psc_family');
+    expect(rules({ pscCode: 'DJ01', naicsCode: '541512', description: 'CYBER SECURITY SUPPORT SERVICES' })).toEqual([]);
+    expect(rules({ pscCode: 'U012', naicsCode: '611430', description: 'CYBER SECURITY TRAINING COURSE' })).toEqual([]);
+    expect(rules({ pscCode: '7610', naicsCode: '513130', description: 'CYBER SECURITY HANDBOOK' })).toEqual([]);
+  });
+  it('flags a technical-publication subscription under a maintenance PSC or a manufacturing NAICS', () => {
+    // CONT_AWD_6973GH26F00411: Bombardier manual revisions sold as an annual subscription, coded J015 airframe
+    // maintenance and NAICS 336413 aircraft parts manufacturing.
+    const d = 'FUNDING BOMBARDIER TECHNICAL PUBLICATION REVISION SERVICES ANNUAL SUBSCRIPTION FOR THE CHALLENGER 605 AIRCRAFT';
+    expect(rules({ pscCode: 'J015', naicsCode: '336413', description: d })).toContain('term_outside_psc_family');
+    expect(rules({ pscCode: 'J015', naicsCode: '336413', description: d })).toContain('term_outside_naics_family');
+    expect(rules({ pscCode: '7610', naicsCode: '513130', description: d })).toEqual([]);
+  });
+  it('flags structured cabling installation under a wired-carrier NAICS', () => {
+    // CONT_AWD_FA441926F0074: Cat 6e cabling design and installation coded NAICS 517111 wired telecom carriers.
+    const d = 'THE PURPOSE OF INSIDE PLANT INCLUDES THE DESIGN AND INSTALLATION OF CAT 6E CABLING TO SUPPORT VOICE VIDEO AND DATA';
+    expect(rules({ pscCode: 'R426', naicsCode: '517111', description: d })).toContain('term_outside_naics_family');
+    expect(rules({ pscCode: 'R426', naicsCode: '238210', description: d })).toEqual([]);
+  });
+});
