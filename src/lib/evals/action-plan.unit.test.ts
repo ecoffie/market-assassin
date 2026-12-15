@@ -82,17 +82,23 @@ describe('action-plan judge: software checks', () => {
     expect(contains('MICC – Fort Bragg', 'MICC-Fort Bragg')).toBe(true);
     expect(contains('US Army', 'U.S. Army')).toBe(true);
     expect(contains('$500,000', '$500')).toBe(false);
+    expect(contains('Award value $1,500,000 to Acme', '$500,000')).toBe(false);
+    expect(contains('Ceiling $2,500,000', '$500,000')).toBe(false);
+    expect(contains('notice W912DY-25-R-0012', 'W912DY25R001')).toBe(false);
+    expect(contains('notice W912DY-25-R-0012', 'W912DY25R0012')).toBe(true);
+    expect(contains('call 910-396-1234 today', '(910) 396-1234')).toBe(true);
+    expect(contains('call 1910-396-12345', '(910) 396-1234')).toBe(false);
     expect(contains('Fort Bragg SBO', 'Nowhere Office')).toBe(false);
   });
   it('a table cell has no pipes or line breaks', () => {
     expect(cell('a|b\nc')).toBe('a/b c');
     expect(cell(undefined)).toBe('');
   });
-  it('clamps out-of-range scores', () => {
-    const bad = { ...full, grounded: 7, sequence: -2 } as JudgeOut['A']['scores'];
-    const r = scorePair('q', 1, A, B, { A: { scores: bad, invented: [] }, B: { scores: full, invented: [] }, better: 'tie', reason: '' });
-    expect(r.criteria.opus.grounded).toBe(2);
-    expect(r.criteria.opus.sequence).toBe(0);
+  it('an out-of-schema score throws instead of being rounded or clamped', () => {
+    for (const v of [7, -2, 0.4, 1.5]) {
+      const bad = { ...full, grounded: v } as JudgeOut['A']['scores'];
+      expect(() => scorePair('q', 1, A, B, { A: { scores: bad, invented: [] }, B: { scores: full, invented: [] }, better: 'tie', reason: '' })).toThrow(/grounded/);
+    }
   });
   it('shows a fixed order, never 3:0 within a question, and never names the systems to the judge', () => {
     expect(candidateFirst('AP1', 1, 'haiku', 'opus')).toEqual(candidateFirst('AP1', 1, 'haiku', 'opus'));

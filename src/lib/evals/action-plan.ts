@@ -100,14 +100,27 @@ export function valueVariants(item: string): string[] {
   return out;
 }
 
-/** Whole-token match of the normalised needle, or for ids/phones (6+ chars with digits) an alphanumeric-only match. */
+/**
+ * Whole-token match of the normalised needle. For ids and phones (6+ alphanumerics with a digit, no dollar sign) also
+ * an alphanumeric-only match, but only against whole runs of 1-6 tokens, never inside a longer token: so
+ * W91247-27-Q-A003 matches W9124727QA003, while W912DY25R001 does not match W912DY-25-R-0012.
+ */
 export function contains(hay: string, needle: string, variants = true): boolean {
   const n = norm(needle).replace(/[-]+$/, '');
   if (!n) return false;
   const h = norm(hay);
   if (new RegExp(`(?<![a-z0-9])${escapeRe(n)}(?![a-z0-9])`).test(h)) return true;
   const a = alnum(needle);
-  if (a.length >= 6 && /\d/.test(a) && alnum(hay).includes(a)) return true;
+  if (a.length >= 6 && /\d/.test(a) && !needle.includes('$')) {
+    const toks = h.split(' ').map(alnum);
+    for (let i = 0; i < toks.length; i++) {
+      let run = '';
+      for (let k = i; k < Math.min(toks.length, i + 6) && run.length < a.length; k++) {
+        run += toks[k];
+        if (run === a) return true;
+      }
+    }
+  }
   return variants && valueVariants(needle.trim()).some((v) => contains(hay, v, false));
 }
 
@@ -119,6 +132,8 @@ export interface PairRow {
   invented: Record<string, string[]>; unverifiable: Record<string, string[]>;
   /** Judge items dropped because the plan does not contain them as quoted. */
   dropped: Record<string, number>;
+  /** Hash of the two transcripts judged, so a resumed run re-judges a pair whose transcripts changed. */
+  transcripts?: string;
   winner: string | 'tie'; reason: string;
 }
 
@@ -127,7 +142,7 @@ function validSide(j: unknown, label: string): JudgeSide {
   if (!s || typeof s !== 'object' || !s.scores || typeof s.scores !== 'object') throw new Error(`judge Plan ${label}: no scores`);
   for (const c of CRITERIA) {
     const v = (s.scores as Record<string, unknown>)[c.id];
-    if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`judge Plan ${label}: no score for ${c.id}`);
+    if (v !== 0 && v !== 1 && v !== 2) throw new Error(`judge Plan ${label}: score for ${c.id} is ${JSON.stringify(v)}, not 0, 1 or 2`);
   }
   if (!Array.isArray(s.invented) || s.invented.some((x) => typeof x !== 'string')) throw new Error(`judge Plan ${label}: invented is not a list of strings`);
   return s;
@@ -152,7 +167,7 @@ export function scorePair(question: string, run: number, a: PlanSide, b: PlanSid
       return !contains(s.grounding ?? s.evidence, x) && !contains(attachment, x) && !contains(questionText, x);
     });
     return {
-      criteria: Object.fromEntries(CRITERIA.map((c) => [c.id, Math.max(0, Math.min(2, Math.round(j.scores[c.id])))])) as Record<CriterionId, number>,
+      criteria: Object.fromEntries(CRITERIA.map((c) => [c.id, j.scores[c.id]])) as Record<CriterionId, number>,
       invented: s.truncated ? [] : absent,
       unverifiable: s.truncated ? absent : [],
       dropped: j.invented.length - quoted.length,

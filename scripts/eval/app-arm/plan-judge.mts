@@ -13,9 +13,10 @@
  * A pair with a missing, unreadable or errored transcript on either side, or a judge error, is skipped and listed,
  * never scored; any skip makes the verdict FAIL (all_pairs_graded), though the graded pairs are still reported.
  * Resumable: plan-judge.json is written after every pair; a re-run with the same judge, systems and prompt file keeps
- * the graded pairs (and their judge cost) and only judges the missing ones.
+ * the graded pairs (and their judge cost) and only judges the missing ones, or those whose transcripts changed.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { makeJudge } from '../mcp-arm/grade-lib.mjs';
 import { PLAN_JUDGE_SCHEMA, PLAN_JUDGE_SYSTEM, candidateFirst, cell, planJudgeContent, scorePair, summarizePlans, CRITERIA, type PairRow, type PlanSide } from '../../../src/lib/evals/action-plan';
@@ -49,6 +50,7 @@ const load = (sys: string, id: string, run: number): any | null => {
   if (t.model && familyOf(String(t.model)) >= 0 && familyOf(String(t.model)) === familyOf(judgeModel)) die(`${f}: answer model ${t.model} is the judge's family`);
   return t;
 };
+const transcriptHash = (c: any, r: any) => createHash('sha256').update(JSON.stringify([c.answer, c.tool_calls, r.answer, r.tool_calls])).digest('hex').slice(0, 16);
 /** A failed call is never evidence: the judge sees it tagged "(error)"; grounding and truncation use successful calls only. */
 const side = (sys: string, t: any): PlanSide => {
   const calls: any[] = t.tool_calls ?? [];
@@ -86,15 +88,17 @@ const save = () => writeFileSync(outJson, JSON.stringify({
 
 for (const p of prompts) {
   for (const run of runs) {
-    if (graded.has(`${p.id}:${run}`)) continue;
     const c = load(candidate, p.id, run), r = load(reference, p.id, run);
+    const prev = graded.get(`${p.id}:${run}`);
+    if (prev && c && r && prev.transcripts === transcriptHash(c, r)) continue;
+    if (prev) graded.delete(`${p.id}:${run}`);
     if (!c || !r) { skipped.push(`${p.id}.r${run} (${!c ? candidate : ''}${!c && !r ? ' + ' : ''}${!r ? reference : ''} missing, unreadable or errored)`); save(); continue; }
     const [first] = candidateFirst(p.id, run, candidate, reference);
     const [a, b] = first === candidate ? [side(candidate, c), side(reference, r)] : [side(reference, r), side(candidate, c)];
     const attachment = attachmentText(p);
     try {
       const out = await rawCreate({ system: PLAN_JUDGE_SYSTEM, schema: PLAN_JUDGE_SCHEMA, content: planJudgeContent(p.prompt, attachment, a, b) });
-      const row = scorePair(p.id, run, a, b, out, attachment, p.prompt);
+      const row = { ...scorePair(p.id, run, a, b, out, attachment, p.prompt), transcripts: transcriptHash(c, r) };
       graded.set(`${p.id}:${run}`, row);
       console.log(`${p.id}.r${run}: ${candidate} ${row.score[candidate]} vs ${reference} ${row.score[reference]} -> ${row.winner} (judge $${(priorCost + cost()).toFixed(3)})`);
     } catch (e) {
