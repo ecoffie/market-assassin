@@ -90,12 +90,23 @@ if (process.argv.includes('--fetch')) {
     writeFileSync(PENDING, JSON.stringify(pending, null, 1));
   }
   console.log(`submitted; ${Object.keys(pending).length} pending`);
+  const tries: Record<string, number> = {};
   const deadline = Date.now() + Number(arg('minutes') ?? 120) * 60_000;
   while (Object.keys(pending).length && Date.now() < deadline) {
     for (const [piid, name] of Object.entries(pending)) {
       // The status endpoint sometimes answers with an error page; treat that as 'not ready' and retry next pass.
       const s = (await fetch(`https://api.usaspending.gov/api/v2/download/status?file_name=${name}`).then((r) => r.json()).catch(() => ({ status: 'unknown' }))) as { status: string };
-      if (s.status === 'failed') { console.error(`${piid}: build failed`); delete pending[piid]; continue; }
+      if (s.status === 'failed') {
+        // USAspending's queue fails builds under load; the same award usually builds on resubmission.
+        tries[piid] = (tries[piid] ?? 1) + 1;
+        delete pending[piid];
+        const id = scored.find((c) => c.piid === piid)!.id;
+        const r = tries[piid] <= 3 ? await fetch('https://api.usaspending.gov/api/v2/download/contract/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ award_id: id, file_format: 'csv' }) }).catch(() => null) : null;
+        if (r?.ok) pending[piid] = ((await r.json()) as { file_name: string }).file_name;
+        else console.error(`${piid}: build failed (attempt ${tries[piid] - 1}${tries[piid] > 3 ? ', giving up' : ', resubmit refused'})`);
+        writeFileSync(PENDING, JSON.stringify(pending, null, 1));
+        continue;
+      }
       if (s.status !== 'finished') continue;
       const z = await fetch(`https://files.usaspending.gov/generated_downloads/${name}`).catch(() => null);
       const buf = z ? Buffer.from(await z.arrayBuffer()) : Buffer.alloc(0);
