@@ -66,7 +66,7 @@ async function runOne(config: string, p: any) {
   const msgs = caseTurns(p, byId);
   const need = engineNotice(config);
   const sessionId = randomUUID();
-  const history: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+  const history: Array<{ role: 'user' | 'assistant'; content: string; sources?: Record<string, unknown> }> = [];
   const results: TurnResult[] = [];
   const usageEvents: unknown[] = [];
   let answerModel: string | null = null, promptTokens = 0, completionTokens = 0, lastTotalMs: number | null = null;
@@ -86,7 +86,8 @@ async function runOne(config: string, p: any) {
     usageEvents.push(...t.usage);
     answerModel = u.answer_model; promptTokens += u.prompt_tokens; completionTokens += u.completion_tokens; lastTotalMs = t.timing?.total_ms ?? null;
     if (error) break; // a later turn after a failed one would answer a different conversation
-    history.push({ role: 'user', content: message }, { role: 'assistant', content: t.answer });
+    // As the app does (MindyChatPanel): the answer's source ledger goes back with it, so "#12" and earlier ids resolve.
+    history.push({ role: 'user', content: message }, { role: 'assistant', content: t.answer, ...(t.ledger ? { sources: t.ledger } : {}) });
   }
   const m = mergeTurns(results);
   if (!m.error && results.length < msgs.length) m.error = `stopped after turn ${results.length} of ${msgs.length}`;
