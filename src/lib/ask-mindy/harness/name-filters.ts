@@ -92,9 +92,11 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
   const isName = m[1] === 'name';
   const parts = name.split(/\s+(?:for|of|at)\s+/i);
   const generic = (p: string) => norm(p).split(' ').filter((w) => w && !LINK.has(w)).every((w) => CATEGORY.has(w));
+  // A description has no organisation head: "Federal Training Base" inside a title is still a place to ground (Codex).
+  const descriptive = (p: string) => { const ws = norm(p).split(' ').filter((w) => w && !LINK.has(w)); return generic(p) && !HEAD.has(ws[ws.length - 1]); };
   const docTitle = (p: string) => generic(p) && norm(p).split(' ').some((w) => DOC.has(w));
   // A document title: it opens with a document word ("Market Report for <customer>"), the rest grounded or generic.
-  if (isName && parts.length > 1 && docTitle(parts[0]) && parts.slice(1).every((p) => generic(p) || gn.includes(` ${norm(p)} `))) return 'title';
+  if (isName && parts.length > 1 && docTitle(parts[0]) && parts.slice(1).every((p) => descriptive(p) || gn.includes(` ${norm(p)} `))) return 'title';
   // A field is cut at ';' so words from two listed entries never combine (Codex: "Orion Training Program; Vega Research
   // Program" does not ground "Orion Research Program"). A program is a named thing, so word order counts there too.
   const program = last === 'program' || last === 'programme';

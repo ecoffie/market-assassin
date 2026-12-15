@@ -29,6 +29,10 @@ describe('falseNameFlag: each filter', () => {
     const ev2 = '{"sites":"Orion Training Center; Vega Research Center"}';
     expect(falseNameFlag(flag('name', 'Orion Research Center'), '', ev2, ev2)).toBeNull();
   });
+  it('title never excuses an invented installation or program named in it (Codex)', () => {
+    expect(falseNameFlag(flag('name', 'Market Report for Federal Training Base'), '', '{}', '{}')).toBeNull();
+    expect(falseNameFlag(flag('name', 'Market Report for Community Living Program'), '', '{}', '{}')).toBeNull();
+  });
   it('category never drops a phrase ending in an organisation head', () => {
     expect(falseNameFlag(flag('name', 'Facilities Support Office'), '', EV, EV)).toBeNull();
     expect(falseNameFlag(flag('name', 'Mission and Installation Contracting Command'), '', EV, EV)).toBeNull();
