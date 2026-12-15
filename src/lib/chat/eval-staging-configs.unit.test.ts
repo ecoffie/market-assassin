@@ -32,6 +32,8 @@ describe('eval staging configs', () => {
     expect(STAGING_MODEL_CONFIGS['luna-low']).toMatchObject({ env: { CHAT_OPENAI_MODEL: 'gpt-6-luna' }, answerReasoningEffort: 'low' });
     expect(STAGING_MODEL_CONFIGS['luna-medium']).toMatchObject({ env: { CHAT_OPENAI_MODEL: 'gpt-6-luna' }, answerReasoningEffort: 'medium' });
     for (const n of ['terra-low', 'luna-low', 'luna-medium']) expect(STAGING_MODEL_CONFIGS[n].answerPrimary).toBeUndefined();
+    // Both Luna arms run on OpenAI only: a preview with Claude enabled must not plan a Luna turn on Claude.
+    for (const n of ['luna-low', 'luna-medium']) expect(STAGING_MODEL_CONFIGS[n].env.CHAT_CLAUDE_ENABLED).toBe('false');
   });
   it('current is unchanged (the baseline) and current-fixed-tools differs only in the tool list', () => {
     expect(STAGING_MODEL_CONFIGS.current).toEqual({ env: {} });
