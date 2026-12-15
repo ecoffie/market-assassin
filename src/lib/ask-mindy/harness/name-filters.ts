@@ -4,14 +4,15 @@
  * or is grounded in a way the exact-match checks miss:
  *   category  a phrase made only of kind-of-work or document words with no organisation head ("Facilities Support
  *             Services", "Key Product Service Codes") is a description, not a name;
- *   title     a document or section title built from grounded or generic parts ("Market Report for <customer>");
+ *   title     a document title: opens with a document word, the rest grounded or generic ("Market Report for <customer>");
  *   orderfree every word of the name sits in one short tool-result field, in any order (a reworded notice title:
  *             "O&M Services for TSIF & Freedom Center"); never for a company with a legal suffix;
+ *   (title applies to name flags only, orderfree to name and office flags; person flags keep their own rules)
  *   shout     an all-caps word inside a run of three or more all-caps words is emphasis, not an acronym
  *             ("ONE QUESTION TO SHARPEN THE HUNT");
  *   alias     an installation renamed in 2023 or 2025 is the same place under either name (Fort Liberty = Fort Bragg).
  * Measured on archived answers (P4d): same answers caught (build 38/43, held back 32/32); false alarms on clean answers
- * 33.2% -> 19.0% (build) and 42.1% -> 31.8% (held back). Code only, no model; identifier and vehicle flags untouched.
+ * 33.2% -> 19.5% (build) and 42.1% -> 34.6% (held back). Code only, no model; identifier and vehicle flags untouched.
  */
 
 const norm = (s: string) => s.toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z0-9&]+/g, ' ').trim();
@@ -29,6 +30,8 @@ const CATEGORY = new Set(('services service support facilities facility maintena
   'capability statement market report overview summary plan action next steps opportunities opportunity area local ' +
   'federal government small business specific related mission critical facilities-related o m bos fm mep').split(' '));
 /** Every legal-suffix spelling the name checks know (names.ts LEGAL_SUFFIX + long forms): word order names a company. */
+/** Words that make a phrase a document or section title. */
+const DOC = new Set(['report', 'statement', 'introduction', 'overview', 'summary', 'plan', 'capability', 'brief', 'proposal', 'letter', 'email']);
 const LEGAL = new Set(['llc', 'l l c', 'inc', 'incorporated', 'corp', 'corporation', 'company', 'co', 'ltd', 'limited', 'llp', 'lp', 'pllc']);
 /** Installations renamed in 2023 and (most) renamed back in 2025: one place, either name is a correct name. */
 const ALIASES: string[][] = [
@@ -53,13 +56,15 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
   if (!words.length) return null;
   if (words.every((w) => CATEGORY.has(w)) && !HEAD.has(words[words.length - 1])) return 'category';
   const gn = ` ${norm(grounding)} `;
+  // Only a name flag is exempted below: person and office flags keep their own same-record rules (Codex review of
+  // #3489: "John Doe" from two contacts in one field; "Small Business Office at Fort Bragg" from two records).
+  const isName = m[1] === 'name';
   const parts = name.split(/\s+(?:for|of|at)\s+/i);
-  const partOk = (p: string) => {
-    const ws = norm(p).split(' ').filter((w) => w && !LINK.has(w));
-    return ws.every((w) => CATEGORY.has(w)) || gn.includes(` ${norm(p)} `);
-  };
-  if (parts.length > 1 && parts.every(partOk)) return 'title';
-  if (words.length >= 2 && !words.some((w) => LEGAL.has(w)) && !/\bl l c\b/.test(norm(name)) && (fields ?? fieldsOf(evidence)).some((f) => words.every((w) => f.includes(` ${w} `)))) return 'orderfree';
+  const generic = (p: string) => norm(p).split(' ').filter((w) => w && !LINK.has(w)).every((w) => CATEGORY.has(w));
+  const docTitle = (p: string) => generic(p) && norm(p).split(' ').some((w) => DOC.has(w));
+  // A document title: it opens with a document word ("Market Report for <customer>"), the rest grounded or generic.
+  if (isName && parts.length > 1 && docTitle(parts[0]) && parts.slice(1).every((p) => generic(p) || gn.includes(` ${norm(p)} `))) return 'title';
+  if ((isName || m[1] === 'office') && words.length >= 2 && !words.some((w) => LEGAL.has(w)) && !/\bl l c\b/.test(norm(name)) && (fields ?? fieldsOf(evidence)).some((f) => words.every((w) => f.includes(` ${w} `)))) return 'orderfree';
   if (m[1] === 'acronym' && /^[A-Z0-9&]+$/.test(name)) {
     const runs = answer.match(/(?:\b[A-Z]{2,}\b[ \t]+){2,}\b[A-Z]{2,}\b/g) ?? [];
     if (runs.some((r) => new RegExp(`\\b${escapeRe(name)}\\b`).test(r))) return 'shout';

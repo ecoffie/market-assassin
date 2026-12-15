@@ -31,6 +31,13 @@ describe('falseNameFlag: each filter', () => {
       expect(falseNameFlag(flag('name', n), '', ev, ev)).toBeNull();
     }
   });
+  it('a person flag is never order-free; an office or name is never grounded across two records', () => {
+    const ev = 'John Smith (Contracting Officer); Jane Doe (Specialist)';
+    expect(falseNameFlag('person not in the tool results: John Doe', '', ev, ev)).toBeNull();
+    const ev2 = '{"office":"Small Business Office","site":"Fort Hood"}\n{"office":"Contracting Office","site":"Fort Bragg"}';
+    expect(falseNameFlag('office not named in the tool results: Small Business Office at Fort Bragg', '', ev2, ev2)).toBeNull();
+    expect(falseNameFlag(flag('name', 'Small Business Office at Fort Bragg'), '', ev2, ev2)).toBeNull();
+  });
   it('orderfree ignores long description fields', () => {
     const long = `{"description":"${'filler words '.repeat(20)}freedom center tsif services"}`;
     expect(falseNameFlag(flag('name', 'Freedom Center TSIF Services'), '', long, long)).toBeNull();
