@@ -49,8 +49,9 @@ async function must<T>(p: Res<T>, what: string): Promise<T> {
 
 // ─── Adapters ───────────────────────────────────────────────────────────────
 
-function applyFilter<Q extends { eq(c: string, v: string): Q; in(c: string, v: string[]): Q }>(q: Q, f: Filter): Q {
+function applyFilter<Q extends { eq(c: string, v: string): Q; in(c: string, v: string[]): Q; is(c: string, v: null): Q }>(q: Q, f: Filter): Q {
   for (const [k, v] of Object.entries(f.eq ?? {})) q = q.eq(k, v);
+  for (const k of f.isNull ?? []) q = q.is(k, null);
   if (f.in) q = q.in(f.in.col, f.in.values);
   return q;
 }
@@ -87,18 +88,21 @@ const entitlements: Entitlements = {
 };
 
 const sha256 = (b: ArrayBuffer) => createHash('sha256').update(Buffer.from(b)).digest('hex');
+// Not store.exists(): storage-js 2.90 reports a missing object as a StorageUnknownError with message '{}'
+// (a body-less HEAD), indistinguishable from a real failure. List the folder and match the exact name instead.
+async function objectExists(path: string): Promise<boolean> {
+  const slash = path.lastIndexOf('/');
+  const [dir, name] = [path.slice(0, slash), path.slice(slash + 1)];
+  const { data: listing, error } = await sb.storage.from(VAULT_STORAGE_BUCKET).list(dir, { search: name, limit: 1000 });
+  if (error || !listing) throw new Error(`exists check failed: ${error?.message ?? 'no listing'}`);
+  return listing.some((o) => o.name === name);
+}
 const files = {
+  exists: objectExists,
   async copyVerified(src: string, dst: string) {
     const store = sb.storage.from(VAULT_STORAGE_BUCKET);
-    // Not store.exists(): storage-js 2.90 reports a missing object as a StorageUnknownError with message '{}'
-    // (a body-less HEAD), indistinguishable from a real failure. List the folder and match the exact name instead.
     // A wrong "absent" is still safe: copy() refuses to overwrite, and both objects are digest-checked below.
-    const slash = dst.lastIndexOf('/');
-    const [dir, name] = [dst.slice(0, slash), dst.slice(slash + 1)];
-    const { data: listing, error: listErr } = await store.list(dir, { search: name, limit: 1000 });
-    if (listErr || !listing) throw new Error(`exists check failed: ${listErr?.message ?? 'no listing'}`);
-    const there = listing.some((o) => o.name === name);
-    if (!there) {
+    if (!(await objectExists(dst))) {
       const { error } = await store.copy(src, dst);
       if (error) throw new Error(`copy failed: ${error.message}`);
     }

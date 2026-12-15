@@ -95,6 +95,8 @@ export function planPipelineRow(row: PipelineRowIn, from: string, to: string, ap
 
 export interface Filter {
   eq?: Record<string, string>;
+  /** Columns that must be NULL (an eq on null matches nothing in PostgREST). */
+  isNull?: string[];
   in?: { col: string; values: string[] };
 }
 
@@ -116,6 +118,8 @@ export interface Entitlements {
 export interface Files {
   /** Copy src→dst (skip when dst exists) and prove dst has the same SHA-256 as src. Throws otherwise. */
   copyVerified(src: string, dst: string): Promise<{ sha256: string }>;
+  /** True only when the object exists in the Vault bucket. Throws when that cannot be established. */
+  exists(path: string): Promise<boolean>;
 }
 
 /** Holds both owners' Vault write fences for the duration of fn, or throws without running it. */
@@ -214,12 +218,23 @@ export function newManifest(plan: Plan, now = new Date()): Manifest {
 
 const byIds = (values: string[]): Filter => ({ in: { col: 'id', values } });
 
+/** Matches a pipeline row only while all three moved fields still hold their planned originals (nulls via IS NULL). */
+export function matchOriginal(o: PipelineRowIn): Filter {
+  const eq: Record<string, string> = { id: o.id, user_email: o.user_email };
+  const isNull: string[] = [];
+  for (const k of ['owner_email', 'workspace_id'] as const) {
+    if (o[k] === null || o[k] === undefined) isNull.push(k);
+    else eq[k] = o[k] as string;
+  }
+  return isNull.length ? { eq, isNull } : { eq };
+}
+
 /**
  * Read every planned row back. Returns the list of mismatches; empty means the destination
  * holds everything the plan moved, with the planned values. Never reads "what is left on the
  * source" as proof: a row that silently failed to move would look the same as one never planned.
  */
-export async function verifyPlan(db: Db, plan: Plan): Promise<string[]> {
+export async function verifyPlan(db: Db, plan: Plan, files?: Pick<Files, 'exists'>): Promise<string[]> {
   const bad: string[] = [];
   const to = plan.to;
   const expectOwned = async (table: string, ids: string[]) => {
@@ -251,11 +266,13 @@ export async function verifyPlan(db: Db, plan: Plan): Promise<string[]> {
   for (const [table, ids] of Object.entries(plan.vault.rows)) await expectOwned(table, ids);
   for (const f of plan.vault.files) {
     const [row] = await db.select<Record<string, string>>(f.table, `id, user_email, ${f.col}`, { eq: { id: f.id } });
-    // The planned copy, or a file the destination user replaced it with since; never a path under the source.
-    const path = row?.[f.col];
-    if (!row || norm(row.user_email) !== to || !path || rekeyStoragePath(path, plan.from, to) !== null) {
-      bad.push(`${f.table}/${f.id}: path or owner not switched`);
-    }
+    // The digest-verified copy, or a replacement the destination user uploaded since: under the destination's own
+    // Vault prefix and present in the bucket. Anything else (a source path, another account's, a missing object) fails.
+    const path = row?.[f.col] ?? null;
+    if (!row || norm(row.user_email) !== to || !path) { bad.push(`${f.table}/${f.id}: path or owner not switched`); continue; }
+    if (path !== f.dst && !path.startsWith(`${to}/`)) { bad.push(`${f.table}/${f.id}: path is outside the destination Vault`); continue; }
+    if (files && !(await files.exists(path))) bad.push(`${f.table}/${f.id}: file is missing from the Vault`);
+    else if (!files && path !== f.dst) bad.push(`${f.table}/${f.id}: replacement file not checked`);
   }
 
   const ids = plan.pipeline.patches.map((p) => p.id);
@@ -374,11 +391,17 @@ export async function runConsolidation(manifest: Manifest, deps: RunDeps): Promi
 
     current = 'pipeline';
     if (pending(current)) {
-      // Only rows still on the source are patched: a pursuit an earlier attempt moved keeps any edit made since.
-      const originalOwner = new Map(plan.pipeline.original.map((r) => [r.id, r.user_email]));
+      // A row is patched only while user_email, owner_email AND workspace_id all still hold their planned originals.
+      // A row an earlier attempt moved keeps any edit made since; a row edited on the source first stops the run.
+      const original = new Map(plan.pipeline.original.map((r) => [r.id, r]));
       for (const p of plan.pipeline.patches) {
-        await db.update('user_pipeline', { user_email: p.user_email, owner_email: p.owner_email, workspace_id: p.workspace_id },
-          { eq: { id: p.id, user_email: originalOwner.get(p.id) ?? from } });
+        const o = original.get(p.id);
+        if (!o) throw new Error(`user_pipeline/${p.id}: no planned original`);
+        if (await db.update('user_pipeline', { user_email: p.user_email, owner_email: p.owner_email, workspace_id: p.workspace_id },
+          matchOriginal(o))) continue;
+        const [row] = await db.select<{ user_email: string }>('user_pipeline', 'id, user_email', { eq: { id: p.id } });
+        if (!row) throw new Error(`user_pipeline/${p.id}: row is gone`);
+        if (norm(row.user_email) !== to) throw new Error(`user_pipeline/${p.id}: changed on the source before the move: reconcile by hand`);
       }
       if (plan.pipeline.documents.length) await db.update('pursuit_documents', { user_email: to }, byIds(plan.pipeline.documents));
       if (plan.pipeline.changes.length) await db.update('pursuit_change_log', { user_email: to }, byIds(plan.pipeline.changes));
@@ -386,14 +409,18 @@ export async function runConsolidation(manifest: Manifest, deps: RunDeps): Promi
     }
 
     current = 'verify';
-    const bad = await verifyPlan(db, plan);
+    const bad = await verifyPlan(db, plan, files);
     log(current, { mismatches: bad.length, sample: bad.slice(0, 5) });
     if (bad.length) throw new Error(`verify failed: ${bad.length} planned rows are not at the destination (first: ${bad[0]})`);
     await done(current);
 
     current = 'pro-off';
     await entitlements.revoke(from);
-    log(current, { source: await entitlements.level(from), destination: await entitlements.level(to) });
+    const [srcLevel, dstLevel] = [await entitlements.level(from), await entitlements.level(to)];
+    log(current, { source: srcLevel, destination: dstLevel });
+    // Completion needs confirmed state, not a logged read: paid Pro on the destination, none on the source.
+    if (dstLevel !== 'pro-paid') throw new Error(`destination Pro not confirmed after revoke (${dstLevel})`);
+    if (srcLevel !== 'free') throw new Error(`source access not confirmed revoked (${srcLevel})`);
     await done(current);
 
     manifest.attempts.push({ at: now().toISOString() });

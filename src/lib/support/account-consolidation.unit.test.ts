@@ -66,7 +66,7 @@ function fakeDb(seed: Record<string, Row[]>) {
   const tables: Record<string, Row[]> = structuredClone(seed);
   const failures: Array<{ table: string; times: number; silent?: boolean }> = [];
   const match = (r: Row, f: Filter) =>
-    Object.entries(f.eq ?? {}).every(([k, v]) => r[k] === v) && (!f.in || f.in.values.includes(String(r[f.in.col])));
+    Object.entries(f.eq ?? {}).every(([k, v]) => r[k] === v) && (f.isNull ?? []).every((k) => r[k] === null || r[k] === undefined) && (!f.in || f.in.values.includes(String(r[f.in.col])));
   const db: Db = {
     async select<T>(table: string, _cols: string, f: Filter) {
       return (tables[table] ?? []).filter((r) => match(r, f)).map((r) => ({ ...r })) as T[];
@@ -86,13 +86,16 @@ function fakeDb(seed: Record<string, Row[]>) {
   return { db, tables, failOn: (table: string, times = 1, silent = false) => failures.push({ table, times, silent }) };
 }
 
-function fakeEntitlements(start: Record<string, boolean>, opts: { trialOnly?: boolean } = {}) {
+function fakeEntitlements(start: Record<string, boolean>, opts: { trialOnly?: boolean; revokeUnknown?: boolean } = {}) {
   const pro = { ...start };
   const calls: string[] = [];
   const e: Entitlements = {
     async grant(email) { calls.push(`grant:${email}`); pro[email] = true; },
     async revoke(email) { calls.push(`revoke:${email}`); pro[email] = false; },
-    async level(email) { return pro[email] ? (opts.trialOnly ? 'pro-trial' : 'pro-paid') : 'free'; },
+    async level(email) {
+      if (opts.revokeUnknown && calls.includes(`revoke:${email}`)) return 'unknown';
+      return pro[email] ? (opts.trialOnly ? 'pro-trial' : 'pro-paid') : 'free';
+    },
   };
   return { e, pro, calls };
 }
@@ -142,21 +145,25 @@ function plan(): Plan {
   };
 }
 
-function harness(opts: { trialOnly?: boolean; copyFails?: boolean; saveFailsAt?: number } = {}) {
+function harness(opts: { trialOnly?: boolean; revokeUnknown?: boolean; copyFails?: boolean; saveFailsAt?: number } = {}) {
   const store = fakeDb(seed());
   const ent = fakeEntitlements({ [FROM]: true, [TO]: false }, opts);
   const copied: string[] = [];
+  const objects = new Set<string>(); // the fake Vault bucket
   const fenced: string[][] = [];
   let saves = 0;
   const saved: Manifest[] = [];
   const deps: RunDeps = {
     db: store.db,
     entitlements: ent.e,
-    files: { async copyVerified(src, dst) { if (opts.copyFails) throw new Error('digest mismatch'); copied.push(`${src}->${dst}`); return { sha256: 'abc' }; } },
+    files: {
+      async copyVerified(src, dst) { if (opts.copyFails) throw new Error('digest mismatch'); copied.push(`${src}->${dst}`); objects.add(dst); return { sha256: 'abc' }; },
+      async exists(path) { return objects.has(path); },
+    },
     fence: async (owners, fn) => { fenced.push(owners); return fn(); },
     manifests: { async save(m) { saves++; if (opts.saveFailsAt === saves) throw new Error('disk full'); saved.push(structuredClone(m)); } },
   };
-  return { store, ent, deps, copied, fenced, saved };
+  return { store, ent, deps, copied, objects, fenced, saved };
 }
 
 describe('runConsolidation', () => {
@@ -164,7 +171,7 @@ describe('runConsolidation', () => {
     const h = harness();
     const m = await runConsolidation(newManifest(plan()), h.deps);
     expect(h.ent.calls).toEqual([`grant:${TO}`, `revoke:${FROM}`]);
-    expect(await verifyPlan(h.store.db, plan())).toEqual([]);
+    expect(await verifyPlan(h.store.db, plan(), h.deps.files)).toEqual([]);
     expect(h.store.tables.user_team_members[0]).toMatchObject({ user_email: TO, resume_storage_path: `${TO}/resumes/a.pdf` });
     expect(h.store.tables.user_pipeline[0]).toMatchObject({ user_email: TO, owner_email: TO, workspace_id: TO });
     expect(h.fenced).toEqual([[FROM, TO]]);
@@ -178,6 +185,7 @@ describe('runConsolidation', () => {
     await expect(runConsolidation(m, h.deps)).rejects.toThrow();
     expect(m.progress.vault).toBeDefined();
     h.store.tables.user_team_members[0].resume_storage_path = `${TO}/resumes/replaced.pdf`;
+    h.objects.add(`${TO}/resumes/replaced.pdf`);
     await runConsolidation(m, h.deps);
     expect(h.store.tables.user_team_members[0]).toMatchObject({ user_email: TO, resume_storage_path: `${TO}/resumes/replaced.pdf` });
     expect(h.ent.calls.at(-1)).toBe(`revoke:${FROM}`);
@@ -192,6 +200,40 @@ describe('runConsolidation', () => {
     await runConsolidation(m, h.deps);
     expect(h.store.tables.user_pipeline[0]).toMatchObject({ user_email: TO, workspace_id: 'team-ws' });
     expect(h.ent.calls.at(-1)).toBe(`revoke:${FROM}`);
+  });
+
+  it('verify refuses a replacement path that is missing from the bucket or outside the destination Vault', async () => {
+    for (const [path, inBucket] of [[`${TO}/resumes/ghost.pdf`, false], ['someone.else@x.com/resumes/a.pdf', true]] as const) {
+      const h = harness();
+      h.store.failOn('pursuit_documents');
+      const m = newManifest(plan());
+      await expect(runConsolidation(m, h.deps)).rejects.toThrow();
+      h.store.tables.user_team_members[0].resume_storage_path = path;
+      if (inBucket) h.objects.add(path);
+      await expect(runConsolidation(m, h.deps)).rejects.toThrow(/verify failed/);
+      expect(h.ent.calls).not.toContain(`revoke:${FROM}`);
+    }
+  });
+
+  it('an unfinished pipeline step stops on a source row whose workspace changed, instead of overwriting it', async () => {
+    const h = harness();
+    h.store.failOn('user_pipeline');
+    const m = newManifest(plan());
+    await expect(runConsolidation(m, h.deps)).rejects.toThrow();
+    const row = h.store.tables.user_pipeline[0];
+    expect(row.user_email).toBe(FROM);
+    row.workspace_id = 'other-team-ws';
+    await expect(runConsolidation(m, h.deps)).rejects.toThrow(/reconcile by hand/);
+    expect(h.store.tables.user_pipeline[0]).toMatchObject({ user_email: FROM, workspace_id: 'other-team-ws' });
+    expect(h.ent.calls).not.toContain(`revoke:${FROM}`);
+  });
+
+  it('completion needs a confirmed revoke: an unknown source level leaves pro-off unrecorded', async () => {
+    const h = harness({ revokeUnknown: true });
+    const m = newManifest(plan());
+    await expect(runConsolidation(m, h.deps)).rejects.toThrow(/not confirmed revoked/);
+    expect(m.progress['pro-off']).toBeUndefined();
+    expect(m.attempts.at(-1)).toMatchObject({ failedStep: 'pro-off' });
   });
 
   it('a resume keeps targeting the destination added after the first attempt', async () => {
