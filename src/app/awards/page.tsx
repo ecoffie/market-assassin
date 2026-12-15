@@ -25,6 +25,7 @@ import { formatCompanyName as fmtCompanyName } from '@/lib/format-name';
 import { formatMoneyCompact as fmtMoney } from '@/lib/format-money';
 import { recipientSlug } from '@/lib/bigquery/recipients';
 import { awardHref, servableAwardIds } from '@/lib/seo/award-links';
+import { wrongCompanyContractorSlugs } from '@/lib/seo/contractor-wrong-company-links';
 
 const SITE_URL = 'https://getmindy.ai';
 
@@ -82,6 +83,14 @@ export default async function AwardsLanding() {
     throw new SeoTemporarilyUnavailableError('awards landing: award lists not materialized');
   }
   const servableAwards = await servableAwardIds([...largest, ...latest].map((a) => a.award_id));
+
+  // Gate contractor links: a recipient CONFIRMED to redirect to a contractor page named after
+  // a DIFFERENT company (accenture-federal-services-llc -> the Novetta page) renders as plain
+  // text — a link label must match the page it lands on. Cold caches and KV errors fail open;
+  // see contractor-wrong-company-links.ts.
+  const wrongCompany = await wrongCompanyContractorSlugs(
+    [...largest, ...latest].map((a) => recipientSlug(a.recipient_name)),
+  );
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -223,12 +232,18 @@ export default async function AwardsLanding() {
               <tr key={a.award_id} className="hover:bg-(--mp-wash)">
                 <td className="px-4 py-3 text-(--mp-body) whitespace-nowrap">{fmtDate(a.action_date)}</td>
                 <td className="px-4 py-3 max-w-[16rem]">
+                  {wrongCompany.has(recipientSlug(a.recipient_name)) ? (
+                    // Confirmed to land on a sibling company's page: keep the honest label,
+                    // drop the link (see contractor-wrong-company-links.ts).
+                    <span className="text-(--mp-ink) truncate block">{fmtCompanyName(a.recipient_name)}</span>
+                  ) : (
                   <Link
                     href={`/contractors/${recipientSlug(a.recipient_name)}`}
                     className="text-(--mp-ink) hover:text-(--mp-navy-hover) truncate block"
                   >
                     {fmtCompanyName(a.recipient_name)}
                   </Link>
+                  )}
                   {servableAwards.has(a.award_id) ? (
                     // Crawlable award page, linked only when it can serve (see award-links.ts).
                     <Link href={awardHref(a.award_id)} className="text-xs text-(--mp-muted) hover:text-(--mp-navy-hover)">
