@@ -164,7 +164,7 @@ export const FORECAST_AGENCY_IDENTITIES: ForecastAgencyIdentity[] = [
   // Two contradictory records of one agency is how a resolver starts lying; there is exactly one.
   { key: 'DLA', label: 'Defense Logistics Agency', codes: [], coverage: 'none', parentWithData: 'DOD',
     aliases: ['DLA', 'DEFENSE LOGISTICS AGENCY', 'DEFENSE LOGISTICS'],
-    note: 'No DLA forecast feed. DLA demand is covered by the DIBBS RFQ dataset, not agency_forecasts.' },
+    note: 'Mindy holds no DLA forecast rows. DLA Distribution posts a "Business Opportunities Forecast" PDF on dla.mil, but the site refuses automated access (HTTP 403, 2026-12-13), so it is not held. DLA buying demand is covered by the DIBBS RFQ dataset, not agency_forecasts.' },
   { key: 'SOCOM', label: 'U.S. Special Operations Command', codes: [], coverage: 'none', parentWithData: 'DOD',
     aliases: [
       'SOCOM', 'USSOCOM', 'U.S. SPECIAL OPERATIONS COMMAND', 'US SPECIAL OPERATIONS COMMAND',
@@ -174,7 +174,7 @@ export const FORECAST_AGENCY_IDENTITIES: ForecastAgencyIdentity[] = [
     note: 'No SOCOM/USSOCOM forecast publisher in agency_forecasts. DoD coverage is Navy/ONR/NRL/USACE only — not USSOCOM. Alias matching is not coverage.' },
   { key: 'SEC', label: 'Securities and Exchange Commission', codes: [], coverage: 'none',
     aliases: ['SEC', 'SECURITIES AND EXCHANGE COMMISSION', 'SECURITIES AND EXCHANGE'],
-    note: 'No SEC forecast feed. Previously substring-matched 170 "Social SECurity Administration" rows.' },
+    note: 'SEC publishes a public procurement forecast (a PDF of expiring contracts: "SEC FY2027 and Q1 FY2028 Procurement Forecast", sec.gov, dated 2026-11-10) that Mindy does not hold yet, so this is a coverage gap, not an agency that publishes nothing. Previously substring-matched 170 "Social SECurity Administration" rows.' },
 ];
 
 /**
