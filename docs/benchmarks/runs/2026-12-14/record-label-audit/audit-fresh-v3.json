@@ -1,0 +1,1339 @@
+{
+  "meta": {
+    "audit_date": "2026-12-14",
+    "auditor": "Antigravity (non-Claude independent reviewer)",
+    "source_file": "scripts/record-errors-eval/fresh-v3-labels.json",
+    "base_commit": "f87a97909",
+    "blind_protocol": "All cases labelled blind from record fields alone (errors and excluded stripped before reading); blind labels were locked before unblinding and not modified afterward.",
+    "counts": {
+      "total": 66,
+      "agree": 62,
+      "disagree": 4,
+      "audit_excluded": 1,
+      "existing_excluded": 2,
+      "agree_both_error": 10,
+      "agree_both_clean": 51,
+      "agree_both_excluded": 1,
+      "scored_by_both": 64,
+      "scored_by_both_agree": 61,
+      "disagree_error_vs_clean": 3,
+      "disagree_existing_excluded_audit_scored": 1,
+      "disagree_audit_excluded_existing_scored": 0,
+      "same_verdict_error_field_diffs": 1
+    }
+  },
+  "cases": [
+    {
+      "idx": 1,
+      "id": "CONT_AWD_15B31026P00000105_1540_-NONE-_-NONE-",
+      "piid": "15B31026P00000105",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "start_date"
+        ],
+        "reason": "FY26 purchase order explicitly for \"APRIL 1-30, 2026\" records start_date 2025-04-01 (one year early)."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "disagree",
+      "disagreement_type": "existing_clean_audit_error",
+      "field_diff": false
+    },
+    {
+      "idx": 2,
+      "id": "CONT_AWD_SPE4A526F0058_9700_SPE4A125G0009_9700",
+      "piid": "SPE4A526F0058",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Structural support from Boeing for DLA Aviation matches aircraft parts 336413 and airframe components 1560."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 3,
+      "id": "CONT_AWD_W519TC26FA306_9700_W519TC25D2024_9700",
+      "piid": "W519TC26FA306",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Welding equipment delivery order matches 333992/3439."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 4,
+      "id": "CONT_AWD_36C24626P0040_3600_-NONE-_-NONE-",
+      "piid": "36C24626P0040",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Microbiology media supplies from Fisher Scientific match 325413/6550."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 5,
+      "id": "CONT_AWD_1202SC26M1625_12C2_1202SC21T2447_12C2",
+      "piid": "1202SC26M1625",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "USFS wildfire incident order (ORRSF = Rogue River-Siskiyou NF) matches 115310/F003 and Medford OR PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 6,
+      "id": "CONT_AWD_N0010426PNC62_9700_-NONE-_-NONE-",
+      "piid": "N0010426PNC62",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Engine shaft assembly for inert torpedo components (PSC 1355) under nautical/guidance systems 334511 is a defensible Navy torpedo neighbour."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 7,
+      "id": "CONT_AWD_W51AA126FA102_9700_SPRBL123D0011_9700",
+      "piid": "W51AA126FA102",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "naics"
+        ],
+        "reason": "Welding equipment (PSC 3432) coded as Other Electronic Component Manufacturing (334419) instead of Welding Equipment Mfg (333992)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "why": "Welding equipment is coded NAICS 334419 (other electronic component manufacturing), apparently the vehicle default.",
+            "correct": "333992"
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 8,
+      "id": "CONT_AWD_SPE7LX26F02K2_9700_SPE7LX25D0071_9700",
+      "piid": "SPE7LX26F02K2",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Storage battery matches 335910/6140."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 9,
+      "id": "CONT_AWD_12319826F5002_12F2_47QRAA21D002P_4732",
+      "piid": "12319826F5002",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "USDA Farm to School program evaluation support matches 541611/R408."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 10,
+      "id": "CONT_AWD_SPE2D826FAF8P_9700_SPE2DX22D0099_9700",
+      "piid": "SPE2D826FAF8P",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "DLA Pharmaceutical Prime Vendor order to AmerisourceBergen matches 325411/6505."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 11,
+      "id": "CONT_AWD_FA449726FG002_9700_FA449724A0018_9700",
+      "piid": "FA449726FG002",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "naics"
+        ],
+        "reason": "Individual clothing (PSC 8405 Outerwear) coded as Hazardous Waste Collection (562112)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "why": "Individual clothing (men's outerwear) is coded NAICS 562112 hazardous waste collection.",
+            "correct": "315250 / 424350"
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 12,
+      "id": "CONT_AWD_HC102826F0552_9700_N6600119A0120_9700",
+      "piid": "HC102826F0552",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "ServiceNow enterprise software subscription via Carahsoft matches 511210/7A21."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 13,
+      "id": "CONT_AWD_36C24926P0033_3600_-NONE-_-NONE-",
+      "piid": "36C24926P0033",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Abbott St. Jude EnSite system service agreement matches maintenance PSC J065; OEM medical instrument NAICS 339112 is a defensible neighbour."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 14,
+      "id": "CONT_AWD_SPE2D826FDV45_9700_SPE2DX22D0010_9700",
+      "piid": "SPE2D826FDV45",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "DLA Pharmaceutical Prime Vendor order to AmerisourceBergen matches 325411/6505."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 15,
+      "id": "CONT_AWD_W911PT26FA161_9700_47QTCA18D007V_4732",
+      "piid": "W911PT26FA161",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "Microsoft 365 support services coded as administrative Word Processing/Typing (R607) instead of IT support (DA01/DF01)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "Microsoft 365 IT support services are coded PSC R607 word processing/typing.",
+            "correct": "DA01 / D399 IT support"
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 16,
+      "id": "CONT_AWD_SPE30026F293Z_9700_SPE30022DA000_9700",
+      "piid": "SPE30026F293Z",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "naics"
+        ],
+        "reason": "Frozen beef brisket coded as Commercial Bakeries (311812)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "why": "Frozen beef brisket is coded NAICS 311812 commercial bakeries.",
+            "correct": "311612 / 424470"
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 17,
+      "id": "CONT_AWD_75H71126FLA003_7527_75H71125A00038_7527",
+      "piid": "75H71126FLA003",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "IHS Lawton Field Office funding to Lawton Septic Tank & Storm Shelter matches 237110/Y1ND and Lawton OK PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 18,
+      "id": "CONT_AWD_15BGCS26F41500001_1540_15B41521D00000001_1540",
+      "piid": "15BGCS26F41500001",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Cosmetology occupational training instructor from St. Paul Technical College matches 611210/U009 and Sandstone MN PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 19,
+      "id": "CONT_AWD_1202SC26M0661_12C2_1202SC24T2403_12C2",
+      "piid": "1202SC26M0661",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "USFS wildfire incident order (UTFIF = Fishlake NF, UT) matches 115310/F003 and Monroe UT PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 20,
+      "id": "CONT_AWD_47QMCA26F0QU2_4732_47QMCA24D000H_4732",
+      "piid": "47QMCA26F0QU2",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Ambulance cab chassis with modular body from REV Ambulance Group matches 336211 and defensible truck chassis PSC 2320."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 21,
+      "id": "CONT_AWD_N0016726F1036_9700_N0016724D0015_9700",
+      "piid": "N0016726F1036",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "UST automatic tank gauge and leak detection replacement at ARD Bayview (ID) matches 236220/Y1HB and Bayview ID PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 22,
+      "id": "CONT_AWD_N0002426F8145_9700_N0002422D6404_9700",
+      "piid": "N0002426F8145",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Tomahawk weapon system R&D at JHU APL matches 541715/AC32 and Laurel MD PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 23,
+      "id": "CONT_AWD_1202SC26M0023_12C2_1202SC22T2306_12C2",
+      "piid": "1202SC26M0023",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "USFS wildfire incident order (WAOWF = Okanogan-Wenatchee NF) matches 115310/F003 and Wenatchee WA PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 24,
+      "id": "CONT_AWD_SPE2D826F0DPG_9700_SPE2DX22D0129_9700",
+      "piid": "SPE2D826F0DPG",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "DLA Pharmaceutical Prime Vendor order to AmerisourceBergen matches 325411/6505."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 25,
+      "id": "CONT_AWD_SPE8EL26FW1VN_9700_SPE8EJ21D0022_9700",
+      "piid": "SPE8EL26FW1VN",
+      "blind_label": {
+        "verdict": "uncertain",
+        "fields": [],
+        "reason": "\"12FT RANGE AND HARDWARE KIT JACKSONVILLE\" under vehicle-default 4220 (Marine Lifesaving/Diving) is cryptic and cannot be verified without external catalog context."
+      },
+      "existing_label": {
+        "verdict": "excluded",
+        "errors": [],
+        "excluded": "'12FT RANGE AND HARDWARE KIT' is ambiguous (cooking range vs other); cannot tell whether PSC 4220 fits."
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 26,
+      "id": "CONT_AWD_N0038326PLA17_9700_-NONE-_-NONE-",
+      "piid": "N0038326PLA17",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Slat box assembly from Boeing matches aircraft parts 336413 and airframe components 1560."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 27,
+      "id": "CONT_AWD_SPE30026F1XBU_9700_SPE30024DA050_9700",
+      "piid": "SPE30026F1XBU",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "naics"
+        ],
+        "reason": "Frozen raw boneless beef ribeye roll steaks coded as Perishable Prepared Food Manufacturing (311991; boxed/cut beef is 311612)."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "disagree",
+      "disagreement_type": "existing_clean_audit_error",
+      "field_diff": false
+    },
+    {
+      "idx": 28,
+      "id": "CONT_AWD_SPE8EN26PZ007_9700_-NONE-_-NONE-",
+      "piid": "SPE8EN26PZ007",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Memorandum book matches stationery manufacturing 322230 and PSC 7530."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 29,
+      "id": "CONT_AWD_68HE0826F0067_6800_68HE0820D0001_6800",
+      "piid": "68HE0826F0067",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "EPA Region 8 CERCLA response support matches 541620/R429 and Denver CO PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 30,
+      "id": "CONT_AWD_SPE8E926P0425_9700_-NONE-_-NONE-",
+      "piid": "SPE8E926P0425",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Air cooling coil matches 333415/4130."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 31,
+      "id": "CONT_AWD_70FBR426C00000006_7022_-NONE-_-NONE-",
+      "piid": "70FBR426C00000006",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "FEMA armed security guard services in South Carolina match 561612/S206 and Columbia SC PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 32,
+      "id": "CONT_AWD_95170026K0026_9568_95170022A0349_9568",
+      "piid": "95170026K0026",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "USAGM global journalist stringers/news production matches News Syndicates 519110 and R426."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 33,
+      "id": "CONT_AWD_SPE7L326P1500_9700_-NONE-_-NONE-",
+      "piid": "SPE7L326P1500",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Intake air cleaner matches engine equipment 333618 and PSC 2940."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 34,
+      "id": "CONT_AWD_123J1426F0577_12K2_123J1425D0057_12K2",
+      "piid": "123J1426F0577",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Canned cream-style and whole-kernel corn for USDA donations match 311421/8915."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 35,
+      "id": "CONT_AWD_36C26226P1140_3600_-NONE-_-NONE-",
+      "piid": "36C26226P1140",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Operating room tables for VA match 339112/6515."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 36,
+      "id": "CONT_AWD_SPE7L326F0011_9700_SPRMM123GWP06_9700",
+      "piid": "SPE7L326F0011",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Proximity switch matches PSC 5930 and defensible defense-platform NAICS 336413."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 37,
+      "id": "CONT_AWD_FA568226F0001_9700_FA568226A0002_9700",
+      "piid": "FA568226F0001",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "57 RQS (Aviano, Italy) jump saturation flight training matches 611512/U008 and Italy PoP."
+      },
+      "existing_label": {
+        "verdict": "excluded",
+        "errors": [],
+        "excluded": "Jump training could be performed at the vendor's Arizona site or at the unit's base in Italy; cannot tell which POP is right."
+      },
+      "agreement": "disagree",
+      "disagreement_type": "existing_excluded_audit_clean",
+      "field_diff": false
+    },
+    {
+      "idx": 38,
+      "id": "CONT_AWD_SPE7M426P1919_9700_-NONE-_-NONE-",
+      "piid": "SPE7M426P1919",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Compressor rotor shafts match 333912/4310."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 39,
+      "id": "CONT_AWD_15B50826P00000095_1540_-NONE-_-NONE-",
+      "piid": "15B50826P00000095",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "naics",
+          "psc",
+          "dates"
+        ],
+        "reason": "Emergency ambulance services coded as Hospitals (622110) and Managed Healthcare (Q201) instead of Ambulance Services (621910/V225), and single-day dates 2026-03-11 contradict Oct 1, 2025 - Sep 30, 2026 period."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "why": "Emergency ambulance transport is coded NAICS 622110 general hospitals.",
+            "correct": "621910"
+          },
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "Emergency ambulance transport is coded PSC Q201 managed healthcare.",
+            "correct": "V225 ambulance service"
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": true
+    },
+    {
+      "idx": 40,
+      "id": "CONT_AWD_W912GB26FA099_9700_W912GB25D0013_9700",
+      "piid": "W912GB26FA099",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Construction phase A/E services in Norway match 541330/C219 and Norway PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 41,
+      "id": "CONT_AWD_47QMCA26F144L_4732_47QMCA23D000G_4732",
+      "piid": "47QMCA26F144L",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "6X4 dump truck (54-60k GVWR) matches heavy-duty truck manufacturing 336120/2320."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 42,
+      "id": "CONT_AWD_75H71126F27069_7527_75H71122A00161_7527",
+      "piid": "75H71126F27069",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Pharmaceutical supplies via McKesson match 424210/6505."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 43,
+      "id": "CONT_AWD_95C67826P0145_9534_-NONE-_-NONE-",
+      "piid": "95C67826P0145",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc",
+          "naics"
+        ],
+        "reason": "DC Court fire alarm inspections, preventive maintenance, and assessments coded as alarm hardware (6350) and building construction (236220) instead of maintenance/inspection service (J063/561621)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "Fire alarm inspection and preventive maintenance services are coded under product PSC 6350 (alarm systems).",
+            "correct": "J063 / H363"
+          },
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "why": "Fire alarm inspection and maintenance is coded NAICS 236220 commercial building construction.",
+            "correct": "561621 / 238210"
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 44,
+      "id": "CONT_AWD_15DDHQ26F00000513_1524_15DDHQ26D00000001_1524",
+      "piid": "15DDHQ26F00000513",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "DEA IT/comms maintenance & support (LIMA M&S) under 334290/7A21 has no clear contradiction (maintenance on 7xxx is not an error per standard)."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 45,
+      "id": "CONT_AWD_FA830726PB058_9700_-NONE-_-NONE-",
+      "piid": "FA830726PB058",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "Cisco network switch spares coded as Misc Alarm, Signal, and Security Detection Systems (6350) instead of IT networking hardware (7D20/7025)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "Cisco network switch spares are coded PSC 6350 alarm/security detection systems.",
+            "correct": "7B21 / 5895"
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 46,
+      "id": "CONT_AWD_SPE2D626F6W3V_9700_SPE2DE24D0014_9700",
+      "piid": "SPE2D626F6W3V",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Leica BOND RXm pathology/research staining module matches lab equipment 6640 and medical/lab wholesaler 423450."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 47,
+      "id": "CONT_AWD_SPE8E826V0576_9700_-NONE-_-NONE-",
+      "piid": "SPE8E826V0576",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Desiccant dehumidifier matches PSC 4440 and defensible industrial drying/heating NAICS 333994."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 48,
+      "id": "CONT_AWD_36C24826N0923_3600_36F79726D0124_3600",
+      "piid": "36C24826N0923",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Bioness Vector gait and safety rehab system matches 334510/6515."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 49,
+      "id": "CONT_AWD_SPE7M526P0718_9700_-NONE-_-NONE-",
+      "piid": "SPE7M526P0718",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Acoustical headset matches 334310/5965."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 50,
+      "id": "CONT_AWD_SPE2D826F23R1_9700_SPE2DX22D0069_9700",
+      "piid": "SPE2D826F23R1",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "DLA Pharmaceutical Prime Vendor order to AmerisourceBergen matches 325411/6505."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 51,
+      "id": "CONT_AWD_SPE2D826F07P3_9700_SPE2DX22D0069_9700",
+      "piid": "SPE2D826F07P3",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "DLA Pharmaceutical Prime Vendor order to AmerisourceBergen matches 325411/6505."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 52,
+      "id": "CONT_AWD_75N99026F00018_7529_75N99024D00011_7529",
+      "piid": "75N99026F00018",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "NIH small construction/repair JOC funding matches 236220/Y1JZ and Bethesda MD PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 53,
+      "id": "CONT_AWD_SPE30026F0WKP_9700_SPE30022DA000_9700",
+      "piid": "SPE30026F0WKP",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "naics"
+        ],
+        "reason": "Frozen chicken breast fillets coded as Commercial Bakeries (311812)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "naics",
+            "why": "Chicken breast fillets are coded NAICS 311812 commercial bakeries.",
+            "correct": "311615 / 424470"
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 54,
+      "id": "CONT_AWD_N6893626P5016_9700_-NONE-_-NONE-",
+      "piid": "N6893626P5016",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "OrCAD software renewal matches 513210/7A21."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 55,
+      "id": "CONT_AWD_SPE30026FXGZM_9700_SPE30024DA054_9700",
+      "piid": "SPE30026FXGZM",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "naics"
+        ],
+        "reason": "Frozen raw boneless beef strip steaks coded as Perishable Prepared Food Manufacturing (311991; boxed/cut beef is 311612)."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "disagree",
+      "disagreement_type": "existing_clean_audit_error",
+      "field_diff": false
+    },
+    {
+      "idx": 56,
+      "id": "CONT_AWD_SPRTA126P0052_9700_-NONE-_-NONE-",
+      "piid": "SPRTA126P0052",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "C-130 linear direct valve matches aircraft parts 336413 and powered valves 4810."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 57,
+      "id": "CONT_AWD_W31P4Q26F0167_9700_W31P4Q25D0004_9700",
+      "piid": "W31P4Q26F0167",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "DEVCOM AVMC R&D software engineering support at UAH matches 541715/AJ11 and Huntsville AL PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 58,
+      "id": "CONT_AWD_W912P926FA027_9700_W912P920D0024_9700",
+      "piid": "W912P926FA027",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc",
+          "pop"
+        ],
+        "reason": "Hydrographic survey and GIS mapping of the Minnesota River coded as Landscaping/Interior Layout (C211) and given Houston, TX PoP (vendor HQ) instead of Minnesota."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "Hydrographic survey and GIS mapping is coded PSC C211 landscaping/interior layout design.",
+            "correct": "R404 / C219"
+          },
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_city",
+            "why": "On-site hydro survey of the Minnesota River is recorded at the vendor's Houston office.",
+            "correct": "Minnesota River, MN"
+          },
+          {
+            "field": "place_of_performance",
+            "wrong_field": "pop_state",
+            "why": "On-site hydro survey of the Minnesota River is recorded in TX instead of MN.",
+            "correct": "MN"
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 59,
+      "id": "CONT_AWD_SPE2D826F0AUM_9700_SPE2DX22D0129_9700",
+      "piid": "SPE2D826F0AUM",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "DLA Pharmaceutical Prime Vendor order to AmerisourceBergen matches 325411/6505."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 60,
+      "id": "CONT_AWD_W9126G26PA001_9700_-NONE-_-NONE-",
+      "piid": "W9126G26PA001",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Mail room services at Dallas/Fort Worth federal buildings under 491110/R602 are defensible mail/courier neighbours with Fort Worth TX PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 61,
+      "id": "CONT_AWD_36C26226P1697_3600_-NONE-_-NONE-",
+      "piid": "36C26226P1697",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Medical/dental delivery units for VA match 339112/6515."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 62,
+      "id": "CONT_AWD_SPE8EL26F10GM_9700_SPE8EJ21D0020_9700",
+      "piid": "SPE8EL26F10GM",
+      "blind_label": {
+        "verdict": "error",
+        "fields": [
+          "psc"
+        ],
+        "reason": "CMW wideband radio communication tester coded as Marine Lifesaving and Diving Equipment (4220) instead of electronic test equipment (6625)."
+      },
+      "existing_label": {
+        "verdict": "error",
+        "errors": [
+          {
+            "field": "codes",
+            "wrong_field": "psc",
+            "why": "A wideband radio communication tester is coded PSC 4220 marine lifesaving and diving equipment, a vehicle default.",
+            "correct": "6625"
+          }
+        ],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 63,
+      "id": "CONT_AWD_HDTRA126FE040_9700_HDTRA124D0003_9700",
+      "piid": "HDTRA126FE040",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "DTRA RDT&E of test articles matches 541715/AC33."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 64,
+      "id": "CONT_AWD_36C26126N0142_3600_36C26121D0019_3600",
+      "piid": "36C26126N0142",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "VA housing support specialist at Swords to Plowshares matches 624229/G099 and San Francisco CA PoP."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 65,
+      "id": "CONT_AWD_SPE4A626P5145_9700_-NONE-_-NONE-",
+      "piid": "SPE4A626P5145",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Special cable assembly matches electric power/distribution equip 6150 and defensible electrical equipment NAICS 335311."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    },
+    {
+      "idx": 66,
+      "id": "CONT_AWD_SPE1C126F1018_9700_SPE1C121D1492_9700",
+      "piid": "SPE1C126F1018",
+      "blind_label": {
+        "verdict": "clean",
+        "fields": [],
+        "reason": "Athletes socks from Special T Hosiery Mills match 315110 and defensible special-purpose clothing PSC 8415."
+      },
+      "existing_label": {
+        "verdict": "clean",
+        "errors": [],
+        "excluded": null
+      },
+      "agreement": "agree",
+      "disagreement_type": null,
+      "field_diff": false
+    }
+  ]
+}

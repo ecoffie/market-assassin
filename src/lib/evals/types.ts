@@ -51,6 +51,10 @@ export interface CaseOutcome {
   error?: string | null;
   /** Registered check results (checks/registry.ts). Absent when no check ran. */
   checks?: CheckResult[];
+  /** Checks that could not be decided on this turn (e.g. figures behind a cut tool result): `id: detail`. */
+  not_applicable?: string[];
+  /** The answer hit its token limit and was cut off (finish_reason 'length'). Counted per config, never hidden. */
+  truncated?: true;
 }
 
 export interface SuiteContext {
@@ -115,6 +119,10 @@ export interface CaseResult extends CaseOutcome {
   held_out: boolean;
   runs: number;
   passes: number;
+  /** Runs that had at least one undecided (n/a) check. */
+  na_runs?: number;
+  /** Runs whose answer was cut off at its token limit. */
+  truncated_runs?: number;
 }
 
 export interface SuiteRun {

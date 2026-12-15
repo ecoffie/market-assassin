@@ -38,7 +38,9 @@ export interface TrajectoryExpect {
   horizons?: boolean;
 }
 
-export interface Assertion { id: string; pass: boolean; detail: string }
+/** `na`: the check could not be decided (e.g. the evidence was cut). It does not fail the case, feeds no blocker axis
+ * (the axis stays unknown) and is reported as n/a in the outcome, trace and summary. */
+export interface Assertion { id: string; pass: boolean; detail: string; na?: true }
 
 /** Exported for the harness (its first-value check uses the same definitions as this grader). */
 export const P2_QUALIFICATION = /\b(UEI|CAGE|clearance|FCL|certifi\w*|set-?asides?|8\(a\)|SDVOSB|VOSB|WOSB|EDWOSB|HUBZone|socioeconomic|small[- ]business (status|size)|contract vehicles?|GSA schedule)\b/i;

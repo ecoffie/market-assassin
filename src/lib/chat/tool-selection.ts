@@ -271,7 +271,7 @@ export function filterToolsForTurn<T extends { function?: Record<string, unknown
  * (re-run 2026-12-13: forcing find made std:action-weekly-alerts list bids and never set the alert, 0/3).
  */
 export const RECURRING_DELIVERY_SIGNAL =
-  /\b(every\s+(?:day|week|weekday|morning|month|monday|tuesday|wednesday|thursday|friday)|each\s+(?:day|week|morning|month)|weekly|daily|monthly|alerts?\s+(?:me|for|when|on)|set\s+(?:up\s+)?(?:an?\s+)?alerts?|notify\s+me|email\s+me|keep\s+me\s+(?:posted|updated)|subscribe|save\s+(?:this|the|my|a)\s+search|whenever\s+(?:a\s+)?new|as\s+(?:soon\s+as\s+)?new)\b/i;
+  /\b(every\s+(?:day|week|weekday|morning|month|monday|tuesday|wednesday|thursday|friday)|each\s+(?:day|week|morning|month)|(?:weekly|daily|monthly)\s+(?:alerts?|e-?mails?|digests?|updates?|notifications?|summar(?:y|ies)|reports?)|(?:send|e-?mail|text)\s+(?:me|us)\b[^.?!]{0,60}\b(?:weekly|daily|monthly)\b|alerts?\s+(?:me|for|when|on)|set\s+(?:up\s+)?(?:an?\s+)?alerts?|notify\s+me|email\s+me|keep\s+me\s+(?:posted|updated)|subscribe|save\s+(?:this|the|my|a)\s+search|whenever\s+(?:a\s+)?new|as\s+(?:soon\s+as\s+)?new)\b/i;
 
 export function isRecurringDeliveryRequest(customerText: string): boolean {
   return RECURRING_DELIVERY_SIGNAL.test(String(customerText || ''));
@@ -286,7 +286,11 @@ export const SCHEDULE_TOOL = 'schedule_market_search';
  * existing alert (update/stop/pause/cancel/delete) never match.
  */
 const ALERT_SETUP_SIGNAL =
-  /^\s*(?:please\s+|can\s+you\s+|could\s+you\s+)?(?:(?:send|email|text)\s+me\b.*\b(?:every|each|weekly|daily|monthly|when|whenever|as\s+soon\s+as)\b|(?:alert|notify)\s+me\b|set\s+(?:me\s+)?up\s+(?:an?\s+|with\s+)?(?:\w+\s+)?alerts?\b|set\s+(?:an?\s+)?(?:\w+\s+)?alerts?\b|save\s+(?:this|the|my)\s+search\b|keep\s+me\s+(?:posted|updated)\b)/i;
+  /(?:^|[.!?;:\-\u2013\u2014]\s*|\b(?:and|so)\s+)(?:please\s+|can\s+you\s+|could\s+you\s+)?(?:(?:i\s+(?:want|need|would\s+like)|i'd\s+like|create|make|add)\s+(?:me\s+)?(?:an?\s+)?(?:weekly\s+|daily\s+|monthly\s+|new\s+)?(?:e-?mail\s+)?alerts?\b|(?:send|email|text)\s+me\b.*\b(?:every|each|weekly|daily|monthly|when|whenever|as\s+soon\s+as)\b|(?:alert|notify)\s+me\b|set\s+(?:me\s+)?up\s+(?:an?\s+|with\s+)?(?:\w+\s+)?alerts?\b|set\s+(?:an?\s+)?(?:\w+\s+)?alerts?\b|save\s+(?:this|the|my)\s+search\b|keep\s+me\s+(?:posted|updated)\b)/i;
+/** Alert asks the market-search alert cannot answer: one notice (amendments), a bill, a pursuit or a document being
+ * written, or recompetes (schedule_market_search emails new notices only). Neon review 2026-12-13. */
+const NOT_A_MARKET_ALERT =
+  /\b(ndaa|bills?|law(?!\s+enforcement)|legislation|congress|signed|pursuits?|(?:my|our|the|this)\s+pipeline\b(?!\s+(?:construction|inspection|maintenance|repair|installation|work|projects?|contracts?|bids?|services?))|capability statement|(?:my|our|the|this)\s+proposals?|draft\w*|when you(?:'re| are)?\s+(?:done|finish\w*)|amendments?)\b/i;
 const ALERT_CHANGE_OR_HOWTO = /\b(how\s+(?:do|can|would)\s+i|update|change|edit|stop|pause|cancel|delete|remove|unsubscribe|turn\s+off)\b/i;
 
 /**
@@ -297,6 +301,7 @@ const ALERT_CHANGE_OR_HOWTO = /\b(how\s+(?:do|can|would)\s+i|update|change|edit|
 export function scheduleToolForcedForTurn(customerText: string, offeredToolNames: readonly string[]): typeof SCHEDULE_TOOL | null {
   const t = String(customerText || '');
   if (!ALERT_SETUP_SIGNAL.test(t) || ALERT_CHANGE_OR_HOWTO.test(t)) return null;
+  if (hasSolicitationId(t) || NOT_A_MARKET_ALERT.test(t) || EXPIRING_SIGNAL.test(t)) return null;
   return offeredToolNames.includes(SCHEDULE_TOOL) ? SCHEDULE_TOOL : null;
 }
 
@@ -314,7 +319,9 @@ export function alertsNoteForTurn(
   appActionOwnsAlerts = false,
 ): string | null {
   const t = String(customerText || '');
-  if (!isRecurringDeliveryRequest(t) && !ALERT_SETUP_SIGNAL.test(t)) return null;
+  // A change to an existing alert still gets the page-action guidance (map.update_alert); a one-off delivery does not.
+  const changesAnAlert = ALERT_CHANGE_OR_HOWTO.test(t) && /\balerts?\b/i.test(t) && isRecurringDeliveryRequest(t);
+  if (!isAlertAsk(t) && !changesAnAlert) return null;
   if (offeredToolNames.includes(SCHEDULE_TOOL)) return null;
   if (appActionOwnsAlerts && offeredToolNames.includes('propose_app_action')) {
     return 'ALERTS on this page: schedule_market_search is not available here. Set up or change an alert only by'
@@ -325,6 +332,61 @@ export function alertsNoteForTurn(
     + ' Say plainly that you can\'t set it up from here, answer the rest of the ask, and never write a tool name in the answer.';
 }
 
+/**
+ * Delivery wording that sets up an alert without being phrased as an instruction the setup signal knows:
+ * "weekly alerts for HVAC", "new bids every Monday", "as soon as new work posts". A one-off delivery ("email me the
+ * top 5 results as a list") is not here: RECURRING_DELIVERY_SIGNAL is broader on purpose (it keeps find unforced) and
+ * must not decide that an alert was asked for.
+ */
+const SCHEDULED_NEW_WORK_SIGNAL =
+  /\b(?:(?:weekly|daily|monthly)\s+alerts?|alerts?\s+(?:me|us|for|when|on)\b|(?:every|each)\s+(?:day|week|weekday|morning|month|monday|tuesday|wednesday|thursday|friday)\b[^.?!]{0,80}\b(?:new|bids?|opportunit\w*|solicitations?|rfps?)\b|\b(?:new|bids?|opportunit\w*|solicitations?|rfps?)\b[^.?!]{0,80}\b(?:every|each)\s+(?:day|week|weekday|morning|month|monday|tuesday|wednesday|thursday|friday)\b|(?:whenever|as\s+soon\s+as)\s+(?:a\s+)?new\b|subscribe\s+me\b)/i;
+
+/** "Email me when you finish…": a one-off delivery of something being made now, not a standing alert. */
+const DELIVERY_WHEN_DONE = /\bwhen\s+you(?:'re|\s+are)?\s+(?:done|finish\w*|ready)\b/i;
+
+/**
+ * A real alert or saved-search setup ask: an instruction to start sending new work (ALERT_SETUP_SIGNAL, or scheduled
+ * new-work wording). A one-off delivery ("email me the top 5 results") and a how-to or a change to an existing alert
+ * are not setup asks.
+ */
+export function isAlertAsk(customerText: string): boolean {
+  const t = String(customerText || '');
+  if (ALERT_CHANGE_OR_HOWTO.test(t) || DELIVERY_WHEN_DONE.test(t)) return false;
+  return ALERT_SETUP_SIGNAL.test(t) || SCHEDULED_NEW_WORK_SIGNAL.test(t);
+}
+
+/**
+ * Answer-step guard (Neon review 2026-12-13): on an alert ask where no alert write succeeded this turn (the planner
+ * skipped schedule_market_search, it failed, or no planner ran), the answer must not say an alert was set up. A
+ * proposed app action (map.save_search) that the customer still has to confirm is not a created alert either.
+ *
+ * `scheduleToolUnavailable` says alertsNoteForTurn already put its own note on this turn because the tool was not
+ * offered: 'unavailable' (it already says plainly that no alert can be set up from here, so nothing more is added)
+ * or 'app_action' (the page's own action owns the write: never "offer to set it up" through a tool that is not there).
+ */
+export function alertAnswerNote(
+  customerText: string,
+  executions: ReadonlyArray<{ tool: string; status: string }>,
+  scheduleToolUnavailable: 'unavailable' | 'app_action' | null = null,
+): string | null {
+  if (!isAlertAsk(customerText)) return null;
+  if (executions.some((e) => e.tool === SCHEDULE_TOOL && e.status === 'success')) return null;
+  if (scheduleToolUnavailable === 'unavailable') return null;
+  const proposed = executions.some((e) => e.tool === 'propose_app_action' && e.status === 'success');
+  if (proposed) return 'ALERT STATUS: no alert has been created yet. Say the alert is ready for them to confirm on the page; do not say it is set up.';
+  if (scheduleToolUnavailable === 'app_action') return 'ALERT STATUS: no alert has been created or proposed in this turn. Do not say one was set up.';
+  return 'ALERT STATUS: no alert was created in this turn. Do not say one was set up. Say plainly that it is not set up yet and offer to set it up.';
+}
+
+/**
+ * Asks that classify CURRENT_FIND on a loose word (current, active, open, RFP) but want something other than a list of
+ * work: a person, the customer's own pipeline, a definition. They are never forced to find (OPP_INTENT may still
+ * require some tool). Neon review 2026-12-13: "Who is the current contracting officer at Fort Bragg?", "Show me my
+ * active pursuits", "What is the difference between an RFP and an RFQ?".
+ */
+const NOT_A_FIND_ASK =
+  /\b(contracting officers?|contacts?|points? of contact|poc|who(?:'s| is| are)|my (?:pipeline|pursuits?|saved|account|alerts?|documents?)|our (?:pipeline|pursuits?|registration|account)|pursuits?|difference between|mean(?:s|ing)?)\b/i;
+
 export function findToolForcedForTurn(
   offer: Pick<ReturnType<typeof filterToolsForTurn>, 'intent' | 'openOnly' | 'federalMarketProfile' | 'marketResearch'>,
   offeredToolNames: readonly string[],
@@ -332,6 +394,8 @@ export function findToolForcedForTurn(
 ): typeof FIND_TOOL | null {
   if (offer.intent !== 'CURRENT_FIND' || offer.openOnly || offer.federalMarketProfile || offer.marketResearch) return null;
   if (isRecurringDeliveryRequest(customerText)) return null;
+  const t = String(customerText || '');
+  if ((OTHER_ASK_SIGNAL.test(t) || NOT_A_FIND_ASK.test(t)) && !FIND_PHRASE_SIGNAL.test(t)) return null;
   return offeredToolNames.includes(FIND_TOOL) ? FIND_TOOL : null;
 }
 
