@@ -10,7 +10,8 @@
  *   (title applies to name flags only, orderfree to name and office flags; person flags keep their own rules)
  *   shout     in a heading or a line with no lower-case letter, an all-caps word inside a run of three or more
  *             is emphasis, not an acronym ("ONE QUESTION TO SHARPEN THE HUNT");
- *   alias     an installation renamed in 2023 or 2025 is the same place under either name (Fort Liberty = Fort Bragg).
+ *   alias     an installation renamed in 2023 or 2025 is the same place under either name (Fort Liberty = Fort Bragg);
+ *             never for a company name ("Fort Bragg Services LLC" is not "Fort Liberty Services LLC").
  * Measured on archived answers (P4d): same answers caught (build 38/43, held back 32/32); false alarms on clean answers
  * 33.2% -> 20.0% (build) and 42.1% -> 34.6% (held back). Code only, no model; identifier and vehicle flags untouched.
  */
@@ -58,6 +59,8 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
   if (!words.length) return null;
   if (words.every((w) => CATEGORY.has(w)) && !HEAD.has(words[words.length - 1])) return 'category';
   const gn = ` ${norm(grounding)} `;
+  // A company: word order and full spelling tell companies apart, so neither orderfree nor alias applies (Codex).
+  const company = words.some((w) => LEGAL.has(w)) || COMPANY_TAIL.test(words[words.length - 1]) || /\bl l c\b/.test(norm(name));
   // Only a name flag is exempted below: person and office flags keep their own same-record rules (Codex review of
   // #3489: "John Doe" from two contacts in one field; "Small Business Office at Fort Bragg" from two records).
   const isName = m[1] === 'name';
@@ -66,7 +69,7 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
   const docTitle = (p: string) => generic(p) && norm(p).split(' ').some((w) => DOC.has(w));
   // A document title: it opens with a document word ("Market Report for <customer>"), the rest grounded or generic.
   if (isName && parts.length > 1 && docTitle(parts[0]) && parts.slice(1).every((p) => generic(p) || gn.includes(` ${norm(p)} `))) return 'title';
-  if ((isName || m[1] === 'office') && words.length >= 2 && !words.some((w) => LEGAL.has(w)) && !COMPANY_TAIL.test(words[words.length - 1]) && !/\bl l c\b/.test(norm(name)) && (fields ?? fieldsOf(evidence)).some((f) => words.every((w) => f.includes(` ${w} `)))) return 'orderfree';
+  if ((isName || m[1] === 'office') && words.length >= 2 && !company && (fields ?? fieldsOf(evidence)).some((f) => words.every((w) => f.includes(` ${w} `)))) return 'orderfree';
   if (m[1] === 'acronym' && /^[A-Z0-9&]+$/.test(name)) {
     // Only a heading or a line with no lower-case letter is emphasis; "Contact the USACE NWD POC." is prose (Codex).
     const shouted = answer.split('\n').filter((l) => /^\s*#/.test(l) || !/[a-z]/.test(l));
@@ -75,7 +78,7 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
   }
   // Word-bounded: "fort lee" never matches inside "fort leeds" (Max review of #3489).
   const n = ` ${norm(name)} `;
-  for (const set of ALIASES) for (const a of set) {
+  if (!company) for (const set of ALIASES) for (const a of set) {
     if (n.includes(` ${a} `) && set.some((b) => b !== a && gn.includes(n.replace(` ${a} `, ` ${b} `)))) return 'alias';
   }
   return null;

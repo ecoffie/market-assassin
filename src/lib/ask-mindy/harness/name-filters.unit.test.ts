@@ -56,6 +56,9 @@ describe('falseNameFlag: each filter', () => {
   it('alias: a renamed installation is grounded by its other name', () => {
     expect(falseNameFlag(flag('name', 'Fort Liberty'), '', EV, EV)).toBe('alias');
     expect(falseNameFlag(flag('name', 'Fort Cavazos'), '', EV, EV)).toBeNull();
+    const co = '{"awardee":"Fort Bragg Services LLC","office":"MICC FORT BRAGG"}';
+    expect(falseNameFlag(flag('name', 'Fort Liberty Services LLC'), '', co, co)).toBeNull();
+    expect(falseNameFlag(flag('name', 'Fort Liberty Services'), '', co, co)).toBeNull();
     const lee = '{"office":"FORT LEE CONTRACTING"}';
     expect(falseNameFlag(flag('name', 'Fort Gregg-Adams'), '', lee, lee)).toBe('alias');
     expect(falseNameFlag(flag('name', 'Fort Leeds Depot'), '', lee, lee)).toBeNull();
