@@ -83,6 +83,14 @@ describe('PSC prefixes (Codex P2)', () => {
     expect(typed).toEqual({ naics: [], psc: ['R6'] });
     expect(dropUntypedCodes({ state: 'GA', psc: 'R699' }, typed, 'Who buys work under PSC R6 in Georgia?').dropped).toEqual([]);
   });
+  it('reads letter-only PSC prefixes typed in capitals and stops at the next word', () => {
+    const typed = customerTypedCodes('Who buys work under PSC DA in Georgia?');
+    expect(typed).toEqual({ naics: [], psc: ['DA'] });
+    expect(dropUntypedCodes({ state: 'GA', psc: 'DA01' }, typed, 'Who buys work under PSC DA in Georgia?').dropped).toEqual([]);
+    expect(customerTypedCodes('PSC R and DA10')).toEqual({ naics: [], psc: ['R', 'DA10'] });
+    expect(customerTypedCodes('psc da01 please')).toEqual({ naics: [], psc: ['DA01'] });
+    expect(customerTypedCodes('what psc is janitorial')).toEqual({ naics: [], psc: [] });
+  });
   it('a one-digit NAICS token is not a code', () => {
     expect(customerTypedCodes('NAICS 5 things')).toEqual({ naics: [], psc: [] });
   });

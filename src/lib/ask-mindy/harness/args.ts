@@ -44,19 +44,26 @@ function inEvidence(code: string, evidence: string): boolean {
 export interface TypedCodes { naics: string[]; psc: string[] }
 
 /**
- * NAICS/PSC codes the customer typed after the word NAICS or PSC, including prefixes ("NAICS 5617", "PSC R6"):
- * interpretCapabilityNaics returns six-digit NAICS codes only, and tools such as get_buying_offices match PSC prefixes.
+ * NAICS/PSC codes the customer typed after the word NAICS or PSC, including prefixes ("NAICS 5617", "PSC R6",
+ * "PSC DA"): interpretCapabilityNaics returns six-digit NAICS codes only, and tools such as get_buying_offices match
+ * PSC prefixes, letter-only ones included (normalizePscPrefixes). A list ends at the first token that is not a code,
+ * and a letter-only token counts only when typed in capitals, so "PSC DA in Georgia" reads DA and stops at "in".
  */
 export function customerTypedCodes(text: string): TypedCodes {
   const out: TypedCodes = { naics: [], psc: [] };
-  const re = /\b(naics|psc)\b(?:\s*codes?)?\s*[:#]?\s*((?:[A-Z]?\d[A-Z0-9]{0,5}(?:\s*(?:,|\/|and|or)\s*|\s+)?)+)/gi;
+  const re = /\b(naics|psc)\b(?:\s*codes?)?\s*[:#]?\s*((?:(?:[A-Z]{1,2}[A-Z0-9]{0,3}|\d[A-Z0-9]{0,5})\b(?:\s*(?:,|\/|and|or)\s*|\s+)?)+)/gi;
   for (let m = re.exec(text); m; m = re.exec(text)) {
     const list = m[1].toLowerCase() === 'psc' ? out.psc : out.naics;
     for (const t of m[2].split(/\s*(?:,|\/|\band\b|\bor\b)\s*|\s+/i)) {
-      const c = t.trim().toUpperCase();
-      // NAICS: 2-6 digits. PSC: a letter category or prefix (R6, R69, R699) or a 2-4 digit product code/prefix.
-      const ok = list === out.psc ? /^(?:[A-Z]\d[A-Z0-9]{0,2}|\d{2,4})$/.test(c) : /^\d{2,6}$/.test(c);
-      if (ok && !list.includes(c)) list.push(c);
+      const raw = t.trim();
+      if (!raw) continue;
+      const c = raw.toUpperCase();
+      // NAICS: 2-6 digits. PSC: a letter category or prefix (R, DA, R6, R699, DA01) or a 2-4 digit product code/prefix.
+      const ok = list === out.psc
+        ? (/^[A-Z][A-Z0-9]{0,3}$/.test(c) && (/\d/.test(c) || raw === c)) || /^\d{2,4}$/.test(c)
+        : /^\d{2,6}$/.test(c);
+      if (!ok) break;
+      if (!list.includes(c)) list.push(c);
     }
   }
   return out;
