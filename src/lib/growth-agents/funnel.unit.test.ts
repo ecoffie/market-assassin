@@ -293,6 +293,12 @@ describe('paid sign-ups need a successful non-zero charge, dated by the invoice'
     expect(lever.note).toMatch(/0 paid/);
   });
 
+  it('a subscription bought with no trial (annual Team seats) is not a trial conversion', async () => {
+    const noTrial = appSub('sub_team_annual', 'active', 6, { trial_start: null, trial_end: null });
+    const lever = await run([noTrial, appSub('sub_conv', 'active', 20)], [paidInvoice('sub_team_annual', 6), paidInvoice('sub_conv', 6)]);
+    expect(lever.note).toMatch(/1 paid/); // only the trial that converted
+  });
+
   it('another product\'s paid invoice is not a Mindy sign-up', async () => {
     const lever = await run([{ ...appSub('sub_o', 'active', 20), items: { data: [{ price: { product: 'prod_other' } }] } }], [paidInvoice('sub_o', 6)]);
     expect(lever.note).toMatch(/0 paid/);

@@ -104,8 +104,10 @@ async function trialStarts(stripe: Stripe, startSec: number, endSec: number): Pr
 const PAID_LOOKBACK_DAYS = 60;
 
 /**
- * Mindy app subscriptions whose FIRST successful non-zero charge was paid in [startSec, endSec), dated by
- * that invoice's paid time. A trial whose first charge failed (past_due → unpaid / canceled) has no paid
+ * Mindy app subscriptions THAT STARTED WITH A TRIAL whose FIRST successful non-zero charge was paid in
+ * [startSec, endSec), dated by that invoice's paid time. This is the numerator of lever 5 (trial → paid), so a
+ * subscription bought outright with no trial (e.g. annual Team seats via `/api/checkout/team-seats`, which
+ * omits `trial_period_days`) is not counted: trialStarts() never counted it as a trial either. A trial whose first charge failed (past_due → unpaid / canceled) has no paid
  * invoice and is not a conversion; a late successful retry counts in the window it was actually paid.
  */
 async function paidSignups(stripe: Stripe, startSec: number, endSec: number): Promise<number> {
@@ -124,7 +126,7 @@ async function paidSignups(stripe: Stripe, startSec: number, endSec: number): Pr
   for await (const s of stripe.subscriptions.list({ created: { gte: fromSec, lt: endSec }, status: 'all', limit: 100 })) {
     const paidAt = firstPaidAt.get(s.id);
     if (paidAt === undefined || paidAt < startSec || paidAt >= endSec) continue;
-    if (isMindyAppSubscription(s)) n++;
+    if ((s.trial_end || s.trial_start) && isMindyAppSubscription(s)) n++;
   }
   return n;
 }
