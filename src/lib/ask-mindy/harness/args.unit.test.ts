@@ -91,6 +91,12 @@ describe('PSC prefixes (Codex P2)', () => {
     expect(customerTypedCodes('psc da01 please')).toEqual({ naics: [], psc: ['DA01'] });
     expect(customerTypedCodes('what psc is janitorial')).toEqual({ naics: [], psc: [] });
   });
+  it('keeps both lists when NAICS and PSC are named in one ask', () => {
+    const ask = 'Find buyers for NAICS 56 and PSC R6 in Georgia';
+    expect(customerTypedCodes(ask)).toEqual({ naics: ['56'], psc: ['R6'] });
+    expect(dropUntypedCodes({ naics: '561110', psc: 'R699' }, customerTypedCodes(ask), ask).dropped).toEqual([]);
+    expect(customerTypedCodes('PSC DA, NAICS 5415')).toEqual({ naics: ['5415'], psc: ['DA'] });
+  });
   it('a one-digit NAICS token is not a code', () => {
     expect(customerTypedCodes('NAICS 5 things')).toEqual({ naics: [], psc: [] });
   });

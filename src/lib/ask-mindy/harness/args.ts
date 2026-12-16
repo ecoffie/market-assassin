@@ -51,19 +51,23 @@ export interface TypedCodes { naics: string[]; psc: string[] }
  */
 export function customerTypedCodes(text: string): TypedCodes {
   const out: TypedCodes = { naics: [], psc: [] };
-  const re = /\b(naics|psc)\b(?:\s*codes?)?\s*[:#]?\s*((?:(?:[A-Z]{1,2}[A-Z0-9]{0,3}|\d[A-Z0-9]{0,5})\b(?:\s*(?:,|\/|and|or)\s*|\s+)?)+)/gi;
-  for (let m = re.exec(text); m; m = re.exec(text)) {
+  // Each marker is read on its own, so "NAICS 56 and PSC R6" keeps both lists (Codex P2).
+  const marker = /\b(naics|psc)\b(?:\s*codes?)?\s*[:#]?\s*/gi;
+  const token = /([A-Za-z0-9]+)(\s*(?:,|\/|\band\b|\bor\b)\s*|\s+|$)/y;
+  for (let m = marker.exec(text); m; m = marker.exec(text)) {
     const list = m[1].toLowerCase() === 'psc' ? out.psc : out.naics;
-    for (const t of m[2].split(/\s*(?:,|\/|\band\b|\bor\b)\s*|\s+/i)) {
-      const raw = t.trim();
-      if (!raw) continue;
+    token.lastIndex = marker.lastIndex;
+    for (let t = token.exec(text); t; t = token.exec(text)) {
+      const raw = t[1];
       const c = raw.toUpperCase();
+      if (/^(NAICS|PSC|CODES?)$/.test(c)) break;
       // NAICS: 2-6 digits. PSC: a letter category or prefix (R, DA, R6, R699, DA01) or a 2-4 digit product code/prefix.
       const ok = list === out.psc
         ? (/^[A-Z][A-Z0-9]{0,3}$/.test(c) && (/\d/.test(c) || raw === c)) || /^\d{2,4}$/.test(c)
         : /^\d{2,6}$/.test(c);
       if (!ok) break;
       if (!list.includes(c)) list.push(c);
+      if (!t[2]) break;
     }
   }
   return out;
