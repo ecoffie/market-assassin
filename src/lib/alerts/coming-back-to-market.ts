@@ -15,6 +15,7 @@
  */
 import { createClient } from '@supabase/supabase-js';
 import { preferDistinctiveInOpenMarket } from '@/lib/alerts/open-contract-d';
+import { filterByProfileAgencies } from '@/lib/alerts/agency-match';
 import { parseNaicsPriorities, type NaicsPriorityRole } from '@/lib/alerts/naics-priorities';
 import { DEFAULT_PROFILE_NAICS } from '@/lib/alerts/profile-setup';
 import { getNaics } from '@/lib/codes/lookup';
@@ -72,6 +73,7 @@ export type ComingBackProfile = {
   storedPsc?: string[];
   naicsSource?: NaicsProvenance | null;
   keywords?: string[];
+  agencies?: string[];
   businessType?: string | null;
   businessDescription?: string | null;
   awardNaics?: string[];
@@ -474,6 +476,7 @@ export function selectComingBackRows(input: {
     storedPsc,
     naicsSource: input.profile?.naicsSource ?? (isDefaultNaicsSet(stored) ? 'system_default' : input.profile?.naicsSource),
     keywords: input.profile?.keywords ?? input.keywords,
+    agencies: input.profile?.agencies,
     businessType: input.profile?.businessType ?? null,
     businessDescription: input.profile?.businessDescription ?? null,
     awardNaics: input.profile?.awardNaics,
@@ -494,7 +497,12 @@ export function selectComingBackRows(input: {
     return false;
   });
   const market = standalone.filter((c) => inStoredComingBackMarket(c, stored, storedPsc));
-  const preferred = preferDistinctiveInOpenMarket(market, profile.keywords || [], distinctiveHaystack);
+  const agencyMarket = filterByProfileAgencies(
+    market,
+    profile.agencies,
+    (c) => ({ department: c.awarding_agency, subTier: c.awarding_sub_agency }),
+  ).rows;
+  const preferred = preferDistinctiveInOpenMarket(agencyMarket, profile.keywords || [], distinctiveHaystack);
 
   const scored: ComingBackRow[] = [];
   for (const c of preferred.rows) {

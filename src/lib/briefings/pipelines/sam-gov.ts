@@ -23,7 +23,11 @@ import {
   type KeywordEvidence,
   type OpenKeywordOutcome,
 } from '@/lib/alerts/open-contract-d';
-import { matchProfileAgencies } from '@/lib/alerts/agency-match';
+import {
+  filterByProfileAgencies,
+  hasResolvableProfileAgencies,
+  matchProfileAgencies,
+} from '@/lib/alerts/agency-match';
 // Aliased: this file already has a LOCAL classifyNoticeType (summary buckets).
 // This is the authoritative RESPONDABILITY classifier ('bid'|'response'|'none').
 import { classifyNoticeType as classifyRespondability, type Respondability } from '@/lib/utils/notice-type';
@@ -233,6 +237,8 @@ interface SAMCacheNoticeSummaryRow {
   notice_type: string | null;
   title: string | null;
   description: string | null;
+  department?: string | null;
+  sub_tier?: string | null;
 }
 
 // SAM.gov API base URL
@@ -1093,6 +1099,7 @@ export async function fetchSamOpportunitiesFromCache(
   const {
     naicsCodes = [],
     pscCodes = [],
+    agencies = [],
     keywords = [],
     limit = 100,
     savedNaics,
@@ -1129,14 +1136,18 @@ export async function fetchSamOpportunitiesFromCache(
     // Every other caller (weekly-alerts, send-briefings-fast, market-dossier, save-profile,
     // admin tools) keeps main's behaviour exactly: one capped query, preference on those
     // rows. Changing them is a separate, deliberate migration.
+    const hasAgencyFilter = hasResolvableProfileAgencies(agencies);
     const scanWholeMarket =
       params.fullMarketKeywordScan === true
       && distinctiveKeywords(keywords).length > 0 && keywordIncludeTerms(keywords, naicsCodes, pscCodes).length === 0
       && (naicsCodes.length > 0 || pscCodes.length > 0);
+    // FILTER BEFORE LIMIT: DoD makes up the majority of SAM rows; capping at `limit` before
+    // filtering by target agencies would discard civilian rows past the first `limit` deadlines.
+    const scanForFilter = scanWholeMarket || hasAgencyFilter;
 
     const rows: SAMCacheOpportunityRow[] = [];
     let scanTruncated = false;
-    if (scanWholeMarket) {
+    if (scanForFilter) {
       // Pages are concatenated with notice_id DE-DUPLICATION. ⚠️ Limitation, stated
       // precisely: the table is synced continuously, so a row whose deadline changes
       // between two page reads can land in both pages (removed here) OR in neither
@@ -1205,7 +1216,7 @@ export async function fetchSamOpportunitiesFromCache(
       rows.push(...((data || []) as SAMCacheOpportunityRow[]));
     }
 
-    console.log(`[SAM Cache] Found ${rows.length} opportunities from database${scanWholeMarket ? ' (full market scan for keyword preference)' : ''}`);
+    console.log(`[SAM Cache] Found ${rows.length} opportunities from database${scanForFilter ? ' (full market scan for preference/agency filter)' : ''}`);
 
     // Transform database records to SAMOpportunity interface
     const opportunities: SAMOpportunity[] = rows.map(row => ({
@@ -1258,15 +1269,26 @@ export async function fetchSamOpportunitiesFromCache(
       console.log(`[SAM Cache] dropped ${industry.droppedOffIndustry} off-saved-market rows (PSC/NAICS expansion)`);
     }
 
-    const preferred = preferDistinctiveInOpenMarket(
+    // Target agency boundary runs BEFORE keyword preference so non-target agencies
+    // (e.g. DoD for a fedciv-only profile) can neither appear nor trigger distinctive_hits.
+    const agencyScoped = filterByProfileAgencies(
       industry.rows,
+      agencies,
+      (opp) => ({ department: opp.department, subTier: opp.subTier }),
+    );
+    if (agencyScoped.droppedOffAgency > 0) {
+      console.log(`[SAM Cache] dropped ${agencyScoped.droppedOffAgency} off-target-agency rows`);
+    }
+
+    const preferred = preferDistinctiveInOpenMarket(
+      agencyScoped.rows,
       keywords,
       (opp) => `${opp.title} ${opp.description}`,
     );
     if (preferred.outcome === 'distinctive_hits') {
-      console.log(`[SAM Cache] Contract D distinctive prefer ${preferred.distinctiveMatchCount} of ${industry.rows.length}`);
+      console.log(`[SAM Cache] Contract D distinctive prefer ${preferred.distinctiveMatchCount} of ${agencyScoped.rows.length}`);
     } else if (preferred.outcome === 'open_market_no_keyword_hits') {
-      console.log(`[SAM Cache] Contract D no distinctive hits in Open market — keeping ${industry.rows.length} NAICS/PSC rows`);
+      console.log(`[SAM Cache] Contract D no distinctive hits in Open market — keeping ${agencyScoped.rows.length} NAICS/PSC rows`);
     }
 
     // On the opt-in path the caller applies its own eligibility (newness, dedupe) and
@@ -1279,8 +1301,8 @@ export async function fetchSamOpportunitiesFromCache(
       keywordMatchCount: preferred.distinctiveMatchCount,
       distinctiveMatchCount: preferred.distinctiveMatchCount,
       openKeywordOutcome: preferred.outcome,
-      marketRowsScanned: scanWholeMarket ? rows.length : undefined,
-      scanTruncated: scanWholeMarket ? scanTruncated : undefined,
+      marketRowsScanned: scanForFilter ? rows.length : undefined,
+      scanTruncated: scanForFilter ? scanTruncated : undefined,
       fetchedAt: new Date().toISOString(),
       queryStatus: 'ok',
     };
@@ -1492,13 +1514,17 @@ export async function fetchSamOpportunityNoticeSummaryFromCache(
   };
 
   const pageSize = 1000;
+  const hasAgencyFilter = hasResolvableProfileAgencies(params.agencies);
+  const selectCols = hasAgencyFilter
+    ? 'notice_type,title,description,department,sub_tier'
+    : 'notice_type,title,description';
 
   try {
     for (let from = 0; ; from += pageSize) {
       const query = applySamCacheFilters(
         supabase
           .from('sam_opportunities')
-          .select('notice_type,title,description')
+          .select(selectCols)
           .order('response_deadline', { ascending: true })
           .range(from, from + pageSize - 1),
         params
@@ -1516,6 +1542,9 @@ export async function fetchSamOpportunityNoticeSummaryFromCache(
       }
 
       for (const row of rows) {
+        if (hasAgencyFilter && matchProfileAgencies(params.agencies, row.department, row.sub_tier).length === 0) {
+          continue;
+        }
         summary.totalMatched++;
         summary[classifyNoticeType(row.notice_type)]++;
       }
@@ -1548,6 +1577,7 @@ export async function fetchOpportunitiesForUserCached(
   // Build search params from user profile
   const params: SAMSearchParams = {
     naicsCodes: userProfile.naics_codes?.slice(0, 15) || [],
+    agencies: userProfile.agencies?.length ? userProfile.agencies : undefined,
     keywords: userProfile.keywords?.slice(0, 10) || [],
     state: userProfile.location_state || undefined,
     states: userProfile.location_states?.slice(0, 10) || undefined,

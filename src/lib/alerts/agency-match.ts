@@ -26,7 +26,7 @@ export function normalizeOrgName(raw: string | null | undefined): string {
   let s = String(raw || '').toUpperCase();
   s = s.replace(/\([^)]*\)/g, ' ').replace(/&/g, ' AND ');
   s = s.replace(/[.,;:'"]/g, ' ').replace(/\s+/g, ' ').trim();
-  s = s.replace(/\bDEPARTMENT OF$/, '').trim();                      // "COMMERCE, DEPARTMENT OF"
+  s = s.replace(/\b(?:DEPARTMENT|DEPT) OF(?: THE)?$/, '').trim();     // "COMMERCE, DEPARTMENT OF", "INTERIOR, DEPARTMENT OF THE"
   s = s.replace(/^(?:THE )?(?:DEPARTMENT|DEPT) OF (?:THE )?/, '');     // "DEPT OF THE NAVY"
   s = s.replace(/^U S /, '').replace(/^US /, '');                      // "U.S. PATENT AND …"
   return s.replace(/\s+/g, ' ').trim();
@@ -42,8 +42,14 @@ function toptierOf(name: string | null | undefined): string | null {
   if (!raw) return null;
   const direct = resolveAgency({ agencyName: raw });
   if (direct.canonicalAgency) return direct.canonicalAgency;
+  const withoutParens = raw.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  if (withoutParens && withoutParens !== raw) {
+    const stripped = resolveAgency({ agencyName: withoutParens });
+    if (stripped.canonicalAgency) return stripped.canonicalAgency;
+  }
+  const candidate = withoutParens || raw;
   // SAM writes some departments as "DEPT OF DEFENSE" rather than "DEFENSE, DEPARTMENT OF".
-  const m = raw.toUpperCase().match(/^(?:DEPT|DEPARTMENT) OF (?:THE )?(.+)$/);
+  const m = candidate.toUpperCase().match(/^(?:DEPT|DEPARTMENT) OF (?:THE )?(.+)$/);
   if (m) return resolveAgency({ agencyName: `${m[1]}, DEPARTMENT OF` }).canonicalAgency;
   return null;
 }
@@ -68,9 +74,52 @@ export function profileAgencyIdentity(term: string): ProfileAgencyIdentity {
   // would be the same substring trap this module exists to remove.
   if (key.length > 4 || /\s/.test(key)) orgNames.add(normalizeOrgName(key));
   orgNames.delete('');
-  const id: ProfileAgencyIdentity = { term: key, toptier: resolveAgency({ agencyName: key }).canonicalAgency, orgNames };
+  const id: ProfileAgencyIdentity = { term: key, toptier: toptierOf(key), orgNames };
   identityCache.set(key, id);
   return id;
+}
+
+/** True when at least one saved agency resolves to an anchored department or org identity. */
+export function hasResolvableProfileAgencies(
+  profileAgencies: string[] | null | undefined,
+): boolean {
+  const list = (profileAgencies || []).map((a) => String(a || '').trim()).filter(Boolean);
+  for (const term of list) {
+    const id = profileAgencyIdentity(term);
+    if (id.toptier || id.orgNames.size > 0) return true;
+  }
+  return false;
+}
+
+export interface ProfileAgencyFilterResult<T> {
+  rows: T[];
+  droppedOffAgency: number;
+  applied: boolean;
+}
+
+/**
+ * Enforce saved target agencies as a market boundary (not merely a soft score boost).
+ * Profiles with no configured agencies (or no resolvable agency terms) pass through untouched.
+ */
+export function filterByProfileAgencies<T>(
+  rows: T[],
+  profileAgencies: string[] | null | undefined,
+  getBuyer: (row: T) => { department?: string | null; subTier?: string | null },
+): ProfileAgencyFilterResult<T> {
+  if (!hasResolvableProfileAgencies(profileAgencies)) {
+    return { rows, droppedOffAgency: 0, applied: false };
+  }
+  const kept: T[] = [];
+  let droppedOffAgency = 0;
+  for (const row of rows) {
+    const buyer = getBuyer(row);
+    if (matchProfileAgencies(profileAgencies, buyer.department, buyer.subTier).length > 0) {
+      kept.push(row);
+    } else {
+      droppedOffAgency++;
+    }
+  }
+  return { rows: kept, droppedOffAgency, applied: true };
 }
 
 /** The profile agencies that name this notice's buyer, each by an anchored rule. */

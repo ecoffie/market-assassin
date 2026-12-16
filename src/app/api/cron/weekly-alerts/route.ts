@@ -530,6 +530,7 @@ async function runWeeklyAlertJob(options: WeeklyAlertJobOptions = {}): Promise<N
         // and avoids per-user SAM.gov API calls in the weekly send hot path.
         const searchResult = await fetchSamOpportunitiesFromCache({
           naicsCodes: weeklyNaics,
+          agencies: user.agencies?.length ? user.agencies : undefined,
           keywords: keywordOnly ? savedKeywords : undefined,
           setAsides,
           state: user.location_state || undefined,

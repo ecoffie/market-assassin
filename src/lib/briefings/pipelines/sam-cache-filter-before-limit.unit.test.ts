@@ -39,12 +39,17 @@ vi.mock('@/lib/supabase/server-clients', () => ({
 }));
 
 let fetchSamOpportunitiesFromCache: typeof import('./sam-gov').fetchSamOpportunitiesFromCache;
+let fetchSamOpportunityNoticeSummaryFromCache: typeof import('./sam-gov').fetchSamOpportunityNoticeSummaryFromCache;
 let MAX_PREFER_SCAN_ROWS: number;
 
 beforeAll(async () => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://fake.local';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'fake';
-  ({ fetchSamOpportunitiesFromCache, MAX_PREFER_SCAN_ROWS } = await import('./sam-gov'));
+  ({
+    fetchSamOpportunitiesFromCache,
+    fetchSamOpportunityNoticeSummaryFromCache,
+    MAX_PREFER_SCAN_ROWS,
+  } = await import('./sam-gov'));
 });
 
 const future = (d: number) => new Date(Date.now() + d * 864e5).toISOString();
@@ -265,5 +270,65 @@ describe('fetchSamOpportunitiesFromCache — a failed page is a FAILED read, nev
       naicsCodes: ['541511'], savedNaics: ['541511'], keywords: ['artificial intelligence'], limit: 200, fullMarketKeywordScan: true,
     });
     expect(r.queryStatus).toBe('ok');
+  });
+});
+
+describe('fetchSamOpportunitiesFromCache — target agencies filter before limit and before keyword preference', () => {
+  it('excludes DoD and finds civilian target agencies past the 200-row cutoff', async () => {
+    MARKET = market(450, []).map((row, i) => ({
+      ...row,
+      department: i >= 420 && i <= 422 ? 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF' : 'DEPT OF DEFENSE',
+      sub_tier: i >= 420 && i <= 422 ? 'NATIONAL INSTITUTES OF HEALTH' : 'DEPT OF THE NAVY',
+    }));
+
+    const r = await fetchSamOpportunitiesFromCache({
+      naicsCodes: ['541511'],
+      savedNaics: ['541511'],
+      agencies: ['Department of Health and Human Services (HHS)', 'Commerce'],
+      limit: 200,
+    });
+
+    expect(r.queryStatus).toBe('ok');
+    expect(r.opportunities.map((o) => o.noticeId)).toEqual(['n00420', 'n00421', 'n00422']);
+    expect(r.opportunities.every((o) => o.department === 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF')).toBe(true);
+  });
+
+  it('DoD keyword hits do not crowd out civilian target-agency rows', async () => {
+    MARKET = market(20, [0, 1, 2]).map((row, i) => ({
+      ...row,
+      department: i >= 15 ? 'COMMERCE, DEPARTMENT OF' : 'DEPT OF DEFENSE',
+      sub_tier: i >= 15 ? 'NATIONAL OCEANIC AND ATMOSPHERIC ADMINISTRATION' : 'DEPT OF THE AIR FORCE',
+    }));
+
+    const r = await fetchSamOpportunitiesFromCache({
+      naicsCodes: ['541511'],
+      savedNaics: ['541511'],
+      agencies: ['NOAA'],
+      keywords: ['artificial intelligence'],
+      limit: 50,
+      fullMarketKeywordScan: true,
+    });
+
+    expect(r.opportunities).toHaveLength(5);
+    expect(r.opportunities.every((o) => o.department === 'COMMERCE, DEPARTMENT OF')).toBe(true);
+    expect(r.openKeywordOutcome).toBe('open_market_no_keyword_hits');
+  });
+
+  it('fetchSamOpportunityNoticeSummaryFromCache counts only target agencies when agencies are configured', async () => {
+    MARKET = [
+      { notice_type: 'Sources Sought', title: 'DoD Cyber', description: '', department: 'DEPT OF DEFENSE', sub_tier: 'DEPT OF THE ARMY' },
+      { notice_type: 'Solicitation', title: 'DoD IT', description: '', department: 'DEPT OF DEFENSE', sub_tier: 'DEPT OF THE NAVY' },
+      { notice_type: 'Sources Sought', title: 'NIH Cloud', description: '', department: 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF', sub_tier: 'NATIONAL INSTITUTES OF HEALTH' },
+      { notice_type: 'Solicitation', title: 'NOAA Sat', description: '', department: 'COMMERCE, DEPARTMENT OF', sub_tier: 'NATIONAL OCEANIC AND ATMOSPHERIC ADMINISTRATION' },
+    ];
+
+    const summary = await fetchSamOpportunityNoticeSummaryFromCache({
+      naicsCodes: ['541511'],
+      agencies: ['HHS', 'NOAA'],
+    });
+
+    expect(summary.totalMatched).toBe(2);
+    expect(summary.sourcesSought).toBe(1);
+    expect(summary.rfp).toBe(1);
   });
 });

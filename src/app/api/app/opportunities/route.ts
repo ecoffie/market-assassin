@@ -25,6 +25,7 @@ import {
   type OpportunityCtaTagPayload,
 } from '@/lib/cta/opportunity-tags';
 import { runwayLabel, runwayTier, runwayRank, hasRunway } from '@/lib/opportunities/runway';
+import { filterByProfileAgencies, hasResolvableProfileAgencies } from '@/lib/alerts/agency-match';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -70,6 +71,7 @@ interface SAMOpportunity {
 
 interface UserOpportunityProfile {
   naics_codes?: string[] | null;
+  agencies?: string[] | null;
   keywords?: string[] | null;
   business_description?: string | null;
   business_type?: string | null;
@@ -364,7 +366,7 @@ export async function GET(request: NextRequest) {
     // error so a stale column is loud next time, not a silent empty.
     const { data: profile, error: profileErr } = await supabase
       .from('user_notification_settings')
-      .select('naics_codes,keywords,business_type,set_aside_preferences,location_states')
+      .select('naics_codes,agencies,keywords,business_type,set_aside_preferences,location_states')
       .eq('user_email', profileEmail)
       .maybeSingle();
 
@@ -409,7 +411,10 @@ export async function GET(request: NextRequest) {
     // hundreds at most) and keeps memory + sort cost bounded. limit*3
     // gives the dedupe + scoring step room to filter without truncating
     // good results.
-    const fetchLimit = Math.min(Math.max(limit * 3, limit), 2000);
+    const applyAgencyFilter = !keywordOnly && hasResolvableProfileAgencies(userProfile?.agencies);
+    const fetchLimit = applyAgencyFilter
+      ? 2000
+      : Math.min(Math.max(limit * 3, limit), 2000);
     // RUNWAY FILTER — `active=true` means "not yet archived," NOT "still
     // pursuable." SAM keeps a notice active until its archive_date, often weeks
     // after the response deadline, so 55% of the active respondable set was
@@ -490,7 +495,13 @@ export async function GET(request: NextRequest) {
     }
 
     const feedbackSignals = email ? await getMindyFeedbackSignals(email) : undefined;
-    const rawOpps: SAMOpportunity[] = opportunities || [];
+    const rawOpps: SAMOpportunity[] = applyAgencyFilter
+      ? filterByProfileAgencies(
+          (opportunities || []) as SAMOpportunity[],
+          userProfile?.agencies,
+          (opp) => ({ department: opp.department, subTier: opp.sub_tier }),
+        ).rows
+      : ((opportunities || []) as SAMOpportunity[]);
 
     // CTA tags: in-memory on the user's feed slice (pilot/demo). DB backfill
     // resumes when org-level CTA reporting ships — partial DB tags must not
@@ -631,6 +642,7 @@ export async function GET(request: NextRequest) {
       // in-app Source Feed header can render the same "Filters:" line.
       searchCriteria: {
         naicsCodes,
+        agencies: userProfile?.agencies ?? [],
         keywords: userProfile?.keywords ?? [],
         businessDescription: userProfile?.business_description ?? null,
         limit,

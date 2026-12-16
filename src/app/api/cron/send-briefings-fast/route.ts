@@ -164,6 +164,7 @@ export async function GET(request: NextRequest) {
         const userPsc = user.psc_codes || [];
         const userKeywords = user.keywords || [];
         const userStates = user.location_states || [];
+        const userAgencies = user.agencies || [];
 
         if (userNaics.length === 0 && userKeywords.length === 0 && userPsc.length === 0) {
           noOpportunitiesCount++;
@@ -183,10 +184,11 @@ export async function GET(request: NextRequest) {
         }
 
         // Fetch SAM opportunities from cache using user's full profile
-        // Includes: NAICS codes, PSC codes (industry classification), keywords, and location_states
+        // Includes: NAICS codes, PSC codes (industry classification), target agencies, keywords, and location_states
         const samResult = await fetchSamOpportunitiesFromCache({
           naicsCodes: userNaics.slice(0, 10), // Limit to 10 NAICS codes
           pscCodes: userPsc.slice(0, 10), // Limit to 10 PSC codes
+          agencies: userAgencies.length > 0 ? userAgencies : undefined,
           keywords: userKeywords.slice(0, 10), // Limit to 10 keywords
           states: userStates.slice(0, 10), // Filter by user's location_states (Place of Performance)
           limit: BRIEFING_MARKET_FETCH_LIMIT, // Pull a broader matched market set for strategic ranking + notice summaries
@@ -196,6 +198,7 @@ export async function GET(request: NextRequest) {
         const noticeSummary = samResult.queryStatus === 'error' ? null : await fetchSamOpportunityNoticeSummaryFromCache({
           naicsCodes: userNaics.slice(0, 10),
           pscCodes: userPsc.slice(0, 10),
+          agencies: userAgencies.length > 0 ? userAgencies : undefined,
           keywords: userKeywords.slice(0, 10),
           states: userStates.slice(0, 10),
         });
