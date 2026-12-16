@@ -19,13 +19,17 @@ interface SavedTrace {
   case_id: string;
   run: number;
   ask: string;
-  tools: Array<{ tool: string; status: string; args?: unknown; result_excerpt?: string; round?: number }>;
+  tools: Array<{ tool: string; status: string; args?: unknown; result_excerpt?: string; round?: number; truncated?: boolean; result_chars?: number }>;
   verdict?: { pass?: boolean };
 }
 
-export interface ArgsReplayRow { file: string; case_id: string; pass: boolean | null; tool: string; dropped: string[]; empty_result: boolean }
+/** uncertain: an earlier result the call could see was truncated in the trace, so the full result may have held the code. */
+export interface ArgsReplayRow { file: string; case_id: string; pass: boolean | null; tool: string; dropped: string[]; empty_result: boolean; uncertain: boolean }
 
 const EMPTY = /"(total|count|total_count|returned|results_count)"\s*:\s*0\b|"(results|records|awards|items|rows)"\s*:\s*\[\s*\]|no (results|records|awards) (found|matched)/i;
+
+const cut = (c: SavedTrace['tools'][number]): boolean =>
+  !!c.truncated || (typeof c.result_chars === 'number' && c.result_chars > (c.result_excerpt ?? '').length);
 
 type Boundary = 'rounds' | 'sequential' | 'none';
 
@@ -35,20 +39,21 @@ function replayWith(file: string, t: SavedTrace, boundary: Boundary): { withArgs
   const typed = { naics: [...interpretCapabilityNaics(t.ask).typedCodes, ...fromAsk.naics], psc: fromAsk.psc };
   const evidence: string[] = [t.ask];
   let pending: string[] = [];
+  let pendingCut = false, seenCut = false;
   let round: number | undefined;
   const rows: ArgsReplayRow[] = [];
   let withArgs = 0;
   for (const c of t.tools) {
-    if (boundary === 'rounds' && c.round !== round) { evidence.push(...pending); pending = []; round = c.round; }
+    if (boundary === 'rounds' && c.round !== round) { evidence.push(...pending); pending = []; seenCut ||= pendingCut; pendingCut = false; round = c.round; }
     const args = typeof c.args === 'string' ? (() => { try { return JSON.parse(c.args as string); } catch { return null; } })() : c.args;
     if (args && typeof args === 'object' && !Array.isArray(args)) {
       withArgs++;
       const { dropped } = dropUntypedCodes(args as Record<string, unknown>, typed, evidence.join('\n'));
-      if (dropped.length) rows.push({ file, case_id: t.case_id, pass: t.verdict?.pass ?? null, tool: c.tool, dropped, empty_result: EMPTY.test(c.result_excerpt ?? '') });
+      if (dropped.length) rows.push({ file, case_id: t.case_id, pass: t.verdict?.pass ?? null, tool: c.tool, dropped, empty_result: EMPTY.test(c.result_excerpt ?? ''), uncertain: seenCut });
     }
     if (c.status === 'success' && c.result_excerpt) {
-      if (boundary === 'sequential') evidence.push(c.result_excerpt);
-      else if (boundary === 'rounds') pending.push(c.result_excerpt);
+      if (boundary === 'sequential') { evidence.push(c.result_excerpt); seenCut ||= cut(c); }
+      else if (boundary === 'rounds') { pending.push(c.result_excerpt); pendingCut ||= cut(c); }
     }
   }
   return { withArgs, rows };
@@ -86,14 +91,16 @@ function main(argv: string[]): number {
     console.log(JSON.stringify({ traces, calls, calls_with_args: withArgs, traces_without_rounds: noRounds, changed: rows, changed_if_no_earlier_results: rowsUpper }, null, 2));
     return 0;
   }
+  const uncertain = rows.filter((r) => r.uncertain).length;
   const empty = rows.filter((r) => r.empty_result).length;
   const emptyUpper = rowsUpper.filter((r) => r.empty_result).length;
   const range = (a: number, b: number) => (a === b ? `${a}` : `${a}-${b}`);
   console.log(`traces ${traces} · tool calls ${calls} (args saved on ${withArgs}) · calls that would lose a code ${range(rows.length, rowsUpper.length)} · of those, empty in the saved run ${range(empty, emptyUpper)}`);
+  if (uncertain) console.log(`${uncertain} of the low count follow a truncated earlier result: the full result may have held the code, so those are uncertain, not confirmed.`);
   if (noRounds) console.log(`${noRounds} multi-call traces have no round numbers: parallel calls can't be told apart, so counts are a range (low = every earlier result visible, high = none).`);
   for (const r of rowsUpper) {
     const sure = rows.some((x) => x.file === r.file && x.tool === r.tool && x.dropped.join() === r.dropped.join());
-    console.log(`${r.pass === null ? '?' : r.pass ? 'PASS' : 'FAIL'}  ${r.case_id}  ${r.tool}  ${r.dropped.join(' ')}${r.empty_result ? '  (empty)' : ''}${sure ? '' : '  (only if run in parallel)'}`);
+    console.log(`${r.pass === null ? '?' : r.pass ? 'PASS' : 'FAIL'}  ${r.case_id}  ${r.tool}  ${r.dropped.join(' ')}${r.empty_result ? '  (empty)' : ''}${sure ? '' : '  (only if run in parallel)'}${r.uncertain ? '  (uncertain: earlier result truncated)' : ''}`);
   }
   if (withArgs === 0) console.log('No saved args in these traces: nothing to replay.');
   return 0;
