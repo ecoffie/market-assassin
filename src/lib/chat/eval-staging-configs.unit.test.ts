@@ -52,6 +52,8 @@ describe('benchmark staging configs: Claude arms (preview only)', () => {
     ['opus-5.5-high', 'claude-opus-5-5', 'high'],
     ['sonnet-5.5-medium', 'claude-sonnet-5-5', 'medium'],
     ['haiku-5.5-medium', 'claude-haiku-5-5', 'medium'],
+    ['fable-5.2-medium', 'claude-fable-5-2', 'medium'],
+    ['fable-5.2-high', 'claude-fable-5-2', 'high'],
   ];
   it.each(claude)('%s plans and answers on %s at %s effort, with the eval fallback', (name, model, effort) => {
     expect(STAGING_MODEL_CONFIGS[name]).toEqual({
