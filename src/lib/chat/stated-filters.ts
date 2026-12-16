@@ -6,12 +6,13 @@
  * with an explicit prompt rule. A filter the customer did not ask for silently narrows the search.
  *
  * Rule: a `state` / `states` argument survives only when the conversation implies that state: the
- * state's name, its 2-letter code typed in capitals, or a city located in it (Mindy's US city list;
+ * state's name, its 2-letter code typed in capitals, a military installation in it, or a city located in it (Mindy's US city list;
  * "Memphis" implies TN and the other states with a Memphis). Ambiguous city names only make the
  * guard more permissive, never stricter. A removed value is reported to the caller for the trace.
  */
 import cityCoords from '@/data/us-city-coords.json';
 import { normalizeStateCode, US_STATE_NAMES } from '@/lib/utils/us-states';
+import { installationStates } from '@/lib/geo/military-installations';
 
 let CITY_STATES: Map<string, Set<string>> | null = null;
 function cityStates(): Map<string, Set<string>> {
@@ -45,6 +46,8 @@ export function impliedStates(text: string): Set<string> {
       if (hit) hit.forEach((s) => out.add(s));
     }
   }
+  // A military installation the customer named ("Fort Cavazos", "Robins AFB") implies its state.
+  installationStates(src).forEach((s) => out.add(s));
   return out;
 }
 

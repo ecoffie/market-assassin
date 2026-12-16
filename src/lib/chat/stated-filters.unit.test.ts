@@ -96,3 +96,22 @@ describe('guardUnstatedCities (2026-11-15 map-view Birmingham defect)', () => {
     expect(guardUnstatedCities('not json', VIEW)).toEqual({ args: 'not json', removed: [] });
   });
 });
+
+describe('military installations imply their state (P9 study 2026-12-16: Fort Cavazos ran nationwide)', () => {
+  const cases: Array<[string, string]> = [
+    ['HVAC work at Fort Cavazos', 'TX'], ['Janitorial at Ft. Novosel', 'AL'], ['roofing at Fort Gregg-Adams', 'VA'],
+    ['grounds work at Fort Johnson', 'LA'], ['IT at Fort Eisenhower', 'GA'], ['paving at fort moore', 'GA'],
+    ['HVAC at Joint Base Lewis-McChord', 'WA'], ['IT at Wright-Patterson Air Force Base', 'OH'], ['Robins AFB custodial', 'GA'],
+    ['MacDill AFB', 'FL'], ['Fort Detrick lab support', 'MD'], ['Fort Barfoot range work', 'VA'],
+  ];
+  it.each(cases)('%s keeps state=%s', (text, st) => {
+    const raw = JSON.stringify({ state: st });
+    expect(guardUnstatedStates(raw, text)).toEqual({ args: raw, removed: [] });
+  });
+  it('still drops a state no installation, city or name implies', () => {
+    expect(guardUnstatedStates(JSON.stringify({ state: 'VA' }), 'HVAC work at Fort Cavazos').removed).toEqual(['state=VA']);
+  });
+  it('needs the whole name: a word inside another word never counts', () => {
+    expect(impliedStates('Hilltop AFBX roofing').has('UT')).toBe(false);
+  });
+});
