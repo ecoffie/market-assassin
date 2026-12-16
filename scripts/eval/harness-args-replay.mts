@@ -26,7 +26,8 @@ const EMPTY = /"(total|count|total_count|returned|results_count)"\s*:\s*0\b|"(re
 
 export function replayTrace(file: string, t: SavedTrace): { calls: number; withArgs: number; rows: ArgsReplayRow[] } {
   // Same typed-code extraction as the route.
-  const typed = [...interpretCapabilityNaics(t.ask).typedCodes, ...customerTypedCodes(t.ask)];
+  const fromAsk = customerTypedCodes(t.ask);
+  const typed = { naics: [...interpretCapabilityNaics(t.ask).typedCodes, ...fromAsk.naics], psc: fromAsk.psc };
   const evidence: string[] = [t.ask];
   const rows: ArgsReplayRow[] = [];
   let withArgs = 0;

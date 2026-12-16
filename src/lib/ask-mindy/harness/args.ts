@@ -40,17 +40,21 @@ function inEvidence(code: string, evidence: string): boolean {
   return false;
 }
 
+/** Codes the customer typed, kept per code system: a NAICS prefix never authorizes a PSC code (Codex P2). */
+export interface TypedCodes { naics: string[]; psc: string[] }
+
 /**
  * NAICS/PSC codes the customer typed after the word NAICS or PSC, including 2-5 digit NAICS prefixes ("NAICS 5617")
  * that interpretCapabilityNaics (six-digit codes only) does not return.
  */
-export function customerTypedCodes(text: string): string[] {
-  const out: string[] = [];
-  const re = /\b(?:naics|psc)\b(?:\s*codes?)?\s*[:#]?\s*((?:[A-Z]?\d[A-Z0-9]{1,5}(?:\s*(?:,|\/|and|or)\s*|\s+)?)+)/gi;
+export function customerTypedCodes(text: string): TypedCodes {
+  const out: TypedCodes = { naics: [], psc: [] };
+  const re = /\b(naics|psc)\b(?:\s*codes?)?\s*[:#]?\s*((?:[A-Z]?\d[A-Z0-9]{1,5}(?:\s*(?:,|\/|and|or)\s*|\s+)?)+)/gi;
   for (let m = re.exec(text); m; m = re.exec(text)) {
-    for (const t of m[1].split(/\s*(?:,|\/|\band\b|\bor\b)\s*|\s+/i)) {
+    const list = m[1].toLowerCase() === 'psc' ? out.psc : out.naics;
+    for (const t of m[2].split(/\s*(?:,|\/|\band\b|\bor\b)\s*|\s+/i)) {
       const c = t.trim().toUpperCase();
-      if (/^(?:\d{2,6}|[A-Z]\d{1,3}[A-Z0-9]?|\d[A-Z0-9]{3})$/.test(c) && !out.includes(c)) out.push(c);
+      if (/^(?:\d{2,6}|[A-Z]\d{1,3}[A-Z0-9]?|\d[A-Z0-9]{3})$/.test(c) && !list.includes(c)) list.push(c);
     }
   }
   return out;
@@ -58,12 +62,12 @@ export function customerTypedCodes(text: string): string[] {
 
 export function dropUntypedCodes(
   input: Record<string, unknown>,
-  customerTypedCodes: string[],
+  typed: TypedCodes,
   evidence: string,
 ): { input: Record<string, unknown>; dropped: string[] } {
   const dropped: string[] = [];
-  const keep = (code: string) =>
-    customerTypedCodes.some((c) => c === code || c.startsWith(code) || code.startsWith(c)) || inEvidence(code, evidence);
+  const keep = (system: 'naics' | 'psc', code: string) =>
+    typed[system].some((c) => c === code || c.startsWith(code) || code.startsWith(c)) || inEvidence(code, evidence);
 
   const clean = (obj: Record<string, unknown>): Record<string, unknown> => {
     let out = obj;
@@ -71,9 +75,10 @@ export function dropUntypedCodes(
       if (!CODE_KEY.test(k) || v == null || v === '') continue;
       const vals = splitCodes(v);
       if (!vals) continue;
-      const kept = vals.filter(keep);
+      const system = k.toLowerCase().startsWith('psc') ? 'psc' : 'naics';
+      const kept = vals.filter((x) => keep(system, x));
       if (kept.length === vals.length) continue;
-      for (const x of vals) if (!kept.includes(x)) dropped.push(`${k.toLowerCase().startsWith('psc') ? 'psc' : 'naics'}:${x}`);
+      for (const x of vals) if (!kept.includes(x)) dropped.push(`${system}:${x}`);
       if (out === obj) out = { ...obj };
       if (!kept.length) delete out[k];
       else out[k] = Array.isArray(v) ? kept : typeof v === 'number' ? Number(kept[0]) : kept.join(',');

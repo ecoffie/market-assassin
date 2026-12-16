@@ -1,67 +1,78 @@
 import { describe, expect, it } from 'vitest';
 import { customerTypedCodes, dropUntypedCodes } from './args';
 
+const N = { naics: [] as string[], psc: [] as string[] };
+const naics = (...c: string[]) => ({ naics: c, psc: [] as string[] });
+
 describe('dropUntypedCodes: research calls carry only codes the customer typed or the evidence holds', () => {
   it('drops a code nobody typed and nothing returned (the P9 study B3 pattern)', () => {
-    const r = dropUntypedCodes({ keyword: 'janitorial', naics: '5617,5612', state: 'GA' }, [], 'Who cleans federal offices in Georgia?');
+    const r = dropUntypedCodes({ keyword: 'janitorial', naics: '5617,5612', state: 'GA' }, N, 'Who cleans federal offices in Georgia?');
     expect(r.input).toEqual({ keyword: 'janitorial', state: 'GA' });
     expect(r.dropped).toEqual(['naics:5617', 'naics:5612']);
   });
 
   it('keeps a code the customer typed, by prefix either way', () => {
-    const r = dropUntypedCodes({ naics: ['561720', '561210'] }, ['5617'], 'janitorial 5617');
+    const r = dropUntypedCodes({ naics: ['561720', '561210'] }, naics('5617'), 'janitorial 5617');
     expect(r.input).toEqual({ naics: ['561720'] });
     expect(r.dropped).toEqual(['naics:561210']);
   });
 
   it('keeps a code an earlier tool result or the profile holds', () => {
     const evidence = 'Profile: Acme LLC, registered NAICS 238220.\n{"naics_code":"561720","via":"naics_vocabulary"}';
-    const r = dropUntypedCodes({ naics_codes: '238220,561720' }, [], evidence);
+    const r = dropUntypedCodes({ naics_codes: '238220,561720' }, N, evidence);
     expect(r.dropped).toEqual([]);
     expect(r.input).toEqual({ naics_codes: '238220,561720' });
   });
 
   it('matches whole tokens only: a dollar figure or a longer code is not evidence', () => {
-    const r = dropUntypedCodes({ naics: '5617' }, [], 'Obligated $5617 and NAICS 561720 elsewhere');
+    const r = dropUntypedCodes({ naics: '5617' }, N, 'Obligated $5617 and NAICS 561720 elsewhere');
     expect(r.dropped).toEqual(['naics:5617']);
   });
 
   it('cleans nested advanced/filters and removes an emptied block', () => {
-    const r = dropUntypedCodes({ query: 'hvac', advanced: { naics: '238220' }, filters: { psc: 'J041', set_aside: 'SDVOSB' } }, [], 'hvac work');
+    const r = dropUntypedCodes({ query: 'hvac', advanced: { naics: '238220' }, filters: { psc: 'J041', set_aside: 'SDVOSB' } }, N, 'hvac work');
     expect(r.input).toEqual({ query: 'hvac', filters: { set_aside: 'SDVOSB' } });
     expect(r.dropped).toEqual(['naics:238220', 'psc:J041']);
   });
 
   it('leaves a call with no code keys untouched (same object)', () => {
     const input = { company: 'Acme', limit: 10 };
-    const r = dropUntypedCodes(input, [], '');
+    const r = dropUntypedCodes(input, N, '');
     expect(r.input).toBe(input);
     expect(r.dropped).toEqual([]);
   });
 
   it('handles a numeric code', () => {
-    expect(dropUntypedCodes({ naics: 561720 }, [], 'NAICS 561720').input).toEqual({ naics: 561720 });
-    expect(dropUntypedCodes({ naics: 561720 }, [], 'cleaning').input).toEqual({});
+    expect(dropUntypedCodes({ naics: 561720 }, N, 'NAICS 561720').input).toEqual({ naics: 561720 });
+    expect(dropUntypedCodes({ naics: 561720 }, N, 'cleaning').input).toEqual({});
   });
 
   it('splits a space-separated list: one typed code does not carry the rest (Codex P2)', () => {
-    const r = dropUntypedCodes({ naics: '541512 561720' }, ['541512'], 'IT services 541512');
+    const r = dropUntypedCodes({ naics: '541512 561720' }, naics('541512'), 'IT services 541512');
     expect(r.input).toEqual({ naics: '541512' });
     expect(r.dropped).toEqual(['naics:561720']);
   });
 
   it('a comma is a list delimiter in evidence, not only in money (Codex P2)', () => {
-    expect(dropUntypedCodes({ psc: 'R408,R499' }, [], 'PSC R408,R499 please').dropped).toEqual([]);
-    expect(dropUntypedCodes({ naics: '234' }, [], 'obligated 1,234,567').dropped).toEqual(['naics:234']);
-    expect(dropUntypedCodes({ naics: '5617' }, [], 'obligated $1,5617').dropped).toEqual(['naics:5617']);
+    expect(dropUntypedCodes({ psc: 'R408,R499' }, N, 'PSC R408,R499 please').dropped).toEqual([]);
+    expect(dropUntypedCodes({ naics: '234' }, N, 'obligated 1,234,567').dropped).toEqual(['naics:234']);
+    expect(dropUntypedCodes({ naics: '5617' }, N, 'obligated $1,5617').dropped).toEqual(['naics:5617']);
   });
 });
 
 describe('customerTypedCodes: codes typed after NAICS or PSC, prefixes included (Codex P2)', () => {
   it('reads prefixes and lists', () => {
-    expect(customerTypedCodes('Who has NAICS 5617 work?')).toEqual(['5617']);
-    expect(customerTypedCodes('naics codes 541512, 541519 and 5415')).toEqual(['541512', '541519', '5415']);
-    expect(customerTypedCodes('PSC R408 or J041 in Texas')).toEqual(['R408', 'J041']);
-    expect(customerTypedCodes('janitorial work in Georgia')).toEqual([]);
+    expect(customerTypedCodes('Who has NAICS 5617 work?')).toEqual(naics('5617'));
+    expect(customerTypedCodes('naics codes 541512, 541519 and 5415')).toEqual(naics('541512', '541519', '5415'));
+    expect(customerTypedCodes('PSC R408 or J041 in Texas')).toEqual({ naics: [], psc: ['R408', 'J041'] });
+    expect(customerTypedCodes('janitorial work in Georgia')).toEqual(N);
+  });
+});
+
+describe('NAICS and PSC provenance stay separate (Codex P2)', () => {
+  it('a NAICS prefix does not authorize a PSC code with the same digits', () => {
+    const r = dropUntypedCodes({ naics: '561110', psc: '5610' }, customerTypedCodes('admin support under NAICS 56'), 'admin support under NAICS 56');
+    expect(r.input).toEqual({ naics: '561110' });
+    expect(r.dropped).toEqual(['psc:5610']);
   });
 });
