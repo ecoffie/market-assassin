@@ -28,7 +28,7 @@ Self-hosting open weights inside a US VPC or AWS GovCloud prevents API data leak
 | **P6** | T1 / T5 GAO Legal Specialist | `Equall/Saul-7B-Instruct-v1` & `allenai/OLMo-2` / `OLMo-3` | T1 (300 GAO) + T5 (100 incumbent losses) | Rung 2–4 | $40 |
 | **P7** *(Follow-On)* | **MRR ("Mindy Reverse") Small-Business Discovery & Audit** | `nvidia/llama-3.2-nv-rerankqa-1b-v2`, `google/embeddinggemma-300m`, `ibm-granite/granite-docling-v2-500m`, `urchade/gliner_large-v2.1`, `vectara/hallucination_evaluation_model` | Vandenberg SABER & MRR samples (`award-relevance.ts`, `section-11-suppliers.ts`, `section-12-rule-of-two.ts`, `grounding.ts`) | Rung 1 (Zero-Training) | $0 (local) |
 
-## Results So Far (2026-12-15)
+## Results So Far (2026-12-16)
 
 Every run was local and cost $0. Full numbers, licenses and run notes are in `docs/benchmarks/GOVCON-BENCH-LEDGER.md`.
 "agy" = run by Antigravity on Eric's Macs, copied unchanged.
@@ -41,12 +41,15 @@ Every run was local and cost $0. Full numbers, licenses and run notes are in `do
 | P5 part A | Granite-Docling vs pdf-parse on a DLA amendment + CLIN schedule | 500m MET (narrowly), 2b NOT MET | 500m read 11/12 amendment fields vs pdf-parse 0/12; both 74/74 on the schedule |
 | P3 (agy) | Self-supervised NAICS/PSC auditor trained on 42.4M FY2018-25 awards (pair counts, TF-IDF linear, ModernBERT-base) | NOT MET (0/4 arms) | ModernBERT-base 685k: 17/54 code errors, 41/293 false alarms vs today's checks 29/54, 2/293; checks OR model 38/54 but 43/293 |
 | P5 part B (agy) | Granite-Docling 500m on 20 public SAM PDFs that pdf-parse can't read (73 pages) | MET, narrowly (3/3) | 73/79 fields (92.4%) vs pdf-parse 0/79; 0 invented ids in the named classes, 4 one-character slips in dense part-number tables; 3.9 s/page |
+| P6 (agy) | GAO bid protests, zero-shot: Saul-7B (MIT), OLMo-2-13B (Apache-2.0), gpt-oss-20b (Apache-2.0) on T1 (300 outcomes) and T5 (100 incumbent loss reasons) | NOT MET (0/3); P6 closed at rung 1 | Best T1 AUC 0.646 (OLMo-2) vs Haiku 0.761; best T5 57.0% (gpt-oss-20b) vs GLM 5.3 59.5%; legal fine-tune Saul-7B last on both (0.476, 42.5%); all under 10 s/case |
 | P7 / P7b (agy) | Rerankers score award relevance for MRR | NOT MET (bar AUC 0.85) | Clean MiniLM-L12 AUC 0.77/0.75 vs literal matcher 0.62 |
 | P8 (agy) | Ask Mindy tool routing: code + ModernBERT-base picks which tools to offer (anchor = Haiku 5.5 + harness) | NOT MET (4/5) | Offered catalog 61 -> 16 tools (-73.8%, ~25.8K schema tokens per round); Haiku traces 55/55 covered, 0 anchor-replay regressions; misses the 95% bar on the PR #3485 cases (90.8% demand-weighted, ties the anchor's 91.0%) |
 | P9 (agy) | Ask Mindy argument building: code only (arm b) vs code + GLiNER (arm c) | MET (5/5, both arms) | Code only: search-plan 24/24, slot accuracy 100% on Haiku traces and PR #3485 cases vs anchor 90.5%/91.2%, 0 invented NAICS/PSC/ids vs anchor 42, 0.59 ms; GLiNER adds nothing |
 | P10 (agy) | Ask Mindy result relevance: code vs MiniLM-L12 reranker, plus list pruning | NOT MET (3/5) | No arm beats the literal matcher (NDCG@10 0.776 dw); pruning keeps only 62-63% of cited records (bar 85%). MiniLM helps only on search_past_contracts (+0.042) |
 
-What is still open: P6 (GAO protest models; plan frozen, scoring running). P4 cannot be scored on the V1-V8
+P6 numbers were re-computed here for T1 from its per-case rows (all six AUCs match). Its summary cites ledger lines from agy's branch; on this branch the T5 GLM 5.3 and gpt-oss-120b rows are lines 675 and 678.
+
+What is still open: P4 cannot be scored on the V1-V8
 held-out answers (raw transcripts are not archived). Ask Mindy track: P9 code-only argument building and the code part
 of P8 (offer fewer tools) go to separate product PRs, each replayed against the Haiku + harness anchor. P10 per-tool
 note for later: don't hard-prune result lists; a reranker is only worth trying on search_past_contracts, and the

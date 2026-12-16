@@ -693,7 +693,7 @@
     <p class="section-desc" id="scoreSync"></p>
     <script type="application/json" id="studyData">
 {
- "synced": "2026-12-16 from PR 3454 head (candidates.json, ledger, run folders; P5b, P3, P6 plan, Ask Mindy P8, P9, P10)",
+ "synced": "2026-12-16 from PR 3454 head (candidates.json, ledger, run folders; P5b, P3, P6, Ask Mindy P8, P9, P10)",
  "experiments": [
   {
    "id": "P1",
@@ -824,11 +824,11 @@
   {
    "id": "P6",
    "job": "GAO legal (T1/T5)",
-   "models": "Saul-7B, OLMo, gpt-oss-20b",
+   "models": "Saul-7B (MIT), OLMo-2-13B, gpt-oss-20b (zero-shot, local)",
    "by": "agy",
-   "v": "next",
-   "nums": "Plan frozen (T1 AUC >= 0.761, T5 >= 59.5%, <= 60 s/case); scoring running.",
-   "run": ""
+   "v": "not_met",
+   "nums": "0/3 models. Best T1 AUC 0.646 (OLMo-2) vs bar 0.761 (Haiku); best T5 57.0% (gpt-oss-20b) vs bar 59.5% (GLM 5.3). Legal fine-tune Saul-7B last on both (0.476, 42.5%). Under 10 s/case, $0. Closed at rung 1; the $40 fine-tune was not started.",
+   "run": "runs/2026-12-15/hf-p6-gao-legal/"
   },
   {
    "id": "P8",
@@ -874,7 +874,7 @@
       <h3>What's next</h3>
       <ul>
         <li><strong>Ask Mindy product PRs</strong>: P9 code-only argument building, then the code part of P8 (offer fewer tools). Each is replayed against Haiku + harness before review.</li>
-        <li><strong>P6</strong> GAO legal specialist: plan frozen, agy scoring.</li>
+        <li><strong>Scanned SAM PDFs</strong> (from P5b): today's extraction-quality check flags all 4 garbled-font PDFs but none of the 16 scanned ones (0 characters per page), and reading the page header/footer layer lifts granite-docling from 73/79 to 78/79. Both need checking before any product change.</li>
         <li><strong>Cost</strong>: Haiku 5.5 bills the whole request at 5x once the prompt passes 100K tokens; agy's traces put about a third of turns and 83-88% of spend over that line, mostly unused tool schemas.</li>
         <li><strong>P4 on the V1–V8 held-out answers</strong>: blocked, the raw transcripts were never archived.</li>
       </ul>
@@ -1760,7 +1760,7 @@
               </div>
               <div class="model-badges">
                 <span class="tag tag-blue">Equall · UK/US (Mistral 7B)</span>
-                <span class="tag tag-green">Apache 2.0</span>
+                <span class="tag tag-green">MIT</span>
                 <span class="tag tag-purple">Legal Specialist</span>
               </div>
               <p class="model-role">Pretrained on CFR/FAR &amp; legal rulings—ideal warm start (alongside <code>meta-llama/Llama-4-Scout-17B-16E-Instruct</code> for 10M-context RFP reading) for T1/T5 GAO protest mastery.</p>
@@ -2099,7 +2099,7 @@
   updateBudget();
 
 {
-  const S={"Prior-Labs/TabPFN-v2-clf": ["fail", "P1/P1b not met"], "answerdotai/ModernBERT-base": ["fail", "P2, P3, P8 not met"], "answerdotai/ModernBERT-large": ["untested", "base size tested in P2: not met"], "jhu-clsp/ettin-encoder-400m": ["untested", "encoder untested; ettin rerankers were distilled from an excluded Qwen2 model"], "microsoft/deberta-v3-large": ["untested", "base size tested in P2: not met"], "microsoft/deberta-v3-base": ["fail", "P2 not met"], "ibm-granite/granite-docling-v2-500m": ["pass", "P5 parts A and B met (narrow)"], "urchade/gliner_large-v2.1": ["fail", "P4: 78% false alarms; P9 met without it"], "vectara/hallucination_evaluation_model": ["fail", "P4: AUC 0.65"], "ibm-granite/granite-guardian-4.1-8b": ["fail", "P4b arms 2-3 not met (1-2 of 74 caught)"], "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct": ["fail", "v1.1 failed P4c; CC-BY-NC, cannot ship"]};
+  const S={"Prior-Labs/TabPFN-v2-clf": ["fail", "P1/P1b not met"], "answerdotai/ModernBERT-base": ["fail", "P2, P3, P8 not met"], "answerdotai/ModernBERT-large": ["untested", "base size tested in P2: not met"], "jhu-clsp/ettin-encoder-400m": ["untested", "encoder untested; ettin rerankers were distilled from an excluded Qwen2 model"], "microsoft/deberta-v3-large": ["untested", "base size tested in P2: not met"], "microsoft/deberta-v3-base": ["fail", "P2 not met"], "ibm-granite/granite-docling-v2-500m": ["pass", "P5 parts A and B met (narrow)"], "urchade/gliner_large-v2.1": ["fail", "P4: 78% false alarms; P9 met without it"], "vectara/hallucination_evaluation_model": ["fail", "P4: AUC 0.65"], "ibm-granite/granite-guardian-4.1-8b": ["fail", "P4b arms 2-3 not met (1-2 of 74 caught)"], "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct": ["fail", "v1.1 failed P4c; CC-BY-NC, cannot ship"], "Equall/Saul-7B-Instruct-v1": ["fail", "P6: T1 AUC 0.476, T5 42.5%"], "allenai/OLMo-2-1124-13B-Instruct": ["fail", "P6: T1 AUC 0.646 (bar 0.761)"]};
   const L={pass:['tag-green','Passed'],fail:['tag-red','Failed'],pending:['tag-amber','Pending'],untested:['tag-blue','Untested']};
   document.querySelectorAll('.model-item').forEach(m=>{
     const b=m.querySelector('[data-copy]'), box=m.querySelector('.model-badges'); if(!b||!box) return;
@@ -2112,7 +2112,7 @@
     const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     document.getElementById('scoreBody').innerHTML=d.experiments.map(e=>'<tr><td><strong>'+esc(e.id)+'</strong></td><td>'+esc(e.job)+'</td><td><code>'+esc(e.models)+'</code></td><td><span class="tag '+V[e.v][0]+'">'+V[e.v][1]+'</span></td><td>'+esc(e.nums)+(e.run?'<br><small><code>docs/benchmarks/'+esc(e.run)+'</code></small>':'')+'</td><td>'+esc(e.by)+'</td></tr>').join('');
     const n=v=>d.experiments.filter(e=>e.v===v).length;
-    document.getElementById('scoreTiles').innerHTML=[['c-green',n('met'),'Passed','granite-docling 500m on the garbled amendment'],['c-red',n('not_met')+n('partial'),'Not met','against bars frozen before each run'],['c-amber',n('next')+n('open'),'Open','next: document reading on 20 SAM PDFs'],['c-green','$0','Spent','every run local on Eric\'s Macs or the cloud CPU']].map(t=>'<div class="kpi"><div class="kpi-val '+t[0]+'">'+t[1]+'</div><div class="kpi-label">'+t[2]+'</div><div class="kpi-note">'+esc(t[3])+'</div></div>').join('');
+    document.getElementById('scoreTiles').innerHTML=[['c-green',n('met'),'Passed','granite-docling 500m on the garbled amendment'],['c-red',n('not_met')+n('partial'),'Not met','against bars frozen before each run'],['c-amber',n('next')+n('open'),'Open','next: Ask Mindy product PRs'],['c-green','$0','Spent','every run local on Eric\'s Macs or the cloud CPU']].map(t=>'<div class="kpi"><div class="kpi-val '+t[0]+'">'+t[1]+'</div><div class="kpi-label">'+t[2]+'</div><div class="kpi-note">'+esc(t[3])+'</div></div>').join('');
     document.getElementById('scoreSync').textContent='Data synced '+d.synced+'.';
   }catch(err){document.getElementById('scoreSync').textContent='Scoreboard data failed to load.';}
 }
