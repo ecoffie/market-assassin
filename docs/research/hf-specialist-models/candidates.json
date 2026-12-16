@@ -259,6 +259,41 @@
         "small_model_kept_by_plan_rule": true,
         "run": "docs/benchmarks/runs/2026-12-15/hf-p4d-fact-checker/heldback/"
       }
+    },
+    {
+      "id": "P8",
+      "name": "Ask Mindy Intent & Tool-Subset Routing (Haiku + Harness Anchor)",
+      "domain": "ask_mindy_routing",
+      "rung": 1,
+      "est_cost_usd": 0,
+      "actual_cost_usd": 0,
+      "status": "held-back scored once 2026-12-16 (agy, Mac Studio CPU, $0, 5.89s, freeze 13b68109e, Haiku+harness anchor, 55 held-back Haiku traces + 11 routing held-out + 56 PR3485 candidates held-out + 6 std held-out): NOT MET (4/5: PM2, PM3, PM4, PM5 MET; PM1 Haiku+harness 100.0% [55/55] MET but PR3485 candidates 90.8% dw [48/56] < 95.0% bar, tying Anchor 91.0% dw [48/56]). Arm (c) Mindy code + answerdotai/ModernBERT-base (Apache-2.0, SHA 8949b909ec90, 24/128 ambiguous turns) cut tool catalog 61->16 (-73.8%, ~25,778 schema tok/round saved), lifted ask-mindy-routing held-out 8/11->11/11 (21/21 train, 0 regs), 0/55 PM3 harness-replay regressions, 0.024 ms med / 24.3 ms p90 CPU, and lifted PR3485 candidates from 44/56 (82.8% dw) to 48/56 (90.8% dw) [small-model kept]. docs/benchmarks/runs/2026-12-16/hf-p8-routing/",
+      "eval_target": "55 held-back Haiku+harness traces (10 unique questions) + ask-mindy-routing (21 train / 11 held-out) + PR3485 candidates held-out (56, demand-weighted) + ask-mindy-standard held-out (6)",
+      "baseline_to_beat": "Haiku+harness anchor (requirementsForV2 + filterToolsForTurn: 61/61 tools on non-first_value, 8/11 routing held-out, 48/56 [91.0% dw] candidates)",
+      "models": [
+        "answerdotai/ModernBERT-base"
+      ],
+      "heldback_verdict": {
+        "freeze_commit": "13b68109e",
+        "date": "2026-12-16",
+        "tester": "agy (Mac Studio CPU)",
+        "cost_usd": 0,
+        "verdict": "NOT MET (4/5: PM2, PM3, PM4, PM5 MET; PM1 Haiku 100% MET, PR3485 candidates 90.8% dw < 95% bar)",
+        "haiku_tool_recall_unwt": 1.0,
+        "haiku_tool_recall_dw": 1.0,
+        "anchor_replay_regressions": 0,
+        "routing_train": "21/21",
+        "routing_heldout": "11/11",
+        "candidates_unwt": 0.8571,
+        "candidates_dw": 0.9082,
+        "catalog_tools_med": 16,
+        "catalog_reduction_pct": 73.8,
+        "est_schema_tokens_saved_per_round": 25778,
+        "med_ms": 0.024,
+        "p90_ms": 24.339,
+        "small_model_kept": true,
+        "run": "docs/benchmarks/runs/2026-12-16/hf-p8-routing/"
+      }
     }
   ],
   "approved_models": [
