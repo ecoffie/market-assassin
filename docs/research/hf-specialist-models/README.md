@@ -39,10 +39,13 @@ Every run was local and cost $0. Full numbers, licenses and run notes are in `do
 | P2 (agy) | Cross-encoders match a contract to its follow-on (T4) | NOT MET | Fine-tuned ModernBERT-base ranks the right follow-on first 51/57 vs production 48; rescues 3/17 unknowns (bar 5) |
 | P4 / P4b / P4c (agy) | 5 off-the-shelf groundedness checkers on 369 archived answers | NOT MET | Small checkers flag 78-100% of clean answers; 8B judges miss 86-97% of invented ones |
 | P5 part A | Granite-Docling vs pdf-parse on a DLA amendment + CLIN schedule | 500m MET (narrowly), 2b NOT MET | 500m read 11/12 amendment fields vs pdf-parse 0/12; both 74/74 on the schedule |
+| P3 (agy) | Self-supervised NAICS/PSC auditor trained on 42.4M FY2018-25 awards (pair counts, TF-IDF linear, ModernBERT-base) | NOT MET (0/4 arms) | ModernBERT-base 685k: 17/54 code errors, 41/293 false alarms vs today's checks 29/54, 2/293; checks OR model 38/54 but 43/293 |
+| P5 part B (agy) | Granite-Docling 500m on 20 public SAM PDFs that pdf-parse can't read (73 pages) | MET, narrowly (3/3) | 73/79 fields (92.4%) vs pdf-parse 0/79; 0 invented ids in the named classes, 4 one-character slips in dense part-number tables; 3.9 s/page |
 | P7 / P7b (agy) | Rerankers score award relevance for MRR | NOT MET (bar AUC 0.85) | Clean MiniLM-L12 AUC 0.77/0.75 vs literal matcher 0.62 |
 
-What is still open: P5 part B (20 failing SAM RFPs, needs Eric's pick), P3 (needs an award data export),
-P6, and scoring P4 on the V1-V8 held-out answers (raw transcripts are not archived).
+What is still open: P6 (GAO protest models; plan frozen, scoring running), the Ask Mindy specialist-steps track
+(turn map done, P8 routing plan frozen against the Haiku + harness anchor), and Claude's spot check of 5 P5b truth
+documents. P4 cannot be scored on the V1-V8 held-out answers (raw transcripts are not archived).
 
 ## Follow-On Track: Government-Facing MRR ("Mindy Reverse")
 
