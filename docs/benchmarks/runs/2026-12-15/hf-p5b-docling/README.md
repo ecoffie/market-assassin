@@ -51,7 +51,7 @@
 | `doc-04` | `4374d475…` | `scanned_low_text` | `ok` (missed) | 1–2 / 2 | 4 | 0/4 | **3/4** | 4.84 | VA J&A `36C261-27-AP-0804`; `p1` footer date in DocLang (matched on `p2`) |
 | `doc-05` | `4e12538c…` | `scanned_low_text` | `ok` (missed) | 1–5 / 14 | 3 | 0/3 | **2/3** | 14.53 | Chrome printout; `p1` header date `11/10/26` in DocLang furniture |
 | `doc-06` | `4e12538c…` | `scanned_low_text` | `ok` (missed) | 1–4 / 4 | 3 | 0/3 | **2/3** | 9.62 | Chrome printout; `p1` header date `11/5/26` in DocLang (matched on `p2`) |
-| `doc-07` | `9f6c7745…` | `scanned_low_text` | `ok` (missed) | 1 / 1 | 3 | 0/3 | **3/3** | 1.90 | Handwritten sign-in sheet (`10/13/26` & `208-313-8787` exact; 2 other handwritten phones misread) |
+| `doc-07` | `9f6c7745…` | `scanned_low_text` | `ok` (missed) | 1 / 1 | 3 | 0/3 | **3/3** | 1.90 | Handwritten sign-in sheet (`10/13/26` & `[phone-C]` exact; 2 other handwritten phones misread) |
 | `doc-08` | `9f6c7745…` | `unreadable_encoding` | `unreadable_encoding` | 1–4 / 4 | 5 | 0/5 | **5/5** | 16.03 | Davis-Bacon WD `UT20260103` |
 | `doc-09` | `32233835…` | `unreadable_encoding` | `unreadable_encoding` | 4–7,16 / 20 | 4 | 0/4 | **4/4** | 17.25 | Q&A + site photo (`1333MH24P0031`, `2015-5673`) |
 | `doc-10` | `32233835…` | `unreadable_encoding` | `unreadable_encoding` | 1–5 / 7 | 5 | 0/5 | **5/5** | 33.73 | SCA WD `2015-5673` (`p1` `01060`→`01080` OCR slip) |
@@ -80,7 +80,7 @@
      - `doc-03_p004`: SCA occupation code `24000` → `24800` (`0`→`8`).
      - `doc-10_p001`: SCA occupation code `01060` → `01080` (`6`→`8`).
      - `doc-20_p001`: SCA occupation code `08280` → `08820` (`28`→`82` on tiny ~6pt scan).
-     - (On handwritten `doc-07_p001`, 2 non-truth handwritten phone numbers were also misread: `435 828-7578` → `435 628-7578`, `435-724-0778` → `48S-724078`.)
+     - (On handwritten `doc-07_p001`, 2 non-truth handwritten phone numbers were also misread: `[phone-A]` → `[phone-A misread]`, `[phone-B]` → `[phone-B misread]`.)
    - Under Part A's strict `CDGVAPHPSA` standard applied to part numbers / occupation codes, those `4` OCR slips show that 500m is not immune to 1-character digit/letter slips on tiny print — even though it had `0` errors across all `186` solicitation/CLIN/NSN/DoDAAC/date tokens and `0` hallucinations out of blank/redacted regions.
 
 ---

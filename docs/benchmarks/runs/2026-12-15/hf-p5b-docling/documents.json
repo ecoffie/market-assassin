@@ -603,7 +603,7 @@
           "slot": "table_identifier_or_secondary",
           "page_num": 1,
           "label": "Handwritten phone number in sign-in table row 2 (Bronson Mott / M&M Welding)",
-          "expected": "208-313-8787",
+          "expected": "[phone-C]",
           "scored": true,
           "docling_page_match": true,
           "docling_doc_match": true,

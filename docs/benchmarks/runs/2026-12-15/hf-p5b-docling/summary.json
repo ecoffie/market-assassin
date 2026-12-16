@@ -147,7 +147,7 @@
         "note": "2-digit 28->82 transposition on tiny ~6pt scanned print"
       }
     ],
-    "non_identifier_handwriting_notes": "doc-07_p001 (handwritten sign-in sheet) also misread 2 handwritten phone numbers (435 828-7578 -> 435 628-7578; 435-724-0778 -> 48S-724078); handwritten meeting date 10/13/26 and table phone 208-313-8787 were exact."
+    "non_identifier_handwriting_notes": "doc-07_p001 (handwritten sign-in sheet) also misread 2 handwritten phone numbers ([phone-A] -> [phone-A misread]; [phone-B] -> [phone-B misread]); handwritten meeting date 10/13/26 and table phone [phone-C] were exact."
   },
   "pass_marks": {
     "PM1_accuracy_ge_90pct": {
