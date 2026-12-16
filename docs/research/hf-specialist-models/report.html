@@ -693,7 +693,7 @@
     <p class="section-desc" id="scoreSync"></p>
     <script type="application/json" id="studyData">
 {
- "synced": "2026-12-16 from PR 3454 head (candidates.json, ledger, run folders; P5b, P3, P6 plan, Ask Mindy turn map + P8 plan)",
+ "synced": "2026-12-16 from PR 3454 head (candidates.json, ledger, run folders; P5b, P3, P6 plan, Ask Mindy P8, P9, P10)",
  "experiments": [
   {
    "id": "P1",
@@ -833,11 +833,29 @@
   {
    "id": "P8",
    "job": "Ask Mindy tool routing",
-   "models": "code + small model vs Haiku + harness (anchor)",
+   "models": "code + ModernBERT-base vs Haiku + harness (anchor)",
    "by": "agy",
-   "v": "next",
-   "nums": "Turn map done (steps ranked by 30-day demand). Routing plan frozen against the Haiku + harness anchor; scoring next.",
-   "run": ""
+   "v": "not_met",
+   "nums": "4/5 marks. Offers 16 of 61 tools (-74%, ~25.8K schema tokens per round); Haiku traces 55/55 covered, 0 anchor-replay regressions; PR 3485 cases 90.8% vs 95% bar (anchor 91.0%). Code part goes to a product PR.",
+   "run": "runs/2026-12-16/hf-p8-routing/"
+  },
+  {
+   "id": "P9",
+   "job": "Ask Mindy argument building",
+   "models": "code only vs code + GLiNER vs Haiku + harness (anchor)",
+   "by": "agy",
+   "v": "met",
+   "nums": "5/5 marks, both arms. Code only: search plan 24/24, slots 100% vs anchor 90.5%, 0 invented codes vs anchor 42, 0.59 ms. GLiNER not needed. Goes to a product PR.",
+   "run": "runs/2026-12-16/hf-p9-arguments/"
+  },
+  {
+   "id": "P10",
+   "job": "Ask Mindy result relevance",
+   "models": "code, MiniLM-L12 reranker vs native order and literal matcher",
+   "by": "agy",
+   "v": "not_met",
+   "nums": "3/5 marks. Literal matcher still best (NDCG@10 0.776); pruning keeps only 62-63% of cited records (bar 85%). MiniLM helps only search_past_contracts (+0.042).",
+   "run": "runs/2026-12-16/hf-p10-relevance/"
   }
  ]
 }
@@ -855,9 +873,9 @@
       </ul>
       <h3>What's next</h3>
       <ul>
-        <li><strong>P4b Granite Guardian 4.1 (rubric arm first)</strong>: agy is preparing the frozen arms (runner change pushed); waits on Eric's go. Likely to fail the 5 s/answer bar on speed alone.</li>
-        <li><strong>P5 part B</strong>: 500m vs pdf-parse on 20 SAM solicitation PDFs that pdf-parse fails on, picked from public SAM notices (Eric approved, no production read).</li>
-        <li><strong>P3</strong> NAICS/PSC auditor: needs an award data export (Eric's OK). <strong>P6</strong> GAO legal specialist: not started.</li>
+        <li><strong>Ask Mindy product PRs</strong>: P9 code-only argument building, then the code part of P8 (offer fewer tools). Each is replayed against Haiku + harness before review.</li>
+        <li><strong>P6</strong> GAO legal specialist: plan frozen, agy scoring.</li>
+        <li><strong>Cost</strong>: Haiku 5.5 bills the whole request at 5x once the prompt passes 100K tokens; agy's traces put about a third of turns and 83-88% of spend over that line, mostly unused tool schemas.</li>
         <li><strong>P4 on the V1–V8 held-out answers</strong>: blocked, the raw transcripts were never archived.</li>
       </ul>
       <p>Worth turning into product changes, after more testing: MiniLM-L12 as a relevance ranking signal, and the logistic rescue for production's “unknown” follow-ons. Design notes: <code>docs/research/hf-specialist-models/adoption-notes.md</code>.</p>
@@ -2081,7 +2099,7 @@
   updateBudget();
 
 {
-  const S={"Prior-Labs/TabPFN-v2-clf": ["fail", "P1/P1b not met"], "answerdotai/ModernBERT-base": ["fail", "P2, P3 not met"], "answerdotai/ModernBERT-large": ["untested", "base size tested in P2: not met"], "jhu-clsp/ettin-encoder-400m": ["untested", "encoder untested; ettin rerankers were distilled from an excluded Qwen2 model"], "microsoft/deberta-v3-large": ["untested", "base size tested in P2: not met"], "microsoft/deberta-v3-base": ["fail", "P2 not met"], "ibm-granite/granite-docling-v2-500m": ["pass", "P5 parts A and B met (narrow)"], "urchade/gliner_large-v2.1": ["fail", "P4: 78% false alarms"], "vectara/hallucination_evaluation_model": ["fail", "P4: AUC 0.65"], "ibm-granite/granite-guardian-4.1-8b": ["fail", "P4b arms 2-3 not met (1-2 of 74 caught)"], "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct": ["fail", "v1.1 failed P4c; CC-BY-NC, cannot ship"]};
+  const S={"Prior-Labs/TabPFN-v2-clf": ["fail", "P1/P1b not met"], "answerdotai/ModernBERT-base": ["fail", "P2, P3, P8 not met"], "answerdotai/ModernBERT-large": ["untested", "base size tested in P2: not met"], "jhu-clsp/ettin-encoder-400m": ["untested", "encoder untested; ettin rerankers were distilled from an excluded Qwen2 model"], "microsoft/deberta-v3-large": ["untested", "base size tested in P2: not met"], "microsoft/deberta-v3-base": ["fail", "P2 not met"], "ibm-granite/granite-docling-v2-500m": ["pass", "P5 parts A and B met (narrow)"], "urchade/gliner_large-v2.1": ["fail", "P4: 78% false alarms; P9 met without it"], "vectara/hallucination_evaluation_model": ["fail", "P4: AUC 0.65"], "ibm-granite/granite-guardian-4.1-8b": ["fail", "P4b arms 2-3 not met (1-2 of 74 caught)"], "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct": ["fail", "v1.1 failed P4c; CC-BY-NC, cannot ship"]};
   const L={pass:['tag-green','Passed'],fail:['tag-red','Failed'],pending:['tag-amber','Pending'],untested:['tag-blue','Untested']};
   document.querySelectorAll('.model-item').forEach(m=>{
     const b=m.querySelector('[data-copy]'), box=m.querySelector('.model-badges'); if(!b||!box) return;
