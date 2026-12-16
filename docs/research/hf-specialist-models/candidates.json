@@ -329,6 +329,40 @@
         "small_model_kept": false,
         "run": "docs/benchmarks/runs/2026-12-16/hf-p10-relevance/"
       }
+    },
+    {
+      "id": "P9",
+      "name": "Ask Mindy Query & Argument Building (Haiku + Harness Anchor)",
+      "domain": "ask_mindy_arguments",
+      "rung": 1,
+      "est_cost_usd": 0,
+      "actual_cost_usd": 0,
+      "status": "held-back scored once 2026-12-16 (agy, Mac Studio CPU, $0, 9.33s, freeze c63eb69e2, Haiku+harness anchor, 24 search-plan.json + 55 held-back Haiku traces + 56 PR3485 candidates held-out + 6 std held-out): MET (5/5 pass marks met on Arm b Mindy Code Alone AND Arm c Code+GLiNER). Arm b Code Alone (buildDiscoveryPlan + compileIntent + military-base/agency/set-aside/typed-code/ID/follow-up-carry-over extractors) scored 24/24 search-plan.json (18/18 tr, 6/6 ho), 0 invented codes/IDs (vs Anchor Haiku's 42 untyped NAICS/PSC across 31/55 traces), 100.0% dw (57/57) on independent trace-derived Haiku held-back slots (vs Anchor 90.5% dw / 47/57), 100.0% dw (82/82) on PR3485 candidates held-out (vs Anchor 91.1% dw / 75/82), 0/55 PM3 Anchor Replay regressions, and 0.594 ms med / 3.37 ms p90 CPU. Small model urchade/gliner_large-v2.1 (Apache-2.0, SHA abd49a1f1ebc, base deberta-v3-large) REJECTED / NOT NEEDED (0/117 held-back calls fell through to GLiNER; pure code wins). docs/benchmarks/runs/2026-12-16/hf-p9-arguments/",
+      "eval_target": "evals/cases/search-plan.json (24) + 55 held-back Haiku+harness traces (57 independent trace-derived slots) + 56 PR3485 candidates held-out + 6 ask-mindy-standard held-out",
+      "baseline_to_beat": "Haiku+harness anchor (buildDiscoveryPlan + compileIntent + saved Haiku tool args: 24/24 search-plan, 42 untyped NAICS/PSC, 47/57 [90.5% dw] Haiku slots, 75/82 [91.1% dw] candidates)",
+      "models": [
+        "urchade/gliner_large-v2.1"
+      ],
+      "heldback_verdict": {
+        "freeze_commit": "c63eb69e2",
+        "date": "2026-12-16",
+        "tester": "agy (Mac Studio CPU)",
+        "cost_usd": 0,
+        "verdict": "MET (5/5 pass marks met; pure code Arm b wins decisively, GLiNER not needed)",
+        "search_plan": "24/24",
+        "invented_codes_or_ids_arm_b": 0,
+        "invented_codes_or_ids_anchor": 42,
+        "haiku_slots_arm_b": "57/57 (100.0% dw)",
+        "haiku_slots_anchor": "47/57 (90.5% dw)",
+        "candidates_slots_arm_b": "82/82 (100.0% dw)",
+        "candidates_slots_anchor": "75/82 (91.1% dw)",
+        "anchor_replay_regressions": 0,
+        "med_ms": 0.594,
+        "p90_ms": 3.372,
+        "gliner_calls": 0,
+        "small_model_kept": false,
+        "run": "docs/benchmarks/runs/2026-12-16/hf-p9-arguments/"
+      }
     }
   ],
   "approved_models": [
