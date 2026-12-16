@@ -82,7 +82,7 @@ import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
 import { createContactFilter } from '@/lib/chat/contact-filter';
 import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, anthropicSystemText, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, openAiCompletionBudget, resolveAnswerReasoningEffort, type PlannerTarget, type AnswerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
-import { chatModelCanary } from '@/lib/chat/chat-model-canary';
+import { chatModelCanary, chatModelCanaryActive } from '@/lib/chat/chat-model-canary';
 import { stagingModelConfig, STAGING_CONFIG_HEADER, plannerClaudeEffort } from '@/lib/chat/staging-model-config';
 import { customerErrorMessage } from '@/lib/chat/customer-errors';
 import { boundToolResult, perResultBudget } from '@/lib/chat/bound-tool-result';
@@ -738,7 +738,8 @@ export async function POST(request: NextRequest) {
   // Card chat is unchanged (Eric, 2026-11-25).
   // Preview benchmark arms (trace gate on): a standard-path staging config measures its own model, never research.
   const stagingForResearch = TRACE_EVENTS ? stagingModelConfig(request.headers.get(STAGING_CONFIG_HEADER), TRACE_EVENTS)?.name ?? null : null;
-  const researchEligible = !cardCtx && researchModeEnabledFor(auth.email) && !researchSkippedForStaging(stagingForResearch);
+  // Named standard-chat canary accounts skip research mode even when ASK_MINDY_RESEARCH_MODE_ALLOWLIST='*'.
+  const researchEligible = !cardCtx && researchModeEnabledFor(auth.email) && !researchSkippedForStaging(stagingForResearch) && !chatModelCanaryActive(process.env, auth.email);
   // Daily cap on in-depth answers (plan-based, research-caps.ts). At the cap the turn runs on the standard engine and
   // the answer opens with a plain notice. A cap that cannot be read never blocks research.
   const researchCap = researchEligible ? await researchCapDecision(auth.email!, researchCapDeps).catch(() => null) : null;
