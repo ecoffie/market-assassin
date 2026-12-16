@@ -76,3 +76,14 @@ describe('NAICS and PSC provenance stay separate (Codex P2)', () => {
     expect(r.dropped).toEqual(['psc:5610']);
   });
 });
+
+describe('PSC prefixes (Codex P2)', () => {
+  it('reads a two-character PSC category and keeps a code under it', () => {
+    const typed = customerTypedCodes('Who buys work under PSC R6 in Georgia?');
+    expect(typed).toEqual({ naics: [], psc: ['R6'] });
+    expect(dropUntypedCodes({ state: 'GA', psc: 'R699' }, typed, 'Who buys work under PSC R6 in Georgia?').dropped).toEqual([]);
+  });
+  it('a one-digit NAICS token is not a code', () => {
+    expect(customerTypedCodes('NAICS 5 things')).toEqual({ naics: [], psc: [] });
+  });
+});

@@ -44,17 +44,19 @@ function inEvidence(code: string, evidence: string): boolean {
 export interface TypedCodes { naics: string[]; psc: string[] }
 
 /**
- * NAICS/PSC codes the customer typed after the word NAICS or PSC, including 2-5 digit NAICS prefixes ("NAICS 5617")
- * that interpretCapabilityNaics (six-digit codes only) does not return.
+ * NAICS/PSC codes the customer typed after the word NAICS or PSC, including prefixes ("NAICS 5617", "PSC R6"):
+ * interpretCapabilityNaics returns six-digit NAICS codes only, and tools such as get_buying_offices match PSC prefixes.
  */
 export function customerTypedCodes(text: string): TypedCodes {
   const out: TypedCodes = { naics: [], psc: [] };
-  const re = /\b(naics|psc)\b(?:\s*codes?)?\s*[:#]?\s*((?:[A-Z]?\d[A-Z0-9]{1,5}(?:\s*(?:,|\/|and|or)\s*|\s+)?)+)/gi;
+  const re = /\b(naics|psc)\b(?:\s*codes?)?\s*[:#]?\s*((?:[A-Z]?\d[A-Z0-9]{0,5}(?:\s*(?:,|\/|and|or)\s*|\s+)?)+)/gi;
   for (let m = re.exec(text); m; m = re.exec(text)) {
     const list = m[1].toLowerCase() === 'psc' ? out.psc : out.naics;
     for (const t of m[2].split(/\s*(?:,|\/|\band\b|\bor\b)\s*|\s+/i)) {
       const c = t.trim().toUpperCase();
-      if (/^(?:\d{2,6}|[A-Z]\d{1,3}[A-Z0-9]?|\d[A-Z0-9]{3})$/.test(c) && !list.includes(c)) list.push(c);
+      // NAICS: 2-6 digits. PSC: a letter category or prefix (R6, R69, R699) or a 2-4 digit product code/prefix.
+      const ok = list === out.psc ? /^(?:[A-Z]\d[A-Z0-9]{0,2}|\d{2,4})$/.test(c) : /^\d{2,6}$/.test(c);
+      if (ok && !list.includes(c)) list.push(c);
     }
   }
   return out;
