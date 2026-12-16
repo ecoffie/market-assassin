@@ -15,6 +15,7 @@ import {
   HIDDEN_MATCH_MAX,
 } from '@/lib/market/embeddings';
 import { filterByProfileAgencies } from '@/lib/alerts/agency-match';
+import type { AgenciesProvenance } from '@/lib/profile/agencies-provenance';
 
 function getSupabase() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -121,7 +122,7 @@ export function findHiddenMatches(
   userVec: number[],
   excludedNoticeIds: Set<string>,
   pool: HiddenCandidate[],
-  opts?: { threshold?: number; max?: number; agencies?: string[] },
+  opts?: { threshold?: number; max?: number; agencies?: string[]; agenciesSource?: AgenciesProvenance | string | null },
 ): HiddenMatch[] {
   const threshold = opts?.threshold ?? HIDDEN_MATCH_THRESHOLD;
   const max = opts?.max ?? HIDDEN_MATCH_MAX;
@@ -131,6 +132,7 @@ export function findHiddenMatches(
     pool.filter((c) => !excludedNoticeIds.has(c.noticeId)),
     opts?.agencies,
     (c) => ({ department: c.department, subTier: c.subTier }),
+    { agenciesSource: opts?.agenciesSource, logContext: 'hidden-match' },
   ).rows;
   if (!eligible.length) return [];
 

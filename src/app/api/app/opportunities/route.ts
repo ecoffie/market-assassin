@@ -72,6 +72,7 @@ interface SAMOpportunity {
 interface UserOpportunityProfile {
   naics_codes?: string[] | null;
   agencies?: string[] | null;
+  agencies_source?: string | null;
   keywords?: string[] | null;
   business_description?: string | null;
   business_type?: string | null;
@@ -364,11 +365,22 @@ export async function GET(request: NextRequest) {
     // de-personalized (no NAICS/keywords/set-aside/agency scoring) for every
     // user. Same class as the loadBidderProfile `company_name` bug. Check the
     // error so a stale column is loud next time, not a silent empty.
-    const { data: profile, error: profileErr } = await supabase
+    let { data: profile, error: profileErr } = await supabase
       .from('user_notification_settings')
-      .select('naics_codes,agencies,keywords,business_type,set_aside_preferences,location_states')
+      .select('naics_codes,agencies,agencies_source,keywords,business_type,set_aside_preferences,location_states')
       .eq('user_email', profileEmail)
       .maybeSingle();
+
+    // Column-guard: if agencies_source migration has not been applied yet, retry without it.
+    if (profileErr && /agencies_source/.test(profileErr.message || '')) {
+      const retry = await supabase
+        .from('user_notification_settings')
+        .select('naics_codes,agencies,keywords,business_type,set_aside_preferences,location_states')
+        .eq('user_email', profileEmail)
+        .maybeSingle();
+      profile = retry.data ? { ...retry.data, agencies_source: null } : null;
+      profileErr = retry.error;
+    }
 
     if (profileErr) {
       console.error('[opportunities] user profile query error:', profileErr.message);
@@ -411,7 +423,9 @@ export async function GET(request: NextRequest) {
     // hundreds at most) and keeps memory + sort cost bounded. limit*3
     // gives the dedupe + scoring step room to filter without truncating
     // good results.
-    const applyAgencyFilter = !keywordOnly && hasResolvableProfileAgencies(userProfile?.agencies);
+    const applyAgencyFilter = !keywordOnly && hasResolvableProfileAgencies(userProfile?.agencies, {
+      agenciesSource: userProfile?.agencies_source ?? null,
+    });
     const fetchLimit = applyAgencyFilter
       ? 2000
       : Math.min(Math.max(limit * 3, limit), 2000);
@@ -500,6 +514,7 @@ export async function GET(request: NextRequest) {
           (opportunities || []) as SAMOpportunity[],
           userProfile?.agencies,
           (opp) => ({ department: opp.department, subTier: opp.sub_tier }),
+          { agenciesSource: userProfile?.agencies_source ?? null, logContext: 'app-opportunities' },
         ).rows
       : ((opportunities || []) as SAMOpportunity[]);
 

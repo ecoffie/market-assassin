@@ -3,6 +3,7 @@ import { buildSamGreenBriefing } from './sam-green-email-template';
 import type { SAMOpportunity } from '../pipelines/sam-gov';
 import { selectComingBackRows } from '@/lib/alerts/coming-back-to-market';
 import { findHiddenMatches, type HiddenCandidate } from '@/lib/alerts/hidden-match';
+import { filterByProfileAgencies } from '@/lib/alerts/agency-match';
 import { scoreWeeklyContract, type WeeklyContract } from '../weekly-contracts';
 import type { ExpiringContract } from '@/lib/recompete/query';
 
@@ -211,5 +212,140 @@ describe('profile target agency boundary across briefings and alerts', () => {
 
     expect(matched.matchFactors).toContain('Agency');
     expect(dod.matchFactors).not.toContain('Agency');
+  });
+
+  it('auto-seeded agencies keep all opportunities across daily briefing, coming back, and hidden matches', () => {
+    const mixed = [
+      makeOpp({ noticeId: 'dod-1', department: 'DEPT OF DEFENSE', subTier: 'DEPT OF THE NAVY' }),
+      makeOpp({ noticeId: 'hhs-1', department: 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF', subTier: 'NATIONAL INSTITUTES OF HEALTH' }),
+    ];
+
+    const briefing = buildSamGreenBriefing(mixed, {
+      naicsCodes: ['541512'],
+      agencies: FEDCIV_AGENCIES,
+      agenciesSource: 'auto_seeded',
+    });
+    expect(briefing.opportunities.map((o) => o.noticeId).sort()).toEqual(['dod-1', 'hhs-1']);
+
+    const makeContract = (id: string, agency: string): ExpiringContract => ({
+      contract_id: id,
+      piid: id,
+      incumbent_name: 'ACME FEDERAL INC',
+      awarding_agency: agency,
+      awarding_sub_agency: agency,
+      naics_code: '541512',
+      naics_description: 'Computer Systems Design Services',
+      psc_code: 'DA01',
+      description: 'Enterprise cloud IT support services',
+      total_obligation: 15_000_000,
+      potential_total_value: 20_000_000,
+      period_of_performance_start: '2023-01-01',
+      period_of_performance_current_end: '2027-09-30',
+      lead_time_months: 10,
+    });
+    const cb = selectComingBackRows({
+      contracts: [
+        makeContract('DOD-001', 'Department of Defense'),
+        makeContract('HHS-001', 'Department of Health and Human Services'),
+      ],
+      count: 2,
+      naicsCodes: ['541512'],
+      profile: { storedNaics: ['541512'], agencies: FEDCIV_AGENCIES, agenciesSource: 'auto_seeded' },
+    });
+    expect(cb.kind).toBe('show');
+    if (cb.kind === 'show') {
+      expect(cb.rows.map((r) => r.contract_id).sort()).toEqual(['DOD-001', 'HHS-001']);
+    }
+
+    const vec = [1, 0, 0, 0];
+    const pool: HiddenCandidate[] = [
+      {
+        noticeId: 'dod-sow',
+        title: 'Air Force Readiness Support',
+        department: 'DEPT OF DEFENSE',
+        subTier: 'DEPT OF THE AIR FORCE',
+        naics: '541330',
+        noticeType: 'Solicitation',
+        deadline: '2027-01-15T20:00:00Z',
+        postedDate: '2026-12-10T00:00:00Z',
+        url: 'https://sam.gov/opp/dod-sow/view',
+        vec: [1, 0, 0, 0],
+      },
+    ];
+    const hits = findHiddenMatches(vec, new Set(), pool, {
+      threshold: 0.5,
+      max: 5,
+      agencies: FEDCIV_AGENCIES,
+      agenciesSource: 'auto_seeded',
+    });
+    expect(hits.map((h) => h.noticeId)).toEqual(['dod-sow']);
+  });
+
+  it('all-typo agency list falls back to unfiltered on daily and weekly briefings (never 0 results / skipped email)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const mixed = [
+        makeOpp({ noticeId: 'dod-1', department: 'DEPT OF DEFENSE', subTier: 'DEPT OF THE NAVY' }),
+        makeOpp({ noticeId: 'hhs-1', department: 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF', subTier: 'NATIONAL INSTITUTES OF HEALTH' }),
+      ];
+
+      const briefing = buildSamGreenBriefing(mixed, {
+        naicsCodes: ['541512'],
+        agencies: ['IT services', 'Federal Civilian'],
+        agenciesSource: 'user_confirmed',
+      });
+      expect(briefing.opportunities.map((o) => o.noticeId).sort()).toEqual(['dod-1', 'hhs-1']);
+
+      const weeklyOpps = [
+        { sourceId: 'w-1', agency: 'Department of Defense' },
+        { sourceId: 'w-2', agency: 'NATIONAL INSTITUTES OF HEALTH' },
+      ];
+      const weeklyFiltered = filterByProfileAgencies(
+        weeklyOpps,
+        ['IT services', 'Federal Civilian'],
+        (o) => ({ department: o.agency }),
+        { agenciesSource: 'user_confirmed', logContext: 'weekly-briefing' },
+      );
+      expect(weeklyFiltered.applied).toBe(false);
+      expect(weeklyFiltered.rows).toHaveLength(2);
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('mixed typo + real list filters on the real agencies; sub-agency-only weekly/grant strings match parent toptier profiles', () => {
+    const mixed = [
+      makeOpp({ noticeId: 'dod-1', department: 'DEPT OF DEFENSE', subTier: 'DEPT OF THE NAVY' }),
+      makeOpp({ noticeId: 'hhs-1', department: 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF', subTier: 'NATIONAL INSTITUTES OF HEALTH' }),
+    ];
+
+    const briefing = buildSamGreenBriefing(mixed, {
+      naicsCodes: ['541512'],
+      agencies: ['IT services', 'HHS', 'Dept of Typo'],
+      agenciesSource: 'user_confirmed',
+    });
+    expect(briefing.opportunities.map((o) => o.noticeId)).toEqual(['hhs-1']);
+
+    // Weekly opportunities and grants often carry sub-agency names in their single `agency` field.
+    const weeklyAndGrantRows = [
+      { id: 'nih-1', agency: 'NATIONAL INSTITUTES OF HEALTH' },
+      { id: 'navsea-1', agency: 'NAVAL SEA SYSTEMS COMMAND' },
+    ];
+    const hhsKept = filterByProfileAgencies(
+      weeklyAndGrantRows,
+      ['HHS'],
+      (r) => ({ department: r.agency }),
+      { agenciesSource: 'user_confirmed' },
+    );
+    expect(hhsKept.rows.map((r) => r.id)).toEqual(['nih-1']);
+
+    const dodKept = filterByProfileAgencies(
+      weeklyAndGrantRows,
+      ['Department of Defense'],
+      (r) => ({ department: r.agency }),
+      { agenciesSource: 'user_confirmed' },
+    );
+    expect(dodKept.rows.map((r) => r.id)).toEqual(['navsea-1']);
   });
 });

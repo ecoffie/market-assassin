@@ -331,4 +331,77 @@ describe('fetchSamOpportunitiesFromCache — target agencies filter before limit
     expect(summary.sourcesSought).toBe(1);
     expect(summary.rfp).toBe(1);
   });
+
+  it('auto-seeded agencies do NOT trigger full scan or drop rows in cache or notice summary', async () => {
+    MARKET = market(450, []).map((row, i) => ({
+      ...row,
+      department: i >= 420 && i <= 422 ? 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF' : 'DEPT OF DEFENSE',
+      sub_tier: i >= 420 && i <= 422 ? 'NATIONAL INSTITUTES OF HEALTH' : 'DEPT OF THE NAVY',
+    }));
+
+    const r = await fetchSamOpportunitiesFromCache({
+      naicsCodes: ['541511'],
+      savedNaics: ['541511'],
+      agencies: ['HHS'],
+      agenciesSource: 'auto_seeded',
+      limit: 50,
+    });
+
+    expect(r.queryStatus).toBe('ok');
+    expect(r.marketRowsScanned).toBeUndefined();
+    expect(r.opportunities).toHaveLength(50);
+    expect(r.opportunities.some((o) => o.department === 'DEPT OF DEFENSE')).toBe(true);
+
+    const summary = await fetchSamOpportunityNoticeSummaryFromCache({
+      naicsCodes: ['541511'],
+      agencies: ['HHS'],
+      agenciesSource: 'auto_seeded',
+    });
+    expect(summary.totalMatched).toBe(450);
+  });
+
+  it('all-typo agencies fall back to unfiltered without full scan and log a warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      MARKET = market(25, []).map((row) => ({
+        ...row,
+        department: 'DEPT OF DEFENSE',
+        sub_tier: 'DEPT OF THE NAVY',
+      }));
+
+      const r = await fetchSamOpportunitiesFromCache({
+        naicsCodes: ['541511'],
+        savedNaics: ['541511'],
+        agencies: ['IT services', 'Federal Civilian'],
+        agenciesSource: 'user_confirmed',
+        limit: 20,
+      });
+
+      expect(r.queryStatus).toBe('ok');
+      expect(r.marketRowsScanned).toBeUndefined();
+      expect(r.opportunities).toHaveLength(20);
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('mixed typo + real agencies filter on the real ones before limit', async () => {
+    MARKET = market(450, []).map((row, i) => ({
+      ...row,
+      department: i >= 420 && i <= 422 ? 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF' : 'DEPT OF DEFENSE',
+      sub_tier: i >= 420 && i <= 422 ? 'NATIONAL INSTITUTES OF HEALTH' : 'DEPT OF THE NAVY',
+    }));
+
+    const r = await fetchSamOpportunitiesFromCache({
+      naicsCodes: ['541511'],
+      savedNaics: ['541511'],
+      agencies: ['IT services', 'HHS', 'Dept of Typo'],
+      agenciesSource: 'user_confirmed',
+      limit: 200,
+    });
+
+    expect(r.queryStatus).toBe('ok');
+    expect(r.opportunities.map((o) => o.noticeId)).toEqual(['n00420', 'n00421', 'n00422']);
+  });
 });

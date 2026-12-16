@@ -18,6 +18,7 @@ import { MINDY_APP_URL, MINDY_SITE_URL, MINDY_PREFERENCES_URL } from '@/lib/mind
 import { getBuyerAgencyParts } from '@/lib/mindy/agency-display';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
 import { filterByProfileAgencies, matchProfileAgencies } from '@/lib/alerts/agency-match';
+import type { AgenciesProvenance } from '@/lib/profile/agencies-provenance';
 
 // ============ INTERFACES ============
 
@@ -95,6 +96,7 @@ export interface SamDailyBriefing {
 export interface SamStrategicRankingContext {
   naicsCodes?: string[];
   agencies?: string[];
+  agenciesSource?: AgenciesProvenance | string | null;
   keywords?: string[];
   businessType?: string;
   businessDescription?: string;
@@ -775,12 +777,14 @@ export function buildSamGreenBriefing(
   context?: SamStrategicRankingContext,
   noticeSummaryOverride?: NoticeSummary
 ): SamDailyBriefing {
-  // Enforce target agencies as a hard boundary so callers with configured agencies
-  // never leak non-target agencies (e.g. DoD for fedciv profiles) into opportunities or deadlines.
+  // Enforce customer-chosen target agencies as a hard boundary so callers with
+  // customer-chosen agencies never leak non-target agencies (e.g. DoD for fedciv
+  // profiles) into opportunities or deadlines. Auto-seeded lists keep soft-boost only.
   const agencyScoped = filterByProfileAgencies(
     opportunities,
     context?.agencies,
     (opp) => ({ department: opp.department, subTier: opp.subTier }),
+    { agenciesSource: context?.agenciesSource, logContext: 'daily-briefing' },
   ).rows;
 
   // Fast deterministic strategic ranking for beta delivery.

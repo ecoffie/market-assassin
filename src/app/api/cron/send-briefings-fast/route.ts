@@ -21,6 +21,7 @@ import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 import { createClient } from '@supabase/supabase-js';
 import { fetchSamOpportunitiesFromCache, fetchSamOpportunityNoticeSummaryFromCache } from '@/lib/briefings/pipelines/sam-gov';
 import { buildSamGreenBriefing, generateSamGreenEmailHtml } from '@/lib/briefings/delivery/sam-green-email-template';
+import { runAgencyFilterBenchmark } from '@/lib/briefings/agency-filter-benchmark-runner';
 import { applyOpenAlertMode, filterMarketToSavedIndustry } from '@/lib/alerts/open-contract-d';
 import { alertModeFromAggregated } from '@/lib/alerts/alert-mode';
 import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
@@ -67,12 +68,28 @@ async function queueForRetry(
 export async function GET(request: NextRequest) {
   const testEmail = request.nextUrl.searchParams.get('email');
   const isTest = request.nextUrl.searchParams.get('test') === 'true';
+  const dryRun = request.nextUrl.searchParams.get('dry_run') === '1' || request.nextUrl.searchParams.get('dry_run') === 'true';
+  const benchmark = request.nextUrl.searchParams.get('benchmark') === '1' || request.nextUrl.searchParams.get('benchmark') === 'true';
 
   // AUTH: the CRON_SECRET bearer (sent by /api/cron/dispatch) for any run; ?test=true also
   // accepts verified admin auth. ?email= is only a test FILTER, never authorization, and
   // x-vercel-cron is client-supplied, so it is not trusted. Rejected before any LLM call or send.
   const cronAuth = await authorizeCronRequest(request, { isTest });
   if (!cronAuth.ok) return cronAuth.response;
+
+  // PREVIEW-ONLY READ-ONLY TIMING BENCHMARK (zero DB writes, zero emails, zero customer reads).
+  // Measures before (auto_seeded / capped limit query) vs after (user_confirmed / bounded 4,000-row
+  // scan + compiled agency filter) across synthetic briefing and alert profiles.
+  if (dryRun && benchmark) {
+    if (process.env.VERCEL_ENV === 'production') {
+      return NextResponse.json(
+        { success: false, error: 'Timing benchmark is preview/local only and refused in production.' },
+        { status: 403 },
+      );
+    }
+    const result = await runAgencyFilterBenchmark(BRIEFING_MARKET_FETCH_LIMIT);
+    return NextResponse.json(result);
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let _supabase: any = null;
@@ -165,6 +182,7 @@ export async function GET(request: NextRequest) {
         const userKeywords = user.keywords || [];
         const userStates = user.location_states || [];
         const userAgencies = user.agencies || [];
+        const userAgenciesSource = user.agencies_source ?? null;
 
         if (userNaics.length === 0 && userKeywords.length === 0 && userPsc.length === 0) {
           noOpportunitiesCount++;
@@ -189,6 +207,7 @@ export async function GET(request: NextRequest) {
           naicsCodes: userNaics.slice(0, 10), // Limit to 10 NAICS codes
           pscCodes: userPsc.slice(0, 10), // Limit to 10 PSC codes
           agencies: userAgencies.length > 0 ? userAgencies : undefined,
+          agenciesSource: userAgenciesSource,
           keywords: userKeywords.slice(0, 10), // Limit to 10 keywords
           states: userStates.slice(0, 10), // Filter by user's location_states (Place of Performance)
           limit: BRIEFING_MARKET_FETCH_LIMIT, // Pull a broader matched market set for strategic ranking + notice summaries
@@ -199,6 +218,7 @@ export async function GET(request: NextRequest) {
           naicsCodes: userNaics.slice(0, 10),
           pscCodes: userPsc.slice(0, 10),
           agencies: userAgencies.length > 0 ? userAgencies : undefined,
+          agenciesSource: userAgenciesSource,
           keywords: userKeywords.slice(0, 10),
           states: userStates.slice(0, 10),
         });
@@ -275,6 +295,7 @@ export async function GET(request: NextRequest) {
         const greenBriefing = buildSamGreenBriefing(matchedOpportunities, {
           naicsCodes: userNaics,
           agencies: user.agencies || [],
+          agenciesSource: userAgenciesSource,
           keywords: userKeywords,
           businessType: user.business_type,
           businessDescription: user.business_description,

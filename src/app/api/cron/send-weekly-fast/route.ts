@@ -394,6 +394,7 @@ function getSupabase() {
           opportunities.kept as WeeklyOpportunity[],
           user.agencies || [],
           (opp) => ({ department: opp.agency }),
+          { agenciesSource: user.agencies_source ?? null, logContext: 'weekly-briefing' },
         );
         briefing.opportunities = agencyFilteredOpps.rows.map((opp, idx) => ({ ...opp, rank: idx + 1 }));
         if (opportunities.dropped.length > 0) {

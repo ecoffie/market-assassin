@@ -24,10 +24,12 @@ import {
   type OpenKeywordOutcome,
 } from '@/lib/alerts/open-contract-d';
 import {
+  compileProfileAgencies,
   filterByProfileAgencies,
   hasResolvableProfileAgencies,
   matchProfileAgencies,
 } from '@/lib/alerts/agency-match';
+import type { AgenciesProvenance } from '@/lib/profile/agencies-provenance';
 // Aliased: this file already has a LOCAL classifyNoticeType (summary buckets).
 // This is the authoritative RESPONDABILITY classifier ('bid'|'response'|'none').
 import { classifyNoticeType as classifyRespondability, type Respondability } from '@/lib/utils/notice-type';
@@ -88,6 +90,7 @@ interface SAMSearchParams {
   naicsCodes?: string[];
   pscCodes?: string[]; // Product/Service Classification codes
   agencies?: string[];
+  agenciesSource?: AgenciesProvenance | string | null;
   keywords?: string[];
   zipCodes?: string[];
   setAsides?: string[];
@@ -1100,6 +1103,7 @@ export async function fetchSamOpportunitiesFromCache(
     naicsCodes = [],
     pscCodes = [],
     agencies = [],
+    agenciesSource = null,
     keywords = [],
     limit = 100,
     savedNaics,
@@ -1136,13 +1140,14 @@ export async function fetchSamOpportunitiesFromCache(
     // Every other caller (weekly-alerts, send-briefings-fast, market-dossier, save-profile,
     // admin tools) keeps main's behaviour exactly: one capped query, preference on those
     // rows. Changing them is a separate, deliberate migration.
-    const hasAgencyFilter = hasResolvableProfileAgencies(agencies);
+    const hasAgencyFilter = hasResolvableProfileAgencies(agencies, { agenciesSource });
     const scanWholeMarket =
       params.fullMarketKeywordScan === true
       && distinctiveKeywords(keywords).length > 0 && keywordIncludeTerms(keywords, naicsCodes, pscCodes).length === 0
       && (naicsCodes.length > 0 || pscCodes.length > 0);
     // FILTER BEFORE LIMIT: DoD makes up the majority of SAM rows; capping at `limit` before
-    // filtering by target agencies would discard civilian rows past the first `limit` deadlines.
+    // filtering by customer-chosen target agencies would discard civilian rows past the first
+    // `limit` deadlines. Auto-seeded or unresolvable agency lists do NOT trigger the full scan.
     const scanForFilter = scanWholeMarket || hasAgencyFilter;
 
     const rows: SAMCacheOpportunityRow[] = [];
@@ -1275,6 +1280,7 @@ export async function fetchSamOpportunitiesFromCache(
       industry.rows,
       agencies,
       (opp) => ({ department: opp.department, subTier: opp.subTier }),
+      { agenciesSource, logContext: 'sam-cache' },
     );
     if (agencyScoped.droppedOffAgency > 0) {
       console.log(`[SAM Cache] dropped ${agencyScoped.droppedOffAgency} off-target-agency rows`);
@@ -1514,7 +1520,16 @@ export async function fetchSamOpportunityNoticeSummaryFromCache(
   };
 
   const pageSize = 1000;
-  const hasAgencyFilter = hasResolvableProfileAgencies(params.agencies);
+  const compiledAgencies = compileProfileAgencies(params.agencies, {
+    agenciesSource: params.agenciesSource,
+    logContext: 'sam-notice-summary',
+  });
+  const hasAgencyFilter = compiledAgencies.applied;
+  if (compiledAgencies.reason === 'all_unresolvable') {
+    console.warn(
+      `[agency-filter] [sam-notice-summary] All ${compiledAgencies.unresolvedTerms.length} profile agency entries matched no known agency — falling back to unfiltered results`,
+    );
+  }
   const selectCols = hasAgencyFilter
     ? 'notice_type,title,description,department,sub_tier'
     : 'notice_type,title,description';
@@ -1542,7 +1557,7 @@ export async function fetchSamOpportunityNoticeSummaryFromCache(
       }
 
       for (const row of rows) {
-        if (hasAgencyFilter && matchProfileAgencies(params.agencies, row.department, row.sub_tier).length === 0) {
+        if (hasAgencyFilter && !compiledAgencies.matches(row.department, row.sub_tier)) {
           continue;
         }
         summary.totalMatched++;
@@ -1568,6 +1583,7 @@ export async function fetchOpportunitiesForUserCached(
   userProfile: {
     naics_codes: string[];
     agencies: string[];
+    agencies_source?: AgenciesProvenance | string | null;
     keywords: string[];
     zip_codes: string[];
     location_state?: string | null;
@@ -1578,6 +1594,7 @@ export async function fetchOpportunitiesForUserCached(
   const params: SAMSearchParams = {
     naicsCodes: userProfile.naics_codes?.slice(0, 15) || [],
     agencies: userProfile.agencies?.length ? userProfile.agencies : undefined,
+    agenciesSource: userProfile.agencies_source ?? null,
     keywords: userProfile.keywords?.slice(0, 10) || [],
     state: userProfile.location_state || undefined,
     states: userProfile.location_states?.slice(0, 10) || undefined,

@@ -23,6 +23,7 @@ import { validateMarketCodesInput } from '@/lib/codes/validate-market-codes';
 import { freeNotificationSettingsInsert } from '@/lib/onboarding/free-notification-defaults';
 import { buildBusinessProfileInsert, buildBusinessProfileUpdate } from '@/lib/profile/business-profile-patch';
 import { naicsSourceForUserWrite } from '@/lib/profile/naics-provenance';
+import { agenciesSourceForUserWrite } from '@/lib/profile/agencies-provenance';
 
 /**
  * MI Beta Profile API
@@ -245,6 +246,10 @@ export async function POST(request: NextRequest) {
       const naicsSource = naicsSourceForUserWrite(updateData.naics_codes as string[], existingSettings?.naics_codes as string[] | undefined);
       if (naicsSource !== undefined) updateData.naics_source = naicsSource;
     }
+    if (Array.isArray(targetAgencies) && !existingSettingsErr) {
+      const agenciesSource = agenciesSourceForUserWrite(safeAgencies, existingSettings?.agencies as string[] | undefined);
+      if (agenciesSource !== undefined) updateData.agencies_source = agenciesSource;
+    }
 
     // Only an explicit instruction changes alerts_enabled: a submitted boolean,
     // choosing Paused (keeps the daily-alerts cron from emailing a user who paused),
@@ -282,7 +287,10 @@ export async function POST(request: NextRequest) {
         const seeded = await deriveAgenciesFromProfile(
           { keywords: effectiveKeywords, naics: effectiveNaics }, base, 10,
         );
-        if (seeded.length > 0) updateData.agencies = seeded;
+        if (seeded.length > 0) {
+          updateData.agencies = seeded;
+          updateData.agencies_source = 'auto_seeded';
+        }
       } catch (e) {
         console.warn('[app/profile] agency auto-seed skipped:', (e as Error).message);
       }
@@ -348,13 +356,17 @@ export async function POST(request: NextRequest) {
       ? supabase.from('user_notification_settings').update(payload).eq('user_email', rowEmail)
       : supabase.from('user_notification_settings').insert({ ...baseInsert, ...payload });
 
-    let { error: updateError } = await runWrite(updateData);
-    // Column-guard: if psc_codes doesn't exist yet, retry without it so the rest
-    // of the profile still saves (PSC starts working once the migration is run).
-    if (updateError && /psc_codes/.test(updateError.message)) {
-      const { psc_codes: _drop, ...withoutPsc } = updateData;
-      void _drop;
-      ({ error: updateError } = await runWrite(withoutPsc));
+    let writePayload: Record<string, unknown> = updateData;
+    let { error: updateError } = await runWrite(writePayload);
+    // Column-guard: if psc_codes or agencies_source doesn't exist yet, retry without
+    // the missing column(s) so the rest of the profile still saves until migration runs.
+    for (const col of ['psc_codes', 'agencies_source'] as const) {
+      if (updateError && new RegExp(col).test(updateError.message || '')) {
+        const nextPayload = { ...writePayload };
+        delete nextPayload[col];
+        writePayload = nextPayload;
+        ({ error: updateError } = await runWrite(writePayload));
+      }
     }
 
     // Fill auto-derived keywords ONLY if the user has none (never clobber tuned).

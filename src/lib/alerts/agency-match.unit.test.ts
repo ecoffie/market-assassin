@@ -1,9 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   filterByProfileAgencies,
   hasResolvableProfileAgencies,
   matchProfileAgencies,
   normalizeOrgName,
+  profileAgencyIdentity,
 } from './agency-match';
 
 // Department / sub-tier strings are SAM's own spellings, copied from live notices.
@@ -101,11 +102,109 @@ describe('parenthetical department names and filterByProfileAgencies', () => {
     expect(filtered.rows.map((r) => r.id)).toEqual(['2', '4']);
   });
 
-  it('passes through untouched when no resolvable agencies are configured', () => {
+  it('passes through untouched when empty list or no resolvable agencies are configured', () => {
     const rows = [{ id: '1', department: 'DEPT OF DEFENSE', subTier: '' }];
     expect(hasResolvableProfileAgencies([])).toBe(false);
     expect(hasResolvableProfileAgencies(['ZZ'])).toBe(false);
-    expect(filterByProfileAgencies(rows, [], (r) => r)).toEqual({ rows, droppedOffAgency: 0, applied: false });
-    expect(filterByProfileAgencies(rows, ['ZZ'], (r) => r)).toEqual({ rows, droppedOffAgency: 0, applied: false });
+    expect(filterByProfileAgencies(rows, [], (r) => r)).toMatchObject({
+      rows,
+      droppedOffAgency: 0,
+      applied: false,
+      reason: 'empty',
+    });
+    expect(filterByProfileAgencies(rows, ['ZZ'], (r) => r)).toMatchObject({
+      rows,
+      droppedOffAgency: 0,
+      applied: false,
+      reason: 'all_unresolvable',
+      unresolvedTerms: ['ZZ'],
+    });
+  });
+
+  it('auto-seeded lists do NOT apply the hard filter (keep today soft-boost behavior)', () => {
+    const rows = [
+      { id: '1', department: 'DEPT OF DEFENSE', subTier: 'DEPT OF THE NAVY' },
+      { id: '2', department: 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF', subTier: 'NATIONAL INSTITUTES OF HEALTH' },
+    ];
+    expect(hasResolvableProfileAgencies(['HHS'], { agenciesSource: 'auto_seeded' })).toBe(false);
+    const res = filterByProfileAgencies(rows, ['HHS'], (r) => r, { agenciesSource: 'auto_seeded' });
+    expect(res.applied).toBe(false);
+    expect(res.reason).toBe('auto_seeded');
+    expect(res.droppedOffAgency).toBe(0);
+    expect(res.rows.map((r) => r.id)).toEqual(['1', '2']);
+  });
+
+  it('chosen lists (user_confirmed and legacy null) apply the hard filter', () => {
+    const rows = [
+      { id: '1', department: 'DEPT OF DEFENSE', subTier: 'DEPT OF THE NAVY' },
+      { id: '2', department: 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF', subTier: 'NATIONAL INSTITUTES OF HEALTH' },
+    ];
+    for (const source of ['user_confirmed', null, undefined] as const) {
+      const res = filterByProfileAgencies(rows, ['HHS'], (r) => r, { agenciesSource: source });
+      expect(res.applied).toBe(true);
+      expect(res.rows.map((r) => r.id)).toEqual(['2']);
+      expect(res.droppedOffAgency).toBe(1);
+    }
+  });
+
+  it('all-typo / free-text junk list does not count as a filter, falls back to unfiltered, and logs', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const junk = ['IT services', 'Federal Civilian', 'Dept of Typo'];
+      for (const term of junk) {
+        expect(profileAgencyIdentity(term).resolved).toBe(false);
+      }
+      expect(hasResolvableProfileAgencies(junk, { agenciesSource: 'user_confirmed' })).toBe(false);
+
+      const rows = [
+        { id: '1', department: 'DEPT OF DEFENSE', subTier: 'DEPT OF THE NAVY' },
+        { id: '2', department: 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF', subTier: 'NATIONAL INSTITUTES OF HEALTH' },
+      ];
+      const res = filterByProfileAgencies(rows, junk, (r) => r, {
+        agenciesSource: 'user_confirmed',
+        logContext: 'unit-test',
+      });
+      expect(res.applied).toBe(false);
+      expect(res.reason).toBe('all_unresolvable');
+      expect(res.droppedOffAgency).toBe(0);
+      expect(res.rows.map((r) => r.id)).toEqual(['1', '2']);
+      expect(res.unresolvedTerms).toEqual(junk);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toContain('falling back to unfiltered results');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('mixed typo + real list filters strictly on the real agencies and ignores typos', () => {
+    const rows = [
+      { id: '1', department: 'DEPT OF DEFENSE', subTier: 'DEPT OF THE NAVY' },
+      { id: '2', department: 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF', subTier: 'NATIONAL INSTITUTES OF HEALTH' },
+      { id: '3', department: 'VETERANS AFFAIRS, DEPARTMENT OF', subTier: '' },
+    ];
+    const res = filterByProfileAgencies(
+      rows,
+      ['IT services', 'HHS', 'Federal Civilian'],
+      (r) => r,
+      { agenciesSource: 'user_confirmed' },
+    );
+    expect(res.applied).toBe(true);
+    expect(res.reason).toBe('applied');
+    expect(res.rows.map((r) => r.id)).toEqual(['2']);
+    expect(res.droppedOffAgency).toBe(2);
+    expect(res.unresolvedTerms).toEqual(['IT services', 'Federal Civilian']);
+  });
+
+  it('recognizes spelled-out sub-agencies and rolls up sub-agency-only buyer strings to parent toptier profiles', () => {
+    expect(profileAgencyIdentity('National Institutes of Health').resolved).toBe(true);
+    expect(profileAgencyIdentity('Naval Sea Systems Command').resolved).toBe(true);
+    expect(profileAgencyIdentity('Department of the Navy').resolved).toBe(true);
+    expect(profileAgencyIdentity('Federal Aviation Administration').resolved).toBe(true);
+
+    // Sub-agency-only buyer strings (e.g. weekly opportunities / grants) match toptier-only profiles
+    expect(matchProfileAgencies(['HHS'], 'NATIONAL INSTITUTES OF HEALTH', null)).toEqual(['HHS']);
+    expect(matchProfileAgencies(['Department of Defense'], 'NAVAL SEA SYSTEMS COMMAND', null)).toEqual(['Department of Defense']);
+    // Sub-agency profile stays scoped to that sub-agency (Army still does NOT match Navy)
+    expect(matchProfileAgencies(['Army'], 'NAVAL SEA SYSTEMS COMMAND', null)).toEqual([]);
   });
 });
