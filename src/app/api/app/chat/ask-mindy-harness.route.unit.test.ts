@@ -214,3 +214,43 @@ describe('research trace_usage carries each request\'s usage (trace only)', () =
     expect(costOf('claude-haiku-5-5', tu.answer.usage)).toBeCloseTo(0.065, 5);
   });
 });
+
+describe('harness: research tool calls carry no industry code the customer did not type (P9 study)', () => {
+  const withCodeCall = () => {
+    let step = 0;
+    h.create.mockReset();
+    h.create.mockImplementation(async () => (++step === 1
+      ? reply([{ type: 'tool_use', id: 'tu1', name: 'search_past_contracts', input: { keyword: 'janitorial', naics: '561720,561210', state: 'GA' } }], 'tool_use')
+      : reply([{ type: 'text', text: 'Start with the Navy recruiting campaign ($1.2M awarded so far).' }], 'end_turn')));
+  };
+  const argsSent = () => {
+    const call = h.runMcpTool.mock.calls.find((c) => c[0] === 'search_past_contracts');
+    return JSON.stringify(call?.slice(1) ?? null);
+  };
+
+  it('harness on: an untyped code is dropped and the drop is noted', async () => {
+    harnessOn();
+    withCodeCall();
+    await ask('Who cleans federal offices in Georgia? I do janitorial.');
+    expect(argsSent()).toContain('janitorial');
+    expect(argsSent()).not.toContain('561720');
+    expect(argsSent()).not.toContain('561210');
+    expect((await savedTrace())?.args_dropped).toEqual(['search_past_contracts:naics:561720', 'search_past_contracts:naics:561210']);
+  });
+
+  it('harness on: a code the customer typed is kept', async () => {
+    harnessOn();
+    withCodeCall();
+    await ask('Who has NAICS 561720 janitorial work in Georgia?');
+    expect(argsSent()).toContain('561720');
+    expect(argsSent()).not.toContain('561210');
+  });
+
+  it('harness off: the call is unchanged', async () => {
+    flagOn();
+    withCodeCall();
+    await ask('Who cleans federal offices in Georgia? I do janitorial.');
+    expect(argsSent()).toContain('561720,561210');
+    expect((await savedTrace())?.args_dropped).toBeUndefined();
+  });
+});

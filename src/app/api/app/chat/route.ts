@@ -28,6 +28,7 @@
  */
 
 import { createHarness, harnessEnabledFor, harnessModel } from '@/lib/ask-mindy/harness';
+import { dropUntypedCodes } from '@/lib/ask-mindy/harness/args';
 import { evidenceForTurn } from '@/lib/chat/evidence-policy';
 import { isTruncatedStop, LlmTruncatedError, reportTruncation, TRUNCATION_NOTICE } from '@/lib/llm/truncation';
 import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
@@ -1684,8 +1685,23 @@ export async function POST(request: NextRequest) {
             const rmSources: typeof turnSources = turnSources;
             const planner = { model, provider: 'anthropic' };
             const isWrite = (n: string) => executor.policyFor(n).decision === 'allowed_write';
+            // Harness only: a NAICS/PSC code the customer did not type and no earlier answer, file, profile or tool result
+            // holds is dropped from the call (P9 study; the standard path does the same for find_opportunities).
+            const rmEvidence: string[] = harness
+              ? [...history.map((h) => String(h.content || '')), message, userProfileBlock || '', documentContext?.block || '', connectedFiles?.block || '']
+              : [];
+            const rmTypedCodes = harness ? interpretCapabilityNaics(splitViewPreamble(message).rest || message).typedCodes : [];
             const execOne = async (c: ResearchCall) => {
+              if (harness) {
+                const { input, dropped } = dropUntypedCodes(c.input ?? {}, rmTypedCodes, rmEvidence.join('\n'));
+                if (dropped.length) {
+                  c = { ...c, input };
+                  for (const d of dropped) turnTrace.notices.push(`research_args_dropped:${c.name}:${d}`);
+                  rmTrace.args_dropped = [...((rmTrace.args_dropped as string[] | undefined) ?? []), ...dropped.map((d) => `${c.name}:${d}`)];
+                }
+              }
               const [r] = await executor.executeRound([{ id: c.id, function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) } }], planner, { deadlineAt: rmStarted + RESEARCH_DEADLINE_MS });
+              if (harness && r.record.status === 'success') rmEvidence.push(r.content);
               callLog.push({ tool: c.name, status: r.record.status, ms: r.record.latency_ms ?? 0, args: r.argsRedacted });
               // Same evidence event as the standard path (preview, or an exact ASK_MINDY_TRACE_ACCOUNTS account): the benchmark and
               // regression runners grade research answers against these tool results.
