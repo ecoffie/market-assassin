@@ -38,11 +38,14 @@ export function impliedStates(text: string): Set<string> {
   }
   const words = src.toUpperCase().replace(/[^A-Z0-9.' ]+/g, ' ').split(/\s+/).filter(Boolean);
   const map = cityStates();
+  // "ft" after a number or unit ("500 sq ft hood", "1000 ft sill") is feet, never "Fort".
+  const measureBeforeFt = /^(\d+(?:\.\d+)?|SQ\.?|SQUARE|CU\.?|CUBIC|LIN\.?|LINEAR|LF)$/;
   for (let i = 0; i < words.length; i++) {
+    const measureFt = i > 0 && measureBeforeFt.test(words[i - 1]!);
     for (let n = 3; n >= 1; n--) {
       if (i + n > words.length) continue;
       const gram = words.slice(i, i + n).join(' ');
-      const hit = map.get(gram) ?? map.get(gram.replace(/^FT\.? /, 'FORT '));
+      const hit = map.get(gram) ?? (measureFt ? undefined : map.get(gram.replace(/^FT\.? /, 'FORT ')));
       if (hit) hit.forEach((s) => out.add(s));
     }
   }
