@@ -91,6 +91,20 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+describe('TRIAL_LINK_IDS', () => {
+  it('matches the production conversions report link for link, so no trial link is silently missed', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { TRIAL_LINK_IDS } = await import('./funnel');
+    const route = readFileSync(join(process.cwd(), 'src/app/api/admin/conversions/route.ts'), 'utf8');
+    const block = route.match(/const TRIAL_LINK_IDS = new Set\(\[([\s\S]*?)\]\)/);
+    expect(block).not.toBeNull();
+    const routeIds = [...(block![1].matchAll(/'(plink_[A-Za-z0-9]+)'/g))].map((m) => m[1]).sort();
+    expect(routeIds).toHaveLength(4);
+    expect([...TRIAL_LINK_IDS].sort()).toEqual(routeIds);
+  });
+});
+
 describe('pct', () => {
   it('rounds to one decimal and refuses a missing or zero base', () => {
     expect(pct(3, 10)).toBe(30);
@@ -123,7 +137,7 @@ describe('collectFunnel — happy path', () => {
   it('computes every lever 5–9 and reports lever 10 inputs (attribution pending)', async () => {
     // 4 trial checkouts; 2 of them converted to paid app subs in the window.
     const stripe = fakeStripe({
-      trialLinks: ['plink_1Uaz3tK5zyiZ50PBQslxgml9', 'plink_1Uaz3tK5zyiZ50PBxaXnC6Sx', 'plink_1Uaz3tK5zyiZ50PB59vthuYO', 'plink_1Uaz3tK5zyiZ50PBtVGngPdq'],
+      trialLinks: ['plink_1Uaz3tK5zyiZ50PBQslxgml9', 'plink_1Uaz3tK5zyiZ50PBxaXnC6Sx', 'plink_1Uaz3uK5zyiZ50PB59vthuYO', 'plink_1Uaz3uK5zyiZ50PBtVGngPdq'],
       subs: [appSub('sub_a', 'active', 19), appSub('sub_b', 'active', 26)],
       invoices: [paidInvoice('sub_a', 5), paidInvoice('sub_b', 12)],
     });
@@ -244,7 +258,7 @@ describe('trial starts include app-created trial checkouts (no payment link)', (
 });
 
 describe('paid sign-ups need a successful non-zero charge, dated by the invoice', () => {
-  const trials = ['plink_1Uaz3tK5zyiZ50PBQslxgml9', 'plink_1Uaz3tK5zyiZ50PBxaXnC6Sx', 'plink_1Uaz3tK5zyiZ50PB59vthuYO', 'plink_1Uaz3tK5zyiZ50PBtVGngPdq'];
+  const trials = ['plink_1Uaz3tK5zyiZ50PBQslxgml9', 'plink_1Uaz3tK5zyiZ50PBxaXnC6Sx', 'plink_1Uaz3uK5zyiZ50PB59vthuYO', 'plink_1Uaz3uK5zyiZ50PBtVGngPdq'];
   const run = async (subs: any[], invoices: any[]) =>
     (await collectFunnel(fakeStripe({ trialLinks: trials, subs, invoices }), fakeSupabase({ user_notification_settings: 100 }), NOW))['5_trial_to_paid'];
 

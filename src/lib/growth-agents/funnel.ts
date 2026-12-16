@@ -39,10 +39,14 @@ import { COURSE_GHL_TAG } from '@/lib/course/govcon-roadmap';
 import type { Lever } from './metrics';
 import { invoiceSubscriptionId } from './live-state';
 
-/** The four 14-day app trial payment links (src/components/public-site/pricing/app-plan-links.ts). */
-const TRIAL_LINK_IDS = new Set([
+/**
+ * The four 14-day app trial payment links (src/components/public-site/pricing/app-plan-links.ts).
+ * Must match TRIAL_LINK_IDS in src/app/api/admin/conversions/route.ts, the production conversions
+ * report: the last two are `…3uK5…`, not `…3tK5…` (funnel.unit.test.ts pins the two sets equal).
+ */
+export const TRIAL_LINK_IDS = new Set([
   'plink_1Uaz3tK5zyiZ50PBQslxgml9', 'plink_1Uaz3tK5zyiZ50PBxaXnC6Sx',
-  'plink_1Uaz3tK5zyiZ50PB59vthuYO', 'plink_1Uaz3tK5zyiZ50PBtVGngPdq',
+  'plink_1Uaz3uK5zyiZ50PB59vthuYO', 'plink_1Uaz3uK5zyiZ50PBtVGngPdq',
 ]);
 
 const LEAD_MAGNETS = [
