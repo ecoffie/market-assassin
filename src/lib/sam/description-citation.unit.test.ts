@@ -13,6 +13,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { lookupSolicitation } from '@/lib/sam/lookup-solicitation';
+import { classifyDescriptionHit, resolveCanonicalSolicitation, resolveSolicitation } from '@/lib/sam/resolve-solicitation';
 
 const NOW = new Date('2026-12-13T18:00:00.000Z');
 
@@ -149,8 +150,7 @@ function makeDb(sam: Record<string, unknown>[] = CORPUS) {
 }
 
 describe('a cited identifier is not the citing notice\'s identity', () => {
-  // KNOWN BUG on main: it.fails passes while the bug exists. The fix PR flips these two to it().
-  it.fails('DECAWTO2026 does not resolve as HQ Maintenance (or any notice that only mentions it)', async () => {
+  it('DECAWTO2026 does not resolve as HQ Maintenance (or any notice that only mentions it)', async () => {
     const result = await lookupSolicitation({ query: 'DECAWTO2026', client: makeDb() as never, now: NOW });
     expect(result.items.every((i) => i.kind !== 'RESOLVED_SOLICITATION')).toBe(true);
     for (const item of result.items) {
@@ -161,7 +161,7 @@ describe('a cited identifier is not the citing notice\'s identity', () => {
     }
   });
 
-  it.fails('two solicitations that both cite the token stay separate, never one merged family', async () => {
+  it('two solicitations that both cite the token stay separate, never one merged family', async () => {
     const result = await lookupSolicitation({ query: 'DECAWTO2026', client: makeDb() as never, now: NOW });
     const sols = new Set(result.items.map((i) => i.identifiers.find((s) => /^HQC010/.test(s))));
     // Either no candidates, or one per solicitation number — never HQ + Spangdahlem counted as 11 "versions".
@@ -178,5 +178,63 @@ describe('a cited identifier is not the citing notice\'s identity', () => {
     expect(result.items[0].notice_id).toBe(MASA_AMD3.notice_id);
     expect(result.items[0].identifiers).toContain('N0017426R1003');
     expect(result.items[0].version_count).toBe(2);
+  });
+});
+
+describe('resolver: identity vs candidates', () => {
+  it('a cited-only id has no identity, so callers that adopt "the" notice get null', async () => {
+    expect(await resolveCanonicalSolicitation('DECAWTO2026', { client: makeDb() as never, now: NOW })).toBeNull();
+    const r = await resolveSolicitation('DECAWTO2026', { client: makeDb() as never, now: NOW });
+    expect(r.canonical).toBeNull();
+    expect(r.candidates.map((c) => c.notice.solicitation_number).sort()).toEqual(['HQC01026QE016', 'HQC01026QE022']);
+    expect(r.candidates.every((c) => c.matched_by === 'description_mention')).toBe(true);
+    // HQ family keeps both of its own versions; current = the combined synopsis.
+    const hq = r.candidates.find((c) => c.notice.solicitation_number === 'HQC01026QE022')!;
+    expect(hq.version_count).toBe(2);
+    expect(hq.notice.notice_id).toBe(HQ_COMBINED.notice_id);
+  });
+
+  it('an alias claimed by two different solicitations is ambiguous: candidates, not identity', async () => {
+    const twin = { ...MASA_ORIG, notice_id: 'dddddddddddddddddddddddddddddddd', solicitation_number: 'N0017426RFPREQOTHER' };
+    const r = await resolveSolicitation('N0017426R1003', { client: makeDb([...CORPUS, twin]) as never, now: NOW });
+    expect(r.canonical).toBeNull();
+    expect(r.candidates).toHaveLength(2);
+    expect(r.candidates.every((c) => c.matched_by === 'description_identifier')).toBe(true);
+  });
+});
+
+describe('classifyDescriptionHit', () => {
+  const desc = (description: string) => ({ title: 'Some Services', solicitation_number: 'W912DY26Q0001', description });
+  it.each([
+    ['Request for Proposal (RFP) N0017426R1003 is hereby issued as of 17 June 2026.', 'N0017426R1003'],
+    ['Solicitation Number: W912DY26Q0099', 'W912DY26Q0099'],
+    ['RFQ No. FA301626Q0042 is posted. Quotes due 1 May.', 'FA301626Q0042'],
+    ['This combined synopsis/solicitation W912DY26Q0123 has been amended to extend the due date.', 'W912DY26Q0123'],
+    ['RFP # 70RTAC26R00000007 is being issued under FAR Part 15.', '70RTAC26R00000007'],
+  ])('alias: %s', (text, token) => {
+    expect(classifyDescriptionHit(desc(text), token)).toBe('alias');
+  });
+  it.each([
+    ['this yearly acquisition strategy and WTO posting notice previously provided by Notice ID DECAWTO2026.', 'DECAWTO2026'],
+    ['This notice replaces RFQ No. W912DY26Q0001X, which is cancelled.', 'W912DY26Q0001X'],
+    ['Previous Solicitation Number: N0017425R0999', 'N0017425R0999'],
+    ['The incumbent contract is 36C24825C0020 and expires in May.', '36C24825C0020'],
+    ['See RFP W912DY25R0042 for the prior requirement.', 'W912DY25R0042'],
+    ['Work will be ordered under contract GS00Q14OADU123.', 'GS00Q14OADU123'],
+  ])('mention: %s', (text, token) => {
+    expect(classifyDescriptionHit(desc(text), token)).toBe('mention');
+  });
+  it('the title or solicitation number naming the token is an alias', () => {
+    expect(classifyDescriptionHit({ title: 'MASA N0017426R1003', solicitation_number: null, description: null }, 'N0017426R1003')).toBe('alias');
+    expect(classifyDescriptionHit({ title: null, solicitation_number: 'XN0017426R1003', description: null }, 'N0017426R1003')).toBe('alias');
+  });
+  it('the notice\'s own number with different punctuation is an alias (Endformers)', () => {
+    expect(classifyDescriptionHit(
+      { title: 'Endformers', solicitation_number: 'N0017426RFPREQM220011', description: 'Original Endformers N00174-26-RFPREQ-M22-0011' },
+      'N00174-26-RFPREQ-M22-0011',
+    )).toBe('alias');
+  });
+  it('absent token is none', () => {
+    expect(classifyDescriptionHit(desc('nothing here'), 'DECAWTO2026')).toBe('none');
   });
 });

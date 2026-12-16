@@ -19,6 +19,7 @@ import {
   type ListedAttachment,
   type SolicitationDocumentsResult,
   type DocTextRequest,
+  type MentionedNotice,
 } from '@/lib/sam/solicitation-documents';
 import { mcpFlags } from '@/lib/mcp/flags';
 import { issueContinuation, verifyContinuation, MAX_FREE_CONTINUATIONS } from '@/lib/mcp/doc-continuation';
@@ -71,6 +72,8 @@ export interface SolicitationDocumentsToolResult {
   /** Whether the statement of work / PWS is in this package (see ScopeDocumentSignal). */
   scope_document: ScopeDocumentSignal;
   listed_attachments: ListedAttachment[];
+  /** The id given only appears in these notices' text (or several solicitations claim it): no documents are returned for it. */
+  mentioned_in?: MentionedNotice[];
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
     grounded: boolean;
@@ -200,6 +203,7 @@ export async function solicitationDocuments(
     next_page: nextPage,
     scope_document: scope,
     listed_attachments: res.listed_attachments,
+    ...(res.mentioned_in ? { mentioned_in: res.mentioned_in } : {}),
     _meta: {
       grounded,
       degraded: res.degraded,
@@ -227,7 +231,9 @@ export async function solicitationDocuments(
     // for 'sow' | 'pws', which never matched, so the hint never named the scope document.
     const sowDoc = res.documents.find((d) => d.doc_kind === 'sow_pws');
     result._ai_hint = {
-      summary: res.degraded
+      summary: res.mentioned_in?.length && res.retrieval_limitation
+        ? res.retrieval_limitation
+        : res.degraded
         ? 'Document fetch partially failed — some attachments could not be downloaded/extracted; retry before concluding there are no docs.'
         : grounded
         ? `${res.documents.length} document(s) for notice ${res.notice_id}${res.title ? ` — "${res.title}"` : ''}. ${sowDoc ? `Scope doc: ${sowDoc.filename}. ` : ''}${
