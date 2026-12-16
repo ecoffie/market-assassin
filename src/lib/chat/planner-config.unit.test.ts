@@ -50,6 +50,9 @@ describe('resolvePlannerChain', () => {
     expect(anthropicSupportsForcedToolChoice('claude-sonnet-5')).toBe(true);
     expect(anthropicSupportsForcedToolChoice('claude-sonnet-5-5')).toBe(false);
     expect(anthropicSupportsForcedToolChoice('claude-opus-5-5')).toBe(false);
+    // Fable/Mythos 5.2 return a 400 on tool_choice any/tool too: a forced call would fail and gpt-4o would plan the turn.
+    expect(anthropicSupportsForcedToolChoice('claude-fable-5-2')).toBe(false);
+    expect(anthropicSupportsForcedToolChoice('claude-mythos-5-2')).toBe(false);
   });
 });
 
