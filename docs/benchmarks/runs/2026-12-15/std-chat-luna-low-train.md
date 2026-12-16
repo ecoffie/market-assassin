@@ -68,3 +68,25 @@ The slow tail is mostly planner or tool time, not answer reasoning. The traces d
 - The 5 to 6 s band is a mix of planner spikes (`greeting` 4.4 s, `known-id-due-date` 2.7 s) and short answer reasoning (172 to 276 tokens).
 
 Next: the one-shot held-out check, luna-low vs gpt-4o, after a Neon review of its prompt.
+
+## One-shot held-out check: luna-low vs gpt-4o (2026-12-16 UTC)
+
+- **Build and host:** the same build as the timed run (`b9bf5d4`) on the same preview deployment.
+- **Review first:** Gemini 4 Neon reviewed the run prompt (GO WITH FIXES, three prompt-only fixes, applied before the run).
+- **Run:** the 6 `heldout-*` cases, which were never used for tuning, 3 runs each, one invocation, gpt-4o first. Spend $1.15.
+- **Integrity:** every turn ran on its own arm's planner and answer model. There were 0 fallback, 0 ungraded, 0 truncated and 0 n/a turns. All 3 runs of the Texas follow-up ran in their parent's session.
+
+| Arm | pass^3 | per-run | cost/answer | TTFT p50 / p95, per run (n=18, interpolated) | slowest answer | median s/answer |
+|---|---|---|---|---|---|---|
+| gpt-4o | 6/6 | 18/18 | $0.0629 | 3.6 s / 18.5 s | 19.0 s | 4.3 s |
+| GPT-6 Luna, answer effort low | 6/6 | 18/18 | $0.0008 | 3.0 s / 6.7 s | 11.75 s (2nd slowest 5.8 s) | 3.8 s |
+
+**Against the pass mark:**
+- **Quality: pass.** luna-low went 3/3 on every case, matching gpt-4o.
+- **Cost: pass.** luna-low is about 75 times cheaper per answer.
+- **p50 and seconds per answer: pass.** Both are faster than gpt-4o.
+- **p95: mixed.** The interpolated p95 passes. The nearest-rank p95 on 18 answers is the single slowest answer, and that misses at 11.75 s. It is reported here, not rounded to a pass.
+
+That slowest answer was `heldout-spend-dhs-cyber` run 2. 8.4 s of its time was in `get_agency_spending_detail`. On the same case gpt-4o called `get_agency_intel` and spent 13 to 17 s in the tool on every run.
+
+**Conclusion:** luna-low holds gpt-4o's quality on both the train and held-out sets, at about 1/75 of the cost and with a faster median. The remaining slow answers on both arms come from slow tools, not from the model.
