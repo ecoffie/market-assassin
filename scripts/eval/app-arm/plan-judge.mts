@@ -18,6 +18,7 @@
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { join, dirname, resolve } from 'node:path';
 import { makeJudge } from '../mcp-arm/grade-lib.mjs';
 import { GRADING_VERSION, PLAN_JUDGE_SCHEMA, PLAN_JUDGE_SYSTEM, candidateFirst, cell, mergePasses, planJudgeContent, scorePair, summarizePlans, CRITERIA, type PairRow, type PlanSide } from '../../../src/lib/evals/action-plan';
@@ -37,7 +38,7 @@ const FAMILIES = [/anthropic|claude|opus|sonnet|haiku|fable/i, /google|gemini/i,
 const familyOf = (m: string) => FAMILIES.findIndex((re) => re.test(m));
 if (familyOf(judgeModel) === 0) die('the judge must be another family than the Claude answers');
 
-const FIX = join(dirname(new URL(import.meta.url).pathname), '../../../tests/fixtures/claude-mcp-baseline');
+const FIX = join(dirname(fileURLToPath(import.meta.url)), '../../../tests/fixtures/claude-mcp-baseline');
 const prompts: any[] = JSON.parse(readFileSync(promptsPath, 'utf8')).prompts;
 const attachmentText = (p: any) => (p.attachments ?? []).map((f: string) => readFileSync(join(FIX, f), 'utf8')).join('\n\n');
 const { rawCreate, cost, unpriced } = makeJudge(judgeModel);
@@ -51,7 +52,7 @@ const load = (sys: string, id: string, run: number): any | null => {
   // The app may not report the answer model on every turn: then the config name must name a known family.
   const model = String(t.model ?? '').trim() || (familyOf(sys) >= 0 ? sys : '');
   if (!model) die(`${f}: no answer model recorded and the config name ${sys} names no known model family, so the judge-family check cannot run`);
-  if (model === judgeModel || (familyOf(model) >= 0 && familyOf(model) === familyOf(judgeModel))) die(`${f}: answer model ${model} is the judge or the judge's family`);
+  if (model.toLowerCase() === judgeModel.toLowerCase() || (familyOf(model) >= 0 && familyOf(model) === familyOf(judgeModel))) die(`${f}: answer model ${model} is the judge or the judge's family`);
   return t;
 };
 /** Fingerprint of one pair's inputs: the question, attachment and both transcripts. */

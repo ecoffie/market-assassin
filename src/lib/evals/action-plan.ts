@@ -39,7 +39,7 @@ const SIDE = { type: 'object', additionalProperties: false, required: ['scores',
 export const PLAN_JUDGE_SCHEMA = { type: 'object', additionalProperties: false, required: ['A', 'B', 'better', 'reason'], properties: { A: SIDE, B: SIDE, better: { type: 'string', enum: ['A', 'B', 'tie'] }, reason: { type: 'string' } } };
 
 /** Bump when the software checks change meaning (matching, validation, scoring). Part of GRADING_VERSION. */
-export const CHECKS_REVISION = 5;
+export const CHECKS_REVISION = 6;
 /** Fingerprint of everything that decides a grade: prompt, schema and software checks. A resumed run with another value starts fresh. */
 export const GRADING_VERSION = createHash('sha256').update(JSON.stringify([PLAN_JUDGE_SYSTEM, PLAN_JUDGE_SCHEMA, CHECKS_REVISION])).digest('hex').slice(0, 16);
 
@@ -91,29 +91,35 @@ export const norm = (s: string) => s.toLowerCase()
   .replace(MONTH_RE, toIso)
   .replace(/(\d{4}-\d{2}-\d{2})t(?=\d{2})/g, '$1 ')
   .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
-  .replace(/-\s*\$/g, ' $')
+  .replace(/(?<=[\w)])-\s*\$/g, ' $')
   .replace(/\$\s?(\d+)\.00(?!\d)/g, '$$$1')
   .replace(/\$\s?(\d+(?:\.\d+)?)\s?(k|thousand|mm|m|million|b|billion)\b/g, (_, n: string, u: string) => `$${dollars(Number(n) * MULT[u])}`)
   .replace(/[\s*_`"'’‘“”()[\]{},;:!?]+/g, ' ')
   .replace(/\.(?=\s|$)/g, ' ')
   .replace(/(?<=[a-z])\.(?=[a-z])/g, '')
-  .replace(/\s+-\s*|\s*-\s+/g, ' ')
+  .replace(/\s+-(?![\d$])\s*|\s*-\s+/g, ' ')
   .replace(/\s+/g, ' ')
   .trim();
 const alnum = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** A US phone number with or without the leading country code 1. */
-const phoneKey = (s: string) => (/^1\d{10}$/.test(s) ? s.slice(1) : s);
+const phoneKey = (s: string) => (/^1[2-9]\d{2}[2-9]\d{6}$/.test(s) ? s.slice(1) : s);
 
-/** Other spellings of the same dollar value: $1.2M -> 1200000 and 1,200,000; $1.25 stays 1.25. Dates are made ISO by norm itself. */
+/**
+ * Other spellings of the same dollar value: $1.2M -> 1200000, 1,200,000 and 1200000.00; $1.25 stays 1.25. Only for a
+ * needle with a dollar sign or a unit. Dates are made ISO by norm itself (a date needs its year).
+ */
 export function valueVariants(item: string): string[] {
-  const money = item.match(/^\$?\s*([\d,]+(?:\.\d+)?)\s*(k|thousand|m|mm|million|b|billion)?$/i);
-  if (!money) return [];
-  const base = Number(money[1].replace(/,/g, ''));
-  const mult = MULT[(money[2] ?? '').toLowerCase()] ?? 1;
-  if (!Number.isFinite(base)) return [];
-  const v = dollars(base * mult);
-  return [...new Set([v, String(Number(v)), Number(v).toLocaleString('en-US', { minimumFractionDigits: v.includes('.') ? 2 : 0 })])];
+  const money = item.match(/^(\$)?\s*([\d,]+(?:\.\d+)?)\s*(k|thousand|m|mm|million|b|billion)?$/i);
+  // Only a dollar amount or a number with a unit: a bare number (a ZIP, a count) matches as written, never rounded.
+  if (!money || (!money[1] && !money[3])) return [];
+  const exact = Number(money[2].replace(/,/g, '')) * (MULT[(money[3] ?? '').toLowerCase()] ?? 1);
+  if (!Number.isFinite(exact)) return [];
+  // Sub-cent precision ($1.235) is kept as written, never rounded to a cent.
+  if (Math.abs(Math.round(exact * 100) - exact * 100) > 1e-6) return [String(Number(exact.toFixed(6)))];
+  const v = dollars(exact);
+  const whole = !v.includes('.');
+  return [...new Set([v, String(Number(v)), Number(v).toLocaleString('en-US', { minimumFractionDigits: whole ? 0 : 2 }), ...(whole ? [`${v}.00`] : [])])];
 }
 
 /**
@@ -122,25 +128,25 @@ export function valueVariants(item: string): string[] {
  * alphanumerics with a digit, no dollar sign; never for a value variant) also an alphanumeric-only match, but only
  * against whole runs of 1-6 tokens, never inside a longer token: so W91247-27-Q-A003 matches W9124727QA003, while
  * W912DY25R001 does not match W912DY-25-R-0012. A phone matches with or without a leading 1. In a needle with no digit a
- * hyphen counts as a space.
+ * hyphen counts as a space. A negative amount (-$500,000) never grounds the positive one.
  */
 export function contains(hay: string, needle: string, variants = true): boolean {
   let n = norm(needle).replace(/[-]+$/, '');
   if (!n) return false;
   let h = norm(hay);
   // Words with no digit (MICC-Fort Bragg, MICC - Fort Bragg): a hyphen is a space. Ids and numbers keep it.
-  if (!/\d/.test(n)) { n = n.replace(/-/g, ' ').trim(); h = h.replace(/-/g, ' '); }
-  if (new RegExp(`(?<![a-z0-9.-])${escapeRe(n)}(?![a-z0-9-]|\\.\\d)`).test(h)) return true;
+  if (!/\d/.test(n)) { n = n.replace(/-+/g, ' ').replace(/\s+/g, ' ').trim(); h = h.replace(/-+/g, ' ').replace(/\s+/g, ' '); }
+  if (new RegExp(`(?<![a-z0-9.-]|-\\$)${escapeRe(n)}(?![a-z0-9-]|\\.\\d)`).test(h)) return true;
   if (!variants) return false;
   const a = alnum(needle);
   if (a.length >= 6 && /\d/.test(a) && !needle.includes('$')) {
-    const key = phoneKey(a);
+    const phone = !needle.includes(','), key = phoneKey(a);
     const toks = h.split(' ').map(alnum);
     for (let i = 0; i < toks.length; i++) {
       let run = '';
       for (let k = i; k < Math.min(toks.length, i + 6) && run.length < a.length; k++) {
         run += toks[k];
-        if (run === a || phoneKey(run) === key) return true;
+        if (run === a || (phone && phoneKey(run) === key)) return true;
       }
     }
   }
