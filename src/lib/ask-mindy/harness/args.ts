@@ -52,8 +52,9 @@ export interface TypedCodes { naics: string[]; psc: string[] }
 export function customerTypedCodes(text: string): TypedCodes {
   const out: TypedCodes = { naics: [], psc: [] };
   // Each marker is read on its own, so "NAICS 56 and PSC R6" keeps both lists (Codex P2).
-  const marker = /\b(naics|psc)\b(?:\s*codes?)?\s*[:#]?\s*/gi;
-  const token = /([A-Za-z0-9]+)(\s*(?:,|\/|\band\b|\bor\b)\s*|\s+|$)/y;
+  const marker = /\b(naics|psc)\b(?:\s*codes?)?\s*[:#(]?\s*/gi;
+  // A code may end at punctuation ("under PSC R6?", "NAICS 5617."); the list ends there too (Codex P2).
+  const token = /([A-Za-z0-9]+)(\s*(?:,|\/|\band\b|\bor\b)\s*|\s+|(?=[?!;:)\]'"]|\.(?!\w))|$)/y;
   for (let m = marker.exec(text); m; m = marker.exec(text)) {
     const list = m[1].toLowerCase() === 'psc' ? out.psc : out.naics;
     token.lastIndex = marker.lastIndex;

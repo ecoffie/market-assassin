@@ -97,6 +97,12 @@ describe('PSC prefixes (Codex P2)', () => {
     expect(dropUntypedCodes({ naics: '561110', psc: 'R699' }, customerTypedCodes(ask), ask).dropped).toEqual([]);
     expect(customerTypedCodes('PSC DA, NAICS 5415')).toEqual({ naics: ['5415'], psc: ['DA'] });
   });
+  it('reads a code before sentence-ending punctuation and ends the list there', () => {
+    expect(customerTypedCodes('Who buys in Georgia under PSC R6?')).toEqual({ naics: [], psc: ['R6'] });
+    expect(customerTypedCodes('Find work under NAICS 5617. Also GA')).toEqual({ naics: ['5617'], psc: [] });
+    expect(customerTypedCodes('NAICS (561720) please')).toEqual({ naics: ['561720'], psc: [] });
+    expect(customerTypedCodes('NAICS 5617.5 rows')).toEqual({ naics: [], psc: [] });
+  });
   it('a one-digit NAICS token is not a code', () => {
     expect(customerTypedCodes('NAICS 5 things')).toEqual({ naics: [], psc: [] });
   });
