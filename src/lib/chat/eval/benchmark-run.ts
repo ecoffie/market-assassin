@@ -3,7 +3,8 @@
  * §3, build step 2). scripts/ask-mindy-baseline.mts --set claude-mcp-baseline does the network calls (upload the
  * synthetic attachments to the test session, ask, collect the trace evidence) and hands the result here.
  */
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { gradeDeterministic, type BenchmarkAnswer, type DeterministicGrade } from './benchmark-grade';
 import type { ToolEvidence } from './grade';
@@ -48,6 +49,21 @@ export function loadBaseline(id: string, root = process.cwd()): BenchmarkAnswer 
   if (!existsSync(f)) return null;
   const t = JSON.parse(readFileSync(f, 'utf8')) as { answer?: string; tool_calls?: Array<{ result_excerpt?: string }> };
   return { answer: String(t.answer ?? ''), evidence: (t.tool_calls ?? []).map((c) => c.result_excerpt ?? '').join('\n') };
+}
+
+/**
+ * The reference set in ASK_MINDY_BENCHMARK_BASELINE_DIR as one hash (sorted file names and contents of its .json
+ * files), or null when the variable is unset. Two runs graded against different reference sets give different
+ * deterministic and judge verdicts, so the run fingerprint records it (Codex on #3500).
+ */
+export function baselineSetSha256(env: Record<string, string | undefined> = process.env): string | null {
+  const dir = env.ASK_MINDY_BENCHMARK_BASELINE_DIR;
+  if (!dir) return null;
+  const h = createHash('sha256');
+  const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')).sort() : [];
+  for (const f of files) h.update(`${f}\0${readFileSync(join(dir, f), 'utf8')}\0`);
+  if (!files.length) h.update('(no reference files)');
+  return h.digest('hex');
 }
 
 /** The prompt's attached files as the chat upload sends them (name = file name, text = contents). */
