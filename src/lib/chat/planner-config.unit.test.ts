@@ -73,8 +73,11 @@ describe('chat route wiring (source assertions)', () => {
 
   it('selects the planner through resolvePlannerChain and records provider events', () => {
     expect(code).toMatch(/resolvePlannerChain\(modelEnv/);
-    // modelEnv is process.env unless the preview-only staging selector applies (never on production).
-    expect(code).toMatch(/const modelEnv: Record<string, string \| undefined> = staging \? \{ \.\.\.process\.env, \.\.\.staging\.config\.env \} : process\.env;/);
+    // modelEnv is process.env unless the preview-only staging selector applies (never on production), or the account is
+    // named in the standard-chat model canary (chat-model-canary.ts), which never runs alongside a staging arm.
+    expect(code).toMatch(/const canary = staging \? null : chatModelCanary\(process\.env, auth\.email\);/);
+    expect(code).toMatch(/turnTrace0\.push\(downgradeEarly \? `\$\{canary\.notice\}:downgraded:\$\{chatModelEarly\}` : canary\.notice\)/);
+    expect(code).toMatch(/const modelEnv: Record<string, string \| undefined> = staging \? \{ \.\.\.process\.env, \.\.\.staging\.config\.env \} : canary\?\.env \?\? process\.env;/);
     expect(code).toMatch(/stagingModelConfig\(request\.headers\.get\(STAGING_CONFIG_HEADER\), TRACE_EVENTS\)/);
     expect(code).toMatch(/recordProviderEvent\(/);
     expect(code).not.toMatch(/CHAT_CLAUDE_MODEL \|\| 'claude-sonnet-5'/);

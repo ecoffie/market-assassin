@@ -82,6 +82,7 @@ import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
 import { createContactFilter } from '@/lib/chat/contact-filter';
 import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, anthropicSystemText, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, openAiCompletionBudget, resolveAnswerReasoningEffort, type PlannerTarget, type AnswerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
+import { chatModelCanary } from '@/lib/chat/chat-model-canary';
 import { stagingModelConfig, STAGING_CONFIG_HEADER, plannerClaudeEffort } from '@/lib/chat/staging-model-config';
 import { customerErrorMessage } from '@/lib/chat/customer-errors';
 import { boundToolResult, perResultBudget } from '@/lib/chat/bound-tool-result';
@@ -1299,8 +1300,13 @@ export async function POST(request: NextRequest) {
         // Preview-only per-request model configuration (staging acceptance); null on production by construction.
         const staging = stagingModelConfig(request.headers.get(STAGING_CONFIG_HEADER), TRACE_EVENTS);
         const overBudgetEarly = staging?.config.overBudget ?? await isUserOverBudget(email).catch(() => false);
-        const modelEnv: Record<string, string | undefined> = staging ? { ...process.env, ...staging.config.env } : process.env;
-        const chatModelEarly = resolveChatModel(modelEnv, budgetDowngradeActive(modelEnv, overBudgetEarly));
+        // Standard-chat model canary (chat-model-canary.ts): named accounts only, never with a staging arm.
+        const canary = staging ? null : chatModelCanary(process.env, auth.email);
+        const modelEnv: Record<string, string | undefined> = staging ? { ...process.env, ...staging.config.env } : canary?.env ?? process.env;
+        const downgradeEarly = budgetDowngradeActive(modelEnv, overBudgetEarly);
+        const chatModelEarly = resolveChatModel(modelEnv, downgradeEarly);
+        // The notice names the model that actually serves: a budget-downgraded canary turn says so (Neon, #3507).
+        if (canary?.notice) turnTrace0.push(downgradeEarly ? `${canary.notice}:downgraded:${chatModelEarly}` : canary.notice);
 
         // ── Mindy Chat v2: Data Core tool round (PRD-mindy-chat-data-core §5a) ──
         // ONE non-streamed pre-flight call offering the Data Core tools:

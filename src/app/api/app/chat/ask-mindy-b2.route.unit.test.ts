@@ -807,3 +807,38 @@ describe('per-account trace on production (ASK_MINDY_TRACE_ACCOUNTS, scheduled r
     expect(src).toMatch(/stagingModelConfig\(request\.headers\.get\(STAGING_CONFIG_HEADER\), TRACE_EVENTS\)/);
   });
 });
+
+describe('B2: standard-chat model canary (CHAT_MODEL_CANARY_*, named accounts only)', () => {
+  const canaryEnv = () => {
+    vi.stubEnv('CHAT_MODEL_CANARY_MODEL', 'gpt-6-luna');
+    vi.stubEnv('CHAT_MODEL_CANARY_EFFORT', 'low');
+  };
+  const captureBodies = () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const orig = globalThis.fetch as unknown as (u: string, i: { body: string }) => Promise<Response>;
+    vi.stubGlobal('fetch', vi.fn(async (u: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return orig(u, init); }));
+    return bodies;
+  };
+
+  it('a named account plans and answers on the canary model at the canary effort', async () => {
+    canaryEnv(); vi.stubEnv('CHAT_MODEL_CANARY_ALLOWLIST', ME.toUpperCase());
+    vi.stubEnv('CHAT_CLAUDE_ENABLED', 'true'); // pinned off for a canary turn, so no Claude planner runs first
+    const bodies = captureBodies();
+    state.plannerCalls = [{ id: 'c1', function: { name: 'search_sam_opportunities', arguments: '{}' } }];
+    await ask('What janitorial opportunities are open in Florida right now?');
+    expect(state.plannerModels).toEqual(['gpt-6-luna']);
+    expect(state.answerModels).toEqual(['gpt-6-luna']);
+    const answerBodies = bodies.filter((x) => x.model === 'gpt-6-luna' && x.stream === true);
+    expect(answerBodies.length).toBeGreaterThan(0);
+    for (const b of answerBodies) expect(b).toMatchObject({ reasoning_effort: 'low' });
+  });
+
+  it('an account not named stays on the environment model', async () => {
+    canaryEnv(); vi.stubEnv('CHAT_MODEL_CANARY_ALLOWLIST', 'someone-else@example.com');
+    state.plannerCalls = [{ id: 'c1', function: { name: 'search_sam_opportunities', arguments: '{}' } }];
+    await ask('What janitorial opportunities are open in Florida right now?');
+    expect(state.plannerModels).not.toContain('gpt-6-luna');
+    expect(state.answerModels).not.toContain('gpt-6-luna');
+    expect(state.answerModels.length).toBeGreaterThan(0);
+  });
+});
