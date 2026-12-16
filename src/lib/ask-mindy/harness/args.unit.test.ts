@@ -103,6 +103,11 @@ describe('PSC prefixes (Codex P2)', () => {
     expect(customerTypedCodes('NAICS (561720) please')).toEqual({ naics: ['561720'], psc: [] });
     expect(customerTypedCodes('NAICS 5617.5 rows')).toEqual({ naics: [], psc: [] });
   });
+  it('matches a lower-case PSC argument against a typed prefix', () => {
+    const ask = 'Who buys under PSC R6 in Georgia?';
+    expect(dropUntypedCodes({ state: 'GA', psc: 'r699' }, customerTypedCodes(ask), ask).dropped).toEqual([]);
+    expect(dropUntypedCodes({ psc: 'j041' }, N, 'evidence lists J041').dropped).toEqual([]);
+  });
   it('a one-digit NAICS token is not a code', () => {
     expect(customerTypedCodes('NAICS 5 things')).toEqual({ naics: [], psc: [] });
   });

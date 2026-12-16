@@ -80,8 +80,11 @@ export function dropUntypedCodes(
   evidence: string,
 ): { input: Record<string, unknown>; dropped: string[] } {
   const dropped: string[] = [];
-  const keep = (system: 'naics' | 'psc', code: string) =>
-    typed[system].some((c) => c === code || c.startsWith(code) || code.startsWith(c)) || inEvidence(code, evidence);
+  // Tools upper-case PSC arguments (normalizePscPrefixes), so 'r699' is the same code as R699 (Codex P2).
+  const keep = (system: 'naics' | 'psc', raw: string) => {
+    const code = raw.toUpperCase();
+    return typed[system].some((c) => c === code || c.startsWith(code) || code.startsWith(c)) || inEvidence(code, evidence);
+  };
 
   const clean = (obj: Record<string, unknown>): Record<string, unknown> => {
     let out = obj;
