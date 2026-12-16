@@ -74,8 +74,12 @@ function saveTx(piid: string, id: string, zip: Buffer): void {
     if (!csv) throw new Error('no transactions csv');
     const [head, ...rows] = parseCsv(readFileSync(join(dir, csv), 'utf8'));
     for (const need of ['action_date', 'period_of_performance_current_end_date']) if (!head.includes(need)) throw new Error(`missing column ${need}`);
-    const tx: Tx[] = rows.filter((r) => r.length >= head.length - 1).map((r) => Object.fromEntries(COLS.flatMap((c) => (head.includes(c) ? [[c, r[head.indexOf(c)] ?? '']] : []))));
-    writeJson(join(TX, `${piid}.json`), { piid, award_id: id, fetched_at: new Date().toISOString(), missing_columns: COLS.filter((c) => !head.includes(c)), tx });
+    // A row with too few fields is a truncated or malformed line: count it so a damaged file is visible, never silent.
+    const full = rows.filter((r) => r.length >= head.length - 1);
+    const shortRows = rows.filter((r) => r.length < head.length - 1 && r.some((v) => v !== '')).length;
+    if (shortRows) console.error(`${piid}: ${shortRows} short row(s) dropped`);
+    const tx: Tx[] = full.map((r) => Object.fromEntries(COLS.flatMap((c) => (head.includes(c) ? [[c, r[head.indexOf(c)] ?? '']] : []))));
+    writeJson(join(TX, `${piid}.json`), { piid, award_id: id, fetched_at: new Date().toISOString(), missing_columns: COLS.filter((c) => !head.includes(c)), short_rows_dropped: shortRows, tx });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -130,11 +134,14 @@ const firstNonEmpty = (rows: Tx[], k: keyof Tx) => { for (const r of rows) if (n
 const parents: Record<string, unknown>[] = [];
 const meta: Record<string, unknown>[] = [];
 const missing: string[] = [];
+let shortTotal: number | null = 0; // rows dropped as truncated; null (unknown) when a file was cached before this count existed
 for (const c of scored) {
   const f = join(TX, `${c.piid}.json`);
   if (!existsSync(f)) { missing.push(c.piid); continue; }
   // Order by signing date, base award first on ties (mod "0" sorts before "P0000x").
-  const all: Tx[] = (JSON.parse(readFileSync(f, 'utf8')).tx as Tx[]).filter((t) => d10(t.action_date))
+  const file = JSON.parse(readFileSync(f, 'utf8')) as { tx: Tx[]; short_rows_dropped?: number };
+  shortTotal = shortTotal == null || file.short_rows_dropped == null ? null : shortTotal + file.short_rows_dropped;
+  const all: Tx[] = file.tx.filter((t) => d10(t.action_date))
     .sort((a, b) => d10(a.action_date).localeCompare(d10(b.action_date)) || String(a.modification_number).localeCompare(String(b.modification_number)));
   if (!all.length) { missing.push(c.piid); continue; }
   const finalEnd = lastNonEmpty(all, 'period_of_performance_current_end_date');
@@ -172,7 +179,7 @@ for (const c of scored) {
 
 const changed = meta.filter((m) => m.end_changed).length;
 const summary = {
-  cases: scored.length, built: parents.length, missing_files: missing,
+  cases: scored.length, built: parents.length, missing_files: missing, short_rows_dropped: shortTotal,
   end_date_differs_from_snapshot: changed,
   value_differs_from_snapshot: meta.filter((m) => m.value_snapshot !== m.value_at_award).length,
   awarded_inside_window: meta.filter((m) => m.awarded_inside_window).length,

@@ -106,7 +106,10 @@ async function wonHere(name: string, c: RecompeteCase): Promise<boolean | null> 
 }
 
 // ---- Run ----
-const summaries: Array<Summary & { fingerprint: string }> = [];
+// challengers_unchecked: named challengers whose USAspending check failed (verified === null). summarize() already
+// counts only true as verified and only false as unverified, so these are unknown, never "never won here".
+type Run = Summary & { fingerprint: string; challengers_unchecked?: number };
+const summaries: Run[] = [];
 for (const s of systems) {
   process.stdout.write(`\n=== ${s.id} (${cases.length} cases) `);
   const rows = await pool(cases, concurrency, async (c): Promise<CaseResult & { raw?: string; error?: string }> => {
@@ -134,14 +137,14 @@ for (const s of systems) {
     }
   });
   writeFileSync(cachePath, JSON.stringify(cache));
-  const summary = { ...summarize(s.id, rows), fingerprint };
+  const summary: Run = { ...summarize(s.id, rows), fingerprint, challengers_unchecked: rows.flatMap((r) => r.challengers).filter((c) => c.verified === null).length };
   summaries.push(summary);
   writeJson(join(OUT_DIR, 'runs', `${slug(s.id)}.json`), { system: s, prompt_version: PROMPT_VERSION, fingerprint, summary, rows, ran_at: new Date().toISOString() });
   console.log(`\n  stated accuracy ${pct(summary.stated_accuracy)}  made up ${pct(summary.made_up_rate)}  coverage ${pct(summary.coverage_accuracy)}  challengers ${summary.challengers_verified}/${summary.challengers_named}${summary.challengers_unchecked ? ` (${summary.challengers_unchecked} unchecked)` : ''}  cost ${summary.cost_usd_total == null ? 'unknown' : '$' + summary.cost_usd_total.toFixed(3)}`);
 }
 
 const comparePath = join(OUT_DIR, 'compare.json');
-const earlier: Array<Summary & { fingerprint: string }> = existsSync(comparePath) ? JSON.parse(readFileSync(comparePath, 'utf8')).runs : [];
+const earlier: Run[] = existsSync(comparePath) ? JSON.parse(readFileSync(comparePath, 'utf8')).runs : [];
 const runs = [...earlier.filter((e) => e.fingerprint === fingerprint && !summaries.some((x) => x.system === e.system)), ...summaries];
 writeJson(comparePath, { runs, fingerprint, updated_at: new Date().toISOString() });
 function pct(x: number | null | undefined): string { return (x == null ? 'n/a' : `${(x * 100).toFixed(1)}%`); }
