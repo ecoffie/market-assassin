@@ -4,7 +4,7 @@
  * The scorecard already proves MRR and churn from Stripe (levers 1–4). This module wires the
  * acquisition funnel: how many people arrive, reach pricing, start a trial and pay. The visit
  * steps come from GA4 (property "Mindy — Web", via @/lib/ga4); the trial and paid steps come
- * from Stripe; free accounts from Supabase; lead-magnet registrations from GHL.
+ * from Stripe. Levers 9 and 10 report unavailable until their per-event sources land (see below).
  *
  * "Unknown is never zero": every source is read independently and wrapped in `attempt()`. A
  * source that fails (or GA4 credentials that are not configured) reports its lever as `null`
@@ -33,7 +33,6 @@ import {
   type Ga4Dates,
 } from '@/lib/ga4/conversions';
 import { runGa4Report } from '@/lib/ga4/report';
-import { countContactsByTag } from '@/lib/ghl/event-registration';
 import { LAZY_CONTRACTORS_BLUEPRINT as EVENT } from '@/lib/events/lazy-contractors-blueprint';
 import { COURSE_GHL_TAG } from '@/lib/course/govcon-roadmap';
 import type { Lever } from './metrics';
@@ -131,15 +130,6 @@ async function paidSignups(stripe: Stripe, startSec: number, endSec: number): Pr
   return n;
 }
 
-/** Free accounts created in [startIso, endIso): every new account gets an alert-settings row. */
-async function newAccounts(sb: SupabaseClient, startIso: string, endIso: string): Promise<number> {
-  const { count, error } = await sb.from('user_notification_settings')
-    .select('user_email', { count: 'exact', head: true }).gte('created_at', startIso).lt('created_at', endIso);
-  if (error) throw new Error(error.message);
-  if (count === null) throw new Error('count unavailable');
-  return count;
-}
-
 /** Distinct GA4 active users in the 30-day window (lever 8). */
 async function monthlyActiveUsers(): Promise<number> {
   const resp = await runGa4Report({
@@ -152,12 +142,18 @@ async function monthlyActiveUsers(): Promise<number> {
   return n;
 }
 
-/** Total lead-magnet registrations in the window (GHL contacts tagged, added in the window). */
-async function leadMagnetRegistrations(startIso: string, endIso: string): Promise<number> {
-  let total = 0;
-  for (const m of LEAD_MAGNETS) total += await countContactsByTag(m.tag, fetch, { gte: startIso, lte: endIso });
-  return total;
-}
+/**
+ * Levers 9 and 10 are reported as unavailable, not computed, until an authoritative source exists:
+ * - 9 (free → trial): `user_notification_settings.created_at` is not account creation. Google/Microsoft
+ *   sign-ups get no settings row at registration (/api/auth/mi-session), and an older account can get its
+ *   first row later. Needs the server-side `free_account_created` event (PR #3438).
+ * - 10 (lead magnet → trial): GHL `countContactsByTag` filters on the contact's `dateAdded`, but an
+ *   existing contact who registers now is only re-tagged, so registrations are under-counted. Needs the
+ *   timestamped `mindy_day_registered` event (PR #3439) or an equivalent registration log.
+ * Showing a wrong number would be worse than showing none ("unknown is never zero").
+ */
+const LEVER_9_UNAVAILABLE = 'unavailable until free_account_created events land (#3438): settings rows miss Google/Microsoft sign-ups and include older accounts';
+const LEVER_10_UNAVAILABLE = 'unavailable until timestamped registration events land (#3439): GHL dates contacts by creation, not by when they registered';
 
 /**
  * Collect levers 5–10 for the scorecard. Every source is independent; a failure leaves that
@@ -165,14 +161,13 @@ async function leadMagnetRegistrations(startIso: string, endIso: string): Promis
  */
 export async function collectFunnel(
   stripe: Stripe,
-  sb: SupabaseClient,
+  // Kept for the caller's signature; levers 9/10 no longer read Supabase (see LEVER_9_UNAVAILABLE).
+  _sb: SupabaseClient,
   now: Date = new Date(),
 ): Promise<Record<string, Lever>> {
   const startMs = now.getTime() - FUNNEL_DAYS * 86_400_000;
   const startSec = Math.floor(startMs / 1000);
   const endSec = Math.ceil(now.getTime() / 1000);
-  const startIso = new Date(startMs).toISOString();
-  const endIso = now.toISOString();
 
   const ga4On = ga4Configured();
 
@@ -185,11 +180,9 @@ export async function collectFunnel(
     attempt(() => ga4On ? monthlyActiveUsers() : Promise.reject(new Error('GA4 not configured'))),
   ]);
   // Downstream steps (Stripe / Supabase / GHL) — independent of GA4.
-  const [trials, paid, accounts, regs] = await Promise.all([
+  const [trials, paid] = await Promise.all([
     attempt(() => trialStarts(stripe, startSec, endSec)),
     attempt(() => paidSignups(stripe, startSec, endSec)),
-    attempt(() => newAccounts(sb, startIso, endIso)),
-    attempt(() => leadMagnetRegistrations(startIso, endIso)),
   ]);
 
   const v = val(visitors);
@@ -201,8 +194,6 @@ export async function collectFunnel(
   const visitsN = val(visits);
   const trialsN = val(trials);
   const paidN = val(paid);
-  const accountsN = val(accounts);
-  const regsN = val(regs);
 
   const missing = (phase: number, target: string, unit: string, source: string, note: string): Lever =>
     ({ value: null, unit, target, phase, source, note });
@@ -220,9 +211,7 @@ export async function collectFunnel(
     '8_monthly_visits': visitsN === null
       ? missing(4, '~50,000', 'visits (30d)', 'GA4 active users in last 30d', visits?.ok ? '' : `GA4 unavailable: ${visits?.error}`)
       : { value: visitsN, unit: 'visits (30d)', target: '~50,000', phase: 4, source: 'GA4 active users in last 30d' },
-    '9_free_to_trial': accountsN === null || trialsN === null
-      ? missing(2, '20%+', '%', 'Supabase new accounts → Stripe trials (window-level)', `new accounts ${accountsN ?? 'unavailable'}, trials ${trialsN ?? 'unavailable'}`)
-      : { value: pct(trialsN, accountsN), unit: '%', target: '20%+', phase: 2, source: 'Supabase new accounts → Stripe trials (window-level)', note: `${accountsN} new accounts, ${trialsN} trials — window-level; per-account attribution pending` },
-    '10_lead_magnet_to_trial': missing(2, '10%+', '%', 'GHL lead-magnet registrations → Stripe trials; per-registrant attribution pending', `${regsN ?? 'unavailable'} lead-magnet registrations, ${trialsN ?? 'unavailable'} trials — per-registrant attribution pending (needs mindy_day_registered event)`),
+    '9_free_to_trial': missing(2, '20%+', '%', 'new free accounts → Stripe trials', `${LEVER_9_UNAVAILABLE}; trials ${trialsN ?? 'unavailable'}`),
+    '10_lead_magnet_to_trial': missing(2, '10%+', '%', 'lead-magnet registrations → Stripe trials', `${LEVER_10_UNAVAILABLE}; trials ${trialsN ?? 'unavailable'}`),
   };
 }

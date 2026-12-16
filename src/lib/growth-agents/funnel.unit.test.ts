@@ -134,7 +134,7 @@ describe('collectFunnel — happy path', () => {
     ghl.countContactsByTag.mockResolvedValue(150);
   });
 
-  it('computes every lever 5–9 and reports lever 10 inputs (attribution pending)', async () => {
+  it('computes levers 5–8 and reports 9 and 10 as unavailable, never as a misleading rate', async () => {
     // 4 trial checkouts; 2 of them converted to paid app subs in the window.
     const stripe = fakeStripe({
       trialLinks: ['plink_1Uaz3tK5zyiZ50PBQslxgml9', 'plink_1Uaz3tK5zyiZ50PBxaXnC6Sx', 'plink_1Uaz3uK5zyiZ50PB59vthuYO', 'plink_1Uaz3uK5zyiZ50PBtVGngPdq'],
@@ -142,6 +142,7 @@ describe('collectFunnel — happy path', () => {
       invoices: [paidInvoice('sub_a', 5), paidInvoice('sub_b', 12)],
     });
     const sb = fakeSupabase({ user_notification_settings: 800 });
+    const fromSpy = vi.spyOn(sb, 'from');
     const levers = await collectFunnel(stripe, sb, NOW);
 
     expect(levers['5_trial_to_paid'].value).toBe(50);       // 2 paid / 4 trials
@@ -151,12 +152,16 @@ describe('collectFunnel — happy path', () => {
     expect(levers['7_home_to_pricing'].value).toBe(12);       // 600 / 5000
     expect(levers['7_home_to_pricing'].note).toMatch(/avg time on \/pricing 72s/);
     expect(levers['8_monthly_visits'].value).toBe(42000);
-    expect(levers['9_free_to_trial'].value).toBe(0.5);         // 4 trials / 800 new accounts
-    expect(levers['9_free_to_trial'].note).toMatch(/window-level/);
-    // Lever 10 is null with the raw counts; attribution is pending.
+    // Settings rows are not account creation and GHL dates contacts, not registrations: no rate is shown,
+    // and neither source is even read, so a wrong count can never leak into the note.
+    expect(levers['9_free_to_trial'].value).toBeNull();
+    expect(levers['9_free_to_trial'].note).toMatch(/unavailable until free_account_created/);
+    expect(levers['9_free_to_trial'].note).toMatch(/trials 4/);
     expect(levers['10_lead_magnet_to_trial'].value).toBeNull();
-    expect(levers['10_lead_magnet_to_trial'].note).toMatch(/300 lead-magnet registrations/);
-    expect(levers['10_lead_magnet_to_trial'].note).toMatch(/attribution pending/);
+    expect(levers['10_lead_magnet_to_trial'].note).toMatch(/unavailable until timestamped registration events/);
+    expect(levers['10_lead_magnet_to_trial'].note).not.toMatch(/300/);
+    expect(fromSpy).not.toHaveBeenCalled();
+    expect(ghl.countContactsByTag).not.toHaveBeenCalled();
   });
 });
 
@@ -172,9 +177,9 @@ describe('collectFunnel — unknown is never zero', () => {
     expect(levers['7_home_to_pricing'].note).toMatch(/unavailable/);
     expect(levers['8_monthly_visits'].value).toBeNull();
     expect(levers['8_monthly_visits'].note).toMatch(/GA4 not configured/);
-    // Stripe/Supabase levers still compute from their own sources.
+    // Stripe levers still compute from their own source.
     expect(levers['5_trial_to_paid'].value).toBe(0);       // 0 paid, 1 trial -> 0% (a real zero, not unknown)
-    expect(levers['9_free_to_trial'].value).toBe(1);           // 1 trial / 100 accounts = 1%
+    expect(levers['9_free_to_trial'].note).toMatch(/trials 1/);
   });
 
   it('degrades a single failing source to null without breaking the others', async () => {
@@ -192,8 +197,8 @@ describe('collectFunnel — unknown is never zero', () => {
     expect(levers['7_home_to_pricing'].value).toBeNull();     // fromHome failed
     expect(levers['7_home_to_pricing'].note).toMatch(/from-home unavailable/);
     expect(levers['6_pricing_to_trial'].value).toBe(0.2);      // 2 / 1000 — pricing visitors came through
-    expect(levers['9_free_to_trial'].value).toBeNull();        // supabase failed
-    expect(levers['9_free_to_trial'].note).toMatch(/new accounts unavailable/);
+    expect(levers['9_free_to_trial'].value).toBeNull();        // unavailable by design
+    expect(levers['9_free_to_trial'].note).toMatch(/trials 2/);
     expect(levers['10_lead_magnet_to_trial'].value).toBeNull();
     expect(levers['10_lead_magnet_to_trial'].note).toMatch(/unavailable/);
   });
@@ -243,7 +248,7 @@ describe('trial starts include app-created trial checkouts (no payment link)', (
       ],
     });
     const levers = await collectFunnel(stripe, fakeSupabase({ user_notification_settings: 100 }), NOW);
-    expect(levers['9_free_to_trial'].value).toBe(2);           // 2 trials / 100 accounts
+    expect(levers['9_free_to_trial'].note).toMatch(/trials 2/); // 2 trial starts counted
     expect(levers['5_trial_to_paid'].note).toMatch(/2 trials, 0 paid/);
     // the subscription is expanded so its trial fields can be read
     expect((stripe.checkout.sessions.list as any).mock.calls[0][0].expand).toEqual(['data.subscription']);
