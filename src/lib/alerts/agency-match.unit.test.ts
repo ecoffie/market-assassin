@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
+  compileProfileAgencies,
   filterByProfileAgencies,
   hasResolvableProfileAgencies,
   matchProfileAgencies,
@@ -85,7 +86,7 @@ describe('parenthetical department names and filterByProfileAgencies', () => {
     expect(matchProfileAgencies(fedciv, 'VETERANS AFFAIRS, DEPARTMENT OF', 'VETERANS AFFAIRS, DEPARTMENT OF')).toEqual([]);
   });
 
-  it('filterByProfileAgencies drops non-target agencies when target agencies are configured', () => {
+  it('filterByProfileAgencies drops non-target agencies when target agencies are user_confirmed', () => {
     const rows = [
       { id: '1', department: 'DEPT OF DEFENSE', subTier: 'DEPT OF THE NAVY' },
       { id: '2', department: 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF', subTier: 'NATIONAL INSTITUTES OF HEALTH' },
@@ -96,6 +97,7 @@ describe('parenthetical department names and filterByProfileAgencies', () => {
       rows,
       ['HHS', 'Department of Commerce (DOC)'],
       (r) => ({ department: r.department, subTier: r.subTier }),
+      { agenciesSource: 'user_confirmed' },
     );
     expect(filtered.applied).toBe(true);
     expect(filtered.droppedOffAgency).toBe(2);
@@ -104,15 +106,15 @@ describe('parenthetical department names and filterByProfileAgencies', () => {
 
   it('passes through untouched when empty list or no resolvable agencies are configured', () => {
     const rows = [{ id: '1', department: 'DEPT OF DEFENSE', subTier: '' }];
-    expect(hasResolvableProfileAgencies([])).toBe(false);
-    expect(hasResolvableProfileAgencies(['ZZ'])).toBe(false);
-    expect(filterByProfileAgencies(rows, [], (r) => r)).toMatchObject({
+    expect(hasResolvableProfileAgencies([], { agenciesSource: 'user_confirmed' })).toBe(false);
+    expect(hasResolvableProfileAgencies(['ZZ'], { agenciesSource: 'user_confirmed' })).toBe(false);
+    expect(filterByProfileAgencies(rows, [], (r) => r, { agenciesSource: 'user_confirmed' })).toMatchObject({
       rows,
       droppedOffAgency: 0,
       applied: false,
       reason: 'empty',
     });
-    expect(filterByProfileAgencies(rows, ['ZZ'], (r) => r)).toMatchObject({
+    expect(filterByProfileAgencies(rows, ['ZZ'], (r) => r, { agenciesSource: 'user_confirmed' })).toMatchObject({
       rows,
       droppedOffAgency: 0,
       applied: false,
@@ -127,6 +129,10 @@ describe('parenthetical department names and filterByProfileAgencies', () => {
       { id: '2', department: 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF', subTier: 'NATIONAL INSTITUTES OF HEALTH' },
     ];
     expect(hasResolvableProfileAgencies(['HHS'], { agenciesSource: 'auto_seeded' })).toBe(false);
+    expect(compileProfileAgencies(['HHS'], { agenciesSource: 'auto_seeded' })).toMatchObject({
+      applied: false,
+      reason: 'auto_seeded',
+    });
     const res = filterByProfileAgencies(rows, ['HHS'], (r) => r, { agenciesSource: 'auto_seeded' });
     expect(res.applied).toBe(false);
     expect(res.reason).toBe('auto_seeded');
@@ -134,17 +140,41 @@ describe('parenthetical department names and filterByProfileAgencies', () => {
     expect(res.rows.map((r) => r.id)).toEqual(['1', '2']);
   });
 
-  it('chosen lists (user_confirmed and legacy null) apply the hard filter', () => {
+  it('only user_confirmed applies the hard filter; null and undefined provenance do NOT enforce', () => {
+    expect(compileProfileAgencies(['HHS'], { agenciesSource: null })).toMatchObject({
+      applied: false,
+      reason: 'not_user_confirmed',
+    });
+    expect(compileProfileAgencies(['HHS'], { agenciesSource: undefined })).toMatchObject({
+      applied: false,
+      reason: 'not_user_confirmed',
+    });
+    expect(compileProfileAgencies(['HHS'])).toMatchObject({
+      applied: false,
+      reason: 'not_user_confirmed',
+    });
+    expect(compileProfileAgencies(['HHS'], { agenciesSource: 'user_confirmed' })).toMatchObject({
+      applied: true,
+      reason: 'applied',
+    });
+
     const rows = [
       { id: '1', department: 'DEPT OF DEFENSE', subTier: 'DEPT OF THE NAVY' },
       { id: '2', department: 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF', subTier: 'NATIONAL INSTITUTES OF HEALTH' },
     ];
-    for (const source of ['user_confirmed', null, undefined] as const) {
+    for (const source of [null, undefined] as const) {
       const res = filterByProfileAgencies(rows, ['HHS'], (r) => r, { agenciesSource: source });
-      expect(res.applied).toBe(true);
-      expect(res.rows.map((r) => r.id)).toEqual(['2']);
-      expect(res.droppedOffAgency).toBe(1);
+      expect(res.applied).toBe(false);
+      expect(res.reason).toBe('not_user_confirmed');
+      expect(res.rows.map((r) => r.id)).toEqual(['1', '2']);
+      expect(res.droppedOffAgency).toBe(0);
     }
+
+    const confirmed = filterByProfileAgencies(rows, ['HHS'], (r) => r, { agenciesSource: 'user_confirmed' });
+    expect(confirmed.applied).toBe(true);
+    expect(confirmed.reason).toBe('applied');
+    expect(confirmed.rows.map((r) => r.id)).toEqual(['2']);
+    expect(confirmed.droppedOffAgency).toBe(1);
   });
 
   it('all-typo / free-text junk list does not count as a filter, falls back to unfiltered, and logs', () => {

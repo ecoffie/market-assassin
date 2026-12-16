@@ -139,4 +139,50 @@ describe('POST /api/app/profile — agencies provenance', () => {
     expect(w.agencies).toEqual(['HHS']);
     expect(w).not.toHaveProperty('agencies_source');
   });
+
+  it('confirmAuto-shaped body with agenciesSource: auto_seeded writes auto_seeded even on a brand-new row', async () => {
+    db.settings = null;
+    const w = await post({
+      naicsCodes: ['541512'],
+      precise: true,
+      keywords: ['cloud'],
+      targetAgencies: ['Department of Defense', 'Department of Veterans Affairs'],
+      agenciesSource: 'auto_seeded',
+      alertsEnabled: true,
+      onboardingComplete: true,
+    });
+    expect(w.agencies).toEqual(['Department of Defense', 'Department of Veterans Affairs']);
+    expect(w.agencies_source).toBe('auto_seeded');
+  });
+
+  it('ignores client body claiming agenciesSource: user_confirmed on unchanged auto-seeded agencies', async () => {
+    db.settings = {
+      ...db.settings,
+      agencies: ['Department of the Navy', 'Defense Logistics Agency'],
+      agencies_source: 'auto_seeded',
+    };
+    const w = await post({
+      targetAgencies: ['Department of the Navy', 'Defense Logistics Agency'],
+      agenciesSource: 'user_confirmed',
+    });
+    expect(w).not.toHaveProperty('agencies_source');
+  });
+
+  it('ignores client body claiming agenciesSource: user_confirmed when agencies are empty or auto-filled', async () => {
+    seededAgencies = ['Department of the Navy', 'Defense Logistics Agency'];
+    const wAuto = await post({
+      naicsCodes: ['541512'],
+      precise: true,
+      agenciesSource: 'user_confirmed',
+    });
+    expect(wAuto.agencies_source).toBe('auto_seeded');
+
+    db.writes = [];
+    db.settings = { ...db.settings, agencies: [], agencies_source: null };
+    const wEmpty = await post({
+      targetAgencies: [],
+      agenciesSource: 'user_confirmed',
+    });
+    expect(wEmpty).not.toHaveProperty('agencies_source');
+  });
 });

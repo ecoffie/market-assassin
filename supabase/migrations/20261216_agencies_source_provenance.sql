@@ -12,14 +12,13 @@
 --                   (hard agency filter applies)
 --   auto_seeded     Mindy auto-filled the top buying agencies on profile save without
 --                   agencies (keep soft-boost behavior; DO NOT hard-filter)
---   NULL            legacy row written before this column existed, where auto-seeding
---                   cannot be proven from the row alone — treated as chosen so
---                   existing customer-configured lists keep the hard filter.
+--   NULL            NULL = provenance unknown → NOT enforced (keeps soft ranking boost;
+--                   never assumes a pre-migration row was customer-chosen).
 --
--- No heuristic backfill is performed here: deriveAgenciesFromProfile writes dynamic
+-- No broad backfill is performed here: deriveAgenciesFromProfile writes dynamic
 -- spend-ranked lists (no fixed placeholder set), so guessing provenance on existing
--- rows would fabricate provenance. Only rows proven to be auto-seeded should ever be
--- updated to 'auto_seeded'.
+-- rows would fabricate provenance. Only rows proven to be customer-chosen should be
+-- updated to 'user_confirmed' (e.g. single-row scripts/set-agencies-source.ts).
 --
 -- Apply (after owner approval):
 --   npm run migrate -- --go --only 20261216_agencies_source_provenance.sql
@@ -30,9 +29,9 @@ ALTER TABLE user_notification_settings
 
 COMMENT ON COLUMN user_notification_settings.agencies_source IS
   'How agencies came to be set: user_confirmed | auto_seeded. '
-  'NULL = historical row whose provenance cannot be proven auto-seeded (treated as chosen). '
-  'Only user_confirmed (and legacy NULL) lists enforce the hard agency boundary; '
-  'auto_seeded lists keep soft ranking boost only.';
+  'NULL = provenance unknown → NOT enforced. '
+  'Only user_confirmed lists enforce the hard agency boundary; '
+  'auto_seeded and NULL rows keep soft ranking boost only.';
 
 CREATE INDEX IF NOT EXISTS idx_uns_agencies_source
   ON user_notification_settings (agencies_source);

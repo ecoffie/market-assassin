@@ -285,6 +285,7 @@ describe('fetchSamOpportunitiesFromCache — target agencies filter before limit
       naicsCodes: ['541511'],
       savedNaics: ['541511'],
       agencies: ['Department of Health and Human Services (HHS)', 'Commerce'],
+      agenciesSource: 'user_confirmed',
       limit: 200,
     });
 
@@ -304,6 +305,7 @@ describe('fetchSamOpportunitiesFromCache — target agencies filter before limit
       naicsCodes: ['541511'],
       savedNaics: ['541511'],
       agencies: ['NOAA'],
+      agenciesSource: 'user_confirmed',
       keywords: ['artificial intelligence'],
       limit: 50,
       fullMarketKeywordScan: true,
@@ -325,6 +327,7 @@ describe('fetchSamOpportunitiesFromCache — target agencies filter before limit
     const summary = await fetchSamOpportunityNoticeSummaryFromCache({
       naicsCodes: ['541511'],
       agencies: ['HHS', 'NOAA'],
+      agenciesSource: 'user_confirmed',
     });
 
     expect(summary.totalMatched).toBe(2);
@@ -332,32 +335,34 @@ describe('fetchSamOpportunitiesFromCache — target agencies filter before limit
     expect(summary.rfp).toBe(1);
   });
 
-  it('auto-seeded agencies do NOT trigger full scan or drop rows in cache or notice summary', async () => {
+  it('auto-seeded and unknown-provenance (null/undefined) agencies do NOT trigger full scan or drop rows in cache or notice summary', async () => {
     MARKET = market(450, []).map((row, i) => ({
       ...row,
       department: i >= 420 && i <= 422 ? 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF' : 'DEPT OF DEFENSE',
       sub_tier: i >= 420 && i <= 422 ? 'NATIONAL INSTITUTES OF HEALTH' : 'DEPT OF THE NAVY',
     }));
 
-    const r = await fetchSamOpportunitiesFromCache({
-      naicsCodes: ['541511'],
-      savedNaics: ['541511'],
-      agencies: ['HHS'],
-      agenciesSource: 'auto_seeded',
-      limit: 50,
-    });
+    for (const source of ['auto_seeded', null, undefined] as const) {
+      const r = await fetchSamOpportunitiesFromCache({
+        naicsCodes: ['541511'],
+        savedNaics: ['541511'],
+        agencies: ['HHS'],
+        agenciesSource: source,
+        limit: 50,
+      });
 
-    expect(r.queryStatus).toBe('ok');
-    expect(r.marketRowsScanned).toBeUndefined();
-    expect(r.opportunities).toHaveLength(50);
-    expect(r.opportunities.some((o) => o.department === 'DEPT OF DEFENSE')).toBe(true);
+      expect(r.queryStatus).toBe('ok');
+      expect(r.marketRowsScanned).toBeUndefined();
+      expect(r.opportunities).toHaveLength(50);
+      expect(r.opportunities.some((o) => o.department === 'DEPT OF DEFENSE')).toBe(true);
 
-    const summary = await fetchSamOpportunityNoticeSummaryFromCache({
-      naicsCodes: ['541511'],
-      agencies: ['HHS'],
-      agenciesSource: 'auto_seeded',
-    });
-    expect(summary.totalMatched).toBe(450);
+      const summary = await fetchSamOpportunityNoticeSummaryFromCache({
+        naicsCodes: ['541511'],
+        agencies: ['HHS'],
+        agenciesSource: source,
+      });
+      expect(summary.totalMatched).toBe(450);
+    }
   });
 
   it('all-typo agencies fall back to unfiltered without full scan and log a warning', async () => {

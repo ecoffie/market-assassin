@@ -41,6 +41,7 @@ export async function POST(request: NextRequest) {
       setAsides,
       businessType,
       targetAgencies,
+      agenciesSource: requestedAgenciesSource,
       locationState,
       locationStates,
       locationZip,
@@ -246,9 +247,21 @@ export async function POST(request: NextRequest) {
       const naicsSource = naicsSourceForUserWrite(updateData.naics_codes as string[], existingSettings?.naics_codes as string[] | undefined);
       if (naicsSource !== undefined) updateData.naics_source = naicsSource;
     }
-    if (Array.isArray(targetAgencies) && !existingSettingsErr) {
-      const agenciesSource = agenciesSourceForUserWrite(safeAgencies, existingSettings?.agencies as string[] | undefined);
-      if (agenciesSource !== undefined) updateData.agencies_source = agenciesSource;
+    if (Array.isArray(targetAgencies)) {
+      // Only 'auto_seeded' is accepted from the client (onboarding confirmAuto posts
+      // Mindy-derived agencies with no selection controls). The server NEVER accepts
+      // 'user_confirmed' from the client body; user-initiated provenance is determined
+      // strictly by set-diff against the stored list.
+      if (requestedAgenciesSource === 'auto_seeded') {
+        if (safeAgencies.length > 0) {
+          updateData.agencies_source = 'auto_seeded';
+        } else if (!existingSettingsErr && Array.isArray(existingSettings?.agencies) && existingSettings.agencies.length > 0) {
+          updateData.agencies_source = null;
+        }
+      } else if (!existingSettingsErr) {
+        const agenciesSource = agenciesSourceForUserWrite(safeAgencies, existingSettings?.agencies as string[] | undefined);
+        if (agenciesSource !== undefined) updateData.agencies_source = agenciesSource;
+      }
     }
 
     // Only an explicit instruction changes alerts_enabled: a submitted boolean,

@@ -17,15 +17,16 @@
  *   4. Unresolved free-text / typos (e.g. "IT services", "Federal Civilian") are NEVER
  *      treated as a filter — if no entry resolves to a known agency, the filter falls
  *      back to unfiltered results and logs a warning.
- *   5. Provenance gate: only customer-chosen lists (and legacy NULL rows that cannot be
- *      proven auto-seeded) enforce the hard filter. Auto-seeded lists ('auto_seeded')
- *      keep soft-boost ranking only.
+ *   5. Provenance gate: ONLY explicitly customer-chosen lists ('user_confirmed') enforce
+ *      the hard filter. Auto-seeded lists ('auto_seeded') and rows with unknown provenance
+ *      (NULL / undefined) keep soft-boost ranking only.
  */
 import AGENCY_ALIASES from '@/data/agency-aliases.json';
 import TOPTIER_CODES from '@/data/agency-toptier-codes.json';
 import COMPONENT_AGENCY_RULES from '@/data/component-agency-rules.json';
 import { resolveAgency } from '@/lib/strategic-intel/agency-resolver';
 import {
+  isAutoSeededAgencies,
   shouldEnforceAgencyFilter,
   type AgenciesProvenance,
 } from '@/lib/profile/agencies-provenance';
@@ -276,7 +277,7 @@ export function profileAgencyIdentity(term: string): ProfileAgencyIdentity {
 }
 
 export interface ProfileAgencyFilterOptions {
-  /** Provenance from user_notification_settings.agencies_source. 'auto_seeded' disables hard filtering. */
+  /** Provenance from user_notification_settings.agencies_source. Only 'user_confirmed' enables hard filtering. */
   agenciesSource?: AgenciesProvenance | string | null;
   /** Optional non-PII label included in fallback warning logs (e.g. 'sam-cache', 'weekly-briefing'). */
   logContext?: string;
@@ -286,6 +287,7 @@ export type ProfileAgencyFilterReason =
   | 'applied'
   | 'empty'
   | 'auto_seeded'
+  | 'not_user_confirmed'
   | 'all_unresolvable';
 
 export interface CompiledProfileAgencies {
@@ -316,13 +318,13 @@ export function compileProfileAgencies(
     matches: () => true,
   });
 
-  if (!shouldEnforceAgencyFilter(opts?.agenciesSource)) {
-    return noop('auto_seeded');
-  }
-
   const list = (profileAgencies || []).map((a) => String(a || '').trim()).filter(Boolean);
   if (list.length === 0) {
     return noop('empty');
+  }
+
+  if (!shouldEnforceAgencyFilter(opts?.agenciesSource)) {
+    return noop(isAutoSeededAgencies(opts?.agenciesSource) ? 'auto_seeded' : 'not_user_confirmed');
   }
 
   const resolved: ProfileAgencyIdentity[] = [];
@@ -374,7 +376,7 @@ export function compileProfileAgencies(
 
 /**
  * True when the profile should enforce a hard agency boundary:
- *   - agencies are customer-chosen (not 'auto_seeded'), AND
+ *   - agencies provenance is explicitly 'user_confirmed' (never 'auto_seeded' or NULL/undefined), AND
  *   - at least one entry resolves to a known agency (not all typos / free text).
  */
 export function hasResolvableProfileAgencies(
@@ -395,7 +397,8 @@ export interface ProfileAgencyFilterResult<T> {
 /**
  * Enforce customer-chosen target agencies as a market boundary (not merely a soft score boost).
  *   - Empty lists pass through unchanged.
- *   - Auto-seeded lists ('auto_seeded') pass through unchanged (keeping soft-boost behavior).
+ *   - Only 'user_confirmed' lists enforce the hard filter; 'auto_seeded' and NULL/undefined
+ *     (unknown provenance) pass through unchanged (keeping soft-boost behavior).
  *   - Unrecognized free-text entries / typos are ignored; if NONE of a profile's entries
  *     match a known agency, falls back to unfiltered results and logs a warning so a profile
  *     never gets zero results or a skipped email due to bad entries.

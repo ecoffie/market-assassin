@@ -2,12 +2,12 @@
  * AGENCIES PROVENANCE — distinguish customer-chosen target agencies from Mindy's auto-seed.
  *
  * Mirrors src/lib/profile/naics-provenance.ts:
- *   - 'user_confirmed': the customer explicitly chose or edited their target agencies.
- *   - 'auto_seeded': Mindy auto-filled top buying agencies (deriveAgenciesFromProfile)
- *     when the profile was saved without agencies.
- *   - null / undefined: historical row written before this column existed (cannot be
- *     proven auto-seeded from the row alone) — treated as chosen so existing customer
- *     agency filters keep working.
+ *   - 'user_confirmed': the customer explicitly chose or edited their target agencies
+ *     (hard agency filter applies).
+ *   - 'auto_seeded': Mindy auto-filled top buying agencies (deriveAgenciesFromProfile
+ *     or onboarding auto-confirm) — keep soft ranking boost; NOT enforced.
+ *   - null / undefined: provenance unknown (historical row written before this column
+ *     existed, or pre-migration read) — NOT enforced (keeps soft ranking boost).
  *
  * Rules on a user save:
  *   - Changing the agency list to a non-empty set -> 'user_confirmed'.
@@ -37,11 +37,11 @@ export function isAutoSeededAgencies(source: string | null | undefined): boolean
 }
 
 /**
- * Hard agency filtering applies ONLY to customer-chosen lists (and legacy NULL rows
- * that cannot be proven auto-seeded). Auto-seeded lists keep soft-boost behavior.
+ * Hard agency filtering applies ONLY when provenance is explicitly 'user_confirmed'.
+ * NULL, undefined (unknown provenance), and 'auto_seeded' all keep soft-boost behavior.
  */
 export function shouldEnforceAgencyFilter(source: string | null | undefined): boolean {
-  return !isAutoSeededAgencies(source);
+  return source === 'user_confirmed';
 }
 
 /**

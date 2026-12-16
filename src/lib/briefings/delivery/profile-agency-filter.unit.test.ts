@@ -88,6 +88,7 @@ describe('profile target agency boundary across briefings and alerts', () => {
     const briefing = buildSamGreenBriefing(mixed, {
       naicsCodes: ['541512'],
       agencies: FEDCIV_AGENCIES,
+      agenciesSource: 'user_confirmed',
       keywords: ['cloud', 'network'],
     });
 
@@ -138,6 +139,7 @@ describe('profile target agency boundary across briefings and alerts', () => {
       profile: {
         storedNaics: ['541512'],
         agencies: FEDCIV_AGENCIES,
+        agenciesSource: 'user_confirmed',
       },
     });
 
@@ -176,7 +178,12 @@ describe('profile target agency boundary across briefings and alerts', () => {
       },
     ];
 
-    const hits = findHiddenMatches(vec, new Set(), pool, { threshold: 0.5, max: 5, agencies: FEDCIV_AGENCIES });
+    const hits = findHiddenMatches(vec, new Set(), pool, {
+      threshold: 0.5,
+      max: 5,
+      agencies: FEDCIV_AGENCIES,
+      agenciesSource: 'user_confirmed',
+    });
     expect(hits.map((h) => h.noticeId)).toEqual(['dhs-sow']);
   });
 
@@ -214,18 +221,20 @@ describe('profile target agency boundary across briefings and alerts', () => {
     expect(dod.matchFactors).not.toContain('Agency');
   });
 
-  it('auto-seeded agencies keep all opportunities across daily briefing, coming back, and hidden matches', () => {
+  it('auto-seeded and unknown-provenance (null/undefined) agencies keep all opportunities across daily briefing, coming back, and hidden matches', () => {
     const mixed = [
       makeOpp({ noticeId: 'dod-1', department: 'DEPT OF DEFENSE', subTier: 'DEPT OF THE NAVY' }),
       makeOpp({ noticeId: 'hhs-1', department: 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF', subTier: 'NATIONAL INSTITUTES OF HEALTH' }),
     ];
 
-    const briefing = buildSamGreenBriefing(mixed, {
-      naicsCodes: ['541512'],
-      agencies: FEDCIV_AGENCIES,
-      agenciesSource: 'auto_seeded',
-    });
-    expect(briefing.opportunities.map((o) => o.noticeId).sort()).toEqual(['dod-1', 'hhs-1']);
+    for (const source of ['auto_seeded', null, undefined] as const) {
+      const briefing = buildSamGreenBriefing(mixed, {
+        naicsCodes: ['541512'],
+        agencies: FEDCIV_AGENCIES,
+        agenciesSource: source,
+      });
+      expect(briefing.opportunities.map((o) => o.noticeId).sort()).toEqual(['dod-1', 'hhs-1']);
+    }
 
     const makeContract = (id: string, agency: string): ExpiringContract => ({
       contract_id: id,
@@ -243,18 +252,20 @@ describe('profile target agency boundary across briefings and alerts', () => {
       period_of_performance_current_end: '2027-09-30',
       lead_time_months: 10,
     });
-    const cb = selectComingBackRows({
-      contracts: [
-        makeContract('DOD-001', 'Department of Defense'),
-        makeContract('HHS-001', 'Department of Health and Human Services'),
-      ],
-      count: 2,
-      naicsCodes: ['541512'],
-      profile: { storedNaics: ['541512'], agencies: FEDCIV_AGENCIES, agenciesSource: 'auto_seeded' },
-    });
-    expect(cb.kind).toBe('show');
-    if (cb.kind === 'show') {
-      expect(cb.rows.map((r) => r.contract_id).sort()).toEqual(['DOD-001', 'HHS-001']);
+    for (const source of ['auto_seeded', null, undefined] as const) {
+      const cb = selectComingBackRows({
+        contracts: [
+          makeContract('DOD-001', 'Department of Defense'),
+          makeContract('HHS-001', 'Department of Health and Human Services'),
+        ],
+        count: 2,
+        naicsCodes: ['541512'],
+        profile: { storedNaics: ['541512'], agencies: FEDCIV_AGENCIES, agenciesSource: source },
+      });
+      expect(cb.kind).toBe('show');
+      if (cb.kind === 'show') {
+        expect(cb.rows.map((r) => r.contract_id).sort()).toEqual(['DOD-001', 'HHS-001']);
+      }
     }
 
     const vec = [1, 0, 0, 0];
@@ -272,13 +283,15 @@ describe('profile target agency boundary across briefings and alerts', () => {
         vec: [1, 0, 0, 0],
       },
     ];
-    const hits = findHiddenMatches(vec, new Set(), pool, {
-      threshold: 0.5,
-      max: 5,
-      agencies: FEDCIV_AGENCIES,
-      agenciesSource: 'auto_seeded',
-    });
-    expect(hits.map((h) => h.noticeId)).toEqual(['dod-sow']);
+    for (const source of ['auto_seeded', null, undefined] as const) {
+      const hits = findHiddenMatches(vec, new Set(), pool, {
+        threshold: 0.5,
+        max: 5,
+        agencies: FEDCIV_AGENCIES,
+        agenciesSource: source,
+      });
+      expect(hits.map((h) => h.noticeId)).toEqual(['dod-sow']);
+    }
   });
 
   it('all-typo agency list falls back to unfiltered on daily and weekly briefings (never 0 results / skipped email)', () => {

@@ -6,10 +6,10 @@ import {
 } from './agencies-provenance';
 
 describe('agencies-provenance', () => {
-  it('enforces hard filtering on user_confirmed and legacy NULL rows, never on auto_seeded', () => {
+  it('enforces hard filtering ONLY on user_confirmed; NULL, undefined, and auto_seeded stay soft-boost', () => {
     expect(shouldEnforceAgencyFilter('user_confirmed')).toBe(true);
-    expect(shouldEnforceAgencyFilter(null)).toBe(true);
-    expect(shouldEnforceAgencyFilter(undefined)).toBe(true);
+    expect(shouldEnforceAgencyFilter(null)).toBe(false);
+    expect(shouldEnforceAgencyFilter(undefined)).toBe(false);
     expect(shouldEnforceAgencyFilter('auto_seeded')).toBe(false);
     expect(isAutoSeededAgencies('auto_seeded')).toBe(true);
     expect(isAutoSeededAgencies('user_confirmed')).toBe(false);
