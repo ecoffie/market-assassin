@@ -42,10 +42,20 @@ Every run was local and cost $0. Full numbers, licenses and run notes are in `do
 | P3 (agy) | Self-supervised NAICS/PSC auditor trained on 42.4M FY2018-25 awards (pair counts, TF-IDF linear, ModernBERT-base) | NOT MET (0/4 arms) | ModernBERT-base 685k: 17/54 code errors, 41/293 false alarms vs today's checks 29/54, 2/293; checks OR model 38/54 but 43/293 |
 | P5 part B (agy) | Granite-Docling 500m on 20 public SAM PDFs that pdf-parse can't read (73 pages) | MET, narrowly (3/3) | 73/79 fields (92.4%) vs pdf-parse 0/79; 0 invented ids in the named classes, 4 one-character slips in dense part-number tables; 3.9 s/page |
 | P7 / P7b (agy) | Rerankers score award relevance for MRR | NOT MET (bar AUC 0.85) | Clean MiniLM-L12 AUC 0.77/0.75 vs literal matcher 0.62 |
+| P8 (agy) | Ask Mindy tool routing: code + ModernBERT-base picks which tools to offer (anchor = Haiku 5.5 + harness) | NOT MET (4/5) | Offered catalog 61 -> 16 tools (-73.8%, ~25.8K schema tokens per round); Haiku traces 55/55 covered, 0 anchor-replay regressions; misses the 95% bar on the PR #3485 cases (90.8% demand-weighted, ties the anchor's 91.0%) |
+| P9 (agy) | Ask Mindy argument building: code only (arm b) vs code + GLiNER (arm c) | MET (5/5, both arms) | Code only: search-plan 24/24, slot accuracy 100% on Haiku traces and PR #3485 cases vs anchor 90.5%/91.2%, 0 invented NAICS/PSC/ids vs anchor 42, 0.59 ms; GLiNER adds nothing |
+| P10 (agy) | Ask Mindy result relevance: code vs MiniLM-L12 reranker, plus list pruning | NOT MET (3/5) | No arm beats the literal matcher (NDCG@10 0.776 dw); pruning keeps only 62-63% of cited records (bar 85%). MiniLM helps only on search_past_contracts (+0.042) |
 
-What is still open: P6 (GAO protest models; plan frozen, scoring running), the Ask Mindy specialist-steps track
-(turn map done, P8 routing plan frozen against the Haiku + harness anchor), and Claude's spot check of 5 P5b truth
-documents. P4 cannot be scored on the V1-V8 held-out answers (raw transcripts are not archived).
+What is still open: P6 (GAO protest models; plan frozen, scoring running). P4 cannot be scored on the V1-V8
+held-out answers (raw transcripts are not archived). Ask Mindy track: P9 code-only argument building and the code part
+of P8 (offer fewer tools) go to separate product PRs, each replayed against the Haiku + harness anchor. P10 per-tool
+note for later: don't hard-prune result lists; a reranker is only worth trying on search_past_contracts, and the
+literal matcher stays ahead on get_buying_offices (+0.179).
+
+Cost note (checked 2026-12-16 against Anthropic's Haiku 5.5 price list and `src/lib/llm/usage-cost.ts`): Haiku 5.5
+is $0.10/$0.50 per million tokens up to 100K prompt tokens and $0.50/$2.50 beyond, billed on the whole request, a
+5x step. agy's traces put 33-35% of Haiku + harness turns over 100K and 83-88% of spend there, mostly unused tool
+schemas and uncited tool results, which is why P8's smaller tool catalog matters for cost.
 
 ## Follow-On Track: Government-Facing MRR ("Mindy Reverse")
 

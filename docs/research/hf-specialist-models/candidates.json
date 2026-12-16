@@ -279,6 +279,110 @@
         "small_model_kept_by_plan_rule": true,
         "run": "docs/benchmarks/runs/2026-12-15/hf-p4d-fact-checker/heldback/"
       }
+    },
+    {
+      "id": "P8",
+      "name": "Ask Mindy Intent & Tool-Subset Routing (Haiku + Harness Anchor)",
+      "domain": "ask_mindy_routing",
+      "rung": 1,
+      "est_cost_usd": 0,
+      "actual_cost_usd": 0,
+      "status": "held-back scored once 2026-12-16 (agy, Mac Studio CPU, $0, 5.89s, freeze 13b68109e, Haiku+harness anchor, 55 held-back Haiku traces + 11 routing held-out + 56 PR3485 candidates held-out + 6 std held-out): NOT MET (4/5: PM2, PM3, PM4, PM5 MET; PM1 Haiku+harness 100.0% [55/55] MET but PR3485 candidates 90.8% dw [48/56] < 95.0% bar, tying Anchor 91.0% dw [48/56]). Arm (c) Mindy code + answerdotai/ModernBERT-base (Apache-2.0, SHA 8949b909ec90, 24/128 ambiguous turns) cut tool catalog 61->16 (-73.8%, ~25,778 schema tok/round saved), lifted ask-mindy-routing held-out 8/11->11/11 (21/21 train, 0 regs), 0/55 PM3 harness-replay regressions, 0.024 ms med / 24.3 ms p90 CPU, and lifted PR3485 candidates from 44/56 (82.8% dw) to 48/56 (90.8% dw) [small-model kept]. docs/benchmarks/runs/2026-12-16/hf-p8-routing/",
+      "eval_target": "55 held-back Haiku+harness traces (10 unique questions) + ask-mindy-routing (21 train / 11 held-out) + PR3485 candidates held-out (56, demand-weighted) + ask-mindy-standard held-out (6)",
+      "baseline_to_beat": "Haiku+harness anchor (requirementsForV2 + filterToolsForTurn: 61/61 tools on non-first_value, 8/11 routing held-out, 48/56 [91.0% dw] candidates)",
+      "models": [
+        "answerdotai/ModernBERT-base"
+      ],
+      "heldback_verdict": {
+        "freeze_commit": "13b68109e",
+        "date": "2026-12-16",
+        "tester": "agy (Mac Studio CPU)",
+        "cost_usd": 0,
+        "verdict": "NOT MET (4/5: PM2, PM3, PM4, PM5 MET; PM1 Haiku 100% MET, PR3485 candidates 90.8% dw < 95% bar)",
+        "haiku_tool_recall_unwt": 1.0,
+        "haiku_tool_recall_dw": 1.0,
+        "anchor_replay_regressions": 0,
+        "routing_train": "21/21",
+        "routing_heldout": "11/11",
+        "candidates_unwt": 0.8571,
+        "candidates_dw": 0.9082,
+        "catalog_tools_med": 16,
+        "catalog_reduction_pct": 73.8,
+        "est_schema_tokens_saved_per_round": 25778,
+        "med_ms": 0.024,
+        "p90_ms": 24.339,
+        "small_model_kept": true,
+        "run": "docs/benchmarks/runs/2026-12-16/hf-p8-routing/"
+      }
+    },
+    {
+      "id": "P10",
+      "name": "Ask Mindy Result Relevance Ranking & Record Pruning (Haiku + Harness Anchor)",
+      "domain": "ask_mindy_relevance",
+      "rung": 1,
+      "est_cost_usd": 0,
+      "actual_cost_usd": 0,
+      "status": "held-back scored once 2026-12-16 (agy, Mac Studio CPU, $0, 22.4s, freeze 5838edcd0, Haiku+harness anchor, 85 held-back tool-result lists / 1,779 records / 588 cited across 55 passing Haiku traces): NOT MET (3/5: PM3 0/55 rerank Anchor Replay regressions MET, PM4 24.95 ms med / 38.3 ms p90 CPU $0 MET, PM5 clean-room MET; PM1 NOT MET [Arm c MiniLM dw NDCG@10 0.7285 < Arm b Code 0.7445 < Arm a1 Native 0.7438 < Arm a2 Literal 0.7761], PM2 NOT MET [hard top-K row pruning retained only 63.3% cited recall vs >=85% bar, causing 22/55 diagnostic replay violations]). Small model REJECTED for blanket multi-tool reranking, but per-tool audit showed cross-encoder/ms-marco-MiniLM-L12-v2 (Apache-2.0, SHA 7b0235231ca2, 33M) WON on prose award descriptions (search_past_contracts: 0.7207->0.7630, +0.0423), while 0.18ms literal award-relevance.ts dominated structured office lists (get_buying_offices: 0.7622->0.9410, +0.1788). docs/benchmarks/runs/2026-12-16/hf-p10-relevance/",
+      "eval_target": "85 held-back Haiku+harness tool-result lists (1,779 records, 588 cited) across 55 passing Haiku+harness traces",
+      "baseline_to_beat": "Haiku+harness native MCP order (dw NDCG@10 0.7438) and literal award-relevance.ts (dw NDCG@10 0.7761)",
+      "models": [
+        "cross-encoder/ms-marco-MiniLM-L12-v2"
+      ],
+      "heldback_verdict": {
+        "freeze_commit": "5838edcd0",
+        "date": "2026-12-16",
+        "tester": "agy (Mac Studio CPU)",
+        "cost_usd": 0,
+        "verdict": "NOT MET (3/5: PM3, PM4, PM5 MET; PM1, PM2 NOT MET)",
+        "arm_a1_native_dw_ndcg10": 0.7438,
+        "arm_a2_literal_dw_ndcg10": 0.7761,
+        "arm_b_code_dw_ndcg10": 0.7445,
+        "arm_c_minilm_dw_ndcg10": 0.7285,
+        "arm_c_search_past_contracts_ndcg10": 0.7630,
+        "arm_a2_get_buying_offices_ndcg10": 0.9410,
+        "pruned_cited_recall": 0.6329,
+        "pruned_char_reduction_pct": 51.2,
+        "anchor_replay_rerank_regressions": 0,
+        "anchor_replay_pruned_diag_regressions": 22,
+        "med_ms": 24.948,
+        "p90_ms": 38.256,
+        "small_model_kept": false,
+        "run": "docs/benchmarks/runs/2026-12-16/hf-p10-relevance/"
+      }
+    },
+    {
+      "id": "P9",
+      "name": "Ask Mindy Query & Argument Building (Haiku + Harness Anchor)",
+      "domain": "ask_mindy_arguments",
+      "rung": 1,
+      "est_cost_usd": 0,
+      "actual_cost_usd": 0,
+      "status": "held-back scored once 2026-12-16 (agy, Mac Studio CPU, $0, 9.33s, freeze c63eb69e2, Haiku+harness anchor, 24 search-plan.json + 55 held-back Haiku traces + 56 PR3485 candidates held-out + 6 std held-out): MET (5/5 pass marks met on Arm b Mindy Code Alone AND Arm c Code+GLiNER). Arm b Code Alone (buildDiscoveryPlan + compileIntent + military-base/agency/set-aside/typed-code/ID/follow-up-carry-over extractors) scored 24/24 search-plan.json (18/18 tr, 6/6 ho), 0 invented codes/IDs (vs Anchor Haiku's 42 untyped NAICS/PSC across 31/55 traces), 100.0% dw (57/57) on independent trace-derived Haiku held-back slots (vs Anchor 90.5% dw / 47/57), 100.0% dw (82/82) on PR3485 candidates held-out (vs Anchor 91.1% dw / 75/82), 0/55 PM3 Anchor Replay regressions, and 0.594 ms med / 3.37 ms p90 CPU. Small model urchade/gliner_large-v2.1 (Apache-2.0, SHA abd49a1f1ebc, base deberta-v3-large) REJECTED / NOT NEEDED (0/117 held-back calls fell through to GLiNER; pure code wins). docs/benchmarks/runs/2026-12-16/hf-p9-arguments/",
+      "eval_target": "evals/cases/search-plan.json (24) + 55 held-back Haiku+harness traces (57 independent trace-derived slots) + 56 PR3485 candidates held-out + 6 ask-mindy-standard held-out",
+      "baseline_to_beat": "Haiku+harness anchor (buildDiscoveryPlan + compileIntent + saved Haiku tool args: 24/24 search-plan, 42 untyped NAICS/PSC, 47/57 [90.5% dw] Haiku slots, 75/82 [91.1% dw] candidates)",
+      "models": [
+        "urchade/gliner_large-v2.1"
+      ],
+      "heldback_verdict": {
+        "freeze_commit": "c63eb69e2",
+        "date": "2026-12-16",
+        "tester": "agy (Mac Studio CPU)",
+        "cost_usd": 0,
+        "verdict": "MET (5/5 pass marks met; pure code Arm b wins decisively, GLiNER not needed)",
+        "search_plan": "24/24",
+        "invented_codes_or_ids_arm_b": 0,
+        "invented_codes_or_ids_anchor": 42,
+        "haiku_slots_arm_b": "57/57 (100.0% dw)",
+        "haiku_slots_anchor": "47/57 (90.5% dw)",
+        "candidates_slots_arm_b": "82/82 (100.0% dw)",
+        "candidates_slots_anchor": "75/82 (91.1% dw)",
+        "anchor_replay_regressions": 0,
+        "med_ms": 0.594,
+        "p90_ms": 3.372,
+        "gliner_calls": 0,
+        "small_model_kept": false,
+        "run": "docs/benchmarks/runs/2026-12-16/hf-p9-arguments/"
+      }
     }
   ],
   "approved_models": [
