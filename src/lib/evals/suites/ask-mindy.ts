@@ -38,7 +38,7 @@ import { randomUUID } from 'node:crypto';
 import { askChat, type ChatTurn } from '@/lib/chat/eval/chat-client';
 import { grade, type Scenario } from '@/lib/chat/eval/grade';
 import { gradeCompetition, type CompetitionPrompt } from '@/lib/chat/eval/competition-grade';
-import { evidenceText, loadBenchmarkPrompts, gradeRow, judgeRow, attachmentText, attachmentFiles, ownEmailsIn, type BenchmarkPrompt } from '@/lib/chat/eval/benchmark-run';
+import { evidenceText, loadBenchmarkPrompts, gradeRow, judgeRow, attachmentText, attachmentFiles, baselineSetSha256, ownEmailsIn, type BenchmarkPrompt } from '@/lib/chat/eval/benchmark-run';
 import { figureViolations } from '@/lib/chat/eval/benchmark-grade';
 import { unsourcedContacts, unavailableAsZero } from '@/lib/chat/eval/answer-gates';
 import { JUDGE_MODEL_DEFAULT, judgeRubricSha256 } from '@/lib/chat/eval/benchmark-judge';
@@ -264,6 +264,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
           // Principle 8: the rubric the judge is sent, and the second judge (none yet), are part of the verdict too.
           // Present only on a judged run, so a run without --judge keeps the fingerprint it had before.
           ...(ctx.args.judge ? { judge_rubric_sha256: judgeRubricSha256(), secondary_judge_sha256: null } : {}),
+          // The benchmark reference answers the deterministic gates and the judge compare against, when taken from
+          // outside the repo (ASK_MINDY_BENCHMARK_BASELINE_DIR). Absent otherwise, so earlier fingerprints are unchanged.
+          ...(process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR ? { baseline_set_sha256: baselineSetSha256() } : {}),
           // Free text that can describe a customer: its hash only, never the words.
           profile_trade_sha256: ctx.args['profile-trade'] ? createHash('sha256').update(ctx.args['profile-trade']).digest('hex') : null,
         },
