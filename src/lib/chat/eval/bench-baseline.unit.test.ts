@@ -7,7 +7,7 @@ import { loadBaseline } from './benchmark-run';
 import type { CaseTrace } from '@/lib/evals/case-trace';
 
 const tr = (case_id: string, run: number, o: { det?: boolean; answer?: string; config?: string } = {}): CaseTrace => ({
-  trace_version: 1, case_id, config: o.config ?? 'fable-5.2-medium', run, at: '2026-12-16T03:00:00Z', ask: 'q',
+  trace_version: 1, case_id, config: o.config ?? 'fable-5.2-medium', run, at: '2025-01-05T03:00:00Z', ask: 'q',
   tools: [{ i: 0, tool: 'find_opportunities', status: 'ok', error_category: null, args: { q: 'x' }, result_excerpt: `ex ${case_id} ${run}`, truncated: false }],
   answer: o.answer ?? `answer ${run}`, engine: 'standard', answer_model: 'claude-fable-5-2',
   verdict: { pass: o.det ?? true, failures: [], axes: { deterministic: o.det ?? true } },
