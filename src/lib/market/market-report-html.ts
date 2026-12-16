@@ -333,8 +333,17 @@ function table(headers: string[], rows: string[][], whenEmpty?: string, textCols
   return `<div class="tw"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
-function section(title: string, sub: string, inner: string): string {
-  return `<section class="sec"><h2>${esc(title)}</h2>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}${inner}</section>`;
+/** A subtitle the caller has already built as HTML, escaping every dynamic value itself. */
+type SubHtml = { html: string };
+const subHtml = (html: string): SubHtml => ({ html });
+
+/**
+ * `sub` is PLAIN TEXT (escaped here) unless wrapped with subHtml(). Never esc() a value inside a plain-text
+ * subtitle: it would be escaped twice ("AT&T" → "AT&amp;amp;T"), and markup in it shows as literal tags (#3497).
+ */
+function section(title: string, sub: string | SubHtml, inner: string): string {
+  const subOut = typeof sub === 'string' ? esc(sub) : sub.html;
+  return `<section class="sec"><h2>${esc(title)}</h2>${subOut ? `<p class="sub">${subOut}</p>` : ''}${inner}</section>`;
 }
 
 /**
@@ -460,7 +469,7 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
     const sb = percentShare(ad.small_business_share, 1);
     agencyDetailHtml = section(
       'Agency deep-dive',
-      `${esc(ad.agency || 'Agency')}-wide, all NAICS, ${fy} — not limited to this market. `
+      `${ad.agency || 'Agency'}-wide, all NAICS, ${fy} — not limited to this market. `
         + `Total contract obligations ${money(ad.total_obligated)} (net of de-obligations) · set-aside-code share ${sb} `
         + `(dollars awarded under small-business set-aside codes; not the SBA goaling figure — small firms also win full-and-open work)`,
       `<div class="two"><div><h3>Top sub-agencies</h3>${
@@ -484,12 +493,13 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
   const contactsHtml = contacts && contacts.people.length
     ? section(
         'Who to call',
-        (contacts.basis === 'market_awarding_offices'
+        // HTML subtitle: the department_roster caveat is emphasised; every dynamic value is escaped exactly once.
+        subHtml((contacts.basis === 'market_awarding_offices'
           ? `Contracting staff at the offices that awarded this market's expiring contracts (office ${esc((contacts.office_codes || []).join(', '))}) — the people who post those offices' solicitations`
           : contacts.basis === 'department_roster'
             ? `General contacts at ${esc(contacts.agency)} — <strong>not specific to this market or location</strong>: no in-scope contract identified a contracting office to anchor on`
             : `Real points of contact at ${esc(contacts.agency)}${contacts.office ? ` · ${esc(contacts.office)}` : ''} — the buyer's small-business and contracting people`)
-          + (contacts.total > contacts.people.length ? `. Showing ${contacts.people.length} of ${num(contacts.total)}.` : '.'),
+          + (contacts.total > contacts.people.length ? `. Showing ${contacts.people.length} of ${esc(num(contacts.total))}.` : '.')),
         // The Office column is shown only when at least one person has an office: a column of dashes
         // tells the reader nothing (the section subtitle already names the offices).
         (() => {
