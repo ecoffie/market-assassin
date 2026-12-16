@@ -2052,7 +2052,7 @@ export async function POST(request: NextRequest) {
                 // A planner call with a tool it MUST call (find on a CURRENT_FIND turn, an alert, a forced report) runs
                 // without the effort setting, so the forced choice holds on a Claude arm too (the answer step keeps it).
                 // OPP_INTENT 'required' is forcing too: drop effort there as well, so every arm gets the same forcing.
-                const stagingClaudeEffort = plannerClaudeEffort(staging?.config.claudeEffort, choiceName ?? (requireTools ? 'any' : null));
+                const stagingClaudeEffort = plannerClaudeEffort(staging?.config.claudeEffort, choiceName ?? (requireTools ? 'any' : null), anthropicSupportsForcedToolChoice(t.model));
                 const forced = (requireTools || !!choiceName) && anthropicSupportsForcedToolChoice(t.model) && !stagingClaudeEffort;
                 const cbody: Record<string, unknown> = {
                   model: t.model, max_tokens: plannerMaxTokens, system: sys,

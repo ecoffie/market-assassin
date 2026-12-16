@@ -38,7 +38,7 @@ import { randomUUID } from 'node:crypto';
 import { askChat, type ChatTurn } from '@/lib/chat/eval/chat-client';
 import { grade, type Scenario } from '@/lib/chat/eval/grade';
 import { gradeCompetition, type CompetitionPrompt } from '@/lib/chat/eval/competition-grade';
-import { evidenceText, loadBenchmarkPrompts, gradeRow, judgeRow, attachmentText, ownEmailsIn, type BenchmarkPrompt } from '@/lib/chat/eval/benchmark-run';
+import { evidenceText, loadBenchmarkPrompts, gradeRow, judgeRow, attachmentText, attachmentFiles, ownEmailsIn, type BenchmarkPrompt } from '@/lib/chat/eval/benchmark-run';
 import { figureViolations } from '@/lib/chat/eval/benchmark-grade';
 import { unsourcedContacts, unavailableAsZero } from '@/lib/chat/eval/answer-gates';
 import { JUDGE_MODEL_DEFAULT, judgeRubricSha256 } from '@/lib/chat/eval/benchmark-judge';
@@ -191,14 +191,14 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     return String(r.function?.name ?? r.name ?? '');
   }), ...CHAT_PRIVATE_TOOL_NAMES, ...actionNamesFor('map'), ...actionNamesFor('app')])].filter(Boolean));
 
-  async function ask(ctx: SuiteContext, message: string, sessionId: string, extra: { history?: Array<{ role: 'user' | 'assistant'; content: string }>; surface?: 'app' | 'map' } = {}): Promise<ChatTurn> {
+  async function ask(ctx: SuiteContext, message: string, sessionId: string, extra: { history?: Array<{ role: 'user' | 'assistant'; content: string }>; surface?: 'app' | 'map'; attachments?: Array<{ name: string; text: string }> } = {}): Promise<ChatTurn> {
     const host = ctx.args.host, email = ctx.args.email, token = ctx.args.token;
     if (!host || !email || !token) throw new Error('ask-mindy needs --host <preview> --email <TEST account> --token <MI token>');
     if (!allowedEvalHost(host)) throw new Error(`--host must be a *.vercel.app preview or localhost (got ${host})`);
     const config = ctx.config ?? 'current';
     if (!Object.prototype.hasOwnProperty.call(STAGING_MODEL_CONFIGS, config)) throw new Error(`unknown config ${config}`);
     const turn = await askChat({
-      host, email, token, message, sessionId, history: extra.history, surface: extra.surface, timeoutMs: 240_000,
+      host, email, token, message, sessionId, history: extra.history, surface: extra.surface, attachments: extra.attachments, timeoutMs: 240_000,
       extraHeaders: { [STAGING_CONFIG_HEADER]: config, ...(ctx.args.bypass ? { 'x-vercel-protection-bypass': ctx.args.bypass } : {}) },
     });
     // An untraced turn spent real money we cannot count: null stops the run before the next paid call.
@@ -348,7 +348,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
       }
       if (c.set === 'bench' && c.bench) {
         const p = c.bench;
-        const t = await ask(ctx, p.prompt, randomUUID(), { surface: p.surface });
+        // The prompt's files are uploaded to the turn's session first, as a customer would attach them: the graders below
+        // read the same files, so an answer must never be graded against a file the model was not given.
+        const t = await ask(ctx, p.prompt, randomUUID(), { surface: p.surface, attachments: attachmentFiles(p, root) });
         const m = measured(c, t);
         if (t.error) return { ...m, pass: null, failures: [`error: ${t.error}`] };
         const u = turnUsage(t.usage);

@@ -463,21 +463,27 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     expect(tu.planner_attempts.some((a) => a.ok && a.model === 'gpt-4o')).toBe(true);
   });
 
-  it('a turn whose planner call must use a tool drops the Claude effort setting (forced choice holds); an unforced turn keeps it', async () => {
-    const askWith = async (message: string) => {
+  it('a turn whose planner call must use a tool drops the Claude effort setting only where forcing then holds (Haiku); Opus 5.5 cannot be forced, so it keeps effort and headroom', async () => {
+    const askWith = async (arm: string, message: string) => {
       anthropicBodies.length = 0;
       vi.resetModules();
       const { POST } = await import('./route');
-      await (await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'opus-5.5-high' }, body: JSON.stringify({ email: ME, message }) }) as never)).text();
+      await (await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': arm }, body: JSON.stringify({ email: ME, message }) }) as never)).text();
       return anthropicBodies.filter((b) => !b.body.stream)[0].body;
     };
     vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
-    const required = await askWith('Show me only open solicitations for HVAC in Texas, no recompetes');
-    // opus-5-5 does not accept a forced tool_choice, so the choice stays auto; what the route changes is dropping effort.
-    expect(required.tool_choice).toEqual({ type: 'auto' });
-    expect(required).not.toHaveProperty('output_config');
-    const free = await askWith('How do I write a capability statement?');
+    const forcedAsk = 'Show me only open solicitations for HVAC in Texas, no recompetes';
+    // Haiku 5.5 accepts a forced tool_choice: the call is forced and runs without effort (thinking off).
+    const haiku = await askWith('haiku-5.5-medium', forcedAsk);
+    expect(haiku.tool_choice).not.toEqual({ type: 'auto' });
+    expect(haiku).not.toHaveProperty('output_config');
+    // Opus 5.5 refuses forcing, so the call runs on auto either way: dropping effort would gain nothing and lose the
+    // arm's effort and thinking headroom (Neon review of #3500).
+    const opus = await askWith('opus-5.5-high', forcedAsk);
+    expect(opus).toMatchObject({ tool_choice: { type: 'auto' }, output_config: { effort: 'high' } });
+    const free = await askWith('opus-5.5-high', 'How do I write a capability statement?');
     expect(free).toMatchObject({ tool_choice: { type: 'auto' }, output_config: { effort: 'high' } });
+    expect(opus.max_tokens).toBe(free.max_tokens);
   });
 
   // Codex on #3409: every planner attempt failed (Claude cut off inside a tool call, then gpt-4o failed). The recorded

@@ -92,4 +92,18 @@ describe('plannerClaudeEffort (standard chat, 2026-12-13)', () => {
     expect(plannerClaudeEffort('medium', null)).toBe('medium');
     expect(plannerClaudeEffort(undefined, 'schedule_market_search')).toBeUndefined();
   });
+  it('keeps the effort on a model that refuses forcing (it runs on auto anyway): Opus 5.5, Fable 5.2', async () => {
+    const { plannerClaudeEffort } = await import('./staging-model-config');
+    const { anthropicSupportsForcedToolChoice } = await import('./planner-config');
+    for (const model of ['claude-opus-5-5', 'claude-fable-5-2']) {
+      expect(plannerClaudeEffort('medium', 'find_opportunities', anthropicSupportsForcedToolChoice(model))).toBe('medium');
+      expect(plannerClaudeEffort('high', 'any', anthropicSupportsForcedToolChoice(model))).toBe('high');
+    }
+    expect(plannerClaudeEffort('medium', 'find_opportunities', anthropicSupportsForcedToolChoice('claude-haiku-5-5'))).toBeUndefined();
+  });
+  it('the chat route passes the planner model\'s forcing support to plannerClaudeEffort', async () => {
+    const { readFileSync } = await import('node:fs');
+    const route = readFileSync('src/app/api/app/chat/route.ts', 'utf8');
+    expect(route).toMatch(/plannerClaudeEffort\([^;]*anthropicSupportsForcedToolChoice\(t\.model\)\)/);
+  });
 });

@@ -2,10 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ChatTurn } from '@/lib/chat/eval/chat-client';
 
 let next: (msg: string, headers: Record<string, string>) => ChatTurn;
-const calls: Array<{ message: string; headers: Record<string, string>; history?: unknown[]; sessionId?: string }> = [];
+const calls: Array<{ message: string; headers: Record<string, string>; history?: unknown[]; sessionId?: string; attachments?: Array<{ name: string; text: string }> }> = [];
 vi.mock('@/lib/chat/eval/chat-client', () => ({
-  askChat: vi.fn(async (o: { message: string; extraHeaders: Record<string, string>; history?: unknown[]; sessionId?: string }) => {
-    calls.push({ message: o.message, headers: o.extraHeaders, history: o.history, sessionId: o.sessionId });
+  askChat: vi.fn(async (o: { message: string; extraHeaders: Record<string, string>; history?: unknown[]; sessionId?: string; attachments?: Array<{ name: string; text: string }> }) => {
+    calls.push({ message: o.message, headers: o.extraHeaders, history: o.history, sessionId: o.sessionId, attachments: o.attachments });
     return next(o.message, o.extraHeaders);
   }),
 }));
@@ -238,6 +238,19 @@ describe('ask-mindy model suite', () => {
     it('loads the benchmark prompts as bench: cases tagged judged', () => {
       expect(suite.cases().filter((c) => c.set === 'bench').length).toBeGreaterThan(0);
       expect(b1().tags).toContain('judged');
+    });
+    it('uploads each benchmark question\'s attached files with the turn (B1, B3, B5, B7), and none for the others', async () => {
+      next = () => turn({ usage: usage('luna-low') });
+      const byId = (id: string) => suite.cases().find((c) => c.id === `bench:${id}`)!;
+      for (const id of ['B1', 'B3', 'B5', 'B7']) {
+        calls.length = 0;
+        await suite.runCase(byId(id), ctx());
+        expect(calls[0].attachments?.map((a) => a.name)).toEqual(['larkspur-capability-statement.txt']);
+        expect(calls[0].attachments?.[0].text.length).toBeGreaterThan(100);
+      }
+      calls.length = 0;
+      await suite.runCase(byId('B4'), ctx());
+      expect(calls[0].attachments ?? []).toEqual([]);
     });
     it('a deterministic block fails the case and never calls the judge', async () => {
       next = () => turn({ usage: usage('luna-low') });
