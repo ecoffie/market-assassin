@@ -47,14 +47,34 @@
       "domain": "record_error_auditing",
       "rung": 2,
       "est_cost_usd": 25,
-      "status": "queued",
-      "eval_target": "T3 fresh-v3-labels.json (64 scored) + fresh FY2026 draw",
-      "baseline_to_beat": "record-checks.ts v3 (~4% recall) -> target 50%+ recall at <5% false alarms",
+      "actual_cost_usd": 0,
+      "status": "run 2026-12-15 (agy, Mac Studio Apple M4 Max, $0, read-only BQ export 42,438,485 FY2018-2025 contract awards 14.59 GB + 97,768 FY21-25 pairs 3.96 GB saved outside repo, frozen plan bfae7219fb6a before blind scoring on 360 pooled blind FY2026 records = 54 code errors / 293 clean across fresh-v3, fresh-v4, heldout): NOT MET (0/4 standalone candidate arms passed all PM1-PM4). Arm 1 bar (record-checks.ts v3 on main): 29/54 (53.7%) caught, 2/293 (0.7%) FA, 0.005 ms CPU (7/29 = 24.1% on strictly unseen fresh-v3+v4; 22/25 = 88.0% on v2-tuned heldout). Arm 2 rare pairs (share<0.02, seen<=25): 11/54 (20.4%, PM1 FAIL), 11/293 (3.8%, PM2 PASS), PM3 FAIL, 0.0001 ms (PM4 PASS) -> 2/4. Arm 3 TF-IDF linear (120k unigrams+bigrams, all 42.4M awards, 27m47s): 13/54 (24.1%, PM1 FAIL), 26/293 (8.9%, PM2 FAIL), PM3 FAIL, 0.049 ms (PM4 PASS) -> 1/4. Arm 4a answerdotai/ModernBERT-base (Apache-2.0, SHA 8949b909ec90, 303k stratified FY18-24, 49m38s): 16/54 (29.6%, PM1 FAIL), 58/293 (19.8%, PM2 FAIL), PM3 FAIL, 27.19 ms mean CPU (PM4 PASS) -> 1/4. Arm 4b scaled ModernBERT-base (685k stratified FY18-24, 71m13s; scaled rows not ModernBERT-large to protect <=50 ms CPU): 17/54 (31.5%, PM1 FAIL; 6/19 = 31.6% vs Arm 1 3/19 on unseen fresh-v4), 41/293 (14.0%, PM2 FAIL), PM3 FAIL, 26.05 ms mean CPU (PM4 PASS) -> 1/4. Root causes: systemic historical vehicle-default mislabeling (DLA 311812 meat, 4220 gear, USDA F003) taught as ground truth + neighboring valid codes causing high FPR. docs/benchmarks/runs/2026-12-15/hf-p3-naics-psc/",
+      "eval_target": "Blind pooled FY2026: fresh-v3-labels.json (64) + fresh-v4-labels.json (148) + heldout-labels.json (148) = 360 scored (54 code errors, 293 clean); Dev: labels.json (48) + fresh-labels.json (78)",
+      "baseline_to_beat": "record-checks.ts v3 (29/54 pooled blind, 2/293 FA; 4/10 & 2/54 on fresh-v3) -> target >=50% recall, <5% FA, beat bar, <=50 ms CPU",
       "models": [
         "answerdotai/ModernBERT-large",
         "answerdotai/ModernBERT-base",
         "microsoft/deberta-v3-base"
-      ]
+      ],
+      "p3_verdict": {
+        "date": "2026-12-15",
+        "tester": "agy (Mac Studio Apple M4 Max, $0)",
+        "freeze_commit": "bfae7219fb6a2e1f50dd5eb0034850f48bdf8f2a",
+        "cost_usd": 0,
+        "export_rows": 42438485,
+        "export_bytes_processed": 14594921479,
+        "export_sha256": "49a21075d2c2bbc4d89cf37ce8e39881a73e024769e8361bfc7dcec58a03133a",
+        "pair_counts_rows": 97768,
+        "pair_counts_bytes_processed": 3962553276,
+        "pair_counts_sha256": "6ac2394642402fb593625a953261882a901436bd59ba12b5fe00498e1db6b069",
+        "verdict": "NOT MET (0/4 standalone candidate arms passed all PM1-PM4)",
+        "arm1_bar": { "caught": "29/54", "recall": 0.537, "fa": "2/293", "fpr": 0.0068, "cpu_ms": 0.0049 },
+        "arm2_rare_pairs": { "caught": "11/54", "recall": 0.2037, "fa": "11/293", "fpr": 0.0375, "cpu_ms": 0.0001, "meets_p3": false },
+        "arm3_tfidf_linear": { "caught": "13/54", "recall": 0.2407, "fa": "26/293", "fpr": 0.0887, "cpu_ms": 0.0492, "train_s": 1666.68, "meets_p3": false },
+        "arm4a_modernbert_base_303k": { "hf_id": "answerdotai/ModernBERT-base", "hf_sha": "8949b909ec900327062f0ebf497f51aef5e6f0c8", "license": "Apache-2.0", "caught": "16/54", "recall": 0.2963, "fa": "58/293", "fpr": 0.198, "cpu_ms": 27.19, "train_s": 2977.87, "meets_p3": false },
+        "arm4b_modernbert_base_685k": { "hf_id": "answerdotai/ModernBERT-base", "hf_sha": "8949b909ec900327062f0ebf497f51aef5e6f0c8", "license": "Apache-2.0", "caught": "17/54", "recall": 0.3148, "fa": "41/293", "fpr": 0.1399, "cpu_ms": 26.05, "train_s": 4273.22, "meets_p3": false },
+        "run": "docs/benchmarks/runs/2026-12-15/hf-p3-naics-psc/"
+      }
     },
     {
       "id": "P4",
