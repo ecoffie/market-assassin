@@ -28,7 +28,7 @@
  */
 
 import { createHarness, harnessEnabledFor, harnessModel } from '@/lib/ask-mindy/harness';
-import { dropUntypedCodes } from '@/lib/ask-mindy/harness/args';
+import { customerTypedCodes as typedCodesInAsk, dropUntypedCodes } from '@/lib/ask-mindy/harness/args';
 import { evidenceForTurn } from '@/lib/chat/evidence-policy';
 import { isTruncatedStop, LlmTruncatedError, reportTruncation, TRUNCATION_NOTICE } from '@/lib/llm/truncation';
 import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
@@ -1690,7 +1690,8 @@ export async function POST(request: NextRequest) {
             const rmEvidence: string[] = harness
               ? [...history.map((h) => String(h.content || '')), message, userProfileBlock || '', documentContext?.block || '', connectedFiles?.block || '']
               : [];
-            const rmTypedCodes = harness ? interpretCapabilityNaics(splitViewPreamble(message).rest || message).typedCodes : [];
+            const rmAsk = splitViewPreamble(message).rest || message;
+            const rmTypedCodes = harness ? [...interpretCapabilityNaics(rmAsk).typedCodes, ...typedCodesInAsk(rmAsk)] : [];
             const execOne = async (c: ResearchCall) => {
               if (harness) {
                 const { input, dropped } = dropUntypedCodes(c.input ?? {}, rmTypedCodes, rmEvidence.join('\n'));

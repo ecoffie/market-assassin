@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dropUntypedCodes } from './args';
+import { customerTypedCodes, dropUntypedCodes } from './args';
 
 describe('dropUntypedCodes: research calls carry only codes the customer typed or the evidence holds', () => {
   it('drops a code nobody typed and nothing returned (the P9 study B3 pattern)', () => {
@@ -42,5 +42,26 @@ describe('dropUntypedCodes: research calls carry only codes the customer typed o
   it('handles a numeric code', () => {
     expect(dropUntypedCodes({ naics: 561720 }, [], 'NAICS 561720').input).toEqual({ naics: 561720 });
     expect(dropUntypedCodes({ naics: 561720 }, [], 'cleaning').input).toEqual({});
+  });
+
+  it('splits a space-separated list: one typed code does not carry the rest (Codex P2)', () => {
+    const r = dropUntypedCodes({ naics: '541512 561720' }, ['541512'], 'IT services 541512');
+    expect(r.input).toEqual({ naics: '541512' });
+    expect(r.dropped).toEqual(['naics:561720']);
+  });
+
+  it('a comma is a list delimiter in evidence, not only in money (Codex P2)', () => {
+    expect(dropUntypedCodes({ psc: 'R408,R499' }, [], 'PSC R408,R499 please').dropped).toEqual([]);
+    expect(dropUntypedCodes({ naics: '234' }, [], 'obligated 1,234,567').dropped).toEqual(['naics:234']);
+    expect(dropUntypedCodes({ naics: '5617' }, [], 'obligated $1,5617').dropped).toEqual(['naics:5617']);
+  });
+});
+
+describe('customerTypedCodes: codes typed after NAICS or PSC, prefixes included (Codex P2)', () => {
+  it('reads prefixes and lists', () => {
+    expect(customerTypedCodes('Who has NAICS 5617 work?')).toEqual(['5617']);
+    expect(customerTypedCodes('naics codes 541512, 541519 and 5415')).toEqual(['541512', '541519', '5415']);
+    expect(customerTypedCodes('PSC R408 or J041 in Texas')).toEqual(['R408', 'J041']);
+    expect(customerTypedCodes('janitorial work in Georgia')).toEqual([]);
   });
 });

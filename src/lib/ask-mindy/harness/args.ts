@@ -15,8 +15,9 @@ const NESTED = ['advanced', 'filters'];
 
 function splitCodes(v: unknown): string[] | null {
   if (typeof v === 'number') return [String(v)];
-  if (typeof v === 'string') return v.split(',').map((x) => x.trim()).filter(Boolean);
-  if (Array.isArray(v)) return v.map((x) => String(x).trim()).filter(Boolean);
+  // Tools accept comma- or space-separated lists (search_contractors / searchRecipients split both).
+  if (typeof v === 'string') return v.split(/[\s,]+/).filter(Boolean);
+  if (Array.isArray(v)) return v.flatMap((x) => String(x).split(/[\s,]+/)).filter(Boolean);
   return null;
 }
 
@@ -24,9 +25,35 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Whole-token match: "5617" is not found inside "561720" or "$56,170". */
+/**
+ * Whole-token match: "5617" is not found inside "561720", "$5617" or "$56,170". A comma is a list delimiter
+ * ("PSC R408,R499") except inside a money figure or a thousands group ("1,234,567" never yields 234).
+ */
 function inEvidence(code: string, evidence: string): boolean {
-  return new RegExp(`(?<![A-Za-z0-9$,.])${escapeRe(code)}(?![A-Za-z0-9])`, 'i').test(evidence);
+  const re = new RegExp(`(?<![A-Za-z0-9$.])${escapeRe(code)}(?![A-Za-z0-9])`, 'gi');
+  for (let m = re.exec(evidence); m; m = re.exec(evidence)) {
+    const before = evidence.slice(Math.max(0, m.index - 24), m.index);
+    if (/\$[\d,]*$/.test(before)) continue;
+    if (/^\d{3}$/.test(code) && /\d,$/.test(before)) continue;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * NAICS/PSC codes the customer typed after the word NAICS or PSC, including 2-5 digit NAICS prefixes ("NAICS 5617")
+ * that interpretCapabilityNaics (six-digit codes only) does not return.
+ */
+export function customerTypedCodes(text: string): string[] {
+  const out: string[] = [];
+  const re = /\b(?:naics|psc)\b(?:\s*codes?)?\s*[:#]?\s*((?:[A-Z]?\d[A-Z0-9]{1,5}(?:\s*(?:,|\/|and|or)\s*|\s+)?)+)/gi;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    for (const t of m[1].split(/\s*(?:,|\/|\band\b|\bor\b)\s*|\s+/i)) {
+      const c = t.trim().toUpperCase();
+      if (/^(?:\d{2,6}|[A-Z]\d{1,3}[A-Z0-9]?|\d[A-Z0-9]{3})$/.test(c) && !out.includes(c)) out.push(c);
+    }
+  }
+  return out;
 }
 
 export function dropUntypedCodes(

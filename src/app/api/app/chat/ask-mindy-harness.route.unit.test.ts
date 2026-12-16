@@ -246,6 +246,14 @@ describe('harness: research tool calls carry no industry code the customer did n
     expect(argsSent()).not.toContain('561210');
   });
 
+  it('harness on: a NAICS prefix the customer typed keeps the six-digit code under it (Codex P2)', async () => {
+    harnessOn();
+    withCodeCall();
+    await ask('Who has NAICS 5617 janitorial work in Georgia?');
+    expect(argsSent()).toContain('561720');
+    expect(argsSent()).not.toContain('561210');
+  });
+
   it('harness off: the call is unchanged', async () => {
     flagOn();
     withCodeCall();
