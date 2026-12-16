@@ -150,6 +150,11 @@ describe('Neon review follow-ups on #3489', () => {
   it('title: two named parts from different records are never excused together', () => {
     const ev = '{"office":"Contracting Division"}\n{"site":"Fort Bragg"}';
     expect(falseNameFlag(flag('name', 'Market Report for Contracting Division of Fort Bragg'), '', ev, ev)).toBeNull();
+    // One grounded organisation whose own name holds "of" is still one part (Codex review of #3508).
+    for (const org of ['Office of Naval Research', 'Army Corps of Engineers']) {
+      const e = `{"agency":"${org}"}`;
+      expect(falseNameFlag(flag('name', `Market Report for ${org}`), '', e, e)).toBe('title');
+    }
   });
   it('a verbless appositive states a company, and jv / pc are legal words', () => {
     const rs = '{"awardee":"River Stone LLC"}';

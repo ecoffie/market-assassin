@@ -138,9 +138,11 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
   // A document title: it opens with a document word ("Market Report for <customer>"), the rest grounded or generic.
   // At most one named part: two separately grounded entities ("Contracting Division of Fort Bragg") may come from
   // different records, so the pair is never excused (Neon review of #3489).
+  // One grounded organisation whose name holds "of" ("Office of Naval Research") is one part (Codex review of #3508).
   const rest = parts.slice(1);
-  if (isName && parts.length > 1 && docTitle(parts[0]) && rest.filter((p) => !descriptive(p)).length <= 1
-    && rest.every((p) => descriptive(p) || gn.includes(` ${norm(p)} `))) return 'title';
+  const whole = name.replace(/^.*?\s+(?:for|of|at)\s+/i, '');
+  if (isName && parts.length > 1 && docTitle(parts[0]) && (gn.includes(` ${norm(whole)} `)
+    || (rest.filter((p) => !descriptive(p)).length <= 1 && rest.every((p) => descriptive(p) || gn.includes(` ${norm(p)} `))))) return 'title';
   // A field is cut at ';' and ',' (fieldsOf) so words from two listed entries never combine (Codex: "Orion Training Program; Vega Research
   // Program" does not ground "Orion Research Program"). A program is a named thing, so word order counts there too.
   const program = last === 'program' || last === 'programme';
