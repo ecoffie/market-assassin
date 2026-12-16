@@ -37,20 +37,21 @@ const CATEGORY = new Set(('services service support facilities facility maintena
   'research deep dive contract contracts construction grounds landscaping security environmental design build community ' +
   'living medical logistics training equipment range information technology it hvac keeping running introduction ' +
   'capability statement market report overview summary plan action next steps opportunities opportunity area local ' +
-  'federal government small business specific related mission critical facilities-related o m bos fm mep').split(' '));
+  'federal government small business specific related mission critical o m bos fm mep').split(' '));
 /** Every legal-suffix spelling the name checks know (names.ts LEGAL_SUFFIX + long forms): word order names a company. */
 /** Words that make a phrase a document or section title. */
 const DOC = new Set(['report', 'statement', 'introduction', 'overview', 'summary', 'plan', 'capability', 'brief', 'proposal', 'letter', 'email']);
-const LEGAL = new Set(['llc', 'l l c', 'inc', 'incorporated', 'corp', 'corporation', 'company', 'co', 'ltd', 'limited', 'llp', 'lp', 'pllc']);
+const LEGAL = new Set(['llc', 'l l c', 'inc', 'incorporated', 'corp', 'corporation', 'company', 'co', 'ltd', 'limited', 'llp', 'lp', 'pllc', 'jv', 'pc']);
 /** Installations renamed in 2023 and (most) renamed back in 2025: one place, either name is a correct name. */
 const ALIASES: string[][] = [
   ['fort liberty', 'fort bragg'], ['fort cavazos', 'fort hood'], ['fort gregg adams', 'fort lee'], ['fort novosel', 'fort rucker'],
   ['fort barfoot', 'fort pickett'], ['fort johnson', 'fort polk'], ['fort walker', 'fort a p hill'], ['fort eisenhower', 'fort gordon'],
   ['fort moore', 'fort benning'],
 ];
+/** Words that open a place name; the word after them belongs to them, never to another place in the same field. */
+const PLACE_PREFIX = new Set(['fort', 'camp', 'joint', 'naval', 'marine', 'mount', 'port', 'lake']);
 const FLAG = /^(name|acronym|person|office)[^:]*: (.*)$/;
 const MAX_FIELD = 200;
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // A sentence end: '.', '!' or '?' then a space, except after an initial or a short abbreviation ("U.S. Army", "Ft. Bragg",
 // "St. Louis") that is part of one name (Codex review of #3489: "Vega Research Center. Orion Training Center").
@@ -66,10 +67,10 @@ const ROLE = '(?:current\\s+|incumbent\\s+)?(?:incumbent|prime(?:\\s+contractor)
  *  kind-of-work words are a company's name, not a description (Codex P2 on #3489: Integrated Technical Services). */
 function claimedAsCompany(name: string, answer: string): boolean {
   const n = esc(name.trim()).replace(/\s+/g, '\\s+');
-  // "X is the incumbent", "X won ..."
-  const after = new RegExp(`${n}\\W{0,3}\\s+(?:is|was|are|were|remains|has been)\\s+(?:the\\s+|an?\\s+)?${ROLE}\\b|${n}\\W{0,3}\\s+(?:holds|held|won|wins|owns)\\b`, 'i');
+  // "X is the incumbent", "X won ...", and verbless "X (incumbent)", "X — incumbent", "X: prime" (Neon review of #3489)
+  const after = new RegExp(`${n}\\W{0,3}\\s+(?:is|was|are|were|remains|has been)\\s+(?:the\\s+|an?\\s+)?${ROLE}\\b|${n}\\W{0,3}\\s+(?:holds|held|won|wins|owns)\\b|${n}\\s*(?:\\(|[—–:]|\\s-)\\s*(?:the\\s+|an?\\s+)?${ROLE}\\b`, 'i');
   // "Vendor: X", "the incumbent is X", "awarded to X", "team with X"
-  const before = new RegExp(`\\b(?:${ROLE}|awarded to|held by|won by|went to|team with|partner with)\\W{0,3}\\s*(?:is\\s+|was\\s+)?(?:\\*\\*)?${n}`, 'i');
+  const before = new RegExp(`\\b(?:${ROLE}|awarded to|held by|won by|went to|team with|partner with)\\W{0,3}\\s*(?:is\\s+|was\\s+)?${n}`, 'i');
   // Read the answer as plain text: "[X](url) is the incumbent" and "**X**" are the same claim (Codex review of #3489).
   const plain = answer.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
   return after.test(plain) || before.test(plain);
@@ -81,6 +82,9 @@ function claimedAsCompany(name: string, answer: string): boolean {
  *  Codex review of #3489). Fields are at most 200 characters, so the brute-force scan is cheap. */
 function tightRun(words: string[], field: string): boolean {
   const toks = field.trim().split(' ');
+  // A place keeps its prefix next to its own word: "Camp Bragg" is not grounded by "Fort Bragg / Camp Lejeune" in one
+  // field (Neon review of #3489). words keeps the name's order, so words[0] is its first word.
+  if (words.length > 1 && PLACE_PREFIX.has(words[0]) && !` ${field.trim()} `.includes(` ${words[0]} ${words[1]} `)) return false;
   const want = new Set(words);
   for (let a = 0; a < toks.length; a++) {
     if (!want.has(toks[a])) continue;
@@ -89,7 +93,9 @@ function tightRun(words: string[], field: string): boolean {
       const t = toks[b];
       // "X Center and Y Center" lists two entities: a conjunction right after an organisation head ends the run
       // (Codex review of #3489: "Vega Research Center and Orion Training Center" does not ground "Orion Research Center").
-      if (b > a && (t === 'and' || t === '&' || t === 'or') && HEAD.has(toks[b - 1])) break;
+      // A conjunction after a word that is not part of the name ends the run too (Neon review of #3489: "Vega Research
+      // Facility and Orion Training Center"); only one joining two of the name's own words runs on ("TSIF & Freedom Center").
+      if (b > a && (t === 'and' || t === '&' || t === 'or') && (HEAD.has(toks[b - 1]) || !want.has(toks[b - 1]))) break;
       if (want.has(t)) seen.add(t);
       else if ((LINK.has(t) || CATEGORY.has(t)) && extra < 3) extra++;
       else break;
@@ -130,18 +136,24 @@ export function falseNameFlag(flag: string, answer: string, evidence: string, gr
   };
   const docTitle = (p: string) => generic(p) && norm(p).split(' ').some((w) => DOC.has(w));
   // A document title: it opens with a document word ("Market Report for <customer>"), the rest grounded or generic.
-  if (isName && parts.length > 1 && docTitle(parts[0]) && parts.slice(1).every((p) => descriptive(p) || gn.includes(` ${norm(p)} `))) return 'title';
+  // At most one named part: two separately grounded entities ("Contracting Division of Fort Bragg") may come from
+  // different records, so the pair is never excused (Neon review of #3489).
+  // One grounded organisation whose name holds "of" ("Office of Naval Research") is one part (Codex review of #3508).
+  const rest = parts.slice(1);
+  const whole = name.replace(/^.*?\s+(?:for|of|at)\s+/i, '');
+  if (isName && parts.length > 1 && docTitle(parts[0]) && (gn.includes(` ${norm(whole)} `)
+    || (rest.filter((p) => !descriptive(p)).length <= 1 && rest.every((p) => descriptive(p) || gn.includes(` ${norm(p)} `))))) return 'title';
   // A field is cut at ';' and ',' (fieldsOf) so words from two listed entries never combine (Codex: "Orion Training Program; Vega Research
   // Program" does not ground "Orion Research Program"). A program is a named thing, so word order counts there too.
   const program = last === 'program' || last === 'programme';
   if ((isName || m[1] === 'office') && words.length >= 2 && !company && !program
     && (fields ?? fieldsOf(evidence)).some((f) => tightRun(words, f))) return 'orderfree';
   if (m[1] === 'acronym' && /^[A-Z0-9&]+$/.test(name)) {
-    // Only a heading or a line with no lower-case letter is emphasis; "Contact the USACE NWD POC." is prose (Codex).
-    const shouted = answer.split('\n').filter((l) => /^\s*#/.test(l) || !/[a-z]/.test(l));
+    // Only a line with no lower-case letter is emphasis, heading or not: "### Contact the USACE NWD POC" is prose (Codex, Neon).
+    const shouted = answer.split('\n').filter((l) => !/[a-z]/.test(l));
     const runs = shouted.flatMap((l) => l.match(/(?:\b[A-Z]{2,}\b[ \t]+){2,}\b[A-Z]{2,}\b/g) ?? []);
     // Every use must be emphasis: a heading never excuses the same acronym in a claim elsewhere (Codex review of #3489).
-    const count = (t: string) => (t.match(new RegExp(`\\b${escapeRe(name)}\\b`, 'g')) ?? []).length;
+    const count = (t: string) => (t.match(new RegExp(`\\b${esc(name)}\\b`, 'g')) ?? []).length;
     const inRuns = runs.reduce((k, r) => k + count(r), 0);
     if (inRuns > 0 && inRuns === count(answer)) return 'shout';
   }

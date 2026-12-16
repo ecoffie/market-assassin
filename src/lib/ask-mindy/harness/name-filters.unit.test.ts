@@ -127,6 +127,48 @@ describe('falseNameFlag: each filter', () => {
   });
 });
 
+describe('Neon review follow-ups on #3489', () => {
+  it('shout: a heading with lower-case prose is not emphasis', () => {
+    expect(falseNameFlag(flag('acronym', 'NWD'), '### Contact the USACE NWD POC', '{}', '{}')).toBeNull();
+    expect(falseNameFlag(flag('acronym', 'SHARPEN'), '## ONE QUESTION TO SHARPEN THE HUNT', '{}', '{}')).toBe('shout');
+  });
+  it('orderfree: and / & / or after a word outside the name ends the run', () => {
+    for (const j of ['and', '&', 'or']) {
+      const ev = `{"sites":"Vega Research Facility ${j} Orion Training Center"}`;
+      expect(falseNameFlag(flag('name', 'Orion Research Center'), 'Contact the Orion Research Center.', ev, ev)).toBeNull();
+    }
+    // A conjunction joining two of the name's own words still runs on.
+    const ev = '{"title":"O&M Services for TSIF & Freedom Center"}';
+    expect(falseNameFlag(flag('name', 'Freedom Center O&M Services for TSIF'), '', ev, ev)).toBe('orderfree');
+  });
+  it('orderfree: two places in one field never make a third', () => {
+    const ev = '{"sites":"Fort Bragg / Camp Lejeune"}';
+    expect(falseNameFlag(flag('name', 'Camp Bragg'), 'Work at Camp Bragg.', ev, ev)).toBeNull();
+    const ok = '{"site":"Camp Lejeune Base Operations"}';
+    expect(falseNameFlag(flag('name', 'Base Operations Camp Lejeune'), '', ok, ok)).toBe('orderfree');
+  });
+  it('title: two named parts from different records are never excused together', () => {
+    const ev = '{"office":"Contracting Division"}\n{"site":"Fort Bragg"}';
+    expect(falseNameFlag(flag('name', 'Market Report for Contracting Division of Fort Bragg'), '', ev, ev)).toBeNull();
+    // One grounded organisation whose own name holds "of" is still one part (Codex review of #3508).
+    for (const org of ['Office of Naval Research', 'Army Corps of Engineers']) {
+      const e = `{"agency":"${org}"}`;
+      expect(falseNameFlag(flag('name', `Market Report for ${org}`), '', e, e)).toBe('title');
+    }
+  });
+  it('a verbless appositive states a company, and jv / pc are legal words', () => {
+    const rs = '{"awardee":"River Stone LLC"}';
+    for (const a of ['Integrated Technical Services (incumbent) holds it.', '**Integrated Technical Services** — incumbent',
+      'Integrated Technical Services: prime contractor', 'Integrated Technical Services - the incumbent']) {
+      expect(falseNameFlag(flag('name', 'Integrated Technical Services'), a, rs, rs)).toBeNull();
+    }
+    for (const sfx of ['JV', 'PC']) {
+      const ev = `{"awardee":"River Stone ${sfx}"}`;
+      expect(falseNameFlag(flag('name', `Stone River ${sfx}`), '', ev, ev)).toBeNull();
+    }
+  });
+});
+
 describe('dropFalseNameFlags + claimViolations', () => {
   it('drops only the false alarms', () => {
     const out = dropFalseNameFlags([flag('name', 'Fort Liberty'), flag('name', 'Fort Worth District')], '', EV, EV);
