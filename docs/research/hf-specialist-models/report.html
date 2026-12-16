@@ -693,7 +693,7 @@
     <p class="section-desc" id="scoreSync"></p>
     <script type="application/json" id="studyData">
 {
- "synced": "2026-12-15 from PR 3454 head (candidates.json, ledger, run folders; P4d held-back, P4b arms 2-3)",
+ "synced": "2026-12-16 from PR 3454 head (candidates.json, ledger, run folders; P5b, P3, P6 plan, Ask Mindy turn map + P8 plan)",
  "experiments": [
   {
    "id": "P1",
@@ -799,9 +799,9 @@
    "job": "Document reading",
    "models": "granite-docling-v2-500m vs pdf-parse",
    "by": "agy",
-   "v": "next",
-   "nums": "20 SAM solicitation PDFs that pdf-parse fails on, picked from public SAM notices. Plan to be frozen before scoring.",
-   "run": ""
+   "v": "met",
+   "nums": "73/79 key fields (92.4%) on 20 public SAM PDFs pdf-parse can't read (pdf-parse 0/79). 0 invented ids in the named classes; 4 one-character slips in dense part-number tables. 3.9 s/page.",
+   "run": "runs/2026-12-15/hf-p5b-docling/"
   },
   {
    "id": "P4b",
@@ -815,24 +815,33 @@
   {
    "id": "P3",
    "job": "NAICS/PSC auditor (T3)",
-   "models": "ModernBERT / DeBERTa-v3",
-   "by": "",
-   "v": "open",
-   "nums": "Needs an award data export (Eric's OK).",
-   "run": ""
+   "models": "Pair counts, TF-IDF linear, ModernBERT-base (303k / 685k awards)",
+   "by": "agy",
+   "v": "not_met",
+   "nums": "Trained on 42.4M FY2018-25 awards. Best model 17/54 code errors, 41/293 false alarms; today's checks 29/54, 2/293. Checks OR model 38/54 but 43/293 false alarms.",
+   "run": "runs/2026-12-15/hf-p3-naics-psc/"
   },
   {
    "id": "P6",
    "job": "GAO legal (T1/T5)",
    "models": "Saul-7B, OLMo, gpt-oss-20b",
-   "by": "",
-   "v": "open",
-   "nums": "Not started.",
+   "by": "agy",
+   "v": "next",
+   "nums": "Plan frozen (T1 AUC >= 0.761, T5 >= 59.5%, <= 60 s/case); scoring running.",
+   "run": ""
+  },
+  {
+   "id": "P8",
+   "job": "Ask Mindy tool routing",
+   "models": "code + small model vs Haiku + harness (anchor)",
+   "by": "agy",
+   "v": "next",
+   "nums": "Turn map done (steps ranked by 30-day demand). Routing plan frozen against the Haiku + harness anchor; scoring next.",
    "run": ""
   }
  ]
 }
-</script>
+    </script>
     <div class="alert-danger">
       <h3>Claims below that the runs did not support</h3>
       <ul>
@@ -867,10 +876,11 @@
       <table class="stack">
         <thead><tr><th>Order</th><th>Job</th><th>Open model to test</th><th>Today's baseline</th><th>Status</th></tr></thead>
         <tbody>
-          <tr><td>1</td><td>Document reading (P5 part B)</td><td><code>granite-docling-v2-500m</code></td><td><code>pdf-parse</code></td><td><span class="tag tag-amber">Next: plan being frozen</span></td></tr>
+          <tr><td>1</td><td>Document reading (P5 part B)</td><td><code>granite-docling-v2-500m</code></td><td><code>pdf-parse</code></td><td><span class="tag tag-green">Met, narrowly: 73/79 fields vs 0/79</span></td></tr>
           <tr><td>2</td><td>Extraction</td><td>To pick (clean-room, non-Chinese)</td><td>Current LLM extraction prompt</td><td><span class="tag tag-blue">Queued</span></td></tr>
           <tr><td>3</td><td>Relevance ranking</td><td><code>ms-marco-MiniLM-L12-v2</code></td><td><code>award-relevance.ts</code> literal matcher</td><td><span class="tag tag-blue">Queued: needs an MRR labelled set</span></td></tr>
-          <tr><td>4</td><td>DIBBS scraper</td><td>To pick</td><td>Current paid scraper</td><td><span class="tag tag-blue">Queued</span></td></tr>
+          <tr><td>4</td><td>Ask Mindy inner steps (routing first)</td><td>Code + small model</td><td>Haiku + harness (anchor)</td><td><span class="tag tag-amber">Next: routing plan frozen</span></td></tr>
+          <tr><td>5</td><td>DIBBS scraper</td><td>To pick</td><td>Current paid scraper</td><td><span class="tag tag-blue">Deprioritised (Eric)</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -2071,7 +2081,7 @@
   updateBudget();
 
 {
-  const S={"Prior-Labs/TabPFN-v2-clf": ["fail", "P1/P1b not met"], "answerdotai/ModernBERT-large": ["untested", "base size tested in P2: not met"], "jhu-clsp/ettin-encoder-400m": ["untested", "encoder untested; ettin rerankers were distilled from an excluded Qwen2 model"], "microsoft/deberta-v3-large": ["untested", "base size tested in P2: not met"], "microsoft/deberta-v3-base": ["fail", "P2 not met"], "ibm-granite/granite-docling-v2-500m": ["pass", "P5 part A met (narrow)"], "urchade/gliner_large-v2.1": ["fail", "P4: 78% false alarms"], "vectara/hallucination_evaluation_model": ["fail", "P4: AUC 0.65"], "ibm-granite/granite-guardian-4.1-8b": ["fail", "P4b arms 2-3 not met (1-2 of 74 caught)"], "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct": ["fail", "v1.1 failed P4c; CC-BY-NC, cannot ship"]};
+  const S={"Prior-Labs/TabPFN-v2-clf": ["fail", "P1/P1b not met"], "answerdotai/ModernBERT-base": ["fail", "P2, P3 not met"], "answerdotai/ModernBERT-large": ["untested", "base size tested in P2: not met"], "jhu-clsp/ettin-encoder-400m": ["untested", "encoder untested; ettin rerankers were distilled from an excluded Qwen2 model"], "microsoft/deberta-v3-large": ["untested", "base size tested in P2: not met"], "microsoft/deberta-v3-base": ["fail", "P2 not met"], "ibm-granite/granite-docling-v2-500m": ["pass", "P5 parts A and B met (narrow)"], "urchade/gliner_large-v2.1": ["fail", "P4: 78% false alarms"], "vectara/hallucination_evaluation_model": ["fail", "P4: AUC 0.65"], "ibm-granite/granite-guardian-4.1-8b": ["fail", "P4b arms 2-3 not met (1-2 of 74 caught)"], "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct": ["fail", "v1.1 failed P4c; CC-BY-NC, cannot ship"]};
   const L={pass:['tag-green','Passed'],fail:['tag-red','Failed'],pending:['tag-amber','Pending'],untested:['tag-blue','Untested']};
   document.querySelectorAll('.model-item').forEach(m=>{
     const b=m.querySelector('[data-copy]'), box=m.querySelector('.model-badges'); if(!b||!box) return;
