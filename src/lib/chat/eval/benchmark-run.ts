@@ -40,10 +40,19 @@ export function evidenceText(evidence: ToolEvidence[]): string {
 
 /** The stored operator transcript (baseline/<id>.json), as a gradable answer; null when not recorded yet. */
 export function loadBaseline(id: string, root = process.cwd()): BenchmarkAnswer | null {
-  const f = join(root, BENCHMARK_DIR, 'baseline', `${id}.json`);
+  // ASK_MINDY_BENCHMARK_BASELINE_DIR: reference transcripts kept OUTSIDE the repo (built from a saved arm's traces by
+  // scripts/eval/bench-baseline-from-traces.mts; they hold tool excerpts, and this repo is public). When set, it is the
+  // only place looked at, so a stale in-repo file can never stand in for the chosen reference.
+  const dir = process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR || join(root, BENCHMARK_DIR, 'baseline');
+  const f = join(dir, `${id}.json`);
   if (!existsSync(f)) return null;
   const t = JSON.parse(readFileSync(f, 'utf8')) as { answer?: string; tool_calls?: Array<{ result_excerpt?: string }> };
   return { answer: String(t.answer ?? ''), evidence: (t.tool_calls ?? []).map((c) => c.result_excerpt ?? '').join('\n') };
+}
+
+/** The prompt's attached files as the chat upload sends them (name = file name, text = contents). */
+export function attachmentFiles(p: BenchmarkPrompt, root = process.cwd()): Array<{ name: string; text: string }> {
+  return (p.attachments ?? []).map((f) => ({ name: f.split('/').pop() ?? f, text: readFileSync(join(root, BENCHMARK_DIR, f), 'utf8') }));
 }
 
 export function attachmentText(p: BenchmarkPrompt, root = process.cwd()): string {

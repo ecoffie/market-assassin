@@ -115,6 +115,8 @@ export function stagingModelConfig(headerValue: string | null, traceEnabled: boo
  * auto and could answer with no tool (standard-chat baseline 2026-12-13, gpt-4o). A call that must use a named tool
  * keeps the forcing and runs without effort; every other call, and the answer step, keeps the arm's effort.
  */
-export function plannerClaudeEffort(armEffort: ClaudeEffort | undefined, forcedToolName: string | null): ClaudeEffort | undefined {
-  return forcedToolName ? undefined : armEffort;
+export function plannerClaudeEffort(armEffort: ClaudeEffort | undefined, forcedToolName: string | null, modelCanForce = true): ClaudeEffort | undefined {
+  // A model that refuses forced tool_choice (Opus 5.5, Sonnet 5.5, Fable 5.1/5.2) runs on auto anyway: dropping its effort
+  // would gain no forcing and only lose the arm's effort and thinking headroom (Neon review of #3500, 2026-12-16).
+  return forcedToolName && modelCanForce ? undefined : armEffort;
 }
