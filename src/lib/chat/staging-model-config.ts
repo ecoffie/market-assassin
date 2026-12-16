@@ -89,6 +89,8 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   'research-opus-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-opus-5-5' } },
   'research-sonnet-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-sonnet-5-5' } },
   'research-haiku-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-haiku-5-5' } },
+  // Eric 2026-12-16: Haiku + harness beat Opus; the research-mode reference is now Fable 5.2.
+  'research-fable-5.2': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-fable-5-2' } },
   // Mindy Agent Harness arm (Eric 2026-12-12: Haiku + harness v2 + name check vs Opus research mode, preview only):
   // research mode on Haiku at medium effort (the effort harness v2 was evaluated at) with the harness gate on.
   // This overlay exists only where the trace gate is on (never production). Allowlist '*' is for this preview arm only;
