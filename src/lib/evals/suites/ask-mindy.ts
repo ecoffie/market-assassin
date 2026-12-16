@@ -90,6 +90,8 @@ export function requestedModels(cfg: { env?: Record<string, string | undefined>;
  * data list) is dropped BEFORE the first attempt, so neither fallback flag is set: the smoke check of 2026-12-15 scored
  * the Haiku arm on gpt-4o + gpt-4o-mini. A planner failure or an answer fallback is reported by its own rule, so this
  * compares only turns where neither happened. Over-budget arms change models on purpose and are not checked.
+ * Exact string equality is right only because the route records the configured model id (t.model) in trace_usage, not
+ * the provider's dated snapshot id; if the route ever records the returned id, normalise both sides here first.
  */
 export function armModelMismatch(
   cfg: { env?: Record<string, string | undefined>; answerPrimary?: string; overBudget?: boolean },
@@ -102,6 +104,10 @@ export function armModelMismatch(
   const wantAnswer = cfg.answerPrimary ?? env.CHAT_OPENAI_MODEL ?? null;
   const why: string[] = [];
   if (wantPlanner && !u.planner_fallback && u.planner_model && u.planner_model !== wantPlanner) why.push(`planner ran ${u.planner_model}, arm asks for ${wantPlanner}`);
+  // No planner ran at all because its only target was dropped (empty chain): the answer may still be the arm's own, but
+  // the turn did not plan with the arm (gemini-4-neon review of #3483, P2). Only on the route's own drop notice, so a
+  // turn that legitimately records no planner model is not ungraded.
+  if (wantPlanner && !u.planner_fallback && !u.planner_model && notices.some((n) => n.startsWith('staging_arm_dropped:planner:'))) why.push(`no planner ran, arm asks for ${wantPlanner}`);
   if (wantAnswer && !u.fallback && u.answer_model && u.answer_model !== wantAnswer) why.push(`answer ran ${u.answer_model}, arm asks for ${wantAnswer}`);
   if (!why.length) return null;
   const dropped = notices.filter((n) => n.startsWith('staging_arm_dropped:'));
@@ -156,7 +162,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
   // 3 runs are 3 separate sessions, never all on the last parent run's session (Neon review 2026-12-13).
   // A run whose turn errored is recorded as null, so run n stays aligned and its follow-up is ungraded, never sent an
   // empty assistant turn (Neon re-review 2026-12-14).
-  const answers = new Map<string, Array<{ answer: string; sid: string } | null>>();
+  const answers = new Map<string, Array<{ answer: string; sid: string; evidence?: ChatTurn['evidence'] } | null>>();
   const followUpSends = new Map<string, number>();
   const runKey = (ctx: SuiteContext, id: string) => `${ctx.config ?? 'current'}\u0000${id}`;
   /** The parent's answer from the same config and the same run number (run n of a follow-up continues run n). */
@@ -167,7 +173,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     followUpSends.set(runKey(ctx, c.id), nth + 1);
     return runs?.length ? runs[Math.min(nth, runs.length - 1)] ?? undefined : undefined;
   };
-  const recordAnswer = (ctx: SuiteContext, id: string, a: { answer: string; sid: string } | null) => {
+  const recordAnswer = (ctx: SuiteContext, id: string, a: { answer: string; sid: string; evidence?: ChatTurn['evidence'] } | null) => {
     const list = answers.get(runKey(ctx, id)) ?? [];
     list.push(a);
     answers.set(runKey(ctx, id), list);
@@ -305,7 +311,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         const parentAsk = c.parent ? all().find((x) => x.id === c.parent)?.std?.ask ?? '' : '';
         const sid = parent?.sid ?? randomUUID();
         const t = await ask(ctx, s.ask, sid, { surface: s.surface, history: parent ? [{ role: 'user', content: parentAsk }, { role: 'assistant', content: parent.answer }] : [] });
-        recordAnswer(ctx, c.id, t.error ? null : { answer: t.answer, sid });
+        recordAnswer(ctx, c.id, t.error ? null : { answer: t.answer, sid, evidence: t.evidence });
         const m = measured(c, t);
         if (t.error) return { ...m, pass: null, failures: [`error: ${t.error}`] };
         // Research mode is not the engine under test: ungraded, never a pass or a fail.
@@ -313,7 +319,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         const tu = turnUsage(t.usage);
         if (tu.fallback) return { ...m, pass: false, failures: [`answered by fallback ${tu.answer_model ?? '?'}`] };
         if (tu.planner_fallback) return { ...m, pass: false, failures: [`planned by fallback ${tu.planner_model ?? '?'} (a planner attempt failed)`] };
-        const { assertions } = checkStandardCase(s, { tools: t.evidence, answer: t.answer, actions: t.actions }, toolNames());
+        const { assertions } = checkStandardCase(s, { tools: t.evidence, answer: t.answer, actions: t.actions, priorTools: parent?.evidence }, toolNames());
         return { ...m, pass: assertions.every((x) => x.pass), score: assertions.filter((x) => x.pass).length, max: assertions.length,
           axes: { ...Object.fromEntries(assertions.filter((x) => !x.na).map((x) => [x.id, x.pass])), ...axesFromChecks(assertions) }, ...naOf(assertions), failures: assertions.filter((x) => !x.pass).map((x) => `${s.area} ${x.id}: ${x.detail}`) };
       }

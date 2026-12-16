@@ -65,6 +65,12 @@ describe('chat route wiring (source assertions)', () => {
     expect(code).toMatch(/executor\.executeRound\(/);
   });
 
+  it('keeps industry codes out of answer copy unless the user used the word (P2 jargon rule, replace-gpt4o run 2026-12-15)', () => {
+    // The VOICE line used to list NAICS as a fine acronym, so a Claude arm cited the profile's NAICS codes on a greeting.
+    expect(route).not.toMatch(/Federal acronyms are fine \([^)]*NAICS/);
+    expect(route).toMatch(/do not write NAICS, PSC, ATO, CNO, CEMA, CSO, PAE or FCL/);
+  });
+
   it('selects the planner through resolvePlannerChain and records provider events', () => {
     expect(code).toMatch(/resolvePlannerChain\(modelEnv/);
     // modelEnv is process.env unless the preview-only staging selector applies (never on production).

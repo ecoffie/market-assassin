@@ -400,6 +400,26 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     }));
   });
 
+  it('a Claude arm with no Anthropic key says why in the preview trace, and production never sees the notice (#3483 review)', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.resetModules();
+    const send = async () => {
+      const { POST } = await import('./route');
+      const res = await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'haiku-5.5-medium' }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never);
+      return (await res.text()).split('\n').filter((l) => l.startsWith('data:')).map((l) => JSON.parse(l.slice(5)));
+    };
+    const notices = (await send()).filter((e) => e.type === 'trace_usage').flatMap((e) => e.notices ?? []);
+    expect(notices).toContain('staging_arm_dropped:planner:anthropic:no_api_key');
+    expect(notices).toContain('staging_arm_dropped:answer:anthropic:no_api_key');
+    expect(anthropicBodies).toHaveLength(0);
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.resetModules();
+    const prod = await send();
+    expect(prod.some((e) => e.type === 'trace_usage')).toBe(false);
+    expect(JSON.stringify(prod)).not.toContain('staging_arm_dropped');
+  });
+
   it('opus-5.5-high on a traced preview: Claude plans and answers at high effort, the answer streams, usage is costed', async () => {
     vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
     vi.resetModules();

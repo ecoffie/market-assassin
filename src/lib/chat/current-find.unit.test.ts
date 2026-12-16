@@ -7,6 +7,7 @@ import {
   isMarketResearchRequest,
   isFederalMarketProfileRequest,
   filterToolsForTurn,
+  isAboutPriorAnswer,
   enforceFindArgs,
   enforceMarketReportArgs,
   enforceFederalMarketProfileIdentityArgs,
@@ -604,6 +605,34 @@ describe('Federal Market Profile outside web + write-up (steps 7–8)', () => {
 });
 
 describe('filterToolsForTurn', () => {
+  it('a question about the previous answer does not offer the opportunity searches (replace-gpt4o run 2026-12-15)', () => {
+    const prior = 'We do commercial landscaping and want to work with the Army';
+    const r = filterToolsForTurn(CHAT_TOOLS, 'Why did you put the first one at the top?', prior);
+    expect(names(r.defs)).not.toContain('find_opportunities');
+    expect(r.removed).toEqual(expect.arrayContaining(['find_opportunities', 'search_sam_opportunities', 'get_expiring_contracts']));
+    expect(names(r.defs)).toContain('lookup_solicitation');
+    for (const ask of ['How did you rank these?', 'What made you pick that one?', 'Why is the first one at the top?']) expect(isAboutPriorAnswer(ask), ask).toBe(true);
+    // A new search in the same ask, a first turn, and ordinary questions keep the search tools.
+    expect(isAboutPriorAnswer('Why did you put the first one at the top? Thanks.')).toBe(true);
+    // Codex review of #3487: an explanation plus a new discovery ask keeps the search tools.
+    for (const ask of [
+      'Why did you put the first one at the top? Are there open landscaping opportunities in Georgia?',
+      'Why did you pick that one? Which VA janitorial contracts expire in the next 12 months?',
+      'Why did you pick that one and which VA janitorial contracts expire next year?',
+      // gemini-4-neon review of #3487: ";" clauses and "what about" follow-ups are new searches.
+      'Why did you put that first, what about Georgia?',
+      'Why did you pick that one and what about Navy?',
+      'Why did you pick that one; are there open bids in Georgia?',
+      'Why did you pick that one and what else is out there?',
+    ]) expect(isAboutPriorAnswer(ask), ask).toBe(false);
+    const rank = filterToolsForTurn(CHAT_TOOLS, 'How did you rank those opportunities?', prior);
+    expect(rank).toMatchObject({ aboutPriorAnswer: true, intent: 'OTHER' });
+    expect(filterToolsForTurn(CHAT_TOOLS, 'Show me janitorial bids', prior).aboutPriorAnswer).toBe(false);
+    for (const ask of ['Why did you pick that? Also find roofing bids in Texas', 'Why do agencies set aside janitorial work?', 'Show me janitorial bids']) {
+      expect(names(filterToolsForTurn(CHAT_TOOLS, ask, prior).defs), ask).toContain('find_opportunities');
+    }
+    expect(names(filterToolsForTurn(CHAT_TOOLS, 'Why did you put the first one at the top?', null).defs)).toContain('find_opportunities');
+  });
   it('CURRENT_FIND: find_opportunities offered, the open-only search and expiring tool are not', () => {
     const r = filterToolsForTurn(CHAT_TOOLS, 'What open opportunities are there for janitorial services in Florida?');
     expect(names(r.defs)).toEqual(['find_opportunities', 'lookup_solicitation', 'get_buying_offices']);

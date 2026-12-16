@@ -191,6 +191,18 @@ describe('ask-mindy model suite', () => {
     expect((calls.at(-1)!.history as Array<{ content: string }>)[1].content).toBe('ok parent');
   });
 
+  it("grounds a follow-up's figures in its parent run's tool results (replace-gpt4o run 2026-12-15)", async () => {
+    const s2 = askMindySuite();
+    const child = s2.cases().find((c) => c.id === 'std:follow-up-set-asides')!;
+    const parent = s2.cases().find((c) => c.id === child.parent)!;
+    const ev = [{ tool: 'find_opportunities', status: 'success', result_excerpt: '{"open_now":[{"title":"Grounds","value":4800000,"response_deadline":"2020-01-18"}]}', truncated: false }];
+    next = () => turn({ answer: 'Grounds maintenance, about $4.8M, closes January 18, 2020.', evidence: ev as ChatTurn['evidence'], usage: usage('luna-low') });
+    await s2.runCase(parent, ctx());
+    next = () => turn({ answer: 'Grounds maintenance, about $4.8M, closes January 18, 2020, and is a small-business set-aside.', usage: usage('luna-low') });
+    const o = await s2.runCase(child, ctx());
+    expect(o.failures.join(' ')).not.toMatch(/grounded_figures/);
+  });
+
   it('counts an answer cut off at its token limit (finish_reason length) per run and in the summary', async () => {
     const s2 = askMindySuite();
     const cut = usage('luna-medium', { model: 'gpt-6-luna' });
@@ -211,6 +223,10 @@ describe('ask-mindy model suite', () => {
     // A flagged planner failure or answer fallback has its own rule; an over-budget arm changes models on purpose.
     expect(armModelMismatch(haiku, { ...silent, planner_fallback: true, fallback: true })).toBeNull();
     expect(armModelMismatch(STAGING_MODEL_CONFIGS['over-budget-terra'], silent)).toBeNull();
+    // Every planner target dropped before attempt 0: no planner model, answer on the arm's own model.
+    const noPlanner = { ...silent, planner_model: null, answer_model: 'claude-haiku-5-5' };
+    expect(armModelMismatch(haiku, noPlanner, ['staging_arm_dropped:planner:anthropic:budget_downgrade'])).toMatch(/no planner ran, arm asks for claude-haiku-5-5.*budget_downgrade/);
+    expect(armModelMismatch(haiku, noPlanner)).toBeNull();
     next = () => turn({ usage: usage('luna-low', { planner: 'gpt-4o', model: 'gpt-4o' }) });
     const o = await askMindySuite().runCase(r1, ctx());
     expect(o.pass).toBeNull();

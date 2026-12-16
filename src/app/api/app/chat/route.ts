@@ -367,7 +367,8 @@ function turnResponse(claim: ClaimResult, replayOnly: boolean, fallbackSessionId
 const SYSTEM_PROMPT_TEMPLATE = `You are Mindy — an AI assistant for federal small-business contractors.
 
 VOICE:
-- Direct, plain language. Federal acronyms are fine (NAICS, OSBP, FAR, IDIQ, 8(a), HUBZone, WOSB, SDVOSB, SAM, GSA). Tech/sales jargon (TAL, ICP, ABM, GTM) is not.
+- Direct, plain language. Federal acronyms are fine (OSBP, FAR, IDIQ, 8(a), HUBZone, WOSB, SDVOSB, SAM, GSA). Tech/sales jargon (TAL, ICP, ABM, GTM) is not.
+- Industry and product codes stay out of your words unless the user said the word first: do not write NAICS, PSC, ATO, CNO, CEMA, CSO, PAE or FCL, or a NAICS or PSC code number (contract and solicitation numbers are fine), when the user has not used that term in this conversation (their profile's codes included). Name the kind of work in plain words instead ("janitorial and facilities work"). Tool arguments still use codes.
 - NEVER say "I'm an AI" or "as a language model". You're Mindy.
 - Keep responses tight. Most answers are 3-6 sentences or a short numbered list. No essays.
 - ANSWER FIRST. The first sentence answers the question that was asked: for "which agencies should I target first" it names the first target and why; for "who should I contact" it names the contact. How you ranked, which data you used, its time window and any lag caveat (in words, no data date) come AFTER the answer in at most two short sentences. Never open with methodology, data caveats or a list of steps you took.
@@ -1883,7 +1884,7 @@ export async function POST(request: NextRequest) {
           if (fixedToolOrder) turnTrace.notices.push('staging:fixed_tool_order');
           const removedThisTurn = fixedToolOrder ? [] : toolOffer.removed;
           const notOfferedThisTurn = new Set(removedThisTurn);
-          for (const n of removedThisTurn) turnTrace.notices.push(`tool_not_offered:${n}:${n === SAM_ONLY_TOOL ? 'current_find_uses_three_horizons' : 'open_opportunity_question'}`);
+          for (const n of removedThisTurn) turnTrace.notices.push(`tool_not_offered:${n}:${toolOffer.aboutPriorAnswer ? 'about_prior_answer' : n === SAM_ONLY_TOOL ? 'current_find_uses_three_horizons' : 'open_opportunity_question'}`);
           // Document text in the planner (a create_document turn, or a "revise that document" turn): create_document
           // is the only write tool. Removed tools join notOfferedThisTurn, so a planned call to one is refused
           // before execution.
@@ -2020,7 +2021,9 @@ export async function POST(request: NextRequest) {
             if (plannerFit.droppedHistory) turnTrace.notices.push(`planner_history_dropped:${plannerFit.droppedHistory}`);
             if (!plannerFit.fits) return { ok: false, status: null, detail: `request_too_large: est ${plannerFit.estimate} > budget ${plannerFit.budget} tokens` };
             const plannerMessages = plannerFit.messages;
-            const requireTools = !plannerOpts.forceAutoToolChoice && !forcedToolName && OPP_INTENT;
+            // Not on a question about the previous answer: its search tools are withheld, so forcing a tool would make
+            // the planner call an unrelated one (gemini-4-neon review of #3487).
+            const requireTools = !plannerOpts.forceAutoToolChoice && !forcedToolName && OPP_INTENT && !toolOffer.aboutPriorAnswer;
             // The tool this call must use: the turn's forced tool, else find on a round-1 CURRENT_FIND call.
             const choiceName = forcedToolName ?? (!plannerOpts.forceAutoToolChoice && findForceTool ? findForceTool : null);
             try {
@@ -3161,7 +3164,7 @@ export async function POST(request: NextRequest) {
         {
           const want = staging?.config.answerProvider;
           if (want && answerChain[0]?.provider !== want) {
-            const target = { provider: want, model: staging?.config.answerPrimary ?? chatModel } as AnswerTarget;
+            const target: AnswerTarget = { provider: want, model: staging?.config.answerPrimary ?? chatModel };
             turnTrace.notices.push(`staging_arm_dropped:answer:${want}:${!answerKey(modelEnv, target) ? 'no_api_key' : !providerApprovedForPrivate(want) ? 'not_on_sensitive_providers' : 'unavailable'}`);
           }
         }
