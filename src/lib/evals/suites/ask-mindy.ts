@@ -396,6 +396,13 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
           // The reason is kept (which facts were missed, which entities invented): a bare "blocks release" could not be
           // checked by hand (A1 hand check, 2026-12-12).
           if (!axes.judge) return { ...m, pass: false, axes, failures: ['judge: blocks release (missed decision-critical fact or invented entity)', ...worseReasons(row.grade, 'judge ')] };
+          // Graded against an outside reference set (ASK_MINDY_BENCHMARK_BASELINE_DIR), a question whose missed facts
+          // could not be graded (no reference transcript for it, or none of its facts extracted) is UNGRADED, never a
+          // pass on the other gates (Neon on #3500). Without the variable, missed_facts is not part of the verdict.
+          const mf = row.grade?.hard?.missed_facts?.verdict;
+          if (process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR && p.dimensions.includes('missed_facts') && (mf === undefined || mf === 'not_graded')) {
+            return { ...m, pass: null, axes, failures: [], error: 'missed_facts not graded: no reference transcript or no extractable facts' };
+          }
         }
         return { ...m, pass: true, axes, failures: [] };
       }

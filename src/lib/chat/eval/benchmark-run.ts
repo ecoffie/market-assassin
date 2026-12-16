@@ -59,10 +59,13 @@ export function loadBaseline(id: string, root = process.cwd()): BenchmarkAnswer 
 export function baselineSetSha256(env: Record<string, string | undefined> = process.env): string | null {
   const dir = env.ASK_MINDY_BENCHMARK_BASELINE_DIR;
   if (!dir) return null;
+  // A mistyped or empty reference folder would grade nothing against it: the run stops here, before any paid call
+  // (the run fingerprint is built before the first case), never runs with a hash of "nothing" (Neon on #3500).
+  if (!existsSync(dir)) throw new Error(`ASK_MINDY_BENCHMARK_BASELINE_DIR does not exist: ${dir}`);
+  const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
+  if (!files.length) throw new Error(`ASK_MINDY_BENCHMARK_BASELINE_DIR holds no reference .json files: ${dir}`);
   const h = createHash('sha256');
-  const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')).sort() : [];
   for (const f of files) h.update(`${f}\0${readFileSync(join(dir, f), 'utf8')}\0`);
-  if (!files.length) h.update('(no reference files)');
   return h.digest('hex');
 }
 
