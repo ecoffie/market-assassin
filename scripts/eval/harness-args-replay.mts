@@ -9,7 +9,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { dropUntypedCodes } from '../../src/lib/ask-mindy/harness/args';
+import { customerTypedCodes, dropUntypedCodes } from '../../src/lib/ask-mindy/harness/args';
 import { interpretCapabilityNaics } from '../../src/lib/market/capability-naics';
 
 interface SavedTrace {
@@ -25,7 +25,8 @@ export interface ArgsReplayRow { file: string; case_id: string; pass: boolean | 
 const EMPTY = /"(total|count|total_count|returned|results_count)"\s*:\s*0\b|"(results|records|awards|items|rows)"\s*:\s*\[\s*\]|no (results|records|awards) (found|matched)/i;
 
 export function replayTrace(file: string, t: SavedTrace): { calls: number; withArgs: number; rows: ArgsReplayRow[] } {
-  const typed = interpretCapabilityNaics(t.ask).typedCodes;
+  // Same typed-code extraction as the route.
+  const typed = [...interpretCapabilityNaics(t.ask).typedCodes, ...customerTypedCodes(t.ask)];
   const evidence: string[] = [t.ask];
   const rows: ArgsReplayRow[] = [];
   let withArgs = 0;

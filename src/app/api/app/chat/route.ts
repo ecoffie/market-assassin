@@ -1691,7 +1691,10 @@ export async function POST(request: NextRequest) {
               ? [...history.map((h) => String(h.content || '')), message, userProfileBlock || '', documentContext?.block || '', connectedFiles?.block || '']
               : [];
             const rmAsk = splitViewPreamble(message).rest || message;
-            const rmTypedCodes = harness ? [...interpretCapabilityNaics(rmAsk).typedCodes, ...typedCodesInAsk(rmAsk)] : [];
+            // Codes the customer typed this turn or in an earlier message (a follow-up keeps "NAICS 5617" from before).
+            const rmTypedCodes = harness
+              ? [rmAsk, ...history.filter((h) => h.role === 'user').map((h) => String(h.content || ''))].flatMap((t) => [...interpretCapabilityNaics(t).typedCodes, ...typedCodesInAsk(t)])
+              : [];
             const execOne = async (c: ResearchCall) => {
               if (harness) {
                 const { input, dropped } = dropUntypedCodes(c.input ?? {}, rmTypedCodes, rmEvidence.join('\n'));

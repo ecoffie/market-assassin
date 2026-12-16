@@ -254,6 +254,17 @@ describe('harness: research tool calls carry no industry code the customer did n
     expect(argsSent()).not.toContain('561210');
   });
 
+  it('harness on: a prefix typed in an earlier message still counts on a follow-up (Codex P2)', async () => {
+    harnessOn();
+    withCodeCall();
+    const { POST } = await import('./route');
+    const history = [{ role: 'user', content: 'Find work under NAICS 5617' }, { role: 'assistant', content: 'Here is what I found.' }];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await withinMs(readSse(await POST(chatRequest({ message: 'Now show that same industry in Georgia', email: EMAIL, history }) as any)), 5000, 'chat stream');
+    expect(argsSent()).toContain('561720');
+    expect(argsSent()).not.toContain('561210');
+  });
+
   it('harness off: the call is unchanged', async () => {
     flagOn();
     withCodeCall();
