@@ -802,12 +802,15 @@ describe('B2: standard-chat model canary (CHAT_MODEL_CANARY_*, named accounts on
 
   it('a named account plans and answers on the canary model at the canary effort', async () => {
     canaryEnv(); vi.stubEnv('CHAT_MODEL_CANARY_ALLOWLIST', ME.toUpperCase());
+    vi.stubEnv('CHAT_CLAUDE_ENABLED', 'true'); // pinned off for a canary turn, so no Claude planner runs first
     const bodies = captureBodies();
     state.plannerCalls = [{ id: 'c1', function: { name: 'search_sam_opportunities', arguments: '{}' } }];
     await ask('What janitorial opportunities are open in Florida right now?');
     expect(state.plannerModels).toEqual(['gpt-6-luna']);
     expect(state.answerModels).toEqual(['gpt-6-luna']);
-    for (const b of bodies.filter((x) => x.model === 'gpt-6-luna' && x.stream === true)) expect(b).toMatchObject({ reasoning_effort: 'low' });
+    const answerBodies = bodies.filter((x) => x.model === 'gpt-6-luna' && x.stream === true);
+    expect(answerBodies.length).toBeGreaterThan(0);
+    for (const b of answerBodies) expect(b).toMatchObject({ reasoning_effort: 'low' });
   });
 
   it('an account not named stays on the environment model', async () => {

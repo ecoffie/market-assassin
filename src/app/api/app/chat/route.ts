@@ -1301,9 +1301,11 @@ export async function POST(request: NextRequest) {
         const overBudgetEarly = staging?.config.overBudget ?? await isUserOverBudget(email).catch(() => false);
         // Standard-chat model canary (chat-model-canary.ts): named accounts only, never with a staging arm.
         const canary = staging ? null : chatModelCanary(process.env, auth.email);
-        if (canary?.notice) turnTrace0.push(canary.notice);
         const modelEnv: Record<string, string | undefined> = staging ? { ...process.env, ...staging.config.env } : canary?.env ?? process.env;
-        const chatModelEarly = resolveChatModel(modelEnv, budgetDowngradeActive(modelEnv, overBudgetEarly));
+        const downgradeEarly = budgetDowngradeActive(modelEnv, overBudgetEarly);
+        const chatModelEarly = resolveChatModel(modelEnv, downgradeEarly);
+        // The notice names the model that actually serves: a budget-downgraded canary turn says so (Neon, #3507).
+        if (canary?.notice) turnTrace0.push(downgradeEarly ? `${canary.notice}:downgraded:${chatModelEarly}` : canary.notice);
 
         // ── Mindy Chat v2: Data Core tool round (PRD-mindy-chat-data-core §5a) ──
         // ONE non-streamed pre-flight call offering the Data Core tools:
