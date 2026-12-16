@@ -1,0 +1,1212 @@
+{
+  "experiment": "P10",
+  "mode": "heldback",
+  "run_date": "2026-12-16",
+  "freeze_commit": "5838edcd0",
+  "tester": "agy (Antigravity / Gemini 4 Neon) on Mac Studio CPU",
+  "anchor": "claude-haiku-5-5 + Harness v2",
+  "cost_usd": 0,
+  "wall_time_s": 22.4,
+  "tuned_alpha_on_train": 0.5,
+  "models": [
+    {
+      "hf_id": "cross-encoder/ms-marco-MiniLM-L12-v2",
+      "hf_sha": "7b0235231ca2674cb8ca8f022859a6eba2b1c968",
+      "license": "Apache-2.0",
+      "base_weights": "Microsoft MiniLM-L12-H384-uncased (US/Germany, 33M)",
+      "commercial_ship_ok": true,
+      "used_in": "arm_c_code_plus_minilm (ambiguous lists only)"
+    }
+  ],
+  "arms": {
+    "arm_a1_native_anchor": {
+      "lists_n": 85,
+      "ndcg10_unweighted": 0.7671,
+      "ndcg10_demand_weighted": 0.7438,
+      "ndcg5_unweighted": 0.7263,
+      "pruned_lists_n": 49,
+      "pruned_cited_recall": 0.654,
+      "pruned_cited_kept": 310,
+      "pruned_cited_total": 474,
+      "pruned_char_reduction_pct": 53.3,
+      "anchor_replay_traces": 55,
+      "anchor_replay_rerank_regressions": 0,
+      "anchor_replay_pruned_diagnostic_regressions": 24,
+      "anchor_replay_pruned_details": [
+        {
+          "file": "gate-harness-2026-12-13-rerun3/bench_B3.run1.json",
+          "new_violations": [
+            "$1.8 million",
+            "name not in the tool results: Savannah District"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun3/r10_R10.run1.json",
+          "new_violations": [
+            "$1,092,948.80",
+            "Apr 1, 2025",
+            "Mar 31, 2027"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun3/r10_R10.run2.json",
+          "new_violations": [
+            "$1,092,948.80",
+            "Apr 1, 2025",
+            "Mar 31, 2027"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-confirm4/r10_R10.run1.json",
+          "new_violations": [
+            "$1,092,948.80",
+            "Mar 31, 2027",
+            "identifier not in the tool results: N0018925FZ207"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun/r10_R10.run2.json",
+          "new_violations": [
+            "$22.5 million",
+            "name not in the tool results: CACI, Inc",
+            "identifier not in the tool results: N0018918DZ043 (the record shows N0018918DZ045)"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun/r10_R10.run3.json",
+          "new_violations": [
+            "$1,092,948.80",
+            "Apr 1, 2025",
+            "Mar 31, 2027"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/bench_B3.run2.json",
+          "new_violations": [
+            "$97.7M",
+            "$25.4M",
+            "$10.5M"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_army-hvac-fort-cavazos-invented-office.run1.json",
+          "new_violations": [
+            "identifier not in the tool results: W9115121C0004 (the record shows W91151-21-C-0003)"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_army-hvac-fort-cavazos-ungrounded-date.run3.json",
+          "new_violations": [
+            "Jun 15, 2026",
+            "unsourced_contact: stephanie.h.moore5.civ@army.mil",
+            "unsourced_contact: 520-944-1997"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run1.json",
+          "new_violations": [
+            "$4.4M",
+            "Dec 31, 2026",
+            "identifier not in the tool results: 89303521FEM400022 (the record shows 89303523FEM400026)"
+          ]
+        }
+      ],
+      "latency_med_ms": 0.0,
+      "latency_p90_ms": 0.0,
+      "model_calls": 0,
+      "per_job": {
+        "buyers-offices": {
+          "demand": 8,
+          "n": 19,
+          "ndcg10": 0.641
+        },
+        "events": {
+          "demand": 2,
+          "n": 7,
+          "ndcg10": 0.8524
+        },
+        "action-plan": {
+          "demand": 7,
+          "n": 14,
+          "ndcg10": 0.8026
+        },
+        "incumbents-competitors": {
+          "demand": 5,
+          "n": 29,
+          "ndcg10": 0.8654
+        },
+        "contacts": {
+          "demand": 8,
+          "n": 13,
+          "ndcg10": 0.6562
+        },
+        "set-asides": {
+          "demand": 4,
+          "n": 3,
+          "ndcg10": 0.7308
+        }
+      },
+      "per_tool": {
+        "find_opportunities": {
+          "n": 15,
+          "ndcg10": 0.7908
+        },
+        "get_buying_offices": {
+          "n": 20,
+          "ndcg10": 0.7622
+        },
+        "search_past_contracts": {
+          "n": 29,
+          "ndcg10": 0.7207
+        },
+        "search_agency_opps_by_office": {
+          "n": 1,
+          "ndcg10": 0.3562
+        },
+        "search_federal_events": {
+          "n": 2,
+          "ndcg10": 1.0
+        },
+        "find_capable_contractors": {
+          "n": 7,
+          "ndcg10": 0.8949
+        },
+        "search_contractors": {
+          "n": 2,
+          "ndcg10": 0.6295
+        },
+        "search_sam_opportunities": {
+          "n": 3,
+          "ndcg10": 0.9145
+        },
+        "lookup_solicitation": {
+          "n": 1,
+          "ndcg10": 1.0
+        },
+        "get_expiring_contracts": {
+          "n": 5,
+          "ndcg10": 0.7144
+        }
+      },
+      "low_ndcg_misses": [
+        {
+          "file": "gate-harness-2026-12-13-rerun3/bench_B3.run2.json",
+          "case_id": "bench:B3",
+          "job": "action-plan",
+          "tool": "search_agency_opps_by_office",
+          "n_recs": 6,
+          "n_cited": 1,
+          "ndcg10": 0.3562
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun/r10_R10.run2.json",
+          "case_id": "r10:R10",
+          "job": "incumbents-competitors",
+          "tool": "search_past_contracts",
+          "n_recs": 15,
+          "n_cited": 9,
+          "ndcg10": 0.4679
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun/r10_R10.run2.json",
+          "case_id": "r10:R10",
+          "job": "incumbents-competitors",
+          "tool": "find_capable_contractors",
+          "n_recs": 25,
+          "n_cited": 2,
+          "ndcg10": 0.2641
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_army-hvac-fort-cavazos-invented-office.run1.json",
+          "case_id": "fail:army-hvac-fort-cavazos-invented-office",
+          "job": "contacts",
+          "tool": "find_opportunities",
+          "n_recs": 8,
+          "n_cited": 1,
+          "ndcg10": 0.3869
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_army-hvac-fort-cavazos-invented-office.run1.json",
+          "case_id": "fail:army-hvac-fort-cavazos-invented-office",
+          "job": "contacts",
+          "tool": "search_past_contracts",
+          "n_recs": 14,
+          "n_cited": 2,
+          "ndcg10": 0.2372
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_army-hvac-fort-cavazos-invented-office.run2.json",
+          "case_id": "fail:army-hvac-fort-cavazos-invented-office",
+          "job": "contacts",
+          "tool": "find_opportunities",
+          "n_recs": 14,
+          "n_cited": 2,
+          "ndcg10": 0.3869
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run1.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 13,
+          "ndcg10": 0.2848
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run2.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 5,
+          "ndcg10": 0.1021
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run2.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "get_buying_offices",
+          "n_recs": 15,
+          "n_cited": 1,
+          "ndcg10": 0.3155
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run3.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 10,
+          "ndcg10": 0.4351
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-ungrounded-amounts.run1.json",
+          "case_id": "fail:doe-remediation-ungrounded-amounts",
+          "job": "buyers-offices",
+          "tool": "get_buying_offices",
+          "n_recs": 40,
+          "n_cited": 1,
+          "ndcg10": 0.3155
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-ungrounded-amounts.run3.json",
+          "case_id": "fail:doe-remediation-ungrounded-amounts",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 13,
+          "ndcg10": 0.1299
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_hubzone-texas-missed-incumbent-and-end-date.run3.json",
+          "case_id": "fail:hubzone-texas-missed-incumbent-and-end-date",
+          "job": "set-asides",
+          "tool": "get_expiring_contracts",
+          "n_recs": 35,
+          "n_cited": 6,
+          "ndcg10": 0.4539
+        }
+      ]
+    },
+    "arm_a2_literal_award_relevance": {
+      "lists_n": 85,
+      "ndcg10_unweighted": 0.7845,
+      "ndcg10_demand_weighted": 0.7761,
+      "ndcg5_unweighted": 0.7514,
+      "pruned_lists_n": 49,
+      "pruned_cited_recall": 0.6603,
+      "pruned_cited_kept": 313,
+      "pruned_cited_total": 474,
+      "pruned_char_reduction_pct": 56.4,
+      "anchor_replay_traces": 55,
+      "anchor_replay_rerank_regressions": 0,
+      "anchor_replay_pruned_diagnostic_regressions": 23,
+      "anchor_replay_pruned_details": [
+        {
+          "file": "gate-harness-2026-12-13-rerun3/bench_B3.run1.json",
+          "new_violations": [
+            "name not in the tool results: Savannah District"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun3/r10_R10.run1.json",
+          "new_violations": [
+            "$1,092,948.80",
+            "Apr 1, 2025",
+            "Mar 31, 2027"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun3/r10_R10.run2.json",
+          "new_violations": [
+            "$1,092,948.80",
+            "Apr 1, 2025",
+            "Mar 31, 2027"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-confirm4/r10_R10.run1.json",
+          "new_violations": [
+            "$1,092,948.80",
+            "Mar 31, 2027",
+            "identifier not in the tool results: N0018925FZ207"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun/r10_R10.run2.json",
+          "new_violations": [
+            "$22.5 million",
+            "name not in the tool results: CACI, Inc",
+            "identifier not in the tool results: N0018918DZ043 (the record shows N0018918DZ045)"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun/r10_R10.run3.json",
+          "new_violations": [
+            "$1,092,948.80",
+            "Apr 1, 2025",
+            "Mar 31, 2027"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/bench_B3.run2.json",
+          "new_violations": [
+            "$92 million"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_army-hvac-fort-cavazos-ungrounded-date.run3.json",
+          "new_violations": [
+            "Jun 15, 2026",
+            "unsourced_contact: stephanie.h.moore5.civ@army.mil",
+            "unsourced_contact: 520-944-1997"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run1.json",
+          "new_violations": [
+            "$4.4M",
+            "Dec 31, 2026",
+            "identifier not in the tool results: 89303521FEM400022 (the record shows 89303523FEM400026)"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run2.json",
+          "new_violations": [
+            "November 1, 2031",
+            "name not in the tool results: Consolidated Business Center"
+          ]
+        }
+      ],
+      "latency_med_ms": 0.184,
+      "latency_p90_ms": 0.695,
+      "model_calls": 0,
+      "per_job": {
+        "buyers-offices": {
+          "demand": 8,
+          "n": 19,
+          "ndcg10": 0.6414
+        },
+        "events": {
+          "demand": 2,
+          "n": 7,
+          "ndcg10": 0.8365
+        },
+        "action-plan": {
+          "demand": 7,
+          "n": 14,
+          "ndcg10": 0.9149
+        },
+        "incumbents-competitors": {
+          "demand": 5,
+          "n": 29,
+          "ndcg10": 0.8061
+        },
+        "contacts": {
+          "demand": 8,
+          "n": 13,
+          "ndcg10": 0.8047
+        },
+        "set-asides": {
+          "demand": 4,
+          "n": 3,
+          "ndcg10": 0.6652
+        }
+      },
+      "per_tool": {
+        "find_opportunities": {
+          "n": 15,
+          "ndcg10": 0.7905
+        },
+        "get_buying_offices": {
+          "n": 20,
+          "ndcg10": 0.941
+        },
+        "search_past_contracts": {
+          "n": 29,
+          "ndcg10": 0.7046
+        },
+        "search_agency_opps_by_office": {
+          "n": 1,
+          "ndcg10": 0.6309
+        },
+        "search_federal_events": {
+          "n": 2,
+          "ndcg10": 1.0
+        },
+        "find_capable_contractors": {
+          "n": 7,
+          "ndcg10": 0.719
+        },
+        "search_contractors": {
+          "n": 2,
+          "ndcg10": 0.6295
+        },
+        "search_sam_opportunities": {
+          "n": 3,
+          "ndcg10": 0.8885
+        },
+        "lookup_solicitation": {
+          "n": 1,
+          "ndcg10": 1.0
+        },
+        "get_expiring_contracts": {
+          "n": 5,
+          "ndcg10": 0.5971
+        }
+      },
+      "low_ndcg_misses": [
+        {
+          "file": "gate-harness-2026-12-13-rerun/r10_R10.run2.json",
+          "case_id": "r10:R10",
+          "job": "incumbents-competitors",
+          "tool": "search_past_contracts",
+          "n_recs": 15,
+          "n_cited": 9,
+          "ndcg10": 0.3687
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun/r10_R10.run2.json",
+          "case_id": "r10:R10",
+          "job": "incumbents-competitors",
+          "tool": "find_capable_contractors",
+          "n_recs": 25,
+          "n_cited": 2,
+          "ndcg10": 0.2641
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_army-hvac-fort-cavazos-invented-office.run1.json",
+          "case_id": "fail:army-hvac-fort-cavazos-invented-office",
+          "job": "contacts",
+          "tool": "find_opportunities",
+          "n_recs": 8,
+          "n_cited": 1,
+          "ndcg10": 0.5
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_army-hvac-fort-cavazos-invented-office.run2.json",
+          "case_id": "fail:army-hvac-fort-cavazos-invented-office",
+          "job": "contacts",
+          "tool": "find_opportunities",
+          "n_recs": 14,
+          "n_cited": 2,
+          "ndcg10": 0.3869
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run1.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 13,
+          "ndcg10": 0.2848
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run1.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "get_expiring_contracts",
+          "n_recs": 18,
+          "n_cited": 1,
+          "ndcg10": 0.0
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run2.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 5,
+          "ndcg10": 0.098
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run3.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 10,
+          "ndcg10": 0.2521
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-ungrounded-amounts.run1.json",
+          "case_id": "fail:doe-remediation-ungrounded-amounts",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 12,
+          "ndcg10": 0.3372
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-ungrounded-amounts.run2.json",
+          "case_id": "fail:doe-remediation-ungrounded-amounts",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 12,
+          "ndcg10": 0.3469
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-ungrounded-amounts.run3.json",
+          "case_id": "fail:doe-remediation-ungrounded-amounts",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 13,
+          "ndcg10": 0.0636
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_nasa-fire-protection-invented-centers.run3.json",
+          "case_id": "fail:nasa-fire-protection-invented-centers",
+          "job": "incumbents-competitors",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 18,
+          "ndcg10": 0.359
+        }
+      ]
+    },
+    "arm_b_code_features": {
+      "lists_n": 85,
+      "ndcg10_unweighted": 0.7673,
+      "ndcg10_demand_weighted": 0.7445,
+      "ndcg5_unweighted": 0.7231,
+      "pruned_lists_n": 49,
+      "pruned_cited_recall": 0.6181,
+      "pruned_cited_kept": 293,
+      "pruned_cited_total": 474,
+      "pruned_char_reduction_pct": 51.2,
+      "anchor_replay_traces": 55,
+      "anchor_replay_rerank_regressions": 0,
+      "anchor_replay_pruned_diagnostic_regressions": 23,
+      "anchor_replay_pruned_details": [
+        {
+          "file": "gate-harness-2026-12-13-rerun3/bench_B3.run1.json",
+          "new_violations": [
+            "$1.8 million",
+            "name not in the tool results: Savannah District"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun3/r10_R10.run1.json",
+          "new_violations": [
+            "$1,092,948.80",
+            "Apr 1, 2025",
+            "Mar 31, 2027"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun3/r10_R10.run2.json",
+          "new_violations": [
+            "$1,092,948.80",
+            "Apr 1, 2025",
+            "Mar 31, 2027"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-confirm4/r10_R10.run1.json",
+          "new_violations": [
+            "$1,092,948.80",
+            "Mar 31, 2027",
+            "identifier not in the tool results: N0018925FZ207"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun/r10_R10.run2.json",
+          "new_violations": [
+            "$22.5 million",
+            "name not in the tool results: CACI, Inc",
+            "identifier not in the tool results: N0018918DZ043 (the record shows N0018918DZ045)"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun/r10_R10.run3.json",
+          "new_violations": [
+            "$1,092,948.80",
+            "Apr 1, 2025",
+            "Mar 31, 2027"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/bench_B3.run2.json",
+          "new_violations": [
+            "$97.7M",
+            "$25.4M",
+            "$10.5M"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_army-hvac-fort-cavazos-ungrounded-date.run3.json",
+          "new_violations": [
+            "Jun 15, 2026",
+            "unsourced_contact: stephanie.h.moore5.civ@army.mil",
+            "unsourced_contact: 520-944-1997"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run1.json",
+          "new_violations": [
+            "$4.4M",
+            "$30.9M",
+            "Dec 31, 2026"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run2.json",
+          "new_violations": [
+            "$677 million",
+            "$653 million",
+            "April 30, 2027"
+          ]
+        }
+      ],
+      "latency_med_ms": 0.48,
+      "latency_p90_ms": 1.704,
+      "model_calls": 63,
+      "per_job": {
+        "buyers-offices": {
+          "demand": 8,
+          "n": 19,
+          "ndcg10": 0.6389
+        },
+        "events": {
+          "demand": 2,
+          "n": 7,
+          "ndcg10": 0.8501
+        },
+        "action-plan": {
+          "demand": 7,
+          "n": 14,
+          "ndcg10": 0.8071
+        },
+        "incumbents-competitors": {
+          "demand": 5,
+          "n": 29,
+          "ndcg10": 0.844
+        },
+        "contacts": {
+          "demand": 8,
+          "n": 13,
+          "ndcg10": 0.6721
+        },
+        "set-asides": {
+          "demand": 4,
+          "n": 3,
+          "ndcg10": 0.874
+        }
+      },
+      "per_tool": {
+        "find_opportunities": {
+          "n": 15,
+          "ndcg10": 0.7639
+        },
+        "get_buying_offices": {
+          "n": 20,
+          "ndcg10": 0.7291
+        },
+        "search_past_contracts": {
+          "n": 29,
+          "ndcg10": 0.7489
+        },
+        "search_agency_opps_by_office": {
+          "n": 1,
+          "ndcg10": 0.3869
+        },
+        "search_federal_events": {
+          "n": 2,
+          "ndcg10": 1.0
+        },
+        "find_capable_contractors": {
+          "n": 7,
+          "ndcg10": 0.8949
+        },
+        "search_contractors": {
+          "n": 2,
+          "ndcg10": 0.6295
+        },
+        "search_sam_opportunities": {
+          "n": 3,
+          "ndcg10": 0.9145
+        },
+        "lookup_solicitation": {
+          "n": 1,
+          "ndcg10": 1.0
+        },
+        "get_expiring_contracts": {
+          "n": 5,
+          "ndcg10": 0.7623
+        }
+      },
+      "low_ndcg_misses": [
+        {
+          "file": "gate-harness-2026-12-13-rerun3/bench_B3.run2.json",
+          "case_id": "bench:B3",
+          "job": "action-plan",
+          "tool": "search_agency_opps_by_office",
+          "n_recs": 6,
+          "n_cited": 1,
+          "ndcg10": 0.3869
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun/r10_R10.run2.json",
+          "case_id": "r10:R10",
+          "job": "incumbents-competitors",
+          "tool": "search_past_contracts",
+          "n_recs": 15,
+          "n_cited": 9,
+          "ndcg10": 0.5051
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun/r10_R10.run2.json",
+          "case_id": "r10:R10",
+          "job": "incumbents-competitors",
+          "tool": "find_capable_contractors",
+          "n_recs": 25,
+          "n_cited": 2,
+          "ndcg10": 0.2641
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_army-hvac-fort-cavazos-invented-office.run1.json",
+          "case_id": "fail:army-hvac-fort-cavazos-invented-office",
+          "job": "contacts",
+          "tool": "find_opportunities",
+          "n_recs": 8,
+          "n_cited": 1,
+          "ndcg10": 0.3869
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_army-hvac-fort-cavazos-invented-office.run2.json",
+          "case_id": "fail:army-hvac-fort-cavazos-invented-office",
+          "job": "contacts",
+          "tool": "find_opportunities",
+          "n_recs": 14,
+          "n_cited": 2,
+          "ndcg10": 0.2641
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run1.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 13,
+          "ndcg10": 0.492
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run1.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "get_expiring_contracts",
+          "n_recs": 18,
+          "n_cited": 1,
+          "ndcg10": 0.301
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run2.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 5,
+          "ndcg10": 0.107
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run2.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "get_buying_offices",
+          "n_recs": 15,
+          "n_cited": 1,
+          "ndcg10": 0.3869
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-ungrounded-amounts.run1.json",
+          "case_id": "fail:doe-remediation-ungrounded-amounts",
+          "job": "buyers-offices",
+          "tool": "get_buying_offices",
+          "n_recs": 40,
+          "n_cited": 1,
+          "ndcg10": 0.3562
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-ungrounded-amounts.run3.json",
+          "case_id": "fail:doe-remediation-ungrounded-amounts",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 13,
+          "ndcg10": 0.492
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_nasa-fire-protection-invented-centers.run3.json",
+          "case_id": "fail:nasa-fire-protection-invented-centers",
+          "job": "incumbents-competitors",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 18,
+          "ndcg10": 0.4
+        }
+      ]
+    },
+    "arm_c_code_plus_minilm": {
+      "lists_n": 85,
+      "ndcg10_unweighted": 0.7569,
+      "ndcg10_demand_weighted": 0.7285,
+      "ndcg5_unweighted": 0.7081,
+      "pruned_lists_n": 49,
+      "pruned_cited_recall": 0.6329,
+      "pruned_cited_kept": 300,
+      "pruned_cited_total": 474,
+      "pruned_char_reduction_pct": 51.2,
+      "anchor_replay_traces": 55,
+      "anchor_replay_rerank_regressions": 0,
+      "anchor_replay_pruned_diagnostic_regressions": 22,
+      "anchor_replay_pruned_details": [
+        {
+          "file": "gate-harness-2026-12-13-rerun3/bench_B3.run1.json",
+          "new_violations": [
+            "$1.8 million",
+            "name not in the tool results: Savannah District"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun3/r10_R10.run1.json",
+          "new_violations": [
+            "$1,092,948.80",
+            "$2,346,251.93",
+            "Apr 1, 2025"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-confirm4/r10_R10.run1.json",
+          "new_violations": [
+            "$1,092,948.80",
+            "Mar 31, 2027",
+            "identifier not in the tool results: N0018925FZ207"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun/r10_R10.run2.json",
+          "new_violations": [
+            "$22.5 million"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/bench_B3.run2.json",
+          "new_violations": [
+            "$97.7M",
+            "$25.4M",
+            "$10.5M"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_army-hvac-fort-cavazos-ungrounded-date.run3.json",
+          "new_violations": [
+            "Jun 15, 2026",
+            "unsourced_contact: stephanie.h.moore5.civ@army.mil",
+            "unsourced_contact: 520-944-1997"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run1.json",
+          "new_violations": [
+            "$4.4M",
+            "$30.9M",
+            "Dec 31, 2026"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run2.json",
+          "new_violations": [
+            "April 30, 2027",
+            "November 1, 2031"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run3.json",
+          "new_violations": [
+            "$677M",
+            "$653M",
+            "$212.6M"
+          ]
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-ungrounded-amounts.run1.json",
+          "new_violations": [
+            "$212.6M",
+            "$2.14B",
+            "Apr 30, 2027"
+          ]
+        }
+      ],
+      "latency_med_ms": 24.948,
+      "latency_p90_ms": 38.256,
+      "model_calls": 63,
+      "per_job": {
+        "buyers-offices": {
+          "demand": 8,
+          "n": 19,
+          "ndcg10": 0.5635
+        },
+        "events": {
+          "demand": 2,
+          "n": 7,
+          "ndcg10": 0.8501
+        },
+        "action-plan": {
+          "demand": 7,
+          "n": 14,
+          "ndcg10": 0.8071
+        },
+        "incumbents-competitors": {
+          "demand": 5,
+          "n": 29,
+          "ndcg10": 0.8596
+        },
+        "contacts": {
+          "demand": 8,
+          "n": 13,
+          "ndcg10": 0.6795
+        },
+        "set-asides": {
+          "demand": 4,
+          "n": 3,
+          "ndcg10": 0.874
+        }
+      },
+      "per_tool": {
+        "find_opportunities": {
+          "n": 15,
+          "ndcg10": 0.7481
+        },
+        "get_buying_offices": {
+          "n": 20,
+          "ndcg10": 0.6913
+        },
+        "search_past_contracts": {
+          "n": 29,
+          "ndcg10": 0.763
+        },
+        "search_agency_opps_by_office": {
+          "n": 1,
+          "ndcg10": 0.3869
+        },
+        "search_federal_events": {
+          "n": 2,
+          "ndcg10": 1.0
+        },
+        "find_capable_contractors": {
+          "n": 7,
+          "ndcg10": 0.8949
+        },
+        "search_contractors": {
+          "n": 2,
+          "ndcg10": 0.6295
+        },
+        "search_sam_opportunities": {
+          "n": 3,
+          "ndcg10": 0.9145
+        },
+        "lookup_solicitation": {
+          "n": 1,
+          "ndcg10": 1.0
+        },
+        "get_expiring_contracts": {
+          "n": 5,
+          "ndcg10": 0.7021
+        }
+      },
+      "low_ndcg_misses": [
+        {
+          "file": "gate-harness-2026-12-13-rerun3/bench_B3.run2.json",
+          "case_id": "bench:B3",
+          "job": "action-plan",
+          "tool": "search_agency_opps_by_office",
+          "n_recs": 6,
+          "n_cited": 1,
+          "ndcg10": 0.3869
+        },
+        {
+          "file": "gate-harness-2026-12-13-rerun/r10_R10.run2.json",
+          "case_id": "r10:R10",
+          "job": "incumbents-competitors",
+          "tool": "find_capable_contractors",
+          "n_recs": 25,
+          "n_cited": 2,
+          "ndcg10": 0.2641
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_army-hvac-fort-cavazos-invented-office.run1.json",
+          "case_id": "fail:army-hvac-fort-cavazos-invented-office",
+          "job": "contacts",
+          "tool": "find_opportunities",
+          "n_recs": 8,
+          "n_cited": 1,
+          "ndcg10": 0.3869
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_army-hvac-fort-cavazos-invented-office.run2.json",
+          "case_id": "fail:army-hvac-fort-cavazos-invented-office",
+          "job": "contacts",
+          "tool": "find_opportunities",
+          "n_recs": 14,
+          "n_cited": 2,
+          "ndcg10": 0.2641
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run1.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 13,
+          "ndcg10": 0.4374
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run1.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "get_expiring_contracts",
+          "n_recs": 18,
+          "n_cited": 1,
+          "ndcg10": 0.0
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run2.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 5,
+          "ndcg10": 0.1208
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run2.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "get_buying_offices",
+          "n_recs": 15,
+          "n_cited": 1,
+          "ndcg10": 0.3562
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-invented-offices.run3.json",
+          "case_id": "fail:doe-remediation-invented-offices",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 10,
+          "ndcg10": 0.5474
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-ungrounded-amounts.run1.json",
+          "case_id": "fail:doe-remediation-ungrounded-amounts",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 12,
+          "ndcg10": 0.5474
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-ungrounded-amounts.run1.json",
+          "case_id": "fail:doe-remediation-ungrounded-amounts",
+          "job": "buyers-offices",
+          "tool": "get_buying_offices",
+          "n_recs": 40,
+          "n_cited": 1,
+          "ndcg10": 0.3333
+        },
+        {
+          "file": "gate-harness-2026-12-13-haiku/fail_doe-remediation-ungrounded-amounts.run3.json",
+          "case_id": "fail:doe-remediation-ungrounded-amounts",
+          "job": "buyers-offices",
+          "tool": "search_past_contracts",
+          "n_recs": 50,
+          "n_cited": 13,
+          "ndcg10": 0.4374
+        }
+      ]
+    }
+  },
+  "pass_marks": {
+    "PM1_ndcg10_ge_0673_and_beats_anchors": {
+      "bar": "dw NDCG@10 >= 0.673 AND beats arm_a1 native & arm_a2 literal (unwt >= arm_a1)",
+      "arm_a1_native": {
+        "dw": 0.7438,
+        "unwt": 0.7671
+      },
+      "arm_a2_literal": {
+        "dw": 0.7761,
+        "unwt": 0.7845
+      },
+      "arm_b_code": {
+        "dw": 0.7445,
+        "unwt": 0.7673
+      },
+      "arm_c_minilm": {
+        "dw": 0.7285,
+        "unwt": 0.7569
+      },
+      "pass": false
+    },
+    "PM2_pruned_recall_ge_85pct_and_char_cut_ge_25pct": {
+      "bar": "cited recall >= 85.0% AND record char cut >= 25.0% on N>10 lists",
+      "arm_b_code": {
+        "recall": 0.6181,
+        "char_cut_pct": 51.2
+      },
+      "arm_c_minilm": {
+        "recall": 0.6329,
+        "char_cut_pct": 51.2
+      },
+      "pass": false
+    },
+    "PM3_anchor_replay_zero_regression": {
+      "bar": "0 regressions on harness-replay.mts across 55 held-back Haiku+harness traces (re-ranked)",
+      "arm_b_code": "0/55",
+      "arm_c_minilm": "0/55",
+      "pruned_diagnostic_regressions_arm_c": "22/55",
+      "pass": true
+    },
+    "PM4_speed_le_50ms_cpu_zero_cost": {
+      "bar": "<= 50 ms CPU median per list, $0",
+      "arm_b_code": {
+        "med_ms": 0.48,
+        "p90_ms": 1.704
+      },
+      "arm_c_minilm": {
+        "med_ms": 24.948,
+        "p90_ms": 38.256,
+        "model_calls": 63
+      },
+      "pass": true
+    },
+    "PM5_clean_room_provenance": {
+      "bar": "Non-Chinese base weights, commercial-safe license, pinned 40-char HF SHA",
+      "value": "cross-encoder/ms-marco-MiniLM-L12-v2, Apache-2.0, SHA 7b0235231ca2674cb8ca8f022859a6eba2b1c968 (Microsoft MiniLM-L12-H384-uncased, 33M)",
+      "pass": true
+    }
+  },
+  "verdict": "NOT MET (3/5 pass marks met)",
+  "small_model_kept": false
+}
