@@ -12,6 +12,7 @@
  * Usage (repo root): npx tsx scripts/eval/mcp-arm/grade-pooled.mts <runDir> [--runs 1,2,3] [--judge google/gemini-4-hydrogen|google/gemini-4-neon] [--prompts <file>]
  */
 import { readFileSync, readdirSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { judgeBenchmark, contains, DECISION_CRITICAL_KINDS } from '../../../src/lib/chat/eval/benchmark-judge';
 import { customerInput, customerViolations } from '../../../src/lib/evals/research-coverage';
@@ -24,7 +25,7 @@ const runs = arg('runs', '1,2,3').split(',');
 // rank correlation 1.0 on the held-out set, half the cost; it counts ~10% fewer facts and ~26% fewer unsupported
 // claims than Neon). Never compare numbers graded by different judges: the judge is recorded in every output.
 const judgeModel = arg('judge', 'google/gemini-4-hydrogen');
-const FIX = join(dirname(new URL(import.meta.url).pathname), '../../../tests/fixtures/claude-mcp-baseline');
+const FIX = join(dirname(fileURLToPath(import.meta.url)), '../../../tests/fixtures/claude-mcp-baseline');
 const attach = readFileSync(join(FIX, 'files/larkspur-capability-statement.txt'), 'utf8');
 /** Prompts: the B-prompt fixture, or with --prompts a file holding `held_out_questions` (the frozen set) or `prompts`. */
 function loadPrompts(path: string | undefined, fixtureDir: string): { prompts: any[]; questionIsInput: boolean } {

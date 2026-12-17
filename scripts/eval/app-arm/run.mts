@@ -27,7 +27,7 @@ import { askChat } from '../../../src/lib/chat/eval/chat-client';
 import { turnUsage } from '../../../src/lib/chat/eval/eval-run';
 import { isUnmeasuredUsage } from '../../../src/lib/evals/history';
 import { caseTurns, mergeTurns, type TurnResult } from '../../../src/lib/evals/multi-turn';
-import { STAGING_CONFIG_HEADER } from '../../../src/lib/chat/staging-model-config';
+import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '../../../src/lib/chat/staging-model-config';
 
 const outDir = process.argv[2];
 const arg = (k: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -55,17 +55,36 @@ const byId = new Map(prompts.map((p) => [p.id, p]));
 // Resolve every chain before spending anything: a broken chain stops the run here.
 for (const p of todo) caseTurns(p, byId);
 
-/** The notice that proves the configured engine answered (route.ts: research turns add engine:research_mode, harness turns engine:harness). */
-const engineNotice = (config: string) => (config.endsWith('-harness') ? 'engine:harness' : config.startsWith('research-') ? 'engine:research_mode' : null);
+/**
+ * Proof that the configured engine answered. Research turns carry the engine:research_mode notice (research-mode.ts).
+ * The app emits no harness notice (route.ts keeps the harness log on the stored trace only), so a -harness arm is proven
+ * by research mode answering on the arm's harness model: without the harness, research mode answers on
+ * ASK_MINDY_RESEARCH_MODEL (default Opus), which a harness arm never sets.
+ */
+const RESEARCH_NOTICE = 'engine:research_mode';
+function engineError(config: string, notices: readonly string[], model: string | null): string | null {
+  if (!config.startsWith('research-')) return null;
+  if (!notices.includes(RESEARCH_NOTICE)) return `engine not proven: expected ${RESEARCH_NOTICE}, notices ${JSON.stringify(notices)}`;
+  if (!config.endsWith('-harness')) return null;
+  const want = STAGING_MODEL_CONFIGS[config]?.env?.ASK_MINDY_HARNESS_MODEL;
+  if (!want) return `engine not proven: ${config} sets no ASK_MINDY_HARNESS_MODEL`;
+  if (model !== want) return `engine not proven: harness model ${want} expected, answer model ${model ?? 'not reported'}`;
+  return null;
+}
 
 let spent = 0;
 async function runOne(config: string, p: any) {
   const file = join(outDir, config, `${p.id}.r${runNo}.json`);
-  if (existsSync(file)) return;
+  // Resume: a saved answer is kept; a saved error (for example a stopped run) is asked again.
+  if (existsSync(file)) {
+    let prior: any = null;
+    try { prior = JSON.parse(readFileSync(file, 'utf8')); } catch { /* unreadable: ask again */ }
+    if (prior && !prior.error) return;
+    console.log(`${config} ${p.id}: re-asking (saved ${prior ? `error: ${String(prior.error).slice(0, 80)}` : 'file unreadable'})`);
+  }
   if (spent >= budget) { console.log(`budget reached, skip ${config} ${p.id}`); return; }
   const att = (p.attachments ?? []).map((a: string) => `\n\n--- Attached file: ${a.split('/').pop()} ---\n${files[a] ?? ''}`).join('');
   const msgs = caseTurns(p, byId);
-  const need = engineNotice(config);
   const sessionId = randomUUID();
   const history: Array<{ role: 'user' | 'assistant'; content: string; sources?: Record<string, unknown> }> = [];
   const results: TurnResult[] = [];
@@ -79,7 +98,7 @@ async function runOne(config: string, p: any) {
     const u = turnUsage(t.usage);
     const notices = (t.usage.at(-1)?.notices as string[] | undefined) ?? [];
     let error = t.error ?? null;
-    if (!error && need && !notices.includes(need)) error = `engine not proven: expected ${need}, notices ${JSON.stringify(notices)}`;
+    if (!error) error = engineError(config, notices, u.answer_model);
     if (!error && !t.answer.trim()) error = 'empty answer';
     const cost = isUnmeasuredUsage(u) ? null : u.cost_usd;
     if (cost !== null) spent += cost;
