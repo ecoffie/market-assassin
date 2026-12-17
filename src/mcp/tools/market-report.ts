@@ -40,6 +40,7 @@ import { normalizeStateCode } from '@/lib/utils/us-states';
 import { mcpFlags } from '@/lib/mcp/flags';
 import { renderMarketReportHtml } from '@/lib/market/market-report-html';
 import { saveMarketReport } from '@/lib/market/report-store';
+import { isMaskedRecipient } from '@/lib/usaspending/record-checks';
 import {
   runSection,
   isFailed,
@@ -322,7 +323,12 @@ export interface MarketReportResult {
     /** Total buying agencies with spend BEFORE the top-10 display cap — so the
      *  truncation is explicit, not a silent .slice(). Null when failed/unmeasured (never 0). */
     top_agencies_total: number | null;
-    competition: { contractors: unknown[]; count: number | null };
+    competition: {
+      contractors: unknown[]; count: number | null;
+      /** USAspending reporting placeholders (e.g. "FOREIGN AWARDEES (UNDISCLOSED)") removed from the list: not
+       *  companies, so never competitors. Disclosed with their dollars rather than dropped. Null when there were none. */
+      masked_recipients: MaskedRecipients | null;
+    };
     recompetes: {
       contracts: unknown[]; count: number | null;
       /** Distinct row source labels with counts (contracts[i].provenance); "not_stated" = no evidence on the row. */
@@ -688,7 +694,9 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
   const TOP_AGENCIES_CAP = 10;
   const topAgencies = agenciesWithSpend.slice(0, TOP_AGENCIES_CAP);
 
-  const contractors = competitionR.value?.contractors ?? [];
+  // A masked recipient is a reporting placeholder, not a company: never an incumbent you would be up against (#3518).
+  // Its dollars are disclosed beside the list, never dropped silently.
+  const { contractors, masked: maskedRecipients } = splitMaskedRecipients(competitionR.value?.contractors ?? []);
   // LIST — one row per customer-visible record, labelled for what it is.
   // Each row carries its own provenance, from evidence on the row (report-presentation.recompeteProvenance).
   const contracts = dedupeRecompetes((recompetesR.value?.contracts ?? []) as Array<Record<string, unknown>>)
@@ -1046,7 +1054,7 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
     market_size: marketSize as MarketReportResult['sections']['market_size'],
     top_agencies: topAgencies,
     top_agencies_total: measuredCount(agenciesStatus, agenciesWithSpend.length),
-    competition: { contractors, count: measuredCount(competitionStatus, contractors.length) },
+    competition: { contractors, count: measuredCount(competitionStatus, contractors.length), masked_recipients: maskedRecipients },
     recompetes: { contracts, count: measuredCount(recompetesStatus, contracts.length), sources: recompeteSourceSummary(contracts.map((c) => c.provenance as RecompeteProvenance)) },
     forecasts: { forecasts, count: measuredCount(forecastsStatus, forecasts.length) },
     contacts: contactsSection,
@@ -1285,5 +1293,44 @@ export function buildHint(r: MarketReportResult): NonNullable<MarketReportResult
       ? `Use the structured sections for facts. Give the user deliverable.url (${r.deliverable.url}) — a hosted, client-ready page they can send straight to a client, with a Download PDF link.${linkExpiryNote(r.deliverable.expires_at)} Say when the link expires if you share it. deliverable.html is the same report inline. Every figure traces to a returned section.`
       : 'Use the structured sections for facts; hand deliverable.html to the client as the report. No hosted link was created for this run — do NOT invent a report URL. Every figure traces to a returned section.',
     key_caveats: 'Only cite sections that returned rows. NAICS totals are contract obligations (FY window), not budget authority. Place-of-performance/agency filters are as labeled.',
+  };
+}
+
+export interface MaskedRecipients {
+  /** Placeholder rows removed from the contractor list. */
+  count: number;
+  /** Their obligated dollars, summed; null when no row carried a number (unknown, never 0). */
+  total_obligated: number | null;
+  names: string[];
+}
+
+/** Split USAspending recipient rows into real vendors and masked reporting placeholders. Pure; exported for tests. */
+export function splitMaskedRecipients<T extends { recipient_name?: unknown; total_obligated?: unknown }>(rows: readonly T[]): { contractors: T[]; masked: MaskedRecipients | null } {
+  const contractors: T[] = [];
+  const masked: T[] = [];
+  for (const r of rows) (isMaskedRecipient(String(r.recipient_name ?? '')) ? masked : contractors).push(r);
+  if (!masked.length) return { contractors, masked: null };
+  // Only a real number counts: Number(null) is 0, and an unknown amount must stay unknown, never $0.
+  const amounts = masked.map((r) => r.total_obligated).filter((n): n is number => typeof n === 'number' && Number.isFinite(n));
+  return {
+    contractors,
+    masked: {
+      count: masked.length,
+      total_obligated: amounts.length ? amounts.reduce((a, b) => a + b, 0) : null,
+      names: [...new Set(masked.map((r) => String(r.recipient_name)))],
+    },
+  };
+}
+
+/** Combine the masked-recipient disclosures of several reports (e.g. one per state). Unknown stays unknown, never 0. */
+export function mergeMaskedRecipients(list: ReadonlyArray<MaskedRecipients | null | undefined>): MaskedRecipients | null {
+  const present = list.filter((m): m is MaskedRecipients => !!m && m.count > 0);
+  if (!present.length) return null;
+  const known = present.map((m) => m.total_obligated).filter((n): n is number => typeof n === 'number');
+  return {
+    count: present.reduce((a, m) => a + m.count, 0),
+    // A disclosure whose amount is unknown makes the combined amount unknown.
+    total_obligated: known.length === present.length ? known.reduce((a, b) => a + b, 0) : null,
+    names: [...new Set(present.flatMap((m) => m.names))],
   };
 }
