@@ -17,4 +17,22 @@ describe('search_contractors: every row and _meta state what total_obligated cov
     const r = await searchContractors({ naics: '541330' });
     expect(r.contractors[0].total_obligated_basis).toMatch(/NAICS 541330 only/);
   });
+
+});
+
+describe('search_contractors: masked USAspending placeholders are never contractors (#3518)', () => {
+  it('splits DOMESTIC / FOREIGN AWARDEES (UNDISCLOSED) out of the ranking and discloses their dollars', async () => {
+    const row = (name: string, amt: number) => ({ recipient_uei: null, recipient_name: name, total_obligated: amt, award_count: 1, distinct_agency_count: 1, distinct_naics_count: 0 });
+    searchMock.mockResolvedValue({ total: 3, status: 'success_nonzero', coverage: { source: 'recipients' }, rows: [
+      row('DOMESTIC AWARDEES (UNDISCLOSED)', 10_700_000_000), row('LOCKHEED MARTIN CORPORATION', 9_000_000_000), row('FOREIGN AWARDEES (UNDISCLOSED)', 8_340_000),
+    ] });
+    const r = await searchContractors({ keyword: 'a' });
+    expect(r.contractors.map((c) => c.recipient_name)).toEqual(['LOCKHEED MARTIN CORPORATION']);
+    expect(r._meta.count).toBe(1);
+    expect(r.masked_recipients).toEqual({ count: 2, total_obligated: 10_708_340_000, names: ['DOMESTIC AWARDEES (UNDISCLOSED)', 'FOREIGN AWARDEES (UNDISCLOSED)'] });
+  });
+  it('no placeholder → masked_recipients is null', async () => {
+    searchMock.mockResolvedValue({ total: 1, status: 'success_nonzero', coverage: { source: 'recipients' }, rows: [{ recipient_uei: 'U', recipient_name: 'SUMMIT', total_obligated: 1, award_count: 1, distinct_agency_count: 1, distinct_naics_count: 0 }] });
+    expect((await searchContractors({ keyword: 'summit' })).masked_recipients).toBeNull();
+  });
 });
