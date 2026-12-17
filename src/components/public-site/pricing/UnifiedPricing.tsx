@@ -45,6 +45,15 @@ export interface UnifiedPricingProps {
    */
   mcpOnly?: boolean;
   /**
+   * Server-rendered tool list (name + credits only) from the public registry — the
+   * same source /api/mcp/catalog serves (listPublicMcpTools → TOOL_CREDITS). Used
+   * as the fallback for `tools` before the client-side catalog fetch resolves, so
+   * catalog-derived credit estimates (per-task cost, work-up count, etc.) are
+   * correct in the SSR HTML / pre-hydration flash instead of falling back to a
+   * blanket 1-credit-per-tool or a hardcoded 30. Empty if unset (legacy behavior).
+   */
+  initialTools?: Tool[];
+  /**
    * Server-rendered "opportunity work-up" cost (credits), derived by the page from the
    * public tool registry (the same source /api/mcp/catalog serves). Used only before the
    * client-side catalog fetch resolves, so the SSR HTML and pre-hydration flash show the
@@ -211,7 +220,7 @@ function PlanCard({ p, compact }: { p: CardModel; compact?: boolean }) {
   );
 }
 
-export default function UnifiedPricing({ initialTab, proCredits, teamCredits, signupCredits, forecastsLabel, faqs, mcpOnly = false, initialWorkupCost }: UnifiedPricingProps) {
+export default function UnifiedPricing({ initialTab, proCredits, teamCredits, signupCredits, forecastsLabel, faqs, mcpOnly = false, initialTools, initialWorkupCost }: UnifiedPricingProps) {
   const [tabState, setTab] = useState<PricingTab>(mcpOnly ? 'mcp' : initialTab);
   const [cmpTabState, setCmpTab] = useState<PricingTab>(mcpOnly ? 'mcp' : initialTab);
   const tab: PricingTab = mcpOnly ? 'mcp' : tabState;
@@ -244,7 +253,7 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
       .catch(() => { /* stays the public page */ });
   }, []);
 
-  const tools: Tool[] = cat?.tools ?? [];
+  const tools: Tool[] = cat?.tools ?? initialTools ?? [];
   // Plans shown publicly. Agency is hidden from the pricing page (the Stripe plan and its
   // checkout link still exist for current subscribers — this only stops advertising it).
   const HIDDEN_PLANS = new Set(['agency']);

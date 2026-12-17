@@ -19,20 +19,22 @@ import { listPublicMcpTools } from '@/lib/mcp/public-catalog';
 import { workupCostFrom, type Tool } from '@/app/mcp/catalog-ui';
 
 /**
- * The server-rendered "opportunity work-ups" estimate must come from the SAME
- * source the live /api/mcp/catalog serves — the public tool registry's per-tool
- * credits (TOOL_CREDITS, reached via listPublicMcpTools) — not a hardcoded number.
- * A work-up = find_opportunities + get_solicitation_incumbent + find_capable_contractors.
- * Deriving it here means the raw HTML / pre-hydration flash already matches the
- * number the client computes once it fetches the catalog, so the estimate no longer
- * snaps from a stale value (30) to the real one (50) on load.
+ * Server-rendered tool list (name + credits only) from the public registry — the
+ * SAME source /api/mcp/catalog serves (listPublicMcpTools → TOOL_CREDITS). Passing
+ * it into the page lets every catalog-derived credit estimate (per-task cost,
+ * work-up count, etc.) show the real value in the SSR HTML / pre-hydration flash,
+ * instead of falling back to a blanket 1-credit-per-tool or hardcoded 30.
  */
-function ssrWorkupCost(): number {
-  const tools: Tool[] = listPublicMcpTools().map((t) => {
+function ssrTools(): Tool[] {
+  return listPublicMcpTools().map((t) => {
     const fn = t.function as { name: string };
     return { name: fn.name, description: '', credits: (t._credits as number) ?? 0 };
   });
-  return workupCostFrom(tools);
+}
+
+/** Work-up cost from the same registry (find_opportunities + incumbent + capable contractors). */
+function ssrWorkupCost(): number {
+  return workupCostFrom(ssrTools());
 }
 
 export const metadata: Metadata = {
@@ -51,6 +53,7 @@ export default function McpPricingPage() {
       teamCredits={TEAM_MONTHLY_CREDITS}
       signupCredits={SIGNUP_CREDITS}
       forecastsLabel={forecastsLabel}
+      initialTools={ssrTools()}
       initialWorkupCost={ssrWorkupCost()}
       faqs={mcpPricingFaqs({ signupCredits: SIGNUP_CREDITS, proCredits: PRO_MONTHLY_CREDITS, teamCredits: TEAM_MONTHLY_CREDITS })}
     />
