@@ -1,6 +1,8 @@
 # Auto-merge ready pull requests. The owner dropped the human-approval step on 2026-12-17.
 # Any open pull request that is NOT a draft merges once its `verify` check has passed on
 # its current head commit. Drafts wait. Conflicts wait. A failed or missing verify waits.
+# A pull request that changes the database (supabase/migrations or supabase/rollbacks) waits,
+# because its migration must be applied by a person before the code ships.
 #
 # Kill switch: set the repository variable AUTO_MERGE_ALL to "off".
 #
@@ -44,6 +46,13 @@ jobs:
                 -q '[.check_runs[] | select(.status == "completed" and .conclusion != "skipped")] | sort_by(.completed_at) | last | .conclusion // "none"')
               if [ "$verify" != "success" ]; then
                 echo "#$pr: verify=$verify, waiting"
+                continue
+              fi
+              db=$(gh api "repos/$REPO/pulls/$pr/files?per_page=100" --paginate \
+                -q '[.[] | select(.filename | startswith("supabase/migrations/") or startswith("supabase/rollbacks/"))] | length' \
+                | awk '{s+=$1} END {print s+0}')
+              if [ "$db" != "0" ]; then
+                echo "#$pr: changes the database, waiting for a person"
                 continue
               fi
               if gh pr merge "$pr" --repo "$REPO" --squash --match-head-commit "$sha"; then
