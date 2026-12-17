@@ -74,6 +74,12 @@ describe('headToHead', () => {
     expect(h.byArm.h).toMatchObject({ pass: 1, covered: 2, pool: 4, covered_critical: 1, pool_critical: 2 });
     expect(h.byArm.f).toMatchObject({ fail: 1, covered: 3 });
   });
+  it('leaves out a cell where one arm is ungraded instead of reading its coverage as 0%', () => {
+    const graded = { ungrounded: [], invented: [], pool: 3, covered: 3, pool_critical: 1, covered_critical: 1 };
+    const h = headToHead([{ prompt: 'A', run: '1', systems: { h: graded, f: { judge_error: 'timeout', pool: 3, covered: 0 } } }], ['h', 'f']);
+    expect(h).toMatchObject({ cells: 0, skipped_ungraded: 1 });
+    expect(h.byArm.h.pool).toBe(0);
+  });
 });
 
 describe('alreadySpent', () => {

@@ -82,7 +82,7 @@ if (cand) {
 // Head to head.
 for (const ref of references) {
   const h = headToHead(results, [candidate, ref]);
-  out.push('', `## ${candidate} vs ${ref}`, '', `Cells both answered, pooled: ${h.cells}.`);
+  out.push('', `## ${candidate} vs ${ref}`, '', `Cells both answered and graded, pooled: ${h.cells}.` + (h.skipped_ungraded ? ` Left out because one arm is ungraded: ${h.skipped_ungraded}.` : ''));
   if (!h.cells) continue;
   out.push('', '| arm | pass | fail | ungraded | pooled facts covered | decision-critical covered |', '|---|---|---|---|---|---|');
   for (const a of [candidate, ref]) {

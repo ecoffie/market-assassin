@@ -55,7 +55,7 @@ const results: any[] = [];
 const cellDir = join(runDir, 'grades-pooled.cells');
 const answeredBy = (id: string, run: string) => systems.filter((s) => existsSync(join(runDir, s, `${id}.r${run}.json`)));
 /** Bump when grading logic changes, so saved cells from older code are graded again. */
-const GRADER_REVISION = 1;
+const GRADER_REVISION = 2;
 const sha = (x: string) => createHash('sha256').update(x).digest('hex');
 /**
  * What a saved cell depends on: judge, grader revision, the case's grading inputs and every answering transcript's
@@ -105,7 +105,9 @@ async function gradeCell(p: any, run: string) {
   const lines: string[] = [];
   for (const s of Object.keys(per)) per[s].facts.forEach((f: any, i: number) => { const id = `${s}#${i}`; ids[id] = { s, kind: f.kind }; lines.push(`${id} | ${f.kind} | ${f.fact}`); });
   const clusters: Array<{ canonical: string; kind: string; members: string[] }> = [];
-  const pooled = answers.length >= 2; // one arm alone has nothing to be compared with
+  // One arm alone has nothing to be compared with; and if the judge failed on any answer its facts are unknown, so the
+  // pool would be incomplete and that arm's coverage would read 0: no pool then either (the cell is regraded later).
+  const pooled = answers.length >= 2 && !Object.values(per).some((r: any) => r.judge_error);
   if (pooled && needsMerge(Object.fromEntries(Object.entries(per).map(([s, r]: any) => [s, r.facts.length])))) {
     const m = await rawCreate({ system: MERGE, schema: MERGE_SCHEMA, content: lines.join('\n') });
     const used = new Set<string>();

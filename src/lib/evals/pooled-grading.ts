@@ -95,16 +95,20 @@ export function weightedForArm(s: ArmSummary, weights: Record<string, number>) {
   return weightedPassRate(rates, weights);
 }
 
-export interface HeadToHead { cells: number; byArm: Record<string, { pass: number; fail: number; ungraded: number; covered: number; pool: number; covered_critical: number; pool_critical: number }> }
+export interface HeadToHead { cells: number; skipped_ungraded: number; byArm: Record<string, { pass: number; fail: number; ungraded: number; covered: number; pool: number; covered_critical: number; pool_critical: number }> }
 
 /**
- * Head to head on the cells where every arm in `arms` has an answer AND the pooled merge ran (pool is a number), so
- * coverage compares like with like. Cells missing any arm are left out, never filled in.
+ * Head to head on the cells where every arm in `arms` has a graded answer AND the pooled merge ran (pool is a number),
+ * so coverage compares like with like. Cells missing any arm are left out, never filled in; cells where any arm is
+ * ungraded (error or judge failure) are left out and counted in `skipped_ungraded`.
  */
 export function headToHead(results: CellResult[], arms: string[]): HeadToHead {
-  const out: HeadToHead = { cells: 0, byArm: Object.fromEntries(arms.map((a) => [a, { pass: 0, fail: 0, ungraded: 0, covered: 0, pool: 0, covered_critical: 0, pool_critical: 0 }])) };
+  const out: HeadToHead = { cells: 0, skipped_ungraded: 0, byArm: Object.fromEntries(arms.map((a) => [a, { pass: 0, fail: 0, ungraded: 0, covered: 0, pool: 0, covered_critical: 0, pool_critical: 0 }])) };
   for (const c of results) {
-    if (!arms.every((a) => c.systems[a] && typeof c.systems[a].pool === 'number')) continue;
+    if (!arms.every((a) => c.systems[a])) continue;
+    // An arm whose answer or grading failed has unknown coverage: leave the cell out rather than count it as 0%.
+    if (arms.some((a) => answerVerdict(c.systems[a]) === 'ungraded')) { out.skipped_ungraded++; continue; }
+    if (!arms.every((a) => typeof c.systems[a].pool === 'number')) continue;
     out.cells++;
     for (const a of arms) {
       const r = c.systems[a], b = out.byArm[a];
