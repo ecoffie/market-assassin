@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { alreadySpent, answerVerdict, cellsToGrade, headToHead, needsMerge, summarizeArms, weightedForArm, type CellResult } from './pooled-grading';
+import { alreadySpent, answerVerdict, carryAttempts, cellsToGrade, headToHead, needsMerge, summarizeArms, weightedForArm, type CellResult } from './pooled-grading';
 
 const ok = { ungrounded: [], invented: [], pool: null, covered: null };
 
@@ -85,5 +85,13 @@ describe('headToHead', () => {
 describe('alreadySpent', () => {
   it('sums priced transcripts and counts unpriced ones apart', () => {
     expect(alreadySpent([{ cost_usd: 1.5 }, { cost_usd: null }, {}, { cost_usd: 0.25 }, { cost_usd: Number.NaN }])).toEqual({ usd: 1.75, unpriced: 3 });
+  });
+  it('keeps what earlier attempts cost when an error is asked again', () => {
+    const first = { cost_usd: 8, error: 'stopped' };
+    const second = { cost_usd: 3, ...carryAttempts(first) };
+    expect(alreadySpent([second])).toEqual({ usd: 11, unpriced: 0 });
+    const third = { cost_usd: 1, ...carryAttempts(second) };
+    expect(alreadySpent([third])).toEqual({ usd: 12, unpriced: 0 });
+    expect(alreadySpent([{ cost_usd: 2, ...carryAttempts(null) }])).toEqual({ usd: 2, unpriced: 1 });
   });
 });

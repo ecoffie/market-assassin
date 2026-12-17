@@ -120,9 +120,22 @@ export function headToHead(results: CellResult[], arms: string[]): HeadToHead {
   return out;
 }
 
-/** Runner budget across restarts: what the transcripts already written for this run cost (unpriced ones counted apart). */
-export function alreadySpent(transcripts: Array<{ cost_usd?: number | null }>): { usd: number; unpriced: number } {
+/** What a saved transcript's earlier attempts cost: a re-asked error keeps them, so a retry never resets the budget. */
+export type AttemptCost = { cost_usd?: number | null; earlier_attempts_cost_usd?: number; earlier_attempts_unpriced?: number };
+
+/** Runner budget across restarts: what the transcripts already written for this run cost, earlier attempts included (unpriced ones counted apart). */
+export function alreadySpent(transcripts: AttemptCost[]): { usd: number; unpriced: number } {
   let usd = 0, unpriced = 0;
-  for (const t of transcripts) { if (typeof t.cost_usd === 'number' && Number.isFinite(t.cost_usd)) usd += t.cost_usd; else unpriced++; }
+  for (const t of transcripts) {
+    if (typeof t.cost_usd === 'number' && Number.isFinite(t.cost_usd)) usd += t.cost_usd; else unpriced++;
+    usd += t.earlier_attempts_cost_usd ?? 0;
+    unpriced += t.earlier_attempts_unpriced ?? 0;
+  }
   return { usd, unpriced };
+}
+
+/** The attempt totals a retry carries forward from the transcript it replaces (null = the file was unreadable). */
+export function carryAttempts(prior: AttemptCost | null): { earlier_attempts_cost_usd: number; earlier_attempts_unpriced: number } {
+  const t = alreadySpent([prior ?? { cost_usd: null }]);
+  return { earlier_attempts_cost_usd: t.usd, earlier_attempts_unpriced: t.unpriced };
 }
