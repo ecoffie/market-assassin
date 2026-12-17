@@ -19,8 +19,8 @@ Of the 38 verifiably identified incumbent contracts (protester's name matches th
 
 | What happened after the protest was filed | Contracts | Months added |
 |---|---|---|
-| End date moved by a non-option modification (supplemental agreement, added work, funding action) | 8 | 1.0 to 5.9 (median 2.8) |
-| Short option exercise, 6 months or less (consistent with FAR 52.217-8 "extension of services"; the clause is not visible in the data) | 6 | 1.0 to 5.0 |
+| End date moved by a non-option modification (supplemental agreement, added work, funding action) | 9 | 1.0 to 5.9 (median 3.6) |
+| Short option exercise, 6 months or less (consistent with FAR 52.217-8 "extension of services"; the clause is not visible in the data) | 5 | 1.0 to 3.0 |
 | Bridge-style new award to the same firm (found in the 2026-12-10 pass; a separate award, so its end date is not on the incumbent contract) | 2 | |
 | **Kept working past the end date, other than a routine option year** | **16 of 33 (48%)** | |
 | Full option year exercised (12 to 13 months) | 5 | 12 to 13 |
@@ -33,6 +33,14 @@ Of the 38 verifiably identified incumbent contracts (protester's name matches th
 - Outcome: 31 of the 33 running cases were denied, 2 sustained (1 no, 1 bridge award), so denied vs sustained cannot be compared.
 - What the 2026-12-10 pass called "yes" (8): 5 confirmed as end-date extensions, 1 as a short option, 2 bridge awards.
   Its 10 "no": 6 confirmed, 4 had already ended before filing.
+
+**End date in force (corrected 2026-12-17).** The end date in force at filing is the last end date recorded before
+filing, in transaction order, skipping any row whose end is earlier than its own action date (a modification cannot
+set an end in the past: those 53 of 1,779 rows restate an old date at closeout or are recording errors). The
+2026-12-16 version took the largest end date instead, which keeps a date that a later modification shortened. The
+correction changed one case: B-422776.2 had recorded a 2026-07-07 end in 2021-22 and a 2025-06-07 end later, so it
+moves from a 5-month option 114 days after filing to a 4-month extension 61 days after filing. The headline (16 of 33),
+the 120-day timing (11 of 14) and the 30-days-earlier sensitivity (17 of 36) are unchanged.
 
 **How the rule was set.** The rule was written before reading the 20 undecided cases (one, B-422616, was looked at
 first while checking the download format). Its first version counted every later end date and so counted routine

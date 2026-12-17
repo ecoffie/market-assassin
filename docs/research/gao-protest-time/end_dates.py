@@ -66,10 +66,20 @@ def _history(piid, gid):
     return sorted(rows, key=lambda x: (x['action_date'], x['modification_number']))
 
 
+def end_in_force(rows):
+    ends = [d(x['period_of_performance_current_end_date']) for x in rows
+            if d(x['period_of_performance_current_end_date'])
+            and d(x['period_of_performance_current_end_date']) >= d(x['action_date'])]
+    return ends[-1] if ends else None
+
+
 def judge(tx, start):
     before = [x for x in tx if d(x['action_date']) < start]
-    end0 = max([d(x['period_of_performance_current_end_date']) for x in before
-                if d(x['period_of_performance_current_end_date'])], default=None)
+    # The end date in force at filing is the LAST end recorded before it, in transaction order (tx is sorted by action
+    # date, then modification number). Not the largest: a modification can shorten or correct an earlier end. A row whose
+    # end is earlier than its own action date is skipped: a modification cannot set an end in the past, so such a row
+    # restates an old date (closeouts, admin changes) or is a recording error (53 of 1,779 cached rows, 2026-12-17).
+    end0 = end_in_force(before)
     if end0 is None:
         return 'unknown', None, None
     if end0 < start:
