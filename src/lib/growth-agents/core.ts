@@ -255,3 +255,51 @@ export function blockIsFinal(reason: string | null): boolean {
   if (!reason) return true;
   return !(reason === 'suppression_check_failed' || reason.startsWith('daily_cap'));
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Expansion offers (Phase 3). Code picks who gets an offer and which one; a writer only drafts the words.
+//   annual_offer: a loyal Pro Monthly customer is offered the annual plan (savings computed live at send time).
+//   team_plan:    a loyal Pro Monthly customer whose coworkers (same company email domain) also use Mindy.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const EXPANSION_OFFER_STAGES = ['annual_offer', 'team_plan'] as const;
+export type ExpansionOfferStage = (typeof EXPANSION_OFFER_STAGES)[number];
+/** Paid on Pro Monthly at least this long. */
+export const EXPANSION_MIN_TENURE_DAYS = 45;
+/** Used Mindy on at least this many distinct days in the last EXPANSION_ACTIVE_WINDOW_DAYS. */
+export const EXPANSION_MIN_ACTIVE_DAYS = 3;
+export const EXPANSION_ACTIVE_WINDOW_DAYS = 7;
+/** At most one expansion offer per customer in this many days. */
+export const EXPANSION_REOFFER_DAYS = 90;
+
+// Personal mailbox providers: two Gmail users are not coworkers.
+const PERSONAL_MAIL_DOMAINS = new Set([
+  'gmail.com', 'googlemail.com', 'yahoo.com', 'ymail.com', 'hotmail.com', 'outlook.com', 'live.com', 'msn.com',
+  'aol.com', 'icloud.com', 'me.com', 'mac.com', 'protonmail.com', 'proton.me', 'gmx.com', 'mail.com', 'zoho.com',
+  'yandex.com', 'comcast.net', 'verizon.net', 'att.net', 'sbcglobal.net', 'cox.net', 'charter.net', 'example.com',
+]);
+
+/** The company domain of an email, or null for a personal mailbox / malformed address. */
+export function companyDomainOf(email: string | null | undefined): string | null {
+  const m = /^[^@\s]+@([a-z0-9.-]+\.[a-z]{2,})$/.exec((email || '').trim().toLowerCase());
+  if (!m) return null;
+  return PERSONAL_MAIL_DOMAINS.has(m[1]) ? null : m[1];
+}
+
+/** Coworkers already on Mindy → pitch Team; otherwise pitch annual. Unknown (null) never claims coworkers. */
+export function expansionOfferFor(teammates: number | null): ExpansionOfferStage {
+  return teammates !== null && teammates >= 1 ? 'team_plan' : 'annual_offer';
+}
+
+/** Is a customer loyal enough for an offer? Unknown activity (null) is never "due". */
+export function expansionDue(tenureDays: number, activeDays: number | null): boolean {
+  return tenureDays >= EXPANSION_MIN_TENURE_DAYS && activeDays !== null && activeDays >= EXPANSION_MIN_ACTIVE_DAYS;
+}
+
+/** Yearly savings of annual over 12 monthly payments, in cents. Null when unknown or not a saving. */
+export function annualSavingsCents(monthlyCents: number | null | undefined, annualCents: number | null | undefined): number | null {
+  if (typeof monthlyCents !== 'number' || typeof annualCents !== 'number') return null;
+  if (!Number.isFinite(monthlyCents) || !Number.isFinite(annualCents) || monthlyCents <= 0 || annualCents <= 0) return null;
+  const saving = monthlyCents * 12 - annualCents;
+  return saving > 0 ? saving : null;
+}

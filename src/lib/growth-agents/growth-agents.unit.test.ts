@@ -140,7 +140,12 @@ describe('live-state relevance (guardrail 2)', () => {
     expect(stillRelevant('recovery', 'dunning_day3', base)).toBe(false);
   });
   it('never upsells a past-due or annual customer', () => {
-    expect(stillRelevant('expansion', 'annual_offer', base)).toBe(true);
+    const paying = { ...base, appStatus: 'active', appPriceId: 'price_pro_mo', appUnitAmountCents: 14900 };
+    expect(stillRelevant('expansion', 'annual_offer', paying)).toBe(true);
+    // Phase 3: a trial, a Team plan or an unknown plan is not offered anything
+    expect(stillRelevant('expansion', 'annual_offer', { ...paying, appStatus: 'trialing' })).toBe(false);
+    expect(stillRelevant('expansion', 'team_plan', { ...paying, appPriceId: 'price_1TZxaaK5zyiZ50PBzhQJ1Pk8' })).toBe(false);
+    expect(stillRelevant('expansion', 'annual_offer', base)).toBe(false);
     expect(stillRelevant('expansion', 'annual_offer', { ...base, pastDue: true })).toBe(false);
     expect(stillRelevant('expansion', 'annual_offer', { ...base, interval: 'year' })).toBe(false);
   });

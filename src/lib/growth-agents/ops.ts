@@ -5,14 +5,16 @@
 import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ResendSendError, sendEmail, UnapprovedSenderError } from '@/lib/send-email';
-import { isMindyAppSubscription } from '@/lib/billing/app-subscription-end';
+import { isMindyAppSubscription, MINDY_TEAM_PRICES } from '@/lib/billing/app-subscription-end';
 import {
   BREAKER_FAILURES, blockIsFinal, bodyToHtml, decideSend, dunningStageDue, fillPlaceholders, parseDraft, typedValuesIn,
   actionLabels, firstNameOf, formatMoney, freeTrialNudgeDue, type Status, type Workflow,
+  annualSavingsCents, companyDomainOf, expansionDue, expansionOfferFor,
+  EXPANSION_ACTIVE_WINDOW_DAYS, EXPANSION_OFFER_STAGES, EXPANSION_REOFFER_DAYS,
 } from './core';
-import { readLiveState, stillRelevant, type LiveState } from './live-state';
+import { proAnnualPriceCents, readLiveState, stillRelevant, type LiveState } from './live-state';
 import {
-  bumpState, canContact, distinctSolicitationsViewedBy, enqueue, getRow, lastActivityAt, listAllRowsSince, listAllWithStatus, logOutreach, otherRowSending, readState, recentEventTypes,
+  activeDaysWithin, bumpState, canContact, coworkersActiveOnDomain, distinctSolicitationsViewedBy, enqueue, getRow, lastActivityAt, listAllRowsSince, listAllWithStatus, logOutreach, otherRowSending, readState, recentEventTypes,
   setStatusFrom,
   type QueueRow,
 } from './queue';
@@ -91,6 +93,102 @@ export async function sweep(sb: SupabaseClient, stripe: Stripe, opts: { inactive
         },
       });
       if (res.inserted) report.queued.push(`inactive_14d ${email}`);
+    }
+
+    // 4 · Phase 3 expansion offers (once a day, same run). A failure here never stops the recovery work above.
+    try {
+      const candidates = await expansionCandidatesFromStripe(stripe, now);
+      const ex = candidates.length
+        ? await queueExpansionOffers(sb, candidates, { now, proAnnualCents: await proAnnualPriceCents(stripe) })
+        : { queued: [], skippedUnknown: 0, errors: [] };
+      report.queued.push(...ex.queued);
+      report.skippedUnknown += ex.skippedUnknown;
+      report.errors.push(...ex.errors);
+    } catch (e) {
+      report.errors.push(`expansion: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  return report;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Phase 3 expansion offers. Code decides who and which offer; the writer only drafts words with placeholders.
+// The money ({{savings}}) is computed from live Stripe at send time, never stored on the row.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface ExpansionCandidate {
+  email: string;
+  stripeCustomer: string;
+  name: string | null;
+  /** When the Pro Monthly subscription started. */
+  startedAt: Date;
+  /** Current monthly price, cents. */
+  monthlyCents: number | null;
+}
+
+export interface ExpansionReport { queued: string[]; skippedUnknown: number; errors: string[] }
+
+/** Paying (active, not trialing) Pro Monthly subscribers. Team plans and annual plans are not candidates. */
+export async function expansionCandidatesFromStripe(stripe: Stripe, now: Date = new Date()): Promise<ExpansionCandidate[]> {
+  const out: ExpansionCandidate[] = [];
+  const seen = new Set<string>();
+  for await (const sub of stripe.subscriptions.list({ status: 'active', limit: 100, expand: ['data.customer'] })) {
+    if (!isMindyAppSubscription(sub)) continue;
+    const price = sub.items.data[0]?.price;
+    if (!price || price.recurring?.interval !== 'month' || MINDY_TEAM_PRICES.has(price.id)) continue;
+    const c = sub.customer as Stripe.Customer | Stripe.DeletedCustomer | string | null;
+    if (!c || typeof c === 'string' || (c as Stripe.DeletedCustomer).deleted) continue;
+    const cust = c as Stripe.Customer;
+    const email = (cust.email || '').trim().toLowerCase();
+    if (!email || seen.has(email)) continue;
+    seen.add(email);
+    const started = (sub.start_date ?? sub.created) * 1000;
+    if (!Number.isFinite(started) || started > now.getTime()) continue;
+    out.push({ email, stripeCustomer: cust.id, name: cust.name ?? null, startedAt: new Date(started), monthlyCents: price.unit_amount ?? null });
+  }
+  return out;
+}
+
+export async function queueExpansionOffers(
+  sb: SupabaseClient,
+  candidates: ExpansionCandidate[],
+  opts: { now?: Date; proAnnualCents: number | null },
+): Promise<ExpansionReport> {
+  const now = opts.now ?? new Date();
+  const report: ExpansionReport = { queued: [], skippedUnknown: 0, errors: [] };
+  // One offer per customer per EXPANSION_REOFFER_DAYS, whatever happened to the last one (sent, rejected, closed).
+  const recent = await listAllRowsSince(sb, 'expansion', new Date(now.getTime() - EXPANSION_REOFFER_DAYS * 86_400_000));
+  const offered = new Set(
+    recent.filter((r) => (EXPANSION_OFFER_STAGES as readonly string[]).includes(r.stage)).map((r) => (r.customer_email || '').toLowerCase()),
+  );
+  const day = now.toISOString().slice(0, 10);
+  for (const c of candidates) {
+    if (offered.has(c.email)) continue;
+    try {
+      const tenureDays = Math.floor((now.getTime() - c.startedAt.getTime()) / 86_400_000);
+      if (tenureDays < 0) continue;
+      const activeDays = await activeDaysWithin(sb, c.email, EXPANSION_ACTIVE_WINDOW_DAYS, now);
+      if (activeDays === null) { report.skippedUnknown++; continue; }
+      if (!expansionDue(tenureDays, activeDays)) continue;
+      const domain = companyDomainOf(c.email);
+      const coworkers = domain ? await coworkersActiveOnDomain(sb, c.email, domain, 30, now) : 0;
+      const stage = expansionOfferFor(coworkers);
+      // An annual offer must be a real saving for THIS customer (a grandfathered $49/mo plan would pay more).
+      if (stage === 'annual_offer' && annualSavingsCents(c.monthlyCents, opts.proAnnualCents) === null) continue;
+      const types = await recentEventTypes(sb, c.email);
+      const res = await enqueue(sb, {
+        workflow: 'expansion', stage, customer_email: c.email, stripe_customer: c.stripeCustomer,
+        source_event_id: `expansion:${stage}:${c.email}:${day}`,
+        facts: {
+          stage, offer: stage === 'annual_offer' ? 'annual_2_months_free' : 'team_plan', plan: 'Mindy Pro Monthly',
+          first_name: firstNameOf(c.name), months_active: Math.floor(tenureDays / 30),
+          logins_last_7d: activeDays, teammates_same_domain: coworkers ?? 0,
+          top_feature_used: types ? actionLabels(types, 1)[0] ?? null : null,
+        },
+      });
+      if (res.inserted) { report.queued.push(`${stage} ${c.email}`); offered.add(c.email); }
+    } catch (e) {
+      report.errors.push(`expansion ${c.email}: ${e instanceof Error ? e.message : e}`);
     }
   }
   return report;
@@ -175,7 +273,7 @@ function placeholderValues(row: QueueRow, live: LiveState, portal: string | null
     // rather than quoting a stored figure that may be stale or belong to another product.
     amount_due: formatMoney(live.amountDueCents, live.currency),
     plan: (f.plan as string) ?? null,
-    savings: (f.savings as string) ?? null,
+    savings: null, // filled live in prepare() for expansion rows only
     portal_url: portal,
     upgrade_url: (f.upgrade_url as string) ?? null,
     app_url: APP_RETURN_URL,
@@ -214,6 +312,12 @@ async function prepare(sb: SupabaseClient, stripe: Stripe, row: QueueRow, withPo
   const needsPortal = /\{\{\s*portal_url\s*\}\}/.test(row.draft || '');
   const portal = needsPortal ? (withPortal ? await portalUrl(stripe, row.stripe_customer) : '[billing link]') : null;
   const values = placeholderValues(row, live, portal);
+  // {{savings}} only ever comes from live Stripe (current monthly price × 12 − live Pro annual price), never the row.
+  if (/\{\{\s*savings\s*\}\}/.test(row.draft || '')) {
+    values.savings = row.workflow === 'expansion' && live.interval === 'month'
+      ? formatMoney(annualSavingsCents(live.appUnitAmountCents, await proAnnualPriceCents(stripe)), 'usd')
+      : null;
+  }
   const subject = fillPlaceholders(parsed.subject, values);
   const body = fillPlaceholders(parsed.body, values);
   const missing = [...subject.missing, ...body.missing];

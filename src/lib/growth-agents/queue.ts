@@ -247,6 +247,46 @@ export async function lastActivityAt(sb: SupabaseClient, email: string): Promise
   return at ? new Date(at) : null;
 }
 
+/**
+ * Distinct UTC days in the last `days` on which this person used Mindy (any non-email engagement event).
+ * Null when the read fails: unknown, never 0.
+ */
+export async function activeDaysWithin(sb: SupabaseClient, email: string, days: number, now: Date = new Date()): Promise<number | null> {
+  const cutoff = new Date(now.getTime() - days * 86_400_000).toISOString();
+  const { data, error } = await sb
+    .from('user_engagement')
+    .select('created_at, event_type')
+    .eq('user_email', email.toLowerCase())
+    .not('event_type', 'like', 'email_%')
+    .gte('created_at', cutoff)
+    .order('created_at', { ascending: false })
+    .limit(1000); // PostgREST cap; a capped read is a lower bound, so it can only miss an offer, never invent one
+  if (error) return null;
+  return new Set((data || []).map((r: { created_at: string }) => String(r.created_at).slice(0, 10))).size;
+}
+
+/**
+ * How many OTHER people with this company email domain used Mindy in the last `days`. Counts only; never returns
+ * who. Null when the read fails. The domain must already be a company domain (see companyDomainOf).
+ */
+export async function coworkersActiveOnDomain(
+  sb: SupabaseClient, email: string, domain: string, days = 30, now: Date = new Date(),
+): Promise<number | null> {
+  if (!/^[a-z0-9.-]+$/.test(domain)) return null;
+  const self = email.toLowerCase();
+  const cutoff = new Date(now.getTime() - days * 86_400_000).toISOString();
+  const { data, error } = await sb
+    .from('user_engagement')
+    .select('user_email, event_type')
+    .like('user_email', `%@${domain}`)
+    .not('event_type', 'like', 'email_%')
+    .gte('created_at', cutoff)
+    .limit(1000); // PostgREST cap; a lower bound is enough (the rule only needs one coworker)
+  if (error) return null;
+  const others = new Set((data || []).map((r: { user_email: string }) => String(r.user_email).toLowerCase()).filter((e) => e !== self && e.endsWith(`@${domain}`)));
+  return others.size;
+}
+
 /** The notice/opportunity id an engagement event carries, under any of the keys the emitters use
  *  (mirrors src/lib/pipeline/discovered-at.ts NOTICE_KEYS). Null when none is present. */
 function noticeIdOf(metadata: Record<string, unknown> | null): string | null {
