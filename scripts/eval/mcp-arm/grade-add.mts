@@ -104,6 +104,12 @@ async function addCell(p: any, run: string) {
       covered_critical: [...coveredBase[s]].filter((k) => isCritical(baseClusters[k].kind)).length + mine.filter((c) => isCritical(c.kind)).length };
   }
   const clusters = [...baseClusters.map((c, k) => ({ ...c, members: [...c.members, ...(extraMembers[k] ?? [])] })), ...newClusters];
+  // A base cell graded with one arm has no coverage (grade-pooled leaves it null): now that there is a pool, count it
+  // from the clusters that hold that system's facts.
+  for (const [sys, r] of Object.entries<any>(cell.systems)) if (r.covered == null && !r.failed) {
+    const has = (c: Cluster) => c.members.some((id) => id.startsWith(`${sys}#`));
+    systems[sys] = { ...systems[sys], covered: clusters.filter(has).length, covered_critical: clusters.filter((c) => has(c) && isCritical(c.kind)).length };
+  }
   results.push({ prompt: p.id, run, clusters, systems, new_clusters: newClusters.length });
   console.log(`${p.id} r${run}: pool ${baseClusters.length} + ${newClusters.length} new ` + Object.keys(per).map((s) => `${s}=${systems[s].covered}`).join(' '));
 }

@@ -59,7 +59,7 @@ const saved = new Map<string, { key: string; cell: any }>(
 );
 const answeredBy = (id: string, run: string) => systems.filter((s) => existsSync(join(runDir, s, `${id}.r${run}.json`)));
 /** Bump when grading logic changes, so saved cells from older code are graded again. */
-const GRADER_REVISION = 2;
+const GRADER_REVISION = 3;
 const sha = (x: string) => createHash('sha256').update(x).digest('hex');
 /**
  * What a saved cell depends on: judge, grader revision, the case's grading inputs and every answering transcript's
@@ -121,7 +121,7 @@ async function gradeCell(p: any, run: string) {
       if (members.length) clusters.push({ canonical: c.canonical, kind: c.kind, members });
     }
     for (const id of Object.keys(ids)) if (!used.has(id)) clusters.push({ canonical: id, kind: ids[id].kind, members: [id] }); // never drop a fact
-  } else if (pooled) for (const id of Object.keys(ids)) clusters.push({ canonical: id, kind: ids[id].kind, members: [id] }); // one arm has facts: nothing to merge
+  } else for (const id of Object.keys(ids)) clusters.push({ canonical: id, kind: ids[id].kind, members: [id] }); // nothing to merge: keep every grounded fact (grade-add.mts builds on clusters), coverage stays null when not pooled
   const crit = clusters.filter((c) => DECISION_CRITICAL_KINDS.has(c.kind as any));
   for (const s of Object.keys(per)) {
     const has = (c: any) => c.members.some((id: string) => ids[id].s === s);
