@@ -18,6 +18,9 @@ describe('isTrialCheckoutHref', () => {
     expect(isTrialCheckoutHref(`${PRO_TRIAL_MONTHLY}?prefilled_email=a%40b.com`)).toBe(true);
     expect(isTrialCheckoutHref('/api/checkout/pro-credits?addon=mid&billing=monthly')).toBe(true);
     expect(isTrialCheckoutHref('https://getmindy.ai/api/checkout/pro-credits?addon=growth&billing=annual')).toBe(true);
+    // The instrumented /pricing entry point (logs checkout_started, then 302s to the payment link).
+    expect(isTrialCheckoutHref('/api/checkout/start?plan=pro-monthly')).toBe(true);
+    expect(isTrialCheckoutHref('https://getmindy.ai/api/checkout/start?plan=team-annual')).toBe(true);
   });
   it('leaves paid checkouts, credit packs and site links alone', () => {
     expect(isTrialCheckoutHref('https://buy.stripe.com/dRmfZi9UO3MS20RdpefnO0C')).toBe(false);

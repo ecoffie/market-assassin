@@ -46,6 +46,14 @@ export enum SignupEventType {
    * not a trial. The trial is the Stripe `trialing` period on a Pro/Team plan.
    */
   TRIAL_STARTED = 'trial_started',
+  /**
+   * A checkout was STARTED — the user's intent to buy reached our server (Phase 2: log each
+   * checkout step so the scorecard can see where trial-starters drop off). Fired server-side from
+   * the /checkout/<product> redirect and the /api/checkout/pro-credits and /api/checkout/team-seats
+   * routes when a Stripe Checkout Session is created. Paired with trial_started (the Stripe webhook)
+   * to measure the checkout → trial conversion gap. event_type is unconstrained TEXT — no migration.
+   */
+  CHECKOUT_STARTED = 'checkout_started',
 }
 
 // Wizard steps
@@ -511,4 +519,60 @@ export async function recordTrialStarted(
     console.error('[SignupEvent] trial_started exception:', (err as Error)?.message);
     return 'error';
   }
+}
+
+// ── Checkout step logging (Phase 2: log each checkout step after "Start Trial") ──────────────────
+//
+// Fires a checkout_started event from each server-side checkout entry point. Paired with
+// trial_started (the Stripe webhook) so the scorecard can measure the checkout → trial gap and
+// see where trial-starters drop off. One row per checkout initiation — NOT idempotent (each
+// checkout is a distinct event). Never throws; never changes the response (fire-and-forget).
+
+export type CheckoutStartedOutcome = 'recorded' | 'error' | 'skipped';
+
+/**
+ * Record a checkout_started event. The `productId` identifies which plan was being checked out
+ * (e.g. 'mindy-pro-monthly'). `metadata` carries billing interval, add-on id, the KV checkout
+ * attribution id, and the source URL when available. Never throws.
+ */
+export async function recordCheckoutStarted(
+  p: {
+    productId: string;
+    source?: string;
+    userEmail?: string | null;
+    metadata?: Record<string, unknown>;
+  },
+  opts: { db?: SupabaseClient } = {},
+): Promise<CheckoutStartedOutcome> {
+  if (!p.productId) return 'skipped';
+  try {
+    const db = opts.db ?? getSupabase();
+    const { error } = await db.from('signup_events').insert({
+      event_type: SignupEventType.CHECKOUT_STARTED,
+      status: 'success',
+      user_email: p.userEmail?.trim().toLowerCase() || null,
+      source: p.source ?? null,
+      metadata: { ...(p.metadata ?? {}), product_id: p.productId },
+    });
+    if (error) {
+      console.error('[SignupEvent] checkout_started insert failed:', error.message);
+      return 'error';
+    }
+    return 'recorded';
+  } catch (err) {
+    console.error('[SignupEvent] checkout_started exception:', (err as Error)?.message);
+    return 'error';
+  }
+}
+
+/** Fire-and-forget from a checkout entry point (after() keeps it alive past the redirect). */
+export function scheduleCheckoutStarted(
+  productId: string,
+  source?: string,
+  metadata?: Record<string, unknown>,
+  userEmail?: string | null,
+): void {
+  if (!productId) return;
+  const run = () => recordCheckoutStarted({ productId, source, metadata, userEmail }).then(() => undefined);
+  try { after(run); } catch { void run(); }
 }

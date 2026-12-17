@@ -8,11 +8,11 @@ import { ResendSendError, sendEmail, UnapprovedSenderError } from '@/lib/send-em
 import { isMindyAppSubscription } from '@/lib/billing/app-subscription-end';
 import {
   BREAKER_FAILURES, blockIsFinal, bodyToHtml, decideSend, dunningStageDue, fillPlaceholders, parseDraft, typedValuesIn,
-  actionLabels, firstNameOf, formatMoney, type Status, type Workflow,
+  actionLabels, firstNameOf, formatMoney, freeTrialNudgeDue, type Status, type Workflow,
 } from './core';
 import { readLiveState, stillRelevant, type LiveState } from './live-state';
 import {
-  bumpState, canContact, enqueue, getRow, lastActivityAt, listAllRowsSince, listAllWithStatus, logOutreach, otherRowSending, readState, recentEventTypes,
+  bumpState, canContact, distinctSolicitationsViewedBy, enqueue, getRow, lastActivityAt, listAllRowsSince, listAllWithStatus, logOutreach, otherRowSending, readState, recentEventTypes,
   setStatusFrom,
   type QueueRow,
 } from './queue';
@@ -91,6 +91,66 @@ export async function sweep(sb: SupabaseClient, stripe: Stripe, opts: { inactive
         },
       });
       if (res.inserted) report.queued.push(`inactive_14d ${email}`);
+    }
+  }
+  return report;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Free-to-Trial nudge trigger (expansion workflow). Run by code (a cron or the sweep caller), never an LLM.
+// A free user who viewed FREE_TRIAL_NUDGE_VIEWS distinct solicitations hit a value moment → enqueue a nudge row
+// so a writer can draft a trial pitch. The sender's live check (stillRelevant) closes the row the moment they
+// start a trial, and the enqueue is idempotent (one open `free_to_trial_3viewed` row per customer per month).
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface FreeTrialNudgeReport {
+  queued: string[];
+  /** Engagement read failed for this many candidates — never nudged on a guess (unknown ≠ 0). */
+  skippedUnknown: number;
+  /** Candidates with no Stripe customer: the sender cannot reach them (no portal/billing link, and prepare()
+   *  requires a stripe_customer), so they are not queued. A follow-up can email these via a non-Stripe path. */
+  skippedNoCustomer: number;
+  errors: string[];
+}
+
+export interface FreeTrialCandidate {
+  email: string;
+  /** The Stripe customer id, if the free user has one. Null when they have no Stripe record at all. */
+  stripeCustomer: string | null;
+}
+
+/**
+ * Enqueue a free-to-trial nudge for each candidate who viewed ≥ FREE_TRIAL_NUDGE_VIEWS distinct solicitations.
+ * `candidates` is the caller's free-user list (e.g. Stripe customers without a Mindy subscription); sourcing it
+ * here would couple this pure trigger to a large Stripe query, so it stays at the boundary.
+ */
+export async function queueFreeTrialNudges(
+  sb: SupabaseClient,
+  candidates: FreeTrialCandidate[],
+  now: Date = new Date(),
+): Promise<FreeTrialNudgeReport> {
+  const report: FreeTrialNudgeReport = { queued: [], skippedUnknown: 0, skippedNoCustomer: 0, errors: [] };
+  // One open nudge per free user per calendar month: the source_event_id and the open-stage unique constraint
+  // both dedupe; a new month lets a still-free user be re-nudged after a prior row was closed/rejected.
+  const monthBucket = now.toISOString().slice(0, 7);
+  for (const c of candidates) {
+    if (!c.email) continue;
+    if (!c.stripeCustomer) { report.skippedNoCustomer++; continue; }
+    try {
+      const viewed = await distinctSolicitationsViewedBy(sb, c.email, { now });
+      if (viewed === null) { report.skippedUnknown++; continue; }
+      if (!freeTrialNudgeDue(viewed)) continue;
+      const res = await enqueue(sb, {
+        workflow: 'expansion',
+        stage: 'free_to_trial_3viewed',
+        customer_email: c.email,
+        stripe_customer: c.stripeCustomer,
+        source_event_id: `free_to_trial_3viewed:${c.email.toLowerCase()}:${monthBucket}`,
+        facts: { stage: 'free_to_trial_3viewed', viewed_solicitations: viewed },
+      });
+      if (res.inserted) report.queued.push(`free_to_trial_3viewed ${c.email}`);
+    } catch (e) {
+      report.errors.push(`free_to_trial ${c.email}: ${e instanceof Error ? e.message : e}`);
     }
   }
   return report;

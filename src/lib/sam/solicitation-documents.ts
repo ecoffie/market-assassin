@@ -84,7 +84,9 @@ export type TextAvailability =
   | 'file_unavailable'
   | 'extraction_capped'
   | 'container_stub'
-  | 'unreadable_encoding';
+  | 'unreadable_encoding'
+  /** We hold the PDF but it has (almost) no text layer: a scan or image-only file. Only download_url has it. */
+  | 'no_text_layer';
 
 export interface TextWindow {
   offset: number;
@@ -223,13 +225,17 @@ function windowText(
 
   let availability: TextAvailability;
   if (total === 0) {
-    availability = opts.extractionFailed ? 'extraction_failed' : 'file_unavailable';
+    availability = opts.extractionFailed
+      ? 'extraction_failed'
+      : opts.quality === 'no_text_layer'
+        ? 'no_text_layer'
+        : 'file_unavailable';
   } else if (hasMore) {
     // "More text exists" outranks a quality verdict, so next_offset stays visible
     // and one document isn't counted as both unavailable and with-more-text.
     availability = 'partial';
   } else if (opts.quality !== 'ok') {
-    availability = opts.quality === 'container_stub' ? 'container_stub' : 'unreadable_encoding';
+    availability = opts.quality;
   } else if (opts.extractionCapped) {
     availability = 'extraction_capped';
   } else {
@@ -262,7 +268,8 @@ function summarize(
       d.text_availability === 'file_unavailable' ||
       d.text_availability === 'extraction_failed' ||
       d.text_availability === 'container_stub' ||
-      d.text_availability === 'unreadable_encoding',
+      d.text_availability === 'unreadable_encoding' ||
+      d.text_availability === 'no_text_layer',
   ).length;
   const capped = documents.filter((d) => d.text_availability === 'extraction_capped').length;
   const complete = documents.filter((d) => d.text_availability === 'complete').length;
@@ -328,7 +335,9 @@ async function toOutputDocs(
       // means the stored copy is a truncated remnant.
       const cacheTruncated = (m.charCount ?? full.length) > full.length;
 
-      const quality = classifyExtraction(full);
+      // Page count only for PDFs: it is what separates a scan from a short DOCX/XLSX.
+      const isPdf = /pdf/i.test(m.mime || '') || /\.pdf$/i.test(m.filename || '');
+      const quality = classifyExtraction(full, isPdf ? m.pageCount : null);
       const extractionCapped = full.length >= MAX_EXTRACTED_TEXT_CHARS || cacheTruncated;
 
       // textMode:'full' (main's behaviour for internal consumers) = one unbounded

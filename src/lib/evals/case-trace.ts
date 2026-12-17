@@ -25,6 +25,8 @@ export interface TraceToolCall {
   args: Record<string, unknown> | null;
   result_excerpt: string;
   truncated: boolean;
+  /** The tool's own run time (ms), when the route reported it. */
+  latency_ms?: number | null;
 }
 
 export interface CaseTrace {
@@ -66,7 +68,7 @@ export function buildCaseTrace(input: {
     case_id: input.caseId, config: input.config, run: input.run, at: (input.now ?? new Date()).toISOString(), ask: input.ask,
     tools: turn.evidence.map((e, i) => ({
       i, tool: e.tool, status: e.status, error_category: e.error_category ?? null, args: e.args ?? null,
-      result_excerpt: e.result_excerpt ?? '', truncated: !!e.truncated,
+      result_excerpt: e.result_excerpt ?? '', truncated: !!e.truncated, latency_ms: e.latency_ms ?? null,
     })),
     answer: turn.answer, engine: turn.engine ?? null, answer_model: input.answerModel, fallback: input.fallback,
     planner_model: input.plannerModel ?? null, planner_fallback: !!input.plannerFallback,

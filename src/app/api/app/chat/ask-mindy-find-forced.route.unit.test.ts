@@ -231,6 +231,23 @@ describe('CURRENT_FIND forces find_opportunities on round 1', () => {
       }
     });
 
+  it('a question about the previous answer is never forced to a tool, even when it names opportunities (#3487 review)', async () => {
+    const history = [
+      { role: 'user', content: 'We do commercial landscaping and want to work with the Army' },
+      { role: 'assistant', content: 'Here is where I see the money: 1. Fort Bragg grounds maintenance ...' },
+    ];
+    state.plannerQueue = [[]];
+    await ask('How did you rank those opportunities?', history);
+    expect(state.plannerBodies[0]?.tool_choice ?? 'auto').toBe('auto');
+    const offered = ((state.plannerBodies[0]?.tools ?? []) as Array<{ function: { name: string } }>).map((t) => t.function.name);
+    expect(offered).not.toContain('find_opportunities');
+    // The same ask with a new search keeps forcing.
+    state.plannerBodies.length = 0;
+    state.plannerQueue = [[tc('find_opportunities', { query: 'landscaping', states: ['GA'] })]];
+    await ask('How did you rank those opportunities? What about Georgia?', history);
+    expect(state.plannerBodies[0].tool_choice).not.toBe('auto');
+  });
+
   it('open-only and non-find turns are unchanged', async () => {
     state.plannerQueue = [[tc('search_sam_opportunities', { keywords: 'HVAC', state: 'TX' })]];
     await ask('Show me only open solicitations for HVAC in Texas, no recompetes');

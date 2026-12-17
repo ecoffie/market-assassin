@@ -134,6 +134,57 @@ export function bodyToHtml(body: string): string {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Free-to-Trial nudge trigger (expansion workflow).
+// A free user who has viewed FREE_TRIAL_NUDGE_VIEWS distinct solicitations has hit a value moment:
+// code enqueues a nudge row (stage `free_to_trial_3viewed`) so a writer can draft a trial pitch. The
+// threshold is on DISTINCT solicitations (the same notice viewed twice is one value signal, not two).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** `metadata.action` values that count as viewing a solicitation — a listing/detail open. Both real view
+ *  emitters log `event_type: 'tool_use'` and put the token in `metadata.action`: the map's `listing_open`
+ *  (src/app/opportunity-map/route.ts `__track('tool_use','listing_open',…)`) and the app feed's
+ *  `open_details` (AlertsPanel.tsx `trackAlertEvent('tool_use', alert, 'open_details')`). Mirrors the
+ *  `listing_open` step of analytics/journey-steps.ts. `click` is excluded: too generic on its own. */
+export const SOLICITATION_VIEW_TOKENS = ['listing_open', 'open_details'] as const;
+
+/** The value-moment threshold: a free user who viewed this many DISTINCT solicitations gets a trial nudge. */
+export const FREE_TRIAL_NUDGE_VIEWS = 3;
+
+export interface SolicitationViewEvent {
+  /** The event's `metadata.action` (NOT its event_type, which is the generic 'tool_use'). */
+  action: string | null;
+  /** The notice/opportunity id carried in the event metadata. Null/absent events do not count. */
+  noticeId: string | null;
+}
+
+/**
+ * Count the DISTINCT solicitations viewed: unique non-null notice ids on view events. The same notice
+ * viewed again is counted once. Null/absent notice ids and non-view actions are ignored.
+ * Pure: the DB read (queue.distinctSolicitationsViewedBy) maps onto this shape.
+ */
+export function distinctSolicitationsViewed(
+  events: readonly SolicitationViewEvent[],
+  viewTokens: readonly string[] = SOLICITATION_VIEW_TOKENS,
+): number {
+  const tokens = new Set(viewTokens);
+  const seen = new Set<string>();
+  for (const e of events) {
+    if (!e || !e.noticeId) continue;
+    if (!e.action || !tokens.has(e.action)) continue;
+    seen.add(e.noticeId);
+  }
+  return seen.size;
+}
+
+/**
+ * Is the free-to-trial value moment reached? Unknown (null) is NEVER "due" — never nudge on a guess
+ * (the engagement read may have failed; unknown is never zero, CLAUDE.md §5).
+ */
+export function freeTrialNudgeDue(viewedSolicitations: number | null): boolean {
+  return typeof viewedSolicitations === 'number' && viewedSolicitations >= FREE_TRIAL_NUDGE_VIEWS;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Recovery triggers.
 // ─────────────────────────────────────────────────────────────────────────────
 

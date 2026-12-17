@@ -58,6 +58,11 @@ describe('groundBriefing: no invented facts', () => {
     expect(got).toHaveLength(7);
   });
 
+  it('an invented negative amount ("-$9.99M") is still a dollar finding (Codex review, PR #3496)', () => {
+    const fabricated: DailyBriefingOutput = { opportunities: [{ ...clean.opportunities![0], value: 'Obligated -$9.99M' }], teamingPlays: [] };
+    expect(groundBriefing(fabricated, evidence, agencies).invented.map((f) => `${f.kind}:${f.value}`)).toContain('dollar:-$9.99M');
+  });
+
   it('reads agency initials, incumbent lists and id-shaped tokens conservatively', () => {
     expect(agencyInitials('Department of Veterans Affairs')).toEqual(expect.arrayContaining(['va', 'dva']));
     expect(agencyInitials('Department of Defense')).toContain('dod');
