@@ -35,25 +35,31 @@ const out: string[] = [];
 const pct = (a: number, b: number) => (b ? `${Math.round((100 * a) / b)}%` : 'n/a');
 
 out.push(`# Research coverage run: ${runDir}`, '', `Judge ${grades.judge}, judge cost ~$${Number(grades.judge_cost_usd_all_passes ?? grades.judge_cost_usd ?? 0).toFixed(2)} over all grading passes` +
-  (grades.judge_unpriced_calls ? `, ${grades.judge_unpriced_calls} judge call(s) with no price reported` : '') + '.');
+  ((grades.judge_unpriced_calls_all_passes ?? grades.judge_unpriced_calls) ? `, ${grades.judge_unpriced_calls_all_passes ?? grades.judge_unpriced_calls} judge call(s) with no price reported` : '') + '.');
 if (grades.stopped) out.push('', `**Grading stopped at its budget: ${grades.cells_left.length} cell(s) not graded.** Numbers below cover graded cells only.`);
 if (grades.unscored_rubric?.length) out.push('', `Rubric cases answered but not scored (no rubric grader yet): ${grades.unscored_rubric.length}.`);
 
 // Answer cost and errors, from the transcripts.
-out.push('', '## Arms', '', '| arm | answers | pass | fail | ungraded | answer cost | unpriced answers | errors |', '|---|---|---|---|---|---|---|---|');
+out.push('', '## Arms', '', `Answers in graded runs (${runs.join(', ')}). Not yet graded = answered but no grade (grading stopped, or not run); it is never a pass or a fail.`, '',
+  '| arm | answers | pass | fail | ungraded | not yet graded | rubric (unscored) | answer cost | unpriced answers | errors |', '|---|---|---|---|---|---|---|---|---|---|');
 const summary = summarizeArms(results, jobOf, runs);
 const armDirs = readdirSync(runDir).filter((d) => statSync(join(runDir, d)).isDirectory() && d !== 'grades-pooled.cells');
 const errors: string[] = [];
+const gradedCells = new Set(results.flatMap((c) => Object.keys(c.systems).map((a) => `${a}|${c.prompt}|${c.run}`)));
+const rubric = new Set(cases.filter((c) => c.grader === 'rubric').map((c) => c.id));
 for (const a of armDirs) {
-  let usd = 0, unpriced = 0, n = 0, err = 0;
+  let usd = 0, unpriced = 0, n = 0, err = 0, notGraded = 0, unscoredRubric = 0;
   for (const f of readdirSync(join(runDir, a)).filter((f) => /\.r\d+\.json$/.test(f))) {
+    const [, id, run] = f.match(/^(.+)\.r(\d+)\.json$/)!;
+    if (!runs.includes(run)) continue; // same runs as the verdict columns
     const t = JSON.parse(readFileSync(join(runDir, a, f), 'utf8'));
     n++;
+    if (rubric.has(id)) unscoredRubric++; else if (!gradedCells.has(`${a}|${id}|${run}`)) notGraded++;
     if (typeof t.cost_usd === 'number') usd += t.cost_usd; else unpriced++;
     if (t.error || !t.answer) { err++; errors.push(`${a} ${f.replace('.json', '')}: ${String(t.error || 'no answer').split('\n')[0].slice(0, 160)}`); }
   }
   const s = summary[a] ?? { pass: 0, fail: 0, ungraded: 0 };
-  out.push(`| ${a} | ${n} | ${s.pass} | ${s.fail} | ${s.ungraded} | $${usd.toFixed(2)} | ${unpriced} | ${err} |`);
+  out.push(`| ${a} | ${n} | ${s.pass} | ${s.fail} | ${s.ungraded} | ${notGraded} | ${unscoredRubric} | $${usd.toFixed(2)} | ${unpriced} | ${err} |`);
 }
 
 // Candidate per job.

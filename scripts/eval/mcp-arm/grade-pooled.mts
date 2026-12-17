@@ -14,9 +14,13 @@
  * Each graded cell is saved under <runDir>/grades-pooled.cells/ and reused on a re-run with the same judge and the same
  * arms, so a stopped run resumes. --budget (USD, default 20) stops before the next cell once the judge bill reaches
  * it; grades-pooled.json then says `stopped: "budget"` and lists the cells left.
+ * A saved cell is keyed by judge, grader revision, the case's grading inputs and the bytes of every answer in it, so a
+ * changed transcript or case is graded again. Judge spend of every pass goes to grades-pooled.ledger.jsonl (totals
+ * over all passes, unpriced calls included, even for cells that were not saved).
  * Usage (repo root): npx tsx scripts/eval/mcp-arm/grade-pooled.mts <runDir> [--runs 1,2,3] [--judge google/gemini-4-hydrogen|google/gemini-4-neon] [--prompts <file>] [--budget 20]
  */
-import { readFileSync, readdirSync, writeFileSync, existsSync, statSync, mkdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, existsSync, statSync, mkdirSync, appendFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { judgeBenchmark, contains, DECISION_CRITICAL_KINDS } from '../../../src/lib/chat/eval/benchmark-judge';
 import { customerInput, customerViolations } from '../../../src/lib/evals/research-coverage';
@@ -50,9 +54,27 @@ const systems = readdirSync(runDir).filter((d) => d !== 'grades-pooled.cells' &&
 const results: any[] = [];
 const cellDir = join(runDir, 'grades-pooled.cells');
 const answeredBy = (id: string, run: string) => systems.filter((s) => existsSync(join(runDir, s, `${id}.r${run}.json`)));
+/** Bump when grading logic changes, so saved cells from older code are graded again. */
+const GRADER_REVISION = 1;
+const sha = (x: string) => createHash('sha256').update(x).digest('hex');
+/**
+ * What a saved cell depends on: judge, grader revision, the case's grading inputs and every answering transcript's
+ * bytes. A regenerated transcript or a corrected question/reference changes it, so a stale grade is never reused.
+ */
+const cellKey = (p: any, run: string) => sha(JSON.stringify({
+  judgeModel, GRADER_REVISION, questionIsInput,
+  input: { prompt: p.prompt ?? null, attachments: p.attachments ?? null, reference: p.reference ?? null, grader: p.grader ?? null },
+  answers: answeredBy(p.id, run).sort().map((s) => [s, sha(readFileSync(join(runDir, s, `${p.id}.r${run}.json`), 'utf8'))]),
+}));
+/** Judge spend of every pass, kept apart from the reusable cells so a retried or discarded cell's spend still counts. */
+const ledger = join(runDir, 'grades-pooled.ledger.jsonl');
+function ledgerTotals(): { usd: number; unpriced: number } {
+  if (!existsSync(ledger)) return { usd: 0, unpriced: 0 };
+  return readFileSync(ledger, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
+    .reduce((t, e) => ({ usd: t.usd + (Number(e.cost_usd) || 0), unpriced: t.unpriced + (Number(e.unpriced) || 0) }), { usd: 0, unpriced: 0 });
+}
 
 async function gradeCell(p: any, run: string) {
-  const costBefore = cost();
   const answers = answeredBy(p.id, run).map((s) => ({ s, t: JSON.parse(readFileSync(join(runDir, s, `${p.id}.r${run}.json`), 'utf8')) }));
   const per: Record<string, any> = {};
   await Promise.all(answers.map(async ({ s, t }) => {
@@ -106,16 +128,16 @@ async function gradeCell(p: any, run: string) {
   // A cell with a judge error is not saved, so a re-run grades it again instead of keeping it ungraded.
   if (Object.values(per).some((r: any) => r.judge_error)) { console.log(`${p.id} r${run}: judge error on an answer, not saved`); return; }
   mkdirSync(cellDir, { recursive: true });
-  writeFileSync(join(cellDir, `${p.id}.r${run}.json`), JSON.stringify({ judge: judgeModel, arms: answers.map((a) => a.s).sort(), judge_cost_usd: cost() - costBefore, cell }, null, 1));
+  writeFileSync(join(cellDir, `${p.id}.r${run}.json`), JSON.stringify({ key: cellKey(p, run), cell }, null, 1));
   console.log(`${p.id} r${run}: ` + (pooled ? `pool ${clusters.length} (${crit.length} critical) ` + Object.entries(per).map(([s, r]: any) => `${s}=${r.covered}`).join(' ') : `one arm (${answers[0].s}), no pool`));
 }
 
-/** A saved cell is reused only when the judge and the set of arms that answered are unchanged. */
-function savedCell(id: string, run: string): { cell: any; judge_cost_usd: number } | null {
-  const f = join(cellDir, `${id}.r${run}.json`);
+/** A saved cell is reused only when nothing it was graded from has changed (cellKey). */
+function savedCell(p: any, run: string): any | null {
+  const f = join(cellDir, `${p.id}.r${run}.json`);
   if (!existsSync(f)) return null;
   const c = JSON.parse(readFileSync(f, 'utf8'));
-  return c.judge === judgeModel && JSON.stringify(c.arms) === JSON.stringify(answeredBy(id, run).sort()) ? { cell: c.cell, judge_cost_usd: Number(c.judge_cost_usd) || 0 } : null;
+  return c.key === cellKey(p, run) ? c.cell : null;
 }
 
 // A case marked grader 'rubric' (docs/benchmarks/research-coverage) may rightly answer with no tools, so tool-backed
@@ -123,14 +145,20 @@ function savedCell(id: string, run: string): { cell: any; judge_cost_usd: number
 // Cells nobody answered are in neither list.
 const { grade: cells, unscored } = cellsToGrade(prompts, runs, (id, r) => answeredBy(id, r).length > 0);
 const left: string[] = [];
-let reused = 0, reusedCost = 0;
+let reused = 0;
 for (const [p, r] of cells) {
-  const saved = savedCell(p.id, r);
-  if (saved) { results.push(saved.cell); reused++; reusedCost += saved.judge_cost_usd; continue; }
+  const saved = savedCell(p, r);
+  if (saved) { results.push(saved); reused++; continue; }
   if (cost() >= budget) { left.push(`${p.id} r${r}`); continue; }
-  await gradeCell(p, r); // one cell at a time: ~14 judge calls each, under the rate limit
+  const [c0, u0] = [cost(), unpriced()];
+  try {
+    await gradeCell(p, r); // one cell at a time: ~14 judge calls each, under the rate limit
+  } finally {
+    appendFileSync(ledger, JSON.stringify({ at: new Date().toISOString(), judge: judgeModel, cell: `${p.id} r${r}`, cost_usd: cost() - c0, unpriced: unpriced() - u0 }) + '\n');
+  }
 }
+const all = ledgerTotals();
 if (unscored.length) console.log(`unscored (needs a rubric grader): ${unscored.length} cells: ${unscored.join(', ')}`);
-writeFileSync(join(runDir, 'grades-pooled.json'), JSON.stringify({ judge: judgeModel, judge_cost_usd: cost(), judge_cost_usd_all_passes: cost() + reusedCost, judge_unpriced_calls: unpriced(), runs, results, ...(unscored.length ? { unscored_rubric: unscored } : {}), ...(left.length ? { stopped: 'budget', cells_left: left } : {}) }, null, 1));
-console.log(`graded ${results.length - reused} cells, reused ${reused} saved cells; judge cost this run ~$${cost().toFixed(2)}, all passes ~$${(cost() + reusedCost).toFixed(2)}` + (unpriced() ? `; ${unpriced()} call(s) with no price reported (not in the cost)` : ''));
+writeFileSync(join(runDir, 'grades-pooled.json'), JSON.stringify({ judge: judgeModel, judge_cost_usd: cost(), judge_cost_usd_all_passes: all.usd, judge_unpriced_calls: unpriced(), judge_unpriced_calls_all_passes: all.unpriced, runs, results, ...(unscored.length ? { unscored_rubric: unscored } : {}), ...(left.length ? { stopped: 'budget', cells_left: left } : {}) }, null, 1));
+console.log(`graded ${results.length - reused} cells, reused ${reused} saved cells; judge cost this run ~$${cost().toFixed(2)}, all passes ~$${all.usd.toFixed(2)}` + (all.unpriced ? `; ${all.unpriced} call(s) over all passes with no price reported (not in the cost)` : ''));
 if (left.length) { console.log(`budget $${budget} reached: ${left.length} cell(s) not graded. Re-run with the same command (saved cells are reused) and a --budget for the rest.`); process.exit(3); }
