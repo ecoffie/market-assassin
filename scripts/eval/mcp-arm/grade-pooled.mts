@@ -9,13 +9,19 @@
  *     contracting officer/contact, eligibility gate.
  * Plus, per answer: deterministic ungrounded figures/contacts (benchmark-grade.ts factViolations) and invented
  * entities (benchmark-judge.ts, baseline null). Judge: Gemini 4 Neon via OpenRouter (not a candidate).
- * Usage (repo root): npx tsx scripts/eval/mcp-arm/grade-pooled.mts <runDir> [--runs 1,2,3] [--judge google/gemini-4-hydrogen|google/gemini-4-neon] [--prompts <file>]
+ * Only cells with at least one answer on disk are graded. A cell answered by one arm gets its per-answer checks but no
+ * pool (coverage needs two or more arms; with one it would always read 100%), so its pool fields are null.
+ * Each graded cell is saved under <runDir>/grades-pooled.cells/ and reused on a re-run with the same judge and the same
+ * arms, so a stopped run resumes. --budget (USD, default 20) stops before the next cell once the judge bill reaches
+ * it; grades-pooled.json then says `stopped: "budget"` and lists the cells left.
+ * Usage (repo root): npx tsx scripts/eval/mcp-arm/grade-pooled.mts <runDir> [--runs 1,2,3] [--judge google/gemini-4-hydrogen|google/gemini-4-neon] [--prompts <file>] [--budget 20]
  */
-import { readFileSync, readdirSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, existsSync, statSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { judgeBenchmark, contains, DECISION_CRITICAL_KINDS } from '../../../src/lib/chat/eval/benchmark-judge';
 import { customerInput, customerViolations } from '../../../src/lib/evals/research-coverage';
-import { makeJudge, EXTRACT, EXTRACT_SCHEMA, MERGE, MERGE_SCHEMA } from './grade-lib.mjs';
+import { cellsToGrade, needsMerge } from '../../../src/lib/evals/pooled-grading';
+import { makeJudge, EXTRACT, EXTRACT_WITH_INPUT, EXTRACT_SCHEMA, MERGE, MERGE_SCHEMA } from './grade-lib.mjs';
 
 const runDir = process.argv[2];
 const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -35,17 +41,19 @@ function loadPrompts(path: string | undefined, fixtureDir: string): { prompts: a
   return { prompts: j.held_out_questions ?? j.prompts ?? [], questionIsInput: j.question_counts_as_customer_input === true };
 }
 const { prompts, questionIsInput } = loadPrompts(arg('prompts', ''), FIX);
-const { rawCreate, shim, cost } = makeJudge(judgeModel);
+const budget = Number(arg('budget', '20'));
+if (!(budget > 0)) { console.error('--budget must be a positive number of USD'); process.exit(2); }
+const { rawCreate, shim, cost, unpriced } = makeJudge(judgeModel);
 
 const evidenceOf = (t: any) => t.tool_calls.map((c: any) => `[${c.tool}] ${c.result_excerpt}`).join('\n\n');
-const systems = readdirSync(runDir).filter((d) => statSync(join(runDir, d)).isDirectory());
+const systems = readdirSync(runDir).filter((d) => d !== 'grades-pooled.cells' && statSync(join(runDir, d)).isDirectory()); // the saved-cell folder is not an arm
 const results: any[] = [];
+const cellDir = join(runDir, 'grades-pooled.cells');
+const answeredBy = (id: string, run: string) => systems.filter((s) => existsSync(join(runDir, s, `${id}.r${run}.json`)));
 
 async function gradeCell(p: any, run: string) {
-  const answers = systems.map((s) => {
-    const f = join(runDir, s, `${p.id}.r${run}.json`);
-    return existsSync(f) ? { s, t: JSON.parse(readFileSync(f, 'utf8')) } : null;
-  }).filter(Boolean) as Array<{ s: string; t: any }>;
+  const costBefore = cost();
+  const answers = answeredBy(p.id, run).map((s) => ({ s, t: JSON.parse(readFileSync(join(runDir, s, `${p.id}.r${run}.json`), 'utf8')) }));
   const per: Record<string, any> = {};
   await Promise.all(answers.map(async ({ s, t }) => {
     const row: any = { system: s, cost_usd: t.cost_usd, seconds: t.seconds, tools: t.tool_calls.length, words: (t.answer || '').split(/\s+/).filter(Boolean).length };
@@ -56,9 +64,14 @@ async function gradeCell(p: any, run: string) {
     const input = customerInput(Array.isArray(t.turns) ? { ...p, prompt: t.turns.join('\n\n') } : p, attach, questionIsInput);
     row.ungrounded = customerViolations(t.answer, ev, input);
     try {
-      const ex = await rawCreate({ system: EXTRACT, schema: EXTRACT_SCHEMA, content: `ANSWER:\n${t.answer}\n\nTOOL RESULTS:\n${ev || '(no tools called)'}` });
-      row.facts = (ex.facts ?? []).filter((f: any) => f.supported && contains(ev, f.evidence_quote)).map((f: any) => ({ fact: f.fact, kind: f.kind }));
-      row.claimed_unsupported = (ex.facts ?? []).filter((f: any) => !(f.supported && contains(ev, f.evidence_quote))).length;
+      // For a prompt file that opts in, the customer's own input (question, attached file, public reference) also
+      // supports a fact, so an answer that repeats it is not counted as claiming something unsupported.
+      const withInput = questionIsInput && !!input.stated;
+      const content = `ANSWER:\n${t.answer}\n\nTOOL RESULTS:\n${ev || '(no tools called)'}` + (withInput ? `\n\nCUSTOMER INPUT:\n${input.stated}` : '');
+      const ex = await rawCreate({ system: withInput ? EXTRACT_WITH_INPUT : EXTRACT, schema: EXTRACT_SCHEMA, content });
+      const src = withInput ? `${ev}\n\n${input.stated}` : ev;
+      row.facts = (ex.facts ?? []).filter((f: any) => f.supported && contains(src, f.evidence_quote)).map((f: any) => ({ fact: f.fact, kind: f.kind }));
+      row.claimed_unsupported = (ex.facts ?? []).filter((f: any) => !(f.supported && contains(src, f.evidence_quote))).length;
       const j = await judgeBenchmark({ ask: { answer: t.answer, evidence: ev, attachments: input.stated }, baseline: null }, { client: shim, model: judgeModel, answeringModel: t.model });
       row.invented = j.invented_entities;
     } catch (e: any) { row.judge_error = e.message; row.facts = row.facts ?? []; }
@@ -70,7 +83,8 @@ async function gradeCell(p: any, run: string) {
   const lines: string[] = [];
   for (const s of Object.keys(per)) per[s].facts.forEach((f: any, i: number) => { const id = `${s}#${i}`; ids[id] = { s, kind: f.kind }; lines.push(`${id} | ${f.kind} | ${f.fact}`); });
   const clusters: Array<{ canonical: string; kind: string; members: string[] }> = [];
-  if (lines.length) {
+  const pooled = answers.length >= 2; // one arm alone has nothing to be compared with
+  if (pooled && needsMerge(Object.fromEntries(Object.entries(per).map(([s, r]: any) => [s, r.facts.length])))) {
     const m = await rawCreate({ system: MERGE, schema: MERGE_SCHEMA, content: lines.join('\n') });
     const used = new Set<string>();
     for (const c of m.clusters ?? []) {
@@ -79,26 +93,44 @@ async function gradeCell(p: any, run: string) {
       if (members.length) clusters.push({ canonical: c.canonical, kind: c.kind, members });
     }
     for (const id of Object.keys(ids)) if (!used.has(id)) clusters.push({ canonical: id, kind: ids[id].kind, members: [id] }); // never drop a fact
-  }
+  } else if (pooled) for (const id of Object.keys(ids)) clusters.push({ canonical: id, kind: ids[id].kind, members: [id] }); // one arm has facts: nothing to merge
   const crit = clusters.filter((c) => DECISION_CRITICAL_KINDS.has(c.kind as any));
   for (const s of Object.keys(per)) {
     const has = (c: any) => c.members.some((id: string) => ids[id].s === s);
-    Object.assign(per[s], { pool: clusters.length, covered: clusters.filter(has).length, pool_critical: crit.length, covered_critical: crit.filter(has).length });
+    if (pooled) Object.assign(per[s], { pool: clusters.length, covered: clusters.filter(has).length, pool_critical: crit.length, covered_critical: crit.filter(has).length });
+    else Object.assign(per[s], { pool: null, covered: null, pool_critical: null, covered_critical: null, grounded_facts: per[s].facts.length });
     delete per[s].facts;
   }
-  results.push({ prompt: p.id, run, clusters, systems: per });
-  console.log(`${p.id} r${run}: pool ${clusters.length} (${crit.length} critical) ` + Object.entries(per).map(([s, r]: any) => `${s}=${r.covered}`).join(' '));
+  const cell = { prompt: p.id, run, clusters, systems: per };
+  results.push(cell);
+  // A cell with a judge error is not saved, so a re-run grades it again instead of keeping it ungraded.
+  if (Object.values(per).some((r: any) => r.judge_error)) { console.log(`${p.id} r${run}: judge error on an answer, not saved`); return; }
+  mkdirSync(cellDir, { recursive: true });
+  writeFileSync(join(cellDir, `${p.id}.r${run}.json`), JSON.stringify({ judge: judgeModel, arms: answers.map((a) => a.s).sort(), judge_cost_usd: cost() - costBefore, cell }, null, 1));
+  console.log(`${p.id} r${run}: ` + (pooled ? `pool ${clusters.length} (${crit.length} critical) ` + Object.entries(per).map(([s, r]: any) => `${s}=${r.covered}`).join(' ') : `one arm (${answers[0].s}), no pool`));
 }
 
-const cells: Array<[any, string]> = [];
-for (const r of runs) for (const p of prompts) cells.push([p, r]);
+/** A saved cell is reused only when the judge and the set of arms that answered are unchanged. */
+function savedCell(id: string, run: string): { cell: any; judge_cost_usd: number } | null {
+  const f = join(cellDir, `${id}.r${run}.json`);
+  if (!existsSync(f)) return null;
+  const c = JSON.parse(readFileSync(f, 'utf8'));
+  return c.judge === judgeModel && JSON.stringify(c.arms) === JSON.stringify(answeredBy(id, run).sort()) ? { cell: c.cell, judge_cost_usd: Number(c.judge_cost_usd) || 0 } : null;
+}
+
 // A case marked grader 'rubric' (docs/benchmarks/research-coverage) may rightly answer with no tools, so tool-backed
 // fact counts would misread it: it is listed as unscored, never as a pass or a fail, until its rubric grader exists.
-const unscored: string[] = [];
+// Cells nobody answered are in neither list.
+const { grade: cells, unscored } = cellsToGrade(prompts, runs, (id, r) => answeredBy(id, r).length > 0);
+const left: string[] = [];
+let reused = 0, reusedCost = 0;
 for (const [p, r] of cells) {
-  if (p.grader === 'rubric') { unscored.push(`${p.id} r${r}`); continue; }
+  const saved = savedCell(p.id, r);
+  if (saved) { results.push(saved.cell); reused++; reusedCost += saved.judge_cost_usd; continue; }
+  if (cost() >= budget) { left.push(`${p.id} r${r}`); continue; }
   await gradeCell(p, r); // one cell at a time: ~14 judge calls each, under the rate limit
 }
 if (unscored.length) console.log(`unscored (needs a rubric grader): ${unscored.length} cells: ${unscored.join(', ')}`);
-writeFileSync(join(runDir, 'grades-pooled.json'), JSON.stringify({ judge: judgeModel, judge_cost_usd: cost(), runs, results, ...(unscored.length ? { unscored_rubric: unscored } : {}) }, null, 1));
-console.log(`done, judge cost ~$${cost().toFixed(2)}`);
+writeFileSync(join(runDir, 'grades-pooled.json'), JSON.stringify({ judge: judgeModel, judge_cost_usd: cost(), judge_cost_usd_all_passes: cost() + reusedCost, judge_unpriced_calls: unpriced(), runs, results, ...(unscored.length ? { unscored_rubric: unscored } : {}), ...(left.length ? { stopped: 'budget', cells_left: left } : {}) }, null, 1));
+console.log(`graded ${results.length - reused} cells, reused ${reused} saved cells; judge cost this run ~$${cost().toFixed(2)}, all passes ~$${(cost() + reusedCost).toFixed(2)}` + (unpriced() ? `; ${unpriced()} call(s) with no price reported (not in the cost)` : ''));
+if (left.length) { console.log(`budget $${budget} reached: ${left.length} cell(s) not graded. Re-run with the same command (saved cells are reused) and a --budget for the rest.`); process.exit(3); }

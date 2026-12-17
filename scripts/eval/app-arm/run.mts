@@ -20,6 +20,7 @@
  * prove its engine; evidence is every turn's tool results; cost is the session's (unmeasured if any turn's is).
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { alreadySpent } from '../../../src/lib/evals/pooled-grading';
 import { join, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -58,7 +59,10 @@ for (const p of todo) caseTurns(p, byId);
 /** The notice that proves the configured engine answered (route.ts: research turns add engine:research_mode, harness turns engine:harness). */
 const engineNotice = (config: string) => (config.endsWith('-harness') ? 'engine:harness' : config.startsWith('research-') ? 'engine:research_mode' : null);
 
-let spent = 0;
+// --budget covers the whole run N: a re-run that resumes it starts from what the transcripts already written cost.
+const prior = alreadySpent(configs.flatMap((c) => todo.map((p) => join(outDir, c, `${p.id}.r${runNo}.json`))).filter((f) => existsSync(f)).map((f) => JSON.parse(readFileSync(f, 'utf8'))));
+let spent = prior.usd;
+if (prior.usd || prior.unpriced) console.log(`resuming run ${runNo}: $${prior.usd.toFixed(2)} already spent${prior.unpriced ? `, ${prior.unpriced} answer(s) with no price (not counted)` : ''}`);
 async function runOne(config: string, p: any) {
   const file = join(outDir, config, `${p.id}.r${runNo}.json`);
   if (existsSync(file)) return;

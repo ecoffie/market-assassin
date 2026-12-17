@@ -21,6 +21,7 @@
  *            accepted (at most 2 continuations, never for a confirmed zero), a status section, one claim-check rewrite.
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { alreadySpent } from '../../../src/lib/evals/pooled-grading';
 import { join, dirname } from 'node:path';
 import { DEPTH_METHOD, requirementsFor, evidenceStatus, continuation, statusSection } from './harness-pilot.mjs';
 import { requirementsForV2, promptRequirementsV2, statusV2, continuationV2, finalStepV2, claimFixV2 } from './harness-v2.mjs';
@@ -58,7 +59,11 @@ function loadPrompts(path: string | undefined, fixtureDir: string): any[] {
 const prompts = loadPrompts(arg('prompts'), FIX).filter((p: any) => !only || only.includes(p.id));
 const files: Record<string, string> = { 'files/larkspur-capability-statement.txt': readFileSync(join(FIX, 'files/larkspur-capability-statement.txt'), 'utf8') };
 
-let spent = 0;
+// --budget covers the whole run N: a re-run that resumes it starts from what the transcripts already written cost.
+const sysDirOf = (s: Sys) => (arm === 'natural' ? s.id : `${s.id}+${arm}`);
+const prior = alreadySpent(systems.flatMap((s) => prompts.map((p: any) => join(outDir, sysDirOf(s), `${p.id}.r${runNo}.json`))).filter((f) => existsSync(f)).map((f) => JSON.parse(readFileSync(f, 'utf8'))));
+let spent = prior.usd;
+if (prior.usd || prior.unpriced) console.log(`resuming run ${runNo}: $${prior.usd.toFixed(2)} already spent${prior.unpriced ? `, ${prior.unpriced} answer(s) with no price (not counted)` : ''}`);
 
 async function mcpSession() {
   const h = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: bearer(process.env.MINDY_MCP_API_KEY) };
@@ -103,7 +108,7 @@ async function chat(sys: Sys, messages: any[], tools: any[]) {
 const stripReasoning = (text: string) => text.replace(/<reasoning>[\s\S]*?<\/reasoning>/g, '').trim();
 
 async function runOne(sys: Sys, p: any) {
-  const sysDir = arm === 'natural' ? sys.id : `${sys.id}+${arm}`;
+  const sysDir = sysDirOf(sys);
   const file = `${outDir}/${sysDir}/${p.id}.r${runNo}.json`;
   if (existsSync(file)) return;
   if (spent >= budget) { console.log(`budget reached, skip ${sysDir} ${p.id}`); return; }
