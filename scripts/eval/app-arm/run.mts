@@ -19,7 +19,8 @@
  * first, in one chat session with the history the app would send, and grades only the last answer. Every turn must
  * prove its engine; evidence is every turn's tool results; cost is the session's (unmeasured if any turn's is).
  */
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { alreadySpent, carryAttempts, type AttemptCost } from '../../../src/lib/evals/pooled-grading';
 import { join, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -72,14 +73,28 @@ function engineError(config: string, notices: readonly string[], model: string |
   return null;
 }
 
-let spent = 0;
+// Every transcript of this run N in an arm's folder, whatever --only selects now: the budget is the run's, not the selection's.
+function savedRunFiles(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => f.endsWith(`.r${runNo}.json`)).map((f) => join(dir, f));
+}
+// An unreadable saved transcript (for example a run stopped mid-write) is asked again later; its cost is unknown, never 0.
+function readSavedCost(f: string): AttemptCost {
+  try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return { cost_usd: null }; }
+}
+// --budget covers the whole run N: a re-run that resumes it starts from what every transcript already written for run N cost.
+const prior = alreadySpent(configs.flatMap((c) => savedRunFiles(join(outDir, c))).map(readSavedCost));
+let spent = prior.usd;
+if (prior.usd || prior.unpriced) console.log(`resuming run ${runNo}: $${prior.usd.toFixed(2)} already spent${prior.unpriced ? `, ${prior.unpriced} answer(s) with no price (not counted)` : ''}`);
 async function runOne(config: string, p: any) {
   const file = join(outDir, config, `${p.id}.r${runNo}.json`);
+  let earlier: ReturnType<typeof carryAttempts> | null = null;
   // Resume: a saved answer is kept; a saved error (for example a stopped run) is asked again.
   if (existsSync(file)) {
     let prior: any = null;
     try { prior = JSON.parse(readFileSync(file, 'utf8')); } catch { /* unreadable: ask again */ }
     if (prior && !prior.error) return;
+    earlier = carryAttempts(prior);
     console.log(`${config} ${p.id}: re-asking (saved ${prior ? `error: ${String(prior.error).slice(0, 80)}` : 'file unreadable'})`);
   }
   if (spent >= budget) { console.log(`budget reached, skip ${config} ${p.id}`); return; }
@@ -120,7 +135,7 @@ async function runOne(config: string, p: any) {
     id: p.id, run: Number(runNo), arm: 'app', system: config, model: answerModel, connector: host,
     answer: m.answer, turns: msgs.length > 1 ? msgs : undefined,
     tool_calls: evidence.map((e) => ({ tool: e.tool, args: e.args, tool_error: e.status !== 'success', result_excerpt: e.result_excerpt, truncated: !!e.truncated })),
-    rounds: null, input_tokens: promptTokens, output_tokens: completionTokens, cost_usd: cost,
+    rounds: null, input_tokens: promptTokens, output_tokens: completionTokens, cost_usd: cost, ...(earlier ?? {}),
     // Time to first token is the graded (last) turn's; seconds is the whole session's wall time.
     ttft_ms: m.ttft_ms, seconds: Math.round((msgs.length > 1 || lastTotalMs === null ? Date.now() - t0 : lastTotalMs) / 1000),
     notices: m.notices, usage_events: usageEvents, error, run_date: new Date().toISOString().slice(0, 10),

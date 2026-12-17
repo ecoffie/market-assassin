@@ -49,6 +49,10 @@ export const EXTRACT = [
   '- evidence_quote: when supported, a short span copied EXACTLY from the tool results that shows it (otherwise empty).',
   'General advice, opinions and how-to steps are not facts. At most 25 facts, most decision-relevant first.',
 ].join('\n');
+/** EXTRACT for a prompt file whose customer input counts (question, attached file, public reference). */
+export const EXTRACT_WITH_INPUT = EXTRACT
+  .replace('- supported: true only if the TOOL RESULTS contain it;', '- supported: true only if the TOOL RESULTS or the CUSTOMER INPUT contain it;')
+  .replace('copied EXACTLY from the tool results that shows it', 'copied EXACTLY from the tool results or the customer input that shows it');
 export const EXTRACT_SCHEMA = { type: 'object', additionalProperties: false, required: ['facts'], properties: { facts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['fact', 'kind', 'supported', 'evidence_quote'], properties: { fact: { type: 'string' }, kind: { type: 'string', enum: KINDS }, supported: { type: 'boolean' }, evidence_quote: { type: 'string' } } } } } };
 export const MERGE = [
   'You merge lists of facts about one federal contracting question into one list without duplicates.',
