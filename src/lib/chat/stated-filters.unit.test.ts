@@ -96,3 +96,43 @@ describe('guardUnstatedCities (2026-11-15 map-view Birmingham defect)', () => {
     expect(guardUnstatedCities('not json', VIEW)).toEqual({ args: 'not json', removed: [] });
   });
 });
+
+describe('military installations imply their state (P9 study 2026-12-16: Fort Cavazos ran nationwide)', () => {
+  const cases: Array<[string, string]> = [
+    ['HVAC work at Fort Cavazos', 'TX'], ['HVAC work at Ft.Cavazos', 'TX'], ['Janitorial at Ft. Novosel', 'AL'], ['roofing at Fort Gregg-Adams', 'VA'],
+    ['grounds work at Fort Johnson', 'LA'], ['IT at Fort Eisenhower', 'GA'], ['paving at fort moore', 'GA'],
+    ['HVAC at Joint Base Lewis-McChord', 'WA'], ['IT at Wright-Patterson Air Force Base', 'OH'], ['HVAC at Wright-Patterson', 'OH'],
+    ['Robins AFB custodial', 'GA'], ['Tinker, Hill, and Robins AFBs', 'GA'], ['MacDill AFB', 'FL'], ['custodial at MacDill', 'FL'],
+    ['Fort Detrick lab support', 'MD'], ['Fort Barfoot range work', 'VA'], ['Fort George Meade cyber', 'MD'],
+    ['HVAC work at Fort Campbell', 'KY'], ['HVAC work at Fort Campbell', 'TN'],
+    ['Naval Air Station Patuxent River IT support', 'MD'], ['Naval Air Station Oceana roofing', 'VA'],
+    ['Marine Corps Air Station Cherry Point HVAC', 'NC'], ['Marine Corps Base Hawaii janitorial', 'HI'],
+    ['NSA Bethesda facilities', 'MD'], ['Naval Support Activity Mechanicsburg', 'PA'],
+    ['work at JBPHH', 'HI'], ['Hickam AFB fuel systems', 'HI'], ['JBMDL facilities', 'NJ'], ['JBLE support', 'VA'],
+    ['JBAB custodial', 'DC'], ['Bolling AFB', 'DC'],
+    ['NSWC Indian Head energetics', 'MD'], ['NSWC Crane electronics', 'IN'], ['Little Rock AFB HVAC', 'AR'],
+    ['Naval Submarine Base New London', 'CT'], ['Subase New London', 'CT'],
+    ['Portsmouth Naval Shipyard', 'ME'], ['Portsmouth Naval Shipyard', 'NH'],
+  ];
+  it.each(cases)('%s keeps state=%s', (text, st) => {
+    const raw = JSON.stringify({ state: st });
+    expect(guardUnstatedStates(raw, text)).toEqual({ args: raw, removed: [] });
+  });
+  it('still drops a state no installation, city or name implies', () => {
+    expect(guardUnstatedStates(JSON.stringify({ state: 'VA' }), 'HVAC work at Fort Cavazos').removed).toEqual(['state=VA']);
+    expect(guardUnstatedStates(JSON.stringify({ state: 'VA' }), 'HVAC work at Fort Campbell').removed).toEqual(['state=VA']);
+  });
+  it('needs the whole name: a word inside another word never counts', () => {
+    expect(impliedStates('Hilltop AFBX roofing').has('UT')).toBe(false);
+  });
+  it('does not read "ft" as "Fort" in measurement units (sq ft hood, ft sill, ft drum)', () => {
+    expect(impliedStates('500 sq ft hood replacement for a federal building').has('TX')).toBe(false);
+    expect(impliedStates('500 sq. ft. hood replacement').has('TX')).toBe(false);
+    expect(impliedStates('200 sq ft drum storage').has('NY')).toBe(false);
+    expect(impliedStates('1000 ft sill replacement').has('OK')).toBe(false);
+    expect(impliedStates('10-ft drum containment').has('NY')).toBe(false);
+  });
+  it('does not treat DoD metonym "Pentagon" as VA', () => {
+    expect(guardUnstatedStates(JSON.stringify({ state: 'VA' }), 'Who won the Pentagon cloud contract?').removed).toEqual(['state=VA']);
+  });
+});

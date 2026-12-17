@@ -13,8 +13,8 @@
  */
 import { readFileSync, readdirSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { factViolations } from '../../../src/lib/chat/eval/benchmark-grade';
 import { judgeBenchmark, contains, DECISION_CRITICAL_KINDS } from '../../../src/lib/chat/eval/benchmark-judge';
+import { customerInput, customerViolations } from '../../../src/lib/evals/research-coverage';
 import { makeJudge, EXTRACT, EXTRACT_SCHEMA, MERGE, MERGE_SCHEMA } from './grade-lib.mjs';
 
 const runDir = process.argv[2];
@@ -27,12 +27,14 @@ const judgeModel = arg('judge', 'google/gemini-4-hydrogen');
 const FIX = join(dirname(new URL(import.meta.url).pathname), '../../../tests/fixtures/claude-mcp-baseline');
 const attach = readFileSync(join(FIX, 'files/larkspur-capability-statement.txt'), 'utf8');
 /** Prompts: the B-prompt fixture, or with --prompts a file holding `held_out_questions` (the frozen set) or `prompts`. */
-function loadPrompts(path: string | undefined, fixtureDir: string): any[] {
-  if (!path) return JSON.parse(readFileSync(join(fixtureDir, 'prompts.json'), 'utf8')).prompts.filter((p: any) => /^B\d+$/.test(p.id));
+function loadPrompts(path: string | undefined, fixtureDir: string): { prompts: any[]; questionIsInput: boolean } {
+  if (!path) return { prompts: JSON.parse(readFileSync(join(fixtureDir, 'prompts.json'), 'utf8')).prompts.filter((p: any) => /^B\d+$/.test(p.id)), questionIsInput: false };
   const j = JSON.parse(readFileSync(path, 'utf8'));
-  return j.held_out_questions ?? j.prompts ?? [];
+  // Only a file that opts in (docs/benchmarks/research-coverage/candidates.json) treats the question as customer input;
+  // earlier sets keep grading exactly as before, so their recorded numbers stay comparable.
+  return { prompts: j.held_out_questions ?? j.prompts ?? [], questionIsInput: j.question_counts_as_customer_input === true };
 }
-const prompts = loadPrompts(arg('prompts', ''), FIX);
+const { prompts, questionIsInput } = loadPrompts(arg('prompts', ''), FIX);
 const { rawCreate, shim, cost } = makeJudge(judgeModel);
 
 const evidenceOf = (t: any) => t.tool_calls.map((c: any) => `[${c.tool}] ${c.result_excerpt}`).join('\n\n');
@@ -50,13 +52,14 @@ async function gradeCell(p: any, run: string) {
     per[s] = row;
     if (t.error || !t.answer) { row.failed = t.error || 'no answer'; row.facts = []; return; }
     const ev = evidenceOf(t);
-    const att = (p.attachments ?? []).length ? attach : '';
-    row.ungrounded = factViolations({ answer: t.answer, evidence: ev, attachments: att });
+    // A multi-turn transcript lists every customer message (`turns`): facts the customer stated in any of them count.
+    const input = customerInput(Array.isArray(t.turns) ? { ...p, prompt: t.turns.join('\n\n') } : p, attach, questionIsInput);
+    row.ungrounded = customerViolations(t.answer, ev, input);
     try {
       const ex = await rawCreate({ system: EXTRACT, schema: EXTRACT_SCHEMA, content: `ANSWER:\n${t.answer}\n\nTOOL RESULTS:\n${ev || '(no tools called)'}` });
       row.facts = (ex.facts ?? []).filter((f: any) => f.supported && contains(ev, f.evidence_quote)).map((f: any) => ({ fact: f.fact, kind: f.kind }));
       row.claimed_unsupported = (ex.facts ?? []).filter((f: any) => !(f.supported && contains(ev, f.evidence_quote))).length;
-      const j = await judgeBenchmark({ ask: { answer: t.answer, evidence: ev, attachments: att }, baseline: null }, { client: shim, model: judgeModel, answeringModel: t.model });
+      const j = await judgeBenchmark({ ask: { answer: t.answer, evidence: ev, attachments: input.stated }, baseline: null }, { client: shim, model: judgeModel, answeringModel: t.model });
       row.invented = j.invented_entities;
     } catch (e: any) { row.judge_error = e.message; row.facts = row.facts ?? []; }
   }));
@@ -89,6 +92,13 @@ async function gradeCell(p: any, run: string) {
 
 const cells: Array<[any, string]> = [];
 for (const r of runs) for (const p of prompts) cells.push([p, r]);
-for (const [p, r] of cells) await gradeCell(p, r); // one cell at a time: ~14 judge calls each, under the rate limit
-writeFileSync(join(runDir, 'grades-pooled.json'), JSON.stringify({ judge: judgeModel, judge_cost_usd: cost(), runs, results }, null, 1));
+// A case marked grader 'rubric' (docs/benchmarks/research-coverage) may rightly answer with no tools, so tool-backed
+// fact counts would misread it: it is listed as unscored, never as a pass or a fail, until its rubric grader exists.
+const unscored: string[] = [];
+for (const [p, r] of cells) {
+  if (p.grader === 'rubric') { unscored.push(`${p.id} r${r}`); continue; }
+  await gradeCell(p, r); // one cell at a time: ~14 judge calls each, under the rate limit
+}
+if (unscored.length) console.log(`unscored (needs a rubric grader): ${unscored.length} cells: ${unscored.join(', ')}`);
+writeFileSync(join(runDir, 'grades-pooled.json'), JSON.stringify({ judge: judgeModel, judge_cost_usd: cost(), runs, results, ...(unscored.length ? { unscored_rubric: unscored } : {}) }, null, 1));
 console.log(`done, judge cost ~$${cost().toFixed(2)}`);

@@ -272,6 +272,28 @@ describe('W0-2a: the judge rubric and judge identity are in a judged run fingerp
     }
   });
 
+  it('runs graded against different benchmark reference sets get different ids; no reference dir adds nothing', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const run = await suiteWithRubric(null);
+    const prev = process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR;
+    try {
+      delete process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR;
+      const none = run(judged);
+      expect(none.settings).not.toHaveProperty('baseline_set_sha256');
+      const a = mkdtempSync(join(tmpdir(), 'ref-a-')); writeFileSync(join(a, 'B1.json'), '{"answer":"one"}');
+      const b = mkdtempSync(join(tmpdir(), 'ref-b-')); writeFileSync(join(b, 'B1.json'), '{"answer":"two"}');
+      process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR = a; const ra = run(judged);
+      process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR = b; const rb = run(judged);
+      expect(ra.settings?.baseline_set_sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(rb.id).not.toBe(ra.id);
+      expect(ra.id).not.toBe(none.id);
+    } finally {
+      if (prev === undefined) delete process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR; else process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR = prev;
+    }
+  });
+
   it('a run without --judge keeps exactly the fingerprint settings it had before W0-2a (same id)', async () => {
     const fp = (await suiteWithRubric(null))({ host: 'https://x.vercel.app' });
     // The settings main recorded for this run, key for key: nothing judge-related is added when nothing is judged.

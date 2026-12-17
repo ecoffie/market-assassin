@@ -38,6 +38,7 @@ import { getTwoFactorTokenFromRequest, verifyTwoFactorSessionToken } from '@/lib
 import {
   PRO_ANNUAL_USD, PRO_MONTHLY_USD, PRO_TRIAL_ANNUAL, PRO_TRIAL_MONTHLY,
 } from '@/components/public-site/pricing/app-plan-links';
+import { scheduleCheckoutStarted } from '@/lib/signup-events';
 
 export const dynamic = 'force-dynamic';
 
@@ -301,6 +302,14 @@ export async function POST(req: NextRequest) {
       cancel_url: `${SITE}/pricing`,
     });
     if (!session.url) return NextResponse.redirect(fallback, 303);
+    // Log the checkout initiation so the scorecard can measure the checkout → trial gap
+    // (Phase 2: log each checkout step after "Start Trial"). Fire-and-forget; never changes the redirect.
+    scheduleCheckoutStarted(`mindy-pro-${interval}`, 'pricing_pro_card', {
+      addon: addon.id,
+      billing: annual ? 'annual' : 'monthly',
+      tier,
+      stripe_session_id: session.id,
+    }, eligibility.status === 'eligible' ? eligibility.email : null);
     return NextResponse.redirect(session.url, 303);
   } catch (e) {
     console.error('[checkout:pro-credits] session create failed; falling back to the plain trial link:', e);

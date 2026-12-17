@@ -16,6 +16,16 @@ describe('parseChatStream', () => {
     expect(t.usage).toHaveLength(1);
     expect(parseChatStream(sse([{ type: 'error', message: 'boom' }])).streamError).toBe('boom');
   });
+  it('keeps each tool\'s run time and the route\'s timing marks, so a slow turn shows where its time went', () => {
+    const t = parseChatStream(sse([
+      { type: 'trace', tools: [{ tool: 'search_past_contracts', status: 'success', result_excerpt: 'x', result_chars: 1, latency_ms: 11800 }] },
+      { type: 'token', content: 'ok' },
+      { type: 'trace_usage', timings: { planner_calls: [{ start_ms: 40, ms: 900, ok: true }], answer_request_ms: 12900, first_model_token_ms: 13600 } },
+    ]));
+    expect(t.evidence[0].latency_ms).toBe(11800);
+    expect(t.usage[0]).toMatchObject({ timings: { answer_request_ms: 12900, first_model_token_ms: 13600 } });
+    expect(parseChatStream(sse([{ type: 'trace', tools: [{ tool: 'a', status: 'success' }] }])).evidence[0].latency_ms).toBeNull();
+  });
   it('a turn_failed event marks the turn failed even though the apology arrives as tokens', () => {
     const quota = parseChatStream(sse([{ type: 'turn_failed', reason: 'provider_quota' }, { type: 'token', content: 'I could not finish this research.' }]));
     expect(quota.streamError).toBe(PROVIDER_QUOTA_ERROR);
@@ -42,6 +52,24 @@ describe('askChat', () => {
     expect((calls[1].init.headers as Record<string, string>)['x-mi-auth-token']).toBe('tok');
     const bad = await askChat({ host: 'https://x', email: 'e', token: 't', message: 'q', sessionId: 's', fetchImpl: (async () => new Response('', { status: 401 })) as unknown as typeof fetch });
     expect(bad.error).toBe('HTTP 401');
+  });
+});
+
+describe('source ledger (multi-turn evals re-send it, as the app does)', () => {
+  it('parseChatStream keeps the answer ledger; askChat returns it and sends history sources unchanged', async () => {
+    const ledger = { v: 1, entries: [{ n: 1, id: '36C24825C0020' }] };
+    expect(parseChatStream(sse([{ type: 'sources', ledger }, { type: 'token', content: 'a' }])).ledger).toEqual(ledger);
+    expect(parseChatStream(sse([{ type: 'sources', ledger: [1] }])).ledger).toBeUndefined();
+    expect(parseChatStream(sse([{ type: 'token', content: 'a' }]))).not.toHaveProperty('ledger');
+    let body: Record<string, unknown> = {};
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      body = JSON.parse(String(init.body));
+      return new Response(sse([{ type: 'sources', ledger }, { type: 'token', content: 'ok' }]), { status: 200 });
+    }) as unknown as typeof fetch;
+    const history = [{ role: 'user' as const, content: 'q1' }, { role: 'assistant' as const, content: 'a1', sources: ledger }];
+    const t = await askChat({ host: 'https://x', email: 'e', token: 't', message: 'q2', sessionId: 's', history, fetchImpl });
+    expect(t.ledger).toEqual(ledger);
+    expect(body.history).toEqual(history);
   });
 });
 

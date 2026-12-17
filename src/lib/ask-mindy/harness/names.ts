@@ -14,13 +14,15 @@
  * A name that fails goes through the existing claim-fix rewrite: the model removes it or replaces it from the results.
  */
 
+import { evidenceFields, groundedOrderFree, lowerPlaceOfficeNames } from './grounding';
+
 const ORG_WORDS = [
   'District', 'Command', 'Center', 'Centre', 'Office', 'Base', 'Camp', 'Station', 'Depot', 'Arsenal', 'Yard', 'Shipyard',
   'Wing', 'Squadron', 'Directorate', 'Division', 'Agency', 'Program', 'Programme', 'Laboratory', 'Laboratories', 'Lab',
   'Corps', 'Activity', 'Region', 'Garrison', 'Installation', 'Hospital', 'Institute', 'Bureau', 'Service',
 ];
 const LEGAL_SUFFIX = ['Inc', 'LLC', 'L.L.C', 'Corp', 'Corporation', 'Company', 'Co', 'Ltd', 'LLP', 'LP', 'PLLC'];
-const COMPANY_SUFFIX = [...LEGAL_SUFFIX, 'Technologies', 'Solutions', 'Services', 'Systems', 'Associates', 'Partners', 'Enterprises', 'Industries', 'Holdings', 'Consulting', 'Group'];
+export const COMPANY_SUFFIX = [...LEGAL_SUFFIX, 'Technologies', 'Solutions', 'Services', 'Systems', 'Associates', 'Partners', 'Enterprises', 'Industries', 'Holdings', 'Consulting', 'Group'];
 const FIRST_WORDS = ['Fort', 'Camp', 'Joint Base', 'Naval', 'Marine Corps'];
 
 /** Words that start a sentence or a phrase in front of a name, never part of it (Codex review of #3355). */
@@ -106,7 +108,8 @@ const STATE_CODES = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS 
 /** A trailing state code is a location, not part of the name ("Fort Campbell TN", "Stennis Space Center MS"). */
 /** A contract or order number after a place ("Fort Campbell W91YTZ24P0018" in a link label; confirm run 4, r10:R1 run 2). */
 const RECORD_ID = (w: string) => /^[A-Z0-9-]{8,}$/.test(bare(w)) && /\d/.test(w) && /[A-Z]/.test(w);
-const TAIL_TOKEN = (w: string) => /&/.test(w) || STATUS_SUFFIX.has(bare(w).toUpperCase()) || STATE_CODES.has(bare(w)) || RECORD_ID(w);
+/** A trailing status, state, '&' or record-id token that pieces() trims off a name (also used by name-filters.ts). */
+export const TAIL_TOKEN = (w: string) => /&/.test(w) || STATUS_SUFFIX.has(bare(w).toUpperCase()) || STATE_CODES.has(bare(w)) || RECORD_ID(w);
 
 /**
  * The pieces of a name span to ground: a span the regex joined across a possessive ("HP Group's Camp Lejeune"), an
@@ -154,5 +157,10 @@ export function nameViolations(answer: string, grounding: string): string[] {
     const ps = pieces(n);
     return ps.length > 0 && ps.every((p) => GENERIC.has(norm(p)) || g.includes(norm(p)));
   };
-  return namesIn(answer).filter((n) => !grounded(n)).map((n) => `name not in the tool results: ${n}`);
+  // SAM's reordered office spelling ("ENGINEER DISTRICT FORT WORTH" for "Fort Worth District") grounds an office or
+  // installation name when every word of it is in one short evidence field (grounding.ts). Lower-case place-and-office
+  // names ("the fort bliss garrison") are checked too.
+  const fields = evidenceFields(grounding);
+  const names = [...new Set([...namesIn(answer), ...lowerPlaceOfficeNames(answer)])];
+  return names.filter((n) => !grounded(n) && !groundedOrderFree(n, fields)).map((n) => `name not in the tool results: ${n}`);
 }

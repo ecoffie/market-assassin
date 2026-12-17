@@ -17,3 +17,19 @@ export const SALES_URL = '/contact-sales';
 
 /** Percent off monthly-billed-for-a-year, rounded. */
 export const pctOff = (annual: number, monthly: number) => Math.round((1 - annual / (monthly * 12)) * 100);
+
+/**
+ * The four plain trial links, by an allow-listed plan key. /pricing CTAs go through
+ * GET /api/checkout/start?plan=<key> (logs checkout_started, then 302s here) instead of linking
+ * to Stripe directly, so every trial initiation is counted. Only these keys resolve: the route
+ * never redirects to a URL taken from the query.
+ */
+export const TRIAL_PLAN_LINKS = {
+  'pro-monthly': PRO_TRIAL_MONTHLY,
+  'pro-annual': PRO_TRIAL_ANNUAL,
+  'team-monthly': TEAM_TRIAL_MONTHLY,
+  'team-annual': TEAM_TRIAL_ANNUAL,
+} as const;
+export type TrialPlanKey = keyof typeof TRIAL_PLAN_LINKS;
+export const TRIAL_START_PATH = '/api/checkout/start';
+export const trialStartHref = (plan: TrialPlanKey) => `${TRIAL_START_PATH}?plan=${plan}`;

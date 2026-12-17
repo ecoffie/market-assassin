@@ -53,6 +53,13 @@ export interface UnifiedPricingProps {
    * blanket 1-credit-per-tool or a hardcoded 30. Empty if unset (legacy behavior).
    */
   initialTools?: Tool[];
+  /**
+   * Server-rendered "opportunity work-up" cost (credits), derived by the page from the
+   * public tool registry (the same source /api/mcp/catalog serves). Used only before the
+   * client-side catalog fetch resolves, so the SSR HTML and pre-hydration flash show the
+   * real per-work-up cost instead of a hardcoded fallback. Falls back to 30 if unset.
+   */
+  initialWorkupCost?: number;
 }
 
 // ---- Links (unchanged from the previous pages) ----
@@ -161,6 +168,11 @@ interface CardModel {
   pill?: string;
   note?: string;
   credits: [string, string, string];
+  /** When false the card's credit line omits the leading "+". Used for annual
+   * MCP plans, where the monthly rate is part of the 12× upfront grant, not an
+   * additive grant. Defaults to true (the "+" is shown for monthly plans and
+   * app plans, whose "credits / month" is a real monthly allowance). */
+  creditsPlus?: boolean;
   tree: [string, string][];
   secs: [string, Feature[]][];
 }
@@ -193,7 +205,7 @@ function PlanCard({ p, compact }: { p: CardModel; compact?: boolean }) {
         {p.note && <div className="subnote">{p.note}</div>}
       </div>
       <div className="credits">
-        <div className="main"><span className="ico">+</span><span><b>{p.credits[0]} {p.credits[1]}</b> <small>{p.credits[2]}</small></span></div>
+        <div className="main"><span className="ico">{p.creditsPlus === false ? '' : '+'}</span><span><b>{p.credits[0]} {p.credits[1]}</b> <small>{p.credits[2]}</small></span></div>
         <div className="tree">{p.tree.map(([a, b]) => <div key={a + b}><b>{a}</b> <span>{b}</span></div>)}</div>
       </div>
       {!compact && p.secs.map(([title, items]) => (
@@ -208,7 +220,7 @@ function PlanCard({ p, compact }: { p: CardModel; compact?: boolean }) {
   );
 }
 
-export default function UnifiedPricing({ initialTab, proCredits, teamCredits, signupCredits, forecastsLabel, faqs, mcpOnly = false, initialTools }: UnifiedPricingProps) {
+export default function UnifiedPricing({ initialTab, proCredits, teamCredits, signupCredits, forecastsLabel, faqs, mcpOnly = false, initialTools, initialWorkupCost }: UnifiedPricingProps) {
   const [tabState, setTab] = useState<PricingTab>(mcpOnly ? 'mcp' : initialTab);
   const [cmpTabState, setCmpTab] = useState<PricingTab>(mcpOnly ? 'mcp' : initialTab);
   const tab: PricingTab = mcpOnly ? 'mcp' : tabState;
@@ -251,7 +263,11 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
   const proCr = cat?.tierCredits?.pro.credits ?? proCredits;
   const teamCr = cat?.tierCredits?.teams.credits ?? teamCredits;
 
-  const workupCost = tools.length ? workupCostFrom(tools) : 30;
+  // Before the client-side catalog fetch resolves, `tools` is empty (SSR + first paint).
+  // Use the server-derived work-up cost — sourced from the same registry as the live
+  // catalog — so the pre-hydration estimate already matches, instead of snapping from
+  // a hardcoded 30 to the real ~50 on load.
+  const workupCost = tools.length ? workupCostFrom(tools) : (initialWorkupCost ?? 30);
   const searchCost = toolCr(tools, 'search_sam_opportunities', 5);
   const draftCost = toolCr(tools, 'draft_proposal', 40);
   const flagshipCost = toolCr(tools, 'generate_market_report', 100);
@@ -315,11 +331,14 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
       cta: `Get ${p.label}`,
       pill: useAnnual && pct ? `-${pct}% · Save $${fmt(save)}` : undefined,
       note: useAnnual && p.annual ? `$${fmt(p.annual.usd)}/yr · ${fmt(p.annual.credits)} credits upfront` : undefined,
-      credits: [fmt(p.creditsPerMonth), 'credits', '/ month'],
+      credits: useAnnual && p.annual
+        ? [fmt(p.creditsPerMonth), 'credits', `/ mo · incl. in ${fmt(p.annual.credits)} upfront`]
+        : [fmt(p.creditsPerMonth), 'credits', '/ month'],
+      creditsPlus: !useAnnual,
       tree: outcomes(p.creditsPerMonth),
       secs: [
         ['Included in plan', [['Every tool — public data + proprietary layer', 2], ['Charged on success only', 1], ['Top up any time · auto-recharge', 1], ['Keyless connect via browser', 1]]],
-        ['Annual bonus', [[`+${fmt(p.creditsPerMonth * 2)} bonus credits`, useAnnual ? 2 : 0, 'annual']]],
+        ['Annual bonus', [[`${fmt(p.creditsPerMonth * 2)} credits (2 months free, in upfront)`, useAnnual ? 2 : 0, 'annual']]],
         ['Enterprise', [['High-volume API / data feed', 0], ['SSO / SAML · SLA', 0]]],
       ],
     };
@@ -338,6 +357,17 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
   const PLAN_NAME: Record<string, string> = { free: 'Free', pro: 'Pro', team: 'Teams', enterprise: 'Enterprise' };
 
   const mcpCards = plans.map(mcpCard);
+
+  // The "All plans" billing toggle advertises the maximum annual discount among the plans
+  // actually shown on the page. /mcp/pricing (mcpOnly) renders only the MCP credit plans
+  // (17% annual), so it must not promise the app Team plan's 33% (TEAM_ANNUAL_PCT) — that
+  // plan is not on that page. The app /pricing surface (non-mcpOnly) still shows Team at 33%.
+  const mcpAnnualMaxPct = Math.max(
+    0,
+    ...plans.map((p) =>
+      p.annual && p.monthly.usd > 0 ? Math.round((1 - p.annual.usd / (p.monthly.usd * 12)) * 100) : 0,
+    ),
+  );
 
   // ---- Finder ----
   const perOpp = TASKS.filter((t) => picked.has(t.id)).reduce((s, t) => s + exampleCost(tools, t.tools), 0);
@@ -397,7 +427,7 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
       cols: ['Free', ...plans.map((p) => p.label), 'Enterprise'], hl: 2, rows: [
         ['Credits'],
         ['Monthly credit allowance', `${fmt(trial)} once`, ...plans.map((p) => `${fmt(p.creditsPerMonth)}/mo`), 'Custom'],
-        ['Annual bonus credits', N, ...plans.map((p) => (p.annual ? `+${fmt(p.creditsPerMonth * 2)}` : N)), 'Custom'],
+        ['Annual bonus (in upfront)', N, ...plans.map((p) => (p.annual ? `${fmt(p.creditsPerMonth * 2)}` : N)), 'Custom'],
         ['Monthly price', '$0', ...plans.map((p) => `$${fmt(p.monthly.usd)}`), 'Custom'],
         ['Annual price (per mo)', N, ...plans.map((p) => (p.annual ? `$${fmt(p.annual.usdPerMonth)}` : N)), 'Invoiced'],
         ['Tools & billing'],
@@ -496,7 +526,7 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
               <button type="button" role="tab" aria-selected={tab === 'app'} className={tab === 'app' ? 'on' : ''} onClick={() => setTab('app')}>Mindy App</button>
               <button type="button" role="tab" aria-selected={tab === 'mcp'} className={tab === 'mcp' ? 'on' : ''} onClick={() => setTab('mcp')}>MCP Credits</button>
             </div>}
-            <BillingToggle saveLabel={`Save up to ${TEAM_ANNUAL_PCT}%`} />
+            <BillingToggle saveLabel={`Save up to ${mcpOnly ? mcpAnnualMaxPct : TEAM_ANNUAL_PCT}%`} />
           </div>
         </div>
 

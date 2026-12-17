@@ -446,4 +446,28 @@ describe('research mode in the chat route', () => {
     await ask('Where can I find opportunities where no one is bidding? I want to sell HVAC where there is the least competition.');
     expect(openaiSystems.join('\n')).toContain('LEAST COMPETITION / WHERE TO START');
   });
+
+  it('emits SSE keep-alive comments while a long research step is silent so Safari/iPadOS does not drop the stream', async () => {
+    flagOn();
+    process.env.CHAT_SSE_HEARTBEAT_MS = '20';
+    try {
+      h.create.mockImplementation(async () => {
+        await new Promise((r) => setTimeout(r, 75));
+        return reply([{ type: 'text', text: 'Top 25 buyers identified.' }], 'end_turn');
+      });
+      const { POST } = await import('./route');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const res = await POST(chatRequest({ message: Q, email: EMAIL }) as any);
+      const raw = await res.text();
+      expect(raw).toContain(': keep-alive\n\n');
+      const events = raw.split('\n\n')
+        .map((f) => f.trim())
+        .filter((f) => f.startsWith('data:'))
+        .map((f) => JSON.parse(f.slice(5).trim()) as Record<string, unknown>);
+      expect(events.some((e) => e.type === 'token' && e.content === 'Top 25 buyers identified.')).toBe(true);
+      expect(events.some((e) => e.type === 'done')).toBe(true);
+    } finally {
+      delete process.env.CHAT_SSE_HEARTBEAT_MS;
+    }
+  });
 });

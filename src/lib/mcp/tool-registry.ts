@@ -402,9 +402,12 @@ const AWARD_DETAIL_TOOL_DEF = {
       'with its evidence; or state none_found with exactly what was checked). If you only have a description ' +
       '("the Navy ID card order in Millington"), first find the PIID with search_past_contracts (keyword + agency, ' +
       'e.g. keyword "identification card"), then call this. ' +
-      'record_checks: Mindy checks the record against itself (NAICS/PSC vs the work described, place of performance ' +
+      'parent_award: when the award is an order under a vehicle, compact parent-vehicle context (PIID, recipient, ' +
+      'NAICS/PSC, description, period), or status "unknown" if the parent could not be fetched; null for standalone contracts. ' +
+      'record_checks: Mindy compares record fields against each other (NAICS/PSC vs the work described, place of performance ' +
       'vs the site named, placeholder recipients, filler offer counts) and lists issues as recorded vs likely, plus the ' +
-      'fields passed through unverified. USAspending records contain errors: report an issue, never repeat a flagged value as fact. ' +
+      'fields passed through unverified. No automated conflict does not show the codes, place, or dates are right for the work ' +
+      'described; USAspending records contain errors — report an issue and never repeat an unverified value as confirmed. ' +
       'When award is null but announced_award is present, the award exists (announced by DoD; not yet in the federal award ' +
       'record): present announced_award as the award (contractor(s), announced_amount_usd, announcement_date, buying command, ' +
       'description). Its amount is the value announced on the award date (often a maximum or ceiling), not money obligated. ' +
@@ -618,7 +621,7 @@ const FORECASTS_TOOL_DEF = {
       type: 'object',
       properties: {
         naics: { type: 'string', description: 'NAICS code(s), comma-separated; ≤4 digits = prefix.' },
-        agency: { type: 'string', description: 'Agency identity — abbreviation, full name, or alias ("DoD", "Department of the Navy", "Army Corps of Engineers"). Resolved to exact source agencies, so a parent rolls up to the components we hold (DoD -> Navy/ONR/NRL/USACE; Army is represented through USACE only). SUBAGENCIES are also resolvable and return ONLY their own rows, never the parent\u2019s: USCG, CBP, FEMA, TSA, USSS, ICE, USCIS (DHS) · CMS, NIH, FDA, CDC, IHS (HHS) · IRS, BEP (Treasury) · Fish and Wildlife Service, National Park Service, Bureau of Reclamation, BLM (DOI) · Forest Service, Agricultural Marketing Service (USDA) · Federal Acquisition Service, Public Buildings Service (GSA) · NAVFAC, NAVAIR, NAVSEA (Navy, matched on buying-office code — partial coverage, some offices are unmapped) · BOP, FBI, DEA, USMS, ATF, OBDs (DOJ) · FHWA, MARAD, FAA (DOT) · OASAM (DOL). National Park Service holds only 14 forecast rows; treat it as thin, not comprehensive. A known agency we hold no forecasts for returns an honest empty result rather than a loose text match.' },
+        agency: { type: 'string', description: 'Agency identity — abbreviation, full name, or alias ("DoD", "Department of the Navy", "Army Corps of Engineers"). Resolved to exact source agencies, so a parent rolls up to the components we hold (DoD -> Navy/ONR/NRL/USACE; Army is represented through USACE only). SUBAGENCIES are also resolvable and return ONLY their own rows, never the parent\u2019s: USCG, CBP, FEMA, TSA, USSS, ICE, USCIS (DHS) · CMS, NIH, FDA, CDC, IHS (HHS) · IRS, BEP, Fiscal Service, FinCEN, TTB (Treasury) · Fish and Wildlife Service, National Park Service, Bureau of Reclamation, BLM (DOI) · Forest Service, Agricultural Marketing Service (USDA) · Federal Acquisition Service, Public Buildings Service (GSA) · NAVFAC, NAVAIR, NAVSEA (Navy, matched on buying-office code — partial coverage, some offices are unmapped) · BOP, FBI, DEA, USMS, ATF, OBDs, FPI/UNICOR, OJP (DOJ) · FHWA, MARAD, FAA (DOT) · OASAM (DOL). National Park Service holds only 14 forecast rows; treat it as thin, not comprehensive. A known agency we hold no forecasts for returns an honest empty result rather than a loose text match.' },
         state: { type: 'string', description: 'Place-of-performance state (full name matches best).' },
         set_aside: { type: 'string', description: 'Set-aside type, e.g. "8(a)", "SDVOSB".' },
         fiscal_year: { type: 'string', description: 'Fiscal year, "FY2026" or "2026".' },

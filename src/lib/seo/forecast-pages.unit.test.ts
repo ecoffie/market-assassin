@@ -10,22 +10,26 @@ const m = vi.hoisted(() => ({
   calls: [] as Array<{ filters: string[]; range: [number, number] }>,
 }));
 
-// PostgREST-shaped fake: each .range() resolves the next queued page for that request's label.
+// PostgREST-shaped fake: .range() and .limit() both resolve the next queued page for that
+// request's label. Keyset paging uses .gt() + .limit() instead of .range().
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     from: () => {
       const filters: string[] = [];
       const q: Record<string, unknown> = {};
-      for (const f of ['select', 'eq', 'neq', 'like', 'not', 'or', 'gte', 'order', 'limit']) {
+      for (const f of ['select', 'eq', 'neq', 'like', 'not', 'or', 'gte', 'order']) {
         q[f] = (...a: unknown[]) => { filters.push(`${f}:${a.map(String).join('|')}`); return q; };
       }
-      q.range = (from: number, to: number) => {
+      q.gt = (col: string, val: string) => { filters.push(`gt:${col}|${val}`); return q; };
+      const resolvePage = (from: number, to: number) => {
         m.calls.push({ filters: [...filters], range: [from, to] });
         const isDescribed = filters.some((f) => f.startsWith('like:description'));
         const idx = m.pages.findIndex((p) => ((p as { described?: boolean }).described ?? false) === isDescribed);
         const page = idx >= 0 ? m.pages.splice(idx, 1)[0] : { data: [], error: null };
         return Promise.resolve(page);
       };
+      q.range = (from: number, to: number) => resolvePage(from, to);
+      q.limit = (n: number) => { filters.push(`limit:${n}`); return resolvePage(0, n - 1); };
       return q;
     },
   }),
@@ -155,13 +159,18 @@ describe('sitemap', () => {
   const rows = (from: number, n: number, over: Partial<ForecastRow> = {}) =>
     Array.from({ length: n }, (_, k) => row({ id: id(from + k), title: `Engineering support services ${from + k}`, ...over }));
 
-  it('pages past the 1,000-row clip and never selects descriptions', async () => {
+  it('pages past the 1,000-row clip, keyset (not offset), and never selects descriptions', async () => {
     m.pages = [
       { data: rows(0, 1000), error: null }, { data: rows(1000, 1000), error: null }, { data: rows(2000, 3), error: null },
     ];
     const out = await getForecastSitemapEntries(NOW);
     expect(out).toHaveLength(2003);
-    expect(m.calls.filter((c) => !c.filters.some((f) => f.startsWith('like:'))).map((c) => c.range[0])).toEqual([0, 1000, 2000]);
+    const rowsCalls = m.calls.filter((c) => !c.filters.some((f) => f.startsWith('like:')));
+    expect(rowsCalls).toHaveLength(3); // 3 pages
+    // Keyset, not offset: first page has no gt, later pages gt the last id
+    expect(rowsCalls[0].filters.some((f) => f.startsWith('gt:'))).toBe(false);
+    expect(rowsCalls[1].filters.some((f) => f.startsWith('gt:id|'))).toBe(true);
+    expect(rowsCalls[2].filters.some((f) => f.startsWith('gt:id|'))).toBe(true);
     for (const c of m.calls) {
       const select = c.filters.find((f) => f.startsWith('select:'))!;
       expect(select).not.toMatch(/description/);

@@ -3,7 +3,8 @@
  * §3, build step 2). scripts/ask-mindy-baseline.mts --set claude-mcp-baseline does the network calls (upload the
  * synthetic attachments to the test session, ask, collect the trace evidence) and hands the result here.
  */
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { gradeDeterministic, type BenchmarkAnswer, type DeterministicGrade } from './benchmark-grade';
 import type { ToolEvidence } from './grade';
@@ -40,10 +41,37 @@ export function evidenceText(evidence: ToolEvidence[]): string {
 
 /** The stored operator transcript (baseline/<id>.json), as a gradable answer; null when not recorded yet. */
 export function loadBaseline(id: string, root = process.cwd()): BenchmarkAnswer | null {
-  const f = join(root, BENCHMARK_DIR, 'baseline', `${id}.json`);
+  // ASK_MINDY_BENCHMARK_BASELINE_DIR: reference transcripts kept OUTSIDE the repo (built from a saved arm's traces by
+  // scripts/eval/bench-baseline-from-traces.mts; they hold tool excerpts, and this repo is public). When set, it is the
+  // only place looked at, so a stale in-repo file can never stand in for the chosen reference.
+  const dir = process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR || join(root, BENCHMARK_DIR, 'baseline');
+  const f = join(dir, `${id}.json`);
   if (!existsSync(f)) return null;
   const t = JSON.parse(readFileSync(f, 'utf8')) as { answer?: string; tool_calls?: Array<{ result_excerpt?: string }> };
   return { answer: String(t.answer ?? ''), evidence: (t.tool_calls ?? []).map((c) => c.result_excerpt ?? '').join('\n') };
+}
+
+/**
+ * The reference set in ASK_MINDY_BENCHMARK_BASELINE_DIR as one hash (sorted file names and contents of its .json
+ * files), or null when the variable is unset. Two runs graded against different reference sets give different
+ * deterministic and judge verdicts, so the run fingerprint records it (Codex on #3500).
+ */
+export function baselineSetSha256(env: Record<string, string | undefined> = process.env): string | null {
+  const dir = env.ASK_MINDY_BENCHMARK_BASELINE_DIR;
+  if (!dir) return null;
+  // A mistyped or empty reference folder would grade nothing against it: the run stops here, before any paid call
+  // (the run fingerprint is built before the first case), never runs with a hash of "nothing" (Neon on #3500).
+  if (!existsSync(dir)) throw new Error(`ASK_MINDY_BENCHMARK_BASELINE_DIR does not exist: ${dir}`);
+  const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
+  if (!files.length) throw new Error(`ASK_MINDY_BENCHMARK_BASELINE_DIR holds no reference .json files: ${dir}`);
+  const h = createHash('sha256');
+  for (const f of files) h.update(`${f}\0${readFileSync(join(dir, f), 'utf8')}\0`);
+  return h.digest('hex');
+}
+
+/** The prompt's attached files as the chat upload sends them (name = file name, text = contents). */
+export function attachmentFiles(p: BenchmarkPrompt, root = process.cwd()): Array<{ name: string; text: string }> {
+  return (p.attachments ?? []).map((f) => ({ name: f.split('/').pop() ?? f, text: readFileSync(join(root, BENCHMARK_DIR, f), 'utf8') }));
 }
 
 export function attachmentText(p: BenchmarkPrompt, root = process.cwd()): string {

@@ -570,6 +570,16 @@ const nextConfig: NextConfig = {
           '/?utm_source=youtube&utm_medium=video&utm_campaign=:slug',
         permanent: false,
       },
+      // /free-course — the convenience URL for "the free course" that the home page
+      // and marketing links use. The real page is /course (src/app/course). Without
+      // this redirect /free-course 404s (a blank page). 307 (temporary) so the
+      // destination can change when the course launches (COURSE_LIVE flips to true).
+      {
+        source: '/free-course',
+        has: [{ type: 'host', value: 'getmindy.ai' }],
+        destination: '/course',
+        permanent: false,
+      },
       // Team tracking links (weekly meeting, 2026-11-30): one short, ad-free link per team member to
       // the homepage and one to pricing, e.g. getmindy.ai/go/usama and getmindy.ai/go/usama/pricing.
       // utm_content = the person, so sign-ups and trials are attributable per person in gca_attr.

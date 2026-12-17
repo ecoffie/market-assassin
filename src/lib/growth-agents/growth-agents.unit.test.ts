@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type Stripe from 'stripe';
 import {
-  agentMove, actionLabels, bodyToHtml, decideSend, dunningStageDue, fillPlaceholders, firstNameOf, formatMoney,
-  parseDraft, typedValuesIn, verifyOpsSecret,
+  agentMove, actionLabels, bodyToHtml, decideSend, distinctSolicitationsViewed, dunningStageDue, fillPlaceholders, firstNameOf, formatMoney,
+  freeTrialNudgeDue, FREE_TRIAL_NUDGE_VIEWS, parseDraft, SOLICITATION_VIEW_TOKENS, typedValuesIn, verifyOpsSecret,
 } from './core';
 import { stillRelevant, type LiveState } from './live-state';
 import { monthlyCents } from './metrics';
@@ -143,6 +143,50 @@ describe('live-state relevance (guardrail 2)', () => {
     expect(stillRelevant('expansion', 'annual_offer', base)).toBe(true);
     expect(stillRelevant('expansion', 'annual_offer', { ...base, pastDue: true })).toBe(false);
     expect(stillRelevant('expansion', 'annual_offer', { ...base, interval: 'year' })).toBe(false);
+  });
+  it('a free-to-trial nudge is relevant only while the user is still free and not past due', () => {
+    const free = { ...base, hasAppSubscription: false, interval: null };
+    expect(stillRelevant('expansion', 'free_to_trial_3viewed', free)).toBe(true); // still free → nudge
+    // started a trial → the nudge is moot, the sender closes it
+    expect(stillRelevant('expansion', 'free_to_trial_3viewed', { ...free, hasAppSubscription: true })).toBe(false);
+    // a past-due free user is not nudged to start a trial
+    expect(stillRelevant('expansion', 'free_to_trial_3viewed', { ...free, pastDue: true })).toBe(false);
+  });
+});
+
+describe('free-to-trial value moment (3 solicitations viewed)', () => {
+  // `action` is the event's metadata.action — the real emitters log event_type 'tool_use' for every view.
+  const ev = (action: string, noticeId: string | null): { action: string | null; noticeId: string | null } => ({ action, noticeId });
+  it('counts distinct solicitations: 3 unique notices → due', () => {
+    expect(distinctSolicitationsViewed([
+      ev('listing_open', 'N1'), ev('open_details', 'N2'), ev('listing_open', 'N3'),
+    ])).toBe(3);
+    expect(freeTrialNudgeDue(3)).toBe(true);
+  });
+  it('2 distinct (even with repeats) is not yet a value moment', () => {
+    expect(distinctSolicitationsViewed([
+      ev('listing_open', 'N1'), ev('listing_open', 'N1'), ev('open_details', 'N2'),
+    ])).toBe(2);
+    expect(freeTrialNudgeDue(2)).toBe(false);
+  });
+  it('the same notice viewed twice counts once', () => {
+    expect(distinctSolicitationsViewed([
+      ev('listing_open', 'N1'), ev('listing_open', 'N1'), ev('listing_open', 'N1'),
+    ])).toBe(1);
+  });
+  it('ignores non-view actions and events with no notice id', () => {
+    expect(distinctSolicitationsViewed([
+      ev('save_to_pipeline', 'N1'), ev('listing_open', null), ev('map_search', 'N2'),
+      ev('open_details', 'N3'), ev('open_details', 'N4'), ev('listing_open', 'N5'),
+    ])).toBe(3); // N3, N4, N5 only
+  });
+  it('unknown (null) is never due — never nudge on a failed read', () => {
+    expect(freeTrialNudgeDue(null)).toBe(false);
+    expect(freeTrialNudgeDue(undefined as unknown as null)).toBe(false);
+  });
+  it('the threshold and view tokens are the documented constants', () => {
+    expect(FREE_TRIAL_NUDGE_VIEWS).toBe(3);
+    expect([...SOLICITATION_VIEW_TOKENS]).toEqual(['listing_open', 'open_details']);
   });
 });
 

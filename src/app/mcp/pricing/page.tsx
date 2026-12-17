@@ -16,7 +16,7 @@ import { PRO_MONTHLY_CREDITS, TEAM_MONTHLY_CREDITS } from '@/lib/mcp/packages';
 import { SIGNUP_CREDITS } from '@/lib/mcp/credits';
 import { forecastsLabel } from '@/lib/marketing-stats';
 import { listPublicMcpTools } from '@/lib/mcp/public-catalog';
-import type { Tool } from '@/app/mcp/catalog-ui';
+import { workupCostFrom, type Tool } from '@/app/mcp/catalog-ui';
 
 /**
  * Server-rendered tool list (name + credits only) from the public registry — the
@@ -30,6 +30,11 @@ function ssrTools(): Tool[] {
     const fn = t.function as { name: string };
     return { name: fn.name, description: '', credits: (t._credits as number) ?? 0 };
   });
+}
+
+/** Work-up cost from the same registry (find_opportunities + incumbent + capable contractors). */
+function ssrWorkupCost(): number {
+  return workupCostFrom(ssrTools());
 }
 
 export const metadata: Metadata = {
@@ -49,6 +54,7 @@ export default function McpPricingPage() {
       signupCredits={SIGNUP_CREDITS}
       forecastsLabel={forecastsLabel}
       initialTools={ssrTools()}
+      initialWorkupCost={ssrWorkupCost()}
       faqs={mcpPricingFaqs({ signupCredits: SIGNUP_CREDITS, proCredits: PRO_MONTHLY_CREDITS, teamCredits: TEAM_MONTHLY_CREDITS })}
     />
   );
