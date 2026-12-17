@@ -73,15 +73,15 @@
    ]
   },
   {
-   "id": "spend-coast-guard",
+   "id": "spend-dhs",
    "area": "market-research",
    "tool": "get_agency_spending_detail",
    "args": {
-    "agency": "U.S. Coast Guard"
+    "agency": "Department of Homeland Security"
    },
    "checks": [
     "set-aside spend is never larger than the total it belongs to",
-    "office rows without a set-aside figure show unknown, not $0"
+    "the sub-agency breakdown is returned (sub_agencies non-empty) and no sub-agency row without a figure shows $0: it shows unknown"
    ]
   },
   {

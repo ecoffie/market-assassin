@@ -19,8 +19,8 @@ import LogoMarquee from '@/components/public-site/LogoMarquee';
 import NoRefundNote from '@/components/NoRefundNote';
 import { trackTrialClick } from '@/lib/ga4';
 import {
-  PRO_ANNUAL_USD, PRO_MONTHLY_USD, PRO_TRIAL_ANNUAL, PRO_TRIAL_MONTHLY, SALES_URL,
-  TEAM_ANNUAL_PER_MONTH, TEAM_ANNUAL_USD, TEAM_MONTHLY_USD, TEAM_TRIAL_ANNUAL, TEAM_TRIAL_MONTHLY, pctOff,
+  PRO_ANNUAL_USD, PRO_MONTHLY_USD, SALES_URL,
+  TEAM_ANNUAL_PER_MONTH, TEAM_ANNUAL_USD, TEAM_MONTHLY_USD, pctOff, trialStartHref,
 } from './app-plan-links';
 import { PRO_CREDIT_ADDONS, PENDING_ADDON_KEY, addonPrice, proWithAddonCheckoutHref, type ProCreditAddon } from '@/lib/billing/pro-credit-addons';
 import { TRIAL_AGAIN_URL, trialNav, trialStartedRecently } from '@/lib/billing/trial-repeat-guard';
@@ -263,7 +263,7 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
       was: annual && !addon ? `$${PRO_MONTHLY_USD}` : undefined,
       per: annual ? '/ mo, billed annually' : '/ mo, billed monthly', trial: true,
       // With extra credits picked: ONE checkout for Pro + the add-on (/api/checkout/pro-credits).
-      cta: 'Start free trial', href: addon ? proWithAddonCheckoutHref(addon, annual) : (annual ? PRO_TRIAL_ANNUAL : PRO_TRIAL_MONTHLY),
+      cta: 'Start free trial', href: addon ? proWithAddonCheckoutHref(addon, annual) : trialStartHref(annual ? 'pro-annual' : 'pro-monthly'),
       lead: 'Find and win your own contracts.', base: 'Everything you need to start',
       features: [
         ['Opportunities matched to you', <>Daily alerts and briefings for the industries, keywords and agencies you choose (industries are set by <Link href="/glossary/naics-code">NAICS codes</Link>).</>],
@@ -284,7 +284,7 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
       price: annual ? `$${fmt(TEAM_ANNUAL_PER_MONTH)}` : `$${TEAM_MONTHLY_USD}`,
       was: annual ? `$${TEAM_MONTHLY_USD}` : undefined,
       per: annual ? '/ mo, billed annually' : '/ mo, billed monthly', trial: true,
-      cta: 'Start free trial', href: annual ? TEAM_TRIAL_ANNUAL : TEAM_TRIAL_MONTHLY,
+      cta: 'Start free trial', href: trialStartHref(annual ? 'team-annual' : 'team-monthly'),
       lead: 'Win more as a team.', base: 'All Pro features, plus',
       features: [
         ['Up to 5 users', 'One plan for your whole team.'],
@@ -422,7 +422,7 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
         {(!me || me === 'free') && (
           <>
             <p className="sub">$0 today. Cancel anytime before day 14 and you won&apos;t be charged.</p>
-            <a className="cta hero-cta" href={annual ? PRO_TRIAL_ANNUAL : PRO_TRIAL_MONTHLY}
+            <a className="cta hero-cta" href={trialStartHref(annual ? 'pro-annual' : 'pro-monthly')}
               onClick={() => trackTrialClick('pro', annual ? 'annual' : 'monthly', 'hero')}>Start my free trial</a>
             <NoRefundNote style={{ margin: '8px 0 0' }} />
           </>

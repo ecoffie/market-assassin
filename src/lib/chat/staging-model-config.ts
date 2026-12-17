@@ -74,7 +74,8 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   // Eval candidates (#2970 step 2A): planner and answer on the named model, planner at reasoning 'none', the answer
   // step at the named effort. The runner treats any fallback-answered item as invalid for the candidate.
   'terra-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
-  'luna-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
+  // luna-low pins CHAT_CLAUDE_ENABLED off like luna-medium, so a preview with Claude on cannot plan its turns on Claude.
+  'luna-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
   'luna-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium' },
   'terra-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium' },
   // Benchmark Claude arms: Claude plans (CHAT_CLAUDE_ENABLED) and answers on the named model at the named effort.
@@ -84,11 +85,17 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   ...claudeArm('opus-5.5-high', 'claude-opus-5-5', 'high'),
   ...claudeArm('sonnet-5.5-medium', 'claude-sonnet-5-5', 'medium'),
   ...claudeArm('haiku-5.5-medium', 'claude-haiku-5-5', 'medium'),
+  // Top of the range (Eric 2026-12-16: "our goal is to get fable results"): the bar a cheaper standard-chat model is
+  // measured against, next to Opus. Medium matches the Opus arm; high is the effort Anthropic suggests starting Fable at.
+  ...claudeArm('fable-5.2-medium', 'claude-fable-5-2', 'medium'),
+  ...claudeArm('fable-5.2-high', 'claude-fable-5-2', 'high'),
   // Benchmark research arms (preview only): Research Mode (production's main path: Opus at the production effort) on
   // another Claude model. Only the research model changes; the preview must have ASK_MINDY_RESEARCH_MODE on.
   'research-opus-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-opus-5-5' } },
   'research-sonnet-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-sonnet-5-5' } },
   'research-haiku-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-haiku-5-5' } },
+  // Eric 2026-12-16: Haiku + harness beat Opus; the research-mode reference is now Fable 5.2.
+  'research-fable-5.2': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-fable-5-2' } },
   // Mindy Agent Harness arm (Eric 2026-12-12: Haiku + harness v2 + name check vs Opus research mode, preview only):
   // research mode on Haiku at medium effort (the effort harness v2 was evaluated at) with the harness gate on.
   // This overlay exists only where the trace gate is on (never production). Allowlist '*' is for this preview arm only;
@@ -111,6 +118,8 @@ export function stagingModelConfig(headerValue: string | null, traceEnabled: boo
  * auto and could answer with no tool (standard-chat baseline 2026-12-13, gpt-4o). A call that must use a named tool
  * keeps the forcing and runs without effort; every other call, and the answer step, keeps the arm's effort.
  */
-export function plannerClaudeEffort(armEffort: ClaudeEffort | undefined, forcedToolName: string | null): ClaudeEffort | undefined {
-  return forcedToolName ? undefined : armEffort;
+export function plannerClaudeEffort(armEffort: ClaudeEffort | undefined, forcedToolName: string | null, modelCanForce = true): ClaudeEffort | undefined {
+  // A model that refuses forced tool_choice (Opus 5.5, Sonnet 5.5, Fable 5.1/5.2) runs on auto anyway: dropping its effort
+  // would gain no forcing and only lose the arm's effort and thinking headroom (Neon review of #3500, 2026-12-16).
+  return forcedToolName && modelCanForce ? undefined : armEffort;
 }

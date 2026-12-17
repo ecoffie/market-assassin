@@ -30,6 +30,30 @@ export enum SignupEventType {
    * email was sent or an alert profile was saved, and neither proves a person reached the product.
    */
   ACCOUNT_VERIFIED = 'account_verified',
+  /**
+   * A FREE Mindy account was created — the top of the free→trial funnel (scorecard lever 9,
+   * `free_to_trial`). Emitted server-side on the invite branch of /api/auth/mi-signup, where a NEW
+   * auth user is created (link_type 'invite'). Distinct from signup_completed (which also fires on
+   * the same branch but is the generic funnel event) and from account_verified (which fires on the
+   * first sign-in). Recorded once per email.
+   */
+  FREE_ACCOUNT_CREATED = 'free_account_created',
+  /**
+   * A paid Mindy trial STARTED — the bottom of the free→trial and lead-magnet→trial funnels (scorecard
+   * levers 9 and 10) and the top of trial→paid (lever 5). Emitted server-side from the Stripe webhook
+   * when a Mindy-app subscription enters `trialing` with a `trial_start`. Recorded once per Stripe
+   * subscription (idempotent on subscription id). NOT the free tier: a free account is free_account_created,
+   * not a trial. The trial is the Stripe `trialing` period on a Pro/Team plan.
+   */
+  TRIAL_STARTED = 'trial_started',
+  /**
+   * A checkout was STARTED — the user's intent to buy reached our server (Phase 2: log each
+   * checkout step so the scorecard can see where trial-starters drop off). Fired server-side from
+   * the /checkout/<product> redirect and the /api/checkout/pro-credits and /api/checkout/team-seats
+   * routes when a Stripe Checkout Session is created. Paired with trial_started (the Stripe webhook)
+   * to measure the checkout → trial conversion gap. event_type is unconstrained TEXT — no migration.
+   */
+  CHECKOUT_STARTED = 'checkout_started',
 }
 
 // Wizard steps
@@ -341,5 +365,214 @@ export async function recordAccountVerified(
 export function scheduleAccountVerified(email: string, accountCreatedAt: string | null | undefined, channel: string): void {
   if (accountVerifiedDecision(email, accountCreatedAt) !== 'record') return;
   const run = () => recordAccountVerified({ email, accountCreatedAt, channel }).then(() => undefined);
+  try { after(run); } catch { void run(); }
+}
+
+// ── Free account created → trial started funnel (scorecard levers 9 & 10) ────────────────────────
+//
+// Two server-side events that close the free→trial and lead-magnet→trial blind spots. Both write to
+// signup_events (event_type is unconstrained TEXT — no migration). The scorecard computes the rates;
+// these events only record that a step happened. One row per account (free) / per subscription (trial).
+
+/**
+ * Whether the /api/auth/mi-signup invite branch represents a NEW free account being created.
+ * `invite` = a brand-new auth user; `recovery` = the address already had an account (a returning person,
+ * not a new signup). Only an invite is a free_account_created.
+ */
+export function shouldRecordFreeAccountCreated(linkType: string | undefined | null): boolean {
+  return linkType === 'invite';
+}
+
+export type FreeAccountCreatedOutcome = 'recorded' | 'already_recorded' | 'error' | 'skipped';
+
+/**
+ * Record a free_account_created event. Idempotent on email: a prior row short-circuits, so a retried
+ * invite within the rate-limit window writes one row, not two. Never throws; never blocks the response
+ * (the route fire-and-forgets it).
+ */
+export async function recordFreeAccountCreated(
+  p: { email: string; source: string; metadata?: Record<string, unknown> },
+  opts: { db?: SupabaseClient; now?: Date } = {},
+): Promise<FreeAccountCreatedOutcome> {
+  const email = p.email.trim().toLowerCase();
+  if (!email.includes('@') || email.startsWith('anon:')) return 'skipped';
+  try {
+    const db = opts.db ?? getSupabase();
+    const { data: prior, error: priorErr } = await db
+      .from('signup_events')
+      .select('id')
+      .eq('event_type', SignupEventType.FREE_ACCOUNT_CREATED)
+      .eq('user_email', email)
+      .limit(1);
+    if (priorErr) {
+      console.error('[SignupEvent] free_account_created lookup failed:', priorErr.message);
+      return 'error';
+    }
+    if (prior && prior.length > 0) return 'already_recorded';
+    const { error } = await db.from('signup_events').insert({
+      event_type: SignupEventType.FREE_ACCOUNT_CREATED,
+      status: 'success',
+      user_email: email,
+      source: p.source,
+      metadata: p.metadata ?? {},
+    });
+    if (error) {
+      console.error('[SignupEvent] free_account_created insert failed:', error.message);
+      return 'error';
+    }
+    return 'recorded';
+  } catch (err) {
+    console.error('[SignupEvent] free_account_created exception:', (err as Error)?.message);
+    return 'error';
+  }
+}
+
+/** Fire-and-forget from the invite branch of /api/auth/mi-signup. Never changes the response. */
+export function scheduleFreeAccountCreated(
+  email: string,
+  source: string,
+  metadata?: Record<string, unknown>,
+): void {
+  const run = () => recordFreeAccountCreated({ email, source, metadata }).then(() => undefined);
+  try { after(run); } catch { void run(); }
+}
+
+/**
+ * The shape of a Stripe subscription as seen by the decision. Only the fields the decision reads, so
+ * the webhook can pass a narrow slice and the test can build a minimal stub.
+ */
+export interface TrialSubscriptionSlice {
+  id: string;
+  /** Stripe subscription status ('active', 'trialing', 'canceled', …). Kept loose (string) so this
+   *  module never imports the Stripe client; the webhook passes a narrow slice. */
+  status: string;
+  /** Unix seconds, or null/undefined when Stripe did not set one. A subscription without a trial_start
+   *  is NOT a trial start, even if status is trialing (it may have been created directly active). */
+  trial_start: number | null | undefined;
+  trial_end?: number | null | undefined;
+}
+
+/**
+ * Whether a Stripe subscription event represents a paid trial STARTING. `trialing` with a `trial_start`
+ * is the start of a paid trial period on a Pro/Team plan. An active subscription, a trialing one
+ * without a trial_start, a canceled/ended one, or any non-trialing status is not a trial start.
+ */
+export function shouldRecordTrialStarted(sub: TrialSubscriptionSlice): boolean {
+  return sub.status === 'trialing' && sub.trial_start != null && Number.isFinite(Number(sub.trial_start));
+}
+
+export type TrialStartedOutcome = 'recorded' | 'already_recorded' | 'error' | 'skipped';
+
+/**
+ * Record a trial_started event. Called from the active Stripe webhook (/api/stripe-webhook) on a trial
+ * checkout.session.completed. Idempotent on the Stripe subscription id (stored in metadata), so a Stripe
+ * redelivery of the same checkout writes one row, not many. The email is the checkout's customer email;
+ * when it is missing, the row is still written with the customer id in metadata so the scorecard can
+ * join later. Never throws.
+ */
+export async function recordTrialStarted(
+  p: {
+    email: string | null;
+    subscriptionId: string;
+    customerId: string | null;
+    /** Unix seconds, for the metadata trail. */
+    trialStart: number | null | undefined;
+    trialEnd?: number | null | undefined;
+    source?: string;
+  },
+  opts: { db?: SupabaseClient } = {},
+): Promise<TrialStartedOutcome> {
+  if (!p.subscriptionId) return 'skipped';
+  try {
+    const db = opts.db ?? getSupabase();
+    const { data: prior, error: priorErr } = await db
+      .from('signup_events')
+      .select('id')
+      .eq('event_type', SignupEventType.TRIAL_STARTED)
+      .eq('metadata->>subscription_id', p.subscriptionId)
+      .limit(1);
+    if (priorErr) {
+      console.error('[SignupEvent] trial_started lookup failed:', priorErr.message);
+      return 'error';
+    }
+    if (prior && prior.length > 0) return 'already_recorded';
+    const trialStartMs = p.trialStart != null ? Number(p.trialStart) * 1000 : null;
+    const trialEndMs = p.trialEnd != null ? Number(p.trialEnd) * 1000 : null;
+    const { error } = await db.from('signup_events').insert({
+      event_type: SignupEventType.TRIAL_STARTED,
+      status: 'success',
+      user_email: p.email?.trim().toLowerCase() || null,
+      source: p.source ?? 'stripe',
+      metadata: {
+        subscription_id: p.subscriptionId,
+        customer_id: p.customerId,
+        trial_start: trialStartMs ? new Date(trialStartMs).toISOString() : null,
+        trial_end: trialEndMs ? new Date(trialEndMs).toISOString() : null,
+      },
+    });
+    if (error) {
+      console.error('[SignupEvent] trial_started insert failed:', error.message);
+      return 'error';
+    }
+    return 'recorded';
+  } catch (err) {
+    console.error('[SignupEvent] trial_started exception:', (err as Error)?.message);
+    return 'error';
+  }
+}
+
+// ── Checkout step logging (Phase 2: log each checkout step after "Start Trial") ──────────────────
+//
+// Fires a checkout_started event from each server-side checkout entry point. Paired with
+// trial_started (the Stripe webhook) so the scorecard can measure the checkout → trial gap and
+// see where trial-starters drop off. One row per checkout initiation — NOT idempotent (each
+// checkout is a distinct event). Never throws; never changes the response (fire-and-forget).
+
+export type CheckoutStartedOutcome = 'recorded' | 'error' | 'skipped';
+
+/**
+ * Record a checkout_started event. The `productId` identifies which plan was being checked out
+ * (e.g. 'mindy-pro-monthly'). `metadata` carries billing interval, add-on id, the KV checkout
+ * attribution id, and the source URL when available. Never throws.
+ */
+export async function recordCheckoutStarted(
+  p: {
+    productId: string;
+    source?: string;
+    userEmail?: string | null;
+    metadata?: Record<string, unknown>;
+  },
+  opts: { db?: SupabaseClient } = {},
+): Promise<CheckoutStartedOutcome> {
+  if (!p.productId) return 'skipped';
+  try {
+    const db = opts.db ?? getSupabase();
+    const { error } = await db.from('signup_events').insert({
+      event_type: SignupEventType.CHECKOUT_STARTED,
+      status: 'success',
+      user_email: p.userEmail?.trim().toLowerCase() || null,
+      source: p.source ?? null,
+      metadata: { ...(p.metadata ?? {}), product_id: p.productId },
+    });
+    if (error) {
+      console.error('[SignupEvent] checkout_started insert failed:', error.message);
+      return 'error';
+    }
+    return 'recorded';
+  } catch (err) {
+    console.error('[SignupEvent] checkout_started exception:', (err as Error)?.message);
+    return 'error';
+  }
+}
+
+/** Fire-and-forget from a checkout entry point (after() keeps it alive past the redirect). */
+export function scheduleCheckoutStarted(
+  productId: string,
+  source?: string,
+  metadata?: Record<string, unknown>,
+  userEmail?: string | null,
+): void {
+  if (!productId) return;
+  const run = () => recordCheckoutStarted({ productId, source, metadata, userEmail }).then(() => undefined);
   try { after(run); } catch { void run(); }
 }

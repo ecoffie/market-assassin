@@ -20,6 +20,7 @@ import { factViolations } from '@/lib/chat/eval/benchmark-grade';
 import { CLAUDE_FAST_MODEL } from '@/lib/llm/claude-models';
 import { nameViolations } from './names';
 import { groundingViolations } from './grounding';
+import { dropFalseNameFlags } from './name-filters';
 import {
   KEYWORDS_RETRY, dataDateWording, keywordAnswerIssues, keywordsNarrowedByCaller, missingDataCutoff, noneClaimsInListing, roundedFigures, ungroundedVehicles, unsupportedIds,
 } from './checks';
@@ -92,8 +93,9 @@ export function claimViolations(
   const own = `${opts.attachments ?? ''}\n${question}\n${opts.context ?? ''}`;
   return [
     ...factViolations({ answer, evidence, attachments: opts.attachments ?? '' }),
-    ...nameViolations(answer, `${evidence}\n${own}`),
-    ...groundingViolations(answer, `${evidence}\n${own}`),
+    // Descriptions, titles, reworded notice titles, all-caps emphasis and renamed forts are not invented names (P4d).
+    ...dropFalseNameFlags([...nameViolations(answer, `${evidence}\n${own}`), ...groundingViolations(answer, `${evidence}\n${own}`)],
+      answer, evidence, `${evidence}\n${own}`),
     ...uncitedToolContacts(answer, evidence, own).map((e) => `${UNCITED}${e}`),
     ...unsupportedIds(answer, evidence, own),
     ...noneClaimsInListing(answer, type, opts.today ?? new Date()),

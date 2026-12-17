@@ -69,7 +69,7 @@ const ORDER_FREE_SKIP = new Set(['the', 'of', 'and', 'for', 'a', 'an', 'at', 'in
 /** Words that make a name an office or installation, where SAM's reordered spelling is the same office. */
 const OFFICE_WORD = /^(fort|camp|district|division|office|command|garrison|directorate|squadron|wing|station|depot|arsenal|region|engineer|engineers)$/;
 /** Words that make a name a company's, whatever office word it also holds. */
-const COMPANY_TAIL = /^(group|services|solutions|technologies|systems|associates|partners|enterprises|contractors|construction|industries|consulting|international)$/;
+export const COMPANY_TAIL = /^(group|services|solutions|technologies|systems|associates|partners|enterprises|contractors|construction|industries|consulting|international)$/;
 /** Longest field that counts as one office record: a description paragraph is not a name, even if it holds the words. */
 const MAX_FIELD_CHARS = 120;
 

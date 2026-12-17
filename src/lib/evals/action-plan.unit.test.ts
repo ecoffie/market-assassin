@@ -140,6 +140,28 @@ describe('action-plan judge: software checks', () => {
     expect(contains('call (910) 396-1234', '1-910-396-1234')).toBe(true);
     expect(contains('call 1-910-396-1235', '(910) 396-1234')).toBe(false);
   });
+  it('Neon 50455a150 notes: .00 amounts, bare numbers, phone shape, hyphens, unary minus', () => {
+    // 1. Whole-dollar amounts written with .00 in evidence still ground a dollar needle.
+    expect(contains('{"award_amount":"1200000.00"}', '$1.2M')).toBe(true);
+    expect(contains('reach 350000.00.', '$350,000')).toBe(true);
+    expect(contains('reach 350000.00.', '$350,000.00')).toBe(true);
+    expect(contains('qty 1200.000 kg', '$1.2M')).toBe(false);
+    // 2. A bare number (no $ and no unit) is never re-spelled or rounded; sub-cent dollars stay exact.
+    expect(contains('1731 Main St', '01731')).toBe(false);
+    expect(contains('{"count": 1}', '1.004')).toBe(false);
+    expect(contains('{"price": 1.24}', '$1.235')).toBe(false);
+    expect(contains('{"price": 1.235}', '$1.235')).toBe(true);
+    // 3. Only a NANP-shaped 11-digit number drops its leading 1, and never a comma'd amount.
+    expect(contains('{"ceiling": 12000000000}', '2,000,000,000')).toBe(false);
+    expect(contains('{"ceiling": 2000000000}', '12,000,000,000')).toBe(false);
+    expect(contains('call 1-910-396-1234', '(910) 396-1234')).toBe(true);
+    // 5. Repeated hyphens in words; a negative amount is not the positive one.
+    expect(contains('Fort--Bragg', 'Fort Bragg')).toBe(true);
+    expect(contains('de-obligation -$500,000', '$500,000')).toBe(false);
+    expect(contains('{"obligation": -500000}', '$500,000')).toBe(false);
+    expect(contains('range $1M-$2M', '$2M')).toBe(true);
+    expect(contains('Fort Bragg - $1.2M ceiling', '$1.2M')).toBe(true);
+  });
   it('counts order disagreements', () => {
     const o1: JudgeOut = { A: { scores: full, invented: [] }, B: { scores: half, invented: [] }, better: 'A', reason: 'r1' };
     const split = mergePasses(scorePair('B3', 1, A, B, o1), scorePair('B3', 1, B, A, o1));

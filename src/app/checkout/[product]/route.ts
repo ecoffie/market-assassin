@@ -8,6 +8,7 @@ import {
   type AttributionState,
 } from "@/lib/purchase-attribution";
 import { getPartnerReferralByCode } from "@/lib/mindy/partner-referrals";
+import { scheduleCheckoutStarted } from "@/lib/signup-events";
 
 const PARTNER_REF_COOKIE = "mindy_partner_ref";
 
@@ -112,6 +113,14 @@ export async function GET(request: NextRequest, { params }: Params) {
   }).catch((err) => {
     console.error("Checkout attribution start failed:", err);
     return null;
+  });
+
+  // Log the checkout initiation so the scorecard can measure the checkout → trial gap
+  // (Phase 2: log each checkout step after "Start Trial"). Fire-and-forget; never changes the redirect.
+  scheduleCheckoutStarted(product.id, "checkout_redirect", {
+    checkout_id: checkoutStart?.id ?? null,
+    product_name: product.name,
+    checkout_type: product.type,
   });
 
   const redirectUrl =

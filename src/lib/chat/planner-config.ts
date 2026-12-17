@@ -121,7 +121,7 @@ export function resolvePlannerChain(env: Env, opts: { overBudget: boolean }): Pl
 
 /** Newer Claude models reject forced tool choice ({type:'any'}) with a 400. */
 export function anthropicSupportsForcedToolChoice(model: string): boolean {
-  return !/(sonnet-5-5|opus-5-5|fable-5-1|mythos-5-1)/i.test(model);
+  return !/(sonnet-5-5|opus-5-5|fable-5-[12]|mythos-5-[12])/i.test(model);
 }
 
 /**

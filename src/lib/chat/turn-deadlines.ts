@@ -26,6 +26,8 @@ export interface ChatDeadlines {
   answerConnectMs: number;
   answerIdleMs: number;
   turnMs: number;
+  /** Periodic SSE comment interval so Safari/iPadOS and proxies never drop an idle research stream. */
+  sseHeartbeatMs: number;
   /** True when CHAT_TOOL_TIMEOUT_MS was set: it then applies to every tool, overrides included. */
   toolMsFromEnv: boolean;
 }
@@ -41,6 +43,7 @@ export const DEFAULT_CHAT_DEADLINES: Omit<ChatDeadlines, 'toolMsFromEnv'> = {
   answerConnectMs: 30_000,
   answerIdleMs: 45_000,
   turnMs: 285_000,
+  sseHeartbeatMs: 15_000,
 };
 
 /** Tools that legitimately run longer than an ordinary lookup (multi-section Vault-grounded drafts). */
@@ -66,6 +69,7 @@ export function chatDeadlines(env: Record<string, string | undefined> = process.
     answerIdleMs: positiveInt(env.CHAT_ANSWER_IDLE_TIMEOUT_MS) ?? d.answerIdleMs,
     // Never above the platform limit, whatever the environment says.
     turnMs: Math.min(positiveInt(env.CHAT_TURN_DEADLINE_MS) ?? d.turnMs, d.turnMs),
+    sseHeartbeatMs: positiveInt(env.CHAT_SSE_HEARTBEAT_MS) ?? d.sseHeartbeatMs,
     toolMsFromEnv: toolFromEnv != null,
   };
 }

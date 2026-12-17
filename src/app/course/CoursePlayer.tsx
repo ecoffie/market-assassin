@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { COURSE_LESSONS, nextLesson, type CourseLesson } from '@/lib/course/govcon-roadmap';
 import { LAZY_CONTRACTORS_BLUEPRINT as EVENT } from '@/lib/events/lazy-contractors-blueprint';
+import CourseTracker from './CourseTracker';
 
 const CSS = `
 .crs-hero{padding:48px 0 28px;text-align:center}
@@ -87,6 +88,7 @@ export default function CoursePlayer({
   return (
     <main>
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
+      <CourseTracker slug={lesson.slug} stage={lesson.stage?.n} />
       <div className="mp-container">
         <header className="crs-hero">
           <p className="mp-eyebrow mp-eyebrow--accent">Free course · Start here</p>
@@ -102,7 +104,7 @@ export default function CoursePlayer({
             <ol>
               {COURSE_LESSONS.map((l) => (
                 <li key={l.slug}>
-                  <Link href={l.slug === 'start-here' ? '/course' : `/course/${l.slug}`} aria-current={l.slug === lesson.slug ? 'page' : undefined}>
+                  <Link href={l.slug === 'start-here' ? '/course' : `/course/${l.slug}`} aria-current={l.slug === lesson.slug ? 'page' : undefined} data-course-track="rail_nav">
                     <span className="crs-badge" aria-hidden="true">{l.badge}</span>
                     <span>{l.label}</span>
                     {l.marker && <span className="crs-mark">{l.marker}</span>}
@@ -117,10 +119,10 @@ export default function CoursePlayer({
             <div className="crs-bar">
               <h2 className="mp-title" style={{ fontSize: 24 }}>{title}</h2>
               {next && (
-                <Link className="crs-next" href={`/course/${next.slug}`}>Next: {next.label} →</Link>
+                <Link className="crs-next" href={`/course/${next.slug}`} data-course-track="next_lesson">Next: {next.label} →</Link>
               )}
             </div>
-            <Link className="crs-cta" href="/course/roadmap">Get my personalized GovCon roadmap</Link>
+            <Link className="crs-cta" href="/course/roadmap" data-course-track="roadmap">Get my personalized GovCon roadmap</Link>
             <div className="crs-body">{children}</div>
           </div>
 

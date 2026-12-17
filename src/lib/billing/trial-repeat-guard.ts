@@ -22,7 +22,7 @@
  * Browser storage only: a different device or browser is not covered, and storage errors (private
  * mode) simply mean no guard.
  */
-import { PRO_TRIAL_ANNUAL, PRO_TRIAL_MONTHLY, TEAM_TRIAL_ANNUAL, TEAM_TRIAL_MONTHLY } from '@/components/public-site/pricing/app-plan-links';
+import { PRO_TRIAL_ANNUAL, PRO_TRIAL_MONTHLY, TEAM_TRIAL_ANNUAL, TEAM_TRIAL_MONTHLY, TRIAL_START_PATH } from '@/components/public-site/pricing/app-plan-links';
 
 export const TRIAL_STARTED_KEY = 'mindy_trial_started_at';
 export const TRIAL_GUARD_DAYS = 14;
@@ -43,9 +43,11 @@ const linkKey = (href: string): string | null => {
 };
 
 const PRO_CREDITS_CHECKOUT_PATH = '/api/checkout/pro-credits';
+/** Same-site trial checkout routes (the /pricing CTAs reach Stripe through these). */
+const SAME_SITE_TRIAL_PATHS = new Set([PRO_CREDITS_CHECKOUT_PATH, TRIAL_START_PATH]);
 
 const TRIAL_LINK_KEYS = new Set(
-  [PRO_TRIAL_MONTHLY, PRO_TRIAL_ANNUAL, TEAM_TRIAL_MONTHLY, TEAM_TRIAL_ANNUAL, PRO_CREDITS_CHECKOUT_PATH]
+  [PRO_TRIAL_MONTHLY, PRO_TRIAL_ANNUAL, TEAM_TRIAL_MONTHLY, TEAM_TRIAL_ANNUAL, ...SAME_SITE_TRIAL_PATHS]
     .map(linkKey)
     .filter(Boolean) as string[],
 );
@@ -58,7 +60,7 @@ export function isTrialCheckoutHref(href: string | null | undefined): boolean {
   try {
     const u = new URL(href, 'https://getmindy.ai');
     if (
-      u.pathname.replace(/\/+$/, '') === PRO_CREDITS_CHECKOUT_PATH &&
+      SAME_SITE_TRIAL_PATHS.has(u.pathname.replace(/\/+$/, '')) &&
       (u.host === 'getmindy.ai' || (typeof window !== 'undefined' && u.host === window.location.host))
     ) {
       return true;
