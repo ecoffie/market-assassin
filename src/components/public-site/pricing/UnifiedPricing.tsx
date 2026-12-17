@@ -152,6 +152,11 @@ interface CardModel {
   pill?: string;
   note?: string;
   credits: [string, string, string];
+  /** When false the card's credit line omits the leading "+". Used for annual
+   * MCP plans, where the monthly rate is part of the 12× upfront grant, not an
+   * additive grant. Defaults to true (the "+" is shown for monthly plans and
+   * app plans, whose "credits / month" is a real monthly allowance). */
+  creditsPlus?: boolean;
   tree: [string, string][];
   secs: [string, Feature[]][];
 }
@@ -184,7 +189,7 @@ function PlanCard({ p, compact }: { p: CardModel; compact?: boolean }) {
         {p.note && <div className="subnote">{p.note}</div>}
       </div>
       <div className="credits">
-        <div className="main"><span className="ico">+</span><span><b>{p.credits[0]} {p.credits[1]}</b> <small>{p.credits[2]}</small></span></div>
+        <div className="main"><span className="ico">{p.creditsPlus === false ? '' : '+'}</span><span><b>{p.credits[0]} {p.credits[1]}</b> <small>{p.credits[2]}</small></span></div>
         <div className="tree">{p.tree.map(([a, b]) => <div key={a + b}><b>{a}</b> <span>{b}</span></div>)}</div>
       </div>
       {!compact && p.secs.map(([title, items]) => (
@@ -306,7 +311,10 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
       cta: `Get ${p.label}`,
       pill: useAnnual && pct ? `-${pct}% · Save $${fmt(save)}` : undefined,
       note: useAnnual && p.annual ? `$${fmt(p.annual.usd)}/yr · ${fmt(p.annual.credits)} credits upfront` : undefined,
-      credits: [fmt(p.creditsPerMonth), 'credits', '/ month'],
+      credits: useAnnual && p.annual
+        ? [fmt(p.creditsPerMonth), 'credits', `/ mo · incl. in ${fmt(p.annual.credits)} upfront`]
+        : [fmt(p.creditsPerMonth), 'credits', '/ month'],
+      creditsPlus: !useAnnual,
       tree: outcomes(p.creditsPerMonth),
       secs: [
         ['Included in plan', [['Every tool — public data + proprietary layer', 2], ['Charged on success only', 1], ['Top up any time · auto-recharge', 1], ['Keyless connect via browser', 1]]],
