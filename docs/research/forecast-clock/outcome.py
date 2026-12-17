@@ -68,9 +68,12 @@ def _history(number, gid):
 
 
 def end_in_force(tx, on):
+    """The end date in force on a date: the last non-empty end date recorded, in transaction order (tx is sorted by
+    action date, then modification number), on or before that date. Not the largest: a modification can shorten or
+    correct an earlier end date, and then the earlier, later date is no longer in force."""
     ends = [d(x['period_of_performance_current_end_date']) for x in tx
             if d(x['action_date']) <= on and d(x['period_of_performance_current_end_date'])]
-    return max(ends) if ends else None
+    return ends[-1] if ends else None
 
 
 def judge(tx, q):
