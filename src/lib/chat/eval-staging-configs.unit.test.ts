@@ -77,6 +77,7 @@ describe('benchmark staging configs: research model (preview only)', () => {
     ['research-opus-5.5', 'claude-opus-5-5'],
     ['research-sonnet-5.5', 'claude-sonnet-5-5'],
     ['research-haiku-5.5', 'claude-haiku-5-5'],
+    ['research-fable-5.2', 'claude-fable-5-2'],
   ])('%s sets only the research model (effort stays the production setting)', (name, model) => {
     expect(STAGING_MODEL_CONFIGS[name]).toEqual({ env: { ASK_MINDY_RESEARCH_MODEL: model } });
   });
