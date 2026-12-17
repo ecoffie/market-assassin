@@ -31,6 +31,14 @@ export enum SignupEventType {
    */
   ACCOUNT_VERIFIED = 'account_verified',
   /**
+   * A person REGISTERED for Mindy Day — the top of the lead-magnet→trial funnel (scorecard lever 10,
+   * `lead_to_trial`). Emitted server-side from /api/mindy-launch/send-confirmation, which the external
+   * funnels project (govcongiants.com /api/lead, source=mindy-launch) calls right after recording the
+   * signup. Distinct from free_account_created (a Mindy account) and signup_completed (the generic
+   * funnel event): this is a lead-magnet capture, not a product account. Recorded once per email.
+   */
+  MINDY_DAY_REGISTERED = 'mindy_day_registered',
+  /**
    * A FREE Mindy account was created — the top of the free→trial funnel (scorecard lever 9,
    * `free_to_trial`). Emitted server-side on the invite branch of /api/auth/mi-signup, where a NEW
    * auth user is created (link_type 'invite'). Distinct from signup_completed (which also fires on
@@ -574,5 +582,70 @@ export function scheduleCheckoutStarted(
 ): void {
   if (!productId) return;
   const run = () => recordCheckoutStarted({ productId, source, metadata, userEmail }).then(() => undefined);
+  try { after(run); } catch { void run(); }
+}
+
+// ── Mindy Day registered → trial started funnel (scorecard lever 10) ────────────────────────────
+//
+// A server-side event that records a Mindy Day registration — a lead-magnet capture, not a product
+// account. The external funnels project (govcongiants.com /api/lead, source=mindy-launch) records the
+// lead locally, then calls /api/mindy-launch/send-confirmation on getmindy.ai to send the save-the-date
+// email. That call is the first server-side signal on this side that a registration happened. The event
+// writes to signup_events, idempotent on email so a retried call writes one row, not many. The prior-row
+// lookup handles retries; two OVERLAPPING calls both pass it, so the partial unique index
+// signup_events_mindy_day_registered_once (20261215_signup_events_mindy_day_registered_once.sql) makes the
+// losing insert fail with 23505, read below as already_recorded. Never throws, never blocks the response.
+
+export type MindyDayRegisteredOutcome = 'recorded' | 'already_recorded' | 'error' | 'skipped';
+
+/**
+ * Record a mindy_day_registered event. Idempotent on email: a prior row short-circuits, so a retried
+ * send-confirmation call writes one row, not two; a concurrent duplicate insert hits the partial unique
+ * index (23505) and is reported as already_recorded. Never throws; never blocks the response.
+ */
+export async function recordMindyDayRegistered(
+  p: { email: string; source?: string; metadata?: Record<string, unknown> },
+  opts: { db?: SupabaseClient } = {},
+): Promise<MindyDayRegisteredOutcome> {
+  const email = p.email.trim().toLowerCase();
+  if (!email.includes('@') || email.startsWith('anon:')) return 'skipped';
+  try {
+    const db = opts.db ?? getSupabase();
+    const { data: prior, error: priorErr } = await db
+      .from('signup_events')
+      .select('id')
+      .eq('event_type', SignupEventType.MINDY_DAY_REGISTERED)
+      .eq('user_email', email)
+      .limit(1);
+    if (priorErr) {
+      console.error('[SignupEvent] mindy_day_registered lookup failed:', priorErr.message);
+      return 'error';
+    }
+    if (prior && prior.length > 0) return 'already_recorded';
+    const { error } = await db.from('signup_events').insert({
+      event_type: SignupEventType.MINDY_DAY_REGISTERED,
+      status: 'success',
+      user_email: email,
+      source: p.source ?? 'mindy-launch',
+      metadata: p.metadata ?? {},
+    });
+    if (error) {
+      if ((error as { code?: string }).code === '23505') return 'already_recorded';
+      console.error('[SignupEvent] mindy_day_registered insert failed:', error.message);
+      return 'error';
+    }
+    return 'recorded';
+  } catch (err) {
+    console.error('[SignupEvent] mindy_day_registered exception:', (err as Error)?.message);
+    return 'error';
+  }
+}
+
+/** Fire-and-forget from /api/mindy-launch/send-confirmation. Never changes the response. */
+export function scheduleMindyDayRegistered(
+  email: string,
+  metadata?: Record<string, unknown>,
+): void {
+  const run = () => recordMindyDayRegistered({ email, metadata }).then(() => undefined);
   try { after(run); } catch { void run(); }
 }

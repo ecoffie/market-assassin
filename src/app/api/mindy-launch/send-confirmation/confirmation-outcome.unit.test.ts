@@ -42,6 +42,7 @@ vi.mock('@supabase/supabase-js', () => ({
         select: () => b,
         gte: () => b,
         eq: () => b,
+        limit: () => b,
         maybeSingle: async () => ({ data: null, error: null }),
         insert: async (row: Record<string, unknown>) => { h.inserts.push({ table, row }); return { error: null }; },
         then: (resolve: (v: unknown) => void) => resolve({ count: 0, error: null }),
