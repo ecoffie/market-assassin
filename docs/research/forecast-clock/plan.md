@@ -29,7 +29,8 @@ and extend, "the forecast says Q2" is a worse clock than it looks, and a challen
 ## Rule (fixed now)
 For each contract, with Q = planned quarter end. "The end date in force on Q" is the last non-empty end date recorded on or
 before Q, in transaction order (action date, then modification number), not the largest one: a modification can shorten
-or correct an earlier end date.
+or correct an earlier end date. A row whose end date is earlier than its own action date is skipped (a modification
+cannot set an end in the past; such rows restate an old date at closeout or are recording errors).
 - **not_found**: no USAspending award for the number (credit-card and placeholder numbers like `CREDITCARD`,
   `PCARD...` are expected here and counted, not dropped).
 - **ended_before_plan**: the end date in force on Q, read from the history, is more than 90 days before Q, and no

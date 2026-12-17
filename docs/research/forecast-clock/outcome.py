@@ -70,9 +70,12 @@ def _history(number, gid):
 def end_in_force(tx, on):
     """The end date in force on a date: the last non-empty end date recorded, in transaction order (tx is sorted by
     action date, then modification number), on or before that date. Not the largest: a modification can shorten or
-    correct an earlier end date, and then the earlier, later date is no longer in force."""
+    correct an earlier end date, and then the earlier, later date is no longer in force. A row whose end is earlier than
+    its own action date is skipped: a modification cannot set an end in the past, so such a row restates an old date
+    (closeouts, admin changes) or is a recording error (53 of 1,779 rows in the GAO study's histories)."""
     ends = [d(x['period_of_performance_current_end_date']) for x in tx
-            if d(x['action_date']) <= on and d(x['period_of_performance_current_end_date'])]
+            if d(x['action_date']) <= on and d(x['period_of_performance_current_end_date'])
+            and d(x['period_of_performance_current_end_date']) >= d(x['action_date'])]
     return ends[-1] if ends else None
 
 
