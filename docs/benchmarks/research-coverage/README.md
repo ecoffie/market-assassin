@@ -1,4 +1,4 @@
-# Research mode: job coverage eval set (v3.2, awaiting approval to freeze)
+# Research mode: job coverage eval set (v3.3, awaiting approval to freeze)
 
 Eric, 2026-12-15: "we keep testing one off research mode ... First it was market reports now action plans. Should I be
 creating more evals to test? ... capability statements would be one also."
@@ -10,7 +10,7 @@ gets** and fills the gaps, so one run says whether Haiku + harness holds up ever
 | File | What |
 |---|---|
 | `jobs.json` | 31 jobs in five groups (find, market, lookup, deliverable, cross-cutting), each with the earlier cases that already test it and its real-usage count (`demand`) |
-| `candidates.json` | 175 cases, **DRAFT v3.2**: awaiting Eric's approval to freeze; pinned by SHA-256 in the unit test while under review: not frozen until Eric approves each job's set |
+| `candidates.json` | 175 cases, **DRAFT v3.3**: awaiting Eric's approval to freeze; pinned by SHA-256 in the unit test while under review: not frozen until Eric approves each job's set |
 | `src/lib/evals/research-coverage.ts` | the draw, split and size rules, demand weights (`demandWeights`, `weightedPassRate`), plus `customerInput` used by the grader |
 | `scripts/eval/research-coverage.mts` | prints the table below, checks the rules, prints case ids for `--only` |
 
@@ -61,7 +61,7 @@ searches. Follow-ups are **65% of real messages** (210 of 321) and every saved-s
 multi-turn runner is the next build. Saved searches also write a schedule on the account, so they need a test account
 that is cleaned up after each run.
 
-**Pinned for review.** `V3_SHA256` in `research-coverage.ts` pins every case of v3.2 while Eric reviews it; on his
+**Pinned for review.** `V3_SHA256` in `research-coverage.ts` pins every case of v3.3 while Eric reviews it; on his
 approval only the `status` line flips to FROZEN. Changing a case is a new version. Two cases (RC-OO5, RC-BNB7, buys under $15,000)
 carry a `reference`: the $25,000 SAM.gov synopsis threshold, which a good answer may cite while pointing to small past
 awards instead of live notices. The grader treats a reference like the customer's words: it grounds figures only.
@@ -75,7 +75,8 @@ action-plan case uses). Second review (533ac9ba8): RC-AC3 DOT IT, RC-T1 Air Forc
 Reed laundry, RC-PS2 Bureau of Prisons food service, RC-CS3 NPS Florida, RC-BNB6 lab supplies NIH/USDA, RC-E3 DOE
 outreach FY2027, RC-ST5 BLM wildland fire, RC-SR6 Forest Service trails, RC-HT7 VA elevators, RC-OO4 Air Force
 laptops, RC-PS6 Air Force base operations; held-out RC-T6 Coast Guard vessel repair and RC-BNB7 lab supplies;
-RC-CS2/RC-OE3 no longer name Bluefjord (held-out RC-HT4 asks for its UEI).
+RC-CS2/RC-OE3 no longer name Bluefjord (held-out RC-HT4 asks for its UEI). Eric's review 2026-12-17: RC-BNB6 moved
+to uniforms (BOP/CBP) off held-out RC-BNB7's NIH lab supplies; RC-PS6 moved to DOE IT off Air Force facilities.
 
 **Multi-turn.** `scripts/eval/app-arm/run.mts` now runs cases with `turns` (or the pool's `follow_up_of`) in one chat
 session and grades only the last answer (`src/lib/evals/multi-turn.ts`): evidence is every turn's tool results, an
