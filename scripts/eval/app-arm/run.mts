@@ -18,6 +18,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { askChat } from '../../../src/lib/chat/eval/chat-client';
 import { turnUsage } from '../../../src/lib/chat/eval/eval-run';
 import { isUnmeasuredUsage } from '../../../src/lib/evals/history';
@@ -36,7 +37,7 @@ if (!outDir || !host || !email || !configs.length || !token) {
 }
 if (/(^|\.)getmindy\.ai$/i.test(new URL(host).hostname)) { console.error('refusing a production host: use a preview'); process.exit(2); }
 
-const FIX = join(dirname(new URL(import.meta.url).pathname), '../../../tests/fixtures/claude-mcp-baseline');
+const FIX = join(dirname(fileURLToPath(import.meta.url)), '../../../tests/fixtures/claude-mcp-baseline');
 const files: Record<string, string> = { 'files/larkspur-capability-statement.txt': readFileSync(join(FIX, 'files/larkspur-capability-statement.txt'), 'utf8') };
 const prompts: any[] = [];
 const pf = arg('prompts');

@@ -400,6 +400,26 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     }));
   });
 
+  it('a Claude arm with no Anthropic key says why in the preview trace, and production never sees the notice (#3483 review)', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.resetModules();
+    const send = async () => {
+      const { POST } = await import('./route');
+      const res = await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'haiku-5.5-medium' }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never);
+      return (await res.text()).split('\n').filter((l) => l.startsWith('data:')).map((l) => JSON.parse(l.slice(5)));
+    };
+    const notices = (await send()).filter((e) => e.type === 'trace_usage').flatMap((e) => e.notices ?? []);
+    expect(notices).toContain('staging_arm_dropped:planner:anthropic:no_api_key');
+    expect(notices).toContain('staging_arm_dropped:answer:anthropic:no_api_key');
+    expect(anthropicBodies).toHaveLength(0);
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.resetModules();
+    const prod = await send();
+    expect(prod.some((e) => e.type === 'trace_usage')).toBe(false);
+    expect(JSON.stringify(prod)).not.toContain('staging_arm_dropped');
+  });
+
   it('opus-5.5-high on a traced preview: Claude plans and answers at high effort, the answer streams, usage is costed', async () => {
     vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
     vi.resetModules();
@@ -443,21 +463,27 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     expect(tu.planner_attempts.some((a) => a.ok && a.model === 'gpt-4o')).toBe(true);
   });
 
-  it('a turn whose planner call must use a tool drops the Claude effort setting (forced choice holds); an unforced turn keeps it', async () => {
-    const askWith = async (message: string) => {
+  it('a turn whose planner call must use a tool drops the Claude effort setting only where forcing then holds (Haiku); Opus 5.5 cannot be forced, so it keeps effort and headroom', async () => {
+    const askWith = async (arm: string, message: string) => {
       anthropicBodies.length = 0;
       vi.resetModules();
       const { POST } = await import('./route');
-      await (await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'opus-5.5-high' }, body: JSON.stringify({ email: ME, message }) }) as never)).text();
+      await (await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': arm }, body: JSON.stringify({ email: ME, message }) }) as never)).text();
       return anthropicBodies.filter((b) => !b.body.stream)[0].body;
     };
     vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
-    const required = await askWith('Show me only open solicitations for HVAC in Texas, no recompetes');
-    // opus-5-5 does not accept a forced tool_choice, so the choice stays auto; what the route changes is dropping effort.
-    expect(required.tool_choice).toEqual({ type: 'auto' });
-    expect(required).not.toHaveProperty('output_config');
-    const free = await askWith('How do I write a capability statement?');
+    const forcedAsk = 'Show me only open solicitations for HVAC in Texas, no recompetes';
+    // Haiku 5.5 accepts a forced tool_choice: the call is forced and runs without effort (thinking off).
+    const haiku = await askWith('haiku-5.5-medium', forcedAsk);
+    expect(haiku.tool_choice).not.toEqual({ type: 'auto' });
+    expect(haiku).not.toHaveProperty('output_config');
+    // Opus 5.5 refuses forcing, so the call runs on auto either way: dropping effort would gain nothing and lose the
+    // arm's effort and thinking headroom (Neon review of #3500).
+    const opus = await askWith('opus-5.5-high', forcedAsk);
+    expect(opus).toMatchObject({ tool_choice: { type: 'auto' }, output_config: { effort: 'high' } });
+    const free = await askWith('opus-5.5-high', 'How do I write a capability statement?');
     expect(free).toMatchObject({ tool_choice: { type: 'auto' }, output_config: { effort: 'high' } });
+    expect(opus.max_tokens).toBe(free.max_tokens);
   });
 
   // Codex on #3409: every planner attempt failed (Claude cut off inside a tool call, then gpt-4o failed). The recorded
@@ -785,5 +811,40 @@ describe('per-account trace on production (ASK_MINDY_TRACE_ACCOUNTS, scheduled r
     vi.stubEnv('ASK_MINDY_TRACE_ACCOUNTS', ME);
     const src = (await import('node:fs')).readFileSync((await import('node:path')).join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
     expect(src).toMatch(/stagingModelConfig\(request\.headers\.get\(STAGING_CONFIG_HEADER\), TRACE_EVENTS\)/);
+  });
+});
+
+describe('B2: standard-chat model canary (CHAT_MODEL_CANARY_*, named accounts only)', () => {
+  const canaryEnv = () => {
+    vi.stubEnv('CHAT_MODEL_CANARY_MODEL', 'gpt-6-luna');
+    vi.stubEnv('CHAT_MODEL_CANARY_EFFORT', 'low');
+  };
+  const captureBodies = () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const orig = globalThis.fetch as unknown as (u: string, i: { body: string }) => Promise<Response>;
+    vi.stubGlobal('fetch', vi.fn(async (u: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return orig(u, init); }));
+    return bodies;
+  };
+
+  it('a named account plans and answers on the canary model at the canary effort', async () => {
+    canaryEnv(); vi.stubEnv('CHAT_MODEL_CANARY_ALLOWLIST', ME.toUpperCase());
+    vi.stubEnv('CHAT_CLAUDE_ENABLED', 'true'); // pinned off for a canary turn, so no Claude planner runs first
+    const bodies = captureBodies();
+    state.plannerCalls = [{ id: 'c1', function: { name: 'search_sam_opportunities', arguments: '{}' } }];
+    await ask('What janitorial opportunities are open in Florida right now?');
+    expect(state.plannerModels).toEqual(['gpt-6-luna']);
+    expect(state.answerModels).toEqual(['gpt-6-luna']);
+    const answerBodies = bodies.filter((x) => x.model === 'gpt-6-luna' && x.stream === true);
+    expect(answerBodies.length).toBeGreaterThan(0);
+    for (const b of answerBodies) expect(b).toMatchObject({ reasoning_effort: 'low' });
+  });
+
+  it('an account not named stays on the environment model', async () => {
+    canaryEnv(); vi.stubEnv('CHAT_MODEL_CANARY_ALLOWLIST', 'someone-else@example.com');
+    state.plannerCalls = [{ id: 'c1', function: { name: 'search_sam_opportunities', arguments: '{}' } }];
+    await ask('What janitorial opportunities are open in Florida right now?');
+    expect(state.plannerModels).not.toContain('gpt-6-luna');
+    expect(state.answerModels).not.toContain('gpt-6-luna');
+    expect(state.answerModels.length).toBeGreaterThan(0);
   });
 });

@@ -65,6 +65,7 @@ export function evidenceFromTraces(traces: Array<{ tools?: Array<Record<string, 
     tool: String(x.tool ?? ''), status: String(x.status ?? ''), error_category: (x.error_category as string) ?? null,
     args: (x.args as Record<string, unknown>) ?? null, result_excerpt: String(x.result_excerpt ?? ''),
     truncated: typeof x.result_chars === 'number' && x.result_chars > String(x.result_excerpt ?? '').length,
+    latency_ms: typeof x.latency_ms === 'number' ? x.latency_ms : null,
   })));
 }
 

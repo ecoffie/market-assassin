@@ -16,6 +16,16 @@ describe('parseChatStream', () => {
     expect(t.usage).toHaveLength(1);
     expect(parseChatStream(sse([{ type: 'error', message: 'boom' }])).streamError).toBe('boom');
   });
+  it('keeps each tool\'s run time and the route\'s timing marks, so a slow turn shows where its time went', () => {
+    const t = parseChatStream(sse([
+      { type: 'trace', tools: [{ tool: 'search_past_contracts', status: 'success', result_excerpt: 'x', result_chars: 1, latency_ms: 11800 }] },
+      { type: 'token', content: 'ok' },
+      { type: 'trace_usage', timings: { planner_calls: [{ start_ms: 40, ms: 900, ok: true }], answer_request_ms: 12900, first_model_token_ms: 13600 } },
+    ]));
+    expect(t.evidence[0].latency_ms).toBe(11800);
+    expect(t.usage[0]).toMatchObject({ timings: { answer_request_ms: 12900, first_model_token_ms: 13600 } });
+    expect(parseChatStream(sse([{ type: 'trace', tools: [{ tool: 'a', status: 'success' }] }])).evidence[0].latency_ms).toBeNull();
+  });
   it('a turn_failed event marks the turn failed even though the apology arrives as tokens', () => {
     const quota = parseChatStream(sse([{ type: 'turn_failed', reason: 'provider_quota' }, { type: 'token', content: 'I could not finish this research.' }]));
     expect(quota.streamError).toBe(PROVIDER_QUOTA_ERROR);

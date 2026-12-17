@@ -249,6 +249,12 @@ describe('trace_usage: a failed planner attempt that may have been billed is nev
     const ev = await ask(Q);
     expect(text(ev)).toContain('Existing path answer.');
     expect(lastTraceUsage(ev)?.planner).toMatchObject({ provider: 'openai', usage: { prompt_tokens: 10, completion_tokens: 5 } });
+    // Timing marks (luna-low train run 2026-12-15): each planner call, then the answer request and its first token.
+    const timings = lastTraceUsage(ev)?.timings;
+    expect(timings.planner_calls.map((c: { ok: boolean }) => c.ok)).toEqual([false, true]);
+    for (const c of timings.planner_calls) expect(c.ms).toBeGreaterThanOrEqual(0);
+    expect(timings.answer_request_ms).toBeGreaterThanOrEqual(timings.planner_calls[1].start_ms);
+    expect(timings.first_model_token_ms).toBeGreaterThanOrEqual(timings.answer_request_ms);
   });
 });
 
