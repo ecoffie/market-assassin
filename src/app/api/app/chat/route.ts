@@ -763,12 +763,17 @@ export async function POST(request: NextRequest) {
   // first alone is not enough: on Vercel the writes kept succeeding after the client left, and an
   // abandoned card-chat answer was charged.
   let clientGone = false;
-  try { request.signal?.addEventListener?.('abort', () => { clientGone = true; }, { once: true }); } catch { /* no signal */ }
+  let heartbeat: ReturnType<typeof setInterval> | null = null;
+  const stopHeartbeat = () => {
+    if (heartbeat) { clearInterval(heartbeat); heartbeat = null; }
+  };
+  try { request.signal?.addEventListener?.('abort', () => { clientGone = true; stopHeartbeat(); }, { once: true }); } catch { /* no signal */ }
   if (request.signal?.aborted) clientGone = true;
   const stream = new ReadableStream({
-    cancel() { clientGone = true; },
+    cancel() { clientGone = true; stopHeartbeat(); },
     async start(controller) {
       const encoder = new TextEncoder();
+      const sseKeepAlive = encoder.encode(': keep-alive\n\n');
       // Card turn bookkeeping: settled = completed (saved + charged once) or marked failed (free). Anything
       // that leaves the turn unsettled (an early return, a thrown error) marks it failed in `finally`.
       let turnSettled = false;
@@ -797,7 +802,16 @@ export async function POST(request: NextRequest) {
         if (ended) return;
         ended = true;
         try { controller.close(); } catch { clientGone = true; }
+        stopHeartbeat();
       };
+      // Periodic SSE comment keeps Safari/iPadOS (~60s idle fetch timeout) and intermediate proxies
+      // from dropping the connection during silent non-streaming research steps (Claude thinking,
+      // figure grounding, claim rewrites). Cleared on closeStream(), cancel(), abort, and finally.
+      heartbeat = setInterval(() => {
+        if (clientGone || ended) { stopHeartbeat(); return; }
+        try { controller.enqueue(sseKeepAlive); } catch { clientGone = true; stopHeartbeat(); }
+      }, deadlines.sseHeartbeatMs);
+      heartbeat.unref?.();
       // True once this conversation has read private pursuit documents (this turn or an earlier one): web search is off.
       const privateDocsReadFlag = { read: false };
       // True ONLY when THIS turn loaded private pursuit documents (so a durable marker must be written before `done`).
@@ -3741,6 +3755,7 @@ export async function POST(request: NextRequest) {
         send({ type: 'done' });
         closeStream();
       } finally {
+        stopHeartbeat();
         clearTimeout(watchdog);
         researchSettled();
         // Any path that did not settle the turn (provider failure, early return, thrown error) leaves it
