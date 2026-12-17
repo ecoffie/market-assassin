@@ -1,5 +1,6 @@
 -- Study 9 follow-up: explain the 569 'no_8a_anywhere' contracts (incumbent shows no 8(a) in our SAM copy, dated or label).
--- READ-ONLY. One transaction that is rolled back; it writes nothing. Run by Eric (production), unmodified.
+-- READ-ONLY. One transaction that is rolled back; it writes nothing. Run by Eric (production): Query A as is; Queries
+-- B and C by replacing Query A with the commented SELECT (same CTEs); Query D on its own.
 -- Same population and status rules as count.sql v2.1 (CTEs r, c, j copied; added: period_of_performance_start,
 -- certifications[], number of certification records).
 --
@@ -12,6 +13,8 @@
 --   not_small          SAM says the firm is not small for the contract's NAICS (grown or acquired).
 --   order_under_vehicle  an order under a parent vehicle (the 8(a) tag may come from the vehicle's set-aside).
 --   enriched_only      the 8(a) tag comes only from set_aside_enriched (our enrichment), not the award record.
+-- none_of_the_five_signals: none of jv_name, started_pre_2021, not_small, order_under_vehicle, enriched_only. It leaves
+-- out no_cert_records and other_certs_only on purpose: those two split every row of the 569 between them.
 -- Query A: the counts. Query B: the 15 parent vehicles holding the most of the 569. Query C: 20 rows for a hand check
 -- on SBA's public certification search and SAM.gov. Query D: how far back our copy's dated 8(a) records go
 -- (all of sam_entities, not just this population), to test started_pre_2021.
@@ -108,7 +111,7 @@ SELECT x.explanation, count(*) FILTER (WHERE x.hit) AS contracts,
 FROM k, LATERAL (VALUES ('jv_name', jv_name), ('started_pre_2021', started_pre_2021), ('no_cert_records', no_cert_records),
                         ('other_certs_only', other_certs_only), ('not_small', not_small),
                         ('order_under_vehicle', order_under_vehicle), ('enriched_only', enriched_only),
-                        ('none_of_these', NOT (COALESCE(jv_name, false) OR COALESCE(started_pre_2021, false) OR not_small
+                        ('none_of_the_five_signals', NOT (COALESCE(jv_name, false) OR COALESCE(started_pre_2021, false) OR not_small
                                                OR order_under_vehicle OR enriched_only))) AS x(explanation, hit)
 GROUP BY x.explanation ORDER BY contracts DESC;
 
