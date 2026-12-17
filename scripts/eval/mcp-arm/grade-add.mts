@@ -69,9 +69,9 @@ async function addCell(p: any, run: string) {
   }));
 
   const baseClusters: Cluster[] = cell.clusters;
-  const ids: Record<string, { s: string; kind: string }> = {};
+  const ids: Record<string, { s: string; kind: string; fact: string }> = {};
   const lines: string[] = baseClusters.map((c, k) => `base#${k} | ${c.kind} | ${c.canonical}`);
-  for (const s of Object.keys(per)) per[s].facts.forEach((x: any, i: number) => { const id = `${s}#${i}`; ids[id] = { s, kind: x.kind }; lines.push(`${id} | ${x.kind} | ${x.fact}`); });
+  for (const s of Object.keys(per)) per[s].facts.forEach((x: any, i: number) => { const id = `${s}#${i}`; ids[id] = { s, kind: x.kind, fact: x.fact }; lines.push(`${id} | ${x.kind} | ${x.fact}`); });
   const coveredBase: Record<string, Set<number>> = Object.fromEntries(Object.keys(per).map((s) => [s, new Set<number>()]));
   const newClusters: Cluster[] = [];
   const extraMembers: Record<number, string[]> = {};
@@ -89,7 +89,7 @@ async function addCell(p: any, run: string) {
         for (const id of fresh) { coveredBase[ids[id].s].add(k); (extraMembers[k] ??= []).push(id); }
       } else newClusters.push({ canonical: c.canonical, kind: c.kind, members: fresh });
     }
-    for (const id of Object.keys(ids)) if (!used.has(id)) newClusters.push({ canonical: id, kind: ids[id].kind, members: [id] }); // never drop a fact
+    for (const id of Object.keys(ids)) if (!used.has(id)) newClusters.push({ canonical: ids[id].fact, kind: ids[id].kind, members: [id] }); // never drop a fact
   }
 
   const pool = baseClusters.length + newClusters.length;

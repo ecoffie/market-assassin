@@ -60,7 +60,7 @@ const saved = new Map<string, { key: string; cell: any }>(
 );
 const answeredBy = (id: string, run: string) => systems.filter((s) => existsSync(join(runDir, s, `${id}.r${run}.json`)));
 /** Bump when grading logic changes, so saved cells from older code are graded again. */
-const GRADER_REVISION = 3;
+const GRADER_REVISION = 4;
 const sha = (x: string) => createHash('sha256').update(x).digest('hex');
 /**
  * What a saved cell depends on: judge, grader revision, the case's grading inputs and every answering transcript's
@@ -106,9 +106,9 @@ async function gradeCell(p: any, run: string) {
   // Unknown is never zero: if the judge failed for every answer, stop instead of recording an empty pool as a score.
   const graded = Object.values(per).filter((r: any) => !r.failed);
   if (graded.length && graded.every((r: any) => r.judge_error)) throw new Error(`judge failed on every answer of ${p.id} r${run}: ${graded[0].judge_error}`);
-  const ids: Record<string, { s: string; kind: string }> = {};
+  const ids: Record<string, { s: string; kind: string; fact: string }> = {};
   const lines: string[] = [];
-  for (const s of Object.keys(per)) per[s].facts.forEach((f: any, i: number) => { const id = `${s}#${i}`; ids[id] = { s, kind: f.kind }; lines.push(`${id} | ${f.kind} | ${f.fact}`); });
+  for (const s of Object.keys(per)) per[s].facts.forEach((f: any, i: number) => { const id = `${s}#${i}`; ids[id] = { s, kind: f.kind, fact: f.fact }; lines.push(`${id} | ${f.kind} | ${f.fact}`); });
   const clusters: Array<{ canonical: string; kind: string; members: string[] }> = [];
   // One arm alone has nothing to be compared with; and if the judge failed on any answer its facts are unknown, so the
   // pool would be incomplete and that arm's coverage would read 0: no pool then either (the cell is regraded later).
@@ -121,8 +121,8 @@ async function gradeCell(p: any, run: string) {
       members.forEach((id: string) => used.add(id));
       if (members.length) clusters.push({ canonical: c.canonical, kind: c.kind, members });
     }
-    for (const id of Object.keys(ids)) if (!used.has(id)) clusters.push({ canonical: id, kind: ids[id].kind, members: [id] }); // never drop a fact
-  } else for (const id of Object.keys(ids)) clusters.push({ canonical: id, kind: ids[id].kind, members: [id] }); // nothing to merge: keep every grounded fact (grade-add.mts builds on clusters), coverage stays null when not pooled
+    for (const id of Object.keys(ids)) if (!used.has(id)) clusters.push({ canonical: ids[id].fact, kind: ids[id].kind, members: [id] }); // never drop a fact
+  } else for (const id of Object.keys(ids)) clusters.push({ canonical: ids[id].fact, kind: ids[id].kind, members: [id] }); // nothing to merge: keep every grounded fact (grade-add.mts builds on clusters), coverage stays null when not pooled
   const crit = clusters.filter((c) => DECISION_CRITICAL_KINDS.has(c.kind as any));
   for (const s of Object.keys(per)) {
     const has = (c: any) => c.members.some((id: string) => ids[id].s === s);

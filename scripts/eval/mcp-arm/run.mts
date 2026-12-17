@@ -62,7 +62,11 @@ const files: Record<string, string> = { 'files/larkspur-capability-statement.txt
 
 // --budget covers the whole run N: a re-run that resumes it starts from what the transcripts already written cost.
 const sysDirOf = (s: Sys) => (arm === 'natural' ? s.id : `${s.id}+${arm}`);
-const prior = alreadySpent(systems.flatMap((s) => prompts.map((p: any) => join(outDir, sysDirOf(s), `${p.id}.r${runNo}.json`))).filter((f) => existsSync(f)).map((f) => JSON.parse(readFileSync(f, 'utf8'))));
+// An unreadable saved transcript (for example a run stopped mid-write) is asked again later; its cost is unknown, never 0.
+function readSavedCost(f: string): { cost_usd?: number | null } {
+  try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return { cost_usd: null }; }
+}
+const prior = alreadySpent(systems.flatMap((s) => prompts.map((p: any) => join(outDir, sysDirOf(s), `${p.id}.r${runNo}.json`))).filter((f) => existsSync(f)).map(readSavedCost));
 let spent = prior.usd;
 if (prior.usd || prior.unpriced) console.log(`resuming run ${runNo}: $${prior.usd.toFixed(2)} already spent${prior.unpriced ? `, ${prior.unpriced} answer(s) with no price (not counted)` : ''}`);
 

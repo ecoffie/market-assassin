@@ -73,8 +73,12 @@ function engineError(config: string, notices: readonly string[], model: string |
   return null;
 }
 
+// An unreadable saved transcript (for example a run stopped mid-write) is asked again later; its cost is unknown, never 0.
+function readSavedCost(f: string): { cost_usd?: number | null } {
+  try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return { cost_usd: null }; }
+}
 // --budget covers the whole run N: a re-run that resumes it starts from what the transcripts already written cost.
-const prior = alreadySpent(configs.flatMap((c) => todo.map((p) => join(outDir, c, `${p.id}.r${runNo}.json`))).filter((f) => existsSync(f)).map((f) => JSON.parse(readFileSync(f, 'utf8'))));
+const prior = alreadySpent(configs.flatMap((c) => todo.map((p) => join(outDir, c, `${p.id}.r${runNo}.json`))).filter((f) => existsSync(f)).map(readSavedCost));
 let spent = prior.usd;
 if (prior.usd || prior.unpriced) console.log(`resuming run ${runNo}: $${prior.usd.toFixed(2)} already spent${prior.unpriced ? `, ${prior.unpriced} answer(s) with no price (not counted)` : ''}`);
 async function runOne(config: string, p: any) {
