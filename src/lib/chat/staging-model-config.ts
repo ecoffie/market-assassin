@@ -85,6 +85,10 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   ...claudeArm('opus-5.5-high', 'claude-opus-5-5', 'high'),
   ...claudeArm('sonnet-5.5-medium', 'claude-sonnet-5-5', 'medium'),
   ...claudeArm('haiku-5.5-medium', 'claude-haiku-5-5', 'medium'),
+  // Top of the range (Eric 2026-12-16: "our goal is to get fable results"): the bar a cheaper standard-chat model is
+  // measured against, next to Opus. Medium matches the Opus arm; high is the effort Anthropic suggests starting Fable at.
+  ...claudeArm('fable-5.2-medium', 'claude-fable-5-2', 'medium'),
+  ...claudeArm('fable-5.2-high', 'claude-fable-5-2', 'high'),
   // Benchmark research arms (preview only): Research Mode (production's main path: Opus at the production effort) on
   // another Claude model. Only the research model changes; the preview must have ASK_MINDY_RESEARCH_MODE on.
   'research-opus-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-opus-5-5' } },
@@ -114,6 +118,8 @@ export function stagingModelConfig(headerValue: string | null, traceEnabled: boo
  * auto and could answer with no tool (standard-chat baseline 2026-12-13, gpt-4o). A call that must use a named tool
  * keeps the forcing and runs without effort; every other call, and the answer step, keeps the arm's effort.
  */
-export function plannerClaudeEffort(armEffort: ClaudeEffort | undefined, forcedToolName: string | null): ClaudeEffort | undefined {
-  return forcedToolName ? undefined : armEffort;
+export function plannerClaudeEffort(armEffort: ClaudeEffort | undefined, forcedToolName: string | null, modelCanForce = true): ClaudeEffort | undefined {
+  // A model that refuses forced tool_choice (Opus 5.5, Sonnet 5.5, Fable 5.1/5.2) runs on auto anyway: dropping its effort
+  // would gain no forcing and only lose the arm's effort and thinking headroom (Neon review of #3500, 2026-12-16).
+  return forcedToolName && modelCanForce ? undefined : armEffort;
 }

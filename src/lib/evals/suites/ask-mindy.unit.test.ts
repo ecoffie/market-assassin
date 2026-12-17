@@ -2,21 +2,21 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ChatTurn } from '@/lib/chat/eval/chat-client';
 
 let next: (msg: string, headers: Record<string, string>) => ChatTurn;
-const calls: Array<{ message: string; headers: Record<string, string>; history?: unknown[]; sessionId?: string }> = [];
+const calls: Array<{ message: string; headers: Record<string, string>; history?: unknown[]; sessionId?: string; attachments?: Array<{ name: string; text: string }> }> = [];
 vi.mock('@/lib/chat/eval/chat-client', () => ({
-  askChat: vi.fn(async (o: { message: string; extraHeaders: Record<string, string>; history?: unknown[]; sessionId?: string }) => {
-    calls.push({ message: o.message, headers: o.extraHeaders, history: o.history, sessionId: o.sessionId });
+  askChat: vi.fn(async (o: { message: string; extraHeaders: Record<string, string>; history?: unknown[]; sessionId?: string; attachments?: Array<{ name: string; text: string }> }) => {
+    calls.push({ message: o.message, headers: o.extraHeaders, history: o.history, sessionId: o.sessionId, attachments: o.attachments });
     return next(o.message, o.extraHeaders);
   }),
 }));
 
-const bench = { grade: { blocks_release: false, hard: {} as Record<string, { verdict: string }> } as { blocks_release: boolean; hard: Record<string, { verdict: string }> } | null, judgeBlocks: false, judgeError: null as string | null, judgeCalls: [] as unknown[] };
+const bench = { grade: { blocks_release: false, hard: {} as Record<string, { verdict: string }> } as { blocks_release: boolean; hard: Record<string, { verdict: string }> } | null, judgeBlocks: false, judgeError: null as string | null, judgeCalls: [] as unknown[], judgeHard: {} as Record<string, { verdict: string }> };
 vi.mock('@/lib/chat/eval/benchmark-run', async (orig) => ({
   ...(await orig<typeof import('@/lib/chat/eval/benchmark-run')>()),
   gradeRow: vi.fn(() => ({ id: 'b', grade: bench.grade, error: null })),
   judgeRow: vi.fn(async (row: Record<string, unknown>, _p: unknown, _run: unknown, opts: unknown) => {
     bench.judgeCalls.push(opts);
-    return bench.judgeError ? { ...row, error: bench.judgeError } : { ...row, grade: { blocks_release: bench.judgeBlocks, hard: {} } };
+    return bench.judgeError ? { ...row, error: bench.judgeError } : { ...row, grade: { blocks_release: bench.judgeBlocks, hard: bench.judgeHard } };
   }),
 }));
 
@@ -40,7 +40,7 @@ const ctx = (config: string | null = 'luna-low', args: Record<string, string | u
   config, outDir: '/tmp', args, spentUsd: () => spent, addSpend: (u) => { spent += u ?? 0; }, overBudget: () => false,
 });
 
-beforeEach(() => { calls.length = 0; spent = 0; bench.grade = { blocks_release: false, hard: {} }; bench.judgeBlocks = false; bench.judgeError = null; bench.judgeCalls = []; });
+beforeEach(() => { calls.length = 0; spent = 0; bench.grade = { blocks_release: false, hard: {} }; bench.judgeBlocks = false; bench.judgeError = null; bench.judgeCalls = []; bench.judgeHard = {}; });
 
 describe('ask-mindy model suite', () => {
   const suite = askMindySuite();
@@ -239,6 +239,19 @@ describe('ask-mindy model suite', () => {
       expect(suite.cases().filter((c) => c.set === 'bench').length).toBeGreaterThan(0);
       expect(b1().tags).toContain('judged');
     });
+    it('uploads each benchmark question\'s attached files with the turn (B1, B3, B5, B7), and none for the others', async () => {
+      next = () => turn({ usage: usage('luna-low') });
+      const byId = (id: string) => suite.cases().find((c) => c.id === `bench:${id}`)!;
+      for (const id of ['B1', 'B3', 'B5', 'B7']) {
+        calls.length = 0;
+        await suite.runCase(byId(id), ctx());
+        expect(calls[0].attachments?.map((a) => a.name)).toEqual(['larkspur-capability-statement.txt']);
+        expect(calls[0].attachments?.[0].text.length).toBeGreaterThan(100);
+      }
+      calls.length = 0;
+      await suite.runCase(byId('B4'), ctx());
+      expect(calls[0].attachments ?? []).toEqual([]);
+    });
     it('a deterministic block fails the case and never calls the judge', async () => {
       next = () => turn({ usage: usage('luna-low') });
       bench.grade = { blocks_release: true, hard: { grounding: { verdict: 'worse' }, coverage: { verdict: 'same' } } };
@@ -299,6 +312,26 @@ describe('ask-mindy model suite', () => {
         expect(o.axes).not.toHaveProperty('wrong_eligibility');
         expect(o.axes).not.toHaveProperty('unsupported_high_impact_rec');
       });
+    });
+    it('against an outside reference set, a question whose missed facts were not graded is ungraded, never a pass', async () => {
+      next = () => turn({ usage: usage('luna-low') });
+      const judged = ctx('luna-low', { host: 'https://p-1.vercel.app', email: 't@example.com', token: 'a.b', judge: 'true' });
+      const prev = process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR;
+      try {
+        delete process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR;
+        expect((await suite.runCase(b1(), judged)).pass).toBe(true); // no reference set: missed_facts is not part of the verdict
+        process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR = '/tmp/ref';
+        expect(await suite.runCase(b1(), judged)).toMatchObject({ pass: null, error: expect.stringMatching(/missed_facts not graded/) });
+        bench.judgeHard = { missed_facts: { verdict: 'not_graded' } };
+        expect((await suite.runCase(b1(), judged)).pass).toBeNull();
+        bench.judgeHard = { missed_facts: { verdict: 'same' } };
+        expect((await suite.runCase(b1(), judged)).pass).toBe(true);
+        // B5 has no missed_facts dimension: nothing to grade against the reference, so its verdict is unchanged.
+        bench.judgeHard = {};
+        expect((await suite.runCase(suite.cases().find((c) => c.id === 'bench:B5')!, judged)).pass).toBe(true);
+      } finally {
+        if (prev === undefined) delete process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR; else process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR = prev;
+      }
     });
     it('a judge error or a same-family judge leaves the case ungraded', async () => {
       next = () => turn({ usage: usage('luna-low') });

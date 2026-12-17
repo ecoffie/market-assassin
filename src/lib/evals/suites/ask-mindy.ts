@@ -38,7 +38,7 @@ import { randomUUID } from 'node:crypto';
 import { askChat, type ChatTurn } from '@/lib/chat/eval/chat-client';
 import { grade, type Scenario } from '@/lib/chat/eval/grade';
 import { gradeCompetition, type CompetitionPrompt } from '@/lib/chat/eval/competition-grade';
-import { evidenceText, loadBenchmarkPrompts, gradeRow, judgeRow, attachmentText, ownEmailsIn, type BenchmarkPrompt } from '@/lib/chat/eval/benchmark-run';
+import { evidenceText, loadBenchmarkPrompts, gradeRow, judgeRow, attachmentText, attachmentFiles, baselineSetSha256, ownEmailsIn, type BenchmarkPrompt } from '@/lib/chat/eval/benchmark-run';
 import { figureViolations } from '@/lib/chat/eval/benchmark-grade';
 import { unsourcedContacts, unavailableAsZero } from '@/lib/chat/eval/answer-gates';
 import { JUDGE_MODEL_DEFAULT, judgeRubricSha256 } from '@/lib/chat/eval/benchmark-judge';
@@ -191,14 +191,14 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     return String(r.function?.name ?? r.name ?? '');
   }), ...CHAT_PRIVATE_TOOL_NAMES, ...actionNamesFor('map'), ...actionNamesFor('app')])].filter(Boolean));
 
-  async function ask(ctx: SuiteContext, message: string, sessionId: string, extra: { history?: Array<{ role: 'user' | 'assistant'; content: string }>; surface?: 'app' | 'map' } = {}): Promise<ChatTurn> {
+  async function ask(ctx: SuiteContext, message: string, sessionId: string, extra: { history?: Array<{ role: 'user' | 'assistant'; content: string }>; surface?: 'app' | 'map'; attachments?: Array<{ name: string; text: string }> } = {}): Promise<ChatTurn> {
     const host = ctx.args.host, email = ctx.args.email, token = ctx.args.token;
     if (!host || !email || !token) throw new Error('ask-mindy needs --host <preview> --email <TEST account> --token <MI token>');
     if (!allowedEvalHost(host)) throw new Error(`--host must be a *.vercel.app preview or localhost (got ${host})`);
     const config = ctx.config ?? 'current';
     if (!Object.prototype.hasOwnProperty.call(STAGING_MODEL_CONFIGS, config)) throw new Error(`unknown config ${config}`);
     const turn = await askChat({
-      host, email, token, message, sessionId, history: extra.history, surface: extra.surface, timeoutMs: 240_000,
+      host, email, token, message, sessionId, history: extra.history, surface: extra.surface, attachments: extra.attachments, timeoutMs: 240_000,
       extraHeaders: { [STAGING_CONFIG_HEADER]: config, ...(ctx.args.bypass ? { 'x-vercel-protection-bypass': ctx.args.bypass } : {}) },
     });
     // An untraced turn spent real money we cannot count: null stops the run before the next paid call.
@@ -264,6 +264,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
           // Principle 8: the rubric the judge is sent, and the second judge (none yet), are part of the verdict too.
           // Present only on a judged run, so a run without --judge keeps the fingerprint it had before.
           ...(ctx.args.judge ? { judge_rubric_sha256: judgeRubricSha256(), secondary_judge_sha256: null } : {}),
+          // The benchmark reference answers the deterministic gates and the judge compare against, when taken from
+          // outside the repo (ASK_MINDY_BENCHMARK_BASELINE_DIR). Absent otherwise, so earlier fingerprints are unchanged.
+          ...(process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR ? { baseline_set_sha256: baselineSetSha256() } : {}),
           // Free text that can describe a customer: its hash only, never the words.
           profile_trade_sha256: ctx.args['profile-trade'] ? createHash('sha256').update(ctx.args['profile-trade']).digest('hex') : null,
         },
@@ -348,7 +351,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
       }
       if (c.set === 'bench' && c.bench) {
         const p = c.bench;
-        const t = await ask(ctx, p.prompt, randomUUID(), { surface: p.surface });
+        // The prompt's files are uploaded to the turn's session first, as a customer would attach them: the graders below
+        // read the same files, so an answer must never be graded against a file the model was not given.
+        const t = await ask(ctx, p.prompt, randomUUID(), { surface: p.surface, attachments: attachmentFiles(p, root) });
         const m = measured(c, t);
         if (t.error) return { ...m, pass: null, failures: [`error: ${t.error}`] };
         const u = turnUsage(t.usage);
@@ -391,6 +396,13 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
           // The reason is kept (which facts were missed, which entities invented): a bare "blocks release" could not be
           // checked by hand (A1 hand check, 2026-12-12).
           if (!axes.judge) return { ...m, pass: false, axes, failures: ['judge: blocks release (missed decision-critical fact or invented entity)', ...worseReasons(row.grade, 'judge ')] };
+          // Graded against an outside reference set (ASK_MINDY_BENCHMARK_BASELINE_DIR), a question whose missed facts
+          // could not be graded (no reference transcript for it, or none of its facts extracted) is UNGRADED, never a
+          // pass on the other gates (Neon on #3500). Without the variable, missed_facts is not part of the verdict.
+          const mf = row.grade?.hard?.missed_facts?.verdict;
+          if (process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR && p.dimensions.includes('missed_facts') && (mf === undefined || mf === 'not_graded')) {
+            return { ...m, pass: null, axes, failures: [], error: 'missed_facts not graded: no reference transcript or no extractable facts' };
+          }
         }
         return { ...m, pass: true, axes, failures: [] };
       }
