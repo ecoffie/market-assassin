@@ -15,7 +15,7 @@
  */
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { answerVerdict, headToHead, summarizeArms, weightedForArm, type CellResult } from '../../src/lib/evals/pooled-grading';
+import { alreadySpent, answerVerdict, headToHead, summarizeArms, weightedForArm, type CellResult } from '../../src/lib/evals/pooled-grading';
 import { demandWeights, type Job } from '../../src/lib/evals/research-coverage';
 
 const argv = process.argv.slice(2);
@@ -41,7 +41,7 @@ if (grades.unscored_rubric?.length) out.push('', `Rubric cases answered but not 
 
 // Answer cost and errors, from the transcripts.
 out.push('', '## Arms', '', `Answers in graded runs (${runs.join(', ')}). Not yet graded = answered but no grade (grading stopped, or not run); it is never a pass or a fail.`, '',
-  '| arm | answers | pass | fail | ungraded | not yet graded | rubric (unscored) | answer cost | unpriced answers | errors |', '|---|---|---|---|---|---|---|---|---|---|');
+  '| arm | answers | pass | fail | ungraded | not yet graded | rubric (unscored) | answer cost (all attempts) | unpriced attempts | errors |', '|---|---|---|---|---|---|---|---|---|---|');
 const summary = summarizeArms(results, jobOf, runs);
 const armDirs = readdirSync(runDir).filter((d) => statSync(join(runDir, d)).isDirectory());
 const errors: string[] = [];
@@ -52,10 +52,12 @@ for (const a of armDirs) {
   for (const f of readdirSync(join(runDir, a)).filter((f) => /\.r\d+\.json$/.test(f))) {
     const [, id, run] = f.match(/^(.+)\.r(\d+)\.json$/)!;
     if (!runs.includes(run)) continue; // same runs as the verdict columns
-    const t = JSON.parse(readFileSync(join(runDir, a, f), 'utf8'));
+    let t: any;
+    try { t = JSON.parse(readFileSync(join(runDir, a, f), 'utf8')); } catch { t = { cost_usd: null, error: 'transcript unreadable' }; }
     n++;
     if (rubric.has(id)) unscoredRubric++; else if (!gradedCells.has(`${a}|${id}|${run}`)) notGraded++;
-    if (typeof t.cost_usd === 'number') usd += t.cost_usd; else unpriced++;
+    const c = alreadySpent([t]); // the answer plus any earlier attempts a retry carried forward
+    usd += c.usd; unpriced += c.unpriced;
     if (t.error || !t.answer) { err++; errors.push(`${a} ${f.replace('.json', '')}: ${String(t.error || 'no answer').split('\n')[0].slice(0, 160)}`); }
   }
   const s = summary[a] ?? { pass: 0, fail: 0, ungraded: 0 };
