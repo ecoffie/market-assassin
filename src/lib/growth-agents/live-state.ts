@@ -98,6 +98,11 @@ export function stillRelevant(workflow: string, stage: string, s: LiveState): bo
     if (stage === 'inactive_14d') return s.hasAppSubscription && !s.pastDue;
     return false;
   }
-  if (workflow === 'expansion') return s.hasAppSubscription && !s.pastDue && s.interval === 'month';
+  if (workflow === 'expansion') {
+    // A free-to-trial nudge is relevant only while the user is STILL free (no Mindy app subscription) and
+    // not past due. The moment they start a trial (hasAppSubscription) the nudge is moot → the sender closes it.
+    if (stage === 'free_to_trial_3viewed') return !s.hasAppSubscription && !s.pastDue;
+    return s.hasAppSubscription && !s.pastDue && s.interval === 'month';
+  }
   return true; // content rows have no customer
 }
