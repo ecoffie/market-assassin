@@ -20,7 +20,9 @@
  *   harness  + Mindy's minimum evidence requirements for the question type, checked in code before an answer is
  *            accepted (at most 2 continuations, never for a confirmed zero), a status section, one claim-check rewrite.
  */
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { alreadySpent } from '../../../src/lib/evals/pooled-grading';
+import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { DEPTH_METHOD, requirementsFor, evidenceStatus, continuation, statusSection } from './harness-pilot.mjs';
 import { requirementsForV2, promptRequirementsV2, statusV2, continuationV2, finalStepV2, claimFixV2 } from './harness-v2.mjs';
@@ -33,7 +35,7 @@ const pick = arg('systems')?.split(',');
 const budget = Number(arg('budget') ?? 60);
 const runNo = arg('run') ?? '1';
 const arm = (arg('arm') ?? 'natural') as 'natural' | 'depth' | 'harness' | 'harness2';
-const FIX = join(dirname(new URL(import.meta.url).pathname), '../../../tests/fixtures/claude-mcp-baseline');
+const FIX = join(dirname(fileURLToPath(import.meta.url)), '../../../tests/fixtures/claude-mcp-baseline');
 const MCP = 'https://mcp.getmindy.ai/mcp';
 const OR = 'https://openrouter.ai/api/v1/chat/completions';
 // Every arm gets the same 20 rounds. The archived T7 natural runs were made with 14 and the pilot's depth and harness
@@ -58,7 +60,20 @@ function loadPrompts(path: string | undefined, fixtureDir: string): any[] {
 const prompts = loadPrompts(arg('prompts'), FIX).filter((p: any) => !only || only.includes(p.id));
 const files: Record<string, string> = { 'files/larkspur-capability-statement.txt': readFileSync(join(FIX, 'files/larkspur-capability-statement.txt'), 'utf8') };
 
-let spent = 0;
+// --budget covers the whole run N: a re-run that resumes it starts from what the transcripts already written cost.
+const sysDirOf = (s: Sys) => (arm === 'natural' ? s.id : `${s.id}+${arm}`);
+// Every transcript of this run N in an arm's folder, whatever --only selects now: the budget is the run's, not the selection's.
+function savedRunFiles(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => f.endsWith(`.r${runNo}.json`)).map((f) => join(dir, f));
+}
+// An unreadable saved transcript (for example a run stopped mid-write) is asked again later; its cost is unknown, never 0.
+function readSavedCost(f: string): { cost_usd?: number | null } {
+  try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return { cost_usd: null }; }
+}
+const prior = alreadySpent(systems.flatMap((s) => savedRunFiles(join(outDir, sysDirOf(s)))).map(readSavedCost));
+let spent = prior.usd;
+if (prior.usd || prior.unpriced) console.log(`resuming run ${runNo}: $${prior.usd.toFixed(2)} already spent${prior.unpriced ? `, ${prior.unpriced} answer(s) with no price (not counted)` : ''}`);
 
 async function mcpSession() {
   const h = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: bearer(process.env.MINDY_MCP_API_KEY) };
@@ -103,7 +118,7 @@ async function chat(sys: Sys, messages: any[], tools: any[]) {
 const stripReasoning = (text: string) => text.replace(/<reasoning>[\s\S]*?<\/reasoning>/g, '').trim();
 
 async function runOne(sys: Sys, p: any) {
-  const sysDir = arm === 'natural' ? sys.id : `${sys.id}+${arm}`;
+  const sysDir = sysDirOf(sys);
   const file = `${outDir}/${sysDir}/${p.id}.r${runNo}.json`;
   if (existsSync(file)) return;
   if (spent >= budget) { console.log(`budget reached, skip ${sysDir} ${p.id}`); return; }

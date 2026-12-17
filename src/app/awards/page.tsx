@@ -25,6 +25,7 @@ import { formatCompanyName as fmtCompanyName } from '@/lib/format-name';
 import { formatMoneyCompact as fmtMoney } from '@/lib/format-money';
 import { recipientSlug } from '@/lib/bigquery/recipients';
 import { awardHref, servableAwardIds } from '@/lib/seo/award-links';
+import { confirmedDeadContractorSlugs } from '@/lib/seo/contractor-links';
 
 const SITE_URL = 'https://getmindy.ai';
 
@@ -82,6 +83,13 @@ export default async function AwardsLanding() {
     throw new SeoTemporarilyUnavailableError('awards landing: award lists not materialized');
   }
   const servableAwards = await servableAwardIds([...largest, ...latest].map((a) => a.award_id));
+
+  // Gate contractor links: a slug confirmed to have no profile (cached empty
+  // on every arm) renders as plain text instead of a dead 404 link. Cold
+  // caches and KV errors fail OPEN (link anyway — see contractor-links.ts).
+  const deadContractors = await confirmedDeadContractorSlugs(
+    [...largest, ...latest].map((a) => recipientSlug(a.recipient_name)),
+  );
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -223,12 +231,20 @@ export default async function AwardsLanding() {
               <tr key={a.award_id} className="hover:bg-(--mp-wash)">
                 <td className="px-4 py-3 text-(--mp-body) whitespace-nowrap">{fmtDate(a.action_date)}</td>
                 <td className="px-4 py-3 max-w-[16rem]">
-                  <Link
-                    href={`/contractors/${recipientSlug(a.recipient_name)}`}
-                    className="text-(--mp-ink) hover:text-(--mp-navy-hover) truncate block"
-                  >
-                    {fmtCompanyName(a.recipient_name)}
-                  </Link>
+                  {deadContractors.has(recipientSlug(a.recipient_name)) ? (
+                    // Confirmed 404: no contractor profile exists for this name.
+                    // Render as plain text instead of a dead link (contractor-links.ts).
+                    <span className="text-(--mp-ink) truncate block">
+                      {fmtCompanyName(a.recipient_name)}
+                    </span>
+                  ) : (
+                    <Link
+                      href={`/contractors/${recipientSlug(a.recipient_name)}`}
+                      className="text-(--mp-ink) hover:text-(--mp-navy-hover) truncate block"
+                    >
+                      {fmtCompanyName(a.recipient_name)}
+                    </Link>
+                  )}
                   {servableAwards.has(a.award_id) ? (
                     // Crawlable award page, linked only when it can serve (see award-links.ts).
                     <Link href={awardHref(a.award_id)} className="text-xs text-(--mp-muted) hover:text-(--mp-navy-hover)">

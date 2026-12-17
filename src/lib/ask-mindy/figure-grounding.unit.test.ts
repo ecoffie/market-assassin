@@ -147,3 +147,19 @@ describe('small amounts in tool data (gate re-run 2026-12-13, r10:R7)', () => {
     expect(ungroundedFiguresInText('About $541.', '{"naics":"541611","piid":"W912EQ-19-D-0001"}')).toEqual(['$541']);
   });
 });
+
+describe('negative amounts (a de-obligation) keep their sign (luna-low train run 2026-12-15, incumbent-atlanta-va)', () => {
+  const TOOL = JSON.stringify({ offices: [{ office: 'ARMY CORPS OF ENGINEERS CIVIL WORKS', obligated: -5887.28 }] });
+  it('"-$5.89K" is grounded by obligated -5887.28', () => {
+    expect(ungroundedFiguresInText('Army Corps: -$5.89K obligated.', TOOL)).toEqual([]);
+    expect(ungroundedFiguresInText('Army Corps: −$5.89K obligated.', TOOL)).toEqual([]);
+  });
+  it('dropping the sign is still a wrong figure', () => {
+    expect(ungroundedFiguresInText('Army Corps: $5.89K obligated.', TOOL)).toEqual(['$5.89K']);
+  });
+  it('a range written with a hyphen or en dash stays two positive figures', () => {
+    const EV = JSON.stringify({ low: 1000000, high: 2000000 });
+    expect(ungroundedFiguresInText('Orders run $1M-$2M.', EV)).toEqual([]);
+    expect(ungroundedFiguresInText('Orders run $1M–$2M.', EV)).toEqual([]);
+  });
+});

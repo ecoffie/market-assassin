@@ -3,7 +3,7 @@
  * Blind pairwise action-plan judge (Eric 2026-12-15): is research mode on Haiku + harness as good at action plans as
  * Opus research mode (Opus + the same Mindy tools)? Reads the transcripts scripts/eval/app-arm/run.mts wrote, shows
  * each question's two plans to a judge of another family as Plan A / Plan B, twice (once in each order, merged by
- * mergePasses against position bias), and writes <runDir>/plan-judge.json plus a markdown table. Rubric, checks and pass mark: src/lib/evals/action-plan.ts.
+ * mergePasses against position bias), and writes <runDir>/<out>.json plus <out>.md (--out, default plan-judge). Rubric, checks and pass mark: src/lib/evals/action-plan.ts.
  *
  * Usage (repo root):
  *   npx tsx --tsconfig tsconfig.json scripts/eval/app-arm/plan-judge.mts <runDir> \
@@ -18,6 +18,7 @@
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { join, dirname, resolve } from 'node:path';
 import { makeJudge } from '../mcp-arm/grade-lib.mjs';
 import { GRADING_VERSION, PLAN_JUDGE_SCHEMA, PLAN_JUDGE_SYSTEM, candidateFirst, cell, mergePasses, planJudgeContent, scorePair, summarizePlans, CRITERIA, type PairRow, type PlanSide } from '../../../src/lib/evals/action-plan';
@@ -37,7 +38,7 @@ const FAMILIES = [/anthropic|claude|opus|sonnet|haiku|fable/i, /google|gemini/i,
 const familyOf = (m: string) => FAMILIES.findIndex((re) => re.test(m));
 if (familyOf(judgeModel) === 0) die('the judge must be another family than the Claude answers');
 
-const FIX = join(dirname(new URL(import.meta.url).pathname), '../../../tests/fixtures/claude-mcp-baseline');
+const FIX = join(dirname(fileURLToPath(import.meta.url)), '../../../tests/fixtures/claude-mcp-baseline');
 const prompts: any[] = JSON.parse(readFileSync(promptsPath, 'utf8')).prompts;
 const attachmentText = (p: any) => (p.attachments ?? []).map((f: string) => readFileSync(join(FIX, f), 'utf8')).join('\n\n');
 const { rawCreate, cost, unpriced } = makeJudge(judgeModel);
@@ -51,7 +52,7 @@ const load = (sys: string, id: string, run: number): any | null => {
   // The app may not report the answer model on every turn: then the config name must name a known family.
   const model = String(t.model ?? '').trim() || (familyOf(sys) >= 0 ? sys : '');
   if (!model) die(`${f}: no answer model recorded and the config name ${sys} names no known model family, so the judge-family check cannot run`);
-  if (model === judgeModel || (familyOf(model) >= 0 && familyOf(model) === familyOf(judgeModel))) die(`${f}: answer model ${model} is the judge or the judge's family`);
+  if (model.toLowerCase() === judgeModel.toLowerCase() || (familyOf(model) >= 0 && familyOf(model) === familyOf(judgeModel))) die(`${f}: answer model ${model} is the judge or the judge's family`);
   return t;
 };
 /** Fingerprint of one pair's inputs: the question, attachment and both transcripts. */
@@ -68,7 +69,10 @@ const side = (sys: string, t: any): PlanSide => {
   };
 };
 
-const outJson = join(runDir, 'plan-judge.json');
+// --out names the result files, so one run folder can hold one judgement per reference (e.g. vs Fable, vs Opus + connector).
+const outName = arg('out', 'plan-judge');
+if (!/^[\w.-]+$/.test(outName)) die(`--out must be a plain file name, got ${outName}`);
+const outJson = join(runDir, `${outName}.json`);
 const graded = new Map<string, PairRow>();
 let priorCost = 0, priorUnpriced = 0;
 if (existsSync(outJson)) {
@@ -131,5 +135,5 @@ const md = [
   ...rows.map((r) => `| ${r.question} | ${r.run} | ${r.score[candidate]} / ${r.score[reference]} | ${r.winner} | ${r.agreed === false ? 'no' : 'yes'} | ${list(r.invented[candidate])} / ${list(r.invented[reference])} | ${list(r.unverifiable?.[candidate])} / ${list(r.unverifiable?.[reference])} | ${cell(r.reason)} |`),
   '', summary.worse_questions.length ? `Questions where ${candidate} lost every run by 1+ point on average: ${summary.worse_questions.join(', ')}.` : `No question where ${candidate} lost every run by 1+ point on average.`,
 ].join('\n');
-writeFileSync(join(runDir, 'plan-judge.md'), md + '\n');
+writeFileSync(join(runDir, `${outName}.md`), md + '\n');
 console.log(`\n${md}`);
