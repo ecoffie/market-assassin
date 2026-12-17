@@ -1,7 +1,7 @@
 /**
  * #3518 — a USAspending masked-recipient placeholder is not a competitor.
  *
- * Production (2026-12-17, probe report-army-484230): "FOREIGN AWARDEES (UNDISCLOSED)" ($8.3M) was ranked among
+ * Production (probe report-army-484230): "FOREIGN AWARDEES (UNDISCLOSED)" ($8.3M) was ranked among
  * "the incumbents you would be up against" on the hosted report. The fixture below is that report's recipient
  * category shape: real vendors plus the placeholder. The list must hold only real vendors, and the placeholder's
  * dollars must be disclosed beside it, never dropped.
@@ -34,7 +34,7 @@ describe('market report — masked recipients are never competitors (#3518)', ()
   it('the hosted page lists only real vendors and states the masked dollars', () => {
     const { contractors, masked } = splitMaskedRecipients(ARMY_484230_RECIPIENTS);
     const html = renderMarketReportHtml({
-      subject: '484230', generated_at: '2026-12-17T00:00:00.000Z',
+      subject: '484230', generated_at: '2025-06-01T00:00:00.000Z',
       summary: {
         subject: '484230', axis: 'naics', total_market: 120_000_000, naics_count: 1, top_psc: null, buying_agencies: 1,
         top_contractors: contractors.length, recompetes: 0, forecasts: 0, contacts: 0, size_tiers: null, undercount_note: null,
