@@ -45,6 +45,15 @@ def history(piid, gid):
         return None
 
 
+def tx_order(x):
+    """Transaction order: action date, then modification number compared number-aware ('9' before '10', 'P00009' before
+    'P00010'; the digits are compared as numbers, the letters as text), then end date, so rows tied on both still sort the
+    same way every run. The end date in force is the last row in this order, so the order must not depend on the file."""
+    m = (x.get('modification_number') or '').strip()
+    return (x['action_date'], [(0, int(t), '') if t.isdigit() else (1, 0, t) for t in re.split(r'(\d+)', m) if t],
+            x.get('period_of_performance_current_end_date') or '')
+
+
 def _history(piid, gid):
     fp = os.path.join(CACHE, piid + '.csv')
     if not os.path.exists(fp):
@@ -63,13 +72,23 @@ def _history(piid, gid):
             return None
         open(fp, 'wb').write(z.read(name[0]))
     rows = [x for x in csv.DictReader(open(fp, encoding='utf-8-sig')) if d(x.get('action_date'))]  # a row with no action date cannot be placed in time
-    return sorted(rows, key=lambda x: (x['action_date'], x['modification_number']))
+    return sorted(rows, key=tx_order)
+
+
+def end_in_force(rows):
+    ends = [d(x['period_of_performance_current_end_date']) for x in rows
+            if d(x['period_of_performance_current_end_date'])
+            and d(x['period_of_performance_current_end_date']) >= d(x['action_date'])]
+    return ends[-1] if ends else None
 
 
 def judge(tx, start):
     before = [x for x in tx if d(x['action_date']) < start]
-    end0 = max([d(x['period_of_performance_current_end_date']) for x in before
-                if d(x['period_of_performance_current_end_date'])], default=None)
+    # The end date in force at filing is the LAST end recorded before it, in transaction order (tx is sorted by action
+    # date, then modification number). Not the largest: a modification can shorten or correct an earlier end. A row whose
+    # end is earlier than its own action date is skipped: a modification cannot set an end in the past, so such a row
+    # restates an old date (closeouts, admin changes) or is a recording error (53 of 1,779 cached rows, 2026-12-17).
+    end0 = end_in_force(before)
     if end0 is None:
         return 'unknown', None, None
     if end0 < start:
