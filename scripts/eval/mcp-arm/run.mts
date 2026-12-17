@@ -22,6 +22,7 @@
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { alreadySpent } from '../../../src/lib/evals/pooled-grading';
+import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { DEPTH_METHOD, requirementsFor, evidenceStatus, continuation, statusSection } from './harness-pilot.mjs';
 import { requirementsForV2, promptRequirementsV2, statusV2, continuationV2, finalStepV2, claimFixV2 } from './harness-v2.mjs';
@@ -34,7 +35,7 @@ const pick = arg('systems')?.split(',');
 const budget = Number(arg('budget') ?? 60);
 const runNo = arg('run') ?? '1';
 const arm = (arg('arm') ?? 'natural') as 'natural' | 'depth' | 'harness' | 'harness2';
-const FIX = join(dirname(new URL(import.meta.url).pathname), '../../../tests/fixtures/claude-mcp-baseline');
+const FIX = join(dirname(fileURLToPath(import.meta.url)), '../../../tests/fixtures/claude-mcp-baseline');
 const MCP = 'https://mcp.getmindy.ai/mcp';
 const OR = 'https://openrouter.ai/api/v1/chat/completions';
 // Every arm gets the same 20 rounds. The archived T7 natural runs were made with 14 and the pilot's depth and harness
