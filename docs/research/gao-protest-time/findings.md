@@ -41,6 +41,9 @@ set an end in the past: those 53 of 1,779 rows restate an old date at closeout o
 correction changed one case: B-422776.2 had recorded a 2026-07-07 end in 2021-22 and a 2025-06-07 end later, so it
 moves from a 5-month option 114 days after filing to a 4-month extension 61 days after filing. The headline (16 of 33),
 the 120-day timing (11 of 14) and the 30-days-earlier sensitivity (17 of 36) are unchanged.
+Because the last row now decides, transaction order matters: rows are sorted by action date, then modification
+number compared as a number ('9' before '10'; the history files have unpadded numbers such as 16, 17 and 578), then end
+date for rows tied on both. Re-run with that order: no verdict changed.
 
 **How the rule was set.** The rule was written before reading the 20 undecided cases (one, B-422616, was looked at
 first while checking the download format). Its first version counted every later end date and so counted routine
