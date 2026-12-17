@@ -43,7 +43,7 @@ if (grades.unscored_rubric?.length) out.push('', `Rubric cases answered but not 
 out.push('', '## Arms', '', `Answers in graded runs (${runs.join(', ')}). Not yet graded = answered but no grade (grading stopped, or not run); it is never a pass or a fail.`, '',
   '| arm | answers | pass | fail | ungraded | not yet graded | rubric (unscored) | answer cost | unpriced answers | errors |', '|---|---|---|---|---|---|---|---|---|---|');
 const summary = summarizeArms(results, jobOf, runs);
-const armDirs = readdirSync(runDir).filter((d) => statSync(join(runDir, d)).isDirectory() && d !== 'grades-pooled.cells');
+const armDirs = readdirSync(runDir).filter((d) => statSync(join(runDir, d)).isDirectory());
 const errors: string[] = [];
 const gradedCells = new Set(results.flatMap((c) => Object.keys(c.systems).map((a) => `${a}|${c.prompt}|${c.run}`)));
 const rubric = new Set(cases.filter((c) => c.grader === 'rubric').map((c) => c.id));

@@ -11,15 +11,15 @@
  * entities (benchmark-judge.ts, baseline null). Judge: Gemini 4 Neon via OpenRouter (not a candidate).
  * Only cells with at least one answer on disk are graded. A cell answered by one arm gets its per-answer checks but no
  * pool (coverage needs two or more arms; with one it would always read 100%), so its pool fields are null.
- * Each graded cell is saved under <runDir>/grades-pooled.cells/ and reused on a re-run with the same judge and the same
- * arms, so a stopped run resumes. --budget (USD, default 20) stops before the next cell once the judge bill reaches
+ * Each graded cell is appended to <runDir>/grades-pooled.cells.jsonl (a file, so no other reader of the run folder
+ * mistakes it for an arm) and reused on a re-run, so a stopped run resumes. --budget (USD, default 20) stops before the next cell once the judge bill reaches
  * it; grades-pooled.json then says `stopped: "budget"` and lists the cells left.
  * A saved cell is keyed by judge, grader revision, the case's grading inputs and the bytes of every answer in it, so a
  * changed transcript or case is graded again. Judge spend of every pass goes to grades-pooled.ledger.jsonl (totals
  * over all passes, unpriced calls included, even for cells that were not saved).
  * Usage (repo root): npx tsx scripts/eval/mcp-arm/grade-pooled.mts <runDir> [--runs 1,2,3] [--judge google/gemini-4-hydrogen|google/gemini-4-neon] [--prompts <file>] [--budget 20]
  */
-import { readFileSync, readdirSync, writeFileSync, existsSync, statSync, mkdirSync, appendFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, existsSync, statSync, appendFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { judgeBenchmark, contains, DECISION_CRITICAL_KINDS } from '../../../src/lib/chat/eval/benchmark-judge';
@@ -50,9 +50,13 @@ if (!(budget > 0)) { console.error('--budget must be a positive number of USD');
 const { rawCreate, shim, cost, unpriced } = makeJudge(judgeModel);
 
 const evidenceOf = (t: any) => t.tool_calls.map((c: any) => `[${c.tool}] ${c.result_excerpt}`).join('\n\n');
-const systems = readdirSync(runDir).filter((d) => d !== 'grades-pooled.cells' && statSync(join(runDir, d)).isDirectory()); // the saved-cell folder is not an arm
+const systems = readdirSync(runDir).filter((d) => statSync(join(runDir, d)).isDirectory());
 const results: any[] = [];
-const cellDir = join(runDir, 'grades-pooled.cells');
+const cellFile = join(runDir, 'grades-pooled.cells.jsonl');
+/** Saved cells by `<id> r<run>`; the last line for a cell wins (a regraded cell is appended again). */
+const saved = new Map<string, { key: string; cell: any }>(
+  existsSync(cellFile) ? readFileSync(cellFile, 'utf8').split('\n').filter(Boolean).map((l) => { const c = JSON.parse(l); return [`${c.cell.prompt} r${c.cell.run}`, c]; }) : [],
+);
 const answeredBy = (id: string, run: string) => systems.filter((s) => existsSync(join(runDir, s, `${id}.r${run}.json`)));
 /** Bump when grading logic changes, so saved cells from older code are graded again. */
 const GRADER_REVISION = 2;
@@ -129,17 +133,16 @@ async function gradeCell(p: any, run: string) {
   results.push(cell);
   // A cell with a judge error is not saved, so a re-run grades it again instead of keeping it ungraded.
   if (Object.values(per).some((r: any) => r.judge_error)) { console.log(`${p.id} r${run}: judge error on an answer, not saved`); return; }
-  mkdirSync(cellDir, { recursive: true });
-  writeFileSync(join(cellDir, `${p.id}.r${run}.json`), JSON.stringify({ key: cellKey(p, run), cell }, null, 1));
+  const entry = { key: cellKey(p, run), cell };
+  appendFileSync(cellFile, JSON.stringify(entry) + '\n');
+  saved.set(`${p.id} r${run}`, entry);
   console.log(`${p.id} r${run}: ` + (pooled ? `pool ${clusters.length} (${crit.length} critical) ` + Object.entries(per).map(([s, r]: any) => `${s}=${r.covered}`).join(' ') : `one arm (${answers[0].s}), no pool`));
 }
 
 /** A saved cell is reused only when nothing it was graded from has changed (cellKey). */
 function savedCell(p: any, run: string): any | null {
-  const f = join(cellDir, `${p.id}.r${run}.json`);
-  if (!existsSync(f)) return null;
-  const c = JSON.parse(readFileSync(f, 'utf8'));
-  return c.key === cellKey(p, run) ? c.cell : null;
+  const c = saved.get(`${p.id} r${run}`);
+  return c && c.key === cellKey(p, run) ? c.cell : null;
 }
 
 // A case marked grader 'rubric' (docs/benchmarks/research-coverage) may rightly answer with no tools, so tool-backed
