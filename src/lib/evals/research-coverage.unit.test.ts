@@ -177,9 +177,9 @@ describe('research-coverage: weighting by real usage', () => {
   });
 });
 
-describe('research-coverage: v3.1 pin', () => {
-  it('candidates.json is exactly the v3.1 set under review (a change is a new version)', () => {
-    expect(cand.status).toMatch(/^(DRAFT v3\.2|FROZEN)/);
+describe('research-coverage: v3.3 pin', () => {
+  it('candidates.json is exactly the frozen v3.3 set (a change is a new version)', () => {
+    expect(cand.status).toMatch(/^FROZEN v3\.3/);
     expect(frozenDigest(candidates)).toBe(V3_SHA256);
   });
 

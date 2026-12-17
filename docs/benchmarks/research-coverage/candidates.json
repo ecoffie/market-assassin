@@ -1,5 +1,5 @@
 {
-  "status": "DRAFT v3.2 (2026-12-15): Eric's reviews, the 30-day production mix and two independent reviews' fixes are in. Awaiting Eric's approval to freeze; the unit test pins this exact version so it cannot change while under review. After approval only this status line changes to FROZEN.",
+  "status": "FROZEN v3.3 (2026-12-17): Eric approved all cases (\"approve all\", 2026-12-17). Any change to a case is a new version with a new pin.",
   "created": "2026-12-15",
   "rules": "src/lib/evals/research-coverage.ts (draw from tests/fixtures/ask-mindy-regression-300.json by hash, held-out = 2 lowest held-out hashes per job). Public federal buyers and public companies only; customer companies are the fictional Larkspur Field Services LLC, Bluefjord Mechanical LLC and Harrowgate Facility Services Inc. or unnamed.",
   "runner": "scripts/eval/app-arm/run.mts --prompts docs/benchmarks/research-coverage/candidates.json --only <ids> (reads `prompts`); grade with scripts/eval/mcp-arm/grade-pooled.mts --prompts <same file>.",
@@ -1273,7 +1273,7 @@
       "id": "RC-BNB6",
       "job": "bid-no-bid",
       "source": "new",
-      "prompt": "Should a small lab supply distributor go after NIH orders or USDA Agricultural Research Service lab contracts first?",
+      "prompt": "Should a small uniform and apparel supplier go after Bureau of Prisons orders or Customs and Border Protection uniform contracts first?",
       "attachments": [],
       "split": "practice"
     },
@@ -1335,7 +1335,7 @@
       "id": "RC-PS6",
       "job": "proposal-support",
       "source": "new",
-      "prompt": "What questions should I submit during the Q&A period of an Air Force base operations support solicitation?",
+      "prompt": "What questions should I submit during the Q&A period of a Department of Energy IT services solicitation?",
       "attachments": [],
       "split": "practice",
       "grader": "rubric"
