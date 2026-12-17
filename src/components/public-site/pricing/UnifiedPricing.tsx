@@ -330,6 +330,17 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
 
   const mcpCards = plans.map(mcpCard);
 
+  // The "All plans" billing toggle advertises the maximum annual discount among the plans
+  // actually shown on the page. /mcp/pricing (mcpOnly) renders only the MCP credit plans
+  // (17% annual), so it must not promise the app Team plan's 33% (TEAM_ANNUAL_PCT) — that
+  // plan is not on that page. The app /pricing surface (non-mcpOnly) still shows Team at 33%.
+  const mcpAnnualMaxPct = Math.max(
+    0,
+    ...plans.map((p) =>
+      p.annual && p.monthly.usd > 0 ? Math.round((1 - p.annual.usd / (p.monthly.usd * 12)) * 100) : 0,
+    ),
+  );
+
   // ---- Finder ----
   const perOpp = TASKS.filter((t) => picked.has(t.id)).reduce((s, t) => s + exampleCost(tools, t.tools), 0);
   const need = perOpp * opps;
@@ -487,7 +498,7 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
               <button type="button" role="tab" aria-selected={tab === 'app'} className={tab === 'app' ? 'on' : ''} onClick={() => setTab('app')}>Mindy App</button>
               <button type="button" role="tab" aria-selected={tab === 'mcp'} className={tab === 'mcp' ? 'on' : ''} onClick={() => setTab('mcp')}>MCP Credits</button>
             </div>}
-            <BillingToggle saveLabel={`Save up to ${TEAM_ANNUAL_PCT}%`} />
+            <BillingToggle saveLabel={`Save up to ${mcpOnly ? mcpAnnualMaxPct : TEAM_ANNUAL_PCT}%`} />
           </div>
         </div>
 
