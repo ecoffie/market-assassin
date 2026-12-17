@@ -20,7 +20,7 @@
  *   harness  + Mindy's minimum evidence requirements for the question type, checked in code before an answer is
  *            accepted (at most 2 continuations, never for a confirmed zero), a status section, one claim-check rewrite.
  */
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { alreadySpent } from '../../../src/lib/evals/pooled-grading';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
@@ -62,11 +62,16 @@ const files: Record<string, string> = { 'files/larkspur-capability-statement.txt
 
 // --budget covers the whole run N: a re-run that resumes it starts from what the transcripts already written cost.
 const sysDirOf = (s: Sys) => (arm === 'natural' ? s.id : `${s.id}+${arm}`);
+// Every transcript of this run N in an arm's folder, whatever --only selects now: the budget is the run's, not the selection's.
+function savedRunFiles(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => f.endsWith(`.r${runNo}.json`)).map((f) => join(dir, f));
+}
 // An unreadable saved transcript (for example a run stopped mid-write) is asked again later; its cost is unknown, never 0.
 function readSavedCost(f: string): { cost_usd?: number | null } {
   try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return { cost_usd: null }; }
 }
-const prior = alreadySpent(systems.flatMap((s) => prompts.map((p: any) => join(outDir, sysDirOf(s), `${p.id}.r${runNo}.json`))).filter((f) => existsSync(f)).map(readSavedCost));
+const prior = alreadySpent(systems.flatMap((s) => savedRunFiles(join(outDir, sysDirOf(s)))).map(readSavedCost));
 let spent = prior.usd;
 if (prior.usd || prior.unpriced) console.log(`resuming run ${runNo}: $${prior.usd.toFixed(2)} already spent${prior.unpriced ? `, ${prior.unpriced} answer(s) with no price (not counted)` : ''}`);
 

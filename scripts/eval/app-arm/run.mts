@@ -19,7 +19,7 @@
  * first, in one chat session with the history the app would send, and grades only the last answer. Every turn must
  * prove its engine; evidence is every turn's tool results; cost is the session's (unmeasured if any turn's is).
  */
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { alreadySpent, carryAttempts, type AttemptCost } from '../../../src/lib/evals/pooled-grading';
 import { join, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -73,12 +73,17 @@ function engineError(config: string, notices: readonly string[], model: string |
   return null;
 }
 
+// Every transcript of this run N in an arm's folder, whatever --only selects now: the budget is the run's, not the selection's.
+function savedRunFiles(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => f.endsWith(`.r${runNo}.json`)).map((f) => join(dir, f));
+}
 // An unreadable saved transcript (for example a run stopped mid-write) is asked again later; its cost is unknown, never 0.
 function readSavedCost(f: string): AttemptCost {
   try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return { cost_usd: null }; }
 }
-// --budget covers the whole run N: a re-run that resumes it starts from what the transcripts already written cost.
-const prior = alreadySpent(configs.flatMap((c) => todo.map((p) => join(outDir, c, `${p.id}.r${runNo}.json`))).filter((f) => existsSync(f)).map(readSavedCost));
+// --budget covers the whole run N: a re-run that resumes it starts from what every transcript already written for run N cost.
+const prior = alreadySpent(configs.flatMap((c) => savedRunFiles(join(outDir, c))).map(readSavedCost));
 let spent = prior.usd;
 if (prior.usd || prior.unpriced) console.log(`resuming run ${runNo}: $${prior.usd.toFixed(2)} already spent${prior.unpriced ? `, ${prior.unpriced} answer(s) with no price (not counted)` : ''}`);
 async function runOne(config: string, p: any) {
