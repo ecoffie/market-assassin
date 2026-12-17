@@ -17,6 +17,8 @@ export interface ToolEvidence {
   result_excerpt?: string;
   /** True when result_excerpt is shorter than the full tool result (evidence incomplete). */
   truncated?: boolean;
+  /** The tool's own run time as the route recorded it (preview trace), so a slow turn shows its tool time. */
+  latency_ms?: number | null;
 }
 
 export interface Scenario {

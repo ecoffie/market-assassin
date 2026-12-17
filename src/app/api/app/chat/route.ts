@@ -1352,6 +1352,19 @@ export async function POST(request: NextRequest) {
           ledger?: SourceLedger;
         } = { planner: null, planner_attempts: [], tools_offered: 0, tool_executions: [], answer: null, answer_attempts: [], notices: [],
               ...(selectedCtx ? { context: { kind: 'opportunity' as const, notice_id: selectedCtx.noticeId } } : {}) };
+        // Preview-only timing (trace_usage.timings), ms since the request started, so a slow first token splits into planner,
+        // tool and answer time (luna-low train run 2026-12-15: 7 of 11 turns over 5 s had no answer reasoning). Each tool's
+        // own time is its execution record's latency_ms.
+        const turnTimings: { planner_calls: Array<{ start_ms: number; ms: number; ok: boolean }>; answer_request_ms: number | null; first_model_token_ms: number | null } = {
+          planner_calls: [], answer_request_ms: null, first_model_token_ms: null,
+        };
+        const sinceStart = () => Date.now() - startedAt;
+        const timedPlannerCall = async <R extends { ok: boolean }>(call: () => Promise<R>): Promise<R> => {
+          const at = sinceStart();
+          const r = await call();
+          turnTimings.planner_calls.push({ start_ms: at, ms: sinceStart() - at, ok: r.ok });
+          return r;
+        };
         if (selectedNoticeMiss) turnTrace.notices.push(`selected_notice:${selectedNoticeMiss}`);
         if (mentionedNotice && mentionedNotice.status !== 'none') turnTrace.notices.push(`mentioned_notice:${mentionedNotice.status}`);
         if (noticeFacts) turnTrace.notices.push(`selected_notice_incumbent:${noticeFacts.incumbent.finding}`);
@@ -2121,7 +2134,7 @@ export async function POST(request: NextRequest) {
           let first: { provider: string; model: string; json: unknown } | null = null;
           for (let i = 0; i < chain.length; i++) {
             const t = chain[i];
-            const r = await callPlanner(t);
+            const r = await timedPlannerCall(() => callPlanner(t));
             turnTrace.planner_attempts.push({ provider: t.provider, model: t.model, ok: r.ok, status: r.ok ? null : r.status });
             if (r.ok) { first = { provider: t.provider, model: t.model, json: r.json }; break; }
             const next = chain[i + 1];
@@ -2561,7 +2574,7 @@ export async function POST(request: NextRequest) {
                     toolRoundMessages.push(roundNote);
                   }
                   const plannerF: PlannerTarget = { provider: first.provider as PlannerTarget['provider'], model: first.model };
-                  const rf = await callPlanner(plannerF, { forceAutoToolChoice: !forcedToolName });
+                  const rf = await timedPlannerCall(() => callPlanner(plannerF, { forceAutoToolChoice: !forcedToolName }));
                   turnTrace.planner_attempts.push({
                     provider: plannerF.provider,
                     model: plannerF.model,
@@ -2951,7 +2964,7 @@ export async function POST(request: NextRequest) {
                 // Round 2 must not re-force award history (or any round-1 forced tool).
                 if (forceAwardHistory) forcedToolName = null;
                 const planner2: PlannerTarget = { provider: first.provider as PlannerTarget['provider'], model: first.model };
-                const r2 = await callPlanner(planner2, { forceAutoToolChoice: true });
+                const r2 = await timedPlannerCall(() => callPlanner(planner2, { forceAutoToolChoice: true }));
                 turnTrace.planner_attempts.push({
                   provider: planner2.provider,
                   model: planner2.model,
@@ -3232,6 +3245,7 @@ export async function POST(request: NextRequest) {
           const ctrl = new AbortController();
           answerAbort = ctrl;
           const connectTimer = setTimeout(() => ctrl.abort(new ChatTimeoutError('answer_connect', deadlines.answerConnectMs)), deadlines.answerConnectMs);
+          turnTimings.answer_request_ms = sinceStart();
           try {
             r = t.provider === 'anthropic'
               // Preview benchmark only (a staging config is the only way into the chain with 'anthropic').
@@ -3276,6 +3290,7 @@ export async function POST(request: NextRequest) {
               answer: null,
               answer_attempts: turnTrace.answer_attempts,
               notices: turnTrace.notices,
+              timings: turnTimings,
             });
           }
           if (privateDocsReadThisTurn) {
@@ -3386,6 +3401,7 @@ export async function POST(request: NextRequest) {
               const fr = parsed?.choices?.[0]?.finish_reason;
               if (typeof fr === 'string' && fr) finishReason = fr;
               const shown = typeof delta === 'string' && delta.length > 0 ? contactFilter.push(markupFilter.push(delta)) : '';
+              if (typeof delta === 'string' && delta.length > 0 && turnTimings.first_model_token_ms === null) turnTimings.first_model_token_ms = sinceStart();
               if (shown.length > 0) {
                 assistantContent += shown;
                 // With a verified list on screen, the analysis is checked before it is shown (see below).
@@ -3531,6 +3547,7 @@ export async function POST(request: NextRequest) {
             planner_attempts: turnTrace.planner_attempts,
             planner_fallback: turnTrace.planner_attempts.some((a) => !a.ok),
             notices: turnTrace.notices,
+            timings: turnTimings,
           });
         }
         if (finishReason === 'length') {

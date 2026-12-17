@@ -113,7 +113,8 @@ export function groundBriefing(b: DailyBriefingOutput, evidence: string, agencie
   };
 
   // Dollar amounts (dates are out of scope for this check).
-  for (const f of ungroundedFiguresInText(text, evidence)) if (f.trim().startsWith('$')) add('dollar', f);
+  // A signed figure ("-$9.99M", a de-obligation) is a dollar amount too.
+  for (const f of ungroundedFiguresInText(text, evidence)) if (/^[-\u2212]?\$/.test(f.trim())) add('dollar', f);
   // Notice ids / solicitation and contract numbers.
   for (const id of idsIn(text)) if (!evCompact.includes(id.replace(/-/g, ''))) add('id', id);
   // Structured agency fields.
