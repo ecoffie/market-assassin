@@ -20,7 +20,7 @@ const TEAM_PRICE = 'price_1TZxaaK5zyiZ50PBzhQJ1Pk8';
 
 describe('expansion rules (pure)', () => {
   it('company domains exclude personal mailboxes', () => {
-    expect(companyDomainOf('Pat@Acme-Federal.com')).toBe('acme-federal.com');
+    expect(companyDomainOf('Pat@Acme-Federal.example')).toBe('acme-federal.example');
     expect(companyDomainOf('pat@gmail.com')).toBeNull(); // secret-scan: allow (fake address, personal-mail test)
     expect(companyDomainOf('not an email')).toBeNull();
   });
@@ -151,14 +151,14 @@ describe('queueExpansionOffers', () => {
   it('skips new, quiet, grandfathered and recently offered customers', async () => {
     const busy = (e: string) => [ev(e, 1), ev(e, 2), ev(e, 3)];
     const tables: Record<string, Row[]> = {
-      user_engagement: [...busy('new@one.com'), ev('quiet@two.com', 1), ev('quiet@two.com', 1), ...busy('old@three.com'), ...busy('again@four.com')],
-      growth_agent_queue: [{ id: 1, workflow: 'expansion', stage: 'annual_offer', customer_email: 'again@four.com', status: 'rejected', created_at: ago(30), source_event_id: 'x' }],
+      user_engagement: [...busy('new@one.example'), ev('quiet@two.example', 1), ev('quiet@two.example', 1), ...busy('old@three.example'), ...busy('again@four.example')],
+      growth_agent_queue: [{ id: 1, workflow: 'expansion', stage: 'annual_offer', customer_email: 'again@four.example', status: 'rejected', created_at: ago(30), source_event_id: 'x' }],
     };
     const r = await queueExpansionOffers(fakeDb(tables), [
-      cand('new@one.com', { startedAt: new Date(NOW.getTime() - 20 * DAY) }),
-      cand('quiet@two.com'),
-      cand('old@three.com', { monthlyCents: 4900 }),
-      cand('again@four.com'),
+      cand('new@one.example', { startedAt: new Date(NOW.getTime() - 20 * DAY) }),
+      cand('quiet@two.example'),
+      cand('old@three.example', { monthlyCents: 4900 }),
+      cand('again@four.example'),
     ], { now: NOW, proAnnualCents: 149000 });
     expect(r.queued).toEqual([]);
     expect(tables.growth_agent_queue).toHaveLength(1);
