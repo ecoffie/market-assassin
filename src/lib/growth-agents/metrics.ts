@@ -5,6 +5,7 @@
 import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isMindyAppSubscription, isTeamSubscription } from '@/lib/billing/app-subscription-end';
+import { collectFunnel } from './funnel';
 
 export interface Lever { value: number | null; unit: string; target: string; phase: number; source: string; note?: string }
 
@@ -90,17 +91,26 @@ export async function collectScorecard(stripe: Stripe, sb: SupabaseClient, now: 
   const missing = (phase: number, target: string, unit: string, note: string): Lever =>
     ({ value: null, unit, target, phase, source: 'not measured yet', note });
 
+  // GA4 funnel levers 5–10 — collected independently; a failure leaves them null-with-reason.
+  let funnel: Record<string, Lever> = {};
+  try {
+    funnel = await collectFunnel(stripe, sb, now);
+  } catch (e) {
+    console.error('[growth-agents] funnel collect failed:', e instanceof Error ? e.message : e);
+  }
+  const funnelLever = (id: string, fallback: Lever): Lever => funnel[id] ?? fallback;
+
   const levers: Record<string, Lever> = {
     '1_monthly_paid_churn': { value: pct(canceled30, startBase), unit: '%', target: '≤ 4%', phase: 1, source: 'Stripe: Mindy app subs ended in last 30d / (live + ended)' },
     '2_failed_payment_share': { value: pct(pastDue, paying), unit: '% of paying past due', target: '< 2%', phase: 1, source: 'Stripe live subscriptions', note: `${canceledFailedPayment30} cancellations in 30d were payment_failed` },
     '3_arpu': { value: paying ? Math.round(mrrCents / paying) / 100 : null, unit: '$', target: '$250', phase: 3, source: 'Stripe MRR / paying', note: `annual ${pct(annual, paying)}%, team ${pct(team, paying)}%` },
     '4_new_paying_per_month': missing(4, '~370/mo', 'customers', 'needs first-payment events by month'),
-    '5_trial_to_paid': missing(2, '≥ 60%', '%', 'Phase 2 tracking task'),
-    '6_pricing_to_trial': missing(2, '10%, 80% checkout', '%', 'Phase 2 tracking task'),
-    '7_home_to_pricing': missing(2, '12%, 60s+', '%', 'Phase 2 tracking task (GA4)'),
-    '8_monthly_visits': missing(4, '~50,000', 'visits', 'GA4 not wired to the collector'),
-    '9_free_to_trial': missing(2, '20%+', '%', 'Phase 2 tracking task'),
-    '10_lead_magnet_to_trial': missing(2, '10%+', '%', 'Phase 2 tracking task'),
+    '5_trial_to_paid': funnelLever('5_trial_to_paid', missing(2, '≥ 60%', '%', 'funnel unavailable')),
+    '6_pricing_to_trial': funnelLever('6_pricing_to_trial', missing(2, '10%, 80% checkout', '%', 'funnel unavailable')),
+    '7_home_to_pricing': funnelLever('7_home_to_pricing', missing(2, '12%, 60s+', '%', 'funnel unavailable')),
+    '8_monthly_visits': funnelLever('8_monthly_visits', missing(4, '~50,000', 'visits', 'funnel unavailable')),
+    '9_free_to_trial': funnelLever('9_free_to_trial', missing(2, '20%+', '%', 'funnel unavailable')),
+    '10_lead_magnet_to_trial': funnelLever('10_lead_magnet_to_trial', missing(2, '10%+', '%', 'funnel unavailable')),
   };
 
   return {

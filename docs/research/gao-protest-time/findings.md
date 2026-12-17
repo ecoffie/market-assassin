@@ -1,8 +1,59 @@
 # Does a GAO protest buy the losing incumbent time? (Mindy research study #5)
 
-Status: **pilot (measuring)**. Not publishable: too few cases can be decided.
+Status: **measuring**. Every identified case can now be decided; not publishable until a comparison group of
+unprotested contracts exists (see "What this cannot say").
 
-## Verified recount (2026-12-10, supersedes the Results headline below)
+## End dates on every modification (2026-12-16, supersedes the 2026-12-10 recount below)
+
+**What to do differently:** if you lose a recompete as the incumbent and protest, plan for the agency to keep you
+working a few more months through a short extension, but don't count on it: in about a third of these cases nothing
+moved. This is what happened in 33 cases, not proof that the protest caused it.
+
+The 20 "cannot be told" cases were undecidable because the USAspending API returns only the latest end date. The
+free per-award download (`POST /api/v2/download/contract/`) has the end date recorded on **every** modification, so
+each case can be decided by reading whether a modification after the filing date moved the end date
+(`end_dates.py`, output `end_dates.csv`, public data only, no Mindy data).
+
+Of the 38 verifiably identified incumbent contracts (protester's name matches the USAspending recipient),
+**5 had already ended before the estimated filing date** and drop out. For the **33** that were running:
+
+| What happened after the protest was filed | Contracts | Months added |
+|---|---|---|
+| End date moved by a non-option modification (supplemental agreement, added work, funding action) | 8 | 1.0 to 5.9 (median 2.8) |
+| Short option exercise, 6 months or less (consistent with FAR 52.217-8 "extension of services"; the clause is not visible in the data) | 6 | 1.0 to 5.0 |
+| Bridge-style new award to the same firm (found in the 2026-12-10 pass; a separate award, so its end date is not on the incumbent contract) | 2 | |
+| **Kept working past the end date, other than a routine option year** | **16 of 33 (48%)** | |
+| Full option year exercised (12 to 13 months) | 5 | 12 to 13 |
+| No end date moved within 365 days of filing | 12 | |
+
+- Timing: 11 of the 14 end-date moves that were not option years came within 120 days of the filing date (GAO
+  decides within 100 days); 3 came 200 to 330 days later and are less likely to be protest-related.
+- With the filing date moved 30 days earlier (dates are estimates: published date minus 100 days), 3 contracts
+  counted as already ended become running with no move, and 1 "no" becomes an extension: 17 of 36 (47%).
+- Outcome: 31 of the 33 running cases were denied, 2 sustained (1 no, 1 bridge award), so denied vs sustained cannot be compared.
+- What the 2026-12-10 pass called "yes" (8): 5 confirmed as end-date extensions, 1 as a short option, 2 bridge awards.
+  Its 10 "no": 6 confirmed, 4 had already ended before filing.
+
+**How the rule was set.** The rule was written before reading the 20 undecided cases (one, B-422616, was looked at
+first while checking the download format). Its first version counted every later end date and so counted routine
+option years and a close-out change on a contract that had already ended. It was then aligned with this study's own
+definition, written on 2026-12-10, that an option exercise is not an extension: only the first end-date move within
+365 days counts, it is labelled "option" when the FPDS action type is G (exercise an option), and contracts that had
+already ended are dropped. Both versions are described in `end_dates.py`.
+
+**What this cannot say.** There is no comparison group: contracts that were not protested also get extended,
+optioned and bridged. Until the same rule runs on matched unprotested contracts (same agency, size and end year),
+48% is a description, not an effect of the protest. Order numbers without a parent contract (15) and the 44
+unidentified protests stay out: their decision texts cite only solicitation numbers (R/Q), never the incumbent
+contract (checked on all 59; 43 cite a solicitation, 0 cite a findable contract). Getting past 33 needs a
+solicitation-to-award mapping.
+
+**Name matching.** 3 of 41 resolved contracts are excluded because the protester's name shares no word with the
+recipient: SRA International vs a General Dynamics award (the winner), SOC vs a universities association, and
+Computer Sciences Corporation vs CSRA LLC (CSC's later spin-off, so this one may be the right contract).
+
+
+## Verified recount (2026-12-10, superseded by the 2026-12-16 section above)
 
 The first pass counted matches that cannot be checked. Recounted on matches where the contract number is complete
 (9+ characters, so the award can be looked up) **and** the protester's name matches the USAspending recipient:

@@ -10,6 +10,7 @@
  *   CHAT_MODEL_CANARY_EFFORT     optional answer reasoning effort ('none' | 'low' | 'medium').
  * Claude is pinned off for a canary turn, as in the measured luna-low arm, so a CHAT_CLAUDE_ENABLED left on in the
  * environment cannot put a different planner in front of the model being tested. Over-budget downgrade still applies.
+ * A named canary account also skips research mode, even with a '*' research allowlist.
  * Unset model or allowlist, or an account not named: the environment is returned unchanged (byte-identical turns).
  * Rollback: unset CHAT_MODEL_CANARY_MODEL (or the allowlist) and redeploy main.
  */
@@ -31,4 +32,8 @@ export function chatModelCanary(env: Env, email: string | null | undefined): Cha
     env: { ...env, CHAT_OPENAI_MODEL: model, CHAT_CLAUDE_ENABLED: 'false', ...(validEffort ? { CHAT_ANSWER_REASONING_EFFORT: validEffort } : {}) },
     notice: `chat_model_canary:${model}:${validEffort ?? 'env'}`,
   };
+}
+
+export function chatModelCanaryActive(env: Env, email: string | null | undefined): boolean {
+  return chatModelCanary(env, email).notice !== null;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatModelCanary } from './chat-model-canary';
+import { chatModelCanary, chatModelCanaryActive } from './chat-model-canary';
 import { resolveAnswerReasoningEffort, resolveChatModel } from './planner-config';
 
 const ENV = {
@@ -38,5 +38,16 @@ describe('chatModelCanary: a standard-chat model for named accounts only', () =>
   it('over-budget downgrade still wins over the canary', () => {
     const c = chatModelCanary(ENV, 'control@example.com');
     expect(resolveChatModel(c.env, true)).not.toBe('gpt-6-luna');
+  });
+
+  it('chatModelCanaryActive is true only for a named account with a model set', () => {
+    expect(chatModelCanaryActive(ENV, ' STAFF@example.com ')).toBe(true);
+    expect(chatModelCanaryActive(ENV, 'control@example.com')).toBe(true);
+    expect(chatModelCanaryActive(ENV, 'someone@example.com')).toBe(false);
+    expect(chatModelCanaryActive(ENV, null)).toBe(false);
+    expect(chatModelCanaryActive(ENV, undefined)).toBe(false);
+    expect(chatModelCanaryActive({ ...ENV, CHAT_MODEL_CANARY_MODEL: undefined }, 'control@example.com')).toBe(false);
+    expect(chatModelCanaryActive({ ...ENV, CHAT_MODEL_CANARY_MODEL: ' ' }, 'control@example.com')).toBe(false);
+    expect(chatModelCanaryActive({ ...ENV, CHAT_MODEL_CANARY_ALLOWLIST: '*' }, 'control@example.com')).toBe(false);
   });
 });
