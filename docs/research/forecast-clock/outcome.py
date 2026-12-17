@@ -39,6 +39,14 @@ def find_awards(number):
 
 
 def history(number, gid):
+    """Full transaction history, or None if the download fails (the case is then 'unknown', never dropped)."""
+    try:
+        return _history(number, gid)
+    except (requests.RequestException, ValueError, KeyError, zipfile.BadZipFile, OSError):
+        return None
+
+
+def _history(number, gid):
     fp = os.path.join(CACHE, number + '.csv')
     if not os.path.exists(fp):
         job = requests.post(API + 'download/contract/', json={'award_id': gid, 'file_format': 'csv'}, timeout=90).json()
@@ -55,7 +63,8 @@ def history(number, gid):
         if not name:
             return None
         open(fp, 'wb').write(z.read(name[0]))
-    return sorted(csv.DictReader(open(fp, encoding='utf-8-sig')), key=lambda x: (x['action_date'], x['modification_number']))
+    rows = [x for x in csv.DictReader(open(fp, encoding='utf-8-sig')) if d(x.get('action_date'))]  # a row with no action date cannot be placed in time
+    return sorted(rows, key=lambda x: (x['action_date'], x['modification_number']))
 
 
 def end_in_force(tx, on):
