@@ -11,7 +11,7 @@ docs/research/gao-protest-time/end_dates.py), cached in ./cache-tx (not committe
 A number with several USAspending awards (same PIID at different agencies) is 'ambiguous' and not decided; a failed
 download is 'unknown'. Unknown is never zero.
 """
-import csv, datetime as dt, io, math, os, time, zipfile
+import csv, datetime as dt, io, math, os, re, time, zipfile
 from collections import Counter
 import requests
 
@@ -46,6 +46,15 @@ def history(number, gid):
         return None
 
 
+def tx_order(x):
+    """Transaction order: action date, then modification number compared number-aware ('9' before '10', 'P00009' before
+    'P00010'; the digits are compared as numbers, the letters as text), then end date, so rows tied on both still sort the
+    same way every run. The end date in force is the last row in this order, so the order must not depend on the file."""
+    m = (x.get('modification_number') or '').strip()
+    return (x['action_date'], [(0, int(t), '') if t.isdigit() else (1, 0, t) for t in re.split(r'(\d+)', m) if t],
+            x.get('period_of_performance_current_end_date') or '')
+
+
 def _history(number, gid):
     fp = os.path.join(CACHE, number + '.csv')
     if not os.path.exists(fp):
@@ -64,7 +73,7 @@ def _history(number, gid):
             return None
         open(fp, 'wb').write(z.read(name[0]))
     rows = [x for x in csv.DictReader(open(fp, encoding='utf-8-sig')) if d(x.get('action_date'))]  # a row with no action date cannot be placed in time
-    return sorted(rows, key=lambda x: (x['action_date'], x['modification_number']))
+    return sorted(rows, key=tx_order)
 
 
 def end_in_force(tx, on):
