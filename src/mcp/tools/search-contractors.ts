@@ -53,6 +53,9 @@ export interface SearchContractorsResult {
   };
 }
 
+/** Extra rows fetched so removing USAspending placeholders never shrinks the requested window. */
+const MASKED_HEADROOM = 10;
+
 export async function searchContractors(input: SearchContractorsInput): Promise<SearchContractorsResult> {
   const keyword = String(input.keyword ?? '').trim();
   const naics = String(input.naics ?? '').trim();
@@ -75,7 +78,9 @@ export async function searchContractors(input: SearchContractorsInput): Promise<
       naics: naics || undefined,
       state: state || undefined,
       sortBy,
-      limit,
+      // Headroom: a masked placeholder inside the window is removed below, so fetch a few extra rows and trim back to
+      // `limit` after the split. Otherwise a placeholder ranked first could empty a small window (Codex P2 on #3520).
+      limit: Math.min(limit + MASKED_HEADROOM, 500),
       // Authenticated + credit-metered call — go straight to live BigQuery.
       // Without this the cache-only default returns 0 on a cold cache.
       liveBq: true,
@@ -94,7 +99,7 @@ export async function searchContractors(input: SearchContractorsInput): Promise<
 
   // A masked recipient is a reporting placeholder, not a contractor (#3518): split out and disclosed, never ranked.
   const split = splitMaskedRecipients(contractors);
-  contractors = split.contractors;
+  contractors = split.contractors.slice(0, limit);
   const maskedRecipients = split.masked;
   const grounded = contractors.length > 0;
   const basis = totalObligatedBasis(coverage, { naics: naics || null, state: state || null });
