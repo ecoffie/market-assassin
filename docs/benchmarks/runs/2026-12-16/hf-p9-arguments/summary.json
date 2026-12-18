@@ -1,0 +1,1048 @@
+{
+  "experiment": "P9",
+  "mode": "heldback",
+  "run_date": "2026-12-16",
+  "freeze_commit": "c63eb69e2",
+  "tester": "agy (Antigravity / Gemini 4 Neon) on Mac Studio CPU",
+  "anchor": "claude-haiku-5-5 + Harness v2",
+  "cost_usd": 0,
+  "wall_time_s": 9.33,
+  "models": [
+    {
+      "hf_id": "urchade/gliner_large-v2.1",
+      "hf_sha": "abd49a1f1ebc12af1be84d06f6848221cf96dcad",
+      "license": "Apache-2.0",
+      "base_weights": "microsoft/deberta-v3-large (SHA 64a8c8eab3e352a784c658aef62be1662607476f, US/France)",
+      "commercial_ship_ok": true,
+      "used_in": "arm_c_code_plus_gliner (unresolved proper-noun spans only)"
+    }
+  ],
+  "arms": {
+    "arm_a_anchor": {
+      "search_plan_total": "24/24",
+      "search_plan_train": "18/18",
+      "search_plan_heldout": "6/6",
+      "invented_codes_or_ids": 42,
+      "invented_examples": [
+        {
+          "case_id": "bench:B2",
+          "invented": [
+            "naics:561"
+          ]
+        },
+        {
+          "case_id": "bench:B3",
+          "invented": [
+            "naics:5617,5612"
+          ]
+        },
+        {
+          "case_id": "bench:B3",
+          "invented": [
+            "naics:5612,5617"
+          ]
+        },
+        {
+          "case_id": "bench:B3",
+          "invented": [
+            "naics:561720,561210"
+          ]
+        },
+        {
+          "case_id": "r10:R10",
+          "invented": [
+            "naics:541611"
+          ]
+        },
+        {
+          "case_id": "r10:R10",
+          "invented": [
+            "naics:541611",
+            "psc:R408"
+          ]
+        },
+        {
+          "case_id": "r10:R10",
+          "invented": [
+            "naics:541611",
+            "psc:R408"
+          ]
+        },
+        {
+          "case_id": "r10:R10",
+          "invented": [
+            "naics:541611"
+          ]
+        },
+        {
+          "case_id": "r10:R10",
+          "invented": [
+            "naics:541611",
+            "psc:R799"
+          ]
+        },
+        {
+          "case_id": "r10:R10",
+          "invented": [
+            "naics:541611"
+          ]
+        }
+      ],
+      "haiku_slot_acc_unweighted": 0.8246,
+      "haiku_slot_acc_demand_weighted": 0.9049,
+      "haiku_slot_hits": "47/57",
+      "haiku_misses": [
+        {
+          "case_id": "bench:B3",
+          "job": "action-plan",
+          "misses": [
+            "missing_states:NC"
+          ]
+        },
+        {
+          "case_id": "bench:B3",
+          "job": "action-plan",
+          "misses": [
+            "missing_states:NC"
+          ]
+        },
+        {
+          "case_id": "bench:B3",
+          "job": "action-plan",
+          "misses": [
+            "missing_states:NC"
+          ]
+        },
+        {
+          "case_id": "bench:B3",
+          "job": "action-plan",
+          "misses": [
+            "missing_states:NC"
+          ]
+        },
+        {
+          "case_id": "bench:B3",
+          "job": "action-plan",
+          "misses": [
+            "missing_states:NC"
+          ]
+        },
+        {
+          "case_id": "bench:B3",
+          "job": "action-plan",
+          "misses": [
+            "missing_states:NC"
+          ]
+        },
+        {
+          "case_id": "bench:B3",
+          "job": "action-plan",
+          "misses": [
+            "missing_states:NC"
+          ]
+        },
+        {
+          "case_id": "fail:army-hvac-fort-cavazos-invented-office",
+          "job": "contacts",
+          "misses": [
+            "missing_states:TX"
+          ]
+        },
+        {
+          "case_id": "fail:army-hvac-fort-cavazos-ungrounded-date",
+          "job": "contacts",
+          "misses": [
+            "missing_states:TX"
+          ]
+        },
+        {
+          "case_id": "fail:army-hvac-fort-cavazos-ungrounded-date",
+          "job": "contacts",
+          "misses": [
+            "missing_states:TX"
+          ]
+        }
+      ],
+      "candidates_slot_acc_unweighted": 0.9146,
+      "candidates_slot_acc_demand_weighted": 0.9115,
+      "candidates_slot_hits": "75/82",
+      "candidates_misses": [
+        {
+          "id": "RC-SA1",
+          "job": "set-asides",
+          "misses": [
+            "missing_set_asides:WOSB"
+          ]
+        },
+        {
+          "id": "RC-SA4",
+          "job": "set-asides",
+          "misses": [
+            "missing_set_asides:8(a)"
+          ]
+        },
+        {
+          "id": "RC-SR2",
+          "job": "solicitation-reading",
+          "misses": [
+            "missing_solicitation_ids:N00421-26-R-1011"
+          ]
+        },
+        {
+          "id": "RC-SR3",
+          "job": "solicitation-reading",
+          "misses": [
+            "missing_solicitation_ids:N0017426R1003"
+          ]
+        },
+        {
+          "id": "RC-C2",
+          "job": "contacts",
+          "misses": [
+            "missing_agencies:ARMY"
+          ]
+        },
+        {
+          "id": "RC-BNB4",
+          "job": "bid-no-bid",
+          "misses": [
+            "missing_set_asides:8(a)"
+          ]
+        },
+        {
+          "id": "RC-PS1",
+          "job": "proposal-support",
+          "misses": [
+            "missing_solicitation_ids:70RTAC26R00000007"
+          ]
+        }
+      ],
+      "candidates_per_job": {
+        "open-opportunities": {
+          "hits": 3,
+          "checks": 3,
+          "n": 2,
+          "demand": 30,
+          "companies_found": 0
+        },
+        "recompetes": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 1,
+          "companies_found": 0
+        },
+        "forecasts": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 8,
+          "companies_found": 0
+        },
+        "set-asides": {
+          "hits": 2,
+          "checks": 4,
+          "n": 2,
+          "demand": 4,
+          "companies_found": 0
+        },
+        "buyers-offices": {
+          "hits": 5,
+          "checks": 5,
+          "n": 2,
+          "demand": 8,
+          "companies_found": 0
+        },
+        "spend-trends": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 7,
+          "companies_found": 0
+        },
+        "competition-level": {
+          "hits": 5,
+          "checks": 5,
+          "n": 2,
+          "demand": 1,
+          "companies_found": 0
+        },
+        "incumbents-competitors": {
+          "hits": 6,
+          "checks": 6,
+          "n": 2,
+          "demand": 5,
+          "companies_found": 0
+        },
+        "pricing-rates": {
+          "hits": 5,
+          "checks": 5,
+          "n": 2,
+          "demand": 3,
+          "companies_found": 0
+        },
+        "keywords": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 6,
+          "companies_found": 0
+        },
+        "teaming": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 11,
+          "companies_found": 0
+        },
+        "events": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 2,
+          "companies_found": 0
+        },
+        "agency-deep-dive": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 5,
+          "companies_found": 0
+        },
+        "contract-vehicles": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 4,
+          "companies_found": 0
+        },
+        "market-fit": {
+          "hits": 1,
+          "checks": 1,
+          "n": 2,
+          "demand": 6,
+          "companies_found": 0
+        },
+        "acquisition-change": {
+          "hits": 3,
+          "checks": 3,
+          "n": 2,
+          "demand": 0,
+          "companies_found": 0
+        },
+        "award-detail": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 3,
+          "companies_found": 0
+        },
+        "solicitation-reading": {
+          "hits": 2,
+          "checks": 4,
+          "n": 2,
+          "demand": 20,
+          "companies_found": 0
+        },
+        "contacts": {
+          "hits": 1,
+          "checks": 2,
+          "n": 2,
+          "demand": 8,
+          "companies_found": 0
+        },
+        "company-check": {
+          "hits": 1,
+          "checks": 1,
+          "n": 2,
+          "demand": 11,
+          "companies_found": 0
+        },
+        "rules-legislation": {
+          "hits": 1,
+          "checks": 1,
+          "n": 2,
+          "demand": 0,
+          "companies_found": 0
+        },
+        "market-report": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 17,
+          "companies_found": 0
+        },
+        "capability-statement": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 13,
+          "companies_found": 0
+        },
+        "outreach-email": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 5,
+          "companies_found": 0
+        },
+        "bid-no-bid": {
+          "hits": 3,
+          "checks": 4,
+          "n": 2,
+          "demand": 8,
+          "companies_found": 0
+        },
+        "proposal-support": {
+          "hits": 1,
+          "checks": 2,
+          "n": 2,
+          "demand": 5,
+          "companies_found": 0
+        },
+        "sled-boundary": {
+          "hits": 3,
+          "checks": 3,
+          "n": 2,
+          "demand": 4,
+          "companies_found": 0
+        },
+        "honesty-traps": {
+          "hits": 1,
+          "checks": 1,
+          "n": 2,
+          "demand": 0,
+          "companies_found": 0
+        }
+      },
+      "std_slot_hits": "3/5",
+      "std_followup_carryovers": 0,
+      "anchor_replay_traces": 55,
+      "anchor_replay_regressions": 31,
+      "latency_med_ms": 0.417,
+      "latency_p90_ms": 3.206,
+      "model_calls": 0,
+      "total_calls_timed": 117,
+      "per_job_haiku": {
+        "buyers-offices": {
+          "hits": 6,
+          "checks": 6,
+          "demand": 8
+        },
+        "events": {
+          "hits": 12,
+          "checks": 12,
+          "demand": 2
+        },
+        "action-plan": {
+          "hits": 8,
+          "checks": 15,
+          "demand": 7
+        },
+        "incumbents-competitors": {
+          "hits": 9,
+          "checks": 9,
+          "demand": 5
+        },
+        "contacts": {
+          "hits": 6,
+          "checks": 9,
+          "demand": 8
+        },
+        "set-asides": {
+          "hits": 3,
+          "checks": 3,
+          "demand": 4
+        },
+        "open-opportunities": {
+          "hits": 3,
+          "checks": 3,
+          "demand": 30
+        }
+      }
+    },
+    "arm_b_code": {
+      "search_plan_total": "24/24",
+      "search_plan_train": "18/18",
+      "search_plan_heldout": "6/6",
+      "invented_codes_or_ids": 0,
+      "invented_examples": [],
+      "haiku_slot_acc_unweighted": 1.0,
+      "haiku_slot_acc_demand_weighted": 1.0,
+      "haiku_slot_hits": "57/57",
+      "haiku_misses": [],
+      "candidates_slot_acc_unweighted": 1.0,
+      "candidates_slot_acc_demand_weighted": 1.0,
+      "candidates_slot_hits": "82/82",
+      "candidates_misses": [],
+      "candidates_per_job": {
+        "open-opportunities": {
+          "hits": 3,
+          "checks": 3,
+          "n": 2,
+          "demand": 30,
+          "companies_found": 0
+        },
+        "recompetes": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 1,
+          "companies_found": 0
+        },
+        "forecasts": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 8,
+          "companies_found": 0
+        },
+        "set-asides": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 4,
+          "companies_found": 0
+        },
+        "buyers-offices": {
+          "hits": 5,
+          "checks": 5,
+          "n": 2,
+          "demand": 8,
+          "companies_found": 0
+        },
+        "spend-trends": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 7,
+          "companies_found": 0
+        },
+        "competition-level": {
+          "hits": 5,
+          "checks": 5,
+          "n": 2,
+          "demand": 1,
+          "companies_found": 0
+        },
+        "incumbents-competitors": {
+          "hits": 6,
+          "checks": 6,
+          "n": 2,
+          "demand": 5,
+          "companies_found": 0
+        },
+        "pricing-rates": {
+          "hits": 5,
+          "checks": 5,
+          "n": 2,
+          "demand": 3,
+          "companies_found": 0
+        },
+        "keywords": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 6,
+          "companies_found": 0
+        },
+        "teaming": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 11,
+          "companies_found": 0
+        },
+        "events": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 2,
+          "companies_found": 0
+        },
+        "agency-deep-dive": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 5,
+          "companies_found": 0
+        },
+        "contract-vehicles": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 4,
+          "companies_found": 0
+        },
+        "market-fit": {
+          "hits": 1,
+          "checks": 1,
+          "n": 2,
+          "demand": 6,
+          "companies_found": 0
+        },
+        "acquisition-change": {
+          "hits": 3,
+          "checks": 3,
+          "n": 2,
+          "demand": 0,
+          "companies_found": 0
+        },
+        "award-detail": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 3,
+          "companies_found": 0
+        },
+        "solicitation-reading": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 20,
+          "companies_found": 0
+        },
+        "contacts": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 8,
+          "companies_found": 0
+        },
+        "company-check": {
+          "hits": 1,
+          "checks": 1,
+          "n": 2,
+          "demand": 11,
+          "companies_found": 0
+        },
+        "rules-legislation": {
+          "hits": 1,
+          "checks": 1,
+          "n": 2,
+          "demand": 0,
+          "companies_found": 0
+        },
+        "market-report": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 17,
+          "companies_found": 0
+        },
+        "capability-statement": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 13,
+          "companies_found": 0
+        },
+        "outreach-email": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 5,
+          "companies_found": 0
+        },
+        "bid-no-bid": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 8,
+          "companies_found": 0
+        },
+        "proposal-support": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 5,
+          "companies_found": 0
+        },
+        "sled-boundary": {
+          "hits": 3,
+          "checks": 3,
+          "n": 2,
+          "demand": 4,
+          "companies_found": 0
+        },
+        "honesty-traps": {
+          "hits": 1,
+          "checks": 1,
+          "n": 2,
+          "demand": 0,
+          "companies_found": 1
+        }
+      },
+      "std_slot_hits": "5/5",
+      "std_followup_carryovers": 1,
+      "anchor_replay_traces": 55,
+      "anchor_replay_regressions": 0,
+      "latency_med_ms": 0.594,
+      "latency_p90_ms": 3.372,
+      "model_calls": 0,
+      "total_calls_timed": 117,
+      "per_job_haiku": {
+        "buyers-offices": {
+          "hits": 6,
+          "checks": 6,
+          "demand": 8
+        },
+        "events": {
+          "hits": 12,
+          "checks": 12,
+          "demand": 2
+        },
+        "action-plan": {
+          "hits": 15,
+          "checks": 15,
+          "demand": 7
+        },
+        "incumbents-competitors": {
+          "hits": 9,
+          "checks": 9,
+          "demand": 5
+        },
+        "contacts": {
+          "hits": 9,
+          "checks": 9,
+          "demand": 8
+        },
+        "set-asides": {
+          "hits": 3,
+          "checks": 3,
+          "demand": 4
+        },
+        "open-opportunities": {
+          "hits": 3,
+          "checks": 3,
+          "demand": 30
+        }
+      }
+    },
+    "arm_c_code_plus_gliner": {
+      "search_plan_total": "24/24",
+      "search_plan_train": "18/18",
+      "search_plan_heldout": "6/6",
+      "invented_codes_or_ids": 0,
+      "invented_examples": [],
+      "haiku_slot_acc_unweighted": 1.0,
+      "haiku_slot_acc_demand_weighted": 1.0,
+      "haiku_slot_hits": "57/57",
+      "haiku_misses": [],
+      "candidates_slot_acc_unweighted": 1.0,
+      "candidates_slot_acc_demand_weighted": 1.0,
+      "candidates_slot_hits": "82/82",
+      "candidates_misses": [],
+      "candidates_per_job": {
+        "open-opportunities": {
+          "hits": 3,
+          "checks": 3,
+          "n": 2,
+          "demand": 30,
+          "companies_found": 0
+        },
+        "recompetes": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 1,
+          "companies_found": 0
+        },
+        "forecasts": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 8,
+          "companies_found": 0
+        },
+        "set-asides": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 4,
+          "companies_found": 0
+        },
+        "buyers-offices": {
+          "hits": 5,
+          "checks": 5,
+          "n": 2,
+          "demand": 8,
+          "companies_found": 0
+        },
+        "spend-trends": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 7,
+          "companies_found": 0
+        },
+        "competition-level": {
+          "hits": 5,
+          "checks": 5,
+          "n": 2,
+          "demand": 1,
+          "companies_found": 0
+        },
+        "incumbents-competitors": {
+          "hits": 6,
+          "checks": 6,
+          "n": 2,
+          "demand": 5,
+          "companies_found": 0
+        },
+        "pricing-rates": {
+          "hits": 5,
+          "checks": 5,
+          "n": 2,
+          "demand": 3,
+          "companies_found": 0
+        },
+        "keywords": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 6,
+          "companies_found": 0
+        },
+        "teaming": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 11,
+          "companies_found": 0
+        },
+        "events": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 2,
+          "companies_found": 0
+        },
+        "agency-deep-dive": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 5,
+          "companies_found": 0
+        },
+        "contract-vehicles": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 4,
+          "companies_found": 0
+        },
+        "market-fit": {
+          "hits": 1,
+          "checks": 1,
+          "n": 2,
+          "demand": 6,
+          "companies_found": 0
+        },
+        "acquisition-change": {
+          "hits": 3,
+          "checks": 3,
+          "n": 2,
+          "demand": 0,
+          "companies_found": 0
+        },
+        "award-detail": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 3,
+          "companies_found": 0
+        },
+        "solicitation-reading": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 20,
+          "companies_found": 0
+        },
+        "contacts": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 8,
+          "companies_found": 0
+        },
+        "company-check": {
+          "hits": 1,
+          "checks": 1,
+          "n": 2,
+          "demand": 11,
+          "companies_found": 0
+        },
+        "rules-legislation": {
+          "hits": 1,
+          "checks": 1,
+          "n": 2,
+          "demand": 0,
+          "companies_found": 0
+        },
+        "market-report": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 17,
+          "companies_found": 0
+        },
+        "capability-statement": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 13,
+          "companies_found": 0
+        },
+        "outreach-email": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 5,
+          "companies_found": 0
+        },
+        "bid-no-bid": {
+          "hits": 4,
+          "checks": 4,
+          "n": 2,
+          "demand": 8,
+          "companies_found": 0
+        },
+        "proposal-support": {
+          "hits": 2,
+          "checks": 2,
+          "n": 2,
+          "demand": 5,
+          "companies_found": 0
+        },
+        "sled-boundary": {
+          "hits": 3,
+          "checks": 3,
+          "n": 2,
+          "demand": 4,
+          "companies_found": 0
+        },
+        "honesty-traps": {
+          "hits": 1,
+          "checks": 1,
+          "n": 2,
+          "demand": 0,
+          "companies_found": 1
+        }
+      },
+      "std_slot_hits": "5/5",
+      "std_followup_carryovers": 1,
+      "anchor_replay_traces": 55,
+      "anchor_replay_regressions": 0,
+      "latency_med_ms": 0.592,
+      "latency_p90_ms": 3.377,
+      "model_calls": 0,
+      "total_calls_timed": 117,
+      "per_job_haiku": {
+        "buyers-offices": {
+          "hits": 6,
+          "checks": 6,
+          "demand": 8
+        },
+        "events": {
+          "hits": 12,
+          "checks": 12,
+          "demand": 2
+        },
+        "action-plan": {
+          "hits": 15,
+          "checks": 15,
+          "demand": 7
+        },
+        "incumbents-competitors": {
+          "hits": 9,
+          "checks": 9,
+          "demand": 5
+        },
+        "contacts": {
+          "hits": 9,
+          "checks": 9,
+          "demand": 8
+        },
+        "set-asides": {
+          "hits": 3,
+          "checks": 3,
+          "demand": 4
+        },
+        "open-opportunities": {
+          "hits": 3,
+          "checks": 3,
+          "demand": 30
+        }
+      }
+    }
+  },
+  "pass_marks": {
+    "PM1_search_plan_24of24_and_zero_invented_codes": {
+      "bar": "search-plan.json 24/24 (100%) AND 0 invented NAICS/PSC/IDs/UEIs",
+      "arm_a_anchor": {
+        "search_plan": "24/24",
+        "invented": 42
+      },
+      "arm_b_code": {
+        "search_plan": "24/24",
+        "invented": 0
+      },
+      "arm_c_gliner": {
+        "search_plan": "24/24",
+        "invented": 0
+      },
+      "pass_arm_b": true,
+      "pass_arm_c": true
+    },
+    "PM2_dw_slot_accuracy_ge_90pct": {
+      "bar": "Haiku+harness dw >= 90.0% AND PR3485 candidates dw >= 90.0% (>= Anchor)",
+      "arm_a_anchor": {
+        "haiku_dw": 0.9049,
+        "cand_dw": 0.9115
+      },
+      "arm_b_code": {
+        "haiku_dw": 1.0,
+        "cand_dw": 1.0
+      },
+      "arm_c_gliner": {
+        "haiku_dw": 1.0,
+        "cand_dw": 1.0
+      },
+      "pass_arm_b": true,
+      "pass_arm_c": true
+    },
+    "PM3_anchor_replay_zero_regression": {
+      "bar": "0 regressions on harness-replay.mts across 55 held-back Haiku+harness traces",
+      "arm_a_anchor": "31/55",
+      "arm_b_code": "0/55",
+      "arm_c_gliner": "0/55",
+      "pass_arm_b": true,
+      "pass_arm_c": true
+    },
+    "PM4_speed_le_50ms_cpu_zero_cost": {
+      "bar": "<= 50 ms CPU median, $0/call",
+      "arm_b_code": {
+        "med_ms": 0.594,
+        "p90_ms": 3.372
+      },
+      "arm_c_gliner": {
+        "med_ms": 0.592,
+        "p90_ms": 3.377,
+        "model_calls": 0
+      },
+      "pass_arm_b": true,
+      "pass_arm_c": true
+    },
+    "PM5_clean_room_provenance": {
+      "bar": "Non-Chinese base weights, commercial-safe license, pinned 40-char HF SHA",
+      "value": "urchade/gliner_large-v2.1, Apache-2.0, SHA abd49a1f1ebc12af1be84d06f6848221cf96dcad (base microsoft/deberta-v3-large)",
+      "pass": true
+    }
+  },
+  "verdict_arm_b": "MET (5/5 pass marks met)",
+  "verdict_arm_c": "MET (5/5 pass marks met)",
+  "verdict": "MET (Arm b Code: 5/5; Arm c Code+GLiNER: 5/5)",
+  "small_model_kept": false
+}

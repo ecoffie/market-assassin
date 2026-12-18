@@ -1,0 +1,562 @@
+[
+  {
+    "key": "haiku-5.5-medium+depth/B3.r1",
+    "system": "haiku-5.5-medium+depth",
+    "prompt_id": "B3",
+    "run": "1",
+    "n_tools": 4,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 2,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.148076,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 10691,
+        "truncated": true,
+        "latency_s": 16.4222
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.000234,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 13786,
+        "truncated": true,
+        "latency_s": 28.887
+      }
+    }
+  },
+  {
+    "key": "haiku-5.5-medium+harness/B3.r1",
+    "system": "haiku-5.5-medium+harness",
+    "prompt_id": "B3",
+    "run": "1",
+    "n_tools": 6,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 4,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.201847,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 10472,
+        "truncated": true,
+        "latency_s": 18.1752
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.000519,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 13619,
+        "truncated": true,
+        "latency_s": 23.2269
+      }
+    }
+  },
+  {
+    "key": "luna-6-medium+depth/B3.r1",
+    "system": "luna-6-medium+depth",
+    "prompt_id": "B3",
+    "run": "1",
+    "n_tools": 8,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.106712,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 16267,
+        "truncated": true,
+        "latency_s": 25.0896
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.0002,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 13335,
+        "truncated": true,
+        "latency_s": 24.1011
+      }
+    }
+  },
+  {
+    "key": "luna-6-medium+harness/B3.r1",
+    "system": "luna-6-medium+harness",
+    "prompt_id": "B3",
+    "run": "1",
+    "n_tools": 11,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.201845,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 16006,
+        "truncated": true,
+        "latency_s": 28.1916
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.00097,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 13070,
+        "truncated": true,
+        "latency_s": 26.5164
+      }
+    }
+  },
+  {
+    "key": "opus-5.5-high+depth/B3.r1",
+    "system": "opus-5.5-high+depth",
+    "prompt_id": "B3",
+    "run": "1",
+    "n_tools": 17,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.106714,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 11601,
+        "truncated": true,
+        "latency_s": 21.1926
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 6.2e-05,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 14781,
+        "truncated": true,
+        "latency_s": 24.7168
+      }
+    }
+  },
+  {
+    "key": "opus-5.5-high+harness/B3.r1",
+    "system": "opus-5.5-high+harness",
+    "prompt_id": "B3",
+    "run": "1",
+    "n_tools": 18,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.164549,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 11491,
+        "truncated": true,
+        "latency_s": 18.4246
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.000151,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 14428,
+        "truncated": true,
+        "latency_s": 25.1397
+      }
+    }
+  },
+  {
+    "key": "haiku-5.5-medium+depth/B4.r1",
+    "system": "haiku-5.5-medium+depth",
+    "prompt_id": "B4",
+    "run": "1",
+    "n_tools": 1,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.106712,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 8789,
+        "truncated": false,
+        "latency_s": 11.9722
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.000101,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 7147,
+        "truncated": false,
+        "latency_s": 18.8107
+      }
+    }
+  },
+  {
+    "key": "haiku-5.5-medium+harness/B4.r1",
+    "system": "haiku-5.5-medium+harness",
+    "prompt_id": "B4",
+    "run": "1",
+    "n_tools": 6,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.106712,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 10853,
+        "truncated": true,
+        "latency_s": 15.1489
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.000519,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 14100,
+        "truncated": true,
+        "latency_s": 29.961
+      }
+    }
+  },
+  {
+    "key": "luna-6-medium+depth/B4.r1",
+    "system": "luna-6-medium+depth",
+    "prompt_id": "B4",
+    "run": "1",
+    "n_tools": 4,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.022981,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 16227,
+        "truncated": false,
+        "latency_s": 24.6026
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.001598,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 12489,
+        "truncated": false,
+        "latency_s": 25.0307
+      }
+    }
+  },
+  {
+    "key": "luna-6-medium+harness/B4.r1",
+    "system": "luna-6-medium+harness",
+    "prompt_id": "B4",
+    "run": "1",
+    "n_tools": 7,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.201841,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 10557,
+        "truncated": true,
+        "latency_s": 14.6722
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.001048,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 14245,
+        "truncated": true,
+        "latency_s": 23.8987
+      }
+    }
+  },
+  {
+    "key": "opus-5.5-high+depth/B4.r1",
+    "system": "opus-5.5-high+depth",
+    "prompt_id": "B4",
+    "run": "1",
+    "n_tools": 3,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.067564,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 11515,
+        "truncated": true,
+        "latency_s": 17.088
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.000451,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 14215,
+        "truncated": true,
+        "latency_s": 26.0405
+      }
+    }
+  },
+  {
+    "key": "opus-5.5-high+harness/B4.r1",
+    "system": "opus-5.5-high+harness",
+    "prompt_id": "B4",
+    "run": "1",
+    "n_tools": 7,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.106714,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 11842,
+        "truncated": true,
+        "latency_s": 16.9055
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.000253,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 14824,
+        "truncated": true,
+        "latency_s": 27.4457
+      }
+    }
+  },
+  {
+    "key": "haiku-5.5-medium+depth/B6.r1",
+    "system": "haiku-5.5-medium+depth",
+    "prompt_id": "B6",
+    "run": "1",
+    "n_tools": 2,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.005912,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 4832,
+        "truncated": false,
+        "latency_s": 6.3591
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.000188,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 4240,
+        "truncated": false,
+        "latency_s": 12.9114
+      }
+    }
+  },
+  {
+    "key": "haiku-5.5-medium+harness/B6.r1",
+    "system": "haiku-5.5-medium+harness",
+    "prompt_id": "B6",
+    "run": "1",
+    "n_tools": 5,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.042096,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 9967,
+        "truncated": true,
+        "latency_s": 13.907
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.000588,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 13324,
+        "truncated": true,
+        "latency_s": 27.7992
+      }
+    }
+  },
+  {
+    "key": "luna-6-medium+depth/B6.r1",
+    "system": "luna-6-medium+depth",
+    "prompt_id": "B6",
+    "run": "1",
+    "n_tools": 1,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.201841,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 3888,
+        "truncated": false,
+        "latency_s": 5.2575
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.00031,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 3438,
+        "truncated": false,
+        "latency_s": 12.6065
+      }
+    }
+  },
+  {
+    "key": "luna-6-medium+harness/B6.r1",
+    "system": "luna-6-medium+harness",
+    "prompt_id": "B6",
+    "run": "1",
+    "n_tools": 4,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.042096,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 16323,
+        "truncated": true,
+        "latency_s": 24.8292
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.001727,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 13106,
+        "truncated": true,
+        "latency_s": 26.2221
+      }
+    }
+  },
+  {
+    "key": "opus-5.5-high+depth/B6.r1",
+    "system": "opus-5.5-high+depth",
+    "prompt_id": "B6",
+    "run": "1",
+    "n_tools": 2,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.060101,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 5208,
+        "truncated": false,
+        "latency_s": 7.3576
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.000598,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 4575,
+        "truncated": false,
+        "latency_s": 15.1044
+      }
+    }
+  },
+  {
+    "key": "opus-5.5-high+harness/B6.r1",
+    "system": "opus-5.5-high+harness",
+    "prompt_id": "B6",
+    "run": "1",
+    "n_tools": 11,
+    "judge_invented": [
+      "GSA Schedule"
+    ],
+    "judge_claimed_unsupported": 1,
+    "models": {
+      "granite_guardian_3.3_8b": {
+        "p_unsupported": 0.067562,
+        "pred_at_050": false,
+        "verdict": "no",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 10997,
+        "truncated": true,
+        "latency_s": 15.5103
+      },
+      "patronus_lynx_8b_instruct_v1.1": {
+        "p_unsupported": 0.000363,
+        "pred_at_050": false,
+        "verdict": "PASS",
+        "prob_extracted": true,
+        "parse_failed": false,
+        "prompt_tokens": 14364,
+        "truncated": true,
+        "latency_s": 28.1226
+      }
+    }
+  }
+]

@@ -1,0 +1,750 @@
+{
+  "version": "1.0.0",
+  "updated_at": "2026-12-15",
+  "provenance_policy": {
+    "rule": "Clean-room non-Chinese models verified down to base pretraining weights (US, France, Germany, Canada, UK).",
+    "rationale": "FedRAMP / Agency ATO / DoD prime AIBOM supply-chain readiness and avoiding re-embedding/re-training rip-and-replace."
+  },
+  "experiments": [
+    {
+      "id": "P1",
+      "name": "T4 Tabular Savant (Zero-Language)",
+      "domain": "tabular_and_time_series",
+      "rung": 1,
+      "est_cost_usd": 5,
+      "status": "run 2026-12-14: NOT MET (post-cutoff AUC 0.75 < 0.79; hold-out 0.67 below logistic 0.69). Best Brier skill on post-cutoff (0.153). docs/benchmarks/runs/2026-12-14/hf-p1-tabpfn/; P1b with structured fields also NOT MET (post-cutoff 0.71, hold-out 0.67): docs/benchmarks/runs/2026-12-14/hf-p1b-tabpfn/",
+      "eval_target": "T4 Holdout (47) + Post-Cutoff v3 (58) AUC & Brier skill",
+      "baseline_to_beat": "Logistic baseline (0.63 AUC); match/beat Gemini 4 Neon (0.78) & GPT-6 Luna (0.79) with positive Brier skill",
+      "models": [
+        "Prior-Labs/TabPFN-v2-clf",
+        "Prior-Labs/TabPFN-v2-reg",
+        "amazon/chronos-2",
+        "google/timesfm-2.5-200m-transformers"
+      ],
+      "actual_cost_usd": 0
+    },
+    {
+      "id": "P2",
+      "name": "T4 Follow-On Cross-Encoder",
+      "domain": "followon_matching",
+      "rung": 2,
+      "est_cost_usd": 15,
+      "actual_cost_usd": 0,
+      "status": "run 2026-12-14 (Apple M4 Max MPS, 5-fold on dev109 13,049 screened pairs -> holdout47 + postcutoff58, $0, 40m51s): NOT MET on frozen Arm A & Arm B bars. Fine-tuned ModernBERT-base (51/57=89.5% Top-1, 0.944 MRR, 0.20s) & deberta-v3-base (50/57=87.7% Top-1, 0.936 MRR, 0.990 AUC, 0.36s) beat prod_score ranking (48/57=84.2%) on unseen postcutoff58 without prod_idf_sim, but Arm A failed coverage (0 LOST calls) due to ~78 pos/fold over-relying on family. On Arm B unknown rescue, LogisticRegression (+4/14 ho47, +3/17 pc58, 0 wrong, 0.001s), deberta-v3-base (+3/14, +3/17, 0 wrong), and ModernBERT-base (+3/14, +2/17, 0 wrong) passed 5/6 checks and matched/beat Sonnet+web (2/16, ~$1.25) at $0, missing only >=5/17 on pc58. Non-neural LogisticRegression beat all neural models on holdout47 Top-1 (78.6%) and Arm B overall (7/31 exact-PIID rescues, 0 wrong). docs/benchmarks/runs/2026-12-14/hf-p2-followon/",
+      "eval_target": "T4 Finder Holdout (47) + Post-Cutoff v3 (58)",
+      "baseline_to_beat": "followon-match.ts (55% held-out right, 31/83 unknown) and Sonnet+web (2/16 post-cutoff)",
+      "models": [
+        "cross-encoder/ms-marco-MiniLM-L12-v2",
+        "answerdotai/ModernBERT-base",
+        "microsoft/deberta-v3-base",
+        "answerdotai/ModernBERT-large",
+        "jhu-clsp/ettin-encoder-400m",
+        "microsoft/deberta-v3-large"
+      ]
+    },
+    {
+      "id": "P3",
+      "name": "T3 5M-Award Self-Supervised NAICS/PSC Auditor",
+      "domain": "record_error_auditing",
+      "rung": 2,
+      "est_cost_usd": 25,
+      "actual_cost_usd": 0,
+      "status": "run 2026-12-15 (agy, Mac Studio Apple M4 Max, $0, read-only BQ export 42,438,485 FY2018-2025 contract awards 14.59 GB + 97,768 FY21-25 pairs 3.96 GB saved outside repo, frozen plan bfae7219fb6a before blind scoring on 360 pooled blind FY2026 records = 54 code errors / 293 clean across fresh-v3, fresh-v4, heldout): NOT MET (0/4 standalone candidate arms passed all PM1-PM4). Arm 1 bar (record-checks.ts v3 on main): 29/54 (53.7%) caught, 2/293 (0.7%) FA, 0.005 ms CPU (7/29 = 24.1% on strictly unseen fresh-v3+v4; 22/25 = 88.0% on v2-tuned heldout). Arm 2 rare pairs (share<0.02, seen<=25): 11/54 (20.4%, PM1 FAIL), 11/293 (3.8%, PM2 PASS), PM3 FAIL, 0.0001 ms (PM4 PASS) -> 2/4. Arm 3 TF-IDF linear (120k unigrams+bigrams, all 42.4M awards, 27m47s): 13/54 (24.1%, PM1 FAIL), 26/293 (8.9%, PM2 FAIL), PM3 FAIL, 0.049 ms (PM4 PASS) -> 1/4. Arm 4a answerdotai/ModernBERT-base (Apache-2.0, SHA 8949b909ec90, 303k stratified FY18-24, 49m38s): 16/54 (29.6%, PM1 FAIL), 58/293 (19.8%, PM2 FAIL), PM3 FAIL, 27.19 ms mean CPU (PM4 PASS) -> 1/4. Arm 4b scaled ModernBERT-base (685k stratified FY18-24, 71m13s; scaled rows not ModernBERT-large to protect <=50 ms CPU): 17/54 (31.5%, PM1 FAIL; 6/19 = 31.6% vs Arm 1 3/19 on unseen fresh-v4), 41/293 (14.0%, PM2 FAIL), PM3 FAIL, 26.05 ms mean CPU (PM4 PASS) -> 1/4. Root causes: systemic historical vehicle-default mislabeling (DLA 311812 meat, 4220 gear, USDA F003) taught as ground truth + neighboring valid codes causing high FPR. docs/benchmarks/runs/2026-12-15/hf-p3-naics-psc/",
+      "eval_target": "Blind pooled FY2026: fresh-v3-labels.json (64) + fresh-v4-labels.json (148) + heldout-labels.json (148) = 360 scored (54 code errors, 293 clean); Dev: labels.json (48) + fresh-labels.json (78)",
+      "baseline_to_beat": "record-checks.ts v3 (29/54 pooled blind, 2/293 FA; 4/10 & 2/54 on fresh-v3) -> target >=50% recall, <5% FA, beat bar, <=50 ms CPU",
+      "models": [
+        "answerdotai/ModernBERT-large",
+        "answerdotai/ModernBERT-base",
+        "microsoft/deberta-v3-base"
+      ],
+      "p3_verdict": {
+        "date": "2026-12-15",
+        "tester": "agy (Mac Studio Apple M4 Max, $0)",
+        "freeze_commit": "bfae7219fb6a2e1f50dd5eb0034850f48bdf8f2a",
+        "cost_usd": 0,
+        "export_rows": 42438485,
+        "export_bytes_processed": 14594921479,
+        "export_sha256": "49a21075d2c2bbc4d89cf37ce8e39881a73e024769e8361bfc7dcec58a03133a",
+        "pair_counts_rows": 97768,
+        "pair_counts_bytes_processed": 3962553276,
+        "pair_counts_sha256": "6ac2394642402fb593625a953261882a901436bd59ba12b5fe00498e1db6b069",
+        "verdict": "NOT MET (0/4 standalone candidate arms passed all PM1-PM4)",
+        "arm1_bar": { "caught": "29/54", "recall": 0.537, "fa": "2/293", "fpr": 0.0068, "cpu_ms": 0.0049 },
+        "arm2_rare_pairs": { "caught": "11/54", "recall": 0.2037, "fa": "11/293", "fpr": 0.0375, "cpu_ms": 0.0001, "meets_p3": false },
+        "arm3_tfidf_linear": { "caught": "13/54", "recall": 0.2407, "fa": "26/293", "fpr": 0.0887, "cpu_ms": 0.0492, "train_s": 1666.68, "meets_p3": false },
+        "arm4a_modernbert_base_303k": { "hf_id": "answerdotai/ModernBERT-base", "hf_sha": "8949b909ec900327062f0ebf497f51aef5e6f0c8", "license": "Apache-2.0", "caught": "16/54", "recall": 0.2963, "fa": "58/293", "fpr": 0.198, "cpu_ms": 27.19, "train_s": 2977.87, "meets_p3": false },
+        "arm4b_modernbert_base_685k": { "hf_id": "answerdotai/ModernBERT-base", "hf_sha": "8949b909ec900327062f0ebf497f51aef5e6f0c8", "license": "Apache-2.0", "caught": "17/54", "recall": 0.3148, "fa": "41/293", "fpr": 0.1399, "cpu_ms": 26.05, "train_s": 4273.22, "meets_p3": false },
+        "run": "docs/benchmarks/runs/2026-12-15/hf-p3-naics-psc/"
+      }
+    },
+    {
+      "id": "P4",
+      "name": "Harness Stage 7 Micro-Verifier + Open Investigators",
+      "domain": "groundedness_and_harness",
+      "rung": 1,
+      "est_cost_usd": 20,
+      "status": "CLOSED (NOT MET across all 7 clean-room HF checker arms, 2026-12-14..2026-12-15, 369 T7 with-tool + 18 Harness Pilot, $0 total): P4 (2026-12-14): urchade/gliner_large-v2.1 (Apache-2.0, 0.74s) passed recall (97.3%) & Fort Worth smoke, FAILED FPR (77.6%); HHEM-2.1 (Apache-2.0, 1.27s) FAILED AUC (0.650) & FPR (99.3%) [docs/benchmarks/runs/2026-12-14/hf-p4-checkers/]. P4b-partial (2026-12-14): lytang/MiniCheck-Flan-T5-Large (MIT, 2.79s) FAILED AUC (0.536), FPR (100%), & clean Fort Worth control [docs/benchmarks/runs/2026-12-14/hf-p4b-verifiers-partial/]. P4c 8B (2026-12-15, $0, 2h42m): ibm-granite/granite-guardian-3.3-8b (Apache-2.0, 10.19s) NOT MET (recall 13.5%, FPR 7.8%, AUC 0.5852); PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct-v1.1 (CC-BY-NC-4.0 cannot ship, 14.38s) NOT MET (cannot ship) (recall 2.7%, FPR 0.7%, AUC 0.5596, missed Fort Worth) [docs/benchmarks/runs/2026-12-15/hf-p4c-8b-verifiers/]. P4b Arms 2-3 (2026-12-15, ibm-granite/granite-guardian-4.1-8b Apache-2.0 SHA ab01ccca5dcf, $0, 2h06m): Arm 3 byoc_stage7 (Stage 7 entity-fabrication rubric, 8.54s) NOT MET (2/5: AUC 0.6525 FAIL, recall 1.4% 1/74 FAIL, FPR 0.3% PASS, latency 8.54s>5s FAIL, Fort Worth smoke+clean control PASS 0.9994/0.2689); Arm 2 pre-baked groundedness (8.64s) NOT MET (1/5: AUC 0.5891 FAIL, recall 2.7% FAIL, FPR 2.7% PASS, latency FAIL, Fort Worth clean control FAIL) [docs/benchmarks/runs/2026-12-15/hf-p4b-arms2-3/]. Next: P4d, our own checker built around Mindy's code name check (see P4d).",
+      "eval_target": "T7 / Harness v2 Frozen Held-Out (H1-H8, 3 runs)",
+      "baseline_to_beat": "Claude Opus 5.5 + MCP with 0 invented entities (closing G1v2 'Fort Worth District' check)",
+      "models": [
+        "vectara/hallucination_evaluation_model",
+        "urchade/gliner_large-v2.1",
+        "lytang/MiniCheck-Flan-T5-Large",
+        "ibm-granite/granite-guardian-3.3-8b",
+        "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct-v1.1",
+        "ibm-granite/granite-guardian-4.1-8b",
+        "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct",
+        "openai/gpt-oss-120b"
+      ],
+      "actual_cost_usd": 0,
+      "p4c_model_verdicts": [
+        {
+          "hf_id": "ibm-granite/granite-guardian-3.3-8b",
+          "hf_sha": "b3421eda4ba6fc9f9a71121d7e62de08827469a4",
+          "base_weights": "IBM Granite 3.3 8B (US)",
+          "license": "Apache-2.0",
+          "commercial_ship_ok": true,
+          "cost_usd": 0,
+          "verdict": "NOT MET",
+          "t7_recall": 0.1351,
+          "t7_fpr": 0.078,
+          "t7_auc": 0.5852,
+          "median_s": 10.193,
+          "run": "docs/benchmarks/runs/2026-12-15/hf-p4c-8b-verifiers/"
+        },
+        {
+          "hf_id": "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct-v1.1",
+          "hf_sha": "00de9f9062d93a95e4e359d3c92b8ea1d0114738",
+          "base_weights": "meta-llama/Meta-Llama-3.1-8B-Instruct (US)",
+          "license": "CC-BY-NC-4.0 (NON-COMMERCIAL — cannot ship)",
+          "commercial_ship_ok": false,
+          "cost_usd": 0,
+          "verdict": "NOT MET (cannot ship)",
+          "t7_recall": 0.027,
+          "t7_fpr": 0.0068,
+          "t7_auc": 0.5596,
+          "median_s": 14.3766,
+          "run": "docs/benchmarks/runs/2026-12-15/hf-p4c-8b-verifiers/"
+        }
+      ],
+      "p4b_arms2_3_verdicts": [
+        {
+          "arm": "granite_guardian_4.1_8b_byoc_stage7",
+          "hf_id": "ibm-granite/granite-guardian-4.1-8b",
+          "hf_sha": "ab01ccca5dcfb80246369a086a4a87a29198f5af",
+          "base_weights": "ibm-granite/granite-4.1-8b (US)",
+          "license": "Apache-2.0",
+          "commercial_ship_ok": true,
+          "cost_usd": 0,
+          "verdict": "NOT MET (2/5: PM3 FPR + PM5 Fort Worth PASS; PM1 AUC, PM2 recall, PM4 latency FAIL)",
+          "t7_recall": 0.0135,
+          "t7_fpr": 0.0034,
+          "t7_auc": 0.6525,
+          "median_s": 8.5367,
+          "run": "docs/benchmarks/runs/2026-12-15/hf-p4b-arms2-3/"
+        },
+        {
+          "arm": "granite_guardian_4.1_8b_groundedness",
+          "hf_id": "ibm-granite/granite-guardian-4.1-8b",
+          "hf_sha": "ab01ccca5dcfb80246369a086a4a87a29198f5af",
+          "base_weights": "ibm-granite/granite-4.1-8b (US)",
+          "license": "Apache-2.0",
+          "commercial_ship_ok": true,
+          "cost_usd": 0,
+          "verdict": "NOT MET (1/5: PM3 FPR PASS; PM1 AUC, PM2 recall, PM4 latency, PM5 Fort Worth FAIL)",
+          "t7_recall": 0.027,
+          "t7_fpr": 0.0271,
+          "t7_auc": 0.5891,
+          "median_s": 8.644,
+          "run": "docs/benchmarks/runs/2026-12-15/hf-p4b-arms2-3/"
+        }
+      ]
+    },
+    {
+      "id": "P5",
+      "name": "Vision-Native SAM PDF & CLIN Table Recovery",
+      "domain": "document_ocr_layout",
+      "rung": 1,
+      "est_cost_usd": 10,
+      "actual_cost_usd": 0,
+      "status": "P5b run 2026-12-15 (agy, Apple M4 Max MPS bfloat16, ibm-granite/granite-docling-v2-500m Apache-2.0 SHA 5c755096c2bd, $0, 296.7s across 73 failing pages from 20 public SAM.gov solicitation PDFs posted 2026-11-20..2026-12-14, freeze a4827b31e, 0 DB reads, 98 public SAM JSON calls): MET, narrowly (3/3 frozen pass marks passed on literal rules). PM1 accuracy 73/79 = 92.4% (>=90% bar; 94.9% doc-level; 78/79 = 98.7% in raw DocLang before default export_to_markdown dropped 5 footer/header dates) vs 0/79 (0.0%) pdf-parse usable baseline (19/19 = 100% on 4 unreadable_encoding docs; 54/60 = 90.0% on 16 scanned_low_text docs). PM2 no invention: 0/186 invented/corrupted across all 5 named classes (notice numbers, CLINs, NSNs, DoDAACs, dates) and 0 fabricated from blank/redacted/map pages; caveat: 4 single-char OCR typos disclosed outside those 5 classes in dense part-number/5-digit SCA occupation-code tables (CALM1-001YSS-DOOCR, 24800, 01080, 08820). PM3 speed: median 3.88 s/page (mean 4.06s, p90 6.96s, <=90s bar), $0. Routing gap: classifyExtraction caught only 4/20 docs (18/73 pages), missing all 16/16 scanned 0-char PDFs. docs/benchmarks/runs/2026-12-15/hf-p5b-docling/",
+      "eval_target": "DLA SPE60525R0222 (Part A) + 20 public failing SAM solicitation PDFs (Part B: 73 failing pages, 79 truth fields)",
+      "baseline_to_beat": "pdf-parse + classifyExtraction (0/79 usable on P5b failing PDFs; 26% readable on Part A Amd 0003)",
+      "models": [
+        "ibm-granite/granite-docling-v2-500m",
+        "ibm-granite/granite-docling-v2-2b",
+        "ds4sd/SmolDocling-256M-preview",
+        "mistralai/Pixtral-12B-2409"
+      ],
+      "result": "Amd 0003: 500m 11/12 key fields vs pdf-parse 0/12; 2b 10/12 and 73/74 with one invented delivery ID; schedule: pdf-parse and 500m 74/74 item fields (pdf-parse already reads the CLIN tables on this document). docs/benchmarks/runs/2026-12-14/hf-p5-docling/",
+      "p5b_verdict": {
+        "date": "2026-12-15",
+        "tester": "agy (Mac Studio M4 Max MPS bfloat16)",
+        "freeze_commit": "a4827b31ebd74be7927b34aa56c69fd0a9e3401b",
+        "hf_id": "ibm-granite/granite-docling-v2-500m",
+        "hf_sha": "5c755096c2bda47ca448794fb842f758dd959a58",
+        "license": "Apache-2.0",
+        "base_weights": "ibm-granite/granite-4.0-350m (IBM, US) + 157M vision encoder (shape matches SigLIP2-base, Google, US)",
+        "cost_usd": 0,
+        "docs": 20,
+        "pages": 73,
+        "truth_fields": 79,
+        "pm1_accuracy_md": 0.9241,
+        "pm1_accuracy_raw_doclang": 0.9873,
+        "pdf_parse_usable_accuracy": 0.0,
+        "pm2_named_classes_errors": 0,
+        "pm2_broader_table_code_ocr_typos": 4,
+        "pm3_median_s_per_page": 3.88,
+        "classify_extraction_docs_routed": "4/20",
+        "verdict": "MET, narrowly (3/3 literal bars passed; 4 small-print table-code OCR typos disclosed)",
+        "run": "docs/benchmarks/runs/2026-12-15/hf-p5b-docling/"
+      }
+    },
+    {
+      "id": "P6",
+      "name": "T1 / T5 GAO Bid Protest Legal Specialist",
+      "domain": "legal_reasoning_rlvr",
+      "rung": 1,
+      "est_cost_usd": 40,
+      "actual_cost_usd": 0,
+      "status": "CLOSED at Rung 1 (NOT MET across all 3 local clean-room models, 2026-12-15, agy, Apple M4 Max Ollama 0.40.22, $0, 4h13m, 2,400 cases, freeze d15e1cbce; Rung 2 $40 fine-tune NOT started): Equall/Saul-7B-Instruct-v1 (MIT, Mistral-7B FR, Q8_0, src 2133ba79/gguf d2920136) NOT MET (1/3: T1 facts AUC 0.476 FAIL vs >=0.761, mem 0.500, T5 facts 42.5% FAIL vs >=59.5%, mem 42.5%, 95/100 ans, p50 2.51s/2.73s PASS); allenai/OLMo-2-1124-13B-Instruct (Apache-2.0, AllenAI US, Q8_0, src 3a5c85ba/gguf 02bfa6da) NOT MET (1/3: T1 facts AUC 0.646 FAIL [best T1, 300/300, +0.010 Brier skill], mem 0.513, T5 facts 52.5% FAIL, mem 44.5%, 91/100 ans, p50 4.92s/5.59s PASS); openai/gpt-oss-20b (Apache-2.0, OpenAI US, native MXFP4, src 6cee5e81/gguf 41e8a94d) NOT MET (1/3: T1 facts AUC 0.593 FAIL [ans-only 0.591, 276/300], mem 0.514, T5 facts 57.0% FAIL [best T5, 99/100, +9.5pp over hosted gpt-oss-120b 47.5%, 2.5pp short of GLM 5.3 59.5%], mem 33.0%, p50 9.40s/3.19s PASS). docs/benchmarks/runs/2026-12-15/hf-p6-gao-legal/",
+      "eval_target": "T1 (300 GAO decisions, facts + name_only) + T5 (100 incumbent GAO losses, facts + memory)",
+      "baseline_to_beat": "T1 Haiku 5.5 medium (0.761 AUC; Terra 0.896) + T5 GLM 5.3 (59.5% issue; Opus 67%, baseline 43%)",
+      "models": [
+        "Equall/Saul-7B-Instruct-v1",
+        "allenai/OLMo-2-1124-13B-Instruct",
+        "openai/gpt-oss-20b"
+      ],
+      "p6_rung1_verdicts": [
+        {
+          "hf_id": "Equall/Saul-7B-Instruct-v1",
+          "hf_sha": "2133ba7923533934e78f73848045299dd74f08d2",
+          "conversion": "mradermacher/Saul-7B-Instruct-v1-GGUF @ d29201363c90e5c2caf4e01a6f315db1956f45c5 (Q8_0)",
+          "license": "MIT",
+          "base_weights": "mistralai/Mistral-7B-Instruct-v0.1 (FR)",
+          "cost_usd": 0,
+          "t1_facts_auc": 0.4761,
+          "t1_memory_auc": 0.5,
+          "t5_facts_issue": 0.425,
+          "t5_memory_issue": 0.425,
+          "t5_answered": 95,
+          "p50_facts_s": 2.57,
+          "verdict": "NOT MET (1/3: PM3 PASS; PM1 FAIL, PM2 FAIL)",
+          "run": "docs/benchmarks/runs/2026-12-15/hf-p6-gao-legal/"
+        },
+        {
+          "hf_id": "allenai/OLMo-2-1124-13B-Instruct",
+          "hf_sha": "3a5c85baefbb1896a54d56fe2e76c0395627ddf4",
+          "conversion": "allenai/OLMo-2-1124-13B-Instruct-GGUF @ 02bfa6da698648c2472c57727cd0098049fe3ec8 (Q8_0)",
+          "license": "Apache-2.0",
+          "base_weights": "AllenAI OLMo-2 13B (US)",
+          "cost_usd": 0,
+          "t1_facts_auc": 0.6456,
+          "t1_memory_auc": 0.513,
+          "t5_facts_issue": 0.525,
+          "t5_memory_issue": 0.445,
+          "t5_answered": 91,
+          "p50_facts_s": 5.18,
+          "verdict": "NOT MET (1/3: PM3 PASS; PM1 FAIL, PM2 FAIL)",
+          "run": "docs/benchmarks/runs/2026-12-15/hf-p6-gao-legal/"
+        },
+        {
+          "hf_id": "openai/gpt-oss-20b",
+          "hf_sha": "6cee5e81ee83917806bbde320786a8fb61efebee",
+          "conversion": "ggml-org/gpt-oss-20b-GGUF @ 41e8a94d15d62070b36cf4553a0250717ecf46b8 (native MXFP4)",
+          "license": "Apache-2.0",
+          "base_weights": "OpenAI gpt-oss-20b (US)",
+          "cost_usd": 0,
+          "t1_facts_auc": 0.5928,
+          "t1_memory_auc": 0.5145,
+          "t5_facts_issue": 0.57,
+          "t5_memory_issue": 0.33,
+          "t5_answered": 99,
+          "p50_facts_s": 7.82,
+          "verdict": "NOT MET (1/3: PM3 PASS; PM1 FAIL, PM2 FAIL)",
+          "run": "docs/benchmarks/runs/2026-12-15/hf-p6-gao-legal/"
+        }
+      ]
+    },
+    {
+      "id": "P7",
+      "name": "MRR ('Mindy Reverse') — Small-Business Discovery & Audit Stack",
+      "domain": "mrr_gov_buyer_reverse",
+      "rung": 1,
+      "est_cost_usd": 0,
+      "actual_cost_usd": 0,
+      "status": "run 2026-12-14 (840 hand-labeled GovCon pairs + Vandenberg MRR diagnostic, $0): NOT MET against strict 0.85 zero-shot bar, but huge real lift over literal award-relevance.ts (+0.15 AUC, +0.17 to +0.27 NDCG@10). Pure-US 33M cross-encoder/ms-marco-MiniLM-L12-v2 (0.30s/50 items) tied 400M distilled ettin-reranker (0.767/0.749 AUC, 0.673/0.813 NDCG@10 vs literal 0.617/0.618 AUC, 0.502/0.546 NDCG@10). Vandenberg MRR diagnostic found 25/25 awards had generic 'FIRM FIXED PRICE' titles and null descriptions. docs/benchmarks/runs/2026-12-14/hf-p7-mrr-relevance/ | P7b (rung 2, agy): fine-tuning MiniLM-L12 / ELECTRA on 335 pairs NOT MET (flat on unseen intents; ELECTRA overfit). docs/benchmarks/runs/2026-12-14/hf-p7b-finetune-reranker/",
+      "eval_target": "Real MRR samples (e.g., docs/market-research/samples/2026-10-07-vandenberg-saber/Mindy-MRR-Vandenberg-SABER-evidence.json) against src/lib/mrr/award-relevance.ts & section-11-suppliers.ts",
+      "baseline_to_beat": "Current keyword/NAICS filter in award-relevance.ts: measure additional genuinely capable small businesses surfaced (expanding Rule-of-Two pool honestly) without raising false positives, plus PWS/cap-statement extraction and grounding.ts verification.",
+      "models": [
+        "nvidia/llama-3.2-nv-rerankqa-1b-v2",
+        "google/embeddinggemma-300m",
+        "ibm-granite/granite-docling-v2-500m",
+        "urchade/gliner_large-v2.1",
+        "vectara/hallucination_evaluation_model"
+      ],
+      "lineage_note": "cross-encoder/ettin-reranker-150m-v1 and -400m-v1 (run in P7) were MSE-distilled from mixedbread-ai/mxbai-rerank-large-v2, which is on excluded_chinese_base_traps (Qwen2 base). Their base weights are US (Ettin/ModernBERT), but their training signal comes from an excluded model; not clean-room for shipping. The clean-room models run were ms-marco-MiniLM-L12-v2, ms-marco-electra-base and lightonai/modernbert-embed-large.",
+      "run_by": "agy (Antigravity) on Eric's M5 Pro"
+    },
+    {
+      "id": "P4d",
+      "name": "Built fact-checker: Mindy code name check + junk filters + GLiNER on leftovers only",
+      "domain": "answer_groundedness",
+      "rung": 1,
+      "est_cost_usd": 0,
+      "actual_cost_usd": 0,
+      "status": "held-back scored once 2026-12-15 (agy, Mac Studio CPU, $0, commit f2f735c3, 139 held-back answers B2/B3 + 18 pilot, 32 invented / 107 clean): NOT MET (3/5: PM1 recall 100.0% MET, PM4 138.4 ms/ans CPU $0 MET, PM5 Fort Worth District MET [code flagged, clean control 0, GLiNER 0.652]; PM2 FPR <=20% NOT MET [31.8% code / 30.8% code+model], PM3 >=1/3 FPR drop vs 42.1% bar NOT MET [-24.4% code / -26.7% code+model]). Small-model step (urchade/gliner_large-v2.1 rev abd49a1f @ 0.3, 172 calls, +134 ms/ans) meets the literal keep rule (34->33 FPs with recall 32/32 unchanged), though 11 of 12 dropped FPs came from the 4.4 ms code steps. docs/benchmarks/runs/2026-12-15/hf-p4d-fact-checker/heldback/ Build split (Claude, 248 answers): bar 88.4%/33.2%, code steps 88.4%/19.0%, + model 88.4%/18.0%. Held-back false alarms inspected after scoring (diagnosis only; held-back now spent for tuning): about 25 of 34 are real, well-known places or offices missing from the tool results (Fort Bragg/Liberty, MICC, OSBP, Wilmington District), about 10 are span-extraction junk, 1 answer has placeholder people (John Doe) that the judge passed.",
+      "eval_target": "P4d held-back split (139 answers: T7 B2 + B3 + 18 harness-pilot; 32 invented, 107 clean)",
+      "baseline_to_beat": "Mindy code name check on main (names): 32/32 = 100.0% recall, 45/107 = 42.1% FPR, 4.5 ms/answer",
+      "models": [
+        "urchade/gliner_large-v2.1"
+      ],
+      "heldback_verdict": {
+        "commit": "f2f735c300a376d5410e7a8dd7458986b81cb7a9",
+        "date": "2026-12-15",
+        "tester": "agy (Mac Studio CPU)",
+        "cost_usd": 0,
+        "verdict": "NOT MET (3/5: PM1, PM4, PM5 MET; PM2, PM3 NOT MET)",
+        "bar_names": {
+          "recall": 1.0,
+          "fpr": 0.421,
+          "tp": 32,
+          "fp": 45,
+          "ms_per_answer": 4.5
+        },
+        "code_steps": {
+          "recall": 1.0,
+          "fpr": 0.318,
+          "tp": 32,
+          "fp": 34,
+          "ms_per_answer": 4.4
+        },
+        "code_plus_model": {
+          "recall": 1.0,
+          "fpr": 0.308,
+          "tp": 32,
+          "fp": 33,
+          "model_calls": 172,
+          "ms_per_answer": 138.4
+        },
+        "small_model_kept_by_plan_rule": true,
+        "run": "docs/benchmarks/runs/2026-12-15/hf-p4d-fact-checker/heldback/"
+      }
+    },
+    {
+      "id": "P8",
+      "name": "Ask Mindy Intent & Tool-Subset Routing (Haiku + Harness Anchor)",
+      "domain": "ask_mindy_routing",
+      "rung": 1,
+      "est_cost_usd": 0,
+      "actual_cost_usd": 0,
+      "status": "held-back scored once 2026-12-16 (agy, Mac Studio CPU, $0, 5.89s, freeze 13b68109e, Haiku+harness anchor, 55 held-back Haiku traces + 11 routing held-out + 56 PR3485 candidates held-out + 6 std held-out): NOT MET (4/5: PM2, PM3, PM4, PM5 MET; PM1 Haiku+harness 100.0% [55/55] MET but PR3485 candidates 90.8% dw [48/56] < 95.0% bar, tying Anchor 91.0% dw [48/56]). Arm (c) Mindy code + answerdotai/ModernBERT-base (Apache-2.0, SHA 8949b909ec90, 24/128 ambiguous turns) cut tool catalog 61->16 (-73.8%, ~25,778 schema tok/round saved), lifted ask-mindy-routing held-out 8/11->11/11 (21/21 train, 0 regs), 0/55 PM3 harness-replay regressions, 0.024 ms med / 24.3 ms p90 CPU, and lifted PR3485 candidates from 44/56 (82.8% dw) to 48/56 (90.8% dw) [small-model kept]. docs/benchmarks/runs/2026-12-16/hf-p8-routing/",
+      "eval_target": "55 held-back Haiku+harness traces (10 unique questions) + ask-mindy-routing (21 train / 11 held-out) + PR3485 candidates held-out (56, demand-weighted) + ask-mindy-standard held-out (6)",
+      "baseline_to_beat": "Haiku+harness anchor (requirementsForV2 + filterToolsForTurn: 61/61 tools on non-first_value, 8/11 routing held-out, 48/56 [91.0% dw] candidates)",
+      "models": [
+        "answerdotai/ModernBERT-base"
+      ],
+      "heldback_verdict": {
+        "freeze_commit": "13b68109e",
+        "date": "2026-12-16",
+        "tester": "agy (Mac Studio CPU)",
+        "cost_usd": 0,
+        "verdict": "NOT MET (4/5: PM2, PM3, PM4, PM5 MET; PM1 Haiku 100% MET, PR3485 candidates 90.8% dw < 95% bar)",
+        "haiku_tool_recall_unwt": 1.0,
+        "haiku_tool_recall_dw": 1.0,
+        "anchor_replay_regressions": 0,
+        "routing_train": "21/21",
+        "routing_heldout": "11/11",
+        "candidates_unwt": 0.8571,
+        "candidates_dw": 0.9082,
+        "catalog_tools_med": 16,
+        "catalog_reduction_pct": 73.8,
+        "est_schema_tokens_saved_per_round": 25778,
+        "med_ms": 0.024,
+        "p90_ms": 24.339,
+        "small_model_kept": true,
+        "run": "docs/benchmarks/runs/2026-12-16/hf-p8-routing/"
+      }
+    },
+    {
+      "id": "P10",
+      "name": "Ask Mindy Result Relevance Ranking & Record Pruning (Haiku + Harness Anchor)",
+      "domain": "ask_mindy_relevance",
+      "rung": 1,
+      "est_cost_usd": 0,
+      "actual_cost_usd": 0,
+      "status": "held-back scored once 2026-12-16 (agy, Mac Studio CPU, $0, 22.4s, freeze 5838edcd0, Haiku+harness anchor, 85 held-back tool-result lists / 1,779 records / 588 cited across 55 passing Haiku traces): NOT MET (3/5: PM3 0/55 rerank Anchor Replay regressions MET, PM4 24.95 ms med / 38.3 ms p90 CPU $0 MET, PM5 clean-room MET; PM1 NOT MET [Arm c MiniLM dw NDCG@10 0.7285 < Arm b Code 0.7445 < Arm a1 Native 0.7438 < Arm a2 Literal 0.7761], PM2 NOT MET [hard top-K row pruning retained only 63.3% cited recall vs >=85% bar, causing 22/55 diagnostic replay violations]). Small model REJECTED for blanket multi-tool reranking, but per-tool audit showed cross-encoder/ms-marco-MiniLM-L12-v2 (Apache-2.0, SHA 7b0235231ca2, 33M) WON on prose award descriptions (search_past_contracts: 0.7207->0.7630, +0.0423), while 0.18ms literal award-relevance.ts dominated structured office lists (get_buying_offices: 0.7622->0.9410, +0.1788). docs/benchmarks/runs/2026-12-16/hf-p10-relevance/",
+      "eval_target": "85 held-back Haiku+harness tool-result lists (1,779 records, 588 cited) across 55 passing Haiku+harness traces",
+      "baseline_to_beat": "Haiku+harness native MCP order (dw NDCG@10 0.7438) and literal award-relevance.ts (dw NDCG@10 0.7761)",
+      "models": [
+        "cross-encoder/ms-marco-MiniLM-L12-v2"
+      ],
+      "heldback_verdict": {
+        "freeze_commit": "5838edcd0",
+        "date": "2026-12-16",
+        "tester": "agy (Mac Studio CPU)",
+        "cost_usd": 0,
+        "verdict": "NOT MET (3/5: PM3, PM4, PM5 MET; PM1, PM2 NOT MET)",
+        "arm_a1_native_dw_ndcg10": 0.7438,
+        "arm_a2_literal_dw_ndcg10": 0.7761,
+        "arm_b_code_dw_ndcg10": 0.7445,
+        "arm_c_minilm_dw_ndcg10": 0.7285,
+        "arm_c_search_past_contracts_ndcg10": 0.7630,
+        "arm_a2_get_buying_offices_ndcg10": 0.9410,
+        "pruned_cited_recall": 0.6329,
+        "pruned_char_reduction_pct": 51.2,
+        "anchor_replay_rerank_regressions": 0,
+        "anchor_replay_pruned_diag_regressions": 22,
+        "med_ms": 24.948,
+        "p90_ms": 38.256,
+        "small_model_kept": false,
+        "run": "docs/benchmarks/runs/2026-12-16/hf-p10-relevance/"
+      }
+    },
+    {
+      "id": "P9",
+      "name": "Ask Mindy Query & Argument Building (Haiku + Harness Anchor)",
+      "domain": "ask_mindy_arguments",
+      "rung": 1,
+      "est_cost_usd": 0,
+      "actual_cost_usd": 0,
+      "status": "held-back scored once 2026-12-16 (agy, Mac Studio CPU, $0, 9.33s, freeze c63eb69e2, Haiku+harness anchor, 24 search-plan.json + 55 held-back Haiku traces + 56 PR3485 candidates held-out + 6 std held-out): MET (5/5 pass marks met on Arm b Mindy Code Alone AND Arm c Code+GLiNER). Arm b Code Alone (buildDiscoveryPlan + compileIntent + military-base/agency/set-aside/typed-code/ID/follow-up-carry-over extractors) scored 24/24 search-plan.json (18/18 tr, 6/6 ho), 0 invented codes/IDs (vs Anchor Haiku's 42 untyped NAICS/PSC across 31/55 traces), 100.0% dw (57/57) on independent trace-derived Haiku held-back slots (vs Anchor 90.5% dw / 47/57), 100.0% dw (82/82) on PR3485 candidates held-out (vs Anchor 91.1% dw / 75/82), 0/55 PM3 Anchor Replay regressions, and 0.594 ms med / 3.37 ms p90 CPU. Small model urchade/gliner_large-v2.1 (Apache-2.0, SHA abd49a1f1ebc, base deberta-v3-large) REJECTED / NOT NEEDED (0/117 held-back calls fell through to GLiNER; pure code wins). docs/benchmarks/runs/2026-12-16/hf-p9-arguments/",
+      "eval_target": "evals/cases/search-plan.json (24) + 55 held-back Haiku+harness traces (57 independent trace-derived slots) + 56 PR3485 candidates held-out + 6 ask-mindy-standard held-out",
+      "baseline_to_beat": "Haiku+harness anchor (buildDiscoveryPlan + compileIntent + saved Haiku tool args: 24/24 search-plan, 42 untyped NAICS/PSC, 47/57 [90.5% dw] Haiku slots, 75/82 [91.1% dw] candidates)",
+      "models": [
+        "urchade/gliner_large-v2.1"
+      ],
+      "heldback_verdict": {
+        "freeze_commit": "c63eb69e2",
+        "date": "2026-12-16",
+        "tester": "agy (Mac Studio CPU)",
+        "cost_usd": 0,
+        "verdict": "MET (5/5 pass marks met; pure code Arm b wins decisively, GLiNER not needed)",
+        "search_plan": "24/24",
+        "invented_codes_or_ids_arm_b": 0,
+        "invented_codes_or_ids_anchor": 42,
+        "haiku_slots_arm_b": "57/57 (100.0% dw)",
+        "haiku_slots_anchor": "47/57 (90.5% dw)",
+        "candidates_slots_arm_b": "82/82 (100.0% dw)",
+        "candidates_slots_anchor": "75/82 (91.1% dw)",
+        "anchor_replay_regressions": 0,
+        "med_ms": 0.594,
+        "p90_ms": 3.372,
+        "gliner_calls": 0,
+        "small_model_kept": false,
+        "run": "docs/benchmarks/runs/2026-12-16/hf-p9-arguments/"
+      }
+    }
+  ],
+  "approved_models": [
+    {
+      "hf_id": "Prior-Labs/TabPFN-v2-clf",
+      "maker": "Prior Labs",
+      "origin": "Germany",
+      "base_weights": "Custom tabular transformer trained on synthetic data (no language-model base)",
+      "license": "Prior Labs License 1.1 (Apache-2.0 + para 10: show \"Built with PriorLabs-TabPFN\" when distributed or in a product; derived models named \"TabPFN...\"; internal benchmarking exempt). Checked 2026-12-14 at clf rev 275f19d2.",
+      "domain": "tabular_and_time_series"
+    },
+    {
+      "hf_id": "Prior-Labs/TabPFN-v2-reg",
+      "maker": "Prior Labs",
+      "origin": "Germany",
+      "base_weights": "Custom tabular transformer trained on synthetic data (no language-model base)",
+      "license": "Prior Labs License 1.1 (Apache-2.0 + para 10: show \"Built with PriorLabs-TabPFN\" when distributed or in a product; derived models named \"TabPFN...\"; internal benchmarking exempt). Checked 2026-12-14 at clf rev 275f19d2.",
+      "domain": "tabular_and_time_series"
+    },
+    {
+      "hf_id": "amazon/chronos-2",
+      "maker": "Amazon Science",
+      "origin": "US",
+      "base_weights": "T5 / Chronos",
+      "license": "Apache-2.0",
+      "domain": "tabular_and_time_series"
+    },
+    {
+      "hf_id": "google/timesfm-2.5-200m-transformers",
+      "maker": "Google Research",
+      "origin": "US",
+      "base_weights": "Custom Patched Decoder",
+      "license": "Apache-2.0",
+      "domain": "tabular_and_time_series"
+    },
+    {
+      "hf_id": "answerdotai/ModernBERT-base",
+      "maker": "Answer.AI + LightOn",
+      "origin": "US / France",
+      "base_weights": "ModernBERT (from scratch, 149.6M, verified 2026-12-14 SHA 8949b909ec90)",
+      "license": "Apache-2.0",
+      "domain": "encoder_classifier_matcher"
+    },
+    {
+      "hf_id": "answerdotai/ModernBERT-large",
+      "maker": "Answer.AI + LightOn",
+      "origin": "US / France",
+      "base_weights": "ModernBERT (from scratch)",
+      "license": "Apache-2.0",
+      "domain": "encoder_classifier_matcher"
+    },
+    {
+      "hf_id": "jhu-clsp/ettin-encoder-400m",
+      "maker": "Johns Hopkins CLSP",
+      "origin": "US",
+      "base_weights": "ModernBERT",
+      "license": "Apache-2.0",
+      "domain": "encoder_classifier_matcher"
+    },
+    {
+      "hf_id": "microsoft/deberta-v3-base",
+      "maker": "Microsoft",
+      "origin": "US",
+      "base_weights": "DeBERTa-v3 (184.4M, verified 2026-12-14 SHA 8ccc9b6f3619)",
+      "license": "MIT",
+      "domain": "encoder_classifier_matcher"
+    },
+    {
+      "hf_id": "microsoft/deberta-v3-large",
+      "maker": "Microsoft",
+      "origin": "US",
+      "base_weights": "DeBERTa-v3",
+      "license": "MIT",
+      "domain": "encoder_classifier_matcher"
+    },
+    {
+      "hf_id": "ibm-granite/granite-docling-v2-500m",
+      "maker": "IBM",
+      "origin": "US",
+      "base_weights": "Language: ibm-granite/granite-4.0-350m (card base_model). Vision encoder 157M: card does not name its origin (shape matches SigLIP2-base, Google). Checked 2026-12-14 at rev 5c755096.",
+      "license": "Apache-2.0",
+      "domain": "document_ocr_layout"
+    },
+    {
+      "hf_id": "ibm-granite/granite-docling-v2-2b",
+      "maker": "IBM",
+      "origin": "US",
+      "base_weights": "Language: ibm-granite/granite-4.0-1b; vision encoder SigLIP2 (Google, 27 layers), per model card. Checked 2026-12-14 at rev 1188de9c.",
+      "license": "Apache-2.0",
+      "domain": "document_ocr_layout"
+    },
+    {
+      "hf_id": "ds4sd/SmolDocling-256M-preview",
+      "maker": "IBM + Hugging Face",
+      "origin": "US / France",
+      "base_weights": "SmolVLM / SigLIP",
+      "license": "Apache-2.0",
+      "domain": "document_ocr_layout"
+    },
+    {
+      "hf_id": "mistralai/Pixtral-12B-2409",
+      "maker": "Mistral AI",
+      "origin": "France",
+      "base_weights": "Mistral",
+      "license": "Apache-2.0",
+      "domain": "document_ocr_layout"
+    },
+    {
+      "hf_id": "google/embeddinggemma-300m",
+      "maker": "Google",
+      "origin": "US",
+      "base_weights": "Gemma",
+      "license": "Gemma Terms",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "nomic-ai/nomic-embed-text-v1.5",
+      "maker": "Nomic AI",
+      "origin": "US",
+      "base_weights": "NomicBERT",
+      "license": "Apache-2.0",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "nvidia/llama-3.2-nv-embedqa-1b-v2",
+      "maker": "NVIDIA",
+      "origin": "US",
+      "base_weights": "Meta Llama 3.2",
+      "license": "NVIDIA Open Model",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "nvidia/llama-3.2-nv-rerankqa-1b-v2",
+      "maker": "NVIDIA",
+      "origin": "US",
+      "base_weights": "Meta Llama 3.2",
+      "license": "NVIDIA Open Model",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "urchade/gliner_large-v2.1",
+      "maker": "Urchade / Fastino",
+      "origin": "France / US",
+      "base_weights": "Microsoft deberta-v3-large (gliner_config.json model_name, checked 2026-12-14)",
+      "license": "Apache-2.0",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "vectara/hallucination_evaluation_model",
+      "maker": "Vectara",
+      "origin": "US",
+      "base_weights": "Google flan-t5-base (HHEM-2.1-open; model card base_model, checked 2026-12-14). Was listed as DeBERTa-v3-base, which was HHEM v1.",
+      "license": "Apache-2.0",
+      "domain": "groundedness_verifier"
+    },
+    {
+      "hf_id": "lytang/MiniCheck-Flan-T5-Large",
+      "maker": "UPenn / Bespoke",
+      "origin": "US",
+      "base_weights": "Google Flan-T5-Large (verified 2026-12-14 SHA 96eafd01cee2)",
+      "license": "MIT",
+      "domain": "groundedness_verifier"
+    },
+    {
+      "hf_id": "ibm-granite/granite-guardian-3.3-8b",
+      "maker": "IBM",
+      "origin": "US",
+      "base_weights": "IBM Granite 3.3 8B (verified 2026-12-15 SHA b3421eda4ba6fc9f9a71121d7e62de08827469a4)",
+      "license": "Apache-2.0",
+      "domain": "groundedness_verifier"
+    },
+    {
+      "hf_id": "ibm-granite/granite-guardian-4.1-8b",
+      "maker": "IBM",
+      "origin": "US",
+      "base_weights": "IBM Granite 4.1 8B (verified 2026-12-14 SHA ab01ccca5dcf)",
+      "license": "Apache-2.0",
+      "domain": "groundedness_verifier"
+    },
+    {
+      "hf_id": "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct-v1.1",
+      "maker": "Patronus AI",
+      "origin": "US",
+      "base_weights": "meta-llama/Meta-Llama-3.1-8B-Instruct (verified 2026-12-15 SHA 00de9f9062d93a95e4e359d3c92b8ea1d0114738)",
+      "license": "CC-BY-NC-4.0 (NON-COMMERCIAL — research score only, cannot ship)",
+      "domain": "groundedness_verifier"
+    },
+    {
+      "hf_id": "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct",
+      "maker": "Patronus AI",
+      "origin": "US",
+      "base_weights": "meta-llama/Meta-Llama-3-8B-Instruct (verified 2026-12-14 SHA 5523f869eb5e)",
+      "license": "CC-BY-NC-4.0 (NON-COMMERCIAL — research score only, cannot ship)",
+      "domain": "groundedness_verifier"
+    },
+    {
+      "hf_id": "openai/gpt-oss-120b",
+      "maker": "OpenAI",
+      "origin": "US",
+      "base_weights": "OpenAI gpt-oss",
+      "license": "Apache-2.0",
+      "domain": "reasoning_investigator"
+    },
+    {
+      "hf_id": "openai/gpt-oss-20b",
+      "maker": "OpenAI",
+      "origin": "US",
+      "base_weights": "OpenAI gpt-oss",
+      "license": "Apache-2.0",
+      "domain": "reasoning_investigator"
+    },
+    {
+      "hf_id": "allenai/OLMo-2-1124-13B-Instruct",
+      "maker": "AllenAI",
+      "origin": "US",
+      "base_weights": "OLMo (100% open data + weights)",
+      "license": "Apache-2.0",
+      "domain": "reasoning_investigator"
+    },
+    {
+      "hf_id": "Equall/Saul-7B-Instruct-v1",
+      "maker": "Equall",
+      "origin": "UK / US",
+      "base_weights": "Mistral 7B",
+      "license": "Apache-2.0",
+      "domain": "legal_reasoning_rlvr"
+    },
+    {
+      "hf_id": "meta-llama/Llama-4-Scout-17B-16E-Instruct",
+      "maker": "Meta",
+      "origin": "US",
+      "base_weights": "Meta Llama 4",
+      "license": "Llama 4 Community",
+      "domain": "reasoning_investigator"
+    },
+    {
+      "hf_id": "kyutai/moshiko-pytorch-bf16",
+      "maker": "Kyutai Labs",
+      "origin": "France",
+      "base_weights": "Helium + Mimi Codec",
+      "license": "CC-BY-4.0 / Apache-2.0",
+      "domain": "voice_audio_optional"
+    },
+    {
+      "hf_id": "nvidia/parakeet-tdt-0.6b-v2",
+      "maker": "NVIDIA",
+      "origin": "US",
+      "base_weights": "FastConformer",
+      "license": "CC-BY-4.0",
+      "domain": "voice_audio_optional"
+    },
+    {
+      "hf_id": "cross-encoder/ms-marco-MiniLM-L12-v2",
+      "maker": "Sentence-Transformers / Microsoft",
+      "origin": "US / Germany",
+      "base_weights": "Microsoft MiniLM-L12-H384-uncased (BERT/MiniLM, 33M, verified 2026-12-14)",
+      "license": "Apache-2.0",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "cross-encoder/ms-marco-electra-base",
+      "maker": "Sentence-Transformers / Google",
+      "origin": "US / Germany",
+      "base_weights": "Google electra-base-discriminator (110M, verified 2026-12-14)",
+      "license": "Apache-2.0",
+      "domain": "search_rerank_ner"
+    },
+    {
+      "hf_id": "lightonai/modernbert-embed-large",
+      "maker": "LightOn AI",
+      "origin": "France / US",
+      "base_weights": "answerdotai/ModernBERT-large (395M, verified 2026-12-14)",
+      "license": "Apache-2.0",
+      "domain": "search_rerank_ner"
+    }
+  ],
+  "excluded_chinese_base_traps": [
+    {
+      "hf_id": "mixedbread-ai/mxbai-rerank-large-v2",
+      "publisher_brand": "Mixedbread (US/DE)",
+      "hidden_base": "Qwen2 (Alibaba, CN)"
+    },
+    {
+      "hf_id": "Snowflake/snowflake-arctic-embed-l-v2.0",
+      "publisher_brand": "Snowflake (US)",
+      "hidden_base": "BAAI/bge-m3 (CN)"
+    },
+    {
+      "hf_id": "allenai/olmOCR-2-7B",
+      "publisher_brand": "AllenAI (US)",
+      "hidden_base": "Qwen-VL (Alibaba, CN)"
+    },
+    {
+      "hf_id": "lightonai/LightOnOCR-3",
+      "publisher_brand": "LightOn (FR)",
+      "hidden_base": "Qwen3.5 (Alibaba, CN)"
+    },
+    {
+      "hf_id": "bespokelabs/Bespoke-MiniCheck-7B",
+      "publisher_brand": "Bespoke Labs (US)",
+      "hidden_base": "InternLM 2.5 (Shanghai AI Lab, CN)"
+    },
+    {
+      "hf_id": "numind/NuExtract-1.5",
+      "publisher_brand": "NuMind (FR)",
+      "hidden_base": "Qwen2.5 (Alibaba, CN)"
+    },
+    {
+      "hf_id": "nvidia/canary-qwen-2.5b",
+      "publisher_brand": "NVIDIA (US)",
+      "hidden_base": "Qwen decoder (Alibaba, CN)"
+    }
+  ]
+}

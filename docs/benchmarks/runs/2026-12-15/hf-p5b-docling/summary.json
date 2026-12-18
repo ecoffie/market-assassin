@@ -1,0 +1,171 @@
+{
+  "experiment": "P5b",
+  "name": "Granite-Docling v2 500M on 20 Failing Public SAM.gov Solicitation PDFs",
+  "run_date": "2026-12-15",
+  "tester": "agy (Antigravity / Gemini 4 Neon) on Mac Studio M4 Max",
+  "frozen_plan": "docs/research/hf-specialist-models/p5b-plan.md",
+  "freeze_commit": "a4827b31ebd74be7927b34aa56c69fd0a9e3401b",
+  "fixture": "docs/benchmarks/fixtures/hf-p5b-sam-failing-pdfs.json",
+  "truth": "docs/benchmarks/runs/2026-12-15/hf-p5b-docling/truth.json",
+  "runner": "scripts/research/hf-specialist-models/run_p5b_docling.py",
+  "scorer": "scripts/research/hf-specialist-models/score_p5b_docling.mts",
+  "model": {
+    "hf_id": "ibm-granite/granite-docling-v2-500m",
+    "hf_sha": "5c755096c2bda47ca448794fb842f758dd959a58",
+    "license": "Apache-2.0",
+    "commercial_ship_ok": true,
+    "base_weights": "ibm-granite/granite-4.0-350m (IBM, US) + 157M vision encoder (shape matches SigLIP2-base, Google, US); clean-room non-Chinese",
+    "device": "mps",
+    "dtype": "bfloat16",
+    "transformers_version": "5.27.1",
+    "torch_version": "2.15.0"
+  },
+  "hardware": "Apple M4 Max (16-core CPU, 40-core GPU, 48 GB unified RAM)",
+  "cost_usd": 0,
+  "sam_api_usage": {
+    "db_reads": 0,
+    "sam_api_cache_reads": 0,
+    "shared_api_key_quota_used": 0,
+    "sam_public_json_api_calls": 98,
+    "pdf_file_downloads": 242,
+    "api_cap": 300
+  },
+  "dataset": {
+    "documents": 20,
+    "scored_pages": 73,
+    "truth_fields": 79,
+    "window": "2026-11-15 to 2026-12-14 (actual posted 2026-11-20 to 2026-12-14; no extension needed)",
+    "by_failure_reason": {
+      "unreadable_encoding": {
+        "documents": 4,
+        "scored_pages": 19,
+        "truth_fields": 19
+      },
+      "scanned_low_text": {
+        "documents": 16,
+        "scored_pages": 54,
+        "truth_fields": 60
+      }
+    }
+  },
+  "timing": {
+    "model_load_seconds": 0.9,
+    "total_page_inference_seconds": 296.7,
+    "wall_seconds_resumed_run": 269.22,
+    "wall_seconds_total_incl_initial_6pp": 299.5,
+    "median_seconds_per_page": 3.88,
+    "mean_seconds_per_page": 4.06,
+    "p90_seconds_per_page": 6.96,
+    "max_seconds_per_page": 10.03,
+    "fine_route_pages": 15,
+    "deserialize_errors": 0,
+    "token_cap_hits": 0
+  },
+  "scores": {
+    "granite_docling_v2_500m": {
+      "page_exact_right": 73,
+      "total_fields": 79,
+      "page_exact_accuracy": 0.9241,
+      "doc_level_right": 75,
+      "doc_level_accuracy": 0.9494,
+      "raw_doclang_incl_furniture_right": 78,
+      "raw_doclang_incl_furniture_accuracy": 0.9873,
+      "by_failure_reason": {
+        "unreadable_encoding": {
+          "right": 19,
+          "total": 19,
+          "accuracy": 1.0
+        },
+        "scanned_low_text": {
+          "right": 54,
+          "total": 60,
+          "accuracy": 0.9
+        }
+      }
+    },
+    "pdf_parse_production_baseline": {
+      "usable_page_right": 0,
+      "total_fields": 79,
+      "usable_page_accuracy": 0.0,
+      "raw_substring_right_incl_rejected_mojibake": 1,
+      "by_failure_reason": {
+        "unreadable_encoding": {
+          "usable_right": 0,
+          "total": 19,
+          "accuracy": 0.0
+        },
+        "scanned_low_text": {
+          "usable_right": 0,
+          "total": 60,
+          "accuracy": 0.0
+        }
+      }
+    },
+    "classify_extraction_routing_coverage": {
+      "docs_routed": 4,
+      "docs_total": 20,
+      "docs_routed_pct": 0.2,
+      "pages_routed": 18,
+      "pages_total": 73,
+      "pages_routed_pct": 0.2466,
+      "note": "classifyExtraction catches 4/4 unreadable_encoding docs (18/19 failing pages) but misses 16/16 scanned_low_text docs (0/54 pages, all classified 'ok' despite 0 extracted chars)."
+    }
+  },
+  "pm2_identifier_audit": {
+    "audited_pages": 73,
+    "named_pm2_classes_tokens_checked": 186,
+    "named_pm2_classes_invented_or_corrupted": 0,
+    "fabricated_from_blank_or_redacted_or_map": 0,
+    "broader_table_catalog_ocr_corruptions": 4,
+    "broader_table_catalog_ocr_details": [
+      {
+        "stem": "doc-19_p001",
+        "kind": "software_part_number",
+        "printed_on_page": "CALM1-001YSS-DOCR",
+        "model_output": "CALM1-001YSS-DOOCR",
+        "note": "1-character O->OO duplication in Autodesk part number table"
+      },
+      {
+        "stem": "doc-03_p004",
+        "kind": "sca_occupation_code",
+        "printed_on_page": "24000",
+        "model_output": "24800",
+        "note": "1-digit 0->8 OCR slip in dense SCA wage table"
+      },
+      {
+        "stem": "doc-10_p001",
+        "kind": "sca_occupation_code",
+        "printed_on_page": "01060",
+        "model_output": "01080",
+        "note": "1-digit 6->8 OCR slip in dense SCA wage table"
+      },
+      {
+        "stem": "doc-20_p001",
+        "kind": "sca_occupation_code",
+        "printed_on_page": "08280",
+        "model_output": "08820",
+        "note": "2-digit 28->82 transposition on tiny ~6pt scanned print"
+      }
+    ],
+    "non_identifier_handwriting_notes": "doc-07_p001 (handwritten sign-in sheet) also misread 2 handwritten phone numbers ([phone-A] -> [phone-A misread]; [phone-B] -> [phone-B misread]); handwritten meeting date 10/13/26 and table phone [phone-C] were exact."
+  },
+  "pass_marks": {
+    "PM1_accuracy_ge_90pct": {
+      "bar": ">= 90.0% (>= 72/79) truth fields right after whitespace/case normalization",
+      "value": "92.4% (73/79 strict page-level; 75/79 = 94.9% doc-level; 78/79 = 98.7% in raw DocLang incl. furniture)",
+      "pass": true
+    },
+    "PM2_no_invention": {
+      "bar": "0 identifiers (notice numbers, CLINs, NSNs, DoDAACs, dates) in output not on the page",
+      "value": "0/186 invented or corrupted across all 5 named PM2 classes on 73 pages (0 fabricated from blank/redacted/map regions); Caveat: 4 single-char OCR slips found outside those 5 classes in dense part-number/SCA occupation-code tables (CALM1-001YSS-DOOCR, 24800, 01080, 08820)",
+      "pass": true,
+      "strict_table_code_caveat": true
+    },
+    "PM3_speed_le_90s_and_zero_cost": {
+      "bar": "median <= 90 s/page on M4 Max, cost $0",
+      "value": "median 3.88 s/page (mean 4.06 s, p90 6.96 s, max 10.03 s), $0",
+      "pass": true
+    }
+  },
+  "overall_verdict": "MET, narrowly (3/3 frozen pass marks met on literal rules: PM1 92.4% >= 90%, PM2 0/186 on named identifier classes, PM3 3.88 s/page <= 90s at $0; 4 single-character OCR typos in dense part-number / 5-digit SCA occupation-code tables disclosed)"
+}

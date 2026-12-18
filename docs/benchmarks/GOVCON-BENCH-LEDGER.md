@@ -924,8 +924,225 @@ verifier could not confirm favours clear-cut cases, which may flatter every mode
 Dashboard: `#incumbent-postcutoff` now shows the 58-case numbers (datasets `incumbentPost` / `incumbentPostFind` rebuilt by
 `scripts/benchmarks-dashboard/build-incumbent-postcutoff.cjs`, which now reads the v3 archive by default).
 
+### Hugging Face specialist models, rung 1, P1: TabPFN-v2 on T4 (2026-12-14)
+
+Study: `docs/research/hf-specialist-models/` (non-Chinese weights down to the base). Plan and pass marks frozen before the
+run (`p1-plan.md`). `Prior-Labs/TabPFN-v2-clf` @ `275f19d2` (Prior Labs License 1.1: Apache-2.0 plus a "Built with
+PriorLabs-TabPFN" attribution duty when shipped; internal benchmarking exempt), zero training, CPU, $0. In-context
+support = the 109 dev cases; scored blind on the finder hold-out 47 and post-cutoff v3 58, same five record fields as
+the no-model baseline. Facts for the 109 and 58 rebuilt from USAspending (the old parent files are git-ignored); the
+baseline refit on them reproduces the archived numbers (109 exact, 58 within 0.0002).
+
+| Set | System | AUC (95% range) | Brier skill |
+|---|---|---|---|
+| Post-cutoff 58 | TabPFN-v2 | 0.75 (0.59-0.90) | 0.153 |
+| Post-cutoff 58 | Logistic fit on 109 | 0.69 (0.48-0.88) | 0.026 |
+| Hold-out 47 | TabPFN-v2 | 0.67 (0.50-0.84) | -0.009 |
+| Hold-out 47 | Logistic fit on 109 | 0.69 (0.51-0.84) | 0.107 |
+
+Against the v3 table above: below GPT-6 Luna 0.79 and Gemini 4 Neon 0.78, above the LOO baseline 0.63; best Brier skill
+of any system on the 58 (Gemini 0.126, Luna 0.034 in the archived summaries). Pass marks: **NOT MET** (post-cutoff AUC
+< 0.79; hold-out below the logistic). Ranges overlap everywhere. Outputs: `docs/benchmarks/runs/2026-12-14/hf-p1-tabpfn/`.
+
+### Hugging Face specialist models, rung 1, P1b: TabPFN-v2 with structured fields (2026-12-14)
+
+Plan frozen first (`docs/research/hf-specialist-models/p1b-plan.md`). It is P1 plus five categoricals (buyer, PSC family,
+NAICS sector, state, competition type), with one variant only. CPU, $0.
+
+| Set | System | AUC (95% range) | Brier skill |
+|---|---|---|---|
+| Post-cutoff 58 | TabPFN-v2 + categoricals | 0.71 (0.53-0.87) | 0.027 |
+| Hold-out 47 | TabPFN-v2 + categoricals | 0.67 (0.49-0.83) | 0.037 |
+
+**NOT MET.** It is worse than P1's base5 on post-cutoff (0.75), below Luna 0.79 (line 853) and below the same-protocol
+logistic on the hold-out (0.69). The categories are too sparse for 109 support cases: 18 of 58 post-cutoff buyers never
+appear in them. This was the last look at these sets for TabPFN. Outputs: `docs/benchmarks/runs/2026-12-14/hf-p1b-tabpfn/`.
+
+### Hugging Face specialist models, P4d: our own fact-checker around the code name check (2026-12-15, build set only)
+Plan frozen before any held-back score: `docs/research/hf-specialist-models/p4d-plan.md`. Same 369 + 18 answers and judge
+labels as P4, split by question: build B1/B4/B5/B6/B7 (248 answers, 43 invented), held back B2/B3 + pilot (139, 32).
+Build only, container CPU, $0:
+
+| Arm | Answers caught | False alarms (clean) | ms/answer |
+|---|---|---|---|
+| Mindy code name check on main (bar) | 38/43 = 88.4% | 68/205 = 33.2% | 9 |
+| P4d code steps (category, title, order-free, shout, alias) | 38/43 = 88.4% | 39/205 = 19.0% | 7 |
+| P4d + GLiNER on leftovers only (0.3) | 38/43 = 88.4% | 37/205 = 18.0% | 196 |
+
+Held-back (agy, scored once at f2f735c3, 139 answers, 32 invented / 107 clean): **NOT MET, 3/5**. Bar 32/32 caught,
+45/107 = 42.1% false alarms; code steps 32/32, 34/107 = 31.8% (24% fewer, needed 33%); + GLiNER 32/32, 33/107 = 30.8%,
+138 ms/answer. PM1, PM4, PM5 met; PM2 (<=20%) and PM3 (one third fewer) not met. Claude reproduced the code arms exactly.
+Diagnosis after scoring (the held-back set is now spent for tuning): about 25 of the 34 remaining false alarms are real,
+well-known places or offices not in the tool results (Fort Bragg / Liberty, MICC, OSBP, Wilmington District), which the
+judge lets pass; about 10 are span junk ("We're Larkspur Field Services", "Search the USACE Wilmington District",
+"Program Manager"); one clean-labelled answer names placeholder people ("John Doe", "Jane Smith") the judge missed. Note: the code name check already beats every bought checker on this set (P4 GLiNER
+97.3% / 77.6%; Granite Guardian 3.3 13.5% / 7.8%); most remaining false alarms are real places the judge is
+inconsistent about (Fort Liberty: invented in 4 answers, fine in 14).
+
+### Hugging Face specialist models, P4b arms 2-3: Granite Guardian 4.1 8B (2026-12-15, run by agy)
+Frozen plan `docs/research/hf-specialist-models/p4b-plan.md` (5a0ef4d1). `ibm-granite/granite-guardian-4.1-8b` (Apache-2.0,
+sha ab01ccca, base granite-4.1-8b), M4 Max mlx-lm bf16, $0, 2h06m. 369 T7 with-tool answers (74 invented / 295 clean):
+
+| Arm | Caught | False alarms | AUC | s/answer | Verdict |
+|---|---|---|---|---|---|
+| Stage 7 entity rubric (BYOC) | 1/74 | 1/295 | 0.653 | 8.5 | NOT MET (2/5) |
+| Built-in groundedness | 2/74 | 8/295 | 0.589 | 8.6 | NOT MET (1/5; clean Fort Worth control flagged) |
+
+Re-computed from `rows-t7.json` by Claude: match. 25 answers were cut to fit the context. Off-the-shelf checker track
+closed: 0 of 7 arms (P4, P4b, P4c) met their bars. Next is P4d, our own checker around the code name check.
+
+### Hugging Face specialist models, P4b (partial) and P4c: groundedness verifiers (2026-12-14/15, run by agy)
+
+Run by agy (Antigravity) on Eric's Mac Studio (M4 Max), $0, copied unchanged from agy commits `5a0ef4d1`, `97005870`,
+`5e1199e2`, `9b43e9e1` (branch `research/hf-specialist-models`). Same archived answers as P4: 369 with-tool T7
+answers (74 with an invented entity, 295 clean, Gemini 4 Neon grades) + 18 harness-pilot answers. V1-V8 not used.
+- P4b (plan `p4b-plan.md`, frozen at `5a0ef4d1`): only arm 1 ran before the Mac shut down.
+  `lytang/MiniCheck-Flan-T5-Large` (MIT, base Flan-T5-Large): AUC 0.536, flagged 295/295 clean answers. NOT MET.
+  Arms 2-4 (granite-guardian-4.1-8b, Lynx v1.0) never ran.
+- P4c (plan `p4c-plan.md`, pushed 01:46Z, scored run 04:30Z; P4's bars: recall >= 75%, false alarms <= 20%, AUC >= 0.70,
+  judge's own yes/no at 0.5, no tuning):
+
+| Model | License | Answers with invented names caught (of 74) | Clean answers flagged (of 295) | AUC | s/answer |
+|---|---|---|---|---|---|
+| `ibm-granite/granite-guardian-3.3-8b` (IBM Granite 3.3) | Apache-2.0 | 10 (13.5%) | 23 (7.8%) | 0.585 | 10.2 |
+| `PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct-v1.1` (Llama 3.1) | CC-BY-NC-4.0, cannot ship | 2 (2.7%) | 2 (0.7%) | 0.560 | 14.4 |
+
+P4c: **NOT MET** for both. The 8B judges flip P4's failure: few false alarms, but they pass almost every invented office.
+Both rank worse than HHEM (0.650). Lynx called "USACE Fort Worth District" a "reasonable extension"; Granite flagged it
+but also flagged the clean control. Claude re-computed recall, false alarms and AUC from `rows-t7.json`: they match.
+License correction from agy, verified: Lynx v1.0 is also CC-BY-NC-4.0 (was listed as Llama 3 Community).
+Result across P4/P4b/P4c: none of 5 off-the-shelf checkers is usable as a blocking check; Mindy's code name check stays.
+Outputs: `docs/benchmarks/runs/2026-12-14/hf-p4b-verifiers-partial/`, `docs/benchmarks/runs/2026-12-15/hf-p4c-8b-verifiers/`.
+
+### Hugging Face specialist models, P2: T4 follow-on matching cross-encoders (2026-12-14, run by agy)
+
+Run by agy (Antigravity) on Eric's Mac Studio (M4 Max, MPS), $0, 40m51s, at agy commit `791ef706`
+(branch `research/hf-specialist-models`); results copied unchanged. Plan `p2-plan.md` (frozen at agy `4077834b`,
+before the run). Training, 5-fold GroupKFold and both thresholds used only `dev109`; `holdout47` and `postcutoff58`
+were scored once. Parent-PIID overlap between the three sets: 0 (asserted in code). Production baseline
+(`followon-match.ts`): `32/47` holdout, `38/58` post-cutoff, 14 and 17 unknowns.
+
+| System | License | holdout47 Top-1 (of 42) | postcutoff58 Top-1 (of 57) / MRR | Arm A correct ho47 / pc58 | Arm B unknowns rescued right/wrong ho47 (of 14) / pc58 (of 17) |
+|---|---|---|---|---|---|
+| `followon-match.ts` (prod) | n/a | 30 | 48 / n/a | 32 / 38 | baseline |
+| logistic, 13 structured + IDF features | BSD-3 | 33 | 48 / 0.898 | 25 / 29 | 4/0 / 3/0 |
+| `ms-marco-MiniLM-L12-v2` zero-shot | Apache-2.0 | 7 | 22 / 0.522 | 13 / 23 | 4/2 / 6/6 |
+| `ms-marco-MiniLM-L12-v2` fine-tuned | Apache-2.0 | 26 | 47 / 0.902 | 14 / 27 | 3/0 / 1/1 |
+| `answerdotai/ModernBERT-base` fine-tuned | Apache-2.0 | 26 | 51 / 0.944 | 11 / 26 | 3/0 / 2/0 |
+| `microsoft/deberta-v3-base` fine-tuned | MIT | 28 | 50 / 0.936 | 17 / 25 | 3/0 / 3/0 |
+
+P2: **NOT MET** on both frozen arms. Arm A needs `>= 43/58`; the best arm got 29. Arm B needs `>= 5/17` rescued
+on post-cutoff; the best clean arms got 3 with 0 wrong (logistic, DeBERTa). Ledger reference Sonnet 5.5 + web v2 got
+2 of 16 at ~$1.25, which is a different denominator. Fine-tuned ModernBERT and DeBERTa ranked the right follow-on
+first more often than production on post-cutoff (51 and 50 vs 48 of 57). They made almost no LOST calls, so standalone
+accuracy collapsed. The no-neural logistic arm was best on holdout and tied on rescues.
+Base weights checked by Claude before the run: ModernBERT-base (Answer.AI/LightOn, trained from scratch, HF sha
+`8949b909`) and deberta-v3-base (Microsoft, sha `8ccc9b6f`) are both clean-room. Numbers above were re-read from
+`results.json` by Claude and match agy's README.
+Outputs: `docs/benchmarks/runs/2026-12-14/hf-p2-followon/`.
+
+### Hugging Face specialist models, P7 and P7b: MRR relevance rerankers (2026-12-14, run by agy)
+
+Run by agy (Antigravity) on Eric's M5 Pro, $0. P7 at agy commit `af0a5dd9` (branch `research/hf-specialist-models`),
+P7b copied unchanged from agy's local worktree. Plans `p7-plan.md`, `p7b-plan.md` (files saved before the results;
+file times only). Sets: hand-labelled fixtures `tests/fixtures/anyword-matching-2026-11-14/` (403 pairs) and
+`saved-search-relevance-2026-11-14/` (437 pairs), scored against a Python port of `src/lib/mrr/award-relevance.ts`.
+
+| System | Set 1 AUC / NDCG@10 | Set 2 AUC / NDCG@10 | s per 50 items |
+|---|---|---|---|
+| `award-relevance.ts` (term count) | 0.617 / 0.502 | 0.618 / 0.546 | 0.00 |
+| `ms-marco-MiniLM-L12-v2` (33M, clean-room) | 0.767 / 0.673 | 0.749 / 0.813 | 0.30 |
+| `ms-marco-electra-base` (110M, clean-room) | 0.714 / 0.577 | 0.738 / 0.720 | 0.62 |
+| `ettin-reranker-400m-v1` (see lineage note) | 0.770 / 0.642 | 0.756 / 0.805 | 2.89 |
+
+P7: **NOT MET** (bar AUC >= 0.85 on both sets), but the best clean-room model beats the literal matcher by +0.13 to
++0.15 AUC. Errors cluster on medical staffing vs research (NAICS/PSC boundaries).
+P7b (rung 2: fine-tuning on 335 Set 1 pairs, blind on Set 2): **NOT MET**. MiniLM +0.005 AUC overall, flat on unseen
+intents; ELECTRA overfit (-0.055 AUC). Set 2 had already been scored once in P7 before the P7b plan was written; no
+tuning on it is reported.
+
+Lineage note (guardrail check by Claude): the two `ettin-reranker` models were distilled from
+`mixedbread-ai/mxbai-rerank-large-v2` (model card, "teacher"), which this study lists in `excluded_chinese_base_traps`
+(Qwen2 base). agy disclosed it. Their base weights are US, but they learned from an excluded model, so they are not
+counted as clean-room here. The clean-room result is MiniLM-L12.
+
+Data finding (verified in this repo): in the saved sample
+`docs/market-research/samples/2026-10-07-vandenberg-saber/Mindy-MRR-Vandenberg-SABER-evidence.json`, all 25
+`history.awards` have `title: "FIRM FIXED PRICE"` (a pricing type, not a scope) and `description: null`, so no
+relevance scorer can read their scope. Whether current MRR code still does this is not checked here. No product
+change in this study.
+Outputs: `docs/benchmarks/runs/2026-12-14/hf-p7-mrr-relevance/`, `hf-p7b-finetune-reranker/`.
+
+### Hugging Face specialist models, rung 1, P5 part A: Granite-Docling v2 on DLA SPE60525R0222 (2026-12-14)
+
+Plan frozen before scoring (`docs/research/hf-specialist-models/p5-plan.md`). CPU, float32, $0. Licenses: both
+Granite-Docling v2 checkpoints Apache-2.0 (IBM); language models Granite 4.0 (IBM); vision encoders SigLIP2 (Google,
+2b; shape match for 500m, origin not named on the card). No Chinese base weights.
+
+| Extractor | Amd 0003 key fields (of 12) | Schedule item fields (of 74) | CPU s/page |
+|---|---|---|---|
+| pdf-parse (production) | 0 | 74 | <1 |
+| granite-docling-v2-500m | 11 | 74 | 79 (median) |
+| granite-docling-v2-2b | 10 (strict) | 73 | 265 (median) |
+
+500m: pass marks met, narrowly. 2b: NOT MET (one invented delivery ID `CDGVAPHPSA` for `CDGVAPHSPA`, schedule 73/74,
+issuer code misplaced into the effective-date block). For 500m the only gain is the unreadable amendment page; its one miss puts the issuing office
+code "SPE605" into the blank effective-date block. On this schedule pdf-parse already reads every sampled CLIN field,
+so the "broken CLIN tables" baseline in `candidates.json` does not hold here. A pre-freeze speed test on Amd 0003 page 1
+was seen before freezing (disclosed in the run README). Part B (20 failing SAM RFPs) not run: picking them needs a
+production read or a SAM search, waiting on Eric. Outputs: `docs/benchmarks/runs/2026-12-14/hf-p5-docling/`.
+
+### Hugging Face specialist models, rung 1, P4: checkers on Harness v2 answers (2026-12-14)
+
+Checker built, not scored: `scripts/research/hf-specialist-models/p4_checkers.py` (GLiNER large v2.1 @ abd49a1f,
+Apache-2.0, base DeBERTa-v3-large (Microsoft); HHEM-2.1-open @ de9a5e6b, Apache-2.0, base flan-t5-base (Google)).
+Blocked: the raw V1-V8 harness2 held-out transcripts with tool JSON are not in the repo, project files or the MacBook
+folder (only pooled grades are in `docs/benchmarks/harness/heldout-v2-2026-12-11/`). Smoke test on one non-held-out A1
+trace (not scored): 6 of 36 entities and 15 of 26 sentences flagged, mostly generic phrases, so expect a high false
+flag rate. $0.
+
+**Second run, by agy on Eric's machine (reported 2026-12-14 12:43Z, pasted into the project thread; files copied unchanged into
+`docs/benchmarks/runs/2026-12-14/hf-p4-checkers/`, plan `p4-plan.md`, runner `run_p4_checkers.py`).** M5 Pro GPU, offline, $0, 16.5 min. agy's own runner
+(`run_p4_checkers.py`) and pass marks (`p4-plan.md`), not the script above. The plan file was last saved at 07:38Z, before the run (file
+time only). It names a 376/302 slice; the run scored 369/295 (gap unexplained). Set: the 469 archived answers with tool JSON (451 T7 + 18 harness pilot), **not** the V1-V8 held-out
+set the study names. Scored slice: 369 T7 answers that used tools, judged by Gemini 4 Neon (74 with at least one
+invented entity, 151 invented mentions in total; 295 clean). GLiNER threshold was 0.60. Mid-run, a 9,968-character
+repeated string ran the GPU out of memory, so agy capped sentences at 380 chars and chunks at 900 chars and restarted.
+agy says thresholds and labels were not changed.
+
+| agy pass mark | Bar | Result | Verdict |
+|---|---|---|---|
+| GLiNER recall | mentions >= 70% and answers >= 75% | 71.5% (108/151) and 97.3% (72/74) | pass |
+| GLiNER false alarms | <= 20% of clean answers | 77.6% (229/295) | **fail** |
+| HHEM ROC AUC | >= 0.70 | 0.650 (invented), 0.630 (any unsupported); <0.5 flags 99.3% of clean answers | **fail** |
+| Cost and speed | $0, median <= 1.5 s/answer | $0; GLiNER 0.74 s, HHEM 1.27 s | pass |
+| "Fort Worth District" | caught | GLiNER 0.898, HHEM 0.033 (flagged) | pass |
+
+Overall: **NOT MET**. False alarms come from generic phrases ("your name", "your company", "SDVOSB set-asides";
+the contract-program label alone caused 176), renamed places (Fort Bragg vs Fort Liberty) and the 24 KB archive cut.
+HHEM flags advice and synthesis that raw tool rows don't literally entail. agy's view: neither checker should be a
+blocking gate. A narrower GLiNER (proper-noun labels only, a placeholder filter, an alias map) could work as a
+pre-filter. That agrees with the smoke test above.
+
 ## Log
 
+- 2026-12-16: HF specialist P6 Rung 1 zero-shot (GAO bid protests T1 `300` facts+memory & T5 `100` facts+memory, agy, Apple M4 Max `Ollama 0.40.22`, `$0`, `4h 13m`, `2,400` cases, freeze `d15e1cbce`, unmodified `gao-protest-v1`/`gao-incumbent-v1`): **NOT MET (`0/3` models passed PM1+PM2+PM3) — P6 CLOSED (Rung 2 `$40` fine-tune not started)**. `Equall/Saul-7B-Instruct-v1` (`MIT`, Mistral-7B FR, `Q8_0`, src `2133ba79`/gguf `d2920136`, `p50 2.51s/2.73s`): T1 facts AUC **`0.476`** FAIL (`>=0.761`, mem `0.500`), T5 facts **`42.5%`** FAIL (`>=59.5%`, below `43%` floor, mem `42.5%`, `95/100`), PM3 PASS. `allenai/OLMo-2-1124-13B-Instruct` (`Apache-2.0`, AllenAI US, `Q8_0`, src `3a5c85ba`/gguf `02bfa6da`, `p50 4.92s/5.59s`): T1 facts AUC **`0.646`** FAIL (best T1, `300/300`, `+0.010` Brier skill, mem `0.513`), T5 facts **`52.5%`** FAIL (`91/100`, mem `44.5%`), PM3 PASS. `openai/gpt-oss-20b` (`Apache-2.0`, OpenAI US, native `MXFP4`, src `6cee5e81`/gguf `41e8a94d`, `p50 9.40s/3.19s`): T1 facts AUC **`0.593`** FAIL (answered-only `0.591`, `276/300`, mem `0.514`), T5 facts **`57.0%`** FAIL (best T5, `99/100`, `+9.5 pp` over hosted `gpt-oss-120b` `47.5%`, `2.5 pp` short of GLM 5.3 `59.5%`, mem `33.0%`), PM3 PASS. Outputs: `docs/benchmarks/runs/2026-12-15/hf-p6-gao-legal/`.
+- 2026-12-16: HF specialist P9 Ask Mindy query & argument building (Haiku + harness anchor, agy, Mac Studio CPU, `$0`, `9.33 s`, freeze `c63eb69e2`, `24` `search-plan.json` + `55` held-back Haiku traces + `56` PR #3485 candidates held-out + `6` std held-out; `urchade/gliner_large-v2.1` `Apache-2.0` SHA `abd49a1f1ebc` base `deberta-v3-large` on unresolved spans only): **MET (`5/5` pass marks met — pure code Arm b wins decisively; GLiNER NOT NEEDED, `0/117` calls)**. Arm (b) Mindy code (`buildDiscoveryPlan` + `compileIntent` + military-base-to-state, `WOSB`/`8(a)` set-aside, solicitation-ID/UEI typed-only & follow-up carry-over extractors) scored **`24/24`** `search-plan.json` (`18/18` tr, `6/6` ho), **`0` invented codes/IDs** (vs Anchor Haiku's `42` untyped NAICS/PSC across `31/55` traces), **`57/57 (100.0% dw)`** on independent trace-derived Haiku slots (vs Anchor `47/57 = 90.5% dw`), **`82/82 (100.0% dw)`** on PR #3485 candidates held-out (vs Anchor `75/82 = 91.1% dw`), **`0/55`** PM3 Anchor Replay regressions, at **`0.594 ms` med / `3.37 ms` p90 CPU** (`$0`). Ready for Builder (Claude) to port as pure TypeScript (no ML model needed). Outputs: `docs/benchmarks/runs/2026-12-16/hf-p9-arguments/`.
+- 2026-12-16: HF specialist P10 Ask Mindy result relevance ranking & pruning (Haiku + harness anchor, agy, Mac Studio CPU, `$0`, `22.4 s`, freeze `5838edcd0`, `cross-encoder/ms-marco-MiniLM-L12-v2` `Apache-2.0` SHA `7b0235231ca2` 33M on `63/85` ambiguous held-back lists, `1,779` records / `588` cited across `55` passing Haiku traces): **NOT MET (`3/5`: PM3 `0/55` rerank Anchor Replay regs MET, PM4 `24.95 ms` med / `38.3 ms` p90 CPU `$0` MET, PM5 clean-room MET; PM1 NOT MET, PM2 NOT MET)**. Blanket multi-tool `MiniLM-L12-v2` scored **`0.7285`** dw NDCG@10 vs Arm (b) Code **`0.7445`**, Arm (a1) Native **`0.7438`**, and winner **Arm (a2) `0.18 ms` literal `award-relevance.ts` (`0.7761` dw / `0.7845` unwt)** — small model REJECTED for blanket reranking. Per-tool split explains the number: `MiniLM-L12-v2` **won on prose award descriptions (`search_past_contracts`: `0.7207→0.7630`, `+0.0423`)** while literal matching dominated structured office lists (`get_buying_offices`: `0.7622→0.9410`, `+0.1788`). Hard row-pruning (`N>10` to 10–15 rows) cut `-51.2%` chars but kept only `63.3%` cited recall (causing `22/55` diagnostic replay grounding violations — prefer lossless JSON field projection + P8 schema pruning). Outputs: `docs/benchmarks/runs/2026-12-16/hf-p10-relevance/`.
+- 2026-12-16: HF specialist P8 Ask Mindy intent & tool-subset routing (Haiku + harness anchor, agy, Mac Studio CPU, `$0`, `5.89 s`, freeze `13b68109e`, `answerdotai/ModernBERT-base` `Apache-2.0` SHA `8949b909ec90` US/FR on `24/128` ambiguous turns only): **NOT MET (`4/5`: PM2, PM3, PM4, PM5 MET; PM1 Haiku+harness `100.0%` [`55/55` traces] MET but PR #3485 candidates held-out `90.8%` dw [`48/56`] < `95.0%` bar, tying Anchor `91.0%` dw [`48/56`])**. Arm (c) cut offered catalog `61→16` tools (**`-73.8%`**, saving `~25,778` schema tokens/round against Haiku's 100K 5× cliff), raised `ask-mindy-routing` held-out **`8/11→11/11`** (`21/21` train, `0` regressions; `5/6` std held-out, `0` regressions), passed **PM3 Anchor Replay `0/55` regressions**, ran at **`0.024 ms` med / `24.3 ms` p90 CPU**, and ModernBERT lifted candidates held-out `44/56 (82.8% dw)→48/56 (90.8% dw)` (`+8.0 pp` dw, small-model kept). Outputs: `docs/benchmarks/runs/2026-12-16/hf-p8-routing/`.
+- 2026-12-15: HF specialist P3 (self-supervised NAICS/PSC auditor, agy, Mac Studio Apple M4 Max, `$0`, read-only BQ export `42,438,485` FY2018–2025 contract awards `14.59 GB` SHA256 `49a21075d2c2` + `97,768` FY21–25 pairs `3.96 GB` SHA256 `6ac239464240` saved outside repo, freeze `bfae7219fb6a` before one-shot blind scoring on `360` pooled FY2026 records = `54` code errors / `293` clean across `fresh-v3`, `fresh-v4`, `heldout`): **NOT MET (`0/4` standalone candidate arms passed all PM1–PM4)**. Bar Arm 1 (`record-checks.ts` v3 on `main`, ledger lines 137–141): **`29/54 = 53.7%`** caught, **`2/293 = 0.7%`** FA, `0.005 ms` CPU (`7/29 = 24.1%` on strictly unseen `fresh-v3+v4`; `22/25 = 88.0%` on v2-tuned `heldout`). Arm 2 rare pairs (`share<0.02, seen<=25`): `11/54 = 20.4%` (PM1 FAIL), `11/293 = 3.8%` (PM2 PASS), PM3 FAIL, `0.0001 ms` (PM4 PASS). Arm 3 TF-IDF linear (`120k` features, all `42.4M` rows, `27m 47s`): `13/54 = 24.1%` (PM1 FAIL), `26/293 = 8.9%` (PM2 FAIL), PM3 FAIL, `0.049 ms` (PM4 PASS). Arm 4a `answerdotai/ModernBERT-base` (`Apache-2.0`, SHA `8949b909ec90`, `303k` stratified FY18–24, `49m 38s`): `16/54 = 29.6%` (PM1 FAIL), `58/293 = 19.8%` (PM2 FAIL), PM3 FAIL, `27.19 ms` CPU (PM4 PASS). Arm 4b scaled `ModernBERT-base` (`685k` stratified FY18–24, `71m 13s`; scaled rows not `ModernBERT-large` to keep `<=50 ms` CPU): **`17/54 = 31.5%`** (PM1 FAIL; `6/19 = 31.6%` vs Arm 1 `3/19 = 15.8%` on unseen `fresh-v4`), `41/293 = 14.0%` (PM2 FAIL), PM3 FAIL, `26.05 ms` CPU (PM4 PASS). Non-gating hybrid `Arm 1 OR Arm 4b` lifted catches to `38/54 = 70.4%` (`15/29 = 51.7%` on unseen `fresh-v3+v4`) at `43/293 = 14.7%` FA. Root causes: systemic historical vehicle-default mislabeling (DLA `311812` meat, `4220` gear, USDA `F003`) learned as ground truth + neighboring valid codes inflating FPR. Outputs: `docs/benchmarks/runs/2026-12-15/hf-p3-naics-psc/`.
+- 2026-12-15: HF specialist P5b (`ibm-granite/granite-docling-v2-500m`, `Apache-2.0`, HF SHA `5c755096c2bd`, base `ibm-granite/granite-4.0-350m` + SigLIP2-shaped vision encoder, Apple M4 Max MPS `bfloat16`, offline, `$0`, `296.7 s` across `73` failing pages from `20` public SAM.gov solicitation PDFs posted `2026-11-20`..`2026-12-14`, freeze `a4827b31e`, `0` DB reads, `98` public SAM JSON calls): **MET, narrowly (`3/3` frozen pass marks on literal bars)**. PM1 accuracy **`73/79 = 92.4%`** (`>=90%` bar; `75/79 = 94.9%` doc-level; **`78/79 = 98.7%`** in raw DocLang before default `export_to_markdown()` dropped 5 footer/header dates) vs **`0/79 = 0.0%`** `pdf-parse` usable baseline (`19/19 = 100.0%` on `4` `unreadable_encoding` docs; `54/60 = 90.0%` on `16` `scanned_low_text` docs). PM2 no invention: **`0/186`** errors across all 5 named identifier classes (notice/contract numbers, CLINs, NSNs/NIINs, DoDAACs, dates) and `0` fabricated values on blank/redacted/map pages; caveat: `4` single-character OCR typos disclosed outside those 5 classes in dense part-number / 5-digit SCA occupation-code tables (`CALM1-001YSS-DOOCR`, `24800`, `01080`, `08820`). PM3 speed: **median `3.88 s/page`** (`mean 4.06 s`, `p90 6.96 s`, `<= 90 s` bar), `$0`. Production routing gap: `classifyExtraction` caught only `4/20` docs (`18/73` pages), missing all `16/16` scanned 0-char PDFs. Outputs: `docs/benchmarks/runs/2026-12-15/hf-p5b-docling/`.
+- 2026-12-15: HF specialist P4d held-back (agy, Mac Studio CPU, `$0`, commit `f2f735c3`, 139 held-back answers `B2`/`B3` + 18 pilot: 32 invented, 107 clean, 1 run, frozen settings `--off salutation`, `urchade/gliner_large-v2.1` rev `abd49a1f` @ `0.3`): **NOT MET (3/5: PM1, PM4, PM5 MET; PM2, PM3 NOT MET)**. Bar (`names` on main): `32/32 = 100.0%` recall, `45/107 = 42.1%` FPR, `4.5 ms/ans`; P4d code steps: `32/32 = 100.0%` recall, `34/107 = 31.8%` FPR (`-24.4%` vs bar), `4.4 ms/ans`; P4d code + GLiNER (`172` calls): `32/32 = 100.0%` recall, `33/107 = 30.8%` FPR (`-26.7%` vs bar, short of `<=20%` PM2 and `-33.3%` PM3), `138.4 ms/ans`. PM5 Fort Worth District: **MET** (`check()` flagged `USACE Fort Worth District`, clean control `0` flags; GLiNER `government office` `0.652`). Small-model step meets the literal keep rule (`34->33` FPs at `100%` recall), though 11 of 12 dropped FPs came from the 4.4 ms code steps. Outputs: `docs/benchmarks/runs/2026-12-15/hf-p4d-fact-checker/heldback/`. (agy run; Claude reproduced the code arms exactly from f2f735c3: 45/107 bar, 34/107 code steps.)
+- 2026-12-15: HF specialist P4b Arms 2–3 (`ibm-granite/granite-guardian-4.1-8b`, `Apache-2.0`, base `ibm-granite/granite-4.1-8b`, HF SHA `ab01ccca5dcf`, Apple M4 Max `mlx-lm` native `bf16`, offline, $0, `2h 06m 23s`, frozen plan `5a0ef4d1a` on 369 T7 with-tool + 18 Harness Pilot): **NOT MET on both arms — P4 made-up-names checker track CLOSED (`0/7` HF checkers passed)**. Arm 3 `byoc_stage7` (Stage 7 invented-entity rubric, ran first, `62m 47s`): **NOT MET (2/5)** — PM1 AUC **0.6525** FAIL (`>=0.80`; non-truncated `0.6557`; best HF checker AUC & `41.9%` diag TPR at `<=20%` FPR), PM2 native recall **1.4%** (`1/74`) FAIL (`>=70%`), PM3 FPR **0.3%** (`1/295`) PASS, PM4 median **8.54 s/ans** (`p90 16.23s`) FAIL (`<=5.0s`, expected pre-run), PM5 Fort Worth smoke + clean control **PASS** (`0.9994` / `0.2689`, only arm of 7 to pass both). Arm 2 `groundedness` (pre-baked, ran second, `63m 37s`): **NOT MET (1/5)** — PM1 AUC **0.5891** FAIL, PM2 recall **2.7%** (`2/74`) FAIL, PM3 FPR **2.7%** (`8/295`) PASS, PM4 median **8.64 s/ans** (`p90 18.10s`) FAIL, PM5 **FAIL** (`0.99999` / `0.6225`). The BYOC rubric lifted AUC `+0.063` and fixed the short Fort Worth clean control, but `P(yes)` stayed compressed near `0.014` over 6K–16K JSON payloads. Outputs: `docs/benchmarks/runs/2026-12-15/hf-p4b-arms2-3/`. (agy run; pulled into PR 3454, numbers re-computed from rows-t7.json: match. 25 of 369 prompts were cut to fit the model window.)
+- 2026-12-15: HF specialist P4d build (Claude, container CPU, $0): our own checker around the code name check, build split 248 answers: 88.4% caught, false alarms 33.2% -> 18.0% (code steps 19.0%, GLiNER on leftovers -2 answers). Plan frozen in p4d-plan.md; held-back 139 not yet scored.
+- 2026-12-15: HF specialist P4c (agy, 8B groundedness judges on the 369 archived T7 answers, M4 Max, $0, 2h43m): NOT MET. granite-guardian-3.3-8b caught 10/74 invented answers, 7.8% false alarms, AUC 0.585; Lynx-8B v1.1 (non-commercial) 2/74, 0.7%, AUC 0.560. Also P4b partial (agy, 12-14): MiniCheck-Flan-T5-Large AUC 0.536, flagged all 295 clean answers; arms 2-4 not run (Mac shut down).
+- 2026-12-14: HF specialist P2 (agy, T4 follow-on cross-encoders, trained on dev109 only, M4 Max MPS, $0): NOT MET on both arms. Fine-tuned ModernBERT-base / deberta-v3-base Top-1 51 / 50 of 57 post-cutoff vs production 48; Arm B best 3/17 rescued, 0 wrong (bar 5). No-neural logistic led on holdout (33/42).
+- 2026-12-14: HF specialist P7b (agy, rung 2 fine-tune on 335 pairs, M5 Pro, $0): NOT MET, flat on unseen intents; ELECTRA overfit.
+- 2026-12-14: HF specialist P7 (agy, MRR relevance, 840 labelled pairs, M5 Pro, $0): NOT MET (bar 0.85); clean-room MiniLM-L12 0.767/0.749 AUC vs literal 0.617/0.618. ettin rerankers flagged: distilled from an excluded Qwen2-based teacher. Vandenberg MRR sample: 25/25 buyer-history awards titled "FIRM FIXED PRICE" with no description.
+- 2026-12-14: HF specialist P1b (TabPFN-v2 + buyer/PSC/NAICS/state/competition, CPU, $0): post-cutoff 58 AUC 0.71, hold-out 47 AUC 0.67. NOT MET, worse than base5 P1 on post-cutoff and calibration. Last TabPFN look at these sets.
+- 2026-12-14: HF specialist P4, agy run on Eric's machine (469 archived T7 + harness pilot answers, not the V1-V8 held-out set; $0): NOT MET. GLiNER answer recall 97.3% but 77.6% false alarms on clean answers; HHEM AUC 0.65. Both flagged "Fort Worth District". Failure: GPU out of memory on one 9,968-char answer, so agy capped lengths and restarted. agy's files copied into the repo unchanged.
+- 2026-12-14: HF specialist P5 part A (CPU, $0): Granite-Docling v2 500m reads 11/12 Amendment 0003 key fields vs pdf-parse 0/12; schedule tie 74/74 (pdf-parse already reads the CLIN tables). One misplaced value (SPE605 as effective date). 2b NOT MET (73/74 schedule, one invented delivery ID, 10/12 amendment fields, 3.4x slower). Failure: 2b crashed on the missing density router, runner fixed and restarted. P4 checker built, blocked on held-out transcripts.
+- 2026-12-14: HF specialist P1 (TabPFN-v2, zero training, CPU, $0): post-cutoff 58 AUC 0.75 / Brier skill 0.153 (best calibrated, below Luna 0.79); hold-out 47 AUC 0.67 / -0.009 vs logistic 0.69. NOT MET. Failures on the way: HF hosts blocked until the cloud environment allowed them; npm ci needed Node 24 for the pre-push gate.
 - 2026-12-11: Harness pilot (3 models x 3 arms, B3/B4/B6, 1 run): Mindy-enforced evidence lifted decision-critical facts for Luna 4% to 19%, Haiku 14% to 24%, Opus 20% to 37%; Haiku with the harness beat Opus alone (24% against 20%). Held-out set frozen first.
 - 2026-12-11: T7 extension: 22 setups on one pooled bar (462 answers) plus a thoroughness pass. Opus high 22.8% decision-critical, Mistral Large 4 21.8%, Sonnet 17.9%, Haiku 17.8%, GPT-4o 6.5%. 5 of 451 completed answers judged to have researched enough. gpt-oss-120b: Groq and Bedrock within two points; reasoning setting and research behaviour matter, the host does not.
 - 2026-12-11: T7 archive correction: one transcript's account-scoped tool result removed; the runner no longer offers the nine account-scoped connector tools (`ACCOUNT_TOOLS`).

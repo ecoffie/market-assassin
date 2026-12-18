@@ -1,0 +1,1140 @@
+{
+  "experiment": "P3",
+  "name": "Self-Supervised NAICS/PSC Auditor",
+  "date": "2026-12-15",
+  "tester": "agy (Apple M4 Max, Mac Studio, $0)",
+  "plan_freeze_commit": "bfae7219fb6a2e1f50dd5eb0034850f48bdf8f2a",
+  "cost_usd": 0,
+  "verdict": "NOT MET (0/4 standalone candidate arms passed all PM1-PM4)",
+  "blind_scoring_wall_seconds": 21.85,
+  "exports": {
+    "awards_fy18_25": {
+      "sql": "scripts/research/hf-specialist-models/p3_export.sql",
+      "job_id": "2e79071d-45b3-494f-830b-f537d65bf6c7",
+      "dry_run_bytes": 14594921479,
+      "total_bytes_processed": 14594921479,
+      "total_bytes_billed": 14595129344,
+      "row_count": 42438485,
+      "naics_non_empty": 42435865,
+      "psc_non_empty": 42438344,
+      "min_fiscal_year": 2018,
+      "max_fiscal_year": 2025,
+      "columns": [
+        "award_id",
+        "fiscal_year",
+        "description",
+        "naics_code",
+        "naics_description",
+        "psc_code",
+        "psc_description",
+        "awarding_office"
+      ],
+      "file_size_bytes": 1291299101,
+      "sha256": "49a21075d2c2bbc4d89cf37ce8e39881a73e024769e8361bfc7dcec58a03133a",
+      "query_seconds": 29.14,
+      "download_seconds": 50.88
+    },
+    "pair_counts_fy21_25": {
+      "sql": "scripts/record-errors-eval/cooccur/pair-counts.sql",
+      "dry_run_bytes": 3962553276,
+      "total_bytes_processed": 3962553276,
+      "total_bytes_billed": 3962568704,
+      "row_count": 97768,
+      "sha256": "6ac2394642402fb593625a953261882a901436bd59ba12b5fe00498e1db6b069"
+    }
+  },
+  "blind_sets": {
+    "fresh-v3": {
+      "source": "scripts/record-errors-eval/fresh-v3-labels.json",
+      "sha256": "af9b1e4686578049a6e94aabdeba75d9f7a31b58139921af62382ef49195862b",
+      "scored": 64,
+      "excluded": 2,
+      "code_errors": 10,
+      "clean": 54,
+      "non_code_only_errors": 0
+    },
+    "fresh-v4": {
+      "source": "origin/main:scripts/record-errors-eval/fresh-v4-labels.json",
+      "sha256": "dc5c4e6638cc07804ac6fb12787a8e92c184a4a86ce41c1acad6544f72cf49f5",
+      "scored": 148,
+      "excluded": 5,
+      "code_errors": 19,
+      "clean": 125,
+      "non_code_only_errors": 4
+    },
+    "heldout": {
+      "source": "scripts/record-errors-eval/heldout-labels.json",
+      "sha256": "4fefa4971c04042ba13ce4fb825ab8fc12fefc3014b4ec801b308a98c76f194a",
+      "scored": 148,
+      "excluded": 0,
+      "code_errors": 25,
+      "clean": 114,
+      "non_code_only_errors": 9
+    }
+  },
+  "arms": {
+    "arm1_record_checks_code_only": {
+      "role": "bar_primary",
+      "model": "src/lib/usaspending/record-checks.ts (record-checks-v3, code rules)",
+      "license": "repo_code",
+      "base_weights": null,
+      "hf_sha": null,
+      "train_seconds": 0.0,
+      "cpu_ms_per_record": 0.004913,
+      "pooled": {
+        "scored": 360,
+        "code_errors": 54,
+        "clean": 293,
+        "non_code_errors": 13,
+        "caught": 29,
+        "recall": 0.537,
+        "false_alarms": 2,
+        "fpr": 0.0068,
+        "non_code_flagged": 1
+      },
+      "per_set": {
+        "fresh-v3": {
+          "scored": 64,
+          "code_errors": 10,
+          "clean": 54,
+          "non_code_errors": 0,
+          "caught": 4,
+          "recall": 0.4,
+          "false_alarms": 2,
+          "fpr": 0.037,
+          "non_code_flagged": 0
+        },
+        "fresh-v4": {
+          "scored": 148,
+          "code_errors": 19,
+          "clean": 125,
+          "non_code_errors": 4,
+          "caught": 3,
+          "recall": 0.1579,
+          "false_alarms": 0,
+          "fpr": 0.0,
+          "non_code_flagged": 0
+        },
+        "heldout": {
+          "scored": 148,
+          "code_errors": 25,
+          "clean": 114,
+          "non_code_errors": 9,
+          "caught": 22,
+          "recall": 0.88,
+          "false_alarms": 0,
+          "fpr": 0.0,
+          "non_code_flagged": 1
+        }
+      },
+      "pass_marks": {
+        "PM1_recall_ge_50pct": {
+          "bar": ">= 0.50",
+          "value": 0.537,
+          "counts": "29/54",
+          "pass": true
+        },
+        "PM2_fpr_lt_5pct": {
+          "bar": "< 0.05",
+          "value": 0.0068,
+          "counts": "2/293",
+          "pass": true
+        },
+        "PM3_beats_bar": {
+          "bar_code_only": ">29 caught & <=2 FA",
+          "bar_all_issues": ">29 caught & <=2 FA",
+          "value": "29 caught, 2 FA",
+          "pass": null,
+          "pass_vs_all_issues_bar": null
+        },
+        "PM4_cpu_le_50ms": {
+          "bar": "<= 50.0 ms/record",
+          "value_ms": 0.0049,
+          "pass": true
+        },
+        "meets_p3": null
+      }
+    },
+    "arm1_record_checks_all_issues": {
+      "role": "bar_reference_all_issues",
+      "model": "src/lib/usaspending/record-checks.ts (record-checks-v3, any issue)",
+      "license": "repo_code",
+      "base_weights": null,
+      "hf_sha": null,
+      "train_seconds": 0.0,
+      "cpu_ms_per_record": 0.004913,
+      "pooled": {
+        "scored": 360,
+        "code_errors": 54,
+        "clean": 293,
+        "non_code_errors": 13,
+        "caught": 29,
+        "recall": 0.537,
+        "false_alarms": 2,
+        "fpr": 0.0068,
+        "non_code_flagged": 6
+      },
+      "per_set": {
+        "fresh-v3": {
+          "scored": 64,
+          "code_errors": 10,
+          "clean": 54,
+          "non_code_errors": 0,
+          "caught": 4,
+          "recall": 0.4,
+          "false_alarms": 2,
+          "fpr": 0.037,
+          "non_code_flagged": 0
+        },
+        "fresh-v4": {
+          "scored": 148,
+          "code_errors": 19,
+          "clean": 125,
+          "non_code_errors": 4,
+          "caught": 3,
+          "recall": 0.1579,
+          "false_alarms": 0,
+          "fpr": 0.0,
+          "non_code_flagged": 0
+        },
+        "heldout": {
+          "scored": 148,
+          "code_errors": 25,
+          "clean": 114,
+          "non_code_errors": 9,
+          "caught": 22,
+          "recall": 0.88,
+          "false_alarms": 0,
+          "fpr": 0.0,
+          "non_code_flagged": 6
+        }
+      },
+      "pass_marks": {
+        "PM1_recall_ge_50pct": {
+          "bar": ">= 0.50",
+          "value": 0.537,
+          "counts": "29/54",
+          "pass": true
+        },
+        "PM2_fpr_lt_5pct": {
+          "bar": "< 0.05",
+          "value": 0.0068,
+          "counts": "2/293",
+          "pass": true
+        },
+        "PM3_beats_bar": {
+          "bar_code_only": ">29 caught & <=2 FA",
+          "bar_all_issues": ">29 caught & <=2 FA",
+          "value": "29 caught, 2 FA",
+          "pass": null,
+          "pass_vs_all_issues_bar": null
+        },
+        "PM4_cpu_le_50ms": {
+          "bar": "<= 50.0 ms/record",
+          "value_ms": 0.0049,
+          "pass": true
+        },
+        "meets_p3": null
+      }
+    },
+    "arm2_rare_pairs": {
+      "role": "candidate",
+      "model": "scripts/record-errors-eval/cooccur/score-rare-pairs.mts (pair-counts.csv)",
+      "license": "repo_code",
+      "base_weights": null,
+      "hf_sha": null,
+      "frozen_threshold": {
+        "share": 0.02,
+        "max_seen": 25
+      },
+      "train_seconds": 2.0,
+      "cpu_ms_per_record": 0.000145,
+      "pooled": {
+        "scored": 360,
+        "code_errors": 54,
+        "clean": 293,
+        "non_code_errors": 13,
+        "caught": 11,
+        "recall": 0.2037,
+        "false_alarms": 11,
+        "fpr": 0.0375,
+        "non_code_flagged": 0
+      },
+      "per_set": {
+        "fresh-v3": {
+          "scored": 64,
+          "code_errors": 10,
+          "clean": 54,
+          "non_code_errors": 0,
+          "caught": 4,
+          "recall": 0.4,
+          "false_alarms": 1,
+          "fpr": 0.0185,
+          "non_code_flagged": 0
+        },
+        "fresh-v4": {
+          "scored": 148,
+          "code_errors": 19,
+          "clean": 125,
+          "non_code_errors": 4,
+          "caught": 2,
+          "recall": 0.1053,
+          "false_alarms": 2,
+          "fpr": 0.016,
+          "non_code_flagged": 0
+        },
+        "heldout": {
+          "scored": 148,
+          "code_errors": 25,
+          "clean": 114,
+          "non_code_errors": 9,
+          "caught": 5,
+          "recall": 0.2,
+          "false_alarms": 8,
+          "fpr": 0.0702,
+          "non_code_flagged": 0
+        }
+      },
+      "pass_marks": {
+        "PM1_recall_ge_50pct": {
+          "bar": ">= 0.50",
+          "value": 0.2037,
+          "counts": "11/54",
+          "pass": false
+        },
+        "PM2_fpr_lt_5pct": {
+          "bar": "< 0.05",
+          "value": 0.0375,
+          "counts": "11/293",
+          "pass": true
+        },
+        "PM3_beats_bar": {
+          "bar_code_only": ">29 caught & <=2 FA",
+          "bar_all_issues": ">29 caught & <=2 FA",
+          "value": "11 caught, 11 FA",
+          "pass": false,
+          "pass_vs_all_issues_bar": false
+        },
+        "PM4_cpu_le_50ms": {
+          "bar": "<= 50.0 ms/record",
+          "value_ms": 0.0001,
+          "pass": true
+        },
+        "meets_p3": false
+      }
+    },
+    "arm3_tfidf_linear": {
+      "role": "candidate",
+      "model": "TF-IDF (120k unigrams+bigrams) -> independent NAICS (1,205) & PSC (2,559) multinomial logistic regression",
+      "license": "trained_from_scratch",
+      "base_weights": "none (linear weights trained from scratch on 42.4M FY18-25 awards)",
+      "hf_sha": null,
+      "frozen_threshold": {
+        "mode": "or",
+        "tau": 0.003,
+        "topk": 15,
+        "min_top1": 0.15
+      },
+      "train_seconds": 1666.68,
+      "cpu_ms_per_record": 0.0492,
+      "pooled": {
+        "scored": 360,
+        "code_errors": 54,
+        "clean": 293,
+        "non_code_errors": 13,
+        "caught": 13,
+        "recall": 0.2407,
+        "false_alarms": 26,
+        "fpr": 0.0887,
+        "non_code_flagged": 1
+      },
+      "per_set": {
+        "fresh-v3": {
+          "scored": 64,
+          "code_errors": 10,
+          "clean": 54,
+          "non_code_errors": 0,
+          "caught": 4,
+          "recall": 0.4,
+          "false_alarms": 3,
+          "fpr": 0.0556,
+          "non_code_flagged": 0
+        },
+        "fresh-v4": {
+          "scored": 148,
+          "code_errors": 19,
+          "clean": 125,
+          "non_code_errors": 4,
+          "caught": 4,
+          "recall": 0.2105,
+          "false_alarms": 8,
+          "fpr": 0.064,
+          "non_code_flagged": 1
+        },
+        "heldout": {
+          "scored": 148,
+          "code_errors": 25,
+          "clean": 114,
+          "non_code_errors": 9,
+          "caught": 5,
+          "recall": 0.2,
+          "false_alarms": 15,
+          "fpr": 0.1316,
+          "non_code_flagged": 0
+        }
+      },
+      "pass_marks": {
+        "PM1_recall_ge_50pct": {
+          "bar": ">= 0.50",
+          "value": 0.2407,
+          "counts": "13/54",
+          "pass": false
+        },
+        "PM2_fpr_lt_5pct": {
+          "bar": "< 0.05",
+          "value": 0.0887,
+          "counts": "26/293",
+          "pass": false
+        },
+        "PM3_beats_bar": {
+          "bar_code_only": ">29 caught & <=2 FA",
+          "bar_all_issues": ">29 caught & <=2 FA",
+          "value": "13 caught, 26 FA",
+          "pass": false,
+          "pass_vs_all_issues_bar": false
+        },
+        "PM4_cpu_le_50ms": {
+          "bar": "<= 50.0 ms/record",
+          "value_ms": 0.0492,
+          "pass": true
+        },
+        "meets_p3": false
+      }
+    },
+    "arm4a_modernbert_base_303k": {
+      "role": "candidate",
+      "model": "answerdotai/ModernBERT-base",
+      "license": "Apache-2.0",
+      "base_weights": "answerdotai/ModernBERT-base (from scratch, Answer.AI + LightOn, US/France)",
+      "hf_sha": "8949b909ec900327062f0ebf497f51aef5e6f0c8",
+      "commercial_ship_ok": true,
+      "chinese_provenance": false,
+      "frozen_threshold": {
+        "mode": "or",
+        "tau": 0.0005,
+        "topk": 20,
+        "min_top1": 0.15
+      },
+      "train_rows": 303097,
+      "train_seconds": 2977.87,
+      "val_curve_fy25": [
+        {
+          "epoch_frac": 0.5,
+          "global_step": 1184,
+          "elapsed_seconds": 485.1,
+          "val_strat_fy25": {
+            "loss_naics": 3.731,
+            "loss_psc": 3.8947,
+            "loss_total": 7.6257,
+            "naics_top1": 0.2751,
+            "naics_top5": 0.502,
+            "psc_top1": 0.2992,
+            "psc_top5": 0.5044,
+            "n_naics": 32445,
+            "n_psc": 32492
+          }
+        },
+        {
+          "epoch_frac": 1.0,
+          "global_step": 2368,
+          "elapsed_seconds": 995.5,
+          "val_strat_fy25": {
+            "loss_naics": 3.3336,
+            "loss_psc": 3.4241,
+            "loss_total": 6.7577,
+            "naics_top1": 0.3224,
+            "naics_top5": 0.5699,
+            "psc_top1": 0.3579,
+            "psc_top5": 0.5718,
+            "n_naics": 32445,
+            "n_psc": 32492
+          },
+          "val_random_fy25": {
+            "loss_naics": 2.2518,
+            "loss_psc": 1.7905,
+            "loss_total": 4.0423,
+            "naics_top1": 0.482,
+            "naics_top5": 0.7709,
+            "psc_top1": 0.6169,
+            "psc_top5": 0.8062,
+            "n_naics": 14999,
+            "n_psc": 14999
+          }
+        },
+        {
+          "epoch_frac": 1.5,
+          "global_step": 3552,
+          "elapsed_seconds": 1492.5,
+          "val_strat_fy25": {
+            "loss_naics": 3.1305,
+            "loss_psc": 3.2161,
+            "loss_total": 6.3466,
+            "naics_top1": 0.358,
+            "naics_top5": 0.6103,
+            "psc_top1": 0.3976,
+            "psc_top5": 0.6061,
+            "n_naics": 32445,
+            "n_psc": 32492
+          }
+        },
+        {
+          "epoch_frac": 2.0,
+          "global_step": 4736,
+          "elapsed_seconds": 1983.2,
+          "val_strat_fy25": {
+            "loss_naics": 2.9883,
+            "loss_psc": 3.0696,
+            "loss_total": 6.0579,
+            "naics_top1": 0.3758,
+            "naics_top5": 0.6334,
+            "psc_top1": 0.4219,
+            "psc_top5": 0.6278,
+            "n_naics": 32445,
+            "n_psc": 32492
+          },
+          "val_random_fy25": {
+            "loss_naics": 2.1828,
+            "loss_psc": 1.5152,
+            "loss_total": 3.698,
+            "naics_top1": 0.4801,
+            "naics_top5": 0.7992,
+            "psc_top1": 0.6616,
+            "psc_top5": 0.844,
+            "n_naics": 14999,
+            "n_psc": 14999
+          }
+        },
+        {
+          "epoch_frac": 2.5,
+          "global_step": 5920,
+          "elapsed_seconds": 2471.1,
+          "val_strat_fy25": {
+            "loss_naics": 2.9656,
+            "loss_psc": 3.0435,
+            "loss_total": 6.0091,
+            "naics_top1": 0.3826,
+            "naics_top5": 0.6411,
+            "psc_top1": 0.4282,
+            "psc_top5": 0.6314,
+            "n_naics": 32445,
+            "n_psc": 32492
+          }
+        },
+        {
+          "epoch_frac": 3.0,
+          "global_step": 7104,
+          "elapsed_seconds": 2977.0,
+          "val_strat_fy25": {
+            "loss_naics": 2.9496,
+            "loss_psc": 3.0283,
+            "loss_total": 5.978,
+            "naics_top1": 0.3868,
+            "naics_top5": 0.6449,
+            "psc_top1": 0.4329,
+            "psc_top5": 0.6344,
+            "n_naics": 32445,
+            "n_psc": 32492
+          },
+          "val_random_fy25": {
+            "loss_naics": 2.0994,
+            "loss_psc": 1.4632,
+            "loss_total": 3.5626,
+            "naics_top1": 0.5017,
+            "naics_top5": 0.8105,
+            "psc_top1": 0.6728,
+            "psc_top5": 0.8498,
+            "n_naics": 14999,
+            "n_psc": 14999
+          }
+        }
+      ],
+      "cpu_ms_per_record": 27.19,
+      "cpu_latency_stats_ms": {
+        "mean": 27.19,
+        "median": 25.42,
+        "p90": 33.74,
+        "max": 43.08
+      },
+      "pooled": {
+        "scored": 360,
+        "code_errors": 54,
+        "clean": 293,
+        "non_code_errors": 13,
+        "caught": 16,
+        "recall": 0.2963,
+        "false_alarms": 58,
+        "fpr": 0.198,
+        "non_code_flagged": 2
+      },
+      "per_set": {
+        "fresh-v3": {
+          "scored": 64,
+          "code_errors": 10,
+          "clean": 54,
+          "non_code_errors": 0,
+          "caught": 2,
+          "recall": 0.2,
+          "false_alarms": 10,
+          "fpr": 0.1852,
+          "non_code_flagged": 0
+        },
+        "fresh-v4": {
+          "scored": 148,
+          "code_errors": 19,
+          "clean": 125,
+          "non_code_errors": 4,
+          "caught": 5,
+          "recall": 0.2632,
+          "false_alarms": 18,
+          "fpr": 0.144,
+          "non_code_flagged": 2
+        },
+        "heldout": {
+          "scored": 148,
+          "code_errors": 25,
+          "clean": 114,
+          "non_code_errors": 9,
+          "caught": 9,
+          "recall": 0.36,
+          "false_alarms": 30,
+          "fpr": 0.2632,
+          "non_code_flagged": 0
+        }
+      },
+      "pass_marks": {
+        "PM1_recall_ge_50pct": {
+          "bar": ">= 0.50",
+          "value": 0.2963,
+          "counts": "16/54",
+          "pass": false
+        },
+        "PM2_fpr_lt_5pct": {
+          "bar": "< 0.05",
+          "value": 0.198,
+          "counts": "58/293",
+          "pass": false
+        },
+        "PM3_beats_bar": {
+          "bar_code_only": ">29 caught & <=2 FA",
+          "bar_all_issues": ">29 caught & <=2 FA",
+          "value": "16 caught, 58 FA",
+          "pass": false,
+          "pass_vs_all_issues_bar": false
+        },
+        "PM4_cpu_le_50ms": {
+          "bar": "<= 50.0 ms/record",
+          "value_ms": 27.19,
+          "pass": true
+        },
+        "meets_p3": false
+      }
+    },
+    "arm4b_modernbert_base_685k": {
+      "role": "candidate_scaled",
+      "model": "answerdotai/ModernBERT-base",
+      "license": "Apache-2.0",
+      "base_weights": "answerdotai/ModernBERT-base (from scratch, Answer.AI + LightOn, US/France)",
+      "hf_sha": "8949b909ec900327062f0ebf497f51aef5e6f0c8",
+      "commercial_ship_ok": true,
+      "chinese_provenance": false,
+      "frozen_threshold": {
+        "mode": "or",
+        "tau": 0.002,
+        "topk": 30,
+        "min_top1": 0.15
+      },
+      "train_rows": 685151,
+      "train_seconds": 4273.22,
+      "val_curve_fy25": [
+        {
+          "epoch_frac": 0.5,
+          "global_step": 2676,
+          "elapsed_seconds": 1080.8,
+          "val_strat_fy25": {
+            "loss_naics": 3.3714,
+            "loss_psc": 3.4549,
+            "loss_total": 6.8263,
+            "naics_top1": 0.312,
+            "naics_top5": 0.5597,
+            "psc_top1": 0.3567,
+            "psc_top5": 0.5642,
+            "n_naics": 32445,
+            "n_psc": 32492
+          }
+        },
+        {
+          "epoch_frac": 1.0,
+          "global_step": 5353,
+          "elapsed_seconds": 2146.6,
+          "val_strat_fy25": {
+            "loss_naics": 2.966,
+            "loss_psc": 3.0232,
+            "loss_total": 5.9892,
+            "naics_top1": 0.3675,
+            "naics_top5": 0.6371,
+            "psc_top1": 0.4194,
+            "psc_top5": 0.6306,
+            "n_naics": 32445,
+            "n_psc": 32492
+          },
+          "val_random_fy25": {
+            "loss_naics": 1.7756,
+            "loss_psc": 1.3023,
+            "loss_total": 3.0779,
+            "naics_top1": 0.523,
+            "naics_top5": 0.8399,
+            "psc_top1": 0.6824,
+            "psc_top5": 0.8706,
+            "n_naics": 14999,
+            "n_psc": 14999
+          }
+        },
+        {
+          "epoch_frac": 1.5,
+          "global_step": 8029,
+          "elapsed_seconds": 3213.3,
+          "val_strat_fy25": {
+            "loss_naics": 2.8023,
+            "loss_psc": 2.8567,
+            "loss_total": 5.659,
+            "naics_top1": 0.3987,
+            "naics_top5": 0.6637,
+            "psc_top1": 0.4515,
+            "psc_top5": 0.6565,
+            "n_naics": 32445,
+            "n_psc": 32492
+          }
+        },
+        {
+          "epoch_frac": 2.0,
+          "global_step": 10706,
+          "elapsed_seconds": 4272.1,
+          "val_strat_fy25": {
+            "loss_naics": 2.7476,
+            "loss_psc": 2.8053,
+            "loss_total": 5.5529,
+            "naics_top1": 0.4075,
+            "naics_top5": 0.6747,
+            "psc_top1": 0.4596,
+            "psc_top5": 0.6631,
+            "n_naics": 32445,
+            "n_psc": 32492
+          },
+          "val_random_fy25": {
+            "loss_naics": 1.6334,
+            "loss_psc": 1.1945,
+            "loss_total": 2.8279,
+            "naics_top1": 0.5684,
+            "naics_top5": 0.8543,
+            "psc_top1": 0.6995,
+            "psc_top5": 0.8843,
+            "n_naics": 14999,
+            "n_psc": 14999
+          }
+        }
+      ],
+      "cpu_ms_per_record": 26.05,
+      "cpu_latency_stats_ms": {
+        "mean": 26.05,
+        "median": 24.91,
+        "p90": 31.89,
+        "max": 40.98
+      },
+      "pooled": {
+        "scored": 360,
+        "code_errors": 54,
+        "clean": 293,
+        "non_code_errors": 13,
+        "caught": 17,
+        "recall": 0.3148,
+        "false_alarms": 41,
+        "fpr": 0.1399,
+        "non_code_flagged": 1
+      },
+      "per_set": {
+        "fresh-v3": {
+          "scored": 64,
+          "code_errors": 10,
+          "clean": 54,
+          "non_code_errors": 0,
+          "caught": 4,
+          "recall": 0.4,
+          "false_alarms": 5,
+          "fpr": 0.0926,
+          "non_code_flagged": 0
+        },
+        "fresh-v4": {
+          "scored": 148,
+          "code_errors": 19,
+          "clean": 125,
+          "non_code_errors": 4,
+          "caught": 6,
+          "recall": 0.3158,
+          "false_alarms": 10,
+          "fpr": 0.08,
+          "non_code_flagged": 1
+        },
+        "heldout": {
+          "scored": 148,
+          "code_errors": 25,
+          "clean": 114,
+          "non_code_errors": 9,
+          "caught": 7,
+          "recall": 0.28,
+          "false_alarms": 26,
+          "fpr": 0.2281,
+          "non_code_flagged": 0
+        }
+      },
+      "pass_marks": {
+        "PM1_recall_ge_50pct": {
+          "bar": ">= 0.50",
+          "value": 0.3148,
+          "counts": "17/54",
+          "pass": false
+        },
+        "PM2_fpr_lt_5pct": {
+          "bar": "< 0.05",
+          "value": 0.1399,
+          "counts": "41/293",
+          "pass": false
+        },
+        "PM3_beats_bar": {
+          "bar_code_only": ">29 caught & <=2 FA",
+          "bar_all_issues": ">29 caught & <=2 FA",
+          "value": "17 caught, 41 FA",
+          "pass": false,
+          "pass_vs_all_issues_bar": false
+        },
+        "PM4_cpu_le_50ms": {
+          "bar": "<= 50.0 ms/record",
+          "value_ms": 26.05,
+          "pass": true
+        },
+        "meets_p3": false
+      }
+    }
+  },
+  "non_gating_diagnostics": {
+    "arm3_ablation_prob_lt_0.002": {
+      "frozen_threshold": {
+        "mode": "prob",
+        "tau": 0.002,
+        "topk": 999999,
+        "min_top1": 0.0
+      },
+      "cpu_ms_per_record": 0.0492,
+      "pooled": {
+        "scored": 360,
+        "code_errors": 54,
+        "clean": 293,
+        "non_code_errors": 13,
+        "caught": 11,
+        "recall": 0.2037,
+        "false_alarms": 27,
+        "fpr": 0.0922,
+        "non_code_flagged": 1
+      },
+      "per_set": {
+        "fresh-v3": {
+          "scored": 64,
+          "code_errors": 10,
+          "clean": 54,
+          "non_code_errors": 0,
+          "caught": 4,
+          "recall": 0.4,
+          "false_alarms": 2,
+          "fpr": 0.037,
+          "non_code_flagged": 0
+        },
+        "fresh-v4": {
+          "scored": 148,
+          "code_errors": 19,
+          "clean": 125,
+          "non_code_errors": 4,
+          "caught": 3,
+          "recall": 0.1579,
+          "false_alarms": 5,
+          "fpr": 0.04,
+          "non_code_flagged": 1
+        },
+        "heldout": {
+          "scored": 148,
+          "code_errors": 25,
+          "clean": 114,
+          "non_code_errors": 9,
+          "caught": 4,
+          "recall": 0.16,
+          "false_alarms": 20,
+          "fpr": 0.1754,
+          "non_code_flagged": 0
+        }
+      },
+      "pass_marks": {
+        "PM1_recall_ge_50pct": {
+          "bar": ">= 0.50",
+          "value": 0.2037,
+          "counts": "11/54",
+          "pass": false
+        },
+        "PM2_fpr_lt_5pct": {
+          "bar": "< 0.05",
+          "value": 0.0922,
+          "counts": "27/293",
+          "pass": false
+        },
+        "PM3_beats_bar": {
+          "bar_code_only": ">29 caught & <=2 FA",
+          "bar_all_issues": ">29 caught & <=2 FA",
+          "value": "11 caught, 27 FA",
+          "pass": false,
+          "pass_vs_all_issues_bar": false
+        },
+        "PM4_cpu_le_50ms": {
+          "bar": "<= 50.0 ms/record",
+          "value_ms": 0.0492,
+          "pass": true
+        },
+        "meets_p3": false
+      }
+    },
+    "hybrid_arm1_code_or_arm3": {
+      "cpu_ms_per_record": 0.0541,
+      "pooled": {
+        "scored": 360,
+        "code_errors": 54,
+        "clean": 293,
+        "non_code_errors": 13,
+        "caught": 35,
+        "recall": 0.6481,
+        "false_alarms": 28,
+        "fpr": 0.0956,
+        "non_code_flagged": 2
+      },
+      "per_set": {
+        "fresh-v3": {
+          "scored": 64,
+          "code_errors": 10,
+          "clean": 54,
+          "non_code_errors": 0,
+          "caught": 6,
+          "recall": 0.6,
+          "false_alarms": 5,
+          "fpr": 0.0926,
+          "non_code_flagged": 0
+        },
+        "fresh-v4": {
+          "scored": 148,
+          "code_errors": 19,
+          "clean": 125,
+          "non_code_errors": 4,
+          "caught": 7,
+          "recall": 0.3684,
+          "false_alarms": 8,
+          "fpr": 0.064,
+          "non_code_flagged": 1
+        },
+        "heldout": {
+          "scored": 148,
+          "code_errors": 25,
+          "clean": 114,
+          "non_code_errors": 9,
+          "caught": 22,
+          "recall": 0.88,
+          "false_alarms": 15,
+          "fpr": 0.1316,
+          "non_code_flagged": 1
+        }
+      },
+      "pass_marks": {
+        "PM1_recall_ge_50pct": {
+          "bar": ">= 0.50",
+          "value": 0.6481,
+          "counts": "35/54",
+          "pass": true
+        },
+        "PM2_fpr_lt_5pct": {
+          "bar": "< 0.05",
+          "value": 0.0956,
+          "counts": "28/293",
+          "pass": false
+        },
+        "PM3_beats_bar": {
+          "bar_code_only": ">29 caught & <=2 FA",
+          "bar_all_issues": ">29 caught & <=2 FA",
+          "value": "35 caught, 28 FA",
+          "pass": false,
+          "pass_vs_all_issues_bar": false
+        },
+        "PM4_cpu_le_50ms": {
+          "bar": "<= 50.0 ms/record",
+          "value_ms": 0.0541,
+          "pass": true
+        },
+        "meets_p3": false
+      }
+    },
+    "hybrid_arm1_code_or_arm4a": {
+      "cpu_ms_per_record": 27.1949,
+      "pooled": {
+        "scored": 360,
+        "code_errors": 54,
+        "clean": 293,
+        "non_code_errors": 13,
+        "caught": 37,
+        "recall": 0.6852,
+        "false_alarms": 60,
+        "fpr": 0.2048,
+        "non_code_flagged": 3
+      },
+      "per_set": {
+        "fresh-v3": {
+          "scored": 64,
+          "code_errors": 10,
+          "clean": 54,
+          "non_code_errors": 0,
+          "caught": 5,
+          "recall": 0.5,
+          "false_alarms": 12,
+          "fpr": 0.2222,
+          "non_code_flagged": 0
+        },
+        "fresh-v4": {
+          "scored": 148,
+          "code_errors": 19,
+          "clean": 125,
+          "non_code_errors": 4,
+          "caught": 8,
+          "recall": 0.4211,
+          "false_alarms": 18,
+          "fpr": 0.144,
+          "non_code_flagged": 2
+        },
+        "heldout": {
+          "scored": 148,
+          "code_errors": 25,
+          "clean": 114,
+          "non_code_errors": 9,
+          "caught": 24,
+          "recall": 0.96,
+          "false_alarms": 30,
+          "fpr": 0.2632,
+          "non_code_flagged": 1
+        }
+      },
+      "pass_marks": {
+        "PM1_recall_ge_50pct": {
+          "bar": ">= 0.50",
+          "value": 0.6852,
+          "counts": "37/54",
+          "pass": true
+        },
+        "PM2_fpr_lt_5pct": {
+          "bar": "< 0.05",
+          "value": 0.2048,
+          "counts": "60/293",
+          "pass": false
+        },
+        "PM3_beats_bar": {
+          "bar_code_only": ">29 caught & <=2 FA",
+          "bar_all_issues": ">29 caught & <=2 FA",
+          "value": "37 caught, 60 FA",
+          "pass": false,
+          "pass_vs_all_issues_bar": false
+        },
+        "PM4_cpu_le_50ms": {
+          "bar": "<= 50.0 ms/record",
+          "value_ms": 27.1949,
+          "pass": true
+        },
+        "meets_p3": false
+      }
+    },
+    "hybrid_arm1_code_or_arm4b": {
+      "cpu_ms_per_record": 26.0549,
+      "pooled": {
+        "scored": 360,
+        "code_errors": 54,
+        "clean": 293,
+        "non_code_errors": 13,
+        "caught": 38,
+        "recall": 0.7037,
+        "false_alarms": 43,
+        "fpr": 0.1468,
+        "non_code_flagged": 2
+      },
+      "per_set": {
+        "fresh-v3": {
+          "scored": 64,
+          "code_errors": 10,
+          "clean": 54,
+          "non_code_errors": 0,
+          "caught": 6,
+          "recall": 0.6,
+          "false_alarms": 7,
+          "fpr": 0.1296,
+          "non_code_flagged": 0
+        },
+        "fresh-v4": {
+          "scored": 148,
+          "code_errors": 19,
+          "clean": 125,
+          "non_code_errors": 4,
+          "caught": 9,
+          "recall": 0.4737,
+          "false_alarms": 10,
+          "fpr": 0.08,
+          "non_code_flagged": 1
+        },
+        "heldout": {
+          "scored": 148,
+          "code_errors": 25,
+          "clean": 114,
+          "non_code_errors": 9,
+          "caught": 23,
+          "recall": 0.92,
+          "false_alarms": 26,
+          "fpr": 0.2281,
+          "non_code_flagged": 1
+        }
+      },
+      "pass_marks": {
+        "PM1_recall_ge_50pct": {
+          "bar": ">= 0.50",
+          "value": 0.7037,
+          "counts": "38/54",
+          "pass": true
+        },
+        "PM2_fpr_lt_5pct": {
+          "bar": "< 0.05",
+          "value": 0.1468,
+          "counts": "43/293",
+          "pass": false
+        },
+        "PM3_beats_bar": {
+          "bar_code_only": ">29 caught & <=2 FA",
+          "bar_all_issues": ">29 caught & <=2 FA",
+          "value": "38 caught, 43 FA",
+          "pass": false,
+          "pass_vs_all_issues_bar": false
+        },
+        "PM4_cpu_le_50ms": {
+          "bar": "<= 50.0 ms/record",
+          "value_ms": 26.0549,
+          "pass": true
+        },
+        "meets_p3": false
+      }
+    }
+  }
+}

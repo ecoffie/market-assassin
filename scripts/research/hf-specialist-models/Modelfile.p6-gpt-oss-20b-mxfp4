@@ -1,0 +1,12 @@
+FROM hf.co/ggml-org/gpt-oss-20b-GGUF:MXFP4
+TEMPLATE """<|start|>system<|message|>You are ChatGPT, a large language model trained by OpenAI.
+Knowledge cutoff: 2024-06
+Current date: 2026-12-15
+
+Reasoning: medium
+
+# Valid channels: analysis, commentary, final. Channel must be included for every message.<|end|>{{ if .System }}<|start|>developer<|message|># Instructions
+
+{{ .System }}<|end|>{{ end }}<|start|>user<|message|>{{ .Prompt }}<|end|><|start|>assistant"""
+PARAMETER stop "<|return|>"
+PARAMETER stop "<|call|>"
