@@ -1,0 +1,213 @@
+{
+  "notice_id": "1a072a0aa25746aea8e0a190df085d49",
+  "solicitation_number": "36C24426Q0925",
+  "label": "M1FZ--Copy of 529-26-4-190-0433 | HCHV Butler VA Contracted  Residential Services 3 Bed",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "b348807f864f5b25b4012bcfc165cf6ec475737230412352018ce5b34c8b1289",
+      "chars": 196
+    },
+    {
+      "document_id": "46cdb1eaeab14ab782595d9027e01f31",
+      "filename": "36C24426Q0925+SF+1449.docx",
+      "sha256": "701203f2f1a1e968af332f9e66f4a178b8e68fc2ffc28b7c6f09d5e172747898",
+      "chars": 102490
+    },
+    {
+      "document_id": "543fb7bca2784fd297884ffcf5780e97",
+      "filename": "Attachment+A+RM+Language+for+Contracts.pdf",
+      "sha256": "c03e66aa75bb9a23aebf176eff336e7e0ba388eae498ecf7a99091e610b7bc62",
+      "chars": 7701
+    },
+    {
+      "document_id": "64347cbc385947fab432c731c3833868",
+      "filename": "36C24426Q0925.docx",
+      "sha256": "84dc69c87ceb07305f43ef32a90ab4b9ff32b064e59c9638f3f975e41650f8c2",
+      "chars": 3154
+    },
+    {
+      "document_id": "70fe8321d9f84791b53cfe3659d1429a",
+      "filename": "36C24426Q0925+SF+1449+0001.docx",
+      "sha256": "9c35360e9f9d2b94e15a42aba09e3bb1dd52a9d9da1e007ec3f582c1fa489658",
+      "chars": 101480
+    },
+    {
+      "document_id": "87497856e18d4d79b5bb9809a8365a41",
+      "filename": "Attachment+A+RM+Language+for+Contracts.docx",
+      "sha256": "d6d0dbf044dfde6b5cdccb0fb25bc701e13323ec536e341ba3be9b9f782c32cd",
+      "chars": 7643
+    },
+    {
+      "document_id": "973817fa70184456b57a140f4ed8ba14",
+      "filename": "Attachment+B+Past+Performance+Form+3.docx",
+      "sha256": "87653c3da468d9902bb115f252a62932ad231d64c9e307b29aaec8c33d79ccdc",
+      "chars": 5834
+    },
+    {
+      "document_id": "9e0aa86904814cafba4a3c8bab966b86",
+      "filename": "Attachment+B+Past+Performance+Form+3.pdf",
+      "sha256": "d59e68c852c38c8f2f26c35b20c19969c9b894d864646ed0e127de5b9dbaf250",
+      "chars": 5506
+    },
+    {
+      "document_id": "d9a3c294d67c4dbe9840bc3f61a2a4a2",
+      "filename": "36C24426Q0925_2.docx",
+      "sha256": "23658ab7a46671e6aee741f994c98811e76134f0cb9528067547141660318e6f",
+      "chars": 1269
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "46cdb1eaeab14ab782595d9027e01f31",
+      "category": "technical",
+      "sentence": "The contractor shall provide residential placement for three (3) Veterans per day under the Health Care for Homeless Veterans (HCHV) program, for a five (5) year performance period, in accordance with all terms and conditions, provisions and requirements listed herein for the all-inclusive rate.",
+      "region": "36C24426Q0925+SF+1449.docx @ 14%"
+    },
+    {
+      "id": "A03",
+      "document_id": "46cdb1eaeab14ab782595d9027e01f31",
+      "category": "technical",
+      "sentence": "Contractor must post basic rights and protection against discrimination policies in a conspicuous place and in appropriate languages.",
+      "region": "36C24426Q0925+SF+1449.docx @ 34%"
+    },
+    {
+      "id": "A06",
+      "document_id": "46cdb1eaeab14ab782595d9027e01f31",
+      "category": "admin",
+      "sentence": "When a business associate is part of VHA contract, notification to the covered entity (VHA) shall be made in accordance with the executed BAA.",
+      "region": "36C24426Q0925+SF+1449.docx @ 57%"
+    },
+    {
+      "id": "A07",
+      "document_id": "46cdb1eaeab14ab782595d9027e01f31",
+      "category": "admin",
+      "sentence": "The submission shall provide evidence of insurability concerning the medical liability insurance required by paragraph (a) of this clause or the provisions of State law as to self-insurance, or limitations on liability or insurance.",
+      "region": "36C24426Q0925+SF+1449.docx @ 71%"
+    },
+    {
+      "id": "A09",
+      "document_id": "543fb7bca2784fd297884ffcf5780e97",
+      "category": "admin",
+      "sentence": "The Contractor shall not remove material from\nGovernment facilities or systems, or facilities or systems operated or maintained on\nthe Government’s behalf, without the express written permission of the Head of the\nContracting Activity.",
+      "region": "Attachment+A+RM+Language+for+Contracts.pdf @ 66%"
+    },
+    {
+      "id": "A11",
+      "document_id": "70fe8321d9f84791b53cfe3659d1429a",
+      "category": "technical",
+      "sentence": "The contractor facility shall be located within ten (10) miles of the Butler VAMC, located at 353 North Duffy Rd., Butler, PA 16001.",
+      "region": "36C24426Q0925+SF+1449+0001.docx @ 16%"
+    },
+    {
+      "id": "A12",
+      "document_id": "70fe8321d9f84791b53cfe3659d1429a",
+      "category": "technical",
+      "sentence": "3.19 Contractor personnel shall be expected to treat referred Veterans with dignity and respect and abide by standards of conduct mirroring those prescribed by current federal personnel regulations.",
+      "region": "36C24426Q0925+SF+1449+0001.docx @ 25%"
+    },
+    {
+      "id": "A13",
+      "document_id": "70fe8321d9f84791b53cfe3659d1429a",
+      "category": "technical",
+      "sentence": "The incumbent contractor shall develop a transition plan to be executed if the follow-on contract is awarded to another prime contractor.",
+      "region": "36C24426Q0925+SF+1449+0001.docx @ 39%"
+    },
+    {
+      "id": "A14",
+      "document_id": "70fe8321d9f84791b53cfe3659d1429a",
+      "category": "admin",
+      "sentence": "A contractor/subcontractor shall request logical (technical) or physical access to VA information and VA information systems for their employees and subcontractors only to the extent necessary to perform the services specified in the solicitation or contract.",
+      "region": "36C24426Q0925+SF+1449+0001.docx @ 48%"
+    },
+    {
+      "id": "A19",
+      "document_id": "973817fa70184456b57a140f4ed8ba14",
+      "category": "past_performance",
+      "sentence": "once evaluation is completed, submit form to enrico.tan1@va.gov  and reference above solicitation number and contractor name in subject line:",
+      "region": "Attachment+B+Past+Performance+Form+3.docx @ 3%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "This amendment is to extend the proposal due date to Wednesday, 09/23/26 @ 15:00 ET and to revise the Performance Work Statement and Evaluation Criteria.",
+      "region": "Notice description @ 0%"
+    },
+    {
+      "id": "A22",
+      "document_id": "64347cbc385947fab432c731c3833868",
+      "category": "admin",
+      "sentence": "This solicitation requires registration with the System for Award Management (SAM) prior to award, pursuant to applicable regulations and guidelines.",
+      "region": "36C24426Q0925.docx @ 81%"
+    },
+    {
+      "id": "A23",
+      "document_id": "70fe8321d9f84791b53cfe3659d1429a",
+      "category": "admin",
+      "sentence": "All Invoices from the contractor shall be submitted electronically in accordance with VAAR Clause 852.232-72 Electronic Submission of Payment Requests.",
+      "region": "36C24426Q0925+SF+1449+0001.docx @ 6%"
+    },
+    {
+      "id": "A24",
+      "document_id": "70fe8321d9f84791b53cfe3659d1429a",
+      "category": "pricing",
+      "sentence": "The Offeror agrees to hold the prices in its offer firm for 60 calendar days from the date specified for receipt of offers, unless another time period is specified in an addendum to the solicitation.",
+      "region": "36C24426Q0925+SF+1449+0001.docx @ 77%"
+    },
+    {
+      "id": "A25",
+      "document_id": "70fe8321d9f84791b53cfe3659d1429a",
+      "category": "evaluation",
+      "sentence": "The Government will evaluate quotations using the comparative evaluation process permitted under FAR 12.203, in which quotations are compared to one another to determine which provides the greatest benefit to the Government.",
+      "region": "36C24426Q0925+SF+1449+0001.docx @ 82%"
+    },
+    {
+      "id": "A26",
+      "document_id": "70fe8321d9f84791b53cfe3659d1429a",
+      "category": "submission",
+      "sentence": "Offerors shall provide the following documents with their offer: License, permits, certifications, and accreditation required by PA law.",
+      "region": "36C24426Q0925+SF+1449+0001.docx @ 84%"
+    },
+    {
+      "id": "A27",
+      "document_id": "70fe8321d9f84791b53cfe3659d1429a",
+      "category": "evaluation",
+      "sentence": "Technical Capability will be evaluated as Acceptable or Unacceptable basis.",
+      "region": "36C24426Q0925+SF+1449+0001.docx @ 84%"
+    },
+    {
+      "id": "A28",
+      "document_id": "70fe8321d9f84791b53cfe3659d1429a",
+      "category": "past_performance",
+      "sentence": "A Past Performance Questionnaire is attached to the solicitation for no more than three (3) examples of past performance.",
+      "region": "36C24426Q0925+SF+1449+0001.docx @ 85%"
+    },
+    {
+      "id": "A29",
+      "document_id": "70fe8321d9f84791b53cfe3659d1429a",
+      "category": "pricing",
+      "sentence": "The vendor shall enter the Unit Price in Section B.2, Cost/Price Schedule.",
+      "region": "36C24426Q0925+SF+1449+0001.docx @ 86%"
+    },
+    {
+      "id": "A30",
+      "document_id": "70fe8321d9f84791b53cfe3659d1429a",
+      "category": "admin",
+      "sentence": "The contractor shall comply with all minimum monetary wages, fringe benefits, and other applicable requirements specified in the governing Wage Determination.",
+      "region": "36C24426Q0925+SF+1449+0001.docx @ 86%"
+    }
+  ]
+}

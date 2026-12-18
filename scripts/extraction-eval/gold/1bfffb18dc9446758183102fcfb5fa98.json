@@ -1,0 +1,183 @@
+{
+  "notice_id": "1bfffb18dc9446758183102fcfb5fa98",
+  "solicitation_number": "140P8126Q0043",
+  "label": "LAKE260051 REPLACE UPC BATTERIES ICC",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "6fad3b6f076ea2061f06c42b5ed9ab0c8f96288afd91a9c6fc54242bc9d7036d",
+      "chars": 77
+    },
+    {
+      "document_id": "9c57fe89c0524e73aeb9065a32b16911",
+      "filename": "Sol_140P8126Q0043.pdf",
+      "sha256": "aba65f8786d573be4ac60631103227a2a4db36efc1a6771c91b49b761440c583",
+      "chars": 32497
+    },
+    {
+      "document_id": "d8cfa92c3a8f49ea8610b0a85657467e",
+      "filename": "B08a_SOW_312150_Replace_UPC_Batteries_at_ICC_%28Rev__6_9_26%29.pdf",
+      "sha256": "8c36c6186ac5a7fcae0929dbce1e9cecc65ee951c0f52ee802580f9c737edb0e",
+      "chars": 8449
+    },
+    {
+      "document_id": "f419cf84117948d891711453f0e90427",
+      "filename": "B03_Wage_Determination__2015-5593_%28Rev_31%29___Clark_County__NV.pdf",
+      "sha256": "873a1f471e4e2026e74a464218eecbf01764e2809d143cffe7080a761e9d05a8",
+      "chars": 29586
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A02",
+      "document_id": "9c57fe89c0524e73aeb9065a32b16911",
+      "category": "evaluation",
+      "sentence": "The superintendent(s) shall demonstrate managing the projects\nquality control, safety, and schedule in accordance with the statement of work.",
+      "region": "Sol_140P8126Q0043.pdf @ 21%"
+    },
+    {
+      "id": "A03",
+      "document_id": "9c57fe89c0524e73aeb9065a32b16911",
+      "category": "evaluation",
+      "sentence": "If the prime contractor\nis subcontracting the battery installation services, the technical approach shall demonstrate\nadherence to the SOW requirements for an onsite superintendent to manage the work directly at\nthe Park location noted in the SOW.",
+      "region": "Sol_140P8126Q0043.pdf @ 22%"
+    },
+    {
+      "id": "A04",
+      "document_id": "9c57fe89c0524e73aeb9065a32b16911",
+      "category": "submission",
+      "sentence": "The offerors shall submit a quote to the contracting specialist by email to michelle_harrison@ios.doi.gov.",
+      "region": "Sol_140P8126Q0043.pdf @ 25%"
+    },
+    {
+      "id": "A05",
+      "document_id": "9c57fe89c0524e73aeb9065a32b16911",
+      "category": "technical",
+      "sentence": "(C) All requests for approval of substitutions hereunder must be in writing and provide a detailed\nexplanation of the circumstances necessitating the proposed substitutions.",
+      "region": "Sol_140P8126Q0043.pdf @ 43%"
+    },
+    {
+      "id": "A09",
+      "document_id": "9c57fe89c0524e73aeb9065a32b16911",
+      "category": "admin",
+      "sentence": "The amounts of the insurance shall be not less than as follows:\n$ 1M each person\n$ 1M each occurrence\n$ 1M property damage\n(b) Each policy shall have a certificate evidencing the insurance coverage.",
+      "region": "Sol_140P8126Q0043.pdf @ 59%"
+    },
+    {
+      "id": "A10",
+      "document_id": "9c57fe89c0524e73aeb9065a32b16911",
+      "category": "admin",
+      "sentence": "The contractor shall furnish the Contracting Officer with a copy of an acceptable insurance certificate\nprior to beginning the work.",
+      "region": "Sol_140P8126Q0043.pdf @ 61%"
+    },
+    {
+      "id": "A11",
+      "document_id": "9c57fe89c0524e73aeb9065a32b16911",
+      "category": "admin",
+      "sentence": "Under this contract, the following documents are required to be submitted as an attachment to the IPP invoice:\nUploaded hard-copy of contractor invoice.",
+      "region": "Sol_140P8126Q0043.pdf @ 65%"
+    },
+    {
+      "id": "A12",
+      "document_id": "9c57fe89c0524e73aeb9065a32b16911",
+      "category": "admin",
+      "sentence": "Solicitation #140P8126Q0043 FAC 2026-01\nProvisions Section\nAll interested parties shall be registered in the System for Award Management or SAM at time an offer or quotation\nis submitted.",
+      "region": "Sol_140P8126Q0043.pdf @ 69%"
+    },
+    {
+      "id": "A15",
+      "document_id": "d8cfa92c3a8f49ea8610b0a85657467e",
+      "category": "technical",
+      "sentence": "The contractor shall furnish a list of personnel with phone contact\ninformation.",
+      "region": "B08a_SOW_312150_Replace_UPC_Batteries_at_ICC_%28Rev__6_9_26%29.pdf @ 16%"
+    },
+    {
+      "id": "A16",
+      "document_id": "d8cfa92c3a8f49ea8610b0a85657467e",
+      "category": "technical",
+      "sentence": "Parking: The contractor shall park vehicles and heavy equipment in designated areas for\ncontractor use or as established at the pre-work meeting.",
+      "region": "B08a_SOW_312150_Replace_UPC_Batteries_at_ICC_%28Rev__6_9_26%29.pdf @ 32%"
+    },
+    {
+      "id": "A17",
+      "document_id": "d8cfa92c3a8f49ea8610b0a85657467e",
+      "category": "admin",
+      "sentence": "Per the FBI CJIS Security all contract employees shall submit to a verification of identification,\nincluding a state of residency, background check prior to such employee accessing physically\nsecured areas.",
+      "region": "B08a_SOW_312150_Replace_UPC_Batteries_at_ICC_%28Rev__6_9_26%29.pdf @ 39%"
+    },
+    {
+      "id": "A18",
+      "document_id": "d8cfa92c3a8f49ea8610b0a85657467e",
+      "category": "technical",
+      "sentence": "A permit must be obtained from the park fire coordinator before commencing any hot work activities.",
+      "region": "B08a_SOW_312150_Replace_UPC_Batteries_at_ICC_%28Rev__6_9_26%29.pdf @ 48%"
+    },
+    {
+      "id": "A19",
+      "document_id": "d8cfa92c3a8f49ea8610b0a85657467e",
+      "category": "technical",
+      "sentence": "The contractor shall ensure that the\nproject is completed to all industry standards.",
+      "region": "B08a_SOW_312150_Replace_UPC_Batteries_at_ICC_%28Rev__6_9_26%29.pdf @ 62%"
+    },
+    {
+      "id": "A20",
+      "document_id": "d8cfa92c3a8f49ea8610b0a85657467e",
+      "category": "past_performance",
+      "sentence": "The contractor shall submit a letter\nto the Contracting Officer (CO) and Contracting Officers Representative (COR) on quoter’s\nexperience that is related to the SOW.",
+      "region": "B08a_SOW_312150_Replace_UPC_Batteries_at_ICC_%28Rev__6_9_26%29.pdf @ 69%"
+    },
+    {
+      "id": "A21",
+      "document_id": "9c57fe89c0524e73aeb9065a32b16911",
+      "category": "evaluation",
+      "sentence": "Per FAR Part 12, evaluation will be conducted by comparative evaluation of offerors.",
+      "region": "Sol_140P8126Q0043.pdf @ 19%"
+    },
+    {
+      "id": "A22",
+      "document_id": "9c57fe89c0524e73aeb9065a32b16911",
+      "category": "submission",
+      "sentence": "● TECHNICAL: Draft schedule and basic approach for conducting the project, in narrative form\n(limit two pages). This includes (if applicable) demonstrating project superintendent’s experience\nof similar scope and magnitude to this requirement within three (3) years of the solicitation\nclosing date.",
+      "region": "Sol_140P8126Q0043.pdf @ 26%"
+    },
+    {
+      "id": "A23",
+      "document_id": "9c57fe89c0524e73aeb9065a32b16911",
+      "category": "admin",
+      "sentence": "Payment requests must be submitted electronically through the U. S. Department of the Treasury's Invoice\nProcessing Platform System (IPP).",
+      "region": "Sol_140P8126Q0043.pdf @ 63%"
+    },
+    {
+      "id": "A24",
+      "document_id": "d8cfa92c3a8f49ea8610b0a85657467e",
+      "category": "technical",
+      "sentence": "Prior to ordering batteries, the contractor must submit product data sheets for approval by the COR.",
+      "region": "B08a_SOW_312150_Replace_UPC_Batteries_at_ICC_%28Rev__6_9_26%29.pdf @ 12%"
+    },
+    {
+      "id": "A25",
+      "document_id": "d8cfa92c3a8f49ea8610b0a85657467e",
+      "category": "technical",
+      "sentence": "Regular work hours shall be limited to daylight hours from 7:00 a.m. until 5:00\np.m. Monday through Friday, excluding government holidays.",
+      "region": "B08a_SOW_312150_Replace_UPC_Batteries_at_ICC_%28Rev__6_9_26%29.pdf @ 20%"
+    },
+    {
+      "id": "A26",
+      "document_id": "d8cfa92c3a8f49ea8610b0a85657467e",
+      "category": "technical",
+      "sentence": "All removed/demolished equipment/materials (batteries)\nshall be transported and legally disposed of off-site.",
+      "region": "B08a_SOW_312150_Replace_UPC_Batteries_at_ICC_%28Rev__6_9_26%29.pdf @ 61%"
+    }
+  ]
+}

@@ -1,0 +1,161 @@
+{
+  "notice_id": "2d232f3ce1f04085be52cbfe43a0e463",
+  "solicitation_number": "36C24226Q0857",
+  "label": "Z1DA--VANJHCS Demolition and Abatement IDIQ East Orange and Lyons (completeness benchmark)",
+  "notice_type": "Solicitation",
+  "built": "2026-09-22",
+  "selection": {
+    "source": "committed_benchmark",
+    "rule": "hand-made completeness benchmark committed at scripts/acceptance/fixtures/compliance-matrix-completeness-anchors-36C24226Q0857.json"
+  },
+  "method": "Converted from scripts/acceptance/fixtures/compliance-matrix-completeness-anchors-36C24226Q0857.json (A01-A15 verified verbatim in 36C24226Q0857_1.docx; original fixture A16/A17 targeted attachments 505e25069e344f1cad02839555d23308 and 316211ef1ed14da18cc6ec152ee74caf not returned by textFromNotice in read-only snapshot mode) plus 2 verified obligations from Notice description.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "ff7a7dbb4cf19c11add64b1db6e8f64134391c4e69b8e5648c51b83466bb5a88",
+      "chars": 2103
+    },
+    {
+      "document_id": "1f7ff76547504ed68313baf2f328341f",
+      "filename": "36C24226Q0857_1.docx",
+      "sha256": "0fb0259c2869f543a0f857af1d56414da0d05a679700627720a52d4e3c266ee4",
+      "chars": 148483
+    },
+    {
+      "document_id": "627b20a75c7642debca558fc6b0dc562",
+      "filename": "WD+Essex.docx",
+      "sha256": "0c8ab7a17d569d1bcaea688cacde2587c05c1989e60a3bab21db1fe6c55daee1",
+      "chars": 41803
+    },
+    {
+      "document_id": "cb863af193e048cd8b9c829f4242bb5d",
+      "filename": "EXHIBIT+B+-+Sample+Transmittal+Letter+for+Past+Performance+Evaluation+Questionnaire.docx",
+      "sha256": "f3e066a76f73de7c2363eb511fe05820bb214ca8471dc57ada3eb9076931f5da",
+      "chars": 1388
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "1f7ff76547504ed68313baf2f328341f",
+      "category": "admin",
+      "sentence": "Offerors must submit their annual Vets4212 Report.",
+      "region": "base / beginning (inside old 50K window)"
+    },
+    {
+      "id": "A02",
+      "document_id": "1f7ff76547504ed68313baf2f328341f",
+      "category": "submission",
+      "sentence": "Quotes shall be emailed to Michael Spivack at\n\nMichael.Spivack@va.gov.",
+      "region": "base / beginning (inside old 50K window)"
+    },
+    {
+      "id": "A03",
+      "document_id": "1f7ff76547504ed68313baf2f328341f",
+      "category": "submission",
+      "sentence": "Each submittal shall include project title, location, project number,  date, subcontractor name (if applicable), specification section, product identification, and revision history.",
+      "region": "base / submittal requirements (inside old window)"
+    },
+    {
+      "id": "A04",
+      "document_id": "1f7ff76547504ed68313baf2f328341f",
+      "category": "admin",
+      "sentence": "Employer's liability coverage of at least $100,000 is required, except in States with exclusive or monopolistic funds that do not permit workers' compensation to be written by private carriers.",
+      "region": "base / middle \u2014 C.6 insurance (beyond 50K)"
+    },
+    {
+      "id": "A05",
+      "document_id": "1f7ff76547504ed68313baf2f328341f",
+      "category": "submission",
+      "sentence": "The successful bidder must present to the Contracting Officer, prior to award, evidence of general liability insurance without any exclusionary clauses for asbestos that would void the general liability coverage.",
+      "region": "base / middle \u2014 C.6 insurance (beyond 50K)"
+    },
+    {
+      "id": "A06",
+      "document_id": "1f7ff76547504ed68313baf2f328341f",
+      "category": "admin",
+      "sentence": "In the case of a contract for general construction, the contractor will not pay more than 85% of the amount paid by the government to it to firms that are not certified SDVOSBs",
+      "region": "base / middle \u2014 C.9 limitations on subcontracting (beyond 50K)"
+    },
+    {
+      "id": "A07",
+      "document_id": "1f7ff76547504ed68313baf2f328341f",
+      "category": "submission",
+      "sentence": "Submit signed and dated offers to the office specified in this solicitation at or before the exact time specified in this solicitation.",
+      "region": "base / late \u2014 Section E 52.212-1 instructions (beyond 50K)"
+    },
+    {
+      "id": "A08",
+      "document_id": "1f7ff76547504ed68313baf2f328341f",
+      "category": "evaluation",
+      "sentence": "A Technical Capability Statement (maximum of five (5) pages) demonstrating the vendors ability to meet all requirements of the Statement of Work without additional cost to the Government in manpower or resources.",
+      "region": "base / late \u2014 Section E 52.212-2 Factor 1 (beyond 50K)"
+    },
+    {
+      "id": "A09",
+      "document_id": "1f7ff76547504ed68313baf2f328341f",
+      "category": "evaluation",
+      "sentence": "Active New Jersey Department of Labor Asbestos Abatement Contractor License.",
+      "region": "base / late \u2014 Section E 52.212-2 Factor 1 license list (beyond 50K)"
+    },
+    {
+      "id": "A10",
+      "document_id": "1f7ff76547504ed68313baf2f328341f",
+      "category": "evaluation",
+      "sentence": "Proof of current Workers' Compensation Insurance and Commercial General Liability Insurance.",
+      "region": "base / late \u2014 Section E 52.212-2 Factor 1 license list (beyond 50K)"
+    },
+    {
+      "id": "A11",
+      "document_id": "1f7ff76547504ed68313baf2f328341f",
+      "category": "evaluation",
+      "sentence": "A statement confirming the Contractor's ability to meet the emergency response times specified in the Statement of Work.",
+      "region": "base / late \u2014 Section E 52.212-2 Factor 1 (beyond 50K)"
+    },
+    {
+      "id": "A12",
+      "document_id": "1f7ff76547504ed68313baf2f328341f",
+      "category": "evaluation",
+      "sentence": "A staffing plan describing how demolition and asbestos abatement services to include emergency will be provided on an as-needed basis.",
+      "region": "base / late \u2014 Section E 52.212-2 Factor 1 (beyond 50K)"
+    },
+    {
+      "id": "A13",
+      "document_id": "1f7ff76547504ed68313baf2f328341f",
+      "category": "evaluation",
+      "sentence": "A waste transportation and disposal plan for asbestos-containing materials that complies with all applicable New Jersey and Federal regulations.",
+      "region": "base / late \u2014 Section E 52.212-2 Factor 1 (beyond 50K)"
+    },
+    {
+      "id": "A14",
+      "document_id": "1f7ff76547504ed68313baf2f328341f",
+      "category": "past_performance",
+      "sentence": "The Government will evaluate the Offeror's past performance based on quality of workmanship, reliability of service, compliance with contract requirements, timeliness of performance, and customer satisfaction.",
+      "region": "base / late \u2014 Section E 52.212-2 Factor 2 (beyond 50K)"
+    },
+    {
+      "id": "A15",
+      "document_id": "1f7ff76547504ed68313baf2f328341f",
+      "category": "pricing",
+      "sentence": "Vendor shall complete the unit price column of line-item table in the attached price evaluation sheet.",
+      "region": "base / late \u2014 Section E 52.212-2 Factor 3 price (beyond 50K)"
+    },
+    {
+      "id": "A16",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "All work completed under this contract shall comply with applicable Infection Control requirements and the New Jersey Administrative CodeA (NJAC) 5:23-8, Asbestos Hazard Abatement Subcode, and NJAC 12:120 governing asbestos abatement, licensing, and permitting requirements.",
+      "region": "Notice description \u2014 2.3 Scope"
+    },
+    {
+      "id": "A17",
+      "document_id": "notice_description",
+      "category": "admin",
+      "sentence": "No work outside the defined Statement of Work (SOW) shall be performed without written authorization from the Contracting Officer (CO).",
+      "region": "Notice description \u2014 2.3 Scope"
+    }
+  ]
+}

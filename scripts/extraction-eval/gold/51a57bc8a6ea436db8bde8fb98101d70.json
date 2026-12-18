@@ -1,0 +1,184 @@
+{
+  "notice_id": "51a57bc8a6ea436db8bde8fb98101d70",
+  "solicitation_number": "PANNGB-26-P-0000-037375",
+  "label": "OKARNG Flight Line & Vehicular Fire Extinguisher Inspection/Repair",
+  "notice_type": "Presolicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "f983eec61aa619aa2cbe37f6958d2e7ea84bcc19d6463e18fe273715a1a676ac",
+      "chars": 21626
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "0879fef5a4d0b16661af9262508d21ea68a9b5e79897c1ca37467ffff73817c0",
+      "chars": 534
+    },
+    {
+      "document_id": "8c3c3a2978864f4c80ef667845819cf4",
+      "filename": "PERFORMANCE+WORK+STATEMENT-SAAO+FIRE+CARTS+and+VEH+FIRE+EXT-V2.docx",
+      "sha256": "940d31127b213c662bcbbe4b95b13a1ede6b5881fc7009f6665ab51711c810c9",
+      "chars": 21636
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "1.3 Period of Performance (PoP): The Period of Performance shall be 1 Base Year of 12 months and 4 (four) 12-month option years.",
+      "region": "Notice SOW text @ 4%"
+    },
+    {
+      "id": "A03",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "1.4.1.3 The contractor’s employees shall become familiar with and obey the regulations of the installation; including fire, traffic, safety and security regulations while on the installation.",
+      "region": "Notice SOW text @ 12%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The contractor shall ensure compliance with all regulations and orders of the installation, which may affect performance.",
+      "region": "Notice SOW text @ 15%"
+    },
+    {
+      "id": "A06",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "The contractor shall ensure compliance with all personal identity verification requirements as directed by Department of Defense (DoD), Headquarters Department of Army (HQDA) and/or local policy (see PWS 6.0).",
+      "region": "Notice SOW text @ 24%"
+    },
+    {
+      "id": "A07",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "1.4.6 Physical Security: The contractor shall safeguard all Government property provided for contractor use.",
+      "region": "Notice SOW text @ 32%"
+    },
+    {
+      "id": "A08",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "At these meetings, the KO will apprise the contractor of how the Government views the contractor’s performance and the contractor shall apprise the Government of problems, if any, being experienced.",
+      "region": "Notice SOW text @ 35%"
+    },
+    {
+      "id": "A09",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "1.4.9 Contract Manager (CM): The contactor shall designate a CM who shall ensure performance under this contract.",
+      "region": "Notice SOW text @ 36%"
+    },
+    {
+      "id": "A10",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The CM shall work through the COR to resolve issues, receive technical instructions, and ensure adequate performance of services.",
+      "region": "Notice SOW text @ 38%"
+    },
+    {
+      "id": "A11",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The CM shall ensure contractor employees understand that services performed outside the scope of the contract are performed wholly at the expense of the contractor.",
+      "region": "Notice SOW text @ 40%"
+    },
+    {
+      "id": "A12",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "The contractor’s status as a “contractor” shall be predominantly displayed in all correspondence types (to include signature blocks on e-mail) and dealings with Government or non-Government entities.",
+      "region": "Notice SOW text @ 43%"
+    },
+    {
+      "id": "A13",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "The badges shall have the company name, employee name and the word “contractor” displayed.",
+      "region": "Notice SOW text @ 44%"
+    },
+    {
+      "id": "A14",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "The contractor shall take appropriate action, up to and including termination, against employees or subcontractors that violate the US Government policy as described at FAR 22.17.",
+      "region": "Notice SOW text @ 47%"
+    },
+    {
+      "id": "A16",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The contractor shall instruct employees in utilities conservation practices.",
+      "region": "Notice SOW text @ 71%"
+    },
+    {
+      "id": "A17",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "5.1 Complete the required inspection of all cart and handheld fire extinguishers submitted to the contractor by the government in accordance with NFPA 10 and/or the manufactures inspection criteria and/or specifications.",
+      "region": "Notice SOW text @ 73%"
+    },
+    {
+      "id": "A18",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "5.2.3 The Contractor shall report the required information annually by October 31, for services performed under this contract during the preceding Government fiscal year (October 1-September 30).",
+      "region": "Notice SOW text @ 78%"
+    },
+    {
+      "id": "A19",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The contractor shall provide a quote of materials cost and labor costs to repair any fire extinguisher not meeting the inspection criteria outlined in 5.1 or the NFPA 10.",
+      "region": "Notice SOW text @ 93%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "If interested please contact POCs below. A soliciation will be sent to interested parties after this pre-soliciation notice closes.",
+      "region": "Notice description @ 0%"
+    },
+    {
+      "id": "A22",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "1.1 Scope: The contractor shall provide all personnel, equipment, tools, materials, supervision, and quality control necessary, except as specified in Paragraph 3.0 as Government Furnished, to perform Inspection and/or Repair Services of the Amerex 125lb Cart Type Fire Extinguisher and various manufactured handheld vehicle mounted Fire Extinguishers, as defined in this PWS.",
+      "region": "Notice SOW text @ 1%"
+    },
+    {
+      "id": "A23",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The contractor shall provide services between the hours of 0800-1600 on Tuesday thru Thursday, except on recognized US holidays or when the Government facility/installation is closed due to local or national emergencies, administrative closings, or similar Government-directed facility/installation closings.",
+      "region": "Notice SOW text @ 5%"
+    },
+    {
+      "id": "A24",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "The contractor and all associated subcontractor employees shall provide all information required for background checks to meet installation access requirements to be accomplished by installation Provost Marshal Office, Director of Emergency Services, or Security Office.",
+      "region": "Notice SOW text @ 23%"
+    },
+    {
+      "id": "A25",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The physical property shall not be removed from the Government facility without prior written approval from the Contracting Officer.",
+      "region": "Notice SOW text @ 69%"
+    }
+  ]
+}

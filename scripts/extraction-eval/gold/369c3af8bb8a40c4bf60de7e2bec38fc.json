@@ -1,0 +1,195 @@
+{
+  "notice_id": "369c3af8bb8a40c4bf60de7e2bec38fc",
+  "solicitation_number": "1232SA26Q0932",
+  "label": "Janitorial Services",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "b9a1a7f821c88fee26231caf0627c104ed941e3152f9726c04c040f049f27e73",
+      "chars": 34971
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "2b2d4061b61f43aeace119a9c591d5445b0171d8aaa8bfc17a53c958e62ba5ae",
+      "chars": 986
+    },
+    {
+      "document_id": "36b4c38b4beb461f843b231f47814de2",
+      "filename": "Attachment+1_Solicitation+Terms+and+Conditions_1232SA26Q0932.pdf",
+      "sha256": "302846e8163825da3408591526d852a6b258c8deef31bdc112262ec041787586",
+      "chars": 34973
+    },
+    {
+      "document_id": "5988b27c748646d8a1baa035db9dadee",
+      "filename": "Attachment+2_SOW_1232SA26Q0932.pdf",
+      "sha256": "12ac11389ea65c609564e21807916a3ebc25940c9014846ad99faa3fa7a0b644",
+      "chars": 31774
+    },
+    {
+      "document_id": "aa3cf184015c4f74ae787f0723073fd4",
+      "filename": "Attachment+3_Wage+Rates_1232SA26Q0932.pdf",
+      "sha256": "b0553dda39bd4a6d2cbdec0d31853889c6395d5c217659e62ca2d832a8035f36",
+      "chars": 29837
+    },
+    {
+      "document_id": "cfa6fa2854784770a4747f9914e80266",
+      "filename": "1449_1232SA26Q0932.pdf",
+      "sha256": "6539fe7ef1168fb019ef8db29971c8c1f7d99cd4172527e8ebf741d2ca893d71",
+      "chars": 4749
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_sow",
+      "category": "submission",
+      "sentence": "Responses must include a detailed description of the capability to perform the required Janitorial Services,\nqualifications, and relevant experience.",
+      "region": "Notice SOW text @ 6%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "The contractor will receive a copy of the modification and a ‘‘Contractor Release of\nClaims’’ and will be required to provide a signature on both forms.",
+      "region": "Notice SOW text @ 33%"
+    },
+    {
+      "id": "A05",
+      "document_id": "notice_sow",
+      "category": "submission",
+      "sentence": "Quoters are\nadvised that a quotation may exceed the requirements, but the government is not requesting or accepting\nalternate quotes, each response must respond to the solicitation requirement, stated in this RFQ.",
+      "region": "Notice SOW text @ 76%"
+    },
+    {
+      "id": "A08",
+      "document_id": "5988b27c748646d8a1baa035db9dadee",
+      "category": "technical",
+      "sentence": "The Contractor shall maintain the following:\nThe USNA facility (Washington DC) consists of approximately 34,866 SF of area that needs\ncleaning and South Farm (Beltsville MD) consists of approximately 720 SF of area that needs\ncleaning for a total of approximately 35,586 SF of area.",
+      "region": "Attachment+2_SOW_1232SA26Q0932.pdf @ 8%"
+    },
+    {
+      "id": "A09",
+      "document_id": "5988b27c748646d8a1baa035db9dadee",
+      "category": "technical",
+      "sentence": "Soiled or torn\ntrash receptacle liners shall be replaced with new liners.",
+      "region": "Attachment+2_SOW_1232SA26Q0932.pdf @ 15%"
+    },
+    {
+      "id": "A11",
+      "document_id": "5988b27c748646d8a1baa035db9dadee",
+      "category": "technical",
+      "sentence": "Buffing/Burnish floors twice a month\n4.2.6 Ensure that when furniture or equipment must be moved, no chairs, wastepaper baskets,\nor other similar items are stacked on desks, tables, windowsills, laboratory benches, or\nother stationary equipment.",
+      "region": "Attachment+2_SOW_1232SA26Q0932.pdf @ 25%"
+    },
+    {
+      "id": "A12",
+      "document_id": "5988b27c748646d8a1baa035db9dadee",
+      "category": "technical",
+      "sentence": "Entrance mats shall be\nvacuumed daily and office spaces vacuumed weekly.",
+      "region": "Attachment+2_SOW_1232SA26Q0932.pdf @ 30%"
+    },
+    {
+      "id": "A13",
+      "document_id": "5988b27c748646d8a1baa035db9dadee",
+      "category": "technical",
+      "sentence": "If the toilet is beyond plunging or\nnormal janitorial duties, the contractor shall notify the COR for building\nmaintenance to repair.",
+      "region": "Attachment+2_SOW_1232SA26Q0932.pdf @ 38%"
+    },
+    {
+      "id": "A14",
+      "document_id": "5988b27c748646d8a1baa035db9dadee",
+      "category": "technical",
+      "sentence": "After cleaning the glass, there shall be no traces of film,\ndirt, smudges, water, or other foreign matter.",
+      "region": "Attachment+2_SOW_1232SA26Q0932.pdf @ 42%"
+    },
+    {
+      "id": "A15",
+      "document_id": "5988b27c748646d8a1baa035db9dadee",
+      "category": "technical",
+      "sentence": "4.5.8 Restock Common Areas: The contractor shall restock all supplies suitable for the\ndispensers located in the common areas, for example, roll towels for a roll towel\ndispenser.",
+      "region": "Attachment+2_SOW_1232SA26Q0932.pdf @ 49%"
+    },
+    {
+      "id": "A17",
+      "document_id": "5988b27c748646d8a1baa035db9dadee",
+      "category": "technical",
+      "sentence": "5.3.5 All defective government furnished property/equipment shall be reported to\nthe COR immediately upon discovery or notification.",
+      "region": "Attachment+2_SOW_1232SA26Q0932.pdf @ 68%"
+    },
+    {
+      "id": "A18",
+      "document_id": "5988b27c748646d8a1baa035db9dadee",
+      "category": "technical",
+      "sentence": "If a piece of equipment needs repair and\nis determined unsafe by the COR, the Contractor shall immediately stop\nusing the equipment.",
+      "region": "Attachment+2_SOW_1232SA26Q0932.pdf @ 75%"
+    },
+    {
+      "id": "A19",
+      "document_id": "5988b27c748646d8a1baa035db9dadee",
+      "category": "technical",
+      "sentence": "Training shall be provided prior to the start of employment or working on site at USNA.",
+      "region": "Attachment+2_SOW_1232SA26Q0932.pdf @ 82%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_sow",
+      "category": "submission",
+      "sentence": "Quotes are due no later than 1:00 pm Eastern Daylight Time on Monday, August 24, 2026. Quotes must be\nsubmitted electronically, e-mailed to frank.palmer@usda.gov; no faxed or hard copy quotes are allowed.",
+      "region": "Notice SOW text @ 6%"
+    },
+    {
+      "id": "A22",
+      "document_id": "notice_sow",
+      "category": "submission",
+      "sentence": "All technical questions or questions regarding\nthe Statement of Work must be submitted by email only to frank.palmer@usda.gov. The final day for\nquestion submission is 10:00 am Eastern Daylight Time on Tuesday, August 11, 2026.",
+      "region": "Notice SOW text @ 79%"
+    },
+    {
+      "id": "A23",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Vendors are required to be active and registered in the System for Award Management at www.sam.gov\nwhen submitting a quote and at time of award (FAR 52.204-7(b)(1)).",
+      "region": "Notice SOW text @ 3%"
+    },
+    {
+      "id": "A24",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "To invoice, a vendor must first enroll in the Invoice Processing Platform (IPP) by visiting\nhttps://www.ipp.gov. Once enrolled, all invoices must be submitted electronically through IPP.",
+      "region": "Notice SOW text @ 45%"
+    },
+    {
+      "id": "A25",
+      "document_id": "notice_sow",
+      "category": "pricing",
+      "sentence": "The Government intends to make one award from this solicitation. Therefore, to be considered responsive,\ncontractors must submit pricing for all items.",
+      "region": "Notice SOW text @ 50%"
+    },
+    {
+      "id": "A26",
+      "document_id": "notice_sow",
+      "category": "evaluation",
+      "sentence": "In accordance with FAR 12.203 Evaluation, the Government will award a Firm-Fixed Price\ncontract from this solicitation to the responsible quoter based on a comparative evaluation.",
+      "region": "Notice SOW text @ 76%"
+    },
+    {
+      "id": "A27",
+      "document_id": "notice_sow",
+      "category": "past_performance",
+      "sentence": "Provide a list of at least three (3) projects similar in type, complexity, and magnitude completed within the\nlast three (3) years.",
+      "region": "Notice SOW text @ 62%"
+    }
+  ]
+}

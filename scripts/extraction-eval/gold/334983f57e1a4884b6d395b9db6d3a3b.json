@@ -1,0 +1,163 @@
+{
+  "notice_id": "334983f57e1a4884b6d395b9db6d3a3b",
+  "solicitation_number": "70Z08026P21079B00",
+  "label": "MATTING, FLOOR",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "2f3c6c9c3e40604fef28c35104c4f2258ea69a9273f89145171fd36f35cf471f",
+      "chars": 6922
+    },
+    {
+      "document_id": "9f18adb7bc354a72b8108bb7a4ba57d9",
+      "filename": "MIL-STD-2073.pdf",
+      "sha256": "25401a2388a2a5b8fac2502a7aeadf4d25a258600405c2cad95bd49c81974432",
+      "chars": 747
+    },
+    {
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "filename": "52.212-3+01+OCT+25+%281%29.docx",
+      "sha256": "f8adb124f8c868d888589850ff2d124427affcf888b004b67a7f86150498d647",
+      "chars": 48832
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "*****DO NOT SUBMIT QUOTE IF YOU CANNOT MEET THE PACKAGING REQUIREMENTS WITHIN THIS SOLICITATION.",
+      "region": "Notice description @ 16%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "(g) A copy of the approved waiver, if a waiver has already been granted, or the waiver request, if a waiver has been applied for, shall be attached to the bid or proposal",
+      "region": "Notice description @ 56%"
+    },
+    {
+      "id": "A06",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "admin",
+      "sentence": "If the Offeror has not completed the annual representations and certifications electronically, the Offeror shall complete only paragraphs (c) through (v) of this provision.",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 1%"
+    },
+    {
+      "id": "A07",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "admin",
+      "sentence": "[Complete only if the offeror represented itself as an SDVOSB concern in paragraph (c)(3) of this provision.] [The offeror shall enter the name and unique entity identifier of each party to the joint venture: ____________.]",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 29%"
+    },
+    {
+      "id": "A10",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "admin",
+      "sentence": "(ii) The Offeror shall list as foreign end products those end products manufactured in the United States that do not qualify as domestic end products.",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 40%"
+    },
+    {
+      "id": "A11",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "evaluation",
+      "sentence": "(4) The Government will evaluate offers in accordance with the policies and procedures of FAR part  25.",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 42%"
+    },
+    {
+      "id": "A16",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "admin",
+      "sentence": "(i) If the offeror does not certify to the conditions in paragraph (k)(1) or (k)(2) and the Contracting Officer did not attach a Service Contract Labor Standards wage determination to the solicitation, the offeror shall notify the Contracting Officer as soon as possible; and",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 72%"
+    },
+    {
+      "id": "A18",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "admin",
+      "sentence": "(1) The offeror shall e-mail questions concerning sensitive technology to the Department of State at CISADA106@state.gov.",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 78%"
+    },
+    {
+      "id": "A20",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "admin",
+      "sentence": "(3) If the Offeror checked \"does\" in paragraphs (t)(2)(i) or (t)(2)(ii) of this provision, respectively, the Offeror shall provide the publicly accessible website(s) where greenhouse gas emissions and/or reduction goals are reported:____________.",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 92%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "INDIVIDUALLY PACKAGED IN ACCORDANCE WITH MILSTD-2073-1E METHOD 10, CUSHIONED AND PACKED IN AN APPROPRIATELY SIZED ASTM-D5118 SINGLE-WALL FIBERBOARD BOX.",
+      "region": "Notice description @ 6%"
+    },
+    {
+      "id": "A22",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "MARKING IAW MIL-STD-129R EXCEPT BAR CODED IAW ISO/IEC-16388-2007, CODE 39 SYMBOLOGY.",
+      "region": "Notice description @ 10%"
+    },
+    {
+      "id": "A23",
+      "document_id": "notice_description",
+      "category": "pricing",
+      "sentence": "IF VENDORS CANNOT INDIVIDUALLY PACKAGE, PACK, MARK AND BAR-CODE AS REQUIRED VENDORS MAY USE A THIRD PARTY TO PACKAGE ITEMS AS REQUIRED IF NECESSARY. PROVIDE ADDITIONAL COST WITH QUOTATION.",
+      "region": "Notice description @ 11%"
+    },
+    {
+      "id": "A24",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "Brand Name part is mandatory to be considered for award, offers of &ldquo;equal&rdquo; products must meet the salient physical, functional, or performance characteristic specified in this solicitation and USCG will determine if alternate part is acceptable.",
+      "region": "Notice description @ 19%"
+    },
+    {
+      "id": "A25",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "Delivery shall be F.O.B. Destination to USCG Surface Forces Logistics Center, 2401 Hawkins Point Road, Baltimore MD 21126, Mark for: Receiving Room Bldg. 88.",
+      "region": "Notice description @ 23%"
+    },
+    {
+      "id": "A26",
+      "document_id": "notice_description",
+      "category": "evaluation",
+      "sentence": "The U.S. Coast Guard intends to award on an all or none basis to a responsible offeror whose offer conforming to the solicitation will be the most advantageous to the Government. Award will be lowest price technically acceptable.",
+      "region": "Notice description @ 34%"
+    },
+    {
+      "id": "A27",
+      "document_id": "notice_description",
+      "category": "admin",
+      "sentence": "Companies must have valid DUNS numbers and be registered with SYSTEMS FOR AWARD MANAGEMENT (www.sam.gov) and shall provide the company Tax Information Number (TIN) with their offer.",
+      "region": "Notice description @ 40%"
+    },
+    {
+      "id": "A28",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "The closing date and time for receipt of quote is August 5th,2026, at 10:00 am Eastern Standard Time",
+      "region": "Notice description @ 42%"
+    },
+    {
+      "id": "A29",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "FAR 52.212-3, Offeror Representations and Certifications-Commercial Items (Oct 2025) with Alternate I, Offeror(s) must include a completed copy of FAR 52.212-3 with their quote.",
+      "region": "Notice description @ 62%"
+    }
+  ]
+}

@@ -1,0 +1,195 @@
+{
+  "notice_id": "1f0d82de740d420b8bdf45142113fd14",
+  "solicitation_number": "36C24826R0121",
+  "label": "V231--FY26: Self-Care Housing (HAS)",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "ac0de16732d0aa095ec6ddf1b450af3843847a43dd31d752e80c4078daba5f14",
+      "chars": 6135
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "deba399b6b595e0ecc717968db8bb4ad106233ed888603aedf3c78a4fadbda67",
+      "chars": 6199
+    },
+    {
+      "document_id": "0589ee0c0ee249ee8487de8208e7c6d7",
+      "filename": "Combined+Synopsis+Description+RFP+36C24826R0121.docx",
+      "sha256": "c054a10e3d9b5d17467640cf3cedc572b82b45a897963ee557df24abdfdc78a2",
+      "chars": 6139
+    },
+    {
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "filename": "RFP+Self+Care+Housing+36C24826R0121.docx",
+      "sha256": "4ad19e2be94f609c05e0dafa17322b1025f227c79ef3856b454da0300e7fb127",
+      "chars": 147244
+    },
+    {
+      "document_id": "8fdbb79509f6494a942c7dbe8e76ae2d",
+      "filename": "36C24826R0121_1.docx",
+      "sha256": "90eac57f5d612dd84b22f0196708911e4ebdb382e450b7429343da5ff68dda40",
+      "chars": 1136
+    },
+    {
+      "document_id": "e329c02cb756406b936f21bdf16fc83a",
+      "filename": "ATTACHMENT+1+PAST+PERFORMANCE+QUESTIONAIRE+RFP+36C24826R0121.docx",
+      "sha256": "9401738b1c5d220ce2907e749ad352d68fb03ffe06633b724dea5c36a1653f45",
+      "chars": 5491
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_sow",
+      "category": "submission",
+      "sentence": "TERMS and CONDITIONS STATEMENT:  To facilitate the award process, all proposals must include a statement regarding the terms and conditions herein as follows:",
+      "region": "Notice SOW text @ 76%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "E-MAIL PROPOSALS: All proposals shall be sent by e-mailed to Kim Tucker, Contracting Officer, Network Contracting Office 8 (NCO 8) at Kim.Tucker1@va.gov and to Harjinder Singh, Contracting Specialist at harjinder.singh1@va.gov.",
+      "region": "Notice description @ 58%"
+    },
+    {
+      "id": "A03",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "admin",
+      "sentence": "GOVERNMENT INVOICE ADDRESS:  All Invoices from the contractor shall be submitted electronically in accordance with VAAR Clause 852.232-72 Electronic Submission of Payment Requests.",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 5%"
+    },
+    {
+      "id": "A04",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "technical",
+      "sentence": "For the period, Friday through Saturday, there shall be a guaranteed availability of 3 rooms per night with an option to reserve additional rooms as needed.",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 15%"
+    },
+    {
+      "id": "A05",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "technical",
+      "sentence": "Rooms not cleaned within 30 minutes of veteran’s check-in, shall have accommodations (and transportation if required) made by hotel staff at the hotel’s expense to find another available room in their facility or a same class hotel or better within a five (5) mile radius.",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 16%"
+    },
+    {
+      "id": "A07",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "technical",
+      "sentence": "(2)  Telephone service shall be equipped with voice messaging system or front desk message service.",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 21%"
+    },
+    {
+      "id": "A08",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "technical",
+      "sentence": "The plan shall be re-evaluated annually and revised as necessary with a copy provided to the Contracting Office or Contracting Officer’s Representative (COR).",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 23%"
+    },
+    {
+      "id": "A15",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "admin",
+      "sentence": "(d) The offeror shall post the information in paragraphs (c)(1)(i) through (c)(1)(iv) of this provision in FAPIIS as required through maintaining an active registration in the System for Award Management, which can be accessed via https://www.sam.gov (see 52.204-7).",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 72%"
+    },
+    {
+      "id": "A16",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "submission",
+      "sentence": "Offeror’s Proposal SHALL NOT exceed 60 pages in total",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 79%"
+    },
+    {
+      "id": "A17",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "submission",
+      "sentence": "Offerors shall submit only those pages that require fill-in.",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 83%"
+    },
+    {
+      "id": "A20",
+      "document_id": "e329c02cb756406b936f21bdf16fc83a",
+      "category": "past_performance",
+      "sentence": "The entire questionnaire should be forwarded to your previous clients for completion and clients shall directly return the cover sheet and questionnaire to Kim Tucker at e-mail address: Kim.Tucker1@va.gov",
+      "region": "ATTACHMENT+1+PAST+PERFORMANCE+QUESTIONAIRE+RFP+36C24826R0121.docx @ 3%"
+    },
+    {
+      "id": "A21",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "admin",
+      "sentence": "To be eligible for award, you must possess a valid and Active SAM registration at the time proposals are due and at the time of award.",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 76%"
+    },
+    {
+      "id": "A22",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "pricing",
+      "sentence": "The offeror agrees to hold the prices in its offer firm for 90 calendar days from the date specified for receipt of offers.",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 76%"
+    },
+    {
+      "id": "A23",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "submission",
+      "sentence": "One electronic copy (email) of all sections of the Proposal (Technical, Past Performance, and Price) shall be submitted to the Contract Officer via email to Kim.Tucker1@va.gov on or before the Due Date/Time shown in Block Eight (8) (page 1 of the SF 1449 document).",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 78%"
+    },
+    {
+      "id": "A24",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "past_performance",
+      "sentence": "The Offeror shall provide a description of at least three (3) and not more than five (5) separate and recent (completed within the last 3 years or currently in progress) and relevant client references for which the offeror has provided comparable services to those described in the Performance Work Statement (PWS).",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 81%"
+    },
+    {
+      "id": "A25",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "pricing",
+      "sentence": "SECTION B.2 - PRICE/COST SCHEDULE:  Complete pricing for all Contract Line Items (CLINS) for the Base and all option years.",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 83%"
+    },
+    {
+      "id": "A26",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "submission",
+      "sentence": "All requests for information (RFI) concerning this solicitation shall be received no later than 7 calendar days after the solicitation is released.",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 83%"
+    },
+    {
+      "id": "A27",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "evaluation",
+      "sentence": "Appropriate consideration will be given to the following three (3) evaluation factors: Technical Capability (with Sub-Factors), Past Performance and Price.",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 86%"
+    },
+    {
+      "id": "A28",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "evaluation",
+      "sentence": "The Government will evaluate proposals using the comparative evaluation process, where proposals will be compared to one another to determine which provides the best benefit to the Government.",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 88%"
+    },
+    {
+      "id": "A29",
+      "document_id": "617a13a7e7e945cfae3186667b2460b1",
+      "category": "pricing",
+      "sentence": "Quoters must price only the base and option periods specified in the contract line item numbers (LINs) and shall not submit a price for the potential six-month extension of services under FAR 52.217-8.",
+      "region": "RFP+Self+Care+Housing+36C24826R0121.docx @ 89%"
+    }
+  ]
+}

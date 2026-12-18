@@ -1,0 +1,157 @@
+{
+  "notice_id": "4a176d4a2eff4895b7f6a430b909e5f6",
+  "solicitation_number": "SPMYM226Q7615",
+  "label": "BRUSH PLATING SOLUTION",
+  "notice_type": "Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "5b9afa1fd554a60b77671afc7ff1397b8e7b80100824544836940c822a3d7ce0",
+      "chars": 1426
+    },
+    {
+      "document_id": "1073f6f217684c36990e496e69d4f365",
+      "filename": "Solicitation+SPMYM226Q7615.pdf",
+      "sha256": "f7e8b9177e28c1f866381e40ca2a4d54cf162e08395df1fa10809ff4cc0e2ea8",
+      "chars": 173877
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A02",
+      "document_id": "1073f6f217684c36990e496e69d4f365",
+      "category": "admin",
+      "sentence": "The contractor shall self-register\nat the web site: https://piee.eb.mil.",
+      "region": "Solicitation+SPMYM226Q7615.pdf @ 2%"
+    },
+    {
+      "id": "A03",
+      "document_id": "1073f6f217684c36990e496e69d4f365",
+      "category": "technical",
+      "sentence": "DLAD Proc Note C02 Manufacturing Phase -Out or Discontinuation of Production, Diminishing\nSources, and Obsolete Materials or Components (DEC 2016) (Sep 2025)\nThe contractor shall notify the contracting officer immediately upon determining the unavailability of obsolete materials or components.",
+      "region": "Solicitation+SPMYM226Q7615.pdf @ 6%"
+    },
+    {
+      "id": "A04",
+      "document_id": "1073f6f217684c36990e496e69d4f365",
+      "category": "technical",
+      "sentence": "The preservation, packaging, and packing of hazardous materials shall be in accordance with the requirements of one of the regulations listed\nbelow, depending upon the mode of shipment.",
+      "region": "Solicitation+SPMYM226Q7615.pdf @ 8%"
+    },
+    {
+      "id": "A05",
+      "document_id": "1073f6f217684c36990e496e69d4f365",
+      "category": "technical",
+      "sentence": "All non-manufactured wood utilized in wood pallets and wood containers\nshall be heat treated to a minimum core temperature of 56 degrees centigrade for 30 minutes and certified by an\naccredited agency recognized by the American Lumber Standards Committee (ALSC).",
+      "region": "Solicitation+SPMYM226Q7615.pdf @ 9%"
+    },
+    {
+      "id": "A07",
+      "document_id": "1073f6f217684c36990e496e69d4f365",
+      "category": "technical",
+      "sentence": "The Contractor shall not tender for acceptance materials and services required to be replaced or corrected\nwithout disclosing the former requirement for replacement or correction, and, when required, shall disclose the corrective action taken.",
+      "region": "Solicitation+SPMYM226Q7615.pdf @ 17%"
+    },
+    {
+      "id": "A11",
+      "document_id": "1073f6f217684c36990e496e69d4f365",
+      "category": "admin",
+      "sentence": "If this contract is completely or partially terminated, the records relating to the work terminated shall\nbe made available for 3 years after any resulting final termination settlement.",
+      "region": "Solicitation+SPMYM226Q7615.pdf @ 37%"
+    },
+    {
+      "id": "A15",
+      "document_id": "1073f6f217684c36990e496e69d4f365",
+      "category": "submission",
+      "sentence": "The Offeror shall submit the label with the Material Safety Data Sheet being furnished under the Hazardous Material\nIdentification and Material Safety Data clause of this contract.",
+      "region": "Solicitation+SPMYM226Q7615.pdf @ 52%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "IN ORDER TO BE DEEMED RESPONSIVE, THE SOLICITATION MUST BE COMPLETED IN ITS ENTIRETY , AND MUST INCLUDE THE FOLLOWING: \n\n 1. Fill out box 17A, then Read box 28 and sign page 1 boxes 30 a, b, and c.\n\n 2. Provide your cage code. \n\n 3. Please quote FOB Destination Bremerton, WA. \n\n 4. Annotate the lead time.\n\n 5. Annotate the name of the manufacturer, and the products country of manufacturing .\n\n 6. Return this information with your quote.",
+      "region": "Notice description @ 20%"
+    },
+    {
+      "id": "A22",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "FOR YOUR BID TO BE DEEMED RESPONSIVE, A SIGNED AND COMPLETED SOLICITATION MUST BE SUBMITTED VIA EMAIL OR FAX. ENSURE YOU CHECK APPLICABLE BOXES IN CLAUSE 52.204-24 (2)(d) (1) and (2).\n\n EMAIL: jack.edwards@dla.mil",
+      "region": "Notice description @ 85%"
+    },
+    {
+      "id": "A23",
+      "document_id": "notice_description",
+      "category": "admin",
+      "sentence": "In order to be considered for award, if the contractor (awardee) is required to implement NIST SP 800-171, the contractor (awardee) shall have a current assessment as detailed in DFARS 252.204-7019 (I.E., not more than 3 years old unless a lesser time is specified in the solicitation)\n\n **Items deemed to be Commercial Off The Shelf (COTS) are exempt from NIST SP 800-171 requirement. Must identify and provide information to contracting officer on bid during solicitation period**",
+      "region": "Notice description @ 51%"
+    },
+    {
+      "id": "A24",
+      "document_id": "1073f6f217684c36990e496e69d4f365",
+      "category": "admin",
+      "sentence": "The contractor shall utilize the electronic invoicing upon delivery of supplies indicated herein. Invoice may be submitted not more than one every two\nweeks. Invoices must be submitted electronically using Wide Area Work Flow (WAWF) - Receipt and Acceptance.",
+      "region": "Solicitation+SPMYM226Q7615.pdf @ 2%"
+    },
+    {
+      "id": "A25",
+      "document_id": "1073f6f217684c36990e496e69d4f365",
+      "category": "admin",
+      "sentence": "Any new contractor, vendor or supplier requesting base\naccess will be required to obtain a Defense Biometric Identification System (DBIDS) credential.",
+      "region": "Solicitation+SPMYM226Q7615.pdf @ 2%"
+    },
+    {
+      "id": "A26",
+      "document_id": "1073f6f217684c36990e496e69d4f365",
+      "category": "technical",
+      "sentence": "HAZARDOUS MATERIAL AND MATERIAL SAFETY DATA\nSHEETS TO BE SUPPLIED BY THE CONTRACTOR TO THE\nGOVERNMENT AT NO ADDITIONAL COST PER OSHA\nFORM 2",
+      "region": "Solicitation+SPMYM226Q7615.pdf @ 5%"
+    },
+    {
+      "id": "A27",
+      "document_id": "1073f6f217684c36990e496e69d4f365",
+      "category": "technical",
+      "sentence": "__X__ Must have a minimum of 85% shelf-life remaining (allowing for rounding to whole months) upon\nreceipt by the requiring activity.",
+      "region": "Solicitation+SPMYM226Q7615.pdf @ 6%"
+    },
+    {
+      "id": "A28",
+      "document_id": "1073f6f217684c36990e496e69d4f365",
+      "category": "admin",
+      "sentence": "(1) By submitting a quotation or offer, the contractor agrees that, when the contractor is not the manufacturer of the item, it is confirming that it\ncurrently has or will obtain before delivery and shall retain documented evidence (supply chain traceability documentation) that the item is from the\napproved manufacturer and conforms to the technical requirements. The retention period is five years after final payment under this contract.",
+      "region": "Solicitation+SPMYM226Q7615.pdf @ 5%"
+    },
+    {
+      "id": "A29",
+      "document_id": "1073f6f217684c36990e496e69d4f365",
+      "category": "technical",
+      "sentence": "Delivery On Or Before\nDelivery Date 10 Jul 2026\n100 Container Ship To\nDoDAAC: N4523A\nCountryCode: USA\nPUGET SOUND NAVAL SHIPYARD IMF\nBLDG 997 HAZ MAT, 1400 FARRAGUT AVE\nBREMERTON, WA 98314-5001",
+      "region": "Solicitation+SPMYM226Q7615.pdf @ 10%"
+    },
+    {
+      "id": "A30",
+      "document_id": "1073f6f217684c36990e496e69d4f365",
+      "category": "evaluation",
+      "sentence": "(a) The Government will award a contract resulting from this solicitation to the responsible offeror whose offer conforming to the solicitation will\nbe most advantageous to the Government, price and other factors considered. The following factors shall be used to evaluate offers:\nTECHNICAL, PRICE, PERFORMANCE",
+      "region": "Solicitation+SPMYM226Q7615.pdf @ 99%"
+    },
+    {
+      "id": "A31",
+      "document_id": "1073f6f217684c36990e496e69d4f365",
+      "category": "submission",
+      "sentence": "NOTE: OFFEROR TO COMPLETE BLOCKS 12, 17, 23, 24, AND 30.",
+      "region": "Solicitation+SPMYM226Q7615.pdf @ 2%"
+    }
+  ]
+}
