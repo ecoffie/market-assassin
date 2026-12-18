@@ -1,0 +1,63 @@
+Long Range Acquisition Forecast
+Last updated as of 29 October 2026
+Page 1 of 1
+Disclaimer: The forecast listing may not be all-inclusive and is one of many tools available to small businesses. All projected procurements are
+subject to revision or cancellation. Final decisions on the extent of competition, small business participation, estimated value, or any aspect of
+the procurement action will not be made until each procurement is initiated. The forecast data is for planning purposes, does not represent a
+pre-solicitation synopsis, does not constitute an invitation for bid or request for proposal, and is not a commitment by the government to
+purchase the desired products and services. Actual solicitation notices will be posted on https://sam.gov/ as prescribed by the Federal
+Acquisition Regulation (FAR).
+Description of Requirement NAICS Description Product or
+Service Code
+Base and All Options
+Value (Total
+Contract Value)
+Estimated
+Start Date
+Assessment of Readiness and Mission Operational
+Resources (ARMOR) 541715 DA10 TBD 12/18/2026
+JTS JTETS 541715 R499 <$60M 1/30/2027
+JTS Joint Knowledge Skills 541715 R499 >$10M 2/1/2027
+DCPH IM/IT - GSP 541512 DE01 <$10M 2/14/2027
+PMO Support Service: Technical Integration TBD DA10 TBD 2/26/2027
+JTS Trauma Support Services 541715 R499 >$30M 2/28/2027
+DCPH IHD Clinical Studies - OMNIBUS 541715 R499 <$10M 3/1/2027
+DCPH IHD IT Support - GSP 541512 DE01 <$10M 3/1/2027
+RECOMPETE OF 22C0151 JTS PANDEMIC SUPPORT 541715 R499 <$20M 3/10/2027
+JTS Cloud Storage Support 541512 DE01 <$30M 3/10/2027
+Information Technology Assurance Support Services TBD TBD $1M - $10M 3/16/2027
+DCPH AFWC Health Educator Services TO 541715 R499 <$10M 3/17/2027
+JTS IT Support 541512 DE01 <$10M 3/30/2027
+PMO Support Service: Product Management TBD DA10 TBD 3/31/2027
+USAMRIID Animal Feed and Bedding IDIQ 311119 8710 <$1M 4/1/2027
+Data and Application Management Support Services TBD TBD $1M - $10M 4/19/2027
+PMO Support Service: Human Centered Design TBD DA10 TBD 4/30/2027
+DHA ONMIBUS Small Business on-ramp 541714 AN14 $10B 5/18/2027
+BUSINESS OPERATIONS SUPPORT SERVICES TBD TBD $1M - $10M 8/14/2027
+MEDLOG Maint & Repair of Equipment 811210 J065 <$250M 8/15/2027
+Wet Chemistry CPRR Analyzers 334516 6630 $60-$70M 11/30/2027
+Competitive Plans Demonstration (CPD)
+Direct Health and
+Medical Insurance
+Carriers
+Q201 $100M - $250M 12/31/27
+TMEP
+Direct Health and
+Medical Insurance
+Carriers
+Q201 $1M - $10M 4/30/2028
+ADDP 4 DENTAL
+Direct Health and
+Medical Insurance
+Carriers
+Q201 $750M - $1B 4/30/2028
+TRICARE Overseas Program
+Direct Health and
+Medical Insurance
+Carriers
+Q201 $1M - $10M 8/31/2028
+DCPH Epidata 541715 R499 <$60M 10/1/2028
+Stay Connected with DHA – DHA.mil -- Follow DHA on LinkedIn
+
+-- 1 of 1 --
+
