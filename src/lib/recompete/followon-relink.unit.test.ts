@@ -1,0 +1,252 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { FindAnyResult } from './find-followon-any';
+import type { FollowOnCandidate } from './followon-match';
+import {
+  LINK_SELECT, PARENT_SELECT, pickParent, planRelink, publicRow, seededSample,
+  type Finder, type RelinkParent, type StoredLink,
+} from './followon-relink';
+
+const NOW = '2026-12-14T00:00:00.000Z';
+
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(NOW)); });
+afterAll(() => { vi.useRealTimers(); });
+
+const parent = (piid: string, extra: Partial<RelinkParent> = {}): RelinkParent => ({
+  contract_id: `CONT_AWD_${piid}`, piid, incumbent_name: 'ACME LLC', incumbent_uei: 'UEI111111111', naics_code: '541512', psc_code: 'D302',
+  awarding_agency: 'Department of the Army', awarding_sub_agency: 'Department of the Army', awarding_office: 'ACC', description: 'IT SUPPORT',
+  place_of_performance_state: 'VA', period_of_performance_start: '2021-01-01', period_of_performance_current_end: '2026-01-01',
+  total_obligation: 5_000_000, potential_total_value: 5_000_000, data_source: 'usaspending-sync', ...extra,
+});
+const link = (piid: string, predecessor: string, extra: Partial<StoredLink> = {}): StoredLink => ({
+  contract_id: `CONT_AWD_${piid}`, piid, predecessor_piid: predecessor, followon_captured_at: '2026-09-15 02:29:09+00',
+  data_source: 'usaspending_followon', awarding_sub_agency: 'Department of the Army', period_of_performance_start: '2026-02-01', ...extra,
+});
+const award = (piid: string): FollowOnCandidate => ({
+  piid, recipient_name: 'OTHER CO', recipient_uei: 'UEI222222222', start: '2026-02-01', end: '2031-01-31', amount: 9_000_000,
+  description: 'IT SUPPORT', awarding_office: 'ACC', awarding_sub_agency: 'Department of the Army', place_state: 'VA', naics_code: '541512', psc_code: 'D302',
+  source_url: `https://www.usaspending.gov/award/CONT_AWD_${piid}`,
+});
+const ok = (piid: string, outcome: 'kept' | 'lost' = 'kept'): FindAnyResult => ({ status: 'ok', outcome, award: award(piid), similarity: 0.6, family: outcome === 'kept' ? 'same_uei' : null, reasons: ['description 60%'], runner_up: null });
+const unknown = (reason = 'no candidate award in the window'): FindAnyResult => ({ status: 'ok', outcome: 'unknown', award: null, similarity: null, family: null, reasons: [reason], runner_up: null });
+const failed: FindAnyResult = { status: 'failed', error: 'HTTP 500' };
+const finderOf = (answers: Record<string, FindAnyResult>): Finder => async (p) => answers[p.piid] ?? unknown();
+
+describe('planRelink: per-row old vs new link', () => {
+  it('classifies every stored link exactly once and the counts add up', async () => {
+    const links = [
+      link('K1', 'P-KEEP'), link('C1', 'P-CHANGE'), link('R1', 'P-REMOVE'), link('U1', 'P-NOPARENT'), link('F1', 'P-FAIL'),
+    ];
+    const parents = [parent('P-KEEP'), parent('P-CHANGE'), parent('P-REMOVE'), parent('P-FAIL')];
+    const plan = await planRelink({
+      links, parents, nowIso: NOW,
+      find: finderOf({ 'P-KEEP': ok('K1'), 'P-CHANGE': ok('NEWAWARD1', 'lost'), 'P-REMOVE': unknown(), 'P-FAIL': failed }),
+    });
+    const by = Object.fromEntries(plan.rows.map((r) => [r.old_piid, r]));
+    expect(by.K1).toMatchObject({ action: 'kept', new_piid: 'K1', new_row: null });
+    expect(by.C1).toMatchObject({ action: 'changed', new_piid: 'NEWAWARD1', new_outcome: 'lost', reason_code: 'finder_names_different_award' });
+    expect(by.C1.new_row).toMatchObject({ piid: 'NEWAWARD1', predecessor_piid: 'P-CHANGE', data_source: 'usaspending_followon_v2' });
+    expect(by.R1).toMatchObject({ action: 'removed', new_piid: null, reason_code: 'no_confident_follow_on' });
+    expect(by.U1).toMatchObject({ action: 'unresolved', reason_code: 'parent_not_in_table', new_row: null });
+    expect(by.F1).toMatchObject({ action: 'lookup_failed', reason_code: 'usaspending_lookup_failed', new_row: null });
+    const c = plan.counts;
+    expect([c.kept, c.changed, c.removed, c.unresolved, c.lookup_failed]).toEqual([1, 1, 1, 1, 1]);
+    expect(c.kept + c.changed + c.removed + c.unresolved + c.lookup_failed).toBe(c.links_total);
+    expect(c.new_links_distinct).toBe(1);
+  });
+
+  it('an outage is never read as "no follow-on": a failed lookup does not remove the link', async () => {
+    const plan = await planRelink({ links: [link('F1', 'P-FAIL')], parents: [parent('P-FAIL')], nowIso: NOW, find: finderOf({ 'P-FAIL': failed }) });
+    expect(plan.counts).toMatchObject({ removed: 0, lookup_failed: 1 });
+    expect(plan.rows[0]).toMatchObject({ action: 'lookup_failed', new_piid: null, new_row: null });
+  });
+
+  it('a search too large to read whole gets its own code, apart from an outage', async () => {
+    const plan = await planRelink({
+      links: [link('F1', 'P-BIG')], parents: [parent('P-BIG')], nowIso: NOW,
+      find: finderOf({ 'P-BIG': { status: 'failed', error: 'USAspending search: incomplete candidate pool' } }),
+    });
+    expect(plan.rows[0]).toMatchObject({ action: 'lookup_failed', reason_code: 'candidate_pool_too_large' });
+  });
+
+  it('names why a parent has no follow-on: a one-time parts order and a missing end date have their own reason codes', async () => {
+    const plan = await planRelink({
+      links: [link('A1', 'P-PARTS'), link('B1', 'P-NOEND')], nowIso: NOW,
+      parents: [parent('P-PARTS'), parent('P-NOEND')],
+      find: finderOf({ 'P-PARTS': unknown('one-time parts order (product PSC 5305): re-orders have no follow-on'), 'P-NOEND': unknown('parent has no end date') }),
+    });
+    expect(plan.reason_codes).toMatchObject({ 'removed:one_time_parts_order': 1, 'removed:parent_has_no_end_date': 1 });
+  });
+
+  it('two stored links for one parent: the one the finder confirms is kept, the other is removed', async () => {
+    const plan = await planRelink({
+      links: [link('A1', 'PARENT-X1', { period_of_performance_start: '2026-02-01' }), link('B1', 'PARENT-X1', { period_of_performance_start: '2026-03-01' })],
+      parents: [parent('PARENT-X1')], nowIso: NOW, find: finderOf({ 'PARENT-X1': ok('B1') }),
+    });
+    expect(plan.rows.map((r) => [r.old_piid, r.action, r.reason_code])).toEqual([
+      ['A1', 'removed', 'another_stored_link_is_confirmed'], ['B1', 'kept', 'finder_confirms_stored_link'],
+    ]);
+  });
+
+  it('two stored links for one parent and neither confirmed: the earlier one is changed, the other removed, one new award', async () => {
+    const plan = await planRelink({
+      links: [link('A1', 'PARENT-X1', { period_of_performance_start: '2026-02-01' }), link('B1', 'PARENT-X1', { period_of_performance_start: '2026-03-01' })],
+      parents: [parent('PARENT-X1')], nowIso: NOW, find: finderOf({ 'PARENT-X1': ok('NEWAWARD9') }),
+    });
+    expect(plan.rows.map((r) => [r.old_piid, r.action])).toEqual([['A1', 'changed'], ['B1', 'removed']]);
+    expect(plan.counts.new_links_distinct).toBe(1);
+    expect(plan.rows.filter((r) => r.new_row).map((r) => r.contract_id)).toEqual(['CONT_AWD_A1']);
+  });
+
+  it('matches PIIDs ignoring case and punctuation, and calls the finder once per parent', async () => {
+    const calls: string[] = [];
+    const plan = await planRelink({
+      links: [link('abc-123', 'p 1')], parents: [parent('P1')], nowIso: NOW,
+      find: async (p) => { calls.push(p.piid); return ok('ABC123'); },
+    });
+    expect(plan.rows[0].action).toBe('kept');
+    expect(calls).toEqual(['P1']);
+  });
+
+  it('prefers a real parent row over a captured follow-on row that shares its PIID', () => {
+    const real = parent('P1', { contract_id: 'REAL', data_source: 'usaspending-sync' });
+    const captured = parent('P1', { contract_id: 'CAPT', data_source: 'usaspending_followon', period_of_performance_current_end: '2030-01-01' });
+    expect(pickParent('p1', [captured, real])?.contract_id).toBe('REAL');
+    expect(pickParent('p1', [real], new Set(['REAL']))).toBeNull();
+  });
+});
+
+describe('planRelink: newly linked is measured on a sample and never invented', () => {
+  it('counts newly linked / still unlinked on the sample, and reports not examined as null, never 0', async () => {
+    const find = finderOf({ 'UNLINKED-HIT': ok('NEWAWARD3'), 'U-MISS': unknown() });
+    const without = await planRelink({ links: [], parents: [], nowIso: NOW, find });
+    expect(without.counts).toMatchObject({ newly_linked: null, still_unlinked: null, unlinked_examined: null, unlinked_population: null });
+
+    const withSample = await planRelink({
+      links: [link('K1', 'P-KEEP')], parents: [parent('P-KEEP')], nowIso: NOW,
+      unlinked: [parent('UNLINKED-HIT'), parent('U-MISS'), parent('P-KEEP', { contract_id: 'DUP' })], unlinkedPopulation: 67_007,
+      find: finderOf({ 'P-KEEP': ok('K1'), 'UNLINKED-HIT': ok('NEWAWARD3'), 'U-MISS': unknown() }),
+    });
+    expect(withSample.counts).toMatchObject({ newly_linked: 1, still_unlinked: 1, unlinked_examined: 2, unlinked_population: 67_007, kept: 1 });
+    expect(withSample.rows.find((r) => r.action === 'newly_linked')).toMatchObject({ contract_id: null, parent_piid: 'UNLINKED-HIT', new_piid: 'NEWAWARD3' });
+    expect(withSample.rows.filter((r) => r.new_row).map((r) => r.new_row!.piid)).toEqual(['NEWAWARD3']);
+  });
+});
+
+describe('validation of the proposed new links', () => {
+  it('a new link that starts long before the parent ended is flagged suspect', async () => {
+    const early = { ...award('NEWAWARD1'), start: '2024-01-01' };
+    const find: Finder = async () => ({ status: 'ok', outcome: 'kept', award: early, similarity: 0.7, family: 'same_uei', reasons: ['x'], runner_up: null });
+    const plan = await planRelink({ links: [link('C1', 'PARENT-C1')], parents: [parent('PARENT-C1')], nowIso: NOW, find });
+    expect(plan.rows[0]).toMatchObject({ action: 'changed', new_link_verdict: 'suspect' });
+    expect(plan.rows[0].new_link_checks?.starts_after_parent_end).toBe('fail');
+    expect(plan.new_link_validation).toMatchObject({ proposed: 1, suspect: 1, consistent: 0 });
+    expect(plan.new_link_validation.fails.starts_after_parent_end).toBe(1);
+    expect(plan.new_link_validation.starts_over_30d_before_parent_end).toBe(1);
+  });
+
+  it('a clean new link is consistent', async () => {
+    const one = await planRelink({ links: [link('C1', 'PARENT-C1')], parents: [parent('PARENT-C1')], nowIso: NOW, find: finderOf({ 'PARENT-C1': ok('NEWAWARD1') }) });
+    expect(one.rows[0].new_link_verdict).toBe('consistent');
+    expect(one.new_link_validation).toMatchObject({ proposed: 1, suspect: 0, consistent: 1, starts_over_30d_before_parent_end: 0 });
+  });
+
+  describe('one award can follow only one parent', () => {
+    const better = (piid: string, similarity: number): FindAnyResult => ({ ...ok(piid), similarity });
+
+    it('the better match keeps the award; the other stored link is removed', async () => {
+      const plan = await planRelink({
+        links: [link('C1', 'PARENT-A1'), link('C2', 'PARENT-B1')], parents: [parent('PARENT-A1'), parent('PARENT-B1')], nowIso: NOW,
+        find: finderOf({ 'PARENT-A1': better('SAMEAWARD', 0.4), 'PARENT-B1': better('SAMEAWARD', 0.7) }),
+      });
+      const by = Object.fromEntries(plan.rows.map((r) => [r.parent_piid, r]));
+      expect(by['PARENT-B1']).toMatchObject({ action: 'changed', new_piid: 'SAMEAWARD' });
+      expect(by['PARENT-A1']).toMatchObject({ action: 'removed', new_piid: null, new_row: null, reason_code: 'award_claimed_by_better_parent' });
+      expect(plan.new_link_validation.fails.not_duplicate).toBe(0);
+      expect(plan.counts.new_links_distinct).toBe(1);
+    });
+
+    it('an existing stored link wins a tie, then the lower parent PIID', async () => {
+      const tie = await planRelink({
+        links: [link('SAMEAWARD', 'PARENT-B1'), link('C2', 'PARENT-A1')], parents: [parent('PARENT-A1'), parent('PARENT-B1')], nowIso: NOW,
+        find: finderOf({ 'PARENT-A1': better('SAMEAWARD', 0.5), 'PARENT-B1': better('SAMEAWARD', 0.5) }),
+      });
+      const by = Object.fromEntries(tie.rows.map((r) => [r.parent_piid, r]));
+      expect(by['PARENT-B1']).toMatchObject({ action: 'kept' });
+      expect(by['PARENT-A1']).toMatchObject({ action: 'removed', reason_code: 'award_claimed_by_better_parent' });
+    });
+
+    it('an unlinked parent that loses the claim stays unlinked', async () => {
+      const plan = await planRelink({
+        links: [link('C1', 'PARENT-A1')], parents: [parent('PARENT-A1')], unlinked: [parent('PARENT-U1')], nowIso: NOW,
+        find: finderOf({ 'PARENT-A1': better('SAMEAWARD', 0.8), 'PARENT-U1': better('SAMEAWARD', 0.3) }),
+      });
+      expect(plan.rows.find((r) => r.action === 'still_unlinked')).toMatchObject({ parent_piid: 'PARENT-U1', new_piid: null, reason_code: 'award_claimed_by_better_parent' });
+      expect(plan.counts.newly_linked).toBe(0);
+    });
+  });
+});
+
+describe('report and inputs', () => {
+  it('the public row carries contract ids, agency and reason code but no vendor names or descriptions', async () => {
+    const plan = await planRelink({ links: [link('C1', 'PARENT-C1')], parents: [parent('PARENT-C1')], nowIso: NOW, find: finderOf({ 'PARENT-C1': ok('NEWAWARD1', 'lost') }) });
+    const pub = JSON.stringify(publicRow(plan.rows[0]));
+    expect(pub).not.toMatch(/ACME|OTHER CO|UEI|IT SUPPORT/);
+    expect(pub).toContain('CONT_AWD_C1');
+    expect(pub).toContain('Department of the Army');
+  });
+
+  it('seededSample is reproducible and bounded', () => {
+    const rows = Array.from({ length: 50 }, (_, i) => ({ id: `r${i}` }));
+    const a = seededSample(rows, 10, 's', (r) => r.id), b = seededSample([...rows].reverse(), 10, 's', (r) => r.id);
+    expect(a).toEqual(b);
+    expect(a).toHaveLength(10);
+    expect(seededSample(rows, 10, 'other', (r) => r.id)).not.toEqual(a);
+  });
+
+  it('reads the parent with the same columns the sync cron reads, so the dry run sees what the cron sees', () => {
+    const route = readFileSync(fileURLToPath(new URL('../../app/api/cron/sync-recompete-contracts/route.ts', import.meta.url)), 'utf8');
+    const cron = route.match(/\.select\('(contract_id, quality_flag, piid[^']*)'\)/)?.[1];
+    expect(cron).toBeTruthy();
+    const mine = new Set(PARENT_SELECT.split(',').map((s) => s.trim()));
+    for (const col of cron!.split(',').map((s) => s.trim())) expect(mine.has(col), col).toBe(true);
+    expect(LINK_SELECT).toContain('predecessor_piid');
+  });
+});
+
+describe('CLI safety', () => {
+  const script = fileURLToPath(new URL('../../../scripts/ops/relink-stored-followons.ts', import.meta.url));
+  const tsx = fileURLToPath(new URL('../../../node_modules/.bin/tsx', import.meta.url));
+  const run = (args: string[], env: Record<string, string> = {}) =>
+    spawnSync(tsx, [script, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', ...env }, timeout: 60_000 });
+
+  it('has no write path: --apply, --go and any other unknown argument are refused', () => {
+    for (const args of [['--apply'], ['--go'], ['--plan', 'x.json'], ['--approved-by', 'me']]) {
+      const r = run(args);
+      expect(r.status, args.join(' ')).toBe(2);
+      expect(r.stderr).toMatch(/unknown argument/);
+    }
+  });
+
+  it('a dry run with no database credentials and a snapshot plans, writes only a private plan file, and says nothing was written', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'relink-'));
+    try {
+      const snapshot = join(dir, 'snap.json');
+      // The parent has no end date, so the finder answers without any network call.
+      writeFileSync(snapshot, JSON.stringify({ links: [link('R1', 'P-R')], parents: [parent('P-R', { period_of_performance_current_end: null })] }));
+      const out = join(dir, 'plan.json');
+      const r = run(['--snapshot', snapshot, '--unlinked-limit', '0', '--out', out]);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toMatch(/removed 1/);
+      expect(r.stdout).toMatch(/NOTHING was written to the database/);
+      expect(r.stdout).toMatch(/not examined/);
+      expect(existsSync(out) && existsSync(`${out}.meta.json`)).toBe(true);
+      const plan = JSON.parse(readFileSync(out, 'utf8'));
+      expect(plan.rows[0]).toMatchObject({ action: 'removed', reason_code: 'parent_has_no_end_date' });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});

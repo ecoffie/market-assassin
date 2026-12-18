@@ -288,7 +288,8 @@ describe('gap 2: a follow-on worth a small fraction of the parent\'s yearly valu
     ['a zero obligation and no ceiling', { total_obligation: 0, potential_total_value: null }],
     ['an end before the start', { period_of_performance_start: '2024-01-01' }],
   ])('skips the size check with %s: unknown is never zero', (_label, o) => {
-    expect(matchFollowOn({ ...sherpa, ...o }, [order, ...noise])).toMatchObject({ outcome: 'lost', award: { piid: 'W911QY23F0104' } });
+    // Starts within 30 days of the parent's end, so the start screen has nothing to say and only the size check is under test.
+    expect(matchFollowOn({ ...sherpa, ...o }, [{ ...order, start: '2023-10-20', end: '2024-12-31' }, ...noise])).toMatchObject({ outcome: 'lost', award: { piid: 'W911QY23F0104' } });
   });
 
   it('skips the check for a candidate whose amount is missing or zero', () => {
@@ -390,7 +391,7 @@ describe('gap 3: several awards for the same work the same month, and the incumb
 
   describe('a round has to be the parent\'s work, not a chain of awards that repeat each other (reviewer A, Codex P1, reviewer B)', () => {
     const parentOf = (description: string): FollowOnParentRecord => ({
-      ...pbgc, piid: 'CYB1', incumbent_name: 'SECUREWORKS INC', incumbent_uei: 'CYBERUEI0001', incumbent_parent_uei: null, description,
+      ...pbgc, piid: 'CYB1', naics_code: '541512', psc_code: 'D310', incumbent_name: 'SECUREWORKS INC', incumbent_uei: 'CYBERUEI0001', incumbent_parent_uei: null, description,
       period_of_performance_start: '2020-10-01', period_of_performance_current_end: '2023-10-31', total_obligation: 9_000_000, potential_total_value: 9_000_000,
     });
     const buy = (piid: string, description: string, o: Partial<FollowOnCandidate> = {}) => cand({

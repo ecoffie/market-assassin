@@ -12,8 +12,9 @@
  * This module finds the award that continued THE SAME WORK, whoever won it:
  *   1. candidates = new awards from the parent's own buying sub-agency, in its NAICS or its PSC, starting from 9 months
  *      before the parent's end to 18 months after (plus the incumbent family's own awards in that window).
- *      There is no lower bound on the start date: a true successor often starts months before the predecessor's CURRENT
- *      end, because bridge extensions move that end later (measured on the hand labels, see the replay script);
+ *      A successor may start before the predecessor's CURRENT end only for a multi-year parent, because a bridge extension
+ *      moves that end after the successor is awarded (measured on the hand labels; `successor-screen.ts`). Any other award
+ *      that starts more than 30 days before the end overlaps the parent and is not a candidate;
  *   2. each candidate is scored on how much of the parent's DISTINCTIVE description it repeats, with words weighted by
  *      rarity in the candidate pool (every Job Corps award says "JOB CORPS CENTER"; only one says "PENOBSCOT"), plus
  *      place-of-performance state, same office and start-date closeness;
@@ -32,9 +33,15 @@
  *   - same-month round: when the best candidate is one of several similar awards starting the same month from the same
  *     buyer, the incumbent family holding another of them counts as keeping the work.
  *
+ * Two more screens (re-link dry run, 2026-12-14, #3153; `successor-screen.ts`): an award that starts more than 30 days before the
+ * parent's recorded end is an overlapping award, not its successor, unless the parent is a multi-year contract and the lead is
+ * within the bridge allowance measured on the labels; and an award that shares neither the parent's PSC nor its NAICS subsector
+ * is a different line of work.
+ *
  * Pure: no IO. The USAspending calls live in `find-followon-any.ts`.
  */
 import { placeEvidence, placeTerms } from './place-terms';
+import { sameWorkCode, startScreened, successorStart, START_TOLERANCE_DAYS } from './successor-screen';
 
 export interface FollowOnParentRecord {
   piid: string;
@@ -48,7 +55,11 @@ export interface FollowOnParentRecord {
   description: string | null;
   place_of_performance_state: string | null;
   period_of_performance_current_end: string | null;
-  /** For the size check. Any of the three missing means the check does not run (unknown is never zero). */
+  /**
+   * For the size check: any of the three missing means that check does not run (unknown is never zero). The start screen
+   * (`successor-screen.ts`) also reads it and fails CLOSED the other way: with this missing, a candidate that starts more
+   * than 30 days before the parent's end cannot be told from an overlapping order and is screened out.
+   */
   period_of_performance_start?: string | null;
   total_obligation?: number | null;
   potential_total_value?: number | null;
@@ -221,11 +232,15 @@ export function matchFollowOn(p: FollowOnParentRecord, pool: FollowOnCandidate[]
   const elsewhere = (c: FollowOnCandidate) => parentNamesPlace && placeEvidence(p.description, c.description) !== 'match';
   // Screened awards still count in the word statistics below: dropping them would shrink the pool and turn a common word
   // (LOCAL GUARD) into a rare one that looks like a site name.
-  const screened = (c: FollowOnCandidate) => tooSmall(c) || elsewhere(c);
+  const tooEarly = (c: FollowOnCandidate) => startScreened(successorStart({ parentStart: p.period_of_performance_start, parentEnd: end, candidateStart: c.start }).verdict);
+  const otherWork = (c: FollowOnCandidate) => sameWorkCode(p, c) === 'no';
+  const screened = (c: FollowOnCandidate) => tooSmall(c) || elsewhere(c) || tooEarly(c) || otherWork(c);
   const count = (test: (c: FollowOnCandidate) => boolean) => list.filter(test).length;
   const notes = [
     ...(count(tooSmall) ? [`${count(tooSmall)} award(s) under ${MIN_YEARLY_SHARE * 100}% of the parent's yearly value ignored`] : []),
     ...(count((c) => !tooSmall(c) && elsewhere(c)) ? [`${count((c) => !tooSmall(c) && elsewhere(c))} award(s) not at the parent's place (another country or mission, or none named) ignored`] : []),
+    ...(count((c) => !tooSmall(c) && !elsewhere(c) && tooEarly(c)) ? [`${count((c) => !tooSmall(c) && !elsewhere(c) && tooEarly(c))} award(s) starting more than ${START_TOLERANCE_DAYS} days before the parent's end ignored (an overlapping award is not its successor)`] : []),
+    ...(count((c) => !tooSmall(c) && !elsewhere(c) && !tooEarly(c) && otherWork(c)) ? [`${count((c) => !tooSmall(c) && !elsewhere(c) && !tooEarly(c) && otherWork(c))} award(s) sharing neither the parent's PSC nor its NAICS subsector ignored`] : []),
   ];
 
   // Word weights: inverse document frequency over the parent + candidate pool.

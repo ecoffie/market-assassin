@@ -8,7 +8,7 @@ const parent: FollowOnParentRecord = {
   piid: '1630J119C0004', incumbent_name: 'CAREER SYSTEMS DEVELOPMENT CORPORATION', incumbent_uei: 'V6JEP5H4PGM8', incumbent_parent_uei: 'V6JEP5H4PGM8',
   naics_code: '611519', psc_code: 'U006', awarding_sub_agency: 'Office of the Assistant Secretary for Administration and Management',
   awarding_office: null, description: 'OPERATIONS OF THE PENOBSCOT JOB CORPS CENTER WITH OA AND CTS.', place_of_performance_state: 'ME',
-  period_of_performance_current_end: '2024-04-30',
+  period_of_performance_start: '2019-05-01', period_of_performance_current_end: '2024-04-30',
 };
 const cand = (o: Partial<FollowOnCandidate>): FollowOnCandidate => ({
   piid: 'X', recipient_name: null, recipient_uei: null, start: '2024-04-01', end: '2027-04-30', amount: 1, description: null,
