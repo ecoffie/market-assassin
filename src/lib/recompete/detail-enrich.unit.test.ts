@@ -57,6 +57,18 @@ describe('resolveRecompeteDetail: confirmed miss vs upstream failure', () => {
     expect(h.detailCalls).toBe(0);
   });
 
+  it('a NARROWED not_found (awards exist, incumbent UEI/name did not line up) is not a miss: throws, never stamped empty (Reviewer B on #3471)', async () => {
+    h.piid = [{ state: 'not_found', matched: 2 } as unknown as Lookup<string>];
+    await expect(resolveRecompeteDetail('75N99026F00004', fast)).rejects.toBeInstanceOf(DetailFetchError);
+    expect(h.detailCalls).toBe(0);
+  });
+
+  it('a not_found with matched: 0 is still a confirmed miss: empty', async () => {
+    h.piid = [{ state: 'not_found', matched: 0 } as unknown as Lookup<string>];
+    await expect(resolveRecompeteDetail('FA824018C7218', fast))
+      .resolves.toEqual({ psc_code: null, psc_description: null, description: null });
+  });
+
   it('a resolved PIID fetches the detail and strips NUL', async () => {
     h.piid = [{ state: 'found', value: 'CONT_AWD_FA824018C7218_9700_-NONE-_-NONE-' }];
     h.detail = [FOUND];

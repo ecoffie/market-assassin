@@ -16,6 +16,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { authedFetch } from '@/components/app/authHeaders';
 import { formatAwardCeiling, formatReportedAmount } from '@/lib/mindy/formatters';
 import type { AnnouncedAward } from '@/lib/dod-contracts/lookup';
+import AwardCandidateChooser, { isAwardChoice, type AwardChoicePayload } from './AwardCandidateChooser';
 
 export interface AwardDetailData {
   /** null when USASpending omits the obligation (#2784): render "not reported", never $0. */
@@ -69,11 +70,20 @@ export default function AwardDetailDrawer({
   email: string | null;
   className?: string;
 }) {
-  const [state, setState] = useState<'loading' | 'error' | 'unchecked' | AwardDetailData | { announced: AnnouncedAwardPayload }>('loading');
+  const [state, setState] = useState<'loading' | 'error' | 'unchecked' | 'unavailable' | AwardDetailData | { announced: AnnouncedAwardPayload } | { choice: AwardChoicePayload }>('loading');
+  // #3465: the award the user picked when the contract number names several awards (opened by its full id).
+  // A choice belongs to the contract number it was made for: kept with that key, it stops applying the moment the
+  // piid (or award id) changes on a mounted drawer, so a stale choice never shows another PIID's award (Reviewer B on
+  // #3471). No reset effect needed.
+  const choiceKey = `${piid ?? ''}|${awardId ?? ''}`;
+  const [chosen, setChosen] = useState<{ key: string; id: string } | null>(null);
+  const chosenId = chosen && chosen.key === choiceKey ? chosen.id : null;
+  const choose = useCallback((id: string) => setChosen({ key: choiceKey, id }), [choiceKey]);
+  const effectiveId = awardId || chosenId;
 
   const load = useCallback(async () => {
     // A PIID lookup also asks for a DoD-announced award, in case USASpending has not published it yet.
-    const q = awardId ? `id=${encodeURIComponent(awardId)}` : piid ? `piid=${encodeURIComponent(piid)}&announced=1` : '';
+    const q = effectiveId ? `id=${encodeURIComponent(effectiveId)}` : piid ? `piid=${encodeURIComponent(piid)}&announced=1` : '';
     if (!q) { setState('error'); return; }
     setState('loading');
     try {
@@ -82,11 +92,13 @@ export default function AwardDetailDrawer({
       if (data?.success && data.detail) setState(data.detail as AwardDetailData);
       else if (data?.success && data.announced) setState({ announced: data.announced as AnnouncedAwardPayload });
       else if (data?.announced_check === 'unavailable') setState('unchecked');
+      else if (isAwardChoice(data)) setState({ choice: data });
+      else if (res.status === 503 || data?.unavailable) setState('unavailable');
       else setState('error');
     } catch {
       setState('error');
     }
-  }, [awardId, piid, email]);
+  }, [effectiveId, piid, email]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -101,6 +113,14 @@ export default function AwardDetailDrawer({
       </div>
     );
   }
+  if (state === 'unavailable') {
+    return (
+      <div className={`rounded-lg border border-hairline bg-ground-deep/50 p-3 text-xs text-faint ${className}`} data-testid="award-detail-unavailable">
+        USASpending couldn’t be reached right now, so this award’s detail is unknown. <button type="button" className="text-amber-400 hover:text-amber-300" onClick={(e) => { e.stopPropagation(); load(); }}>Try again</button>
+        {fallbackUrl && <> · <a href={fallbackUrl} target="_blank" rel="noreferrer" className="text-amber-400 hover:text-amber-300" onClick={(e) => e.stopPropagation()}>Look it up on USASpending ↗</a></>}
+      </div>
+    );
+  }
   if (state === 'unchecked') {
     return (
       <div className={`rounded-lg border border-hairline bg-ground-deep/50 p-3 text-xs text-faint ${className}`} data-testid="award-announced-unchecked">
@@ -110,6 +130,7 @@ export default function AwardDetailDrawer({
     );
   }
   if ('announced' in state) return <AnnouncedAwardCard payload={state.announced} className={className} />;
+  if ('choice' in state) return <AwardCandidateChooser piid={piid || ''} choice={state.choice} onChoose={choose} className={className} />;
   const d = state;
   return (
     <div className={`rounded-lg border border-amber-500/20 bg-amber-500/[0.04] p-4 ${className}`}>

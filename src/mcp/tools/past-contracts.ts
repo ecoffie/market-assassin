@@ -442,7 +442,9 @@ export async function searchPastContracts(
     result.status_checks = await Promise.all(
       result.awards.slice(0, STATUS_CHECK_MAX).map(async (row) => {
         try {
-          const d = await getAwardDetail({ piid: row.awardId });
+          // #3465: pass the row's own generated id. A task-order PIID can name many awards, and the PIID alone now
+          // (correctly) returns no single award, so status would read 'unknown' for exactly these rows.
+          const d = await getAwardDetail(row.generatedId ? { id: row.generatedId, piid: row.awardId } : { piid: row.awardId });
           return {
             award_id: row.awardId,
             status: d.status,

@@ -13,6 +13,7 @@ import { formatAwardCeiling, formatMindyCurrency, formatReportedAmount } from '@
 import ContractorLink from '../contractors/ContractorLink';
 import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import AwardDetailDrawer from '../awards/AwardDetailDrawer';
+import { isAwardChoice } from '../awards/AwardCandidateChooser';
 import RecompeteSowMatch from '../awards/RecompeteSowMatch';
 import SaveContactButton from '../contacts/SaveContactButton';
 // overseasRegionFromOffice is no longer needed here: it existed to compensate for the
@@ -352,7 +353,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
   const [idvLoading, setIdvLoading] = useState(false);
   // Award drill-down (#51): the expanded award + its fetched Contract Summary.
   const [drillAwardId, setDrillAwardId] = useState<string | null>(null);
-  const [drillDetail, setDrillDetail] = useState<Record<string, AwardDetail | 'loading' | 'error'>>({});
+  const [drillDetail, setDrillDetail] = useState<Record<string, AwardDetail | 'loading' | 'error' | 'choose'>>({});
 
   // Fetch the full Contract Summary for an award on first expand (cached).
   const loadAwardDetail = useCallback(async (row: IDVRow) => {
@@ -366,7 +367,8 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       const param = row.generatedId ? 'id' : 'piid';
       const res = await authedFetch(`/api/app/award-detail?${param}=${encodeURIComponent(key)}`, email);
       const data = await res.json();
-      setDrillDetail(d => ({ ...d, [key]: data?.success ? (data.detail as AwardDetail) : 'error' }));
+      // #3465: a PIID shared by several awards answers 409 with candidates; the drawer lets the user choose.
+      setDrillDetail(d => ({ ...d, [key]: data?.success ? (data.detail as AwardDetail) : isAwardChoice(data) ? 'choose' : 'error' }));
     } catch {
       setDrillDetail(d => ({ ...d, [key]: 'error' }));
     }
@@ -1259,6 +1261,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                     const key = c.generatedId || c.awardId;
                     const det = drillDetail[key];
                     if (det === 'loading' || !det) return <div className="mt-3 rounded-lg border border-hairline bg-ground-deep/50 p-3 text-xs text-faint">Loading award detail from USASpending…</div>;
+                    if (det === 'choose') return <AwardDetailDrawer piid={key} email={email} className="mt-3" fallbackUrl={c.usaSpendingUrl} />;
                     if (det === 'error') return <div className="mt-3 rounded-lg border border-hairline bg-ground-deep/50 p-3 text-xs text-faint">Couldn’t load the award detail. <a href={c.usaSpendingUrl} target="_blank" rel="noreferrer" className="text-purple-300">View on USASpending ↗</a></div>;
                     const d = det as AwardDetail;
                     return (
