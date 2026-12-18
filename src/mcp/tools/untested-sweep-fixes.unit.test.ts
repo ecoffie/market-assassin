@@ -56,7 +56,8 @@ describe('FM-U05 — solicitation-documents resolves a solicitation number, not 
   const src = read('../../lib/sam/solicitation-documents.ts');
   it('falls back via canonical resolver when the input is not UUID-shaped', () => {
     expect(src).toContain('isNoticeUuid');
-    expect(src).toContain('resolveCanonicalSolicitation');
+    // resolveSolicitation is the canonical resolver plus mention candidates (cited ids are never adopted).
+    expect(src).toMatch(/resolveCanonicalSolicitation|resolveSolicitation\(/);
     expect(src).not.toMatch(/\.eq\('solicitation_number', noticeId\)/);
   });
 });

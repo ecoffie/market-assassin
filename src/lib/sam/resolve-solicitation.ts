@@ -6,6 +6,10 @@
  *
  * Identity: trim → notice UUID (exact record, no family upgrade) →
  * solicitation_number (indexed) → description identifier (bounded, no sow_text).
+ * A description hit is IDENTITY only when the notice names itself with the token
+ * ("RFP N0017426R1003 is hereby issued", "Solicitation Number: X", or the title).
+ * Any other description hit only MENTIONS the token ("previously provided by
+ * Notice ID DECAWTO2026") and never resolves: see classifyDescriptionHit.
  * Version (family ids only): posted_date DESC, then notice_id DESC.
  * Status: OPEN only when active=true AND (no deadline OR deadline is future).
  */
@@ -25,9 +29,15 @@ export const SOLICITATION_RESOLVE_COLS =
 
 const FAMILY_CAP = 50;
 const DESCRIPTION_HIT_CAP = 25;
+/** Families returned as mention candidates. Bounded: each is one more family query. */
+const MENTION_FAMILY_CAP = 5;
 
 export type SolicitationStatus = 'open' | 'closed' | 'archived' | 'unknown';
-export type SolicitationMatchBy = 'notice_id' | 'solicitation_number' | 'description_identifier';
+/**
+ * description_identifier: the notice names itself with the token (an alias) — identity.
+ * description_mention: the notice only mentions the token — a candidate, never identity.
+ */
+export type SolicitationMatchBy = 'notice_id' | 'solicitation_number' | 'description_identifier' | 'description_mention';
 
 export interface SolicitationVersionRow {
   notice_id: string;
@@ -189,7 +199,7 @@ export function extractAmendmentLabel(description: string | null | undefined): s
   return `Amendment ${m[1]}`;
 }
 
-function identifiersFor(query: string, notice: SolicitationVersionRow): string[] {
+function identifiersFor(query: string, notice: SolicitationVersionRow, matchedBy: SolicitationMatchBy): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   const add = (v: string | null | undefined) => {
@@ -200,7 +210,8 @@ function identifiersFor(query: string, notice: SolicitationVersionRow): string[]
     seen.add(key);
     out.push(t);
   };
-  add(query);
+  // A token the notice only mentions is not one of its identifiers.
+  if (matchedBy !== 'description_mention') add(query);
   add(notice.solicitation_number);
   add(notice.notice_id);
   const rfp = notice.description?.match(/\bN\d{5,}[A-Z0-9]*\b/i);
@@ -211,6 +222,51 @@ function identifiersFor(query: string, notice: SolicitationVersionRow): string[]
 function descriptionMentions(description: string | null | undefined, token: string): boolean {
   if (!description || !token) return false;
   return description.toUpperCase().includes(token.toUpperCase());
+}
+
+const SOLICITATION_NOUN =
+  String.raw`(?:rfp|rfq|ifb|rfi|request\s+for\s+(?:proposals?|quotes?|quotations?|information)|invitation\s+for\s+bids?|solicitation|combined\s+synopsis\s*/\s*solicitation)`;
+/** "Solicitation Number: X", "RFQ No. X", "RFP #X" — a label naming this notice. */
+const LABEL_BEFORE = new RegExp(String.raw`\b${SOLICITATION_NOUN}\s*(?:\([a-z]+\)\s*)?(?:number|no\.?|#)\s*[:#-]?\s*$`, 'i');
+/** "Request for Proposal (RFP) X is hereby issued" — the notice issuing itself. */
+const ISSUE_BEFORE = new RegExp(String.raw`\b${SOLICITATION_NOUN}\s*(?:\([a-z]+\)\s*)?(?:number|no\.?|#)?\s*[:#-]?\s*$`, 'i');
+const ISSUE_AFTER = /^["'”’)\]]?\s*(?:is|are|has\s+been|was|will\s+be)\s+(?:hereby\s+|being\s+)?(?:issued|posted|released|amended|extended)\b/i;
+/** A label that points AWAY from this notice: "previous Solicitation No. X", "replaces RFQ X", "see RFP X". */
+const CITATION_BEFORE =
+  /\b(?:previous(?:ly)?|prior|former|earlier|original|old|replac\w*|supersed\w*|referenc\w*|see|under|cancel\w*|in\s+lieu\s+of|related|companion|provided\s+by)\b(?:no\.|[^.;\n]){0,40}$/i;
+
+/**
+ * Does this row name ITSELF with the token (alias → identity), or only mention it?
+ *
+ * Alias when the token is in the title or solicitation_number, or a description occurrence is
+ * labelled as this notice's solicitation number or is "... X is hereby issued". Every other
+ * description occurrence is a mention: "previously provided by Notice ID DECAWTO2026",
+ * "see notice X", "replaces X", "under contract X". An unknown phrasing fails SAFE: it becomes a
+ * candidate the user confirms, never a wrong identity.
+ */
+export function classifyDescriptionHit(
+  row: Pick<SolicitationVersionRow, 'title' | 'solicitation_number' | 'description'>,
+  token: string,
+): 'alias' | 'mention' | 'none' {
+  const want = token.trim().toUpperCase();
+  if (!want) return 'none';
+  if ((row.title || '').toUpperCase().includes(want)) return 'alias';
+  if ((row.solicitation_number || '').toUpperCase().includes(want)) return 'alias';
+  // The notice's own number written with different punctuation (N00174-26-RFPREQ-M22-0011).
+  const bare = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (row.solicitation_number && bare(row.solicitation_number) === bare(want)) return 'alias';
+  const desc = row.description || '';
+  const upper = desc.toUpperCase();
+  let found = false;
+  for (let i = upper.indexOf(want); i !== -1; i = upper.indexOf(want, i + want.length)) {
+    found = true;
+    const before = desc.slice(Math.max(0, i - 80), i);
+    const after = desc.slice(i + want.length, i + want.length + 60);
+    if (CITATION_BEFORE.test(before)) continue;
+    if (LABEL_BEFORE.test(before)) return 'alias';
+    if (ISSUE_BEFORE.test(before) && ISSUE_AFTER.test(after)) return 'alias';
+  }
+  return found ? 'mention' : 'none';
 }
 
 export function resolveFromCandidateRows(
@@ -258,7 +314,7 @@ export function resolveFromCandidateRows(
     response_deadline: canonical.response_deadline,
     amendment: extractAmendmentLabel(canonical.description),
     matched_by: matchedBy,
-    identifiers: identifiersFor(queried, canonical),
+    identifiers: identifiersFor(queried, canonical, matchedBy),
     version_count: versions.length,
     source: 'sam_opportunities',
     deadline_conflict: siblingConflict || lotConflict,
@@ -360,39 +416,92 @@ async function expandFamily(sb: ResolveDb, seeds: SolicitationVersionRow[]): Pro
   return [...byId.values()];
 }
 
+export interface SolicitationResolution {
+  /** Identity: set only when the query IS one solicitation (UUID, sol#, or a self-naming alias). */
+  canonical: CanonicalSolicitation | null;
+  /**
+   * Families whose notices only MENTION the query (matched_by 'description_mention'), or that
+   * share an alias across more than one solicitation number. Candidates, never identity:
+   * one per solicitation number, never merged.
+   */
+  candidates: CanonicalSolicitation[];
+}
+
+function familyKey(row: SolicitationVersionRow): string {
+  return (row.solicitation_number || '').trim().toUpperCase() || `notice:${row.notice_id}`;
+}
+
+function groupByFamily(rows: SolicitationVersionRow[]): SolicitationVersionRow[][] {
+  const groups = new Map<string, SolicitationVersionRow[]>();
+  for (const row of rows) {
+    const key = familyKey(row);
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  return [...groups.values()];
+}
+
+/**
+ * Known-ID resolution with candidates. resolveCanonicalSolicitation is the identity-only view.
+ */
+export async function resolveSolicitation(
+  rawQuery: string,
+  opts?: { client?: ResolveDb; now?: Date },
+): Promise<SolicitationResolution> {
+  const none: SolicitationResolution = { canonical: null, candidates: [] };
+  const queried = normalizeSolicitationQuery(rawQuery);
+  if (!queried) return none;
+  const sb = opts?.client ?? db();
+  if (!sb) return none;
+  const now = opts?.now ?? new Date();
+
+  if (isNoticeUuid(queried)) {
+    const seeds = await fetchByNoticeId(sb, normalizeNoticeUuid(queried));
+    if (!seeds.length) return none;
+    return { canonical: resolveFromCandidateRows(queried, seeds, 'notice_id', now), candidates: [] };
+  }
+
+  const bySol = await fetchBySolicitationNumber(sb, queried);
+  if (bySol.length) {
+    return { canonical: resolveFromCandidateRows(queried, bySol, 'solicitation_number', now), candidates: [] };
+  }
+  if (!isSolicitationIdentifier(queried)) return none;
+
+  const hits = await fetchByDescriptionIdentifier(sb, queried);
+  if (!hits.length) return none;
+  const aliasHits = hits.filter((r) => classifyDescriptionHit(r, queried) === 'alias');
+  const aliasFamilies = groupByFamily(aliasHits);
+
+  // One solicitation names itself with the token → identity (#1560 MASA alias).
+  if (aliasFamilies.length === 1) {
+    const family = await expandFamily(sb, aliasFamilies[0]);
+    return { canonical: resolveFromCandidateRows(queried, family, 'description_identifier', now), candidates: [] };
+  }
+
+  // Otherwise: candidates, one per solicitation number. An alias claimed by several solicitations
+  // is ambiguous (still an alias); a family with no alias hit only mentions the token.
+  const aliasKeys = new Set(aliasHits.map(familyKey));
+  const candidates: CanonicalSolicitation[] = [];
+  for (const group of groupByFamily(hits).slice(0, MENTION_FAMILY_CAP)) {
+    const family = await expandFamily(sb, group);
+    const matchedBy: SolicitationMatchBy = aliasKeys.has(familyKey(group[0]))
+      ? 'description_identifier'
+      : 'description_mention';
+    const c = resolveFromCandidateRows(queried, family, matchedBy, now);
+    if (c) candidates.push(c);
+  }
+  return { canonical: null, candidates };
+}
+
+/**
+ * Identity only: null when the query is not one solicitation — including when notices merely
+ * mention it. Callers that adopt the result as "the" notice (documents, pursuits, detail pages,
+ * incumbent) must never adopt a notice that only cites the token.
+ */
 export async function resolveCanonicalSolicitation(
   rawQuery: string,
   opts?: { client?: ResolveDb; now?: Date },
 ): Promise<CanonicalSolicitation | null> {
-  const queried = normalizeSolicitationQuery(rawQuery);
-  if (!queried) return null;
-  const sb = opts?.client ?? db();
-  if (!sb) return null;
-  const now = opts?.now ?? new Date();
-
-  let matchedBy: SolicitationMatchBy = 'solicitation_number';
-  let seeds: SolicitationVersionRow[] = [];
-
-  if (isNoticeUuid(queried)) {
-    seeds = await fetchByNoticeId(sb, normalizeNoticeUuid(queried));
-    if (!seeds.length) return null;
-    return resolveFromCandidateRows(queried, seeds, 'notice_id', now);
-  }
-
-  seeds = await fetchBySolicitationNumber(sb, queried);
-  if (seeds.length) matchedBy = 'solicitation_number';
-
-  if (!seeds.length && isSolicitationIdentifier(queried)) {
-    seeds = await fetchByDescriptionIdentifier(sb, queried);
-    if (seeds.length) matchedBy = 'description_identifier';
-  }
-
-  if (!seeds.length) return null;
-
-  const family = matchedBy === 'solicitation_number'
-    ? seeds
-    : await expandFamily(sb, seeds);
-  return resolveFromCandidateRows(queried, family, matchedBy, now);
+  return (await resolveSolicitation(rawQuery, opts)).canonical;
 }
 
 export function toResolvedNoticeFields(canonical: CanonicalSolicitation): {
