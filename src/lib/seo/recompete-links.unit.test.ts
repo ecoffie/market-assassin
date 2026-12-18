@@ -28,7 +28,7 @@ vi.mock('@supabase/supabase-js', () => ({
   }),
 }));
 
-import { getExpiringRecompetesForUeis, getRecompeteHubLinks, toRecompeteLinks, ueiChunks } from './recompetes';
+import { getExpiringRecompetesForUeis, getRecompeteHubLinks, RECOMPETE_HUB_REVALIDATE_SECONDS, toRecompeteLinks, ueiChunks } from './recompetes';
 
 const NOW = new Date('2026-11-18T15:00:00Z');
 const row = (id: string, end: string, extra: Record<string, unknown> = {}) => ({
@@ -94,6 +94,15 @@ describe('getRecompeteHubLinks', () => {
   it('throws on a read error instead of returning an empty hub', async () => {
     m.pages = [{ data: null, error: { message: 'timeout' } }];
     await expect(getRecompeteHubLinks(200, NOW)).rejects.toThrow(/recompete hub/);
+  });
+});
+
+describe('hub cache freshness', () => {
+  it('revalidates at least as often as the hourly recompete sync so links do not outlive quarantined rows', () => {
+    // The hourly sync (sync-recompete-contracts) sets quality_flag on rows it reclassifies;
+    // getRecompeteById 404s those rows. A hub ISR cache that outlives the sync serves links
+    // to rows that now 404 (observed: 95/200 dead at the old 6 h revalidate).
+    expect(RECOMPETE_HUB_REVALIDATE_SECONDS).toBeLessThanOrEqual(3600);
   });
 });
 
