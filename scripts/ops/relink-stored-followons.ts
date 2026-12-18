@@ -1,6 +1,7 @@
 /**
  * Re-link stored follow-on links (#3153, #3171): recompute every stored link with the current finder and report what
- * would change. READ-ONLY: this script has no write path and nothing in it can modify the database.
+ * would change. DRY RUN is the default and writes NOTHING to the database. The write path exists only behind the apply
+ * flag, needs a plan file a dry run produced, and is not part of any dry run.
  *
  *   # dry run (read-only on the database; calls the public USAspending API)
  *   npx tsx --env-file=.env.local scripts/ops/relink-stored-followons.ts
@@ -8,6 +9,9 @@
  *
  *   # dry run from a snapshot of the rows (no database access at all)
  *   npx tsx scripts/ops/relink-stored-followons.ts --snapshot <rows.json>
+ *
+ *   # write: ONLY after Eric's approval of a reviewed dry-run plan (this script's PR is HIGH: bulk writes)
+ *   npx tsx --env-file=.env.local scripts/ops/relink-stored-followons.ts --apply --plan <plan.json> --expect-writes <N> --approved-by <name>
  *
  * Dry run: reads every stored link (`predecessor_piid` set) and its parent row, runs `findFollowOnAnyWinner` (the finder
  * the sync uses) on each parent, and prints per-row old vs new link with the reason, and counts of kept / changed /
@@ -18,28 +22,31 @@
  * per-row plan goes OUTSIDE the repository (~/.mindy-private/) with a .meta.json holding git sha and sha256. Post
  * counts and the sample only; keep the plan private.
  *
- * Unknown is never zero: a failed lookup leaves the row alone.
+ * Apply: re-checks the plan's sha256 and age, refuses unless --expect-writes equals the plan's write count, saves the
+ * old link values to a rollback file first, then upserts the new follow-on rows and clears old link fields with a
+ * compare-and-set. It never deletes a row. Unknown is never zero: a failed lookup leaves the row alone.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash } from 'node:crypto';
 import { execSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { findFollowOnAnyWinner } from '../../src/lib/recompete/find-followon-any';
 import {
-  LINK_SELECT, norm, PARENT_SELECT, planRelink, publicRow, seededSample,
-  type Finder, type RelinkParent, type RelinkPlan, type StoredLink,
+  applyWriteSet, countOverwrites, LINK_SELECT, norm, PARENT_SELECT, PLAN_FORMAT, planRelink, planRefusal, publicRow, rollbackLines, seededSample, uniqueRunName, writeSetOf,
+  type Finder, type RelinkParent, type RelinkPlan, type RelinkWriter, type StoredLink,
 } from '../../src/lib/recompete/followon-relink';
 import { CAPTURED_FOLLOW_ON_SOURCES } from '../../src/lib/recompete/unverified-follow-on';
+import type { CapturedFollowOn } from '../../src/lib/recompete/find-followon';
 
 const PAGE = 999;
 
 interface Snapshot { links: StoredLink[]; parents: RelinkParent[]; unlinked?: RelinkParent[]; unlinked_population?: number | null }
 
 function parseArgs(argv: string[]) {
-  const KNOWN_BOOL = new Set(['--dry-run']);
-  const KNOWN_VAL = new Set(['--snapshot', '--unlinked-limit', '--sample', '--seed', '--concurrency', '--limit-links', '--out']);
+  const KNOWN_BOOL = new Set(['--dry-run', '--apply']);
+  const KNOWN_VAL = new Set(['--snapshot', '--unlinked-limit', '--sample', '--seed', '--concurrency', '--limit-links', '--out', '--plan', '--expect-writes', '--approved-by']);
   const vals = new Map<string, string>();
   const bools = new Set<string>();
   for (let i = 0; i < argv.length; i++) {
@@ -59,14 +66,20 @@ function parseArgs(argv: string[]) {
     if (!Number.isInteger(n) || n < min || n > max) fail(`${k} must be a whole number ${min}..${max} (got "${raw}")`);
     return n;
   };
+  const apply = bools.has('--apply');
+  if (apply && bools.has('--dry-run')) fail('--dry-run and --apply are mutually exclusive');
   return {
+    apply,
     snapshot: vals.get('--snapshot'),
     unlinkedLimit: int('--unlinked-limit', 500, 0, 5000),
     sample: int('--sample', 30, 1, 500),
     seed: vals.get('--seed') ?? 'relink-followons-v1',
     concurrency: int('--concurrency', 3, 1, 8),
     limitLinks: int('--limit-links', 0, 0, 100000),
-    out: vals.get('--out') ?? join(homedir(), '.mindy-private', `followon-relink-${new Date().toISOString().slice(0, 10)}.json`),
+    out: vals.get('--out') ?? join(homedir(), '.mindy-private', `${uniqueRunName(new Date().toISOString(), apply)}.json`),
+    plan: vals.get('--plan'),
+    expectWrites: vals.has('--expect-writes') ? int('--expect-writes', 0, 0, 1_000_000) : undefined,
+    approvedBy: vals.get('--approved-by'),
   };
 }
 function fail(msg: string): never { console.error(msg); process.exit(2); }
@@ -149,7 +162,7 @@ function printReport(plan: RelinkPlan, a: ReturnType<typeof parseArgs>) {
   const c = plan.counts;
   const show = (v: number | null) => (v === null ? 'not examined' : String(v));
   console.log(`\nSTORED LINKS: ${c.links_total}`);
-  console.log(`  kept ${c.kept} · changed ${c.changed} · removed ${c.removed} · unresolved (parent not in table) ${c.unresolved} · lookup failed (left alone) ${c.lookup_failed}`);
+  console.log(`  kept ${c.kept} · changed ${c.changed} · removed ${c.removed} · unresolved (parent not in table, or its award is owned by a link left as stored) ${c.unresolved} · lookup failed (left alone) ${c.lookup_failed}`);
   console.log(`  distinct new follow-on awards (changed + newly linked): ${c.new_links_distinct}`);
   console.log(`UNLINKED EXPIRED PARENTS (seeded sample, not extrapolated): population ${show(c.unlinked_population)} · examined ${show(c.unlinked_examined)}`);
   console.log(`  newly linked ${show(c.newly_linked)} · still unlinked ${show(c.still_unlinked)} · lookup failed ${show(c.unlinked_lookup_failed)}`);
@@ -175,14 +188,74 @@ async function dryRun(a: ReturnType<typeof parseArgs>) {
   const nowIso = new Date().toISOString();
   const plan = await planRelink({ links: snap.links, parents: snap.parents, unlinked, unlinkedPopulation: snap.unlinked_population ?? null, find: finder, nowIso, concurrency: a.concurrency });
   printReport(plan, a);
-  const body = JSON.stringify({ at: nowIso, seed: a.seed, source: a.snapshot ? 'snapshot' : 'database', counts: plan.counts, by_data_source: plan.by_data_source, reason_codes: plan.reason_codes, new_link_validation: plan.new_link_validation, rows: plan.rows }, null, 1) + '\n';
+  const body = JSON.stringify({ format: PLAN_FORMAT, at: nowIso, seed: a.seed, source: a.snapshot ? 'snapshot' : 'database', limit_links: a.limitLinks, counts: plan.counts, by_data_source: plan.by_data_source, reason_codes: plan.reason_codes, new_link_validation: plan.new_link_validation, rows: plan.rows }, null, 1) + '\n';
   writePrivate(a.out, body);
-  writePrivate(`${a.out}.meta.json`, JSON.stringify({ script: 'scripts/ops/relink-stored-followons.ts', git_sha: gitSha(), output: a.out, output_sha256: sha256(body) }, null, 1) + '\n');
-  console.log(`\nwrote ${a.out} (+ .meta.json). NOTHING was written to the database.`);
+  const ws = writeSetOf(plan);
+  // Read-only: how many upserts would replace a row that already exists. Not examined without a database (never 0).
+  const overwrites = a.snapshot ? null : await countOverwrites(ws, supabaseWriter(dbClient()));
+  writePrivate(`${a.out}.meta.json`, JSON.stringify({ script: 'scripts/ops/relink-stored-followons.ts', format: PLAN_FORMAT, git_sha: gitSha(), output: a.out, output_sha256: sha256(body), source: a.snapshot ? 'snapshot' : 'database', limit_links: a.limitLinks, existing_rows_overwritten: overwrites, write_set: { upserts: ws.upserts.length, clears: ws.clears.length, held_back_suspect: ws.held_back_suspect, held_back_owned: ws.held_back_owned, total: ws.upserts.length + ws.clears.length } }, null, 1) + '\n');
+  console.log(`\nwrote ${a.out} (+ .meta.json). An apply of this plan would make ${ws.upserts.length} upserts and ${ws.clears.length} link clears (${ws.held_back_suspect} proposed links held back as suspect or unvalidated, ${ws.held_back_owned} because their award is owned by a link left as stored). ${overwrites === null ? 'Upserts that would overwrite an existing row: not examined (no database).' : `${overwrites} of the ${ws.upserts.length} upserts would overwrite a row that already exists (saved to the rollback file before any write).`} ${a.snapshot || a.limitLinks ? 'This plan can NOT drive an apply (snapshot or limited sample). ' : ''}NOTHING was written to the database.`);
+}
+
+function supabaseWriter(db: SupabaseClient): RelinkWriter {
+  return {
+    async upsertFollowOn(row: CapturedFollowOn) {
+      const { error } = await db.from('recompete_opportunities').upsert(row, { onConflict: 'contract_id' });
+      if (error) throw new Error(`upsert ${row.contract_id}: ${error.message}`);
+    },
+    async clearLink(contractId: string, expectedPredecessor: string) {
+      const { count, error } = await db.from('recompete_opportunities').update({ predecessor_piid: null, followon_captured_at: null }, { count: 'exact' }).eq('contract_id', contractId).eq('predecessor_piid', expectedPredecessor);
+      if (error) throw new Error(`clear ${contractId}: ${error.message}`);
+      if (typeof count !== 'number') throw new Error(`clear ${contractId}: the affected-row count was unavailable`);
+      return count === 1;
+    },
+    async readRows(contractIds: string[], columns: string[]) {
+      const { data, error } = await db.from('recompete_opportunities').select(columns.join(',')).in('contract_id', contractIds);
+      if (error || !Array.isArray(data)) throw new Error(`rollback read failed: ${error?.message ?? 'no data'}`);
+      return data as unknown as Array<Record<string, unknown>>;
+    },
+  };
+}
+
+async function apply(a: ReturnType<typeof parseArgs>) {
+  if (!a.plan) fail('apply needs --plan <plan.json> from a dry run');
+  if (a.expectWrites === undefined) fail('apply needs --expect-writes <N>, the total of upserts + clears the dry run reported');
+  if (!a.approvedBy) fail('apply needs --approved-by <name>');
+  const metaPath = `${a.plan}.meta.json`;
+  if (!existsSync(a.plan!) || !existsSync(metaPath)) fail('plan file or its .meta.json is missing');
+  const body = readFileSync(a.plan!, 'utf8');
+  const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as { output_sha256?: string; format?: string; source?: string; limit_links?: number; existing_rows_overwritten?: number | null; write_set?: { upserts?: number; clears?: number; total?: number } };
+  if (meta.output_sha256 !== sha256(body)) fail('plan file does not match its recorded sha256: it was edited after the dry run');
+  let plan: { at?: unknown; rows?: RelinkPlan['rows']; format?: unknown; source?: unknown; limit_links?: unknown };
+  try { plan = JSON.parse(body); } catch { fail('plan file is not valid JSON'); }
+  const refusal = planRefusal(plan!, Date.now());
+  if (refusal) fail(refusal);
+  if (meta.format !== PLAN_FORMAT || meta.source !== 'database' || meta.limit_links !== 0) fail('the plan\'s .meta.json does not say it was built from the full live table in the current format: re-run the dry run');
+  const ws = writeSetOf({ rows: plan!.rows! });
+  const total = ws.upserts.length + ws.clears.length;
+  const recorded = meta.write_set;
+  if (recorded?.upserts !== ws.upserts.length || recorded?.clears !== ws.clears.length || recorded?.total !== total) {
+    fail(`the plan's recorded write_set (${recorded?.upserts} upserts, ${recorded?.clears} clears) does not match the one recomputed from its rows (${ws.upserts.length} upserts, ${ws.clears.length} clears)`);
+  }
+  if (total !== a.expectWrites) fail(`--expect-writes ${a.expectWrites} does not match the plan (${total} writes: ${ws.upserts.length} upserts + ${ws.clears.length} clears)`);
+
+  const rollback = `${a.out}.rollback.jsonl`;
+  if (existsSync(rollback) || existsSync(`${a.out}.result.json`)) fail(`${rollback} or its .result.json already exists: use a new --out (an earlier apply's rollback is never overwritten)`);
+  const db = dbClient();
+  const writer = supabaseWriter(db);
+  const saved = await rollbackLines(ws, writer);
+  if (typeof meta.existing_rows_overwritten === 'number' && meta.existing_rows_overwritten !== saved.overwritten) {
+    fail(`the dry run counted ${meta.existing_rows_overwritten} upserts overwriting an existing row; the table now has ${saved.overwritten}. The table changed since the plan: re-run the dry run`);
+  }
+  writePrivate(rollback, saved.lines.length ? saved.lines.join('\n') + '\n' : '');
+  console.log(`APPLY by ${a.approvedBy}: ${ws.upserts.length} upserts (${saved.overwritten} overwrite an existing row, ${ws.upserts.length - saved.overwritten} create one), ${ws.clears.length} link clears. Old values (cleared links, overwritten rows) saved to ${rollback}. Rows are never deleted.`);
+  const result = await applyWriteSet(ws, writer);
+  writePrivate(`${a.out}.result.json`, JSON.stringify({ approved_by: a.approvedBy, git_sha: gitSha(), plan_sha256: meta.output_sha256, upserts_overwriting_existing_row: saved.overwritten, ...result, at: new Date().toISOString() }, null, 1) + '\n');
+  console.log(`done: upserted ${result.upserted}, cleared ${result.cleared}, clear skipped (row changed since the plan) ${result.clear_skipped}. Verify against the live table; a runner "ok" is not proof.`);
 }
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  await dryRun(args);
+  await (args.apply ? apply(args) : dryRun(args));
 }
 main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });
