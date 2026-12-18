@@ -80,9 +80,9 @@ export async function agencyForecasts(input: ForecastsToolInput): Promise<Foreca
     if (v) queried[k] = v;
   }
   const { coverage, gaps } = forecastAgencyCoverage(input.agency);
-  // Demand for forecast data we do not hold (docs/PLAN-data-coverage-loop.md). Fire-and-forget: never awaited.
-  void logCoverageGaps('forecast', 'mcp', gaps);
   if (coverage === 'unestablished') {
+    // Demand for forecast data we do not hold; this request served 0 rows (fill-rate). Never awaited.
+    void logCoverageGaps('forecast', 'mcp', gaps, undefined, 0);
     // No requested agency publishes forecasts we hold. Running the query could only return a zero that
     // measures nothing (or another publisher's rows via the text fallback), so it is not run.
     const result: ForecastsToolResult = {
@@ -111,6 +111,8 @@ export async function agencyForecasts(input: ForecastsToolInput): Promise<Foreca
     search: input.keyword,
     limit: input.limit,
   });
+  // Demand logging with the served row count (fill-rate). Never awaited.
+  void logCoverageGaps('forecast', 'mcp', gaps, undefined, res.forecasts.length);
   const grounded = res.forecasts.length > 0;
   const result: ForecastsToolResult = {
     queried,
