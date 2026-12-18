@@ -105,6 +105,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   // A cold cache used to noindex here (#1325); Google read the flip-flop as the page going
   // away. That rule is gone: an unknown is now a 5xx, never a noindex.
   const data = await loadContractsPage(recipient, pageNum, PAGE_SIZE);
+  // A page > 1 with no durable answer was never built for this contractor — the
+  // listing on page 1 is the right destination (same treatment as pages past
+  // SERVED_MAX_PAGES). A 5xx here sends users and Google to an error page for a
+  // URL the site itself linked from page 1.
+  if (data.kind === 'unavailable' && pageNum > 1) permanentRedirect(`/contractors/${canonical}/contracts`);
   const confirmedEmpty = data.kind === 'ok' && data.total === 0;
   const safeTitle = title;
   const safeDescription = confirmedEmpty
@@ -155,6 +160,12 @@ export default async function ContractorContractsPage({ params }: PageProps) {
   // the July 2026 empty-table renders are what Google filed as 2,859 Soft 404s.
   const data = await loadContractsPage(recipient, pageNum, PAGE_SIZE);
   if (data.kind === 'unavailable') {
+    // A page > 1 with no durable answer was never built for this contractor — the
+    // listing on page 1 is the right destination (same treatment as pages past
+    // SERVED_MAX_PAGES). A 5xx here sends users and Google to an error page for a
+    // URL the site itself linked from page 1. Page 1 keeps the 5xx: genuinely
+    // temporary, and the warm cron materialises it.
+    if (pageNum > 1) permanentRedirect(`/contractors/${slugForLinks}/contracts`);
     throw new SeoTemporarilyUnavailableError(`contracts ${slug} p${pageNum}: ${data.reason}`);
   }
   const { rows: awards, total } = data;
