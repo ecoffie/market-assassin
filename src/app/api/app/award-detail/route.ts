@@ -13,7 +13,7 @@
  * It is opt-in because older callers read `success` as "a USASpending record is in `detail`".
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchAwardDetail, resolvePiidToId, type AwardDetail } from '@/lib/usaspending/award-detail';
+import { fetchAwardDetailChecked, resolvePiidToId, type AwardDetail, type AwardLookup } from '@/lib/usaspending/award-detail';
 import { buildRecordChecksBlock, fetchParentAwardContext } from '@/lib/usaspending/award-detail-context';
 import {
   ANNOUNCED_NOT_PUBLISHED_LABEL,
@@ -30,6 +30,33 @@ export const maxDuration = 20;
 // on repeat opens of the same award in a session.
 const _cache = new Map<string, { at: number; detail: AwardDetail }>();
 const TTL = 60 * 60 * 1000; // 1h
+
+/**
+ * Time limit for the main award-detail fetch. The award itself is the answer the
+ * caller came for: a stalled USAspending call must never hold the response until
+ * the platform's 20 s FUNCTION_INVOCATION_TIMEOUT.  Under the route's maxDuration
+ * (20 s) so the route returns its own 504 with a clear message, not the platform's.
+ */
+const AWARD_DETAIL_TIMEOUT_MS = 15_000;
+
+/** fetchAwardDetailChecked with an AbortController race — resolves 'timeout' when the upstream stalls. */
+async function fetchAwardDetailBounded(
+  id: string,
+  timeoutMs: number = AWARD_DETAIL_TIMEOUT_MS,
+): Promise<AwardLookup<AwardDetail> | { state: 'timeout' }> {
+  const controller = new AbortController();
+  const timedFetch = ((input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+    fetch(input, { ...init, signal: controller.signal })) as typeof fetch;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<{ state: 'timeout' }>((resolve) => {
+    timer = setTimeout(() => { controller.abort(); resolve({ state: 'timeout' }); }, timeoutMs);
+  });
+  try {
+    return await Promise.race([fetchAwardDetailChecked(id, timedFetch), timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function announcedResponse(piid: string, notFound: NextResponse): Promise<NextResponse> {
   const r = await resolveAnnouncedForContract(defaultDodAwardsSource(), piid);
@@ -80,7 +107,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, cached: true, detail: cached.detail, record_checks, parent_award });
   }
 
-  const detail = await fetchAwardDetail(id);
+  const result = await fetchAwardDetailBounded(id);
+  if (result.state === 'timeout') {
+    return NextResponse.json({ success: false, error: 'Award detail is taking too long to retrieve from USASpending. Please try again in a moment.' }, { status: 504 });
+  }
+  const detail = result.state === 'found' ? result.value : null;
   if (!detail) {
     const notFound = NextResponse.json({ success: false, error: 'Award not found on USASpending' }, { status: 404 });
     return wantAnnounced ? announcedResponse(piid!, notFound) : notFound;
