@@ -3,7 +3,7 @@
  * so the gate gathers each state separately and merges them here. Merging only combines what each state
  * returned (dedupe, sum, re-rank). It never adds a figure.
  */
-import type { MarketReportResult } from '@/mcp/tools/market-report';
+import { mergeMaskedRecipients, type MarketReportResult } from '@/mcp/tools/market-report';
 
 type Row = Record<string, unknown>;
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -124,7 +124,7 @@ export function mergeStateEvidence(results: MarketReportResult[], states: string
       ...base.sections,
       top_agencies: topAgencies as unknown as MarketReportResult['sections']['top_agencies'],
       top_agencies_total: agenciesCount,
-      competition: { contractors, count: contractorsCount },
+      competition: { contractors, count: contractorsCount, masked_recipients: mergeMaskedRecipients(ok.map((r) => r.sections.competition?.masked_recipients)) },
       recompetes: { ...base.sections.recompetes, contracts: recompetes, count: recompetesCount },
       forecasts: { forecasts, count: forecastsCount },
       contacts: contacts as unknown as MarketReportResult['sections']['contacts'],
