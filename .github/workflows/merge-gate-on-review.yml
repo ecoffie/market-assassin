@@ -1,12 +1,21 @@
-# A review must re-run the gate. pull_request_review executes the workflow file
-# from the pull request, so this job has no secrets and no checks permission.
-# It only asks the default-branch merge-gate workflow to run, on main, where
-# the orbital-merge-gate environment allows the App key.
+# A review, or a change to the pull request, must re-run the gate. pull_request and
+# pull_request_review execute the workflow file from the pull request, so this job
+# has no secrets and no checks permission. It only asks the default-branch
+# merge-gate workflow to run, on main, where the orbital-merge-gate environment
+# allows the App key. It replaces the old pull_request_target trigger on
+# merge-gate.yml (startup_failure on every run since 2026-12-11).
+#
+# Fork safety: a fork's pull_request token is read-only, so the dispatch cannot
+# run for one, and the job is skipped outright for a head outside this repository.
+# The only thing a pull request can change here is which pull request number the
+# trusted workflow is asked to recheck; it never receives the pull request's code.
 name: merge-gate-on-review
 
 on:
   pull_request_review:
     types: [submitted, edited, dismissed]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
 
 permissions:
   actions: write
@@ -14,6 +23,7 @@ permissions:
 jobs:
   dispatch:
     name: dispatch-merge-gate
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Rerun the trusted gate

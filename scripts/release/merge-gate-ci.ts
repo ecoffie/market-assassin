@@ -3,8 +3,9 @@
  * Deterministic. Skips the write when the newest merge-gate check on that SHA already says the same thing,
  * so the check_suite event caused by posting the check does not loop.
  *
- *   GH_APP_ID / GH_APP_SLUG     the GitHub App that must have created orbital/owner-approval
+ *   GH_APP_ID / GH_APP_SLUG     the GitHub App that posts `merge-gate` (and whose existing check is compared before a re-post)
  *   The Codex reviewer is pinned to chatgpt-codex-connector[bot]. A repo variable cannot change it.
+ *   HIGH needs PASS verdicts from two model families (src/lib/release/merge-gate.ts); Eric's "merge N" stays in chat.
  */
 import { readFileSync } from 'node:fs';
 import { installationToken } from '../../src/lib/orbital/github-app';
@@ -12,6 +13,8 @@ import { readCodexThread } from '../../src/lib/release/codex-thread';
 import { evaluateAndPublish, type GateCheckRun, type GatePull } from '../../src/lib/release/merge-gate-publish';
 import type { ChangedFile } from '../../src/lib/release/risk-tier';
 
+/** Mirrors the issue_comment `if` in .github/workflows/merge-gate.yml: only these accounts' comments carry a verdict. */
+const VERDICT_COMMENTERS = ['chatgpt-codex-connector[bot]', 'cursor[bot]', 'ecoffie'];
 const REPO = process.env.GITHUB_REPOSITORY || 'ecoffie/market-assassin';
 
 async function gh<T>(token: string, method: string, path: string, body?: unknown): Promise<T> {
@@ -36,11 +39,9 @@ function eventTarget(eventName: string, event: Record<string, unknown>): { pr: n
   }
   if (eventName === 'issue_comment') {
     const issue = event.issue as { number?: number; pull_request?: unknown } | undefined;
-    const comment = event.comment as { user?: { type?: string } } | undefined;
-    if (issue?.pull_request && issue.number && comment?.user?.type === 'Bot') return { pr: issue.number, sha: '' };
+    const comment = event.comment as { user?: { login?: string } } | undefined;
+    if (issue?.pull_request && issue.number && comment?.user?.login && VERDICT_COMMENTERS.includes(comment.user.login)) return { pr: issue.number, sha: '' };
   }
-  const pr = event.pull_request as { number?: number; head?: { sha?: string } } | undefined;
-  if (eventName === 'pull_request_target' && pr?.number && pr.head?.sha) return { pr: pr.number, sha: pr.head.sha };
   const run = event.workflow_run as { head_sha?: string; pull_requests?: Array<{ number: number }> } | undefined;
   if (eventName === 'workflow_run' && run?.head_sha && run.pull_requests?.[0]) return { pr: run.pull_requests[0].number, sha: run.head_sha };
   const cr = event.check_run as { head_sha?: string; pull_requests?: Array<{ number: number }> } | undefined;
@@ -66,6 +67,16 @@ async function checkRunsOf(token: string, sha: string): Promise<GateCheckRun[]> 
     const batch = await gh<{ check_runs: typeof out }>(token, 'GET', `repos/${REPO}/commits/${sha}/check-runs?per_page=100&page=${page}`);
     out.push(...batch.check_runs);
     if (batch.check_runs.length < 100) break;
+  }
+  return out;
+}
+
+async function commitMessagesOf(token: string, pr: number): Promise<string[]> {
+  const out: string[] = [];
+  for (let page = 1; page <= 3; page++) {
+    const batch = await gh<Array<{ commit: { message: string } }>>(token, 'GET', `repos/${REPO}/pulls/${pr}/commits?per_page=100&page=${page}`);
+    out.push(...batch.map((c) => c.commit.message));
+    if (batch.length < 100) break;
   }
   return out;
 }
@@ -99,6 +110,7 @@ async function main(): Promise<number> {
     getPull: (pr) => gh<GatePull>(token, 'GET', `repos/${REPO}/pulls/${pr}`),
     files: (pr) => filesOf(token, pr),
     reviews: (pr) => reviewsOf(token, pr),
+    commitMessages: (pr) => commitMessagesOf(token, pr),
     checkRuns: (sha) => checkRunsOf(token, sha),
     postCheck: async (body) => { await gh(token, 'POST', `repos/${REPO}/check-runs`, body); },
     appId,
