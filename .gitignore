@@ -50,6 +50,8 @@ market-assasin-*.json
 *-sa-key*.json
 # GCP service-account keys have this exact shape — catch any stray one
 *[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+# ...but extraction-eval gold files are named by SAM notice id (32 hex chars) and hold only public SAM text
+!scripts/extraction-eval/gold/*.json
 
 # Exported call transcripts (proprietary, may contain PII — never commit)
 tasks/cache/calls/

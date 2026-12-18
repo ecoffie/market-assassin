@@ -1,0 +1,189 @@
+{
+  "notice_id": "348052817c7c4bd9912dc056448cc05e",
+  "solicitation_number": "1305M326Q0331",
+  "label": "ROOF REPLACEMENT ELKO, NV",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-13",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-13, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": null,
+  "reviewed_at": null,
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "bedab694f413149440bcffec6738659c4d702e3f3f4325834aa392c7c5ef75b0",
+      "chars": 40000
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "878ac9927d9cb2d6311331ffafea6b1a9477c7ee0657744fd39e62108e81e14d",
+      "chars": 229
+    },
+    {
+      "document_id": "8e3c248dbd5f441bab7dbd8ddc703b25",
+      "filename": "Sol_1305M326Q0331.pdf",
+      "sha256": "2557799595b8342fa91cc439227711985dbe4b116bd2017723d5866ac923e42c",
+      "chars": 86179
+    },
+    {
+      "document_id": "afc39bbca63b4cee8f14679fa3fe1b9c",
+      "filename": "142040-26-0036_Statement_of_Work_RFQ.docx",
+      "sha256": "b658bbab8903541b6c89804654ae6ddb345e1dcf78d8cfd1ac0d384333107f94",
+      "chars": 8574
+    },
+    {
+      "document_id": "d5fe34fb567945dfadc7b0eb11691c93",
+      "filename": "1305M326Q0331_General_Decision_SAM.pdf",
+      "sha256": "4d4c46ad677d11fce2b3bb8538dd318c75d55348554f311f09d5f4354b65481d",
+      "chars": 33451
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_sow",
+      "category": "other",
+      "sentence": "In no event shall failure to inspect the site constitute grounds for a claim after contract award.",
+      "region": "Notice SOW text @ 9%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "THE GENERAL DECISION (GD) NV20260083, REVISION\n0 POSTED ON 06/22/2026 WILL BE INCORPORATED AND\nMAY BE VIEWED AT WWW.SAM.GOV\nBONDING/LOC WILL BE REQUIRED UNLESS YOUR QUOTE\nIS UNDER $35K.",
+      "region": "Notice SOW text @ 21%"
+    },
+    {
+      "id": "A03",
+      "document_id": "notice_sow",
+      "category": "pricing",
+      "sentence": "An invoice must include the information required\nby 5 CFR part 1315.9(b).",
+      "region": "Notice SOW text @ 45%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "In the event of such\ntermination, the Contractor shall immediately stop all work and shall immediately cause any and\nall of its suppliers and subcontractors to cease work.",
+      "region": "Notice SOW text @ 58%"
+    },
+    {
+      "id": "A05",
+      "document_id": "notice_sow",
+      "category": "pricing",
+      "sentence": "(2) The Contractor shall make available at its offices, at all reasonable times, the records,\nmaterials, and other evidence for examination, audit, or reproduction, until 3 years after\nfinal payment under this contract or for any shorter period specified in FAR part 4,\nlonger period required by statute, or periods specified in other clauses of this contract.",
+      "region": "Notice SOW text @ 71%"
+    },
+    {
+      "id": "A06",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "The Contractor shall provide all personnel, materials, labor, equipment and supervision to complete the roof replacement for the generator building as per the Statement of Work (SOW) at the Elko, NV Weather Forecast Office (WFO).",
+      "region": "Notice description @ 0%"
+    },
+    {
+      "id": "A07",
+      "document_id": "8e3c248dbd5f441bab7dbd8ddc703b25",
+      "category": "submission",
+      "sentence": "All quotes must be submitted electronically via email to casey.keating@noaa.gov.",
+      "region": "Sol_1305M326Q0331.pdf @ 5%"
+    },
+    {
+      "id": "A08",
+      "document_id": "8e3c248dbd5f441bab7dbd8ddc703b25",
+      "category": "technical",
+      "sentence": "The quoter shall\nprovide all labor, supervision, materials,\nequipment, disposal, and incidentals\nnecessary to complete the work.",
+      "region": "Sol_1305M326Q0331.pdf @ 12%"
+    },
+    {
+      "id": "A09",
+      "document_id": "8e3c248dbd5f441bab7dbd8ddc703b25",
+      "category": "technical",
+      "sentence": "The Contractor shall indemnify the Government and its officers,\nemployees, and agents against liability, including costs, for actual or alleged direct or\ncontributory infringement of, or inducement to infringe, any United States or foreign patent,\ntrademark, or copyright, arising out of the performance of this contract, provided the\nContractor is reasonably notified of such claims and proceedings.",
+      "region": "Sol_1305M326Q0331.pdf @ 21%"
+    },
+    {
+      "id": "A10",
+      "document_id": "8e3c248dbd5f441bab7dbd8ddc703b25",
+      "category": "admin",
+      "sentence": "In the event of such\ntermination, the Contractor shall immediately stop all work and shall immediately cause any and\nall of its suppliers and subcontractors to cease work.",
+      "region": "Sol_1305M326Q0331.pdf @ 27%"
+    },
+    {
+      "id": "A11",
+      "document_id": "8e3c248dbd5f441bab7dbd8ddc703b25",
+      "category": "pricing",
+      "sentence": "(2) The Contractor shall make available at its offices, at all reasonable times, the records,\nmaterials, and other evidence for examination, audit, or reproduction, until 3 years after\nfinal payment under this contract or for any shorter period specified in FAR part 4,\nlonger period required by statute, or periods specified in other clauses of this contract.",
+      "region": "Sol_1305M326Q0331.pdf @ 33%"
+    },
+    {
+      "id": "A12",
+      "document_id": "8e3c248dbd5f441bab7dbd8ddc703b25",
+      "category": "evaluation",
+      "sentence": "To permit evaluation of requests under paragraph (c) of this clause based on\nunreasonable cost, the Contractor shall include the following information and any applicable\nsupporting data based on the survey of suppliers:\nForeign and Domestic Construction Materials Price Comparison\nConstruction material\ndescription\nUnit of\nmeasure Quantity Price (dollars)*\nItem 1:\nForeign construction material.",
+      "region": "Sol_1305M326Q0331.pdf @ 51%"
+    },
+    {
+      "id": "A13",
+      "document_id": "8e3c248dbd5f441bab7dbd8ddc703b25",
+      "category": "submission",
+      "sentence": "1305M326Q0331 BASE\nPage 23\nEvidence of annual training by name and date completed for each contractor employee shall be\nsubmitted to the COR or contracting officer (if no COR assigned) no later than March 1st of each\ncalendar year of contract performance.",
+      "region": "Sol_1305M326Q0331.pdf @ 62%"
+    },
+    {
+      "id": "A14",
+      "document_id": "8e3c248dbd5f441bab7dbd8ddc703b25",
+      "category": "pricing",
+      "sentence": "(End of solicitation and contract language)\nNOAA Acquisition Manual 1330-52.232-71 ELECTRONIC SUBMISSION OF PAYMENT REQUESTS (FEB\n2023)\nThe Contractor must submit payment requests electronically through the U.S.",
+      "region": "Sol_1305M326Q0331.pdf @ 67%"
+    },
+    {
+      "id": "A15",
+      "document_id": "8e3c248dbd5f441bab7dbd8ddc703b25",
+      "category": "technical",
+      "sentence": "In such events, the contractor employees may be denied access to a NOAA facility that is ordinarily\navailable for the contractor to perform work or make delivery, as required by the contract.",
+      "region": "Sol_1305M326Q0331.pdf @ 75%"
+    },
+    {
+      "id": "A16",
+      "document_id": "8e3c248dbd5f441bab7dbd8ddc703b25",
+      "category": "technical",
+      "sentence": "Accordingly, unless a NOAA facility is closed and the\ncontractor is denied access to the facility, the contractor shall continue performance in accordance with\nthe contract.",
+      "region": "Sol_1305M326Q0331.pdf @ 77%"
+    },
+    {
+      "id": "A17",
+      "document_id": "8e3c248dbd5f441bab7dbd8ddc703b25",
+      "category": "submission",
+      "sentence": "(APR 2010)\nQUOTERS MUST SUBMIT ALL QUESTIONS CONCERNING THIS SOLICITATION IN WRITING VIA EMAIL TO\nCASEY.KEATING@NOAA.GOV.",
+      "region": "Sol_1305M326Q0331.pdf @ 86%"
+    },
+    {
+      "id": "A18",
+      "document_id": "8e3c248dbd5f441bab7dbd8ddc703b25",
+      "category": "submission",
+      "sentence": "Submit signed and dated offers to the office specified in this solicitation\nat or before the exact time specified in this solicitation.",
+      "region": "Sol_1305M326Q0331.pdf @ 92%"
+    },
+    {
+      "id": "A19",
+      "document_id": "afc39bbca63b4cee8f14679fa3fe1b9c",
+      "category": "technical",
+      "sentence": "On site work shall be completed within one hundred twenty (240) calendar days of receipt of all necessary parts and equipment.",
+      "region": "142040-26-0036_Statement_of_Work_RFQ.docx @ 39%"
+    },
+    {
+      "id": "A20",
+      "document_id": "afc39bbca63b4cee8f14679fa3fe1b9c",
+      "category": "technical",
+      "sentence": "Each Contractor provided vehicle shall show the Contractor’s name that is clearly visible.",
+      "region": "142040-26-0036_Statement_of_Work_RFQ.docx @ 83%"
+    }
+  ]
+}

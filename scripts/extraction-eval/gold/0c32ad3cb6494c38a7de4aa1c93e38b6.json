@@ -1,0 +1,183 @@
+{
+  "notice_id": "0c32ad3cb6494c38a7de4aa1c93e38b6",
+  "solicitation_number": "9531BM26Q0022",
+  "label": "Commercial Off the Shelf (COTS) OGE Form 450 Software, Maintenance and Training",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-13",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-13, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": null,
+  "reviewed_at": null,
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "c229a4194a000ac866f51c4a8d01da6b59a2c3908724fcea9fd76a822ba8f143",
+      "chars": 7925
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "823e2866671f3a7e5136c3782aabb874009baf773f7534fb94f2785fef447edd",
+      "chars": 236
+    },
+    {
+      "document_id": "329533ddb2e347e19fbdf95f4d5ad6fb",
+      "filename": "9531BM26Q00220001+-+Responses+to+Questions.pdf",
+      "sha256": "80678dd6f1308a29fb79eb5c8580734134084423e6e42b4148e39774cb55c813",
+      "chars": 3773
+    },
+    {
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "filename": "Attachment+2+-+Clauses+.pdf",
+      "sha256": "fa4fcb94e4fe7b12b154319b3828a4b8450229bdab11e3d54040154d1a1453e3",
+      "chars": 74514
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "• \tAbility to provide access to information required for security and privacy, continuous monitoring of the\nservice, and the NTSB’s use of the service.",
+      "region": "Notice SOW text @ 22%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Software Maintenance\nSoftware maintenance is required during the performance period of this contract.",
+      "region": "Notice SOW text @ 51%"
+    },
+    {
+      "id": "A03",
+      "document_id": "notice_sow",
+      "category": "other",
+      "sentence": "All questions must be received by 11:00 p.m.",
+      "region": "Notice SOW text @ 87%"
+    },
+    {
+      "id": "A04",
+      "document_id": "329533ddb2e347e19fbdf95f4d5ad6fb",
+      "category": "other",
+      "sentence": "IMPORTANT: \tContractor \tis not \tis required to sign this document and return \tcopies to the issuing office.",
+      "region": "9531BM26Q00220001+-+Responses+to+Questions.pdf @ 22%"
+    },
+    {
+      "id": "A05",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "admin",
+      "sentence": "The Contractor shall comply with the provisions of this paragraph (d) if this\ncontract was awarded using other than sealed bid, is in excess of the simplified acquisition threshold, as defined in FAR 2.101, on\nthe date of award of this contract, and does not contain the clause at 52.215-2, Audit and Records - Negotiation.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 18%"
+    },
+    {
+      "id": "A06",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "admin",
+      "sentence": "Records relating to appeals under the disputes clause or to litigation or the settlement of claims arising under or\nrelating to this contract shall be made available until such appeals, litigation, or claims are finally resolved.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 19%"
+    },
+    {
+      "id": "A07",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "admin",
+      "sentence": "If the subcontract (except subcontracts to small business concerns) exceeds the\napplicable threshold specified in FAR 19.702(a) on the date of subcontract award, the subcontractor must include 52.219-8 in\nlower tier subcontracts that offer subcontracting opportunities.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 23%"
+    },
+    {
+      "id": "A08",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "other",
+      "sentence": "Flow down required in accordance with paragraph (c) of 52.232-40.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 26%"
+    },
+    {
+      "id": "A09",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "admin",
+      "sentence": "(b) If the Government exercises this option, the extended contract shall be considered to include this option clause.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 28%"
+    },
+    {
+      "id": "A10",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "pricing",
+      "sentence": "With each payment request made in IPP,\nthe Contractor shall upload an original invoice as an attachment, along with any supporting documentation, as\nrequired under the contract.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 30%"
+    },
+    {
+      "id": "A11",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "other",
+      "sentence": "EFT banking information is not required if the Government waived the requirement to pay by EFT.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 33%"
+    },
+    {
+      "id": "A12",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "pricing",
+      "sentence": "If the Contractor is unable to comply with the requirement to use IPP for submitting invoices for payment, the Contractor must\nsubmit a waiver request in writing to the Contracting Officer with its proposal or quotation.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 35%"
+    },
+    {
+      "id": "A13",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "admin",
+      "sentence": "[Complete\nonly if the offeror represented itself as an SDVOSB concern in paragraph (c)(3) of this provision.] [The offeror shall enter the name\nand unique entity identifier of each party to the joint venture: \t.]\n(5) Small disadvantaged business concern.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 54%"
+    },
+    {
+      "id": "A14",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "admin",
+      "sentence": "(d) Representations required to implement provisions of Executive Order11246-\n(1) Previous contracts and compliance.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 59%"
+    },
+    {
+      "id": "A15",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "other",
+      "sentence": "For those foreign end products that do not consist wholly or predominantly of iron or steel or a\ncombination of both, the Offeror shall also indicate whether these foreign end products exceed 55 percent domestic content,",
+      "region": "Attachment+2+-+Clauses+.pdf @ 62%"
+    },
+    {
+      "id": "A16",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "other",
+      "sentence": "Country of Origin\n(iii) The Offeror shall list those supplies that are foreign end products (other than those listed in paragraph (g)(1)(ii) of",
+      "region": "Attachment+2+-+Clauses+.pdf @ 65%"
+    },
+    {
+      "id": "A17",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "evaluation",
+      "sentence": "[List as necessary]\n(v) The Government will evaluate offers in accordance with the policies and procedures of FAR part 25.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 67%"
+    },
+    {
+      "id": "A18",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "pricing",
+      "sentence": "A taxpayer is delinquent if the taxpayer has failed to pay the tax\nliability when full payment was due and required.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 73%"
+    },
+    {
+      "id": "A19",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "admin",
+      "sentence": "(o) Prohibition on contracting with entities engaging in certain activities or transactions relating to lran.(1) The offeror shall e-\nmail questions concerning sensitive technology to the Department of State at ClSADA106@state.gov\n(2) Representation and Certifications.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 85%"
+    },
+    {
+      "id": "A20",
+      "document_id": "e0850b5cdbe042519e4b57330c24ba15",
+      "category": "technical",
+      "sentence": "(3) If the Offeror checked \"does\" in paragraphs (t)(2)(i) or (t)(2)(ii) of this provision, respectively, the Offeror shall provide\nthe publicly accessible website(s) where greenhouse gas emissions and/or reduction goals are reported:\n(u) (1) In accordance with section 743 of Division E, Title VII, of the Consolidated and Further Continuing Appropriations Act,\n2015 (Pub.",
+      "region": "Attachment+2+-+Clauses+.pdf @ 95%"
+    }
+  ]
+}

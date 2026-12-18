@@ -1,0 +1,171 @@
+{
+  "notice_id": "27eba2729a2c4b719fb12d7c18a254e9",
+  "solicitation_number": "15B51727Q00000011",
+  "label": "FDC Houston - 2ND QTR FY27- KOSHER",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-13",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-13, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": null,
+  "reviewed_at": null,
+  "documents": [
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "3b2661d32b22819df720173240bd75d879c933449a27e4a0932b3ec1524b4f63",
+      "chars": 2921
+    },
+    {
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "filename": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf",
+      "sha256": "91266e81e406ff2a1dc55d55c24bc5f62b96f645f5eaec811b3216bcb15a51c1",
+      "chars": 43213
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_description",
+      "category": "admin",
+      "sentence": "Each offeror is required per 52.212-3 to complete their representations and certifications via the online Representation and Certification Applications (SAM) at www.sam.gov.",
+      "region": "Notice description @ 45%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "Venders who submit a quote concurs that delivery dates will be met, unless otherwise noted.",
+      "region": "Notice description @ 74%"
+    },
+    {
+      "id": "A03",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "other",
+      "sentence": "CONTRACTOR IS REQUIRED TO SIGN THIS DOCUMENT AND RETURN 1 COPIES TO\nISSUING OFFICE.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 6%"
+    },
+    {
+      "id": "A04",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "other",
+      "sentence": "Juice must be tomato\nbased with at least five additional vegetable products in the\njuice.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 24%"
+    },
+    {
+      "id": "A05",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "admin",
+      "sentence": "(3) Prior Approval Required to Hire Subcontractors\nThe Contractor is required to obtain the Contracting Officer's approval prior to engaging in any contractual\nrelationship (Subcontractor) in support of this contract requiring the disclosure of information, documentary material\nand/or records generated under or relating to this contract.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 42%"
+    },
+    {
+      "id": "A06",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "submission",
+      "sentence": "(4) Separation Checklist for Contractor Employees\nThe Contractor shall complete and submit an appropriate separation checklist to the Contracting Officer before\nany employee or Subcontractor employee terminates working on the contract.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 43%"
+    },
+    {
+      "id": "A07",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "technical",
+      "sentence": "Contractors must complete the separation checklist with the Contracting Officer or COR by returning all\nGovernment-furnished property including, but not limited to, computer equipment, media, credentials and\npassports, smart cards, mobile devices, Personal Identity Verification (PIV) cards, calling cards, and keys and\nterminating access to all user accounts and systems.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 46%"
+    },
+    {
+      "id": "A08",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "other",
+      "sentence": "Training must include procedures on how to properly\nhandle PII, including heightened security requirements for the transporting or transmission of sensitive PII, and\nreporting requirements for a suspected breach or loss of PII.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 48%"
+    },
+    {
+      "id": "A09",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "submission",
+      "sentence": "The Contractor should maintain copies of certificates as a record of compliance and must submit an email\nnotification annually to the COR verifying that all employees working under this contract have completed the\nrequired privacy and cybersecurity training.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 50%"
+    },
+    {
+      "id": "A10",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "other",
+      "sentence": "The report of a breach must be made to DOJ.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 57%"
+    },
+    {
+      "id": "A11",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "admin",
+      "sentence": "(a) The Contractor must develop and maintain an internal process by which its employees and Subcontractors\nare trained to identify and report the breach, consistent with DOJ Instruction 0900.00.01[5], Reporting and\nResponse Procedures for a Breach of Personally Identifiable Information.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 58%"
+    },
+    {
+      "id": "A12",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "other",
+      "sentence": "The report must\ncontain the following information:\n(i) Narrative or detailed description of the events surrounding the suspected loss or compromise of\ninformation.[6] Date, time, and location of the incident.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 60%"
+    },
+    {
+      "id": "A13",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "technical",
+      "sentence": "(d) The Contractor shall provide full access and cooperation for all activities determined by the Government to be\nrequired to ensure an effective incident response, including providing all requested images, log files, and event\ninformation to facilitate rapid resolution of sensitive information incidents.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 62%"
+    },
+    {
+      "id": "A14",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "technical",
+      "sentence": "(2) Records Creation, Ownership, and Disposition\n(a) The Contractor shall not create or maintain any records not specifically tied to or authorized by the contract\nusing Government IT equipment and/or Government records or that contain Government Agency information.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 69%"
+    },
+    {
+      "id": "A15",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "technical",
+      "sentence": "In accordance with 36 CFR 1222.32,\nthe Contractor shall maintain and manage all Federal records created in the course of performing the contract in\naccordance with Federal law.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 70%"
+    },
+    {
+      "id": "A16",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "admin",
+      "sentence": "(c) The Contractor shall not retain, use, sell, disseminate, or dispose of any government data/records\nor deliverables without the express written permission of the Contracting Officer or Contracting Officer’s\nRepresentative.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 72%"
+    },
+    {
+      "id": "A17",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "admin",
+      "sentence": "(2) Requirements for Contractor IT Systems Hosting Government Data\nThe Contractor is required to obtain an Authority To Operate (ATO) for any IT environment owned or controlled\nby the Contractor or any Subcontractor on which Government data shall reside for the purposes of IT system\ndevelopment, design, data migration, testing, training, maintenance, use, or disposal.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 75%"
+    },
+    {
+      "id": "A18",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "other",
+      "sentence": "Upon review of the IPA, the OPCL determines whether a Privacy Impact Assessment (PIA) document\nand/or SORN, or modifications thereto, are required.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 77%"
+    },
+    {
+      "id": "A19",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "other",
+      "sentence": "The Contractor must ensure the completion of required PIAs and documentation of privacy controls consistent with\nfederal law and standards, e.g.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 80%"
+    },
+    {
+      "id": "A20",
+      "document_id": "1341f9d96d7647c8ad745aff4a339b1e",
+      "category": "evaluation",
+      "sentence": "The Government will evaluate offers for award purposes by adding the total price for all options\nto the total price for the basic requirement.",
+      "region": "15B51727Q00000011+2ND+QTR+FY27-+KOSHER.pdf @ 98%"
+    }
+  ]
+}

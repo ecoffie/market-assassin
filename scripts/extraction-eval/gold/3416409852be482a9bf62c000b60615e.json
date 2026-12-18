@@ -1,0 +1,207 @@
+{
+  "notice_id": "3416409852be482a9bf62c000b60615e",
+  "solicitation_number": "127EAS26Q0048",
+  "label": "Sierra National Forest (SNF5) Coyote Fuels Reduction and Site Preparation.",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-13",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-13, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": null,
+  "reviewed_at": null,
+  "documents": [
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "a43b6cc77ebfc8fdf74c3b0706d0d3dc45f70dc4592880cfb0cc2c1b830def98",
+      "chars": 498
+    },
+    {
+      "document_id": "1a2ee11311474d06bd149cc3fdb217f7",
+      "filename": "C04_127EAS26Q0048_ExperienceQuestionnaire.docx",
+      "sha256": "e059933fd29e5a05465aad44008e97c4b22ea0b53f2da0c9903fd07b4bcc4611",
+      "chars": 3766
+    },
+    {
+      "document_id": "23324f3d2efb4975a1f961103882339d",
+      "filename": "C04_CSS_Terms-Conditions_127EAS26Q0048.docx",
+      "sha256": "88a5b2f9d0fbd534e20b24eba155b6abc9514c259647c377297337bbcc7ef133",
+      "chars": 47060
+    },
+    {
+      "document_id": "3e65e4268a3b4eb99a1486909ae64f21",
+      "filename": "C04_1449_%28SNF5%29_127EAS26Q0048.pdf",
+      "sha256": "c6ad333c64e12bed7e77ea2657f2b71460d79f2567ba3e9d44a7c287f1fcb24c",
+      "chars": 12387
+    },
+    {
+      "document_id": "4c031efb512149d58ea0699572fde92b",
+      "filename": "C04_Complete_Map_Package.pdf",
+      "sha256": "d3c7693a5491108c81fec466f7e470fc3df2c8e82dbfa84914a94db844e4a298",
+      "chars": 80
+    },
+    {
+      "document_id": "8ed034d40ca042bea4ced6bf83774387",
+      "filename": "C04_Wage_Det_Fresno_2015-5609.pdf",
+      "sha256": "d0afe9f5d53d5d9d6860d6114d254a45fb85cac4b0cdb46a1c5ff2fd39a8536e",
+      "chars": 112
+    },
+    {
+      "document_id": "b525d3631ee04adf998d301fead56113",
+      "filename": "C04_Schedule_of_Items_127EAS26Q0048.xlsx",
+      "sha256": "2f502f5068e0ec29be5423b4908718375b12ec73657e5a9aaab10e388c98cdbb",
+      "chars": 4061
+    },
+    {
+      "document_id": "d8136bd3444649db957c48391125342e",
+      "filename": "C04_Statement_of_Work_127EAS26Q0048.docx",
+      "sha256": "f9b34b415a307f82b78327009b7702a77454faa629928f35b424a6c1dab46509",
+      "chars": 76275
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "23324f3d2efb4975a1f961103882339d",
+      "category": "admin",
+      "sentence": "The supplier agreement must bind the ordering activity as the end user to the extent it does not conflict with the terms of this clause, but it must not bind or impose personal liability on any Government employee or any person acting on behalf of the Government in their personal capacity.",
+      "region": "C04_CSS_Terms-Conditions_127EAS26Q0048.docx @ 40%"
+    },
+    {
+      "id": "A02",
+      "document_id": "23324f3d2efb4975a1f961103882339d",
+      "category": "other",
+      "sentence": "Offerors shall acknowledge receipt of any/all amendments to this solicitation by the date and time specified in the amendment(s).",
+      "region": "C04_CSS_Terms-Conditions_127EAS26Q0048.docx @ 55%"
+    },
+    {
+      "id": "A03",
+      "document_id": "23324f3d2efb4975a1f961103882339d",
+      "category": "submission",
+      "sentence": "Failure to furnish a complete offer per the instructions in this solicitation, at the required time and on the required date, may result in the Offeror's proposal being determined ineligible for award consideration.",
+      "region": "C04_CSS_Terms-Conditions_127EAS26Q0048.docx @ 65%"
+    },
+    {
+      "id": "A04",
+      "document_id": "23324f3d2efb4975a1f961103882339d",
+      "category": "other",
+      "sentence": "Offerors, or the product or service, ARE required to meet a qualification requirement to be eligible for award.",
+      "region": "C04_CSS_Terms-Conditions_127EAS26Q0048.docx @ 81%"
+    },
+    {
+      "id": "A05",
+      "document_id": "3e65e4268a3b4eb99a1486909ae64f21",
+      "category": "admin",
+      "sentence": "Additional fire equipment may be required by the\nGovernment representative based on conditions.",
+      "region": "C04_1449_%28SNF5%29_127EAS26Q0048.pdf @ 57%"
+    },
+    {
+      "id": "A06",
+      "document_id": "b525d3631ee04adf998d301fead56113",
+      "category": "other",
+      "sentence": "=== Sheet: Instructions ===\nINSTRUCTIONS: HOW TO USE THIS FORM,,,,,\nIndependent Government Estimate (IGE),,,,,\nNo specific format is required for an IGE; however this must be an independent estimate and not a reiteration of a contractor quote.",
+      "region": "C04_Schedule_of_Items_127EAS26Q0048.xlsx @ 0%"
+    },
+    {
+      "id": "A07",
+      "document_id": "d8136bd3444649db957c48391125342e",
+      "category": "technical",
+      "sentence": "Equipment shall be furnished on a fully operational basis, of modern design, and in good operating condition, with a competent, fully qualified operator.",
+      "region": "C04_Statement_of_Work_127EAS26Q0048.docx @ 10%"
+    },
+    {
+      "id": "A08",
+      "document_id": "d8136bd3444649db957c48391125342e",
+      "category": "other",
+      "sentence": "Devices using GPS must have sub-meter accuracy and be capable of accepting/uploading shapefiles or track logs compatible with ArcPro.",
+      "region": "C04_Statement_of_Work_127EAS26Q0048.docx @ 14%"
+    },
+    {
+      "id": "A09",
+      "document_id": "d8136bd3444649db957c48391125342e",
+      "category": "other",
+      "sentence": "Trees shall be felled into a location that facilitates follow up treatments.",
+      "region": "C04_Statement_of_Work_127EAS26Q0048.docx @ 21%"
+    },
+    {
+      "id": "A10",
+      "document_id": "d8136bd3444649db957c48391125342e",
+      "category": "other",
+      "sentence": "Cutting of living trees shall be avoided during landing construction and only done with government approval.",
+      "region": "C04_Statement_of_Work_127EAS26Q0048.docx @ 24%"
+    },
+    {
+      "id": "A11",
+      "document_id": "d8136bd3444649db957c48391125342e",
+      "category": "other",
+      "sentence": "The contractor must not damage the standing trees when moving this material.",
+      "region": "C04_Statement_of_Work_127EAS26Q0048.docx @ 28%"
+    },
+    {
+      "id": "A12",
+      "document_id": "d8136bd3444649db957c48391125342e",
+      "category": "other",
+      "sentence": "All materials partially pushed over, hung up, left in an unsafe position, shall be either reworked with the tractor or felled by hand.",
+      "region": "C04_Statement_of_Work_127EAS26Q0048.docx @ 32%"
+    },
+    {
+      "id": "A13",
+      "document_id": "d8136bd3444649db957c48391125342e",
+      "category": "other",
+      "sentence": "The fire line shall be 8-10 feet wide and constructed to mineral earth.",
+      "region": "C04_Statement_of_Work_127EAS26Q0048.docx @ 35%"
+    },
+    {
+      "id": "A14",
+      "document_id": "d8136bd3444649db957c48391125342e",
+      "category": "submission",
+      "sentence": "Leave Trees Selection: Leave trees shall generally be the tallest, most vigorous, healthy, largest crown, and straightest stems that are free of damage due to insects, diseases, physical or mechanical causes.",
+      "region": "C04_Statement_of_Work_127EAS26Q0048.docx @ 40%"
+    },
+    {
+      "id": "A15",
+      "document_id": "d8136bd3444649db957c48391125342e",
+      "category": "technical",
+      "sentence": "If re-measurement indicates an acreage difference of no more than 5 percent from the original acreage measurement, the Contractor shall pay the actual costs of the re-measurement.",
+      "region": "C04_Statement_of_Work_127EAS26Q0048.docx @ 51%"
+    },
+    {
+      "id": "A16",
+      "document_id": "d8136bd3444649db957c48391125342e",
+      "category": "other",
+      "sentence": "(b)  Shall yield an inspection of at least two percent of the area.",
+      "region": "C04_Statement_of_Work_127EAS26Q0048.docx @ 58%"
+    },
+    {
+      "id": "A17",
+      "document_id": "d8136bd3444649db957c48391125342e",
+      "category": "technical",
+      "sentence": "The Contractor shall maintain progress at a rate which assures completion within the indicated contract time.",
+      "region": "C04_Statement_of_Work_127EAS26Q0048.docx @ 64%"
+    },
+    {
+      "id": "A18",
+      "document_id": "d8136bd3444649db957c48391125342e",
+      "category": "admin",
+      "sentence": "Equipment shall not cross meadows, stream channels, and/or designated non-work areas except at locations designated by the Contracting Officer’s Representative or other designated official.",
+      "region": "C04_Statement_of_Work_127EAS26Q0048.docx @ 83%"
+    },
+    {
+      "id": "A19",
+      "document_id": "d8136bd3444649db957c48391125342e",
+      "category": "other",
+      "sentence": "Such surveyors shall use procedures in accordance with the \"Bureau of Land Management Instructions for the Survey of the Public Lands of the United States\" for the General Land Office surveys, and in accordance with the State law for others.",
+      "region": "C04_Statement_of_Work_127EAS26Q0048.docx @ 91%"
+    },
+    {
+      "id": "A20",
+      "document_id": "d8136bd3444649db957c48391125342e",
+      "category": "pricing",
+      "sentence": "If such damage is negligently or willfully caused by the Contractor's operations, the Contractor shall bear costs of investigation and restoration in accordance with 36 CFR 296.14(c), provided that such payment shall not relieve the Contractor from civil or criminal remedies otherwise provided by law.",
+      "region": "C04_Statement_of_Work_127EAS26Q0048.docx @ 96%"
+    }
+  ]
+}
