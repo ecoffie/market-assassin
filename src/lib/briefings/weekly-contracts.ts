@@ -10,6 +10,7 @@
 
 import { reportedOffers, offersCompetitionLevel } from '@/lib/opportunities/offers';
 import { filterMarketToSavedIndustry, naicsInSavedMarket } from '@/lib/alerts/open-contract-d';
+import { matchProfileAgencies } from '@/lib/alerts/agency-match';
 import { parseVerifiedDateIso } from './calendar-sanitize';
 
 export type WeeklyContract = {
@@ -78,11 +79,7 @@ export function scoreWeeklyContract(
     }
   }
 
-  const agencyLower = (contract.agency || '').toLowerCase();
-  if (args.agencies.some((a) => {
-    const needle = a.toLowerCase();
-    return needle && (agencyLower.includes(needle) || needle.includes(agencyLower));
-  })) {
+  if (matchProfileAgencies(args.agencies, contract.agency, null).length > 0) {
     score += 15;
     matchFactors.push('Agency');
   }
