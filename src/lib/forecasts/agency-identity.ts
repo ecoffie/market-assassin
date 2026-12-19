@@ -206,7 +206,9 @@ export type ForecastChildAnchor =
   /** `bureau` equals one of these exactly (DOI / USDA / GSA / HHS). */
   | { kind: 'bureau_exact'; values: string[] }
   /** `bureau` is "<COMPONENT>" or starts "<COMPONENT>/" (DHS APFS component path). */
-  | { kind: 'bureau_component'; components: string[] }
+  /** `exclude` carves a sibling's sub-path out of a parent component, so siblings stay disjoint
+   *  (DHS_HQ is "DHS HQ" and "DHS HQ/…" except "DHS HQ/CISA…", which is CISA's). */
+  | { kind: 'bureau_component'; components: string[]; exclude?: string[] }
   /** `contracting_office` is one of these DoDAACs (NAVY commands). */
   | { kind: 'office_code'; codes: string[] };
 
@@ -278,8 +280,10 @@ export const FORECAST_CHILD_IDENTITIES: ForecastChildIdentity[] = [
   // come from the source list; `npm run verify:forecast-agency` re-proves them against the database.
   { key: 'DHS_HQ', label: 'DHS Headquarters (Office of Procurement Operations)', parent: 'DHS', parentSourceAgency: 'DHS',
     aliases: ['OFFICE OF PROCUREMENT OPERATIONS', 'DHS OFFICE OF PROCUREMENT OPERATIONS', 'DHS HQ', 'DHS HEADQUARTERS', 'DHS OPO'],
-    anchor: { kind: 'bureau_component', components: ['DHS HQ'] },
-    coverage: 'represented', confidence: 'high_confidence', auditedRows: 57 },
+    // Disjoint from CISA: the 57 rows under "DHS HQ" include CISA's 23 (DHS HQ/CISA), which belong to the CISA child.
+    // Floor = 57 − 23 = 34 (MGMT 22, S&T 5, bare 5, OPA 1, OPO 1; live DHS list, 2026-12-13).
+    anchor: { kind: 'bureau_component', components: ['DHS HQ'], exclude: ['DHS HQ/CISA'] },
+    coverage: 'represented', confidence: 'high_confidence', auditedRows: 34 },
   { key: 'CISA', label: 'Cybersecurity and Infrastructure Security Agency', parent: 'DHS', parentSourceAgency: 'DHS',
     aliases: ['CISA', 'CYBERSECURITY AND INFRASTRUCTURE SECURITY AGENCY', 'CYBERSECURITY INFRASTRUCTURE SECURITY AGENCY'],
     anchor: { kind: 'bureau_component', components: ['DHS HQ/CISA'] },
@@ -687,6 +691,18 @@ function quoteInValue(v: string): string {
  * and can never inherit the parent corpus. The anchor is an exact value/code set or a source-native
  * component path — never a substring, never title/description text.
  */
+/**
+ * Does one stored `bureau` value fall under a bureau-anchored child? The in-memory twin of childAnchorExpr (same
+ * eq / anchored-prefix / exclude semantics); census checks use it. office_code anchors are not bureau-checkable → false.
+ */
+export function bureauMatchesChild(c: ForecastChildIdentity, bureau: string): boolean {
+  const a = c.anchor;
+  if (a.kind === 'bureau_exact') return a.values.includes(bureau);
+  if (a.kind !== 'bureau_component') return false;
+  const under = (comp: string) => bureau === comp || bureau.startsWith(`${comp}/`);
+  return a.components.some(under) && !(a.exclude ?? []).some(under);
+}
+
 export function childAnchorExpr(c: ForecastChildIdentity): string {
   const scope = `source_agency.eq.${c.parentSourceAgency}`;
   const a = c.anchor;
@@ -699,7 +715,8 @@ export function childAnchorExpr(c: ForecastChildIdentity): string {
   // bureau_component — DHS APFS path: the component alone, or the component followed by "/…".
   // `like.X/*` is an ANCHORED prefix on a structured path separator, NOT a %substring% match.
   const parts = a.components.flatMap((comp) => [`bureau.eq.${comp}`, `bureau.like.${comp}/*`]);
-  return `and(${scope},or(${parts.join(',')}))`;
+  const excluded = (a.exclude ?? []).flatMap((comp) => [`bureau.not.eq.${comp}`, `bureau.not.like.${comp}/*`]);
+  return `and(${[scope, `or(${parts.join(',')})`, ...excluded].join(',')})`;
 }
 
 /** Every child identity whose parent is the given identity key (for parent→child rollup docs). */

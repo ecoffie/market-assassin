@@ -303,6 +303,6 @@ describe('subagency (child) identities — structured anchors, never alias text'
 
   it('audited row totals for the 20 children sum to 9,852 (9,532 + CMS re-audit +64 + NIH re-audit +256, 2026-12-12)', () => {
     const sum = FORECAST_CHILD_IDENTITIES.reduce((s, c) => s + c.auditedRows, 0);
-    expect(sum).toBe(18300); // main's 18,217 + 83: DHS_HQ 57 + CISA 23 + FLETC 3 (live DHS list, 2026-12-13)
+    expect(sum).toBe(18277); // main's 18,217 + 60: DHS_HQ 34 (excludes CISA) + CISA 23 + FLETC 3 (live DHS list, 2026-12-13)
   });
 });

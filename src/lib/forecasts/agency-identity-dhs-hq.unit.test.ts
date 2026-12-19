@@ -34,4 +34,18 @@ describe('DHS HQ and CISA resolve to their own rows, never the parent', () => {
   it('a bare "OPO" is not claimed (other agencies use the same letters)', () => {
     expect(childKeys('OPO')).toEqual([]);
   });
+
+  it('DHS_HQ and CISA are disjoint (Codex P2): every measured DHS HQ component falls under exactly one child', async () => {
+    const { FORECAST_CHILD_IDENTITIES, bureauMatchesChild, childAnchorExpr } = await import('./agency-identity');
+    const dhs = FORECAST_CHILD_IDENTITIES.filter((c) => c.parentSourceAgency === 'DHS');
+    const measured: Array<[string, number]> = [['DHS HQ/CISA', 23], ['DHS HQ/MGMT', 22], ['DHS HQ/S&T', 5], ['DHS HQ', 5], ['DHS HQ/OPA', 1], ['DHS HQ/OPO', 1], ['DHS HQ/CISA/CSD', 1]];
+    for (const [bureau] of measured) expect(dhs.filter((c) => bureauMatchesChild(c, bureau)).map((c) => c.key)).toHaveLength(1);
+    const hq = dhs.find((c) => c.key === 'DHS_HQ')!;
+    expect(bureauMatchesChild(hq, 'DHS HQ/CISA')).toBe(false);
+    expect(bureauMatchesChild(hq, 'DHS HQ/CISA/CSD')).toBe(false);
+    expect(bureauMatchesChild(hq, 'DHS HQ/CISAX')).toBe(true); // only the exact sub-path is carved out
+    expect(childAnchorExpr(hq)).toContain('bureau.not.like.DHS HQ/CISA/*');
+    // The floor counts only DHS_HQ's own rows: 57 under the prefix minus CISA's 23.
+    expect(hq.auditedRows).toBe(measured.slice(0, 6).filter(([b]) => bureauMatchesChild(hq, b)).reduce((s, [, n]) => s + n, 0));
+  });
 });
