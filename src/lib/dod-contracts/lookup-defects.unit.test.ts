@@ -187,3 +187,18 @@ describe('a re-parsed paragraph keeps its modification number (Codex P2)', () =>
     expect(r.awards.every((a) => !a.also_announced_on)).toBe(true);
   });
 });
+
+describe('an amount match must also be the action the correction names (Codex P2)', () => {
+  it('a later $50M modification does not take the correction of the Oct 23 award to $50M', async () => {
+    const firm = [{ name: 'Vitol Aviation Co.', location: 'Houston, Texas', small_business: false }];
+    const base = row({ id: 'b', announcement_date: '2025-10-23', contractors: firm, amount_usd: 55000000, action: 'award', contract_numbers: ['SPE602-27-D-0456'], primary_contract_number: 'SPE602-27-D-0456' });
+    const mod = row({ id: 'm', announcement_date: '2025-11-05', contractors: firm, amount_usd: 50000000, action: 'modification', modification_number: 'P00001', contract_numbers: ['SPE602-27-D-0456'], primary_contract_number: 'SPE602-27-D-0456' });
+    const fix = row({ id: 'vc', announcement_date: '2025-10-29', parse_status: 'unparsed', contractors: [], amount_usd: null, action: null, contract_numbers: [], primary_contract_number: null,
+      raw_text: 'CORRECTION: The contract announced on Oct. 23, 2025, to Vitol Aviation Co., Houston, Texas (SPE602-27-D-0456), for jet fuel was announced with an incorrect amount. The correct amount is $50,000,000.' });
+    const r = await lookupAnnouncedByContractNumber(textSource([base, mod], [fix]), 'SPE60227D0456');
+    if (r.state !== 'found') throw new Error(r.state);
+    const byDate = Object.fromEntries(r.awards.map((a) => [a.announcement_date, a.corrections?.length ?? 0]));
+    expect(byDate).toEqual({ '2025-10-23': 1, '2025-11-05': 0 });
+    expect(r.unmatched_corrections).toBeUndefined();
+  });
+});

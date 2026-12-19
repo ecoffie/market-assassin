@@ -359,7 +359,15 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
         correct_contract_number: c.correct_contract_number, replaced_contract_number: c.replaced_contract_number,
       };
       const amountOf = (a: AnnouncedAward) => a.announced_amount_usd ?? a.shared_ceiling_usd;
-      let targets = awards.filter((a) => sameMoney(amountOf(a), c.amount_usd) || a.contract_numbers.some((n) => n === c.replaced_contract_number));
+      // The action the notice is about: announced on the date it names, to the firm it names (each only when stated).
+      // An amount or replaced-number match must also be that action, so a later modification that happens to carry the
+      // corrected amount never takes the correction from the base award (Codex P2).
+      const firmWord = ((c.contractor ?? '').split(/\s+/)[0] ?? '').toLowerCase();
+      const onOriginalDate = (a: AnnouncedAward) => !!c.original_announcement_date
+        && (a.announcement_date === c.original_announcement_date || (a.also_announced_on ?? []).includes(c.original_announcement_date));
+      const byFirm = (a: AnnouncedAward) => firmWord.length < 3 || a.contractors.some((f) => f.name.toLowerCase().includes(firmWord));
+      const describes = (a: AnnouncedAward) => (!c.original_announcement_date || onOriginalDate(a)) && byFirm(a);
+      let targets = awards.filter((a) => (sameMoney(amountOf(a), c.amount_usd) || a.contract_numbers.some((n) => n === c.replaced_contract_number)) && describes(a));
       // Recover the original award unless an AWARD (not a later modification or order) under the corrected number is
       // already resolved: a modification under the corrected number does not make the base award found (Codex P2).
       if (c.correct_contract_number && hit(c.correct_contract_number) && !awards.some((a) => a.action !== 'modification' && hit(a.contract_number))) {
@@ -384,11 +392,7 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
         // The stated amount is the NEW amount and no number was replaced: identify the corrected action by the original
         // announcement date, the firm and the contract number. Never fall back to every action on the contract (a
         // separate modification is not corrected by a notice about the base award).
-        const firm = ((c.contractor ?? '').split(/\s+/)[0] ?? '').toLowerCase();
-        targets = awards.filter((a) =>
-          !!c.original_announcement_date
-          && (a.announcement_date === c.original_announcement_date || (a.also_announced_on ?? []).includes(c.original_announcement_date))
-          && (firm.length < 3 || a.contractors.some((f) => f.name.toLowerCase().includes(firm)))
+        targets = awards.filter((a) => onOriginalDate(a) && byFirm(a)
           && (!c.contract_numbers.length || a.contract_numbers.some((n) => c.contract_numbers.includes(n))));
       }
       if (targets.length) for (const a of targets) a.corrections = [...(a.corrections ?? []), note];
