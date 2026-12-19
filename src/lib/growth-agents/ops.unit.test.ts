@@ -16,7 +16,7 @@ vi.mock('@/lib/send-email', () => {
 vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: async () => ({ ok: true }) }));
 
 import { ResendSendError, EmailOutcomeUnknownError } from '@/lib/send-email';
-import { decide, sendReady, sweep } from './ops';
+import { decide, queueFreeTrialNudges, sendReady, sweep } from './ops';
 import { readLiveState } from './live-state';
 import { growthAgentStripeHook } from './stripe-hook';
 
@@ -36,6 +36,13 @@ function fakeDb(tables: Tables) {
   for (const rows of Object.values(tables)) for (const r of rows) nextId = Math.max(nextId, Number(r.id ?? 0) + 1);
   const likeRe = (p: string) => new RegExp(`^${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*')}$`);
 
+  // PostgREST JSON paths ('metadata->>action') resolve into the jsonb column, as the real DB does.
+  const val = (r: Row, c: string): unknown => {
+    const [col, key] = c.split('->>');
+    if (key === undefined) return r[c];
+    const v = (r[col] as Record<string, unknown> | null | undefined)?.[key];
+    return v === undefined || v === null ? null : String(v);
+  };
   function from(table: string) {
     tables[table] ??= [];
     const preds: ((r: Row) => boolean)[] = [];
@@ -64,11 +71,11 @@ function fakeDb(tables: Tables) {
     };
     const b = {
       select() { return b; },
-      eq(c: string, v: unknown) { preds.push((r) => r[c] === v); return b; },
+      eq(c: string, v: unknown) { preds.push((r) => val(r, c) === v); return b; },
       neq(c: string, v: unknown) { preds.push((r) => r[c] !== v); return b; },
       gt(c: string, v: number) { preds.push((r) => Number(r[c]) > v); return b; },
       gte(c: string, v: string) { preds.push((r) => String(r[c]) >= v); return b; },
-      in(c: string, vs: unknown[]) { preds.push((r) => vs.includes(r[c])); return b; },
+      in(c: string, vs: unknown[]) { preds.push((r) => vs.includes(val(r, c))); return b; },
       like(c: string, p: string) { preds.push((r) => likeRe(p).test(String(r[c]))); return b; },
       not(c: string, op: string, p: string) { if (op === 'like') preds.push((r) => !likeRe(p).test(String(r[c]))); return b; },
       order(c: string, o: { ascending: boolean }) { orders.push({ col: c, asc: o.ascending }); return b; },
@@ -550,5 +557,126 @@ describe('Reviewer B round 2 (open findings on #3394, fixed on top of #3404)', (
     const card = await collectScorecard(stripe, sb, NOW);
     expect(card.canceled_last_30d).toBe(1);
     expect(card.workflows_last_7d).toEqual({ recovery: { sent: 1500 } });
+  });
+});
+
+describe('free-to-trial nudge trigger (expansion: 3 solicitations viewed)', () => {
+  // A user_engagement row in the REAL emitter shape: event_type 'tool_use', the view token in metadata.action
+  // (opportunity-map __track('tool_use','listing_open',{notice_id}) / AlertsPanel trackAlertEvent('tool_use', …,
+  // 'open_details') with opportunity_id).
+  const view = (email: string, action: string, noticeId: string, minsAgo = 60) => ({
+    user_email: email, event_type: 'tool_use', created_at: ago(minsAgo * 60_000),
+    metadata: action === 'open_details'
+      ? { action, opportunity_id: noticeId, title: 'Example notice', agency: 'Example Agency' }
+      : { action, notice_id: noticeId, surface: 'opportunity_map' },
+  });
+
+  it('queues a nudge for a free user who viewed 3 distinct solicitations', async () => {
+    const tables: Tables = {
+      user_engagement: [
+        view('free@example.com', 'listing_open', 'N1', 120),
+        view('free@example.com', 'open_details', 'N2', 90),
+        view('free@example.com', 'listing_open', 'N3', 30),
+      ],
+      growth_agent_queue: [],
+    };
+    const sb = fakeDb(tables);
+    const report = await queueFreeTrialNudges(sb, [{ email: 'free@example.com', stripeCustomer: 'cus_free' }], NOW);
+
+    expect(report.queued).toEqual(['free_to_trial_3viewed free@example.com']);
+    expect(report.skippedUnknown).toBe(0);
+    expect(report.skippedNoCustomer).toBe(0);
+    const row = tables.growth_agent_queue[0] as Row;
+    expect(row.workflow).toBe('expansion');
+    expect(row.stage).toBe('free_to_trial_3viewed');
+    expect(row.stripe_customer).toBe('cus_free');
+    expect(row.status).toBe('new');
+    expect((row.facts as { viewed_solicitations: number }).viewed_solicitations).toBe(3);
+    expect(row.source_event_id).toBe('free_to_trial_3viewed:free@example.com:2026-12');
+  });
+
+  it('does NOT nudge a user who viewed only 2 distinct solicitations', async () => {
+    const tables: Tables = {
+      user_engagement: [
+        view('low@example.com', 'listing_open', 'N1', 120),
+        view('low@example.com', 'listing_open', 'N1', 90), // repeat, still 1
+        view('low@example.com', 'open_details', 'N2', 30),
+      ],
+      growth_agent_queue: [],
+    };
+    const report = await queueFreeTrialNudges(fakeDb(tables), [{ email: 'low@example.com', stripeCustomer: 'cus_low' }], NOW);
+    expect(report.queued).toEqual([]);
+    expect(tables.growth_agent_queue).toHaveLength(0);
+  });
+
+  it('skips a candidate with no Stripe customer (the sender cannot reach them)', async () => {
+    const tables: Tables = {
+      user_engagement: [view('nostripe@example.com', 'listing_open', 'N1'), view('nostripe@example.com', 'open_details', 'N2'), view('nostripe@example.com', 'listing_open', 'N3')],
+      growth_agent_queue: [],
+    };
+    const report = await queueFreeTrialNudges(fakeDb(tables), [{ email: 'nostripe@example.com', stripeCustomer: null }], NOW);
+    expect(report.queued).toEqual([]);
+    expect(report.skippedNoCustomer).toBe(1);
+    expect(tables.growth_agent_queue).toHaveLength(0);
+  });
+
+  it('never nudges on an unknown engagement read (a duplicate insert is treated as already-queued)', async () => {
+    // Force the user_engagement read to error: a db whose from() throws on that table.
+    const sb = {
+      from: (t: string) => {
+        if (t === 'user_engagement') throw new Error('read failed');
+        return (fakeDb({ growth_agent_queue: [] }) as unknown as SupabaseClient).from(t);
+      },
+    } as unknown as SupabaseClient;
+    const report = await queueFreeTrialNudges(sb, [{ email: 'err@example.com', stripeCustomer: 'cus_err' }], NOW);
+    expect(report.queued).toEqual([]);
+    expect(report.skippedUnknown).toBe(1);
+  });
+
+  it('is idempotent within a month: both runs use the same source_event_id (the real DB unique constraint dedupes)', async () => {
+    const tables: Tables = {
+      user_engagement: [view('idem@example.com', 'listing_open', 'N1'), view('idem@example.com', 'open_details', 'N2'), view('idem@example.com', 'listing_open', 'N3')],
+      growth_agent_queue: [],
+    };
+    const sb = fakeDb(tables);
+    await queueFreeTrialNudges(sb, [{ email: 'idem@example.com', stripeCustomer: 'cus_idem' }], NOW);
+    expect(tables.growth_agent_queue).toHaveLength(1);
+    // A second run produces the SAME source_event_id for this month — the real DB's unique constraint
+    // (and uq_growth_agent_queue_open_stage) makes the second insert a no-op (inserted:false, 23505).
+    await queueFreeTrialNudges(sb, [{ email: 'idem@example.com', stripeCustomer: 'cus_idem' }], NOW);
+    const ids = tables.growth_agent_queue.map((r) => r.source_event_id);
+    expect(ids).toEqual(['free_to_trial_3viewed:idem@example.com:2026-12', 'free_to_trial_3viewed:idem@example.com:2026-12']);
+    // A new month would mint a new id, letting a still-free user be re-nudged after a prior row closed.
+    const nextMonth = new Date('2027-01-15T12:00:00Z');
+    await queueFreeTrialNudges(sb, [{ email: 'idem@example.com', stripeCustomer: 'cus_idem' }], nextMonth);
+    const janRow = tables.growth_agent_queue.find((r) => String(r.source_event_id).includes('2027-01'));
+    expect(janRow?.source_event_id).toBe('free_to_trial_3viewed:idem@example.com:2027-01');
+  });
+
+  it('counts only view actions: other tool_use events carrying a notice id (map_search, save) do not count', async () => {
+    const tables: Tables = {
+      user_engagement: [
+        view('mix@example.com', 'listing_open', 'N1'),
+        view('mix@example.com', 'open_details', 'N2'),
+        { user_email: 'mix@example.com', event_type: 'tool_use', created_at: ago(30_000), metadata: { action: 'save_to_pipeline', notice_id: 'N3' } },
+        { user_email: 'mix@example.com', event_type: 'tool_use', created_at: ago(20_000), metadata: { action: 'map_search', notice_id: 'N4' } },
+      ],
+      growth_agent_queue: [],
+    };
+    const report = await queueFreeTrialNudges(fakeDb(tables), [{ email: 'mix@example.com', stripeCustomer: 'cus_mix' }], NOW);
+    expect(report.queued).toEqual([]);
+  });
+
+  it('reads notice_id under any emitter key (noticeId / opportunity_id), not just notice_id', async () => {
+    const tables: Tables = {
+      user_engagement: [
+        { user_email: 'k@example.com', event_type: 'tool_use', created_at: ago(60_000), metadata: { action: 'listing_open', noticeId: 'N1' } },
+        { user_email: 'k@example.com', event_type: 'tool_use', created_at: ago(50_000), metadata: { action: 'open_details', opportunity_id: 'N2' } },
+        { user_email: 'k@example.com', event_type: 'tool_use', created_at: ago(40_000), metadata: { action: 'listing_open', notice_id: 'N3' } },
+      ],
+      growth_agent_queue: [],
+    };
+    const report = await queueFreeTrialNudges(fakeDb(tables), [{ email: 'k@example.com', stripeCustomer: 'cus_k' }], NOW);
+    expect(report.queued).toEqual(['free_to_trial_3viewed k@example.com']);
   });
 });

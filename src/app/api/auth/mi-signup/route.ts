@@ -11,7 +11,7 @@ import { scheduleSalesSignupAlert } from '@/lib/sales/signup-alert';
 import { signupEmailFormatError, isInvalidRecipientError, MISTYPED_EMAIL_MESSAGE } from '@/lib/mindy/signup-email';
 import {
   logSignupEvent, logSignupFailed, logExistingAccountRedirect, extractIpAddress, extractUserAgent,
-  SignupEventType, SignupStep,
+  SignupEventType, SignupStep, scheduleFreeAccountCreated, shouldRecordFreeAccountCreated,
 } from '@/lib/signup-events';
 
 export const runtime = 'nodejs';
@@ -325,6 +325,18 @@ export async function POST(request: NextRequest) {
         { success: false, error: "Signups are briefly paused while we restore service. Please try again in a few minutes." },
         { status: 503 }
       );
+    }
+
+    // free_account_created — the top of the free→trial funnel (scorecard lever 9). Recorded as soon as the
+    // invite link exists, because that is when generateSetupLink has CREATED the auth user: a welcome-email
+    // failure below must not lose it, since a retry finds the account and takes the recovery branch.
+    // One row per email; fire-and-forget, never changes the response.
+    if (shouldRecordFreeAccountCreated(link.type)) {
+      scheduleFreeAccountCreated(email, signupSource, {
+        link_type: link.type,
+        utm_source: attribution.utm_source || null,
+        attribution_source: typeof body.source === 'string' ? body.source : null,
+      });
     }
 
     // Send welcome email. If both providers PERMANENTLY reject the recipient address, that is

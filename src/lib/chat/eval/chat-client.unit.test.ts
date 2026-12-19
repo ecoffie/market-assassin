@@ -55,6 +55,24 @@ describe('askChat', () => {
   });
 });
 
+describe('source ledger (multi-turn evals re-send it, as the app does)', () => {
+  it('parseChatStream keeps the answer ledger; askChat returns it and sends history sources unchanged', async () => {
+    const ledger = { v: 1, entries: [{ n: 1, id: '36C24825C0020' }] };
+    expect(parseChatStream(sse([{ type: 'sources', ledger }, { type: 'token', content: 'a' }])).ledger).toEqual(ledger);
+    expect(parseChatStream(sse([{ type: 'sources', ledger: [1] }])).ledger).toBeUndefined();
+    expect(parseChatStream(sse([{ type: 'token', content: 'a' }]))).not.toHaveProperty('ledger');
+    let body: Record<string, unknown> = {};
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      body = JSON.parse(String(init.body));
+      return new Response(sse([{ type: 'sources', ledger }, { type: 'token', content: 'ok' }]), { status: 200 });
+    }) as unknown as typeof fetch;
+    const history = [{ role: 'user' as const, content: 'q1' }, { role: 'assistant' as const, content: 'a1', sources: ledger }];
+    const t = await askChat({ host: 'https://x', email: 'e', token: 't', message: 'q2', sessionId: 's', history, fetchImpl });
+    expect(t.ledger).toEqual(ledger);
+    expect(body.history).toEqual(history);
+  });
+});
+
 describe('token expiry warning (5 days ahead)', () => {
   const tok = (expMs: number) => `${Buffer.from(JSON.stringify({ email: 'r@example.com', exp: expMs })).toString('base64url')}.sig`;
   const now = new Date('2026-11-29T00:00:00Z');

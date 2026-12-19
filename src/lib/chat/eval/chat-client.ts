@@ -15,6 +15,12 @@ export interface ChatTurn {
   sessionId: string | null;
   usage: Array<Record<string, unknown>>;
   /**
+   * The answer's source ledger (`sources` event), when the route sent one. The app re-sends it with this answer in the
+   * next turn's history (MindyChatPanel), so a multi-turn eval must too: the route resolves "#12" and earlier contract
+   * ids from it.
+   */
+  ledger?: Record<string, unknown>;
+  /**
    * Client-side timing (#2970), measured from just before the chat request: ms to the first answer `token` event
    * (null = no token arrived) and to the end of the stream. Absent when the request did not complete.
    */
@@ -76,6 +82,7 @@ export function parseChatStream(raw: string): Omit<ChatTurn, 'error'> & { stream
   const traces: Array<{ tools?: Array<Record<string, unknown>> }> = [];
   const actions: ChatTurn['actions'] = [];
   const usage: Array<Record<string, unknown>> = [];
+  let ledger: Record<string, unknown> | undefined;
   for (const line of raw.split('\n')) {
     if (!line.startsWith('data:')) continue;
     let e: Record<string, unknown>;
@@ -83,6 +90,7 @@ export function parseChatStream(raw: string): Omit<ChatTurn, 'error'> & { stream
     if (e.type === 'token') answer += String(e.content ?? '');
     else if (e.type === 'trace') traces.push(e as { tools?: Array<Record<string, unknown>> });
     else if (e.type === 'trace_usage') usage.push(e);
+    else if (e.type === 'sources' && e.ledger && typeof e.ledger === 'object' && !Array.isArray(e.ledger)) ledger = e.ledger as Record<string, unknown>;
     else if (e.type === 'session') sessionId = String(e.sessionId ?? '') || null;
     else if (e.type === 'mode' && e.mode === 'research') engine = 'research';
     else if (e.type === 'action' && typeof e.name === 'string') actions.push({ name: e.name, needs_confirm: e.needs_confirm === true });
@@ -90,7 +98,7 @@ export function parseChatStream(raw: string): Omit<ChatTurn, 'error'> & { stream
     // A failed turn still streams a customer-facing apology as `token`s; this marks it failed so it is never graded.
     else if (e.type === 'turn_failed') streamError ??= e.reason === 'provider_quota' ? PROVIDER_QUOTA_ERROR : `turn failed: ${String(e.reason ?? 'unknown')}`;
   }
-  return { answer, evidence: evidenceFromTraces(traces), actions, engine, sessionId, usage, streamError };
+  return { answer, evidence: evidenceFromTraces(traces), actions, engine, sessionId, usage, streamError, ...(ledger ? { ledger } : {}) };
 }
 
 const isRedirect = (r: Response) => r.type === 'opaqueredirect' || (r.status >= 300 && r.status < 400);
@@ -120,7 +128,7 @@ export function isAuthFailure(error: string | null | undefined): boolean {
 
 export async function askChat(opts: {
   host: string; email: string; token: string; message: string; sessionId: string;
-  history?: Array<{ role: 'user' | 'assistant'; content: string }>; surface?: 'app' | 'map';
+  history?: Array<{ role: 'user' | 'assistant'; content: string; sources?: Record<string, unknown> }>; surface?: 'app' | 'map';
   attachments?: Array<{ name: string; text: string }>;
   fetchImpl?: typeof fetch;
   /** The whole turn's budget (uploads + chat request), from the call. */
@@ -158,7 +166,7 @@ export async function askChat(opts: {
     if (!res.ok) return fail(`HTTP ${res.status}${isRedirect(res) ? ' (redirect refused)' : ''}`);
     const timed = await readStreamTimed(res, startedAt);
     const t = parseChatStream(timed.raw);
-    return { answer: t.answer, evidence: t.evidence, actions: t.actions, engine: t.engine, sessionId: t.sessionId ?? opts.sessionId, usage: t.usage, error: t.streamError, timing: { ttft_ms: timed.ttft_ms, total_ms: timed.total_ms } };
+    return { answer: t.answer, evidence: t.evidence, actions: t.actions, engine: t.engine, sessionId: t.sessionId ?? opts.sessionId, usage: t.usage, ...(t.ledger ? { ledger: t.ledger } : {}), error: t.streamError, timing: { ttft_ms: timed.ttft_ms, total_ms: timed.total_ms } };
   } catch (e) {
     return fail(`request: ${e instanceof Error ? e.message : String(e)}`);
   }

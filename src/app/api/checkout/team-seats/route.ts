@@ -18,6 +18,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getStripe } from '@/lib/stripe';
 import { teamSeatPlan, teamSeatAnnualOffer } from '@/lib/billing/team-seat-plans';
 import { TEAM_TRIAL_ANNUAL, TEAM_TRIAL_MONTHLY } from '@/components/public-site/pricing/app-plan-links';
+import { scheduleCheckoutStarted } from '@/lib/signup-events';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,6 +45,14 @@ export async function GET(req: NextRequest) {
       metadata,
       success_url: annual ? `${SITE}/app?checkout=success` : `${SITE}/app?trial=started`,
       cancel_url: `${SITE}/pricing`,
+    });
+    // Log the checkout initiation so the scorecard can measure the checkout → trial gap
+    // (Phase 2: log each checkout step after "Start Trial"). Fire-and-forget; never changes the redirect.
+    scheduleCheckoutStarted(`mindy-team-seats-${plan.seats}`, 'pricing_team_seats', {
+      seats: String(plan.seats),
+      billing: annual ? 'annual' : 'monthly',
+      tier: annual ? 'team_annual' : 'team_monthly',
+      stripe_session_id: session.id,
     });
     return NextResponse.redirect(session.url || fallback, 303);
   } catch (e) {

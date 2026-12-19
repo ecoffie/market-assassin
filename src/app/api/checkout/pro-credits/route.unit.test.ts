@@ -66,6 +66,9 @@ vi.mock('@/lib/two-factor-session', () => ({
     req.headers.get('x-mi-auth-token') || req.cookies.get('mi_beta_auth_token')?.value || null,
   verifyTwoFactorSessionToken: (...args: unknown[]) => h.verifyTwoFactorSessionToken(...args),
 }));
+vi.mock('@/lib/signup-events', () => ({
+  scheduleCheckoutStarted: vi.fn((..._args: unknown[]) => undefined),
+}));
 
 beforeEach(() => {
   vi.resetModules();
@@ -336,5 +339,28 @@ describe('/api/checkout/pro-credits', () => {
     expect(h.sessionsCreate).toHaveBeenCalledWith(expect.objectContaining({
       customer_email: 'free@example.com',
     }));
+  });
+
+  it('POST logs a checkout_started event when a Stripe session is created (Phase 2: checkout step logging)', async () => {
+    const { POST } = await import('./route');
+    const { scheduleCheckoutStarted } = await import('@/lib/signup-events');
+    const res = await POST(formPost({ addon: 'growth', billing: 'monthly' }));
+    expect(res.status).toBe(303);
+    expect(scheduleCheckoutStarted).toHaveBeenCalledWith(
+      'mindy-pro-month',
+      'pricing_pro_card',
+      { addon: 'growth', billing: 'monthly', tier: 'briefings_monthly', stripe_session_id: 'cs_test_1' },
+      null,
+    );
+  });
+
+  it('POST does NOT log checkout_started when no Stripe session is created (fallback or ineligible)', async () => {
+    const { POST } = await import('./route');
+    const { scheduleCheckoutStarted } = await import('@/lib/signup-events');
+    // Unknown add-on → fallback redirect, no session, no event
+    const res = await POST(formPost({ addon: 'agency', billing: 'monthly' }));
+    expect(res.status).toBe(303);
+    expect(h.sessionsCreate).not.toHaveBeenCalled();
+    expect(scheduleCheckoutStarted).not.toHaveBeenCalled();
   });
 });
