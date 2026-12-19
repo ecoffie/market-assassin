@@ -147,8 +147,10 @@ export function requirementsForV2(question: string): { type: string; requirement
 const PLAN_ASK = /\b(?:action plan|capture plan|game plan|\d+[- ]day (?:action )?plan|plan (?:to|for) (?:win|compet|bid|break|approach|get|enter|land)\w*|(?:my|our) first steps)\b/i;
 /** Sequence words count only with a way into work ("what should I do this week ... to win"): bare "this week" or
  * "first steps of FAR part 15" is not a plan (Neon review of #3527). */
-const PLAN_SEQUENCE = /\b(?:step[- ]by[- ]step|first steps|next steps|this week|this month|this quarter|each month|what should (?:i|we) do|what (?:i|we) should do)\b/i;
-const WIN_INTENT = /\b(?:win\w*|compet\w*|bid(?:s|ding)?|break(?:ing)? into|approach\w*|target\w*|enter(?:ing)?|land(?:ing)?|get (?:into|my first|our first|work|a contract))\b/i;
+// No bare "this week / this quarter": those are date filters ("what bids are due this week?"), and the verbs are
+// verbs only, so "window", "winner", "competitors", "bids" and "approaching" are not a way into work (Neon re-review).
+const PLAN_SEQUENCE = /\b(?:step[- ]by[- ]step|first steps|next steps|what should (?:i|we) do|what (?:i|we) should do)\b/i;
+const WIN_INTENT = /\b(?:win|winning|compete|competing|bid on|bidding|break(?:ing)? into|approach|target|enter|entering|land|get (?:into|my first|our first|work|a contract))\b/i;
 
 export function isActionPlan(question: string): boolean {
   return PLAN_ASK.test(question) || (PLAN_SEQUENCE.test(question) && WIN_INTENT.test(question));

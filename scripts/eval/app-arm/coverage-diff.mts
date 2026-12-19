@@ -69,7 +69,7 @@ export function load(runDir: string, sys: string, id: string, run: number): Trac
 
 function main(argv: string[]): number {
   const runDir = argv[0];
-  const arg = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
+  const arg = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? (argv[i + 1] ?? d) : d; };
   if (!runDir || runDir.startsWith('--')) { console.error('usage: coverage-diff.mts <runDir> [--candidate A] [--reference B] [--prompts file] [--runs 1,2,3] [--only ids] [--json]'); return 2; }
   const candidate = arg('candidate', 'research-haiku-5.5-harness');
   const reference = arg('reference', 'research-fable-5.2');

@@ -469,6 +469,11 @@ describe('action plans need open notices, recompetes, past awards and contacts (
     'Which contracts are expiring this quarter?',
     'What industry days are happening this week?',
     "Show me this week's 8(a) notices",
+    'What bids are due this week?',
+    'Any competitive IT contracts open this week?',
+    'Which competitors won VA awards this quarter?',
+    'Which contracts are approaching expiration this quarter?',
+    'What roofing contracts have a submission window this week?',
   ])('not a plan: %s', (q) => {
     expect(requirementsForV2(q).requirements.some((x) => x.need.startsWith('who did this work for this buyer'))).toBe(false);
   });
