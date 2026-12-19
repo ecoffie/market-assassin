@@ -385,7 +385,8 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
       if (targets.length) for (const a of targets) a.corrections = [...(a.corrections ?? []), note];
       else unmatched.push(note);
     }
-    return awards.length
+    // A correction is a published notice even when no award or modification for it is on file: keep it (Codex P2).
+    return awards.length || unmatched.length
       ? { state: 'found', awards, ...(unmatched.length ? { unmatched_corrections: unmatched } : {}) }
       : { state: 'none_found' };
   } catch (err) {
@@ -453,7 +454,14 @@ export interface AnnouncedResolution {
 export async function resolveAnnouncedForContract(source: DodAwardsSource | null, piid: string): Promise<AnnouncedResolution> {
   const found = await lookupAnnouncedByContractNumber(source, piid);
   const r = resolveFound(found, piid);
-  return found.state === 'found' && found.unmatched_corrections?.length ? { ...r, unmatched_corrections: found.unmatched_corrections } : r;
+  if (found.state !== 'found' || !found.unmatched_corrections?.length) return r;
+  const withNotes: AnnouncedResolution = { ...r, unmatched_corrections: found.unmatched_corrections };
+  // Only a correction notice is on file: a partial result (never "nothing announced"), so every surface shows it.
+  if (!r.announced && !r.related.length && !r.shared?.length) {
+    withNotes.result_state = 'partial';
+    withNotes.incomplete_reason = 'No announced award or action for this contract number is on file; only a DoD correction notice referring to it was found.';
+  }
+  return withNotes;
 }
 
 function resolveFound(found: AnnouncedLookup, piid: string): AnnouncedResolution {

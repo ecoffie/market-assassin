@@ -74,4 +74,15 @@ describe('AwardDetailDrawer — DoD announcement beside the record', () => {
     expect(box?.textContent).toMatch(/DoD correction, 2025-10-29 \(not matched to an announced action on file\)/);
     expect(box?.textContent).toMatch(/correct amount is \$50,000,000/);
   });
+
+  it('shared-number announcements show each one\'s attached correction (Codex P2)', async () => {
+    const corr = [{ announced_on: '2025-10-29', text: 'CORRECTION: ... The correct amount is $50,000,000.', correct_contract_number: null, replaced_contract_number: null }];
+    reply({ success: true, detail, announcement: { check: 'found', source: 'dod_contract_announcements', related: [], matched: null, fields: [], note: 'shared',
+      shared: [{ description: 'award A', announcement_date: '2025-10-23', corrections: corr }, { description: 'award B', announcement_date: '2025-10-24' }] } });
+    act(() => root.render(<AwardDetailDrawer awardId="CONT_AWD_SHARED" email="u@example.com" />));
+    await flush();
+    const shared = host.querySelector('[data-testid="award-announcement-shared"]');
+    expect(shared?.querySelectorAll('[data-testid="award-announcement-corrections"]')).toHaveLength(1);
+    expect(shared?.textContent).toMatch(/DoD correction, 2025-10-29/);
+  });
 });

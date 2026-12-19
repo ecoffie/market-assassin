@@ -92,6 +92,15 @@ describe('defect (d): a DoD CORRECTION is applied (2025-shaped copies of the 202
     expect(r.related.map((a) => a.action)).toEqual(['modification']);
     expect(r.unmatched_corrections).toBeUndefined();
   });
+  it('a correction with NO award or action on file is kept, as a partial result (Codex P2)', async () => {
+    const fix = row({ id: 'vc3', announcement_date: '2025-10-29', parse_status: 'unparsed', contractors: [], amount_usd: null, action: null, contract_numbers: [], primary_contract_number: null,
+      raw_text: 'CORRECTION: The contract announced on Oct. 23, 2025, to Vitol Aviation Co., Houston, Texas (SPE602-27-D-0456), for jet fuel was announced with an incorrect amount. The correct amount is $50,000,000.' });
+    const found = await lookupAnnouncedByContractNumber(textSource([], [fix]), 'SPE60227D0456');
+    expect(found).toMatchObject({ state: 'found', awards: [] });
+    const r = await resolveAnnouncedForContract(textSource([], [fix]), 'SPE60227D0456');
+    expect(r).toMatchObject({ check: 'found', announced: null, result_state: 'partial' });
+    expect(r.unmatched_corrections?.[0].announced_on).toBe('2025-10-29');
+  });
   it('a correction about an award already found is attached as a note', async () => {
     const vitol = row({ id: 'v', announcement_date: '2025-10-23', component: 'DEFENSE LOGISTICS AGENCY', contractors: [{ name: 'Vitol Aviation Co.', location: 'Houston, Texas', small_business: false }], amount_usd: 50000000, contract_numbers: ['SPE602-27-D-0456'], primary_contract_number: 'SPE602-27-D-0456' });
     const fix = row({ id: 'vc', announcement_date: '2025-10-29', parse_status: 'unparsed', contractors: [], amount_usd: null, action: null, contract_numbers: [], primary_contract_number: null,

@@ -213,6 +213,7 @@ export function AwardAnnouncementSection({ block }: { block: AwardAnnouncement }
           {block.shared.map((a, i) => (
             <li key={i} className="text-[11px] text-white">
               <span className="text-faint">from DoD announcement, {a.announcement_date ?? 'date not stated'}: </span>{a.description}
+              <Corrections award={a} />
             </li>
           ))}
         </ul>
@@ -289,6 +290,7 @@ export function AnnouncedAwardCard({ payload, className = '' }: { payload: Annou
             {payload.shared.map((s, i) => (
               <li key={i} className="text-[11px] text-white">
                 <span className="text-faint">from DoD announcement, {s.announcement_date ?? 'date not stated'}: </span>{s.description}
+                <Corrections award={s} />
               </li>
             ))}
           </ul>
