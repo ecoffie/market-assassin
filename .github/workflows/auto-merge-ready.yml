@@ -57,8 +57,11 @@ jobs:
               fi
               tier=$(gh api "repos/$REPO/commits/$sha/check-runs?check_name=merge-gate&per_page=100" \
                 -q "[.check_runs[] | select(.app.slug == \"$MERGE_GATE_APP\" and .status == \"completed\")] | sort_by(.completed_at) | last | .output.summary // \"none\"")
-              if ! printf '%s' "$tier" | grep -Eq "$ALLOWED_TIER_RE"; then
-                echo "#$pr: merge-gate tier is not LOW or MEDIUM (${tier%%:*}), waiting for a person"
+              # Judge the FIRST line only, in bash (no pipe): a later line of a HIGH summary that
+              # starts with "LOW:" must never pass, and grep -q under pipefail can misfire.
+              tier_head=${tier%%$'\n'*}
+              if ! [[ "$tier_head" =~ $ALLOWED_TIER_RE ]]; then
+                echo "#$pr: merge-gate tier is not LOW or MEDIUM (${tier_head%%:*}), waiting for a person"
                 continue
               fi
               db=$(gh api "repos/$REPO/pulls/$pr/files?per_page=100" --paginate \

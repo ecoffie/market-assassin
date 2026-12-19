@@ -2,11 +2,13 @@
  * auto-merge-ready.yml merges unattended only LOW and MEDIUM pull requests (Eric, 2026-12-19:
  * "Limit to LOW MEDIUM"). HIGH, ERIC_ONLY and a missing merge-gate verdict wait for a person.
  *
- * This runs the workflow's own shell script against a fake `gh` on PATH, so it tests what the
- * job does, not how the YAML reads.
+ * This runs the workflow's own `run:` script under the shell GitHub Actions uses
+ * (`bash --noprofile --norc -eo pipefail`) against a fake `gh` on PATH. The fake answers from
+ * JSON fixtures and applies each call's own `-q` jq expression, exactly as `gh` does, so the
+ * workflow's real jq queries (app filter, completed-only, newest run) are exercised.
  */
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -19,8 +21,8 @@ function runScript(): string {
   const lines = yml.split('\n');
   const start = lines.findIndex((l) => /^\s+run: \|\s*$/.test(l));
   expect(start).toBeGreaterThan(-1);
-  const body: string[] = [];
   const indent = lines[start + 1].match(/^\s*/)![0].length;
+  const body: string[] = [];
   for (const l of lines.slice(start + 1)) {
     if (l.trim() && l.match(/^\s*/)![0].length < indent) break;
     body.push(l.slice(indent));
@@ -34,47 +36,83 @@ function envValue(name: string): string {
   return m![1];
 }
 
+const APP = 'mindy-merge-gate';
+const run = (summary: string, completed_at: string, slug = APP, status = 'completed') => ({
+  app: { slug },
+  status,
+  conclusion: 'failure',
+  completed_at,
+  output: { summary },
+});
+
+/** Every PR is open, non-draft, mergeable, with green verify and no database files. */
+const cases: Record<number, { runs: unknown[]; expect: 'merge' | 'wait'; why: string }> = {
+  101: { runs: [run('LOW: verify green', '2025-06-01T10:00:00Z')], expect: 'merge', why: 'LOW' },
+  102: { runs: [run('MEDIUM: verify green', '2025-06-01T10:00:00Z')], expect: 'merge', why: 'MEDIUM' },
+  103: { runs: [run('HIGH: no owner approval', '2025-06-01T10:00:00Z')], expect: 'wait', why: 'HIGH' },
+  104: { runs: [], expect: 'wait', why: 'no merge-gate verdict' },
+  105: { runs: [run('ERIC_ONLY: owner approval missing', '2025-06-01T10:00:00Z')], expect: 'wait', why: 'ERIC_ONLY' },
+  106: { runs: [run('HIGH (also eric-only): owner approval missing', '2025-06-01T10:00:00Z')], expect: 'wait', why: 'HIGH also eric-only' },
+  107: { runs: [run('HIGH: problems\nLOW: a line that must not count', '2025-06-01T10:00:00Z')], expect: 'wait', why: 'multi-line HIGH summary' },
+  108: {
+    runs: [run('HIGH: real verdict', '2025-06-01T10:00:00Z'), run('LOW: spoofed', '2025-06-01T11:00:00Z', 'github-actions')],
+    expect: 'wait',
+    why: 'a LOW check from another app',
+  },
+  109: {
+    runs: [run('HIGH: real verdict', '2025-06-01T10:00:00Z'), run('LOW: not finished', '2025-06-01T11:00:00Z', APP, 'in_progress')],
+    expect: 'wait',
+    why: 'a LOW check still in progress',
+  },
+  110: {
+    runs: [run('LOW: older verdict', '2025-06-01T09:00:00Z'), run('HIGH: newest verdict', '2025-06-01T10:00:00Z')],
+    expect: 'wait',
+    why: 'the newest completed verdict is HIGH',
+  },
+};
+
 const dir = mkdtempSync(join(tmpdir(), 'auto-merge-ready-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-/**
- * Fake gh: four open, non-draft, green PRs. merge-gate summaries per head:
- * 101 LOW, 102 MEDIUM, 103 HIGH, 104 none (no verdict yet). 105 ERIC_ONLY. 106 HIGH (also eric-only).
- * The fake prints what the real `gh ... -q <jq>` would print for each call.
- */
+/** Fake gh: find the fixture for the call, then apply its own -q expression with jq -r. */
 const fakeGh = `#!/usr/bin/env bash
-args="$*"
-case "$args" in
-  "pr list"*) printf '101 sha101\\n102 sha102\\n103 sha103\\n104 sha104\\n105 sha105\\n106 sha106\\n' ;;
-  *"check_name=verify"*) echo success ;;
-  *"check_name=merge-gate"*)
-    case "$args" in
-      *sha101*) echo "LOW: verify green" ;;
-      *sha102*) echo "MEDIUM: verify green" ;;
-      *sha103*) echo "HIGH: no orbital/owner-approval check on sha103" ;;
-      *sha104*) echo "none" ;;
-      *sha105*) echo "ERIC_ONLY: owner approval missing" ;;
-      *sha106*) echo "HIGH (also eric-only): owner approval missing" ;;
-    esac ;;
-  *"/files"*) echo 0 ;;
-  "pr merge"*) echo "MERGED $3" >> "$MERGE_LOG" ;;
+set -u
+q='.'; args=("$@")
+for i in "\${!args[@]}"; do [ "\${args[$i]}" = "-q" ] && q="\${args[$((i+1))]}"; done
+all="$*"
+case "$all" in
+  "pr list"*) f="$FIX/pulls.json" ;;
+  "pr merge"*) echo "MERGED $3" >> "$MERGE_LOG"; exit 0 ;;
+  *check_name=verify*) f="$FIX/verify.json" ;;
+  *check_name=merge-gate*) sha=$(printf '%s' "$all" | sed -E 's|.*commits/([^/]+)/check-runs.*|\\1|'); f="$FIX/mg-$sha.json" ;;
+  */files*) f="$FIX/files.json" ;;
+  *) echo "unexpected gh call: $all" >&2; exit 2 ;;
 esac
+jq -r "$q" "$f"
 `;
 
 function runWorkflow(): { out: string; merged: string[] } {
+  const fix = join(dir, 'fix');
   const bin = join(dir, 'bin');
-  execFileSync('mkdir', ['-p', bin]);
+  mkdirSync(fix, { recursive: true });
+  mkdirSync(bin, { recursive: true });
+  const prs = Object.keys(cases).map((n) => ({ number: Number(n), headRefOid: `sha${n}`, isDraft: false, mergeable: 'MERGEABLE' }));
+  writeFileSync(join(fix, 'pulls.json'), JSON.stringify(prs));
+  writeFileSync(join(fix, 'verify.json'), JSON.stringify({ check_runs: [{ status: 'completed', conclusion: 'success', completed_at: '2025-06-01T09:00:00Z' }] }));
+  writeFileSync(join(fix, 'files.json'), JSON.stringify([{ filename: 'src/lib/x.ts' }]));
+  for (const [n, c] of Object.entries(cases)) writeFileSync(join(fix, `mg-sha${n}.json`), JSON.stringify({ check_runs: c.runs }));
   writeFileSync(join(bin, 'gh'), fakeGh);
   chmodSync(join(bin, 'gh'), 0o755);
   const log = join(dir, 'merged.log');
   writeFileSync(log, '');
-  const out = execFileSync('bash', ['-c', runScript()], {
+  const out = execFileSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', runScript()], {
     env: {
       PATH: `${bin}:${process.env.PATH}`,
       REPO: 'o/r',
       GH_TOKEN: 'x',
       ALLOWED_TIER_RE: envValue('ALLOWED_TIER_RE'),
       MERGE_GATE_APP: envValue('MERGE_GATE_APP'),
+      FIX: fix,
       MERGE_LOG: log,
     },
     encoding: 'utf8',
@@ -84,24 +122,22 @@ function runWorkflow(): { out: string; merged: string[] } {
 }
 
 describe('auto-merge-ready merges only LOW and MEDIUM', () => {
-  it('merges the LOW and MEDIUM pull requests and nothing else', () => {
-    const { merged } = runWorkflow();
-    expect(merged.sort()).toEqual(['101', '102']);
+  const result = runWorkflow();
+
+  it('merges exactly the LOW and MEDIUM pull requests', () => {
+    const want = Object.entries(cases).filter(([, c]) => c.expect === 'merge').map(([n]) => n);
+    expect(result.merged.sort()).toEqual(want.sort());
   });
 
-  it('HIGH, ERIC_ONLY, HIGH (also eric-only) and a missing verdict wait for a person', () => {
-    const { out } = runWorkflow();
-    for (const pr of ['103', '104', '105', '106']) {
-      expect(out).toMatch(new RegExp(`#${pr}: merge-gate tier is not LOW or MEDIUM`));
-    }
-  });
+  for (const [n, c] of Object.entries(cases).filter(([, c]) => c.expect === 'wait')) {
+    it(`#${n} waits for a person: ${c.why}`, () => {
+      expect(result.merged).not.toContain(n);
+      expect(result.out).toMatch(new RegExp(`#${n}: merge-gate tier is not LOW or MEDIUM`));
+    });
+  }
 
   it('trusts only the mindy-merge-gate app, on the exact head being merged', () => {
-    expect(envValue('MERGE_GATE_APP')).toBe('mindy-merge-gate');
-    const script = runScript();
-    expect(script).toMatch(/commits\/\$sha\/check-runs\?check_name=merge-gate/);
-    expect(script).toMatch(/\.app\.slug == \\"\$MERGE_GATE_APP\\"/);
-    // The tier check comes before the merge command.
-    expect(script.indexOf('ALLOWED_TIER_RE')).toBeLessThan(script.indexOf('gh pr merge'));
+    expect(envValue('MERGE_GATE_APP')).toBe(APP);
+    expect(runScript()).toMatch(/commits\/\$sha\/check-runs\?check_name=merge-gate/);
   });
 });
