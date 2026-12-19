@@ -161,9 +161,20 @@ Same rules: read-only, one honest request per site. "Search only" means a web-se
 | **DeCA** | $0.5B | No standalone forecast found. The FY2026 OCONUS Europe acquisition-strategy notice on SAM.gov (`DECAWTO2026`) says it "incorporates an in-depth annual forecast" (search only). | unproven | Read the notice's attachment on SAM.gov. |
 | **PBGC, NARA, OPM, DFAS** | ≤ $0.4B each | No public forecast found by search. | unproven | Low priority (small dollars). |
 | **HUD** | — | `hud.gov/stat/sdb/forecast` links `HUD-Forecast-FY27-28.xlsx`: 167 planned buys keyed by Plan Number, script-readable. | AUTO | Adapter built (dark), #3410. |
-| **HUD OIG** | — | Separate `HUD-OIG-Forecast.xlsx` on the same page (about 48 rows), with a different layout: title, NAICS, office, annual cost, COR. | AUTO | Second adapter or a mode in #3410 later. |
+| **HUD OIG** | — | Separate `HUD-OIG-Forecast.xlsx` on the same page (about 48 rows), with a different layout: title, NAICS, office, annual cost, COR. | AUTO | Adapter built (dark) in #3410 (`hud-oig-forecast.ts`, 48 rows live). Annual cost is kept as labelled text, never a value. |
 | **SEC** | — | `sec.gov/files/fy2027-sec-procurement-forecast.pdf`: "SEC FY2027 and Q1 FY2028 Procurement Forecast", 4 pages, about 110 expiring contracts. Script-readable. pdf-parse text: 103 records anchor on the contract ID and the fixed tail (dollar key, dates, type, PSC, NAICS, size); 81 split cleanly, but on 22 wrapped rows the description and incumbent run together with no separator. The registry note claimed no SEC feed (corrected in #3413). | AUTO (PDF) | Adapter needs column-position parsing (x-coordinates), not text. Do not guess the split. |
 | **WHS, DARPA, DMEA** | $2.7B / $1.8B / $1.3B | No public forecast found by search (search only). DARPA publishes BAAs; DMEA posts individual notices on SAM.gov. | unproven | Check for SAM.gov special notices (scout #3349). |
+
+### Probed 2026-12-19 (coverage loop)
+
+Same rules: read-only, one honest request per site. No contact details were sent to any site.
+
+| Source | Result (2026-12-19) | Class | Next step |
+|---|---|---|---|
+| **SEC** | `sec.gov` now answers the PDF with 403 "Request Rate Threshold Exceeded", both with a browser User-Agent and with a generic declared one. SEC's fair-access policy asks automated clients to declare a company name and a contact email in the User-Agent. | AUTO, blocked on a decision | Choose which contact Mindy declares to sec.gov (an owner decision; never a personal address by default). `pdfjs-dist` 5.4.296 is already installed (via `pdf-parse`), so column-position parsing needs no new download, only a direct dependency entry. |
+| **Federal Reserve Board** | `federalreserve.gov/aboutthefed/procurement/procuring-the-future-acquisition-forecast.htm` returns 200: one HTML table, about 24 rows (expiration date, acquisition title, purpose, contact). | AUTO (HTML) | Small, and the Board buys outside the FAR. Build only if customers ask for the Fed. |
+| **FCC** | `fcc.gov/about-fcc/contracting` returns 403 to scripts. A search snippet says the page links a "Forecast to Industry". | MANUAL (WAF) | A browser download would show whether the forecast has rows worth holding. |
+| **FDIC, Library of Congress, GPO** | No public forecast found by search (search only). | unproven | Low priority. |
 
 ### The Army/Air Force gap has a better answer than waiting
 
