@@ -1,0 +1,107 @@
+/**
+ * Offline coverage diff between two arms of an app-arm run (no model calls, no network, no cost).
+ *
+ *   npx tsx --tsconfig tsconfig.json scripts/eval/app-arm/coverage-diff.mts <runDir> \
+ *     [--candidate research-haiku-5.5-harness] [--reference research-fable-5.2] \
+ *     [--prompts docs/benchmarks/action-plan/prompts.json] [--runs 1,2,3] [--only AP3,AP7] [--json]
+ *
+ * Reads <runDir>/<system>/<id>.r<run>.json (scripts/eval/app-arm/run.mts traces) and, per question and run, prints:
+ *   - the tools (with their main arguments) the reference called that the candidate never called;
+ *   - every record id (notice, solicitation, contract or order number) the reference answer cites, sorted by why the
+ *     candidate lacks it: never retrieved (search coverage) or retrieved but left out of the answer (writing);
+ *   - what the CURRENT harness asks for on that question (requirementsForV2) and the continuation it would send on the
+ *     candidate's saved calls (statusV2 + continuationV2). A continuation the saved run never got is a gap the current
+ *     code now closes; "none" on a question the candidate lost means the cause is elsewhere.
+ * Built for the action-plan benchmark of 2026-12-19 (Haiku + harness lost to Fable 4-2-21 on coverage).
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { continuationV2, requirementsForV2, statusV2, type ToolCallEvidence } from '../../../src/lib/ask-mindy/harness/requirements';
+
+interface Call { tool: string; args?: Record<string, unknown>; tool_error?: boolean; result_excerpt?: string; truncated?: boolean }
+interface Trace { answer?: string; tool_calls?: Call[]; error?: string | null }
+
+/**
+ * Record ids: a letter-and-digit token of 8 to 20 characters with at least 3 digits and 2 letters (80KSC024FA110,
+ * 70RTAC26R00000007, 36C24825Q0123, W912DY-25-R-0001). Dollar figures, dates and NAICS codes have no letters.
+ */
+const ID = /\b(?=[A-Z0-9-]*\d[A-Z0-9-]*\d[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z][A-Z0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{6,18}[A-Z0-9]\b/g;
+const norm = (s: string) => s.replace(/-/g, '').toUpperCase();
+
+export function recordIds(text: string): string[] {
+  return [...new Set((text.match(ID) ?? []).map(norm))];
+}
+
+export type IdFate = { id: string; fate: 'in_both_answers' | 'retrieved_not_written' | 'never_retrieved' };
+
+/** Why each id the reference answer cites is (or is not) in the candidate's answer. */
+export function idFates(referenceAnswer: string, candidateAnswer: string, candidateEvidence: string): IdFate[] {
+  const candAnswer = new Set(recordIds(candidateAnswer));
+  const ev = norm(candidateEvidence);
+  return recordIds(referenceAnswer).map((id) => ({
+    id,
+    fate: candAnswer.has(id) ? 'in_both_answers' : ev.includes(id) ? 'retrieved_not_written' : 'never_retrieved',
+  }));
+}
+
+/** "find_opportunities(agency=DHS, query=IT services)": the arguments that steer a search, short. */
+export function callLabel(c: Call): string {
+  const a = c.args ?? {};
+  const keys = ['query', 'keywords', 'keyword', 'agency', 'agency_name', 'office', 'naics', 'naics_code', 'psc', 'state', 'location', 'set_aside', 'recipient', 'contractor', 'name', 'uei', 'solicitation', 'notice_id', 'piid'];
+  const parts = keys.filter((k) => a[k] !== undefined && a[k] !== '' && a[k] !== null).map((k) => `${k}=${JSON.stringify(a[k]).slice(0, 60)}`);
+  return `${c.tool}(${parts.join(', ')})${c.tool_error ? ' [error]' : ''}`;
+}
+
+function load(runDir: string, sys: string, id: string, run: number): Trace | null {
+  const f = join(runDir, sys, `${id}.r${run}.json`);
+  if (!existsSync(f)) return null;
+  try { return JSON.parse(readFileSync(f, 'utf8')) as Trace; } catch { return null; }
+}
+
+function main(argv: string[]): number {
+  const runDir = argv[0];
+  const arg = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
+  if (!runDir || runDir.startsWith('--')) { console.error('usage: coverage-diff.mts <runDir> [--candidate A] [--reference B] [--prompts file] [--runs 1,2,3] [--only ids] [--json]'); return 2; }
+  const candidate = arg('candidate', 'research-haiku-5.5-harness');
+  const reference = arg('reference', 'research-fable-5.2');
+  const runs = arg('runs', '1,2,3').split(',').map(Number);
+  const only = new Set(arg('only', '').split(',').filter(Boolean));
+  const prompts: Array<{ id: string; prompt: string }> = JSON.parse(readFileSync(resolve(arg('prompts', 'docs/benchmarks/action-plan/prompts.json')), 'utf8')).prompts;
+  const rows: unknown[] = [];
+  const totals = { never_retrieved: 0, retrieved_not_written: 0, in_both_answers: 0, continued: 0, pairs: 0 };
+  for (const p of prompts) {
+    if (only.size && !only.has(p.id)) continue;
+    const reqs = requirementsForV2(p.prompt);
+    for (const run of runs) {
+      const c = load(runDir, candidate, p.id, run), r = load(runDir, reference, p.id, run);
+      if (!c || !r) { console.log(`${p.id}.r${run}: skipped (${!c ? candidate : reference} missing)`); continue; }
+      totals.pairs++;
+      const cCalls = c.tool_calls ?? [], rCalls = r.tool_calls ?? [];
+      const cTools = new Set(cCalls.map((x) => x.tool));
+      const refOnly = rCalls.filter((x) => !cTools.has(x.tool)).map(callLabel);
+      const evidence = cCalls.filter((x) => !x.tool_error).map((x) => x.result_excerpt ?? '').join('\n');
+      const fates = idFates(r.answer ?? '', c.answer ?? '', evidence);
+      for (const f of fates) totals[f.fate]++;
+      const ev: ToolCallEvidence[] = cCalls.map((x) => ({ tool: x.tool, result_excerpt: x.result_excerpt ?? '', is_error: !!x.tool_error }));
+      const st = statusV2(reqs.requirements, ev);
+      const cont = continuationV2(st, c.answer ?? '');
+      if (cont) totals.continued++;
+      const gaps = st.filter((s) => s.core && s.status === 'not_investigated').map((s) => s.id);
+      rows.push({ id: p.id, run, type: reqs.type, candidate_calls: cCalls.map(callLabel), reference_calls: rCalls.map(callLabel), reference_only_tools: refOnly, ids: fates, core_not_investigated: gaps, harness_would_continue: !!cont });
+      if (argv.includes('--json')) continue;
+      console.log(`\n=== ${p.id}.r${run}  [${reqs.type}]  ${candidate} ${cCalls.length} calls · ${reference} ${rCalls.length} calls`);
+      console.log(`  ${candidate}: ${cCalls.map(callLabel).join(' → ') || '(no calls)'}`);
+      console.log(`  ${reference}: ${rCalls.map(callLabel).join(' → ') || '(no calls)'}`);
+      if (refOnly.length) console.log(`  only ${reference} called: ${refOnly.join('; ')}`);
+      const miss = fates.filter((f) => f.fate !== 'in_both_answers');
+      for (const f of miss) console.log(`  id ${f.id}: ${f.fate === 'never_retrieved' ? 'NEVER RETRIEVED by ' + candidate : 'retrieved by ' + candidate + ' but not in its answer'}`);
+      console.log(`  current harness on ${candidate}'s calls: ${cont ? `continues (core not investigated: ${gaps.join(', ') || 'partial/unavailable with untried tools'})` : 'no continuation'}`);
+    }
+  }
+  if (argv.includes('--json')) { console.log(JSON.stringify({ candidate, reference, totals, rows }, null, 1)); return 0; }
+  console.log(`\n${totals.pairs} pairs. Reference-cited ids: never retrieved by ${candidate} ${totals.never_retrieved}, retrieved but not written ${totals.retrieved_not_written}, in both answers ${totals.in_both_answers}.`);
+  console.log(`Current harness would send a continuation on ${totals.continued}/${totals.pairs} of ${candidate}'s saved runs.`);
+  return 0;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) process.exit(main(process.argv.slice(2)));

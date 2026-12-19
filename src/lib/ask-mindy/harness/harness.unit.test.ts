@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { requirementsForV2, statusV2, continuationV2, finalStepV2, promptRequirementsV2, claimFixV2 } from './requirements';
 import { namesIn, nameViolations } from './names';
 import { createHarness, harnessEnabledFor, harnessModel, uncitedToolContacts, HARNESS_MAX_CONTINUATIONS } from './index';
@@ -420,5 +422,49 @@ describe('in-app gate run 2026-12-13 blockers', () => {
     let note: string | null = null;
     for (let i = 0; i < 4 && !(h.log.at(-1)?.step === 'claim_check'); i++) note = h.onAnswer('Worth $7.7M.', calls);
     expect(note).toMatch(/\$7\.7M/);
+  });
+});
+
+describe('action plans need open notices, recompetes, past awards and contacts (action-plan benchmark 2026-12-19)', () => {
+  const plans = JSON.parse(readFileSync(join(process.cwd(), 'docs/benchmarks/action-plan/prompts.json'), 'utf8')).prompts as Array<{ id: string; prompt: string }>;
+  it.each(plans.map((p) => [p.id, p.prompt]))('%s: every plan dimension is a core requirement', (_id, q) => {
+    const reqs = requirementsForV2(q).requirements;
+    const core = (tool: string) => reqs.some((x) => x.core && x.tools.includes(tool));
+    expect(core('find_opportunities')).toBe(true);
+    expect(core('get_expiring_contracts')).toBe(true);
+    expect(core('search_past_contracts')).toBe(true);
+    expect(core('lookup_federal_osbp')).toBe(true);
+  });
+  it('8(a) before a space or at the end is a status question (AP3 fell to general: \\b never matched after ")")', () => {
+    expect(requirementsForV2('I own an 8(a) IT services firm. Where are the set-aside contracts at DHS?').type).toBe('eligibility_goal');
+    expect(requirementsForV2('Which DHS contracts are for 8(a)?').type).toBe('eligibility_goal');
+    expect(requirementsForV2('I own an 8(a) IT services firm. Make me an action plan to win work at DHS.').type).toBe('eligibility_goal');
+  });
+  it('a plan with no template is its own type, and one search no longer satisfies it', () => {
+    const q = requirementsForV2('Give me a 90-day action plan to win my first Air Force contract.');
+    expect(q.type).toBe('action_plan');
+    const st = statusV2(q.requirements, [{ tool: 'find_opportunities', result_excerpt: '{"result_state":"results","items":[1]}' }]);
+    // find_opportunities also returns the coming-back horizon, so it counts for recompetes; past awards and contacts do not.
+    expect(continuationV2(st, 'draft')).toMatch(/past awards[\s\S]*contact first/);
+  });
+  it('AP7: a none-found open search does not cover the buyer\'s past orders (Fable found the expired KSC order)', () => {
+    const q = requirementsForV2('Give me an action plan for approaching NASA Kennedy Space Center about fire protection services: who to contact, what to send, and when.');
+    const st = statusV2(q.requirements, [
+      { tool: 'find_opportunities', result_excerpt: '{"result_state":"none_found"}' },
+      { tool: 'lookup_federal_osbp', result_excerpt: '{"result_state":"results","office":"x"}' },
+    ]);
+    expect(st.find((s) => s.id === 'history')).toMatchObject({ core: true, status: 'not_investigated' });
+    expect(continuationV2(st, 'draft')).toMatch(/past awards and orders/);
+  });
+  it('a template dimension keeps its own wording and is made core, not added twice', () => {
+    const q = requirementsForV2('The janitorial contract at the VA medical center in Tampa is coming up for recompete. Give me a step-by-step plan to compete for it.');
+    expect(q.type).toBe('recompete');
+    expect(q.requirements.filter((x) => x.id === 'open')).toHaveLength(1);
+    expect(q.requirements.find((x) => x.id === 'open')).toMatchObject({ core: true, need: 'any related open or forecast notices' });
+  });
+  it('questions that are not plans keep their templates unchanged', () => {
+    expect(requirementsForV2('Which contracts are expiring?').requirements.find((x) => x.id === 'open')?.core).toBe(false);
+    expect(requirementsForV2('Explain the FAR part 15 process').type).toBe('general');
+    expect(requirementsForV2('Any open solicitations for roofing?').type).toBe('first_value');
   });
 });
