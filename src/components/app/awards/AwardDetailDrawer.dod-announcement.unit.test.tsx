@@ -85,4 +85,17 @@ describe('AwardDetailDrawer — DoD announcement beside the record', () => {
     expect(shared?.querySelectorAll('[data-testid="award-announcement-corrections"]')).toHaveLength(1);
     expect(shared?.textContent).toMatch(/DoD correction, 2025-10-29/);
   });
+
+  it('a correction attached to a related modification is shown, with or without a base match (Codex P2)', async () => {
+    const corr = [{ announced_on: '2025-11-03', text: 'CORRECTION: ... modification ... The correct amount is $15,000,000.', correct_contract_number: null, replaced_contract_number: null }];
+    const mod = { description: 'Acme Federal LLC modification P00004', announcement_date: '2025-10-30', action: 'modification', corrections: corr };
+    for (const matched of [null, announcement.matched]) {
+      reply({ success: true, detail, announcement: { ...announcement, matched, fields: matched ? announcement.fields : [], related: [mod] } });
+      act(() => root.render(<AwardDetailDrawer awardId={`CONT_AWD_MOD_${matched ? 'M' : 'N'}`} email="u@example.com" />));
+      await flush();
+      const box = host.querySelector('[data-testid="award-announcement-related-corrections"]');
+      expect(box?.textContent).toContain('modification P00004');
+      expect(box?.textContent).toMatch(/DoD correction, 2025-11-03: .*correct amount is \$15,000,000/);
+    }
+  });
 });

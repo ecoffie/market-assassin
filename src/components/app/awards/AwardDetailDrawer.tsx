@@ -186,6 +186,24 @@ function UnmatchedCorrections({ notes }: { notes: AnnouncedCorrection[] | undefi
   );
 }
 
+/** Corrections DoD tied to a related order or modification: shown with the action they correct, never dropped. */
+function RelatedCorrections({ related }: { related: AnnouncedAward[] | undefined }) {
+  const withCorrections = (related ?? []).filter((r) => r.corrections?.length);
+  if (!withCorrections.length) return null;
+  return (
+    <ul className="mt-2 space-y-2" data-testid="award-announcement-related-corrections">
+      {withCorrections.map((r, i) => (
+        <li key={i} className="text-[11px] text-white">
+          <span className="text-faint">related {r.action === 'modification' ? 'modification' : 'action'} from DoD announcement, {r.announcement_date ?? 'date not stated'}: </span>{r.description}
+          <Corrections award={r} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const hasRelatedCorrections = (related: AnnouncedAward[] | undefined) => (related ?? []).some((r) => r.corrections?.length);
+
 const FIELD_LABEL: Record<FillField, string> = {
   description: 'Description',
   work_location: 'Work location',
@@ -218,16 +236,18 @@ export function AwardAnnouncementSection({ block }: { block: AwardAnnouncement }
           ))}
         </ul>
         <UnmatchedCorrections notes={block.unmatched_corrections} />
+        <RelatedCorrections related={block.related} />
       </div>
     );
   }
   if (!block.matched) {
     // No base announcement matched, but a correction for this contract exists: show it rather than hide the section.
-    if (!block.unmatched_corrections?.length) return null;
+    if (!block.unmatched_corrections?.length && !hasRelatedCorrections(block.related)) return null;
     return (
       <div className="mt-3 border-t border-hairline pt-3" data-testid="award-announcement">
         <div className="text-[10px] uppercase tracking-wider text-sky-300">DoD announcement</div>
         <UnmatchedCorrections notes={block.unmatched_corrections} />
+        <RelatedCorrections related={block.related} />
       </div>
     );
   }
@@ -236,6 +256,7 @@ export function AwardAnnouncementSection({ block }: { block: AwardAnnouncement }
       <div className="text-[10px] uppercase tracking-wider text-sky-300">DoD announcement</div>
       <Corrections award={block.matched} />
       <UnmatchedCorrections notes={block.unmatched_corrections} />
+      <RelatedCorrections related={block.related} />
       <dl className="mt-2 space-y-2">
         {block.fields.map((f) => (
           <div key={f.field} data-testid={`award-announcement-${f.field}`}>
@@ -307,6 +328,7 @@ export function AnnouncedAwardCard({ payload, className = '' }: { payload: Annou
           {payload.related.length} announced order(s) or modification(s) reference this contract. Each amount is that action’s value, not the award’s.
         </div>
       )}
+      <RelatedCorrections related={payload.related} />
     </div>
   );
 }
