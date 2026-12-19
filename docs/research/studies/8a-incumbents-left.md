@@ -30,6 +30,41 @@ Of the 536 "8(a) ended", 421 are standalone contracts ($1.91B, 242 incumbents) a
 
 This total is a floor: about a third of recompetes carry no set-aside tag at all, so some 8(a) contracts aren't counted.
 
+## The "no 8(a) on the record" group (follow-up, 2026-12-19)
+
+Re-run read-only on 2026-12-19 ([`explain-569.sql`](../8a-incumbents/explain-569.sql), results in
+[`explain-569-results.md`](../8a-incumbents/explain-569-results.md)). The 12-month window moved forward, so the group is
+now 560 contracts. The candidate explanations overlap, so they don't add up to 560:
+
+| Signal | Contracts | Obligated |
+|---|---|---|
+| No SBA certification of any kind on record | 514 | $6.53B |
+| Other certifications only (HUBZone, WOSB, SDVOSB...), no 8(a) | 46 | $0.11B |
+| Order under a larger vehicle | 178 | $4.52B |
+| SAM.gov says the firm is not small for the contract's industry code | 144 | $4.40B |
+| Name looks like a joint venture | 22 | $0.16B |
+| Award started before 2021 | 12 | $0.34B |
+| 8(a) tag comes only from Mindy's enrichment | 0 | none |
+| None of the five signals above | 285 | $1.30B |
+
+What this says, and what it doesn't:
+
+- **By dollars, most of the group has a plain explanation:** vehicle orders and firms SAM.gov now calls not small. The
+  dollars are concentrated in a few orders from the Centers for Medicare and Medicaid Services: $3.12B of the group sits
+  in CMS orders among the 15 largest vehicles, including two orders ($1.34B) with no parent vehicle recorded.
+- **By count, half has no simple explanation.** 285 contracts ($1.30B) show none of the five signals.
+- **Mindy's enrichment isn't the source.** No contract is in the group only because of an 8(a) tag Mindy added.
+- **"Left 8(a) long ago" doesn't explain much.** Our copy holds dated 8(a) records that ended from 2022 on (about 950
+  firms ended 2022-2025) but almost none that ended before 2021. Only 12 of the 560 awards started before 2021, so most
+  were awarded at a time when an 8(a) firm would normally still show a dated record. The likelier explanations, none yet
+  proven, are an 8(a) tag that belongs to the vehicle or a miscoded set-aside on the award, or a certification held under
+  a different company ID (joint ventures, acquisitions).
+- **Not yet hand-checked.** The 20-row sample in the results file is drawn for a check on live SAM.gov and SBA's
+  certification search. Until that is done, treat this group as "explanation unknown", not "never 8(a)".
+
+**What to do with it:** an 8(a) tag on an order doesn't tell you the incumbent's status. Check the incumbent on SAM.gov
+and read the vehicle's set-aside before treating one of these as an 8(a) opening.
+
 ## How sure we are
 
 We checked 16 sample incumbents against live SAM.gov.
@@ -49,4 +84,4 @@ We checked 16 sample incumbents against live SAM.gov.
 
 - Refresh Mindy's stored certification dates from SAM.gov, so "label only" goes away and size and registration are current (data fix, not part of the study).
 - A larger hand check of the 421 standalone contracts before any per-contract list is sold or published.
-- Explain the 569 "no 8(a) on the record". About $4.57B of it is orders under vehicles, where the 8(a) tag may belong to the vehicle rather than the firm.
+- Hand-check the 20-row sample of the "no 8(a) on the record" group (now 560) on live SAM.gov and SBA's certification search, to tell "tag belongs to the vehicle or is miscoded" from "certification under another company ID".
