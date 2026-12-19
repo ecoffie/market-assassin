@@ -16,20 +16,24 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { continuationV2, requirementsForV2, statusV2, type ToolCallEvidence } from '../../../src/lib/ask-mindy/harness/requirements';
 
 interface Call { tool: string; args?: Record<string, unknown>; tool_error?: boolean; result_excerpt?: string; truncated?: boolean }
 interface Trace { answer?: string; tool_calls?: Call[]; error?: string | null }
 
 /**
- * Record ids: a letter-and-digit token of 8 to 20 characters with at least 3 digits and 2 letters (80KSC024FA110,
- * 70RTAC26R00000007, 36C24825Q0123, W912DY-25-R-0001). Dollar figures, dates and NAICS codes have no letters.
+ * Record ids: a letter-and-digit token of 8 to 40 characters with at least 3 digits and 2 letters (80KSC024FA110,
+ * 70RTAC26R00000007, PANMCC-27-P-0000061064, 80KSC027VABHB3_RFI). Dollar figures, dates and NAICS codes have no
+ * letters. Reports, Federal Register entries and standards (GAO-26-107850, FR-2025-08-27, NIST-800-171) are not
+ * records. A 12-character UEI can still match: it is reported like a record id (Neon review of #3527).
  */
-const ID = /\b(?=[A-Z0-9-]*\d[A-Z0-9-]*\d[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z][A-Z0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{6,18}[A-Z0-9]\b/g;
-const norm = (s: string) => s.replace(/-/g, '').toUpperCase();
+const ID = /(?<![A-Za-z0-9_-])(?=[A-Z0-9_-]*\d[A-Z0-9_-]*\d[A-Z0-9_-]*\d)(?=[A-Z0-9_-]*[A-Z][A-Z0-9_-]*[A-Z])[A-Z0-9][A-Z0-9_-]{6,38}[A-Z0-9](?![A-Za-z0-9_-])/g;
+const NOT_RECORD = /^(?:GAO|FR|NIST|ISO|IEC|FAR|DFARS|MIL|FIPS|SP|NFPA|ASTM|ANSI|IEEE|UFC|OSHA|PL|HR|EO|OMB)-/;
+const norm = (s: string) => s.replace(/[-_]/g, '').toUpperCase();
 
 export function recordIds(text: string): string[] {
-  return [...new Set((text.match(ID) ?? []).map(norm))];
+  return [...new Set((text.match(ID) ?? []).filter((x) => !NOT_RECORD.test(x)).map(norm))];
 }
 
 export type IdFate = { id: string; fate: 'in_both_answers' | 'retrieved_not_written' | 'never_retrieved' };
@@ -52,10 +56,15 @@ export function callLabel(c: Call): string {
   return `${c.tool}(${parts.join(', ')})${c.tool_error ? ' [error]' : ''}`;
 }
 
-function load(runDir: string, sys: string, id: string, run: number): Trace | null {
+/** A trace, or why it cannot be compared: missing, unreadable, errored or empty answers never enter the totals. */
+export function load(runDir: string, sys: string, id: string, run: number): Trace | string {
   const f = join(runDir, sys, `${id}.r${run}.json`);
-  if (!existsSync(f)) return null;
-  try { return JSON.parse(readFileSync(f, 'utf8')) as Trace; } catch { return null; }
+  if (!existsSync(f)) return `${sys} missing`;
+  let t: Trace;
+  try { t = JSON.parse(readFileSync(f, 'utf8')) as Trace; } catch { return `${sys} unreadable`; }
+  if (t.error) return `${sys} errored`;
+  if (!String(t.answer ?? '').trim()) return `${sys} empty answer`;
+  return t;
 }
 
 function main(argv: string[]): number {
@@ -68,13 +77,19 @@ function main(argv: string[]): number {
   const only = new Set(arg('only', '').split(',').filter(Boolean));
   const prompts: Array<{ id: string; prompt: string }> = JSON.parse(readFileSync(resolve(arg('prompts', 'docs/benchmarks/action-plan/prompts.json')), 'utf8')).prompts;
   const rows: unknown[] = [];
+  const skipped: string[] = [];
   const totals = { never_retrieved: 0, retrieved_not_written: 0, in_both_answers: 0, continued: 0, pairs: 0 };
   for (const p of prompts) {
     if (only.size && !only.has(p.id)) continue;
     const reqs = requirementsForV2(p.prompt);
     for (const run of runs) {
       const c = load(runDir, candidate, p.id, run), r = load(runDir, reference, p.id, run);
-      if (!c || !r) { console.log(`${p.id}.r${run}: skipped (${!c ? candidate : reference} missing)`); continue; }
+      if (typeof c === 'string' || typeof r === 'string') {
+        const why = `${p.id}.r${run}: ${[c, r].filter((x) => typeof x === 'string').join(' + ')}`;
+        skipped.push(why);
+        console.error(`skipped ${why}`); // stderr, so --json stdout stays valid JSON
+        continue;
+      }
       totals.pairs++;
       const cCalls = c.tool_calls ?? [], rCalls = r.tool_calls ?? [];
       const cTools = new Set(cCalls.map((x) => x.tool));
@@ -98,10 +113,12 @@ function main(argv: string[]): number {
       console.log(`  current harness on ${candidate}'s calls: ${cont ? `continues (core not investigated: ${gaps.join(', ') || 'partial/unavailable with untried tools'})` : 'no continuation'}`);
     }
   }
-  if (argv.includes('--json')) { console.log(JSON.stringify({ candidate, reference, totals, rows }, null, 1)); return 0; }
+  if (argv.includes('--json')) { console.log(JSON.stringify({ candidate, reference, totals, skipped, rows }, null, 1)); return 0; }
   console.log(`\n${totals.pairs} pairs. Reference-cited ids: never retrieved by ${candidate} ${totals.never_retrieved}, retrieved but not written ${totals.retrieved_not_written}, in both answers ${totals.in_both_answers}.`);
+  if (skipped.length) console.log(`Skipped ${skipped.length} pair(s), not counted: ${skipped.join('; ')}`);
   console.log(`Current harness would send a continuation on ${totals.continued}/${totals.pairs} of ${candidate}'s saved runs.`);
   return 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exit(main(process.argv.slice(2)));
+// pathToFileURL: a relative path or a folder name with a space ("Market Assasin") must still run (Neon review of #3527).
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) process.exit(main(process.argv.slice(2)));

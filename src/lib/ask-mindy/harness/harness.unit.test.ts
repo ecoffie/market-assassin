@@ -453,14 +453,39 @@ describe('action plans need open notices, recompetes, past awards and contacts (
       { tool: 'find_opportunities', result_excerpt: '{"result_state":"none_found"}' },
       { tool: 'lookup_federal_osbp', result_excerpt: '{"result_state":"results","office":"x"}' },
     ]);
-    expect(st.find((s) => s.id === 'history')).toMatchObject({ core: true, status: 'not_investigated' });
+    expect(st.find((s) => s.need.startsWith('who did this work'))).toMatchObject({ core: true, status: 'not_investigated' });
     expect(continuationV2(st, 'draft')).toMatch(/past awards and orders/);
   });
-  it('a template dimension keeps its own wording and is made core, not added twice', () => {
+  it('a template dimension is replaced, not added twice, and a forecast alone no longer stands for open notices', () => {
     const q = requirementsForV2('The janitorial contract at the VA medical center in Tampa is coming up for recompete. Give me a step-by-step plan to compete for it.');
     expect(q.type).toBe('recompete');
-    expect(q.requirements.filter((x) => x.id === 'open')).toHaveLength(1);
-    expect(q.requirements.find((x) => x.id === 'open')).toMatchObject({ core: true, need: 'any related open or forecast notices' });
+    expect(q.requirements.filter((x) => x.tools.includes('find_opportunities') && x.tools.includes('search_sam_opportunities') && !x.tools.includes('get_expiring_contracts'))).toHaveLength(1);
+    const st = statusV2(q.requirements, [{ tool: 'get_agency_forecasts', result_excerpt: '{"result_state":"results","items":[1]}' }]);
+    expect(continuationV2(st, 'draft')).toMatch(/open notices from this buyer[^\n]*not investigated/);
+  });
+  it.each([
+    'What should I do about a late payment from the Army?',
+    'What are the first steps of FAR part 15?',
+    'Which contracts are expiring this quarter?',
+    'What industry days are happening this week?',
+    "Show me this week's 8(a) notices",
+  ])('not a plan: %s', (q) => {
+    expect(requirementsForV2(q).requirements.some((x) => x.need.startsWith('who did this work for this buyer'))).toBe(false);
+  });
+  it.each([
+    "I'm an HVAC company in San Antonio. What should I do this week, this month and this quarter to win Air Force work there?",
+    'Give me a step-by-step guide to win Air Force HVAC contracts in Texas',
+    'We do environmental remediation. Which offices buy it at DOE and what are my first steps?',
+  ])('a plan without the word "plan" is a plan, never first value: %s', (q) => {
+    const t = requirementsForV2(q);
+    expect(t.type).not.toBe('first_value');
+    expect(t.requirements.some((x) => x.core && x.tools.includes('search_past_contracts'))).toBe(true);
+  });
+  it('a plan with no template drops the catch-all evidence line', () => {
+    expect(requirementsForV2('Give me a 90-day action plan to win my first Air Force contract.').requirements.some((x) => x.tools.includes('*'))).toBe(false);
+  });
+  it('8(a)s is the status too', () => {
+    expect(requirementsForV2('Which DHS contracts go to 8(a)s?').type).toBe('eligibility_goal');
   });
   it('questions that are not plans keep their templates unchanged', () => {
     expect(requirementsForV2('Which contracts are expiring?').requirements.find((x) => x.id === 'open')?.core).toBe(false);

@@ -1,6 +1,9 @@
 /** The offline coverage diff (scripts/eval/app-arm/coverage-diff.mts): why the candidate lacks a record the reference cites. */
 import { describe, expect, it } from 'vitest';
-import { callLabel, idFates, recordIds } from '../../../../scripts/eval/app-arm/coverage-diff.mts';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { callLabel, idFates, load, recordIds } from '../../../../scripts/eval/app-arm/coverage-diff.mts';
 
 describe('coverage diff', () => {
   it('finds record ids, not figures, dates or codes', () => {
@@ -18,5 +21,23 @@ describe('coverage diff', () => {
   it('labels a call with the arguments that steer it', () => {
     expect(callLabel({ tool: 'find_opportunities', args: { query: 'IT services', agency: 'DHS', limit: 10 }, tool_error: true }))
       .toBe('find_opportunities(query="IT services", agency="DHS") [error]');
+  });
+});
+
+describe('coverage diff: review fixes (Neon review of #3527)', () => {
+  it('keeps long and underscored record ids and drops reports, Federal Register entries and standards', () => {
+    expect(recordIds('PANXYZ-27-P-0000061064, ABCD12826REMOTEINSPECTIONSYSTEM, 80XYZ027VABHB3_RFI, GAO-26-107850, FR-2025-08-27, NIST-800-171'))
+      .toEqual(['PANXYZ27P0000061064', 'ABCD12826REMOTEINSPECTIONSYSTEM', '80XYZ027VABHB3RFI']);
+  });
+  it('an errored, empty or missing trace is never compared', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'covdiff-'));
+    mkdirSync(join(dir, 'a'));
+    writeFileSync(join(dir, 'a', 'X.r1.json'), JSON.stringify({ answer: 'ok', error: 'timeout' }));
+    writeFileSync(join(dir, 'a', 'X.r2.json'), JSON.stringify({ answer: '  ' }));
+    writeFileSync(join(dir, 'a', 'X.r3.json'), JSON.stringify({ answer: 'Bid on 70ABCD27R00000001', tool_calls: [] }));
+    expect(load(dir, 'a', 'X', 1)).toBe('a errored');
+    expect(load(dir, 'a', 'X', 2)).toBe('a empty answer');
+    expect(load(dir, 'a', 'X', 4)).toBe('a missing');
+    expect(load(dir, 'a', 'X', 3)).toMatchObject({ answer: 'Bid on 70ABCD27R00000001' });
   });
 });
