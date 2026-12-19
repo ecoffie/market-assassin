@@ -1,0 +1,13 @@
+{
+ "id": "D03",
+ "piid": "N4008526C0029",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "SEAWARD MARINE CORPORATION | 15264000 | 2026-09-29 | https://thebidbroker.com/federal-contract-winners/seaward-marine-corporation",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0077495,
+ "seconds": 2.335,
+ "error": null
+}

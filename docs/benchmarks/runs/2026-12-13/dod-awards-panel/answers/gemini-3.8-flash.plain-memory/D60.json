@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of a DoD contract with the number **SPE3S127DZ100**. \n\nUnder the Department of Defense / DFARS procurement numbering format:\n* **`SPE3S1`** is the DoDAAC for the Defense Logistics Agency (DLA) Troop Support – Subsistence (Philadelphia, PA), typically used for operational rations (such as MREs).\n* The next two digits (**`27`**) denote the **Fiscal Year** of the award. \n\nBecause **Fiscal Year 2027** has not occurred, contract **SPE3S1-27-D-Z100** does not exist. \n\nIf this was a typo for a different fiscal year:\n* **SPE3S1-17-D-...** (FY 2017)\n* **SPE3S1-21-D-...** (FY 2021)\n* **SPE3S1-22-D-...** (FY 2022)\n\nPlease double-check the year digits or the full contract identifier.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010779200000000001,
+ "seconds": 23.371,
+ "error": null
+}

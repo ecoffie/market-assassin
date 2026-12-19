@@ -1,0 +1,11 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Hardwick Tactical Corp. | 20240482 | 2026-11-12 | https://www.war.gov/News/Contracts/Contract/Article/4647086/contracts-for-nov-12-2026/",
+ "cost_usd": 0.15918,
+ "seconds": 8.355,
+ "error": null
+}

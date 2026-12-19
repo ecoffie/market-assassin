@@ -1,0 +1,13 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "SpaceX won the Department of Defense contract FA240127C0001. The contract was initially awarded for $9,921,992, with options that could increase its total value to $12,666,379. The contract involves a risk reduction study on SpaceX's Plug and Play Laser, also known as Plaser, and includes delivery of representative hardware and support for missile warning and tracking system integration [thedefensewatch.com](https://thedefensewatch.com/cyber-space-defense/spacex-plaser-laser-sda-contract/) [militaryledger.com](https://militaryledger.com/news/spacex-sda-plaser-laser-study-contract/) [btfintelligence.com](https://www.btfintelligence.com/insights/spacex-plaser-military-satellites/).",
+ "extracted": "SpaceX | 9921992 | UNKNOWN | https://thedefensewatch.com/cyber-space-defense/spacex-plaser-laser-sda-contract/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0119414,
+ "seconds": 3.196,
+ "error": null
+}

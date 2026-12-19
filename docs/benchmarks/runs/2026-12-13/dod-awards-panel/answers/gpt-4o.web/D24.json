@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Wright Tool Co. LLC | $9,718,553 | 2026-10-30 | [highergov.com](https://www.highergov.com/news/wright-tool-wins-10-million-army-standard-automot-6496280/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0128,
+ "seconds": 1.269,
+ "error": null
+}

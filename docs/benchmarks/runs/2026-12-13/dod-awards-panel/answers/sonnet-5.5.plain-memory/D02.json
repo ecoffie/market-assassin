@@ -1,0 +1,13 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have reliable information on that contract, and I'd rather not guess at an awardee or dollar value.\n\nThe number itself tells us a few things:\n- **M67854** is the DoDAAC for Marine Corps Systems Command (MARCORSYSCOM) in Quantico, VA.\n- **26** means fiscal year 2026.\n- **D** is the instrument type code for an IDIQ (indefinite delivery, indefinite quantity) contract.\n- **5110** is a sequence number.\n\nBecause the contract is probably very recent, it likely falls outside my knowledge. Here is where you can look it up:\n1. **USAspending.gov**: search the award ID (PIID) \"M6785426D5110\" for the recipient, obligated amount, and ceiling value.\n2. **SAM.gov**: contract opportunities and award notices, plus contract data under \"Data Access\" or FPDS.\n3. **FPDS.gov** (Federal Procurement Data System): the PIID search shows the vendor and the base and all-options values.\n4. **war.gov/News/Contracts** (formerly defense.gov): daily contract announcements for awards of $7.5M or more, which you can search by contract number.\n\nKeep in mind that IDIQ announcements often list a ceiling value, not money actually obligated, and that multiple-award IDIQs can have several winners under a single announcement.\n\nIf you paste the announcement text or the details you find, I can help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0066259,
+ "seconds": 6.318,
+ "error": null
+}

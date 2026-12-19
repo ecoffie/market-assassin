@@ -1,0 +1,13 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't verify that contract number, and I don't want to guess at an awardee or dollar figure.\n\n- **Format:** N00019-27-C-1006 follows the Navy's pattern. N00019 is the Naval Air Systems Command (NAVAIR) contracting office at Patuxent River, \"27\" is normally the fiscal year, and \"C\" means a contract. A fiscal year 2027 award would be later than my training data, so I have no record of it. It's also possible the number has a typo.\n- **Where to look it up:**\n  - **USAspending.gov:** search by award ID (PIID) to see the recipient, obligated amount, and modifications.\n  - **defense.gov/News/Contracts:** daily DoD announcements for awards of $7.5 million or more, which usually cite the contract number.\n  - **SAM.gov:** contract award data, including FPDS records.\n  - **FPDS.gov:** the Federal Procurement Data System, searchable by PIID.\n\nIf you paste the details from the announcement or record, such as the company name, description, or amount, I can help interpret it, explain the contract type, or work out what the work involves.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0060457,
+ "seconds": 6.082,
+ "error": null
+}

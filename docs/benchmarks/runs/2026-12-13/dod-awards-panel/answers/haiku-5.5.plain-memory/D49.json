@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up federal contract records, and I don't have information on this specific contract number, so I can't tell you the awardee or the amount without guessing.\n\nYou can find it quickly in these public databases:\n\n- **USAspending.gov**: Search by the contract number (or \"Award ID\") to see the recipient, obligated amount, period of performance, and awarding office. This is usually the fastest option.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for contract action reports. It has the most detailed record, including modifications and the competition type.\n- **SAM.gov**: Useful for finding the contractor's registration and for searching contract opportunities and award notices.\n\nThe \"N\" prefix indicates a Navy contracting office. If the contract doesn't appear under the full number, try searching without the last few characters, since modifications are often recorded under the base contract number.\n\nIf you tell me what you find, I can help you interpret the award details.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003875,
+ "seconds": 4.61,
+ "error": null
+}

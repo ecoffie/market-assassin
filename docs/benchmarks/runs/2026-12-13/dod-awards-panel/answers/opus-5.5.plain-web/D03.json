@@ -1,0 +1,13 @@
+{
+ "id": "D03",
+ "piid": "N4008526C0029",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "**Seaward Marine Corp.** of Norfolk, Virginia, won contract N40085-26-C-0029. It is a $15,264,000 firm-fixed-price contract for construction services for dredging at Joint Expeditionary Base Little Creek-Fort Story, Virginia Beach, Virginia.\n\n- **Value:** The maximum dollar value, including the base price and one option, is $15,264,000.\n- **Contracting activity:** Naval Facilities Engineering Systems Command Mid-Atlantic, Norfolk, Virginia\n- **Announced:** In the Department of War's contract announcements for Oct. 1, 2026\n- **Completion:** Work is expected to be completed by March 2027.\n- **Funding:** Fiscal 2026 operations and maintenance (Navy) funds",
+ "extracted": "Seaward Marine Corp. | $15,264,000 | 2026-10-01 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.09076050000000001,
+ "seconds": 8.478,
+ "error": null
+}

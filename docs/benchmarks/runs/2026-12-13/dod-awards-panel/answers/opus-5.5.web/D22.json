@@ -1,0 +1,11 @@
+{
+ "id": "D22",
+ "piid": "W5168W27CA001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "W5168W is Army Contracting Command, Rock Island? Let me search once more.Chimes District of Columbia | ~$50.6 million (exact figure not found) | 2026-10-30 | https://www.war.gov/News/Contracts/Contract/Article/4638054/contracts-for-oct-30-2026/",
+ "cost_usd": 0.169192,
+ "seconds": 10.414,
+ "error": null
+}

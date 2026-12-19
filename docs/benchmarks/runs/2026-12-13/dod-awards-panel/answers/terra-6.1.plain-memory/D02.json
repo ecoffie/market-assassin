@@ -1,0 +1,13 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or contract value without access to current contract records. You can search **M6785426D5110** on [USAspending.gov](https://www.usaspending.gov/) for the recipient and reported award amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0011411,
+ "seconds": 4.667,
+ "error": null
+}

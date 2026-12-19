@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Crowley Government Services, Inc.** won contract N3220527C1202 for **$270,425,765**. The Navy awarded it on November 20, 2026, for operation and maintenance of six government-owned vessels. ([govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/operation-and-maintenance-of-t-agost-agm-vessels-n3220527c1202-1?utm_source=openai))",
+ "extracted": "Crowley Government Services, Inc. | $270,425,765 | 2026-11-20 | https://govtribe.com/opportunity/federal-contract-opportunity/operation-and-maintenance-of-t-agost-agm-vessels-n3220527c1202-1?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0356727,
+ "seconds": 8.647,
+ "error": null
+}

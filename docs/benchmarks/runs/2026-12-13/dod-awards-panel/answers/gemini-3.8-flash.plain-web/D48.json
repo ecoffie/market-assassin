@@ -1,0 +1,13 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "DoD contract **SPE4A727D0010** was awarded to **L3 Technologies, Inc.** [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/image-intensifier-tube-night-vision-spe4a726r0675)\n\n### Award Details:\n* **Awardee:** L3 Technologies, Inc. [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/image-intensifier-tube-night-vision-spe4a726r0675)\n* **Contract Value:** **$47,975,910.00** (approx. $48 million) [sam.directory](https://sam.directory/opportunities/spe4a726r0675-5855-image-intensifier-t-wsic-w-spe4a726r0675)\n* **Awarding Agency:** Defense Logistics Agency (DLA) Aviation [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/image-intensifier-tube-night-vision-spe4a726r0675)\n* **Award Date:** November 23, 2026 [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/image-intensifier-tube-night-vision-spe4a726r0675)\n* **Scope:** Supply of night-vision image-intensifier tubes [highergov.com](https://www.highergov.com/news/l3-technologies-wins-47-million-air-force-night-v-6501603/)",
+ "extracted": "L3 Technologies, Inc. | $47,975,910.00 | 2026-11-23 | https://govtribe.com/opportunity/federal-contract-opportunity/image-intensifier-tube-night-vision-spe4a726r0675",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0106922,
+ "seconds": 6.973,
+ "error": null
+}

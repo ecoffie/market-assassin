@@ -1,0 +1,13 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an awardee or amount for **FA2401-27-C-0001**. The “27” in this DoD contract number indicates **FY2027**, which begins October 1, 2026; it may not yet have been awarded. If you share a notice or database link, I can help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0004674,
+ "seconds": 6.878,
+ "error": null
+}

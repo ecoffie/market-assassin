@@ -1,0 +1,13 @@
+{
+ "id": "D14",
+ "piid": "W9128Z27DA001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "SHIFT5, INC. | 99000000 USD | 2026-10-15 | https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0105884,
+ "seconds": 3.002,
+ "error": null
+}

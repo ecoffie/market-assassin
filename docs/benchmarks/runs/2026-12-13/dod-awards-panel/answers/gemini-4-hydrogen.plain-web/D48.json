@@ -1,0 +1,13 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **SPE4A727D0010** was won by **L3 Technologies, Inc.** on November 23, 2026, to supply night-vision image-intensifier tubes for the Air Force through the Defense Logistics Agency ([highergov.com](https://www.highergov.com/news/l3-technologies-wins-47-million-air-force-night-v-6501603/), [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/image-intensifier-tube-night-vision-spe4a726r0675)).\n\nRegarding the award value:\n* **$47,975,910** (approx. $48.0 million) is the official award amount listed in the SAM.gov contract award notice ([sam.directory](https://sam.directory/opportunities/spe4a726r0675-5855-image-intensifier-t-wsic-w-spe4a726r0675), [fedops.com](https://www.fedops.com/opportunities/cf8a38bc2c38436eb680b13b92f063a5)).\n* Note that a summary of the daily defense press release reported the five-year, firm-fixed-price contract as worth up to **$47.1 million** ([highergov.com](https://www.highergov.com/news/l3-technologies-wins-47-million-air-force-night-v-6501603/)).",
+ "extracted": "L3 Technologies, Inc. | $47,975,910 | 2026-11-23 | https://www.highergov.com/news/l3-technologies-wins-47-million-air-force-night-v-6501603/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0172271,
+ "seconds": 8.982,
+ "error": null
+}

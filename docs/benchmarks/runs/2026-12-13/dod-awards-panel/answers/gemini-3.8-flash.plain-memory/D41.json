@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "Under the U.S. Department of Defense's Procurement Instrument Identifier (PIID) numbering conventions, DoD contract **N3220527C1203** does not exist and has not been awarded. \n\nHere is why:\n* **`N32205`** designates the contracting activity: the U.S. Navy's **Military Sealift Command (MSC)**.\n* **`27`** designates the fiscal year of the award: **Fiscal Year 2027** (which runs from October 1, 2026, to September 30, 2027). \n* **`C`** indicates a definitive contract.\n* **`1203`** is the four-digit serial number.\n\nBecause Fiscal Year 2027 has not occurred yet, this contract has not been issued. \n\nIf this contract number contains a typographical error (such as a different fiscal year like `21`, `22`, `23`, or `24`, or `17`), please verify the two-digit year code or the full contract number.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.009083999999999998,
+ "seconds": 17.967,
+ "error": null
+}

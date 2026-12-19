@@ -1,0 +1,13 @@
+{
+ "id": "D17",
+ "piid": "SPE60227D0456",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t identify a winner or dollar amount from **SPE60227D0456**. It appears to be a DLA Energy contract number with **“27” indicating fiscal year 2027**; the number alone doesn’t reveal the awardee or value. If you meant a different fiscal year or have a solicitation link, share it and I can help narrow it down.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0005035,
+ "seconds": 7.745,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Dominion Privatization Texas LLC | 61011748 | 2026-10-30 | https://www.awardtape.com/contracts/2026-10-30",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.031215275,
+ "seconds": 7.634,
+ "error": null
+}

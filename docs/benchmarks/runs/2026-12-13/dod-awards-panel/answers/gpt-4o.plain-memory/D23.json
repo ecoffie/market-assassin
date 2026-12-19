@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-memory",
+ "answer": "I'm sorry, but I don't have specific information on individual Department of Defense contracts such as W911SA27DA002. You'll typically be able to find this kind of information in government databases or announcements, such as those on the official U.S. government contracts website or through press releases from companies involved. You might also check federal business opportunities websites or databases like USAspending.gov for detailed contract information.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0009006,
+ "seconds": 1.712,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the awardee or amount for **N00019-26-C-0112** from the information available to me. If you share the award notice or a link, I can identify both.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003218,
+ "seconds": 5.083,
+ "error": null
+}

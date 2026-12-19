@@ -1,0 +1,13 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify a winner or award amount for **W912HN27CA003**. The “27” typically indicates **FY2027**, which begins October 1, 2026, so the contract may not have been awarded yet—or the number may be mistyped. Check USAspending.gov or SAM.gov for the latest record.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003717,
+ "seconds": 6.858,
+ "error": null
+}

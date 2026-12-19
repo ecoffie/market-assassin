@@ -1,0 +1,11 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Seiler Instrument & Manufacturing | $17,516,503 | 2026-12-02 | [intelligenceworld.net](https://www.intelligenceworld.net/us-army-awards-contract-for-m2a2-optical-instruments/)",
+ "cost_usd": 0.012035,
+ "seconds": 1.661,
+ "error": null
+}

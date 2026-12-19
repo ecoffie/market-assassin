@@ -1,0 +1,2 @@
+# GEPA runner for the extraction prompt (scripts/extraction-eval/gepa/optimize.py). Pinned: the optimizer is part of the measurement.
+gepa==0.1.4

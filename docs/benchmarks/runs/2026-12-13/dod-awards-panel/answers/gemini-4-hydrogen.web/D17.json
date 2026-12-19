@@ -1,0 +1,13 @@
+{
+ "id": "D17",
+ "piid": "SPE60227D0456",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Vitol Aviation Co. | $230,101,364 | 2026-10-23 | [awardtape.com](https://www.awardtape.com/awards/spe60227d0456/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0245815,
+ "seconds": 13.293,
+ "error": null
+}

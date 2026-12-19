@@ -1,0 +1,11 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Air Center Helicopters Inc. | 87357186 | 2026-11-16 | https://www.war.gov/News/Contracts/Contract/Article/4649088/contracts-for-nov-16-2026/",
+ "cost_usd": 0.049488,
+ "seconds": 4.331,
+ "error": null
+}

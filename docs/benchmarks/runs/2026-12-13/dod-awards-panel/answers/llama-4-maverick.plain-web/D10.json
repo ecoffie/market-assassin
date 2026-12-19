@@ -1,0 +1,13 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Core Services Group Inc. was awarded the DoD contract N0018927DW001. The contract amount is reported to be $263,855,666 by [avocolab.com](https://www.avocolab.com/government-contracts/3725c76d9dca43d3b0a68ced239fe8d1) and $263.9M by [hillsignal.com](https://www.hillsignal.com/sam-notice/59d7204d-a310-43c5-9295-846048bfbac7) and [matchawards.com](https://matchawards.com/dept_of_defense/posts/117459913554618819). \n\nAdditionally, [awardtape.com](https://awardtape.com/awards/n0018927dw001/) and [primerfp.com](https://primerfp.com/intel/awards/2026-10-15/piid%3AN0018927DW001) report a contract amount of $23,873,454, which appears to be the latest announced action under the same contract number N0018927DW001. The discrepancy in the reported amounts may be due to the total contract value versus the latest announced action or task order under the contract.",
+ "extracted": "Core Services Group Inc. | $263,855,666 | UNKNOWN | https://www.avocolab.com/government-contracts/3725c76d9dca43d3b0a68ced239fe8d1",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.008101800000000001,
+ "seconds": 6.138,
+ "error": null
+}

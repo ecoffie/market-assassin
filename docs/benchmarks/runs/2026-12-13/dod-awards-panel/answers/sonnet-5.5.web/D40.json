@@ -1,0 +1,11 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "North Star Terminal & Stevedore Co. (listed as Stevedoring and Related Terminal Services) | 17473109 | 2026-11-16 | https://www.hstoday.us/industry/industry-news/department-of-war-contracts-for-november-16-2026/",
+ "cost_usd": 0.054418,
+ "seconds": 6.006,
+ "error": null
+}

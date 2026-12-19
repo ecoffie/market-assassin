@@ -1,0 +1,11 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Advon Corp. | 22301940 | 2026-10-28 | https://www.war.gov/News/Contracts/Contract/Article/4636156/contracts-for-oct-28-2026/",
+ "cost_usd": 0.12123,
+ "seconds": 6.927,
+ "error": null
+}

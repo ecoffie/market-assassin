@@ -1,0 +1,11 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Valneva USA Inc. | 75386573 | 2026-11-27 | https://www.hillsignal.com/contracts/valneva-usa-inc-defense-75-4m-d3eb00f5",
+ "cost_usd": 0.077136,
+ "seconds": 4.652,
+ "error": null
+}

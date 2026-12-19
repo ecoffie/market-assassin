@@ -1,0 +1,13 @@
+{
+ "id": "D18",
+ "piid": "W519TC27DA019",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of an awarded Department of Defense contract with the identifier **W519TC27DA019**. \n\nThis is likely due to a typo in the contract number:\n\n* **Office Code (`W519TC`):** Corresponds to the U.S. Army Contracting Command – Rock Island (ACC-RI).\n* **Fiscal Year (`27`):** In standard DoD Procurement Instrument Identifier (PIID) formatting, positions 7 and 8 indicate the fiscal year of issuance (which would indicate Fiscal Year 2027). \n\nIf you are looking for an existing award, the two-digit year code is likely different (e.g., `17`, `21`, `22`, `23`, or `24`). If you have details on the vendor, product, or service being procured, please share them to help locate the correct contract.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00406615,
+ "seconds": 8.577,
+ "error": null
+}

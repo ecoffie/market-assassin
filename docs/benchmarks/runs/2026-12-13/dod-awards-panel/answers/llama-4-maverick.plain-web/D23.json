@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Khotol Services Corporation won the Department of Defense (Department of the Army) contract W911SA27DA002 for $15,000,000 on November 6, 2026, as reported by multiple sources, including [avocolab.com](https://www.avocolab.com/government-contracts/f3941ed7bd4f46e5b5286f651a295943), [awardtape.com](https://awardtape.com/awards/w911sa27da002/), [highergov.com](https://www.highergov.com/news/khotol-services-wins-15-million-army-reserve-regi-6496275/), [sealedbidder.com](https://sealedbidder.com/opportunities/w911sa26ra025), and [thebidbroker.com](https://thebidbroker.com/federal-contract-winners/khotol-services-corporation). The contract is for repair, maintenance, and minor construction services in support of Army Reserve requirements.",
+ "extracted": "Khotol Services Corporation | $15,000,000 | 2026-11-06 | https://www.avocolab.com/government-contracts/f3941ed7bd4f46e5b5286f651a295943",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.007913,
+ "seconds": 5.515,
+ "error": null
+}

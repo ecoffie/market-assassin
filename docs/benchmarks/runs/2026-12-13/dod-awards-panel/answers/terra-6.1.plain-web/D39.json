@@ -1,0 +1,13 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Hardwick Tactical Corp.** of Mayagüez, Puerto Rico, won contract **SPE1C1-27-D-0014**, announced on November 12, 2026.\n\nThe contract has a **maximum value of $20,240,482** and covers flame-resistant outer-layer jackets for the Air Force. ([awardtape.com](https://www.awardtape.com/awards/spe1c127d0014/?utm_source=openai))",
+ "extracted": "Hardwick Tactical Corp. | 20240482 | 2026-11-12 | https://www.awardtape.com/awards/spe1c127d0014/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0439962,
+ "seconds": 10.417,
+ "error": null
+}

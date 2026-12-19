@@ -1,0 +1,13 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "North Star Terminal and Stevedore Company, LLC | $21,841,385.84 | 2026-11-13 | https://govtribe.com/opportunity/federal-contract-opportunity/alaska-srts-htc71127de116",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.01217875,
+ "seconds": 7.614,
+ "error": null
+}

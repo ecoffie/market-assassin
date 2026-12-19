@@ -14,6 +14,8 @@ import {
   HIDDEN_MATCH_THRESHOLD,
   HIDDEN_MATCH_MAX,
 } from '@/lib/market/embeddings';
+import { filterByProfileAgencies } from '@/lib/alerts/agency-match';
+import type { AgenciesProvenance } from '@/lib/profile/agencies-provenance';
 
 function getSupabase() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -28,6 +30,7 @@ export interface HiddenCandidate {
   noticeId: string;
   title: string;
   department: string;
+  subTier?: string | null;
   naics: string;
   noticeType: string | null;
   deadline: string | null;
@@ -71,7 +74,7 @@ export async function fetchHiddenMatchPool(): Promise<HiddenCandidate[]> {
 
   const { data, error } = await sb
     .from('sam_opportunities')
-    .select('notice_id, title, department, naics_code, notice_type, response_deadline, posted_date, ui_link, sow_embedding')
+    .select('notice_id, title, department, sub_tier, naics_code, notice_type, response_deadline, posted_date, ui_link, sow_embedding')
     .eq('has_sow_doc', true)
     .not('sow_embedding', 'is', null)
     .gte('posted_date', since)
@@ -96,6 +99,7 @@ export async function fetchHiddenMatchPool(): Promise<HiddenCandidate[]> {
       noticeId,
       title: String(r.title || 'Untitled'),
       department: String(r.department || ''),
+      subTier: (r.sub_tier as string) || null,
       naics: String(r.naics_code || ''),
       noticeType: (r.notice_type as string) || null,
       deadline: (r.response_deadline as string) || null,
@@ -118,13 +122,18 @@ export function findHiddenMatches(
   userVec: number[],
   excludedNoticeIds: Set<string>,
   pool: HiddenCandidate[],
-  opts?: { threshold?: number; max?: number },
+  opts?: { threshold?: number; max?: number; agencies?: string[]; agenciesSource?: AgenciesProvenance | string | null },
 ): HiddenMatch[] {
   const threshold = opts?.threshold ?? HIDDEN_MATCH_THRESHOLD;
   const max = opts?.max ?? HIDDEN_MATCH_MAX;
   if (!userVec.length || !pool.length) return [];
 
-  const eligible = pool.filter((c) => !excludedNoticeIds.has(c.noticeId));
+  const eligible = filterByProfileAgencies(
+    pool.filter((c) => !excludedNoticeIds.has(c.noticeId)),
+    opts?.agencies,
+    (c) => ({ department: c.department, subTier: c.subTier }),
+    { agenciesSource: opts?.agenciesSource, logContext: 'hidden-match' },
+  ).rows;
   if (!eligible.length) return [];
 
   // topMatches over a generous K, then keep only those clearing the floor, cap at max.

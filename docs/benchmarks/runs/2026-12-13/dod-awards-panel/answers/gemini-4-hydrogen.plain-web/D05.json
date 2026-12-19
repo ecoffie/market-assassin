@@ -1,0 +1,13 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "**Northrop Grumman** won U.S. Navy contract **N0002426C5207** (also styled as N00024-26-C-5207) for an initial award value of **$29.2 million**, with a potential cumulative value of up to **$103.6 million** if all options are exercised [highergov.com](https://www.highergov.com/news/northrop-grumman-wins-104-million-navy-an-wsn-12-6490188/), [militaryaerospace.com](https://www.militaryaerospace.com/communications/article/55409698/northrop-grumman-wins-292-million-navy-contract-for-an-wsn-12-navigation-systems).\n\nKey details of the contract include:\n* **Contracting Activity:** Naval Sea Systems Command (awarded September 30, 2026, with $12.3 million obligated at the time of the announcement) [awardtape.com](https://awardtape.com/contracts/2026-10-02/).\n* **Scope:** Low-rate initial production units, maintenance assistance modules, engineering support, integration, and testing for the AN/WSN-12 Inertial Navigation System [militaryaerospace.com](https://www.militaryaerospace.com/communications/article/55409698/northrop-grumman-wins-292-million-navy-contract-for-an-wsn-12-navigation-systems).\n* **Customers:** Combines purchases for the U.S. Navy (27%), Canada (42%), and Australia (31%) via the Foreign Military Sales program [highergov.com](https://www.highergov.com/news/northrop-grumman-wins-104-million-navy-an-wsn-12-6490188/), [militaryaerospace.com](https://www.militaryaerospace.com/communications/article/55409698/northrop-grumman-wins-292-million-navy-contract-for-an-wsn-12-navigation-systems).\n* **Timeline:** Initial work is expected to be completed by May 2030, extending through July 2032 if all options are exercised [highergov.com](https://www.highergov.com/news/northrop-grumman-wins-104-million-navy-an-wsn-12-6490188/), [militaryaerospace.com](https://www.militaryaerospace.com/communications/article/55409698/northrop-grumman-wins-292-million-navy-contract-for-an-wsn-12-navigation-systems).",
+ "extracted": "Northrop Grumman | $29.2 million | 2026-09-30 | https://www.highergov.com/news/northrop-grumman-wins-104-million-navy-an-wsn-12-6490188/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0207775,
+ "seconds": 12.171,
+ "error": null
+}

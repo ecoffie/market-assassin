@@ -1,0 +1,11 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Lockheed Martin Corp., Rotary and Mission Systems | 88560319 | 2026-10-26 | https://www.war.gov/News/Contracts/Contract/Article/4633995/contracts-for-oct-26-2026/",
+ "cost_usd": 0.095946,
+ "seconds": 7.174,
+ "error": null
+}

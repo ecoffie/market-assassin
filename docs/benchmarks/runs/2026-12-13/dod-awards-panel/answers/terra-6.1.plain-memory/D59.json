@@ -1,0 +1,13 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or contract value without access to the contract record. If you share a link or the award notice, I can identify both.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0010471,
+ "seconds": 5.004,
+ "error": null
+}

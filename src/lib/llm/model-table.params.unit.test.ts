@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MODEL_TABLE, type ModelJob, type ModelSlot } from './model-table';
+import { MODEL_TABLE, CALL_LLM_SLOTS, ASK_MINDY_SLOTS, CALL_SITE_SLOTS, type ModelJob, type ModelSlot } from './model-table';
 import { isReasoningFamily, openAiChatParams, resolveAnswerReasoningEffort } from '@/lib/chat/planner-config';
 import { groqChatParams, isGptOss } from './groq-models';
 
@@ -169,6 +169,10 @@ const GRANDFATHERED: Readonly<Record<string, string>> = {
   'proposal.chat:proposalChat': 'gpt-4o',
   'proposal.chat:groqFast': 'openai/gpt-oss-20b',
   'proposal.chat:groqLarge': 'openai/gpt-oss-120b',
+  // Named slots no MODEL_TABLE job lists (only code paths reach them), keyed `COLLECTION.slot` as retiringModelReport does.
+  'CALL_LLM_SLOTS.groq8b': 'openai/gpt-oss-20b',
+  'ASK_MINDY_SLOTS.downgrade': 'gpt-4o-mini',
+  'ASK_MINDY_SLOTS.claudePlanner': 'claude-sonnet-5',
 };
 
 type Ceiling = { model: string; longest_output_tokens: number | null; ceiling_tokens: number | null; evidence: string | null };
@@ -188,6 +192,16 @@ describe('rule 2: a default model change needs a measured output ceiling', () =>
   it('every model-table slot has a matching, valid ceilings entry', () => {
     const problems = MODEL_TABLE.flatMap((j) => [j.primary, ...j.fallbacks].map((s) => ceilingViolation(`${j.job}:${s.id}`, s.default, CEILINGS[`${j.job}:${s.id}`]))).filter(Boolean);
     expect(problems).toEqual([]);
+  });
+
+  it('a named slot no MODEL_TABLE job lists (e.g. the over-budget downgrade) is covered too, keyed COLLECTION.slot', () => {
+    // Found 2026-12-13: ASK_MINDY_SLOTS.downgrade (gpt-4o-mini, retiring) is reached only from code, so the check above
+    // never saw it and its default could change with no measured output.
+    const inTable = new Set(MODEL_TABLE.flatMap((j) => [j.primary, ...j.fallbacks]));
+    const codeOnly = ([['CALL_LLM_SLOTS', CALL_LLM_SLOTS], ['ASK_MINDY_SLOTS', ASK_MINDY_SLOTS], ['CALL_SITE_SLOTS', CALL_SITE_SLOTS]] as const)
+      .flatMap(([coll, slots]) => Object.entries(slots as Record<string, ModelSlot>).filter(([, s]) => !inTable.has(s)).map(([name, s]) => [`${coll}.${name}`, s] as const));
+    expect(codeOnly.map(([k]) => k)).toContain('ASK_MINDY_SLOTS.downgrade');
+    expect(codeOnly.map(([k, s]) => ceilingViolation(k, s.default, CEILINGS[k])).filter(Boolean)).toEqual([]);
   });
 
   it('the checker itself: a swapped default is caught until measured; grandfathering covers only the model it names', () => {

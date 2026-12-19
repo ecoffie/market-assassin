@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "AIR CENTER HELICOPTERS, INC | 87357186 USD | 2026-11-16 | https://sam.gov/workspace/contract/opp/f3eaa34688964210bffecad9098b1162/view",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0106113,
+ "seconds": 19.532,
+ "error": null
+}

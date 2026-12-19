@@ -1,0 +1,13 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The contract went to **Liburdi Turbine Services, LLC** of Mooresville, North Carolina, with a maximum value of about **$9.27 million** ($9,267,777).\n\nThe award is an indefinite-delivery/indefinite-quantity contract, so $9.27M is a ceiling rather than a guaranteed amount. One listing puts the work at $9.3M for TF33 first-stage turbine nozzle vane repair. Another source describes it as a competitive, firm-fixed-price services contract for repairing commercial aircraft parts for the TF33 engine, with work in Mooresville and completion expected by November 30, 2031. That source also lists a contract action dated November 30, 2026.\n\nA separate directory page for Rohr Aero Services, LLC of Foley, Alabama lists the same contract number and description. I couldn't tell from the results whether Rohr holds a separate award, a subcontract, or whether the listing is simply wrong, so I'd check the official record on SAM.gov or USAspending.gov before relying on it.",
+ "extracted": "Liburdi Turbine Services, LLC | $9,267,777 | 2026-11-30 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.011670000000000002,
+ "seconds": 5.604,
+ "error": null
+}

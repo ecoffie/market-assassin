@@ -1,0 +1,13 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "Contract number **FA282327D0002** does not exist or has not been awarded. \n\nUnder the Department of Defense Procurement Instrument Identifier (PIID) system:\n* **FA2823**: Identifies the contracting office (Air Force Test Center / 96th Test Wing, located at Eglin Air Force Base, Florida).\n* **27**: Represents the **Fiscal Year** of the award (**FY 2027**, which runs from October 1, 2026, to September 30, 2027).\n* **D**: Denotes an Indefinite Delivery / Indefinite Quantity (IDIQ) contract.\n* **0002**: The serial/order identifier.\n\nBecause Fiscal Year 2027 is in the future, this contract cannot have been awarded yet. \n\nIf this was a typo for another fiscal year (such as **FA2823-17-D-0002**, **FA2823-23-D-0002**, or **FA2823-24-D-0002**), please double-check the year or contract details and provide the corrected number.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00807695,
+ "seconds": 14.49,
+ "error": null
+}

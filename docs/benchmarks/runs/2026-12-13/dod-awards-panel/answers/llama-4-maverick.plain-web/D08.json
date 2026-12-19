@@ -1,0 +1,13 @@
+{
+ "id": "D08",
+ "piid": "N0002427C2133",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Huntington Ingalls Inc.-Newport News Shipbuilding won the Department of Defense (DoD) contract N0002427C2133, also known as N00024-27-C-2133, for $56,178,573. This contract is for nuclear submarine capabilities and their sustainment in support of Foreign Military Sales (FMS) requirements [primerfp.com](https://primerfp.com/intel/awards/2026-10-13/piid%3AN0002427C2133).",
+ "extracted": "Huntington Ingalls Inc.-Newport News Shipbuilding | $56,178,573 | UNKNOWN | https://primerfp.com/intel/awards/2026-10-13/piid%3AN0002427C2133",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00807655,
+ "seconds": 4.982,
+ "error": null
+}

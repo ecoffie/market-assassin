@@ -1,0 +1,13 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Keysight Technologies Inc.** won contract **M67854-26-D-5110** for **$11,376,546**. The sole-source Marine Corps contract covers new microwave radio test sets and support for existing units. No funds were obligated at award; funding will be obligated as orders are issued. ([publicnow.com](https://www.publicnow.com/view/305B5B861727292F57039D1149EDFAB4A0E333F2?utm_source=openai))",
+ "extracted": "Keysight Technologies Inc. | 11376546 | UNKNOWN | https://www.publicnow.com/view/305B5B861727292F57039D1149EDFAB4A0E333F2?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0665355,
+ "seconds": 10.616,
+ "error": null
+}

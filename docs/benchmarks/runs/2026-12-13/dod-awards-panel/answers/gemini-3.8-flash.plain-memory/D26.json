@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of an awarded contract with the identifier **W912QR27FA007**. \n\nUnder standard Department of Defense Procurement Instrument Identifier (PIID) formatting rules:\n* **`W912QR`** identifies the contracting office (U.S. Army Corps of Engineers, Louisville District).\n* **`27`** represents the fiscal year of issuance (**Fiscal Year 2027**).\n\nBecause Fiscal Year 2027 has not yet occurred, this contract has not been awarded. \n\nIf you are looking for an existing award, the two-digit year is likely a typo (e.g., `17`, `21`, `22`, `23`, or `24`). If you have the contractor's name, project location, or the correct contract number, please provide it and I can look up the details for you.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.004004,
+ "seconds": 10.713,
+ "error": null
+}

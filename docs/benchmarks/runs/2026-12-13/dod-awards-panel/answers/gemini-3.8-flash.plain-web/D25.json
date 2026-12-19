@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "DoD contract **W912QR27CA002** was awarded to **Dominion Privatization Texas LLC** (based in Richmond, Virginia) [awardtape.com].\n\n### Contract Details:\n* **Total Face Value / Ceiling:** **$61,532,140** [avocolab.com, awardtape.com] (with **$61,011,748** obligated at the time of award) [awardtape.com].\n* **Awarding Agency:** U.S. Army Corps of Engineers (Louisville District) [highergov.com, awardtape.com].\n* **Scope of Work:** Construction of the Energy Resilience and Conservation Investment Program (ERCIP) \"Phantom Warrior\" microgrid system at Fort Hood (Fort Cavazos), Texas [avocolab.com, awardtape.com].\n* **Award Date:** October 30, 2026 [avocolab.com].",
+ "extracted": "Dominion Privatization Texas LLC | $61,532,140 | 2026-10-30 | awardtape.com, avocolab.com, highergov.com",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0103226,
+ "seconds": 6.738,
+ "error": null
+}

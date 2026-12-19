@@ -1,0 +1,13 @@
+{
+ "id": "D08",
+ "piid": "N0002427C2133",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up federal contract records, so I can't tell you the awardee or the amount for N0002427C2133. Here's how to find it:\n\n- **USAspending.gov**: Search the contract number in the award search. It shows the recipient, obligated amount, award dates, and description.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for DoD contract action reports, including the vendor name, UEI, and dollar values. Searching by contract number works.\n- **SAM.gov**: Useful for contract opportunities, solicitations, and award notices, and for checking a vendor's registration.\n- **defense.gov contract announcements**: DoD publishes awards of $7.5 million or more each business day, which often include the contractor, location, and amount. These are searchable by company or keyword, though not always by contract number.\n\nThe number's structure suggests a Navy contracting activity, but confirm that in the official records. Note also that a contract's \"obligated\" amount can differ from its total potential value, which includes options and ceiling amounts, so check which figure a source reports.\n\nIf you paste the record's details here, I can help you interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0005616999999999999,
+ "seconds": 6.045,
+ "error": null
+}

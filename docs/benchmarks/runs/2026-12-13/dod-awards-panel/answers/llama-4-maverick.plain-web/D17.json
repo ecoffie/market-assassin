@@ -1,0 +1,13 @@
+{
+ "id": "D17",
+ "piid": "SPE60227D0456",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Vitol Aviation Co. of Houston, Texas, won the DoD contract SPE60227D0456, worth $230,101,364. The contract is a fixed-price with economic-price-adjustment, indefinite-delivery/indefinite-quantity contract awarded by the Defense Logistics Agency Energy, Fort Belvoir, Virginia, as reported by [highergov.com](https://www.highergov.com/news/vitol-aviation-wins-230-million-western-pacific-b-6493690/), [awardtape.com](https://awardtape.com/companies/vitol-aviation/), and [partsandplanes.com](https://partsandplanes.com/vendor/90UG8).",
+ "extracted": "Vitol Aviation Co. of Houston, Texas | $230,101,364 | UNKNOWN | https://www.highergov.com/news/vitol-aviation-wins-230-million-western-pacific-b-6493690/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0078245,
+ "seconds": 5.955,
+ "error": null
+}

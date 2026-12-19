@@ -1,0 +1,11 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "google/gemini-4-neon",
+ "served_model": "google/gemini-4-neon",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "cost_usd": 0.005199,
+ "seconds": 5.641,
+ "error": null
+}

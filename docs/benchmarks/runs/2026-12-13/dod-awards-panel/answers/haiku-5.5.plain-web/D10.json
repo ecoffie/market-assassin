@@ -1,0 +1,13 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "According to one source, Core Services Group Inc. won contract N0018927DW001, with a total contract value of about $263.86 million. OrangeSlices lists the award as coming from NAVSUP Fleet Logistics Center Norfolk under solicitation N0018926RW023, and it marks the award as a service-disabled veteran-owned small business set-aside.\n\nA second source, CLEATUS, lists the same number as a solicitation for \"R425 - OPTEVFOR/VX-1 Technical and Analytical Support Services\" from NAVSUP Fleet Logistics Center Norfolk. That listing shows no response deadline, so it may be an older or differently dated posting. I could not find an official Navy or DoD announcement confirming the award, so check USAspending.gov or FPDS.gov for the final obligated amount and any options, since the $263.86 million figure may include option periods.",
+ "extracted": "Core Services Group Inc. | $263.86 million | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0221237,
+ "seconds": 6.136,
+ "error": null
+}

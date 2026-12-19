@@ -1,0 +1,11 @@
+{
+ "id": "D08",
+ "piid": "N0002427C2133",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "Huntington Ingalls Inc.-Newport News Shipbuilding | $56,178,573 | 2026-10-13 | https://awardtape.com/awards/n0002427c2133/",
+ "cost_usd": 0.00732054,
+ "seconds": 1.873,
+ "error": null
+}

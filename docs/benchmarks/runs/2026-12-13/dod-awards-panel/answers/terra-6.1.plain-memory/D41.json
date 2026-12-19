@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the winner or value of contract **N3220527C1203**. The number identifies it as a Navy Military Sealift Command contract assigned in fiscal year 2027.\n\nIf you have a link to the award notice or USAspending record, I can check it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0023576,
+ "seconds": 8.86,
+ "error": null
+}

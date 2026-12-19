@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-memory",
+ "answer": "I cannot verify who won DoD contract **W912CH26CA092** or the contract amount. I do not have access to the internet or federal procurement databases, and I do not have information on that specific contract in my training data.\n\nFrom the Procurement Instrument Identifier (PIID) format alone, only general metadata can be read:\n- **W912CH**: U.S. Army Contracting Command – Detroit Arsenal (ACC-DTA)\n- **26**: Fiscal Year 2026\n- **C**: Definitive contract\n\nTo look up the awardee and dollar amount, you can search `W912CH26CA092` on:\n- **SAM.gov** (Contract Data / Contract Opportunities)\n- **USAspending.gov**\n- **DoD Daily Contract Announcements** (defense.gov/News/Contracts), if the award exceeded the public announcement threshold (typically $7.5 million).",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0063376000000000005,
+ "seconds": 6.506,
+ "error": null
+}

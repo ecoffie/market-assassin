@@ -1,0 +1,13 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "Based on standard Department of Defense (DoD) procurement numbering rules, **contract N6600127D0009 does not exist and has not been awarded.**\n\nHere is why:\n* **N66001:** The DoDAAC code for Naval Information Warfare Center Pacific (NIWC Pacific, formerly SPAWAR).\n* **27:** Denotes **Fiscal Year 2027** (which runs from October 1, 2026, to September 30, 2027).\n* **D:** Indicates an Indefinite Delivery / Indefinite Quantity (IDIQ) contract.\n* **0009:** The serial assignment number.\n\nBecause Fiscal Year 2027 has not occurred yet, this contract number has not been issued.\n\n---\n\n### Likely Intended Contracts (Typos)\nIf the \"27\" was a typo for a different fiscal year:\n\n* **N66001-17-D-0009 (FY 2017):** Awarded to **Sentek Global** (San Diego, CA) as part of a multiple-award, cost-plus-fixed-fee IDIQ for engineering and technical support services (SPAWAR/NIWC Pacific), with a maximum cumulative value ceiling across the awardees of approximately **$49.6 million**.\n* **N66001-21-D-0009 (FY 2021) / N66001-22-D-0009 / N66001-24-D-0009:** If you intended a contract from another recent fiscal year, please verify the two-digit year code.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0074436,
+ "seconds": 17.277,
+ "error": null
+}

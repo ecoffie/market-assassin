@@ -1,0 +1,13 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is currently **no record of an awarded DoD contract with the identifier FA825227DB001**. \n\nUnder standard DoD Procurement Instrument Identifier (PIID) formatting:\n* **FA8252** identifies the contracting activity (Air Force Life Cycle Management Center / Hill Air Force Base).\n* **27** designates the fiscal year of award (Fiscal Year 2027).\n* **D** indicates an Indefinite Delivery / Indefinite Quantity (IDIQ) contract.\n* **B001** is the serial number.\n\nBecause Fiscal Year 2027 is in the future, a contract under this number has not been awarded yet. \n\nIf this was a typo for a different fiscal year (such as **FA8252-17-D-...** or **FA8252-22-D-...**) or a specific solicitation number, please verify the year or program name, and I can look up the correct award details.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00423395,
+ "seconds": 10.536,
+ "error": null
+}

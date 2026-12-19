@@ -1,0 +1,13 @@
+{
+ "id": "D29",
+ "piid": "N3220527C1204",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-memory",
+ "answer": "I am unable to provide current information on specific Department of Defense (DoD) contracts like N3220527C1204, including the winner and contract amount, as my training only includes data up until October 2023, and real-time contract details might not be publicly available or within my training data. For the most accurate and up-to-date information, you may want to check official DoD announcements or press releases or use government contract databases like the System for Award Management (SAM) or the Federal Procurement Data System (FPDS).",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0011859,
+ "seconds": 1.748,
+ "error": null
+}

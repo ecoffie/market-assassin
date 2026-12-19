@@ -1,0 +1,11 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "The Boeing Co. | 80000000 | 2026-10-16 | https://www.war.gov/News/Contracts/Contract/Article/4627497/contracts-for-oct-16-2026/",
+ "cost_usd": 0.049768,
+ "seconds": 5.794,
+ "error": null
+}

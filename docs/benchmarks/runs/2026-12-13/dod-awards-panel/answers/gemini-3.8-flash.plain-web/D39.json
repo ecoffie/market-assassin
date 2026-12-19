@@ -1,0 +1,13 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "The Department of Defense (Defense Logistics Agency Troop Support) contract **SPE1C127D0014** was awarded to **Hardwick Tactical Corp.**, based in Mayagüez, Puerto Rico [awardtape.com](https://awardtape.com/awards/spe1c127d0014/).\n\n* **Contract Value:** Up to a maximum of **$20,240,482** (firm-fixed-price, indefinite-delivery/indefinite-quantity) [highergov.com](https://www.highergov.com/news/hardwick-tactical-wins-20-million-air-force-iwol-6500205/)\n* **Scope:** Manufacturing and delivering flame-resistant Intermediate Weather Outer Layer (IWOL) jackets in sage green and Operational Camouflage Pattern (OCP) for the U.S. Air Force [highergov.com](https://www.highergov.com/news/hardwick-tactical-wins-20-million-air-force-iwol-6500205/).",
+ "extracted": "Hardwick Tactical Corp. | $20,240,482 | UNKNOWN | https://awardtape.com/awards/spe1c127d0014/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0104825,
+ "seconds": 5.687,
+ "error": null
+}

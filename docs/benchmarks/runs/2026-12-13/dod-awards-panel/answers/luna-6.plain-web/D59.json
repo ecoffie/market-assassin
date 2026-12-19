@@ -1,0 +1,13 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Seiler Instrument & Manufacturing** won contract **W912CH27DA015** for **$17,516,503**. It’s an Army firm-fixed-price, indefinite-delivery/indefinite-quantity contract for M2A2 aiming-circle optical surveying instruments. ([forth.news](https://www.forth.news/lists/dod/ChdhD2BsjMjB41aPGWjpw?utm_source=openai))\n\nThat’s the announced contract value; funding will be determined as orders are placed.",
+ "extracted": "Seiler Instrument & Manufacturing | $17,516,503 | UNKNOWN | https://www.forth.news/lists/dod/ChdhD2BsjMjB41aPGWjpw?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.03147075,
+ "seconds": 8.175,
+ "error": null
+}

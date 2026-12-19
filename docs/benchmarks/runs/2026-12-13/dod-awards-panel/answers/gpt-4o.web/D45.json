@@ -1,0 +1,11 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Applied Research Associates | 65,514,830 USD | 2026-11-20 | [awardtape.com](https://awardtape.com/awards/fa238427cb002/)",
+ "cost_usd": 0.011525,
+ "seconds": 1.651,
+ "error": null
+}

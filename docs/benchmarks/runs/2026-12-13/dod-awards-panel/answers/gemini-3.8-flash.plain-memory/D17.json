@@ -1,0 +1,13 @@
+{
+ "id": "D17",
+ "piid": "SPE60227D0456",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of DoD contract **SPE60227D0456** because it represents a contract that has not yet been awarded. \n\nUnder the standard Department of Defense / Procurement Instrument Identifier (PIID) numbering format:\n* **SPE602**: Identifies the contracting activity — **Defense Logistics Agency (DLA) Energy**.\n* **27**: Identifies the fiscal year of issuance — **Fiscal Year 2027** (which is in the future).\n* **D**: Denotes an Indefinite-Delivery Contract.\n* **0456**: The individual procurement serial number.\n\nBecause Fiscal Year 2027 has not occurred, this contract does not exist. \n\n### Likely Typo\nIf you meant a contract from a previous fiscal year, you may want to recheck the two digits following `SPE602`:\n* **SPE602-17-D-0456** (FY 2017)\n* **SPE602-21-D-0456** (FY 2021)\n* **SPE602-22-D-0456** (FY 2022)\n* **SPE602-23-D-0456** (FY 2023)\n\nYou can verify the exact award details, vendor, and obligated amount with the corrected contract number on **[USAspending.gov](https://www.usaspending.gov)** or the **[SAM.gov](https://sam.gov)** Contract Opportunities database.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0112228,
+ "seconds": 25.021,
+ "error": null
+}

@@ -45,12 +45,12 @@ describe('effectiveModelReport', () => {
 
   it('flags a job whose most-called model is not its default, naming the env override that may explain it', () => {
     const r = effectiveModelReport([
-      row({ tool: 'proposal_chat', model: 'gpt-6.1-terra', calls: 40 }),
+      row({ tool: 'proposal_chat', model: 'gpt-6-luna', calls: 40 }),
       row({ tool: 'proposal_chat', model: CALL_SITE_SLOTS.proposalChat.default, calls: 2 }),
     ]);
     const j = r.jobs[0];
     expect(j).toMatchObject({ job: 'proposal.chat', differs: true, env_overrides: ['PROPOSAL_CHAT_OPENAI_MODEL'] });
-    expect(j.served[0]).toMatchObject({ model: 'gpt-6.1-terra', role: 'other' });
+    expect(j.served[0]).toMatchObject({ model: 'gpt-6-luna', role: 'other' });
   });
 
   it('a fallback storm is flagged: the fallback served most calls', () => {
@@ -86,7 +86,7 @@ describe('effectiveModelReport', () => {
   it('the printed report lists flagged jobs first and carries no address', () => {
     const r = effectiveModelReport([
       row({ tool: 'seo_enrich', job: 'extraction', model: extractionDefault, calls: 9, cost_usd: 5 }),
-      row({ tool: 'proposal_chat', model: 'gpt-6.1-terra', calls: 1 }),
+      row({ tool: 'proposal_chat', model: 'gpt-6-luna', calls: 1 }),
     ]);
     const text = formatEffectiveModelReport(r, 7);
     expect(text).toMatch(/NOT the model-table default: proposal\.chat\n/);
@@ -102,8 +102,8 @@ describe('effectiveModelQuery on PGlite (synthetic rows)', () => {
     await db.exec(`CREATE TABLE llm_usage_log (id BIGSERIAL PRIMARY KEY, user_email TEXT, tool TEXT NOT NULL, job TEXT, provider TEXT, model TEXT,
       prompt_tokens INTEGER DEFAULT 0, completion_tokens INTEGER DEFAULT 0, cost_usd NUMERIC(10,5) DEFAULT 0, created_at TIMESTAMPTZ DEFAULT now())`);
     await db.exec(`INSERT INTO llm_usage_log (user_email, tool, job, provider, model, cost_usd, created_at) VALUES
-      ('a@x.test', 'proposal_chat', NULL, 'openai', 'gpt-6.1-terra', 0.01, now() - interval '1 day'),
-      ('b@x.test', 'proposal_chat', NULL, 'openai', 'gpt-6.1-terra', NULL, now() - interval '2 days'),
+      ('a@x.test', 'proposal_chat', NULL, 'openai', 'gpt-6-luna', 0.01, now() - interval '1 day'),
+      ('b@x.test', 'proposal_chat', NULL, 'openai', 'gpt-6-luna', NULL, now() - interval '2 days'),
       (NULL, 'chat', 'research_mode_failed', 'anthropic', 'claude-opus-5-5', 0.002, now() - interval '1 day'),
       (NULL, 'seo_enrich', 'extraction', 'openai', 'gpt-6-luna', 0.001, now() - interval '20 days')`);
   });
@@ -113,7 +113,7 @@ describe('effectiveModelQuery on PGlite (synthetic rows)', () => {
     const { rows } = await db.query<Record<string, unknown>>(q.text, q.params);
     expect(rows.map((r) => [r.tool, r.job, r.model, r.calls, r.failed, r.unpriced, Number(r.cost_usd)])).toEqual([
       ['chat', 'research_mode_failed', 'claude-opus-5-5', 1, 1, 0, 0.002],
-      ['proposal_chat', '', 'gpt-6.1-terra', 2, 0, 1, 0.01],
+      ['proposal_chat', '', 'gpt-6-luna', 2, 0, 1, 0.01],
     ]);
     expect(Object.keys(rows[0])).not.toContain('user_email');
     const report = effectiveModelReport(rows as unknown as UsageAggRow[]);

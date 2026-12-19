@@ -1,0 +1,13 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**MilSup LLC** won the contract for a **maximum of $25 million**. The Air Force obligated **$15,000 at the time of award**; the $25 million is the contract ceiling. ([awardtape.com](https://www.awardtape.com/contracts/2026-12-01?utm_source=openai))",
+ "extracted": "MilSup LLC | $25 million | 2026-12-01 | https://www.awardtape.com/contracts/2026-12-01?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.02082705,
+ "seconds": 6.405,
+ "error": null
+}

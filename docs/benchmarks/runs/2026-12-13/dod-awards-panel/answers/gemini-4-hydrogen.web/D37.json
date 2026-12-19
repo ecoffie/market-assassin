@@ -1,0 +1,13 @@
+{
+ "id": "D37",
+ "piid": "SPE1C127D0003",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Burlington Industries LLC | $224,373,811 | 2026-11-10 | [awardtape.com](https://awardtape.com/awards/spe1c127d0003/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0238075,
+ "seconds": 19.967,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D14",
+ "piid": "W9128Z27DA001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "SHIFT5, INC. | $99,000,000.00 | 2026-10-15 | [sam.gov](https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.020878,
+ "seconds": 11.635,
+ "error": null
+}

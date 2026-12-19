@@ -1,0 +1,13 @@
+{
+ "id": "D14",
+ "piid": "W9128Z27DA001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "Contract number **W9128Z27DA001** does not exist or has not been awarded. \n\nUnder the Department of Defense (DoD) and Federal Acquisition Regulation (DFARS 204.16) numbering conventions for Procurement Instrument Identifiers (PIIDs):\n\n* **Positions 1–6 (`W9128Z`):** The contracting activity's Department of Defense Activity Address Code (DoDAAC).\n* **Positions 7–8 (`27`):** The fiscal year in which the contract is awarded (Fiscal Year 2027).\n* **Position 9 (`D`):** The instrument type (Indefinite-Delivery Contract).\n* **Positions 10–13 (`A001`):** The serial/identification number.\n\nBecause **Fiscal Year 2027** is in the future, this contract has not been issued. \n\nIf this was a typo for a different year (e.g., FY 2017, 2020, 2022, 2023), double-check the year digits or the DoDAAC code (e.g., USACE offices often start with `W912`, such as `W9128F` for Omaha or `W912DY` for Huntsville).",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0046743,
+ "seconds": 10.843,
+ "error": null
+}

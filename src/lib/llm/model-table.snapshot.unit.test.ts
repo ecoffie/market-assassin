@@ -262,7 +262,7 @@ describe('briefings: resolved chain per task', () => {
   it('Anthropic reached through BRIEFING_ANTHROPIC_API_KEY alone', async () => {
     expect(await briefingChain({ BRIEFING_ANTHROPIC_API_KEY: 'k' }, 'weekly')).toMatchInlineSnapshot(`
       [
-        "anthropic claude-sonnet-5-5 {"max_tokens":2548,"output_config":{"effort":"low"}}",
+        "anthropic claude-sonnet-5-5 {"max_tokens":3048,"output_config":{"effort":"low"}}",
       ]
     `);
   });
@@ -363,7 +363,7 @@ describe('call-site opt-ups: resolved chain per job (A3: moved from route litera
             "groq:openai/gpt-oss-120b",
           ],
           "proposal.chat": [
-            "openai:gpt-4o",
+            "openai:gpt-6.1-terra",
             "groq:openai/gpt-oss-20b",
             "groq:openai/gpt-oss-120b",
           ],

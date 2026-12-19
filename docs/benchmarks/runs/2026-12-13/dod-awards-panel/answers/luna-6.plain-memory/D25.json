@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the awardee or amount for **W912QR27CA002** from the contract number alone. It appears to be a U.S. Army Corps of Engineers Louisville District award; check the exact PIID in **SAM.gov Contract Awards** or **USAspending.gov** for the recipient and obligated amount. If you share a listing or link, I can help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00033469999999999995,
+ "seconds": 6.458,
+ "error": null
+}

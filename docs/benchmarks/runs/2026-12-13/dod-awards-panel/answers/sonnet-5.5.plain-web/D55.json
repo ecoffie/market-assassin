@@ -1,0 +1,13 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "**Sikorsky Aircraft Corp.** of Stratford, Connecticut, won contract N0001927C1006. The award is a $1,800,000,000 firm-fixed-price contract. The Department of War announced it on Nov. 30, 2026.\n\n- **Scope:** The contract covers design, development, production, and delivery of 25 uniquely configured MH-60R aircraft for the Coast Guard. It also covers test and production aircraft spares, nonrecurring and sustaining engineering, technology insertions, obsolescence management, systems engineering, and program management.\n- **Competition:** The contract was not competitively procured.\n- **Contracting activity:** Naval Air Systems Command at Patuxent River, Maryland.\n- **Timeline:** The work is expected to continue through September 2032.",
+ "extracted": "Sikorsky Aircraft Corp. | $1,800,000,000 | 2026-11-30 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0476905,
+ "seconds": 4.972,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Khotol Services Corporation | $15,000,000 | 2026-10-30 | [awardtape.com](https://awardtape.com/awards/w911sa27da002/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.023962,
+ "seconds": 17.262,
+ "error": null
+}

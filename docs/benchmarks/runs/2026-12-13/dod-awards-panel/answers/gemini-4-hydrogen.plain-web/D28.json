@@ -1,0 +1,13 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **SPE8E327D0002** (also formatted as **SPE8E3-27-D-0002**) was won by **SupplyCore Inc.** of Rockford, Illinois, for a maximum value of **$80 million ($80,000,000)** [awardtape.com](https://awardtape.com/awards/spe8e327d0002/), [highergov.com](https://www.highergov.com/news/supplycore-wins-80-million-dla-north-central-mro-6496755/).\n\nKey details about the contract:\n* **Awarding Agency:** Defense Logistics Agency (DLA) Troop Support, Philadelphia, Pennsylvania [awardtape.com](https://awardtape.com/awards/spe8e327d0002/)\n* **Contract Type:** Sole-source, firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) 212-day bridge contract with no option periods [awardtape.com](https://awardtape.com/awards/spe8e327d0002/)\n* **Scope:** Facilities maintenance, repair, and operations (MRO) supplies for military customers (Army, Navy, Air Force, Marine Corps, and Coast Guard) across 12 states in the North Central region [highergov.com](https://www.highergov.com/news/supplycore-wins-80-million-dla-north-central-mro-6496755/), [awardtape.com](https://awardtape.com/awards/spe8e327d0002/)\n* **Timeline:** Announced on November 2, 2026, with an ordering period scheduled to run through June 2, 2027 [highergov.com](https://www.highergov.com/news/supplycore-wins-80-million-dla-north-central-mro-6496755/), [cleat.ai](https://www.cleat.ai/government/contracts/mro-north-central-region-janda-o276)\n\nNote that the $80 million figure represents the maximum ceiling of orders DLA can place under the bridge contract rather than funds already spent [highergov.com](https://www.highergov.com/news/supplycore-wins-80-million-dla-north-central-mro-6496755/).",
+ "extracted": "SupplyCore Inc. | $80,000,000 | 2026-11-02 | https://awardtape.com/awards/spe8e327d0002/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.023016,
+ "seconds": 13.243,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-memory",
+ "answer": "I cannot verify who won DoD contract **W519TC27CA019** or the award amount. I do not have access to live search or federal procurement databases (such as SAM.gov, FPDS, or USASpending.gov), and this contract is not in my pre-cutoff knowledge. \n\nAdditionally, based on standard DoD contract numbering (PIID), `W519TC` corresponds to Army Contracting Command–Rock Island, and `27` indicates Fiscal Year 2027 (which begins October 1, 2026—after my March 2026 knowledge cutoff).\n\nTo find the awardee and contract value, you can search for **W519TC27CA019** (or `W519TC-27-C-A019`) directly on:\n- **USASpending.gov** (Contract Search by Award ID)\n- **SAM.gov** (Contract Opportunities / Award Notices)\n- **FPDS.gov** (Federal Procurement Data System)\n- **Defense.gov** (Daily DoD Contract Announcements, if the award exceeds the reporting threshold, typically $7.5 million)",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0067379,
+ "seconds": 7.835,
+ "error": null
+}

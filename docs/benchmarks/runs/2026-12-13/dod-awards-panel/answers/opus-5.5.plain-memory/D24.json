@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't verify the awardee or value of contract **W912CH26CA092**. It may have been announced after my training data ends, and I don't want to guess at a company name or dollar figure.\n\n**What the number tells us:**\n- **W912CH** is the code for **Army Contracting Command – Detroit Arsenal (ACC-DTA)** in Warren, Michigan, which mainly buys ground vehicles, tank-automotive equipment, and related support for TACOM and PEO Ground Combat Systems / Combat Support & Combat Service Support.\n- **26** indicates the award was made in **fiscal year 2026** (October 2025 to September 2026).\n- **C** indicates a **contract** rather than an order or agreement.\n\n**Where to find the details:**\n1. **defense.gov/News/Contracts**: The DoD's daily contract announcements list awards of $7.5 million or more. Search the page for the contract number.\n2. **USASpending.gov**: Search the award ID for the obligated amount, recipient, and modifications.\n3. **SAM.gov**: Check Contract Opportunities and award notices for the original solicitation and award notice.\n4. **FPDS** (now integrated into SAM.gov): This holds detailed procurement data.\n\nIf you have the announcement text or a link, I can help you interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0114339,
+ "seconds": 9.368,
+ "error": null
+}

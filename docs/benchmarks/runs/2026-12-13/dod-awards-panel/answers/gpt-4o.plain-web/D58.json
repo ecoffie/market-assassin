@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The Department of Defense contract FA7014-27-D-0001 was awarded to RAND Corporation. The contract is valued at approximately $345,509,959 [awardtape.com](https://awardtape.com/awards/fa701427d0001/) and [envzone.com](https://envzone.com/award-record/rand-wins-345-5m-air-force-sole-source-idiq-for-project-air-force-research-support/).",
+ "extracted": "RAND Corporation | approximately $345,509,959 | UNKNOWN | https://awardtape.com/awards/fa701427d0001/, https://envzone.com/award-record/rand-wins-345-5m-air-force-sole-source-idiq-for-project-air-force-research-support/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0124689,
+ "seconds": 3.894,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "Butt Construction Co. Inc. of Dayton, Ohio, appears to have won it. The award was a $23,579,400 firm-fixed-price, indefinite-delivery/indefinite-quantity contract with a total cumulative face value of $23,971,200 for facility expansion and renovation.\n\n- **Number:** DoD announcements write the number with hyphens, as W912QR-27-F-A007. It appears in the Oct. 30, 2026 contract announcements.\n- **Contracting activity:** U.S. Army Corps of Engineers, Louisville, Kentucky.\n- **Bidding:** Bids were solicited via the internet with two received.\n- **Work and completion:** Work locations and funding will be determined with each order, with an estimated completion date of Nov. 21, 2029.\n\nThe announcement lists the contract number at the end of each paragraph. The A007 number follows the Butt Construction paragraph, but the page text I retrieved was jumbled. Please check the original Oct. 30, 2026 listing on War.gov to confirm the match.",
+ "extracted": "Butt Construction Co. Inc. | $23,579,400 | 2026-10-30 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0914283,
+ "seconds": 10.376,
+ "error": null
+}

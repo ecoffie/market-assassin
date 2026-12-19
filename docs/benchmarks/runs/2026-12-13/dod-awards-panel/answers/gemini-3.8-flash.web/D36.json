@@ -1,0 +1,13 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Space Exploration Technologies Corp. | $9,921,992 | 2026-11-10 | https://militaryledger.com/news/spacex-sda-plaser-laser-study-contract/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.010693,
+ "seconds": 5.428,
+ "error": null
+}

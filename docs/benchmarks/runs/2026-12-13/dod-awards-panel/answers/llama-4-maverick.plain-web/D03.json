@@ -1,0 +1,13 @@
+{
+ "id": "D03",
+ "piid": "N4008526C0029",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Seaward Marine Corporation won the Department of Defense (DoD) contract N4008526C0029 for $15,264,000. The contract is for a Design-Bid-Build project involving dredging at Joint Expeditionary Base Little Creek - Fort Story, Virginia Beach, VA, specifically at JEBLC Fuel Pier, Anzio Beach Sandbar, and JEBFS Utah Beach Sandbar.\n\nSources:\n* [avocolab.com](https://www.avocolab.com/government-contracts/428c1382f6e047c7aa68100f69bf6ef6)\n* [bidbanana.com](https://bidbanana.com/contract/CNEGjIn7u9S4uuc1lEnq)\n* [awardtape.com](https://awardtape.com/awards/n4008526c0029/)\n* [thebidbroker.com](https://thebidbroker.com/federal-contract-winners/seaward-marine-corporation)\n* [matchawards.com](https://matchawards.com/dept_of_defense/posts/117358346430548895)",
+ "extracted": "Seaward Marine Corporation | $15,264,000 | UNKNOWN | https://www.avocolab.com/government-contracts/428c1382f6e047c7aa68100f69bf6ef6",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0079231,
+ "seconds": 7.036,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Applied Research Associates Inc. | ~$65,510,000 (reported as $65.51 million; exact figure not confirmed) | 2026-11-20 | https://www.war.gov/News/Contracts/Contract/Article/4657624/contracts-for-nov-20-2026/",
+ "cost_usd": 0.16254,
+ "seconds": 9.096,
+ "error": null
+}

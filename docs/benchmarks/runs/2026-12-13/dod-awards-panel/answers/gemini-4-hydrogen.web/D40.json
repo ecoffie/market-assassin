@@ -1,0 +1,13 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "North Star Terminal and Stevedore Company, LLC | $21,841,385.84 | 2026-11-13 | [govtribe.com](https://govtribe.com/file/government-file/htc71127de116-synopsis-of-award-alaska-dot-pdf)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0310105,
+ "seconds": 18.672,
+ "error": null
+}

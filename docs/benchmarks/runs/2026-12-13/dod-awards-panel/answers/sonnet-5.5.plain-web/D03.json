@@ -1,0 +1,13 @@
+{
+ "id": "D03",
+ "piid": "N4008526C0029",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "Contract N40085-26-C-0029 (written as N4008526C0029 without hyphens) went to Seaward Marine Corp. of Norfolk, Virginia. Naval Facilities Engineering Systems Command Mid-Atlantic (NAVFAC MIDLANT) awarded it a nearly $15.3 million, firm-fixed-price contract for dredging at Joint Expeditionary Base Little Creek-Fort Story. NAVFAC MIDLANT is the contracting activity.\n\nThe search result gives the value only as \"nearly $15.3 million,\" not an exact figure. The announcement was dated October 4, 2026. For the exact obligated amount, check the full DoD contract announcement or the award record on USAspending.gov or SAM.gov.\n\nDon't confuse it with N4008526C0009. That is a different contract, a NAVFAC Washington award to Central Maine Power for a Portsmouth Naval Shipyard transmission line.",
+ "extracted": "Seaward Marine Corp. | nearly $15.3 million | 2026-10-04 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.1338658,
+ "seconds": 8.763,
+ "error": null
+}

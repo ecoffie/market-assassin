@@ -21,6 +21,10 @@ import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
 import { forecastsLabel } from '@/lib/marketing-stats';
 
+const OG_TITLE = 'GovWin Alternative for Small Business — Mindy at $149/mo';
+const OG_DESCRIPTION =
+  'Same federal market intelligence as GovWin (opportunities, recompetes, forecasts) at a small-business price. No sales call, no annual contract.';
+
 export const metadata: Metadata = {
   title: 'GovWin Alternative [2026] — Federal Market Intelligence for Small Business | Mindy',
   description:
@@ -37,13 +41,14 @@ export const metadata: Metadata = {
     'federal market intelligence',
   ],
   openGraph: {
-    title: 'GovWin Alternative for Small Business — Mindy at $149/mo',
-    description:
-      'Same federal market intelligence as GovWin (opportunities, recompetes, forecasts) at a small-business price. No sales call, no annual contract.',
+    title: OG_TITLE,
+    description: OG_DESCRIPTION,
     type: 'website',
     url: 'https://getmindy.ai/compare/govwin',
     images: siteShareImages(),
   },
+  // Without this, X/Twitter shows the site default card ("Meet Mindy.").
+  twitter: { card: 'summary_large_image', title: OG_TITLE, description: OG_DESCRIPTION },
 };
 
 // Quick-glance table. "Winner" column is intentionally honest — Mindy

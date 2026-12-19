@@ -1,0 +1,11 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "google/gemini-4-neon",
+ "served_model": "google/gemini-4-neon",
+ "arm": "web",
+ "answer": "Northrop Grumman | $29,200,000 (potential value up to $103,600,000) | 2026-09-30 | [highergov.com](https://www.highergov.com/news/northrop-grumman-wins-104-million-navy-an-wsn-12-6490188/)",
+ "cost_usd": 0.033703,
+ "seconds": 13.293,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D35",
+ "piid": "N0002427C4441",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "BAE SYSTEMS MARITIME SOLUTIONS SAN DIEGO INC. | 56639711 | 2026-11-06 | https://app.prosal.com/opportunities/f648491be59b4b1298eafd0ce3adef80",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0210888,
+ "seconds": 6.281,
+ "error": null
+}

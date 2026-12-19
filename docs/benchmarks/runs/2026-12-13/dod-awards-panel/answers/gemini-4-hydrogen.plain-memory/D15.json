@@ -1,0 +1,13 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-memory",
+ "answer": "I do not have access to live procurement databases or information beyond my March 2026 knowledge cutoff, so I cannot verify who won contract **W912HN27CA003** or its award amount. \n\nAdditionally, based on standard DoD Procurement Instrument Identifier (PIID) formatting:\n* **W912HN** indicates the U.S. Army Corps of Engineers (USACE), Savannah District.\n* **27** indicates Fiscal Year 2027 (October 1, 2026 – September 30, 2027), which falls after my knowledge cutoff (and may not yet be awarded, depending on the current date).\n* **C** indicates a definitive contract.\n\nTo find this information, you can search for the contract number `W912HN27CA003` directly on:\n* **[USASpending.gov](https://www.usaspending.gov/search)** (under Award ID)\n* **[SAM.gov](https://sam.gov/)** (under Contract Data / Contract Opportunities)\n* **[FPDS.gov](https://www.fpds.gov/)** (Federal Procurement Data System)\n* **[defense.gov](https://www.defense.gov/News/Contracts/)** (if the award exceeded the $7.5 million threshold for daily DoD contract announcements)",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | https://www.usaspending.gov/search",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.006287200000000001,
+ "seconds": 7.181,
+ "error": null
+}

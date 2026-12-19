@@ -1,0 +1,13 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "MilSup won it. The award is worth up to $25 million.\n\nMilSup received an Air Force contract worth up to $25 million for Range Training Officer and tactical training support at Eielson Air Force Base, Alaska. The 354th Contracting Squadron at Eielson is the contracting activity for contract FA5004-27-D-0002. The Department of War announced it in its contracts list for Dec. 1, 2026.\n\nI got the winner and amount from a secondary news summary (Pulse 2). I didn't see the official announcement text itself. For the exact award language, check the Dec. 1, 2026 entry on war.gov.",
+ "extracted": "MilSup | $25 million (up to) | 2026-12-01 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.079205,
+ "seconds": 8.215,
+ "error": null
+}

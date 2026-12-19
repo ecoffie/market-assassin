@@ -1,0 +1,13 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't verify that contract. I don't have any record of N3220527C1207, and I don't want to guess at an awardee or dollar amount.\n\nThe number follows the standard DoD format: a 6-character office code (N32205, a Navy contracting activity), a 2-digit fiscal year (27, which would be FY2027), a letter for the instrument type (C, a contract), and a 4-digit serial number (1207). If it really is FY2027, it may be newer than my information. It could also be a typo, such as 07 instead of 27.\n\nYou can look it up in these places:\n- **USAspending.gov**: search by \"Award ID\" (PIID). This is usually the easiest option and shows the recipient and obligated amount.\n- **FPDS.gov** (Federal Procurement Data System): search by PIID for full contract details.\n- **SAM.gov**: contract data and opportunity listings.\n- **defense.gov/News/Contracts**: daily announcements for awards over $7.5 million, searchable by contract number.\n\nIf you paste the details you find, or tell me what you already know about the vendor or the work, I can help interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.007738,
+ "seconds": 7.012,
+ "error": null
+}

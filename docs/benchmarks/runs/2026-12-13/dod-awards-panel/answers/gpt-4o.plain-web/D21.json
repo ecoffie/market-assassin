@@ -1,0 +1,13 @@
+{
+ "id": "D21",
+ "piid": "W31P4Q27FA004",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The Department of Defense contract W31P4Q27FA004 was awarded to Lockheed Martin Corp., Grand Prairie, Texas. The contract is valued at approximately $10,439,315 [awardtape.com](https://awardtape.com/awards/w31p4q27fa004/) [highergov.com](https://www.highergov.com/news/lockheed-martin-wins-10-million-army-contract-for-6496278/) [militaryaerospace.com](https://www.militaryaerospace.com/sensors/article/55416370/lockheed-martin-wins-104-million-contract-for-patriot-guidance-processor-redesign).",
+ "extracted": "Lockheed Martin Corp., Grand Prairie, Texas | $10,439,315 | UNKNOWN | https://awardtape.com/awards/w31p4q27fa004/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0134775,
+ "seconds": 3.796,
+ "error": null
+}

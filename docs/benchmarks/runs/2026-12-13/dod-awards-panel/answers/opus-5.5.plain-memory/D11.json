@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't identify the awardee or value of contract **N00019-27-D-1006**, and I don't want to guess, since contract details are easy to get wrong.\n\nThe number itself tells you some things, based on the standard DoD contract numbering format:\n\n- **N00019**: Issued by Naval Air Systems Command (NAVAIR), Patuxent River, MD\n- **27**: Fiscal year 2027 (which begins October 1, 2026)\n- **D**: An indefinite-delivery contract, typically IDIQ (indefinite-delivery/indefinite-quantity)\n- **1006**: The sequential instrument number\n\nSince FY2027 contracts would be awarded after my knowledge cutoff, I wouldn't have reliable information on it. You can look it up in these places:\n\n1. **defense.gov/News/Contracts**: Daily DoD announcements of awards over $7.5 million. You can search by contract number.\n2. **USAspending.gov**: Search by award ID to see the recipient, obligated amounts, and modifications.\n3. **SAM.gov** (formerly FPDS): Detailed procurement records, including the ceiling value and period of performance.\n\nFor an IDIQ contract, note the difference between the **ceiling value** (the maximum potential amount) and the **obligated amount** (money actually committed so far). Announcements usually report the ceiling.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0125414,
+ "seconds": 7.392,
+ "error": null
+}

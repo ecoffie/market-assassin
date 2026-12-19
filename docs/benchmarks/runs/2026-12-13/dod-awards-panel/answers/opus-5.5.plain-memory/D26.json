@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have any record of contract **W912QR27FA007**, so I can't say who won it or for how much. I'd rather not guess, since contract details are easy to get wrong.\n\nThe number itself does tell us a few things, based on the standard DoD contract numbering format:\n\n- **W912QR**: The issuing office code, which belongs to the **U.S. Army Corps of Engineers, Louisville District**.\n- **27**: The **fiscal year** of award, here **FY2027** (which begins October 1, 2026). This award may be very recent, may not have been made yet, or may fall outside what I know.\n- **F**: The award type, here an **order under an existing contract**, such as a task or delivery order under an indefinite-delivery contract.\n- **A007**: A sequence number.\n\nTo find the awardee and dollar value, you can check these official sources:\n\n1. **USASpending.gov**: Search the full number for the awardee, obligated amount, and parent contract.\n2. **SAM.gov** (Contract Data / FPDS reports): Official award records.\n3. **DoD Contract Announcements** (defense.gov/News/Contracts): Daily listings of awards of $7.5 million or more, often with the contract number, company, and amount.\n4. **USACE Louisville District**: Their contracting office or public affairs may share award details.\n\nNote that award data often appears in FPDS/USASpending a few days to several weeks after the award date.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0143643,
+ "seconds": 8.62,
+ "error": null
+}

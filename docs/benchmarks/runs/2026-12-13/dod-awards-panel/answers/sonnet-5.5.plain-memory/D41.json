@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't identify that contract. I have no live lookup, and I don't have a record of this number, so I'd rather not guess at an awardee or dollar amount.\n\nThe number's structure does tell you a few things:\n- **N32205** is the contracting office code. The \"N\" prefix means Department of the Navy, and the rest identifies a specific Navy contracting activity.\n- **27** is normally the fiscal year of award. FY2027 starts October 1, 2026, so this may be very recent, or the number may contain a typo.\n- **C** means a contract, as opposed to a purchase order or other instrument.\n- **1203** is the sequence number.\n\nTo find the awardee and value yourself:\n1. **SAM.gov** (Contract Awards / FPDS): search by Procurement Instrument Identifier (PIID) `N3220527C1203`. This is the most authoritative source.\n2. **USAspending.gov**: search the award ID. It shows the recipient, obligated amount, and period of performance.\n3. **defense.gov/News/Contracts**: DoD announces awards of $7.5 million or more daily, so check there if the award is large enough.\n4. **FPDS.gov** (Federal Procurement Data System): the advanced search lets you filter by PIID.\n\nIf you paste the details from one of those, such as the description or vendor name, I can help interpret them. If you're unsure the number is right, I can also help check its format.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0080845,
+ "seconds": 7.806,
+ "error": null
+}

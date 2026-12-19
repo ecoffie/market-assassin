@@ -1,0 +1,13 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "Based on the Department of Defense (DoD) contract numbering structure (PIID format), **no contract with the number `N0002427C4414` has been awarded** because it references a future fiscal year. \n\nHere is how the identifier breaks down:\n* **`N00024`**: The DoDAAC code for **Naval Sea Systems Command (NAVSEA)**.\n* **`27`**: The **Fiscal Year** of the award (**FY 2027**).\n* **`C`**: Indicates a definitive contract.\n* **`4414`**: The specific serial/tracking number.\n\nBecause Fiscal Year 2027 has not occurred yet, this contract does not exist. \n\nThis is almost certainly a typographical error for an earlier fiscal year (e.g., **`N00024-17-C-4414`**, **`N00024-21-C-4414`**, etc.). If you can double-check the year digits or provide the vendor/program name, I can look up the correct award details.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0084667,
+ "seconds": 16.275,
+ "error": null
+}

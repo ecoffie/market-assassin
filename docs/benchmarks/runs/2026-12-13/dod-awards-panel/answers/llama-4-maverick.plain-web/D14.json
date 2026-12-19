@@ -1,0 +1,13 @@
+{
+ "id": "D14",
+ "piid": "W9128Z27DA001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "SHIFT5, INC. won the Department of Defense (DoD) contract W9128Z27DA001, specifically the \"Shift5 Apps Enterprise Contract\", for approximately $99,000,000. The contract was awarded on October 14, 2026, by the Army Contracting Command – Aberdeen Proving Ground [highergov.com](https://www.highergov.com/contract-opportunity/shift5-apps-enterpri-w9128z27da001-award-w9128z27da001-shift5-inc-1bf3d/), [govcontractfinder.com](https://govcontractfinder.com/contracts/shift5-apps-enterprise-contract-w9128z27da001), [fedops.com](https://www.fedops.com/opportunities/f3322af0f1db4760954b848609f1bf3d), [sam.gov](https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view).",
+ "extracted": "SHIFT5, INC. | $99,000,000 | 2026-10-14 | https://www.highergov.com/contract-opportunity/shift5-apps-enterpri-w9128z27da001-award-w9128z27da001-shift5-inc-1bf3d/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.007813800000000001,
+ "seconds": 7.108,
+ "error": null
+}

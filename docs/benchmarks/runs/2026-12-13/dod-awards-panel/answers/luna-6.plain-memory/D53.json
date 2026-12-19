@@ -1,0 +1,13 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an awardee or amount for **SPE2DP27D0001**. Under standard DoD contract numbering, **“27” typically indicates FY2027**, so the award may not yet be recorded—or the contract number may be mistyped. If you share where you found the number, I can help check it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003099,
+ "seconds": 5.471,
+ "error": null
+}

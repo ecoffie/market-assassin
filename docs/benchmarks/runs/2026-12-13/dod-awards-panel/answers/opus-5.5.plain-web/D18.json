@@ -1,0 +1,13 @@
+{
+ "id": "D18",
+ "piid": "W519TC27DA019",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "**Pegasystems won it, and the contract is worth $419 million.** The Waltham, Massachusetts enterprise software company received the U.S. Army contract to provide commercial software subscriptions, technical support, and professional services.\n\nOther details:\n- **Announced:** The award was in the Department of War's contract announcements for October 29, 2026. The contracting activity was Army Contracting Command, Rock Island, Illinois (W519TC-27-D-A019).\n- **Type and length:** It's an IDIQ (indefinite-delivery/indefinite-quantity) contract. The 10-year sole-source award opened DOW-wide access to Pega Government Platform licenses, Tier-3 support and professional services.\n- **Competition:** The Army sought and received a single bid for the contract.",
+ "extracted": "Pegasystems | $419 million | 2026-10-29 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.13521280000000002,
+ "seconds": 8.387,
+ "error": null
+}

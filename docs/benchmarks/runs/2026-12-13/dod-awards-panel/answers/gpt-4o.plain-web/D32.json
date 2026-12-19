@@ -1,0 +1,13 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The Department of Defense contract N3220527C1207 was awarded to Vigor Marine LLC for a total value of $20,945,615.72 [publicnow.com](https://ebs.publicnow.com/view/A3E560EED9347F131E0BEC021E85A68F2AC3A55C), [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/usns-mercy-t-ah-19-fy27-mid-term-availability-n3220527c1207), [matchawards.com](https://matchawards.com/dept_of_defense/posts/117573172831464481), [sam.gov](https://sam.gov/workspace/contract/opp/ad6ab043d88a4a6086d9870a2d03c0ee/view), and [fedops.com](https://fedops.com/opportunities/ad6ab043d88a4a6086d9870a2d03c0ee).",
+ "extracted": "Vigor Marine LLC | 20945615.72 | UNKNOWN | https://ebs.publicnow.com/view/A3E560EED9347F131E0BEC021E85A68F2AC3A55C",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.012494,
+ "seconds": 4.363,
+ "error": null
+}

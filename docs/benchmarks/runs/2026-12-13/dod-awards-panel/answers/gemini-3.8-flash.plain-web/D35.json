@@ -1,0 +1,13 @@
+{
+ "id": "D35",
+ "piid": "N0002427C4441",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **N00024-27-C-4441** was awarded to **BAE Systems Maritime Solutions Inc.** (BAE Systems Maritime Solutions San Diego Inc.) [awardtape.com](https://awardtape.com/awards/n0002427c4441/), [matchawards.com](https://matchawards.com/dept_of_defense/posts/117578821994266805).\n\n* **Base Award Amount:** **$56,639,711** (firm-fixed-price) [awardtape.com](https://awardtape.com/awards/n0002427c4441/)\n* **Cumulative Value (with options):** Up to **$60,385,105** [awardtape.com](https://awardtape.com/awards/n0002427c4441/)\n\n**Contract Details:**\n* **Award Date:** November 6, 2026 [awardtape.com](https://awardtape.com/awards/n0002427c4441/)\n* **Awarding Agency:** U.S. Navy / Naval Sea Systems Command (NAVSEA) [awardtape.com](https://awardtape.com/awards/n0002427c4441/)\n* **Scope:** Maintenance, modernization, and repair for the USS *Cincinnati* (LCS 20) Fiscal Year 2027 Docking Selected Restricted Availability (DSRA), performed in San Diego, California [awardtape.com](https://awardtape.com/awards/n0002427c4441/).",
+ "extracted": "BAE Systems Maritime Solutions Inc. | $56,639,711 | 2026-11-06 | https://awardtape.com/awards/n0002427c4441/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010287500000000002,
+ "seconds": 6.289,
+ "error": null
+}

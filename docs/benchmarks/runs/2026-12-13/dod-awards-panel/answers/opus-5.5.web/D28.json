@@ -1,0 +1,11 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "SupplyCore Inc. | 80000000 | 2026-11-02 | https://www.war.gov/News/Contracts/Contract/Article/4639373/contracts-for-nov-2-2026/",
+ "cost_usd": 0.112148,
+ "seconds": 6.134,
+ "error": null
+}
