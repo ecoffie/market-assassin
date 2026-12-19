@@ -173,3 +173,17 @@ describe('paragraph search reaches every contract-number spelling (Codex P2)', (
     expect(r.unmatched_corrections).toBeUndefined();
   });
 });
+
+describe('a re-parsed paragraph keeps its modification number (Codex P2)', () => {
+  const modText = (mod: string) => `Acme Construction LLC, Wilmington, North Carolina, was awarded a $1,000,000 modification (${mod}) to contract W912PM-26-C-A021 for dredging. Work will be performed in Wilmington, North Carolina, with an estimated completion date of April 30, 2027. U.S. Army Corps of Engineers, Wilmington, North Carolina, is the contracting activity.`;
+  const stored = (id: string, date: string, mod: string) => row({ id, announcement_date: date, raw_text: modText(mod), parse_status: 'unparsed', contractors: [], amount_usd: null, action: null,
+    contract_numbers: [], primary_contract_number: null, modification_number: null, work_locations: null, completion_date: null, contracting_activity: null });
+  it('two recovered modifications with the same firm, amount and place stay two actions', async () => {
+    expect(parseParagraph(modText('P00001'), 'ARMY', 1).modification_number).toBe('P00001');
+    const src: DodAwardsSource = { byContractNumbers: async () => [], byText: async () => [stored('m1', '2025-10-01', 'P00001'), stored('m2', '2025-11-01', 'P00002')], search: async () => [] };
+    const r = await lookupAnnouncedByContractNumber(src, 'W912PM26CA021');
+    if (r.state !== 'found') throw new Error(r.state);
+    expect(r.awards.map((a) => a.announcement_date).sort()).toEqual(['2025-10-01', '2025-11-01']);
+    expect(r.awards.every((a) => !a.also_announced_on)).toBe(true);
+  });
+});

@@ -310,6 +310,11 @@ function reparsed(r: DodAwardDbRow): DodAwardDbRow | null {
     work_locations: r.work_locations ?? p.work_locations,
     completion_date: r.completion_date ?? p.completion_date,
     contracting_activity: r.contracting_activity ?? p.contracting_activity,
+    // Distinguishes one modification from another in collapseReposts: dropping it merged P00001 and P00002 (Codex P2).
+    modification_number: r.modification_number ?? p.modification_number,
+    competed: r.competed ?? p.competed,
+    offers_received: r.offers_received ?? p.offers_received,
+    obligated_at_award_usd: r.obligated_at_award_usd ?? p.obligated_at_award_usd,
   };
 }
 
