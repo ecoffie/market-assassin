@@ -330,7 +330,11 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
     const rows = await source.byContractNumbers(candidates, boundLimit(limit, 10));
     const want = new Set(candidates.map(compact));
     const hit = (n: string | null | undefined) => !!n && want.has(compact(n));
-    const textRows = source.byText ? await source.byText(candidates.filter((c) => c.includes('-')), 25) : [];
+    // Every supported spelling, hyphenated and compact: DoD prints either, and the search is a literal substring match
+    // (Codex P2). A row counts only when it names the number as a whole token, so a longer number that merely
+    // contains this one (SPE60227D04561) never brings in another contract's paragraph or correction.
+    const named = candidates.map((c) => new RegExp(`(?<![A-Z0-9])${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Z0-9])`, 'i'));
+    const textRows = (source.byText ? await source.byText(candidates, 25) : []).filter((r) => named.some((re) => re.test(r.raw_text ?? '')));
     const seen = new Set(rows.map((r) => r.id));
     const corrections: Array<{ row: DodAwardDbRow; c: NonNullable<ReturnType<typeof parseCorrection>> }> = [];
     const extra: DodAwardDbRow[] = [];

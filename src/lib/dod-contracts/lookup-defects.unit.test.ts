@@ -148,3 +148,28 @@ describe('defect (e): an award whose stored contract_numbers missed the number i
     expect(r.announced?.contractors[0].name).toMatch(/^Parsons Government Services/);
   });
 });
+
+describe('paragraph search reaches every contract-number spelling (Codex P2)', () => {
+  /** Like both production byText implementations: a literal, case-insensitive substring match on the paragraph. */
+  const literalSource = (byNumber: DodAwardDbRow[], paragraphs: DodAwardDbRow[]): DodAwardsSource => ({
+    byContractNumbers: async () => byNumber,
+    byText: async (patterns) => paragraphs.filter((p) => patterns.some((s) => p.raw_text.toUpperCase().includes(s.toUpperCase()))),
+    search: async () => [],
+  });
+  const vitol = row({ id: 'v', announcement_date: '2025-10-23', contractors: [{ name: 'Vitol Aviation Co.', location: 'Houston, Texas', small_business: false }], amount_usd: 50000000, contract_numbers: ['SPE602-27-D-0456'], primary_contract_number: 'SPE602-27-D-0456' });
+  const correction = (id: string, number: string) => row({ id, announcement_date: '2025-10-29', parse_status: 'unparsed', contractors: [], amount_usd: null, action: null, contract_numbers: [], primary_contract_number: null,
+    raw_text: `CORRECTION: The contract announced on Oct. 23, 2025, to Vitol Aviation Co., Houston, Texas (${number}), for jet fuel was announced with an incorrect amount. The correct amount is $50,000,000.` });
+
+  it('a correction that prints the number without hyphens is found and attached', async () => {
+    const r = await lookupAnnouncedByContractNumber(literalSource([vitol], [correction('c1', 'SPE60227D0456')]), 'SPE602-27-D-0456');
+    if (r.state !== 'found') throw new Error(r.state);
+    expect(r.awards[0].corrections?.map((c) => c.announced_on)).toEqual(['2025-10-29']);
+  });
+
+  it('a longer number that merely contains this one does not bring in its correction', async () => {
+    const r = await lookupAnnouncedByContractNumber(literalSource([vitol], [correction('c2', 'SPE60227D04561')]), 'SPE60227D0456');
+    if (r.state !== 'found') throw new Error(r.state);
+    expect(r.awards[0].corrections ?? []).toHaveLength(0);
+    expect(r.unmatched_corrections).toBeUndefined();
+  });
+});
