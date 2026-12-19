@@ -83,6 +83,15 @@ describe('defect (d): a DoD CORRECTION is applied (2025-shaped copies of the 202
     expect(r.announced?.corrections?.[0]).toMatchObject({ announced_on: '2025-10-27', correct_contract_number: 'W9128Z-27-D-A001' });
     expect(r.announced?.corrections?.[0].text).toMatch(/^CORRECTION:/);
   });
+  it('the original award is still recovered when a later modification already uses the corrected number (Codex P2)', async () => {
+    const mod = row({ id: 's5m', announcement_date: '2025-12-01', component: 'ARMY', contractors: [{ name: 'Shift5 Inc.', location: 'Arlington, Virginia', small_business: true }],
+      amount_usd: 2000000, action: 'modification', modification_number: 'P00001', contract_numbers: ['W9128Z-27-D-A001'], primary_contract_number: 'W9128Z-27-D-A001', work_locations: null });
+    const r = await resolveAnnouncedForContract(textSource([mod], [correction], [shift5]), 'W9128Z27DA001');
+    expect(r.announced).toMatchObject({ contract_number: 'W9128Z-27-D-A001', announced_amount_usd: 99000000, announcement_date: '2025-10-14' });
+    expect(r.announced?.corrections?.[0].correct_contract_number).toBe('W9128Z-27-D-A001');
+    expect(r.related.map((a) => a.action)).toEqual(['modification']);
+    expect(r.unmatched_corrections).toBeUndefined();
+  });
   it('a correction about an award already found is attached as a note', async () => {
     const vitol = row({ id: 'v', announcement_date: '2025-10-23', component: 'DEFENSE LOGISTICS AGENCY', contractors: [{ name: 'Vitol Aviation Co.', location: 'Houston, Texas', small_business: false }], amount_usd: 50000000, contract_numbers: ['SPE602-27-D-0456'], primary_contract_number: 'SPE602-27-D-0456' });
     const fix = row({ id: 'vc', announcement_date: '2025-10-29', parse_status: 'unparsed', contractors: [], amount_usd: null, action: null, contract_numbers: [], primary_contract_number: null,

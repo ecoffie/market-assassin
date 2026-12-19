@@ -351,7 +351,9 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
       };
       const amountOf = (a: AnnouncedAward) => a.announced_amount_usd ?? a.shared_ceiling_usd;
       let targets = awards.filter((a) => sameMoney(amountOf(a), c.amount_usd) || a.contract_numbers.some((n) => n === c.replaced_contract_number));
-      if (c.correct_contract_number && hit(c.correct_contract_number) && !awards.some((a) => hit(a.contract_number))) {
+      // Recover the original award unless an AWARD (not a later modification or order) under the corrected number is
+      // already resolved: a modification under the corrected number does not make the base award found (Codex P2).
+      if (c.correct_contract_number && hit(c.correct_contract_number) && !awards.some((a) => a.action !== 'modification' && hit(a.contract_number))) {
         // The award was announced under another number: find the original paragraph (same day, firm and amount).
         const firm = (c.contractor ?? '').split(/\s+/)[0] ?? '';
         const original = c.original_announcement_date && firm.length >= 3
