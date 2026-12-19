@@ -101,6 +101,7 @@ export interface PrecomputedWeeklyBriefing {
     status: string;
     marketMatchReason: string;
     agency: string;
+    subAgency?: string;
     incumbent: string;
     value: number;
     window: string;
@@ -622,6 +623,7 @@ Return ONLY valid JSON.`;
     status: String(row.status),
     marketMatchReason: String(row.marketMatchReason),
     agency: String(row.agency || ''),
+    ...(row.subAgency ? { subAgency: String(row.subAgency) } : {}),
     incumbent: String(row.incumbent || ''),
     value: Number(row.value) || 0,
     window: String(row.window || row.status),

@@ -1,7 +1,7 @@
 import { kv } from '@vercel/kv';
 import { createHash } from 'crypto';
 import { SupabaseClient } from '@supabase/supabase-js';
-import type { AgenciesProvenance } from '@/lib/profile/agencies-provenance';
+import { shouldEnforceAgencyFilter, type AgenciesProvenance } from '@/lib/profile/agencies-provenance';
 
 const DEFAULT_PAGE_SIZE = 1000;
 const DEFAULT_MAX_AUDIENCE = 20000;
@@ -439,7 +439,18 @@ function buildCandidate(
   const mergedNaics = Array.from(new Set([...(existing?.naics_codes || []), ...next.naics_codes]));
   const mergedPsc = Array.from(new Set([...(existing?.psc_codes || []), ...next.psc_codes]));
   const mergedKeywords = Array.from(new Set([...(existing?.keywords || []), ...next.keywords]));
-  const mergedAgencies = Array.from(new Set([...(existing?.agencies || []), ...next.agencies]));
+  const nextIsConfirmed = shouldEnforceAgencyFilter(next.agencies_source);
+  const existingIsConfirmed = shouldEnforceAgencyFilter(existing?.agencies_source);
+  const mergedAgencies = nextIsConfirmed
+    ? Array.from(new Set(next.agencies))
+    : existingIsConfirmed
+      ? Array.from(new Set(existing?.agencies || []))
+      : Array.from(new Set([...(existing?.agencies || []), ...next.agencies]));
+  const mergedAgenciesSource = nextIsConfirmed
+    ? (next.agencies_source ?? null)
+    : existingIsConfirmed
+      ? (existing?.agencies_source ?? null)
+      : (next.agencies_source ?? existing?.agencies_source ?? null);
   const mergedLocationStates = Array.from(new Set([...(existing?.location_states || []), ...next.location_states]));
   const hasProfileData = mergedNaics.length > 0 || mergedAgencies.length > 0 || mergedPsc.length > 0 || mergedKeywords.length > 0;
 
@@ -449,7 +460,7 @@ function buildCandidate(
     psc_codes: mergedPsc,
     keywords: mergedKeywords,
     agencies: mergedAgencies,
-    agencies_source: next.agencies_source ?? existing?.agencies_source ?? null,
+    agencies_source: mergedAgenciesSource,
     location_states: mergedLocationStates,
     business_type: next.business_type || existing?.business_type,
     business_description: next.business_description || existing?.business_description,
@@ -492,12 +503,18 @@ export async function fetchBriefingAudienceCandidatesWithDrops(
     const aggregatedPsc = normalizeArray(row.aggregated_profile?.psc_codes);
     const aggregatedKeywords = normalizeArray(row.aggregated_profile?.keywords);
     const aggregatedAgencies = normalizeArray(row.aggregated_profile?.agencies);
+    const rowAgencies = normalizeArray(row.agencies);
+    const isConfirmedAgencies = shouldEnforceAgencyFilter(row.agencies_source);
     const candidate = buildCandidate(usersByEmail.get(email), {
       email,
       naics_codes: Array.from(new Set([...normalizeArray(row.naics_codes), ...aggregatedNaics])),
       psc_codes: Array.from(new Set([...normalizeArray(row.psc_codes), ...aggregatedPsc])),
       keywords: Array.from(new Set([...normalizeArray(row.keywords), ...aggregatedKeywords])),
-      agencies: Array.from(new Set([...normalizeArray(row.agencies), ...aggregatedAgencies])),
+      // For user_confirmed profiles, never union inferred aggregated_profile.agencies
+      // into the hard boundary — e.g. an HHS-only customer must not admit DoD.
+      agencies: isConfirmedAgencies
+        ? Array.from(new Set(rowAgencies))
+        : Array.from(new Set([...rowAgencies, ...aggregatedAgencies])),
       agencies_source: row.agencies_source ?? null,
       location_states: normalizeArray(row.location_states),
       business_type: row.business_type || undefined,

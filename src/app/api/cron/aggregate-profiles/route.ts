@@ -13,6 +13,7 @@ import { fetchAllPaged } from '@/lib/supabase/paged-read';
 import { createClient } from '@supabase/supabase-js';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 import { reportCronOutcome } from '@/lib/cron-self-report';
+import { shouldEnforceAgencyFilter } from '@/lib/profile/agencies-provenance';
 
 const CRON_SECRET = process.env.CRON_SECRET;
 
@@ -112,28 +113,51 @@ export async function GET(request: NextRequest) {
         // Aggregate by search type with frequency weighting
         const aggregated = aggregateSearches(searches);
 
-        // Check if profile exists
-        const { data: existing } = await supabase
+        // Check if profile exists (including agencies_source so we never overwrite
+        // customer-confirmed target agencies with search-derived values).
+        let { data: existing, error: existingErr } = await supabase
           .from('user_notification_settings')
-          .select('id')
+          .select('id, agencies, agencies_source')
           .eq('user_email', email)
-          .single();
+          .maybeSingle();
+
+        // Pre-migration column-guard: if agencies_source has not been migrated yet, retry without it.
+        if (existingErr && /agencies_source/.test(existingErr.message || '')) {
+          const retry = await supabase
+            .from('user_notification_settings')
+            .select('id, agencies')
+            .eq('user_email', email)
+            .maybeSingle();
+          existing = retry.data ? { ...retry.data, agencies_source: null } : null;
+          existingErr = retry.error;
+        }
+
+        if (existingErr) {
+          console.error(`[Cron] Error reading existing profile for ${email}:`, existingErr);
+          errors++;
+          continue;
+        }
 
         if (existing) {
+          // Preserve customer-confirmed target agencies and provenance: never overwrite
+          // `agencies` (or downgrade `agencies_source`) when agencies_source === 'user_confirmed'.
+          const preserveConfirmedAgencies = shouldEnforceAgencyFilter(existing.agencies_source);
+          const updatePayload: Record<string, unknown> = {
+            naics_codes: aggregated.naics_codes,
+            ...(preserveConfirmedAgencies ? {} : { agencies: aggregated.agencies }),
+            keywords: aggregated.keywords,
+            zip_codes: aggregated.zip_codes,
+            watched_companies: aggregated.watched_companies,
+            watched_contracts: aggregated.watched_contracts,
+            aggregated_profile: aggregated,
+            last_search_sync: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          };
+
           // Update existing profile — write BOTH individual columns AND aggregated_profile JSONB
           const { error: updateError } = await supabase
             .from('user_notification_settings')
-            .update({
-              naics_codes: aggregated.naics_codes,
-              agencies: aggregated.agencies,
-              keywords: aggregated.keywords,
-              zip_codes: aggregated.zip_codes,
-              watched_companies: aggregated.watched_companies,
-              watched_contracts: aggregated.watched_contracts,
-              aggregated_profile: aggregated,
-              last_search_sync: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-            })
+            .update(updatePayload)
             .eq('user_email', email);
 
           if (updateError) {
