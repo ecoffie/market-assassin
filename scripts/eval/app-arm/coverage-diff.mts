@@ -36,15 +36,19 @@ export function recordIds(text: string): string[] {
   return [...new Set((text.match(ID) ?? []).filter((x) => !NOT_RECORD.test(x)).map(norm))];
 }
 
-export type IdFate = { id: string; fate: 'in_both_answers' | 'retrieved_not_written' | 'never_retrieved' };
+export type IdFate = { id: string; fate: 'in_both_answers' | 'retrieved_not_written' | 'never_retrieved' | 'unknown_truncated' };
 
-/** Why each id the reference answer cites is (or is not) in the candidate's answer. */
-export function idFates(referenceAnswer: string, candidateAnswer: string, candidateEvidence: string): IdFate[] {
+/**
+ * Why each id the reference answer cites is (or is not) in the candidate's answer. `evidenceCut`: a successful
+ * candidate result was cut at the trace limit, so an id missing from the saved excerpt may still have been retrieved:
+ * it is `unknown_truncated`, never counted as never retrieved (Codex review of #3527).
+ */
+export function idFates(referenceAnswer: string, candidateAnswer: string, candidateEvidence: string, evidenceCut = false): IdFate[] {
   const candAnswer = new Set(recordIds(candidateAnswer));
   const ev = norm(candidateEvidence);
   return recordIds(referenceAnswer).map((id) => ({
     id,
-    fate: candAnswer.has(id) ? 'in_both_answers' : ev.includes(id) ? 'retrieved_not_written' : 'never_retrieved',
+    fate: candAnswer.has(id) ? 'in_both_answers' : ev.includes(id) ? 'retrieved_not_written' : evidenceCut ? 'unknown_truncated' : 'never_retrieved',
   }));
 }
 
@@ -78,7 +82,7 @@ function main(argv: string[]): number {
   const prompts: Array<{ id: string; prompt: string }> = JSON.parse(readFileSync(resolve(arg('prompts', 'docs/benchmarks/action-plan/prompts.json')), 'utf8')).prompts;
   const rows: unknown[] = [];
   const skipped: string[] = [];
-  const totals = { never_retrieved: 0, retrieved_not_written: 0, in_both_answers: 0, continued: 0, pairs: 0 };
+  const totals = { never_retrieved: 0, retrieved_not_written: 0, in_both_answers: 0, unknown_truncated: 0, continued: 0, pairs: 0 };
   for (const p of prompts) {
     if (only.size && !only.has(p.id)) continue;
     const reqs = requirementsForV2(p.prompt);
@@ -95,7 +99,7 @@ function main(argv: string[]): number {
       const cTools = new Set(cCalls.map((x) => x.tool));
       const refOnly = rCalls.filter((x) => !cTools.has(x.tool)).map(callLabel);
       const evidence = cCalls.filter((x) => !x.tool_error).map((x) => x.result_excerpt ?? '').join('\n');
-      const fates = idFates(r.answer ?? '', c.answer ?? '', evidence);
+      const fates = idFates(r.answer ?? '', c.answer ?? '', evidence, cCalls.some((x) => !x.tool_error && x.truncated));
       for (const f of fates) totals[f.fate]++;
       const ev: ToolCallEvidence[] = cCalls.map((x) => ({ tool: x.tool, result_excerpt: x.result_excerpt ?? '', is_error: !!x.tool_error }));
       const st = statusV2(reqs.requirements, ev);
@@ -109,12 +113,12 @@ function main(argv: string[]): number {
       console.log(`  ${reference}: ${rCalls.map(callLabel).join(' → ') || '(no calls)'}`);
       if (refOnly.length) console.log(`  only ${reference} called: ${refOnly.join('; ')}`);
       const miss = fates.filter((f) => f.fate !== 'in_both_answers');
-      for (const f of miss) console.log(`  id ${f.id}: ${f.fate === 'never_retrieved' ? 'NEVER RETRIEVED by ' + candidate : 'retrieved by ' + candidate + ' but not in its answer'}`);
+      for (const f of miss) console.log(`  id ${f.id}: ${f.fate === 'never_retrieved' ? 'NEVER RETRIEVED by ' + candidate : f.fate === 'unknown_truncated' ? 'not in the saved evidence, but a result was cut in the trace (unknown)' : 'retrieved by ' + candidate + ' but not in its answer'}`);
       console.log(`  current harness on ${candidate}'s calls: ${cont ? `continues (core not investigated: ${gaps.join(', ') || 'partial/unavailable with untried tools'})` : 'no continuation'}`);
     }
   }
   if (argv.includes('--json')) { console.log(JSON.stringify({ candidate, reference, totals, skipped, rows }, null, 1)); return 0; }
-  console.log(`\n${totals.pairs} pairs. Reference-cited ids: never retrieved by ${candidate} ${totals.never_retrieved}, retrieved but not written ${totals.retrieved_not_written}, in both answers ${totals.in_both_answers}.`);
+  console.log(`\n${totals.pairs} pairs. Reference-cited ids: never retrieved by ${candidate} ${totals.never_retrieved}, retrieved but not written ${totals.retrieved_not_written}, in both answers ${totals.in_both_answers}, unknown (evidence cut in the trace) ${totals.unknown_truncated}.`);
   if (skipped.length) console.log(`Skipped ${skipped.length} pair(s), not counted: ${skipped.join('; ')}`);
   console.log(`Current harness would send a continuation on ${totals.continued}/${totals.pairs} of ${candidate}'s saved runs.`);
   return 0;

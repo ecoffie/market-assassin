@@ -41,3 +41,14 @@ describe('coverage diff: review fixes (Neon review of #3527)', () => {
     expect(load(dir, 'a', 'X', 3)).toMatchObject({ answer: 'Bid on 70ABCD27R00000001' });
   });
 });
+
+describe('coverage diff: cut evidence (Codex review of #3527)', () => {
+  it('an id missing from a cut result is unknown, not never retrieved', () => {
+    const ref = 'Due Jan 4: 70ABCD27R00000001 and 70ABCD27Q00000002';
+    expect(idFates(ref, '', '{"x":"70ABCD27R00000001"}', true)).toEqual([
+      { id: '70ABCD27R00000001', fate: 'retrieved_not_written' },
+      { id: '70ABCD27Q00000002', fate: 'unknown_truncated' },
+    ]);
+    expect(idFates(ref, '', '{"x":"70ABCD27R00000001"}', false)[1].fate).toBe('never_retrieved');
+  });
+});
