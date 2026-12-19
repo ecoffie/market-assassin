@@ -15,7 +15,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { authedFetch } from '@/components/app/authHeaders';
 import { formatAwardCeiling, formatReportedAmount } from '@/lib/mindy/formatters';
-import type { AnnouncedAward } from '@/lib/dod-contracts/lookup';
+import type { AnnouncedAward, AnnouncedCorrection } from '@/lib/dod-contracts/lookup';
 import type { AwardAnnouncement, FillField } from '@/lib/dod-contracts/award-fill';
 
 export interface AwardDetailData {
@@ -53,6 +53,8 @@ export interface AnnouncedAwardPayload {
   result_state: 'results' | 'partial';
   incomplete_reason: string | null;
   label: string;
+  /** DoD CORRECTION notices for this contract that could not be tied to one announced action. */
+  unmatched_corrections?: AnnouncedCorrection[];
 }
 
 const fmtDate = (s?: string | null) => {
@@ -170,6 +172,20 @@ function Corrections({ award }: { award: AnnouncedAward | null | undefined }) {
   );
 }
 
+/** Corrections DoD published for this contract that no returned action could be tied to: shown as unplaced, never hidden. */
+function UnmatchedCorrections({ notes }: { notes: AnnouncedCorrection[] | undefined }) {
+  if (!notes?.length) return null;
+  return (
+    <div className="mt-2 space-y-1" data-testid="award-announcement-unmatched-corrections">
+      {notes.map((c, i) => (
+        <div key={i} className="text-[11px] text-amber-300">
+          DoD correction, {c.announced_on ?? 'date not stated'} (not matched to an announced action on file): <span className="text-faint">{c.text}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const FIELD_LABEL: Record<FillField, string> = {
   description: 'Description',
   work_location: 'Work location',
@@ -200,14 +216,25 @@ export function AwardAnnouncementSection({ block }: { block: AwardAnnouncement }
             </li>
           ))}
         </ul>
+        <UnmatchedCorrections notes={block.unmatched_corrections} />
       </div>
     );
   }
-  if (!block.matched) return null;
+  if (!block.matched) {
+    // No base announcement matched, but a correction for this contract exists: show it rather than hide the section.
+    if (!block.unmatched_corrections?.length) return null;
+    return (
+      <div className="mt-3 border-t border-hairline pt-3" data-testid="award-announcement">
+        <div className="text-[10px] uppercase tracking-wider text-sky-300">DoD announcement</div>
+        <UnmatchedCorrections notes={block.unmatched_corrections} />
+      </div>
+    );
+  }
   return (
     <div className="mt-3 border-t border-hairline pt-3" data-testid="award-announcement">
       <div className="text-[10px] uppercase tracking-wider text-sky-300">DoD announcement</div>
       <Corrections award={block.matched} />
+      <UnmatchedCorrections notes={block.unmatched_corrections} />
       <dl className="mt-2 space-y-2">
         {block.fields.map((f) => (
           <div key={f.field} data-testid={`award-announcement-${f.field}`}>
@@ -272,6 +299,7 @@ export function AnnouncedAwardCard({ payload, className = '' }: { payload: Annou
         </div>
       )}
       <Corrections award={a} />
+      <UnmatchedCorrections notes={payload.unmatched_corrections} />
       {payload.related.length > 0 && (
         <div className="mt-2 text-[11px] text-faint">
           {payload.related.length} announced order(s) or modification(s) reference this contract. Each amount is that action’s value, not the award’s.

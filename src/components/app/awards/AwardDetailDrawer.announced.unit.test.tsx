@@ -74,4 +74,12 @@ describe('AwardDetailDrawer — announced awards', () => {
     await flush();
     expect(String(authedFetch.mock.calls[0][0])).not.toContain('announced=1');
   });
+
+  it('an announced-only lookup shows unmatched corrections too (Codex P2)', async () => {
+    const unmatched = [{ announced_on: '2025-10-29', text: 'CORRECTION: ... The correct amount is $50,000,000.', correct_contract_number: null, replaced_contract_number: null }];
+    reply(200, { success: true, detail: null, announced: { award: null, related: [], result_state: 'partial', incomplete_reason: 'Only announced modifications.', label: LABEL, unmatched_corrections: unmatched } });
+    act(() => root.render(<AwardDetailDrawer piid="SPE60227D0456" email="u@example.com" />));
+    await flush();
+    expect(host.querySelector('[data-testid="award-announcement-unmatched-corrections"]')?.textContent).toMatch(/DoD correction, 2025-10-29/);
+  });
 });

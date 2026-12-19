@@ -64,4 +64,14 @@ describe('AwardDetailDrawer — DoD announcement beside the record', () => {
     await flush();
     expect(host.querySelector('[data-testid="award-announcement"]')).toBeNull();
   });
+
+  it('a correction that matched no announced action is shown, even with no base announcement matched (Codex P2)', async () => {
+    const unmatched = [{ announced_on: '2025-10-29', text: 'CORRECTION: The contract announced on Oct. 23, 2025, to Vitol Aviation Co. ... The correct amount is $50,000,000.', correct_contract_number: null, replaced_contract_number: null }];
+    reply({ success: true, detail, announcement: { check: 'found', source: 'dod_contract_announcements', related: [{ description: 'modification' }], matched: null, fields: [], unmatched_corrections: unmatched } });
+    act(() => root.render(<AwardDetailDrawer awardId="CONT_AWD_SPE60227D0456" email="u@example.com" />));
+    await flush();
+    const box = host.querySelector('[data-testid="award-announcement-unmatched-corrections"]');
+    expect(box?.textContent).toMatch(/DoD correction, 2025-10-29 \(not matched to an announced action on file\)/);
+    expect(box?.textContent).toMatch(/correct amount is \$50,000,000/);
+  });
 });
