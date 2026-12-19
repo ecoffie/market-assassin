@@ -1,0 +1,11 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "cost_usd": 0.000497,
+ "seconds": 2.876,
+ "error": null
+}

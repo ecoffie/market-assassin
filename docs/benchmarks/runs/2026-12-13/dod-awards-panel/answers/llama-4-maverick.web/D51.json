@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "RTX CORPORATION | $3,192,547,082 | 2025-11-25 | https://www.usaspending.gov/award/CONT_AWD_N0001926C0112_9700_-NONE-_-NONE-",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0080177,
+ "seconds": 2.249,
+ "error": null
+}

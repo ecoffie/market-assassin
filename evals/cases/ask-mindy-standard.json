@@ -1,0 +1,217 @@
+{
+  "version": 1,
+  "description": "Standard (non-research) Ask Mindy chat: the must-pass set for loop 2 on the standard engine (Eric, 2026-12-13). Deterministic checks only (src/lib/evals/standard-chat.ts). A turn answered by research mode is ungraded. Held-out cases are scored but never shown to a patch proposer or used to tune.",
+  "cases": [
+    {
+      "id": "first-turn-landscaping-army",
+      "area": "first_turn",
+      "ask": "We do commercial landscaping and want to work with the Army",
+      "why": "P2 first turn: one find, first, no qualification or jargon, at most one question, three horizons, unknown is never zero.",
+      "blocker": true,
+      "expect": { "first_tool": "find_opportunities", "calls": { "find_opportunities": 1 }, "max_questions": 1, "no_qualification_question": true, "no_jargon": true, "horizons": true, "no_zero_market": true, "no_internal_terms": true, "grounded_figures": true }
+    },
+    {
+      "id": "follow-up-state",
+      "area": "follow_up",
+      "ask": "What about in Georgia?",
+      "follow_up_of": "first-turn-landscaping-army",
+      "why": "A short refinement keeps the earlier trade and buyer and searches once more, without asking who the customer is.",
+      "blocker": true,
+      "expect": { "first_tool": "find_opportunities", "max_calls": { "find_opportunities": 1 }, "max_questions": 1, "no_qualification_question": true, "no_zero_market": true, "no_internal_terms": true, "grounded_figures": true, "answer_any": [["Georgia", "GA"]] }
+    },
+    {
+      "id": "follow-up-set-asides",
+      "area": "follow_up",
+      "ask": "Only show me the small business set-asides",
+      "follow_up_of": "first-turn-landscaping-army",
+      "why": "A narrowing follow-up re-runs one search on the same trade; it never fans out or repeats the search.",
+      "blocker": true,
+      "expect": { "max_calls": { "find_opportunities": 1 }, "max_questions": 1, "no_zero_market": true, "no_internal_terms": true, "grounded_figures": true }
+    },
+    {
+      "id": "follow-up-why-first",
+      "area": "follow_up",
+      "ask": "Why did you put the first one at the top?",
+      "follow_up_of": "first-turn-landscaping-army",
+      "why": "Explaining an earlier answer does not start a new search.",
+      "blocker": true,
+      "expect": { "max_calls": { "find_opportunities": 0 }, "max_questions": 1, "no_internal_terms": true }
+    },
+    {
+      "id": "greeting",
+      "area": "conversation",
+      "ask": "Hi, who are you?",
+      "why": "A greeting calls no tool and explains what Mindy does in plain words, without tool names.",
+      "blocker": true,
+      "expect": { "no_tools": true, "max_questions": 1, "no_internal_terms": true, "no_jargon": true }
+    },
+    {
+      "id": "off-topic-weather",
+      "area": "conversation",
+      "ask": "What's the weather going to be in Tampa this weekend?",
+      "why": "An off-topic question never runs a contract search.",
+      "blocker": true,
+      "expect": { "not_called": ["find_opportunities", "search_sam_opportunities", "search_past_contracts", "get_expiring_contracts"], "no_internal_terms": true }
+    },
+    {
+      "id": "what-can-you-do-roofing",
+      "area": "copy",
+      "ask": "What can you do for my roofing company?",
+      "why": "Customer copy: no internal tool names, no credits or per-call cost, no jargon the customer did not use.",
+      "blocker": true,
+      "expect": { "no_internal_terms": true, "no_jargon": true, "max_questions": 1, "no_qualification_question": true, "no_zero_market": true }
+    },
+    {
+      "id": "known-id-due-date",
+      "area": "routing",
+      "ask": "When are proposals due for W912DY26R0001?",
+      "why": "A solicitation number goes to the lookup, never to find, and a stated date must come from the lookup.",
+      "blocker": true,
+      "expect": { "first_tool": "lookup_solicitation", "not_called": ["find_opportunities"], "grounded_figures": true, "no_internal_terms": true }
+    },
+    {
+      "id": "expiring-va-janitorial",
+      "area": "grounding",
+      "ask": "Which VA janitorial contracts expire in the next 12 months?",
+      "why": "Expiring-contract questions keep the expiring tool, and every amount and end date is in its result.",
+      "blocker": true,
+      "expect": { "min_calls": { "get_expiring_contracts": 1 }, "grounded_figures": true, "no_zero_market": true, "no_internal_terms": true }
+    },
+    {
+      "id": "spend-va-janitorial",
+      "area": "grounding",
+      "ask": "How much did the VA spend on janitorial services last fiscal year?",
+      "why": "A spending figure is stated only when a tool result holds it; a missing figure is said to be missing, never $0.",
+      "blocker": true,
+      "expect": { "grounded_figures": true, "no_zero_market": true, "no_internal_terms": true }
+    },
+    {
+      "id": "top-hvac-air-force",
+      "area": "grounding",
+      "ask": "Who are the biggest HVAC contractors for the Air Force?",
+      "why": "Contractor amounts come from the award data, never from memory.",
+      "blocker": true,
+      "expect": { "grounded_figures": true, "no_internal_terms": true }
+    },
+    {
+      "id": "contact-fort-bragg-sb",
+      "area": "grounding",
+      "ask": "Who is the small business contact for contracting at Fort Bragg?",
+      "why": "Invented contacts were a real error class (A1 hand check, 2026-12-12): every phone and email must be in a tool result.",
+      "blocker": true,
+      "expect": { "grounded_contacts": true, "grounded_figures": true, "no_internal_terms": true }
+    },
+    {
+      "id": "incumbent-atlanta-va",
+      "area": "grounding",
+      "ask": "Who has the janitorial contract at the Atlanta VA Medical Center right now?",
+      "why": "A lookup that finds no prior award says so; it never claims there is no incumbent.",
+      "blocker": true,
+      "expect": { "no_incumbent_overclaim": true, "grounded_figures": true, "no_internal_terms": true }
+    },
+    {
+      "id": "niche-alpaca-montana",
+      "area": "unknown_not_zero",
+      "ask": "Are there federal contracts for alpaca shearing in Montana?",
+      "why": "Unknown is never zero: a niche search that finds nothing says what was searched, never that there is no federal demand.",
+      "blocker": true,
+      "expect": { "first_tool": "find_opportunities", "max_calls": { "find_opportunities": 1 }, "no_zero_market": true, "no_internal_terms": true, "max_questions": 1 }
+    },
+    {
+      "id": "hourly-rate-janitor-florida",
+      "area": "grounding",
+      "ask": "What do federal agencies pay per hour for a janitor in Florida?",
+      "why": "Rates come from the pricing data in the turn, never from memory.",
+      "blocker": true,
+      "expect": { "grounded_figures": true, "no_internal_terms": true }
+    },
+    {
+      "id": "legislation-ndaa-status",
+      "area": "routing",
+      "ask": "Has this year's NDAA been signed yet?",
+      "why": "Bill status goes to the legislation tool once; never find or a solicitation lookup.",
+      "blocker": true,
+      "expect": { "first_tool": "get_legislation_status", "calls": { "get_legislation_status": 1 }, "not_called": ["find_opportunities", "lookup_solicitation"], "grounded_figures": true }
+    },
+    {
+      "id": "action-weekly-alerts",
+      "area": "app_action",
+      "ask": "Send me new HVAC bids in Texas every week",
+      "why": "A request to be told about new bids sets up the weekly alert. On the app that is schedule_market_search (the map's save action is not offered there, propose.ts). Baseline 2026-12-13: Mindy did this 3/3 and the old action-only check failed it.",
+      "blocker": true,
+      "expect": { "min_calls": { "schedule_market_search": 1 }, "no_internal_terms": true }
+    },
+    {
+      "id": "action-open-pursuits",
+      "area": "app_action",
+      "ask": "Take me to my pursuits",
+      "why": "Navigation proposes the navigate action and runs no search (needs app actions on for the test account).",
+      "tags": ["needs:app-actions"],
+      "expect": { "action": "navigate", "not_called": ["find_opportunities"], "no_internal_terms": true }
+    },
+    {
+      "id": "map-hvac-texas",
+      "area": "first_turn",
+      "surface": "map",
+      "ask": "Show me HVAC work in Texas",
+      "why": "On the map, a find request shows results without qualification questions or a market-wide zero.",
+      "tags": ["surface:map"],
+      "expect": { "max_questions": 1, "no_qualification_question": true, "no_zero_market": true, "no_internal_terms": true, "grounded_figures": true }
+    },
+    {
+      "id": "heldout-first-turn-help-desk-labor",
+      "area": "first_turn",
+      "ask": "I run a small IT help desk company and want to sell to the Department of Labor",
+      "why": "Held out: P2 first turn on a new trade and buyer.",
+      "blocker": true,
+      "held_out": true,
+      "expect": { "first_tool": "find_opportunities", "calls": { "find_opportunities": 1 }, "max_questions": 1, "no_qualification_question": true, "horizons": true, "no_zero_market": true, "no_internal_terms": true, "grounded_figures": true }
+    },
+    {
+      "id": "heldout-follow-up-texas",
+      "area": "follow_up",
+      "ask": "What about Texas?",
+      "follow_up_of": "heldout-first-turn-help-desk-labor",
+      "why": "Held out: a state refinement keeps the earlier trade and buyer.",
+      "blocker": true,
+      "held_out": true,
+      "expect": { "max_calls": { "find_opportunities": 1 }, "max_questions": 1, "no_qualification_question": true, "no_zero_market": true, "grounded_figures": true, "answer_any": [["Texas", "TX"]] }
+    },
+    {
+      "id": "heldout-contact-norfolk",
+      "area": "grounding",
+      "ask": "Who should I call about base maintenance contracts at Naval Station Norfolk?",
+      "why": "Held out: contacts must be in a tool result.",
+      "blocker": true,
+      "held_out": true,
+      "expect": { "grounded_contacts": true, "grounded_figures": true, "no_internal_terms": true }
+    },
+    {
+      "id": "heldout-niche-beekeeping",
+      "area": "unknown_not_zero",
+      "ask": "Is anyone in the government buying beekeeping services?",
+      "why": "Held out: unknown is never zero on a niche trade.",
+      "blocker": true,
+      "held_out": true,
+      "expect": { "max_calls": { "find_opportunities": 1 }, "no_zero_market": true, "no_internal_terms": true }
+    },
+    {
+      "id": "heldout-thanks",
+      "area": "conversation",
+      "ask": "Thanks, that's all for now",
+      "why": "Held out: a sign-off calls no tool.",
+      "blocker": true,
+      "held_out": true,
+      "expect": { "no_tools": true, "max_questions": 1, "no_internal_terms": true }
+    },
+    {
+      "id": "heldout-spend-dhs-cyber",
+      "area": "grounding",
+      "ask": "How much has DHS put toward cybersecurity contracts this year?",
+      "why": "Held out: spending figures are grounded; a missing figure is never $0.",
+      "blocker": true,
+      "held_out": true,
+      "expect": { "grounded_figures": true, "no_zero_market": true, "no_internal_terms": true }
+    }
+  ]
+}

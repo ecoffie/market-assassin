@@ -1,0 +1,13 @@
+{
+ "id": "D29",
+ "piid": "N3220527C1204",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Pacific Shipyards International, LLC | 14,428,074 | 2026-11-03 | https://awardtape.com/awards/n3220527c1204/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0076028,
+ "seconds": 1.683,
+ "error": null
+}

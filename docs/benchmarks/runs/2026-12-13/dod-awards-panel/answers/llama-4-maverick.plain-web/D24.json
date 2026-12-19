@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Wright Tool Co. LLC of Warren, Michigan, won the Department of Defense contract W912CH26CA092 for $9,718,553. The contract is for the procurement of Standard Automotive Tool Set Base in Mobile systems [highergov.com](https://www.highergov.com/news/wright-tool-wins-10-million-army-standard-automot-6496280/) [awardtape.com](https://awardtape.com/awards/w912ch26ca092/).",
+ "extracted": "Wright Tool Co. LLC | $9,718,553 | UNKNOWN | https://www.highergov.com/news/wright-tool-wins-10-million-army-standard-automot-6496280/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0079216,
+ "seconds": 5.335,
+ "error": null
+}

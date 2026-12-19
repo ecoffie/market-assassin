@@ -1,0 +1,13 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Keysight Technologies Inc. | $11,376,546 | 2026-10-01 | https://envzone.com/award-record/keysight-technologies-wins-11-4m-marine-corps-idiq-for-microwave-radio-test-sets/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.01058125,
+ "seconds": 4.847,
+ "error": null
+}

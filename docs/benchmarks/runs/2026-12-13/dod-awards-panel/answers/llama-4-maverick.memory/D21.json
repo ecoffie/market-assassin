@@ -1,0 +1,13 @@
+{
+ "id": "D21",
+ "piid": "W31P4Q27FA004",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00002903,
+ "seconds": 0.629,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "CORE SERVICES GROUP INC | 23873454 | 2026-10-15 | https://pubt.io/view/18D43568ADC41808523B68D7007BEF453E7C0E95",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.041808975,
+ "seconds": 7.533,
+ "error": null
+}

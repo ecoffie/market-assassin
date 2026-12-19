@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The U.S. Department of Defense awarded contract N0001927D1006 to The Boeing Company. The contract is valued at up to $80 million [defensewarroom.com](https://defensewarroom.com/2026/10/16/mq-25a-stingray-contract-boeing/), [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/mq-25-software-idiq-n0001923rfpreqwpm2680017), [awardtape.com](https://awardtape.com/awards/n0001927d1006/).",
+ "extracted": "The Boeing Company | $80 million | UNKNOWN | https://defensewarroom.com/2026/10/16/mq-25a-stingray-contract-boeing/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0112868,
+ "seconds": 3.382,
+ "error": null
+}

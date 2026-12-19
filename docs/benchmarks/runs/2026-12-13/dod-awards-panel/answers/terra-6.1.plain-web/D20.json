@@ -1,0 +1,13 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Pratt & Whitney** of Hartford, Connecticut, won contract **FA8252-27-D-B001**, awarded October 28, 2026, with a ceiling value of **$25,193,724**. No funds were obligated at the time of award. ([ebs.publicnow.com](https://ebs.publicnow.com/view/A8D2CE9C1B14C23C3D162A902B1FE24257B105DE?utm_source=openai))",
+ "extracted": "Pratt & Whitney | 25193724 | 2026-10-28 | https://ebs.publicnow.com/view/A8D2CE9C1B14C23C3D162A902B1FE24257B105DE?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0442711,
+ "seconds": 8.605,
+ "error": null
+}

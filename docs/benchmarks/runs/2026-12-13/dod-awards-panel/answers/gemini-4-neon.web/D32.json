@@ -1,0 +1,11 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "google/gemini-4-neon",
+ "served_model": "google/gemini-4-neon",
+ "arm": "web",
+ "answer": "Vigor Marine, LLC | $18,083,104 ($20,945,615.72 with options) | 2026-11-05 | [sam.gov](https://sam.gov/workspace/contract/opp/ad6ab043d88a4a6086d9870a2d03c0ee/view)",
+ "cost_usd": 0.045625,
+ "seconds": 21.502,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "**Sikorsky Aircraft Corp.** (a subsidiary of Lockheed Martin) won contract **N0001927C1006** for **$1,800,000,000** ($1.8 billion) [awardtape.com](https://awardtape.com/awards/n0001927c1006/) [thedefensewatch.com](https://thedefensewatch.com/aerospace-aviation/sikorsky-1-8-billion-coast-guard-mh-60r-contract/).\n\nKey details of the award include:\n* **Award Date:** November 30, 2026 [ebs.publicnow.com](https://ebs.publicnow.com/view/9EBE97A5676EE74B21008632F5A856CC78B707D3)\n* **Contract Type:** Sole-source, firm-fixed-price [awardtape.com](https://awardtape.com/awards/n0001927c1006/)\n* **Contracting Activity:** Naval Air Systems Command (NAVAIR), Patuxent River, Maryland, on behalf of the U.S. Coast Guard [defensewarroom.com](https://defensewarroom.com/2026/11/30/coast-guard-mh-60r-sikorsky-contract/)\n* **Scope:** Design, development, production, and delivery of 25 uniquely configured MH-60R helicopters for the Coast Guard, along with spares, engineering, and program management, with work expected to be completed in September 2032 [ebs.publicnow.com](https://ebs.publicnow.com/view/9EBE97A5676EE74B21008632F5A856CC78B707D3).",
+ "extracted": "Sikorsky Aircraft Corp. | $1,800,000,000 | 2026-11-30 | https://awardtape.com/awards/n0001927c1006/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020279699999999998,
+ "seconds": 11.33,
+ "error": null
+}

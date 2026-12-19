@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Avum | 61053453 | 2026-11-04 | https://www.awardtape.com/contracts/2026-11-04/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.021249675,
+ "seconds": 10.778,
+ "error": null
+}

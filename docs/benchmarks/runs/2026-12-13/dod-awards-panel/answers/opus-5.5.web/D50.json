@@ -1,0 +1,11 @@
+{
+ "id": "D50",
+ "piid": "FA830727FB001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Dell Federal Systems L.P. | 10000000 | 2026-11-25 | https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/",
+ "cost_usd": 0.190744,
+ "seconds": 9.161,
+ "error": null
+}

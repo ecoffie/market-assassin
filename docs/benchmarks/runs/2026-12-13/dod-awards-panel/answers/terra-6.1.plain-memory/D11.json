@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or value of contract **N00019-27-D-1006**. The “27” indicates fiscal year 2027, but the contract number alone doesn’t identify the winner or amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0022707,
+ "seconds": 8.706,
+ "error": null
+}

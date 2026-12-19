@@ -1,0 +1,13 @@
+{
+ "id": "D50",
+ "piid": "FA830727FB001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Let me try one more search.**Dell Federal Systems L.P.** won the contract, and it's worth about **$10 million**. The U.S. Air Force awarded Dell Federal Systems L.P. a $10 million contract to maintain and monitor hardware supporting its Cyber Hardware Defensive Operations – Global program, covering warranty services, remote telemetry, technical support and cybersecurity compliance.\n\nOther details:\n- **Type:** It's a firm-fixed-price contract and a sole-source award, meaning there was no competitive bidding.\n- **Contracting office:** The Air Force Lifecycle Management Center, Joint Base San Antonio-Lackland, Texas.\n- **Dates:** It was awarded Nov. 20, 2026 and listed in the Defense Department's contract announcements for Nov. 25, 2026.\n- **Funding:** It's paid for with FY2026 and FY2027 procurement funds plus FY2027 operations and maintenance funds.\n- **Scope:** The contract covers infrastructure support, not development of a new cyber weapon or defensive software platform.\n\nThe sources I found give only the rounded $10 million figure. If you need the exact dollar amount, look up the official announcement on War.gov or the record in FPDS/USAspending.",
+ "extracted": "Dell Federal Systems L.P. | $10 million | 2026-11-20 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.1064855,
+ "seconds": 12.446,
+ "error": null
+}

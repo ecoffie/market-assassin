@@ -62,6 +62,8 @@ Make the first slide a hook/attention grabber and the last slide a call-to-actio
     // Groq → Claude → OpenAI → Grok fallback chain (no single-provider failure).
     const { text: content } = await callLLM({
       system: 'You convert LinkedIn posts into carousel slide formats.',
+      // A reply cut off at the token ceiling is a failed attempt (next provider), never shown or stored as complete.
+      requireComplete: true,
       user: prompt,
       maxTokens: 2000,
       temperature: 0.7,

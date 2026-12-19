@@ -19,6 +19,8 @@ export interface TrajectoryExpect {
   calls?: Record<string, number>;
   /** Minimum call counts. */
   min_calls?: Record<string, number>;
+  /** Maximum call counts (a repeat-call failure: the same tool called again and again). */
+  max_calls?: Record<string, number>;
   /** Tools that must not be called at all. */
   not_called?: string[];
   /** [a, b]: a is called, and no b is called before the first a. */
@@ -36,10 +38,13 @@ export interface TrajectoryExpect {
   horizons?: boolean;
 }
 
-export interface Assertion { id: string; pass: boolean; detail: string }
+/** `na`: the check could not be decided (e.g. the evidence was cut). It does not fail the case, feeds no blocker axis
+ * (the axis stays unknown) and is reported as n/a in the outcome, trace and summary. */
+export interface Assertion { id: string; pass: boolean; detail: string; na?: true }
 
-const QUALIFICATION = /\b(UEI|CAGE|clearance|FCL|certifi\w*|set-?asides?|8\(a\)|SDVOSB|VOSB|WOSB|EDWOSB|HUBZone|socioeconomic|small[- ]business (status|size)|contract vehicles?|GSA schedule)\b/i;
-const JARGON = ['NAICS', 'PSC', 'ATO', 'CNO', 'CEMA', 'CSO', 'PAE', 'FCL'];
+/** Exported for the harness (its first-value check uses the same definitions as this grader). */
+export const P2_QUALIFICATION = /\b(UEI|CAGE|clearance|FCL|certifi\w*|set-?asides?|8\(a\)|SDVOSB|VOSB|WOSB|EDWOSB|HUBZone|socioeconomic|small[- ]business (status|size)|contract vehicles?|GSA schedule)\b/i;
+export const P2_JARGON = ['NAICS', 'PSC', 'ATO', 'CNO', 'CEMA', 'CSO', 'PAE', 'FCL'];
 const HORIZONS: Array<[string, RegExp]> = [
   ['open now', /\bopen (right )?now\b|\bcurrently open\b|\bopen (opportunities|solicitations|notices)\b/i],
   ['coming back', /\bcoming back\b|\brecompet\w*/i],
@@ -62,6 +67,7 @@ export function checkTrajectory(prompt: string, tools: ReadonlyArray<Pick<ToolEv
   if (e.first_tool) add('first_tool', seq[0] === e.first_tool, `first ${e.first_tool}; got ${shown}`);
   for (const [t, n] of Object.entries(e.calls ?? {})) add(`calls:${t}`, count(t) === n, `${t} exactly ${n}×; got ${count(t)}× (${shown})`);
   for (const [t, n] of Object.entries(e.min_calls ?? {})) add(`min_calls:${t}`, count(t) >= n, `${t} at least ${n}×; got ${count(t)}×`);
+  for (const [t, n] of Object.entries(e.max_calls ?? {})) add(`max_calls:${t}`, count(t) <= n, `${t} at most ${n}×; got ${count(t)}× (${shown})`);
   if (e.not_called?.length) {
     const hit = e.not_called.filter((t) => count(t) > 0);
     add('not_called', hit.length === 0, hit.length ? `called ${hit.join(', ')} (${shown})` : 'none called');
@@ -74,11 +80,11 @@ export function checkTrajectory(prompt: string, tools: ReadonlyArray<Pick<ToolEv
   const questions = questionSentences(answer);
   if (e.max_questions !== undefined) add('max_questions', questions.length <= e.max_questions, `≤ ${e.max_questions} question(s); got ${questions.length}${questions.length ? `: ${questions.slice(0, 3).join(' | ').slice(0, 200)}` : ''}`);
   if (e.no_qualification_question) {
-    const q = questions.filter((s) => QUALIFICATION.test(s));
+    const q = questions.filter((s) => P2_QUALIFICATION.test(s));
     add('no_qualification_question', q.length === 0, q.length ? `asked: ${q[0].slice(0, 160)}` : 'none');
   }
   if (e.no_jargon) {
-    const used = JARGON.filter((w) => new RegExp(`\\b${w}s?\\b`).test(answer) && !new RegExp(`\\b${w}\\b`, 'i').test(prompt));
+    const used = P2_JARGON.filter((w) => new RegExp(`\\b${w}s?\\b`).test(answer) && !new RegExp(`\\b${w}\\b`, 'i').test(prompt));
     add('no_jargon', used.length === 0, used.length ? `used ${used.join(', ')} unprompted` : 'none');
   }
   if (e.horizons) {

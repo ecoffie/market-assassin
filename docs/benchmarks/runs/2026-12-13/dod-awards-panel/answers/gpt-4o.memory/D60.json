@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00029,
+ "seconds": 0.526,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "The Department of Defense (U.S. Navy) contract **N61177-26-C-2307** was awarded to **General Dynamics NASSCO-Norfolk** [awardtape.com].\n\n* **Initial Award Amount:** **$20,971,962** [awardtape.com] (with $19,665,088 obligated at the time of award [highergov.com])\n* **Total Potential Value:** Up to **$43,443,301** if all options are exercised [highergov.com]\n\n**Scope:** The cost-plus-award-fee contract is for the Post Shakedown Availability (PSA) maintenance of the destroyer USS *Ted Stevens* (DDG 128), with an option for the PSA of USS *William Charette* (DDG 130) [awardtape.com].",
+ "extracted": "General Dynamics NASSCO-Norfolk | $20,971,962 | UNKNOWN | awardtape.com",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0111812,
+ "seconds": 7.404,
+ "error": null
+}

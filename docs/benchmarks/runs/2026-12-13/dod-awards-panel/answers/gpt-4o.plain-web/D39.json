@@ -1,0 +1,13 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The Department of Defense contract SPE1C127D0014 was awarded to Hardwick Tactical Corp., based in Mayaguez, Puerto Rico. The contract is valued at a maximum of $20,240,482. This firm-fixed-price, indefinite-delivery/indefinite-quantity contract covers the manufacturing and delivery of flame-resistant Intermediate Weather Outer Layer (IWOL) jackets for the Air Force, with a five-year ordering period ending November 11, 2031. The procurement was a competitive acquisition but received only one offer [highergov.com](https://www.highergov.com/news/hardwick-tactical-wins-20-million-air-force-iwol-6500205/) [awardtape.com](https://awardtape.com/awards/spe1c127d0014/).",
+ "extracted": "Hardwick Tactical Corp. | $20,240,482 | UNKNOWN | https://www.highergov.com/news/hardwick-tactical-wins-20-million-air-force-iwol-6500205/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.013664899999999999,
+ "seconds": 3.953,
+ "error": null
+}

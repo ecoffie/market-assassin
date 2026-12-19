@@ -1,0 +1,11 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Space Exploration Technologies Corp. (SpaceX) | $9,921,992 broad agency announcement contract, with options for up to a maximum $12,666,379 | 2026-11-10 | https://www.war.gov/News/Contracts/Contract/Article/4645969/contracts-for-nov-10-2026/",
+ "cost_usd": 0.053788,
+ "seconds": 5.719,
+ "error": null
+}

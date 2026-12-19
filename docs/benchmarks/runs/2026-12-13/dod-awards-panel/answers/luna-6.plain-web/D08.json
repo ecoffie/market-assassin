@@ -1,0 +1,13 @@
+{
+ "id": "D08",
+ "piid": "N0002427C2133",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Huntington Ingalls Inc.—Newport News Shipbuilding** won contract **N00024-27-C-2133**. The award is **$56,178,573**; if the option is exercised, the contract’s cumulative value would be **$91,142,608**. ([publicnow.com](https://www.publicnow.com/view/EFD9507D872F1AA2A98722A3E302651CE00D0810?utm_source=openai))",
+ "extracted": "Huntington Ingalls Inc.—Newport News Shipbuilding | $56,178,573 | UNKNOWN | https://www.publicnow.com/view/EFD9507D872F1AA2A98722A3E302651CE00D0810?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.021408575,
+ "seconds": 6.907,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Mehrs Global LLC | 26975174 USD | 2026-11-19 | https://www.publicnow.com/view/8C428E8B2D119CDA62C81C258D74E166A7FA373D",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.03144785,
+ "seconds": 7.73,
+ "error": null
+}

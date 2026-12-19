@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "So-Pak-Co, Inc | $65,541,000 | 2026-12-04 | [avocolab.com](https://www.avocolab.com/government-contracts/79064ac9947141b68b59f465ae7a8c3c)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0279595,
+ "seconds": 16.243,
+ "error": null
+}

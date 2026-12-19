@@ -1,0 +1,13 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Department of Defense contract **FA500427D0002** (also formatted as FA5004-27-D-0002) was won by **MilSup LLC**, a contractor based in Las Vegas / North Las Vegas, Nevada [awardtape.com](https://awardtape.com/awards/fa500427d0002/) [fedops.com](https://fedops.com/opportunities/9bde8a6860114ac6a68f451f063460ad).\n\nThe contract is a single-award, firm-fixed-price Indefinite Delivery/Indefinite Quantity (IDIQ) award with a **maximum ceiling of $25,000,000** [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/range-training-officer-rto-support-idiq-fa500426r0026). At the time of the December 1, 2026 award announcement, $15,000 was obligated [awardtape.com](https://awardtape.com/awards/fa500427d0002/). \n\nAwarded by the Department of the Air Force's 354th Contracting Squadron at Eielson Air Force Base, Alaska, the five-year contract runs through November 30, 2031, to provide Range Training Officer (RTO) support, multi-domain threat emulation, and weapons validation software for large-force exercises [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/range-training-officer-rto-support-idiq-fa500426r0026).",
+ "extracted": "MilSup LLC | 25000000 | 2026-12-01 | https://awardtape.com/awards/fa500427d0002/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0231907,
+ "seconds": 13.427,
+ "error": null
+}

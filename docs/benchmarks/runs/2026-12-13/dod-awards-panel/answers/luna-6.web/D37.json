@@ -1,0 +1,13 @@
+{
+ "id": "D37",
+ "piid": "SPE1C127D0003",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Burlington Industries LLC | 224373811 | 2026-11-10 | https://www.awardtape.com/contracts/2026-11-10",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0205905,
+ "seconds": 5.038,
+ "error": null
+}

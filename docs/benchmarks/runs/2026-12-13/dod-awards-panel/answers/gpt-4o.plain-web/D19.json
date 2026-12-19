@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Deloitte Financial Advisory Services LLP, based in Arlington, Virginia, won the Department of Defense contract W91CRB27DA001. The contract is valued at $37,490,565 [highergov.com](https://www.highergov.com/news/deloitte-wins-38-million-army-litigation-support-6496038/) [awardtape.com](https://awardtape.com/awards/w91crb27da001/).",
+ "extracted": "Deloitte Financial Advisory Services LLP | $37,490,565 | UNKNOWN | https://www.highergov.com/news/deloitte-wins-38-million-army-litigation-support-6496038/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0121359,
+ "seconds": 3.349,
+ "error": null
+}

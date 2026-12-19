@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Khotol Services Corporation** of Warrensburg, Missouri, won contract **W911SA-27-D-A002**, valued at **$15 million**. ([sam.gov](https://sam.gov/opp/f3941ed7bd4f46e5b5286f651a295943/view?utm_source=openai))\n\nThe Army contract covers repair, maintenance and minor construction for Army Reserve requirements. It is an indefinite-delivery, indefinite-quantity contract; funding will be determined with each order. ([ebs.publicnow.com](https://ebs.publicnow.com/view/A8D2CE9C1B14C23C3D162A902B1FE24257B105DE?utm_source=openai))",
+ "extracted": "Khotol Services Corporation | $15 million | UNKNOWN | https://sam.gov/opp/f3941ed7bd4f46e5b5286f651a295943/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.037935250000000004,
+ "seconds": 7.46,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Space Exploration Technologies Corp. | $9,921,992 | 2026-11-10 | https://www.awardtape.com/foia/?piid=FA240127C0001 ([awardtape.com](https://www.awardtape.com/foia/?piid=FA240127C0001&utm_source=openai))",
+ "cost_usd": 0.044475,
+ "seconds": 7.945,
+ "error": null
+}

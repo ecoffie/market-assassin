@@ -1,6 +1,7 @@
 import { kv } from '@vercel/kv';
 import { createHash } from 'crypto';
 import { SupabaseClient } from '@supabase/supabase-js';
+import type { AgenciesProvenance } from '@/lib/profile/agencies-provenance';
 
 const DEFAULT_PAGE_SIZE = 1000;
 const DEFAULT_MAX_AUDIENCE = 20000;
@@ -32,6 +33,7 @@ interface NotificationSettingsRow {
   psc_codes: string[] | null;
   keywords: string[] | null;
   agencies: string[] | null;
+  agencies_source?: AgenciesProvenance | string | null;
   location_states: string[] | null;
   briefings_enabled?: boolean | null;
   business_type?: string | null;
@@ -67,6 +69,7 @@ export interface BriefingAudienceUser {
   psc_codes: string[];
   keywords: string[];
   agencies: string[];
+  agencies_source?: AgenciesProvenance | string | null;
   location_states: string[];
   business_type?: string;
   business_description?: string;
@@ -333,13 +336,27 @@ async function fetchNotificationSettings(supabase: SupabaseClient): Promise<Noti
     // Users can still get PSC codes via NAICS crosswalk (see psc-crosswalk.ts)
     const { data, error } = await supabase
       .from('user_notification_settings')
-      .select('user_email, naics_codes, keywords, agencies, location_states, business_type, timezone, sms_enabled, phone_number, aggregated_profile, briefings_enabled')
+      .select('user_email, naics_codes, keywords, agencies, agencies_source, location_states, business_type, timezone, sms_enabled, phone_number, aggregated_profile, briefings_enabled')
       .eq('is_active', true)
       .eq('briefings_enabled', true)
       .order('user_email')
       .range(from, to);
 
     if (error) {
+      // Column-guard: if agencies_source migration has not been applied yet, retry the
+      // FULL query without agencies_source (never fall back to the minimal query that
+      // omits keywords/agencies).
+      if (error.message.includes('agencies_source')) {
+        const { data: noSourceData, error: noSourceError } = await supabase
+          .from('user_notification_settings')
+          .select('user_email, naics_codes, keywords, agencies, location_states, business_type, timezone, sms_enabled, phone_number, aggregated_profile, briefings_enabled')
+          .eq('is_active', true)
+          .eq('briefings_enabled', true)
+          .order('user_email')
+          .range(from, to);
+        if (!noSourceError) return (noSourceData || []) as NotificationSettingsRow[];
+        if (!noSourceError.message.includes('does not exist')) throw noSourceError;
+      }
       // Handle missing column gracefully
       if (error.message.includes('does not exist')) {
         console.warn('[rollout] Column missing in user_notification_settings, using minimal query');
@@ -409,6 +426,7 @@ function buildCandidate(
     psc_codes: string[];
     keywords: string[];
     agencies: string[];
+    agencies_source?: AgenciesProvenance | string | null;
     location_states: string[];
     timezone?: string;
     sms_enabled?: boolean;
@@ -431,6 +449,7 @@ function buildCandidate(
     psc_codes: mergedPsc,
     keywords: mergedKeywords,
     agencies: mergedAgencies,
+    agencies_source: next.agencies_source ?? existing?.agencies_source ?? null,
     location_states: mergedLocationStates,
     business_type: next.business_type || existing?.business_type,
     business_description: next.business_description || existing?.business_description,
@@ -479,6 +498,7 @@ export async function fetchBriefingAudienceCandidatesWithDrops(
       psc_codes: Array.from(new Set([...normalizeArray(row.psc_codes), ...aggregatedPsc])),
       keywords: Array.from(new Set([...normalizeArray(row.keywords), ...aggregatedKeywords])),
       agencies: Array.from(new Set([...normalizeArray(row.agencies), ...aggregatedAgencies])),
+      agencies_source: row.agencies_source ?? null,
       location_states: normalizeArray(row.location_states),
       business_type: row.business_type || undefined,
       business_description: row.business_description || undefined,

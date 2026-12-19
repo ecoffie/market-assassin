@@ -133,12 +133,12 @@ describe('callLLM: resolved chain per job', () => {
           "anthropic claude-haiku-4-5-20251001 {"max_tokens":2000,"temperature":0.3}",
           "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
           "groq openai/gpt-oss-120b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
-          "grok grok-3 {"max_tokens":2000,"temperature":0.3}",
+          "grok grok-4.3 {"max_tokens":2000,"temperature":0.3,"reasoning_effort":"none"}",
         ],
         "extraction": [
           "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
           "groq openai/gpt-oss-120b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
-          "grok grok-3 {"max_tokens":2000,"temperature":0.3}",
+          "grok grok-4.3 {"max_tokens":2000,"temperature":0.3,"reasoning_effort":"none"}",
         ],
         "reasoning": [
           "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
@@ -159,7 +159,7 @@ describe('callLLM: resolved chain per job', () => {
       [
         "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
         "groq openai/gpt-oss-120b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
-        "grok grok-3 {"max_tokens":2000,"temperature":0.3}",
+        "grok grok-4.3 {"max_tokens":2000,"temperature":0.3,"reasoning_effort":"none"}",
       ]
     `);
   });
@@ -212,7 +212,7 @@ describe('callLLM: resolved chain per job', () => {
       [
         "openai gpt-6-luna {"max_completion_tokens":4000,"reasoning_effort":"none"}",
         "groq openai/gpt-oss-120b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
-        "grok grok-3 {"max_tokens":2000,"temperature":0.3}",
+        "grok grok-4.3 {"max_tokens":2000,"temperature":0.3,"reasoning_effort":"none"}",
       ]
     `);
   });
@@ -225,7 +225,7 @@ describe('callLLM: resolved chain per job', () => {
     expect({ plain, sensitive }).toMatchInlineSnapshot(`
       {
         "plain": [
-          "grok grok-3 {"max_tokens":2000,"temperature":0.3}",
+          "grok grok-4.3 {"max_tokens":2000,"temperature":0.3,"reasoning_effort":"none"}",
           "groq openai/gpt-oss-20b {"max_tokens":3024,"reasoning_effort":"low","temperature":0.3}",
         ],
         "sensitive": [
@@ -262,7 +262,7 @@ describe('briefings: resolved chain per task', () => {
   it('Anthropic reached through BRIEFING_ANTHROPIC_API_KEY alone', async () => {
     expect(await briefingChain({ BRIEFING_ANTHROPIC_API_KEY: 'k' }, 'weekly')).toMatchInlineSnapshot(`
       [
-        "anthropic claude-sonnet-5-5 {"max_tokens":2548,"output_config":{"effort":"low"}}",
+        "anthropic claude-sonnet-5-5 {"max_tokens":3048,"output_config":{"effort":"low"}}",
       ]
     `);
   });
@@ -363,7 +363,7 @@ describe('call-site opt-ups: resolved chain per job (A3: moved from route litera
             "groq:openai/gpt-oss-120b",
           ],
           "proposal.chat": [
-            "openai:gpt-4o",
+            "openai:gpt-6.1-terra",
             "groq:openai/gpt-oss-20b",
             "groq:openai/gpt-oss-120b",
           ],

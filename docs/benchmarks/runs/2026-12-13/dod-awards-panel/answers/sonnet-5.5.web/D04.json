@@ -1,0 +1,11 @@
+{
+ "id": "D04",
+ "piid": "W9124D27CA001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "UNKNOWN | UNKNOWN | 2026-10-01 | https://www.war.gov/News/Contracts/Contract/Article/4616977/contracts-for-oct-1-2026/",
+ "cost_usd": 0.417104,
+ "seconds": 16.775,
+ "error": null
+}

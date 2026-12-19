@@ -1,0 +1,13 @@
+{
+ "id": "D03",
+ "piid": "N4008526C0029",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Seaward Marine Corporation | $15,264,000 | 2026-09-29 | https://bidbanana.com/contract/CNEGjIn7u9S4uuc1lEnq",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0103045,
+ "seconds": 5.308,
+ "error": null
+}

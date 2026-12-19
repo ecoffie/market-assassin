@@ -1,0 +1,11 @@
+{
+ "id": "D17",
+ "piid": "SPE60227D0456",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "cost_usd": 0.0001103,
+ "seconds": 1.376,
+ "error": null
+}

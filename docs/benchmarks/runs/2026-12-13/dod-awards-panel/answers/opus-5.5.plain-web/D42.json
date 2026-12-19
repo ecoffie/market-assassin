@@ -1,0 +1,13 @@
+{
+ "id": "D42",
+ "piid": "W912CH27DA111",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "General Dynamics Land Systems won it, for up to $332.5 million. General Dynamics Land Systems Inc., Sterling Heights, Michigan, was awarded a $332,500,000 cost-no-fee, cost-plus-fixed-fee, firm-fixed-price, indefinite-delivery/indefinite-quantity contract. The Department of War listed the award in its contract announcements for Nov. 18, 2026, and named Army Contracting Command, Detroit Arsenal, Michigan as the contracting activity.\n\n**Details:**\n- **Purpose:** The contract supports the Stryker vehicle family and covers vehicle fielding, deprocessing, new equipment training and field-level maintenance.\n- **Length:** It's a five-year contract running through 2031.\n- **Competition:** Three companies submitted bids, but the other bidders were not identified.\n- **How it works:** The Army will issue orders as required, with funding and work locations determined separately.\n- **Background:** The award comes as the 4th Infantry Division's 3rd Stryker Brigade at Fort Carson, Colorado, transitions from Abrams tanks and Bradley Fighting Vehicles to more than 300 Strykers.\n\nBecause this is an IDIQ contract, $332.5 million is the most the Army can spend through it. The amount actually paid depends on the orders it places.",
+ "extracted": "General Dynamics Land Systems Inc. | $332,500,000 | 2026-11-18 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.14924559999999998,
+ "seconds": 12.557,
+ "error": null
+}

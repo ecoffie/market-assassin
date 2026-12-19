@@ -1,0 +1,13 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Mehrs Global LLC** of Winter Springs, Florida, won contract **HTC71127DE117**. The announced award value was **$26,975,174**; the contract’s total potential value is about **$33.72 million**. ([publicnow.com](https://www.publicnow.com/view/8C428E8B2D119CDA62C81C258D74E166A7FA373D?utm_source=openai))",
+ "extracted": "Mehrs Global LLC | $26,975,174 | UNKNOWN | https://www.publicnow.com/view/8C428E8B2D119CDA62C81C258D74E166A7FA373D?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010690924999999999,
+ "seconds": 3.995,
+ "error": null
+}

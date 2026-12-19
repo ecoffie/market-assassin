@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "**Avum** won contract W519TC-27-C-A019. The award is valued at $61,053,453, and the funding agency is the Department of the Army. There were 6 offerors.\n\nThe contract is to sustain and modernize the Virtual Contracting Enterprise business intelligence suite. Army Contracting Command, Rock Island Arsenal, Illinois, is the contracting activity.",
+ "extracted": "Avum | 61053453 | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.07862670000000001,
+ "seconds": 5.366,
+ "error": null
+}

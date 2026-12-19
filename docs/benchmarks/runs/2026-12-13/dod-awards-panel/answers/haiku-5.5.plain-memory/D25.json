@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up that contract, and I don't have a record of it in my training data. I can tell you what the number suggests, though. The prefix W912QR is a DoD activity address code for an Army Corps of Engineers contracting office, and \"27\" in the fiscal-year position likely means FY2027, which may be too recent for my knowledge.\n\nTo find the awardee and amount, you can check:\n\n- **USAspending.gov**: Search by the contract number (PIID) to see the recipient, obligated amount, and award details.\n- **SAM.gov** (Contract Opportunities or Award Data): Lists solicitations and, for some awards, the contract details.\n- **FPDS.gov / FPDS-NG**: The federal system of record for procurement data. It has detailed award records, including vendor and dollar value.\n- **Defense.gov contract announcements**: Awards over $7.5 million are typically published daily, with the awardee and amount.\n\nIf you find the record and paste the details here, I can help you interpret them, such as the contract type, period of performance, or whether any modifications changed the value.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.000391,
+ "seconds": 4.801,
+ "error": null
+}

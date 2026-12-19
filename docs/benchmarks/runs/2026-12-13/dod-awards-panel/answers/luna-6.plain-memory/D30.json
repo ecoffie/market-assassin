@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an awardee or dollar amount for **FA8773-27-D-0001**. The “27” typically denotes fiscal year 2027, so the identifier may be for a future-year award—or may contain a typo. If you share where you found it, I can help check the reference.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0005756,
+ "seconds": 8.372,
+ "error": null
+}

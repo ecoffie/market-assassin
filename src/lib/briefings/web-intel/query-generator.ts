@@ -5,6 +5,7 @@
  * Implements PROMPT 7 from the Daily Briefings spec.
  */
 
+import { isTruncatedStop, reportTruncation } from '@/lib/llm/truncation';
 import { GeneratedQuery, WebIntelUserProfile } from './types';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
 import { GROQ_FAST_MODEL, groqChatParams } from '@/lib/llm/groq-models';
@@ -82,6 +83,13 @@ export async function generateSearchQueries(
       model: data.model || GROQ_MODEL,
       usage: data.usage,
     });
+
+    // Cut off at the token ceiling: the JSON array cannot parse and would yield zero queries. Use the fallback
+    // queries instead, as on any other failure (#2970).
+    if (isTruncatedStop(data.choices?.[0]?.finish_reason)) {
+      void reportTruncation({ site: 'web_intel.query_generator', tool: 'web_intel_query', provider: 'groq', model: data.model || GROQ_MODEL, handling: 'fallback', maxTokens: 1000 });
+      return generateFallbackQueries(userProfile);
+    }
 
     const queries = parseGeneratedQueries(content);
     console.log(`[QueryGen] Generated ${queries.length} queries`);

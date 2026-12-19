@@ -82,3 +82,24 @@ describe('mergeJudge', () => {
     expect(mergeJudge(det, judge({}), ['missed_facts']).hard.missed_facts.verdict).toBe('not_graded');
   });
 });
+
+describe('judgeRubricSha256: a hash of exactly what the judge is sent (W0-2a)', () => {
+  it('equals the hash of the system prompts and schemas judgeBenchmark actually sends', async () => {
+    const { judgeRubricSha256 } = await import('./benchmark-judge');
+    const client = fakeClient([{ facts: [] }, { checks: [], invented_entities: [] }]);
+    await judgeBenchmark({ ask: { answer: 'a', evidence: 'e' }, baseline: { answer: 'b', evidence: 'f' } }, { client, model: 'judge-x' });
+    expect(client.calls).toHaveLength(2);
+    const sent = client.calls.map((c) => ({ system: c.system as string, schema: (c.output_config as { format: { schema: unknown } }).format.schema }));
+    expect(judgeRubricSha256({ extract: sent[0], check: sent[1] })).toBe(judgeRubricSha256());
+  });
+
+  it('changes when any rubric text or schema changes', async () => {
+    const { judgeRubricSha256, JUDGE_RUBRIC } = await import('./benchmark-judge');
+    const r = JSON.parse(JSON.stringify(JUDGE_RUBRIC)) as typeof JUDGE_RUBRIC;
+    const base = judgeRubricSha256(r);
+    expect(base).toMatch(/^[0-9a-f]{64}$/);
+    expect(judgeRubricSha256({ ...r, extract: { ...r.extract, system: `${r.extract.system} ` } })).not.toBe(base);
+    expect(judgeRubricSha256({ ...r, check: { ...r.check, system: `${r.check.system}.` } })).not.toBe(base);
+    expect(judgeRubricSha256({ ...r, check: { ...r.check, schema: { ...r.check.schema, required: ['checks'] } } })).not.toBe(base);
+  });
+});

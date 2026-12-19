@@ -1,0 +1,13 @@
+{
+ "id": "D37",
+ "piid": "SPE1C127D0003",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Contract **SPE1C127D0003** (also formatted as `SPE1C1-27-D-0003`) was won by **Burlington Industries LLC**, based in Charlotte, North Carolina, for a maximum value of **$224,373,811** (approximately **$224.4 million**) [awardtape.com](https://awardtape.com/awards/spe1c127d0003/), [highergov.com](https://www.highergov.com/news/burlington-industries-wins-224-million-dla-contra-6500188/).\n\nKey details of the award include:\n* **Contract Type & Ceiling:** It is a five-year, fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) contract announced on November 10, 2026, with an ordering period ending November 9, 2031 [awardtape.com](https://awardtape.com/awards/spe1c127d0003/). The $224.4 million figure represents the maximum ordering ceiling rather than an upfront commitment to purchase the full amount [highergov.com](https://www.highergov.com/news/burlington-industries-wins-224-million-dla-contra-6500188/).\n* **Minimum & Initial Orders:** The overarching IDIQ carries a guaranteed minimum dollar value of **$3,060,893.14** (and a maximum quantity of 2,532,150 yards), and a subsequent delivery order (`SPE1C127F1061`) for **$4,552,800.00** was awarded on December 10, 2026, for 120,000 yards of serge cloth [cleat.ai](https://www.cleat.ai/government/contracts/cloth-serge-zufx).\n* **Scope & Agency:** Awarded by Defense Logistics Agency (DLA) Troop Support in Philadelphia, the contract covers serge, elastique, tropical, heather charcoal, and dark blue uniform cloth for the U.S. Air Force and U.S. Space Force [awardtape.com](https://awardtape.com/awards/spe1c127d0003/).",
+ "extracted": "Burlington Industries LLC | $224,373,811 | 2026-11-10 | https://awardtape.com/awards/spe1c127d0003/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0216231,
+ "seconds": 11.583,
+ "error": null
+}

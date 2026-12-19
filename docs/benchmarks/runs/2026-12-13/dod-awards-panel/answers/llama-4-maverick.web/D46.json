@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Parsons Government Services Inc. | 29,754,691 | 2026-11-20 | https://awardtape.com/awards/fa880627cb003/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0077454,
+ "seconds": 2.268,
+ "error": null
+}

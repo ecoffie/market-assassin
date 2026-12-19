@@ -1,0 +1,11 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "TKTMJ, Inc. | 42398851 | 2026-11-10 | https://www.war.gov/News/Contracts/Contract/Article/4645969/contracts-for-nov-10-2026/",
+ "cost_usd": 0.176556,
+ "seconds": 9.395,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up that contract. I don't have access to federal procurement databases, and I don't want to guess at a vendor or dollar amount.\n\nYou can find it quickly in these public sources:\n\n- **USAspending.gov**: Search for the contract number \"FA825227DB001\" in the award search bar. It shows the recipient, total obligated amount, award dates, and funding agency.\n- **FPDS (Federal Procurement Data System)**: The official source for DoD contract transaction data. You can search by PIID (the contract number). Some records are now accessible through SAM.gov's contract data pages.\n- **SAM.gov**: Useful for finding the vendor's registration details once you have the name.\n\nWhen you look at the record, check whether the amount is the **base value**, the **current obligated amount**, or the **ceiling** (maximum potential value), since these can differ a lot. Also note that the \"DB\" portion of the number may indicate a task or delivery order under a larger contract, so the parent contract could show a different total.\n\nIf you paste the details from the record here, I can help you interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003525,
+ "seconds": 4.223,
+ "error": null
+}

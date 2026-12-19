@@ -1,0 +1,13 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up that contract. I don't have access to federal procurement databases, and I may not have information on an award this recent.\n\nThe number itself does tell you something. Reading it as the standard PIIN format, N00024 is the contracting activity code for Naval Sea Systems Command (NAVSEA), 26 is the fiscal year (FY2026), C is the contract type (definitive contract), and 5207 is the serial number. So it's likely a NAVSEA award from fiscal 2026.\n\nTo find the awardee and amount, you can search the number on:\n\n- **USAspending.gov**: Enter the contract number to see the recipient, obligated amount, and award history.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for contract action reports, including the vendor, total value, and modifications.\n- **SAM.gov**: Shows contract opportunities and award notices, sometimes with the awardee.\n- **defense.gov/News/Contracts**: DoD publishes daily announcements for awards over $7.5 million, which include the company name, location, and dollar value.\n\nIf you tell me the awardee or amount you find, or share the contract documents, I can help you interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0004209,
+ "seconds": 4.321,
+ "error": null
+}

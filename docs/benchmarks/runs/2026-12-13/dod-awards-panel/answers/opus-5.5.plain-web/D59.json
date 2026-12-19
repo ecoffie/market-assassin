@@ -1,0 +1,13 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Let me try a search of DoD contract announcements.Contract W912CH-27-D-A015 went to **Seiler** for **about $17.5 million**. It covers M2A2 aiming circles, which are optical tools used to aim howitzers.\n\n- **Award date:** It was in the Department of War (formerly DoD) contract announcements for Dec. 2, 2026.\n- **What it buys:** The M2A2 aiming circle lets crews orient howitzers when GPS is jammed.\n- **Length:** Orders can be placed through 2034.\n- **Contracting office:** Army Contracting Command, Detroit Arsenal, Michigan.\n- **Bids:** Only two companies bid. One analyst said that shows how thin the precision optics base has become.\n\nThe $17.5 million is a rounded figure from a news write-up and is described as an estimate. The search results don't show the exact dollar amount, the contract type, or Seiler's full company name and location. The original announcement on war.gov (\"Contracts for Dec. 2, 2026\") has all of that. Unit prices and quantities haven't been released yet. They should show up once the first delivery orders are placed.",
+ "extracted": "Seiler | $17.5 million | 2026-12-02 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.10429580000000001,
+ "seconds": 10.703,
+ "error": null
+}

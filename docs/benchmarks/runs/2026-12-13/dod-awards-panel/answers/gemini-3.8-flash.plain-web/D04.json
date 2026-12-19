@@ -1,0 +1,13 @@
+{
+ "id": "D04",
+ "piid": "W9124D27CA001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **W9124D27CA001** was awarded to **Choctaw Premier Services LLC** for **$22.8 million** [awardtape.com](https://awardtape.com/contracts/2026-10-01/). \n\nThe contract was awarded by the U.S. Army for Transition Assistance Program (TAP) services in support of the Army Human Resources Command [awardtape.com](https://awardtape.com/contracts/2026-10-01/).",
+ "extracted": "Choctaw Premier Services LLC | $22.8 million | 2026-10-01 | https://awardtape.com/contracts/2026-10-01/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0107458,
+ "seconds": 7.347,
+ "error": null
+}

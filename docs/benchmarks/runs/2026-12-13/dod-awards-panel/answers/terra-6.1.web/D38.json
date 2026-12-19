@@ -1,0 +1,11 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "TKTMJ, Inc. | $42,398,851 | 2026-11-10 | https://www.war.gov/News/Contracts/Contract/Article/4645969/contracts-for-nov-10-2026/ ([publicnow.com](https://www.publicnow.com/view/425463F840A96F2E543BFF20171BDBC1CF538C62?utm_source=openai))",
+ "cost_usd": 0.063142,
+ "seconds": 10.603,
+ "error": null
+}

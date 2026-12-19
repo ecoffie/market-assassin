@@ -1,0 +1,13 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **W912LR27CA001** was won by **Sustech LLC** (located in Trujillo Alto, Puerto Rico) on October 16, 2026 [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/invitation-for-bid-army-national-guard-military-construction-engineeringhousing-maintenance-shop-camp-santiago-salinas-pr-w912lr27ca001), [awardtape.com](https://awardtape.com/awards/w912lr27ca001/).\n\nDepending on whether you are looking at the obligated/awarded line items or the total award value listed in federal notice records, two figures are reported for the contract amount:\n* **$16,017,438.00:** According to the official award notice text and the defense contract release, this is the amount awarded and obligated at award for Contract Line Item 0001 and Option Line Items 1001, 1003, and 1005–1007 [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/invitation-for-bid-army-national-guard-military-construction-engineeringhousing-maintenance-shop-camp-santiago-salinas-pr-w912lr27ca001), [awardtape.com](https://awardtape.com/awards/w912lr27ca001/).\n* **$17,467,183.00:** This is the total contract award figure recorded in the SAM.gov award metadata [avocolab.com](https://www.avocolab.com/government-contracts/3adde6af79594779981c5c9ed3d92de1), [pragmonica.com](https://pragmonica.com/opportunities/engineering-housing-maintenance-shop-construction-at-camp-sa-241ba7bd).\n\nThe contract was awarded by the Department of the Army (National Guard Bureau) as a Total Small Business set-aside for an Engineering/Housing Maintenance Shop construction project for the Puerto Rico Army National Guard at Camp Santiago in Salinas, Puerto Rico, with work expected to be completed by October 15, 2028 [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/invitation-for-bid-army-national-guard-military-construction-engineeringhousing-maintenance-shop-camp-santiago-salinas-pr-w912lr27ca001), [awardtape.com](https://awardtape.com/awards/w912lr27ca001/).",
+ "extracted": "Sustech LLC | $16,017,438.00 | 2026-10-16 | https://govtribe.com/opportunity/federal-contract-opportunity/invitation-for-bid-army-national-guard-military-construction-engineeringhousing-maintenance-shop-camp-santiago-salinas-pr-w912lr27ca001",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0254657,
+ "seconds": 15.822,
+ "error": null
+}

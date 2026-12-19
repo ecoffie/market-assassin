@@ -27,3 +27,10 @@ describe('costOf — every model Ask Mindy can route to is priced (unpriced = $0
     for (const m of ['gpt-6.1-terra', 'gpt-6-luna', 'gpt-4o-mini']) expect(costOf(m, { prompt_tokens: 20_000, completion_tokens: 300 })).toBeGreaterThan(0);
   });
 });
+
+describe('costOf — grok-4.3 (the pinned callLLM grok slot)', () => {
+  it('prices grok-4.3 at its own rate, not the older grok row', () => {
+    // 1M input + 1M output at $1.25 / $2.50 per million.
+    expect(costOf('grok-4.3', M)).toBeCloseTo(3.75, 6);
+  });
+});

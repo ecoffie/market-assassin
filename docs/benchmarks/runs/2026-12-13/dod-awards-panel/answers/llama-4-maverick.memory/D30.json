@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "memory",
+ "answer": "General Dynamics Information Technology Inc | 480000000 | 2023-02-24 | https://sam.gov/opp/7d2dfb9c255a4ee4a689df6f0b7f9ede/view",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00007133,
+ "seconds": 1.371,
+ "error": null
+}

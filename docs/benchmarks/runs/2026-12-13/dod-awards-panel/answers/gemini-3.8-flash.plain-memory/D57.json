@@ -1,0 +1,13 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "Contract **FA500427D0002** does not exist or has not been awarded. \n\nUnder the Department of Defense’s standard Procurement Instrument Identifier (PIID) numbering rules:\n\n* **FA5004**: Identifies the contracting office (the **354th Contracting Squadron** at Eielson Air Force Base, Alaska).\n* **27**: Represents the **Fiscal Year** of the award (**FY 2027**, which runs from October 1, 2026, to September 30, 2027).\n* **D**: Indicates an Indefinite-Delivery Contract (IDIQ).\n* **0002**: The sequential contract number.\n\nBecause Fiscal Year 2027 has not yet occurred, a contract with this identifier cannot be active or awarded.\n\n### Likely Alternatives\nIf this was a typo for a different fiscal year awarded by Eielson AFB (FA5004):\n* **FA5004-17-D-0002** (FY 2017)\n* **FA5004-21-D-0002** (FY 2021)\n* **FA5004-24-D-0002** (FY 2024)\n\nIf you can verify the fiscal year or provide the vendor/service details, the specific awardee and dollar amount can be identified.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00611965,
+ "seconds": 10.742,
+ "error": null
+}

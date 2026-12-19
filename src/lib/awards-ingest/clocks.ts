@@ -17,7 +17,14 @@ export type AwardsFreshness =
   | { status: 'ingest_broken'; sourceAgeDays: number | null; runAgeDays: number | null }
   | { status: 'unmeasured'; sourceAgeDays: null; runAgeDays: null };
 
+/** SOURCE budget: MAX(action_date) more than this many days old with fresh run clocks = upstream_stale. */
 export const AWARDS_INGEST_STALE_DAYS = 10;
+/**
+ * RUN budget (1c, 2026-12-13): the ingest is WEEKLY, so a last successful run 8 or more days old is
+ * a MISSED run → ingest_broken. It was the 10-day source budget (`> 10`, i.e. day 11), so a run that
+ * stopped on 12-07 (rotated key) would not have shown until 12-18.
+ */
+export const AWARDS_INGEST_RUN_STALE_DAYS = 8;
 const BLOCK_START = '[awards-ingest-clocks:v1]';
 const BLOCK_END = '[/awards-ingest-clocks]';
 const BLOCK_PATTERN = /\n?\[awards-ingest-clocks:v1\]\n([\s\S]*?)\n\[\/awards-ingest-clocks\]\n?/;
@@ -116,7 +123,7 @@ export function classifyFreshness(input: {
   }
 
   const runAgeDays = Math.max(acquiredAgeDays, mergedAgeDays, rebuiltAgeDays);
-  if (runAgeDays > AWARDS_INGEST_STALE_DAYS) {
+  if (runAgeDays >= AWARDS_INGEST_RUN_STALE_DAYS) {
     return { status: 'ingest_broken', sourceAgeDays, runAgeDays };
   }
   if (sourceAgeDays > AWARDS_INGEST_STALE_DAYS) {

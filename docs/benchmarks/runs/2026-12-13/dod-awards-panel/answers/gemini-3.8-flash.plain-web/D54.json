@@ -1,0 +1,13 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "**Liburdi Turbine Services, LLC** won DoD contract FA812127DB001 [matchawards.com](https://matchawards.com/dept_of_defense/posts/117754707192531198). \n\nThe contract was awarded for **$9,267,777.23** (approximately $9.3 million) by the U.S. Department of the Air Force for the repair of TF33 1st Stage Turbine Nozzle Vanes [matchawards.com](https://matchawards.com/dept_of_defense/posts/117754707192531198), [highergov.com](https://www.highergov.com/news/liburdi-turbine-services-wins-9-million-air-force-6502869/).",
+ "extracted": "Liburdi Turbine Services, LLC | $9,267,777.23 | UNKNOWN | https://matchawards.com/dept_of_defense/posts/117754707192531198",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010315850000000001,
+ "seconds": 6.814,
+ "error": null
+}

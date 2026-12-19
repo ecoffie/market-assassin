@@ -1,0 +1,13 @@
+{
+ "id": "D33",
+ "piid": "W912HP27FA004",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Enviremedial Services Inc. | $19,562,841 | 2026-11-05 | https://awardtape.com/awards/w912hp27fa004/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.009886,
+ "seconds": 3.643,
+ "error": null
+}

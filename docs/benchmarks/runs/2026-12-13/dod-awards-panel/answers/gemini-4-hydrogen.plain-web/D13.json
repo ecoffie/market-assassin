@@ -1,0 +1,13 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Department of Defense contract **N6600127D0006** (also formatted as **N66001-27-D-0006**) was won by **Lockheed Martin Corp., Rotary and Mission Systems** (based in Littleton, Colorado) for a maximum value of **$88,560,319** [awardtape.com](https://awardtape.com/awards/n6600127d0006/).\n\nKey details of the award, which was announced on October 26, 2026, include:\n* **Contract Structure & Value:** It is a sole-source, cost-plus-fixed-fee, indefinite-delivery/indefinite-quantity (IDIQ) contract [defensewarroom.com](https://defensewarroom.com/2026/10/26/navy-radiant-mercury-contract-lockheed-martin/). The **$88,560,319** figure represents the contract's maximum ceiling value, while the Navy has guaranteed a minimum order of **$50,000** [defensewarroom.com](https://defensewarroom.com/2026/10/26/navy-radiant-mercury-contract-lockheed-martin/).\n* **Purpose:** The award supports the **Radiant Mercury** program, covering the production, installation, program management, maintenance, modernization, sustainment, logistics, and training for Radiant Mercury General Service Cross Domain Solution systems [forth.news](https://www.forth.news/lists/dod/CgRZPSvF4UVuTm8Uc3jyu).\n* **Contracting Activity & Timeline:** Awarded by the Naval Information Warfare Center (NIWC) Pacific in San Diego, California, the contract carries a three-year ordering period from October 20, 2026, through October 19, 2029 [defensewarroom.com](https://defensewarroom.com/2026/10/26/navy-radiant-mercury-contract-lockheed-martin/).",
+ "extracted": "Lockheed Martin Corp., Rotary and Mission Systems | $88,560,319 | 2026-10-26 | https://awardtape.com/awards/n6600127d0006/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0197921,
+ "seconds": 18.844,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "SOPAKCO Inc. | 65541000 | 2026-12-04 | https://www.war.gov/News/Contracts/Contract/Article/4669283/contracts-for-dec-4-2026/",
+ "cost_usd": 0.18643,
+ "seconds": 13.199,
+ "error": null
+}

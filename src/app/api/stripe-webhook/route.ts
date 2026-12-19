@@ -40,6 +40,8 @@ import { fetchActivePurchases, listSubscriptionsForPerson } from '@/lib/billing/
 import { ADVOCATE_REGISTRY_UNAVAILABLE, advocateStatus } from '@/lib/mindy/advocate-accounts';
 import { ensureNotificationSettings } from '@/lib/onboarding/ensure-notification-settings';
 import { grantPaidBriefingClassification } from '@/lib/billing/grant-briefing-classification';
+import { growthAgentStripeHook } from '@/lib/growth-agents/stripe-hook';
+import { shouldRecordTrialStarted, recordTrialStarted } from '@/lib/signup-events';
 
 // Webhook secrets
 const liveWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET || '';
@@ -156,6 +158,10 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
 
   console.log(`Stripe webhook: ${event.type} (test: ${isTestMode})`);
 
+  // Growth agents (Phase 1): queue failed-payment recovery, close it on payment, alert a human on cancel clicks.
+  // Inert unless GROWTH_AGENT_QUEUE='on'; never throws, so it cannot change a billing outcome.
+  if (supabase) await growthAgentStripeHook(event, stripe, supabase);
+
   // ── ASYNC PAYMENT SETTLED. A delayed payment method (ACH, bank debit, some wallets)
   // completes the checkout session with payment_status 'unpaid' and settles LATER.
   // handleMcpCreditTopup correctly refuses to grant on that unpaid event — which would
@@ -212,12 +218,15 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
     // team and process the checkout as normal. Never cancel, link or merge: we cannot know which subscription the
     // person wants to keep (Eric, 2026-11-30), and different emails are separate customers. Fails safe: a lookup error
     // is logged and the checkout proceeds.
+    // Typed by assertion: it is assigned inside the closure below, which control-flow narrowing cannot see.
+    let checkoutSub = null as Stripe.Subscription | null;
     if (session.mode === 'subscription' && session.subscription) {
       try {
         const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
         // Bounded: the whole lookup (retrieve + every customer/subscription list) gets DUPLICATE_TRIAL_CHECK_TIMEOUT_MS.
         const dup = await withCheckTimeout((async () => {
           const newSub = await stripe.subscriptions.retrieve(subId);
+          checkoutSub = newSub;
           return detectDuplicateTrial(email, newSub, {
             listSubscriptionsForEmail: (e) => listSubscriptionsForPerson(stripe, { endedSub: newSub, emails: [e] }),
           });
@@ -239,6 +248,28 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
         }
       } catch (dupErr) {
         console.error('[stripe-webhook] duplicate-trial check threw (processing normally):', dupErr);
+      }
+    }
+
+    // trial_started — the bottom of the free→trial funnels (scorecard levers 9 & 10), the top of trial→paid.
+    // Every Mindy Pro/Team trial starts through a subscription Checkout, so this is where it is counted. It sits
+    // BEFORE the purchase dedupe below, so a Stripe redelivery reaches it too; the recorder is idempotent on the
+    // subscription id (one row per trial) and never throws. Non-fatal: it never changes the billing outcome.
+    // Test-mode events (test signing secret, or livemode === false) are skipped so test checkouts never
+    // land in the production funnel (signup_events has no live/test column).
+    if (!isTestMode && event.livemode !== false && session.mode === 'subscription' && session.subscription) {
+      try {
+        const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
+        const sub = checkoutSub ?? await stripe.subscriptions.retrieve(subId);
+        if (isMindyAppSubscription(sub) && shouldRecordTrialStarted(sub)) {
+          const customerId = typeof session.customer === 'string' ? session.customer : session.customer?.id ?? null;
+          await recordTrialStarted(
+            { email, subscriptionId: sub.id, customerId, trialStart: sub.trial_start, trialEnd: sub.trial_end, source: 'stripe_checkout' },
+            supabase ? { db: supabase } : {},
+          );
+        }
+      } catch (trialEventErr) {
+        console.error('[stripe-webhook] trial_started event failed (non-fatal):', trialEventErr);
       }
     }
 

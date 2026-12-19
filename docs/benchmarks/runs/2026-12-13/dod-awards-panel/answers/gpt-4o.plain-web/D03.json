@@ -1,0 +1,13 @@
+{
+ "id": "D03",
+ "piid": "N4008526C0029",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Seaward Marine Corporation won the Department of Defense contract N4008526C0029. The contract is valued at $15,264,000 [avocolab.com](https://www.avocolab.com/government-contracts/428c1382f6e047c7aa68100f69bf6ef6) [bidbanana.com](https://bidbanana.com/contract/CNEGjIn7u9S4uuc1lEnq) [awardtape.com](https://awardtape.com/awards/n4008526c0029/).",
+ "extracted": "Seaward Marine Corporation | $15,264,000 | UNKNOWN | https://www.avocolab.com/government-contracts/428c1382f6e047c7aa68100f69bf6ef6",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0121155,
+ "seconds": 2.94,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't verify this one. I don't have a record of contract N0001926C0112, and I can't look up live databases.\n\nWhat I can tell you from the number itself:\n\n- **N00019** is the contracting office code for the Naval Air Systems Command (NAVAIR) in Patuxent River, Maryland. It handles major aircraft programs such as the F-35, P-8, CH-53K, and E-2D.\n- **26** would normally indicate fiscal year 2026.\n- **C** indicates a contract, as opposed to a purchase order or other instrument.\n- **0112** is the sequence number.\n\nBecause it's a recent award, it is likely beyond my knowledge, and I don't want to guess at an awardee or dollar amount.\n\n**Places to check:**\n1. **Defense.gov daily contract announcements** (defense.gov/News/Contracts). Awards over $7.5 million are posted there, and the contract number is usually listed.\n2. **SAM.gov** (contract awards and FPDS data).\n3. **USAspending.gov**, which lets you search by award ID (PIID) and shows the recipient and obligated amounts.\n4. **FPDS.gov** (Federal Procurement Data System) for detailed contract records.\n\nIf you find the announcement and paste it here, I can help explain it, such as the contract type, the work, the locations, and the funding. Awards under the announcement threshold may not appear on Defense.gov, so USAspending is the best bet in that case.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0048764,
+ "seconds": 4.874,
+ "error": null
+}

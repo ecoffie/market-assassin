@@ -1,0 +1,13 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "The contract **M67854-26-D-5110** was awarded to **Keysight Technologies Inc.** [envzone.com](https://envzone.com/award-record/keysight-technologies-wins-11-4m-marine-corps-idiq-for-microwave-radio-test-sets/)\n\n### Key Contract Details:\n* **Contractor:** Keysight Technologies Inc. (Colorado Springs, Colorado) [envzone.com](https://envzone.com/award-record/keysight-technologies-wins-11-4m-marine-corps-idiq-for-microwave-radio-test-sets/)\n* **Contract Value:** **$11,376,546** (approximately **$11.4 million**) [envzone.com](https://envzone.com/award-record/keysight-technologies-wins-11-4m-marine-corps-idiq-for-microwave-radio-test-sets/)\n* **Contracting Activity:** Marine Corps Systems Command (Quantico, Virginia) [envzone.com](https://envzone.com/award-record/keysight-technologies-wins-11-4m-marine-corps-idiq-for-microwave-radio-test-sets/)\n* **Scope:** Calibration, repair, operations and maintenance support, and procurement of new units for the Microwave Radio Test Sets (MRTS) [envzone.com](https://envzone.com/award-record/keysight-technologies-wins-11-4m-marine-corps-idiq-for-microwave-radio-test-sets/)\n* **Structure:** Firm-fixed-price, sole-source, indefinite-delivery/indefinite-quantity (IDIQ) contract with an ordering period running through September 2030 [envzone.com](https://envzone.com/award-record/keysight-technologies-wins-11-4m-marine-corps-idiq-for-microwave-radio-test-sets/)",
+ "extracted": "Keysight Technologies Inc. | $11,376,546 | UNKNOWN | https://envzone.com/award-record/keysight-technologies-wins-11-4m-marine-corps-idiq-for-microwave-radio-test-sets/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.01005275,
+ "seconds": 5.298,
+ "error": null
+}

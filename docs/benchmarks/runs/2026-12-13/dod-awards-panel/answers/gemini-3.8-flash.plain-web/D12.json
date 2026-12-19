@@ -1,0 +1,13 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Federal contract **W912LR27CA001** was awarded to **SUSTECH, LLC** (based in Trujillo Alto, Puerto Rico) [govtribe.com].\n\n* **Awardee:** SUSTECH, LLC [govtribe.com]\n* **Award Amount:** \n  * The initial award covering Contract Line Item 0001 and Option Line Items 1001, 1003, and 1005–1007 was **$16,017,438.00** [govtribe.com].\n  * The total contract value (including potential maximum value / full obligations) is recorded at **$17,467,183.00** [avocolab.com, govtribe.com].\n\n**Project Details:**\n* **Awarding Agency:** Department of the Army / Puerto Rico Army National Guard [govtribe.com]\n* **Project Scope:** Military construction of an Engineering/Housing Maintenance Shop at Camp Santiago in Salinas, Puerto Rico (under solicitation IFB W912LR26BA002) [govtribe.com].",
+ "extracted": "SUSTECH, LLC | $16,017,438.00 | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0098876,
+ "seconds": 5.443,
+ "error": null
+}

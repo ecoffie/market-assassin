@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Wright Tool Co. LLC | 9718553 | 2026-10-30 | https://awardtape.com/awards/w912ch26ca092/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0077738,
+ "seconds": 1.9,
+ "error": null
+}

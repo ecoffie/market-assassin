@@ -1,0 +1,11 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "google/gemini-4-neon",
+ "served_model": "google/gemini-4-neon",
+ "arm": "web",
+ "answer": "Sustech LLC | $17,467,183 ($16,017,438.00 per notice text) | 2026-10-16 | [avocolab.com](https://www.avocolab.com/government-contracts/3adde6af79594779981c5c9ed3d92de1)",
+ "cost_usd": 0.052117,
+ "seconds": 25.763,
+ "error": null
+}

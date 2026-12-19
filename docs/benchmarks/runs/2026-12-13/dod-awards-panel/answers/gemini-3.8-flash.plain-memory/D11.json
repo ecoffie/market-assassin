@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of a Department of Defense contract with the identifier **N0001927D1006** (or **N00019-27-D-1006**). \n\nIn the standard DoD Procurement Instrument Identifier (PIID) format:\n* **N00019** designates the contracting activity: **Naval Air Systems Command (NAVAIR)**.\n* **27** designates the Fiscal Year of the award: **Fiscal Year 2027**.\n* **D** indicates an **Indefinite Delivery Contract / IDIQ**.\n* **1006** is the sequential identifier.\n\nBecause Fiscal Year 2027 is in the future, this contract has not been awarded. \n\nIf this was a typo for an existing contract from a different fiscal year (such as FY17, FY21, or FY24), please double-check the year digits or provide the vendor or program name, and I can look up the correct award details.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00739265,
+ "seconds": 14.457,
+ "error": null
+}

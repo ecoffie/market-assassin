@@ -1,0 +1,13 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find any record of contract FA500427D0002 in my search results, so I can't tell you the awardee or the amount.\n\nThe number looks like an Air Force Procurement Instrument Identifier. The \"D\" in the fourth group usually marks an indefinite-delivery vehicle, so the listed value may be a ceiling rather than the amount actually obligated. Several databases should have the award:\n\n- **USAspending.gov** lets you search by award ID and shows the recipient and obligated amounts.\n- **FPDS.gov** is the official source for DoD contract action reports. Its search can filter by PIID, and a PIID search for the number may show the awardee and value.\n- **SAM.gov** publishes contract award data, and its Contract Awards reports are available to the public.\n- **HigherGov** tracks federal contracts and lets you enter the contract ID into the search bar at the top of the page.\n\nIf you can't find it there, the DoD daily contract announcements on defense.gov or the contracting office named in the award record would be the next places to check. Note that the number may be mistyped, and the search tools I used don't index every database directly, so the live databases are your most reliable option.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.023347200000000002,
+ "seconds": 7.419,
+ "error": null
+}

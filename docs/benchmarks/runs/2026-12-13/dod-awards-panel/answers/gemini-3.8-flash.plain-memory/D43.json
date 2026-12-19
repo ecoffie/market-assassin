@@ -1,0 +1,13 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is **no record of an awarded DoD contract with the identifier HTC71127DE117**. \n\nUnder the Department of Defense Procurement Instrument Identifier (PIID) system (DFARS 204.16):\n\n* **HTC711:** Identifies the contracting agency as the **U.S. Transportation Command (USTRANSCOM)**, Directorate of Acquisition at Scott AFB, Illinois.\n* **27:** Designates the **Fiscal Year** of issuance/award (which corresponds to **FY 2027**, a future date). \n* **D:** Designates an **Indefinite-Delivery Contract** (IDIQ/Requirements).\n* **E117:** Represents the sequential award identifier.\n\nBecause Fiscal Year 2027 has not occurred, this contract number cannot exist as an active or historical award. \n\nIf you are looking for an existing USTRANSCOM contract, it is likely a typo for an earlier fiscal year (e.g., **HTC711-17-D-...**, **HTC711-21-D-...**, or **HTC711-22-D-...**). Please verify the contract number and provide the corrected identifier or vendor name.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00754615,
+ "seconds": 16.141,
+ "error": null
+}

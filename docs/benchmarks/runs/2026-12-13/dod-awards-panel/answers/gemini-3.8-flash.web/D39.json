@@ -1,0 +1,13 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Hardwick Tactical Corp. | $20,240,482 | 2026-11-12 | https://awardtape.com/awards/spe1c127d0014/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0098545,
+ "seconds": 3.462,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "Parsons Government Services Inc. of Centreville, Virginia, won contract FA8806-27-C-B003. The number you gave, FA880627CB003, is that same number without the hyphens. The value is a $29,754,691 firm-fixed price undefinitized contract ceiling for Integrated Solutions for Situational Awareness.\n\n- **Scope:** The contract covers the full range of technical sustainment and programmatic support needed to deliver and maintain operational capabilities across multiple security domains and classification levels.\n- **Location and schedule:** Work will be performed in Los Angeles, California, and is expected to be finished by Nov. 9, 2027.\n- **Award type:** It was a sole source acquisition.\n- **Funding at award:** $1,125,000 in fiscal 2026 research, development, test and evaluation funds.\n- **Contracting activity:** The Space Systems Command, Los Angeles Air Force Base, California.\n- **Award date:** It was awarded on Oct. 28, 2026. It appeared in the Nov. 20, 2026 Defense Department contract announcements.\n\nThe $29.75 million is the ceiling on an undefinitized contract, so the final negotiated value could differ. Only $1.125 million was obligated at award.",
+ "extracted": "Parsons Government Services Inc. | $29,754,691 | 2026-10-28 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.07307040000000001,
+ "seconds": 8.385,
+ "error": null
+}

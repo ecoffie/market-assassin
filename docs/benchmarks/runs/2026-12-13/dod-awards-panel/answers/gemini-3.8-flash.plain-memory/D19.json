@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of an awarded Department of Defense contract with the identifier **W91CRB27DA001**. \n\nIn DoD procurement numbering (PIID format):\n* **W91CRB** represents the Army Contracting Command – Aberdeen Proving Ground (ACC-APG).\n* The two digits immediately following the contracting office code (**27**) denote the **Fiscal Year** in which the contract is awarded (FY 2027). \n\nBecause Fiscal Year 2027 has not occurred yet, this contract does not exist in public defense procurement databases (such as SAM.gov, USAspending.gov, or the DoD daily contract releases). \n\nIt is likely a typo. If you meant a different year (such as **W91CRB-17-...**, **W91CRB-21-...**, or **W91CRB-22-...**), please double-check the number and provide the corrected identifier.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0039492,
+ "seconds": 10.764,
+ "error": null
+}

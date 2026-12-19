@@ -1,0 +1,13 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Space Exploration Technologies Corp. (SpaceX)** won contract **FA2401-27-C-0001** for **$9,921,992**, with options bringing the maximum value to **$12,666,379**.\n\nAwarded on November 9, 2026, the contract covers a risk-reduction study of SpaceX’s Plug and Play Laser, or *Plaser*. ([publicnow.com](https://www.publicnow.com/view/425463F840A96F2E543BFF20171BDBC1CF538C62?utm_source=openai))",
+ "extracted": "Space Exploration Technologies Corp. (SpaceX) | $9,921,992 | 2026-11-09 | https://www.publicnow.com/view/425463F840A96F2E543BFF20171BDBC1CF538C62?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.03351175,
+ "seconds": 7.826,
+ "error": null
+}

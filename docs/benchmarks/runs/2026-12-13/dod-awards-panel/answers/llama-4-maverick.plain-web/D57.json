@@ -1,0 +1,13 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "MilSup LLC won the Department of Defense (DoD) contract FA500427D0002 for $25,000,000. The contract is for Range Training Officer (RTO) support and multi-domain threat emulation, among other services, and was awarded by the Department of the Air Force on December 1, 2026 [avocolab.com](https://www.avocolab.com/government-contracts/9bde8a6860114ac6a68f451f063460ad).",
+ "extracted": "MilSup LLC | $25,000,000 | 2026-12-01 | https://www.avocolab.com/government-contracts/9bde8a6860114ac6a68f451f063460ad",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0078378,
+ "seconds": 4.034,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "MilSup LLC | $25,000,000 | 2026-12-01 | https://govtribe.com/opportunity/federal-contract-opportunity/range-training-officer-rto-support-idiq-fa500426r0026",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.010924,
+ "seconds": 5.078,
+ "error": null
+}

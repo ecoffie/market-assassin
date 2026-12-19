@@ -2,6 +2,7 @@
 // Uses Grok AI to generate oversight-grounded pain points for federal agencies
 // Preserves existing hand-written pain points and only generates for gaps
 
+import { isTruncatedStop, LlmTruncatedError, reportTruncation } from '@/lib/llm/truncation';
 import { AgencyOversightContext, formatOversightContextForPrompt } from './federal-oversight-data';
 import { safeParseJSON } from './safe-parse-json';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
@@ -61,6 +62,13 @@ async function callGrokForPainPoints(prompt: string, systemPrompt: string): Prom
     model: data.model || GROK_MODEL,
     usage: data.usage,
   });
+  // Cut off at the token ceiling: the line-by-line fallback parser would store quoted fragments and a cut-off last
+  // item. A failure instead, as on any other API error, so nothing partial is stored (#2970).
+  if (isTruncatedStop(data.choices?.[0]?.finish_reason)) {
+    const model = data.model || GROK_MODEL;
+    void reportTruncation({ site: 'pain_point_gen', tool: 'pain_point_gen', provider: 'grok', model, handling: 'dropped', maxTokens: 2000 });
+    throw new LlmTruncatedError('pain_point_gen', 'grok', model);
+  }
   return data.choices[0].message.content;
 }
 

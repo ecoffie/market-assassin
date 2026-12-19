@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't verify who won W912QR27CA002 or its value. I don't have a record of that contract number, and I don't want to guess.\n\n- **Prefix:** W912QR is the DoDAAC for the U.S. Army Corps of Engineers, Louisville District.\n- **Year:** The \"27\" would normally mean fiscal year 2027, which starts October 2026. That may be after my knowledge cutoff, or the number may have a typo.\n- **Format:** Standard PIIDs look like W912QR-YY-T-NNNN, with a letter for the instrument type, such as C for a contract, and a four-character serial number. \"CA002\" is a little unusual, so check how the number was written.\n\nYou can look it up in these places:\n1. **USAspending.gov:** Search the award ID (PIID) to see the recipient, obligated amount, and dates.\n2. **FPDS.gov (Federal Procurement Data System):** Search by PIID for the full contract action report.\n3. **SAM.gov:** Contract Opportunities shows the solicitation and award notice, and Contract Data shows award details.\n4. **defense.gov/News/Contracts:** DoD posts daily announcements for awards over $7.5 million.\n\nIf you can share the vendor name, project description, or an award notice, I can help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.008623200000000001,
+ "seconds": 8.188,
+ "error": null
+}

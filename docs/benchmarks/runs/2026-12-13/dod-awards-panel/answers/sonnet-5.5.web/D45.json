@@ -1,0 +1,11 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Applied Research Associates | 65510000 | 2026-11-20 | https://pulse2.com/applied-research-associates-receives-65-5-million-air-force-safety-research-contract/",
+ "cost_usd": 0.06917,
+ "seconds": 5.72,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Parsons Government Services Inc. won the Department of Defense contract FA880627CB003 for $29,754,691. The contract is for Integrated Solutions for Situational Awareness (ISSA) and was awarded by the U.S. Space Force's Space Systems Command on October 28, 2026, as a sole-source, firm-fixed-price undefinitized contract [highergov.com](https://www.highergov.com/news/parsons-wins-30-million-space-force-issa-sustainm-6501122/).",
+ "extracted": "Parsons Government Services Inc. | $29,754,691 | 2026-10-28 | https://www.highergov.com/news/parsons-wins-30-million-space-force-issa-sustainm-6501122/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0078658,
+ "seconds": 4.507,
+ "error": null
+}

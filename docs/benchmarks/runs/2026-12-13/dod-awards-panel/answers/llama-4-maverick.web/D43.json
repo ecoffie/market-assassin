@@ -1,0 +1,11 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Mehrs Global LLC | 26975174 | 2026-11-19 | https://awardtape.com/awards/htc71127de117/",
+ "cost_usd": 0.00782535,
+ "seconds": 1.831,
+ "error": null
+}

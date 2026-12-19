@@ -1,0 +1,11 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Liburdi Turbine Services LLC | 9267777 | 2026-11-30 | https://www.war.gov/News/Contracts/Contract/Article/4661220/contracts-for-nov-30-2026/",
+ "cost_usd": 0.121084,
+ "seconds": 6.689,
+ "error": null
+}

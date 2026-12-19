@@ -1,0 +1,13 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**SUSTECH LLC**, of Trujillo Alto, Puerto Rico, won contract W912LR27CA001 on October 16, 2026. The award notice states that the base item and specified option items were awarded for **$16,017,438**. ([sam.gov](https://sam.gov/opp/3adde6af79594779981c5c9ed3d92de1/view?utm_source=openai))\n\nThe same notice separately lists the **total contract value, including all options, as $17,467,183**. The project is for an engineering and housing maintenance shop at Camp Santiago in Salinas, Puerto Rico. ([sam.gov](https://sam.gov/opp/3adde6af79594779981c5c9ed3d92de1/view?utm_source=openai))",
+ "extracted": "SUSTECH LLC | $16,017,438 | 2026-10-16 | https://sam.gov/opp/3adde6af79594779981c5c9ed3d92de1/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.01936415,
+ "seconds": 6.508,
+ "error": null
+}

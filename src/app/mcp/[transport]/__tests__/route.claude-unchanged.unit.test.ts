@@ -70,7 +70,7 @@ describe('Claude/general MCP endpoint — unchanged', () => {
     // exactly what main lists — same names, same order — whatever that count is
     expect(tools.map((t) => t.name)).toEqual(mcpRegistrationList().map((e) => e.name));
     expect(tools.map((t) => t.name)).toEqual(listPublicMcpTools().map((t) => (t as { function: { name: string } }).function.name));
-    // the three tools dropped from the ChatGPT 15 are still public here
+    // the ChatGPT surface now lists this same public catalog (2026-12-14); the Claude registry copy stays untouched
     for (const n of ['search_contractors', 'search_federal_events', 'get_award_detail']) expect(reg.has(n), n).toBe(true);
     for (const t of tools) {
       const e = reg.get(String(t.name))!;
@@ -88,7 +88,7 @@ describe('Claude/general MCP endpoint — unchanged', () => {
     const before = JSON.stringify((await list()).map((t) => [t.name, t.inputSchema]));
     // Build the ChatGPT registration (applies CHATGPT_PARAM_COPY) — must not leak into the full endpoint.
     const { chatgptRegistrationList } = await import('@/lib/mcp/chatgpt-profile');
-    expect(chatgptRegistrationList()).toHaveLength(15);
+    expect(chatgptRegistrationList()).toHaveLength(listPublicMcpTools().length);
     const tools = await list();
     expect(JSON.stringify(tools.map((t) => [t.name, t.inputSchema]))).toBe(before);
 

@@ -1,0 +1,13 @@
+{
+ "id": "D56",
+ "piid": "W9115127DA002",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find any record for contract number W9115127DA002 in my search results, so I can't tell you the awardee or the amount.\n\nYou can look it up directly:\n\n- **USAspending.gov** is the official open data source for federal spending. Searching the contract number there should show the recipient and award amount if the record is published.\n- **FPDS.gov** (the Federal Procurement Data System) is the original government source for contract action reports. Its ezSearch tool can search by contract number (PIID).\n- **SAM.gov** contract award data also covers actions of $10,000 or more, but it requires a free account to access.\n\nIf the contract is recent, the record may not be public yet. DoD's award data can be withheld for 90 days after signing, and access to that restricted data requires a special role in the contract data system. If you tell me the awarding office or approximate award date, I can search again with that context.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.011373900000000001,
+ "seconds": 5.356,
+ "error": null
+}

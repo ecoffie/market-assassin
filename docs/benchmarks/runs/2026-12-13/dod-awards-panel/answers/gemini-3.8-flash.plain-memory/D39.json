@@ -1,0 +1,13 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "...`, the \"27\" indicates **Fiscal Year 2027**. Since FY 2027 has not yet occurred, **no such contract has been awarded**.\n    *   **Potential Typos:**\n        *   **SPE1C1-17-D-0014 (FY 2017):** If '2' was mistyped for '1' (adjacent keys):\n            *   Mention DLA Troop Support FY17 contract awards.\n        *   **SPE1C1-21-D-0014 (FY 2021) / SPE1C1-24-D-0014:** Mention potential OCR/transcription errors (e",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0150961,
+ "seconds": 31.35,
+ "error": null
+}

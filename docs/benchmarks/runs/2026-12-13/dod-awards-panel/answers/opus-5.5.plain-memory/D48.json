@@ -1,0 +1,13 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have reliable information on contract **SPE4A727D0010**, so I can't tell you the awardee or value without risking a made-up answer.\n\n**What the number indicates (standard DoD contract numbering):**\n- **SPE4A7**: the issuing office, a Defense Logistics Agency (DLA) code. The SPE4A prefix is associated with DLA Aviation.\n- **27**: the fiscal year of award, which would be FY2027. That may be later than my training data covers, which is likely why I have no record of it.\n- **D**: an indefinite-delivery contract, typically an IDIQ.\n- **0010**: the serial number.\n\n**Where to look it up:**\n1. **Defense.gov Contract Announcements** (defense.gov/News/Contracts): DoD publishes daily announcements of awards of $7.5 million or more, listing the contractor, value, and contract number. Search the number there.\n2. **USASpending.gov**: search the award ID (try it with and without hyphens, e.g., SPE4A7-27-D-0010) to see the recipient, obligated amounts, and ceiling value.\n3. **SAM.gov**: contract award data, which has replaced the legacy FPDS search interface.\n4. **DLA Public Affairs or DLA Aviation**: for details not in public databases.\n\nNote that IDIQ contracts usually report a **maximum or ceiling value**, which can differ greatly from the amount actually obligated, so check which figure you need.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0162032,
+ "seconds": 9.232,
+ "error": null
+}

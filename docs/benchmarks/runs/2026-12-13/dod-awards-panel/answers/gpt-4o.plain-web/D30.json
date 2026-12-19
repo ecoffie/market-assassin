@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Computer World Services Corp. won the Department of Defense contract FA877327D0001. The value of the contract is approximately $33.8 million [highergov.com](https://www.highergov.com/news/computer-world-services-wins-34-million-air-force-6497226/), [awardtape.com](https://awardtape.com/awards/fa877327d0001/).",
+ "extracted": "Computer World Services Corp. | approximately $33.8 million | UNKNOWN | https://www.highergov.com/news/computer-world-services-wins-34-million-air-force-6497226/, https://awardtape.com/awards/fa877327d0001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0122187,
+ "seconds": 3.421,
+ "error": null
+}

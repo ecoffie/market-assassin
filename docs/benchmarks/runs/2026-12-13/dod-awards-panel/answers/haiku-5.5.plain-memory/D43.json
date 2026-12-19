@@ -1,0 +1,13 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up federal contract records, so I can't tell you the awardee or amount for HTC71127DE117. You can find it in these public databases:\n\n- **USAspending.gov**: Search the contract number in the award search. It shows the recipient, obligated amount, award dates, and funding agency.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for contract action reports, including the base amount, total value with options, and competition details.\n- **SAM.gov**: Useful for looking up the awardee's registration and business information once you have the name.\n- **defense.gov contract announcements**: DoD publishes daily awards over $7.5 million, so this helps if the contract is large.\n\nThe prefix \"HTC711\" appears to be a Defense Health Agency contracting office code, so this is probably a DHA (military health) procurement, but confirm that in the award record.\n\nIf you paste the details from one of these sources, I can help you interpret them, such as distinguishing the base value from the ceiling value or explaining the contract type.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0004303,
+ "seconds": 4.772,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have a reliable record of that contract, and I'd rather not guess at an awardee or dollar amount.\n\n**What I can tell from the number**\n- The prefix **SPE8E3** is a DLA (Defense Logistics Agency) Troop Support buying activity code. SPE is DLA's contracting prefix, and I believe SPE8E is its Construction & Equipment supply chain, though I'm not certain.\n- The **\"D\"** in the middle normally marks an indefinite-delivery contract, such as an IDIQ.\n- The year digits look off. A standard number would read like SPE8E3-20-D-0002, with a two-digit fiscal year. \"27\" would be a future fiscal year, so there may be a typo or a transposed digit.\n\n**How to look it up**\n1. **USASpending.gov**: search the award ID. It shows the recipient, obligated amount, and potential value.\n2. **FPDS.gov** (Federal Procurement Data System): search the PIID for full contract details.\n3. **SAM.gov**: contract opportunities and awards, plus entity details.\n4. **defense.gov/News/Contracts**: awards of $7.5M or more are announced daily, and the announcements often cite the contract number.\n5. **DLA Troop Support**: you can contact their public affairs or FOIA office.\n\nIf you paste the details you find, or confirm the exact number, I can help interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0095087,
+ "seconds": 8.262,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Hardwick Tactical Corp. | 20,240,482 | 2026-11-12 | [awardtape.com](https://awardtape.com/awards/spe1c127d0014/)",
+ "cost_usd": 0.0126175,
+ "seconds": 2.165,
+ "error": null
+}

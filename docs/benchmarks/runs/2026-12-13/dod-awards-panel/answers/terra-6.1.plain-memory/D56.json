@@ -1,0 +1,13 @@
+{
+ "id": "D56",
+ "piid": "W9115127DA002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or value of **W9115127DA002** from the information available to me.\n\nThe identifier indicates a fiscal year 2027 indefinite-delivery contract. You can search the number on [USAspending.gov](https://www.usaspending.gov/) for the recipient and reported award value; the contract ceiling and amount obligated may differ.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | https://www.usaspending.gov/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0027791,
+ "seconds": 11.472,
+ "error": null
+}

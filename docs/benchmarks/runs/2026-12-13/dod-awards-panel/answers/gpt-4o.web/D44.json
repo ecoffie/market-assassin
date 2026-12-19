@@ -1,0 +1,11 @@
+{
+ "id": "D44",
+ "piid": "W912EP27FA003",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Parsons Government Services Inc. | 45,728,493 | 2026-11-19 | [awardtape.com](https://awardtape.com/contracts/2026-11-19/)",
+ "cost_usd": 0.0118975,
+ "seconds": 1.564,
+ "error": null
+}

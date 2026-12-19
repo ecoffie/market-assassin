@@ -1,0 +1,13 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**AHNTECH Inc.**, of Los Altos, California, won contract **FA2823-27-D-0002** with a **$30 million ceiling**. The Air Force obligated $1,000 at the time of award. ([ebs.publicnow.com](https://ebs.publicnow.com/view/305B5B861727292F57039D1149EDFAB4A0E333F2?utm_source=openai))\n\nThe contract covers maintenance and repair of relocatable facilities at Eglin Air Force Base and associated locations. ([ebs.publicnow.com](https://ebs.publicnow.com/view/305B5B861727292F57039D1149EDFAB4A0E333F2?utm_source=openai))",
+ "extracted": "AHNTECH Inc. | $30 million ceiling | UNKNOWN | https://ebs.publicnow.com/view/305B5B861727292F57039D1149EDFAB4A0E333F2?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.04445665,
+ "seconds": 8.209,
+ "error": null
+}

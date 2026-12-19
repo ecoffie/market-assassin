@@ -4,7 +4,7 @@
  *   npm run eval -- --list
  *   npm run eval -- --suite ask-mindy-routing --compare            # vs evals/baselines/ask-mindy-routing.json
  *   npm run eval -- --suite ask-mindy-routing --record-baseline    # on main only: writes the baseline (date + SHA)
- *   npm run eval -- --suite ask-mindy --host <preview> --email <TEST account> --token <MI token> \
+ *   npm run eval -- --suite ask-mindy --host <preview> --email <TEST account> --token-file <0600 file> \
  *       --configs current,terra-low,luna-low,luna-medium [--runs 3] [--only r10:R1,comp:C3] [--budget-usd 10] [--judge]
  *   npm run eval -- --suite mcp-find-replay --snapshot old.json [--classification cls.json]   # db suites need .env.local
  *   npm run eval -- --suite verify-oracles | recompete-parity
@@ -30,12 +30,16 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execSync } from 'node:child_process';
 import { suiteRegistry } from '../../src/lib/evals/registry';
-import { runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker, suiteRunFingerprint } from '../../src/lib/evals/harness';
+import { runSuite, summarize, summaryMarkdown, summaryFileJson, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker, suiteRunFingerprint } from '../../src/lib/evals/harness';
 import type { Baseline, SuiteContext, SuiteRun } from '../../src/lib/evals/types';
 import { historyRow, appendHistory, historyPath } from '../../src/lib/evals/history';
 import { deployedShaFor } from '../../src/lib/evals/deployed-sha';
+import { numberFlag, readTokenFile, recordBaselineRefusal, fillEvalEnv } from '../../src/lib/evals/cli-args';
 
 const argv = process.argv.slice(2);
+// The judge key, judge model and test-account token come from the repo-root .env.local when the shell lacks them, so a
+// judged run does not need them exported by hand. Only those keys are read; a value already in the env wins.
+if (existsSync('.env.local')) { const filled = fillEvalEnv(readFileSync('.env.local', 'utf8')); if (filled.length) console.error(`eval: took ${filled.join(', ')} from .env.local`); }
 const arg = (k: string, d?: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
 const flag = (k: string) => argv.includes(`--${k}`);
 const die = (m: string, code = 2): never => { console.error(m); process.exit(code); };
@@ -64,9 +68,16 @@ if (postDeploy) {
   only = new Set([...(only ?? allowed)].filter((id) => allowed.has(id)));
   if (!only.size) die('--only selects no case from the post-deploy subset');
 }
-const budget = Number(arg('budget-usd', suite.kind === 'model' ? '10' : '0'));
+// Strict numeric flags (rule 7): a missing value, NaN or a negative number exits 2 instead of running with a silent default.
+const num = (r: { value: number | undefined } | { error: string }) => ('error' in r ? die(r.error) : r.value);
+const budget = num(numberFlag(argv, 'budget-usd', { fallback: suite.kind === 'model' ? 10 : 0, min: 0 }))!;
 const configs = (arg('configs') ?? arg('config') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-const runs = arg('runs') ? Number(arg('runs')) : undefined;
+const runs = num(numberFlag(argv, 'runs', { integer: true, min: 1 }));
+// Every --record-baseline check runs BEFORE any paid call: a refused baseline must not spend the budget first.
+if (flag('record-baseline')) {
+  const refusal = recordBaselineRefusal({ configs: configs.length, only, postDeploy, postDeployCases: suite.postDeploy?.cases.length ?? null });
+  if (refusal) die(refusal);
+}
 let sha: string | null = null;
 try { sha = execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { sha = null; }
 // Q13: a dirty tree does not match its SHA. null = could not be read (unknown, never "clean").
@@ -80,6 +91,14 @@ if (suite.kind === 'model' && !(budget > 0)) die('a model suite needs --budget-u
 // --snapshot/--classification for mcp-find-replay, --judge for the Ask Mindy benchmark judge.
 const suiteArgs: Record<string, string | undefined> = {};
 argv.forEach((a, i) => { if (a.startsWith('--')) suiteArgs[a.slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : 'true'; });
+// --token-file <path>: the token from an owner-only (0600) file, so it never sits on a command line or in chat.
+if (arg('token-file')) {
+  if (arg('token')) die('use --token or --token-file, not both');
+  const t = readTokenFile(arg('token-file')!);
+  if ('error' in t) die(t.error);
+  suiteArgs.token = (t as { token: string }).token;
+  delete suiteArgs['token-file'];
+}
 suiteArgs.token ??= process.env.MI_AUTH_TOKEN;
 suiteArgs.bypass ??= process.env.VERCEL_PROTECTION_BYPASS;
 
@@ -110,10 +129,12 @@ for (const config of configs.length ? configs : [null]) {
   const cleanTag = rawTag.replace(/[^A-Za-z0-9._-]+/g, '_');
   const fileTag = cleanTag === rawTag ? cleanTag : `${cleanTag}-${createHash('sha256').update(rawTag).digest('hex').slice(0, 8)}`;
   writeFileSync(join(outDir, `run-${fileTag}.json`), JSON.stringify(run, null, 2));
-  writeFileSync(join(outDir, `summary-${fileTag}.json`), JSON.stringify({ ...summarize(run), fingerprint: run.fingerprint }, null, 2));
+  // Suite extras (Ask Mindy: longest output per model and step, #3331) go after the existing summary keys.
+  const extra = suite.runReport?.(config) ?? null;
+  writeFileSync(join(outDir, `summary-${fileTag}.json`), JSON.stringify(summaryFileJson(summarize(run), run.fingerprint, extra?.json), null, 2));
   // Q14: every run appends one PUBLIC row to evals/history/<suite>.jsonl (opt out with --no-history).
   if (!flag('no-history')) { const hp = historyPath(process.cwd(), name); appendHistory(hp, historyRow(run, { runSpendUsd: suite.kind === 'model' && spend.unmeasuredCalls() === unmeasuredBefore ? spend.spentUsd() - spentBefore : null })); console.log(`history: +1 row → ${hp}`); }
-  console.log(summaryMarkdown(summarize(run), run.fingerprint) + '\n');
+  console.log(summaryMarkdown(summarize(run), run.fingerprint) + (extra?.lines.length ? `\n${extra.lines.join('\n')}` : '') + '\n');
   if (run.stopped) { console.warn(`STOPPED: ${run.stopped}`); break; }
 }
 if (suite.kind === 'model') console.log(`estimated spend $${spend.spentUsd().toFixed(4)}`);
@@ -122,8 +143,10 @@ const baselinePath = join('evals', 'baselines', `${name}.json`);
 let exit = results.some((r) => r.stopped) ? 3 : 0;
 
 if (flag('record-baseline')) {
+  // Arguments were checked before the run (recordBaselineRefusal); a run that produced no result writes nothing.
   if (results.length !== 1) die('--record-baseline takes one config');
-  if (only && !(postDeploy && suite.postDeploy && only.size === suite.postDeploy.cases.length)) die('--record-baseline records the whole suite: drop --only');
+  // A stopped run graded only part of the suite (budget, unmeasured cost, provider quota): never a reference.
+  if (results[0].stopped) die(`--record-baseline: not written, the run stopped (${results[0].stopped})`, 3);
   // A baseline is the reference for everyone: it should come from a clean checkout of origin/main.
   try {
     const dirty = execSync('git status --porcelain --untracked-files=no', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();

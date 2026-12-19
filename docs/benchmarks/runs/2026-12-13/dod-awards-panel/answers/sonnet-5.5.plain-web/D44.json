@@ -1,0 +1,13 @@
+{
+ "id": "D44",
+ "piid": "W912EP27FA003",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find who won contract W912EP27FA003 or its value. Searching the exact contract number returned nothing. The general searches only turned up the SAM.gov and USAspending.gov home and search pages, which don't list this award.\n\nThe number itself tells you a little. The \"W912EP\" prefix is the U.S. Army Corps of Engineers, Jacksonville District, as far as I recall. The \"27\" suggests fiscal year 2027, which started October 1, 2026. \"FA\" usually marks a firm-fixed-price order or award, and I'm less sure of that. The award is probably recent.\n\nThere are a few reasons it may not be public yet:\n- **DoD delay:** SAM.gov holds back DoD contract data for 90 days after signing. Anything signed in the last three months may not appear yet.\n- **Announcement threshold:** Defense.gov only announces awards of $7.5 million or more, so a smaller award won't show up there.\n- **Indexing:** USAspending and FPDS can lag behind the actual award date.\n\nTo look it up yourself:\n1. Search the PIID on **USAspending.gov** (Advanced Search or Keyword Search).\n2. Search **SAM.gov** under Contract Awards. You need a free login.gov account. Federal users with a contract data role can see the 90-day DoD data.\n3. If it's a dredging contract, check the USACE **DQM** contracts list (dqm.usace.army.mil/contracts).\n4. Check the daily contract announcements at **defense.gov/News/Contracts**.\n\nIf you tell me where you saw the number, such as a solicitation, a news item or a modification, I can help narrow it down.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.06546919999999999,
+ "seconds": 8.509,
+ "error": null
+}

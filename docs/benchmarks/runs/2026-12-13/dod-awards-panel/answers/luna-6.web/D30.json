@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Computer World Services Corp. | 33842284 | 2026-11-04 | https://awardtape.com/awards/fa877327d0001/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.020661775,
+ "seconds": 9.398,
+ "error": null
+}

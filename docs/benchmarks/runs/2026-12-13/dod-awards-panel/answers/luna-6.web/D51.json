@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "RTX Corp., Pratt & Whitney Military Engines | 1606190091 | 2025-11-28 | https://www.war.gov/News/Contracts/Contract/Article/4344447/contracts-for-nov-28-2025/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0321828,
+ "seconds": 13.069,
+ "error": null
+}

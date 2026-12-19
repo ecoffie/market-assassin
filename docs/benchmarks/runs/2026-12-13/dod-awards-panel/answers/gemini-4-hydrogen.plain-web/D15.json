@@ -1,0 +1,13 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Contract **W912HN27CA003** (also formatted as **W912HN-27-C-A003**) was awarded to **Advon Corp.** of Tallahassee, Florida, for **$22,301,940** (approximately $22.3 million) [highergov.com](https://www.highergov.com/news/advon-wins-22-million-robins-afb-air-traffic-cont-6495585/) [awardtape.com](https://awardtape.com/awards/w912hn27ca003/). \n\nAnnounced on October 28, 2026, the firm-fixed-price contract was issued by the U.S. Army Corps of Engineers' Savannah District to construct a new air traffic control tower and supporting infrastructure at Robins Air Force Base, Georgia, with an estimated completion date of October 5, 2029 [highergov.com](https://www.highergov.com/news/advon-wins-22-million-robins-afb-air-traffic-cont-6495585/) [awardtape.com](https://awardtape.com/awards/w912hn27ca003/).",
+ "extracted": "Advon Corp. | $22,301,940 | 2026-10-28 | https://www.highergov.com/news/advon-wins-22-million-robins-afb-air-traffic-cont-6495585/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0168318,
+ "seconds": 8.221,
+ "error": null
+}

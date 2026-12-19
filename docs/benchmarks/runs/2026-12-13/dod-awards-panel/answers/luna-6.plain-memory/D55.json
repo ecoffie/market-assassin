@@ -1,0 +1,13 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an awardee or amount for **N00019-27-C-1006** from the information available to me. The **“27” typically indicates fiscal year 2027**, so the award may not yet have been announced. Check the exact number in **USAspending.gov** or the Department of Defense contract announcements for the confirmed winner and value.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.000539,
+ "seconds": 10.291,
+ "error": null
+}

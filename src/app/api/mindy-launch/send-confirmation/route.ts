@@ -24,6 +24,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sendMindyLaunchConfirmationEmail } from '@/lib/mindy/launch-confirmation-email';
 import { EmailOutcomeUnknownError } from '@/lib/send-email';
+import { scheduleMindyDayRegistered } from '@/lib/signup-events';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -51,6 +52,12 @@ export async function POST(request: NextRequest) {
   if (!email) {
     return NextResponse.json({ error: 'email is required' }, { status: 400 });
   }
+
+  // mindy_day_registered — the top of the lead-magnet→trial funnel (scorecard lever 10). This route
+  // is the first server-side signal on this side that a Mindy Day registration happened: the external
+  // funnels project calls it right after recording the lead. Fire-and-forget: never changes the response.
+  // Idempotent on email, so a retried call writes one row, not many.
+  scheduleMindyDayRegistered(email, { name: body.name?.trim() || null, gets_zoom: body.getsZoom ?? null });
 
   let outcome;
   try {

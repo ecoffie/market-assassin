@@ -31,7 +31,7 @@ function getStripe(): Stripe | null {
 }
 
 export async function POST(request: NextRequest) {
-  let body: { email?: string; returnUrl?: string; billedTo?: string } = {};
+  let body: { email?: string; returnUrl?: string; billedTo?: string; subscriptionId?: string } = {};
   try { body = await request.json(); } catch { /* empty body ok */ }
 
   const email = String(body.email || request.nextUrl.searchParams.get('email') || '')
@@ -76,8 +76,29 @@ export async function POST(request: NextRequest) {
         { status: 403 }
       );
     }
-    const candidates = billedTo ? [billedTo] : linked;
-    const { customer } = await resolvePreferredLinkedCustomer(stripe, candidates);
+    // A named subscription (the past-due banner) opens the portal on the customer that OWNS it: several Stripe
+    // customers can share one address, and the preferred one may not hold the flagged plan. Its customer's email
+    // must be linked to this user, the same ownership rule as billedTo.
+    const subscriptionId = String(body.subscriptionId || '').trim();
+    let customer: { id: string } | null = null;
+    if (subscriptionId) {
+      if (!/^sub_[A-Za-z0-9]{6,64}$/.test(subscriptionId)) {
+        return NextResponse.json({ success: false, error: 'Invalid subscriptionId' }, { status: 400 });
+      }
+      const sub = await stripe.subscriptions.retrieve(subscriptionId, { expand: ['customer'] });
+      const owner = sub.customer as Stripe.Customer | Stripe.DeletedCustomer;
+      const ownerEmail = 'deleted' in owner && owner.deleted ? '' : ((owner as Stripe.Customer).email || '').trim().toLowerCase();
+      if (!ownerEmail || !linked.includes(ownerEmail)) {
+        return NextResponse.json(
+          { success: false, error: 'Forbidden: that subscription is not billed to an address linked to this account' },
+          { status: 403 }
+        );
+      }
+      customer = { id: owner.id };
+    } else {
+      const candidates = billedTo ? [billedTo] : linked;
+      customer = (await resolvePreferredLinkedCustomer(stripe, candidates)).customer;
+    }
     if (!customer) {
       return NextResponse.json(
         { success: false, error: 'No billing account found for this email. If you just subscribed, give it a minute and retry.' },

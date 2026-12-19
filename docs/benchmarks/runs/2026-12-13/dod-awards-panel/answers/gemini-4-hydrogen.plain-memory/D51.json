@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-memory",
+ "answer": "I cannot verify who won DoD contract **N0001926C0112** or the contract amount. I do not have access to live web search or federal procurement databases, and I do not have reliable information on this specific contract in my knowledge base.\n\nBased on the DoD contract numbering format, **N0001926C0112** indicates a definitive contract (`C`) issued by **Naval Air Systems Command (NAVAIR)** (`N00019`) in **Fiscal Year 2026** (`26`), which began on October 1, 2025.\n\nTo find the exact awardee and dollar amount, you can search the contract number directly on:\n* **USASpending.gov** (Contract Award search)\n* **SAM.gov** (Contract Data / Contract Opportunities)\n* **Defense.gov** (DoD Daily Contract Announcements)",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0061281,
+ "seconds": 6.25,
+ "error": null
+}

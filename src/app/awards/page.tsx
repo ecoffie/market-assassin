@@ -25,6 +25,8 @@ import { formatCompanyName as fmtCompanyName } from '@/lib/format-name';
 import { formatMoneyCompact as fmtMoney } from '@/lib/format-money';
 import { recipientSlug } from '@/lib/bigquery/recipients';
 import { awardHref, servableAwardIds } from '@/lib/seo/award-links';
+import { wrongCompanyContractorSlugs } from '@/lib/seo/contractor-wrong-company-links';
+import { confirmedDeadContractorSlugs } from '@/lib/seo/contractor-links';
 
 const SITE_URL = 'https://getmindy.ai';
 
@@ -82,6 +84,18 @@ export default async function AwardsLanding() {
     throw new SeoTemporarilyUnavailableError('awards landing: award lists not materialized');
   }
   const servableAwards = await servableAwardIds([...largest, ...latest].map((a) => a.award_id));
+
+  // Gate contractor links. Two independent checks, both fail OPEN on cold caches and KV errors:
+  // - dead: a slug confirmed to have no profile renders as plain text instead of a 404 link
+  //   (contractor-links.ts);
+  // - wrong company: a recipient CONFIRMED to redirect to a contractor page named after a
+  //   DIFFERENT company (accenture-federal-services-llc -> the Novetta page) renders as plain
+  //   text, because a link label must match the page it lands on (contractor-wrong-company-links.ts).
+  const contractorSlugs = [...largest, ...latest].map((a) => recipientSlug(a.recipient_name));
+  const [deadContractors, wrongCompany] = await Promise.all([
+    confirmedDeadContractorSlugs(contractorSlugs),
+    wrongCompanyContractorSlugs(contractorSlugs),
+  ]);
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -223,12 +237,21 @@ export default async function AwardsLanding() {
               <tr key={a.award_id} className="hover:bg-(--mp-wash)">
                 <td className="px-4 py-3 text-(--mp-body) whitespace-nowrap">{fmtDate(a.action_date)}</td>
                 <td className="px-4 py-3 max-w-[16rem]">
-                  <Link
-                    href={`/contractors/${recipientSlug(a.recipient_name)}`}
-                    className="text-(--mp-ink) hover:text-(--mp-navy-hover) truncate block"
-                  >
-                    {fmtCompanyName(a.recipient_name)}
-                  </Link>
+                  {deadContractors.has(recipientSlug(a.recipient_name)) ||
+                  wrongCompany.has(recipientSlug(a.recipient_name)) ? (
+                    // Confirmed 404, or confirmed to land on a sibling company's page: keep the
+                    // honest label, drop the link (contractor-links.ts, contractor-wrong-company-links.ts).
+                    <span className="text-(--mp-ink) truncate block">
+                      {fmtCompanyName(a.recipient_name)}
+                    </span>
+                  ) : (
+                    <Link
+                      href={`/contractors/${recipientSlug(a.recipient_name)}`}
+                      className="text-(--mp-ink) hover:text-(--mp-navy-hover) truncate block"
+                    >
+                      {fmtCompanyName(a.recipient_name)}
+                    </Link>
+                  )}
                   {servableAwards.has(a.award_id) ? (
                     // Crawlable award page, linked only when it can serve (see award-links.ts).
                     <Link href={awardHref(a.award_id)} className="text-xs text-(--mp-muted) hover:text-(--mp-navy-hover)">

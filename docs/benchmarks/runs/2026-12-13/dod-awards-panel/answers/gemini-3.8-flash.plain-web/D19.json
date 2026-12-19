@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **W91CRB-27-D-A001** (or W91CRB27DA001) was awarded to **Deloitte Financial Advisory Services LLP** (Arlington, Virginia) for **$37,490,565** (approximately $37.5 million) [highergov.com](https://www.highergov.com/news/deloitte-wins-38-million-army-litigation-support-6496038/), [awardtape.com](https://awardtape.com/awards/w91crb27da001/).\n\n### Contract Details:\n* **Agency / Contracting Activity:** Department of the Army, Army Contracting Command, Aberdeen Proving Ground, Maryland [awardtape.com](https://awardtape.com/awards/w91crb27da001/)\n* **Contract Type:** Firm-fixed-price, time-and-materials, indefinite-delivery/indefinite-quantity (IDIQ) [awardtape.com](https://awardtape.com/awards/w91crb27da001/)\n* **Scope of Work:** Flexible litigation augmentation support (FLASH) for the U.S. Army Judge Advocate General’s (JAG) Corps Headquarters [highergov.com](https://www.highergov.com/news/deloitte-wins-38-million-army-litigation-support-6496038/)\n* **Estimated Completion Date:** November 22, 2029 [highergov.com](https://www.highergov.com/news/deloitte-wins-38-million-army-litigation-support-6496038/)",
+ "extracted": "Deloitte Financial Advisory Services LLP | $37,490,565 | UNKNOWN | https://www.highergov.com/news/deloitte-wins-38-million-army-litigation-support-6496038/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010598,
+ "seconds": 7.309,
+ "error": null
+}

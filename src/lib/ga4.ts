@@ -55,3 +55,24 @@ export function trackSignUp(method: 'email' | 'google' | 'microsoft' = 'email'):
 export function trackTrialClick(plan: 'pro' | 'team', billing: 'monthly' | 'annual', placement: 'card' | 'table' | 'hero' | string): void {
   trackGA4Event('trial_click', { plan, billing, placement });
 }
+
+/**
+ * A course page was viewed (GA4 `course_view`). `slug` is the lesson slug;
+ * `stage` is the stage number (0–6) when the lesson is a stage lesson, undefined
+ * for the intro and context lessons. Fires on every /course and /course/<lesson>
+ * page load so the funnel (visits → roadmap CTA → next lesson) is visible in GA4.
+ */
+export function trackCourseView(slug: string, stage?: number): void {
+  trackGA4Event('course_view', { slug, ...(stage !== undefined ? { stage } : {}) });
+}
+
+/**
+ * A call-to-action inside the course was clicked (GA4 `course_cta_click`). `label`
+ * names which CTA so the funnel can be split:
+ *   'roadmap'      — "Get my personalized GovCon roadmap" button
+ *   'next_lesson' — "Next: <label> →" link
+ *   'rail_nav'    — a lesson link in the left rail
+ */
+export function trackCourseCtaClick(label: 'roadmap' | 'next_lesson' | 'rail_nav'): void {
+  trackGA4Event('course_cta_click', { label });
+}

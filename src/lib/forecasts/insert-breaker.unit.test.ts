@@ -135,7 +135,7 @@ describe('ordering at every call site — the decision precedes the first write'
     const s = read('src/app/api/cron/sync-forecasts/route.ts');
     const decide = s.indexOf('guardForecastInserts(supabase, src');
     const quarantine = s.indexOf('quarantineRefusedLoad(supabase, src');
-    const upsert = s.indexOf(".upsert(batch, { onConflict: 'source_agency,external_id' })");
+    const upsert = s.indexOf('upsertForecastRows(supabase, writable)');
     expect(decide).toBeGreaterThan(0);
     expect(quarantine).toBeGreaterThan(decide);
     expect(upsert).toBeGreaterThan(quarantine);
