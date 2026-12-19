@@ -1,0 +1,11 @@
+{
+ "id": "D22",
+ "piid": "W5168W27CA001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Chimes District of Columbia | 50600000 | 2026-10-30 | https://pulse2.com/chimes-district-of-columbia-awarded-50-6-million-contract-for-carlisle-barracks-base-operations-support/",
+ "cost_usd": 0.124286,
+ "seconds": 8.235,
+ "error": null
+}

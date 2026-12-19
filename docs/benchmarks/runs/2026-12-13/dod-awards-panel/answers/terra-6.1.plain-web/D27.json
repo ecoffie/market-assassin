@@ -1,0 +1,13 @@
+{
+ "id": "D27",
+ "piid": "FA862127CB001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**CAE USA Inc.**, of Arlington, Texas, won contract **FA8621-27-C-B001** for **$14,800,647**. The award was for logistics support for Taiwan’s F-16 mission training centers; $2,234,180 was obligated at award. ([awardtape.com](https://www.awardtape.com/foia/?piid=FA862127CB001))",
+ "extracted": "CAE USA Inc. | $14,800,647 | UNKNOWN | https://www.awardtape.com/foia/?piid=FA862127CB001",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0463007,
+ "seconds": 9.463,
+ "error": null
+}

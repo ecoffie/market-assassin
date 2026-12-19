@@ -1,0 +1,11 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Khotol Services Corporation | $15,000,000 | 2026-10-30 | https://www.war.gov/News/Contracts/Contract/Article/4638054/contracts-for-oct-30-2026/",
+ "cost_usd": 0.046397,
+ "seconds": 9.262,
+ "error": null
+}

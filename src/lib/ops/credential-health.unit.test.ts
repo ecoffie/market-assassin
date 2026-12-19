@@ -2,9 +2,10 @@
  * Credential health: every classification, unknown never becomes fail, one call per distinct SAM key, and no secret
  * (key, prefix, provider body text) ever reaches a result.
  */
+import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  alertHtml, checkAnthropic, checkOAuthClient, checkResend, checkSamKeys, runCredentialHealth, summarize, REASONS,
+  alertHtml, checkAnthropic, checkGcpServiceAccount, checkOAuthClient, checkResend, checkSamKeys, runCredentialHealth, summarize, REASONS,
 } from './credential-health';
 
 const SECRET = 'sk-ant-SUPERSECRET-0123456789';
@@ -121,5 +122,74 @@ describe('no secrets leave the module', () => {
   it('unknown alone is outcome unknown, not fail', () => {
     expect(summarize([{ credential: 'anthropic', status: 'unknown', http_status: null, reason: 'network_error' }]).outcome).toBe('unknown');
     expect(summarize([{ credential: 'anthropic', status: 'pass', http_status: 200, reason: 'ok' }, { credential: 'resend', status: 'fail', http_status: 401, reason: 'rejected' }]).outcome).toBe('fail');
+  });
+});
+
+describe('GCP service account (GCP_SA_JSON, 1c)', () => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const sa = { type: 'service_account', client_email: 'ingest@market-assasin.iam.gserviceaccount.com', private_key: pem, private_key_id: 'kid123', token_uri: 'https://oauth2.googleapis.com/token' };
+  const env = { GCP_SA_JSON: JSON.stringify(sa) };
+  const now = new Date(Date.UTC(2026, 11, 13, 12));
+
+  it('a live key passes: signed JWT-bearer exchange at Google, verifiable with the public key, token never read', async () => {
+    const tokenBody = { access_token: 'ya29.SECRET-TOKEN', expires_in: 3599 };
+    const f = fetchReturning(json(200, tokenBody));
+    const r = await checkGcpServiceAccount(env, f, now);
+    expect(r).toEqual({ credential: 'gcp:service-account', status: 'pass', http_status: 200, reason: 'ok' });
+    expect(f.mock.calls[0]![0]).toBe('https://oauth2.googleapis.com/token');
+    const body = new URLSearchParams(String((f.mock.calls[0]![1] as RequestInit).body));
+    expect(body.get('grant_type')).toBe('urn:ietf:params:oauth:grant-type:jwt-bearer');
+    const [h, c, sig] = body.get('assertion')!.split('.');
+    const v = createVerify('RSA-SHA256'); v.update(`${h}.${c}`);
+    expect(v.verify(publicKey, Buffer.from(sig!, 'base64url'))).toBe(true);
+    const claims = JSON.parse(Buffer.from(c!, 'base64url').toString());
+    expect(claims).toMatchObject({ iss: sa.client_email, aud: 'https://oauth2.googleapis.com/token', iat: Math.floor(now.getTime() / 1000) });
+    expect(JSON.stringify(r)).not.toContain('SECRET-TOKEN');
+  });
+
+  it('a rotated or revoked key (invalid_grant) fails as rejected', async () => {
+    expect(await checkGcpServiceAccount(env, fetchReturning(json(400, { error: 'invalid_grant', error_description: 'Invalid JWT Signature.' })), now))
+      .toEqual({ credential: 'gcp:service-account', status: 'fail', http_status: 400, reason: 'rejected' });
+    expect(await checkGcpServiceAccount(env, fetchReturning(json(401, { error: 'invalid_client' })), now)).toMatchObject({ status: 'fail', reason: 'invalid_client' });
+  });
+
+  it('throttling, provider errors and no response are unknown, never fail', async () => {
+    expect(await checkGcpServiceAccount(env, fetchReturning(json(429, {})), now)).toMatchObject({ status: 'unknown', reason: 'throttled' });
+    expect(await checkGcpServiceAccount(env, fetchReturning(json(503, {})), now)).toMatchObject({ status: 'unknown', reason: 'provider_error' });
+    expect(await checkGcpServiceAccount(env, fetchReturning(new TypeError('fetch failed')), now)).toMatchObject({ status: 'unknown', reason: 'network_error' });
+    expect(await checkGcpServiceAccount(env, fetchReturning(abortError()), now)).toMatchObject({ status: 'unknown', reason: 'timeout' });
+  });
+
+  it('missing fails; an unparseable or keyless value fails as malformed without any call', async () => {
+    const f = vi.fn();
+    expect(await checkGcpServiceAccount({}, f, now)).toMatchObject({ status: 'fail', reason: 'missing' });
+    expect(await checkGcpServiceAccount({ GCP_SA_JSON: '{not json' }, f, now)).toMatchObject({ status: 'fail', reason: 'malformed' });
+    expect(await checkGcpServiceAccount({ GCP_SA_JSON: JSON.stringify({ client_email: 'x@y' }) }, f, now)).toMatchObject({ status: 'fail', reason: 'malformed' });
+    expect(await checkGcpServiceAccount({ GCP_SA_JSON: JSON.stringify({ ...sa, private_key: '-----BEGIN ' + 'PRIVATE KEY-----\ngarbage\n-----END PRIVATE KEY-----' }) }, f, now)).toMatchObject({ status: 'fail', reason: 'malformed' });
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('accepts the base64 and escaped-newline env forms the BigQuery client accepts', async () => {
+    expect(await checkGcpServiceAccount({ GCP_SA_JSON: Buffer.from(JSON.stringify(sa)).toString('base64') }, fetchReturning(json(200, {})), now)).toMatchObject({ status: 'pass' });
+    const escaped = JSON.stringify({ ...sa, private_key: pem.replace(/\n/g, '\\n') }); // literal backslash-n in the PEM
+    expect(await checkGcpServiceAccount({ GCP_SA_JSON: escaped }, fetchReturning(json(200, {})), now)).toMatchObject({ status: 'pass' });
+  });
+
+  it('never follows a token_uri from the env to another host', async () => {
+    const f = fetchReturning(json(200, {}));
+    await checkGcpServiceAccount({ GCP_SA_JSON: JSON.stringify({ ...sa, token_uri: 'https://evil.example/token' }) }, f, now);
+    expect(f.mock.calls[0]![0]).toBe('https://oauth2.googleapis.com/token');
+  });
+
+  it('is part of the daily run, and no key material leaves the module', async () => {
+    const f = vi.fn(async () => json(400, { error: 'invalid_grant', error_description: pem }));
+    const results = await runCredentialHealth(env, f, now);
+    const gcp = results.find((r) => r.credential === 'gcp:service-account');
+    expect(gcp).toMatchObject({ status: 'fail', reason: 'rejected' });
+    const blob = JSON.stringify(results) + summarize(results).line + alertHtml(results, now.toISOString());
+    expect(blob).not.toContain('PRIVATE KEY');
+    expect(blob).not.toContain(pem.slice(40, 80));
+    expect(blob).not.toContain('kid123');
   });
 });

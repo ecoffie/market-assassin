@@ -1,0 +1,11 @@
+{
+ "id": "D18",
+ "piid": "W519TC27DA019",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Pegasystems Inc. | $419,008,836 | 2026-10-29 | https://awardtape.com/awards/w519tc27da019/",
+ "cost_usd": 0.048623,
+ "seconds": 7.753,
+ "error": null
+}

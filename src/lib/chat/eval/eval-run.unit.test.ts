@@ -96,3 +96,11 @@ describe('summary and helpers', () => {
     expect(md).toMatch(/competition:C1: pass → fail/);
   });
 });
+
+describe('planner fallback (Neon review 2026-12-13)', () => {
+  it('a turn whose planner attempt failed is flagged, so a Claude arm planned by gpt-4o is not counted as the arm', () => {
+    expect(turnUsage([{ ...usageEvent(), planner_fallback: true }]).planner_fallback).toBe(true);
+    expect(turnUsage([usageEvent()]).planner_fallback).toBe(false);
+    expect(turnUsage([]).planner_fallback).toBe(false);
+  });
+});

@@ -1,0 +1,13 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the awardee or value of contract **FA8252-27-D-B001**. You can search that contract number on [USAspending.gov](https://www.usaspending.gov/) or [SAM.gov](https://sam.gov/) for the award record.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0019557,
+ "seconds": 8.651,
+ "error": null
+}

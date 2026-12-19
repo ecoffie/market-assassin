@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-memory",
+ "answer": "The Department of Defense (DoD) contract FA880627CB003 was awarded to NVIDIA Corporation. The contract is valued at approximately $11,098,236 and is focused on the development of a prototype for artificial intelligence in simulation-based testing of various hardware and software systems related to the defense sector.",
+ "extracted": "NVIDIA Corporation | $11,098,236 | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0007781999999999999,
+ "seconds": 1.894,
+ "error": null
+}

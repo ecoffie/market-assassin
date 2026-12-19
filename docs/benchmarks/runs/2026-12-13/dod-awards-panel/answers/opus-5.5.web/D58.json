@@ -1,0 +1,11 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Let me try one more search.RAND Corp. | $345.5 million (ceiling; exact dollar figure not confirmed) | 2026-12-02 | https://www.war.gov/News/Contracts/Contract/Article/4662936/contracts-for-dec-2-2026/",
+ "cost_usd": 0.098016,
+ "seconds": 6.781,
+ "error": null
+}

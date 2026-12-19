@@ -56,7 +56,14 @@ export interface AIGeneratedBriefing {
   processingTimeMs: number;
 }
 
-const SYSTEM_PROMPT = `You are a senior GovCon capture strategist writing a daily market intelligence briefing for federal contractors. Your job is to analyze raw contract data and produce actionable competitive intelligence.
+/**
+ * The daily briefing's answer budget (generateBriefingJson's maxTokens). The router doubles it for a reasoning-family
+ * OpenAI model and for Claude 5.x. Exported, with SYSTEM_PROMPT and buildUserPrompt, so scripts/eval-briefing-daily.ts
+ * measures the production prompt and ceiling.
+ */
+export const DAILY_BRIEFING_MAX_TOKENS = 4000;
+
+export const SYSTEM_PROMPT = `You are a senior GovCon capture strategist writing a daily market intelligence briefing for federal contractors. Your job is to analyze raw contract data and produce actionable competitive intelligence.
 
 MARKET RESEARCH CONTEXT (GAO-15-8):
 Federal agencies conduct market research in 3 phases:
@@ -384,7 +391,7 @@ export async function generateAIBriefing(
       'daily',
       SYSTEM_PROMPT,
       userPrompt,
-      4000
+      DAILY_BRIEFING_MAX_TOKENS
     );
 
     // Step 5: Parse and validate response (with robust JSON extraction)
@@ -445,7 +452,7 @@ export async function generateAIBriefing(
 /**
  * Build user prompt with profile and data
  */
-function buildUserPrompt(
+export function buildUserPrompt(
   profile: {
     naics_codes: string[];
     agencies: string[];

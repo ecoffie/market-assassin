@@ -1,0 +1,13 @@
+{
+ "id": "D21",
+ "piid": "W31P4Q27FA004",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Lockheed Martin Corp.** of Grand Prairie, Texas, won contract **W31P4Q-27-F-A004** for **$10,439,315** on October 30, 2026. The Army obligated the full amount at award for Patriot PAC-3 guidance processor redesign and Seeker Block V flight-test support. ([awardtape.com](https://awardtape.com/awards/w31p4q27fa004/?utm_source=openai))",
+ "extracted": "Lockheed Martin Corp. | $10,439,315 | 2026-10-30 | https://awardtape.com/awards/w31p4q27fa004/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.04604635,
+ "seconds": 7.596,
+ "error": null
+}

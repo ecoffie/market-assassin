@@ -1,0 +1,13 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Mehrs Global LLC, based in Winter Springs, Florida, won the Department of Defense contract HTC71127DE117. The contract was valued at $26,975,174, with a maximum ceiling value of $33,718,966.88. It covers stevedoring and terminal services at the Ports Authority Guam and Naval Base Guam from December 1, 2026, through November 30, 2031. This contract was competitively procured with three offers received ([envzone.com](https://envzone.com/award-record/mehrs-global-wins-27m-transcom-contract-for-guam-stevedoring-and-terminal-services/), [awardtape.com](https://awardtape.com/awards/htc71127de117/), [clearancejobs.com](https://news.clearancejobs.com/2026/11/19/28-defense-contractors-win-spots-on-massive-7-1-billion-navy-electronic-warfare-contract/)).",
+ "extracted": "Mehrs Global LLC | $26,975,174 | UNKNOWN | https://envzone.com/award-record/mehrs-global-wins-27m-transcom-contract-for-guam-stevedoring-and-terminal-services/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0134464,
+ "seconds": 3.692,
+ "error": null
+}

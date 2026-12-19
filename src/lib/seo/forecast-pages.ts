@@ -462,16 +462,22 @@ export async function getForecastSitemapEntries(now: Date = new Date()): Promise
   const client = sb();
   if (!client) throw new Error('forecast sitemap: no Supabase client');
 
-  async function drain<T>(select: string, label: string, narrow?: (q: any) => any): Promise<T[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  async function drain<T extends { id: string }>(select: string, label: string, narrow?: (q: any) => any): Promise<T[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
     const rows: T[] = [];
-    for (let from = 0; ; from += PAGE) {
+    // Keyset, not OFFSET: `OFFSET N` made Postgres re-walk every earlier match, so late pages
+    // hit the statement timeout on the 24K-row forecasts table. `id > last` starts each page
+    // where the previous one ended; the qualifying set and its order are unchanged.
+    let cursor: string | null = null;
+    for (let n = 0; ; n++) {
       let q = client!.from('agency_forecasts').select(select).not('title', 'is', null);
       if (narrow) q = narrow(q);
-      const { data, error } = await q.order('id', { ascending: true }).range(from, from + PAGE - 1);
-      if (error) throw new Error(`forecast sitemap (${label}) page ${from / PAGE}: ${error.message}`);
-      const page = (data ?? []) as T[];
+      if (cursor) q = q.gt('id', cursor);
+      const { data, error } = await q.order('id', { ascending: true }).limit(PAGE);
+      if (error) throw new Error(`forecast sitemap (${label}) page ${n}: ${error.message}`);
+      const page = (data ?? []) as unknown as T[];
       rows.push(...page);
       if (page.length < PAGE) break;
+      cursor = page[page.length - 1].id;
       if (rows.length > 200_000) throw new Error(`forecast sitemap (${label}): runaway pagination`);
     }
     return rows;

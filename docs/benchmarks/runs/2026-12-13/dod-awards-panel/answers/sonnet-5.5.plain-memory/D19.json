@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't identify that contract, and I don't want to guess an awardee or dollar amount.\n\n**What I can tell from the number:**\n- **W91CRB** is a DoD activity address code for an Army contracting office. I'm not certain which one.\n- **27** would normally mean fiscal year 2027, which starts in October 2026. That may be later than my knowledge covers, or the number may contain a typo.\n- **D** usually means an indefinite-delivery contract, such as an IDIQ.\n- **A001** is the serial number.\n\n**Where to look it up:**\n- **USAspending.gov**: search by Award ID (PIID) for the awardee, obligated amount, and ceiling value.\n- **FPDS.gov** (Federal Procurement Data System): the detailed contract records.\n- **SAM.gov**: contract opportunities and award notices.\n- **defense.gov/News/Contracts**: daily announcements for awards of $7.5 million or more.\n\nIf you tell me where you found the number, I can help interpret it. If you paste the award details, I can help you make sense of them. Also double-check the number, since a single wrong character will return no results.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.008269799999999999,
+ "seconds": 7.351,
+ "error": null
+}

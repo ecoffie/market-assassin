@@ -1,0 +1,11 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Parsons Government Services Inc. | $29,754,691 | 2026-11-20 | [awardtape.com](https://awardtape.com/awards/fa880627cb003/)",
+ "cost_usd": 0.0124575,
+ "seconds": 1.75,
+ "error": null
+}

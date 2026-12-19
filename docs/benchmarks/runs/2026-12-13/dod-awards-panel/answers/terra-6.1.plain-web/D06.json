@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**FCN Inc.**, of Rockville, Maryland, won contract **FA8307-26-F-B099** for **$29,690,466**. The Air Force awarded it on September 30, 2026, for sustainment of the Palo Alto Cortex XSOAR platform. ([publicnow.com](https://www.publicnow.com/view/62CAE039747DCD4E2E48C0A61A2E231FE88FE967?utm_source=openai))",
+ "extracted": "FCN Inc. | 29690466 | 2026-09-30 | https://www.publicnow.com/view/62CAE039747DCD4E2E48C0A61A2E231FE88FE967?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0483813,
+ "seconds": 8.502,
+ "error": null
+}

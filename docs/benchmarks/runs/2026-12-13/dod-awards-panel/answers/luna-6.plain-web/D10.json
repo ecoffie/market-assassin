@@ -1,0 +1,13 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**CORE SERVICES GROUP INC.** won DoD contract **N0018927DW001**. Its listed total value, including base and options, is **$263,855,665.66**. ([sam.gov](https://sam.gov/opp/3725c76d9dca43d3b0a68ced239fe8d1/view?utm_source=openai))",
+ "extracted": "CORE SERVICES GROUP INC. | $263,855,665.66 | UNKNOWN | https://sam.gov/opp/3725c76d9dca43d3b0a68ced239fe8d1/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010607150000000001,
+ "seconds": 4.685,
+ "error": null
+}

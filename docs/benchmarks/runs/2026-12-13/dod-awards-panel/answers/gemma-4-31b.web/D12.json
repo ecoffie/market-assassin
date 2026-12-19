@@ -1,0 +1,11 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "Sustech LLC | $17,467,183 | 2026-10-16 | https://www.avocolab.com/government-contracts/3adde6af79594779981c5c9ed3d92de1",
+ "cost_usd": 0.007526575,
+ "seconds": 1.738,
+ "error": null
+}

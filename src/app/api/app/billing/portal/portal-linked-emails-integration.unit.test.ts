@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   verifyUserOwnsEmail: vi.fn(),
   customersList: vi.fn(),
   subscriptionsList: vi.fn(),
+  subscriptionsRetrieve: vi.fn(),
   portalSessionsCreate: vi.fn(),
 }));
 
@@ -67,7 +68,10 @@ vi.mock('@/lib/api-auth', () => ({
 vi.mock('stripe', () => ({
   default: class MockStripe {
     customers = { list: (...args: unknown[]) => state.customersList(...args) };
-    subscriptions = { list: (...args: unknown[]) => state.subscriptionsList(...args) };
+    subscriptions = {
+      list: (...args: unknown[]) => state.subscriptionsList(...args),
+      retrieve: (...args: unknown[]) => state.subscriptionsRetrieve(...args),
+    };
     billingPortal = { sessions: { create: (...args: unknown[]) => state.portalSessionsCreate(...args) } };
   },
 }));
@@ -154,5 +158,24 @@ describe('POST /api/app/billing/portal integrated with real getLinkedEmails (#22
     expect(state.portalSessionsCreate).toHaveBeenCalledWith(
       expect.objectContaining({ customer: 'cus_own_trial' }),
     );
+  });
+
+  it('a named past-due subscription opens the portal on the customer that owns it, not the preferred one', async () => {
+    // Two customers share own-billing@example.com; the flagged plan sits on the SECOND.
+    state.subscriptionsRetrieve.mockImplementation(async (id: string) => ({
+      id, customer: id === 'sub_PastDue2nd' ? { id: 'cus_own_second', email: 'Own-Billing@example.com' } : { id: 'cus_victim_active', email: 'victim-billing@example.com' },
+    }));
+    const open = (subscriptionId: string) => portalPOST(new NextRequest('https://getmindy.ai/api/app/billing/portal', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://getmindy.ai' },
+      body: JSON.stringify({ email: 'sam_lee@example.com', billedTo: 'own-billing@example.com', subscriptionId }),
+    }));
+
+    expect((await open('sub_PastDue2nd')).status).toBe(200);
+    expect(state.portalSessionsCreate).toHaveBeenCalledWith(expect.objectContaining({ customer: 'cus_own_second' }));
+
+    state.portalSessionsCreate.mockClear();
+    expect((await open('sub_VictimLive1')).status).toBe(403);
+    expect(state.portalSessionsCreate).not.toHaveBeenCalled();
   });
 });

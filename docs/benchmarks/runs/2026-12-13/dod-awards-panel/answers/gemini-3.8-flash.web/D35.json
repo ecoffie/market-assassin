@@ -1,0 +1,13 @@
+{
+ "id": "D35",
+ "piid": "N0002427C4441",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "BAE Systems Maritime Solutions Inc. | $56,639,711 | 2026-11-06 | https://awardtape.com/awards/n0002427c4441/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.01030675,
+ "seconds": 4.848,
+ "error": null
+}

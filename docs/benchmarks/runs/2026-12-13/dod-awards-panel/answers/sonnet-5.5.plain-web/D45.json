@@ -1,0 +1,13 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find a contract with the number FA238427CB002, so I can't tell you who won it or for how much. The search returned nothing that matches it.\n\nSome possible reasons:\n- **Format:** The number may have a typo or a different layout. Air Force contract numbers normally have 13 characters: a 6-character office code, a 2-digit fiscal year, a letter for the instrument type, and a 4-character serial number. Yours would be office FA2384, fiscal year 2027 and a \"C\" contract type, followed by \"B002\". That would make it a very recent award, since FY2027 began in October 2026.\n- **Reporting thresholds:** Defense.gov only announces awards of $7.5 million or more. A smaller award wouldn't appear there.\n- **Data delays:** Public databases can lag. SAM.gov currently shows a notice that contract awards data is delayed.\n\nYou can look it up directly in these places:\n- **USAspending.gov:** Search the award ID. The page shows the recipient and the obligated amount.\n- **SAM.gov:** Use the Contract Awards search.\n- **Defense.gov:** The daily Contracts page lists large awards.\n\nIf you tell me where you saw the number, such as a press release or a document, or give me the vendor's name, I can try again.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.039568500000000006,
+ "seconds": 7.131,
+ "error": null
+}

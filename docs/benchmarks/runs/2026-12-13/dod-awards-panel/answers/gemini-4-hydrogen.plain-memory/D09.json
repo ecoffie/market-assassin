@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-memory",
+ "answer": "I cannot determine who won DoD contract **W9128Z26DA020** or the award amount. I do not have access to live web search or federal procurement databases, and I do not have a verified record of this specific contract (which uses an FY 2026 numbering format, `26`) in my available information.\n\nYou can look up the award details directly using any of these official sources by searching for `W9128Z26DA020`:\n- **USAspending.gov** (Contract Award Search)\n- **SAM.gov** (Contract Data / Contract Opportunities & Awards)\n- **DoD Contracts Archive** (`defense.gov/News/Contracts/`), if it was a major announced award (typically over $7.5M).",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0053497,
+ "seconds": 6.877,
+ "error": null
+}

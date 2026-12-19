@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "FCN Inc. | 29690466 | 2026-10-07 | https://www.publicnow.com/view/62CAE039747DCD4E2E48C0A61A2E231FE88FE967",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.03172495,
+ "seconds": 6.452,
+ "error": null
+}

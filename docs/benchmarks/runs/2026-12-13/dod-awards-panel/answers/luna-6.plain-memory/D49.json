@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the awardee or amount for **N6117726C2307** from the information available to me. Search the PIID on [USAspending.gov](https://www.usaspending.gov/) or share the award notice, and I can help identify the recipient and value.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0002662,
+ "seconds": 3.514,
+ "error": null
+}

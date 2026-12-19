@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find an exact match for W911SA27DA002. The closest one is **W911S0-27-D-A002**, which has a zero where yours has an \"A\" in the sixth position. If that's the number you meant, the winner is Tec-Masters Inc. and the value is up to $200 million.\n\n- The Dec. 10, 2026 DoD contract announcement lists Army Field Directorate Office, Fort Eustis, Virginia, as the contracting activity (W911S0-27-D-A002).\n- Defence-Blog reports that the U.S. Army awarded Huntsville, Alabama-based Tec-Masters Inc. a contract worth up to $200 million for \"current and future force concept experimentation.\"\n- It was a sole-source award: Tec-Masters was the only company asked to bid, and one bid was received.\n- The contract runs through Dec. 10, 2033.\n- The $200 million is a ceiling. The Army will commit funds as it places individual orders.\n\nI'm inferring that Tec-Masters holds this number. The articles name Fort Eustis as the contracting activity, but the snippets I saw don't print the contract number right next to Tec-Masters' name. Check the full text of the [War.gov Dec. 10, 2026 announcement](https://www.war.gov/News/Contracts/Contract/Article/4673099/contracts-for-dec-10-2026/) to confirm.\n\nIf your number really is W911SA27DA002, it may be a different award, such as a MICC Fort McCoy contract. It may also be too new or too small to appear in public announcements. DoD announces only awards of $7.5 million or more. USAspending.gov or SAM.gov should have it if it exists.",
+ "extracted": "Tec-Masters Inc. | up to $200 million | 2026-12-10 | https://www.war.gov/News/Contracts/Contract/Article/4673099/contracts-for-dec-10-2026/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0867209,
+ "seconds": 12.505,
+ "error": null
+}

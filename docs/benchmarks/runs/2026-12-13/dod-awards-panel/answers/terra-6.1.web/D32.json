@@ -1,0 +1,11 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Vigor Marine, LLC | $18,083,104 | 2026-11-05 | https://www.war.gov/News/Contracts/Contract/Article/4642767/contracts-for-nov-5-2026/ ([forth.news](https://www.forth.news/lists/dod/CgkZbexDKivmgimiPSRYL?utm_source=openai))",
+ "cost_usd": 0.06362725,
+ "seconds": 12.896,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D29",
+ "piid": "N3220527C1204",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up that contract. I don't have access to federal procurement databases, and I can't verify contract numbers. The \"N\" prefix suggests a Navy contracting office, but I can't confirm the awardee or dollar value.\n\nYou can find this quickly in these sources:\n\n- **USAspending.gov**: Search by contract number to see the recipient, award amount, period of performance, and awarding agency.\n- **FPDS.gov (Federal Procurement Data System)**: The official record of federal contract actions, including modifications, though its interface is less user-friendly.\n- **SAM.gov**: Useful for contract opportunity notices and the vendor's registration details once you have the name.\n- **Defense.gov contract announcements**: DoD publishes awards over $7.5 million daily, so if the award was large, you may find it there by searching the number or the date.\n\nIf you find the award record, I can help you interpret the fields, such as the contract type, modifications, or ceiling versus obligated amounts.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.000347,
+ "seconds": 4.819,
+ "error": null
+}

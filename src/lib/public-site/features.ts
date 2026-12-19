@@ -27,8 +27,13 @@ export interface FeatureSection {
 
 export interface FeaturePage {
   slug: string;
-  /** Name in the menu and the browser tab. */
+  /** Name in the menu (and the browser tab when there is no seoTitle). */
   name: string;
+  /**
+   * Browser tab / search result title in the words people search for, ending " | Mindy".
+   * Describes only what the page already says: no prices, plans, credits or "every"/"all".
+   */
+  seoTitle?: string;
   /** One line under the name in the menu. */
   menuDesc: string;
   /** Inner markup of a 24x24 stroked icon (paths only). */
@@ -53,6 +58,7 @@ export const FEATURE_PAGES: readonly FeaturePage[] = [
   {
     slug: 'opportunity-map',
     name: 'Opportunity Map',
+    seoTitle: 'Federal contract opportunities on a map | Mindy',
     menuDesc: 'Every open federal opportunity on one map.',
     icon: '<path d="M12 21s-7-5.2-7-11a7 7 0 0114 0c0 5.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
     metaDescription: 'See every open federal opportunity on one map, filter it the way you sell, and get new matches by email every day.',
@@ -87,6 +93,7 @@ export const FEATURE_PAGES: readonly FeaturePage[] = [
   {
     slug: 'mindy-in-your-ai',
     name: 'Mindy in your AI',
+    seoTitle: 'Federal contracting answers in Claude and ChatGPT | Mindy',
     menuDesc: 'Ask Claude or ChatGPT. Answers come from federal data.',
     icon: '<path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>',
     metaDescription: 'Connect Mindy to Claude, ChatGPT or any MCP agent and ask federal contracting questions in plain English. Every answer comes from official federal data.',
@@ -121,6 +128,7 @@ export const FEATURE_PAGES: readonly FeaturePage[] = [
   {
     slug: 'recompetes',
     name: 'Contracts coming back',
+    seoTitle: 'Federal contracts coming up for recompete | Mindy',
     menuDesc: 'Recompetes up to 12 months before the RFP.',
     icon: '<path d="M3 12a9 9 0 0115.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 01-15.5 6.2L3 16"/><path d="M3 21v-5h5"/>',
     metaDescription: 'See federal contracts that are ending and coming back up for bid, with the incumbent, the value and the end date, before the solicitation posts.',
@@ -155,6 +163,7 @@ export const FEATURE_PAGES: readonly FeaturePage[] = [
   {
     slug: 'forecasts',
     name: 'Agency forecasts',
+    seoTitle: 'Federal agency procurement forecasts | Mindy',
     menuDesc: 'What agencies plan to buy in the next 6 to 18 months.',
     icon: '<path d="M8 3v4M16 3v4M4 10h16"/><rect x="4" y="5" width="16" height="16" rx="2"/>',
     metaDescription: 'See what federal agencies plan to buy in the next 6 to 18 months, from their published procurement forecasts, on one map.',
@@ -189,6 +198,7 @@ export const FEATURE_PAGES: readonly FeaturePage[] = [
   {
     slug: 'players',
     name: 'Players',
+    seoTitle: 'Federal contract competitors and teaming partners | Mindy',
     menuDesc: 'Incumbents, competitors and teaming partners.',
     icon: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14a6 6 0 013.5 6"/>',
     metaDescription: 'See who wins federal work in your market: incumbents, competitors and teaming partners, from their award history.',
@@ -223,6 +233,7 @@ export const FEATURE_PAGES: readonly FeaturePage[] = [
   {
     slug: 'market-research',
     name: 'Market research',
+    seoTitle: 'Federal market research for contractors | Mindy',
     menuDesc: 'Who buys what you sell, and how much they spend.',
     icon: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     metaDescription: 'Research any federal market: who buys it, how much they spend, who wins it and what the agencies are struggling with.',
@@ -257,6 +268,7 @@ export const FEATURE_PAGES: readonly FeaturePage[] = [
   {
     slug: 'bid-with-confidence',
     name: 'Bid with confidence',
+    seoTitle: 'Bid or no-bid decisions on federal contracts | Mindy',
     menuDesc: 'A bid or no-bid read before you write a proposal.',
     icon: '<path d="M9 12l2 2 4-4"/><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
     metaDescription: 'Decide whether to bid before you spend a week on a proposal, then build the compliance matrix, the price and the capture plan from the same data.',

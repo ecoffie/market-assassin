@@ -1,0 +1,13 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Advon Corp. of Tallahassee, Florida, won the Department of the Army contract W912HN27CA003 for $22,301,940 to construct a new air traffic control tower at Robins Air Force Base, Georgia [highergov.com](https://www.highergov.com/news/advon-wins-22-million-robins-afb-air-traffic-cont-6495585/). The contract is a firm-fixed-price contract with an estimated completion date of October 5, 2029 [awardtape.com](https://awardtape.com/awards/w912hn27ca003/).",
+ "extracted": "Advon Corp. | $22,301,940 | UNKNOWN | https://www.highergov.com/news/advon-wins-22-million-robins-afb-air-traffic-cont-6495585/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0078558,
+ "seconds": 3.679,
+ "error": null
+}

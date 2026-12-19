@@ -755,6 +755,9 @@ export default function OnboardingPage() {
           ...explicitBusinessTypeField(autoProfile.setAsides?.[0]),
           setAsides: autoProfile.setAsides || [],
           targetAgencies: (autoProfile.agencies || []).map((a: { name: string }) => a.name),
+          // Auto-confirm displays Mindy-derived agencies ("Who buys this:") with no
+          // selection controls — mark as auto_seeded so they keep soft ranking boost.
+          agenciesSource: 'auto_seeded',
           locationStates: autoProfile.states || [],
           alertFrequency: 'weekdays',
           // Onboarding completion is the one save that INTENDS to turn alerts on —

@@ -1,0 +1,13 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **HTC71127DE117** was awarded to **Mehrs Global LLC** (based in Winter Springs, Florida) [awardtape.com](https://awardtape.com/awards/htc71127de117/). \n\nKey details of the award amount:\n* **Initial/Base Award Amount:** $26,975,174 [awardtape.com](https://awardtape.com/awards/htc71127de117/)\n* **Total Cumulative Face Value (Ceiling):** $33,718,966.88 [awardtape.com](https://awardtape.com/awards/htc71127de117/)\n\nThe firm-fixed-price, indefinite-delivery/indefinite-quantity contract was awarded by the U.S. Transportation Command (USTRANSCOM) to provide stevedoring and related terminal services at the Port Authority of Guam and Naval Base Guam [envzone.com](https://envzone.com/award-record/mehrs-global-wins-27m-transcom-contract-for-guam-stevedoring-and-terminal-services/).",
+ "extracted": "Mehrs Global LLC | 26975174 | UNKNOWN | https://awardtape.com/awards/htc71127de117/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.011072400000000001,
+ "seconds": 7.451,
+ "error": null
+}

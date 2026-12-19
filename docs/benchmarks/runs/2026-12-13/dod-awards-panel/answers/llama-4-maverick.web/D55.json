@@ -1,0 +1,11 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Sikorsky Aircraft Corp. | 1,800,000,000 | 2026-11-30 | https://www.navy.mil/Press-Office/Press-Releases/display-pressreleases/Article/4661420/coast-guard-navy-announce-18b-contract-award-for-next-generation-mh-60rcg-aircr/",
+ "cost_usd": 0.0077112,
+ "seconds": 2.445,
+ "error": null
+}

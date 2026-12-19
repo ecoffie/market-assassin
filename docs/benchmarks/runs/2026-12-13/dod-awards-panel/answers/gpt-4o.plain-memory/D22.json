@@ -1,0 +1,13 @@
+{
+ "id": "D22",
+ "piid": "W5168W27CA001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-memory",
+ "answer": "I'm sorry, but I don't have access to real-time or proprietary databases, including detailed information on specific Department of Defense (DoD) contracts awarded after my last update in October 2023. For the latest information on DoD contracts, I recommend checking the Federal Procurement Data System (FPDS) or official announcements from the Department of Defense or the company in question.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0008427,
+ "seconds": 1.726,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The contract went to **Air Center Helicopters Inc., of Burleson, Texas, for $87,357,186**. It was announced in the Department of War's contract listing for November 16, 2026, as a firm-fixed-price award for vertical replenishment services (N3220527C1203). The Navy's Military Sealift Command in Norfolk, Virginia, is the contracting activity, and one proposal was received after the procurement was solicited through the Government Point of Entry website.\n\nThe award includes a one-year base period and four one-year options, plus an option to extend for up to six months. If all options are exercised, performance would run through May 28, 2032 (The contract contains a one-year base period, four one-year option periods, and an option to extend services for up to six months in accordance with Federal Acquisition Regulation 52.217-8. Contract performance will commence on Nov. 29, 2026, and will conclude on May 28, 2032, if all options are exercised.)",
+ "extracted": "Air Center Helicopters Inc., of Burleson, Texas | $87,357,186 | 2026-11-16 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0121606,
+ "seconds": 5.409,
+ "error": null
+}

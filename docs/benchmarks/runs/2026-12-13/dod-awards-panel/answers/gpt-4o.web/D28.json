@@ -1,0 +1,13 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "SupplyCore Inc. | 80,000,000 | 2026-11-02 | [highergov.com](https://www.highergov.com/news/supplycore-wins-80-million-dla-north-central-mro-6496755/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.01314,
+ "seconds": 1.782,
+ "error": null
+}

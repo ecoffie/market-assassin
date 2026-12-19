@@ -1,0 +1,13 @@
+{
+ "id": "D07",
+ "piid": "FA910127DB001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Department of Defense / Department of the Air Force contract **FA9101-27-D-B001** was awarded to **Pond-IMEG JV** (based in Peachtree Corners, Georgia) [highergov.com]. \n\nThe contract carries a ceiling value of **$50,000,000** ($50 million) [highergov.com, awardtape.com]. \n\n**Key details of the award:**\n* **Scope:** Architect-engineer (A-E) services, including engineering studies, design, renovation and repair projects, new construction design, environmental permitting, geotechnical reports, and construction phase support [awardtape.com].\n* **Location/Activity:** Air Force Test Center, Arnold Air Force Base, Tennessee (Arnold Engineering and Development Complex) [highergov.com, awardtape.com].\n* **Estimated Completion Date:** October 8, 2034 [highergov.com].",
+ "extracted": "Pond-IMEG JV | $50,000,000 | UNKNOWN | highergov.com",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0095312,
+ "seconds": 5.184,
+ "error": null
+}

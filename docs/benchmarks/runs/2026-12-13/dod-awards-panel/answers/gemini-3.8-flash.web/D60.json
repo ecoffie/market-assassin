@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "SOPAKCO Inc. | $65,541,000 | 2026-12-04 | https://govconfeed.com/article/sopakco-cold-weather-ration-dla-contract-december-2026",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0103255,
+ "seconds": 4.305,
+ "error": null
+}

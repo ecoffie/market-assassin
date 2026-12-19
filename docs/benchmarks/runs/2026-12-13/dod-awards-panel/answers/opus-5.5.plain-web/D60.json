@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Need the awardee details.SOPAKCO Inc. won contract SPE3S1-27-D-Z100. The ceiling is $65,541,000, but that's a maximum, not a guaranteed amount.\n\n- **Winner:** SOPAKCO Inc. of Mullins, South Carolina, was awarded a maximum $65,541,000 contract for cold weather ration meals over five years for the Army, Navy, Air Force and Marine Corps.\n- **Date and agency:** It was announced December 4, 2026, and the contracting activity is Defense Logistics Agency Troop Support, Philadelphia, Pennsylvania (SPE3S1-27-D-Z100).\n- **Other details:** The award had three bids received, a five-year term and an ordering period through December 2, 2031.\n\nThe Pentagon's contract list for that day also included two electricity contracts, to MP2 Energy NE and Gexa Energy. Those came from DLA Energy and are a different award, not this one. I matched the contract number to SOPAKCO because it's the only DLA Troop Support award announced that day.",
+ "extracted": "SOPAKCO Inc. | $65,541,000 | 2026-12-04 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.188844,
+ "seconds": 11.843,
+ "error": null
+}

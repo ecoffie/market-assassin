@@ -1,0 +1,11 @@
+{
+ "id": "D14",
+ "piid": "W9128Z27DA001",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "SHIFT5, INC. | $99,000,000 | 2026-10-15 | [sam.gov](https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view)",
+ "cost_usd": 0.00722545,
+ "seconds": 1.72,
+ "error": null
+}

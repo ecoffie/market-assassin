@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The contract went to RTX Corp.'s Pratt & Whitney Military Engines unit in East Hartford, Connecticut. The main award was about $2.53 billion, but the figures vary by source and date.\n\n- **Original award (Nov. 25, 2026):** The Department of War announced a $2,525,033,340 undefinitized contract action for F135 propulsion-system sustainment supporting the F-35. The Navy's Naval Air Systems Command at Patuxent River, Maryland, is the contracting activity. The contract was not competitively procured.\n- **Scope:** The work covers global unit- and depot-level maintenance, repair, engineering, logistics, software sustainment, technical-data updates, support-equipment management, training, and replenishment spare parts. The Navy expects the work to conclude in November 2027.\n- **Later modifications:** Smaller modifications have been added since. In July 2026, a $42,096,941 modification (P00006) definitized the previously awarded fiscal 2026 annual sustainment undefinitized contract action. In October 2026, a $32,181,162 cost-plus-incentive-fee modification (P00009) exercised an option for recurring sustainment support.\n- **Different totals in other sources:** USAspending lists a current award amount of $1,606,190,091.00 and an obligated amount of $797,235,790.00, with a start date of Dec. 1, 2025. Its figures are likely a different snapshot of the contract's value and obligations, so I'd check the USAspending page directly for the current number.\n\nIf you need one figure, the $2.53 billion from the November 2026 announcement is the headline value for the main action. The total cumulative value may differ once modifications are included.",
+ "extracted": "RTX Corp.'s Pratt & Whitney Military Engines unit | $2,525,033,340 | 2026-11-25 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0236551,
+ "seconds": 8.563,
+ "error": null
+}

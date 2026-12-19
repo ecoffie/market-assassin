@@ -1,0 +1,11 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Vigor Marine LLC | 222483603 | 2026-11-06 | https://www.war.gov/News/Contracts/Contract/Article/4644106/contracts-for-nov-6-2026/",
+ "cost_usd": 0.0821,
+ "seconds": 6.867,
+ "error": null
+}

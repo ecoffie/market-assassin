@@ -300,9 +300,12 @@ server.registerTool(
       'NAICS/PSC, funding account. Pass a contract number (PIID) OR a generated_internal_id. Returns ' +
       'grounded=false when no award matches — do not invent figures. Also returns status (active | expired | ' +
       'not_started | unknown vs today), days_until_end, and a successor probe (likely follow-ons with evidence, ' +
-      'or none_found with what was checked) when expired or ending within 180 days. record_checks lists what Mindy ' +
-      'checked in the record (codes vs work, place of performance vs site, placeholder recipients and offer counts), ' +
-      'issues as recorded vs likely, and the fields passed through unverified. When award is null but announced_award is ' +
+      'or none_found with what was checked) when expired or ending within 180 days. parent_award gives compact parent ' +
+      'vehicle context (PIID, recipient, NAICS/PSC, description, period) when the award is an order under a vehicle, or ' +
+      'status "unknown" if the parent could not be fetched (null for standalone contracts). record_checks lists which fields ' +
+      'Mindy compared (codes vs work, place of performance vs site, placeholder recipients and offer counts), any issues as ' +
+      'recorded vs likely, and the fields passed through unverified; no automated conflict does not show codes, place, or ' +
+      'dates are right for the work described. When award is null but announced_award is ' +
       'present, the award exists (announced by DoD; not yet in the federal award record): present it as the award ' +
       '(contractor(s), amount, date, buying command, description); the amount is the value announced on the award date ' +
       '(often a maximum or ceiling), not money obligated; a multiple_award shared_ceiling_usd is shared by every listed ' +

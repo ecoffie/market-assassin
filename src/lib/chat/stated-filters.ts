@@ -6,12 +6,13 @@
  * with an explicit prompt rule. A filter the customer did not ask for silently narrows the search.
  *
  * Rule: a `state` / `states` argument survives only when the conversation implies that state: the
- * state's name, its 2-letter code typed in capitals, or a city located in it (Mindy's US city list;
+ * state's name, its 2-letter code typed in capitals, a military installation in it, or a city located in it (Mindy's US city list;
  * "Memphis" implies TN and the other states with a Memphis). Ambiguous city names only make the
  * guard more permissive, never stricter. A removed value is reported to the caller for the trace.
  */
 import cityCoords from '@/data/us-city-coords.json';
 import { normalizeStateCode, US_STATE_NAMES } from '@/lib/utils/us-states';
+import { installationStates } from '@/lib/geo/military-installations';
 
 let CITY_STATES: Map<string, Set<string>> | null = null;
 function cityStates(): Map<string, Set<string>> {
@@ -37,14 +38,19 @@ export function impliedStates(text: string): Set<string> {
   }
   const words = src.toUpperCase().replace(/[^A-Z0-9.' ]+/g, ' ').split(/\s+/).filter(Boolean);
   const map = cityStates();
+  // "ft" after a number or unit ("500 sq ft hood", "1000 ft sill") is feet, never "Fort".
+  const measureBeforeFt = /^(\d+(?:\.\d+)?|SQ\.?|SQUARE|CU\.?|CUBIC|LIN\.?|LINEAR|LF)$/;
   for (let i = 0; i < words.length; i++) {
+    const measureFt = i > 0 && measureBeforeFt.test(words[i - 1]!);
     for (let n = 3; n >= 1; n--) {
       if (i + n > words.length) continue;
       const gram = words.slice(i, i + n).join(' ');
-      const hit = map.get(gram) ?? map.get(gram.replace(/^FT\.? /, 'FORT '));
+      const hit = map.get(gram) ?? (measureFt ? undefined : map.get(gram.replace(/^FT\.? /, 'FORT ')));
       if (hit) hit.forEach((s) => out.add(s));
     }
   }
+  // A military installation the customer named ("Fort Cavazos", "Robins AFB") implies its state.
+  installationStates(src).forEach((s) => out.add(s));
   return out;
 }
 

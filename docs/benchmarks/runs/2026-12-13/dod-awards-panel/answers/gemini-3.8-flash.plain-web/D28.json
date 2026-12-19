@@ -1,0 +1,13 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **SPE8E327D0002** was awarded to **SupplyCore Inc.** (based in Rockford, Illinois) for a maximum value of **$80,000,000** [highergov.com]. \n\nThe award is a firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) bridge contract issued by the Defense Logistics Agency (DLA Troop Support) to provide facilities maintenance, repair, and operations (MRO) supplies across the North Central region [highergov.com, awardtape.com].",
+ "extracted": "SupplyCore Inc. | $80,000,000 | UNKNOWN | highergov.com",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.01073095,
+ "seconds": 6.237,
+ "error": null
+}

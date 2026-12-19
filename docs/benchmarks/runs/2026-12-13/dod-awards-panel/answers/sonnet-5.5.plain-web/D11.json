@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "Boeing won contract N0001927D1006. It's a U.S. Navy contract with a maximum value of $80 million. It supports continued development, integration, production readiness, and sustainment of the MQ-25A Stingray unmanned aircraft system.\n\n- **Contract type:** It's a cost-plus-fixed-fee, cost-no-fee, indefinite-delivery/indefinite-quantity contract.\n- **Funding:** No funding was obligated at the initial award. Funds will be committed as individual orders are issued.\n- **Location and timeline:** Work will be done in St. Louis, Missouri, and is expected to continue through October 2031.\n- **Contracting activity:** Naval Air Systems Command, Patuxent River, Maryland.\n\nThe award appeared in the Department of War's Oct. 16, 2026 contract announcements.\n\nSome other articles repeat the contract number next to unrelated awards, such as the Bell Boeing V-22 order. That's just the announcement's text running together. The V-22 order has its own number, N0001927F1025.",
+ "extracted": "Boeing | $80 million | 2026-10-16 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0389512,
+ "seconds": 6.329,
+ "error": null
+}

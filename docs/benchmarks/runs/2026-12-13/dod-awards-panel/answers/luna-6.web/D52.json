@@ -1,0 +1,13 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Carahsoft Technology Corp. | 413,793,192 | 2026-11-27 | https://www.publicnow.com/view/BAE6F09CD980B751448A5B545C1D6A908E984CEC",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0105813,
+ "seconds": 3.665,
+ "error": null
+}

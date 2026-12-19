@@ -1,0 +1,13 @@
+{
+ "id": "D16",
+ "piid": "SPE1C127D0013",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The contract number you gave appears to be the hyphenated form **SPE1C1-27-D-0013**. Two defense contract announcements list it under the Defense Logistics Agency Troop Support contracting activity. The contracting activity is Defense Logistics Agency Troop Support, Philadelphia, Pennsylvania (SPE1C1-27-D-0013).\n\nThe ClearanceJobs article is headlined \"Army Awards Pegasystems $419 Million Contract for Software Subscriptions and Services,\" which points to Pegasystems as the awardee at about $419 million. I could not see the article body in my results, though, so this is inferred from the headline and the shared contract number. The other announcement (Aerotech News) has the same contracting activity line but I couldn't see an awardee or dollar amount for it.\n\nTo confirm the winner and exact value, check the contract on SAM.gov's contract award search or USAspending.gov using the PIID SPE1C1-27-D-0013. The official war.gov daily contract announcements should also name the awardee and value.",
+ "extracted": "Pegasystems | $419 million | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0345549,
+ "seconds": 9.662,
+ "error": null
+}

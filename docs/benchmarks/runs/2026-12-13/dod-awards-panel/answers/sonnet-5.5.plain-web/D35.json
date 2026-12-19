@@ -1,0 +1,13 @@
+{
+ "id": "D35",
+ "piid": "N0002427C4441",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "**BAE Systems Maritime Solutions Inc.** of San Diego won contract N0002427C4441. It was awarded a $56,639,711 firm-fixed-price contract action for maintenance, modernization and repair of USS Cincinnati (LCS 20). The work is for the ship's fiscal 2027 Docking Selected Restricted Availability. The award was announced in the Department of War's Nov. 6, 2026 contract list.\n\n- **Option value:** If the options are exercised, the cumulative value would be $60,385,105.\n- **Location and schedule:** The work will be done in San Diego, California, and is expected to finish by April 2028.\n- **Competition:** It was competed under full and open competition on the System for Award website, and two offers were received.\n- **Contracting activity:** The Naval Sea Systems Command in Washington, D.C.\n\nThe official announcement and the secondary sources I found all list the same company and amount.",
+ "extracted": "BAE Systems Maritime Solutions Inc. | $56,639,711 | 2026-11-06 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.08848790000000001,
+ "seconds": 7.7,
+ "error": null
+}

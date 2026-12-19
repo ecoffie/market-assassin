@@ -1,0 +1,13 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**TKTMJ, Inc.**, of Natchitoches, Louisiana, won contract **W912P827CA003** on November 10, 2026. ([sam.gov](https://sam.gov/workspace/contract/opp/7cd327e1ca7d4285be3c319d3ee4ddbd/view?utm_source=openai))\n\nThe reported amounts differ:\n\n- The Defense Department’s contract announcement states **$42,398,851**, all obligated at award. ([publicnow.com](https://www.publicnow.com/view/425463F840A96F2E543BFF20171BDBC1CF538C62?utm_source=openai))\n- The SAM.gov award notice lists **$53,254,517** as the total value including options. ([sam.gov](https://sam.gov/workspace/contract/opp/7cd327e1ca7d4285be3c319d3ee4ddbd/view?utm_source=openai))",
+ "extracted": "TKTMJ, Inc. | $42,398,851 (obligated at award); $53,254,517 (total including options) | 2026-11-10 | https://sam.gov/workspace/contract/opp/7cd327e1ca7d4285be3c319d3ee4ddbd/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.06281895,
+ "seconds": 11.48,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D35",
+ "piid": "N0002427C4441",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The sources I found give the value of N0002427C4441 but do not name the winner.\n\n- **Value:** The contract is listed at $56.6M. If its options are exercised, the cumulative value would reach $60,385,105 (PrimeRFP SCOUT, November 6, 2026 announcements).\n- **Awarding office:** The Naval Sea Systems Command, Washington, D.C., is the contracting activity (N0002427C4441). This is from the War Department's November 6, 2026 contract listings.\n- **Scope and location:** The work covers maintenance and modernization for the Chief of Naval Operations Availability program, and work will be performed in San Diego, California, and is expected to be completed by April 2028.\n- **Competition:** This contract was competitively procured using full and open competition via the System for Award website, with two offers received.\n\nThe awardee's name does not appear in any result I found for this contract number. The PrimeRFP page lists other November 6 awards, including Austal USA and Vigor Marine, but those belong to different contract numbers. I would not assume either company won this one.\n\nTo get the winner's name, check the contract on SAM.gov or USAspending.gov, or the full November 6, 2026 entry on war.gov. Those should show the awardee and the official obligated amount.",
+ "extracted": "UNKNOWN | $56.6M | 2026-11-06 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0227207,
+ "seconds": 8.278,
+ "error": null
+}

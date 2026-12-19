@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "**Air Center Helicopters Inc.** of Burleson, Texas, won contract N3220527C1203. It is an $87,357,186 firm-fixed-price contract to provide vertical replenishment services.\n\nThe contract was announced in the Department of War's contracts for Nov. 16, 2026. It was solicited through the Government Point of Entry website, and one proposal was received. The contracting activity is Military Sealift Command in Norfolk, Virginia.",
+ "extracted": "Air Center Helicopters Inc. | $87,357,186 | 2026-11-16 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0402646,
+ "seconds": 4.036,
+ "error": null
+}

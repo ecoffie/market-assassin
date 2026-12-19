@@ -1,0 +1,13 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The best available answer is that SupplyCore appears to be the winner, at about $80 million, but I could only confirm this from a headline, so treat the amount as provisional.\n\n- **Winner and value:** A HigherGov news item is titled \"SupplyCore Wins $80 Million DLA North Central MRO Bridge Contract\". Its article text is truncated, so I couldn't read the body.\n- **Why details are thin:** The same item says additional contract details will be available on HigherGov in approximately 90 days under SPE8E327D0002 after the contract is formally awarded. DoD keeps new awards unrevealed for 90 days, and non-federal users are excluded from that data during that window.\n- **Nature of the award:** An InstantMarkets listing identifies the procurement as SPE8E327D0002 MRO NORTH CENTRAL REGION J&A with the Department of Defense as the agency. A \"J&A\" usually means a justification and approval, which typically accompanies a sole-source award, but that listing doesn't confirm the award or the amount.\n\nTo verify, search SAM.gov's contract awards data or USAspending.gov for SPE8E327D0002 once the 90-day period passes. Also check whether the $80 million is the base value or a ceiling including options.",
+ "extracted": "SupplyCore | $80 million | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.022312099999999998,
+ "seconds": 7.335,
+ "error": null
+}

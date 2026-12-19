@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "General Dynamics NASSCO-Norfolk | 20971962 | 2026-11-24 | https://www.war.gov/News/Contracts/Contract/Article/4659308/contracts-for-nov-24-2026/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0410451,
+ "seconds": 5.839,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Crowley Government Services Inc. | $270,425,765 | 2026-11-20 | https://www.war.gov/News/Contracts/Contract/Article/4657624/contracts-for-nov-20-2026/ ([awardtape.com](https://www.awardtape.com/contracts/2026-11-20/?utm_source=openai))",
+ "cost_usd": 0.04308825,
+ "seconds": 6.798,
+ "error": null
+}

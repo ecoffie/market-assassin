@@ -1,0 +1,11 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "cost_usd": 0.002492,
+ "seconds": 2.418,
+ "error": null
+}

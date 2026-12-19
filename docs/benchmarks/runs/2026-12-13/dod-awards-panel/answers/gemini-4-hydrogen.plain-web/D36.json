@@ -1,0 +1,13 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Contract **FA240127C0001** was won by **Space Exploration Technologies Corp. (SpaceX)** for an initial award of **$9,921,992**, with options that could increase the maximum total value to **$12,666,379** ([publicnow.com](https://www.publicnow.com/view/425463F840A96F2E543BFF20171BDBC1CF538C62), [thedefensewatch.com](https://thedefensewatch.com/cyber-space-defense/spacex-plaser-laser-sda-contract/)).\n\nAdditional details from the award notice include:\n* **Contracting Agency:** Space Development Agency (SDA) ([militaryledger.com](https://militaryledger.com/news/spacex-sda-plaser-laser-study-contract/))\n* **Award Date:** November 9, 2026 (announced November 10, 2026) ([defensewarroom.com](https://defensewarroom.com/2026/11/11/sda-spacex-plaser-missile-tracking-study/))\n* **Funding:** The full initial $9,921,992 in fiscal 2026 research, development, test, and evaluation (RDT&E) funds was obligated at the time of award ([publicnow.com](https://www.publicnow.com/view/425463F840A96F2E543BFF20171BDBC1CF538C62)).\n* **Purpose:** A risk reduction study on SpaceX's Plug and Play Laser (\"Plaser\"), delivery of representative hardware, and support for missile warning and tracking system integration ([militaryledger.com](https://militaryledger.com/news/spacex-sda-plaser-laser-study-contract/)).\n* **Timeline & Locations:** Work will take place in Hawthorne, California, and Redmond, Washington, with completion expected by October 7, 2027 ([thedefensewatch.com](https://thedefensewatch.com/cyber-space-defense/spacex-plaser-laser-sda-contract/)).",
+ "extracted": "Space Exploration Technologies Corp. (SpaceX) | $9,921,992 | 2026-11-09 | https://www.publicnow.com/view/425463F840A96F2E543BFF20171BDBC1CF538C62",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0212768,
+ "seconds": 12.62,
+ "error": null
+}

@@ -444,7 +444,7 @@ try {
     // rejecting the exact statuses we document to customers.
     const AVAIL = [
       'complete', 'partial', 'extraction_failed', 'file_unavailable',
-      'extraction_capped', 'container_stub', 'unreadable_encoding',
+      'extraction_capped', 'container_stub', 'unreadable_encoding', 'no_text_layer',
     ];
     if (!sdS.coverage || typeof sdS.coverage.complete !== 'boolean') fail('solicitation-documents: coverage rollup missing');
     for (const d of sdS.documents) {

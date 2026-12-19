@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or amount for **W9128Z26DA020** from the information available to me. Check the award record on **USAspending.gov** or **SAM.gov** by searching that exact contract number; those records should list the recipient and obligated or award amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00031729999999999996,
+ "seconds": 5.973,
+ "error": null
+}

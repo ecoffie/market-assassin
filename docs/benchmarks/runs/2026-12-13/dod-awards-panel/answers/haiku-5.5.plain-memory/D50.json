@@ -1,0 +1,13 @@
+{
+ "id": "D50",
+ "piid": "FA830727FB001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up federal contract records, so I can't tell you the awardee or the amount for FA830727FB001 from memory. I'd be guessing, and the details could be wrong.\n\nYou can find it quickly in these public databases:\n\n- **USAspending.gov**: Search the contract number in the search bar. It shows the recipient, award amount, period of performance, awarding agency, and modification history.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for contract action reports. You can search by PIID (the contract number) and see the vendor, obligated amount, and the original versus current contract value.\n- **SAM.gov**: Useful for vendor registration details and sometimes for contract opportunity notices tied to the solicitation.\n\nThe \"FA\" prefix indicates an Air Force contracting office, so the award would most likely appear under the Department of the Air Force. In FPDS or USAspending, check both the **obligated amount** (money committed so far) and the **total potential value** (the ceiling if all options are exercised), since they can differ a lot.\n\nIf you can share what you find, or tell me the context (for example, whether you're researching a company or a program), I can help you interpret the records.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003649,
+ "seconds": 6.62,
+ "error": null
+}

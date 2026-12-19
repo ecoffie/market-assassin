@@ -1,0 +1,13 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Keysight Technologies** won DoD contract **M67854-26-D-5110** for **$11.4 million**, for Microwave Radio Test Sets. ([awardtape.com](https://www.awardtape.com/awards/m6785426d5110/?utm_source=openai))",
+ "extracted": "Keysight Technologies | $11.4 million | UNKNOWN | https://www.awardtape.com/awards/m6785426d5110/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020793174999999997,
+ "seconds": 5.977,
+ "error": null
+}

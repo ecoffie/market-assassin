@@ -1,0 +1,13 @@
+{
+ "id": "D07",
+ "piid": "FA910127DB001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Contract FA910127DB001 went to **Pond-IMEG JV** of Peachtree Corners, Georgia, and is **worth up to $50 million**. HigherGov links this contract number to the award and says additional contract details will be available on HigherGov in approximately 90 days under FA910127DB001.\n\n**Award details:**\n- **Contract type:** A $50,000,000 ceiling indefinite-delivery/indefinite-quantity firm-fixed-price contract for architect-engineer services. The $50 million is the most that can be spent through task orders, not a guaranteed payment.\n- **Awarding agency:** The Air Force Test Center awarded the contract on Oct. 8, 2026. It makes Pond-IMEG the only company that can receive task orders under this IDIQ.\n- **Who's in the joint venture:** It's a joint venture between Pond and IMEG Consultants Corp. (\"IMEG\").\n- **Location and timeline:** The work will be done at Arnold Air Force Base, Tennessee, and is expected to be finished by Oct. 08, 2034.\n- **Scope:** The work covers engineering studies, investigations, tests, evaluations, consultations, drawings, renovations and repair projects, new construction, along with design-build solicitation support, environmental permits, geotechnical reports, construction-phase support, and facility condition assessments.\n- **Competition:** This contract was a competitive acquisition, and ten qualification packages were received.",
+ "extracted": "Pond-IMEG JV | $50,000,000 | 2026-10-08 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.1593118,
+ "seconds": 11.986,
+ "error": null
+}

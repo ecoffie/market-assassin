@@ -1,0 +1,13 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Sikorsky Aircraft Corp. won the Department of Defense contract N0001927C1006. The contract is valued at $1.8 billion and involves the design, development, production, and delivery of 25 uniquely configured MH-60R helicopters for the U.S. Coast Guard. The contract was not competitively procured, and the work is expected to be completed by September 2032 [awardtape.com](https://awardtape.com/awards/n0001927c1006) [defensewarroom.com](https://defensewarroom.com/2026/11/30/coast-guard-mh-60r-sikorsky-contract/).",
+ "extracted": "Sikorsky Aircraft Corp. | $1.8 billion | UNKNOWN | https://awardtape.com/awards/n0001927c1006 https://defensewarroom.com/2026/11/30/coast-guard-mh-60r-sikorsky-contract/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.013644,
+ "seconds": 4.778,
+ "error": null
+}

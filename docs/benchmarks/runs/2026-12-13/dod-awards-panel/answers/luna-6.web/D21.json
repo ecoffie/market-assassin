@@ -1,0 +1,13 @@
+{
+ "id": "D21",
+ "piid": "W31P4Q27FA004",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Lockheed Martin Corp. | 10439315 | 2026-10-30 | https://www.awardtape.com/awards/w31p4q27fa004/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.020595825,
+ "seconds": 3.998,
+ "error": null
+}

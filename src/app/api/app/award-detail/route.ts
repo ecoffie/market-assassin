@@ -18,7 +18,8 @@
  * never an amount. Read-time display only.
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchAwardDetail, resolvePiidToId } from '@/lib/usaspending/award-detail';
+import { fetchAwardDetail, resolvePiidToId, type AwardDetail } from '@/lib/usaspending/award-detail';
+import { buildRecordChecksBlock, fetchParentAwardContext } from '@/lib/usaspending/award-detail-context';
 import {
   ANNOUNCED_NOT_PUBLISHED_LABEL,
   ANNOUNCED_SOURCE_TAG,
@@ -26,7 +27,6 @@ import {
   resolveAnnouncedForContract,
 } from '@/lib/dod-contracts/lookup';
 import { announcementForAward, type AwardAnnouncement } from '@/lib/dod-contracts/award-fill';
-import type { AwardDetail } from '@/lib/usaspending/award-detail';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -34,7 +34,7 @@ export const maxDuration = 20;
 
 // Small in-process cache — award detail is stable; avoids re-hitting USASpending
 // on repeat opens of the same award in a session.
-const _cache = new Map<string, { at: number; detail: unknown; announcement: AwardAnnouncement | null }>();
+const _cache = new Map<string, { at: number; detail: AwardDetail; announcement: AwardAnnouncement | null }>();
 
 /** The DoD announcement beside a Defense award; null when not a Defense award. A failed check is still reported. */
 async function announcementBlock(detail: AwardDetail, piid: string | null): Promise<AwardAnnouncement | null> {
@@ -89,7 +89,13 @@ export async function GET(request: NextRequest) {
 
   const cached = _cache.get(id);
   if (cached && Date.now() - cached.at < TTL) {
-    return NextResponse.json({ success: true, cached: true, detail: cached.detail, ...(cached.announcement ? { announcement: cached.announcement } : {}) });
+    const record_checks = buildRecordChecksBlock(cached.detail.recordChecks);
+    const parent_award = await fetchParentAwardContext({
+      id: cached.detail.parentIdvId,
+      piid: cached.detail.parentIdvPiid,
+      selfId: cached.detail.generatedId,
+    });
+    return NextResponse.json({ success: true, cached: true, detail: cached.detail, record_checks, parent_award, ...(cached.announcement ? { announcement: cached.announcement } : {}) });
   }
 
   const detail = await fetchAwardDetail(id);
@@ -101,5 +107,11 @@ export async function GET(request: NextRequest) {
   const announcement = await announcementBlock(detail, piid);
   // An unavailable check is not cached, so the next open retries it.
   _cache.set(id, { at: Date.now(), detail, announcement: announcement?.check === 'unavailable' ? null : announcement });
-  return NextResponse.json({ success: true, detail, ...(announcement ? { announcement } : {}) });
+  const record_checks = buildRecordChecksBlock(detail.recordChecks);
+  const parent_award = await fetchParentAwardContext({
+    id: detail.parentIdvId,
+    piid: detail.parentIdvPiid,
+    selfId: detail.generatedId,
+  });
+  return NextResponse.json({ success: true, detail, record_checks, parent_award, ...(announcement ? { announcement } : {}) });
 }

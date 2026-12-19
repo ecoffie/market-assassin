@@ -1,0 +1,13 @@
+{
+ "id": "D35",
+ "piid": "N0002427C4441",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**BAE Systems Maritime Solutions San Diego Inc.** won contract N0002427C4441 on November 6, 2026.\n\nThe initial firm-fixed-price award was **$56,639,711**. If all options are exercised, its total value would rise to **$60,385,105**. The contract covers maintenance, modernization and repair of the USS *Cincinnati* (LCS 20). ([app.prosal.com](https://app.prosal.com/opportunities/f648491be59b4b1298eafd0ce3adef80?utm_source=openai))",
+ "extracted": "BAE Systems Maritime Solutions San Diego Inc. | $56,639,711 | 2026-11-06 | https://app.prosal.com/opportunities/f648491be59b4b1298eafd0ce3adef80?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.036008700000000005,
+ "seconds": 8.428,
+ "error": null
+}

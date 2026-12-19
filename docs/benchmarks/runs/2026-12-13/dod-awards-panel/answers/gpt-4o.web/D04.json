@@ -1,0 +1,13 @@
+{
+ "id": "D04",
+ "piid": "W9124D27CA001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Choctaw Premier Services | $22.8M | 2026-10-01 | [awardtape.com](https://awardtape.com/contracts/2026-10-01/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.01117,
+ "seconds": 1.493,
+ "error": null
+}

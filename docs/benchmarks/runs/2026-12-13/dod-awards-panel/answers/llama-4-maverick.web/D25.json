@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Dominion Privatization Texas, LLC | $61,532,140 | 2026-10-30 | https://www.highergov.com/news/dominion-wins-62-million-army-contract-for-fort-h-6496271/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00769425,
+ "seconds": 2.339,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up that contract. I don't have access to federal procurement databases, and I don't have reliable details on this specific award from my training.\n\nThe number's format offers a few clues. The prefix N00019 is the activity code for Naval Air Systems Command (NAVAIR), and the \"27\" after it is typically the fiscal year. If that reading is right, it would be a Navy contract from FY2027, which is unusual for a number I'd know about, so it may contain a typo. Double-check the number against your source.\n\nTo find the awardee and amount, you can search:\n\n- **USAspending.gov**: search by contract number to see the recipient, obligated amount, and award description.\n- **FPDS (Federal Procurement Data System, fpds.gov)**: the official record of contract actions, including the vendor and the total contract value.\n- **SAM.gov**: contract opportunities and award notices, sometimes with more detail on the solicitation.\n- **defense.gov daily contract announcements**: DoD publishes awards over $7.5 million here, though not every award appears.\n\nIf you share the source where you saw the number, or the vendor or program you think it relates to, I can help you interpret the information or work out what to search for next.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0005589,
+ "seconds": 6.266,
+ "error": null
+}

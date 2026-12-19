@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Crowley Government Services, Inc. won the Department of Defense contract N3220527C1202 for $270,425,765. The contract is for the operation and maintenance of six government-owned Transportation Auxiliary General Ocean Surveillance (T-AGOS) and Transportation Auxiliary General Missile Range instrument (T-AGM) vessels, including USNS Victorious (T-AGOS 19), USNS Able (T-AGOS 20), USNS Effective (T-AGOS 21), USNS Loyal (T-AGOS 22), USNS Impeccable (T-AGOS 23), and USNS Howard O. Lorenzen (T-AGM 25) [forth.news](https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR).",
+ "extracted": "Crowley Government Services, Inc. | $270,425,765 | UNKNOWN | https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00791845,
+ "seconds": 6.371,
+ "error": null
+}

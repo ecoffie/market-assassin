@@ -1,0 +1,13 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **N0018927DW001** (also formatted as **N00189-27-D-W001**) was awarded to **Core Services Group Inc.** (based in Virginia Beach, Virginia) by the Department of the Navy's Naval Supply Systems Command (NAVSUP) Fleet Logistics Center Norfolk ([awardtape.com](https://awardtape.com/awards/n0018927dw001/), [hillsignal.com](https://www.hillsignal.com/sam-notice/59d7204d-a310-43c5-9295-846048bfbac7)).\n\nThere is a notable discrepancy in the reported dollar amount between the official daily contract announcement and SAM.gov award notice trackers:\n\n* **$23,873,454 (~$23.9 million):** According to the October 15, 2026 daily contracts release, this firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) contract was awarded for $23,873,454, with a minimum obligation of $2,500 at the time of award ([awardtape.com](https://awardtape.com/awards/n0018927dw001/), [primerfp.com](https://primerfp.com/intel/awards/2026-10-15/piid%3AN0018927DW001)).\n* **$263,855,665.66 (~$263.9 million):** Contract trackers pulling from SAM.gov award notices posted on October 16, 2026 list the award/budget value at $263,855,666 ($263,855,665.66) ([avocolab.com](https://www.avocolab.com/government-contracts/3725c76d9dca43d3b0a68ced239fe8d1), [matchawards.com](https://matchawards.com/dept_of_defense/posts/117459913554618819), [hillsignal.com](https://www.hillsignal.com/sam-notice/59d7204d-a310-43c5-9295-846048bfbac7)).\n\nThe contract covers technical and analytical operational test and evaluation support services for the Navy's Operational Test and Evaluation Force (OPTEVFOR) and Air Test and Evaluation Squadron One (VX-1) ([awardtape.com](https://awardtape.com/awards/n0018927dw001/), [hillsignal.com](https://www.hillsignal.com/sam-notice/59d7204d-a310-43c5-9295-846048bfbac7)). Its ordering period is anticipated to run from October 2026 through September 2031, or through April 2032 if a six-month option is exercised ([awardtape.com](https://awardtape.com/awards/n0018927dw001/)).",
+ "extracted": "Core Services Group Inc. | $23,873,454 | 2026-10-15 | https://awardtape.com/awards/n0018927dw001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0278499,
+ "seconds": 17.431,
+ "error": null
+}

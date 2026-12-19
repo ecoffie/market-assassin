@@ -1,0 +1,11 @@
+{
+ "id": "D04",
+ "piid": "W9124D27CA001",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "Choctaw Premier Services | $22.8M | 2026-10-01 | https://awardtape.com/contracts/2026-10-01/",
+ "cost_usd": 0.00718994,
+ "seconds": 1.549,
+ "error": null
+}

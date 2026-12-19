@@ -1,0 +1,13 @@
+{
+ "id": "D35",
+ "piid": "N0002427C4441",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "BAE Systems Maritime Solutions Inc. | 56639711 | 2026-11-06 | https://primerfp.com/intel/awards/2026-11-06/piid%3AN0002427C4441",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0077248,
+ "seconds": 2.174,
+ "error": null
+}

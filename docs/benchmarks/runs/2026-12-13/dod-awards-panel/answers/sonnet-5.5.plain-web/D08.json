@@ -1,0 +1,13 @@
+{
+ "id": "D08",
+ "piid": "N0002427C2133",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "Huntington Ingalls Inc.'s Newport News Shipbuilding division won contract N00024-27-C-2133. The award is a $56,178,573 cost-plus-fixed-fee contract for engineering, technical, design agent and design transfer activities. These support nuclear submarine capabilities and their sustainment under Foreign Military Sales (FMS) requirements.\n\n- **Option:** If the option is exercised, the cumulative value would rise to $91,142,608.\n- **Funding:** The contract includes no U.S. funding. $19,115,000 in foreign partner funds was obligated at award.\n- **Location and timeline:** Work will be done in Newport News, Virginia (88%) and various foreign locations (12%). It is expected to finish by September 2027, or September 2028 if the option is exercised.\n- **Competition:** It was not competitively procured, under 10 U.S. Code 3204(a)(1), which covers cases with only one responsible source.\n- **Contracting activity:** Naval Sea Systems Command, Washington, D.C.\n\nThe award was announced in the Department of War's daily contract listing for Oct. 13, 2026.\n\nSome search snippets pair this contract number with other awards, such as the Raytheon $8 billion Air Force deal. That looks like a formatting overlap in those articles. The Huntington Ingalls details are consistent across the sources that name the contract.",
+ "extracted": "Huntington Ingalls Inc.'s Newport News Shipbuilding division | $56,178,573 | 2026-10-13 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0766308,
+ "seconds": 8.393,
+ "error": null
+}

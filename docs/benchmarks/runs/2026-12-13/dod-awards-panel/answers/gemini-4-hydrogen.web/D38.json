@@ -1,0 +1,13 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.040573,
+ "seconds": 25.394,
+ "error": null
+}

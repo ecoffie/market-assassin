@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "DoD contract **N3220527C1202** was awarded to **Crowley Government Services Inc.** [forth.news](https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR) \n\n### Key Details:\n* **Awardee:** Crowley Government Services Inc. (Jacksonville, Florida) [forth.news](https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR)\n* **Contract Value:** **$270,425,765** [forth.news](https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR)\n* **Contracting Activity:** U.S. Navy / Military Sealift Command (MSC), Norfolk, Virginia [forth.news](https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR)\n* **Scope:** Operation and maintenance of six government-owned vessels: five ocean surveillance ships (*USNS Victorious*, *USNS Able*, *USNS Effective*, *USNS Loyal*, and *USNS Impeccable*) and one missile range instrumentation ship (*USNS Howard O. Lorenzen*) [forth.news](https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR).",
+ "extracted": "Crowley Government Services Inc. | $270,425,765 | UNKNOWN | https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0111448,
+ "seconds": 6.987,
+ "error": null
+}

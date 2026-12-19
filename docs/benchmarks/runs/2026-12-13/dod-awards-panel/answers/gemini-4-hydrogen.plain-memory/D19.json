@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-memory",
+ "answer": "I cannot verify who won DoD contract **W91CRB27DA001** or its award amount. \n\nI do not have access to real-time search or federal procurement databases (such as SAM.gov, FPDS, or Defense.gov contract announcements), and I have no verified record of this contract in my training data (my knowledge cutoff is March 2026, and the `27` in the contract number typically designates Fiscal Year 2027).\n\nTo check the status and details of this contract, you can search for `W91CRB27DA001` on:\n- **SAM.gov** (Contract Opportunities / Contract Data)\n- **USAspending.gov**\n- **Defense.gov** (Daily Contract Announcements)",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0051009,
+ "seconds": 6.675,
+ "error": null
+}

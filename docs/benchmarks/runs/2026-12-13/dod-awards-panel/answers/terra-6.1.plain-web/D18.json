@@ -1,0 +1,13 @@
+{
+ "id": "D18",
+ "piid": "W519TC27DA019",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Pegasystems Inc.**, of Waltham, Massachusetts, won contract **W519TC-27-D-A019**. The Army announced its value as **$419,008,836** on October 29, 2026. ([publicnow.com](https://www.publicnow.com/view/02549CEC2A988AA4FA65957CF25DC6C704015B05?utm_source=openai))\n\nThe contract covers software subscriptions, technical support and professional services. The announced amount is the contract’s maximum ceiling, not necessarily the amount ultimately spent. ([govchime.com](https://www.govchime.com/opportunities/w519tc-27-d-a019-pegasystems-software-licenses?utm_source=openai))",
+ "extracted": "Pegasystems Inc. | $419,008,836 | 2026-10-29 | https://www.publicnow.com/view/02549CEC2A988AA4FA65957CF25DC6C704015B05?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.03768645,
+ "seconds": 7.332,
+ "error": null
+}

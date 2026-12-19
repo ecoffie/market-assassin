@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Dominion Privatization Texas LLC** won contract **W912QR27CA002** for construction of a microgrid at Fort Hood, Texas. The contract was awarded on October 30, 2026. ([govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/ercip-ft-dot-hood-phantom-warrior-microgrid-w912qr25ra033?utm_source=openai))\n\nThe award amount was **$61,011,748**, with a total cumulative face value of **$61,532,140**. ([pubt.io](https://pubt.io/view/A8D2CE9C1B14C23C3D162A902B1FE24257B105DE?utm_source=openai))",
+ "extracted": "Dominion Privatization Texas LLC | 61011748 | 2026-10-30 | https://govtribe.com/opportunity/federal-contract-opportunity/ercip-ft-dot-hood-phantom-warrior-microgrid-w912qr25ra033?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.04436475,
+ "seconds": 9.809,
+ "error": null
+}

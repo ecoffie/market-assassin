@@ -364,6 +364,25 @@ describe('missing content stays explicitly unknown', () => {
     expect(res.coverage.documents_complete).toBe(0);
   });
 
+  it('a scanned PDF with only a stray header line is no_text_layer, never complete', async () => {
+    mockWarm.mockResolvedValue({
+      data: [{ ...warmRows[0], extracted_text: 'Page 1 of 14 11/10/26', char_count: 21, page_count: 14 }],
+    });
+    const res = await solicitationDocuments({ notice_id: NOTICE });
+    expect(res.documents[0].text_availability).toBe('no_text_layer');
+    expect(res.documents[0].extraction_quality).toBe('no_text_layer');
+    expect(res.coverage.documents_unavailable).toBe(1);
+    expect(res.coverage.complete).toBe(false);
+  });
+
+  it('a short DOCX is not judged by pages', async () => {
+    mockWarm.mockResolvedValue({
+      data: [{ ...warmRows[0], filename: 'Q&A.docx', mime_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', extracted_text: 'No questions received.', char_count: 22, page_count: 1 }],
+    });
+    const res = await solicitationDocuments({ notice_id: NOTICE });
+    expect(res.documents[0].text_availability).toBe('complete');
+  });
+
   it('text stopped at the extraction ceiling is extraction_capped, never complete', async () => {
     const capped = '.'.repeat(200_000);
     mockWarm.mockResolvedValue({

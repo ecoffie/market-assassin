@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Parsons Government Services Inc. | $29,754,691 | 2026-11-20 | [awardtape.com](https://awardtape.com/awards/fa880627cb003/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0279385,
+ "seconds": 22.924,
+ "error": null
+}

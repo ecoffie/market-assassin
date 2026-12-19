@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the winner or award amount for **W91CRB27DA001** from the information available to me. The “27” indicates fiscal year 2027; the award record should be searchable by contract number on USAspending.gov or SAM.gov.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0022618,
+ "seconds": 9.68,
+ "error": null
+}

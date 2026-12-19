@@ -1,0 +1,13 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Seiler Instrument & Manufacturing of St. Louis, Missouri, won the Department of Defense contract W912CH27DA015. The contract is worth up to $17.5 million and involves supplying M2A2 aiming circle optical surveying instruments [highergov.com](https://www.highergov.com/news/seiler-instrument-wins-18-million-army-m2a2-aimin-6503291/), [intelligenceworld.net](https://www.intelligenceworld.net/us-army-awards-contract-for-m2a2-optical-instruments/), [awardtape.com](https://awardtape.com/awards/w912ch27da015/).",
+ "extracted": "Seiler Instrument & Manufacturing of St. Louis, Missouri | $17.5 million | UNKNOWN | https://www.highergov.com/news/seiler-instrument-wins-18-million-army-m2a2-aimin-6503291/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.012551,
+ "seconds": 3.661,
+ "error": null
+}

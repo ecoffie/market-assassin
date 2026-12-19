@@ -1,0 +1,13 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an awardee or amount for **FA240127C0001**. The “27” indicates fiscal year 2027, which begins October 1, 2026. Please check the contract number, particularly the year digits.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0027299,
+ "seconds": 10.876,
+ "error": null
+}

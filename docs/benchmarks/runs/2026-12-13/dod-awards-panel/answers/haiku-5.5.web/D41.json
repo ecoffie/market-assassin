@@ -1,0 +1,11 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "Air Center Helicopters Inc. | $87,357,186 | 2026-11-16 | https://www.war.gov/News/Contracts/Contract/Article/4649088/contracts-for-nov-16-2026/",
+ "cost_usd": 0.0116769,
+ "seconds": 3.268,
+ "error": null
+}

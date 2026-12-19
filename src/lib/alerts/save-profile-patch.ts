@@ -58,6 +58,7 @@ export function buildSaveProfileTargetingPatch(input: SaveProfileTargetingInput)
       naics_codes: naics ?? [],
       business_type: businessType,
       agencies: agencies ?? [],
+      ...(agencies ? { agencies_source: 'user_confirmed' as const } : {}),
       location_state: locationState,
       location_states: locationStates ?? [],
       location_zip: locationZip,
@@ -73,7 +74,10 @@ export function buildSaveProfileTargetingPatch(input: SaveProfileTargetingInput)
     patch.capability_embedded_at = null;
   }
   if (businessType) patch.business_type = businessType;
-  if (agencies) patch.agencies = agencies;
+  if (agencies) {
+    patch.agencies = agencies;
+    patch.agencies_source = 'user_confirmed';
+  }
   if (locationState) patch.location_state = locationState;
   if (locationStates) patch.location_states = locationStates;
   if (locationZip) patch.location_zip = locationZip;

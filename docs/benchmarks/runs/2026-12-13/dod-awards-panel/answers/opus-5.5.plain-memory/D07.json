@@ -1,0 +1,13 @@
+{
+ "id": "D07",
+ "piid": "FA910127DB001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't find a reliable record of contract **FA9101-27-D-B001**, so I can't tell you who won it or its value. Here is what the number itself indicates and how to look it up.\n\n**Decoding the number** (standard DoD contract numbering):\n- **FA9101**: The issuing contracting office. FA91xx codes belong to Air Force Materiel Command, and FA9101 is generally associated with the Arnold Engineering Development Complex (AEDC) at Arnold AFB, Tennessee.\n- **27**: The fiscal year of award, here FY2027 (which begins October 1, 2026). If that's right, the award may be very recent or not yet made, which would explain why I have no record of it.\n- **D**: An indefinite-delivery contract (IDIQ or similar).\n- **B001**: The sequential serial number.\n\n**Where to find the awardee and value:**\n1. **SAM.gov** (Contract Data / FPDS reports): Search the PIID \"FA910127DB001.\"\n2. **USASpending.gov**: Search by award ID for obligated amounts and the recipient.\n3. **defense.gov/News/Contracts**: The DoD announces awards of $7.5 million or more daily. Search the contract number.\n4. **SAM.gov Contract Opportunities**: If the award is still pending, the solicitation or award notice may be posted there.\n\nNote that IDIQ contracts often report a ceiling value (the maximum possible) separately from the amounts actually obligated through task orders, so check which figure a source is giving you.\n\nIf you have a press release or snippet mentioning this contract, I'm happy to help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0143204,
+ "seconds": 8.223,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The Department of Defense (DoD) contract SPE3S127DZ100 was awarded to SOPAKCO Inc. The contract is valued at up to $65.5 million. This contract is for the supply of Meal, Cold Weather rations for the Army, Navy, Air Force, and Marine Corps, and it has a five-year ordering period ending on December 2, 2031. The contract was awarded through a competitive acquisition process with three offers received [highergov.com](https://www.highergov.com/news/sopakco-wins-66-million-dla-meal-cold-weather-m-6503531/) [awardtape.com](https://awardtape.com/awards/spe3s127dz100/).",
+ "extracted": "SOPAKCO Inc. | $65.5 million | UNKNOWN | https://www.highergov.com/news/sopakco-wins-66-million-dla-meal-cold-weather-m-6503531/ https://awardtape.com/awards/spe3s127dz100/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0129986,
+ "seconds": 4.518,
+ "error": null
+}

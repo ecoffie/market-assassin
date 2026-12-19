@@ -1,0 +1,13 @@
+{
+ "id": "D33",
+ "piid": "W912HP27FA004",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up that contract number. I don't have access to federal procurement databases, and I don't have reliable information on this specific award. The prefix W912HP indicates an Army Corps of Engineers contracting office, and \"27\" likely refers to fiscal year 2027, which may be too recent for my training data.\n\nYou can find the awardee and amount in these public sources:\n\n- **USASpending.gov**: Search by contract number to see the recipient, obligated amount, period of performance, and award description.\n- **FPDS.gov (Federal Procurement Data System)**: The official record of contract actions, including modifications, and the source for much of USASpending's data.\n- **SAM.gov**: Contract opportunity notices and award notices, which often list the awardee and sometimes the amount.\n- **GovTribe or HigherGov**: Third-party sites that aggregate federal award data in a more searchable format.\n\nIf you find the record and want help interpreting it, such as understanding the contract type, the difference between obligated and ceiling values, or what a modification means, paste the details here.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003732,
+ "seconds": 4.592,
+ "error": null
+}

@@ -162,6 +162,7 @@ interface AlertUser {
   business_description?: string | null;
   set_aside_preferences?: string[] | null;
   agencies: string[];
+  agencies_source?: string | null;
   location_state: string | null;
   alert_frequency: string;
   alerts_enabled: boolean;
@@ -530,6 +531,8 @@ async function runWeeklyAlertJob(options: WeeklyAlertJobOptions = {}): Promise<N
         // and avoids per-user SAM.gov API calls in the weekly send hot path.
         const searchResult = await fetchSamOpportunitiesFromCache({
           naicsCodes: weeklyNaics,
+          agencies: user.agencies?.length ? user.agencies : undefined,
+          agenciesSource: user.agencies_source ?? null,
           keywords: keywordOnly ? savedKeywords : undefined,
           setAsides,
           state: user.location_state || undefined,

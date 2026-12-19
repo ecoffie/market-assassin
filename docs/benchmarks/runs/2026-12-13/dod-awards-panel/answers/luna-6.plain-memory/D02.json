@@ -1,0 +1,13 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the awardee or dollar amount for **M67854-26-D-5110** from the information available to me. The number is formatted as a FY2026 Marine Corps contract, but it doesn’t identify the recipient or value. If you share the award notice or a USAspending link, I can help confirm the winner and distinguish the contract ceiling from funds actually obligated.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0005582,
+ "seconds": 7.055,
+ "error": null
+}

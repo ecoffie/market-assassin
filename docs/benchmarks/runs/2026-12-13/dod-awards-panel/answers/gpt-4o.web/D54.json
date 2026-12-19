@@ -1,0 +1,11 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Liburdi Turbine Services, LLC | 9,267,777 | 2026-12-08 | [avocolab.com](https://www.avocolab.com/government-contracts/a69530f2d9a74146b36e908aca754180)",
+ "cost_usd": 0.011045,
+ "seconds": 1.716,
+ "error": null
+}

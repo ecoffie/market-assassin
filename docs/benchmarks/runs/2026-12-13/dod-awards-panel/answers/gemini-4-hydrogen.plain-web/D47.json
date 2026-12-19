@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **N3220527C1202** was won by **Crowley Government Services Inc.** (located in Jacksonville, Florida) for **$270,425,765** [forth.news](https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR) [fedoverwatch.com](https://www.fedoverwatch.com/opportunities/2b6af4d2-5e41-4a8a-b378-7b8582b924a1).\n\nAwarded on November 20, 2026, by the Military Sealift Command, the firm-fixed-price contract covers the operation and maintenance of six government-owned ocean surveillance (T-AGOS) and missile range instrumentation (T-AGM) vessels: USNS *Victorious*, USNS *Able*, USNS *Effective*, USNS *Loyal*, USNS *Impeccable*, and USNS *Howard O. Lorenzen* [forth.news](https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR) [awardtape.com](https://awardtape.com/awards/n3220527c1202/).",
+ "extracted": "Crowley Government Services Inc. | $270,425,765 | 2026-11-20 | https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.018297400000000002,
+ "seconds": 11.955,
+ "error": null
+}

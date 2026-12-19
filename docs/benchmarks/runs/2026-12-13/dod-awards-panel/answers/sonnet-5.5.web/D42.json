@@ -1,0 +1,11 @@
+{
+ "id": "D42",
+ "piid": "W912CH27DA111",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "General Dynamics Land Systems Inc. | $332,500,000 | 2026-11-18 | https://www.war.gov/News/Contracts/Contract/Article/4652698/contracts-for-nov-18-2026/",
+ "cost_usd": 0.079342,
+ "seconds": 4.475,
+ "error": null
+}
