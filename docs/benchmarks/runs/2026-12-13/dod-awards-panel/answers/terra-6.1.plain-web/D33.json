@@ -1,0 +1,13 @@
+{
+ "id": "D33",
+ "piid": "W912HP27FA004",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Enviremedial Services Inc.** of Oceanside, California, won contract **W912HP-27-F-A004** for **$19,562,841**. The firm-fixed-price contract covers facility investment services at 81st Readiness Division facilities throughout Puerto Rico. ([forth.news](https://www.forth.news/lists/dod/CgkZbexDKivmgimiPSRYL?utm_source=openai))",
+ "extracted": "Enviremedial Services Inc. | $19,562,841 | UNKNOWN | https://www.forth.news/lists/dod/CgkZbexDKivmgimiPSRYL?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.04388845,
+ "seconds": 8.03,
+ "error": null
+}

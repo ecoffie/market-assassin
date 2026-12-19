@@ -1,0 +1,13 @@
+{
+ "id": "D14",
+ "piid": "W9128Z27DA001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify a winner or award amount for **W9128Z27DA001**. The “27” usually indicates fiscal year 2027, so the number may be future-dated or mistyped. If you share the solicitation link or confirm the contract number, I can help identify the award.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003965,
+ "seconds": 7.759,
+ "error": null
+}

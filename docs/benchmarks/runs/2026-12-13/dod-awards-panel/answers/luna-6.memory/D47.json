@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0000808,
+ "seconds": 1.546,
+ "error": null
+}

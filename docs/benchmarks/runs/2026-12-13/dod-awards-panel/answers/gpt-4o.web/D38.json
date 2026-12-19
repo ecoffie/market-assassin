@@ -1,0 +1,11 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "TKTMJ, Inc. | $53,254,517 | 2026-11-10 | [avocolab.com](https://www.avocolab.com/government-contracts/7cd327e1ca7d4285be3c319d3ee4ddbd)",
+ "cost_usd": 0.0127025,
+ "seconds": 1.583,
+ "error": null
+}

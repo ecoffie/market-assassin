@@ -1,0 +1,11 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "Deloitte Financial Advisory Services LLP | $37,490,565 | 2026-10-29 | [highergov.com](https://www.highergov.com/news/deloitte-wins-38-million-army-litigation-support-6496038/)",
+ "cost_usd": 0.00728966,
+ "seconds": 1.635,
+ "error": null
+}

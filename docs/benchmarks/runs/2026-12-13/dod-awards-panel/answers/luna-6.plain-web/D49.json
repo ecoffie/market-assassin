@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**General Dynamics NASSCO-Norfolk** won contract **N6117726C2307** for **$20,971,962**. With options exercised, the contract’s potential cumulative value is **$43,443,301**. ([awardtape.com](https://www.awardtape.com/contracts/2026-11-24/?utm_source=openai))",
+ "extracted": "General Dynamics NASSCO-Norfolk | $20,971,962 | UNKNOWN | https://www.awardtape.com/contracts/2026-11-24/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.031336575,
+ "seconds": 13.537,
+ "error": null
+}

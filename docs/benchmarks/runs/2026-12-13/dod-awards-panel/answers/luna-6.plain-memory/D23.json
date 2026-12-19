@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify a recipient or award amount for **W911SA27DA002**. The “27” indicates a fiscal-year 2027 contract identifier, and the number itself doesn’t reveal the winner or value. If you share the listing or a link, I can help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0004191,
+ "seconds": 7.313,
+ "error": null
+}

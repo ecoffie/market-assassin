@@ -1,0 +1,13 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up live federal contract records, so I can't tell you the awardee or the amount for FA500427D0002. Here's how to find it quickly:\n\n- **USAspending.gov**: Search the contract number in the search bar. It shows the recipient, obligated amounts, award dates, and the awarding office.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for DoD contract actions. You can search by PIID (the contract number) and view the full award notice, including modifications.\n- **SAM.gov**: Useful for the contractor's registration details and for any related solicitations or award notices.\n\nThe prefix FA indicates an Air Force contracting office. The \"D\" in the 11th position usually marks an indefinite-delivery contract (IDIQ). For these, the listed amount is often a ceiling value, not the total spent, so check both the ceiling and the obligated amounts in the record.\n\nIf you paste the details from the record here, I can help you interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00043369999999999997,
+ "seconds": 4.827,
+ "error": null
+}

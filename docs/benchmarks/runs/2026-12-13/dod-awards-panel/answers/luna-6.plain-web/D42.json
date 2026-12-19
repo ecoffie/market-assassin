@@ -1,0 +1,13 @@
+{
+ "id": "D42",
+ "piid": "W912CH27DA111",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**General Dynamics Land Systems Inc.** won contract **W912CH27DA111**, valued at **$332.5 million**. It covers sustainment services for the Stryker vehicle family. ([publicnow.com](https://www.publicnow.com/view/25A38D4F623C72328D8E417A761E6BCFB63B52A3?utm_source=openai))",
+ "extracted": "General Dynamics Land Systems Inc. | $332.5 million | UNKNOWN | https://www.publicnow.com/view/25A38D4F623C72328D8E417A761E6BCFB63B52A3?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.03138775,
+ "seconds": 7.082,
+ "error": null
+}

@@ -30,6 +30,9 @@ const guardedWrite = (id: string, pinned: boolean, receivedAt: string) => db.que
 );
 
 beforeAll(async () => {
+  // pgLite defaults to the host timezone, but the assertions below hardcode UTC
+  // timestamps (…+00). Force UTC so the test passes on any machine.
+  await db.exec("SET TIME ZONE 'UTC'");
   await db.exec('CREATE TABLE public.schema_migrations (version text PRIMARY KEY, checksum text, applied_at timestamptz DEFAULT now(), baselined boolean DEFAULT false)');
   await db.exec(`CREATE TABLE public.mindy_chat_sessions (id uuid PRIMARY KEY, user_email text NOT NULL, title text, message_count int, updated_at timestamptz DEFAULT now(), pinned_at timestamptz)`);
   await db.query(`INSERT INTO public.mindy_chat_sessions (id, user_email, title, pinned_at) VALUES ($1, 'pro@example.com', 'pinned before', '2025-06-01T00:00:00Z'), ($2, 'pro@example.com', 'plain', NULL)`, [S1, S2]);

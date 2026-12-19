@@ -11,16 +11,19 @@
 import type { AnalystDecision } from './analyst';
 
 const UNIT: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mm: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9 };
-const MONEY_RE = /\$\s?(\d[\d,]*(?:\.\d+)?)\s?(thousand|million|billion|bn|mm|k|m|b)?\b/gi;
+// A minus sign written right before the $ ("-$5.89K", a de-obligation) makes the figure negative. Not after a word,
+// figure or closing bracket, so a range ("$1M-$2M", "$1M–$2M") stays two positive figures.
+const MONEY_RE = /(?:(?<![\w$%).])([-\u2212]))?\$\s?(\d[\d,]*(?:\.\d+)?)\s?(thousand|million|billion|bn|mm|k|m|b)?\b/gi;
 
 interface Money { text: string; num: number; unit: number; decimals: number }
 
 function moneyIn(text: string): Money[] {
   const out: Money[] = [];
   for (const m of text.matchAll(MONEY_RE)) {
-    const raw = m[1].replace(/,/g, '');
-    const unit = m[2] ? UNIT[m[2].toLowerCase()] : 1;
-    out.push({ text: m[0].trim(), num: Number(raw), unit, decimals: (raw.split('.')[1] || '').length });
+    const raw = m[2].replace(/,/g, '');
+    const unit = m[3] ? UNIT[m[3].toLowerCase()] : 1;
+    const sign = m[1] ? -1 : 1;
+    out.push({ text: m[0].trim(), num: sign * Number(raw), unit, decimals: (raw.split('.')[1] || '').length });
   }
   return out.filter((x) => Number.isFinite(x.num));
 }
@@ -90,16 +93,34 @@ export function plainNumbersIn(text: string): number[] {
   return out;
 }
 
-/** Does an evidence value round to the figure as the answer states it (its unit and decimals)? */
+/**
+ * Does an evidence value round to the figure as the answer states it (its unit and decimals)? Within half a unit of
+ * the last stated decimal, so 38.385 grounds "$38.39" whichever way float rounding lands (gate re-run 2026-12-13, R7).
+ */
 const roundsTo = (e: number, w: { num: number; unit: number; decimals: number }) => {
   const scaled = e / w.unit;
-  return Number(scaled.toFixed(w.decimals)) === w.num || (w.decimals === 0 && Math.trunc(scaled) === w.num);
+  const half = 0.5 * 10 ** -w.decimals + 1e-9;
+  // Mindy's own renderer rounds to whole dollars before it scales (record-render.ts money/moneyColumn), so 365784.65
+  // is shown as $365.79K (365785 / 1000), not $365.78K: that rendering is grounded too (standard-chat baseline 2026-12-13).
+  // Only for a scaled figure ($K/$M/$B): an unscaled "$44.00" must not be grounded by 43.51 (Neon review 2026-12-13).
+  const wholeScaled = w.unit > 1 ? Math.round(e) / w.unit : scaled;
+  return Math.abs(scaled - w.num) <= half || Math.abs(wholeScaled - w.num) <= half || (w.decimals === 0 && Math.trunc(scaled) === w.num);
 };
+
+/** A JSON field that holds a price or amount: its number is a dollar value at any size ("median": 43.93). */
+const MONEY_KEY = /"([A-Za-z_]*(?:price|rate|amount|value|cost|median|mean|avg|average|min|max|low|high|p\d{2}|obligat|ceiling|total)[A-Za-z_]*)"\s*:\s*(-?\d+(?:\.\d+)?)/gi;
+/** Small amounts in tool results: any JSON money field, and any number with cents (2 or more decimals, e.g. 38.385). */
+export function smallAmountsIn(text: string): number[] {
+  const out: number[] = [];
+  for (const m of text.matchAll(MONEY_KEY)) out.push(Number(m[2]));
+  for (const m of text.matchAll(/(?<![\w.\-/])(\d{1,3})\.(\d{2,6})(?![\w\-/]|\.\d)/g)) out.push(Number(`${m[1]}.${m[2]}`));
+  return out.filter(Number.isFinite);
+}
 
 /** The same check on any free text (research mode's answer): figures stated that the evidence does not contain. */
 export function ungroundedFiguresInText(text: string, evidence: string): string[] {
   // Dollar figures written in the evidence AND plain numbers from tool results (Mindy's own contract values).
-  const evMoney = [...moneyIn(evidence).map((x) => x.num * x.unit), ...plainNumbersIn(evidence)];
+  const evMoney = [...moneyIn(evidence).map((x) => x.num * x.unit), ...plainNumbersIn(evidence), ...smallAmountsIn(evidence)];
   const evDates = datesIn(evidence);
   const bad = new Set<string>();
   for (const w of moneyIn(text)) {
@@ -169,4 +190,10 @@ export function redactUngroundedContacts(text: string, evidence: string): { text
   let out = text;
   for (const c of [...bad].reverse()) out = `${out.slice(0, c.start)}(contact detail not verified)${out.slice(c.end)}`;
   return { text: out, redacted: bad.map((c) => c.text) };
+}
+
+/** Figures stated in the text that the evidence DOES contain (exact text as written, de-duplicated). */
+export function groundedFiguresInText(text: string, evidence: string): string[] {
+  const bad = new Set(ungroundedFiguresInText(text, evidence));
+  return [...new Set([...moneyIn(text).map((x) => x.text), ...datesIn(text).map((x) => x.text)])].filter((t) => !bad.has(t));
 }

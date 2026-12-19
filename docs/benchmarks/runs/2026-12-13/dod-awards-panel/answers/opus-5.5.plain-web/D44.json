@@ -1,0 +1,13 @@
+{
+ "id": "D44",
+ "piid": "W912EP27FA003",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find out who won W912EP27FA003 or how much it's worth. None of my searches turned up a public record for that number.\n\n**What the number tells us**\n- **W912EP** is the code for the U.S. Army Corps of Engineers' Jacksonville District.\n- **27** means fiscal year 2027, which started October 1, 2026.\n- **F** means it's an order placed under an existing contract, not a standalone contract.\n- **A003** suggests it's one of the district's first orders this fiscal year.\n\nSo it's most likely a recent order under an existing contract. Orders don't always get press releases, and federal databases can take time to show them.\n\n**What's related, but isn't the answer**\n- One search result pointed to Ahtna Marine & Construction Company (doing business as Cavache Dredging), but the page didn't connect the company to this number. Ahtna does have a single-award indefinite delivery contract with the Army Corps of Engineers Jacksonville District, awarded July 17, 2025, with a $400 million ceiling. That contract allows task orders ranging from $1 million to $25 million for maintenance dredging. That makes the company a plausible winner, but this is a guess.\n- Ahtna's most recent federal contract award is Marine corps support facility - blount island maintenance dredging, duval county, florida (W912EP26FA083), dated June 26, 2026. That number has the same format, from the previous fiscal year.\n- A similar FY27 Jacksonville District contract, W912EP27CA001, went to Cavache, Inc for $4,137,320 on November 12, 2026. That's a different contract, not the one you asked about.\n\n**Where to check**\n- **FPDS.gov or USASpending.gov:** search the number directly. Both list the awardee, amount and parent contract.\n- **SAM.gov:** look for award notices.\n- **USACE's DQM \"Recent Awards\" page** (dqm.usace.army.mil): useful if it's a dredging order.\n- **GovTribe or HigherGov:** these services track individual orders.\n\nIf you know what kind of work it covers or who the parent contract holder is, I can search again with that.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.2788577,
+ "seconds": 18.848,
+ "error": null
+}

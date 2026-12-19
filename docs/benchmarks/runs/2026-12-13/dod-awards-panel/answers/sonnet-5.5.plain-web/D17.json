@@ -1,0 +1,13 @@
+{
+ "id": "D17",
+ "piid": "SPE60227D0456",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "**Vitol Aviation Co.** of Houston, Texas won it, with a maximum value of **$230,101,364**.\n\n- **Contract type:** It is a fixed-price, economic-price-adjustment, indefinite-delivery/indefinite-quantity contract under solicitation SPE602-26-R-0706 for various types of fuel.\n- **Competition:** It was a competitive acquisition with 19 responses received.\n- **Term:** It is a one-year contract with a 30-day carryover.\n- **Where:** Performance locations are United Kingdom Territories, Guam, Philippines, and Australia, with a Dec. 31, 2027, completion date.\n- **Funding and agency:** The money is fiscal 2026–2027 defense working capital funds. The contracting activity is Defense Logistics Agency Energy, Fort Belvoir, Virginia.\n- **Award date:** The contract was announced on Oct. 23, 2026. A later correction said it had an incorrect award date and that the correct date is Oct. 26, 2026.\n\nThe $230.1M figure is a ceiling, not guaranteed revenue. DLA will place orders as requirements arise.",
+ "extracted": "Vitol Aviation Co. | $230,101,364 | 2026-10-26 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.133427,
+ "seconds": 10.965,
+ "error": null
+}

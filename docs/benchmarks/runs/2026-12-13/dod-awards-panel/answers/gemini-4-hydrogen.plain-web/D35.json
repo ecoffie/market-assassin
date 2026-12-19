@@ -1,0 +1,13 @@
+{
+ "id": "D35",
+ "piid": "N0002427C4441",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Department of Defense contract **N0002427C4441** was won by **BAE Systems Maritime Solutions Inc.** (also listed in the award notices as **BAE Systems Maritime Solutions San Diego Inc.**) of San Diego, California [awardtape.com](https://awardtape.com/awards/n0002427c4441/), [fedops.com](https://fedops.com/opportunities/f648491be59b4b1298eafd0ce3adef80).\n\n* **Base Award Amount:** **$56,639,711** (firm-fixed-price) [awardtape.com](https://awardtape.com/awards/n0002427c4441/)\n* **Cumulative Value (with options):** Up to **$60,385,105** if all contract options are exercised [awardtape.com](https://awardtape.com/awards/n0002427c4441/), [fedops.com](https://fedops.com/opportunities/f648491be59b4b1298eafd0ce3adef80)\n\nThe contract was awarded on November 6, 2026, for maintenance, modernization, and repair work on the **USS *Cincinnati* (LCS 20)** as part of its Fiscal Year 2027 Docking Selected Restricted Availability (DSRA), with work expected to conclude by April 2028 [awardtape.com](https://awardtape.com/awards/n0002427c4441/), [matchawards.com](https://matchawards.com/dept_of_defense/posts/117578821994266805).",
+ "extracted": "BAE Systems Maritime Solutions Inc. | 56639711 | 2026-11-06 | https://awardtape.com/awards/n0002427c4441/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0191162,
+ "seconds": 9.631,
+ "error": null
+}

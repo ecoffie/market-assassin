@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Butt Construction Company, Inc. won the Department of Defense (DoD) contract W912QR27FA007. The contract amount is $23,424,500.00, as reported by multiple sources, including [sam.gov](https://sam.gov/workspace/contract/opp/b0e7103a0b1d4bf9bdb362f8eb0207ce/view), [console.sweetspotgov.com](https://console.sweetspotgov.com/federal-contracts/9c158218-8ab7-5da5-8f38-00f4c5add869), [awardtape.com](https://awardtape.com/awards/w912qr27fa007/), [matchawards.com](https://matchawards.com/dept_of_defense/posts/117539537168771698), and [fedops.com](https://fedops.com/opportunities/9f870b28efef4c90a1cad6a6daa12d66). However, [awardtape.com](https://awardtape.com/awards/w912qr27fa007/) also reports a slightly different amount of $23,579,400.",
+ "extracted": "Butt Construction Company, Inc. | $23,424,500.00 | UNKNOWN | https://sam.gov/workspace/contract/opp/b0e7103a0b1d4bf9bdb362f8eb0207ce/view",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00799425,
+ "seconds": 7.805,
+ "error": null
+}

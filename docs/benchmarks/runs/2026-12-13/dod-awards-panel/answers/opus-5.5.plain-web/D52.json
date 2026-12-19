@@ -1,0 +1,13 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Carahsoft Technology Corp. won it. The contract is worth $413,793,192, or about $413.8 million. Carahsoft, based in Reston, Virginia, was awarded a $413,793,192 firm-fixed-price, single award, indefinite-delivery/indefinite-quantity contract (N6600127D0009) for Salesforce Inc. delivery and task orders for commercial products and services.\n\nKey details:\n- **Award date and contracting office:** Naval Information Warfare Command in San Diego is the contracting activity and made the award on Nov. 25, 2026. The Department of War announced it on Nov. 27.\n- **Term:** It has a five-year base ordering period with no options.\n- **Competition:** The requirement was solicited other than full and open competition, and two offers were received.\n- **Who can use it:** This contract will be open for ordering by all Department of War (DoW) Components, excluding Army since they awarded their own contract for Salesforce on Jan. 26, 2026.\n- **About the dollar amount:** $413.8 million is a ceiling, not money already spent. It sets department-wide master licensing and pricing terms, including minimum discounts and limits on annual price increases; it is not a statement of funds already obligated.\n\nCarahsoft is a reseller here. The products and services ordered under the contract are Salesforce's.",
+ "extracted": "Carahsoft Technology Corp. | $413,793,192 | 2026-11-25 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.068537,
+ "seconds": 9.248,
+ "error": null
+}

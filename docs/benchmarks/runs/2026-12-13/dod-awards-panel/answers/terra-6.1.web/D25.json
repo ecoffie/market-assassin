@@ -1,0 +1,11 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Dominion Privatization Texas LLC | $61,011,748 | 2026-10-30 | https://ebs.publicnow.com/view/A8D2CE9C1B14C23C3D162A902B1FE24257B105DE ([ebs.publicnow.com](https://ebs.publicnow.com/view/A8D2CE9C1B14C23C3D162A902B1FE24257B105DE?utm_source=openai))",
+ "cost_usd": 0.048326,
+ "seconds": 7.296,
+ "error": null
+}

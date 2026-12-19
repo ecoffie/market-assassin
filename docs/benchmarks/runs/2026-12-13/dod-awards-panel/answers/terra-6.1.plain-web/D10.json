@@ -1,0 +1,13 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Core Services Group Inc.**, of Virginia Beach, Virginia, won contract **N0018927DW001** for Navy test and evaluation support. ([pubt.io](https://pubt.io/view/18D43568ADC41808523B68D7007BEF453E7C0E95?utm_source=openai))\n\nThe published amounts conflict:\n\n- The DoD’s October 15, 2026 announcement gives an award of **$23,873,454**, rising to **$26,385,606** if a six-month option is exercised. ([primerfp.com](https://primerfp.com/intel/awards/2026-10-15?utm_source=openai))\n- The SAM.gov award notice lists **$263,855,665.66** as the total value including options. ([sam.gov](https://sam.gov/opp/3725c76d9dca43d3b0a68ced239fe8d1/view?utm_source=openai))\n\nThe sources do not explain the discrepancy.",
+ "extracted": "Core Services Group Inc. | $23,873,454 | 2026-10-15 | https://primerfp.com/intel/awards/2026-10-15?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.06338405000000001,
+ "seconds": 13.047,
+ "error": null
+}

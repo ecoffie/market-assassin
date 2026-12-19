@@ -1,0 +1,13 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "**Vigor Marine LLC** of Portland, Oregon, won contract N0002427C4414. The award is **$222,483,603**, about $222.5M.\n\n- **Announcement:** Vigor Marine LLC, Portland, Oregon, is awarded a $222,483,603 firm-fixed-price contract action for maintenance, modernization and repair of USS Gridley (DDG 101) Fiscal 2027 Depot Modernization Period (DMP). It was announced in the Nov. 6, 2026 DoD (now \"Department of War\") contract list.\n- **Options:** The contract includes options, which, if exercised, would bring the cumulative value to $232,543,042.\n- **Location and schedule:** Work will be performed in Seattle, Washington, and is expected to be completed by December 2028.\n- **Contracting activity:** The Program Acquisition Executive Maritime, Washington, D.C., is the contracting activity (N0002427C4414).\n- **Sole-source basis:** The contract was awarded based on the need to maintain Navy required industrial mobilization capability, in accordance with 10 U.S. Code 3204(a)(3). This fits the redacted justification and approval (J&A) the Navy posted for this contract number.\n\nSome aggregator pages wrongly pair this contract number with BAE Systems' $56.6M USS Cincinnati award. In the official announcement format, the contract number appears at the end of each award's paragraph. The BAE award is N0002427C4441. The Vigor Marine paragraph is the one that ends with N0002427C4414.",
+ "extracted": "Vigor Marine LLC | $222,483,603 | 2026-11-06 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0991064,
+ "seconds": 13.014,
+ "error": null
+}

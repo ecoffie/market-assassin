@@ -1,0 +1,13 @@
+{
+ "id": "D21",
+ "piid": "W31P4Q27FA004",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The contract was awarded to Lockheed Martin for about $10.4 million, though I could only confirm the winner and amount from a headline and a summary, not the full official announcement.\n\n- **Winner:** A Military Aerospace article reports that the contract number is W31P4Q-27-F-A004. Its headline credits Lockheed Martin with a $10.4 million contract for a Patriot guidance processor redesign.\n- **Amount:** The same article says the Army obligated the full contract amount from fiscal 2027 missile procurement funds at award. The $10.4 million figure comes from the headline, not from a line-item I could read.\n- **Scope:** A SAM.gov-derived listing describes the work as the PAC-3 Guidance Processor Unit Redesign (GPUR) Seeker Block V (SBV) Flight Test Support, with a place of performance in Grand Prairie, Texas. That location matches Lockheed Martin's Grand Prairie facility.\n- **Announcement:** The Army's daily contract announcement for October 30, 2026 lists the contracting activity as Army Contracting Command, Redstone Arsenal, Alabama with this contract number. The snippet I saw did not include the awardee name for this line, so the Lockheed attribution rests on the headline and the Grand Prairie location.\n\nTo confirm, check the October 30, 2026 entry on war.gov's contracts page or the contract record in SAM.gov or USAspending.",
+ "extracted": "Lockheed Martin | $10.4 million | 2026-10-30 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0343287,
+ "seconds": 9.363,
+ "error": null
+}

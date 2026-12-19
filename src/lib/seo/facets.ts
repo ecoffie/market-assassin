@@ -174,14 +174,19 @@ export async function getFacetSlugsForSitemap(): Promise<{
   for (const [slug, codes] of Object.entries(SET_ASIDE_CODE_MAP)) for (const c of codes) codeToSlug[c] = slug;
   const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) || 0) + 1);
 
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await client
+  // Keyset, not OFFSET: `OFFSET N` made Postgres re-walk every earlier active row, so late
+  // pages hit the statement timeout. `notice_id > last` starts each page where the previous
+  // one ended; the qualifying set and its order are unchanged (same fix as opportunities #3460).
+  let cursor: string | null = null;
+  let total = 0;
+  for (let n = 0; ; n++) {
+    let q = client
       .from('sam_opportunities')
-      .select('naics_code, pop_state, psc_code, set_aside_code')
-      .eq('active', true)
-      .order('notice_id', { ascending: true })
-      .range(from, from + PAGE - 1);
-    if (error) throw new Error(`facet sitemap read failed at ${from}: ${error.message}`);
+      .select('naics_code, pop_state, psc_code, set_aside_code, notice_id')
+      .eq('active', true);
+    if (cursor) q = q.gt('notice_id', cursor);
+    const { data, error } = await q.order('notice_id', { ascending: true }).limit(PAGE);
+    if (error) throw new Error(`facet sitemap read failed at page ${n}: ${error.message}`);
     const rows = data ?? [];
     for (const r of rows) {
       const naicsOk = !!r.naics_code && FACET_ROUTE_RULES.naics.test(r.naics_code);
@@ -190,8 +195,10 @@ export async function getFacetSlugsForSitemap(): Promise<{
       if (p && FACET_ROUTE_RULES.psc.test(p)) bump(psc, p);
       if (naicsOk && r.set_aside_code && codeToSlug[r.set_aside_code]) bump(sa, `${codeToSlug[r.set_aside_code]}|${r.naics_code}`);
     }
+    total += rows.length;
     if (rows.length < PAGE) break;
-    if (from > 400_000) throw new Error('facet sitemap: runaway pagination');
+    cursor = (rows[rows.length - 1] as { notice_id: string }).notice_id;
+    if (total > 400_000) throw new Error('facet sitemap: runaway pagination');
   }
 
   const top = (m: Map<string, number>, n: number) =>

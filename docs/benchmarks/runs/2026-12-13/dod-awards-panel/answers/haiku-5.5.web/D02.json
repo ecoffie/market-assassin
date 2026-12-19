@@ -1,0 +1,11 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | https://fieldrobin.com/government-contracts/microwave-radio-test-sets-mrts-va",
+ "cost_usd": 0.0228867,
+ "seconds": 4.618,
+ "error": null
+}

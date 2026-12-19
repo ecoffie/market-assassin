@@ -1,0 +1,13 @@
+{
+ "id": "D16",
+ "piid": "SPE1C127D0013",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "S by S Studio Inc. | 15261914 | 2026-10-29 | https://www.awardtape.com/foia/?piid=SPE1C127D0013",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0206769,
+ "seconds": 4.911,
+ "error": null
+}

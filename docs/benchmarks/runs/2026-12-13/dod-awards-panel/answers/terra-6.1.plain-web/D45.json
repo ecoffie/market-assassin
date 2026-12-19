@@ -1,0 +1,13 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Applied Research Associates** of Albuquerque, New Mexico, won contract **FA2384-27-C-B002** for **$65,514,830**. The Air Force obligated $1,234,928 at the time of award. ([publicnow.com](https://www.publicnow.com/view/9DE864A23F89F6DE6EDD9DF3D46E881D4B1B8B69?utm_source=openai))",
+ "extracted": "Applied Research Associates | $65,514,830 | UNKNOWN | https://www.publicnow.com/view/9DE864A23F89F6DE6EDD9DF3D46E881D4B1B8B69?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.043893800000000004,
+ "seconds": 7.938,
+ "error": null
+}

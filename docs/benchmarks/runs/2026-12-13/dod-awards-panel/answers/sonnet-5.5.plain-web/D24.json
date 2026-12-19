@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find an award record for W912CH26CA092, so I can't tell you who won it or for how much.\n\nHere's what I can say from the number itself. The prefix W912CH is the Army Contracting Command – Detroit Arsenal office, and \"26\" means fiscal year 2026. A neighboring result was an award notice from that same office (W912CH-26-P-0065), so the prefix does match. I found nothing that links the \"CA092\" part to a specific vendor or dollar amount. The number may also have an extra or missing character, because contract numbers are normally written W912CH-26-C-A092.\n\nSome places to look:\n- **SAM.gov Contract Data:** Search the PIID W912CH26CA092. You'll need to be signed in. Note that DoD awards are hidden from the public for 90 days after signing.\n- **USAspending.gov or HigherGov:** Search the award ID. These sites often list the recipient and obligated amount.\n- **War.gov daily contract announcements:** These cover awards of $7.5 million or more, so they would only list it if it's that large.\n\nIf you have any other details, such as the item purchased, the approximate date or the vendor you suspect, I can search again.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0672425,
+ "seconds": 8.07,
+ "error": null
+}

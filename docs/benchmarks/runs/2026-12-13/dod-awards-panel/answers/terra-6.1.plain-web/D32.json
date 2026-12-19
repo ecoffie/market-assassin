@@ -1,0 +1,13 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Vigor Marine LLC** of Portland, Oregon, won contract **N3220527C1207** on November 5, 2026, for mid-term maintenance of the hospital ship **USNS *Mercy***. ([sam.gov](https://sam.gov/workspace/contract/opp/ad6ab043d88a4a6086d9870a2d03c0ee/view?utm_source=openai))\n\nThe initial award was **$18,083,104**. With all three options exercised, its value could reach **$20,945,615.72**. ([awardtape.com](https://awardtape.com/awards/n3220527c1207/?utm_source=openai))",
+ "extracted": "Vigor Marine LLC | $18,083,104 | 2026-11-05 | https://sam.gov/workspace/contract/opp/ad6ab043d88a4a6086d9870a2d03c0ee/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0630273,
+ "seconds": 12.899,
+ "error": null
+}

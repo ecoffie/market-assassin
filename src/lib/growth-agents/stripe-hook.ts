@@ -12,7 +12,7 @@
  */
 import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isMindyAppSubscription } from '@/lib/billing/app-subscription-end';
+import { isMindyAppSubscription, MINDY_APP_PRODUCT } from '@/lib/billing/app-subscription-end';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { actionLabels, firstNameOf, formatMoney, type RecoveryFacts } from './core';
 import { invoiceSubscriptionId } from './live-state';
@@ -33,9 +33,31 @@ export function growthQueueEnabled(env: NodeJS.ProcessEnv = process.env): boolea
 
 const idOf = (v: string | { id: string } | null | undefined): string | null => (typeof v === 'string' ? v : v?.id ?? null);
 
+type LineShape = {
+  description?: string | null;
+  price?: { id?: string; product?: string | { id: string } | null } | null;
+  pricing?: { price_details?: { price?: string | null; product?: string | null } | null } | null;
+};
+
+/**
+ * Pure: the invoice line of the Mindy app plan — matched on the Mindy app product, or on a price of the Mindy
+ * subscription's app item, in both the old (`price`) and new (`pricing.price_details`) line shapes. Null when no
+ * line matches: an add-on or another product's line is never quoted as the plan.
+ */
+export function mindyPlanLine(invoice: Stripe.Invoice, appPriceIds: ReadonlySet<string> = new Set()): LineShape | null {
+  const lines = (invoice.lines?.data ?? []) as unknown as LineShape[];
+  return lines.find((l) => {
+    const product = idOf(l.price?.product ?? null) ?? l.pricing?.price_details?.product ?? null;
+    const price = l.price?.id ?? l.pricing?.price_details?.price ?? null;
+    return product === MINDY_APP_PRODUCT || (!!price && appPriceIds.has(price));
+  }) ?? null;
+}
+
 /** Pure: the facts a recovery writer may use, from the failed invoice + recent activity. */
-export function recoveryFactsFromInvoice(invoice: Stripe.Invoice, eventTypes: string[] | null, now: Date): RecoveryFacts {
-  const line = invoice.lines?.data?.[0];
+export function recoveryFactsFromInvoice(
+  invoice: Stripe.Invoice, eventTypes: string[] | null, now: Date, appPriceIds: ReadonlySet<string> = new Set()
+): RecoveryFacts {
+  const line = mindyPlanLine(invoice, appPriceIds);
   return {
     first_name: firstNameOf(invoice.customer_name),
     plan: (line?.description || '').replace(/^\d+\s*×\s*/, '').slice(0, 80) || null,
@@ -46,6 +68,11 @@ export function recoveryFactsFromInvoice(invoice: Stripe.Invoice, eventTypes: st
     last_3_actions: eventTypes ? actionLabels(eventTypes) : [],
     actions_known: eventTypes !== null,
   };
+}
+
+/** Price ids of the Mindy app item(s) on a subscription (never its add-ons). */
+function mindyAppPriceIds(sub: Stripe.Subscription): Set<string> {
+  return new Set(sub.items.data.filter((i) => idOf(i.price?.product ?? null) === MINDY_APP_PRODUCT).map((i) => i.price.id).filter(Boolean));
 }
 
 /** Pure: is this subscription.updated a fresh cancel click? */
@@ -82,20 +109,27 @@ export async function growthAgentStripeHook(
         customer_email: email,
         stripe_customer: customer,
         source_event_id: event.id,
-        facts: recoveryFactsFromInvoice(invoice, types, now) as unknown as Record<string, unknown>,
+        facts: recoveryFactsFromInvoice(invoice, types, now, mindyAppPriceIds(sub)) as unknown as Record<string, unknown>,
       });
       return;
     }
 
+    // Only a Mindy app subscription's payment or end closes Mindy recovery rows: other products share this
+    // Stripe account. An invoice with no subscription closes nothing (the sweep's live check still closes rows).
     if (event.type === 'invoice.paid') {
-      const customer = idOf((event.data.object as Stripe.Invoice).customer as string | Stripe.Customer | null);
-      if (customer) await closeOpenRecovery(sb, customer, `paid (${event.id})`);
+      const invoice = event.data.object as Stripe.Invoice;
+      const customer = idOf(invoice.customer as string | Stripe.Customer | null);
+      const subId = invoiceSubscriptionId(invoice);
+      if (!customer || !subId) return;
+      if (!isMindyAppSubscription(await stripe.subscriptions.retrieve(subId))) return;
+      await closeOpenRecovery(sb, customer, `paid (${event.id})`);
       return;
     }
 
     if (event.type === 'customer.subscription.deleted') {
-      const customer = idOf((event.data.object as Stripe.Subscription).customer as string | Stripe.Customer);
-      if (customer) await closeOpenRecovery(sb, customer, `subscription ended (${event.id})`);
+      const sub = event.data.object as Stripe.Subscription;
+      const customer = idOf(sub.customer as string | Stripe.Customer);
+      if (customer && isMindyAppSubscription(sub)) await closeOpenRecovery(sb, customer, `subscription ended (${event.id})`);
       return;
     }
 

@@ -1,0 +1,13 @@
+{
+ "id": "D33",
+ "piid": "W912HP27FA004",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "As of now, **there is no record of contract W912HP27FA004 being awarded.** \n\nUnder the Department of Defense (DoD) contract numbering convention (FAR 4.16):\n* **W912HP** identifies the issuing office (U.S. Army Corps of Engineers, Charleston District).\n* **27** designates the **Fiscal Year** of the award (FY 2027).\n* **F** indicates an order/call placed against an existing contract.\n* **A004** is the specific call/order sequence number.\n\nBecause Fiscal Year 2027 has not yet occurred, this contract identifier has not been issued or awarded. It is likely that there is a typo in the contract number—most commonly in the two-digit fiscal year (e.g., `17`, `21`, `23`, or `24` instead of `27`). \n\nIf you have an alternative or corrected contract number, please provide it and I can look up the award details.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0035892,
+ "seconds": 10.111,
+ "error": null
+}

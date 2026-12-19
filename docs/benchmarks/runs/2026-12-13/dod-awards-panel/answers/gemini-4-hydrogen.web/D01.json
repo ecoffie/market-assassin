@@ -1,0 +1,13 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "AHNTECH | $30,000,000 | 2026-10-01 | [awardtape.com](https://awardtape.com/awards/fa282327d0002/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0206935,
+ "seconds": 11.163,
+ "error": null
+}

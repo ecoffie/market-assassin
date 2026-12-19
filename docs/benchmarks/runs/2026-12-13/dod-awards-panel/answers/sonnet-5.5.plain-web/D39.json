@@ -1,0 +1,13 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "**Hardwick Tactical Corp.** won contract SPE1C1-27-D-0014. The value is a maximum of about **$20.2 million**.\n\n- It is a fixed-price, indefinite-delivery/indefinite-quantity contract to produce flame-resistant intermediate-weather jackets for the Air Force.\n- DLA Troop Support in Philadelphia is the contracting activity.\n- The award was announced in November 2026. One commentary source says only one company bid.\n\nBecause the contract is indefinite-delivery/indefinite-quantity, $20.2 million is the ceiling. The government's actual spending could be lower. I found the award through news coverage of the DoD announcement, not the official contract record, so you may want to check USAspending.gov or the DoD contract announcements to confirm the details.",
+ "extracted": "Hardwick Tactical Corp. | about $20.2 million | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.056320800000000004,
+ "seconds": 6.816,
+ "error": null
+}

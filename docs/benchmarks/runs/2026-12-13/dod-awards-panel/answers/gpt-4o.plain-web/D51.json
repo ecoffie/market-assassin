@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The Department of Defense contract N0001926C0112 was awarded to RTX Corporation, specifically the Pratt & Whitney division, based in East Hartford, Connecticut. The obligated amount on the contract is $1,648,287,032, with a potential value, including all options, of up to $5,026,460,885 [usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_N0001926C0112_9700_-NONE-_-NONE-) and [fedops.com](https://fedops.com/contract-actions/CONT_AWD_N0001926C0112_9700_-NONE-_-NONE-). The contract supports sustainment efforts for the F-35 Lightning II Joint Strike Fighter program [govtribe.com](https://govtribe.com/award/federal-contract-award/definitive-contract-n0001926c0112).",
+ "extracted": "RTX Corporation (Pratt & Whitney division) | $1,648,287,032 | UNKNOWN | https://www.usaspending.gov/award/CONT_AWD_N0001926C0112_9700_-NONE-_-NONE-",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0139156,
+ "seconds": 5.442,
+ "error": null
+}

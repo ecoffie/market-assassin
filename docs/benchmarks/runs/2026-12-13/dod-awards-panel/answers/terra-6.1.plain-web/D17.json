@@ -1,0 +1,13 @@
+{
+ "id": "D17",
+ "piid": "SPE60227D0456",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Vitol Aviation Co.** of Houston, Texas, won contract **SPE602-27-D-0456** for a maximum value of **$230,101,364**. The contract covers various types of fuel. ([awardtape.com](https://www.awardtape.com/awards/spe60227d0456/))\n\nThe corrected award date was October 26, 2026. ([awardtape.com](https://awardtape.com/awards/spe60227d0456/))",
+ "extracted": "Vitol Aviation Co. | 230101364 | 2026-10-26 | https://www.awardtape.com/awards/spe60227d0456/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.044371350000000004,
+ "seconds": 9.563,
+ "error": null
+}

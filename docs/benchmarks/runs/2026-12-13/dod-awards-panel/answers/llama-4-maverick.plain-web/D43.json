@@ -1,0 +1,13 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Mehrs Global LLC won the DoD contract HTC71127DE117 for $26,975,174. The contract is a firm-fixed-price, indefinite-delivery/indefinite-quantity contract for stevedoring and related terminal services at the Ports Authority Guam and Naval Base Guam, Guam. The total cumulative face value of the contract is $33,718,966.88 [envzone.com](https://envzone.com/award-record/mehrs-global-wins-27m-transcom-contract-for-guam-stevedoring-and-terminal-services/).",
+ "extracted": "Mehrs Global LLC | $26,975,174 | UNKNOWN | https://envzone.com/award-record/mehrs-global-wins-27m-transcom-contract-for-guam-stevedoring-and-terminal-services/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.007866699999999999,
+ "seconds": 4.215,
+ "error": null
+}

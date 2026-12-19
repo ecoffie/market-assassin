@@ -1,0 +1,13 @@
+{
+ "id": "D33",
+ "piid": "W912HP27FA004",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Enviremedial Services Inc. won the Department of Defense contract W912HP27FA004 for $19,562,841. The contract is a firm-fixed-price contract to provide facility investment services at 81st Readiness Division facilities throughout Puerto Rico [awardtape.com].",
+ "extracted": "Enviremedial Services Inc. | 19562841 | UNKNOWN | awardtape.com",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.007748799999999999,
+ "seconds": 3.614,
+ "error": null
+}

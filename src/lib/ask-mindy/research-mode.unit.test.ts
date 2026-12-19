@@ -88,6 +88,40 @@ describe('the loop is Claude\'s: call, read, call again, then answer', () => {
     expect(r).toMatchObject({ stop: 'deadline', text: 'Partial answer.' });
   });
 
+  it('harness: a step cut off at max_tokens with no text gets one final step with tools off (re-run 3, r10:R1 run 3)', async () => {
+    const harness = { onAnswer: () => null };
+    const { client, create } = scripted([
+      msg([toolUse('a', 'find_opportunities')], 'tool_use'),
+      msg([{ type: 'thinking', thinking: 'x'.repeat(50) }], 'max_tokens'),
+      msg([text('Answer from what was gathered.')], 'end_turn'),
+    ]);
+    const onFinalStep = vi.fn();
+    const r = await runResearchLoop({ ...base, client, harness, onFinalStep, execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ok' })) });
+    const last = (create.mock.calls[2] as never[])[0] as { tool_choice: { type: string }; messages: Array<{ content: Block[] }> };
+    expect(last.tool_choice).toEqual({ type: 'none' });
+    expect(JSON.stringify(last.messages[last.messages.length - 1].content)).toMatch(/Research is complete/);
+    expect(onFinalStep).toHaveBeenCalledWith('cut_off');
+    expect(r).toMatchObject({ text: 'Answer from what was gathered.', stop: 'cut_off' });
+  });
+
+  it('harness: a second cut-off step still ends as no_answer; without the harness a cut-off step is no_answer at once', async () => {
+    const cut = msg([], 'max_tokens');
+    const one = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), cut, cut]);
+    const exec = async (cs: Array<{ id: string }>) => cs.map((c) => ({ id: c.id, content: 'ok' }));
+    expect((await runResearchLoop({ ...base, client: one.client, harness: { onAnswer: () => null }, execute: exec })).stop).toBe('no_answer');
+    expect(one.create).toHaveBeenCalledTimes(3);
+    const two = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), cut]);
+    expect((await runResearchLoop({ ...base, client: two.client, execute: exec })).stop).toBe('no_answer');
+    expect(two.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('harness: a FIRST step cut off with nothing gathered stays no_answer (Gemini review: never write from nothing)', async () => {
+    const { client, create } = scripted([msg([{ type: 'thinking', thinking: 'x' }], 'max_tokens'), msg([text('Ungrounded.')], 'end_turn')]);
+    const r = await runResearchLoop({ ...base, client, harness: { onAnswer: () => null }, execute: async () => [] });
+    expect(r.stop).toBe('no_answer');
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
   it('a model that returns nothing is no_answer (the route then says so plainly)', async () => {
     const { client } = scripted([msg([], 'end_turn')]);
     expect((await runResearchLoop({ ...base, client, execute: async () => [] })).stop).toBe('no_answer');
@@ -127,6 +161,52 @@ describe('figure check after the loop (#2442 on research answers)', () => {
     const r = await groundAnswer({ text: 'Email jane@army.mil.', evidence: ['jane@usace.army.mil'], revise: async () => 'Email jane@usace.army.mil.' });
     expect(r).toMatchObject({ text: 'Email jane@usace.army.mil.', revised: true, disclosed: false });
     expect(r.contacts_redacted).toBeUndefined();
+  });
+  it('a rewrite that wipes checked figures is refused: the original is kept and the bad figure disclosed (gate r10:R7)', async () => {
+    const text = 'GSA CALC+ rates: analyst $95.10, senior $142.50, lead $160.00, manager $175.25. Total $9.9M.';
+    const evidence = ['labor rates $95.10 $142.50 $160.00 $175.25 (hourly)'];
+    const revise = vi.fn(async () => 'No tool output is visible in this conversation. All rates: not established.');
+    const r = await groundAnswer({ text, evidence, revise });
+    expect(revise.mock.calls[0][0]).toMatch(/Change nothing else/);
+    expect(revise.mock.calls[0][0]).not.toMatch(/point to the result/);
+    expect(r.text).toContain('$142.50');
+    expect(r.text).not.toMatch(/No tool output is visible/);
+    expect(r).toMatchObject({ revised: false, disclosed: true, untraceable: ['$9.9M'] });
+  });
+  it('a small answer whose one or two checked figures are wiped is refused too', async () => {
+    const r = await groundAnswer({ text: 'Rates $95.10 and $142.50. Total $9.9M.', evidence: ['$95.10 $142.50'], revise: async () => 'Rates are not established. Total not established.' });
+    expect(r).toMatchObject({ revised: false, disclosed: true });
+    expect(r.text).toContain('$142.50');
+  });
+  it('a refusal about missing tool output is refused even if it keeps the figures', async () => {
+    const r = await groundAnswer({ text: 'Rates $95.10 and $142.50. Total $9.9M.', evidence: ['$95.10 $142.50'], revise: async () => "I can't see the tool results. Rates $95.10 and $142.50." });
+    expect(r.revised).toBe(false);
+    expect(r.text).not.toMatch(/can't see/);
+  });
+  it('the refusal check does not fire on affirmative wording', async () => {
+    const r = await groundAnswer({ text: 'Rates $95.10 and $142.50. Total $9.9M.', evidence: ['$95.10 $142.50'], revise: async () => 'The tool output is visible in Sources. Rates $95.10 and $142.50. Total not established.' });
+    expect(r.revised).toBe(true);
+  });
+  it('a rewrite that reformats checked figures is kept (matched by value, not spelling)', async () => {
+    const text = 'Awarded $1,200,000 on 2026-09-30; option $450,000 on 2027-01-15; ceiling $2,000,000. Total $9.9M.';
+    const evidence = ['amount 1200000 date 2026-09-30 option 450000 2027-01-15 ceiling 2000000'];
+    const revised = 'Awarded $1.2M on September 30, 2026; option $450K on January 15, 2027; ceiling $2M. Total not established.';
+    const r = await groundAnswer({ text, evidence, revise: async () => revised });
+    expect(r).toMatchObject({ text: revised, revised: true, disclosed: false });
+  });
+  it('an errored tool result never grounds a figure', async () => {
+    const run = await runResearchLoop({
+      client: { messages: { create: vi.fn()
+        .mockResolvedValueOnce({ content: [{ type: 'tool_use', id: 't1', name: 'search_past_contracts', input: {} }], stop_reason: 'tool_use', usage: { input_tokens: 1, output_tokens: 1 } })
+        .mockResolvedValueOnce({ content: [{ type: 'text', text: 'Worth $7.7M.' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }) } } as never,
+      model: 'm', system: 's', conversation: [{ role: 'user', content: 'q' }], tools: [],
+      execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ERROR: upstream said total 7700000 failed', isError: true })),
+    } as never);
+    expect(run.evidence.join('\n')).not.toMatch(/7700000/);
+  });
+  it('a rewrite that only removes the flagged figure is used', async () => {
+    const r = await groundAnswer({ text: 'Rates $95.10 and $142.50. Total $9.9M.', evidence: ['$95.10 $142.50'], revise: async () => 'Rates $95.10 and $142.50. Total not established.' });
+    expect(r).toMatchObject({ text: 'Rates $95.10 and $142.50. Total not established.', revised: true, disclosed: false });
   });
   it('a grounded answer is untouched', async () => {
     const revise = vi.fn();

@@ -1,0 +1,11 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "AHNTECH INC. | $30,000,000 | 2026-10-01 | https://www.war.gov/News/Contracts/Contract/Article/4616977/contracts-for-oct-1-2026/",
+ "cost_usd": 0.04912,
+ "seconds": 6.773,
+ "error": null
+}

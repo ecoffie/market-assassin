@@ -1,0 +1,13 @@
+{
+ "id": "D14",
+ "piid": "W9128Z27DA001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The Department of Defense contract W9128Z27DA001 was awarded to SHIFT5, INC. for an amount of $99,000,000. The contract was awarded by the U.S. Army Contracting Command – Aberdeen Proving Ground on October 14, 2026. This contract is a single-award Indefinite Delivery, Indefinite Quantity (IDIQ) contract with a maximum value of $99,000,000 over a five-year ordering period [highergov.com](https://www.highergov.com/contract-opportunity/shift5-apps-enterpri-w9128z27da001-award-w9128z27da001-shift5-inc-1bf3d/) [govcontractfinder.com](https://govcontractfinder.com/contracts/shift5-apps-enterprise-contract-w9128z27da001) [fedops.com](https://www.fedops.com/opportunities/f3322af0f1db4760954b848609f1bf3d) [sam.gov](https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view) [hillsignal.com](https://www.hillsignal.com/sam-notice/af7391a2-187f-48c9-9db5-e8f2e3700002).",
+ "extracted": "SHIFT5, INC. | $99,000,000 | 2026-10-14 | https://www.highergov.com/contract-opportunity/shift5-apps-enterpri-w9128z27da001-award-w9128z27da001-shift5-inc-1bf3d/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0127973,
+ "seconds": 3.923,
+ "error": null
+}

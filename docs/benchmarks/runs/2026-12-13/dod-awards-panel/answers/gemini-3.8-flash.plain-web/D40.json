@@ -1,0 +1,13 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "DoD contract **HTC71127DE116** was awarded to **North Star Terminal and Stevedore Company, LLC** (based in Anchorage, Alaska) [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/alaska-srts-htc71127de116). \n\nThe contract details regarding the value are:\n* **Total Contract Ceiling / Cumulative Face Value:** **$21,841,385.84** (approximately $21.84 million) [sealedbidder.com](https://sealedbidder.com/opportunities/htc71127de116, govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/alaska-srts-htc71127de116)\n* **Initial Award Value:** **$17,473,109** [forth.news](https://www.forth.news/lists/dod/Ch7Q4HaW4taQr9BSKoab2)\n\nThe award is an indefinite-delivery/indefinite-quantity (IDIQ) contract issued by the U.S. Transportation Command (USTRANSCOM) to provide stevedoring and related terminal services (S&RTS) across ports in Alaska [forth.news](https://www.forth.news/lists/dod/Ch7Q4HaW4taQr9BSKoab2).",
+ "extracted": "North Star Terminal and Stevedore Company, LLC | $21,841,385.84 | UNKNOWN | https://govtribe.com/opportunity/federal-contract-opportunity/alaska-srts-htc71127de116",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.01006145,
+ "seconds": 5.347,
+ "error": null
+}

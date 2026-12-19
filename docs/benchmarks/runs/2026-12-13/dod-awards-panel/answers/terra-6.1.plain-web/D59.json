@@ -1,0 +1,13 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Seiler Instrument & Manufacturing** of St. Louis, Missouri, won contract **W912CH-27-D-A015** for **$17,516,503**. The Army contract is for M2A2 aiming circle optical surveying instruments; funding will be determined as orders are placed. ([publicnow.com](https://www.publicnow.com/view/939CD2656B0DDDE434C5CDF9808F56C21B7EF7AF?utm_source=openai))",
+ "extracted": "Seiler Instrument & Manufacturing | $17,516,503 | UNKNOWN | https://www.publicnow.com/view/939CD2656B0DDDE434C5CDF9808F56C21B7EF7AF?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.04396795,
+ "seconds": 8.258,
+ "error": null
+}

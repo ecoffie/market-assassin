@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "FCN Inc. of Rockville, Maryland, won the Department of Defense contract FA830726FB099 valued at $29.7 million. The contract involves the sustainment renewal of the Palo Alto Cortex Extended Security Orchestration, Automation, and Response (XSOAR) platform [highergov.com](https://www.highergov.com/news/fcn-wins-30-million-air-force-cortex-xsoar-sustai-6490683/).",
+ "extracted": "FCN Inc. | $29.7 million | UNKNOWN | https://www.highergov.com/news/fcn-wins-30-million-air-force-cortex-xsoar-sustai-6490683/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.012134200000000001,
+ "seconds": 2.854,
+ "error": null
+}

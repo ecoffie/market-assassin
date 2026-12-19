@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an awardee or amount for **W91CRB27DA001**. The “27” in this DoD contract number typically denotes fiscal year 2027, so it may not yet have a published award record. Check **USAspending.gov** or **SAM.gov** for the latest status; if you share where you found the number, I can help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003457,
+ "seconds": 6.371,
+ "error": null
+}

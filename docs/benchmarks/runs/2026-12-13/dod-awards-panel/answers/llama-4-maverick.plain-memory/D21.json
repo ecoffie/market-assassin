@@ -1,0 +1,13 @@
+{
+ "id": "D21",
+ "piid": "W31P4Q27FA004",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-memory",
+ "answer": "I don't have access to real-time or specific government contract data, including details about the Department of Defense (DoD) contract W31P4Q27FA004 such as the winner or the contract amount. For the most accurate and up-to-date information, I recommend checking official government contract databases or resources like the Federal Procurement Data System (FPDS) or the USASpending.gov website. These platforms provide comprehensive details on government contracts, including contract awards and modifications.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0001513,
+ "seconds": 2.171,
+ "error": null
+}

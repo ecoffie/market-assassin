@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Deloitte Financial Advisory Services LLP** won contract **W91CRB-27-D-A001**, with an announced value of **$37,490,565**.\n\nThe Army contract is for litigation support to the Judge Advocate General’s Corps. Funding is to be determined with each order. ([awardtape.com](https://awardtape.com/awards/w91crb27da001/))",
+ "extracted": "Deloitte Financial Advisory Services LLP | $37,490,565 | UNKNOWN | https://awardtape.com/awards/w91crb27da001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0438217,
+ "seconds": 9.24,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**FCN, Inc.** won DoD contract **FA830726FB099** for **$29.7 million**. About **$14.5 million was obligated initially**; the $29.7 million is the announced contract amount, not necessarily the amount already spent. ([awardtape.com](https://awardtape.com/contracts/2026-10-07?utm_source=openai))",
+ "extracted": "FCN, Inc. | $29.7 million | UNKNOWN | https://awardtape.com/contracts/2026-10-07?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.021532725000000003,
+ "seconds": 8.784,
+ "error": null
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aggregate, runSuite, runsPerCase, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker } from './harness';
+import { aggregate, runSuite, runsPerCase, summarize, summaryMarkdown, summaryFileJson, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker } from './harness';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from './types';
 
 const ctx = (over: Partial<SuiteContext> = {}): SuiteContext => {
@@ -137,6 +137,23 @@ describe('summary', () => {
   });
 });
 
+describe('summary file (#3331 longest-output report)', () => {
+  it('without a suite extra the file is byte-identical to the old { ...summary, fingerprint }; an extra is appended after, never overriding', async () => {
+    const run = await runSuite(suiteOf([{ id: 'a', blocker: true }, { id: 'b' }], (c) => ({ id: c.id, pass: c.id === 'a', failures: [], cost_usd: 0.01 })), ctx());
+    const s = summarize(run);
+    const fp = { git: { sha: 'abc', dirty: false } } as unknown as Parameters<typeof summaryFileJson>[1];
+    const old = JSON.stringify({ ...s, fingerprint: fp }, null, 2);
+    expect(JSON.stringify(summaryFileJson(s, fp), null, 2)).toBe(old);
+    expect(JSON.stringify(summaryFileJson(s, fp, null), null, 2)).toBe(old);
+    expect(JSON.stringify(summaryFileJson(s, undefined), null, 2)).toBe(JSON.stringify({ ...s, fingerprint: undefined }, null, 2));
+    const withExtra = summaryFileJson(s, fp, { longest_output: { rows: [], untraced_turns: 0 }, passed: 999 });
+    // Every existing key keeps its value and position; the new key comes last.
+    expect(JSON.stringify(withExtra, null, 2).startsWith(old.slice(0, -2))).toBe(true);
+    expect(Object.keys(withExtra)).toEqual([...Object.keys(s), 'fingerprint', 'longest_output']);
+    expect(withExtra.passed).toBe(s.passed);
+  });
+});
+
 describe('spendTracker', () => {
   it('stops a model suite at the budget, and at once when a call is unmeasured', () => {
     const t = spendTracker('model', 0.05);
@@ -214,5 +231,17 @@ describe('runs per case (Data Core harness rule 7)', () => {
   });
   it('a fractional run count throws', () => {
     expect(() => runsPerCase({ kind: 'model' }, 2.5)).toThrow();
+  });
+});
+
+describe('undecided (n/a) checks are reported, never silent (Neon review 2026-12-13)', () => {
+  it('aggregate carries n/a details and runs; summary and markdown count them', () => {
+    const na = 'grounded_figures: n/a: tool evidence was cut, so 1 figure(s) cannot be checked: $2.5M';
+    const r = aggregate({ id: 'a' }, [{ id: 'a', pass: true, failures: [], not_applicable: [na] }, { id: 'a', pass: true, failures: [] }], 2);
+    expect(r).toMatchObject({ pass: true, not_applicable: [na], na_runs: 1 });
+    const s = summarize({ suite: 'ask-mindy', kind: 'model', config: 'standard', sha: null, at: '2020-01-15T00:00:00Z', runs_per_case: 2, results: [{ ...r, blocker: true, held_out: false }], stopped: null, fingerprint: null });
+    expect(s.not_applicable).toEqual({ cases: 1, runs: 1, passed_with_na: 1 });
+    expect(summaryMarkdown(s)).toMatch(/n\/a \(undecided checks.*1 case\(s\), 1 run\(s\)/);
+    expect(summaryMarkdown(s)).toMatch(/NOT excluded from the pass count above: 1 of the 1 passed case\(s\)/);
   });
 });

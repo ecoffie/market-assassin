@@ -1,0 +1,11 @@
+{
+ "id": "D27",
+ "piid": "FA862127CB001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "CAE USA Inc. | 14800647 | 2026-11-02 | https://news.clearancejobs.com/2026/11/03/phoenix-defense-ventures-wins-310-5m-air-force-contract-for-hh-60w-combat-rescue-helicopter-training/",
+ "cost_usd": 0.0368077,
+ "seconds": 16.289,
+ "error": null
+}

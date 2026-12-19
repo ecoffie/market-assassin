@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "RTX Corporation won it, through its **Pratt & Whitney** military engines business in East Hartford, Connecticut. The contract pays for upkeep of the F135 engines that power the F-35 Lightning II. The dollar amount depends on which action you mean, because the contract has had several:\n\n- **Original award (November 2025):** The Navy announced it on Nov. 28, 2025, with Naval Air Systems Command, Patuxent River, Maryland, as the contracting activity. USAspending lists it as the \"FY26 Annual Sustainment Contract - UCA Award,\" starting Dec 01, 2025 and ending Nov 26, 2030. It shows a **current award amount of $1,606,190,091**, of which $797,235,790 has been obligated so far. (UCA means undefinitized contract action: work starts before the final terms and price are set.)\n- **Modification P00006 (July 23, 2026):** A $42,096,941 modification that definitizes the previously awarded fiscal 2026 annual sustainment undefinitized contract action for F135 propulsion systems, meaning it set the final terms.\n- **Most recent action (about Nov. 25, 2026):** Pratt & Whitney was awarded a $2,525,033,340 undefinitized contract action, also listed under N0001926C0112. It covers global unit- and depot-level maintenance, repair, engineering, logistics, software sustainment, technical-data updates, support-equipment management, training, and replenishment spare parts. The work is expected to be completed in November 2027.\n\nThe $2.53 billion figure is the one in recent news. It's maintenance and spare parts, not new engine production, and it serves U.S. military branches, international program partners and Foreign Military Sales customers. Most of the work is in East Hartford (40%), Oklahoma City (21%) and Indianapolis (12%).\n\nThe records don't fully line up. It's unusual for a new action covering work through 2027 to use an FY26 contract number, and USAspending hadn't added the $2.5 billion action yet. If you need an exact figure, check the USAspending transaction history for this contract.",
+ "extracted": "RTX Corporation | $1,606,190,091 | 2025-11-28 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0728894,
+ "seconds": 15.208,
+ "error": null
+}

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { clearUnsubscribeSuppression, frequencyToRestore } from '@/lib/email/unsubscribe-apply';
 import { naicsSourceForUserWrite } from '@/lib/profile/naics-provenance';
+import { agenciesSourceForUserWrite } from '@/lib/profile/agencies-provenance';
 import { KEYWORD_MAX_COUNT, validateKeywordSave } from '@/lib/keywords/sanitize';
 import { createClient } from '@supabase/supabase-js';
 import { hashNaicsProfile } from '@/lib/briefings/naics-profile-hash';
@@ -390,7 +391,13 @@ export async function POST(request: NextRequest) {
     }
 
     if (targetAgencies !== undefined) {
-      record.agencies = Array.isArray(targetAgencies) ? targetAgencies : [];
+      const cleanAgencies = Array.isArray(targetAgencies)
+        ? targetAgencies.map((a: unknown) => String(a ?? '').trim()).filter(Boolean)
+        : [];
+      record.agencies = cleanAgencies;
+      const agenciesSource = agenciesSourceForUserWrite(cleanAgencies, existing?.agencies as string[] | undefined);
+      // A failed read of the existing row is UNKNOWN, not empty — never claim provenance then.
+      if (agenciesSource !== undefined && !existingErr) record.agencies_source = agenciesSource;
     }
 
     // AUTO-SEED target agencies from the profile (Eric 2026-07-02). The slurpee/auto-
@@ -414,7 +421,10 @@ export async function POST(request: NextRequest) {
         const seeded = await deriveAgenciesFromProfile(
           { keywords: effectiveKeywords, naics: effectiveNaics }, base, 10,
         );
-        if (seeded.length > 0) record.agencies = seeded;
+        if (seeded.length > 0) {
+          record.agencies = seeded;
+          record.agencies_source = 'auto_seeded';
+        }
       } catch (e) {
         console.warn('[preferences] agency auto-seed skipped:', (e as Error).message);
       }
@@ -491,20 +501,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let data;
-    let error;
-
-    if (existing) {
-      // Update existing record
-      const result = await getSupabase()
+    const runPersist = async (payload: Record<string, unknown>) => {
+      if (existing) {
+        return getSupabase()
+          .from('user_notification_settings')
+          .update(payload)
+          .eq('user_email', rowEmail)
+          .select()
+          .single();
+      }
+      return getSupabase()
         .from('user_notification_settings')
-        .update(record)
-        .eq('user_email', rowEmail)
+        .insert(payload)
         .select()
         .single();
-      data = result.data;
-      error = result.error;
-    } else {
+    };
+
+    if (!existing) {
       // Insert new record with defaults
       record.created_at = new Date().toISOString();
       record.alerts_enabled = record.alerts_enabled ?? true;
@@ -513,14 +526,14 @@ export async function POST(request: NextRequest) {
       record.briefing_frequency = record.briefing_frequency ?? 'daily';
       record.timezone = record.timezone ?? 'America/New_York';
       record.is_active = record.is_active ?? true;
+    }
 
-      const result = await getSupabase()
-        .from('user_notification_settings')
-        .insert(record)
-        .select()
-        .single();
-      data = result.data;
-      error = result.error;
+    let { data, error } = await runPersist(record);
+    // Column-guard: if agencies_source migration has not been applied yet, retry without it.
+    if (error && /agencies_source/.test(error.message || '')) {
+      const { agencies_source: _drop, ...withoutAgenciesSource } = record;
+      void _drop;
+      ({ data, error } = await runPersist(withoutAgenciesSource));
     }
 
     if (error) {

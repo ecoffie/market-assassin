@@ -1,0 +1,13 @@
+{
+ "id": "D04",
+ "piid": "W9124D27CA001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Choctaw Premier Services | 22800000 | 2026-10-01 | https://awardtape.com/contracts/2026-10-01/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0075653,
+ "seconds": 1.888,
+ "error": null
+}

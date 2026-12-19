@@ -1,0 +1,13 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "DoD contract **N66001-27-D-0006** was awarded to **Lockheed Martin Corp., Rotary and Mission Systems** (Littleton, Colorado) [awardtape.com](https://awardtape.com/awards/n6600127d0006/). \n\n### Key Details:\n* **Contract Value:** **$88,560,319** (maximum ceiling value; cost-plus-fixed-fee, indefinite-delivery/indefinite-quantity) [awardtape.com](https://awardtape.com/awards/n6600127d0006/).\n* **Awarding Agency:** Department of the Navy, Naval Information Warfare Center (NIWC) Pacific, San Diego, California [defensewarroom.com](https://defensewarroom.com/2026/10/26/navy-radiant-mercury-contract-lockheed-martin/).\n* **Scope / Program:** Support for the **Radiant Mercury** program, covering the production, installation, maintenance, modernization, and sustainment of Radiant Mercury General Service Cross Domain Solution systems [defensewarroom.com](https://defensewarroom.com/2026/10/26/navy-radiant-mercury-contract-lockheed-martin/).",
+ "extracted": "Lockheed Martin Corp., Rotary and Mission Systems | $88,560,319 | UNKNOWN | https://awardtape.com/awards/n6600127d0006/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.01092145,
+ "seconds": 7.388,
+ "error": null
+}

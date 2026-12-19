@@ -1,0 +1,13 @@
+{
+ "id": "D17",
+ "piid": "SPE60227D0456",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "There was a correction issued for this one, so I'll check what it changed.Vitol Aviation Co. won contract SPE602-27-D-0456. It's worth up to $230,101,364 (about $230.1 million), and it's for supplying fuel to the Defense Logistics Agency. Vitol Aviation Co. has been awarded a U.S. Department of Defense contract worth up to $230.1 million to supply various fuels to the Defense Logistics Agency.\n\n**Details:**\n- **Who:** The winner is a Houston, Texas-based company.\n- **Contract type:** It's a fixed-price contract with economic price adjustment structured as an indefinite-delivery/indefinite-quantity agreement. That means $230.1 million is the most it can be worth. Vitol only gets that amount if the full amount available under the contract is ordered during the performance period.\n- **Competition:** The procurement was conducted competitively, with the Defense Logistics Agency receiving 19 responses to the solicitation (solicitation number SPE602-26-R-0706).\n- **Where:** Performance locations include United Kingdom Territories, Guam, the Philippines, and Australia.\n- **Length:** The contract includes a one-year base period and a 30-day carryover period. The Department of Defense listed December 31, 2027, as the expected performance completion date.\n- **Funding:** The money comes from fiscal 2026 through fiscal 2027 defense working capital funds.\n- **Contracting office:** Defense Logistics Agency Energy, Fort Belvoir, Virginia.\n\n**Award date correction:** The contract was first announced on October 23, 2026, but the government later said that announcement was announced with an incorrect award date. The correct award date is Oct. 26, 2026. The winner and dollar amount stayed the same.\n\nAlso, the number you gave (SPE60227D0456) is the same contract written without hyphens. It's officially formatted as SPE602-27-D-0456.",
+ "extracted": "Vitol Aviation Co. | 230101364 | 2026-10-26 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.2061029,
+ "seconds": 14.297,
+ "error": null
+}

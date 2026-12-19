@@ -1,0 +1,13 @@
+{
+ "id": "D29",
+ "piid": "N3220527C1204",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **N3220527C1204**—for the FY27 regular overhaul and drydocking of the Military Sealift Command rescue and salvage vessel USNS *Grasp* (T-ARS 51)—was won by **Pacific Shipyards International, LLC** of Honolulu, Hawaii, on November 3, 2026 [sam.gov](https://sam.gov/workspace/contract/opp/0c7268c3180040f68a84ecf599aa6acc/view) [publicnow.com](https://www.publicnow.com/view/77C2C1E174BB8F54D3EF6066AD1CAD2143BB0DFC).\n\nThe award value breaks down as follows:\n* **Base Contract Amount:** **$14,428,074** [publicnow.com](https://www.publicnow.com/view/77C2C1E174BB8F54D3EF6066AD1CAD2143BB0DFC)\n* **Total Contract Value (Base and All Options):** **$14,948,825.29** (the contract includes three unexercised options for additional work and time, cited as $14,948,825 in the award announcement) [sam.gov](https://sam.gov/workspace/contract/opp/0c7268c3180040f68a84ecf599aa6acc/view) [publicnow.com](https://www.publicnow.com/view/77C2C1E174BB8F54D3EF6066AD1CAD2143BB0DFC).",
+ "extracted": "Pacific Shipyards International, LLC | $14,948,825.29 | 2026-11-03 | https://sam.gov/workspace/contract/opp/0c7268c3180040f68a84ecf599aa6acc/view",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0210222,
+ "seconds": 14.141,
+ "error": null
+}

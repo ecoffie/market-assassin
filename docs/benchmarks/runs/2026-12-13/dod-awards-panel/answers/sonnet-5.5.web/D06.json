@@ -1,0 +1,11 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "FCN Inc. | 29690466 | 2026-10-07 | https://www.war.gov/News/Contracts/Contract/Article/4621482/contracts-for-oct-7-2026/",
+ "cost_usd": 0.121834,
+ "seconds": 8.725,
+ "error": null
+}

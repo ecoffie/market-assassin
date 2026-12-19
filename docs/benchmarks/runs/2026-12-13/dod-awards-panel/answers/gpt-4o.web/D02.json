@@ -1,0 +1,13 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Keysight Technologies | $11,400,000 | 2026-10-01 | [awardtape.com](https://awardtape.com/awards/m6785426d5110/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0115925,
+ "seconds": 1.716,
+ "error": null
+}

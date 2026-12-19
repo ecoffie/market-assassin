@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up that contract. I don't have access to federal procurement databases, and I may not have information about awards this recent.\n\nYou can find the awardee and amount through these public sources:\n\n- **USAspending.gov**: Search the contract number to see the recipient, obligated amount, period of performance, and modification history.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for DoD contract action reports, including the vendor name and dollar values.\n- **SAM.gov**: Useful for the original solicitation and award notices, especially if you also have the solicitation number.\n- **Defense Contract Management Agency or the issuing contracting office**: For details not published publicly.\n\nEntering the full number, W91CRB27DA001, in the search field on USAspending or FPDS should return the record. The \"W91CRB\" prefix indicates an Army contracting office, so filtering by Department of the Army may help if the search is slow.\n\nIf you give me the vendor name or the award details from one of these sites, I can help you interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00042619999999999995,
+ "seconds": 5.182,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "SOPAKCO Inc. | $65,541,000 | 2026-12-04 | https://www.awardtape.com/awards/spe3s127dz100/ ([awardtape.com](https://www.awardtape.com/awards/spe3s127dz100/?utm_source=openai))",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.044323,
+ "seconds": 7.342,
+ "error": null
+}

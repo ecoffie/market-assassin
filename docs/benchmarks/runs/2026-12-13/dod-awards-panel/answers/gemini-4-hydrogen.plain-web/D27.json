@@ -1,0 +1,13 @@
+{
+ "id": "D27",
+ "piid": "FA862127CB001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "**CAE USA Inc.** (based in Arlington, Texas) won Department of Defense contract **FA862127CB001** (FA8621-27-C-B001) for **$14,800,647** [awardtape.com](https://awardtape.com/awards/fa862127cb001/) [forth.news](https://www.forth.news/lists/dod/CgetvWA5mCQ7pq7FNsNAv).\n\nKey details of the award:\n* **Award & Announcement Dates:** Awarded on October 28, 2026, and publicly announced on November 2, 2026 [awardtape.com](https://awardtape.com/awards/fa862127cb001/).\n* **Contract Type:** Hybrid firm-fixed-price, sole-source Foreign Military Sales (FMS) contract [awardtape.com](https://awardtape.com/awards/fa862127cb001/).\n* **Initial Funding:** $2,234,180 in FMS funds were obligated at the time of award [awardtape.com](https://awardtape.com/awards/fa862127cb001/) [forth.news](https://www.forth.news/lists/dod/CgetvWA5mCQ7pq7FNsNAv).\n* **Purpose:** Provides contractor logistics support (CLS), spares management, travel, data, and dislocation for the Taiwan Air Force F-16 Block 20V and Block 70 Mission Training Center Program, with work expected to be completed by January 30, 2032 [awardtape.com](https://awardtape.com/awards/fa862127cb001/) [forth.news](https://www.forth.news/lists/dod/CgetvWA5mCQ7pq7FNsNAv).\n* **Contracting Activity:** Air Force Life Cycle Management Center at Wright-Patterson Air Force Base, Ohio [awardtape.com](https://awardtape.com/awards/fa862127cb001/).",
+ "extracted": "CAE USA Inc. | $14,800,647 | 2026-10-28 | https://awardtape.com/awards/fa862127cb001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0164643,
+ "seconds": 7.702,
+ "error": null
+}

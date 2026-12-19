@@ -1,0 +1,13 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "Contract W912HN-27-C-A003 was awarded by the U.S. Army Corps of Engineers, Savannah District. The title of America's Engineers' write-up says Advon Corp won a $22.3M Robins AFB tower contract. The Department of War's Oct. 28, 2026 contract announcement lists the same contract number.\n\nThe search snippets didn't include the full text of the official announcement. The winner and dollar figure come from the headline of the third-party article, so I couldn't check them against the primary source. The official announcement on War.gov (Contracts for Oct. 28, 2026) has the exact award amount and scope.",
+ "extracted": "Advon Corp | $22.3M | 2026-10-28 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.07062500000000001,
+ "seconds": 7.235,
+ "error": null
+}

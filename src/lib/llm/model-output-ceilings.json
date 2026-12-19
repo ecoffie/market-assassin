@@ -206,10 +206,10 @@
       "evidence": null
     },
     "proposal.chat:proposalChat": {
-      "model": "gpt-4o",
-      "longest_output_tokens": null,
-      "ceiling_tokens": null,
-      "evidence": null
+      "model": "gpt-6.1-terra",
+      "longest_output_tokens": 840,
+      "ceiling_tokens": 4000,
+      "evidence": "scripts/eval-proposal-chat-cap.ts --model gpt-6.1-terra (#3395, run by Eric 2026-12-13): 6 asks x 2 runs = 12 calls, all reported usage, all finish 'stop', 0 ceiling hits; longest output 840 tokens; ceiling = MAX_TOKENS 4000 in src/app/api/app/proposal/chat/route.ts"
     },
     "proposal.chat:groqFast": {
       "model": "openai/gpt-oss-20b",
@@ -219,6 +219,24 @@
     },
     "proposal.chat:groqLarge": {
       "model": "openai/gpt-oss-120b",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "CALL_LLM_SLOTS.groq8b": {
+      "model": "openai/gpt-oss-20b",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "ASK_MINDY_SLOTS.downgrade": {
+      "model": "gpt-4o-mini",
+      "longest_output_tokens": null,
+      "ceiling_tokens": null,
+      "evidence": null
+    },
+    "ASK_MINDY_SLOTS.claudePlanner": {
+      "model": "claude-sonnet-5",
       "longest_output_tokens": null,
       "ceiling_tokens": null,
       "evidence": null

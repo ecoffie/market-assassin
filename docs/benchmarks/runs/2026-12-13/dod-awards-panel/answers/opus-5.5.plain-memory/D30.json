@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have reliable information on contract **FA8773-27-D-0001**, so I can't tell you who won it or its value. I'd rather not guess and give you a wrong name or dollar figure.\n\nThe number itself does reveal some details, based on standard DoD contract numbering:\n\n- **FA8773**: The issuing office code (DoDAAC). The \"FA\" prefix means it's an Air Force contracting activity.\n- **27**: The fiscal year, here FY2027 (which began October 1, 2026). That likely puts the award after my training data, which would explain why I don't have it.\n- **D**: An indefinite-delivery contract, typically an IDIQ. For these, the reported amount is often a *ceiling* value, not money actually obligated.\n- **0001**: The first such contract that office issued that fiscal year.\n\n**Where to find the answer:**\n1. **USAspending.gov**: Search the contract number (with or without hyphens) for the awardee, obligated amounts, and ceiling.\n2. **SAM.gov**: The Contract Data section (formerly FPDS) has the official award record.\n3. **Defense.gov Contract Announcements**: DoD publicly announces awards of $7.5 million or more each business day. Searching the contract number on defense.gov usually turns up the announcement with the awardee, value, and scope.\n4. **HigherGov or GovTribe**: These aggregate the same data and are often easier to search.\n\nIf you find the announcement and want help interpreting it, such as ceiling versus obligated value or the period of performance, I'm happy to help.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0167579,
+ "seconds": 10.097,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Shift5 Inc. | $99,000,000 | 2026-10-14 | https://www.highergov.com/news/shift5-wins-up-to-99-million-army-commercial-offe-6492286/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0121465,
+ "seconds": 8.084,
+ "error": null
+}

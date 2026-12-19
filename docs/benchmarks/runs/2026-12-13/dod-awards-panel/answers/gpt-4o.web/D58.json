@@ -1,0 +1,11 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "RAND Corporation | $345,509,959 | 2026-12-02 | [awardtape.com](https://awardtape.com/awards/fa701427d0001/)",
+ "cost_usd": 0.0117525,
+ "seconds": 1.504,
+ "error": null
+}

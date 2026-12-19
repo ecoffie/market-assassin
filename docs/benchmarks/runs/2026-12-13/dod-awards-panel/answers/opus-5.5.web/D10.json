@@ -1,0 +1,11 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Core Services Group Inc. | $263,855,665.66 | 2026-10-15 | https://www.war.gov/News/Contracts/Contract/Article/4626623/contracts-for-oct-15-2026/",
+ "cost_usd": 0.172604,
+ "seconds": 12.357,
+ "error": null
+}

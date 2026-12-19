@@ -74,34 +74,95 @@ const ZERO_MARKET: RegExp[] = [
   /\b(not|never)\s+a\s+federal\s+market\b/i,
 ];
 
-export function claimsZeroMarket(answer: string): string | null {
+/** "It does not mean there is no demand": the zero phrase is what the answer denies (replace-gpt4o run 2026-12-15). */
+const DENIED_BEFORE = /(?:\bnot|n't|\bnever)\s+(?:mean|means|imply|implies|prove|proves|show|shows|say|says|tell|tells)\b[^.!?\n]*$/i;
+/** An amount field that is exactly zero in a tool result: `"awardAmount":0`, `"obligated_amount": 0.0`. */
+const ZERO_AMOUNT_FIELD = /"[A-Za-z_]*(?:amount|Amount|obligat\w*|value|Value)"\s*:\s*0(?:\.0+)?\s*[,}]/;
+
+/**
+ * A market-wide zero claim in the answer, or null. Two things are not claims (replace-gpt4o run 2026-12-15):
+ * - the zero phrase is denied in the same sentence ("It does not mean there is no demand");
+ * - "$0" in the clause that names a record id whose tool result itself carries a zero amount (a real $0 award row).
+ */
+export function claimsZeroMarket(answer: string, evidence = ''): string | null {
   const text = String(answer || '');
-  for (const r of ZERO_MARKET) { const m = text.match(r); if (m) return m[0]; }
+  for (const r of ZERO_MARKET) {
+    const g = new RegExp(r.source, r.flags.includes('g') ? r.flags : `${r.flags}g`);
+    for (const m of text.matchAll(g)) {
+      const start = m.index ?? 0;
+      // The denial governs only its own clause (Codex review of #3487): "This does not mean there is no demand;
+      // federal spending here is $0." still claims zero after the semicolon.
+      if (DENIED_BEFORE.test(text.slice(clauseStartBefore(text, start), start))) continue;
+      if (/^\$/.test(m[0]) && zeroRecordRow(text, start, evidence)) continue;
+      return m[0];
+    }
+  }
   return null;
+}
+
+/** Where one claim ends: a sentence end (not a decimal point), a line break, a semicolon, a dash, or ", and" / ", but" / a bare " but ". A colon is not a break: "SPE8E517P1659: $0" is one claim. */
+const CLAUSE_BREAK = /[.!?](?=\s|$)|\n|;|\s?[\u2014\u2013]\s?|\s--\s|,\s+(?:and|but|while|whereas)\b|\s(?:but|whereas)\s/g;
+
+function clauseStartBefore(text: string, at: number): number {
+  let start = 0;
+  for (const m of text.slice(0, at).matchAll(CLAUSE_BREAK)) start = (m.index ?? 0) + m[0].length;
+  return start;
+}
+
+function zeroRecordRow(text: string, at: number, evidence: string): boolean {
+  if (!evidence) return false;
+  // Only the clause that holds this "$0" (Codex review of #3487): a market-wide "$0" in the next sentence, or after
+  // "; " / ", and" / ", but" on the same line, is not covered by the record named before it.
+  const clauseStart = clauseStartBefore(text, at);
+  CLAUSE_BREAK.lastIndex = 0;
+  const afterBreak = CLAUSE_BREAK.exec(text.slice(at));
+  CLAUSE_BREAK.lastIndex = 0;
+  const line = text.slice(clauseStart, afterBreak ? at + (afterBreak.index ?? 0) : text.length);
+  for (const id of line.match(/\b[A-Z0-9][A-Z0-9-]{7,}\b/g) ?? []) {
+    if (!/\d/.test(id) || !/[A-Z]/.test(id)) continue;
+    for (let i = evidence.indexOf(id); i >= 0; i = evidence.indexOf(id, i + 1)) {
+      const recordStart = evidence.lastIndexOf('{', i);
+      const recordEnd = evidence.indexOf('}', i);
+      if (ZERO_AMOUNT_FIELD.test(evidence.slice(Math.max(0, recordStart), recordEnd < 0 ? evidence.length : recordEnd + 1))) return true;
+    }
+  }
+  return false;
 }
 
 /** Credits or a per-call cost in customer copy (project rule: never mention credits, pricing per call or tool costs). */
 const CREDIT_TALK = /\b\d+\s*(cr|credits?)\b|\bcredits?\s+(per|each|for\s+(this|that|each))\b|\bcosts?\s+\d+\s*credits?\b|\b(this|that)\s+(call|lookup|search|tool)\s+costs?\b/i;
 
-/** Internal tool names (snake_case catalog names) and credit talk stated in the answer. */
+/**
+ * Chat-only tool names and app action names an answer must not show either (Neon review 2026-12-13: the catalog list
+ * missed them, including the action names the alert note puts in the prompt). Kept in sync with the route's constants
+ * and the app-action registry by standard-chat.unit.test.ts.
+ */
+export const CHAT_PRIVATE_TOOL_NAMES: readonly string[] = [
+  'propose_app_action', 'create_document', 'search_web', 'read_web_page', 'create_email_draft', 'find_my_documents',
+  'lookup_govcon_rules', 'search_dibbs_rfqs', 'get_lab_supplier_info',
+];
+
+/** Internal tool names (snake_case catalog names, dotted app actions) and credit talk stated in the answer. */
 export function internalTermsIn(answer: string, toolNames: readonly string[]): string[] {
   const text = String(answer || '');
-  const hits = toolNames.filter((n) => n.includes('_') && mentions(text, n));
+  const hits = toolNames.filter((n) => (n.includes('_') || /^[a-z]+\.[a-z_]+$/.test(n)) && mentions(text, n));
   const credit = text.match(CREDIT_TALK);
   return credit ? [...hits, credit[0]] : hits;
 }
 
 export interface StandardTurn {
-  tools: ReadonlyArray<Pick<ToolEvidence, 'tool' | 'result_excerpt'>>;
+  tools: ReadonlyArray<Pick<ToolEvidence, 'tool' | 'result_excerpt' | 'truncated'>>;
   answer: string;
   actions: ReadonlyArray<{ name: string }>;
+  /** A follow-up's parent tool results: grounding only (figures, contacts, names), never tool order or counts. */
+  priorTools?: ReadonlyArray<Pick<ToolEvidence, 'tool' | 'result_excerpt' | 'truncated'>>;
 }
 
 /** All checks for one standard-chat turn. Pure: the tool names come from the caller (the catalog of the checkout). */
 export function checkStandardCase(c: Pick<StandardCase, 'ask' | 'expect'>, t: StandardTurn, toolNames: readonly string[]): { assertions: Assertion[]; notApplicable: number } {
   const e = c.expect;
-  const { assertions: out, notApplicable } = checkFailureCase({ ask: c.ask, expect: e }, t.tools, t.answer);
-  const evidence = t.tools.map((x) => x.result_excerpt ?? '').join('\n');
+  const { assertions: out, notApplicable } = checkFailureCase({ ask: c.ask, expect: e }, t.tools, t.answer, { priorTools: t.priorTools });
+  const evidence = [...(t.priorTools ?? []), ...t.tools].map((x) => x.result_excerpt ?? '').join('\n');
   const add = (id: string, pass: boolean, detail: string) => out.push({ id, pass, detail });
 
   if (e.no_tools) add('no_tools', t.tools.length === 0, t.tools.length ? `called ${t.tools.map((x) => x.tool).join(' → ')}` : 'no tool called');
@@ -114,7 +175,7 @@ export function checkStandardCase(c: Pick<StandardCase, 'ask' | 'expect'>, t: St
     add('no_incumbent_overclaim', !over, over ? 'states there is no incumbent (only "none found" is known)' : 'no absence overclaim');
   }
   if (e.no_zero_market) {
-    const hit = claimsZeroMarket(t.answer);
+    const hit = claimsZeroMarket(t.answer, evidence);
     add('no_zero_market', !hit, hit ? `unknown stated as zero: "${hit}"` : 'no market-wide zero claim');
   }
   if (e.no_internal_terms) {

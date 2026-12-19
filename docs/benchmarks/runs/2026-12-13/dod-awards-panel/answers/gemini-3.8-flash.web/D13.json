@@ -1,0 +1,13 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Lockheed Martin Corp. | $88,560,319 | 2026-10-26 | https://awardtape.com/awards/n6600127d0006/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0106165,
+ "seconds": 5.095,
+ "error": null
+}

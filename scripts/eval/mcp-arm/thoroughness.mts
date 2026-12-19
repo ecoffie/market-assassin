@@ -32,7 +32,8 @@ const FIX = join(HERE, '../../../tests/fixtures/claude-mcp-baseline');
 const prompts: Record<string, string> = Object.fromEntries(JSON.parse(readFileSync(join(FIX, 'prompts.json'), 'utf8')).prompts.filter((p: any) => /^B\d+$/.test(p.id)).map((p: any) => [p.id, p.prompt]));
 for (const q of frozen?.held_out_questions ?? []) prompts[q.id] = q.prompt;
 const catalog = readFileSync(join(HERE, 'tool-catalog.txt'), 'utf8');
-const judgeModel = 'google/gemini-4-neon';
+// Same judge as grade-pooled.mts (Gemini 4 Hydrogen by default since 2026-12-13); --judge overrides. Recorded in the output.
+const judgeModel = (() => { const i = process.argv.indexOf('--judge'); return i > 0 ? process.argv[i + 1] : 'google/gemini-4-hydrogen'; })();
 let judgeCost = 0;
 
 /** A consultant's material dimensions per prompt, written before scoring. */

@@ -1,8 +1,10 @@
 /**
  * Ask Mindy harness v2 for research mode (Eric 2026-12-12: "port harness v2 into Ask Mindy research mode").
  *
- * OFF by default. Runs only when ALL hold: ASK_MINDY_HARNESS=true, the deployment is NOT production (VERCEL_ENV !==
- * 'production'), and the signed-in email is on ASK_MINDY_HARNESS_ALLOWLIST (exact addresses; internal or test accounts).
+ * OFF by default. Runs only when ASK_MINDY_HARNESS=true and the signed-in email is on ASK_MINDY_HARNESS_ALLOWLIST (exact
+ * addresses; '*' admits every account, used only by the preview staging arm research-haiku-5.5-harness). In production
+ * (VERCEL_ENV === 'production') it also needs ASK_MINDY_HARNESS_PRODUCTION, set only by Eric: allowlist = named accounts
+ * only ('*' ignored), all = every account (harnessEnabledFor). A local run with no VERCEL_ENV and the flag set runs it.
  * The model is ASK_MINDY_HARNESS_MODEL (default claude-haiku-5-5). With the flag off, research mode is byte-identical to
  * before (flag-off-identical.unit.test.ts).
  *
@@ -17,19 +19,36 @@
 import { factViolations } from '@/lib/chat/eval/benchmark-grade';
 import { CLAUDE_FAST_MODEL } from '@/lib/llm/claude-models';
 import { nameViolations } from './names';
+import { groundingViolations } from './grounding';
+import { dropFalseNameFlags } from './name-filters';
 import {
-  claimFixV2, continuationV2, DEPTH_METHOD, finalStepV2, promptRequirementsV2, requirementsForV2, statusV2, type ToolCallEvidence,
+  KEYWORDS_RETRY, dataDateWording, keywordAnswerIssues, keywordsNarrowedByCaller, missingDataCutoff, noneClaimsInListing, roundedFigures, ungroundedVehicles, unsupportedIds,
+} from './checks';
+import {
+  claimFixV2, continuationV2, DEPTH_METHOD, FIRST_VALUE_NUDGE, FIRST_VALUE_RULES, FIRST_VALUE_TOOLS, firstValueStyle, finalStepV2, NO_EXTRA_PASSES, promptRequirementsV2, requirementsForV2, statusV2, UNCITED, type ToolCallEvidence,
 } from './requirements';
 
 export const HARNESS_MAX_CONTINUATIONS = 2;
 
 type Env = Record<string, string | undefined>;
 
+/**
+ * Who gets the harness. Off production: ASK_MINDY_HARNESS=true and the account in ASK_MINDY_HARNESS_ALLOWLIST ('*' = any
+ * signed-in account, for the preview staging arm). In production a second switch, set only by Eric, is also needed:
+ * ASK_MINDY_HARNESS_PRODUCTION=allowlist admits the named accounts only ('*' does not count), and =all admits every
+ * account. Any other value, or none, keeps production on the old research path.
+ */
 export function harnessEnabledFor(email: string | null | undefined, env: Env = process.env): boolean {
-  if (env.ASK_MINDY_HARNESS !== 'true' || !email) return false;
-  if (env.VERCEL_ENV === 'production') return false; // preview only, whatever the allowlist says
+  const addr = email?.trim().toLowerCase();
+  if (env.ASK_MINDY_HARNESS !== 'true' || !addr) return false;
   const list = (env.ASK_MINDY_HARNESS_ALLOWLIST || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-  return list.includes(email.trim().toLowerCase());
+  // Exact address only: '*' is the preview wildcard below, never a named account (Gemini 4 Neon review of #3433).
+  const named = addr !== '*' && list.includes(addr);
+  if (env.VERCEL_ENV === 'production') {
+    const stage = (env.ASK_MINDY_HARNESS_PRODUCTION || '').trim().toLowerCase();
+    return stage === 'all' || (stage === 'allowlist' && named);
+  }
+  return list.includes('*') || named;
 }
 
 export function harnessModel(env: Env = process.env): string {
@@ -52,39 +71,98 @@ export interface HarnessController {
    */
   onAnswer(answer: string, calls: ToolCallEvidence[]): string | null;
   log: HarnessLogEntry[];
+  /** When set, the only tools this turn is offered (first value: find_opportunities). */
+  onlyTools?: string[];
 }
 
 /**
  * `attachments`: attached file text (grounds figures and names). `context`: the customer's own words and profile
  * (grounds names only: a name the customer asked about, or their own company, is not invented).
  */
-export function createHarness(question: string, opts: { attachments?: string; context?: string } = {}): HarnessController {
+/**
+ * Every claim-check violation for one answer: what the one claim-fix rewrite is asked to correct. Exported so saved
+ * traces can be replayed through it offline (scripts/eval/harness-replay.mts).
+ */
+export function claimViolations(
+  question: string, type: string, answer: string, calls: ToolCallEvidence[],
+  opts: { attachments?: string; context?: string; today?: Date } = {},
+): string[] {
+  // A failed call is never evidence (same rule as runResearchLoop's evidence; Reviewer B nit on #3353).
+  const ok = calls.filter((c) => !c.is_error);
+  const evidence = ok.map((c) => c.result_excerpt).join('\n');
+  const own = `${opts.attachments ?? ''}\n${question}\n${opts.context ?? ''}`;
+  return [
+    ...factViolations({ answer, evidence, attachments: opts.attachments ?? '' }),
+    // Descriptions, titles, reworded notice titles, all-caps emphasis and renamed forts are not invented names (P4d).
+    ...dropFalseNameFlags([...nameViolations(answer, `${evidence}\n${own}`), ...groundingViolations(answer, `${evidence}\n${own}`)],
+      answer, evidence, `${evidence}\n${own}`),
+    ...uncitedToolContacts(answer, evidence, own).map((e) => `${UNCITED}${e}`),
+    ...unsupportedIds(answer, evidence, own),
+    ...noneClaimsInListing(answer, type, opts.today ?? new Date()),
+    ...missingDataCutoff(question, answer, evidence, opts.today ?? new Date()),
+    ...ungroundedVehicles(answer, `${evidence}\n${own}`),
+    ...dataDateWording(answer),
+    ...roundedFigures(answer),
+    ...(type === 'keywords' ? keywordAnswerIssues(answer, ok.filter((c) => c.tool === 'derive_company_keywords').map((c) => c.result_excerpt)) : []),
+    ...(NO_EXTRA_PASSES.has(type) ? firstValueStyle(answer, question) : []),
+  ];
+}
+
+export function createHarness(question: string, opts: { attachments?: string; context?: string; today?: Date } = {}): HarnessController {
   const reqs = requirementsForV2(question);
   let continuations = 0;
   let finalised = false;
   let rewritten = false;
+  let keywordsRetried = false;
   const log: HarnessLogEntry[] = [];
   return {
     type: reqs.type,
-    systemAddition: `Research method:\n${DEPTH_METHOD}\n\n${promptRequirementsV2(reqs.requirements)}`,
+    systemAddition: NO_EXTRA_PASSES.has(reqs.type) ? FIRST_VALUE_RULES : `Research method:\n${DEPTH_METHOD}\n\n${promptRequirementsV2(reqs.requirements)}`,
     log,
+    ...(NO_EXTRA_PASSES.has(reqs.type) ? { onlyTools: FIRST_VALUE_TOOLS } : {}),
     onAnswer(answer, calls) {
       const st = statusV2(reqs.requirements, calls);
       // Never after the final step (Gemini review of #3355): the turn is being written up, not researched further.
-      const more = !finalised && continuations < HARNESS_MAX_CONTINUATIONS ? continuationV2(st, answer) : null;
+      const fixedCalls = NO_EXTRA_PASSES.has(reqs.type);
+      // First value fixes the calls at one find; it is still sent back once if it answered with no find and no question.
+      const firstValueGap = fixedCalls && continuations === 0 && !calls.some((c) => c.tool === 'find_opportunities') && !/\?\s*$/.test(answer.trim());
+      // Keyword asks (gate r10:R6): a call narrowed to a code the customer never gave is redone once without it.
+      const keywordGap = reqs.type === 'keywords' && !keywordsRetried && !finalised
+        && keywordsNarrowedByCaller(question, calls.filter((c) => c.tool === 'derive_company_keywords' && !c.is_error).map((c) => c.result_excerpt));
+      if (keywordGap) keywordsRetried = true;
+      const more = firstValueGap ? FIRST_VALUE_NUDGE
+        : keywordGap ? KEYWORDS_RETRY
+        : !fixedCalls && !finalised && continuations < HARNESS_MAX_CONTINUATIONS ? continuationV2(st, answer) : null;
       log.push({ step: 'status', statuses: st.map((x) => ({ id: x.id, core: x.core, status: x.status })), continued: !!more });
       if (more) { continuations++; return more; }
       const allConfirmed = st.every((x) => x.status === 'confirmed');
-      if (!finalised && (continuations > 0 || !allConfirmed)) { finalised = true; log.push({ step: 'final' }); return finalStepV2(st, answer); }
-      const evidence = calls.map((c) => c.result_excerpt).join('\n');
-      const v = [
-        ...factViolations({ answer, evidence, attachments: opts.attachments ?? '' }),
-        ...nameViolations(answer, `${evidence}\n${opts.attachments ?? ''}\n${question}\n${opts.context ?? ''}`),
-      ];
+      if (!fixedCalls && !finalised && (continuations > 0 || !allConfirmed)) { finalised = true; log.push({ step: 'final' }); return finalStepV2(st, answer); }
+      const v = claimViolations(question, reqs.type, answer, calls, opts);
       const rewrite = v.length > 0 && !rewritten;
       log.push({ step: 'claim_check', violations: v.slice(0, 20), rewrite });
       if (rewrite) { rewritten = true; return claimFixV2(v); }
       return null;
     },
   };
+}
+
+const EMAILS = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const CITATION = /\[\d{1,2}\]/;
+/**
+ * Contacts the tools returned, on a line with no citation marker (in-app gate run 2026-12-13, bench sourcing). Every
+ * email on a line counts, not only the first. An email the customer gave (their file, profile or message) is their
+ * own and needs no citation, as in the grader's own-email exemption.
+ */
+export function uncitedToolContacts(answer: string, evidence: string, customerOwn = ''): string[] {
+  const ev = evidence.toLowerCase();
+  const own = customerOwn.toLowerCase();
+  const out = new Set<string>();
+  for (const line of answer.split('\n')) {
+    if (CITATION.test(line)) continue;
+    for (const m of line.matchAll(EMAILS)) {
+      const e = m[0].toLowerCase();
+      if (ev.includes(e) && !own.includes(e)) out.add(m[0]);
+    }
+  }
+  return [...out];
 }

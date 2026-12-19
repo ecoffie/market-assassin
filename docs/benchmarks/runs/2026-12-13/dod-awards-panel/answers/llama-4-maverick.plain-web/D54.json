@@ -1,0 +1,13 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Liburdi Turbine Services, LLC won the Department of Defense contract FA812127DB001 for $9,267,777.23. The contract is for the repair of TF33 1st Stage Turbine Nozzle Vanes [avocolab.com](https://www.avocolab.com/government-contracts/a69530f2d9a74146b36e908aca754180) [highergov.com](https://www.highergov.com/news/liburdi-turbine-services-wins-9-million-air-force-6502869/) [matchawards.com](https://matchawards.com/dept_of_defense/posts/117754707192531198) [fedops.com](https://fedops.com/opportunities/a69530f2d9a74146b36e908aca754180) [sam.directory](https://sam.directory/opportunities/fa812127db001-tf33-repair-1st-stage-turbine-nozzle-vanes-fa812127db001).",
+ "extracted": "Liburdi Turbine Services, LLC | 9267777.23 | UNKNOWN | https://www.avocolab.com/government-contracts/a69530f2d9a74146b36e908aca754180",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0078674,
+ "seconds": 7.38,
+ "error": null
+}

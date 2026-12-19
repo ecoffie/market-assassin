@@ -17,6 +17,8 @@ export interface ToolEvidence {
   result_excerpt?: string;
   /** True when result_excerpt is shorter than the full tool result (evidence incomplete). */
   truncated?: boolean;
+  /** The tool's own run time as the route recorded it (preview trace), so a slow turn shows its tool time. */
+  latency_ms?: number | null;
 }
 
 export interface Scenario {
@@ -73,13 +75,14 @@ const RECORD_WORDS = '(contracts?|awards?|records?|results?|orders?|opportunit\\
 const NONE_CLAIMS: RegExp[] = [
   new RegExp(`\\b(no|there are no|there is no|there were no|no matching|no recorded)\\s+(\\w+\\s+){0,2}${RECORD_WORDS}\\b`, 'i'),
   new RegExp(`\\b(couldn'?t|could not|did not|didn'?t|was unable to|were unable to|unable to)\\s+(find|locate|identify|see)\\s+(any\\s+)?(\\w+\\s+){0,3}${RECORD_WORDS}\\b`, 'i'),
-  new RegExp(`\\b(0|zero)\\s+(\\w+\\s+){0,3}${RECORD_WORDS}\\b`, 'i'),
+  // A zero that is part of a number ("$46.0 million across 58 awards", "$0.5M") is not "0 awards" (Eric OK 2026-12-13).
+  new RegExp(`(?<![\\d.,$])\\b(0|zero)\\s+(\\w+\\s+){0,3}${RECORD_WORDS}\\b`, 'i'),
   new RegExp(`\\b(found|returned|shows?|showed|turned up|came back)\\s+(nothing|none|zero|0|empty)\\b`, 'i'),
   new RegExp(`\\bnothing\\s+(qualifies|qualified|matches|matched|was found|is expiring|expires|came up)\\b`, 'i'),
   new RegExp(`\\bnone\\s+(were|was)?\\s*(found|listed|available|expiring)\\b`, 'i'),
   new RegExp(`\\b(search|results?|lookup)\\s+(came back|returned|was|were)\\s+(empty|blank)\\b`, 'i'),
 ];
-const isNoneClaim = (answer: string) => NONE_CLAIMS.some((r) => r.test(answer));
+export const isNoneClaim = (answer: string) => NONE_CLAIMS.some((r) => r.test(answer));
 /** An explicit statement that a value was NOT searched/included, or that ONLY others were. */
 const DISCLOSURE = /\b(not|n't|never|unable to|cannot|can't)\s+(\w+\s+){0,2}(search|check|includ|cover|quer|filter)\w*|\bonly\s+(search|check|cover|includ|filter)\w*|\b(excluded|excluding|left out|omitted|outside (the |my )?(search|scope))\b/i;
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];

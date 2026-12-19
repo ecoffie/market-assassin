@@ -1,0 +1,13 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "memory",
+ "answer": "Science Applications International Corporation (SAIC) | 42857143 | 2007-03-30 | https://www.defense.gov/Contracts/Contract.aspx?ContractID=3721",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00006068,
+ "seconds": 1.033,
+ "error": null
+}

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type Stripe from 'stripe';
 import {
-  agentMove, actionLabels, bodyToHtml, decideSend, dunningStageDue, fillPlaceholders, firstNameOf, formatMoney,
-  parseDraft, typedValuesIn, verifyOpsSecret,
+  agentMove, actionLabels, bodyToHtml, decideSend, distinctSolicitationsViewed, dunningStageDue, fillPlaceholders, firstNameOf, formatMoney,
+  freeTrialNudgeDue, FREE_TRIAL_NUDGE_VIEWS, parseDraft, SOLICITATION_VIEW_TOKENS, typedValuesIn, verifyOpsSecret,
 } from './core';
 import { stillRelevant, type LiveState } from './live-state';
 import { monthlyCents } from './metrics';
@@ -140,9 +140,58 @@ describe('live-state relevance (guardrail 2)', () => {
     expect(stillRelevant('recovery', 'dunning_day3', base)).toBe(false);
   });
   it('never upsells a past-due or annual customer', () => {
-    expect(stillRelevant('expansion', 'annual_offer', base)).toBe(true);
+    const paying = { ...base, appStatus: 'active', appPriceId: 'price_pro_mo', appUnitAmountCents: 14900 };
+    expect(stillRelevant('expansion', 'annual_offer', paying)).toBe(true);
+    // Phase 3: a trial, a Team plan or an unknown plan is not offered anything
+    expect(stillRelevant('expansion', 'annual_offer', { ...paying, appStatus: 'trialing' })).toBe(false);
+    expect(stillRelevant('expansion', 'team_plan', { ...paying, appPriceId: 'price_1TZxaaK5zyiZ50PBzhQJ1Pk8' })).toBe(false);
+    expect(stillRelevant('expansion', 'annual_offer', base)).toBe(false);
     expect(stillRelevant('expansion', 'annual_offer', { ...base, pastDue: true })).toBe(false);
     expect(stillRelevant('expansion', 'annual_offer', { ...base, interval: 'year' })).toBe(false);
+  });
+  it('a free-to-trial nudge is relevant only while the user is still free and not past due', () => {
+    const free = { ...base, hasAppSubscription: false, interval: null };
+    expect(stillRelevant('expansion', 'free_to_trial_3viewed', free)).toBe(true); // still free → nudge
+    // started a trial → the nudge is moot, the sender closes it
+    expect(stillRelevant('expansion', 'free_to_trial_3viewed', { ...free, hasAppSubscription: true })).toBe(false);
+    // a past-due free user is not nudged to start a trial
+    expect(stillRelevant('expansion', 'free_to_trial_3viewed', { ...free, pastDue: true })).toBe(false);
+  });
+});
+
+describe('free-to-trial value moment (3 solicitations viewed)', () => {
+  // `action` is the event's metadata.action — the real emitters log event_type 'tool_use' for every view.
+  const ev = (action: string, noticeId: string | null): { action: string | null; noticeId: string | null } => ({ action, noticeId });
+  it('counts distinct solicitations: 3 unique notices → due', () => {
+    expect(distinctSolicitationsViewed([
+      ev('listing_open', 'N1'), ev('open_details', 'N2'), ev('listing_open', 'N3'),
+    ])).toBe(3);
+    expect(freeTrialNudgeDue(3)).toBe(true);
+  });
+  it('2 distinct (even with repeats) is not yet a value moment', () => {
+    expect(distinctSolicitationsViewed([
+      ev('listing_open', 'N1'), ev('listing_open', 'N1'), ev('open_details', 'N2'),
+    ])).toBe(2);
+    expect(freeTrialNudgeDue(2)).toBe(false);
+  });
+  it('the same notice viewed twice counts once', () => {
+    expect(distinctSolicitationsViewed([
+      ev('listing_open', 'N1'), ev('listing_open', 'N1'), ev('listing_open', 'N1'),
+    ])).toBe(1);
+  });
+  it('ignores non-view actions and events with no notice id', () => {
+    expect(distinctSolicitationsViewed([
+      ev('save_to_pipeline', 'N1'), ev('listing_open', null), ev('map_search', 'N2'),
+      ev('open_details', 'N3'), ev('open_details', 'N4'), ev('listing_open', 'N5'),
+    ])).toBe(3); // N3, N4, N5 only
+  });
+  it('unknown (null) is never due — never nudge on a failed read', () => {
+    expect(freeTrialNudgeDue(null)).toBe(false);
+    expect(freeTrialNudgeDue(undefined as unknown as null)).toBe(false);
+  });
+  it('the threshold and view tokens are the documented constants', () => {
+    expect(FREE_TRIAL_NUDGE_VIEWS).toBe(3);
+    expect([...SOLICITATION_VIEW_TOKENS]).toEqual(['listing_open', 'open_details']);
   });
 });
 
@@ -172,9 +221,26 @@ describe('scorecard math', () => {
 });
 
 describe('past-due banner', () => {
+  it('never shows for another product or an MCP plan (appTier null)', () => {
+    expect(pastDueSubscription([{ id: 'sx', status: 'past_due', billedTo: 'a', appTier: null }])).toBeNull();
+    expect(pastDueSubscription([{ id: 'sy', status: 'unpaid', billedTo: 'a' }])).toBeNull();
+  });
   it('shows for past_due or unpaid only', () => {
     expect(pastDueSubscription([{ id: 's1', status: 'active', billedTo: 'a@b.co' }])).toBeNull();
-    expect(pastDueSubscription([{ id: 's1', status: 'active', billedTo: 'a' }, { id: 's2', status: 'past_due', billedTo: 'b' }])?.id).toBe('s2');
+    expect(pastDueSubscription([{ id: 's1', status: 'active', billedTo: 'a', appTier: 'pro' }, { id: 's2', status: 'past_due', billedTo: 'b', appTier: 'pro' }])?.id).toBe('s2');
+    expect(pastDueSubscription([{ id: 's3', status: 'unpaid', billedTo: 'b', appTier: 'team' }])?.id).toBe('s3');
     expect(pastDueSubscription(null)).toBeNull();
+  });
+});
+
+describe('migration: hold keys are normalized (Reviewer B round 2, P1-d)', () => {
+  it('normalizes hold and outreach emails on write and compares trimmed lower-case on read', async () => {
+    const { readFileSync } = await import('node:fs');
+    const sql = readFileSync(new URL('../../../supabase/migrations/20261213_growth_agent_queue.sql', import.meta.url), 'utf8');
+    expect(sql).toMatch(/CREATE TRIGGER trg_growth_agent_holds_normalize BEFORE INSERT OR UPDATE OF customer_email ON growth_agent_holds/);
+    expect(sql).toMatch(/CREATE TRIGGER trg_growth_agent_outreach_normalize BEFORE INSERT OR UPDATE OF customer_email ON growth_agent_outreach_log/);
+    expect(sql).toMatch(/NEW\.customer_email := lower\(btrim\(NEW\.customer_email\)\)/);
+    expect(sql.match(/lower\(btrim\(customer_email\)\) = lower\(btrim\(p_email\)\)/g)).toHaveLength(2);
+    expect(sql).not.toMatch(/customer_email = lower\(p_email\)/);
   });
 });

@@ -1,0 +1,11 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "General Dynamics NASSCO-Norfolk | $20,971,962 | 2026-11-24 | [highergov.com](https://www.highergov.com/news/general-dynamics-nassco-norfolk-wins-up-to-43-mil-6501615/)",
+ "cost_usd": 0.013235,
+ "seconds": 3.181,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D42",
+ "piid": "W912CH27DA111",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't confirm who won contract W912CH27DA111 or the award amount. The only source I found that names it is the Department of War contracts announcement for November 18, 2026, and the excerpt I could see covers only the contracting office. Army Contracting Command, Detroit Arsenal, Michigan, is the contracting activity (W912CH-27-D-A111). The awardee and dollar value would normally appear in the same announcement, but that part didn't come up in my searches.\n\nTo get the details, I'd try:\n\n- **The war.gov announcement** for November 18, 2026 (war.gov/News/Contracts), where the awardee and value should be listed under the contracting activity line.\n- **USAspending.gov**, searching for the contract number, which shows the recipient and obligated amounts.\n- **SAM.gov contract award data**, which requires a free account to view. These are actions with an estimated value of $10,000 or more.\n\nNote that the search results display the number as W912CH-27-D-A111 with hyphens, so searching with the hyphenated form may work better. The \"D\" in the number usually indicates an indefinite-delivery contract, meaning the figure in the announcement may be a maximum ceiling rather than a guaranteed amount.",
+ "extracted": "UNKNOWN | UNKNOWN | 2026-11-18 | war.gov/News/Contracts",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.034591500000000004,
+ "seconds": 8.221,
+ "error": null
+}

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { requirementsForV2, statusV2, continuationV2, finalStepV2, promptRequirementsV2 } from './requirements';
+import { requirementsForV2, statusV2, continuationV2, finalStepV2, promptRequirementsV2, claimFixV2 } from './requirements';
 import { namesIn, nameViolations } from './names';
-import { createHarness, harnessEnabledFor, harnessModel, HARNESS_MAX_CONTINUATIONS } from './index';
+import { createHarness, harnessEnabledFor, harnessModel, uncitedToolContacts, HARNESS_MAX_CONTINUATIONS } from './index';
 import { runResearchLoop } from '../research-mode';
 
 /** Harness v2 in Ask Mindy research mode (Eric 2026-12-12). Synthetic names and records only. */
@@ -18,8 +18,10 @@ describe('requirement matching: plural and phrasing variants', () => {
     ['Which contracts are expiring next year?', 'recompete'],
     ['What contracts are coming back in Ohio?', 'recompete'],
     ['Which offices buy cyber services?', 'buyers'],
-    ['Where do I start as a new janitorial firm?', 'company_market'],
-    ['Any open solicitations for roofing?', 'open_search'],
+    // Broad finds are first value (P2) since the in-app gate run 2026-12-13.
+    ['Where do I start as a new janitorial firm?', 'first_value'],
+    ['Build a market report for my company', 'company_market'],
+    ['Any open solicitations for roofing?', 'first_value'],
     ['Explain the FAR part 15 process', 'general'],
   ])('%s -> %s', (q, type) => {
     expect(requirementsForV2(q).type).toBe(type);
@@ -113,7 +115,7 @@ describe('controller: the evaluated v2 sequence', () => {
   });
 });
 
-describe('flag: off by default; preview + allowlist only; never production', () => {
+describe('flag: off by default; preview + allowlist; production only with its own switch', () => {
   const env = { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: 'analyst@govcongiants.com', VERCEL_ENV: 'preview' };
   it.each([
     [{}, false],
@@ -262,5 +264,161 @@ describe('review fixes 2: no continuation after the final step', () => {
     expect(h.onAnswer('d3', calls)).toContain('Write the final answer'); // final step
     const after = h.onAnswer('d4', calls);
     expect(after === null || !after.includes('Mindy evidence check')).toBe(true);
+  });
+});
+
+describe('in-app gate run 2026-12-13 blockers', () => {
+  it('general questions count any tool as evidence: a keyword answer is not pushed into a market search', () => {
+    const h = createHarness('How should I think about pricing a court reporting bid');
+    expect(h.type).toBe('general');
+    expect(h.onAnswer('Rates run about the market median.', [res('get_pricing_intel', 'results')])).toBeNull();
+    expect(h.log.map((x) => x.step)).toEqual(['status', 'claim_check']);
+  });
+  it('general with no tool call still gets one continuation', () => {
+    const h = createHarness('Explain the FAR part 15 process');
+    expect(h.onAnswer('From memory.', [])).toMatch(/still needs evidence/);
+  });
+  it('a named solicitation id gets the record template: no market search is required', () => {
+    const h = createHarness('What is the status of N0018927Q0042?');
+    expect(h.type).toBe('known_solicitation');
+    expect(requirementsForV2('What is the status of N0018927Q0042?').requirements.flatMap((x) => x.tools)).not.toContain('find_opportunities');
+    const note = h.onAnswer('It is open.', [res('lookup_solicitation', 'results')]);
+    expect(note ?? '').not.toMatch(/find_opportunities/);
+  });
+  it('a past bid is a record question too', () => {
+    expect(requirementsForV2('What happened to the bid we submitted for the Tinker roofing job?').type).toBe('known_solicitation');
+  });
+  it.each([
+    'We do grounds maintenance and want to sell to the Air Force',
+    "Where's the money for fire alarm inspection?",
+    'Are there any opportunities for translation services?',
+  ])('a broad find is first_value: one find, no extra passes, P2 rules (%s)', (q) => {
+    const h = createHarness(q);
+    expect(h.type).toBe('first_value');
+    expect(h.systemAddition).toMatch(/Do not ask about the company, set-aside/);
+    expect(h.systemAddition).not.toMatch(/Research like an experienced/);
+    expect(h.onAnswer('Here is where the money is. Which sounds closest?', [res('find_opportunities', 'partial')])).toBeNull();
+    expect(h.log.map((x) => x.step)).toEqual(['status', 'claim_check']);
+  });
+  it('a specific ask keeps its own template even when it is a find', () => {
+    expect(createHarness('Which janitorial contracts at the VA are expiring next year?').type).toBe('recompete');
+  });
+  it('a tool-backed contact on a line without [n] gets one citation fix, never a removal', () => {
+    const h = createHarness('Explain the FAR part 15 process');
+    const calls = [{ tool: 'search_federal_contacts', result_excerpt: '{"result_state":"results","contacts":[{"name":"Dana Roe","email":"dana.roe@us.af.mil"}]}' }];
+    let note: string | null = null;
+    for (let i = 0; i < 5; i++) {
+      note = h.onAnswer('Contact Dana Roe, dana.roe@us.af.mil.', calls);
+      const last = h.log.at(-1);
+      if (!note || (last?.step === 'claim_check')) break;
+    }
+    expect(note).toMatch(/citation check: .*dana\.roe@us\.af\.mil/);
+    expect(note).not.toMatch(/Remove only these/);
+    expect(h.onAnswer('Contact Dana Roe, dana.roe@us.af.mil [1].', calls)).toBeNull();
+  });
+  it('an email not in the evidence is not a citation issue (the fact check owns it)', () => {
+    expect(uncitedToolContacts('Write to x.y@army.mil', '{"email":"a.b@army.mil"}')).toEqual([]);
+  });
+  it("allowlist '*' admits any account off production, never in production", () => {
+    expect(harnessEnabledFor('anyone@example.com', { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*' })).toBe(true);
+    expect(harnessEnabledFor('anyone@example.com', { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*', VERCEL_ENV: 'production' })).toBe(false);
+  });
+  describe('production needs ASK_MINDY_HARNESS_PRODUCTION as well', () => {
+    const prod = { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: 'staff@govcongiants.com', VERCEL_ENV: 'production' };
+    it.each([
+      [{}, 'staff@govcongiants.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'yes' }, 'staff@govcongiants.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist' }, 'Staff@GovConGiants.com', true],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist' }, 'customer@example.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist', ASK_MINDY_HARNESS_ALLOWLIST: '*' }, 'customer@example.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'all' }, 'customer@example.com', true],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'all', ASK_MINDY_HARNESS: undefined }, 'customer@example.com', false],
+      // Edge rows (Gemini 4 Neon review of #3433).
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist', ASK_MINDY_HARNESS_ALLOWLIST: undefined }, 'staff@govcongiants.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'all' }, '   ', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist' }, 'evil-staff@govcongiants.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist' }, 'staff@govcongiants.co', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist', ASK_MINDY_HARNESS_ALLOWLIST: '*,staff@govcongiants.com' }, 'staff@govcongiants.com', true],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist', ASK_MINDY_HARNESS_ALLOWLIST: '*,staff@govcongiants.com' }, 'customer@example.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist', ASK_MINDY_HARNESS_ALLOWLIST: '*' }, '*', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: ' ALLOWLIST ' }, 'staff@govcongiants.com', true],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'ALL' }, 'customer@example.com', true],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'all-users' }, 'customer@example.com', false],
+    ])('%o for %s -> %s', (extra, email, on) => {
+      expect(harnessEnabledFor(email, { ...prod, ...extra } as Record<string, string | undefined>)).toBe(on);
+    });
+  });
+  it.each([
+    ['Who won VA janitorial contracts last year?', 'competitor_landscape'],
+    ['Which companies previously held Navy IT contracts expiring next year?', 'recompete'],
+  ])('a market question in the past tense is not a solicitation record (%s)', (q, type) => {
+    expect(requirementsForV2(q).type).toBe(type);
+  });
+  it('a standard number is not a solicitation id', () => {
+    expect(requirementsForV2('Which open contracts require NIST-800-171?').type).not.toMatch(/known_solicitation/);
+    expect(requirementsForV2('Do I need ISO-27001 for these bids?').type).not.toMatch(/known_solicitation/);
+  });
+  it('a known id with "what else" keeps the market requirement next to the record', () => {
+    const q = requirementsForV2('What is the status of N0018927Q0042 and what else is out there for Navy painting?');
+    expect(q.type).toBe('known_solicitation_plus');
+    expect(q.requirements.map((x) => x.id)).toEqual(expect.arrayContaining(['record']));
+    expect(q.requirements.flatMap((x) => x.tools)).toContain('find_opportunities');
+  });
+  it('a report ask that mentions open work keeps the full method', () => {
+    const t = requirementsForV2('Build me a market report on open roofing opportunities for my company').type;
+    expect(t).not.toBe('first_value');
+  });
+  it('a broad who-buys find is first value (it follows the planner class)', () => {
+    expect(requirementsForV2('Who buys landscaping services in the federal government?').type).toBe('first_value');
+  });
+  it('first value with no find and no question back gets one nudge; a question back is accepted', () => {
+    const h = createHarness("Where's the money for fire alarm inspection?");
+    expect(h.onAnswer('Fire alarm work is common at bases.', [])).toMatch(/find_opportunities/);
+    expect(h.onAnswer('Fire alarm work is common at bases.', [])).toBeNull();
+    const h2 = createHarness('Where do I start? I want to sell to the government');
+    expect(h2.onAnswer('Happy to help. What do you sell?', [])).toBeNull();
+  });
+  it('first value rules say to ask what they sell when unknown, and carry the [n] rule', () => {
+    expect(createHarness("Where's the money for fire alarm inspection?").systemAddition).toMatch(/not said what they sell[\s\S]*\[n\]/);
+  });
+  it('citation check: every email on a line counts, and the customer\'s own email is exempt', () => {
+    const ev = '{"a":"x.y@army.mil","b":"me@acme.example.com"}';
+    expect(uncitedToolContacts('Write to z@other.mil or x.y@army.mil', ev)).toEqual(['x.y@army.mil']);
+    expect(uncitedToolContacts('Sign as me@acme.example.com', ev, 'Profile: me@acme.example.com')).toEqual([]);
+  });
+  it('a spending comparison is not a first-value search (gate re-run r10:R9)', () => {
+    expect(requirementsForV2('How much 238220 spending goes through GSA schedules vs Army IDIQs?').type).not.toBe('first_value');
+    expect(requirementsForV2('What share of janitorial spending at the VA is small business?').type).not.toBe('first_value');
+  });
+  it('keyword asks need a keyword tool and say places are not keywords (gate re-run r10:R6)', () => {
+    const q = requirementsForV2('Give me keywords for a court reporting company in Atlanta');
+    expect(q.type).toBe('keywords');
+    expect(q.requirements[0].tools).toContain('derive_company_keywords');
+    expect(q.requirements[0].need).toMatch(/never place names/);
+  });
+  it('first value is offered only find_opportunities', () => {
+    expect(createHarness("Where's the money for fire alarm inspection?").onlyTools).toEqual(['find_opportunities']);
+    expect(createHarness('Which contracts are expiring?').onlyTools).toBeUndefined();
+  });
+  it('first value: terms the customer did not use and a second question get one plain-words fix', () => {
+    const h = createHarness('I sell landscaping and want to sell to the Air Force');
+    const find = [res('find_opportunities', 'results')];
+    const note = h.onAnswer('Open now: grounds work at Dover (NAICS 561730). Which base matters most? Want me to set alerts?', find);
+    expect(note).toMatch(/first-answer check: .*NAICS.*2 questions/);
+    expect(h.onAnswer('Open now: grounds work at Dover. Which base matters most?', find)).toBeNull();
+  });
+  it('first value: a term the customer used is fine', () => {
+    const h = createHarness('Where is the money for NAICS 561730 work?');
+    expect(h.onAnswer('Open now: grounds work under NAICS 561730. Which state?', [res('find_opportunities', 'results')])).toBeNull();
+  });
+  it('an absence claim gets its own fix wording', () => {
+    expect(claimFixV2(['unsupported_absence: the buyer stopped buying'])).toMatch(/Delete each claim, or say the records Mindy searched do not show it/);
+  });
+  it('an errored call does not ground a figure in the harness claim check', () => {
+    const h = createHarness('Explain the FAR part 15 process');
+    const calls = [{ tool: 'search_past_contracts', result_excerpt: 'ERROR: timeout; partial total 7700000', is_error: true }, res('get_pricing_intel', 'results')];
+    let note: string | null = null;
+    for (let i = 0; i < 4 && !(h.log.at(-1)?.step === 'claim_check'); i++) note = h.onAnswer('Worth $7.7M.', calls);
+    expect(note).toMatch(/\$7\.7M/);
   });
 });
