@@ -1,0 +1,13 @@
+{
+ "id": "D22",
+ "piid": "W5168W27CA001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Chimes District of Columbia Inc. | 50577780 | 2026-10-30 | https://www.awardtape.com/awards/w5168w27ca001/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0205867,
+ "seconds": 5.436,
+ "error": null
+}

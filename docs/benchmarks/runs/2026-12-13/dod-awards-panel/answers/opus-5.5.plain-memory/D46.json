@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have any information on contract **FA8806-27-C-B003**, so I can't tell you the awardee or value without risking a made-up answer.\n\n**What the number indicates (standard DoD contract numbering):**\n- **FA8806**: The contracting office code, which is associated with Space Systems Command (formerly Space and Missile Systems Center) in Los Angeles.\n- **27**: Fiscal year of award, which would be **FY2027** (starting October 1, 2026). That likely postdates my knowledge.\n- **C**: A definitive contract.\n- **B003**: The serial number.\n\n**Where to look it up:**\n1. **USAspending.gov**: Search by award ID (try \"FA880627CB003\" with and without dashes). It shows recipient, obligated amount, and potential total value.\n2. **SAM.gov** (Contract Data / FPDS reports): The official federal procurement data.\n3. **Defense.gov → News → Contracts**: DoD publishes daily announcements for awards of $7.5 million or more, usually listing the contract number, awardee, value, and work description.\n4. **Space Systems Command press releases**: For major space-related awards.\n\nNote that some awards appear in public databases with a delay, and classified or sensitive awards may have limited public details.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0133684,
+ "seconds": 7.728,
+ "error": null
+}

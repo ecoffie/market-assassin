@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "**Deloitte Financial Advisory Services LLP** (of Arlington, Virginia) won contract **W91CRB27DA001** (W91CRB-27-D-A001) for **$37,490,565** (approximately $37.5 million) [awardtape.com](https://awardtape.com/awards/w91crb27da001/).\n\nAnnounced on October 29, 2026, the award is a firm-fixed-price, time-and-materials, indefinite-delivery/indefinite-quantity (IDIQ) contract, meaning the $37.5 million figure represents the maximum potential value of orders rather than an upfront obligated sum [highergov.com](https://www.highergov.com/news/deloitte-wins-38-million-army-litigation-support-6496038/), [awardtape.com](https://awardtape.com/awards/w91crb27da001/). Under this contract, Deloitte will provide flexible litigation augmentation support to the U.S. Army Judge Advocate General’s Corps Headquarters through an estimated completion date of November 22, 2029 [awardtape.com](https://awardtape.com/awards/w91crb27da001/). The contracting activity is the Army Contracting Command at Aberdeen Proving Ground, Maryland [awardtape.com](https://awardtape.com/awards/w91crb27da001/).",
+ "extracted": "Deloitte Financial Advisory Services LLP | 37490565 | 2026-10-29 | https://awardtape.com/awards/w91crb27da001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0176524,
+ "seconds": 9.571,
+ "error": null
+}

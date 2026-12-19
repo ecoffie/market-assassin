@@ -1,0 +1,11 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Butt Construction Co. Inc. | $23,579,400 | 2026-10-30 | https://www.war.gov/News/Contracts/Contract/Article/4638054/contracts-for-oct-30-2026/",
+ "cost_usd": 0.062701,
+ "seconds": 9.816,
+ "error": null
+}

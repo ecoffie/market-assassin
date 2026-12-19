@@ -1,0 +1,13 @@
+{
+ "id": "D27",
+ "piid": "FA862127CB001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "No DoD contract with the identifier **FA862127CB001** exists or has been awarded. \n\nUnder the Department of Defense contract numbering (PIID) convention:\n* **FA8621** identifies the contracting office (Air Force Life Cycle Management Center / Simulators Division at Wright-Patterson AFB, Ohio).\n* **27** designates the Fiscal Year of the award (**Fiscal Year 2027**, which does not begin until October 1, 2026).\n* **C** designates a definitive contract.\n\nBecause FY 2027 is in the future, this contract has not been issued. \n\nIf this was a typo for a different fiscal year (such as FY17, FY21, or FY22) or a specific program (e.g., C-130 ATS, B-52 simulators, or another AFLCMC simulation program), please verify the contract number.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0067583,
+ "seconds": 12.457,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "BAE Systems Maritime Solutions Inc. | 56639711 | 2026-11-06 | https://www.war.gov/News/Contracts/Contract/Article/4644106/contracts-for-nov-6-2026/",
+ "cost_usd": 0.0229719,
+ "seconds": 6.111,
+ "error": null
+}

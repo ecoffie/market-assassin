@@ -1,0 +1,11 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Hardwick Tactical Corp. | $20,240,482 | 2026-11-12 | https://www.war.gov/News/Contracts/Contract/Article/4647086/contracts-for-nov-12-2026/ ([publicnow.com](https://www.publicnow.com/view/55D5C2D75DCE8529AC8AD8FD6B9D6E49EB5C44F4?utm_source=openai))",
+ "cost_usd": 0.04489025,
+ "seconds": 9.412,
+ "error": null
+}

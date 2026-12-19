@@ -1,0 +1,11 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "RTX CORPORATION | $1,652,271,919 | 2025-11-25 | [usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_N0001926C0112_9700_-NONE-_-NONE-)",
+ "cost_usd": 0.0138425,
+ "seconds": 1.875,
+ "error": null
+}

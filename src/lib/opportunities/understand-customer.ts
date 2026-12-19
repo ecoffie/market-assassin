@@ -18,6 +18,7 @@ import { LEGACY_GAO_MAX_AGE_YEARS } from '@/lib/agency-intelligence/legacy-gao-c
 import { isCitedFinding } from '@/lib/agency-intelligence/cited-findings';
 import { getAgency } from '@/lib/agency-hierarchy/unified-search';
 import { normalizeAgencyKey } from '@/lib/gov-contacts/agency-key';
+import { findNewerVersion, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -116,6 +117,13 @@ export interface UnderstandCustomerResult {
     excerpts: string[];
     stated_focus: string[];
     note: string | null;
+    /**
+     * Set when this notice is an OLDER version of its solicitation (#3279 / #3283, rule 9): the family's current
+     * amendment is a different, later notice. response_deadline above is THIS record's and must not be presented as
+     * current. The same shared helper feeds lookup_solicitation and the app's pasted-link search.
+     */
+    newer_version?: NewerVersion;
+    newer_version_note?: string;
   };
   broader_agency_research_shows: {
     status: 'grounded' | 'empty' | 'unavailable';
@@ -290,11 +298,15 @@ type NoticeRow = {
   notice_type: string | null;
   response_deadline: string | null;
   ui_link: string | null;
+  posted_date: string | null;
 };
 
-async function loadNotice(noticeId: string): Promise<{ row: NoticeRow | null; degraded: boolean }> {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the notice read and the family resolver share this client
+type NoticeClient = any;
+
+async function loadNotice(noticeId: string): Promise<{ row: NoticeRow | null; degraded: boolean; client: NoticeClient | null }> {
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-    return { row: null, degraded: true };
+    return { row: null, degraded: true, client: null };
   }
   const client = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -302,15 +314,15 @@ async function loadNotice(noticeId: string): Promise<{ row: NoticeRow | null; de
   const { data, error } = await client
     .from('sam_opportunities')
     .select(
-      'notice_id, solicitation_number, title, description, sow_text, department, sub_tier, naics_code, set_aside_code, set_aside_description, notice_type, response_deadline, ui_link',
+      'notice_id, solicitation_number, title, description, sow_text, department, sub_tier, naics_code, set_aside_code, set_aside_description, notice_type, response_deadline, ui_link, posted_date',
     )
     .eq('notice_id', noticeId)
     .maybeSingle();
   if (error) {
     console.error('[understand_customer] notice load failed:', error.message);
-    return { row: null, degraded: true };
+    return { row: null, degraded: true, client };
   }
-  return { row: (data as NoticeRow | null) ?? null, degraded: false };
+  return { row: (data as NoticeRow | null) ?? null, degraded: false, client };
 }
 
 export async function understandCustomer(
@@ -321,11 +333,19 @@ export async function understandCustomer(
 
   let degraded = false;
   let notice: NoticeRow | null = null;
+  let newer: NewerVersion | null = null;
 
   if (noticeId) {
     const loaded = await loadNotice(noticeId);
     notice = loaded.row;
     if (loaded.degraded) degraded = true;
+    // Rule 9: the same "a newer amendment exists" disclosure lookup_solicitation gives (#3283). Never throws.
+    if (notice && loaded.client) {
+      newer = await findNewerVersion(
+        { notice_id: notice.notice_id, solicitation_number: notice.solicitation_number, posted_date: notice.posted_date },
+        { client: loaded.client as never },
+      );
+    }
   }
 
   const agencyNameRaw =
@@ -354,6 +374,7 @@ export async function understandCustomer(
           excerpts.length === 0
             ? 'Notice metadata is grounded; full body text was empty or only a SAM description link — stated_focus is from the title.'
             : null,
+        ...(newer ? { newer_version: newer, newer_version_note: newerVersionNote(newer) } : {}),
       }
     : {
         status: noticeId ? (degraded ? 'unavailable' : 'empty') : 'empty',
@@ -603,6 +624,9 @@ export async function understandCustomer(
       'State each section’s provenance_label before the bullets/claims in that section.',
       'Do not draft outreach email, name set-aside-first, or auto-run PATHWAY/Talent tools in this turn.',
       'After the package, offer _next (what changed about how they buy) and wait — do not ask "what is your set-aside?" as the UNDERSTAND closer.',
+      ...(newer
+        ? ['the_opportunity_says.newer_version is set: say newer_version_note plainly first. This notice is an older version — never present its response_deadline as the current deadline; offer to show the newer version (lookup_solicitation with confirm_notice_id = newer_version.notice_id).']
+        : []),
     ],
   };
 

@@ -1,0 +1,13 @@
+{
+ "id": "D08",
+ "piid": "N0002427C2133",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of DoD contract **N0002427C2133** having been awarded. \n\nUnder the standard Department of Defense Procurement Instrument Identifier (PIID) format:\n* **N00024** indicates the issuing agency is the **Naval Sea Systems Command (NAVSEA)**.\n* **27** represents **Fiscal Year 2027** (which begins October 1, 2026).\n* **C** designates a definitive contract.\n\nBecause Fiscal Year 2027 is in the future, a contract with this identifier does not yet exist. \n\nIf you meant an earlier fiscal year (such as FY17 `N00024-17-C-2133` or FY21 `N00024-21-C-2133`), please verify the contract number and provide the corrected details.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00549385,
+ "seconds": 12.916,
+ "error": null
+}

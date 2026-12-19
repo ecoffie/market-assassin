@@ -1,0 +1,13 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**North Star Terminal and Stevedore Company, LLC** won DoD contract **HTC71127DE116** for **$21,841,385.84**. ([sam.gov](https://sam.gov/workspace/contract/opp/4d62053b457c419c8fa6d266b1452fe1/view?utm_source=openai))",
+ "extracted": "North Star Terminal and Stevedore Company, LLC | $21,841,385.84 | UNKNOWN | https://sam.gov/workspace/contract/opp/4d62053b457c419c8fa6d266b1452fe1/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010563925,
+ "seconds": 7.883,
+ "error": null
+}

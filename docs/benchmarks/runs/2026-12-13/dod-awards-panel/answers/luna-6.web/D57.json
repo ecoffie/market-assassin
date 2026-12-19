@@ -1,0 +1,13 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "MILSUP LLC | $25,000,000 | 2026-12-01 | https://www.fedops.com/opportunities/9bde8a6860114ac6a68f451f063460ad",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.031304575,
+ "seconds": 7.096,
+ "error": null
+}

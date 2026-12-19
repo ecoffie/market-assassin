@@ -1,0 +1,13 @@
+{
+ "id": "D07",
+ "piid": "FA910127DB001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or amount for **FA910127DB001** from the information available to me. If you share an award notice or link, I can check it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0015317,
+ "seconds": 7.421,
+ "error": null
+}

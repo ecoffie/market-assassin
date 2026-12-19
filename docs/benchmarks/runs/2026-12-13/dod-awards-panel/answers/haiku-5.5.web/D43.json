@@ -1,0 +1,11 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "Mehrs Global LLC | 26975174 | 2026-11-18 | https://news.clearancejobs.com/2026/11/19/28-defense-contractors-win-spots-on-massive-7-1-billion-navy-electronic-warfare-contract/",
+ "cost_usd": 0.0227519,
+ "seconds": 4.716,
+ "error": null
+}

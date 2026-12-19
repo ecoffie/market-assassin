@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the recipient or value of contract **W9128Z-26-D-A020** from the information available to me.\n\nYou can search the contract number on [USAspending.gov](https://www.usaspending.gov/search). Check both the **contract ceiling** and the **amount obligated**—they may differ.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.001679,
+ "seconds": 5.93,
+ "error": null
+}

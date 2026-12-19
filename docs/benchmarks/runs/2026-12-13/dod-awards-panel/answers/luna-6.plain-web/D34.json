@@ -1,0 +1,13 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Vigor Marine, LLC** won contract **N0002427C4414** for a **$222,483,603** firm-fixed-price award. If all options are exercised, the contract’s cumulative value could reach **$232,543,042**. ([highergov.com](https://www.highergov.com/contract-opportunity/uss-gridley-ddg-101-n0002427c4414-award-n0002427c4414-vigor-marine-llc-8b61c/?utm_source=openai))",
+ "extracted": "Vigor Marine, LLC | $222,483,603 | UNKNOWN | https://www.highergov.com/contract-opportunity/uss-gridley-ddg-101-n0002427c4414-award-n0002427c4414-vigor-marine-llc-8b61c/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.021432075,
+ "seconds": 8.579,
+ "error": null
+}

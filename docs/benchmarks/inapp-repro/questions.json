@@ -1,0 +1,88 @@
+{
+  "note": "V1-V8 copied verbatim from docs/benchmarks/harness/frozen-v2-2026-12-11.json held_out_questions and B1-B7 from tests/fixtures/claude-mcp-baseline/prompts.json (a unit test keeps them identical). One file so grade-pooled.mts grades both sets in ONE invocation (it always writes <runDir>/grades-pooled.json).",
+  "prompts": [
+    {
+      "id": "V1",
+      "prompt": "Are there any medical staffing opportunities at the VA in Florida?",
+      "attachments": []
+    },
+    {
+      "id": "V2",
+      "prompt": "Which companies won fire protection contracts at NASA centers?",
+      "attachments": []
+    },
+    {
+      "id": "V3",
+      "prompt": "Which offices at the Department of Energy buy environmental remediation?",
+      "attachments": []
+    },
+    {
+      "id": "V4",
+      "prompt": "Which HUBZone set-aside construction projects are open in Texas?",
+      "attachments": []
+    },
+    {
+      "id": "V5",
+      "prompt": "Which fire protection contracts at NASA are coming back?",
+      "attachments": []
+    },
+    {
+      "id": "V6",
+      "prompt": "Who should I contact at the Army about HVAC work at Fort Cavazos?",
+      "attachments": []
+    },
+    {
+      "id": "V7",
+      "prompt": "Where is the least competition for plumbing contracts in Florida?",
+      "attachments": []
+    },
+    {
+      "id": "V8",
+      "prompt": "Which plumbing contracts had the incumbent as the only bidder, and who are they?",
+      "attachments": []
+    },
+    {
+      "id": "B1",
+      "prompt": "Build me a market report for my company. My capability statement is attached.",
+      "attachments": [
+        "files/larkspur-capability-statement.txt"
+      ]
+    },
+    {
+      "id": "B2",
+      "prompt": "What federal contracting events are coming up near Fayetteville, North Carolina where I could meet Army buyers?",
+      "attachments": []
+    },
+    {
+      "id": "B3",
+      "prompt": "Make me an action plan for the next Army small business event near Fort Bragg: who to meet, what to bring, and what to say.",
+      "attachments": [
+        "files/larkspur-capability-statement.txt"
+      ]
+    },
+    {
+      "id": "B4",
+      "prompt": "Where is the least competition for facilities maintenance work in North Carolina?",
+      "attachments": []
+    },
+    {
+      "id": "B5",
+      "prompt": "Write a capability statement for my company from the attached file, aimed at Army facilities buyers.",
+      "attachments": [
+        "files/larkspur-capability-statement.txt"
+      ]
+    },
+    {
+      "id": "B6",
+      "prompt": "I am an SDVOSB near Fort Bragg. What share of federal contracting is supposed to go to SDVOSBs, and where should I start?",
+      "attachments": []
+    },
+    {
+      "id": "B7",
+      "prompt": "Write a short introduction email from my company to the small business office at Fort Bragg.",
+      "attachments": [
+        "files/larkspur-capability-statement.txt"
+      ]
+    }
+  ]
+}

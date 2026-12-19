@@ -1,0 +1,13 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up that contract. I don't have access to federal procurement databases, and I don't have reliable information on this specific award in my training data, so I'd be guessing at the vendor and amount.\n\nThe prefix W912P indicates a U.S. Army Corps of Engineers contracting office. You can find the awardee and value in these public sources:\n\n- **USAspending.gov**: Search the contract number in the \"Award ID\" field. It shows the recipient, obligated amount, period of performance, and awarding office.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for contract action reports, including the vendor and dollar values. You can search by PIID (Procurement Instrument Identifier).\n- **SAM.gov**: Useful for finding the solicitation and any amendments, which often describe the scope and set-aside type.\n- **GovTribe or HigherGov**: Third-party sites that aggregate federal award data in a more searchable format.\n\nIf you're searching for a contract that might have been modified, also check for related task orders or delivery orders under the same base number. Parent IDVs (indefinite-delivery vehicles) can also show cumulative award amounts. If you can share the award details from one of these sites, I can help you interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003883,
+ "seconds": 4.657,
+ "error": null
+}

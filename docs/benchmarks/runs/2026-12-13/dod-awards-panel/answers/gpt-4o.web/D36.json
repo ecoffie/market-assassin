@@ -1,0 +1,11 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Space Exploration Technologies Corp. | 9,921,992 | 2026-11-09 | [defensewarroom.com](https://defensewarroom.com/2026/11/11/sda-spacex-plaser-missile-tracking-study/)",
+ "cost_usd": 0.012605,
+ "seconds": 1.556,
+ "error": null
+}

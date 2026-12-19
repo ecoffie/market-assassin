@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "Boeing won contract N0001927D1006, a $80 million ceiling award for MQ-25A Stingray work, announced in mid-October 2026.\n\n- **Winner:** AwardTape lists The Boeing Co., St. Louis, Missouri as the company, with a new award of $80.0M under PIID N0001927D1006.\n- **Value:** The $80 million is a maximum, not a guaranteed payment. One report describes it as a maximum value of $80 million for continued development, integration, production readiness, and sustainment of the MQ-25A.\n- **Structure:** It is an indefinite-delivery/indefinite-quantity contract, so the Navy places orders under it. No funding is being obligated at the time of the initial award. Instead, funds will be committed as individual orders are issued under the contract.\n- **Timing and location:** The work is expected to run through October 2031, and it is performed in St. Louis, Missouri.\n- **Contracting activity:** The Department of War's daily announcement lists Naval Air Systems Command, Patuxent River, Maryland, as the contracting activity for this number.\n\nDon't confuse this with a separate $90.8 million Bell Boeing V-22 Osprey order (N0001927F1025). It appears in the same announcement cluster and cites a different basic ordering agreement, so it is not this contract.",
+ "extracted": "The Boeing Co. | $80 million | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0230832,
+ "seconds": 8.39,
+ "error": null
+}

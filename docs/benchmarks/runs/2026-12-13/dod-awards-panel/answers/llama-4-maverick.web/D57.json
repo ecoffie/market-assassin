@@ -1,0 +1,13 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "MilSup LLC | $25,000,000 | 2026-12-01 | https://www.avocolab.com/government-contracts/9bde8a6860114ac6a68f451f063460ad",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00787285,
+ "seconds": 2.088,
+ "error": null
+}

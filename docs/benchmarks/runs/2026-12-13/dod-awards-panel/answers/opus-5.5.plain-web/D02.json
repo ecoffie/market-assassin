@@ -1,0 +1,13 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Let me look for more details on the awardee.**Keysight Technologies Inc.** won it, for **$11,376,546**.\n\nContract number M6785426D5110 is listed on SAM.gov as the \"Justification\" notice for the Microwave Radio Test Sets (MRTS). In the Department of War's contract announcements for Oct. 1, 2026, Keysight Technologies Inc., Colorado Springs, Colorado, was awarded an $11,376,546 firm-fixed-price, sole-source, indefinite-delivery/indefinite-quantity contract for the Microwave Radio Test Sets (MRTS). This contract provides calibration, repair, and other operations and maintenance support for the existing inventory of MRTS and for the procurement of new MRTS units.\n\nWhy it went to Keysight without competition: the equipment is Keysight's own product. Marine Corps Systems Command had earlier asked industry about support for in-service and future procurements of Keysight Field Fox handheld Microwave Radio Test Set (MRTS). The Marine Corps has employed more than 70 Keysight FieldFox MRTS systems across the enterprise to support satellite communications.\n\nThe news summary I found runs several contract listings together, so I couldn't confirm details like where the work will be done, the completion date, or the funding for this award. The full Oct. 1, 2026 announcement on War.gov should have those.",
+ "extracted": "Keysight Technologies Inc. | $11,376,546 | 2026-10-01 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.1131419,
+ "seconds": 11.999,
+ "error": null
+}

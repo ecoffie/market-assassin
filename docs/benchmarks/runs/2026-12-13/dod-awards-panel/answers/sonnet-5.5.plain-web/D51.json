@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "**RTX Corp.'s Pratt & Whitney (Pratt & Whitney Military Engines, East Hartford, Connecticut) won contract N0001926C0112.** It covers F135 engine sustainment for the F-35. The dollar figure depends on which action you mean, because the contract number has been used for more than one announcement.\n\n- **Latest action, announced Nov. 25, 2026: $2,525,033,340.** It is an undefinitized contract action with cost-plus-fixed-fee, cost-plus-incentive-fee, cost, and fixed-price-incentive-fee line items for F135 propulsion-system sustainment supporting F-35 Lightning II aircraft. The work covers global unit- and depot-level maintenance, repair, engineering, logistics, software sustainment, training, and replenishment spare parts. It was not competitively procured, and Naval Air Systems Command is the contracting activity. Only about $436.67 million was identified for obligation at award, roughly 17% of the announced value.\n\n- **Original FY26 award, December 2025: about $1.6 billion.** USAspending lists a current award amount of $1,606,190,091, with $797,235,790 obligated. It describes the award as the \"FY26 ANNUAL SUSTAINMENT CONTRACT - UCA AWARD.\" The listed end date is Nov. 26, 2030.\n\n- **Modification, July 2026: $42,096,941.** Modification P00006 definitized the previously awarded fiscal 2026 annual sustainment undefinitized contract action.\n\nThe USAspending record may not yet reflect the November 2026 action. One report says the same contract number has now carried a second annual sustainment action. The headline figure for the most recent award is **$2.525 billion**.",
+ "extracted": "RTX Corp.'s Pratt & Whitney (Pratt & Whitney Military Engines, East Hartford, Connecticut) | $2,525,033,340 | 2026-11-25 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.056338200000000005,
+ "seconds": 8.084,
+ "error": null
+}

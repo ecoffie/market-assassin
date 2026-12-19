@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-memory",
+ "answer": "I don't have access to real-time or specific government contract data, including the details of contract SPE3S127DZ100. For the most accurate and up-to-date information, I recommend checking the official U.S. Department of Defense (DoD) contract announcements or databases such as the Federal Procurement Data System (FPDS) or the Defense Contract Management Agency (DCMA) website. These resources should provide the details you're looking for regarding the contract, including the awardee and the contract value.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0001573,
+ "seconds": 3.645,
+ "error": null
+}

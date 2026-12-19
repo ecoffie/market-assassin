@@ -1,0 +1,10 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": null,
+ "cost_usd": null,
+ "seconds": 1.127,
+ "error": "HTTP 402: {\"error\":{\"message\":\"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.\",\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\",\"limit_source\":\"openrouter_in_flight_budget\",\"remedy_hint\":\"Retry after yo"
+}

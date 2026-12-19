@@ -9,6 +9,7 @@
  */
 
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { agenciesSourceForUserWrite } from '@/lib/profile/agencies-provenance';
 import {
   SmartUserProfile,
   BriefingUserProfile,
@@ -162,7 +163,24 @@ export async function updateProfile(
     };
 
     if (updates.naicsCodes !== undefined) dbUpdates.naics_codes = updates.naicsCodes;
-    if (updates.targetAgencies !== undefined) dbUpdates.agencies = updates.targetAgencies;
+    if (updates.targetAgencies !== undefined) {
+      dbUpdates.agencies = updates.targetAgencies;
+      const { data: existing, error: existingErr } = await supabase
+        .from('user_notification_settings')
+        .select('agencies')
+        .eq('user_email', email)
+        .maybeSingle();
+      if (existingErr) {
+        // A failed read is UNKNOWN, not empty — never claim provenance against an unread baseline.
+        console.error('[SmartProfile] existing agencies query error:', existingErr.message);
+      } else {
+        const agenciesSource = agenciesSourceForUserWrite(
+          updates.targetAgencies,
+          existing?.agencies as string[] | undefined,
+        );
+        if (agenciesSource !== undefined) dbUpdates.agencies_source = agenciesSource;
+      }
+    }
     if (updates.watchedCompanies !== undefined) dbUpdates.watched_companies = updates.watchedCompanies;
     if (updates.keywords !== undefined) dbUpdates.keywords = updates.keywords;
     if (updates.setAsidePreferences !== undefined) dbUpdates.set_aside_preferences = updates.setAsidePreferences;
@@ -171,14 +189,23 @@ export async function updateProfile(
     if (updates.state !== undefined) dbUpdates.location_state = updates.state;
 
     // Upsert into the real table.
-    const { data, error } = await supabase
+    let writePayload: Record<string, unknown> = { user_email: email, ...dbUpdates };
+    let { data, error } = await supabase
       .from('user_notification_settings')
-      .upsert(
-        { user_email: email, ...dbUpdates },
-        { onConflict: 'user_email' }
-      )
+      .upsert(writePayload, { onConflict: 'user_email' })
       .select()
       .single();
+
+    // Column-guard: if agencies_source migration has not been applied yet, retry without it.
+    if (error && /agencies_source/.test(error.message || '') && 'agencies_source' in writePayload) {
+      const { agencies_source: _drop, ...withoutAgenciesSource } = writePayload;
+      writePayload = withoutAgenciesSource;
+      ({ data, error } = await supabase
+        .from('user_notification_settings')
+        .upsert(writePayload, { onConflict: 'user_email' })
+        .select()
+        .single());
+    }
 
     if (error) {
       console.error('[SmartProfile] Error updating profile:', error.message);

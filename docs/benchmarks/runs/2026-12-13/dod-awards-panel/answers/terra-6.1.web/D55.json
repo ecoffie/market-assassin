@@ -1,0 +1,13 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Sikorsky Aircraft Corp. | $1,800,000,000 | 2026-11-30 | https://www.publicnow.com/view/9EBE97A5676EE74B21008632F5A856CC78B707D3 ([publicnow.com](https://www.publicnow.com/view/9EBE97A5676EE74B21008632F5A856CC78B707D3?utm_source=openai))",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.04460305,
+ "seconds": 8.918,
+ "error": null
+}

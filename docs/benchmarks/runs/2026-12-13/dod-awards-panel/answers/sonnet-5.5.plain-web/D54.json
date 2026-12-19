@@ -1,0 +1,13 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "Most likely **Liburdi Turbine Services, LLC**, for about **$9.3 million**. The sources don't fully agree, though.\n\n- HillSignal's SAM.gov award data lists Liburdi Turbine Services, LLC, $9.3M, FA812127DB001, TF33 Repair 1st Stage Turbine Nozzle Vanes, with a date of Dec 8, 2026. That is probably when the notice was posted.\n- AwardTape also lists this contract ID as a contract action dated 2026-11-30. The snippet I got doesn't show the awardee or amount.\n- The SAM Directory page for Rohr Aero Services, LLC (Foley, AL) also lists FA812127DB001 TF33 Repair 1st Stage Turbine Nozzle Vanes. That suggests Rohr may be a co-awardee or have a related award under the same ID. It could also be a data-matching quirk. The snippet gives no dollar amount for Rohr.\n\nThe ID is for a TF33 engine turbine nozzle vane repair contract, issued by an Air Force Materiel Command office. If you need this for something official, check the award on SAM.gov or USAspending.gov. Those would show whether it was a single award or a multiple-award contract, and the exact obligated amount.",
+ "extracted": "Liburdi Turbine Services, LLC | $9.3 million | 2026-12-08 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.040762599999999996,
+ "seconds": 8.157,
+ "error": null
+}

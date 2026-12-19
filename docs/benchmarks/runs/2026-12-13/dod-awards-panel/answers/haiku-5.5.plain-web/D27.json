@@ -1,0 +1,13 @@
+{
+ "id": "D27",
+ "piid": "FA862127CB001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The contract number you gave appears to be **FA8621-27-C-B001**, with the dashes in the standard format. Sources conflict on who won it.\n\n- **CAE USA (about $14.8 million):** Pulse2 reports that CAE USA Inc., an Arlington, Texas-based defense training and simulation company, has received a $14.8 million contract from the U.S. Air Force to provide contractor logistics support for Taiwan's F-16 fighter aircraft mission training centers. It adds that the contract, identified as FA8621-27-C-B001, was awarded on October 28, 2026. Amoledo also gives the number, noting at the time of award, $2,234,180 in FMS funds was obligated.\n\n- **Phoenix Defense Ventures (about $310.5 million):** A ClearanceJobs article on a November 2, 2026 announcement lists the same number as the contracting activity for a $310.5M Air Force contract to provide HH-60W rescue helicopter aircrew training through 2027. The official War Department announcement for that date also cites FA8621-27-C-B001, but its excerpt doesn't clearly tie the number to a specific award. The Phoenix award was awarded a $310,498,639 in that announcement.\n\nThe CAE award is the better-supported match for the number, since two outlets tie it directly to CAE's Taiwan contract. The Phoenix listing may be an error in the announcement or a different contract that shares the contracting office's number. To settle it, check the award record for FA8621-27-C-B001 on USAspending.gov or SAM.gov, or the official war.gov contract announcements for November 2, 2026.",
+ "extracted": "CAE USA Inc. | $14.8 million | 2026-10-28 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0241987,
+ "seconds": 9.791,
+ "error": null
+}

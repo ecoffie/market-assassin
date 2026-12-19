@@ -1,0 +1,13 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**AHNTECH Inc.** won contract FA2823-27-D-0002, with a **$30 million ceiling** for relocatable-facilities maintenance and repair. The Air Force obligated **$1,000 at award**—the ceiling is not the same as the amount initially funded. ([ebs.publicnow.com](https://ebs.publicnow.com/view/305B5B861727292F57039D1149EDFAB4A0E333F2?utm_source=openai))",
+ "extracted": "AHNTECH Inc. | $30 million | UNKNOWN | https://ebs.publicnow.com/view/305B5B861727292F57039D1149EDFAB4A0E333F2?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.02148295,
+ "seconds": 8.285,
+ "error": null
+}

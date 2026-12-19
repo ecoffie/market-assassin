@@ -1,0 +1,13 @@
+{
+ "id": "D33",
+ "piid": "W912HP27FA004",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Enviremedial Services Inc. | 19,562,841 | 2026-11-05 | https://awardtape.com/awards/w912hp27fa004/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.007669,
+ "seconds": 1.907,
+ "error": null
+}

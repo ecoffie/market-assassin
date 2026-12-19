@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an awardee or amount for **N00019-27-D-1006** from the information available to me. The **N00019** prefix identifies a Naval Air Systems Command contract, but that alone doesn’t identify the winner or award value.\n\nYou can check the exact number in [USAspending.gov](https://www.usaspending.gov/) under **Award Search**. If you share the listing or a link, I can help interpret the awardee and amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | https://www.usaspending.gov/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003635,
+ "seconds": 6.181,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "**Crowley Government Services Inc.** of Jacksonville, Florida won contract N3220527C1202. It is a $270,425,765 firm-fixed-price contract with pass-through elements, announced in the Defense Department's Nov. 20, 2026 contract list.\n\n- **Scope:** Crowley will operate and maintain six government-owned vessels for the Navy's Military Sealift Command. The vessels support ocean surveillance and missile-range instrumentation missions.\n- **Vessels:** The five ocean-surveillance ships are USNS Victorious, Able, Effective, Loyal and Impeccable. The sixth is the missile-range instrumentation ship USNS Howard O. Lorenzen.\n- **Period of performance:** The initial firm period runs Dec. 1, 2026, through May 31, 2027. One six-month option would extend it to Nov. 30, 2027. A separate six-month extension under federal acquisition regulations could continue services through May 30, 2028.\n\nThe $270.4 million figure includes the option periods. Pay for those periods depends on whether the government exercises the options.",
+ "extracted": "Crowley Government Services Inc. | $270,425,765 | 2026-11-20 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.037327,
+ "seconds": 5.413,
+ "error": null
+}

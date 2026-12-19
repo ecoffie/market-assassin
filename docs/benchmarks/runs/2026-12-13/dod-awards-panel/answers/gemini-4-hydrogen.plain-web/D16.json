@@ -1,0 +1,13 @@
+{
+ "id": "D16",
+ "piid": "SPE1C127D0013",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Contract **SPE1C127D0013** (SPE1C1-27-D-0013) was won by **S by S Studio Inc.**, a company based in Brooklyn, New York [awardtape.com](https://awardtape.com/awards/spe1c127d0013/). \n\nThe firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) contract was awarded for a maximum value (ceiling) of **$15,261,914** (approximately $15.3 million) [highergov.com](https://www.highergov.com/news/s-by-s-studio-wins-15-million-coast-guard-uniform-6496035/) [awardtape.com](https://awardtape.com/awards/spe1c127d0013/).\n\n**Key Contract Details:**\n* **Awarding Agency:** Defense Logistics Agency (DLA) Troop Support [awardtape.com](https://awardtape.com/awards/spe1c127d0013/)\n* **Purpose:** Supplying trousers, wash-and-wear trousers, slacks, and wash-and-wear slacks for the U.S. Coast Guard [highergov.com](https://www.highergov.com/news/s-by-s-studio-wins-15-million-coast-guard-uniform-6496035/)\n* **Timeline:** Announced on October 29, 2026, as a five-year contract with an expected completion date of October 28, 2031 [awardtape.com](https://awardtape.com/awards/spe1c127d0013/)",
+ "extracted": "S by S Studio Inc. | $15,261,914 | 2026-10-29 | https://awardtape.com/awards/spe1c127d0013/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020734100000000002,
+ "seconds": 11.457,
+ "error": null
+}

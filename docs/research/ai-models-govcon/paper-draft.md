@@ -196,6 +196,64 @@ agreed. Note: a later check on Mindy's own stored links did not reproduce this (
 so treat T6 as an observation from 82 selected cases only, not a general rule. Even in the 180-day row, 66% of
 follow-ons were still within 90 days.
 
+### 3g. T7 and the Mindy Agent Harness: does Mindy controlling the research beat a bigger model? (internal, 2026-12-11 to 12-13)
+
+**Status: internal research. Method kept in full; not customer copy.** Sources: ledger T7 and the harness pilot
+(`docs/benchmarks/GOVCON-BENCH-LEDGER.md`), `docs/benchmarks/harness/heldout-v2-2026-12-11/g1v2-result.txt`, and
+`docs/benchmarks/harness/method-heldout-2026-12-12/gm-result.txt` (branch `claude/kind-lovelace-brbw9s`). Every model
+answered with only the Mindy MCP tools (no web), through OpenRouter. Graded by `scripts/eval/mcp-arm/grade-pooled.mts`
+with google/gemini-4-neon. For the harness runs it is a different family from every answering model; T7 is the
+exception: it included Gemma 4 26B and 31B (Google, the judge's family), and their answers also feed the pooled facts. "Decision-critical facts" = graded facts the
+judge marked decision-critical, pooled across every system on the same question.
+
+**T7 (measured, ledger 2026-12-11).** 22 setups, 7 questions (B1-B7), 3 runs, 462 answers. Decision-critical share:
+Opus 5.5 high 22.8%, Mistral Large 4 21.8%, Sonnet 17.9%, Haiku 17.8%, GPT-4o 6.5%. A thoroughness review judged 5 of
+451 completed answers to have researched enough. Depth of research, not length, tracked accuracy.
+
+**Harness v2, held-out (measured, frozen rule G1v2; 8 questions V1-V8 never used for tuning; 3 runs; Opus 1 run as a
+reference, not scored).**
+
+| Arm (24 answers each; Opus 8) | Decision-critical facts | Checklist points | Recs backed by evidence | Invented names | Cost (OpenRouter, all answers) |
+|---|---|---|---|---|---|
+| Haiku 5.5 + harness v2 | 335 | 81 / 96 | 33 of 36 | 1 | $0.48 |
+| Haiku 5.5, plain | 255 | 71 / 96 | 32 of 35 | 0 | $0.22 |
+| Haiku 5.5, "dig deeper" prompt | 227 | 73 / 96 | 25 of 33 | 7 | $0.22 |
+| GPT-6 Luna + harness v2 | 204 | 73 / 96 | 22 of 23 | 1 | $0.16 |
+| GPT-6 Luna, plain | 69 | 42 / 96 | 13 of 22 | 15 | $0.04 |
+| Opus 5.5 high, plain (1 run) | 93 | 27 / 32 | 14 of 17 | 1 | $3.36 |
+
+G1v2 was **not met** by its frozen rule: Haiku + harness had 1 invented name ("Fort Worth District", a real office not
+in any tool result) against 0 for plain Haiku. Every other check passed for both models, and each harness arm beat its
+plain arm in all 3 runs. Per run, Haiku + harness stated about 112 decision-critical facts against 93 for one Opus run,
+at about $0.02 per answer against $0.42 for Opus (OpenRouter prices; the Opus figure is one run of 8 answers).
+
+**Prompt alone, held-out (measured, frozen rule GM; 8 new questions W1-W8; 3 runs).** The same research method as one
+prompt, with no code checks: Haiku 273 vs 213 plain, Luna 174 vs 120 plain, but Haiku invented 3 names against 1, so GM
+was **not met**. Opus (1 run, reference) invented 10 names in 8 answers. Reading: instructions lift research depth. Whether code checks
+hold invented names down is not shown here: the two runs used different questions (V1-V8 vs W1-W8), and on V1-V8 Haiku
+with the harness invented 1 name against 0 for plain Haiku. It needs both approaches on the same questions.
+
+**In-app result (slot, not yet measured).** Haiku 5.5 + harness v2 + a code-level name check, inside Ask Mindy
+research mode (PR #3353, `ASK_MINDY_HARNESS`), against Opus 5.5 research mode as it runs in production, on a preview
+with test accounts: V1-V8 + B1-B7 plus the regression blockers, 3 runs, same judge.
+
+| Arm | Decision-critical facts | Invented names | Recs with evidence | Cost per answer | Seconds per answer |
+|---|---|---|---|---|---|
+| Haiku + harness (in app) | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ |
+| Opus research mode (in app) | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ |
+
+**Measurement gaps found while running these (measured or observed, not results):**
+- Preview trace excerpts were capped at 6,000 characters, so the judge marked some correct record numbers as
+  unverifiable; draft PR #3350 raises the trace-only cap. In-app scores before that fix may understate grounding.
+- A turn whose usage could not be priced stops the in-app runner by design (2026-12-12, terra-low): unknown cost is
+  never recorded as $0, but it leaves configs unmeasured.
+- `llm_usage_log` undercounted some calls before #2972; research-mode rewrite calls were unlogged before #3213.
+  Cost comparisons across dates must use the same logging state.
+- Same-family grading: the program rule is that no model grades its own family's answers (gemini-4-neon judges Claude
+  and GPT answers). We have **not measured** how much a same-family judge would shift these scores.
+- The name check in PR #3353 was calibrated on B1-B7 and A1 answers (never V or W). B1-B7 are also in the in-app run,
+  so that part of the in-app result is on seen questions.
+
 ---
 
 ## 4. What it means for contractors
@@ -225,6 +283,10 @@ follow-ons were still within 90 days.
   for the web systems (ledger T2); challenger names verified separately, 42 of 43. Caveat: Mindy's data and the key are both USAspending, so this shows retrieval, not checking.
 - Low false-alarm rate from the rule-based record checks: 18 of 114 clean records flagged (16%), against 27% to 44%
   for the raw models (ledger T3 held-out).
+
+- Controlling research (internal, partial): with Mindy's evidence checks in code, a cheap model (Haiku 5.5) stated
+  more decision-critical facts on held-out questions than it did alone and than one Opus run, at a fraction of the
+  cost (section 3g). Not yet shown inside the product; the in-app result is pending.
 
 **Where Mindy does not win yet**
 - Catching record errors. On the fresh held-out set, Mindy's production rules caught 16 of 34 and Mindy with Haiku
@@ -274,6 +336,8 @@ follow-ons were still within 90 days.
 Items still needing proof in Mindy or Eric's sign-off:
 
 - [ ] Eric's sign-off on the whole piece (status stays DRAFT until then).
+- [ ] Section 3g: fill the in-app result table from the preview run, and keep it internal until the in-app numbers
+      exist and pass review. G1v2 and GM were both not met by their frozen rules; say so wherever 3g is quoted.
 - [ ] Proof in Mindy that the T2 result holds on the live product and not only the local harness; the T2 caveat
       (data and key are both USAspending) must stay in the text or be tested against an independent key.
 - [ ] Decide whether to publish T3 at all: Mindy does not beat Haiku on the held-out set, and the 26/28 overfit

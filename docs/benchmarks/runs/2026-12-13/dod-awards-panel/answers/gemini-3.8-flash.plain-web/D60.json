@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **SPE3S127DZ100** (SPE3S1-27-D-Z100) was awarded to **SOPAKCO Inc.** (So-Pak-Co, Inc.) of Mullins, South Carolina, for a maximum value of **$65,541,000** [awardtape.com]. \n\nThe contract is a five-year, firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) award from the Defense Logistics Agency (DLA Troop Support) to supply Meal, Cold Weather (MCW) rations across the Army, Navy, Air Force, and Marine Corps, with an ordering period running through December 2, 2031 [highergov.com, govconfeed.com].",
+ "extracted": "SOPAKCO Inc. | $65,541,000 | UNKNOWN | awardtape.com",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0093242,
+ "seconds": 4.5,
+ "error": null
+}

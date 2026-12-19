@@ -15,6 +15,7 @@
  * words that are not there.
  */
 import Anthropic from '@anthropic-ai/sdk';
+import { createHash } from 'node:crypto';
 import type { DeterministicGrade, Verdict } from './benchmark-grade';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
 
@@ -72,6 +73,24 @@ const CHECK_SCHEMA = {
     invented_entities: { type: 'array', items: { type: 'string' } },
   },
 } as const;
+
+/**
+ * Everything the judge is TOLD, in send order: each call's system rubric and its output schema. An eval run's
+ * fingerprint hashes this (`judgeRubricSha256`), so a run graded under another rubric never shares an id with this
+ * one (evaluation principle 8). Built from the constants the calls send, never a copy.
+ */
+export const JUDGE_RUBRIC = {
+  extract: { system: EXTRACT_RUBRIC, schema: EXTRACT_SCHEMA },
+  check: { system: CHECK_RUBRIC, schema: CHECK_SCHEMA },
+} as const;
+
+/** sha256 of the judge rubric (system prompts + output schemas). Pure; the default is the rubric the judge sends. */
+export function judgeRubricSha256(rubric: { extract: { system: string; schema: unknown }; check: { system: string; schema: unknown } } = JUDGE_RUBRIC): string {
+  return createHash('sha256').update(JSON.stringify([
+    ['extract', rubric.extract.system, rubric.extract.schema],
+    ['check', rubric.check.system, rubric.check.schema],
+  ])).digest('hex');
+}
 
 type Client = Pick<Anthropic, 'messages'>;
 
@@ -155,7 +174,7 @@ export async function judgeBenchmark(
   const baselineErrors: string[] = [];
   if (args.baseline) {
     const ex = await callJson<{ facts: Array<{ fact: string; kind: FactKind; supported: boolean; evidence_quote: string }> }>(
-      client, model, EXTRACT_RUBRIC, EXTRACT_SCHEMA,
+      client, model, JUDGE_RUBRIC.extract.system, JUDGE_RUBRIC.extract.schema,
       `REFERENCE ANSWER:\n${args.baseline.answer}\n\nREFERENCE TOOL RESULTS:\n${args.baseline.evidence}`, opts.onUsage,
     );
     for (const f of ex.facts ?? []) {
@@ -170,7 +189,7 @@ export async function judgeBenchmark(
 
   const askEvidence = `${args.ask.evidence}\n${args.ask.attachments ?? ''}`;
   const ck = await callJson<{ checks: Array<{ index: number; status: FactCheck['status']; answer_quote: string }>; invented_entities: string[] }>(
-    client, model, CHECK_RUBRIC, CHECK_SCHEMA,
+    client, model, JUDGE_RUBRIC.check.system, JUDGE_RUBRIC.check.schema,
     `FACTS:\n${supported.map((f, i) => `${i}. ${f.fact}`).join('\n') || '(none)'}\n\nANSWER:\n${args.ask.answer}\n\nEVIDENCE:\n${askEvidence}`, opts.onUsage,
   );
   const checks: FactCheck[] = supported.map((f, i) => {

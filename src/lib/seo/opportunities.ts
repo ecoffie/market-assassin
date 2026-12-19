@@ -397,6 +397,10 @@ export interface ClosedOpportunitySitemapRow {
 }
 
 const PAGE = 1000; // PostgREST max-rows: a larger .limit() is silently clipped to this
+// The sow half: notice_id range edges (SAM ids are 32 lowercase hex; null = unbounded, so any id,
+// hex or not, falls in exactly one bucket) and a small keyset page, so no statement scans far.
+const SOW_BUCKETS: ReadonlyArray<string | null> = [null, ...'123456789abcdef'.split(''), null];
+const SOW_PAGE = 250;
 
 type SitemapSourceRow = {
   notice_id: string; title: string | null; notice_type: string | null; active?: boolean | null;
@@ -414,8 +418,16 @@ type Filterable = any;
  * 2 KB descriptions and 20 KB sow_text never leave the database (pulling them for ~40K rows
  * would be ~800 MB per build). Rows whose description is short qualify only if sow_text alone
  * reaches MIN_BODY — a strict SUBSET of isIndexableOpp(), so a sitemap can never assert a
- * page the renderer would 404. Throws on any read error: the caller answers 503, never an
- * empty family.
+ * page the renderer would 404.
+ *
+ * The description half is keyset-paged by notice_id (PAGE rows) and throws on any read error:
+ * the caller answers 503, never an empty or partial family.
+ * The sow half is a SUPPLEMENT and is read in SOW_BUCKETS notice_id ranges, keyset-paged by
+ * SOW_PAGE: its `NOT description LIKE … AND sow_text LIKE …` test matches sparse rows, so one
+ * unbounded `ORDER BY notice_id LIMIT 1000` walked most of the table and hit the statement timeout
+ * ("(sow) page 0", 2026-11-18 → 2026-12-13), turning the whole sitemap into a 503. The buckets
+ * partition the id space (first unbounded below, last unbounded above), so the set that qualifies
+ * is unchanged. A failed bucket is logged and skipped; the description half is always kept.
  */
 async function drainIndexable(
   client: SupabaseClient,
@@ -424,24 +436,63 @@ async function drainIndexable(
   scope: (q: Filterable) => Filterable,
 ): Promise<SitemapSourceRow[]> {
   const base = (): Filterable => scope(client.from('sam_opportunities').select(select).like('title', atLeast(8)));
+  // Keyset, not OFFSET: `OFFSET 8000` made Postgres re-walk every earlier match, so late pages
+  // hit the statement timeout ("(description) page 8", 2026-12-13). `notice_id > last` starts each
+  // page where the previous one ended; the qualifying set and its order are unchanged.
   async function drain(thin: (q: Filterable) => Filterable, part: string): Promise<SitemapSourceRow[]> {
     const rows: SitemapSourceRow[] = [];
-    for (let from = 0; ; from += PAGE) {
-      const { data, error } = await thin(base())
-        .order('notice_id', { ascending: true })
-        .range(from, from + PAGE - 1);
-      if (error) throw new Error(`${label} (${part}) page ${from / PAGE}: ${error.message}`);
+    let cursor: string | null = null;
+    for (let n = 0; ; n++) {
+      let q = thin(base());
+      if (cursor) q = q.gt('notice_id', cursor);
+      const { data, error } = await q.order('notice_id', { ascending: true }).limit(PAGE);
+      if (error) throw new Error(`${label} (${part}) page ${n}: ${error.message}`);
       const page = (data ?? []) as SitemapSourceRow[];
       rows.push(...page);
       if (page.length < PAGE) break;
+      cursor = page[page.length - 1].notice_id;
       if (rows.length > 200_000) throw new Error(`${label} (${part}): runaway pagination`);
+    }
+    return rows;
+  }
+
+  async function drainSow(): Promise<SitemapSourceRow[]> {
+    const rows: SitemapSourceRow[] = [];
+    const failures: string[] = [];
+    for (let b = 0; b < SOW_BUCKETS.length - 1; b++) {
+      const lo = SOW_BUCKETS[b];
+      const hi = SOW_BUCKETS[b + 1];
+      let cursor: string | null = null;
+      try {
+        for (let n = 0; ; n++) {
+          let q = base().not('description', 'like', atLeast(MIN_BODY)).like('sow_text', atLeast(MIN_BODY));
+          if (cursor) q = q.gt('notice_id', cursor);
+          else if (lo) q = q.gte('notice_id', lo);
+          if (hi) q = q.lt('notice_id', hi);
+          const { data, error } = await q.order('notice_id', { ascending: true }).limit(SOW_PAGE);
+          if (error) throw new Error(`bucket ${lo ?? ''}..${hi ?? ''} page ${n}: ${error.message}`);
+          const page = (data ?? []) as SitemapSourceRow[];
+          rows.push(...page);
+          if (page.length < SOW_PAGE) break;
+          cursor = page[page.length - 1].notice_id;
+          if (rows.length > 200_000) throw new Error('runaway pagination');
+        }
+      } catch (err) {
+        failures.push(err instanceof Error ? err.message : String(err));
+      }
+    }
+    if (failures.length) {
+      // Logged, not thrown: the description half still publishes (200), never a 503 for a supplement.
+      console.error(
+        `[sitemap] ${label} (sow): ${failures.length} of ${SOW_BUCKETS.length - 1} buckets unavailable; listing description-qualified rows plus ${rows.length} sow rows read. ${failures.join(' | ')}`,
+      );
     }
     return rows;
   }
 
   const [byDescription, bySow] = await Promise.all([
     drain((q) => q.like('description', atLeast(MIN_BODY)), 'description'),
-    drain((q) => q.not('description', 'like', atLeast(MIN_BODY)).like('sow_text', atLeast(MIN_BODY)), 'sow'),
+    drainSow(),
   ]);
 
   const seen = new Set<string>();

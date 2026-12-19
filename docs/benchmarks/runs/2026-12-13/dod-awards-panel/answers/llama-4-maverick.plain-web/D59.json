@@ -1,0 +1,13 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Seiler Instrument & Manufacturing won the Department of the Army contract W912CH27DA015 for $17,516,503. The contract is for the procurement of the M2A2 aiming circle optical surveying instrument. [highergov.com](https://www.highergov.com/news/seiler-instrument-wins-18-million-army-m2a2-aimin-6503291/) [awardtape.com](https://awardtape.com/awards/w912ch27da015/)",
+ "extracted": "Seiler Instrument & Manufacturing | 17516503 | UNKNOWN | https://www.highergov.com/news/seiler-instrument-wins-18-million-army-m2a2-aimin-6503291/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00778455,
+ "seconds": 4.601,
+ "error": null
+}

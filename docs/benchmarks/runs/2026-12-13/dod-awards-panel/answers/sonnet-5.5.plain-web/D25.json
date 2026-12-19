@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find contract W912QR27CA002, so I can't tell you who won it or for how much. Two searches turned up no award record, press release, or database entry for that number.\n\n- **Similar number:** The closest hit was a different contract, W912QR26CA002. It's a project for O&M services on PFAS water treatment systems at aqueous film-forming foam release areas at Wright-Patterson AFB. HigherGov lists it under The Blackledge Group. The \"26\" and \"27\" in these numbers usually mean different fiscal years, so that is probably a separate award. Check that you have the right number.\n- **Possible reasons:** If the \"27\" is correct, it may be a very new or future-fiscal-year award that isn't indexed yet. Contract award data can also lag. One SAM.gov notice I saw warned of delays around fiscal-year-end activity.\n\nTo look it up directly, you could try these:\n- **USAspending.gov:** Search the award ID (PIID) W912QR27CA002.\n- **SAM.gov:** Search contract awards by PIID.\n- **HigherGov:** Open `highergov.com/contract/W912QR27CA002/`, which follows the same URL format as the 26 contract.\n- **Defense.gov contract announcements:** These only list awards of $7.5 million or more.\n\nThe W912QR prefix is, as far as I know, the Army Corps of Engineers Louisville District. If you can tell me where you saw the number, I can try to narrow it down.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0594922,
+ "seconds": 9.021,
+ "error": null
+}

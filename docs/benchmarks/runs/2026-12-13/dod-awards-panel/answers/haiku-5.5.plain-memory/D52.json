@@ -1,0 +1,13 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up federal contract records, so I can't tell you the awardee or amount for N6600127D0009 with confidence. The number itself suggests a Navy contract. The prefix N66001 has been used by Navy Information Warfare Center Pacific (formerly SPAWAR Systems Center Pacific) in San Diego, though I'd verify that.\n\nThese sources should have the award details:\n\n- **USAspending.gov**: Search the contract number to see the recipient, obligated amount, period of performance, and contract type.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for contract action reports, including the vendor name and dollar values.\n- **SAM.gov**: Useful for finding solicitations and award notices tied to the contract.\n- **GovTribe or HigherGov**: Third-party aggregators that make these records easier to search.\n\nNote that \"D\" in the number usually indicates an indefinite-delivery contract, so the awarded amount may be a ceiling with actual spending tracked separately. If you tell me where you encountered the number, I can help you interpret the rest of the record.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0006236000000000001,
+ "seconds": 6.761,
+ "error": null
+}

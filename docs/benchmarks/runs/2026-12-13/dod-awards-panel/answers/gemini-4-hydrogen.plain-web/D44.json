@@ -1,0 +1,13 @@
+{
+ "id": "D44",
+ "piid": "W912EP27FA003",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "**Parsons Government Services Inc.** (based in Centreville, Virginia) won contract **W912EP27FA003** (W912EP-27-F-A003) for **$45,728,493** [awardtape.com](https://awardtape.com/awards/w912ep27fa003/).\n\n### Contract Details\n* **Contracting Activity:** U.S. Army Corps of Engineers, Jacksonville, Florida (Department of the Army) [awardtape.com](https://awardtape.com/awards/w912ep27fa003/)\n* **Award Date:** November 19, 2026 [awardtape.com](https://awardtape.com/awards/w912ep27fa003/)\n* **Contract Type:** Firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) [awardtape.com](https://awardtape.com/awards/w912ep27fa003/)\n* **Scope:** Environmental remediation services using in-situ thermal treatment and in-situ chemical oxidation at the Escambia Wood Treating Co. Superfund Site, Operable Unit Two [awardtape.com](https://awardtape.com/awards/w912ep27fa003/)\n* **Estimated Completion Date:** November 18, 2031 [awardtape.com](https://awardtape.com/awards/w912ep27fa003/)",
+ "extracted": "Parsons Government Services Inc. | 45728493 | 2026-11-19 | https://awardtape.com/awards/w912ep27fa003/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0168863,
+ "seconds": 7.985,
+ "error": null
+}

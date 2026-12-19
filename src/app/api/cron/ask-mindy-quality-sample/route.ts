@@ -4,21 +4,25 @@
  * turns that touched no business information. Logic: src/lib/chat/eval/quality-sample.ts.
  *
  * Auth: `Authorization: Bearer $CRON_SECRET` only (x-cron-dispatch never authorizes). `?dry_run=1` samples and scores
- * but sends no alert; the report is returned (no addresses: accounts are `account_<n>`).
+ * but writes nothing and sends no alert; the report is returned (no addresses: accounts are `account_<n>`).
+ * A live run upserts one verdict row per sampled message into ask_mindy_quality_sample_results (no question, answer,
+ * evidence or address; migration 20261213_ask_mindy_eval_loop_tables.sql). A failed write makes the report
+ * `complete: false`, the alert says the verdicts were not stored, and the run returns 500.
  * Env (all optional): QUALITY_SAMPLE_LIMIT (default 20), QUALITY_SAMPLE_TEST_ACCOUNTS (exact support test addresses),
  * ASK_MINDY_QUALITY_JUDGE_MODEL (an OpenRouter `<maker>/<model>` from another family than the answering model; called
  * with data collection denied; unset or not OpenRouter = grounded checks read unknown).
  *
  * BLOCKED: needs a cron_jobs row (production DB write, Eric). Exact row in the PR description.
  */
+import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { judgeFor } from '@/lib/chat/eval/quality-sample-judge';
 import {
-  qualityAlert, qualityReport, sampleEvidenceAnswers, scoreSample,
-  type MessageRow, type SampleDb, type SessionRow,
+  persistQualitySample, qualityAlert, qualityReport, qualitySampleRow, sampleEvidenceAnswers, scoreSample, withPersistence,
+  type MessageRow, type ResultStore, type SampleDb, type Score, type SessionRow,
 } from '@/lib/chat/eval/quality-sample';
 
 export const runtime = 'nodejs';
@@ -62,11 +66,23 @@ export async function GET(request: NextRequest) {
 
   const read = await sampleEvidenceAnswers(db, { since, now: new Date(), limit });
   const judge = judgeFor(process.env.ASK_MINDY_QUALITY_JUDGE_MODEL);
-  const scores = [];
+  const scores: Score[] = [];
   for (const s of read.samples) scores.push(await scoreSample(s, judge));
-  const report = qualityReport(read, scores, since);
+  let report = qualityReport(read, scores, since);
+  if (!dryRun) {
+    const runId = randomUUID();
+    const sampledAt = new Date().toISOString();
+    const rows = read.samples.map((s, i) => qualitySampleRow(runId, sampledAt, s, scores[i]));
+    const store: ResultStore = {
+      upsert: (r) => sb.from('ask_mindy_quality_sample_results')
+        .upsert(r, { onConflict: 'message_id' }) as unknown as PromiseLike<{ error: { message: string } | null }>,
+    };
+    report = withPersistence(report, await persistQualitySample(store, rows));
+  }
   const alert = qualityAlert(report);
   let sent: { ok: boolean; error?: string } | null = null;
   if (alert && !dryRun) sent = await sendOpsAlert(alert);
-  return NextResponse.json({ success: true, dry_run: dryRun, alert: alert?.subject ?? null, sent, report });
+  // A failed write or an undelivered alert is never a quiet 200: the dispatcher records the status.
+  const loud = Boolean(report.write_error) || sent?.ok === false;
+  return NextResponse.json({ success: !loud, dry_run: dryRun, alert: alert?.subject ?? null, sent, report }, { status: loud ? 500 : 200 });
 }

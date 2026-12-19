@@ -1,0 +1,13 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Applied Research Associates** won contract **FA2384-27-C-B002** for **$65,514,830**. The contract is for optical radiation bioeffects and safety research. ([awardtape.com](https://www.awardtape.com/awards/fa238427cb002/?utm_source=openai))",
+ "extracted": "Applied Research Associates | 65514830 | UNKNOWN | https://www.awardtape.com/awards/fa238427cb002/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020725325,
+ "seconds": 5.283,
+ "error": null
+}

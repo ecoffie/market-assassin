@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find who won it or for how much. The search results didn't show the awardee or the dollar value for this contract.\n\n- **What I confirmed:** Army Contracting Command, Aberdeen Proving Ground, Maryland, is the contracting activity (W9128Z-26-D-A020). That line is in the Department of War's daily contract announcement for Oct. 14, 2026. The \"-D-\" in the number means it's an indefinite-delivery type contract.\n- **What's missing:** The text I could see for that announcement was only the contracting-activity line. The paragraph naming the company and the award amount wasn't in the excerpt.\n- **Possible mix-up:** A ClearanceJobs article from the same period, about a Johns Hopkins APL DARPA contract of nearly $500M, shows up for this number. Its excerpt repeats the same contracting-activity line, but I can't tell whether the two are linked. Don't treat that award as confirmed for this contract.\n\nTo get the answer, you could try these:\n1. Open the [Oct. 14, 2026 announcement on War.gov](https://www.war.gov/News/Contracts/Contract/Article/4625668/contracts-for-oct-14-2026/) and search the page for \"A020\". The awardee and value are in the paragraph just above that line.\n2. Search \"W9128Z26DA020\" on USAspending.gov or in SAM.gov contract data. SAM.gov data can lag, though.\n\nIf you paste the paragraph from the announcement, I can help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | 2026-10-14 | https://www.war.gov/News/Contracts/Contract/Article/4625668/contracts-for-oct-14-2026/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.1205382,
+ "seconds": 11.925,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "cost_usd": 0.075976,
+ "seconds": 4.686,
+ "error": null
+}

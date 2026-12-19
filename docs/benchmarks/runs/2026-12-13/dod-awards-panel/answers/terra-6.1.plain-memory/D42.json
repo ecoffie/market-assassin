@@ -1,0 +1,13 @@
+{
+ "id": "D42",
+ "piid": "W912CH27DA111",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or amount for **W912CH27DA111** from the information available to me.\n\nYou can search the contract number on [USAspending.gov](https://www.usaspending.gov/). The contract’s total ceiling may differ from the amount obligated so far.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0015616999999999999,
+ "seconds": 6.677,
+ "error": null
+}

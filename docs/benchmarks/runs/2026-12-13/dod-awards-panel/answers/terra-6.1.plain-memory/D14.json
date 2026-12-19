@@ -1,0 +1,13 @@
+{
+ "id": "D14",
+ "piid": "W9128Z27DA001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or contract amount from the information available to me. The “27” in **W9128Z27DA001** normally indicates fiscal year 2027. You can search the contract number on USAspending.gov or SAM.gov for the award record.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0023571,
+ "seconds": 10.439,
+ "error": null
+}

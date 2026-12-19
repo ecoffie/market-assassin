@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have reliable information on contract N6117726C2307, and I'd rather not guess at an awardee or dollar amount.\n\n**What the number suggests**\n- It follows the standard Navy/DoD procurement instrument identifier (PIID) format.\n- **N61177** is the contracting office's DoDAAC. I can't confirm which office that is without a lookup.\n- **26** indicates fiscal year 2026.\n- **C** means it's a contract, as opposed to a purchase order or task order.\n- **2307** is a serial number.\n\nA fiscal 2026 award is also likely newer than my training data.\n\n**How to find the answer**\n1. **USAspending.gov**: search the award ID \"N6117726C2307\". It shows the recipient, obligated amount, and potential value.\n2. **SAM.gov**: contract award data is searchable, and the DoDAAC lookup will identify the issuing office.\n3. **FPDS.gov** (Federal Procurement Data System): search by PIID for full award details.\n4. **War.gov/defense.gov daily contract announcements**: awards of $7.5 million or more are posted there, so the contract may appear if it's above that threshold.\n5. **GovTribe, HigherGov, or GovWin**: these aggregators let you search by contract number.\n\nIf you paste the award details here, I can help interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0071625,
+ "seconds": 6.554,
+ "error": null
+}

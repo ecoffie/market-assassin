@@ -1,0 +1,13 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "TKTMJ, Inc. | 42398851 | 2026-11-10 | https://www.publicnow.com/view/425463F840A96F2E543BFF20171BDBC1CF538C62",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.021293375,
+ "seconds": 11.267,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of DoD contract **W912CH27DA015** because it has not been awarded. \n\nUnder the Department of Defense Procurement Instrument Identifier (PIID) format:\n* **`W912CH`** identifies the contracting office (U.S. Army Contracting Command – Detroit Arsenal).\n* **`27`** represents the fiscal year of the award (**Fiscal Year 2027**).\n\nBecause Fiscal Year 2027 has not yet occurred, a contract with this identifier does not exist. \n\nIf this is a typo, you may want to check:\n1. The **fiscal year** (e.g., `17`, `21`, `22`, `23`, or `24` instead of `27`).\n2. Public contract databases like **[USAspending.gov](https://www.usaspending.gov)** or **[SAM.gov](https://sam.gov)** using the corrected number to find the vendor and dollar amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00423715,
+ "seconds": 10.749,
+ "error": null
+}

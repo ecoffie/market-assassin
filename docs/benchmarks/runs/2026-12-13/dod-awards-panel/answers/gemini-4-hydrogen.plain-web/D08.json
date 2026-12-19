@@ -1,0 +1,13 @@
+{
+ "id": "D08",
+ "piid": "N0002427C2133",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "**Huntington Ingalls Inc.-Newport News Shipbuilding** (based in Newport News, Virginia) won contract **N0002427C2133** (also formatted as N00024-27-C-2133) for **$56,178,573** (approximately $56.2 million) [awardtape.com](https://awardtape.com/awards/n0002427c2133/) [primerfp.com](https://primerfp.com/intel/awards/2026-10-13).\n\nKey financial and contract details from the October 13, 2026 announcement include:\n* **Base Award Value:** $56,178,573 (cost-plus-fixed-fee) [primerfp.com](https://primerfp.com/intel/awards/2026-10-13).\n* **Potential Cumulative Value:** The contract includes an option that, if exercised, would increase the total value to **$91,142,608** [awardtape.com](https://awardtape.com/awards/n0002427c2133/) [primerfp.com](https://primerfp.com/intel/awards/2026-10-13).\n* **Funding & Scope:** $19,115,000 in Foreign Partner funds were obligated at the time of award (with no U.S. funding included) to support engineering, technical, design agent, and design transfer activities for nuclear submarine capabilities and sustainment under Foreign Military Sales (FMS) requirements [primerfp.com](https://primerfp.com/intel/awards/2026-10-13).\n* **Contracting Activity:** Naval Sea Systems Command (NAVSEA), Washington, D.C. [awardtape.com](https://awardtape.com/awards/n0002427c2133/) [primerfp.com](https://primerfp.com/intel/awards/2026-10-13)",
+ "extracted": "Huntington Ingalls Inc.-Newport News Shipbuilding | $56,178,573 | 2026-10-13 | https://awardtape.com/awards/n0002427c2133/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0201261,
+ "seconds": 10.419,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't identify the winner or value of contract N0002427C4414. I don't have a record of it, and I don't want to guess at a company or dollar figure.\n\nThe number does break down into recognizable parts:\n- **N00024** is the Naval Sea Systems Command (NAVSEA) contracting activity in Washington, DC.\n- **27** is normally the fiscal year of award. FY2027 starts October 2026, so this may be a very recent award, which could be why I have no information on it.\n- **C** means a definitive contract.\n- **4414** is a sequence number.\n\nTo look it up yourself:\n1. **USAspending.gov**: search the award ID (PIID) for the recipient, obligated amount, and description.\n2. **defense.gov/News/Contracts**: the daily DoD announcements list awards of $7.5 million or more, usually with the contract number.\n3. **SAM.gov** or **FPDS.gov** (Federal Procurement Data System): search the PIID directly. Some records may lag by a few days.\n4. **Google or the site search** on the exact number, with or without hyphens (N00024-27-C-4414).\n\nIf you paste the announcement text or details, I can help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.006527,
+ "seconds": 6.605,
+ "error": null
+}

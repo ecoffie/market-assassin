@@ -1,0 +1,11 @@
+{
+ "id": "D14",
+ "piid": "W9128Z27DA001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Shift5 Inc. | $99,000,000 | 2026-10-14 | https://www.war.gov/News/Contracts/Contract/Article/4634810/contracts-for-oct-27-2026/ ([awardtape.com](https://www.awardtape.com/awards/w9128z27da001/))",
+ "cost_usd": 0.06757025,
+ "seconds": 13.627,
+ "error": null
+}

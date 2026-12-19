@@ -1,0 +1,13 @@
+{
+ "id": "D37",
+ "piid": "SPE1C127D0003",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Burlington Industries LLC, based in Charlotte, North Carolina, won the Department of Defense contract SPE1C127D0003. The contract is valued at a maximum of $224,373,811. It is a fixed-price, indefinite-delivery/indefinite-quantity contract to supply various types of cloth for the Air Force and Space Force [highergov.com](https://www.highergov.com/news/burlington-industries-wins-224-million-dla-contra-6500188/) [awardtape.com](https://awardtape.com/contracts/2026-11-10/).",
+ "extracted": "Burlington Industries LLC | $224,373,811 | UNKNOWN | https://www.highergov.com/news/burlington-industries-wins-224-million-dla-contra-6500188/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0134147,
+ "seconds": 3.68,
+ "error": null
+}

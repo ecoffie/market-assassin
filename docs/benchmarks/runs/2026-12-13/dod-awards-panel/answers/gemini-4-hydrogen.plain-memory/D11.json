@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-memory",
+ "answer": "I do not have information on who won DoD contract **N0001927D1006** or its dollar value, and I do not have access to live search or federal procurement databases to look it up.\n\nA few helpful notes for tracking it down:\n* **Contract Number Breakdown:** Under the DoD Procurement Instrument Identifier (PIID) format, `N00019` indicates the **Naval Air Systems Command (NAVAIR)**, `27` designates **Fiscal Year 2027** (which begins October 1, 2026—after my March 2026 knowledge cutoff), and `D` indicates an **Indefinite-Delivery** contract. (If you are looking for an older award, double-check whether the `27` is a typo for another fiscal year, such as `24`, `25`, or `26`.)\n* **Where to Check:** Once awarded and publicly reported, you can look up the exact awardee and obligated/ceiling value on:\n  * **USASpending.gov** (search by Award ID `N0001927D1006`)\n  * **SAM.gov** (Contract Data / Contract Opportunities)\n  * **Defense.gov** daily contract announcements (`defense.gov/News/Contracts/`), which typically list major NAVAIR awards over $7.5 million.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0080025,
+ "seconds": 8.063,
+ "error": null
+}

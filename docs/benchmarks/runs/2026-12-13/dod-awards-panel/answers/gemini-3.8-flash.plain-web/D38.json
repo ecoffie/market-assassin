@@ -1,0 +1,13 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "The Department of Defense (U.S. Army Corps of Engineers, New Orleans District) awarded contract **W912P827CA003** to **TKTMJ, Inc.**, based in Natchitoches, Louisiana [highergov.com](https://www.highergov.com/news/tktmj-wins-42-million-army-corps-lake-pontchartra-6500195/, sam.gov](https://sam.gov/workspace/contract/opp/7cd327e1ca7d4285be3c319d3ee4ddbd/view).\n\nThe award values are:\n* **Initial / Base Award Amount:** **$42,398,851** (firm-fixed-price obligated at the time of award) [awardtape.com](https://awardtape.com/awards/w912p827ca003/)\n* **Total Contract Value (Base and All Options):** **$53,254,517** [sam.gov](https://sam.gov/workspace/contract/opp/7cd327e1ca7d4285be3c319d3ee4ddbd/view)\n\n**Contract Scope:** Foreshore risk reduction repairs and embankment work covering Reaches 1–4 of the Lake Pontchartrain and Vicinity (LPV) project in Jefferson Parish (Metairie), Louisiana [highergov.com](https://www.highergov.com/news/tktmj-wins-42-million-army-corps-lake-pontchartra-6500195/, awardtape.com](https://awardtape.com/awards/w912p827ca003/).",
+ "extracted": "TKTMJ, Inc. | $42,398,851 | UNKNOWN | https://www.highergov.com/news/tktmj-wins-42-million-army-corps-lake-pontchartra-6500195/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.011296,
+ "seconds": 8.312,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D21",
+ "piid": "W31P4Q27FA004",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Lockheed Martin Corp. | $10,439,315 | 2026-10-30 | https://awardtape.com/awards/w31p4q27fa004/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00776665,
+ "seconds": 1.82,
+ "error": null
+}

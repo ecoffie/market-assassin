@@ -1,0 +1,13 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "SupplyCore Inc. won contract SPE8E327D0002. It's worth up to $80 million.\n\n- **Winner:** SupplyCore Inc., a defense logistics company based in Rockford, Illinois, received two contracts from the Defense Logistics Agency with a combined maximum value of $140 million to provide maintenance, repair, and operations supplies for U.S. military facilities. The $80 million award carries contract number SPE8E3-27-D-0002, while the $60 million award is identified as SPE8E3-27-D-0001.\n- **What it covers:** The contract covers facilities maintenance, repair, and operations supplies across 12 states: Nebraska, Ohio, Illinois, Indiana, Wisconsin, Iowa, Minnesota, South Dakota, Missouri, Kentucky, North Dakota, and Michigan. The customers are the Army, Navy, Air Force, Marine Corps, and Coast Guard.\n- **Contract terms:** It's a 212-day bridge agreement meant to keep supplies flowing until a longer-term contract is in place. It has no option periods, and ordering ends June 2, 2027. Funding will come from fiscal 2027 defense working capital funds. The Defense Logistics Agency Troop Support organization in Philadelphia, Pennsylvania is the contracting office.\n\nThe award was announced in early November 2026. The $80 million is a maximum, not a guaranteed payment; what SupplyCore actually earns depends on how much the military orders. More details should appear on HigherGov in approximately 90 days under SPE8E327D0002.",
+ "extracted": "SupplyCore Inc. | $80 million | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.1194066,
+ "seconds": 10.697,
+ "error": null
+}

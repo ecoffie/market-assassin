@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Khotol Services Corp. | 15,000,000 | 2026-10-30 | https://www.highergov.com/news/khotol-services-wins-15-million-army-reserve-regi-6496275/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00765965,
+ "seconds": 2.62,
+ "error": null
+}

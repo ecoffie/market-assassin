@@ -1,0 +1,13 @@
+{
+ "id": "D22",
+ "piid": "W5168W27CA001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Chimes District of Columbia Inc. | $50,577,780 | 2026-10-30 | [awardtape.com](https://awardtape.com/awards/w5168w27ca001/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.02314,
+ "seconds": 19.836,
+ "error": null
+}

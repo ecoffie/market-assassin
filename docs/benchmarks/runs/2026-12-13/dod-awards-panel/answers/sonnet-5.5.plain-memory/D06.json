@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have a record of contract FA830726FB099, so I can't tell you the awardee or the value. I'd rather not guess at a company or dollar figure.\n\nWhat the number tells me:\n- **FA8307** is an Air Force contracting office identifier (the DoDAAC), though I can't confirm which office with confidence.\n- **26** points to fiscal year 2026, which may be past my knowledge.\n- The remaining characters are an instrument type code and a sequence number.\n\nYou can look it up for free:\n1. **USAspending.gov**: search the award ID (PIID) \"FA830726FB099\". It shows the recipient, obligated amount, and the awarding office.\n2. **SAM.gov** (Contract Data, formerly FPDS): search by PIID for the full award record. If it's a recent award or a solicitation, it may be on the Contract Opportunities side.\n3. **defense.gov/News/Contracts**: DoD announces awards of $7.5 million or more there daily, so if this one is large enough, it will be listed.\n\nIf you paste what you find, or tell me where you saw the number, I can help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0076341000000000004,
+ "seconds": 7.835,
+ "error": null
+}

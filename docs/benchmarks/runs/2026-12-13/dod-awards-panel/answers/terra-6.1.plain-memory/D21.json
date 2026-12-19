@@ -1,0 +1,13 @@
+{
+ "id": "D21",
+ "piid": "W31P4Q27FA004",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t identify a winner or award amount for **W31P4Q27FA004**. The “27” indicates fiscal year 2027, which begins October 1, 2026—after today’s date. Please check the contract number.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0025819999999999997,
+ "seconds": 12.491,
+ "error": null
+}

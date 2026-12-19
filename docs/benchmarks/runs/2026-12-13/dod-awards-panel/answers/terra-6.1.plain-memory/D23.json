@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the winner or award amount for **W911SA27DA002** with the information available to me.\n\nYou can search the contract number as a PIID on [USAspending.gov](https://www.usaspending.gov/search/). The record should distinguish the amount obligated from the contract’s potential total value.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0021228,
+ "seconds": 7.285,
+ "error": null
+}

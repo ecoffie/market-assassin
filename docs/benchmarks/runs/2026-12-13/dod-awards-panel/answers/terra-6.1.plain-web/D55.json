@@ -1,0 +1,13 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Sikorsky Aircraft Corp.** won contract **N0001927C1006** for **$1.8 billion**. The firm-fixed-price award covers 25 specially configured MH-60R aircraft for the U.S. Coast Guard, along with associated support. ([publicnow.com](https://www.publicnow.com/view/9EBE97A5676EE74B21008632F5A856CC78B707D3?utm_source=openai))",
+ "extracted": "Sikorsky Aircraft Corp. | $1.8 billion | UNKNOWN | https://www.publicnow.com/view/9EBE97A5676EE74B21008632F5A856CC78B707D3?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0436004,
+ "seconds": 8.266,
+ "error": null
+}

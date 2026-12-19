@@ -1,0 +1,11 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Let me try one more search.Dominion Privatization Texas LLC | ~61,500,000 (reported as $61.5M; exact figure not found) | 2026-10-30 | https://www.war.gov/News/Contracts/Contract/Article/4638054/contracts-for-oct-30-2026/",
+ "cost_usd": 0.189216,
+ "seconds": 9.949,
+ "error": null
+}

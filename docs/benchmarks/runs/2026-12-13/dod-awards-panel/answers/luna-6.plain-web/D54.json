@@ -1,0 +1,13 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Liburdi Turbine Services, LLC** won the contract for **$9,267,777.23** (about **$9.3 million**). ([sam.directory](https://sam.directory/opportunities/fa812127db001-tf33-repair-1st-stage-turbine-nozzle-vanes-fa812127db001?utm_source=openai))",
+ "extracted": "Liburdi Turbine Services, LLC | $9,267,777.23 | UNKNOWN | https://sam.directory/opportunities/fa812127db001-tf33-repair-1st-stage-turbine-nozzle-vanes-fa812127db001?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020756524999999998,
+ "seconds": 7.069,
+ "error": null
+}

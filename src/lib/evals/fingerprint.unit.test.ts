@@ -220,3 +220,86 @@ describe('pre-check @ 33672dda: no secret in a fingerprint; judge/budget parity;
     expect(both.prompts['case:a']).not.toBe(onlyX.prompts['case:a']);
   });
 });
+
+describe('W0-2a: the judge rubric and judge identity are in a judged run fingerprint (evaluation principle 8)', () => {
+  const ctx = (args: Record<string, string | undefined> = {}): SuiteContext => ({ config: 'current', outDir: '/tmp', args, spentUsd: () => 0, addSpend: () => {}, overBudget: () => false });
+  const git = { sha: 'f'.repeat(40), dirty: false };
+  const judged = { host: 'https://x.vercel.app', judge: 'true' };
+
+  /** The ask-mindy suite as built against a judge module whose rubric differs from the real one by `edit`. */
+  async function suiteWithRubric(edit: ((r: { extract: { system: string; schema: unknown }; check: { system: string; schema: unknown } }) => typeof r) | null) {
+    const { vi } = await import('vitest');
+    vi.resetModules();
+    if (edit) {
+      vi.doMock('@/lib/chat/eval/benchmark-judge', async (importOriginal) => {
+        const real = await importOriginal<typeof import('@/lib/chat/eval/benchmark-judge')>();
+        return { ...real, judgeRubricSha256: () => real.judgeRubricSha256(edit(JSON.parse(JSON.stringify(real.JUDGE_RUBRIC)))) };
+      });
+    } else vi.doUnmock('@/lib/chat/eval/benchmark-judge');
+    const { suiteRunFingerprint } = await import('./harness');
+    const { askMindySuite } = await import('./suites/ask-mindy');
+    const s = askMindySuite() as unknown as Suite<EvalCase>;
+    vi.doUnmock('@/lib/chat/eval/benchmark-judge');
+    return (args: Record<string, string | undefined>) => suiteRunFingerprint(s, ctx(args), { git });
+  }
+
+  it('identical runs except the judge rubric text get different ids', async () => {
+    const real = (await suiteWithRubric(null))(judged);
+    const edited = (await suiteWithRubric((r) => ({ ...r, check: { ...r.check, system: `${r.check.system}\nAlso flag tone.` } })))(judged);
+    expect(real.settings?.judge_rubric_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(edited.settings?.judge_rubric_sha256).not.toBe(real.settings?.judge_rubric_sha256);
+    expect(edited.id).not.toBe(real.id);
+    // Only the rubric differs: every other part of the fingerprint is the same.
+    const { id: _a, settings: sa, ...ra } = real; const { id: _b, settings: sb, ...rb } = edited;
+    void _a; void _b;
+    expect(rb).toEqual(ra);
+    expect({ ...sb, judge_rubric_sha256: null }).toEqual({ ...sa, judge_rubric_sha256: null });
+  });
+
+  it('identical runs except the judge model get different ids; the second judge is recorded as none', async () => {
+    const run = await suiteWithRubric(null);
+    const prev = process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL;
+    try {
+      process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL = 'claude-opus-5-5';
+      const one = run(judged);
+      process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL = 'google/gemini-4-neon';
+      const two = run(judged);
+      expect(two.id).not.toBe(one.id);
+      expect(one.settings?.judge_rubric_sha256).toBe(two.settings?.judge_rubric_sha256);
+      expect(one.settings).toHaveProperty('secondary_judge_sha256', null);
+    } finally {
+      if (prev === undefined) delete process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL; else process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL = prev;
+    }
+  });
+
+  it('runs graded against different benchmark reference sets get different ids; no reference dir adds nothing', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const run = await suiteWithRubric(null);
+    const prev = process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR;
+    try {
+      delete process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR;
+      const none = run(judged);
+      expect(none.settings).not.toHaveProperty('baseline_set_sha256');
+      const a = mkdtempSync(join(tmpdir(), 'ref-a-')); writeFileSync(join(a, 'B1.json'), '{"answer":"one"}');
+      const b = mkdtempSync(join(tmpdir(), 'ref-b-')); writeFileSync(join(b, 'B1.json'), '{"answer":"two"}');
+      process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR = a; const ra = run(judged);
+      process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR = b; const rb = run(judged);
+      expect(ra.settings?.baseline_set_sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(rb.id).not.toBe(ra.id);
+      expect(ra.id).not.toBe(none.id);
+    } finally {
+      if (prev === undefined) delete process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR; else process.env.ASK_MINDY_BENCHMARK_BASELINE_DIR = prev;
+    }
+  });
+
+  it('a run without --judge keeps exactly the fingerprint settings it had before W0-2a (same id)', async () => {
+    const fp = (await suiteWithRubric(null))({ host: 'https://x.vercel.app' });
+    // The settings main recorded for this run, key for key: nothing judge-related is added when nothing is judged.
+    expect(fp.settings).toEqual({ host: 'https://x.vercel.app', judge_sha256: null, profile_trade_sha256: null, runs_per_case: 3 });
+    // And the id formula over judge-less settings is main's (pinned from origin/main).
+    expect(buildRunFingerprint({ git: { sha: 'a'.repeat(40), dirty: false }, suite: 'ask-mindy', config: null, staging: null, models: null, prompts: { 'case:x': 'q' }, tools: null, cases: ['x'], settings: { host: 'https://x.vercel.app', judge_sha256: null, profile_trade_sha256: null, runs_per_case: 1 } }).id)
+      .toBe('9333a4d2e03a6668f31bc7392135ffb5ac6fa056fa671ee27574ca7b89b91294');
+  });
+});

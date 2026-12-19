@@ -17,11 +17,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const f = featurePage((await params).slug);
   if (!f) return {};
   const url = `https://getmindy.ai/features/${f.slug}`;
+  const title = f.seoTitle ?? `${f.name} | Mindy`;
   return {
-    title: `${f.name} | Mindy`,
+    title,
     description: f.metaDescription,
     alternates: { canonical: url },
-    openGraph: { title: `${f.name} | Mindy`, description: f.metaDescription, url, images: [{ url: f.hero.src }] },
+    openGraph: { title, description: f.metaDescription, url, images: [{ url: f.hero.src }] },
+    twitter: { card: 'summary_large_image', title, description: f.metaDescription, images: [f.hero.src] },
   };
 }
 

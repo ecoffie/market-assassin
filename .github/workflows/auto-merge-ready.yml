@@ -1,0 +1,63 @@
+# Auto-merge ready pull requests. The owner dropped the human-approval step on 2026-12-17.
+# Any open pull request that is NOT a draft merges once its `verify` check has passed on
+# its current head commit. Drafts wait. Conflicts wait. A failed or missing verify waits.
+# A pull request that changes the database (supabase/migrations or supabase/rollbacks) waits,
+# because its migration must be applied by a person before the code ships.
+#
+# Kill switch: set the repository variable AUTO_MERGE_ALL to "off".
+#
+# Runs from the default branch only (workflow_run, schedule, workflow_dispatch), never from
+# pull request code, and checks nothing out.
+name: auto-merge-ready
+
+on:
+  workflow_run:
+    workflows: [decision-chain]
+    types: [completed]
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+
+concurrency:
+  group: auto-merge-ready
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: vars.AUTO_MERGE_ALL != 'off'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge ready pull requests whose verify passed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -u
+          gh pr list --repo "$REPO" --state open --limit 200 \
+            --json number,headRefOid,isDraft,mergeable \
+            -q '.[] | select(.isDraft == false and .mergeable != "CONFLICTING") | "\(.number) \(.headRefOid)"' \
+          | while read -r pr sha; do
+              verify=$(gh api "repos/$REPO/commits/$sha/check-runs?check_name=verify&per_page=100" \
+                -q '[.check_runs[] | select(.status == "completed" and .conclusion != "skipped")] | sort_by(.completed_at) | last | .conclusion // "none"')
+              if [ "$verify" != "success" ]; then
+                echo "#$pr: verify=$verify, waiting"
+                continue
+              fi
+              db=$(gh api "repos/$REPO/pulls/$pr/files?per_page=100" --paginate \
+                -q '[.[] | select(.filename | startswith("supabase/migrations/") or startswith("supabase/rollbacks/"))] | length' \
+                | awk '{s+=$1} END {print s+0}')
+              if [ "$db" != "0" ]; then
+                echo "#$pr: changes the database, waiting for a person"
+                continue
+              fi
+              if gh pr merge "$pr" --repo "$REPO" --squash --match-head-commit "$sha"; then
+                echo "#$pr: merged"
+              else
+                echo "#$pr: merge refused, will retry next run"
+              fi
+            done

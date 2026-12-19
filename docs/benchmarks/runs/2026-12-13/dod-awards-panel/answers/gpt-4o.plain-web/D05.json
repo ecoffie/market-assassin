@@ -1,0 +1,13 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The DoD contract N0002426C5207 was awarded to Northrop Grumman. The initial announced value of this contract is $29.2 million. This contract involves the production of low-rate initial production units and maintenance assistance modules for the AN/WSN-12 Inertial Navigation System, along with engineering support, integration, and testing. The full potential value of this contract, if all options are exercised, could reach up to $103.6 million [awardtape.com](https://awardtape.com/contracts/2026-10-02), [highergov.com](https://www.highergov.com/news/northrop-grumman-wins-104-million-navy-an-wsn-12-6490188).",
+ "extracted": "Northrop Grumman | $29.2 million | UNKNOWN | https://awardtape.com/contracts/2026-10-02",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.012275,
+ "seconds": 3.779,
+ "error": null
+}

@@ -170,9 +170,7 @@ Prefer binary, evidence-backed assertions. A strong writing score never compensa
 
 For customer-facing intelligence, consistent correctness beats occasional brilliance. Failed calls, empty answers and timeouts count against task completion and are never silently dropped.
 
-**Met today.** Model suites run 3 times and a case passes only if all runs pass, which is pass^k. Ungraded is never a pass. T7 reports per-run spread and counts every failed answer.
-
-**Gap.** pass@k and the per-run rate are not reported next to pass^k yet.
+**Met today.** Model suites run 3 times and a case passes only if all runs pass, which is pass^k. Ungraded is never a pass. T7 reports per-run spread and counts every failed answer. `summarize()` in `src/lib/evals/harness.ts` reports pass^k, pass@k and the per-run rate side by side (`consistency`), and `consistencyLine()` prints them on one line of every run summary; an ungraded run, error or timeout is not a passing run.
 
 ## 8. Reproducible evaluation and regression attribution
 
@@ -250,15 +248,15 @@ Set thresholds before running. Never move a threshold afterwards to suit a prefe
 
 Measure total cost per successfully completed customer task, including retries, research, verification and escalation. A more expensive answer can be the better product decision when it delivers materially more valuable intelligence.
 
-**Met today.** Cost per answer is reported as billed, and unknown cost is never $0.
-
-**Gap.** Cost per *successfully completed* task, including retries and escalation, is not computed yet.
+**Met today.** Cost per answer is reported as billed, and unknown cost is never $0. Cost per *successfully completed* task, including retries and escalation, is `cost.per_success_usd` from `summarize()` in `src/lib/evals/harness.ts`: total cost of every run divided by the cases that passed every run. It is null, never $0 or infinity, when any run's cost is unmeasured or nothing passed.
 
 ## Order of work for the open gaps
 
 1. Golden-case schema (principle 1) and named blocker axes (principles 2 and 10) in the Ask Mindy suite.
-2. Report pass@k, pass^k and the per-run rate side by side (principle 7), and cost per successful task (principle 11).
+2. ~~Report pass@k, pass^k and the per-run rate side by side (principle 7), and cost per successful task (principle 11).~~ Met: `summarize()` and `consistencyLine()` in `src/lib/evals/harness.ts`.
 3. Second-judge sample with a disagreement record, and the human calibration and override store, seeded by the harness experiment's review packet (principles 4 and 5).
 4. Move the T7 runner and its thoroughness review into `npm run eval` as a suite (principle 3), adding the earliest-failure label and rubric and judge versions in the fingerprint (principle 8).
 5. Evidence snapshot and frozen replay for Ask Mindy runs (principle 8).
 6. Privacy-safe production trace review and failure taxonomy (principle 9).
+
+The sequenced plan for the remaining gaps is `tasks/data-loop-and-harness-plan-2026-12-13.md` (planned).

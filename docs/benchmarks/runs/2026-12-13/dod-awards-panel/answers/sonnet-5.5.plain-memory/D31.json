@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't identify that contract. I don't have a record of it, and I don't want to guess at a company or dollar amount.\n\nThe number itself looks unusual. It breaks down as:\n- **W519TC**: the issuing contracting office's DoDAAC, an Army code\n- **27**: the fiscal year the contract was issued\n- **C**: the instrument type (a contract)\n- **A019**: the serial number\n\nFiscal year 2027 doesn't begin until October 2026. Unless the award is very recent or the number is a placeholder, it may have a typo, such as 17, 21, or 24 instead of 27.\n\nYou can look it up here:\n- **USAspending.gov**: search by \"Award ID\" (PIID). This is the easiest option and shows the recipient and obligated amount.\n- **SAM.gov**: contract award data, in the Contract Awards search\n- **FPDS.gov**: the Federal Procurement Data System, which has the full award record\n- **defense.gov/News/Contracts**: daily announcements of awards over $7.5 million, searchable by contract number\n\nIf you give me the company name, the product or service, or a corrected number, I can help interpret the details. Keep in mind that the dollar figure may be the base value, the obligated amount, or the potential value with all options, and these can differ a lot.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.008763,
+ "seconds": 8.582,
+ "error": null
+}

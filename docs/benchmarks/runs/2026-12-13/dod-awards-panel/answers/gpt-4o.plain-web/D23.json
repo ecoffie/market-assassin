@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The DoD contract W911SA27DA002 was won by Khotol Services Corporation for $15,000,000. The contract was awarded by the Department of the Army for repair, maintenance, and minor construction services in support of Army Reserve requirements, with the work primarily focusing on facilities in Arkansas and Oklahoma. The estimated completion date for the project is November 5, 2031 [avocolab.com](https://www.avocolab.com/government-contracts/f3941ed7bd4f46e5b5286f651a295943) [awardtape.com](https://awardtape.com/awards/w911sa27da002) [highergov.com](https://www.highergov.com/news/khotol-services-wins-15-million-army-reserve-regi-6496275).",
+ "extracted": "Khotol Services Corporation | 15000000 | UNKNOWN | https://www.avocolab.com/government-contracts/f3941ed7bd4f46e5b5286f651a295943",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0127732,
+ "seconds": 3.371,
+ "error": null
+}

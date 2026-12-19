@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Let me try a DoD contract announcement search.Dominion Privatization Texas, a subsidiary of Dominion Energy, won contract W912QR-27-C-A002. It's worth about $61.5 million and pays for building a microgrid at Fort Hood, Texas.\n\n**Award details:**\n- **Amount:** The award is about $61 million, firm-fixed-price, with a total cumulative face value of approximately $61.5 million. I couldn't find the exact dollar figure in the sources available to me.\n- **Date and contracting office:** It was announced in the Defense Department's contract list for Oct. 30, 2026. U.S. Army Corps of Engineers, Louisville, Kentucky, is the contracting activity (W912QR-27-C-A002).\n- **Bids:** The Army Corps of Engineers solicited bids for the contract through the internet and received one proposal. Dominion was identified as the intended sole-source contractor when the Corps announced the procurement in May 2025.\n- **Completion:** Work will be performed at Fort Hood, Texas, with an estimated completion date of May 7, 2029.\n\n**The project:** It's called the Phantom Warrior Microgrid. It will combine 3 MW of natural gas-fired generation, a 1.5-MW solar parking canopy and a 1-MW battery energy storage system to support critical facilities for at least 14 days during a grid outage.\n\n**Background:** This is Dominion's second large Fort Hood microgrid contract this year. In March 2026, it won a $16,353,817 firm-fixed-price contract action on March 31, 2026, for the construction of a microgrid at the Fort Hood Network Enterprise Center in Texas.",
+ "extracted": "Dominion Privatization Texas | $61.5 million | 2026-10-30 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.1940461,
+ "seconds": 14.665,
+ "error": null
+}

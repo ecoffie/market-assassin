@@ -1,0 +1,13 @@
+{
+ "id": "D14",
+ "piid": "W9128Z27DA001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "SHIFT5, INC. | $99,000,000 | 2026-10-14 | [sam.gov](https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0108775,
+ "seconds": 1.384,
+ "error": null
+}

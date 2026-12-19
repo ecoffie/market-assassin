@@ -1,0 +1,13 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "L3 Technologies, Inc. won the DoD contract SPE4A727D0010 for $47,975,910. This information is corroborated by multiple sources, including [highergov.com](https://www.highergov.com/news/l3-technologies-wins-47-million-air-force-night-v-6501603/), [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/image-intensifier-tube-night-vision-spe4a726r0675), [fedops.com](https://www.fedops.com/opportunities/cf8a38bc2c38436eb680b13b92f063a5), [sam.directory](https://sam.directory/opportunities/spe4a726r0675-5855-image-intensifier-t-wsic-w-spe4a726r0675), and [avocolab.com](https://www.avocolab.com/government-contracts/cf8a38bc2c38436eb680b13b92f063a5). The contract was awarded on November 23, 2026, by the Defense Logistics Agency Aviation for the manufacture of night-vision image-intensifier tubes.",
+ "extracted": "L3 Technologies, Inc. | $47,975,910 | 2026-11-23 | https://www.highergov.com/news/l3-technologies-wins-47-million-air-force-night-v-6501603/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00791375,
+ "seconds": 6.818,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Mehrs Global LLC | 26975174 | 2026-11-19 | https://www.aerotechnews.com/blog/2026/11/23/contract-briefs-807/",
+ "cost_usd": 0.051644,
+ "seconds": 6.39,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up federal contract records, and I don't have that contract number in my training data, so I can't tell you the awardee or amount. I also don't want to guess, since a wrong vendor or dollar figure could mislead you.\n\nYou can find it quickly in these public databases:\n\n- **USAspending.gov**: Search the contract number in the search bar. It shows the recipient, award amount, obligation history, performance location, and period of performance.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for DoD contract action reports. It includes the original award and any modifications.\n- **SAM.gov**: Useful for the awardee's registration and for any solicitation or award notice tied to the contract.\n- **defense.gov contract announcements**: Awards over $7.5 million are published daily here, which can help if the award was recent.\n\nThe \"N\" prefix suggests a Navy contracting office, so filtering by Department of the Navy may narrow results if you search by agency. In USAspending, the \"Award ID\" field is the most reliable search term. Note that the dollar figure you see may be the current obligated amount, which can differ from the total potential value once options or modifications are counted.\n\nIf you paste in what you find, I can help you interpret the award details.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00037140000000000003,
+ "seconds": 4.319,
+ "error": null
+}

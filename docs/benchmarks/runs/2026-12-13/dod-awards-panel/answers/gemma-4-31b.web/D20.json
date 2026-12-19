@@ -1,0 +1,11 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "Pratt & Whitney | 25,193,724 | 2026-10-30 | https://awardtape.com/awards/fa825227db001/",
+ "cost_usd": 0.00730726,
+ "seconds": 1.502,
+ "error": null
+}
