@@ -39,6 +39,7 @@ import {
   resolveAnnouncedForContract,
   unstatedAwardFields,
   type AnnouncedAward,
+  type AnnouncedCorrection,
   type DodAwardsSource,
 } from '@/lib/dod-contracts/lookup';
 import { announcementForAward, type AwardAnnouncement } from '@/lib/dod-contracts/award-fill';
@@ -94,6 +95,8 @@ export interface AwardDetailResult {
    * work location). All are listed; none is presented as the award.
    */
   announced_awards_sharing_number?: AnnouncedAward[];
+  /** DoD CORRECTION notices for this contract that could not be tied to one announced action. State them as unplaced. */
+  announced_unmatched_corrections?: AnnouncedCorrection[];
   /**
    * A Department of Defense award that IS in the record: the matching DoD announcement beside it. `fields` lists the
    * description, work location, completion date and (multiple awards) every firm, each with the record's value first,
@@ -220,6 +223,7 @@ export async function getAwardDetail(
       if (announced) result.announced_award = announced;
       if (r.shared?.length) result.announced_awards_sharing_number = r.shared;
       if (r.related.length) result.related_announced_actions = r.related;
+      if (r.unmatched_corrections?.length) result.announced_unmatched_corrections = r.unmatched_corrections;
       result._meta.announced_award_source = ANNOUNCED_SOURCE_TAG;
     }
     // grounded stays false (no award record was fetched), so say what the result is: never a verified zero when an

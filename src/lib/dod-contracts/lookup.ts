@@ -87,7 +87,9 @@ export interface AnnouncedCorrection {
 }
 
 export type AnnouncedLookup =
-  | { state: 'found'; awards: AnnouncedAward[]; location_unknown?: number; complete?: false; modifications_excluded?: number }
+  | { state: 'found'; awards: AnnouncedAward[]; location_unknown?: number; complete?: false; modifications_excluded?: number;
+      /** Corrections that could not be tied to one returned action: disclosed here, never attached to every action. */
+      unmatched_corrections?: AnnouncedCorrection[] }
   | { state: 'none_found'; location_unknown?: number; complete?: false; modifications_excluded?: number }
   | { state: 'unavailable'; reason: string };
 
@@ -341,6 +343,7 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
     }
     const awards = collapseReposts([...rows, ...extra].filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward));
 
+    const unmatched: AnnouncedCorrection[] = [];
     for (const { row, c } of corrections.sort((a, b) => String(iso(a.row.announcement_date)).localeCompare(String(iso(b.row.announcement_date))))) {
       const note: AnnouncedCorrection = {
         announced_on: iso(row.announcement_date), text: row.raw_text.replace(/\s+/g, ' ').trim(),
@@ -366,9 +369,23 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
           targets = [corrected];
         }
       }
-      for (const a of targets.length ? targets : awards) a.corrections = [...(a.corrections ?? []), note];
+      if (!targets.length) {
+        // The stated amount is the NEW amount and no number was replaced: identify the corrected action by the original
+        // announcement date, the firm and the contract number. Never fall back to every action on the contract (a
+        // separate modification is not corrected by a notice about the base award).
+        const firm = ((c.contractor ?? '').split(/\s+/)[0] ?? '').toLowerCase();
+        targets = awards.filter((a) =>
+          !!c.original_announcement_date
+          && (a.announcement_date === c.original_announcement_date || (a.also_announced_on ?? []).includes(c.original_announcement_date))
+          && (firm.length < 3 || a.contractors.some((f) => f.name.toLowerCase().includes(firm)))
+          && (!c.contract_numbers.length || a.contract_numbers.some((n) => c.contract_numbers.includes(n))));
+      }
+      if (targets.length) for (const a of targets) a.corrections = [...(a.corrections ?? []), note];
+      else unmatched.push(note);
     }
-    return awards.length ? { state: 'found', awards } : { state: 'none_found' };
+    return awards.length
+      ? { state: 'found', awards, ...(unmatched.length ? { unmatched_corrections: unmatched } : {}) }
+      : { state: 'none_found' };
   } catch (err) {
     return { state: 'unavailable', reason: reasonOf(err) };
   }
@@ -427,10 +444,17 @@ export interface AnnouncedResolution {
   unavailable_reason?: string;
   /** Set when more than one different announced award claims this contract number; `announced` is then null. */
   shared?: AnnouncedAward[];
+  /** DoD CORRECTION notices for this contract that could not be tied to one returned action (disclosed, not attached). */
+  unmatched_corrections?: AnnouncedCorrection[];
 }
 
 export async function resolveAnnouncedForContract(source: DodAwardsSource | null, piid: string): Promise<AnnouncedResolution> {
   const found = await lookupAnnouncedByContractNumber(source, piid);
+  const r = resolveFound(found, piid);
+  return found.state === 'found' && found.unmatched_corrections?.length ? { ...r, unmatched_corrections: found.unmatched_corrections } : r;
+}
+
+function resolveFound(found: AnnouncedLookup, piid: string): AnnouncedResolution {
   if (found.state === 'unavailable') {
     return {
       check: 'unavailable', announced: null, related: [], result_state: 'unavailable', unavailable_reason: found.reason,

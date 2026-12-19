@@ -17,6 +17,7 @@ import {
   announcedMatches,
   lookupAnnouncedByContractNumber,
   type AnnouncedAward,
+  type AnnouncedCorrection,
   type DodAwardsSource,
 } from './lookup';
 
@@ -64,6 +65,8 @@ export interface AwardAnnouncement {
   related: AnnouncedAward[];
   /** More than one different announced award claims this number: all are listed here and nothing is filled. */
   shared?: AnnouncedAward[];
+  /** DoD CORRECTION notices for this contract that could not be tied to one action: disclosed, never attached to all. */
+  unmatched_corrections?: AnnouncedCorrection[];
   note?: string;
   source: typeof ANNOUNCED_SOURCE_TAG;
 }
@@ -154,8 +157,9 @@ export async function announcementForAward(source: DodAwardsSource | null, award
   if (found.state === 'unavailable') return none('unavailable', 'The DoD contract announcements could not be checked right now.');
   if (found.state === 'none_found') return none('none_found');
   const matches = announcedMatches(found.awards, number).filter((a) => a.action !== 'modification');
+  const unmatched = found.unmatched_corrections?.length ? { unmatched_corrections: found.unmatched_corrections } : {};
   if (matches.length > 1) {
-    return { check: 'found', matched: null, fields: [], shared: matches, related: found.awards.filter((a) => !matches.includes(a)), note: SHARED_CONTRACT_NUMBER_NOTE, source: ANNOUNCED_SOURCE_TAG };
+    return { check: 'found', matched: null, fields: [], shared: matches, related: found.awards.filter((a) => !matches.includes(a)), note: SHARED_CONTRACT_NUMBER_NOTE, source: ANNOUNCED_SOURCE_TAG, ...unmatched };
   }
   const matched = matches[0] ?? null;
   return {
@@ -164,5 +168,6 @@ export async function announcementForAward(source: DodAwardsSource | null, award
     fields: matched ? announcementFields(award, matched) : [],
     related: found.awards.filter((a) => a !== matched),
     source: ANNOUNCED_SOURCE_TAG,
+    ...unmatched,
   };
 }
