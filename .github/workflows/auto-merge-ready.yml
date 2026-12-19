@@ -55,8 +55,10 @@ jobs:
                 echo "#$pr: verify=$verify, waiting"
                 continue
               fi
+              # Any merge-gate run on this head still queued or in progress (a re-run after a label
+              # change) means the verdict is not settled: wait for it.
               tier=$(gh api "repos/$REPO/commits/$sha/check-runs?check_name=merge-gate&per_page=100" \
-                -q "[.check_runs[] | select(.app.slug == \"$MERGE_GATE_APP\" and .status == \"completed\")] | sort_by(.completed_at) | last | .output.summary // \"none\"")
+                -q "[.check_runs[] | select(.app.slug == \"$MERGE_GATE_APP\")] as \$r | if ([\$r[] | select(.status != \"completed\")] | length) > 0 then \"PENDING: merge-gate still running\" else ([\$r[]] | sort_by(.completed_at) | last | .output.summary // \"none\") end")
               # Judge the FIRST line only, in bash (no pipe): a later line of a HIGH summary that
               # starts with "LOW:" must never pass, and grep -q under pipefail can misfire.
               tier_head=${tier%%$'\n'*}

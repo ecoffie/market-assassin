@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const root = join(__dirname, '../../..');
 const yml = readFileSync(join(root, '.github/workflows/auto-merge-ready.yml'), 'utf8');
@@ -37,7 +37,7 @@ function envValue(name: string): string {
 }
 
 const APP = 'mindy-merge-gate';
-const run = (summary: string, completed_at: string, slug = APP, status = 'completed') => ({
+const run = (summary: string, completed_at: string | null, slug = APP, status = 'completed') => ({
   app: { slug },
   status,
   conclusion: 'failure',
@@ -60,7 +60,7 @@ const cases: Record<number, { runs: unknown[]; expect: 'merge' | 'wait'; why: st
     why: 'a LOW check from another app',
   },
   109: {
-    runs: [run('HIGH: real verdict', '2025-06-01T10:00:00Z'), run('LOW: not finished', '2025-06-01T11:00:00Z', APP, 'in_progress')],
+    runs: [run('HIGH: real verdict', '2025-06-01T10:00:00Z'), run('LOW: not finished', null, APP, 'in_progress')],
     expect: 'wait',
     why: 'a LOW check still in progress',
   },
@@ -68,6 +68,11 @@ const cases: Record<number, { runs: unknown[]; expect: 'merge' | 'wait'; why: st
     runs: [run('LOW: older verdict', '2025-06-01T09:00:00Z'), run('HIGH: newest verdict', '2025-06-01T10:00:00Z')],
     expect: 'wait',
     why: 'the newest completed verdict is HIGH',
+  },
+  111: {
+    runs: [run('LOW: earlier verdict', '2025-06-01T09:00:00Z'), run('', null, APP, 'in_progress')],
+    expect: 'wait',
+    why: 'a re-run on the same head is still in progress after an earlier LOW',
   },
 };
 
@@ -122,7 +127,10 @@ function runWorkflow(): { out: string; merged: string[] } {
 }
 
 describe('auto-merge-ready merges only LOW and MEDIUM', () => {
-  const result = runWorkflow();
+  let result: { out: string; merged: string[] } = { out: '', merged: [] };
+  beforeAll(() => {
+    result = runWorkflow();
+  });
 
   it('merges exactly the LOW and MEDIUM pull requests', () => {
     const want = Object.entries(cases).filter(([, c]) => c.expect === 'merge').map(([n]) => n);
