@@ -6,7 +6,7 @@
 -- MERGE is newer and is kept) and never touches `awards`.
 --
 -- @apply = false: read-only. Prints what it would insert, with fill counts per column.
--- @apply = true : inserts inside a transaction, then ASSERTs no txn_id appears twice in the year.
+-- @apply = true : inserts inside a transaction, then ASSERTs no txn_id appears twice anywhere in the table.
 -- RE-RUNNABLE: a second run inserts 0 rows.
 --
 -- ⚠️ PRECONDITION: awards_raw must exist (the full-archive CSV load). build-derived.sql DROPS it as

@@ -8,7 +8,7 @@ vi.mock('@/lib/bigquery/client', () => ({
   bqQuery: async (o: { query: string }) => { bq.queries.push(o.query); return bq.results.shift() ?? []; },
 }));
 
-import { composeSide, coverageWarnings, getDistrictContractingProfile, latestCompleteFiscalYear, resolveYears, type AnnualRow, type TopRow } from './profile';
+import { composeSide, coverageWarnings, stateTxnYears, getDistrictContractingProfile, latestCompleteFiscalYear, resolveYears, type AnnualRow, type TopRow } from './profile';
 import { NOT_LOADED, NOT_REPORTED } from './rollup-sql';
 import { parseCongressionalDistrict } from '@/lib/usaspending/congressional-district';
 
@@ -60,7 +60,7 @@ describe('composeSide', () => {
       { fiscal_year: 2024, state_total: 2600, assigned_to_a_district: 600, district_not_reported: 0, not_yet_loaded: 2000, assigned_share: 0.2308 },
       { fiscal_year: 2025, state_total: 850, assigned_to_a_district: 800, district_not_reported: 50, not_yet_loaded: 0, assigned_share: 0.9412 },
     ]);
-    expect(coverageWarnings([pop]).join('\n')).toMatch(/not loaded yet for part of the state in FY2024/);
+    expect(coverageWarnings([pop], { stateTxns: stateTxnYears(state) }).join('\n')).toMatch(/not loaded yet for part of the state in FY2024/);
   });
 
   it('keeps the two sides apart', () => {
@@ -73,16 +73,22 @@ describe('composeSide', () => {
 
   it('a year with nothing for the whole state is called not loaded, not zero', () => {
     const side = composeSide({ side: 'pop', district: '02', fromFy: 2023, toFy: 2024, stateAnnual: state, top: [], topN: 10 });
-    const text = coverageWarnings([side]).join('\n');
+    const text = coverageWarnings([side], { stateTxns: stateTxnYears(state) }).join('\n');
     expect(text).toMatch(/no contract actions for the whole state in FY2023; treat those years as not loaded/);
     expect(text).not.toMatch(/recorded for this district in FY2023/);
+  });
+
+  it('net $0 for a state with transactions is a value, not "not loaded"', () => {
+    const netZero = [row('pop', '02', 2024, 0, {}), { ...row('pop', '02', 2024, 0), txn_count: 3 } as AnnualRow];
+    const side = composeSide({ side: 'pop', district: '02', fromFy: 2024, toFy: 2024, stateAnnual: netZero, top: [], topN: 10 });
+    expect(coverageWarnings([side], { stateTxns: stateTxnYears(netZero) }).join('\n')).not.toMatch(/not loaded/);
   });
 
   it('a district with no actions in a year is said, not hidden', () => {
     const empty = composeSide({ side: 'pop', district: '09', fromFy: 2024, toFy: 2025, stateAnnual: state, top: [], topN: 10 });
     expect(empty.total_obligations).toBe(0);
     expect(empty.rank_in_state).toBeNull();
-    expect(coverageWarnings([empty]).join('\n')).toMatch(/no contract actions recorded for this district in FY2024, FY2025/);
+    expect(coverageWarnings([empty], { stateTxns: stateTxnYears(state) }).join('\n')).toMatch(/no contract actions recorded for this district in FY2024, FY2025/);
   });
 });
 

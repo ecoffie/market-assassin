@@ -230,7 +230,7 @@ export function composeSide(input: {
 }
 
 /** Coverage problems worth saying out loud, computed from the composed sides. */
-export function coverageWarnings(sides: SideProfile[]): string[] {
+export function coverageWarnings(sides: SideProfile[], input: { stateTxns: ReadonlySet<string> }): string[] {
   const out: string[] = [];
   for (const s of sides) {
     const name = s.side === 'pop' ? 'place of performance' : 'recipient location';
@@ -242,7 +242,9 @@ export function coverageWarnings(sides: SideProfile[]): string[] {
     if (low.length) {
       out.push(`${name}: under 95% of the state's money could be placed in a district in FY${low.map((c) => `${c.fiscal_year} (${Math.round((c.assigned_share ?? 0) * 100)}%)`).join(', FY')}.`);
     }
-    const stateEmpty = s.coverage.filter((c) => c.state_total === 0);
+    // A year is "not loaded" only when the state has no transactions at all; net $0 after
+    // deobligations is a real (if rare) value, not a gap.
+    const stateEmpty = s.coverage.filter((c) => !input.stateTxns.has(`${s.side}:${c.fiscal_year}`));
     if (stateEmpty.length) {
       out.push(`${name}: the warehouse has no contract actions for the whole state in FY${stateEmpty.map((c) => c.fiscal_year).join(', FY')}; treat those years as not loaded, not as zero.`);
     }
@@ -250,6 +252,11 @@ export function coverageWarnings(sides: SideProfile[]): string[] {
     if (empty.length) out.push(`${name}: no contract actions recorded for this district in FY${empty.map((a) => a.fiscal_year).join(', FY')}.`);
   }
   return out;
+}
+
+/** `side:fiscal_year` keys where the state has at least one transaction in the rollup. */
+export function stateTxnYears(rows: AnnualRow[]): Set<string> {
+  return new Set(rows.filter((r) => num(r.txn_count) > 0).map((r) => `${r.side}:${num(r.fiscal_year)}`));
 }
 
 export interface ProfileRequest {
@@ -344,7 +351,7 @@ export async function getDistrictContractingProfile(req: ProfileRequest, now: Da
     ...base,
     place_of_performance: sides[0],
     recipient_location: sides[1],
-    data_quality: [...coverageWarnings(sides), ...DATA_QUALITY_NOTES],
+    data_quality: [...coverageWarnings(sides, { stateTxns: stateTxnYears(rows) }), ...DATA_QUALITY_NOTES],
     sources: SOURCES,
     built_at: builtAt,
   };

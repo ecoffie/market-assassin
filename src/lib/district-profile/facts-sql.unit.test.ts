@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   buildFactsDdl, buildFactsMergeSql, factsSelectExpr, factsSourceSelect, FACTS_COLUMNS, FACTS_SOURCE_COLUMNS,
-  normalizeCsvDistrict, DISTRICT_VALUE_RE,
+  normalizeCsvDistrict, DISTRICT_VALUE_RE, districtExpr,
 } from './facts-schema';
 import { AWARDS_LEGACY_COLUMNS, mergeSelectExpr } from '@/lib/awards-ingest/awards-schema';
 import { buildDistrictAnnualSql, buildDistrictTopSql, FLAG_MEASURES, NOT_LOADED, NOT_REPORTED } from './rollup-sql';
@@ -74,6 +74,9 @@ describe('tasks/district-profile SQL files match the code', () => {
     const sql = file('01-ddl-create-facts-table.sql');
     expect(flat(sql)).toContain(flat(buildFactsDdl('award_district_facts')));
     for (const c of FACTS_SOURCE_COLUMNS) expect(sql).toContain(`'${c}'`);
+    // Step 0b runs districtExpr itself, so its `normalized` column is what the table will store.
+    const commented = sql.split('\n').filter((l) => l.startsWith('--')).map((l) => l.replace(/^--\s?/, '')).join('\n');
+    expect(flat(commented)).toContain(flat(`${districtExpr('raw')} AS normalized`));
   });
 
   it('02 uses the shared source SELECT and only inserts, never updates or deletes', () => {
