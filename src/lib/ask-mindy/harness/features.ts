@@ -94,8 +94,10 @@ function resultFor(reqId: string, c: ToolCallEvidence): string {
     const h = (data as { horizons?: Record<string, unknown> } | null)?.horizons;
     if (h && typeof h === 'object') data = h[reqId === 'open' ? 'open_now' : 'coming_back'] ?? null;
   }
-  return JSON.stringify(withoutNested(data));
+  // An award key (generatedId, usaSpendingUrl) also names the parent vehicle; a row counts once, by its own fields (Codex).
+  return JSON.stringify(withoutNested(data)).replace(AWARD_KEY, ' ');
 }
+const AWARD_KEY = /CONT_(?:AWD|IDV)_[A-Za-z0-9_-]+/g;
 
 /** Rows only: status checks, successors, parents and candidates nested in a row are not search hits (Codex review of #3534). */
 const NESTED_KEYS = new Set(['status_checks', 'status_check', 'successor', 'successors', 'parent_award', 'parent', 'candidates']);

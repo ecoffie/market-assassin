@@ -188,6 +188,11 @@ describe('harness arm features', () => {
       expect(thinRequirements(requirementsForV2(AP1).requirements, [FULL[0], FULL[1], past, FULL[3]]).map((x) => x.id)).toContain('history');
     });
 
+    it('one task-order row counts once, not again for the parent vehicle in its award key', () => {
+      const past = { tool: 'search_past_contracts', result_excerpt: JSON.stringify({ result_state: 'results', rows: [{ piid: 'N0018921F3006', generatedId: 'CONT_AWD_N0018921F3006_9700_N0017819D7162_9700', usaSpendingUrl: 'https://www.usaspending.gov/award/CONT_AWD_N0018921F3006_9700_N0017819D7162_9700' }] }) };
+      expect(thinRequirements(requirementsForV2(AP1).requirements, [FULL[0], FULL[1], past, FULL[3]]).map((x) => x.id)).toContain('history');
+    });
+
     it('a 12-character PIID in a table next to "(no UEI)" is still a record', () => {
       expect(recordIdsIn('| Acme (no UEI) | 47QTCA20D001 |')).toEqual(['47QTCA20D001']);
     });
