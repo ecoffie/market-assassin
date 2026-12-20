@@ -1,7 +1,7 @@
 """Study 4, exploratory (not in plan.md): split forecast numbers that join a parent vehicle and an order number,
 look up the order part in USAspending, and apply outcome.py's rule unchanged. Input: outcome.csv rows that are
 not_found and longer than 17 characters. Output: split_numbers.csv. Uses outcome.py's cache (cache-tx/)."""
-import csv, importlib.util, json, os, re
+import csv, importlib.util, os, re
 from concurrent.futures import ThreadPoolExecutor
 P = os.path.dirname(os.path.abspath(__file__)) + '/'
 spec = importlib.util.spec_from_file_location('o', P + 'outcome.py'); o = importlib.util.module_from_spec(spec); spec.loader.exec_module(o)
@@ -15,10 +15,13 @@ def cands(n):
             out.append((tail, head))
     return out
 def one(r):
-    n = r['contract_number']; tried = []
+    n = r['contract_number']; tried = []; failed = False
     for tail, head in cands(n):
-        try: g = o.find_awards(tail)
-        except Exception as e: g = None
+        g = None
+        for attempt in range(3):
+            try: g = o.find_awards(tail); break
+            except Exception: g = None
+        if g is None: failed = True  # lookup error, not a confirmed miss
         tried.append(tail)
         if g and len(g) == 1:
             tx = o.history(tail, g[0])
@@ -26,12 +29,16 @@ def one(r):
             v, extra = o.judge(tx, o.d(r['planned_quarter_end']))
             return n, tail, v, extra
         if g and len(g) > 1: return n, tail, 'ambiguous', {}
-    return n, None, 'still_not_found', {'tried': tried}
+    # Unknown is never zero: if any lookup failed and nothing resolved, the row is unknown, not missing.
+    return n, None, ('lookup_failed' if failed else 'still_not_found'), {'tried': tried}
 with ThreadPoolExecutor(6) as ex:
     res = list(ex.map(one, R))
 with open(P + 'split_numbers.csv', 'w', newline='') as fh:
-    w = csv.writer(fh); w.writerow(['forecast_number', 'order_number', 'outcome', 'end_on_plan', 'months_past_plan', 'move_is_option'])
-    for n, t, v, e in res: w.writerow([n, t or '', v, e.get('end_on_plan', ''), e.get('months_past_plan', ''), e.get('move_is_option', '')])
+    q = {r['contract_number']: r['planned_quarter_end'] for r in R}
+    w = csv.writer(fh); w.writerow(['forecast_number', 'order_number', 'outcome', 'planned_quarter_end', 'end_on_plan',
+                                    'months_past_plan', 'move_is_option'])
+    for n, t, v, e in res: w.writerow([n, t or '', v, q[n], e.get('end_on_plan', ''), e.get('months_past_plan', ''),
+                                       e.get('move_is_option', '')])
 from collections import Counter
 print(len(R), Counter(x[2] for x in res))
 for x in res: print(x[0], x[1], x[2])

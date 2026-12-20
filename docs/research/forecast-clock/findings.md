@@ -82,7 +82,7 @@ Of the 21 recovered orders the rule could decide:
 These orders track the planned quarter more closely than the main sample (11 of 21 ending within 3 months, against
 55 of 166), but the group is small, mostly Navy, and the split is our reading of which number is the incumbent order.
 They are not added to the headline: the split rule was chosen after seeing the data, and at least one recovered order
-(`75H71124F80088`) also appears in the sample as its own forecast. Script: `split_numbers.py`; results: `split_numbers.csv`.
+(`75H71124F80088`) also appears in the sample as its own forecast. Script: `split_numbers.py`; results: `split_numbers.csv` (with each planned quarter, so the kept-on order `N0042125F0038` and the ended-then-extended order `N0001920F0123` can be checked from the file alone). A failed USAspending lookup is now recorded as `lookup_failed`, never as not found. On the re-run no lookup failed and every outcome was the same, so the 18 are confirmed not found.
 
 ## How sure we are
 
