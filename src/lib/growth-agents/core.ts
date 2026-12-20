@@ -219,7 +219,7 @@ export function firstNameOf(name: string | null | undefined): string | null {
 export function actionLabels(eventTypes: string[], max = 3): string[] {
   const out: string[] = [];
   for (const t of eventTypes) {
-    if (!t || /^email_/.test(t) || /^(page_view|session_start|login)$/.test(t)) continue;
+    if (!t || /^email_/.test(t) || /^(page_view|session_start|login|link_click)$/.test(t)) continue;
     const label = t.replace(/[_-]+/g, ' ').trim().toLowerCase();
     if (label && !out.includes(label)) out.push(label);
     if (out.length >= max) break;
