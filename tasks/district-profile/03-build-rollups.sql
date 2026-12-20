@@ -7,7 +7,9 @@
 -- Re-run after each weekly ingest (or at least after each backfill) so the profile is current;
 -- scheduling it is a follow-up decision, see README.md.
 --
--- Cost: one bulk scan of `awards` columns used here for FY2015+ (check with --dry_run first).
+-- Cost: two bulk statements, each scanning the `awards` columns used here (FY2015+) and
+-- `award_district_facts` (check with --dry_run first). States come from `awards`
+-- (pop_state / recipient_state), the same columns every other awards rollup uses.
 -- Run (ONLY after Eric approves):
 --   bq --project_id=market-assasin query --nouse_legacy_sql --dataset_id=market-assasin:usaspending < tasks/district-profile/03-build-rollups.sql
 

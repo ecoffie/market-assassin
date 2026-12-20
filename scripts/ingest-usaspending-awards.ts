@@ -459,6 +459,8 @@ async function main() {
       project: PROJECT,
       dataset: DATASET,
       stagingTable: STAGING_TABLE,
+      // Our own job id, so its billed bytes can be read back like the awards MERGE's.
+      jobId: `${jobIds.script}_district_facts`,
     });
 
     // ADVANCEMENT RECORD (2026-11-29, src/lib/awards-ingest/advancement.ts): what this run actually changed, written

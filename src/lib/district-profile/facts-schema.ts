@@ -30,6 +30,8 @@
  * these always reports how much of the money had a known value: unknown is never "no".
  */
 
+import { AWARDS_LEGACY_COLUMNS, mergeSelectExpr } from '@/lib/awards-ingest/awards-schema';
+
 export type FactsColumnType = 'STRING' | 'INT64' | 'BOOL' | 'TIMESTAMP';
 
 export interface FactsColumn {
@@ -73,12 +75,33 @@ export const FACTS_SOURCE_COLUMNS: readonly string[] = FACTS_COLUMNS
 export const FACTS_PARTITIONING = 'RANGE_BUCKET(fiscal_year, GENERATE_ARRAY(2015, 2031, 1))';
 export const FACTS_CLUSTERING = ['pop_state', 'pop_cd_current', 'recipient_state', 'recipient_cd_current'] as const;
 
+/**
+ * District values the CSV may carry: a bare number ("6", "06", "6.0"), the same with a state
+ * prefix ("NC-06", "NC-6"), or at-large as "AL" / "NC-AL" / "00". Pure RE2, so the identical
+ * pattern runs in BigQuery and in the unit test (facts-sql.unit.test.ts runs it in JS).
+ */
+export const DISTRICT_VALUE_RE = '^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\\.0+)?$';
+/** A real seat: 00 (at-large), 01-53, or 98 (delegate). Anything else is NULL = not reported. */
+export const VALID_DISTRICT_NUMBERS = 'BETWEEN 0 AND 53';
+
 /** A two-digit district, or NULL. The single definition every SQL statement here uses. */
 export function districtExpr(source: string): string {
+  const captured = `REGEXP_EXTRACT(UPPER(TRIM(${source})), r'${DISTRICT_VALUE_RE}')`;
   return `CASE
-      WHEN REGEXP_CONTAINS(TRIM(${source}), r'^[0-9]{1,2}(\\.0+)?$')
-        THEN LPAD(REGEXP_EXTRACT(TRIM(${source}), r'^([0-9]{1,2})'), 2, '0')
+      WHEN ${captured} = 'AL' THEN '00'
+      WHEN SAFE_CAST(${captured} AS INT64) ${VALID_DISTRICT_NUMBERS}
+        OR SAFE_CAST(${captured} AS INT64) = 98
+        THEN LPAD(CAST(SAFE_CAST(${captured} AS INT64) AS STRING), 2, '0')
       ELSE NULL END`;
+}
+
+/** JS twin of districtExpr, for tests and for reading a sampled value in the preflight. */
+export function normalizeCsvDistrict(raw: string | null | undefined): string | null {
+  const m = new RegExp(DISTRICT_VALUE_RE).exec(String(raw ?? '').trim().toUpperCase());
+  if (!m) return null;
+  if (m[1] === 'AL') return '00';
+  const n = Number(m[1]);
+  return (n >= 0 && n <= 53) || n === 98 ? String(n).padStart(2, '0') : null;
 }
 
 /** TRUE / FALSE only for an explicit value; anything else is NULL (unknown). */
@@ -93,6 +116,12 @@ export function flagExpr(source: string): string {
 export function factsSelectExpr(col: FactsColumn, loadSource: 'awards_raw' | 'weekly_staging'): string {
   if (col.target === 'load_source') return `'${loadSource}' AS load_source`;
   if (col.target === 'loaded_at') return 'CURRENT_TIMESTAMP() AS loaded_at';
+  // The join keys are projected EXACTLY as the awards MERGE projects them (awards-schema.ts), so
+  // f.txn_id = a.txn_id holds for every transaction: no trimming or case change of the key.
+  if (col.kind === 'key') {
+    const awardsCol = AWARDS_LEGACY_COLUMNS.find((c) => c.target === col.target)!;
+    return mergeSelectExpr(awardsCol);
+  }
   const src = col.source!;
   switch (col.kind) {
     case 'district': return `${districtExpr(src)} AS ${col.target}`;
@@ -116,16 +145,16 @@ export function factsSourceSelect(input: {
   fiscalYearParam?: string;
 }): string {
   const select = FACTS_COLUMNS.map((c) => `        ${factsSelectExpr(c, input.loadSource)}`).join(',\n');
-  const fy = input.fiscalYearParam
-    ? `\n        AND SAFE_CAST(NULLIF(TRIM(action_date_fiscal_year), '') AS INT64) = ${input.fiscalYearParam}`
-    : '';
+  const fyCol = AWARDS_LEGACY_COLUMNS.find((c) => c.target === 'fiscal_year')!;
+  const fyExpr = mergeSelectExpr(fyCol).replace(/ AS fiscal_year$/, '');
+  const fy = input.fiscalYearParam ? `\n        AND ${fyExpr} = ${input.fiscalYearParam}` : '';
   return `SELECT
 ${select}
       FROM \`${input.sourceFq}\`
       WHERE contract_transaction_unique_key IS NOT NULL
         AND contract_transaction_unique_key != ''${fy}
       QUALIFY ROW_NUMBER() OVER (
-        PARTITION BY contract_transaction_unique_key
+        PARTITION BY CAST(contract_transaction_unique_key AS STRING)
         ORDER BY SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', SUBSTR(last_modified_date, 1, 19)) DESC NULLS LAST,
                  last_modified_date DESC
       ) = 1`;

@@ -20,7 +20,7 @@ The USAspending bulk `Contracts_PrimeTransactions` CSV the weekly ingest already
 | `district_annual` | derived, replaceable | side × basis × state × district × fiscal year | 03 |
 | `district_top` | derived, replaceable | side × basis × state × district × fiscal year × dimension, top 200 per year | 03 |
 
-District values are normalized to two digits (`00` at-large, `98` delegate); anything else is NULL = not reported. Ownership flags are TRUE / FALSE only when the CSV says so; anything else is NULL = unknown. In the rollups, money with no district is kept under `__NOT_REPORTED__` and money whose transaction has no facts row yet under `__NOT_LOADED__`, so a state's total always reconciles (05 query d) and coverage is measurable.
+District values are normalized to two digits whether the CSV writes `6`, `06`, `6.0`, `NC-06` or at-large `AL` / `NC-AL` / `00` (`98` delegate); anything else, including numbers above 53, is NULL = not reported. 01's step 0b samples the real values before the table is created. The join key `txn_id` is projected exactly as the awards MERGE projects it, so every facts row joins its `awards` row. Ownership flags are TRUE / FALSE only when the CSV says so; anything else is NULL = unknown. In the rollups, money with no district is kept under `__NOT_REPORTED__` and money whose transaction has no facts row yet under `__NOT_LOADED__`, so a state's total always reconciles (05 query d) and coverage is measurable.
 
 ## Order of operations (each step needs Eric's approval)
 

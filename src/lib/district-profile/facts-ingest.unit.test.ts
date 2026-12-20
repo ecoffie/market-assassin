@@ -7,10 +7,17 @@ describe('weekly district facts MERGE', () => {
   it('skips, runs no query, when the table does not exist', () => {
     const calls: string[][] = [];
     const logs: string[] = [];
-    const out = runDistrictFactsMerge({ ...base, log: (m) => logs.push(m), run: (a) => { calls.push(a); throw new Error('Not found'); } });
+    const out = runDistrictFactsMerge({ ...base, log: (m) => logs.push(m), run: (a) => { calls.push(a); throw new Error('BigQuery error in show operation: Not found: Table p:d.award_district_facts'); } });
     expect(out.status).toBe('skipped_table_absent');
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain('show');
+  });
+
+  it('an auth or server error on the existence check is a failure, never "not created yet"', () => {
+    const logs: string[] = [];
+    const out = runDistrictFactsMerge({ ...base, log: (m) => logs.push(m), run: () => { throw new Error('Invalid Credentials'); } });
+    expect(out).toEqual({ status: 'failed', error: 'Invalid Credentials' });
+    expect(logs.join('\n')).toMatch(/ERROR: district facts: could not read/);
   });
 
   it('MERGEs staging into the facts table when it exists', () => {

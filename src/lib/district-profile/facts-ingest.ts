@@ -29,9 +29,17 @@ export function runDistrictFactsMerge(input: {
   const { run, log, project, dataset } = input;
   try {
     run(['--project_id=' + project, 'show', '--format=json', `${project}:${dataset}.${FACTS_TABLE}`]);
-  } catch {
-    log(`district facts: ${FACTS_TABLE} does not exist yet (tasks/district-profile/01 not applied) — skipped`);
-    return { status: 'skipped_table_absent' };
+  } catch (e) {
+    // Only a definite "Not found" means the table is absent. Expired credentials, a 5xx or a
+    // permission error is a FAILED step, never reported as "not created yet".
+    const text = `${e instanceof Error ? e.message : String(e)}\n${String((e as { stderr?: unknown })?.stderr ?? '')}`;
+    if (/Not found: Table/i.test(text)) {
+      log(`district facts: ${FACTS_TABLE} does not exist yet (tasks/district-profile/01 not applied) — skipped`);
+      return { status: 'skipped_table_absent' };
+    }
+    const error = text.trim().split('\n')[0];
+    log(`ERROR: district facts: could not read ${FACTS_TABLE} (${error}); awards MERGE is unaffected`);
+    return { status: 'failed', error };
   }
   const sql = buildFactsMergeSql({
     factsFq: `${project}.${dataset}.${FACTS_TABLE}`,
@@ -39,7 +47,7 @@ export function runDistrictFactsMerge(input: {
   });
   try {
     run(['--project_id=' + project, ...(input.jobId ? [`--job_id=${input.jobId}`] : []), 'query', '--nouse_legacy_sql'], sql);
-    log(`district facts: MERGE staging → ${FACTS_TABLE} on txn_id complete`);
+    log(`district facts: MERGE staging → ${FACTS_TABLE} on txn_id complete${input.jobId ? ` (job ${input.jobId})` : ''}`);
     return { status: 'merged' };
   } catch (e) {
     const error = e instanceof Error ? e.message.split('\n')[0] : String(e);

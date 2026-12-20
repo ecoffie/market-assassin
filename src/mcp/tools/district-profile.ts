@@ -52,8 +52,9 @@ export async function getDistrictProfileTool(
 
   const fromFy = int(args.from_fy);
   const toFy = int(args.to_fy);
+  const unreadable = (args.from_fy !== undefined && fromFy === undefined) || (args.to_fy !== undefined && toFy === undefined);
   let years: { fromFy?: number; toFy?: number } = { fromFy, toFy };
-  if ((fromFy !== undefined || toFy !== undefined) && !resolveYears(fromFy, toFy, latestCompleteFiscalYear(now))) {
+  if (unreadable || ((fromFy !== undefined || toFy !== undefined) && !resolveYears(fromFy, toFy, latestCompleteFiscalYear(now)))) {
     ignored.push({ arg: 'from_fy/to_fy', value: { from_fy: args.from_fy, to_fy: args.to_fy }, reason: 'need 2015 or later, from <= to, at most 11 years; used FY2021-FY2025' });
     years = {};
   }

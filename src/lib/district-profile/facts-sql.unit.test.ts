@@ -3,7 +3,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   buildFactsDdl, buildFactsMergeSql, factsSelectExpr, factsSourceSelect, FACTS_COLUMNS, FACTS_SOURCE_COLUMNS,
+  normalizeCsvDistrict, DISTRICT_VALUE_RE,
 } from './facts-schema';
+import { AWARDS_LEGACY_COLUMNS, mergeSelectExpr } from '@/lib/awards-ingest/awards-schema';
 import { buildDistrictAnnualSql, buildDistrictTopSql, FLAG_MEASURES, NOT_LOADED, NOT_REPORTED } from './rollup-sql';
 
 const dir = join(__dirname, '../../../tasks/district-profile');
@@ -27,8 +29,24 @@ describe('award_district_facts schema', () => {
   it('normalizes districts to two digits and never guesses', () => {
     const d = FACTS_COLUMNS.find((c) => c.target === 'pop_cd_current')!;
     const sql = factsSelectExpr(d, 'weekly_staging');
-    expect(sql).toMatch(/LPAD\(REGEXP_EXTRACT/);
+    expect(sql).toContain(`r'${DISTRICT_VALUE_RE}'`);
     expect(sql).toMatch(/ELSE NULL END AS pop_cd_current$/);
+    const cases: Array<[string | null, string | null]> = [
+      ['6', '06'], ['06', '06'], ['6.0', '06'], [' 6 ', '06'], ['NC-06', '06'], ['nc-6', '06'], ['MS-02', '02'],
+      ['AL', '00'], ['AK-AL', '00'], ['AK-00', '00'], ['00', '00'], ['0', '00'], ['DC-98', '98'], ['53', '53'],
+      ['54', null], ['90', null], ['ZZ', null], ['', null], [null, null], ['MS02', null], ['2-02', null],
+    ];
+    for (const [raw, want] of cases) expect(normalizeCsvDistrict(raw), String(raw)).toBe(want);
+  });
+
+  it('projects the join keys exactly as the awards MERGE does (no trim, no case change)', () => {
+    for (const key of ['txn_id', 'fiscal_year']) {
+      const col = FACTS_COLUMNS.find((c) => c.target === key)!;
+      expect(factsSelectExpr(col, 'weekly_staging')).toBe(mergeSelectExpr(AWARDS_LEGACY_COLUMNS.find((c) => c.target === key)!));
+    }
+    const src = factsSourceSelect({ sourceFq: 's', loadSource: 'weekly_staging' });
+    expect(src).toContain('PARTITION BY CAST(contract_transaction_unique_key AS STRING)');
+    expect(src).not.toMatch(/UPPER\(TRIM\(contract_transaction_unique_key/);
   });
 
   it('keeps an unclear flag NULL (unknown), never FALSE', () => {
@@ -40,7 +58,7 @@ describe('award_district_facts schema', () => {
   });
 
   it('dedupes the source to one row per transaction', () => {
-    expect(factsSourceSelect({ sourceFq: 's', loadSource: 'weekly_staging' })).toMatch(/QUALIFY ROW_NUMBER\(\) OVER \(\s*PARTITION BY contract_transaction_unique_key/);
+    expect(factsSourceSelect({ sourceFq: 's', loadSource: 'weekly_staging' })).toMatch(/QUALIFY ROW_NUMBER\(\) OVER \(\s*PARTITION BY CAST\(contract_transaction_unique_key AS STRING\)/);
   });
 
   it('the weekly MERGE matches on txn_id and writes every column', () => {
@@ -64,6 +82,10 @@ describe('tasks/district-profile SQL files match the code', () => {
     const code = sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
     expect(code).not.toMatch(/\b(UPDATE|DELETE|MERGE|DROP|TRUNCATE)\b/i);
     expect(code).toMatch(/IF @apply THEN/);
+    // NULL-safe and the same test in the preview and the insert: a txn_id held in ANY year is not re-inserted.
+    expect(code).not.toMatch(/\bNOT IN\b/);
+    expect(code).toMatch(/LEFT JOIN \(SELECT DISTINCT txn_id FROM award_district_facts\) T/);
+    expect(code).toMatch(/WHERE NOT EXISTS \(SELECT 1 FROM award_district_facts T WHERE T\.txn_id = S\.txn_id\)/);
     expect(code).not.toMatch(/INSERT INTO awards\b/);
   });
 

@@ -26,25 +26,33 @@ ASSERT @fiscal_year BETWEEN 2015 AND 2031
 
 CREATE TEMP TABLE facts_src AS
 SELECT
-        NULLIF(UPPER(TRIM(contract_transaction_unique_key)), '') AS txn_id,
-        SAFE_CAST(NULLIF(TRIM(action_date_fiscal_year), '') AS INT64) AS fiscal_year,
+        CAST(contract_transaction_unique_key AS STRING) AS txn_id,
+        SAFE_CAST(action_date_fiscal_year AS INT64) AS fiscal_year,
         NULLIF(UPPER(TRIM(primary_place_of_performance_state_code)), '') AS pop_state,
         CASE
-      WHEN REGEXP_CONTAINS(TRIM(prime_award_transaction_place_of_performance_cd_current), r'^[0-9]{1,2}(\.0+)?$')
-        THEN LPAD(REGEXP_EXTRACT(TRIM(prime_award_transaction_place_of_performance_cd_current), r'^([0-9]{1,2})'), 2, '0')
+      WHEN REGEXP_EXTRACT(UPPER(TRIM(prime_award_transaction_place_of_performance_cd_current)), r'^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\.0+)?$') = 'AL' THEN '00'
+      WHEN SAFE_CAST(REGEXP_EXTRACT(UPPER(TRIM(prime_award_transaction_place_of_performance_cd_current)), r'^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\.0+)?$') AS INT64) BETWEEN 0 AND 53
+        OR SAFE_CAST(REGEXP_EXTRACT(UPPER(TRIM(prime_award_transaction_place_of_performance_cd_current)), r'^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\.0+)?$') AS INT64) = 98
+        THEN LPAD(CAST(SAFE_CAST(REGEXP_EXTRACT(UPPER(TRIM(prime_award_transaction_place_of_performance_cd_current)), r'^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\.0+)?$') AS INT64) AS STRING), 2, '0')
       ELSE NULL END AS pop_cd_current,
         CASE
-      WHEN REGEXP_CONTAINS(TRIM(prime_award_transaction_place_of_performance_cd_original), r'^[0-9]{1,2}(\.0+)?$')
-        THEN LPAD(REGEXP_EXTRACT(TRIM(prime_award_transaction_place_of_performance_cd_original), r'^([0-9]{1,2})'), 2, '0')
+      WHEN REGEXP_EXTRACT(UPPER(TRIM(prime_award_transaction_place_of_performance_cd_original)), r'^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\.0+)?$') = 'AL' THEN '00'
+      WHEN SAFE_CAST(REGEXP_EXTRACT(UPPER(TRIM(prime_award_transaction_place_of_performance_cd_original)), r'^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\.0+)?$') AS INT64) BETWEEN 0 AND 53
+        OR SAFE_CAST(REGEXP_EXTRACT(UPPER(TRIM(prime_award_transaction_place_of_performance_cd_original)), r'^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\.0+)?$') AS INT64) = 98
+        THEN LPAD(CAST(SAFE_CAST(REGEXP_EXTRACT(UPPER(TRIM(prime_award_transaction_place_of_performance_cd_original)), r'^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\.0+)?$') AS INT64) AS STRING), 2, '0')
       ELSE NULL END AS pop_cd_original,
         NULLIF(UPPER(TRIM(recipient_state_code)), '') AS recipient_state,
         CASE
-      WHEN REGEXP_CONTAINS(TRIM(prime_award_transaction_recipient_cd_current), r'^[0-9]{1,2}(\.0+)?$')
-        THEN LPAD(REGEXP_EXTRACT(TRIM(prime_award_transaction_recipient_cd_current), r'^([0-9]{1,2})'), 2, '0')
+      WHEN REGEXP_EXTRACT(UPPER(TRIM(prime_award_transaction_recipient_cd_current)), r'^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\.0+)?$') = 'AL' THEN '00'
+      WHEN SAFE_CAST(REGEXP_EXTRACT(UPPER(TRIM(prime_award_transaction_recipient_cd_current)), r'^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\.0+)?$') AS INT64) BETWEEN 0 AND 53
+        OR SAFE_CAST(REGEXP_EXTRACT(UPPER(TRIM(prime_award_transaction_recipient_cd_current)), r'^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\.0+)?$') AS INT64) = 98
+        THEN LPAD(CAST(SAFE_CAST(REGEXP_EXTRACT(UPPER(TRIM(prime_award_transaction_recipient_cd_current)), r'^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\.0+)?$') AS INT64) AS STRING), 2, '0')
       ELSE NULL END AS recipient_cd_current,
         CASE
-      WHEN REGEXP_CONTAINS(TRIM(prime_award_transaction_recipient_cd_original), r'^[0-9]{1,2}(\.0+)?$')
-        THEN LPAD(REGEXP_EXTRACT(TRIM(prime_award_transaction_recipient_cd_original), r'^([0-9]{1,2})'), 2, '0')
+      WHEN REGEXP_EXTRACT(UPPER(TRIM(prime_award_transaction_recipient_cd_original)), r'^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\.0+)?$') = 'AL' THEN '00'
+      WHEN SAFE_CAST(REGEXP_EXTRACT(UPPER(TRIM(prime_award_transaction_recipient_cd_original)), r'^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\.0+)?$') AS INT64) BETWEEN 0 AND 53
+        OR SAFE_CAST(REGEXP_EXTRACT(UPPER(TRIM(prime_award_transaction_recipient_cd_original)), r'^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\.0+)?$') AS INT64) = 98
+        THEN LPAD(CAST(SAFE_CAST(REGEXP_EXTRACT(UPPER(TRIM(prime_award_transaction_recipient_cd_original)), r'^(?:[A-Z]{2}-)?([0-9]{1,2}|AL)(?:\.0+)?$') AS INT64) AS STRING), 2, '0')
       ELSE NULL END AS recipient_cd_original,
         NULLIF(UPPER(TRIM(contracting_officers_determination_of_business_size_code)), '') AS co_business_size_code,
         CASE
@@ -77,9 +85,9 @@ SELECT
       FROM `awards_raw`
       WHERE contract_transaction_unique_key IS NOT NULL
         AND contract_transaction_unique_key != ''
-        AND SAFE_CAST(NULLIF(TRIM(action_date_fiscal_year), '') AS INT64) = @fiscal_year
+        AND SAFE_CAST(action_date_fiscal_year AS INT64) = @fiscal_year
       QUALIFY ROW_NUMBER() OVER (
-        PARTITION BY contract_transaction_unique_key
+        PARTITION BY CAST(contract_transaction_unique_key AS STRING)
         ORDER BY SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', SUBSTR(last_modified_date, 1, 19)) DESC NULLS LAST,
                  last_modified_date DESC
       ) = 1;
@@ -99,10 +107,11 @@ SELECT
   COUNTIF(T.txn_id IS NULL AND S.black_american_owned IS NOT NULL) AS would_fill_black_american_owned,
   (SELECT COUNT(*) FROM awards WHERE fiscal_year = @fiscal_year) AS awards_rows_in_year,
   (SELECT COUNT(*) FROM awards A WHERE A.fiscal_year = @fiscal_year
-     AND A.txn_id NOT IN (SELECT txn_id FROM facts_src)) AS awards_rows_without_source
+     AND NOT EXISTS (SELECT 1 FROM facts_src X WHERE X.txn_id = A.txn_id)) AS awards_rows_without_source
 FROM facts_src S
-LEFT JOIN award_district_facts T
-  ON T.txn_id = S.txn_id AND T.fiscal_year = @fiscal_year;
+-- Any year: a txn_id already held in another fiscal_year partition is NOT re-inserted (same test as below).
+LEFT JOIN (SELECT DISTINCT txn_id FROM award_district_facts) T
+  ON T.txn_id = S.txn_id;
 
 IF @apply THEN
   BEGIN TRANSACTION;
@@ -110,11 +119,11 @@ IF @apply THEN
   INSERT INTO award_district_facts (txn_id, fiscal_year, pop_state, pop_cd_current, pop_cd_original, recipient_state, recipient_cd_current, recipient_cd_original, co_business_size_code, c8a_participant, minority_owned, black_american_owned, woman_owned, sdvosb, hubzone, source_last_modified, load_source, loaded_at)
   SELECT txn_id, fiscal_year, pop_state, pop_cd_current, pop_cd_original, recipient_state, recipient_cd_current, recipient_cd_original, co_business_size_code, c8a_participant, minority_owned, black_american_owned, woman_owned, sdvosb, hubzone, source_last_modified, load_source, loaded_at
   FROM facts_src S
-  WHERE S.txn_id NOT IN (SELECT txn_id FROM award_district_facts WHERE txn_id IS NOT NULL);
+  WHERE NOT EXISTS (SELECT 1 FROM award_district_facts T WHERE T.txn_id = S.txn_id);
 
   ASSERT (
-    SELECT COUNT(*) - COUNT(DISTINCT txn_id) FROM award_district_facts WHERE fiscal_year = @fiscal_year
-  ) = 0 AS 'a txn_id appears more than once in award_district_facts for this fiscal year';
+    SELECT COUNT(*) - COUNT(DISTINCT txn_id) FROM award_district_facts
+  ) = 0 AS 'a txn_id appears more than once in award_district_facts';
 
   COMMIT TRANSACTION;
 END IF;

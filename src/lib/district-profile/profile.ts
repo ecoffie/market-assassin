@@ -242,7 +242,11 @@ export function coverageWarnings(sides: SideProfile[]): string[] {
     if (low.length) {
       out.push(`${name}: under 95% of the state's money could be placed in a district in FY${low.map((c) => `${c.fiscal_year} (${Math.round((c.assigned_share ?? 0) * 100)}%)`).join(', FY')}.`);
     }
-    const empty = s.annual.filter((a) => a.txn_count === 0);
+    const stateEmpty = s.coverage.filter((c) => c.state_total === 0);
+    if (stateEmpty.length) {
+      out.push(`${name}: the warehouse has no contract actions for the whole state in FY${stateEmpty.map((c) => c.fiscal_year).join(', FY')}; treat those years as not loaded, not as zero.`);
+    }
+    const empty = s.annual.filter((a) => a.txn_count === 0 && !stateEmpty.some((c) => c.fiscal_year === a.fiscal_year));
     if (empty.length) out.push(`${name}: no contract actions recorded for this district in FY${empty.map((a) => a.fiscal_year).join(', FY')}.`);
   }
   return out;
@@ -318,7 +322,8 @@ export async function getDistrictContractingProfile(req: ProfileRequest, now: Da
       ...labels('district-annual'),
     }),
     bqQuery<TopRow>({
-      query: `SELECT side, dim, key, ANY_VALUE(label) AS label, SUM(obligations) AS obligations,
+      query: `SELECT side, dim, key,
+          ARRAY_AGG(label IGNORE NULLS ORDER BY obligations DESC LIMIT 1)[SAFE_OFFSET(0)] AS label, SUM(obligations) AS obligations,
           SUM(award_count) AS award_count_sum, COUNT(*) AS years_in_top
         FROM ${BQ_TABLES.districtTop}
         WHERE state = @state AND district = @district AND basis = @basis AND fiscal_year BETWEEN @from_fy AND @to_fy

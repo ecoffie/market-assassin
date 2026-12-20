@@ -32,6 +32,13 @@ describe('get_district_contracting_profile', () => {
     expect((r._meta.ignored_args as Array<{ arg: string }>).map((i) => i.arg)).toEqual(['district_basis', 'from_fy/to_fy']);
   });
 
+  it('a year that is not a number is reported, not silently dropped', async () => {
+    const fetch = vi.fn(async (req) => unavailable(req));
+    const r = await getDistrictProfileTool({ congressional_district: 'MS-02', from_fy: 'last year' }, NOW, fetch);
+    expect((r._meta.ignored_args as Array<{ arg: string }>).map((i) => i.arg)).toEqual(['from_fy/to_fy']);
+    expect(fetch.mock.calls[0][0].fromFy).toBeUndefined();
+  });
+
   it('unavailable is never presented as $0', async () => {
     const r = await getDistrictProfileTool({ congressional_district: 'NC-06' }, NOW, async (req) => unavailable(req));
     expect(r._meta).toMatchObject({ result_state: 'unavailable', grounded: false });

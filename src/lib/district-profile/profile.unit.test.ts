@@ -71,6 +71,13 @@ describe('composeSide', () => {
     expect(pop.top_agencies[0].share_of_district).toBe(0.625);
   });
 
+  it('a year with nothing for the whole state is called not loaded, not zero', () => {
+    const side = composeSide({ side: 'pop', district: '02', fromFy: 2023, toFy: 2024, stateAnnual: state, top: [], topN: 10 });
+    const text = coverageWarnings([side]).join('\n');
+    expect(text).toMatch(/no contract actions for the whole state in FY2023; treat those years as not loaded/);
+    expect(text).not.toMatch(/recorded for this district in FY2023/);
+  });
+
   it('a district with no actions in a year is said, not hidden', () => {
     const empty = composeSide({ side: 'pop', district: '09', fromFy: 2024, toFy: 2025, stateAnnual: state, top: [], topN: 10 });
     expect(empty.total_obligations).toBe(0);

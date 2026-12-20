@@ -19,10 +19,15 @@ GROUP BY a.fiscal_year ORDER BY a.fiscal_year;
 -- (b) no duplicate keys (expect 0).
 SELECT COUNT(*) - COUNT(DISTINCT txn_id) AS duplicate_txn_ids FROM award_district_facts;
 
--- (c) district values are only two digits (expect 0 rows).
-SELECT pop_cd_current, COUNT(*) FROM award_district_facts
-WHERE pop_cd_current IS NOT NULL AND NOT REGEXP_CONTAINS(pop_cd_current, r'^[0-9]{2}$')
-GROUP BY 1;
+-- (c) district values are only two digits, all four columns (expect 0 rows).
+SELECT col, value, COUNT(*) AS n
+FROM award_district_facts,
+  UNNEST([STRUCT('pop_cd_current' AS col, pop_cd_current AS value),
+          STRUCT('pop_cd_original', pop_cd_original),
+          STRUCT('recipient_cd_current', recipient_cd_current),
+          STRUCT('recipient_cd_original', recipient_cd_original)])
+WHERE value IS NOT NULL AND NOT REGEXP_CONTAINS(value, r'^[0-9]{2}$')
+GROUP BY 1, 2;
 
 -- (d) rollups reconcile with the state total (expect 0 rows): for each side/basis/state/year the
 --     districts plus the two sentinels sum to the awards total for that state.
