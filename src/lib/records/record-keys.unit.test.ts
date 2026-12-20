@@ -1,0 +1,124 @@
+/**
+ * record-keys on real payloads: the live find_opportunities shape (fixture captured from production output) and
+ * search_past_contracts output produced by the real tool code. Each case is a Codex finding that recurred across
+ * hand-rolled id extractors (docs/agents/known-traps.md, trap C).
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { countByHorizon, normalizeRecordId, recordKeys, rowKey } from './record-keys';
+
+const searchMock = vi.hoisted(() => vi.fn());
+const detailMock = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/usaspending/awards-search', async (orig) => {
+  const real = await orig<typeof import('@/lib/usaspending/awards-search')>();
+  return { ...real, searchAwardsByLocation: searchMock };
+});
+vi.mock('@/lib/usaspending/freshness', async (orig) => {
+  const real = await orig<typeof import('@/lib/usaspending/freshness')>();
+  return { ...real, fetchUsaSpendingLastUpdated: vi.fn(async () => '2026-11-13') };
+});
+vi.mock('@/mcp/tools/award-detail', () => ({ getAwardDetail: detailMock }));
+vi.mock('@/lib/mcp/flags', () => ({ mcpFlags: { aiHint: false } }));
+
+import { searchPastContracts } from '@/mcp/tools/past-contracts';
+
+const LIVE_FIND = JSON.parse(readFileSync(join(process.cwd(), 'src/lib/chat/__fixtures__/find-opportunities-live-shape.json'), 'utf8'));
+
+// Values from a saved Ask Mindy trace (search_past_contracts piid_prefix=W91YTZ, 2026-12-12) plus a real task order
+// under an IDV (src/lib/usaspending/__fixtures__/award-detail-order-mech-elec-f0047.json).
+const row = (awardId: string, generatedInternalId: string, recipientUei: string) => ({
+  awardId, recipientName: 'GENERAL DYNAMICS INFORMATION TECHNOLOGY, INC.', recipientUei, awardAmount: 142508512.8,
+  description: 'HQ&NETWORK SITES - TRANSITION IN&OPTION 1', startDate: '2013-02-05', endDate: '2026-07-31',
+  agency: 'Department of Defense', subAgency: 'Department of the Army', awardingOffice: 'W91YTZ', naicsCode: '561110',
+  naicsDescription: '', pscCode: 'R699', pscDescription: '', recipientState: 'TN', popState: 'TN', awardType: 'D',
+  generatedInternalId,
+});
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-01T12:00:00Z'));
+  searchMock.mockReset(); detailMock.mockReset();
+});
+afterEach(() => { vi.useRealTimers(); });
+
+describe('find_opportunities (live shape)', () => {
+  const r = recordKeys('find_opportunities', LIVE_FIND);
+
+  it('one key per notice, even when it also has a solicitation number', () => {
+    const open = r.rows.filter((x) => x.horizon === 'open_now');
+    expect(open.map((x) => x.key)).toEqual(['A1BA95352ECA4537AD2EFDAF01A46A9D', '5FD8DFCD8C1443FEB06DF11DE92015D6']);
+  });
+
+  it('two notices of one solicitation are one procurement (reposts count once)', () => {
+    expect(countByHorizon(r).open_now).toBe(2);
+    expect(countByHorizon(r, 'procurement').open_now).toBe(1);
+  });
+
+  it('a contract row is its PIID; the incumbent UEI is never a record', () => {
+    const back = r.rows.filter((x) => x.horizon === 'coming_back').map((x) => x.key);
+    expect(back).toEqual(['6982AF26P000022', '6982AF24C000016']);
+    expect(r.rows.some((x) => x.key === 'ZCCVJNG4D9R3')).toBe(false);
+  });
+
+  it('an unavailable horizon is unknown, not zero, and rows elsewhere do not fill it', () => {
+    expect(r.unknown).toEqual(['coming_soon']);
+    expect(countByHorizon(r).coming_soon).toBeNull();
+  });
+
+  it('accepts the JSON text a trace stores, and unparseable (cut) text is unknown', () => {
+    expect(recordKeys('find_opportunities', JSON.stringify(LIVE_FIND)).rows).toHaveLength(r.rows.length);
+    expect(recordKeys('find_opportunities', JSON.stringify(LIVE_FIND).slice(0, 4000))).toEqual({ rows: [], unknown: ['payload'] });
+  });
+});
+
+describe('search_past_contracts (real tool output)', () => {
+  it('counts search rows only: a task order once, never its parent PIID, UEI or nested successor candidates', async () => {
+    searchMock.mockResolvedValue({
+      awards: [
+        row('W91YTZ24P0018', 'CONT_AWD_W91YTZ24P0018_9700_-NONE-_-NONE-', 'SMJKRNM9NVH5'),
+        row('FA850126F0047', 'CONT_AWD_FA850126F0047_9700_FA850124D0005_9700', 'SMNWM6HN79X5'),
+      ],
+      total: 2, degraded: false, requestsFired: 1, stateScope: 'pop', textFilters: {},
+    });
+    detailMock.mockResolvedValue({
+      status: 'expired', days_until_end: -30, status_basis: { end_date_used: '2026-07-31' },
+      successor: { state: 'candidates', candidates: [{ awardId: 'W91YTZ26P0044', generatedId: 'CONT_AWD_W91YTZ26P0044_9700_-NONE-_-NONE-' }] },
+    });
+    const out = await searchPastContracts({ piid_prefix: 'W91YTZ', include_status: true });
+    expect(out.status_checks?.length).toBeGreaterThan(0);
+
+    const r = recordKeys('search_past_contracts', JSON.parse(JSON.stringify(out)));
+    expect(r.rows.map((x) => x.key)).toEqual(['W91YTZ24P0018', 'FA850126F0047']);
+    const keys = new Set(r.rows.map((x) => x.key));
+    for (const notARow of ['FA850124D0005', 'SMJKRNM9NVH5', 'SMNWM6HN79X5', 'W91YTZ26P0044']) expect(keys.has(notARow)).toBe(false);
+  });
+});
+
+describe('get_award_detail', () => {
+  it('the inspected award only: not parent_award, not successor candidates', () => {
+    const r = recordKeys('get_award_detail', {
+      award: { awardId: 'FA850126F0047', generatedId: 'CONT_AWD_FA850126F0047_9700_FA850124D0005_9700', recipientUei: 'SMNWM6HN79X5', parentIdvPiid: 'FA850124D0005' },
+      parent_award: { status: 'found', id: 'CONT_IDV_FA850124D0005_9700', piid: 'FA850124D0005' },
+      successor: { state: 'candidates', candidates: [{ awardId: 'FA850127F0001', generatedId: 'CONT_AWD_FA850127F0001_9700_FA850124D0005_9700' }] },
+      _meta: { grounded: true, degraded: false },
+    });
+    expect(r.rows.map((x) => x.key)).toEqual(['FA850126F0047']);
+  });
+
+  it('a missing award during an outage is unknown, not "no record"', () => {
+    expect(recordKeys('get_award_detail', { award: null, _meta: { degraded: true } }).unknown).toEqual(['award']);
+    expect(recordKeys('get_award_detail', { award: null, _meta: { degraded: false } }).unknown).toEqual([]);
+  });
+});
+
+describe('normalizeRecordId / rowKey', () => {
+  it('hyphenated, compact and generated forms of one contract agree', () => {
+    expect(normalizeRecordId('PANMCC-27-P-0000061064')).toBe(normalizeRecordId('PANMCC27P0000061064'));
+    expect(normalizeRecordId('CONT_AWD_6982AF26P000022_6925_-NONE-_-NONE-')).toBe('6982AF26P000022');
+    expect(normalizeRecordId('CONT_IDV_FA850124D0005_9700')).toBe('FA850124D0005');
+  });
+  it('a row with only a UEI has no identity', () => {
+    expect(rowKey({ recipientUei: 'SMJKRNM9NVH5', incumbent_uei: 'ZCCVJNG4D9R3' })).toBeNull();
+  });
+});

@@ -1,0 +1,65 @@
+/**
+ * scripts/self-check.mjs: the trap scan flags the exact lines Codex flagged on real PRs, and its trap list stays in
+ * step with docs/agents/known-traps.md (one list, two readers: trap T8 twin-drift).
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error plain .mjs script without types
+import { TRAPS, addedLines, scanTraps, selfReviewBlock } from '../../scripts/self-check.mjs';
+
+type Trap = { id: string; ask: string };
+type Finding = { trap: string; file: string; line: string };
+const ids = (fs: Finding[]) => fs.map((f) => f.trap.split(' ')[0]);
+
+describe('trap scan', () => {
+  it('#3537: a failed USAspending lookup turned into None is flagged (T6)', () => {
+    const r = scanTraps({ 'docs/research/forecast-clock/split_numbers.py': ['        try: g = o.find_awards(tail)', '        except Exception as e: g = None'] });
+    expect(ids(r.findings)).toEqual(['T6']);
+  });
+
+  it('#3506: .catch(() => ({})) on a response body is flagged (T6)', () => {
+    const r = scanTraps({ 'scripts/preview-agency-filter-timing.ts': ['  const body = (await res.json().catch(() => ({}))) as BenchmarkResponse;'] });
+    expect(ids(r.findings)).toEqual(['T6']);
+  });
+
+  it('#3517: picking from completed runs only is flagged (T7)', () => {
+    const r = scanTraps({ '.github/workflows/auto-merge-ready.yml': [`-q '[.check_runs[] | select(.status == "completed" and .conclusion != "skipped")] | sort_by(.completed_at) | last'`] });
+    expect(ids(r.findings)).toEqual(['T7']);
+  });
+
+  it('modification numbers sorted as strings are flagged (T5); a comparator is not', () => {
+    expect(ids(scanTraps({ 'src/lib/a.ts': ['const last = mods.sort().at(-1);'] }).findings)).toEqual(['T5']);
+    expect(scanTraps({ 'src/lib/a.ts': ['const last = mods.sort((a, b) => a - b).at(-1);'] }).findings).toEqual([]);
+  });
+
+  it('trap-ok with a reason accepts a line; tests and docs are not scanned', () => {
+    expect(scanTraps({ 'src/lib/a.ts': ['try { x() } catch { return []; } // trap-ok: optional cache, caller refetches'] }).findings).toEqual([]);
+    expect(scanTraps({ 'src/lib/a.unit.test.ts': ['try { x() } catch { return []; }'] }).findings).toEqual([]);
+    expect(scanTraps({ 'docs/a.md': ['catch { return []; }'] }).touched).toEqual([]);
+  });
+
+  it('any code change in a grounding filter asks the T1 question (#3489 had 20 findings in one file)', () => {
+    const r = scanTraps({ 'src/lib/ask-mindy/harness/name-filters.ts': ['  if (generic(p)) return false;'] });
+    expect(r.touched.map((t: Trap) => t.id)).toContain('T1 exemption-too-broad');
+    expect(selfReviewBlock(r.touched)).toMatch(/## Self-review[\s\S]*T1 exemption-too-broad[\s\S]*Answer:/);
+  });
+
+  it('reads added lines (and only added lines) from a unified diff', () => {
+    const files = addedLines(['diff --git a/x.ts b/x.ts', '--- a/x.ts', '+++ b/x.ts', '@@ -1 +1 @@', '-old', '+new', '+++ /dev/null'].join('\n'));
+    expect(files).toEqual({ 'x.ts': ['new'] });
+  });
+});
+
+describe('docs/agents/known-traps.md', () => {
+  const doc = readFileSync(join(process.cwd(), 'docs/agents/known-traps.md'), 'utf8');
+  it('has a section for every trap the script checks, and no section the script does not know', () => {
+    const headings = [...doc.matchAll(/^## (T\d+ [a-z-]+)$/gm)].map((m) => m[1]);
+    expect(headings).toEqual((TRAPS as Trap[]).map((t) => t.id));
+  });
+  it('the shared helpers it names exist', () => {
+    for (const f of ['src/lib/records/record-keys.ts', 'src/lib/evals/pooled-grading.ts', 'src/lib/evals/action-plan.ts', 'src/lib/chat/eval/grade.ts', 'scripts/audit-rank-then-filter.mjs']) {
+      expect(() => readFileSync(join(process.cwd(), f))).not.toThrow();
+    }
+  });
+});
