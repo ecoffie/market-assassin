@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { countByHorizon, normalizeRecordId, recordKeys, rowKey } from './record-keys';
+import { countByHorizon, normalizeRecordId, recordKeys, ROW_ARRAYS, rowKey } from './record-keys';
 
 const searchMock = vi.hoisted(() => vi.fn());
 const detailMock = vi.hoisted(() => vi.fn());
@@ -113,6 +113,37 @@ describe('explicit availability states (Codex on #3539)', () => {
   });
   it('a complete empty answer still counts 0', () => {
     expect(countByHorizon(recordKeys('get_agency_forecasts', { forecasts: [], _meta: { degraded: false, coverage: 'ok', result_state: 'none_found' } }))).toEqual({ forecasts: 0 });
+  });
+});
+
+describe('search_sam_opportunities (Codex on #3539)', () => {
+  // The success shape of searchSam() in src/lib/chat/tier1-tools.ts, as annotated by the result contract.
+  it('reads the notices under items', () => {
+    const r = recordKeys('search_sam_opportunities', {
+      ok: true, count: 1, has_more: false, offset: 0, limit: 25,
+      items: [{ notice_id: 'abc-123', title: 'Cyber support', solicitation: 'W912-26-R-0001' }],
+      _meta: { result_state: 'results', ignored_args: [] },
+    });
+    expect(r.rows.map((x) => x.key)).toEqual(['ABC123']);
+    expect(countByHorizon(r)).toEqual({ items: 1 });
+  });
+});
+
+describe('named row arrays match the tools that produce them (twin drift)', () => {
+  // A named array disables fallback discovery, so a key the producer never writes silently drops every row.
+  const PRODUCERS: Record<string, [string, string]> = {
+    search_sam_opportunities: ['src/lib/chat/tier1-tools.ts', 'items'],
+    get_agency_forecasts: ['src/mcp/tools/forecasts.ts', 'forecasts'],
+    search_idv_contracts: ['src/mcp/tools/idv-contracts.ts', 'contracts'],
+    get_expiring_contracts: ['src/mcp/tools/expiring-contracts.ts', 'expiring_orders_in_window'],
+    search_past_contracts: ['src/mcp/tools/past-contracts.ts', 'awards'],
+  };
+  it.each(Object.entries(PRODUCERS))('%s writes %s', (tool, [file, key]) => {
+    expect(ROW_ARRAYS[tool]).toContain(key);
+    expect(readFileSync(join(process.cwd(), file), 'utf8')).toMatch(new RegExp(`\\b${key}\\s*[:,]`));
+  });
+  it('every named tool has a producer check', () => {
+    expect(Object.keys(ROW_ARRAYS).sort()).toEqual(Object.keys(PRODUCERS).sort());
   });
 });
 

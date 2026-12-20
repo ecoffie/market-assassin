@@ -55,12 +55,13 @@ const ROW_ID_FIELDS = [
 const SOLICITATION_FIELDS = ['solicitation_number', 'solicitationNumber'] as const;
 
 /** Arrays of top-level rows per tool. Anything not named here is never walked. */
-const ROW_ARRAYS: Record<string, string[]> = {
+export const ROW_ARRAYS: Record<string, string[]> = {
   search_past_contracts: ['awards', 'announced_awards'],
   // Orders: expiring_orders_in_window lists every in-window order at top level; unresolved_orders are orders with
   // no recorded parent. vehicles[] are rollups of those same orders, not records, so they are not walked.
   get_expiring_contracts: ['contracts', 'expiring_orders_in_window', 'unresolved_orders'],
-  search_sam_opportunities: ['opportunities', 'results'],
+  // searchSam() in src/lib/chat/tier1-tools.ts returns `items` (the others are older shapes, kept harmlessly).
+  search_sam_opportunities: ['items', 'opportunities', 'results'],
   get_agency_forecasts: ['forecasts'],
   search_idv_contracts: ['idvs', 'contracts', 'results'],
 };
