@@ -1,6 +1,9 @@
-# Auto-merge ready pull requests. The owner dropped the human-approval step on 2026-12-17.
-# Any open pull request that is NOT a draft merges once its `verify` check has passed on
-# its current head commit. Drafts wait. Conflicts wait. A failed or missing verify waits.
+# Auto-merge ready pull requests. The owner dropped the human-approval step on 2026-12-17,
+# then limited it to LOW and MEDIUM on 2026-12-19 ("Limit to LOW MEDIUM").
+# An open pull request that is NOT a draft merges once its `verify` check has passed on its
+# current head commit AND the merge-gate check (posted by the mindy-merge-gate app) on that
+# same head names its tier LOW or MEDIUM. HIGH and ERIC_ONLY wait for a person, as does a
+# missing merge-gate verdict. Drafts wait. Conflicts wait. A failed or missing verify waits.
 # A pull request that changes the database (supabase/migrations or supabase/rollbacks) waits,
 # because its migration must be applied by a person before the code ships.
 #
@@ -36,6 +39,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
+          # merge-gate summaries start with the tier: "LOW: ...", "MEDIUM: ...", "HIGH: ...",
+          # "HIGH (also eric-only): ...", "ERIC_ONLY: ...". Only these may merge unattended.
+          ALLOWED_TIER_RE: '^(LOW|MEDIUM):'
+          MERGE_GATE_APP: mindy-merge-gate
         run: |
           set -u
           gh pr list --repo "$REPO" --state open --limit 200 \
@@ -46,6 +53,17 @@ jobs:
                 -q '[.check_runs[] | select(.status == "completed" and .conclusion != "skipped")] | sort_by(.completed_at) | last | .conclusion // "none"')
               if [ "$verify" != "success" ]; then
                 echo "#$pr: verify=$verify, waiting"
+                continue
+              fi
+              # Any merge-gate run on this head still queued or in progress (a re-run after a label
+              # change) means the verdict is not settled: wait for it.
+              tier=$(gh api "repos/$REPO/commits/$sha/check-runs?check_name=merge-gate&per_page=100" \
+                -q "[.check_runs[] | select(.app.slug == \"$MERGE_GATE_APP\")] as \$r | if ([\$r[] | select(.status != \"completed\")] | length) > 0 then \"PENDING: merge-gate still running\" else ([\$r[]] | sort_by(.completed_at) | last | .output.summary // \"none\") end")
+              # Judge the FIRST line only, in bash (no pipe): a later line of a HIGH summary that
+              # starts with "LOW:" must never pass, and grep -q under pipefail can misfire.
+              tier_head=${tier%%$'\n'*}
+              if ! [[ "$tier_head" =~ $ALLOWED_TIER_RE ]]; then
+                echo "#$pr: merge-gate tier is not LOW or MEDIUM (${tier_head%%:*}), waiting for a person"
                 continue
               fi
               db=$(gh api "repos/$REPO/pulls/$pr/files?per_page=100" --paginate \
