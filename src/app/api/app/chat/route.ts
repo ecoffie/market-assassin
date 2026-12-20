@@ -27,7 +27,7 @@
  *   - { type: 'error', message }       — on failure
  */
 
-import { createHarness, harnessEnabledFor, harnessModel } from '@/lib/ask-mindy/harness';
+import { createHarness, harnessEnabledFor, harnessFeatures, harnessModel } from '@/lib/ask-mindy/harness';
 import { evidenceForTurn } from '@/lib/chat/evidence-policy';
 import { isTruncatedStop, LlmTruncatedError, reportTruncation, TRUNCATION_NOTICE } from '@/lib/llm/truncation';
 import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
@@ -1657,7 +1657,7 @@ export async function POST(request: NextRequest) {
             // Harness v2 (src/lib/ask-mindy/harness): off by default; allowlist, and in production also
             // ASK_MINDY_HARNESS_PRODUCTION (harnessEnabledFor). VERCEL_ENV is read from the real environment, never from a staging overlay. Off = the turn below is unchanged (flag-off-identical test).
             const harness = harnessEnabledFor(auth.email, { ...modelEnv, VERCEL_ENV: process.env.VERCEL_ENV })
-              ? createHarness(splitViewPreamble(message).rest || message, { attachments: [documentContext?.block, connectedFiles?.block].filter(Boolean).join('\n'), context: userProfileBlock })
+              ? createHarness(splitViewPreamble(message).rest || message, { attachments: [documentContext?.block, connectedFiles?.block].filter(Boolean).join('\n'), context: userProfileBlock, features: harnessFeatures(modelEnv) })
               : null;
             const model = harness ? harnessModel(modelEnv) : researchModel(modelEnv);
             // Every research-model call's usage this turn (loop, rewrites, a failed loop's partial usage), for trace_usage.
@@ -1682,7 +1682,9 @@ export async function POST(request: NextRequest) {
               send({ type: 'sources', ledger: ledgerFromSources(sources) });
               send({ type: 'citations', sources: rmCited });
               // Same verification aid as the standard path (traced turns only): which model answered and what it used.
-              if (traceTurn) send(researchTraceUsage(model, rmUsage, String(rmTrace.stop ?? 'unknown'), turnTrace.notices, rmRequests));
+              // Preview trace only: which action-plan arm features fired, so an arm run can prove its feature ran.
+              const featureNotices = harness ? harness.log.flatMap((e) => (e.step === 'feature' ? [`harness_feature:${e.feature}:${e.detail.length}`] : [])) : [];
+              if (traceTurn) send(researchTraceUsage(model, rmUsage, String(rmTrace.stop ?? 'unknown'), [...turnTrace.notices, ...featureNotices], rmRequests));
               const persistRm = async (): Promise<InsertExchangeResult> => {
                 const p = persistExchange({
                   email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,

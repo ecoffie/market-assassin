@@ -1,0 +1,181 @@
+/**
+ * Harness arms for action plans (Eric 2026-12-20: measure each harness change on its own, on search coverage, evidence
+ * retention and strategic judgment, then validate on unseen questions). Each change is a named feature, OFF unless
+ * ASK_MINDY_HARNESS_FEATURES lists it, so one preview can run every arm side by side through its staging config.
+ * With no features listed the harness is unchanged (features.unit.test.ts).
+ *
+ * Evidence: Dec 19 action-plan traces (Haiku + harness vs Fable 5.2, 27 pairs). Of 209 records Fable's answers cited,
+ * Haiku retrieved 96 and used 49. AP2/AP5/AP6 met every checklist line and still missed records:
+ *   - history_strict (fix A): the past-awards line was met by a weaker tool (find_capable_contractors,
+ *     find_predecessor_award with the wrong agency) while search_past_contracts was never called (AP6, AP2.r1/r2).
+ *   - widen_thin (fix B, Eric: "expand only when the first search is thin, not every result size"): a required
+ *     search that came back with almost nothing is run once more, broader.
+ *   - ledger (fix C, Eric's priority): records Haiku retrieved and never used (AP5.r2: six DOE awards) are put back
+ *     in front of it before it writes; each is used where it changes a move or set aside with a reason.
+ *   - open_fit (fix D, Eric: "investigate promising contracts before recommending them, not three arbitrarily"):
+ *     the records the draft itself leads with, if never opened, are opened before the plan is final.
+ */
+import { extractIds } from '@/lib/chat/eval/grade';
+import type { Req, ToolCallEvidence } from './requirements';
+
+export type HarnessFeature = 'history_strict' | 'widen_thin' | 'ledger' | 'open_fit';
+export const HARNESS_FEATURES: readonly HarnessFeature[] = ['history_strict', 'widen_thin', 'ledger', 'open_fit'];
+
+type Env = Record<string, string | undefined>;
+
+/** ASK_MINDY_HARNESS_FEATURES: comma list of feature names; unknown names are ignored. */
+export function harnessFeatures(env: Env = process.env): Set<HarnessFeature> {
+  const want = (env.ASK_MINDY_HARNESS_FEATURES || '').split(',').map((s) => s.trim().toLowerCase());
+  return new Set(HARNESS_FEATURES.filter((f) => want.includes(f)));
+}
+
+// ---- A: history_strict ---------------------------------------------------------------------------------------------
+
+/** Tools that return a buyer's past awards and orders themselves, not a list of companies or one predecessor guess. */
+export const STRICT_HISTORY_TOOLS = ['search_past_contracts', 'search_idv_contracts', 'get_award_detail'];
+
+/** The plan's past-awards line counts only a real past-award search. Other requirements are copied unchanged. */
+export function strictHistory(reqs: Req[]): Req[] {
+  return reqs.map((x) => (x.id === 'history'
+    ? { ...x, need: `${x.need}. Search the buyer's past awards and orders themselves (search_past_contracts); a list of capable companies or one predecessor lookup does not show who did the work`, tools: [...STRICT_HISTORY_TOOLS] }
+    : { ...x, tools: [...x.tools] }));
+}
+
+// ---- record ids in tool results -----------------------------------------------------------------------------------
+
+/** Contract and solicitation numbers (uppercase PIID shapes), not UUIDs, SAM hex ids or entity ids (UEI). */
+export function recordIdsIn(text: string): string[] {
+  const out: string[] = [];
+  for (const id of extractIds(text)) {
+    if (!/^[A-Z0-9-]+$/.test(id) || /^[0-9A-F]{32}$/.test(id)) continue;
+    const at = text.indexOf(id);
+    if (at >= 0 && /\buei\b\W{0,6}$/i.test(text.slice(Math.max(0, at - 14), at))) continue;
+    out.push(id);
+  }
+  return out;
+}
+const compact = (s: string) => s.replace(/-/g, '').toUpperCase();
+const ok = (calls: ToolCallEvidence[]) => calls.filter((c) => !c.is_error);
+
+// ---- B: widen_thin -------------------------------------------------------------------------------------------------
+
+/** Requirements whose answer is a list of records, so "thin" can be measured. */
+const LIST_REQS = new Set(['open', 'recompete', 'history']);
+export const THIN_AT = 1;
+
+/**
+ * Core list requirements whose searches together returned at most THIN_AT records (none found counts). When the model
+ * already ran one of the requirement's tools twice it adapted on its own, so it is not asked again.
+ */
+export function thinRequirements(reqs: Req[], calls: ToolCallEvidence[]): Req[] {
+  return reqs.filter((req) => {
+    if (!req.core || !LIST_REQS.has(req.id)) return false;
+    const used = ok(calls).filter((c) => req.tools.includes(c.tool));
+    if (!used.length) return false;
+    if (used.some((c, i) => used.findIndex((x) => x.tool === c.tool) !== i)) return false;
+    return new Set(used.flatMap((c) => recordIdsIn(c.result_excerpt).map(compact))).size <= THIN_AT;
+  });
+}
+
+export function widenStep(thin: Req[], draft: string): string {
+  return [
+    'Mindy evidence check: a required search came back with almost nothing, which usually means the search was narrower than the market:',
+    ...thin.map((x) => `- ${x.need}`),
+    'Run each one once more, broader, choosing what fits what you learned: a 4-digit industry code instead of 6 digits, the service code (PSC) for this work, the parent agency instead of one office, or no place filter. Do not repeat the same call. If the broader search is also thin, that is the answer.',
+    'Then return your answer. Your current draft is below. Keep every specific record in it and add what the new evidence shows.',
+    '--- CURRENT DRAFT ---', draft, '--- END DRAFT ---',
+  ].join('\n');
+}
+
+// ---- C: ledger -----------------------------------------------------------------------------------------------------
+
+const OPEN_TOOLS = new Set(['find_opportunities', 'search_sam_opportunities', 'search_agency_opps_by_office', 'lookup_solicitation']);
+const RECOMPETE_TOOLS = new Set(['get_expiring_contracts', 'get_solicitation_incumbent', 'find_predecessor_award', 'match_recompete_sow']);
+const HISTORY_TOOLS = new Set(['search_past_contracts', 'search_idv_contracts', 'get_award_detail', 'get_buying_offices']);
+export const LEDGER_MAX = 8;
+
+export type LedgerItem = { id: string; tool: string; context: string; score: number };
+
+/** A short, readable line of the result around the record: its title, dates, amount, holder. */
+function contextOf(text: string, id: string): string {
+  const at = text.indexOf(id);
+  const raw = text.slice(Math.max(0, at - 60), at + id.length + 160);
+  return raw.replace(/\\"/g, '"').replace(/["{}[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
+/**
+ * Records the tools returned that the draft does not mention, most decision-relevant first. Ranking is code, not a
+ * model: open notices and contracts coming back (3) over past awards (2) over anything else (1); +1 when two or more
+ * calls returned it (it sits at the centre of the market); +1 when it was in the first five records of its list.
+ */
+export function unusedRecords(draft: string, calls: ToolCallEvidence[], max = LEDGER_MAX): LedgerItem[] {
+  const used = new Set(recordIdsIn(draft).map(compact));
+  const seen = new Map<string, LedgerItem & { hits: number; first: number }>();
+  let order = 0;
+  for (const c of ok(calls)) {
+    recordIdsIn(c.result_excerpt).forEach((id, rank) => {
+      const k = compact(id);
+      if (used.has(k)) return;
+      const score = (OPEN_TOOLS.has(c.tool) || RECOMPETE_TOOLS.has(c.tool) ? 3 : HISTORY_TOOLS.has(c.tool) ? 2 : 1) + (rank < 5 ? 1 : 0);
+      const cur = seen.get(k);
+      if (!cur) seen.set(k, { id, tool: c.tool, context: contextOf(c.result_excerpt, id), score, hits: 1, first: order++ });
+      else { cur.hits++; if (score > cur.score) Object.assign(cur, { score, tool: c.tool, context: contextOf(c.result_excerpt, id) }); }
+    });
+  }
+  return [...seen.values()]
+    .map((x) => ({ ...x, score: x.score + (x.hits >= 2 ? 1 : 0) }))
+    .sort((a, b) => b.score - a.score || a.first - b.first)
+    .slice(0, max)
+    .map(({ id, tool, context, score }) => ({ id, tool, context, score }));
+}
+
+/** The ledger block: put back in front of the writer, never a tool call. */
+export function ledgerBlock(items: LedgerItem[]): string {
+  return [
+    'Evidence ledger: these records were in your tool results but are not in your draft. Account for each one:',
+    ...items.map((x) => `- ${x.id} (${x.tool}): ${x.context}`),
+    'If a record changes a move (a nearer deadline, a better fit for this company, the real incumbent, a better first contact), use it in the plan and say why it ranks where it does.',
+    'Otherwise list it once under a short closing heading "Also reviewed" as the record number and a reason of at most eight words (wrong trade, outside the area, too large, already ended, not open to this company). Do not pad the plan with records that change nothing.',
+  ].join('\n');
+}
+
+export function ledgerStep(items: LedgerItem[], draft: string): string {
+  return [
+    'Before you finish:',
+    ledgerBlock(items),
+    'Do not call more tools. Return the full answer, starting from your draft below.',
+    '--- CURRENT DRAFT ---', draft, '--- END DRAFT ---',
+  ].join('\n');
+}
+
+// ---- D: open_fit ---------------------------------------------------------------------------------------------------
+
+const OPENERS = new Set(['get_award_detail', 'lookup_solicitation', 'get_solicitation_documents', 'get_solicitation_incumbent']);
+export const OPEN_FIT_MAX = 3;
+
+/**
+ * The records the draft leads with (first named, in order) that came from a list and were never opened. These are the
+ * moves the plan is built on, so they are the ones to check: still open, the real incumbent, the right buyer.
+ */
+export function unopenedLeads(draft: string, calls: ToolCallEvidence[], max = OPEN_FIT_MAX): string[] {
+  const okCalls = ok(calls);
+  const listed = new Set(okCalls.filter((c) => !OPENERS.has(c.tool)).flatMap((c) => recordIdsIn(c.result_excerpt).map(compact)));
+  const opened = new Set(okCalls.filter((c) => OPENERS.has(c.tool)).flatMap((c) => recordIdsIn(c.result_excerpt).map(compact)));
+  const out: string[] = [];
+  for (const id of recordIdsIn(draft)) {
+    const k = compact(id);
+    if (!listed.has(k) || opened.has(k) || out.some((x) => compact(x) === k)) continue;
+    out.push(id);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+export function openFitStep(ids: string[], draft: string): string {
+  return [
+    `Mindy evidence check: your plan leads with ${ids.join(', ')}, and none of them has been opened. Before recommending them, open each one (get_award_detail for a contract or order, lookup_solicitation for a notice) and check that it is still open or still coming back, who holds it, the buyer, the dates and the amount.`,
+    'If what you find changes the order of the moves, change it and say why. If a record no longer fits, drop it and say so in one line.',
+    'Then return your answer. Your current draft is below.',
+    '--- CURRENT DRAFT ---', draft, '--- END DRAFT ---',
+  ].join('\n');
+}
