@@ -1,7 +1,7 @@
 /**
  * One record per row of a tool result: the shared answer to "which records did this call return?".
  *
- * Why this exists (docs/agents/known-traps.md, trap C): several harness and eval helpers each grew their own way
+ * Why this exists (docs/agents/known-traps.md, T4 record-identity): several harness and eval helpers each grew their own way
  * of pulling record ids out of a tool result, and Codex review kept finding the same mistakes in them:
  *   - a notice that carries both `notice_id` and `solicitation_number` counted as two records (#3534);
  *   - a task order counted twice because its USAspending key embeds the parent vehicle's PIID (#3534);
@@ -114,10 +114,21 @@ function rowsOf(list: unknown, horizon: string, out: RecordRow[]): void {
   }
 }
 
-/** One row per key across the sections of one call (an order listed in two sections is one record). */
+/**
+ * One row per key WITHIN a section. A record listed in two sections stays in both, so each section's count is right;
+ * for the distinct records of the whole call use distinctKeys().
+ */
 function dedupe(rows: RecordRow[]): RecordRow[] {
   const seen = new Set<string>();
-  return rows.filter((r) => (seen.has(r.key) ? false : (seen.add(r.key), true)));
+  return rows.filter((r) => {
+    const id = `${r.horizon}\u0000${r.key}`;
+    return seen.has(id) ? false : (seen.add(id), true);
+  });
+}
+
+/** Distinct records across every section of one call (an order listed in two sections is one record). */
+export function distinctKeys(r: RecordKeys, by: 'key' | 'procurement' = 'key'): Set<string> {
+  return new Set(r.rows.map((row) => row[by]));
 }
 
 /**
@@ -136,20 +147,30 @@ export function recordKeys(tool: string, payload: unknown): RecordKeys {
   const meta = isObj(p._meta) ? p._meta : {};
   // The shared result contract (src/lib/mcp/result-contract.ts) says when an answer is not complete (a dropped filter,
   // an outage, no coverage). Then every section is unknown: rows found are kept, but their count is not the answer.
+  // An error payload (searchSam's `{ ok: false, error: 'sam_unavailable', count: 0, items: [] }`) is annotated
+  // none_found by the contract (count 0), so the error itself must be checked.
+  const errored = p.ok === false || (typeof p.error === 'string' && p.error.length > 0);
+  const ignoredArgs = Array.isArray(meta.ignored_args) && meta.ignored_args.length > 0;
+  // coverage 'partial' / coverage_gaps: some requested publisher has no data (get_agency_forecasts), so 0 is not proven.
+  const coverageGap =
+    meta.coverage === 'unestablished' || meta.coverage === 'partial' ||
+    (Array.isArray(meta.coverage_gaps) && meta.coverage_gaps.length > 0);
   const metaIncomplete =
-    meta.degraded === true || INCOMPLETE_STATES.has(String(meta.result_state)) || meta.coverage === 'unestablished';
+    errored || ignoredArgs || coverageGap || meta.degraded === true || INCOMPLETE_STATES.has(String(meta.result_state));
   // find_opportunities: each horizon reports its own availability, and the contract derives `unavailable` for the
   // whole payload when any ONE horizon is down. So a payload-level outage is left to the horizon status, but a
   // dropped filter (ignored_args, filter_not_applied, partial) or an unreported state taints every horizon.
   const filterIncomplete =
-    (Array.isArray(meta.ignored_args) && meta.ignored_args.length > 0) ||
-    ['filter_not_applied', 'partial', 'not_reported'].includes(String(meta.result_state)) ||
+    errored || ignoredArgs || ['filter_not_applied', 'partial', 'not_reported'].includes(String(meta.result_state)) ||
     meta.coverage === 'unestablished';
 
   if (tool === 'find_opportunities' && isObj(p.horizons)) {
     for (const [name, h] of Object.entries(p.horizons)) {
       if (!isObj(h)) { unknown.push(name); continue; }
-      if (!filterIncomplete && (h.status === 'grounded' || h.status === 'empty')) answered.push(name); else unknown.push(name);
+      // narrowed_search: open_now timed out and re-ran over fewer columns, so its empty answer is not a verified zero.
+      const narrowed = isObj(h.narrowed_search);
+      if (!filterIncomplete && !narrowed && (h.status === 'grounded' || h.status === 'empty')) answered.push(name);
+      else unknown.push(name);
       rowsOf(h.items, name, rows);
     }
     return { rows, answered, unknown };
@@ -163,8 +184,12 @@ export function recordKeys(tool: string, payload: unknown): RecordKeys {
     if (k) rows.push({ ...k, horizon: 'award' });
     // Answered vs unknown is decided apart from whether a key was found: a found award with a dropped argument
     // (result_state partial) is kept as a row but its count is unknown.
+    // "No such award" needs positive evidence that the lookup ran: result_state none_found, or the announcement
+    // check said none_found. An unsearched call (`{}` or `{ award: null }` with nothing else) is unknown, not 0.
+    const provenNone = meta.result_state === 'none_found' || meta.announced_award_check === 'none_found';
     const awardIncomplete =
-      metaIncomplete || (award !== null && !k) || (!isObj(p.award) && meta.announced_award_check === 'unavailable');
+      metaIncomplete || (award !== null && !k) || (!isObj(p.award) && meta.announced_award_check === 'unavailable') ||
+      (award === null && !provenNone);
     (awardIncomplete ? unknown : answered).push('award');
     return { rows, answered, unknown };
   }
@@ -180,7 +205,7 @@ export function recordKeys(tool: string, payload: unknown): RecordKeys {
   const present = arrays.filter((name) => Array.isArray(p[name]));
   if (incomplete || !ran) unknown.push(...(present.length ? present : ['payload']));
   else answered.push(...present);
-  return { rows: named ? dedupe(rows) : rows, answered, unknown };
+  return { rows: dedupe(rows), answered, unknown };
 }
 
 /**

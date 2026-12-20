@@ -33,6 +33,21 @@ describe('trap scan', () => {
     expect(scanTraps({ 'src/lib/a.ts': ['const last = mods.sort((a, b) => a - b).at(-1);'] }).findings).toEqual([]);
   });
 
+  it('review of #3539 (Neon): fewer false positives, multi-line failures caught', () => {
+    const f = (file: string, lines: string[]) => ids(scanTraps({ [file]: lines }).findings);
+    // Not findings: null is the documented unknown; string arrays and ISO dates sort fine as strings.
+    expect(f('src/app/a.tsx', ['const j = await res.json().catch(() => null);'])).toEqual([]);
+    expect(f('src/lib/a.ts', ['modules.sort();', 'endpoints.sort();', 'models.sort();', 'countryCodes.sort();', 'dates.sort();'])).toEqual([]);
+    // Still findings, including camelCase / snake_case numeric names.
+    expect(f('src/lib/a.ts', ['fiscalYears.sort();'])).toEqual(['T5']);
+    expect(f('src/lib/a.ts', ['mod_numbers.sort();'])).toEqual(['T5']);
+    // Multi-line catch / PEP 8 except returning empty.
+    expect(f('src/lib/a.ts', ['} catch {', '  return [];', '}'])).toEqual(['T6']);
+    expect(f('scripts/a.py', ['except Exception:', '    return []'])).toEqual(['T6']);
+    // A Tailwind class is not a truncated result.
+    expect(scanTraps({ 'src/app/a.tsx': ['<div className="truncate">{name}</div>'] }).touched.map((t) => t.id)).not.toContain('T6 failure-read-as-none');
+  });
+
   it('trap-ok with a reason accepts a line; tests and docs are not scanned', () => {
     expect(scanTraps({ 'src/lib/a.ts': ['try { x() } catch { return []; } // trap-ok: optional cache, caller refetches'] }).findings).toEqual([]);
     expect(scanTraps({ 'src/lib/a.unit.test.ts': ['try { x() } catch { return []; }'] }).findings).toEqual([]);

@@ -19,7 +19,7 @@
  * An inline `// trap-ok: <why, 10+ chars>` (or `# trap-ok:` in Python) on the line accepts a pattern hit.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -61,19 +61,27 @@ export const TRAPS = [
     text: [/new RegExp\(|\.match(?:All)?\(\/|\.replace\(\/|\/[^/\n]*\\d[^/\n]*\/[gimsuy]*/],
     ask: 'Does the test table cover case, trailing punctuation, each delimiter, shortest/longest form, compact vs hyphenated, and a neighbouring marker?',
     lines: [
-      { re: /\b(?:mods?|modifications?|nums?|numbers?|amounts?|ends?|end_?dates?|dates|versions?|counts?|years?)\w*\.sort\(\s*\)/i, why: 'sort() with no comparator sorts numbers as strings ("10" before "9")' },
+      // Whole numeric names only (mods, amounts, fiscalYears, mod_numbers); not modules/endpoints/models, and not dates
+      // (ISO strings sort correctly as strings).
+      { re: /(?:\b|[a-z_])(?:mods|modifications|nums|numbers|amounts|versions|counts|years|Mods|Modifications|Nums|Numbers|Amounts|Versions|Counts|Years)\.sort\(\s*\)/, why: 'sort() with no comparator sorts numbers as strings ("10" before "9")' },
     ],
   },
   {
     id: 'T6 failure-read-as-none',
     paths: [/./],
-    text: [/\bcatch\b|\bexcept\b|truncat|timeout|status\s*===?\s*['"]unavailable/i],
+    text: [/\bcatch\b|\bexcept\b|\btruncat(?:ed|ion|es)\b|\btruncate\(|timeout|status\s*===?\s*['"]unavailable/i],
     ask: 'What does the caller see when this call throws, times out or returns a cut excerpt? Is it different from a real empty result?',
     lines: [
       { re: /catch\s*(?:\([^)]*\))?\s*\{\s*return\s*(?:\[\]|0|false|''|""|\{\}|new (?:Set|Map)\(\))\s*;?\s*\}/, why: 'a failure returns an empty/zero value: the caller cannot tell it from a real "none"' },
-      { re: /\.catch\(\s*(?:\([^)]*\)|\w+)?\s*=>\s*(?:\[\]|0|false|''|""|\(\{\}\)|null)\s*\)/, why: '.catch(() => empty): a failure becomes "none"' },
+      // null is allowed: it is the documented "unknown" (known-traps.md T6), e.g. res.json().catch(() => null).
+      { re: /\.catch\(\s*(?:\([^)]*\)|\w+)?\s*=>\s*(?:\[\]|0|false|''|""|\(\{\}\))\s*\)/, why: '.catch(() => empty): a failure becomes "none"' },
       { re: /^\s*except\b[^:]*:\s*(?:return\s*(?:\[\]|0|\{\}|False|set\(\)|""|'')|pass)\s*(?:#.*)?$/, why: 'except → empty/pass: a failure becomes "none"' },
       { re: /^\s*except\b[^:]*:\s*\w+\s*=\s*(?:\[\]|None|0|\{\})\s*(?:#.*)?$/, why: 'except → empty value: check the caller treats it as unknown, not "not found"' },
+    ],
+    // The same on two lines: `} catch {` / `except X:` followed by `return []` (the usual formatting).
+    pairs: [
+      { first: /\bcatch\s*(?:\([^)]*\))?\s*\{\s*$/, next: /^\s*return\s*(?:\[\]|0|false|''|""|\{\}|new (?:Set|Map)\(\))\s*;?\s*$/, why: 'a failure returns an empty/zero value: the caller cannot tell it from a real "none"' },
+      { first: /^\s*except\b[^:]*:\s*(?:#.*)?$/, next: /^\s*(?:return\s*(?:\[\]|0|\{\}|False|set\(\)|""|'')|pass)\s*(?:#.*)?$/, why: 'except → empty/pass: a failure becomes "none"' },
     ],
   },
   {
@@ -124,6 +132,14 @@ export function scanTraps(files) {
           if (l.re.test(line) && !TRAP_OK.test(line)) { findings.push({ trap: trap.id, file, line: line.trim().slice(0, 160), why: l.why }); hit = true; }
         }
       }
+      for (const pr of trap.pairs ?? []) {
+        for (let i = 0; i + 1 < lines.length; i++) {
+          const a = lines[i];
+          const b = lines.slice(i + 1).find((x) => x.trim() !== '');
+          if (b === undefined || !pr.first.test(a) || !pr.next.test(b) || TRAP_OK.test(a) || TRAP_OK.test(b)) continue;
+          findings.push({ trap: trap.id, file, line: `${a.trim()} ${b.trim()}`.slice(0, 160), why: pr.why }); hit = true;
+        }
+      }
     }
     if (hit) touched.push(trap);
   }
@@ -144,7 +160,9 @@ function diffText() {
   try { base = git(['merge-base', 'origin/main', 'HEAD']).trim(); } catch { throw new Error('origin/main is unknown: run `git fetch origin main` first'); }
   // Untracked files are new code too: the whole file counts as added.
   const untracked = git(['ls-files', '--others', '--exclude-standard']).split('\n').filter(Boolean);
-  const extra = untracked.filter((f) => CODE.test(f)).map((f) =>
+  // Linked worktrees inside the checkout (.worktrees/, .claude/worktrees/) and dependencies are other trees, not this diff.
+  const OTHER_TREE = /^(?:\.worktrees|\.claude\/worktrees)\/|(?:^|\/)node_modules\//;
+  const extra = untracked.filter((f) => CODE.test(f) && !OTHER_TREE.test(f)).map((f) =>
     `+++ b/${f}\n${readFileSync(join(ROOT, f), 'utf8').split('\n').map((l) => `+${l}`).join('\n')}`);
   return [git(['diff', '-U0', base]), ...extra].join('\n');
 }
@@ -165,7 +183,8 @@ function selfTest() {
     '+++ b/src/lib/a.ts',
     '+  try { x() } catch { return []; }', // trap-ok: sample diff for the self-test
     '+  const ids = mods.sort();', // trap-ok: sample diff for the self-test
-    '+  return fetch(u).catch(() => null);', // trap-ok: sample diff for the self-test
+    '+  return fetch(u).catch(() => []);', // trap-ok: sample diff for the self-test
+    '+  const body = await res.json().catch(() => null);', // null is the documented unknown: not a finding
     '+++ b/src/lib/a.unit.test.ts',
     '+  try { x() } catch { return []; }', // trap-ok: sample diff for the self-test
   ].join('\n');
@@ -200,4 +219,11 @@ function main(argv) {
   return ok ? 0 : 1;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(main(process.argv.slice(2)));
+// realpath both sides: a symlinked path to the script (macOS /tmp → /private/tmp) must still run it.
+function isEntry() {
+  const self = fileURLToPath(import.meta.url);
+  if (!process.argv[1]) return false;
+  // An unresolvable path falls back to the plain comparison rather than silently not running.
+  try { return realpathSync(self) === realpathSync(process.argv[1]); } catch { return self === process.argv[1]; }
+}
+if (isEntry()) process.exit(main(process.argv.slice(2)));

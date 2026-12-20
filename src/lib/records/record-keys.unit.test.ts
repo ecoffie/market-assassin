@@ -1,12 +1,12 @@
 /**
  * record-keys on real payloads: the live find_opportunities shape (fixture captured from production output) and
  * search_past_contracts output produced by the real tool code. Each case is a Codex finding that recurred across
- * hand-rolled id extractors (docs/agents/known-traps.md, trap C).
+ * hand-rolled id extractors (docs/agents/known-traps.md, T4 record-identity).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { countByHorizon, normalizeRecordId, recordKeys, ROW_ARRAYS, rowKey } from './record-keys';
+import { countByHorizon, distinctKeys, normalizeRecordId, recordKeys, ROW_ARRAYS, rowKey } from './record-keys';
 
 const searchMock = vi.hoisted(() => vi.fn());
 const detailMock = vi.hoisted(() => vi.fn());
@@ -145,6 +145,11 @@ describe('search_sam_opportunities (Codex on #3539)', () => {
 });
 
 describe('get_agency_forecasts', () => {
+  it('partial coverage (a requested publisher has no forecasts) is unknown, not 0 (Neon on #3539)', () => {
+    const r = recordKeys('get_agency_forecasts', { forecasts: [], _meta: { grounded: false, degraded: false, count: 0, coverage: 'partial', coverage_gaps: [{ requested: 'DLA', reason: 'publisher_without_forecasts' }], result_state: 'none_found', ignored_args: [] } });
+    expect(countByHorizon(r)).toEqual({ forecasts: null });
+  });
+
   it('one listing ingested twice (GW-L:FHWA-2026-167 and FHWA_2026_167) is one procurement, two rows', () => {
     const r = recordKeys('get_agency_forecasts', {
       forecasts: [
@@ -156,6 +161,25 @@ describe('get_agency_forecasts', () => {
     });
     expect(countByHorizon(r, 'key')).toEqual({ forecasts: 3 });
     expect(countByHorizon(r, 'procurement')).toEqual({ forecasts: 2 });
+  });
+});
+
+describe('errors and dropped arguments on raw tool output (Neon on #3539)', () => {
+  it('a SAM outage ({ ok: false, error }) annotated none_found is unknown, not 0', () => {
+    const r = recordKeys('search_sam_opportunities', { ok: false, error: 'sam_unavailable', count: 0, items: [], _meta: { result_state: 'none_found', ignored_args: [] } });
+    expect(countByHorizon(r)).toEqual({ items: null });
+  });
+  it('non-empty ignored_args with no result_state yet makes every section unknown', () => {
+    const r = recordKeys('get_expiring_contracts', {
+      contracts: [{ piid: 'W91QUZ24C0001' }], expiring_orders_in_window: [], unresolved_orders: [],
+      _meta: { grounded: true, degraded: false, ignored_args: [{ arg: 'state', value: 'Narnia', reason: 'invalid_value' }] },
+    });
+    expect(countByHorizon(r)).toEqual({ contracts: null, expiring_orders_in_window: null, unresolved_orders: null });
+    expect(r.rows).toHaveLength(1);
+  });
+  it('find_opportunities open_now that timed out and re-ran over fewer columns (narrowed_search) is unknown', () => {
+    const r = recordKeys('find_opportunities', { horizons: { open_now: { status: 'empty', items: [], narrowed_search: { searched_columns: ['title'], skipped_columns: ['description', 'statement_of_work'], reason: 'statement_timeout' } } }, _meta: { grounded: false, degraded: false } });
+    expect(countByHorizon(r)).toEqual({ open_now: null });
   });
 });
 
@@ -195,8 +219,9 @@ describe('get_expiring_contracts', () => {
       contracts: [], vehicles: [{ vehicle_piid: 'FA850124D0005', orders: [order] }],
       unresolved_orders: [orphan], expiring_orders_in_window: [order, orphan], _meta: { grounded: true, degraded: false },
     });
-    expect(r.rows.map((x) => x.key)).toEqual(['FA850126F0047', 'W91YTZ24F0101']);
-    expect(countByHorizon(r).contracts).toBe(0);
+    expect([...distinctKeys(r)].sort()).toEqual(['FA850126F0047', 'W91YTZ24F0101']);
+    // Each section counts its own rows: the orphan is in both sections, so neither reads 0 (Neon on #3539).
+    expect(countByHorizon(r)).toEqual({ contracts: 0, unresolved_orders: 1, expiring_orders_in_window: 2 });
   });
 });
 
@@ -242,7 +267,12 @@ describe('get_award_detail', () => {
 
   it('a missing award during an outage is unknown, not "no record"', () => {
     expect(recordKeys('get_award_detail', { award: null, _meta: { degraded: true } }).unknown).toEqual(['award']);
-    expect(recordKeys('get_award_detail', { award: null, _meta: { degraded: false } })).toEqual({ rows: [], answered: ['award'], unknown: [] });
+    expect(recordKeys('get_award_detail', { award: null, _meta: { degraded: false, result_state: 'none_found', ignored_args: [] } })).toEqual({ rows: [], answered: ['award'], unknown: [] });
+  });
+
+  it('an unsearched lookup ({} or award null with no none_found evidence) is unknown, not 0 (Neon on #3539)', () => {
+    expect(countByHorizon(recordKeys('get_award_detail', {}))).toEqual({ award: null });
+    expect(countByHorizon(recordKeys('get_award_detail', { queried: {}, award: null, _meta: { grounded: false, degraded: false, resolved_id: null } }))).toEqual({ award: null });
   });
 
   it('an announced award stands in for a missing record; an unavailable announcement check is unknown (Codex on #3539)', () => {
