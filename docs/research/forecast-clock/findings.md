@@ -62,6 +62,28 @@ ordering-period end in place of the period-of-performance end for the 128 vehicl
 the planned quarter, 27 ended before it, 12 ran to it, 6 kept past it. The same pattern as the main result: the
 planned quarter mostly does not line up with the end of the incumbent vehicle.
 
+## Secondary look: the joined contract numbers (not in the plan, 2026-12-20)
+
+44 of the 98 not-found numbers are longer than one contract number. Splitting each into a parent vehicle and an order
+number and looking up the order part in USAspending recovered an order for 26 (17 Navy, 5 HHS, 1 ONR among the 23
+unambiguous ones). 3 matched more than one award, 2 had no end date in force on the planned quarter, and 18 were still
+not found (several are free text, such as a note that "various contracts will be placed against this BAA").
+
+Of the 21 recovered orders the rule could decide:
+
+| Outcome | Orders |
+|---|---|
+| Ending within 3 months of the planned quarter, not extended past it | 10 |
+| Ending within 3 months of the planned quarter, then kept on (15 months, by option) | 1 |
+| Already set to run more than 3 months past the planned quarter | 2 |
+| Ended more than 3 months before the planned quarter | 7 |
+| Ended more than 3 months before, then extended later | 1 |
+
+These orders track the planned quarter more closely than the main sample (11 of 21 ending within 3 months, against
+55 of 166), but the group is small, mostly Navy, and the split is our reading of which number is the incumbent order.
+They are not added to the headline: the split rule was chosen after seeing the data, and at least one recovered order
+(`75H71124F80088`) also appears in the sample as its own forecast. Script: `split_numbers.py`; results: `split_numbers.csv`.
+
 ## How sure we are
 
 - The rule was fixed and reviewed before the data was pulled ([`plan.md`](plan.md)), including the end-date-in-force
@@ -76,7 +98,6 @@ planned quarter mostly does not line up with the end of the incumbent vehicle.
 
 ## What's left
 
-- Split joined numbers (parent vehicle + order) and re-run the 44 long not-found entries.
 - Decide whether the ordering-period end belongs in the rule for vehicles; if so, write it into a new plan version
   and re-run before quoting a combined number.
 - A larger sample, if more than 100 live-at-quarter contracts are needed for a rate.
