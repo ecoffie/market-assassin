@@ -44,7 +44,8 @@ export function strictHistory(reqs: Req[]): Req[] {
 // ---- record ids in tool results -----------------------------------------------------------------------------------
 
 /** An entity id (UEI) written after any key or label ending in "uei": recipientUei, incumbent_uei, "UEI: ...". */
-const UEI_VALUE = /uei\W{0,6}([A-Z0-9]{12})(?![A-Z0-9])/gi;
+// The separator never crosses a table cell, bracket or line, so a real 12-character PIID next to "(no UEI) |" survives (Neon).
+const UEI_VALUE = /uei[ \t:="'\\#*]{1,6}([A-Z0-9]{12})(?![A-Z0-9-])/gi;
 const UUID = /^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/;
 const compact = (s: string) => s.replace(/-/g, '').toUpperCase();
 
@@ -87,14 +88,21 @@ export const THIN_AT = 1;
  * notices count only horizons.open_now and recompetes only horizons.coming_back (Codex + Neon review of #3534).
  */
 function resultFor(reqId: string, c: ToolCallEvidence): string {
-  if (c.tool !== 'find_opportunities') return c.result_excerpt;
-  const key = reqId === 'open' ? 'open_now' : reqId === 'recompete' ? 'coming_back' : null;
-  if (!key) return c.result_excerpt;
-  try {
-    const h = (JSON.parse(c.result_excerpt) as { horizons?: Record<string, unknown> })?.horizons;
-    if (h && typeof h === 'object') return JSON.stringify(h[key] ?? null);
-  } catch { /* not JSON: count the whole result */ }
-  return c.result_excerpt;
+  let data: unknown;
+  try { data = JSON.parse(c.result_excerpt); } catch { return c.result_excerpt; /* not JSON: count the whole result */ }
+  if (c.tool === 'find_opportunities' && (reqId === 'open' || reqId === 'recompete')) {
+    const h = (data as { horizons?: Record<string, unknown> } | null)?.horizons;
+    if (h && typeof h === 'object') data = h[reqId === 'open' ? 'open_now' : 'coming_back'] ?? null;
+  }
+  return JSON.stringify(withoutNested(data));
+}
+
+/** Rows only: status checks, successors, parents and candidates nested in a row are not search hits (Codex review of #3534). */
+const NESTED_KEYS = new Set(['status_checks', 'status_check', 'successor', 'successors', 'parent_award', 'parent', 'candidates']);
+function withoutNested(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(withoutNested);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k]) => !NESTED_KEYS.has(k)).map(([k, x]) => [k, withoutNested(x)]));
+  return v;
 }
 
 /**
@@ -138,7 +146,7 @@ export type LedgerItem = { id: string; tool: string; context: string; score: num
 function contextOf(text: string, id: string): string {
   let at = text.indexOf(id);
   for (let i = at; i >= 0; i = text.indexOf(id, i + 1)) {
-    if (!/CONT_(?:AWD|IDV)_\S{0,40}$/.test(text.slice(Math.max(0, i - 40), i))) { at = i; break; }
+    if (!/CONT_(?:AWD|IDV)_[A-Za-z0-9_-]{0,40}$/.test(text.slice(Math.max(0, i - 40), i))) { at = i; break; }
   }
   const raw = text.slice(Math.max(0, at - 60), at + id.length + 160);
   return raw.replace(/\\"/g, '"').replace(/["{}[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
@@ -219,7 +227,8 @@ export function unopenedLeads(draft: string, calls: ToolCallEvidence[], max = OP
  * which were not opened (Codex review of #3534).
  */
 function openedRecord(c: ToolCallEvidence): string[] {
-  const fromArgs = c.args == null ? [] : recordIdsIn(JSON.stringify(c.args).toUpperCase());
+  // One record per call: an award key CONT_AWD_<order>_..._<parent IDV>_... names the order first, never the parent (Neon).
+  const fromArgs = c.args == null ? [] : recordIdsIn(JSON.stringify(c.args).toUpperCase()).slice(0, 1);
   return fromArgs.length ? fromArgs : recordIdsIn(c.result_excerpt).slice(0, 1);
 }
 

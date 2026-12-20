@@ -172,12 +172,30 @@ describe('harness arm features', () => {
       const extra = call('get_expiring_contracts', ["W9115123D0007 $' $& price"]);
       const h = createHarness(AP1, { features: feats('ledger') });
       const draft = 'Plan: bid W9126G27RA009.';
-      let msg = h.onAnswer(draft, [...FULL, extra]);
-      while (msg && !/Evidence ledger/.test(msg)) msg = h.onAnswer(draft, [...FULL, extra]);
+      // One continuation first (no contact yet), so the ledger rides on the final step (Neon re-review of #3534).
+      expect(h.onAnswer(draft, FULL.slice(0, 3))).toMatch(/still needs evidence/);
+      const msg = h.onAnswer(draft, [...FULL, extra]);
+      expect(h.log.some((e) => e.step === 'final')).toBe(true);
+      expect(msg).toMatch(/Evidence ledger/);
       expect(msg).toMatch(/Do not call more tools/);
       expect(msg).toContain("$' $&");
       expect(msg).not.toMatch(/no closing section is needed/);
       expect(msg!.split('--- CURRENT DRAFT ---')).toHaveLength(2);
+    });
+
+    it('a successor candidate nested in one past-award row does not make the search look full', () => {
+      const past = { tool: 'search_past_contracts', result_excerpt: JSON.stringify({ result_state: 'results', rows: [{ piid: 'W9115126CA011' }], status_checks: [{ piid: 'W9115126CA011', successor: { candidates: [{ piid: 'W9115126CA099' }] } }] }) };
+      expect(thinRequirements(requirementsForV2(AP1).requirements, [FULL[0], FULL[1], past, FULL[3]]).map((x) => x.id)).toContain('history');
+    });
+
+    it('a 12-character PIID in a table next to "(no UEI)" is still a record', () => {
+      expect(recordIdsIn('| Acme (no UEI) | 47QTCA20D001 |')).toEqual(['47QTCA20D001']);
+    });
+
+    it('an award key in the arguments opens the order, not its parent vehicle', () => {
+      const list = call('search_past_contracts', ['W9115126FA027', 'W9115123D0003']);
+      const detail = { tool: 'get_award_detail', args: { id: 'CONT_AWD_W9115126FA027_9700_W9115123D0003_9700' }, result_excerpt: '{}' };
+      expect(unopenedLeads('Lead with W9115126FA027, then W9115123D0003.', [list, detail])).toEqual(['W9115123D0003']);
     });
 
     it('history_strict leaves a trace entry', () => {
