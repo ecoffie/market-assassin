@@ -120,7 +120,7 @@ for (const p of prompts) {
       }
       if (spent >= budget) { console.log(`budget $${budget} reached, skip ${arm} ${p.id}.r${run}`); continue; }
       const t0 = Date.now();
-      let answer = '', cost = 0, error: string | null = null, input = 0, output = 0, ledgerIds: string[] | null = null;
+      let answer = '', cost = 0, error: string | null = null, input = 0, output = 0, ledgerIds: string[] | null = null, thrown = false;
       try {
         const first = await ask(cfg.model, cfg.effort, system, [{ role: 'user', content: user }]);
         answer = first.text; cost += first.cost; error = first.error; input += first.usage?.prompt_tokens ?? 0; output += first.usage?.completion_tokens ?? 0;
@@ -139,6 +139,9 @@ for (const p of prompts) {
           }
         }
       } catch (e) {
+        // A request that threw may still have been billed (stream cut after generation began): its cost is unknown,
+        // never zero (Codex review of #3534). Known passes stay in cost_usd; the failed one is counted as unpriced.
+        thrown = true;
         error = e instanceof Anthropic.APIError ? `API ${e.status}: ${e.message.slice(0, 200)}` : String(e).slice(0, 200);
       }
       mkdirSync(dirname(file), { recursive: true });
@@ -147,7 +150,11 @@ for (const p of prompts) {
         // truncated is false on purpose (Neon review of #3534): the writers saw exactly this text, so the judge's
         // "cut shorter than what the model saw" excuse must not apply. Cuts are listed in same_evidence.cut_calls.
         tool_calls: pool.calls.map((c) => ({ tool: c.tool, args: c.args, tool_error: false, result_excerpt: c.result_excerpt, truncated: false })),
-        input_tokens: input, output_tokens: output, cost_usd: Number(cost.toFixed(5)), ...(exists ? carryAttempts(previous) : {}),
+        input_tokens: input, output_tokens: output, cost_usd: Number(cost.toFixed(5)),
+        ...(() => {
+          const carried = exists ? carryAttempts(previous) : { earlier_attempts_cost_usd: 0, earlier_attempts_unpriced: 0 };
+          return { ...carried, earlier_attempts_unpriced: carried.earlier_attempts_unpriced + (thrown ? 1 : 0) };
+        })(),
         seconds: Math.round((Date.now() - t0) / 1000), error, run_date: today,
         same_evidence: { sources, pool_calls: pool.calls.length, from: fromCounts, results_cut: pool.cut, results_dropped: pool.dropped, cut_calls: pool.calls.flatMap((c, i) => (c.truncated ? [i + 1] : [])), caps, ledger_records: ledgerIds, inputs_sha256 },
       }, null, 1));
