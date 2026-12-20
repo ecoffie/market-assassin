@@ -68,7 +68,7 @@ describe('congressional_district', () => {
   });
 
   it('announced awards are not checked under a district filter (they state no district)', async () => {
-    const r = await announcedAwardsForWindow({ congressional_district: 'MS-02', lag_from: '2026-10-01' }, null);
+    const r = await announcedAwardsForWindow({ congressional_district: 'MS-02', lag_from: '2020-10-01' }, null);
     expect(r.meta).toMatchObject({ state: 'not_checked', reason: 'district_filter' });
   });
 });
