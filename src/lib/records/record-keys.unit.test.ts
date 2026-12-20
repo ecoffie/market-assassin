@@ -127,6 +127,46 @@ describe('search_sam_opportunities (Codex on #3539)', () => {
     expect(r.rows.map((x) => x.key)).toEqual(['ABC123']);
     expect(countByHorizon(r)).toEqual({ items: 1 });
   });
+
+  it('reposts of one solicitation (field `solicitation`) are one procurement; a notice with no id keys on it (Codex on #3539)', () => {
+    const r = recordKeys('search_sam_opportunities', {
+      ok: true, count: 3,
+      items: [
+        { notice_id: 'n-1', solicitation: 'W912-26-R-0001' },
+        { notice_id: 'n-2', solicitation: 'W912-26-R-0001' },
+        { notice_id: null, solicitation: 'FA8650-27-R-0002' },
+      ],
+      _meta: { result_state: 'results', ignored_args: [] },
+    });
+    expect(countByHorizon(r, 'key')).toEqual({ items: 3 });
+    expect(countByHorizon(r, 'procurement')).toEqual({ items: 2 });
+    expect(r.rows[2].key).toBe('FA865027R0002');
+  });
+});
+
+describe('get_agency_forecasts', () => {
+  it('one listing ingested twice (GW-L:FHWA-2026-167 and FHWA_2026_167) is one procurement, two rows', () => {
+    const r = recordKeys('get_agency_forecasts', {
+      forecasts: [
+        { id: 'a1', external_id: 'GW-L:FHWA-2026-167', agency: 'DOT' },
+        { id: 'b2', external_id: 'FHWA_2026_167', agency: 'DOT' },
+        { id: 'c3', external_id: null, agency: 'DOT' },
+      ],
+      _meta: { result_state: 'results', ignored_args: [] },
+    });
+    expect(countByHorizon(r, 'key')).toEqual({ forecasts: 3 });
+    expect(countByHorizon(r, 'procurement')).toEqual({ forecasts: 2 });
+  });
+});
+
+describe('search_idv_contracts', () => {
+  it('a scoped task order keys on awardId, else contractId', () => {
+    const r = recordKeys('search_idv_contracts', {
+      contracts: [{ awardId: '47QTCA-25-F-0001', contractId: 'CONT_AWD_47QTCA25F0001_4732' }, { contractId: 'CONT_AWD_47QTCA25F0002_4732_47QRAA_X' }],
+      _meta: { result_state: 'results', ignored_args: [] },
+    });
+    expect(r.rows.map((x) => x.key)).toEqual(['47QTCA25F0001', '47QTCA25F0002']);
+  });
 });
 
 describe('named row arrays match the tools that produce them (twin drift)', () => {
@@ -192,6 +232,12 @@ describe('get_award_detail', () => {
       _meta: { grounded: true, degraded: false },
     });
     expect(r.rows.map((x) => x.key)).toEqual(['FA850126F0047']);
+  });
+
+  it('a found award with a dropped argument (result_state partial) keeps the row but its count is unknown (Codex on #3539)', () => {
+    const r = recordKeys('get_award_detail', { award: { piid: 'W91QUZ-24-C-0001' }, _meta: { result_state: 'partial', ignored_args: ['fy'] } });
+    expect(r.rows.map((x) => x.key)).toEqual(['W91QUZ24C0001']);
+    expect(countByHorizon(r)).toEqual({ award: null });
   });
 
   it('a missing award during an outage is unknown, not "no record"', () => {

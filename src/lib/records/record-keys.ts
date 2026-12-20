@@ -25,6 +25,7 @@
  * Pure: no I/O. Tested on the live find_opportunities shape and on real tool code output
  * (record-keys.unit.test.ts).
  */
+import { forecastIdentity, forecastListingKey, type ForecastIdentityLike } from '@/lib/forecasts/forecast-identity';
 
 export interface RecordRow {
   /** One identity per row (normalized: upper case, no spaces or hyphens). */
@@ -47,12 +48,13 @@ export interface RecordKeys {
 const ROW_ID_FIELDS = [
   'notice_id', 'noticeId',
   'piid', 'awardId', 'award_id', 'award_id_piid', 'contract_number',
-  'contract_id', 'generatedId', 'generated_internal_id', 'generatedInternalId', 'generated_unique_award_id',
+  'contract_id', 'contractId', 'generatedId', 'generated_internal_id', 'generatedInternalId', 'generated_unique_award_id',
   'forecast_id', 'forecastId',
-  'solicitation_number', 'solicitationNumber',
+  'solicitation_number', 'solicitationNumber', 'solicitation',
   'id',
 ] as const;
-const SOLICITATION_FIELDS = ['solicitation_number', 'solicitationNumber'] as const;
+// searchSam() (src/lib/chat/tier1-tools.ts) writes the solicitation number as `solicitation`.
+const SOLICITATION_FIELDS = ['solicitation_number', 'solicitationNumber', 'solicitation'] as const;
 
 /** Arrays of top-level rows per tool. Anything not named here is never walked. */
 export const ROW_ARRAYS: Record<string, string[]> = {
@@ -96,6 +98,10 @@ export function rowKey(row: unknown): { key: string; procurement: string } | nul
   const id = firstString(row, ROW_ID_FIELDS);
   if (!id) return null;
   const key = normalizeRecordId(id);
+  // A forecast listing ingested twice (`GW-L:7799` and `7799`) is one procurement: the shared forecast identity rule.
+  if (typeof row.external_id === 'string' && forecastListingKey(row.external_id)) {
+    return { key, procurement: forecastIdentity(row as ForecastIdentityLike) };
+  }
   const sol = firstString(row, SOLICITATION_FIELDS);
   return { key, procurement: sol ? normalizeRecordId(sol) : key };
 }
@@ -154,9 +160,12 @@ export function recordKeys(tool: string, payload: unknown): RecordKeys {
     // parent_award and successor.candidates are context, not the record inspected.
     const award = isObj(p.award) ? p.award : isObj(p.announced_award) ? p.announced_award : null;
     const k = award ? rowKey(award) : null;
-    if (k) { rows.push({ ...k, horizon: 'award' }); answered.push('award'); }
-    else if (metaIncomplete || meta.announced_award_check === 'unavailable' || (award && !k)) unknown.push('award');
-    else answered.push('award');
+    if (k) rows.push({ ...k, horizon: 'award' });
+    // Answered vs unknown is decided apart from whether a key was found: a found award with a dropped argument
+    // (result_state partial) is kept as a row but its count is unknown.
+    const awardIncomplete =
+      metaIncomplete || (award !== null && !k) || (!isObj(p.award) && meta.announced_award_check === 'unavailable');
+    (awardIncomplete ? unknown : answered).push('award');
     return { rows, answered, unknown };
   }
 
