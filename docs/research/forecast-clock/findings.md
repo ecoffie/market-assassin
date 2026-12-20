@@ -6,13 +6,14 @@
 
 1. **Don't read a forecast's planned award quarter as the date the incumbent's work ends.** In this sample it usually
    wasn't. Of the 166 forecasts we could decide under the plan's rule, the incumbent contract was still set to run more
-   than 3 months past the planned quarter in 81 (a median of 9 months past). In 27 more it had already ended more than
-   3 months before the planned quarter (a median of 14 months before). Only 58 were ending within 3 months of it.
+   than 3 months past the planned quarter in 81 (a median of 9 months past). In 30 it had already ended more than
+   3 months before the planned quarter; 27 stayed ended (a median of 14 months before), and 3 were revived and extended
+   later. Only 55 were ending within 3 months of it.
 2. **Look up the contract itself.** Its end date and its modification history (USAspending, free) tell you more about
    when the work is up than the forecast quarter does.
-3. **When the contract really is ending at the planned quarter, expect the incumbent may be kept on.** Of those 58,
-   14 were kept working past the planned quarter, a median of 9 months, 9 of them through an option exercise. That is
-   a count, not a rate: the plan says to report counts only when fewer than 100 contracts are live at the planned
+3. **When the contract really is ending at the planned quarter, expect the incumbent may be kept on.** Of those 55,
+   11 were kept working past the planned quarter, a median of 8.5 months, 6 of them through an option exercise. That
+   is a count, not a rate: the plan says to report counts only when fewer than 100 contracts are live at the planned
    quarter.
 4. **Expect some forecasts to name no usable contract.** 98 of 400 contract numbers aren't in USAspending at all.
 
@@ -28,15 +29,22 @@ per-award download; [`outcome.py`](outcome.py) applies the plan's rule unchanged
 |---|---|
 | Contract already set to run more than 3 months past the planned quarter | 81 |
 | Contract ending within 3 months of the planned quarter, not extended past it | 44 |
-| Contract ending within 3 months of the planned quarter, then kept on more than 30 days past it | 14 |
+| Contract ending within 3 months of the planned quarter, then kept on more than 30 days past it | 11 |
+| Contract ended more than 3 months before the planned quarter, then extended more than 30 days past it | 3 |
 | Contract had already ended more than 3 months before the planned quarter | 27 |
 | Contract number not in USAspending | 98 |
 | Contract number matches more than one award | 2 |
 | Unknown: no end date in force on the planned quarter | 134 |
 | **All** | **400** |
 
-By publisher, kept past plan among contracts live at the planned quarter: HHS 9 of 30, Navy 3 of 25, DOJ 2 of 3, ONR
-0 of 0.
+By publisher, kept on among contracts ending within 3 months of the planned quarter: HHS 7 of 28, Navy 2 of 24, DOJ 2
+of 3, ONR 0 of 0.
+
+**A note on the plan's labels.** The plan's "kept past plan" label covers any modification after the planned quarter
+that moves the end date more than 30 days past it, so it also catches 3 contracts that had already ended 4 to 10 months
+before the quarter and were later extended (`M0026424F0179`, `75H71124P00392`, `75H70519C00004`). Read literally, the
+plan's headline (kept past plan among ran to plan plus kept past plan) is 14 of 58. Those 3 were not live at the
+quarter, so the figures above report them separately: 11 of 55. Found in review (Codex, PR #3525).
 
 **Why 134 are unknown.** 128 are indefinite-delivery vehicles and blanket purchase agreements. USAspending leaves
 their period-of-performance end empty and records an ordering-period end instead, and the plan's rule reads only the
