@@ -77,6 +77,21 @@ describe('find_opportunities (live shape)', () => {
   });
 });
 
+describe('explicit availability states (Codex on #3539)', () => {
+  it('forecasts for an agency without coverage are unknown, not 0', () => {
+    const r = recordKeys('get_agency_forecasts', { forecasts: [], _meta: { degraded: false, coverage: 'unestablished', result_state: 'unavailable' } });
+    expect(countByHorizon(r)).toEqual({ forecasts: null });
+  });
+  it.each(['filter_not_applied', 'not_reported', 'partial'])('get_expiring_contracts with result_state %s is unknown, not 0', (state) => {
+    const r = recordKeys('get_expiring_contracts', { contracts: [], expiring_orders_in_window: [], unresolved_orders: [], _meta: { degraded: false, result_state: state } });
+    expect(r.answered).toEqual([]);
+    expect(countByHorizon(r).contracts).toBeNull();
+  });
+  it('a complete empty answer still counts 0', () => {
+    expect(countByHorizon(recordKeys('get_agency_forecasts', { forecasts: [], _meta: { degraded: false, coverage: 'ok', result_state: 'none_found' } }))).toEqual({ forecasts: 0 });
+  });
+});
+
 describe('get_expiring_contracts', () => {
   it('an order-only answer returns its orders, each once; vehicle rollups are not records (Codex on #3539)', () => {
     const order = { piid: 'FA850126F0047', contract_id: 'CONT_AWD_FA850126F0047_9700_FA850124D0005_9700', incumbent_uei: 'SMNWM6HN79X5', parent_vehicle_piid: 'FA850124D0005' };

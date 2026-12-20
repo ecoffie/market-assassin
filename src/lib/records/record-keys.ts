@@ -18,7 +18,9 @@
  *     counts procurements counts a reposted notice once;
  *   - a USAspending generated key (CONT_AWD_<piid>_<agency>_<parent piid>_<agency>) reduces to its own PIID;
  *   - a field whose name contains "uei" is never an identity;
- *   - a horizon whose status is not "grounded" is reported in `unknown`, never as zero rows.
+ *   - a horizon whose status is not "grounded"/"empty", or a section of a result whose `_meta` says it is incomplete
+ *     (degraded, result_state unavailable/partial/not_reported/filter_not_applied, coverage unestablished), is reported
+ *     in `unknown`, never as zero rows.
  *
  * Pure: no I/O. Tested on the live find_opportunities shape and on real tool code output
  * (record-keys.unit.test.ts).
@@ -62,6 +64,9 @@ const ROW_ARRAYS: Record<string, string[]> = {
   get_agency_forecasts: ['forecasts'],
   search_idv_contracts: ['idvs', 'contracts', 'results'],
 };
+
+/** result_state values (src/lib/mcp/result-contract.ts) that mean the answer is not complete. */
+const INCOMPLETE_STATES = new Set(['unavailable', 'partial', 'not_reported', 'filter_not_applied']);
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -136,8 +141,8 @@ export function recordKeys(tool: string, payload: unknown): RecordKeys {
     const award = isObj(p.award) ? p.award : isObj(p.announced_award) ? p.announced_award : null;
     const k = award ? rowKey(award) : null;
     if (k) { rows.push({ ...k, horizon: 'award' }); answered.push('award'); }
-    else if (meta.degraded === true || meta.announced_award_check === 'unavailable' || meta.result_state === 'unavailable'
-      || meta.result_state === 'partial' || (award && !k)) unknown.push('award');
+    else if (meta.degraded === true || meta.announced_award_check === 'unavailable' || INCOMPLETE_STATES.has(String(meta.result_state))
+      || (award && !k)) unknown.push('award');
     else answered.push('award');
     return { rows, answered, unknown };
   }
@@ -145,7 +150,10 @@ export function recordKeys(tool: string, payload: unknown): RecordKeys {
   const named = ROW_ARRAYS[tool];
   const arrays = named ?? Object.keys(p).filter((k) => Array.isArray(p[k]) && (p[k] as unknown[]).some(isObj));
   for (const name of arrays) rowsOf(p[name], name, rows);
-  if (meta.degraded === true && rows.length === 0) unknown.push('payload');
+  // The shared result contract (src/lib/mcp/result-contract.ts) says when an answer is not complete: then its sections
+  // are unknown (rows found are kept, but their count is not the whole answer), never answered.
+  const incomplete = meta.degraded === true || INCOMPLETE_STATES.has(String(meta.result_state)) || meta.coverage === 'unestablished';
+  if (incomplete) unknown.push(...(arrays.length ? arrays : ['payload']));
   else for (const name of arrays) if (Array.isArray(p[name])) answered.push(name);
   return { rows: named ? dedupe(rows) : rows, answered, unknown };
 }
