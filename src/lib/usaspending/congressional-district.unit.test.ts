@@ -67,3 +67,15 @@ describe('locationFiltersFor with a district', () => {
     expect(districtFilterKey('original')).toBe('district_original');
   });
 });
+
+describe('reported district codes', () => {
+  it('normalizes the forms USASpending stores', async () => {
+    const { normalizeReportedDistrict } = await import('./congressional-district');
+    expect(normalizeReportedDistrict('6')).toBe('06');
+    expect(normalizeReportedDistrict('06')).toBe('06');
+    expect(normalizeReportedDistrict('6.0')).toBe('06');
+    expect(normalizeReportedDistrict('00')).toBe('00');
+    expect(normalizeReportedDistrict('')).toBeNull();
+    expect(normalizeReportedDistrict('ZZ')).toBeNull();
+  });
+});

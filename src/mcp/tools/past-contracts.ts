@@ -15,7 +15,7 @@ import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agen
 import { officeRemainder, looksLikeOffice, resolveAwardingOffices } from '@/lib/usaspending/office-resolve';
 import type { IgnoredArg } from '@/lib/mcp/result-contract';
 import { normalizeStateCode, US_STATE_NAMES } from '@/lib/utils/us-states';
-import { parseCongressionalDistrict, type CongressionalDistrict, type DistrictBasis } from '@/lib/usaspending/congressional-district';
+import { districtMatchFor, parseCongressionalDistrict, type CongressionalDistrict, type DistrictBasis } from '@/lib/usaspending/congressional-district';
 import {
   ANNOUNCED_SOURCE_TAG,
   componentPatternsForAgency,
@@ -327,6 +327,23 @@ export async function searchPastContracts(
     }
   }
 
+  // Each row records the district it was SELECTED by (filter, basis, side) apart from the district the award
+  // REPORTS (the lines at the time of award). Under district_current they differ for redistricted locations
+  // (Codex live check on #3529, FY2025 NC-06 current: 40 rows reported 06, 9 reported 08, 1 reported 12).
+  let districtTally: { differs: number; same: number; unknown: number } | null = null;
+  if (district) {
+    const d = district;
+    const awards = res.awards.map((row) => ({ ...row, districtMatch: districtMatchFor(row, d, districtBasis, scope) }));
+    res = { ...res, awards };
+    districtTally = { differs: 0, same: 0, unknown: 0 };
+    for (const row of awards) {
+      const m = row.districtMatch;
+      if (m.differs === true) districtTally.differs++;
+      else if (m.differs === false) districtTally.same++;
+      else districtTally.unknown++;
+    }
+  }
+
   const grounded = res.awards.length > 0;
   const queried: Record<string, string | number | boolean> = {};
   for (const [k, v] of Object.entries({
@@ -359,6 +376,11 @@ export async function searchPastContracts(
       basis_meaning: districtBasis === 'current'
         ? "award locations mapped onto today's district lines"
         : 'the district reported on the award at the time',
+      // Over the returned rows: how many report a different district than the one searched (redistricted),
+      // the same one, or none / not knowable (side 'both'). Counts the page, not the whole market.
+      ...(districtTally
+        ? { returned_rows_reported_district: { differs_from_filter: districtTally.differs, same_as_filter: districtTally.same, not_reported_or_unknown: districtTally.unknown } }
+        : {}),
     };
   }
   if (input.naics) applied.naics = input.naics;
@@ -442,7 +464,7 @@ export async function searchPastContracts(
         recipient_state: 'source_or_empty',
         pop_state: 'place_of_performance_not_recipient_hq',
         note:
-          'naicsCode/pscCode/recipientState are USASpending source fields (empty when the API returns null). queriedNaics/queriedPsc are the filter you sent — not award evidence. popState / popCity are place of performance only; they do not establish recipient HQ. Empty popCity = not reported.',
+          'naicsCode/pscCode/recipientState are USASpending source fields (empty when the API returns null). queriedNaics/queriedPsc are the filter you sent — not award evidence. popState / popCity are place of performance only; they do not establish recipient HQ. Empty popCity = not reported. popCongressionalDistrictOriginal / recipientCongressionalDistrictOriginal are the districts reported on the award at the time (original lines), not today\'s; with a district filter, districtMatch.filter is the district searched.',
       },
     },
   };
@@ -460,7 +482,7 @@ export async function searchPastContracts(
       summary: res.degraded
         ? 'USASpending award search errored — retry; do not state there are no awards.'
         : grounded
-        ? `${autoWidened ? '(auto-widened to state_scope:"both" — the default place-of-performance scope returned 0) ' : ''}${res.totalIsCount && res.totalEstimate != null ? `${res.count} returned, of ${res.totalEstimate} matching` : `${res.count} awards returned; the matching total was not reported`} ${where} ${district ? `congressional district ${district.label}` : state ?? 'the filtered scope'}. Top: ${top.recipientName} — $${Math.round(top.awardAmount).toLocaleString()} (${top.agency}).`
+        ? `${districtTally?.differs ? `(${districtTally.differs} of ${res.awards.length} rows report a different district than ${district?.label} — redistricted; matched on today's lines) ` : ''}${autoWidened ? '(auto-widened to state_scope:"both" — the default place-of-performance scope returned 0) ' : ''}${res.totalIsCount && res.totalEstimate != null ? `${res.count} returned, of ${res.totalEstimate} matching` : `${res.count} awards returned; the matching total was not reported`} ${where} ${district ? `congressional district ${district.label}` : state ?? 'the filtered scope'}. Top: ${top.recipientName} — $${Math.round(top.awardAmount).toLocaleString()} (${top.agency}).`
         : announced?.awards.length
         ? `${announced.awards.length} recent award${announced.awards.length === 1 ? '' : 's'} in announced_awards (announced by DoD; not yet in the federal award record); present them as awards, with each amount as the announced value (often a ceiling), not money obligated.${hasPartialAnnounced ? ' Partial rows have unstated fields.' : ''}${modsNote}`
         : lag.applies
@@ -479,6 +501,11 @@ export async function searchPastContracts(
         ...(district
           ? [
               `District filter ${district.label} (${districtBasis === 'current' ? "today's lines" : 'lines at the time of award'}). An award with no district reported is not in these results; that is unknown, not zero. Do not total awardAmount into a district's yearly spend.`,
+              `Each row's districtMatch.filter is the district it was selected by; popCongressionalDistrictOriginal / recipientCongressionalDistrictOriginal are the districts REPORTED on the award at the time.${
+                districtBasis === 'current'
+                  ? ` Under today's lines they can differ after redistricting (districtMatch.differs = true${districtTally?.differs ? `; ${districtTally.differs} of ${res.awards.length} returned rows here` : ''}): the award counts toward ${district.label} as drawn now, even though it reported another district then. Say which basis a district figure uses, and never present a reported district as the district searched.`
+                  : ''
+              }`,
             ]
           : []),
       ],

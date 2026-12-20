@@ -89,16 +89,39 @@ export interface AwardRow {
   award_status?: 'current' | 'ended' | 'not_started' | 'unknown';
   /** Place of performance city (not recipient HQ). Empty when USASpending reports none. */
   popCity: string;
-  /** Place-of-performance congressional district as reported on the award. Present only when reported. */
-  popCongressionalDistrict?: string;
-  /** Recipient-address congressional district as reported. Present only when reported. */
-  recipientCongressionalDistrict?: string;
+  /**
+   * Place-of-performance district AS REPORTED ON THE AWARD (the lines in force at the time), two digits.
+   * Present only when reported. Under a district_current search this can differ from the district searched
+   * (redistricting): read `districtMatch` for the district the award was selected by.
+   */
+  popCongressionalDistrictOriginal?: string;
+  /** Recipient-address district as reported on the award (original lines). Present only when reported. */
+  recipientCongressionalDistrictOriginal?: string;
+  /** Set by search_past_contracts when a congressional_district filter selected this row. */
+  districtMatch?: DistrictMatch;
   awardType: string;
   generatedId: string;
   usaSpendingUrl: string;
   /** Exact filter the caller sent; not source evidence that the award carries this NAICS. */
   queriedNaics?: string;
   queriedPsc?: string;
+}
+
+/**
+ * How a row relates to the congressional_district filter that selected it. `filter` is the district the
+ * search matched on (on `basis` lines); `reported` is the district reported on the award at the time, on the
+ * matched side. They differ when the award's location was redistricted (basis 'current').
+ */
+export interface DistrictMatch {
+  /** The district searched, e.g. "NC-06". */
+  filter: string;
+  basis: DistrictBasis;
+  /** Side the district was matched on. With 'both' the matching side is not known per row. */
+  side: StateScope;
+  /** Two-digit district reported on the award for that side (original lines); null when not reported or side is 'both'. */
+  reported: string | null;
+  /** true: reported differs from filter (redistricted). false: same. null: not reported, or side 'both'. */
+  differs: boolean | null;
 }
 
 export interface AwardsByLocationResult {
@@ -247,8 +270,8 @@ export function mapAwardRow(
     popState: awardPopState(c),
     award_status: awardRowStatus((c['Start Date'] as string) || null, (c['End Date'] as string) || null),
     popCity: awardPopCity(c),
-    ...(awardPopDistrict(c) ? { popCongressionalDistrict: awardPopDistrict(c) } : {}),
-    ...(awardRecipientDistrict(c) ? { recipientCongressionalDistrict: awardRecipientDistrict(c) } : {}),
+    ...(awardPopDistrict(c) ? { popCongressionalDistrictOriginal: awardPopDistrict(c) } : {}),
+    ...(awardRecipientDistrict(c) ? { recipientCongressionalDistrictOriginal: awardRecipientDistrict(c) } : {}),
     awardType: (c['Contract Award Type'] as string) || '',
     generatedId: gid,
     usaSpendingUrl: gid

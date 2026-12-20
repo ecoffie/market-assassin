@@ -72,3 +72,51 @@ describe('congressional_district', () => {
     expect(r.meta).toMatchObject({ state: 'not_checked', reason: 'district_filter' });
   });
 });
+
+/**
+ * Regression (Codex live review of #3529, FY2025): a district_current NC-06 search returned awards reporting
+ * district 06 (40), 08 (9) and 12 (1). The reported code is the district at the time of the award; the row
+ * must keep the searched district separately and flag the difference, never relabel it.
+ */
+describe('redistricted awards under district_current', () => {
+  const row = (id: string, reported?: string) => ({
+    awardId: id, recipientName: `R${id}`, awardAmount: 1_000_000, agency: 'DOD', popState: 'NC', generatedId: id,
+    ...(reported !== undefined ? { popCongressionalDistrictOriginal: reported } : {}),
+  });
+  const page = (rows: unknown[]) => ({ awards: rows, count: rows.length, totalEstimate: rows.length, totalIsCount: true, degraded: false, requestsFired: 1 });
+
+  it('keeps the searched district apart from the reported one and counts the differences', async () => {
+    searchMock.mockResolvedValue(page([row('A', '06'), row('B', '08'), row('C', '12'), row('D', '6'), row('E')]));
+    const r = await searchPastContracts({ congressional_district: 'NC-06' });
+    const m = Object.fromEntries(r.awards.map((a) => [a.awardId, a.districtMatch]));
+    expect(m.A).toEqual({ filter: 'NC-06', basis: 'current', side: 'pop', reported: '06', differs: false });
+    expect(m.B).toMatchObject({ filter: 'NC-06', reported: '08', differs: true });
+    expect(m.C).toMatchObject({ filter: 'NC-06', reported: '12', differs: true });
+    expect(m.D).toMatchObject({ reported: '06', differs: false }); // "6" as reported is district 06
+    expect(m.E).toMatchObject({ reported: null, differs: null }); // not reported: unknown, never assumed
+    // The reported code itself is untouched: it is the district at the time of the award.
+    expect(r.awards.find((a) => a.awardId === 'B')?.popCongressionalDistrictOriginal).toBe('08');
+    expect((r._meta.applied_filters?.congressional_district as Record<string, unknown>).returned_rows_reported_district)
+      .toEqual({ differs_from_filter: 2, same_as_filter: 2, not_reported_or_unknown: 1 });
+    expect(r._ai_hint?.summary).toContain('2 of 5 rows report a different district than NC-06');
+    expect(r._ai_hint?.key_caveats.join(' ')).toContain('never present a reported district as the district searched');
+  });
+
+  it('recipient side compares the recipient district', async () => {
+    searchMock.mockResolvedValue(page([{ ...row('A'), recipientCongressionalDistrictOriginal: '08' }]));
+    const r = await searchPastContracts({ congressional_district: 'NC-06', state_scope: 'recipient' });
+    expect(r.awards[0].districtMatch).toMatchObject({ side: 'recipient', reported: '08', differs: true });
+  });
+
+  it('side "both" cannot know which side matched, so differs is null', async () => {
+    searchMock.mockResolvedValue(page([row('A', '08')]));
+    const r = await searchPastContracts({ congressional_district: 'NC-06', state_scope: 'both' });
+    expect(r.awards[0].districtMatch).toMatchObject({ side: 'both', reported: null, differs: null });
+  });
+
+  it('no district filter → no districtMatch on rows', async () => {
+    searchMock.mockResolvedValue(page([row('A', '08')]));
+    const r = await searchPastContracts({ state: 'NC' });
+    expect(r.awards[0].districtMatch).toBeUndefined();
+  });
+});

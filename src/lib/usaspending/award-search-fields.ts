@@ -48,14 +48,16 @@ export function awardPopCity(r: Row): string {
 }
 
 /**
- * Congressional district of the place of performance, as USASpending reports it on the location object
- * (`congressional_code`). Empty when not reported — never derived from the query filter.
+ * Congressional district of the place of performance AS REPORTED ON THE AWARD (`congressional_code` on the
+ * location object) — the district at the time of the award, NOT remapped to today's lines. Measured live
+ * (Codex review of #3529, FY2025): a `district_current` NC-06 search returned awards reporting 06 (40), 08 (9)
+ * and 12 (1). Empty when not reported — never derived from the query filter.
  */
 export function awardPopDistrict(r: Row): string {
   return str(obj(r['Primary Place of Performance'])?.congressional_code);
 }
 
-/** Congressional district of the recipient's address (HQ), as reported. Empty when not reported. */
+/** Congressional district of the recipient's address (HQ) as reported on the award (original lines). Empty when not reported. */
 export function awardRecipientDistrict(r: Row): string {
   return str(obj(r['Recipient Location'])?.congressional_code);
 }

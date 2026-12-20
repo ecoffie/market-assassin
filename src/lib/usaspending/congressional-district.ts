@@ -85,3 +85,31 @@ export function parseCongressionalDistrict(raw: string | undefined | null, state
 export function districtFilterKey(basis: DistrictBasis): 'district_current' | 'district_original' {
   return basis === 'original' ? 'district_original' : 'district_current';
 }
+
+/**
+ * A district code as USASpending reports it on an award ("6", "06", "6.0", "00") → two digits, or null when
+ * empty or not a district number. Used only to COMPARE a reported code with the searched one.
+ */
+export function normalizeReportedDistrict(raw: string | null | undefined): string | null {
+  const t = String(raw ?? '').trim();
+  if (!t) return null;
+  const n = Number(t);
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0 || n > 99) return null;
+  return String(n).padStart(2, '0');
+}
+
+/**
+ * The per-row record of how a congressional_district filter relates to what the award reports.
+ * The award's own district (`congressional_code`) is the one in force at the time of the award; a
+ * district_current search maps locations onto today's lines, so the two can differ after redistricting.
+ */
+export function districtMatchFor(
+  row: { popCongressionalDistrictOriginal?: string; recipientCongressionalDistrictOriginal?: string },
+  searched: CongressionalDistrict,
+  basis: DistrictBasis,
+  side: 'pop' | 'recipient' | 'both',
+): { filter: string; basis: DistrictBasis; side: 'pop' | 'recipient' | 'both'; reported: string | null; differs: boolean | null } {
+  const raw = side === 'pop' ? row.popCongressionalDistrictOriginal : side === 'recipient' ? row.recipientCongressionalDistrictOriginal : undefined;
+  const reported = side === 'both' ? null : normalizeReportedDistrict(raw);
+  return { filter: searched.label, basis, side, reported, differs: reported === null ? null : reported !== searched.district };
+}
