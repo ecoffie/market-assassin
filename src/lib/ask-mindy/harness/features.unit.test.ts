@@ -199,6 +199,17 @@ describe('harness arm features', () => {
       expect(thinRequirements(requirementsForV2(AP1).requirements, [find, FULL[2], FULL[3]]).map((x) => x.id)).not.toContain('open');
     });
 
+    it('one open notice with both a notice id and a solicitation number counts once', () => {
+      const find = { tool: 'find_opportunities', result_excerpt: JSON.stringify({ horizons: { open_now: { items: [{ notice_id: 'b'.repeat(32), solicitation_number: 'W9126G27RA009' }] }, coming_back: { items: [{ piid: 'W9115123D0003' }, { piid: 'W9115123D0005' }] } } }) };
+      expect(thinRequirements(requirementsForV2(AP1).requirements, [find, FULL[2], FULL[3]]).map((x) => x.id)).toContain('open');
+    });
+
+    it('the same notice in two searches counts once', () => {
+      const a = { tool: 'find_opportunities', result_excerpt: JSON.stringify({ horizons: { open_now: { items: [{ notice_id: 'c'.repeat(32), solicitation_number: 'W9126G27RA009' }] }, coming_back: { items: [{ piid: 'W9115123D0003' }, { piid: 'W9115123D0005' }] } } }) };
+      const b = { tool: 'search_sam_opportunities', result_excerpt: JSON.stringify({ results: [{ noticeId: 'c'.repeat(32), solicitationNumber: 'W9126G27RA009' }] }) };
+      expect(thinRequirements(requirementsForV2(AP1).requirements, [a, b, FULL[2], FULL[3]]).map((x) => x.id)).toContain('open');
+    });
+
     it('a 12-character PIID in a table next to "(no UEI)" is still a record', () => {
       expect(recordIdsIn('| Acme (no UEI) | 47QTCA20D001 |')).toEqual(['47QTCA20D001']);
     });

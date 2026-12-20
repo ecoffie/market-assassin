@@ -87,25 +87,42 @@ export const THIN_AT = 1;
  * The part of a result that answers one requirement. find_opportunities returns every horizon in one payload, so open
  * notices count only horizons.open_now and recompetes only horizons.coming_back (Codex + Neon review of #3534).
  */
-function resultFor(reqId: string, c: ToolCallEvidence): string {
+function resultFor(reqId: string, c: ToolCallEvidence): string[] {
   let data: unknown;
-  try { data = JSON.parse(c.result_excerpt); } catch { return c.result_excerpt; /* not JSON: count the whole result */ }
+  try { data = JSON.parse(c.result_excerpt); } catch { return rowKeys(c.result_excerpt); /* not JSON: count the whole result */ }
   if (c.tool === 'find_opportunities' && (reqId === 'open' || reqId === 'recompete')) {
     const h = (data as { horizons?: Record<string, unknown> } | null)?.horizons;
     if (h && typeof h === 'object') data = h[reqId === 'open' ? 'open_now' : 'coming_back'] ?? null;
   }
-  // An award key (generatedId, usaSpendingUrl) also names the parent vehicle; a row counts once, by its own fields (Codex).
-  return JSON.stringify(withoutNested(data)).replace(AWARD_KEY, ' ');
+  const keys: string[] = [];
+  const rest = noticeRows(withoutNested(data), keys);
+  return [...keys, ...rowKeys(JSON.stringify(rest))];
 }
 const AWARD_KEY = /CONT_(?:AWD|IDV)_[A-Za-z0-9_-]+/g;
 
 /**
- * One key per search row: its contract or solicitation number, or its SAM notice id when it has no number
- * (find_opportunities rows with a null solicitation_number still count; Codex review of #3534).
+ * One key per search row: its contract or solicitation number. An award key (generatedId, usaSpendingUrl) also names
+ * the parent vehicle, so it never counts (Codex).
  */
-const NOTICE_ID = /"(?:notice_id|noticeId)"\s*:\s*"([^"]+)"/g;
 function rowKeys(text: string): string[] {
-  return [...recordIdsIn(text).map(compact), ...[...text.matchAll(NOTICE_ID)].map((m) => `notice:${m[1].toLowerCase()}`)];
+  return recordIdsIn(text.replace(AWARD_KEY, ' ')).map(compact);
+}
+
+/**
+ * A SAM notice row (it has notice_id) counts once: by its solicitation number when it has one, else by its notice id
+ * (Codex review of #3534). Its key goes in `keys` and the row is taken out of what is counted afterwards.
+ */
+function noticeRows(v: unknown, keys: string[]): unknown {
+  if (Array.isArray(v)) return v.map((x) => noticeRows(x, keys));
+  if (!v || typeof v !== 'object') return v;
+  const o = v as Record<string, unknown>;
+  const nid = o.notice_id ?? o.noticeId;
+  if (typeof nid === 'string' && nid) {
+    const own = Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'notice_id' && k !== 'noticeId'));
+    keys.push(rowKeys(JSON.stringify(own))[0] ?? `notice:${nid.toLowerCase()}`);
+    return null;
+  }
+  return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, noticeRows(x, keys)]));
 }
 
 /** Rows only: status checks, successors, parents and candidates nested in a row are not search hits (Codex review of #3534). */
@@ -127,7 +144,7 @@ export function thinRequirements(reqs: Req[], calls: ToolCallEvidence[]): Req[] 
     const used = ok(calls).filter((c) => req.tools.includes(c.tool) && list.has(c.tool));
     if (!used.length) return false;
     if (used.some((c, i) => used.findIndex((x) => x.tool === c.tool) !== i)) return false;
-    return new Set(used.flatMap((c) => rowKeys(resultFor(req.id, c)))).size <= THIN_AT;
+    return new Set(used.flatMap((c) => resultFor(req.id, c))).size <= THIN_AT;
   });
 }
 
