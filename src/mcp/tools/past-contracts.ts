@@ -15,6 +15,7 @@ import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agen
 import { officeRemainder, looksLikeOffice, resolveAwardingOffices } from '@/lib/usaspending/office-resolve';
 import type { IgnoredArg } from '@/lib/mcp/result-contract';
 import { normalizeStateCode, US_STATE_NAMES } from '@/lib/utils/us-states';
+import { parseCongressionalDistrict, type CongressionalDistrict, type DistrictBasis } from '@/lib/usaspending/congressional-district';
 import {
   ANNOUNCED_SOURCE_TAG,
   componentPatternsForAgency,
@@ -31,6 +32,13 @@ export interface PastContractsToolInput {
   state?: string;
   /** 'pop' (place of performance, default) | 'recipient' (HQ) | 'both' (union). */
   state_scope?: StateScope;
+  /**
+   * Congressional district, e.g. "MS-02", "MS02", "TX-33", "AK-AL"; or "02" together with `state`.
+   * Matched on the same side as state_scope (place of performance by default). Sets the state.
+   */
+  congressional_district?: string;
+  /** 'current' = today's district lines (default); 'original' = the district reported at the time of the award. */
+  district_basis?: DistrictBasis;
   naics?: string;
   psc?: string;
   agency?: string;
@@ -175,6 +183,8 @@ export async function announcedAwardsForWindow(
   source: DodAwardsSource | null,
 ): Promise<{ awards: AnnouncedAward[]; meta: NonNullable<PastContractsToolResult['_meta']['announced_awards']> }> {
   if (input.naics || input.psc) return { awards: [], meta: { state: 'not_checked', count: null, reason: 'naics_or_psc_filter' } };
+  // DoD announcements state a city and state, never a congressional district: a district query cannot be applied.
+  if (input.congressional_district) return { awards: [], meta: { state: 'not_checked', count: null, reason: 'district_filter' } };
   const comp = componentPatternsForAgency(input.agency);
   if (comp.kind === 'unmapped') return { awards: [], meta: { state: 'not_checked', count: null, reason: 'agency_not_mapped' } };
   const from = input.date_from && input.date_from.slice(0, 10) > input.lag_from ? input.date_from.slice(0, 10) : input.lag_from;
@@ -210,11 +220,28 @@ export async function searchPastContracts(
 ): Promise<PastContractsToolResult> {
   const requestedScope: StateScope = input.state_scope ?? 'pop';
   // Accept "Florida" or "FL"; drop an unrecognized value rather than filter on junk.
-  const state = input.state ? normalizeStateCode(input.state) ?? undefined : undefined;
+  let state = input.state ? normalizeStateCode(input.state) ?? undefined : undefined;
   const ignored: IgnoredArg[] = [];
   if (input.state && !state) {
     ignored.push({ arg: 'state', value: String(input.state), reason: 'invalid_value', detail: 'not a recognized US state; no state filter was applied' });
   }
+  // Congressional district: parsed to (state, two-digit code). The district's own state wins over a
+  // conflicting `state` (the narrower filter), and the conflict is reported, never merged silently.
+  const districtBasis: DistrictBasis = input.district_basis === 'original' ? 'original' : 'current';
+  let district: CongressionalDistrict | undefined;
+  if (input.congressional_district) {
+    const parsed = parseCongressionalDistrict(input.congressional_district, state ?? null);
+    if (!parsed.ok) {
+      ignored.push({ arg: 'congressional_district', value: String(input.congressional_district), reason: 'invalid_value', detail: `${parsed.reason}; no district filter was applied` });
+    } else {
+      district = parsed.value;
+      if (state && state !== district.state) {
+        ignored.push({ arg: 'state', value: String(input.state), reason: 'invalid_value', detail: `conflicts with congressional_district ${district.label}; the district's state ${district.state} was used` });
+      }
+      state = district.state;
+    }
+  }
+  const districtOpts = district ? { district: district.district, districtBasis } : {};
   const keyword = typeof input.keyword === 'string' && input.keyword.trim() ? input.keyword.trim() : undefined;
   const piidPrefix = input.piid_prefix ? normalizePiidPrefix(input.piid_prefix) ?? undefined : undefined;
   if (input.piid_prefix && !piidPrefix) {
@@ -246,7 +273,7 @@ export async function searchPastContracts(
         // Try each candidate code (most offices have one contracting code); keep the first with awards.
         for (const o of r.offices) {
           const probe = await searchAwardsByLocation({
-            state, stateScope: requestedScope, naics: input.naics, psc: input.psc, agency: input.agency, recipient: input.recipient,
+            state, stateScope: requestedScope, ...districtOpts, naics: input.naics, psc: input.psc, agency: input.agency, recipient: input.recipient,
             minValue: input.min_value, dateFrom: input.date_from, dateTo: input.date_to, includeIdv: input.include_idv, limit: 1,
             keyword, piidPrefix: normalizePiidPrefix(o.code) ?? undefined,
           });
@@ -262,7 +289,7 @@ export async function searchPastContracts(
   const effectivePrefix = piidPrefix ?? officePrefix;
 
   const runSearch = (stateScope: StateScope) => searchAwardsByLocation({
-    state, stateScope,
+    state, stateScope, ...districtOpts,
     naics: input.naics, psc: input.psc, agency: input.agency, recipient: input.recipient,
     minValue: input.min_value, dateFrom: input.date_from, dateTo: input.date_to,
     includeIdv: input.include_idv, limit: input.limit,
@@ -292,7 +319,7 @@ export async function searchPastContracts(
   if (keyword && res.awards.length === 0 && !res.degraded) {
     for (const variant of keywordVariants(keyword, input.agency).slice(0, 2)) {
       const retry = await searchAwardsByLocation({
-        state, stateScope: scope, naics: input.naics, psc: input.psc, agency: input.agency, recipient: input.recipient,
+        state, stateScope: scope, ...districtOpts, naics: input.naics, psc: input.psc, agency: input.agency, recipient: input.recipient,
         minValue: input.min_value, dateFrom: input.date_from, dateTo: input.date_to, includeIdv: input.include_idv, limit: input.limit,
         keyword: variant, piidPrefix: effectivePrefix,
       });
@@ -316,10 +343,24 @@ export async function searchPastContracts(
 
   if (keyword) queried.keyword = keyword;
   if (piidPrefix) queried.piid_prefix = piidPrefix;
+  if (district) {
+    queried.congressional_district = district.label;
+    queried.district_basis = districtBasis;
+  }
 
   // Everything that shaped the query, as sent (P1 result contract).
   const applied: Record<string, unknown> = {};
   if (state) applied.state = { value: state, scope };
+  if (district) {
+    applied.congressional_district = {
+      value: district.label,
+      scope,
+      basis: districtBasis,
+      basis_meaning: districtBasis === 'current'
+        ? "award locations mapped onto today's district lines"
+        : 'the district reported on the award at the time',
+    };
+  }
   if (input.naics) applied.naics = input.naics;
   if (input.psc) applied.psc = String(input.psc).trim().toUpperCase();
   if (input.agency) applied.agency = usaSpendingAwardingAgencyFilter(input.agency);
@@ -358,7 +399,7 @@ export async function searchPastContracts(
     else if (res.awards.length) announced = { awards: [], meta: { state: 'not_checked', count: null, reason: 'usaspending_has_results' } };
     else {
       announced = await announcedAwardsForWindow(
-        { ...input, state_code: state, piid_prefix_normalized: effectivePrefix, lag_from: lag.dod_complete_through, announced_state_scope: requestedScope },
+        { ...input, congressional_district: district?.label, state_code: state, piid_prefix_normalized: effectivePrefix, lag_from: lag.dod_complete_through, announced_state_scope: requestedScope },
         opts.announcedSource !== undefined ? opts.announcedSource : defaultDodAwardsSource(),
       );
     }
@@ -419,7 +460,7 @@ export async function searchPastContracts(
       summary: res.degraded
         ? 'USASpending award search errored — retry; do not state there are no awards.'
         : grounded
-        ? `${autoWidened ? '(auto-widened to state_scope:"both" — the default place-of-performance scope returned 0) ' : ''}${res.totalIsCount && res.totalEstimate != null ? `${res.count} returned, of ${res.totalEstimate} matching` : `${res.count} awards returned; the matching total was not reported`} ${where} ${state ?? 'the filtered scope'}. Top: ${top.recipientName} — $${Math.round(top.awardAmount).toLocaleString()} (${top.agency}).`
+        ? `${autoWidened ? '(auto-widened to state_scope:"both" — the default place-of-performance scope returned 0) ' : ''}${res.totalIsCount && res.totalEstimate != null ? `${res.count} returned, of ${res.totalEstimate} matching` : `${res.count} awards returned; the matching total was not reported`} ${where} ${district ? `congressional district ${district.label}` : state ?? 'the filtered scope'}. Top: ${top.recipientName} — $${Math.round(top.awardAmount).toLocaleString()} (${top.agency}).`
         : announced?.awards.length
         ? `${announced.awards.length} recent award${announced.awards.length === 1 ? '' : 's'} in announced_awards (announced by DoD; not yet in the federal award record); present them as awards, with each amount as the announced value (often a ceiling), not money obligated.${hasPartialAnnounced ? ' Partial rows have unstated fields.' : ''}${modsNote}`
         : lag.applies
@@ -435,6 +476,11 @@ export async function searchPastContracts(
         'These are AWARDED contracts (past), not open solicitations. For open opportunities use search_sam_opportunities.',
         'awardAmount is the award’s LIFETIME total — NOT annual, and NOT scoped by date_from/date_to. The identical amount comes back in every window (measured), so summing these for a yearly figure double-counts. For per-fiscal-year flows use get_recipient_annual_obligations.',
         'date_from/date_to select which awards return, by transaction activity — an award whose period of performance already ENDED can still appear in a later window.',
+        ...(district
+          ? [
+              `District filter ${district.label} (${districtBasis === 'current' ? "today's lines" : 'lines at the time of award'}). An award with no district reported is not in these results; that is unknown, not zero. Do not total awardAmount into a district's yearly spend.`,
+            ]
+          : []),
       ],
     };
   }

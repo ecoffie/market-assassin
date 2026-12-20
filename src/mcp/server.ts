@@ -883,6 +883,8 @@ server.registerTool(
     inputSchema: {
       state: z.string().optional().describe('State — full name ("Florida") or 2-letter code ("FL").'),
       state_scope: z.enum(['pop', 'recipient', 'both']).optional().describe('Which location to match (default "pop").'),
+      congressional_district: z.string().optional().describe('Congressional district, e.g. "MS-02", "AK-AL"; or "02" with state. Same side as state_scope.'),
+      district_basis: z.enum(['current', 'original']).optional().describe('"current" (default) = today\'s district lines; "original" = district reported at the time of award.'),
       naics: z.string().optional().describe('NAICS — 6-digit exact or 2-5 digit prefix.'),
       psc: z.string().optional().describe('Product/Service Code.'),
       agency: z.string().optional().describe('Awarding agency name (military departments matched as sub-tier).'),
@@ -897,8 +899,8 @@ server.registerTool(
       include_status: z.boolean().optional().describe('Also return status_checks (active/expired, days to end, likely successor) for the top 3 matches.'),
     },
   },
-  async ({ state, state_scope, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status }) => {
-    const result = await searchPastContracts({ state, state_scope, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status });
+  async ({ state, state_scope, congressional_district, district_basis, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status }) => {
+    const result = await searchPastContracts({ state, state_scope, congressional_district, district_basis, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status });
     annotateLag('search_past_contracts', result, { state, naics, psc, agency, recipient, date_from, date_to });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },

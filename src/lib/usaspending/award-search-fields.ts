@@ -46,3 +46,16 @@ export function awardPopState(r: Row): string {
 export function awardPopCity(r: Row): string {
   return str(obj(r['Primary Place of Performance'])?.city_name);
 }
+
+/**
+ * Congressional district of the place of performance, as USASpending reports it on the location object
+ * (`congressional_code`). Empty when not reported — never derived from the query filter.
+ */
+export function awardPopDistrict(r: Row): string {
+  return str(obj(r['Primary Place of Performance'])?.congressional_code);
+}
+
+/** Congressional district of the recipient's address (HQ), as reported. Empty when not reported. */
+export function awardRecipientDistrict(r: Row): string {
+  return str(obj(r['Recipient Location'])?.congressional_code);
+}

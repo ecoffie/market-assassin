@@ -16,7 +16,8 @@
  */
 
 import { awardRowStatus } from '@/lib/usaspending/award-status';
-import { AWARD_SEARCH_NESTED_FIELDS, awardNaics, awardPopCity, awardPopState, awardPsc, awardRecipientState } from '@/lib/usaspending/award-search-fields';
+import { AWARD_SEARCH_NESTED_FIELDS, awardNaics, awardPopCity, awardPopDistrict, awardPopState, awardPsc, awardRecipientDistrict, awardRecipientState } from '@/lib/usaspending/award-search-fields';
+import { districtFilterKey, type DistrictBasis } from '@/lib/usaspending/congressional-district';
 import { isoDay } from '@/lib/usaspending/freshness';
 import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
 import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agency-filter';
@@ -31,6 +32,14 @@ export type StateScope = 'pop' | 'recipient' | 'both';
 export interface AwardsByLocationOptions {
   state?: string;                 // 2-letter code (normalized upstream)
   stateScope?: StateScope;        // default 'pop'
+  /**
+   * Two-digit congressional district inside `state` ("02", "00" at-large), parsed upstream by
+   * parseCongressionalDistrict. Applied to the same scope as the state (pop / recipient / both).
+   * Ignored without a state (USASpending rejects a district without one).
+   */
+  district?: string;
+  /** 'current' (today's lines, default) or 'original' (the district reported at the time). */
+  districtBasis?: DistrictBasis;
   naics?: string;                 // 6-digit exact or 2-5 digit prefix
   psc?: string;
   agency?: string;                // awarding agency name (military departments map to sub-tier)
@@ -80,6 +89,10 @@ export interface AwardRow {
   award_status?: 'current' | 'ended' | 'not_started' | 'unknown';
   /** Place of performance city (not recipient HQ). Empty when USASpending reports none. */
   popCity: string;
+  /** Place-of-performance congressional district as reported on the award. Present only when reported. */
+  popCongressionalDistrict?: string;
+  /** Recipient-address congressional district as reported. Present only when reported. */
+  recipientCongressionalDistrict?: string;
   awardType: string;
   generatedId: string;
   usaSpendingUrl: string;
@@ -234,6 +247,8 @@ export function mapAwardRow(
     popState: awardPopState(c),
     award_status: awardRowStatus((c['Start Date'] as string) || null, (c['End Date'] as string) || null),
     popCity: awardPopCity(c),
+    ...(awardPopDistrict(c) ? { popCongressionalDistrict: awardPopDistrict(c) } : {}),
+    ...(awardRecipientDistrict(c) ? { recipientCongressionalDistrict: awardRecipientDistrict(c) } : {}),
     awardType: (c['Contract Award Type'] as string) || '',
     generatedId: gid,
     usaSpendingUrl: gid
@@ -354,10 +369,18 @@ async function fireOne(
   return { rows: kept, total: null, countIsExact: false, ok: true, scanned, truncated: more };
 }
 
-function locationFiltersFor(state: string | undefined, scope: StateScope): (Record<string, unknown> | null)[] {
+export function locationFiltersFor(
+  state: string | undefined,
+  scope: StateScope,
+  district?: string,
+  basis: DistrictBasis = 'current',
+): (Record<string, unknown> | null)[] {
   if (!state) return [null];
-  const pop = { place_of_performance_locations: [{ country: 'USA', state }] };
-  const rec = { recipient_locations: [{ country: 'USA', state }] };
+  // One district key per location object: USASpending rejects district_current + district_original together.
+  const loc: Record<string, string> = { country: 'USA', state };
+  if (district) loc[districtFilterKey(basis)] = district;
+  const pop = { place_of_performance_locations: [{ ...loc }] };
+  const rec = { recipient_locations: [{ ...loc }] };
   if (scope === 'recipient') return [rec];
   if (scope === 'both') return [pop, rec];
   return [pop];
@@ -376,7 +399,8 @@ export async function searchAwardsByLocation(opts: AwardsByLocationOptions = {})
   const groups: string[][] = opts.includeIdv
     ? [[...CONTRACT_CODES], [...IDV_CODES]]
     : [[...CONTRACT_CODES]];
-  const locFilters = locationFiltersFor(state, scope);
+  const district = state ? opts.district?.trim() || undefined : undefined;
+  const locFilters = locationFiltersFor(state, scope, district, opts.districtBasis ?? 'current');
 
   // Cartesian product of (award-type group × location filter). Fetch `limit`
   // from each so the merged top-N is complete after sorting.
