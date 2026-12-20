@@ -229,6 +229,12 @@ export const BQ_TABLES = {
   // the whole 63M-row table — these clustered-by-key tables scan ~MB instead.
   piidLookup: `\`${PROJECT_ID}.${DATASET}.piid_lookup\``,
   awardDetailLookup: `\`${PROJECT_ID}.${DATASET}.award_detail_lookup\``,
+  // Congressional district profile (tasks/district-profile/). award_district_facts holds the
+  // districts and business-type facts per transaction; district_annual / district_top are the
+  // clustered rollups the profile reads at request time (~MB per district).
+  awardDistrictFacts: `\`${PROJECT_ID}.${DATASET}.award_district_facts\``,
+  districtAnnual: `\`${PROJECT_ID}.${DATASET}.district_annual\``,
+  districtTop: `\`${PROJECT_ID}.${DATASET}.district_top\``,
 } as const;
 
 export interface BqQueryParams {

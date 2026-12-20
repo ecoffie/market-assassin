@@ -50,6 +50,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { bqQuery, BQ_TABLES } from '@/lib/bigquery/client';
+import { runDistrictFactsMerge } from '@/lib/district-profile/facts-ingest';
 import { runCompletenessGate } from '@/lib/awards-ingest/completeness-gate-run';
 import { classifyIngestFailure, preflightBigQueryCredentials } from '@/lib/bigquery/credential-error';
 import {
@@ -449,6 +450,16 @@ async function main() {
 
     const after = await currentWatermark();
     log(`MERGE complete. Awards source max is now ${after} (was ${watermark}). Loaded ~${totalRows} transactions.`);
+
+    // DISTRICT FACTS (tasks/district-profile): the same staged rows → award_district_facts on txn_id.
+    // A no-op until that table exists; a failure is logged and never undoes or fails the awards MERGE.
+    runDistrictFactsMerge({
+      run: (bqArgs, stdin) => execFileSync('bq', bqArgs, { input: stdin, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }),
+      log,
+      project: PROJECT,
+      dataset: DATASET,
+      stagingTable: STAGING_TABLE,
+    });
 
     // ADVANCEMENT RECORD (2026-11-29, src/lib/awards-ingest/advancement.ts): what this run actually changed, written
     // BEFORE the gates below so a run that later fails still records it. check-data-freshness alerts on zero

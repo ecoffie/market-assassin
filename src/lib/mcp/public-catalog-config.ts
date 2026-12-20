@@ -131,6 +131,10 @@ export const HIDDEN_FROM_PUBLIC_MCP: Readonly<Record<string, HiddenToolEntry>> =
     decision: 'hide',
     reason: 'Ask Mindy only (Phase 1 R4). Not yet reviewed for public MCP availability or pricing.',
   },
+  get_district_contracting_profile: {
+    decision: 'hide',
+    reason: 'Ask Mindy only (district profile, 2026-12-20). Not yet reviewed for public MCP availability or pricing.',
+  },
   get_vehicle_spend_mix: {
     decision: 'hide',
     reason: 'Ask Mindy only (Phase 1 R9). Not yet reviewed for public MCP availability or pricing.',
