@@ -37,16 +37,35 @@ function envValue(name: string): string {
 }
 
 const APP = 'mindy-merge-gate';
-const run = (summary: string, completed_at: string | null, slug = APP, status = 'completed') => ({
+/** A merge-gate check run. LOW and MEDIUM pass when green; HIGH and ERIC_ONLY are failures here. */
+const run = (summary: string, completed_at: string | null, slug = APP, status = 'completed', conclusion: string | null = /^(LOW|MEDIUM):/.test(summary) ? 'success' : 'failure') => ({
   app: { slug },
   status,
-  conclusion: 'failure',
+  conclusion: status === 'completed' ? conclusion : null,
   completed_at,
   output: { summary },
 });
 
-/** Every PR is open, non-draft, mergeable, with green verify and no database files. */
-const cases: Record<number, { runs: unknown[]; expect: 'merge' | 'wait'; why: string }> = {
+const TIER_WAIT = 'merge-gate tier is not LOW or MEDIUM';
+const page = (n: number, from = 0, extra: string[] = []) => [
+  ...Array.from({ length: n - extra.length }, (_, i) => ({ filename: `src/lib/f${from + i}.ts` })),
+  ...extra.map((filename) => ({ filename })),
+];
+
+interface Case {
+  runs: unknown[];
+  expect: 'merge' | 'wait';
+  why: string;
+  /** The log line a waiting PR must print. */
+  wait?: string;
+  labels?: string[];
+  /** changed_files the PR reports, and the files API pages (default: one file, no database). */
+  changedFiles?: number;
+  pages?: unknown[][];
+}
+
+/** Every PR is open, non-draft, mergeable, with green verify and no database files unless a case says so. */
+const cases: Record<number, Case> = {
   101: { runs: [run('LOW: verify green', '2025-06-01T10:00:00Z')], expect: 'merge', why: 'LOW' },
   102: { runs: [run('MEDIUM: verify green', '2025-06-01T10:00:00Z')], expect: 'merge', why: 'MEDIUM' },
   103: { runs: [run('HIGH: no owner approval', '2025-06-01T10:00:00Z')], expect: 'wait', why: 'HIGH' },
@@ -74,6 +93,49 @@ const cases: Record<number, { runs: unknown[]; expect: 'merge' | 'wait'; why: st
     expect: 'wait',
     why: 'a re-run on the same head is still in progress after an earlier LOW',
   },
+  112: {
+    runs: [run('MEDIUM: CHANGES_REQUESTED by a reviewer on this head', '2025-06-01T10:00:00Z', APP, 'completed', 'failure')],
+    expect: 'wait',
+    wait: 'merge-gate did not pass',
+    why: 'a MEDIUM merge-gate that failed (unresolved changes requested)',
+  },
+  113: {
+    runs: [run('LOW: verify green', '2025-06-01T10:00:00Z', APP, 'completed', null)],
+    expect: 'wait',
+    wait: 'merge-gate did not pass',
+    why: 'a LOW merge-gate with no conclusion',
+  },
+  114: {
+    runs: [run('LOW: verify green', '2025-06-01T10:00:00Z')],
+    labels: ['lane:data', 'no-auto-merge'],
+    expect: 'wait',
+    wait: 'labelled no-auto-merge',
+    why: 'a green LOW labelled no-auto-merge',
+  },
+  115: {
+    runs: [run('LOW: verify green', '2025-06-01T10:00:00Z')],
+    changedFiles: 150,
+    pages: [page(100), page(50, 100, ['supabase/migrations/20261220_x.sql'])],
+    expect: 'wait',
+    wait: 'changes the database',
+    why: 'a migration listed on the second page of files',
+  },
+  116: {
+    runs: [run('LOW: verify green', '2025-06-01T10:00:00Z')],
+    changedFiles: 150,
+    pages: [page(100), []],
+    expect: 'wait',
+    wait: 'could read 100 of 150 changed files',
+    why: 'the files API returned fewer files than the PR reports',
+  },
+  117: {
+    runs: [run('MEDIUM: verify green', '2025-06-01T10:00:00Z')],
+    changedFiles: 250,
+    pages: [page(100), page(100, 100), page(50, 200)],
+    labels: ['lane:data'],
+    expect: 'merge',
+    why: 'a green MEDIUM with 250 files and no database change, read across three pages',
+  },
 };
 
 const dir = mkdtempSync(join(tmpdir(), 'auto-merge-ready-'));
@@ -90,7 +152,9 @@ case "$all" in
   "pr merge"*) echo "MERGED $3" >> "$MERGE_LOG"; exit 0 ;;
   *check_name=verify*) f="$FIX/verify.json" ;;
   *check_name=merge-gate*) sha=$(printf '%s' "$all" | sed -E 's|.*commits/([^/]+)/check-runs.*|\\1|'); f="$FIX/mg-$sha.json" ;;
-  */files*) f="$FIX/files.json" ;;
+  */files*) pr=$(printf '%s' "$all" | sed -E 's|.*pulls/([0-9]+)/files.*|\\1|'); pg=$(printf '%s' "$all" | sed -E 's|.*[?&]page=([0-9]+).*|\\1|')
+    f="$FIX/files-$pr-$pg.json"; [ -f "$f" ] || { [ "$pg" = 1 ] && f="$FIX/files.json" || f="$FIX/empty.json"; } ;;
+  *pulls/*) pr=$(printf '%s' "$all" | sed -E 's|.*pulls/([0-9]+).*|\\1|'); f="$FIX/pull-$pr.json"; [ -f "$f" ] || f="$FIX/pull.json" ;;
   *) echo "unexpected gh call: $all" >&2; exit 2 ;;
 esac
 jq -r "$q" "$f"
@@ -101,11 +165,23 @@ function runWorkflow(): { out: string; merged: string[] } {
   const bin = join(dir, 'bin');
   mkdirSync(fix, { recursive: true });
   mkdirSync(bin, { recursive: true });
-  const prs = Object.keys(cases).map((n) => ({ number: Number(n), headRefOid: `sha${n}`, isDraft: false, mergeable: 'MERGEABLE' }));
+  const prs = Object.entries(cases).map(([n, c]) => ({
+    number: Number(n),
+    headRefOid: `sha${n}`,
+    isDraft: false,
+    mergeable: 'MERGEABLE',
+    labels: (c.labels ?? []).map((name) => ({ name })),
+  }));
   writeFileSync(join(fix, 'pulls.json'), JSON.stringify(prs));
   writeFileSync(join(fix, 'verify.json'), JSON.stringify({ check_runs: [{ status: 'completed', conclusion: 'success', completed_at: '2025-06-01T09:00:00Z' }] }));
   writeFileSync(join(fix, 'files.json'), JSON.stringify([{ filename: 'src/lib/x.ts' }]));
-  for (const [n, c] of Object.entries(cases)) writeFileSync(join(fix, `mg-sha${n}.json`), JSON.stringify({ check_runs: c.runs }));
+  writeFileSync(join(fix, 'empty.json'), '[]');
+  writeFileSync(join(fix, 'pull.json'), JSON.stringify({ changed_files: 1 }));
+  for (const [n, c] of Object.entries(cases)) {
+    writeFileSync(join(fix, `mg-sha${n}.json`), JSON.stringify({ check_runs: c.runs }));
+    if (c.changedFiles !== undefined) writeFileSync(join(fix, `pull-${n}.json`), JSON.stringify({ changed_files: c.changedFiles }));
+    (c.pages ?? []).forEach((p, i) => writeFileSync(join(fix, `files-${n}-${i + 1}.json`), JSON.stringify(p)));
+  }
   writeFileSync(join(bin, 'gh'), fakeGh);
   chmodSync(join(bin, 'gh'), 0o755);
   const log = join(dir, 'merged.log');
@@ -126,13 +202,13 @@ function runWorkflow(): { out: string; merged: string[] } {
   return { out, merged };
 }
 
-describe('auto-merge-ready merges only LOW and MEDIUM', () => {
+describe('auto-merge-ready merges only green LOW and MEDIUM pull requests without a hold', () => {
   let result: { out: string; merged: string[] } = { out: '', merged: [] };
   beforeAll(() => {
     result = runWorkflow();
   });
 
-  it('merges exactly the LOW and MEDIUM pull requests', () => {
+  it('merges exactly the green, unlabelled LOW and MEDIUM pull requests', () => {
     const want = Object.entries(cases).filter(([, c]) => c.expect === 'merge').map(([n]) => n);
     expect(result.merged.sort()).toEqual(want.sort());
   });
@@ -140,7 +216,7 @@ describe('auto-merge-ready merges only LOW and MEDIUM', () => {
   for (const [n, c] of Object.entries(cases).filter(([, c]) => c.expect === 'wait')) {
     it(`#${n} waits for a person: ${c.why}`, () => {
       expect(result.merged).not.toContain(n);
-      expect(result.out).toMatch(new RegExp(`#${n}: merge-gate tier is not LOW or MEDIUM`));
+      expect(result.out).toContain(`#${n}: ${c.wait ?? TIER_WAIT}`);
     });
   }
 
