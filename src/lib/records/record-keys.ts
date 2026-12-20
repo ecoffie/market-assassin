@@ -35,6 +35,8 @@ export interface RecordRow {
 
 export interface RecordKeys {
   rows: RecordRow[];
+  /** Horizons (or sections) the tool answered, including a confirmed empty one: these count 0, never null. */
+  answered: string[];
   /** Horizons (or sections) the tool could not answer: unknown, never zero. */
   unknown: string[];
 }
@@ -53,7 +55,9 @@ const SOLICITATION_FIELDS = ['solicitation_number', 'solicitationNumber'] as con
 /** Arrays of top-level rows per tool. Anything not named here is never walked. */
 const ROW_ARRAYS: Record<string, string[]> = {
   search_past_contracts: ['awards', 'announced_awards'],
-  get_expiring_contracts: ['contracts'],
+  // Orders: expiring_orders_in_window lists every in-window order at top level; unresolved_orders are orders with
+  // no recorded parent. vehicles[] are rollups of those same orders, not records, so they are not walked.
+  get_expiring_contracts: ['contracts', 'expiring_orders_in_window', 'unresolved_orders'],
   search_sam_opportunities: ['opportunities', 'results'],
   get_agency_forecasts: ['forecasts'],
   search_idv_contracts: ['idvs', 'contracts', 'results'],
@@ -96,6 +100,12 @@ function rowsOf(list: unknown, horizon: string, out: RecordRow[]): void {
   }
 }
 
+/** One row per key across the sections of one call (an order listed in two sections is one record). */
+function dedupe(rows: RecordRow[]): RecordRow[] {
+  const seen = new Set<string>();
+  return rows.filter((r) => (seen.has(r.key) ? false : (seen.add(r.key), true)));
+}
+
 /**
  * The records a tool call returned, one per top-level row. `payload` is the parsed tool result (an object), or its
  * JSON text. Unparseable text is unknown (`unknown: ['payload']`), never "no records".
@@ -103,41 +113,50 @@ function rowsOf(list: unknown, horizon: string, out: RecordRow[]): void {
 export function recordKeys(tool: string, payload: unknown): RecordKeys {
   let p = payload;
   if (typeof p === 'string') {
-    try { p = JSON.parse(p); } catch { return { rows: [], unknown: ['payload'] }; }
+    try { p = JSON.parse(p); } catch { return { rows: [], answered: [], unknown: ['payload'] }; }
   }
   const rows: RecordRow[] = [];
+  const answered: string[] = [];
   const unknown: string[] = [];
-  if (!isObj(p)) return { rows, unknown: ['payload'] };
+  if (!isObj(p)) return { rows, answered, unknown: ['payload'] };
+  const meta = isObj(p._meta) ? p._meta : {};
 
   if (tool === 'find_opportunities' && isObj(p.horizons)) {
     for (const [name, h] of Object.entries(p.horizons)) {
       if (!isObj(h)) { unknown.push(name); continue; }
-      if (h.status !== 'grounded' && h.status !== 'empty') unknown.push(name);
+      if (h.status === 'grounded' || h.status === 'empty') answered.push(name); else unknown.push(name);
       rowsOf(h.items, name, rows);
     }
-    return { rows, unknown };
+    return { rows, answered, unknown };
   }
 
   if (tool === 'get_award_detail') {
-    // Only the award itself. parent_award and successor.candidates are context, not the record inspected.
-    if (isObj(p.award)) {
-      const k = rowKey(p.award);
-      if (k) rows.push({ ...k, horizon: 'award' });
-    } else if (p.award === null && isObj(p._meta) && p._meta.degraded) {
-      unknown.push('award');
-    }
-    return { rows, unknown };
+    // Only the award itself (or, when USAspending has none, the announced award that stands in for it).
+    // parent_award and successor.candidates are context, not the record inspected.
+    const award = isObj(p.award) ? p.award : isObj(p.announced_award) ? p.announced_award : null;
+    const k = award ? rowKey(award) : null;
+    if (k) { rows.push({ ...k, horizon: 'award' }); answered.push('award'); }
+    else if (meta.degraded === true || meta.announced_award_check === 'unavailable' || meta.result_state === 'unavailable'
+      || meta.result_state === 'partial' || (award && !k)) unknown.push('award');
+    else answered.push('award');
+    return { rows, answered, unknown };
   }
 
-  const arrays = ROW_ARRAYS[tool] ?? Object.keys(p).filter((k) => Array.isArray(p[k]) && (p[k] as unknown[]).some(isObj));
+  const named = ROW_ARRAYS[tool];
+  const arrays = named ?? Object.keys(p).filter((k) => Array.isArray(p[k]) && (p[k] as unknown[]).some(isObj));
   for (const name of arrays) rowsOf(p[name], name, rows);
-  if (isObj(p._meta) && p._meta.degraded === true && rows.length === 0) unknown.push('payload');
-  return { rows, unknown };
+  if (meta.degraded === true && rows.length === 0) unknown.push('payload');
+  else for (const name of arrays) if (Array.isArray(p[name])) answered.push(name);
+  return { rows: named ? dedupe(rows) : rows, answered, unknown };
 }
 
-/** Distinct record keys per horizon (a horizon in `unknown` maps to null: unknown, not zero). */
+/**
+ * Distinct record keys per horizon: an answered horizon with no rows is 0, a horizon in `unknown` is null (unknown,
+ * not zero). A horizon the payload never mentions is absent.
+ */
 export function countByHorizon(r: RecordKeys, by: 'key' | 'procurement' = 'key'): Record<string, number | null> {
   const out: Record<string, number | null> = {};
+  for (const h of r.answered) out[h] = 0;
   const seen: Record<string, Set<string>> = {};
   for (const row of r.rows) (seen[row.horizon] ??= new Set()).add(row[by]);
   for (const [h, s] of Object.entries(seen)) out[h] = s.size;

@@ -68,7 +68,25 @@ describe('find_opportunities (live shape)', () => {
 
   it('accepts the JSON text a trace stores, and unparseable (cut) text is unknown', () => {
     expect(recordKeys('find_opportunities', JSON.stringify(LIVE_FIND)).rows).toHaveLength(r.rows.length);
-    expect(recordKeys('find_opportunities', JSON.stringify(LIVE_FIND).slice(0, 4000))).toEqual({ rows: [], unknown: ['payload'] });
+    expect(recordKeys('find_opportunities', JSON.stringify(LIVE_FIND).slice(0, 4000))).toEqual({ rows: [], answered: [], unknown: ['payload'] });
+  });
+
+  it('a confirmed empty horizon counts 0, not absent (Codex on #3539)', () => {
+    const empty = { horizons: { open_now: { status: 'empty', items: [] }, coming_soon: { status: 'unavailable', items: [] } } };
+    expect(countByHorizon(recordKeys('find_opportunities', empty))).toEqual({ open_now: 0, coming_soon: null });
+  });
+});
+
+describe('get_expiring_contracts', () => {
+  it('an order-only answer returns its orders, each once; vehicle rollups are not records (Codex on #3539)', () => {
+    const order = { piid: 'FA850126F0047', contract_id: 'CONT_AWD_FA850126F0047_9700_FA850124D0005_9700', incumbent_uei: 'SMNWM6HN79X5', parent_vehicle_piid: 'FA850124D0005' };
+    const orphan = { piid: 'W91YTZ24F0101', contract_id: 'CONT_AWD_W91YTZ24F0101_9700_UNKNOWN_9700', parent_vehicle: 'UNKNOWN' };
+    const r = recordKeys('get_expiring_contracts', {
+      contracts: [], vehicles: [{ vehicle_piid: 'FA850124D0005', orders: [order] }],
+      unresolved_orders: [orphan], expiring_orders_in_window: [order, orphan], _meta: { grounded: true, degraded: false },
+    });
+    expect(r.rows.map((x) => x.key)).toEqual(['FA850126F0047', 'W91YTZ24F0101']);
+    expect(countByHorizon(r).contracts).toBe(0);
   });
 });
 
@@ -108,7 +126,13 @@ describe('get_award_detail', () => {
 
   it('a missing award during an outage is unknown, not "no record"', () => {
     expect(recordKeys('get_award_detail', { award: null, _meta: { degraded: true } }).unknown).toEqual(['award']);
-    expect(recordKeys('get_award_detail', { award: null, _meta: { degraded: false } }).unknown).toEqual([]);
+    expect(recordKeys('get_award_detail', { award: null, _meta: { degraded: false } })).toEqual({ rows: [], answered: ['award'], unknown: [] });
+  });
+
+  it('an announced award stands in for a missing record; an unavailable announcement check is unknown (Codex on #3539)', () => {
+    const announced = recordKeys('get_award_detail', { award: null, announced_award: { contract_number: 'N00024-27-C-5100' }, _meta: { degraded: false, announced_award_check: 'found', result_state: 'results' } });
+    expect(announced.rows.map((x) => x.key)).toEqual(['N0002427C5100']);
+    expect(recordKeys('get_award_detail', { award: null, _meta: { degraded: false, announced_award_check: 'unavailable', result_state: 'unavailable' } }).unknown).toEqual(['award']);
   });
 });
 
