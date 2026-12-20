@@ -87,6 +87,13 @@ describe('explicit availability states (Codex on #3539)', () => {
     expect(r.answered).toEqual([]);
     expect(countByHorizon(r).contracts).toBeNull();
   });
+  it('a refused IDV search (status needs_refinement, "Not searched") is unknown, not 0', () => {
+    const refused = { queried: { work: 'cyber' }, search_type: 'task_orders', contracts: [], has_next_page: false, status: 'needs_refinement', _meta: { grounded: false, degraded: false, result_state: 'none_found' } };
+    expect(countByHorizon(recordKeys('search_idv_contracts', refused))).toEqual({ contracts: null });
+  });
+  it('an empty section with no evidence that the search ran is unknown', () => {
+    expect(countByHorizon(recordKeys('search_past_contracts', { awards: [], _meta: { degraded: false } }))).toEqual({ awards: null });
+  });
   it('a complete empty answer still counts 0', () => {
     expect(countByHorizon(recordKeys('get_agency_forecasts', { forecasts: [], _meta: { degraded: false, coverage: 'ok', result_state: 'none_found' } }))).toEqual({ forecasts: 0 });
   });

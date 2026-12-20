@@ -67,6 +67,8 @@ const ROW_ARRAYS: Record<string, string[]> = {
 
 /** result_state values (src/lib/mcp/result-contract.ts) that mean the answer is not complete. */
 const INCOMPLETE_STATES = new Set(['unavailable', 'partial', 'not_reported', 'filter_not_applied']);
+/** Top-level `status` values that mean the tool ran its search. Any other status (needs_refinement, degraded) did not. */
+const OK_STATUSES = new Set(['ok', 'grounded', 'results', 'complete', 'success']);
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -152,9 +154,15 @@ export function recordKeys(tool: string, payload: unknown): RecordKeys {
   for (const name of arrays) rowsOf(p[name], name, rows);
   // The shared result contract (src/lib/mcp/result-contract.ts) says when an answer is not complete: then its sections
   // are unknown (rows found are kept, but their count is not the whole answer), never answered.
-  const incomplete = meta.degraded === true || INCOMPLETE_STATES.has(String(meta.result_state)) || meta.coverage === 'unestablished';
-  if (incomplete) unknown.push(...(arrays.length ? arrays : ['payload']));
-  else for (const name of arrays) if (Array.isArray(p[name])) answered.push(name);
+  // A tool's own top-level status other than a success (e.g. search_idv_contracts 'needs_refinement': "Not searched")
+  // means nothing was searched. Fail closed: an empty answer counts 0 only with positive evidence that the search ran
+  // (rows came back, or result_state says results/none_found); anything else is unknown.
+  const incomplete = meta.degraded === true || INCOMPLETE_STATES.has(String(meta.result_state)) || meta.coverage === 'unestablished'
+    || (typeof p.status === 'string' && !OK_STATUSES.has(p.status));
+  const ran = rows.length > 0 || meta.result_state === 'results' || meta.result_state === 'none_found';
+  const present = arrays.filter((name) => Array.isArray(p[name]));
+  if (incomplete || !ran) unknown.push(...(present.length ? present : ['payload']));
+  else answered.push(...present);
   return { rows: named ? dedupe(rows) : rows, answered, unknown };
 }
 
