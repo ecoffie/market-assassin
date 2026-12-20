@@ -76,6 +76,20 @@ describe('trap scan', () => {
     expect(repoScanBlock(rows)).toContain('| T6 | .catch(() => empty)');
   });
 
+  it('two-line patterns never pair lines from different hunks (Codex + Neon on #3539)', () => {
+    const diff = ['+++ b/src/a.ts', '@@ -10,1 +10,1 @@', '-  } catch (err) {', '+  } catch {', '@@ -90,0 +90,1 @@', '+  return [];'].join('\n');
+    expect(scanTraps(addedLines(diff)).findings).toEqual([]);
+    const same = ['+++ b/src/a.ts', '@@ -10,0 +10,2 @@', '+  } catch {', '+    return [];'].join('\n');
+    expect(ids(scanTraps(addedLines(same)).findings)).toEqual(['T6']);
+    const ctx = ['+++ b/src/a.ts', '@@ -10,3 +10,3 @@', '+  } catch {', '   log(e);', '+    return [];'].join('\n');
+    expect(scanTraps(addedLines(ctx)).findings).toEqual([]);
+  });
+
+  it('T5 skips words that only end in a numeric name (Neon on #3539)', () => {
+    expect(scanTraps({ 'src/a.ts': ['accounts.sort();', 'conversions.sort();', 'enums.sort();'] }).findings).toEqual([]);
+    expect(ids(scanTraps({ 'src/a.ts': ['mod_numbers.sort();', 'fiscalYears.sort();', 'counts.sort();'] }).findings)).toEqual(['T5', 'T5', 'T5']);
+  });
+
   it('trap-ok with a reason accepts a line; tests and docs are not scanned', () => {
     expect(scanTraps({ 'src/lib/a.ts': ['try { x() } catch { return []; } // trap-ok: optional cache, caller refetches'] }).findings).toEqual([]);
     expect(scanTraps({ 'src/lib/a.unit.test.ts': ['try { x() } catch { return []; }'] }).findings).toEqual([]);

@@ -71,7 +71,9 @@ export const ROW_ARRAYS: Record<string, string[]> = {
 /** result_state values (src/lib/mcp/result-contract.ts) that mean the answer is not complete. */
 const INCOMPLETE_STATES = new Set(['unavailable', 'partial', 'not_reported', 'filter_not_applied']);
 /** Top-level `status` values that mean the tool ran its search. Any other status (needs_refinement, degraded) did not. */
-const OK_STATUSES = new Set(['ok', 'grounded', 'results', 'complete', 'success']);
+// zero_matching_orders (src/lib/vehicles/task-order-search.ts): the parent scope HAS orders and none match, a verified
+// zero. no_parent_orders is NOT (the scope has no orders in the population: not evidence that none exist).
+const OK_STATUSES = new Set(['ok', 'grounded', 'results', 'complete', 'success', 'zero_matching_orders']);
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 

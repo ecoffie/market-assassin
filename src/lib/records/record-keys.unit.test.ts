@@ -184,6 +184,12 @@ describe('errors and dropped arguments on raw tool output (Neon on #3539)', () =
 });
 
 describe('search_idv_contracts', () => {
+  it('a scoped search whose parent has orders but none match (zero_matching_orders) is a verified 0; no_parent_orders is unknown (Codex on #3539)', () => {
+    const zero = recordKeys('search_idv_contracts', { status: 'zero_matching_orders', contracts: [], _meta: { result_state: 'none_found', ignored_args: [] } });
+    expect(countByHorizon(zero)).toEqual({ contracts: 0 });
+    const noParent = recordKeys('search_idv_contracts', { status: 'no_parent_orders', contracts: [], _meta: { result_state: 'none_found', ignored_args: [] } });
+    expect(countByHorizon(noParent)).toEqual({ contracts: null });
+  });
   it('a scoped task order keys on awardId, else contractId', () => {
     const r = recordKeys('search_idv_contracts', {
       contracts: [{ awardId: '47QTCA-25-F-0001', contractId: 'CONT_AWD_47QTCA25F0001_4732' }, { contractId: 'CONT_AWD_47QTCA25F0002_4732_47QRAA_X' }],

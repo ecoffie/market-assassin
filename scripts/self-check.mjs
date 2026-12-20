@@ -64,7 +64,9 @@ export const TRAPS = [
     lines: [
       // Whole numeric names only (mods, amounts, fiscalYears, mod_numbers); not modules/endpoints/models, and not dates
       // (ISO strings sort correctly as strings).
-      { re: /(?:\b|[a-z_])(?:mods|modifications|nums|numbers|amounts|versions|counts|years|Mods|Modifications|Nums|Numbers|Amounts|Versions|Counts|Years)\.sort\(\s*\)/, why: 'sort() with no comparator sorts numbers as strings ("10" before "9")' },
+      // A whole lower-case word or a snake_case suffix (mods, mod_numbers), or a camelCase suffix (fiscalYears): not
+      // accounts/conversions/enums, where the numeric name is only the tail of another word.
+      { re: /(?:\b|_)(?:mods|modifications|nums|numbers|amounts|versions|counts|years)\.sort\(\s*\)|[a-z](?:Mods|Modifications|Nums|Numbers|Amounts|Versions|Counts|Years)\.sort\(\s*\)/, why: 'sort() with no comparator sorts numbers as strings ("10" before "9")' },
     ],
   },
   {
@@ -105,11 +107,19 @@ export const TRAPS = [
 const TRAP_OK = /(?:\/\/|#)\s*trap-ok:\s*\S.{9,}/;
 
 /** { file: [added lines] } from a unified diff (git diff -U0). */
+/** Marks a hunk boundary inside a file's added lines: lines on either side are not adjacent in the source. */
+export const HUNK_BREAK = '\u0000hunk';
+
 export function addedLines(diff) {
   const out = {};
   let file = null;
   for (const line of diff.split('\n')) {
     if (line.startsWith('+++ ')) { file = line.startsWith('+++ b/') ? line.slice(6) : null; if (file) out[file] ??= []; continue; }
+    // A new hunk (or an unchanged/removed line between additions) breaks adjacency for the two-line patterns.
+    if (file && (line.startsWith('@@') || line.startsWith(' ') || line.startsWith('-')) && out[file].length && out[file].at(-1) !== HUNK_BREAK) {
+      out[file].push(HUNK_BREAK);
+      continue;
+    }
     if (file && line.startsWith('+') && !line.startsWith('+++')) out[file].push(line.slice(1));
   }
   return out;
@@ -137,7 +147,7 @@ export function scanTraps(files) {
         for (let i = 0; i + 1 < lines.length; i++) {
           const a = lines[i];
           const b = lines.slice(i + 1).find((x) => x.trim() !== '');
-          if (b === undefined || !pr.first.test(a) || !pr.next.test(b) || TRAP_OK.test(a) || TRAP_OK.test(b)) continue;
+          if (b === undefined || b === HUNK_BREAK || !pr.first.test(a) || !pr.next.test(b) || TRAP_OK.test(a) || TRAP_OK.test(b)) continue;
           findings.push({ trap: trap.id, file, line: `${a.trim()} ${b.trim()}`.slice(0, 160), why: pr.why }); hit = true;
         }
       }
