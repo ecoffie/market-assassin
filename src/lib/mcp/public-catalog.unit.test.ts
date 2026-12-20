@@ -30,7 +30,7 @@ const APPROVED_HIDDEN = [
  * Ask Mindy Phase 1 (2026-11-14): tools built for NATIVE Ask Mindy only. Hidden from every
  * external MCP surface; publishing or pricing them for MCP needs a separate owner review.
  */
-const ASK_MINDY_ONLY = ['get_buying_offices', 'get_vehicle_spend_mix'];
+const ASK_MINDY_ONLY = ['get_buying_offices', 'get_vehicle_spend_mix', 'get_district_contracting_profile'];
 /** Eric, 2026-11-27: the podcast corpus is removed from every customer-facing surface. */
 const REMOVED_CONTENT = ['get_winning_playbook', 'search_podcast_lessons'];
 const ALL_HIDDEN = [...APPROVED_HIDDEN, ...ASK_MINDY_ONLY, ...REMOVED_CONTENT].sort();
