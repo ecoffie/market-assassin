@@ -114,7 +114,10 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   ...harnessArm('widen', 'widen_thin'),
   ...harnessArm('ledger', 'ledger'),
   ...harnessArm('openfit', 'open_fit'),
-  ...harnessArm('all', 'history_strict,widen_thin,ledger,open_fit'),
+  ...harnessArm('judgment', 'judgment'),
+  // The two levers that won on their own in the terminal's run-1 ablation (ledger, judgment), without the others.
+  ...harnessArm('ledger-judgment', 'ledger,judgment'),
+  ...harnessArm('all', 'history_strict,widen_thin,ledger,open_fit,judgment'),
   // Eval (#2970 step 2D): the current model selection with a fixed tool list, compared with `current`.
   'current-fixed-tools': { env: {}, fixedToolOrder: true },
 };

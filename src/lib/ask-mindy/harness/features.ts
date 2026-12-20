@@ -14,12 +14,17 @@
  *     in front of it before it writes; each is used where it changes a move or set aside with a reason.
  *   - open_fit (fix D, Eric: "investigate promising contracts before recommending them, not three arbitrarily"):
  *     the records the draft itself leads with, if never opened, are opened before the plan is final.
+ *   - judgment (Eric 2026-12-20, "defining better decision criteria may be more fundamental than mandatory searches"):
+ *     the plan's decision criteria are stated before research starts (rank by deadline, exact local buyer and company
+ *     fit; check binding barriers; strict date order; the question's company, not the saved profile). In the terminal's
+ *     run-1 ablation this one change made the model search on its own for what its moves needed (AP7: 2 -> 9 of 10
+ *     Fable records, all before the first draft) and scored 11.56 vs Fable 11.44 (3 wins, 6 losses, 9 pairs).
  */
 import { extractIds } from '@/lib/chat/eval/grade';
 import type { Req, ToolCallEvidence } from './requirements';
 
-export type HarnessFeature = 'history_strict' | 'widen_thin' | 'ledger' | 'open_fit';
-export const HARNESS_FEATURES: readonly HarnessFeature[] = ['history_strict', 'widen_thin', 'ledger', 'open_fit'];
+export type HarnessFeature = 'history_strict' | 'widen_thin' | 'ledger' | 'open_fit' | 'judgment';
+export const HARNESS_FEATURES: readonly HarnessFeature[] = ['history_strict', 'widen_thin', 'ledger', 'open_fit', 'judgment'];
 
 type Env = Record<string, string | undefined>;
 
@@ -28,6 +33,19 @@ export function harnessFeatures(env: Env = process.env): Set<HarnessFeature> {
   const want = (env.ASK_MINDY_HARNESS_FEATURES || '').split(',').map((s) => s.trim().toLowerCase());
   return new Set(HARNESS_FEATURES.filter((f) => want.includes(f)));
 }
+
+// ---- judgment: decision criteria before research ------------------------------------------------------------------
+
+/** Added to the research method for action plans. It states what a good plan decides, so research serves those moves. */
+export const PLAN_JUDGMENT_METHOD = [
+  'How to judge this action plan (decide this before you research, then research what these decisions need):',
+  '1. Lead with the decision. Open with two or three sentences: what this company should do first, at which exact buying office, and why it can win (or why teaming comes first). Then give three moves, ranked by deadline urgency, then exact local buyer fit, then company size and eligibility fit.',
+  '   - Move 1 is the highest-leverage action now: an eligible open notice due soon (with the portal, submission rules and contracting officer read from the notice itself), or, if none is open, outreach to the exact local buying office or the soonest right-sized recompete.',
+  '   - Never lead with an out-of-area office when records exist for the exact city or installation. Never present an expired contract as an active bid. Never tell a small firm to prime a very large vehicle; turn it into a named subcontracting or teaming move.',
+  '2. Check the barriers that bind this buyer and this company, and turn each into a move (at most three, under Risks): VA Veterans First and SDVOSB priority, mandatory sources (AbilityOne), 8(a), HUBZone, WOSB and SDVOSB set-aside rules, schedule or IDIQ vehicle access, and past-performance scale. When a barrier blocks a prime bid, name the specific prime or set-aside holder to team with, from the records.',
+  '3. Dates in strict order. Check every deadline and contract end date against today. Order the timeline from soonest to latest, never put an earlier date inside a later month, and never list a past date as an upcoming deadline.',
+  '4. The company is the one in the question. When the question or an attached file describes the company (trade, size, city or state, certifications), plan for that company only, and do not bring in states, codes or details from a saved company profile.',
+].join('\n');
 
 // ---- A: history_strict ---------------------------------------------------------------------------------------------
 

@@ -28,7 +28,7 @@ import {
   claimFixV2, continuationV2, DEPTH_METHOD, FIRST_VALUE_NUDGE, FIRST_VALUE_RULES, FIRST_VALUE_TOOLS, firstValueStyle, finalStepV2, NO_EXTRA_PASSES, promptRequirementsV2, requirementsForV2, statusV2, UNCITED, type ToolCallEvidence,
 } from './requirements';
 import { isActionPlan } from './requirements';
-import { ledgerBlock, ledgerStep, openFitStep, strictHistory, thinRequirements, unopenedLeads, unusedRecords, widenStep, type HarnessFeature } from './features';
+import { PLAN_JUDGMENT_METHOD, ledgerBlock, ledgerStep, openFitStep, strictHistory, thinRequirements, unopenedLeads, unusedRecords, widenStep, type HarnessFeature } from './features';
 
 export { harnessFeatures, type HarnessFeature } from './features';
 
@@ -134,9 +134,10 @@ export function createHarness(
   let keywordsRetried = false;
   const log: HarnessLogEntry[] = [];
   if (feat.has('history_strict')) log.push({ step: 'feature', feature: 'history_strict', detail: ['history'] });
+  if (feat.has('judgment')) log.push({ step: 'feature', feature: 'judgment', detail: ['criteria'] });
   return {
     type: reqs.type,
-    systemAddition: NO_EXTRA_PASSES.has(reqs.type) ? FIRST_VALUE_RULES : `Research method:\n${DEPTH_METHOD}\n\n${promptRequirementsV2(reqs.requirements)}`,
+    systemAddition: NO_EXTRA_PASSES.has(reqs.type) ? FIRST_VALUE_RULES : `Research method:\n${DEPTH_METHOD}\n\n${promptRequirementsV2(reqs.requirements)}${feat.has('judgment') ? `\n\n${PLAN_JUDGMENT_METHOD}` : ''}`,
     log,
     ...(NO_EXTRA_PASSES.has(reqs.type) ? { onlyTools: FIRST_VALUE_TOOLS } : {}),
     onAnswer(answer, calls) {

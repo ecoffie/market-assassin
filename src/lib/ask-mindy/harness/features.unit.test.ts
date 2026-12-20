@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHarness } from './index';
-import { harnessFeatures, recordIdsIn, strictHistory, thinRequirements, unopenedLeads, unusedRecords, type HarnessFeature } from './features';
+import { HARNESS_FEATURES, PLAN_JUDGMENT_METHOD, harnessFeatures, recordIdsIn, strictHistory, thinRequirements, unopenedLeads, unusedRecords, type HarnessFeature } from './features';
 import { requirementsForV2 } from './requirements';
 import { STAGING_MODEL_CONFIGS } from '@/lib/chat/staging-model-config';
 
@@ -25,14 +25,23 @@ describe('harness arm features', () => {
 
   it('each staging arm switches on exactly its feature, on top of the plain harness arm', () => {
     const base = STAGING_MODEL_CONFIGS['research-haiku-5.5-harness'].env;
-    for (const [arm, f] of [['history', 'history_strict'], ['widen', 'widen_thin'], ['ledger', 'ledger'], ['openfit', 'open_fit']]) {
+    for (const [arm, f] of [['history', 'history_strict'], ['widen', 'widen_thin'], ['ledger', 'ledger'], ['openfit', 'open_fit'], ['judgment', 'judgment']]) {
       const env = STAGING_MODEL_CONFIGS[`research-haiku-5.5-harness-${arm}`].env;
       expect({ ...env, ASK_MINDY_HARNESS_FEATURES: undefined }).toEqual({ ...base, ASK_MINDY_HARNESS_FEATURES: undefined });
       expect([...harnessFeatures(env)]).toEqual([f]);
     }
-    expect(harnessFeatures(STAGING_MODEL_CONFIGS['research-haiku-5.5-harness-all'].env).size).toBe(4);
+    expect(harnessFeatures(STAGING_MODEL_CONFIGS['research-haiku-5.5-harness-all'].env).size).toBe(HARNESS_FEATURES.length);
+    expect([...harnessFeatures(STAGING_MODEL_CONFIGS['research-haiku-5.5-harness-ledger-judgment'].env)]).toEqual(['ledger', 'judgment']);
     expect(base.ASK_MINDY_HARNESS_FEATURES).toBe(''); // pinned, so a preview-level env never leaks in (Neon review of #3534)
     expect(harnessFeatures(base).size).toBe(0);
+  });
+
+  it('judgment adds the decision criteria to the research method for action plans only', () => {
+    const on = createHarness(PLAN, { features: feats('judgment') }), off = createHarness(PLAN);
+    expect(on.systemAddition).toBe(`${off.systemAddition}\n\n${PLAN_JUDGMENT_METHOD}`);
+    expect(on.log).toContainEqual({ step: 'feature', feature: 'judgment', detail: ['criteria'] });
+    const q = 'Who are the top HVAC contractors at Fort Bragg?';
+    expect(createHarness(q, { features: feats('judgment') }).systemAddition).toBe(createHarness(q).systemAddition);
   });
 
   it('with no features the harness answers exactly as before, step for step', () => {
