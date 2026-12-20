@@ -25,7 +25,8 @@ import { researchSystemPrompt } from '../../../src/lib/ask-mindy/research-mode';
 import { ledgerStep, unusedRecords } from '../../../src/lib/ask-mindy/harness/features';
 import { costOf } from '../../../src/lib/llm/usage-cost';
 import { normalizeUsage } from '../../../src/lib/llm/usage-normalize';
-import { NO_TOOLS_NOTE, poolEvidence, sameEvidenceUserMessage, TOTAL_CHARS, PER_RESULT_CHARS } from '../../../src/lib/evals/same-evidence';
+import { NO_TOOLS_NOTE, poolEvidence, sameEvidenceUserMessage, TOTAL_CHARS, PER_RESULT_CHARS, writerInputsSha256 } from '../../../src/lib/evals/same-evidence';
+import { alreadySpent, carryAttempts } from '../../../src/lib/evals/pooled-grading';
 
 const argv = process.argv.slice(2);
 const arg = (k: string, d = '') => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
@@ -58,13 +59,16 @@ const loadSaved = (sys: string, id: string, run: number): any | string => {
   try { const t = JSON.parse(readFileSync(f, 'utf8')); return t.error ? `${sys} errored` : t; } catch { return `${sys} unreadable`; }
 };
 
-// Spend already on disk counts toward the budget (resume).
-let spent = 0;
+// Spend already on disk counts toward the budget (resume), including attempts a retry replaced (carryAttempts).
+const onDisk: any[] = [];
 for (const a of arms) {
   const d = join(outDir, a);
   if (!existsSync(d)) continue;
-  for (const f of readdirSync(d)) if (f.endsWith('.json')) { try { spent += Number(JSON.parse(readFileSync(join(d, f), 'utf8')).cost_usd) || 0; } catch { /* unreadable: re-run */ } }
+  for (const f of readdirSync(d)) if (f.endsWith('.json')) { try { onDisk.push(JSON.parse(readFileSync(join(d, f), 'utf8'))); } catch { onDisk.push({ cost_usd: null }); } }
 }
+const prior = alreadySpent(onDisk);
+let spent = prior.usd;
+if (prior.unpriced) console.log(`note: ${prior.unpriced} earlier attempt(s) have no recorded cost; real spend is above $${spent.toFixed(2)}`);
 
 const client = new Anthropic();
 async function ask(model: string, effort: string, system: string, messages: Anthropic.MessageParam[]) {
@@ -78,9 +82,9 @@ async function ask(model: string, effort: string, system: string, messages: Anth
   return { res, text, cost, usage, error };
 }
 
-// --dry-run: no model calls. Prints each pool's size and an input-cost estimate (about 4 characters per token).
+// --dry-run: no model calls. Prints each pool's size and an input-cost estimate (about 4 characters per token), priced
+// by costOf so long-prompt tiers apply. Output is not included: Fable at effort high bills its thinking as output.
 const dryRun = argv.includes('--dry-run');
-const PRICE_IN: Record<string, number> = { 'claude-haiku-5-5': 0.1, 'claude-fable-5-2': 8 };
 let estimate = 0;
 const skipped: string[] = [];
 for (const p of prompts) {
@@ -96,16 +100,25 @@ for (const p of prompts) {
     const fromCounts = Object.fromEntries(sources.map((s) => [s, pool.calls.filter((c) => c.from.includes(s)).length]));
     if (dryRun) {
       const tokens = Math.round((system.length + user.length) / 4);
-      const est = arms.reduce((sum, a) => sum + (tokens * (PRICE_IN[ARMS[a].model] ?? 0) * (ARMS[a].ledger ? 2 : 1)) / 1e6, 0);
+      const est = arms.reduce((sum, a) => sum + costOf(ARMS[a].model, { prompt_tokens: tokens, completion_tokens: 0 } as any) * (ARMS[a].ledger ? 2 : 1), 0);
       estimate += est;
       console.log(`${p.id}.r${run}: pool=${pool.calls.length} (${Object.entries(fromCounts).map(([k, v]) => `${k} ${v}`).join(', ')}) cut=${pool.cut} dropped=${pool.dropped} ~${tokens} input tokens, input ~$${est.toFixed(2)}`);
       continue;
     }
     for (const arm of arms) {
       const file = join(outDir, arm, `${p.id}.r${run}.json`);
-      if (existsSync(file)) { try { if (!JSON.parse(readFileSync(file, 'utf8')).error) continue; } catch { /* re-run */ } }
-      if (spent >= budget) { console.log(`budget $${budget} reached, skip ${arm} ${p.id}.r${run}`); continue; }
       const cfg = ARMS[arm];
+      const inputs_sha256 = writerInputsSha256({ system, user, model: cfg.model, effort: cfg.effort, ledger: !!cfg.ledger });
+      const exists = existsSync(file);
+      let previous: any = null;
+      if (exists) {
+        try { previous = JSON.parse(readFileSync(file, 'utf8')); } catch { previous = null; }
+        // A saved answer is reused only if it was written from these exact inputs (Codex review of #3534); a resume
+        // with other --sources, caps or traces stops instead of mixing two evidence pools in one comparison.
+        if (previous && previous.same_evidence?.inputs_sha256 !== inputs_sha256) die(`${file} was written from different inputs (sources, caps or saved traces changed). Use a new --out folder.`);
+        if (previous && !previous.error) continue;
+      }
+      if (spent >= budget) { console.log(`budget $${budget} reached, skip ${arm} ${p.id}.r${run}`); continue; }
       const t0 = Date.now();
       let answer = '', cost = 0, error: string | null = null, input = 0, output = 0, ledgerIds: string[] | null = null;
       try {
@@ -114,7 +127,8 @@ for (const p of prompts) {
         if (!error && cfg.ledger) {
           const items = unusedRecords(answer, pool.calls.map((c) => ({ tool: c.tool, result_excerpt: c.result_excerpt })));
           ledgerIds = items.map((x) => x.id);
-          if (items.length) {
+          if (items.length && spent >= budget) error = 'ledger pass: budget reached';
+          else if (items.length) {
             const second = await ask(cfg.model, cfg.effort, system, [
               { role: 'user', content: user },
               { role: 'assistant', content: first.res.content as any },
@@ -130,14 +144,16 @@ for (const p of prompts) {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, JSON.stringify({
         id: p.id, run, arm: 'same-evidence', system: arm, model: cfg.model, answer,
-        tool_calls: pool.calls.map((c) => ({ tool: c.tool, args: c.args, tool_error: false, result_excerpt: c.result_excerpt, truncated: c.truncated })),
-        input_tokens: input, output_tokens: output, cost_usd: Number(cost.toFixed(5)), seconds: Math.round((Date.now() - t0) / 1000),
-        error, run_date: today,
-        same_evidence: { sources, pool_calls: pool.calls.length, from: fromCounts, results_cut: pool.cut, results_dropped: pool.dropped, caps, ledger_records: ledgerIds },
+        // truncated is false on purpose (Neon review of #3534): the writers saw exactly this text, so the judge's
+        // "cut shorter than what the model saw" excuse must not apply. Cuts are listed in same_evidence.cut_calls.
+        tool_calls: pool.calls.map((c) => ({ tool: c.tool, args: c.args, tool_error: false, result_excerpt: c.result_excerpt, truncated: false })),
+        input_tokens: input, output_tokens: output, cost_usd: Number(cost.toFixed(5)), ...(exists ? carryAttempts(previous) : {}),
+        seconds: Math.round((Date.now() - t0) / 1000), error, run_date: today,
+        same_evidence: { sources, pool_calls: pool.calls.length, from: fromCounts, results_cut: pool.cut, results_dropped: pool.dropped, cut_calls: pool.calls.flatMap((c, i) => (c.truncated ? [i + 1] : [])), caps, ledger_records: ledgerIds, inputs_sha256 },
       }, null, 1));
       console.log(`${arm} ${p.id}.r${run}: ${error ? `ERROR ${error}` : 'ok'} pool=${pool.calls.length} cut=${pool.cut} dropped=${pool.dropped}${ledgerIds ? ` ledger=${ledgerIds.length}` : ''} $${cost.toFixed(3)} ${Math.round((Date.now() - t0) / 1000)}s (spent $${spent.toFixed(2)})`);
     }
   }
 }
-if (dryRun) console.log(`\ndry run: input cost estimate ~$${estimate.toFixed(2)}; add output (Fable writes ~3-6k tokens per plan, ~$0.15-0.25 each at $40/M). No calls made.`);
+if (dryRun) console.log(`\ndry run: input cost estimate ~$${estimate.toFixed(2)}; add output: Fable at effort high bills thinking as output at $40/M, so allow ~$0.30-0.80 per Fable plan. No calls made.`);
 console.log(`\ndone. spent $${spent.toFixed(2)} of $${budget}. skipped ${skipped.length}${skipped.length ? `: ${skipped.join('; ')}` : ''}`);

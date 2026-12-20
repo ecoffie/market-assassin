@@ -354,7 +354,7 @@ export async function runResearchLoop(a: {
    * Harness v2 (src/lib/ask-mindy/harness, ASK_MINDY_HARNESS, preview + allowlist only). When the model answers with no
    * tool call, the harness may send it back (a continuation, the final step or a claim fix). Absent = unchanged loop.
    */
-  harness?: { onAnswer(answer: string, calls: Array<{ tool: string; result_excerpt: string; is_error?: boolean }>): string | null };
+  harness?: { onAnswer(answer: string, calls: Array<{ tool: string; result_excerpt: string; is_error?: boolean; args?: unknown }>): string | null };
 }): Promise<LoopResult> {
   const now = a.now ?? Date.now;
   const t0 = now();
@@ -377,7 +377,7 @@ export async function runResearchLoop(a: {
   /** Harness only: a step cut off at max_tokens with no text gets one final step instead of no answer (re-run 3, r10:R1). */
   let cutOffRetry = false;
   /** The turn's tool calls and results, for the harness evidence check (collected only when a harness is set). */
-  const harnessCalls: Array<{ tool: string; result_excerpt: string; is_error?: boolean }> = [];
+  const harnessCalls: Array<{ tool: string; result_excerpt: string; is_error?: boolean; args?: unknown }> = [];
 
   while (true) {
     if (!forced) {
@@ -470,7 +470,7 @@ export async function runResearchLoop(a: {
         if (f.cut) resultsCut.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', chars: f.cut });
         // A failed call is never evidence: its text must not ground a figure or a contact (review of #3353).
         if (!r.isError) evidence.push(r.content);
-        if (a.harness) harnessCalls.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', result_excerpt: r.content, ...(r.isError ? { is_error: true } : {}) });
+        if (a.harness) { const call = run.find((c) => c.id === r.id); harnessCalls.push({ tool: call?.name ?? '', result_excerpt: r.content, args: call?.input, ...(r.isError ? { is_error: true } : {}) }); }
         return { type: 'tool_result', tool_use_id: r.id, content: f.content, ...(r.isError ? { is_error: true } : {}) };
       });
       for (const u of over) blocks.push({ type: 'tool_result', tool_use_id: String(u.id), content: 'Not run: the tool-call limit for this answer was reached. Answer from what you have.', is_error: true });

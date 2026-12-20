@@ -114,6 +114,8 @@ export function claimViolations(
   ];
 }
 
+const NO_CLOSING = 'Every required part has evidence; no closing section is needed.';
+
 export function createHarness(
   question: string,
   opts: { attachments?: string; context?: string; today?: Date; features?: ReadonlySet<HarnessFeature> } = {},
@@ -124,12 +126,14 @@ export function createHarness(
   const reqs = feat.has('history_strict') ? { ...base, requirements: strictHistory(base.requirements) } : base;
   let widened = false;
   let leadsOpened = false;
+  let openFitSent = false;
   let ledgered = false;
   let continuations = 0;
   let finalised = false;
   let rewritten = false;
   let keywordsRetried = false;
   const log: HarnessLogEntry[] = [];
+  if (feat.has('history_strict')) log.push({ step: 'feature', feature: 'history_strict', detail: ['history'] });
   return {
     type: reqs.type,
     systemAddition: NO_EXTRA_PASSES.has(reqs.type) ? FIRST_VALUE_RULES : `Research method:\n${DEPTH_METHOD}\n\n${promptRequirementsV2(reqs.requirements)}`,
@@ -147,7 +151,8 @@ export function createHarness(
       if (keywordGap) keywordsRetried = true;
       const more = firstValueGap ? FIRST_VALUE_NUDGE
         : keywordGap ? KEYWORDS_RETRY
-        : !fixedCalls && !finalised && continuations < HARNESS_MAX_CONTINUATIONS ? continuationV2(st, answer) : null;
+        // After open_fit the order is fixed (Neon review of #3534): what opening found goes to the final step, not a new search.
+        : !fixedCalls && !finalised && !openFitSent && continuations < HARNESS_MAX_CONTINUATIONS ? continuationV2(st, answer) : null;
       log.push({ step: 'status', statuses: st.map((x) => ({ id: x.id, core: x.core, status: x.status })), continued: !!more });
       if (more) { continuations++; return more; }
       // B: a required list search that came back thin is run once more, broader (uses the continuation budget).
@@ -160,16 +165,26 @@ export function createHarness(
       if (feat.has('open_fit') && !leadsOpened && !finalised) {
         leadsOpened = true;
         const ids = unopenedLeads(answer, calls);
-        if (ids.length) { log.push({ step: 'feature', feature: 'open_fit', detail: ids }); return openFitStep(ids, answer); }
+        if (ids.length) { openFitSent = true; log.push({ step: 'feature', feature: 'open_fit', detail: ids }); return openFitStep(ids, answer); }
       }
       const allConfirmed = st.every((x) => x.status === 'confirmed');
       // C: retrieved records the draft never used are accounted for in the write-up (no tool calls).
-      const ledger = feat.has('ledger') && !ledgered && !finalised ? unusedRecords(answer, calls) : [];
-      if (ledger.length) { ledgered = true; log.push({ step: 'feature', feature: 'ledger', detail: ledger.map((x) => x.id) }); }
+      // Checked once, then latched, so a ledger can never fire after the claim check has used its one rewrite.
+      let ledger: ReturnType<typeof unusedRecords> = [];
+      if (feat.has('ledger') && !ledgered && !finalised) {
+        ledgered = true;
+        ledger = unusedRecords(answer, calls);
+        if (ledger.length) log.push({ step: 'feature', feature: 'ledger', detail: ledger.map((x) => x.id) });
+      }
       if (!fixedCalls && !finalised && (continuations > 0 || !allConfirmed)) {
         finalised = true; log.push({ step: 'final' });
         const fin = finalStepV2(st, answer);
-        return ledger.length ? fin.replace('--- CURRENT DRAFT ---', `${ledgerBlock(ledger)}\n--- CURRENT DRAFT ---`) : fin;
+        if (!ledger.length) return fin;
+        // Function replacements: a tool excerpt with $' or $& must be inserted as written (Neon review of #3534).
+        const block = ledgerBlock(ledger);
+        return fin
+          .replace(NO_CLOSING, () => 'Every required part has evidence.')
+          .replace('--- CURRENT DRAFT ---', () => `${block}\n--- CURRENT DRAFT ---`);
       }
       if (ledger.length) { finalised = true; return ledgerStep(ledger, answer); }
       const v = claimViolations(question, reqs.type, answer, calls, opts);

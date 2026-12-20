@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { poolEvidence, renderEvidence, sameEvidenceUserMessage } from './same-evidence';
+import { poolEvidence, renderEvidence, sameEvidenceUserMessage, writerInputsSha256 } from './same-evidence';
 
 const c = (tool: string, args: unknown, r: string, extra: object = {}) => ({ tool, args, result_excerpt: r, ...extra });
 
@@ -29,5 +29,18 @@ describe('same-evidence pool', () => {
     const m = sameEvidenceUserMessage('Plan please.', '\n\n--- Attached file: cap.txt ---\nhello', calls);
     expect(m).toMatch(/^Plan please\.\n\n--- Attached file: cap\.txt ---\nhello/);
     expect(m).toMatch(/### \[1\] find_opportunities \{"q":1\}\nW9126G27RA009/);
+  });
+
+  it('under the total cap, calls both arms made are kept before one arm\'s extras (review of #3534)', () => {
+    const shared = c('search_past_contracts', { q: 1 }, 'x'.repeat(10));
+    const pool = poolEvidence({ a: [c('a_tool', {}, 'y'.repeat(10)), shared], b: [shared] }, { perResult: 100, total: 10 });
+    expect(pool.calls.map((x) => x.tool)).toEqual(['search_past_contracts']);
+    expect(pool.dropped).toBe(1);
+  });
+
+  it('the writer-inputs fingerprint changes with any input and not with key order', () => {
+    const base = { system: 's', user: 'u', model: 'm', effort: 'high', ledger: false };
+    expect(writerInputsSha256(base)).toBe(writerInputsSha256({ ledger: false, effort: 'high', model: 'm', user: 'u', system: 's' }));
+    expect(writerInputsSha256({ ...base, user: 'u2' })).not.toBe(writerInputsSha256(base));
   });
 });

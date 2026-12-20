@@ -43,37 +43,72 @@ export function strictHistory(reqs: Req[]): Req[] {
 
 // ---- record ids in tool results -----------------------------------------------------------------------------------
 
-/** Contract and solicitation numbers (uppercase PIID shapes), not UUIDs, SAM hex ids or entity ids (UEI). */
+/** An entity id (UEI) written after any key or label ending in "uei": recipientUei, incumbent_uei, "UEI: ...". */
+const UEI_VALUE = /uei\W{0,6}([A-Z0-9]{12})(?![A-Z0-9])/gi;
+const UUID = /^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/;
+const compact = (s: string) => s.replace(/-/g, '').toUpperCase();
+
+/**
+ * Contract and solicitation numbers (uppercase PIID shapes), once each, in order of first appearance. Never UUIDs (any
+ * case), SAM hex ids or entity ids (UEI): a value that appears anywhere after a UEI key or label is an entity, not a
+ * record (Neon + Codex review of #3534: `recipientUei` / `incumbent_uei` had slipped past a word-boundary check).
+ */
 export function recordIdsIn(text: string): string[] {
+  const ueis = new Set([...text.matchAll(UEI_VALUE)].map((m) => m[1].toUpperCase()));
   const out: string[] = [];
+  const seen = new Set<string>();
   for (const id of extractIds(text)) {
-    if (!/^[A-Z0-9-]+$/.test(id) || /^[0-9A-F]{32}$/.test(id)) continue;
-    const at = text.indexOf(id);
-    if (at >= 0 && /\buei\b\W{0,6}$/i.test(text.slice(Math.max(0, at - 14), at))) continue;
+    if (!/^[A-Z0-9-]+$/.test(id) || /^[0-9A-F]{32}$/.test(id) || UUID.test(id) || ueis.has(id)) continue;
+    const k = compact(id);
+    if (seen.has(k)) continue;
+    seen.add(k);
     out.push(id);
   }
   return out;
 }
-const compact = (s: string) => s.replace(/-/g, '').toUpperCase();
 const ok = (calls: ToolCallEvidence[]) => calls.filter((c) => !c.is_error);
 
 // ---- B: widen_thin -------------------------------------------------------------------------------------------------
 
-/** Requirements whose answer is a list of records, so "thin" can be measured. */
-const LIST_REQS = new Set(['open', 'recompete', 'history']);
+/**
+ * The record-list searches whose size can say "thin", per requirement. Company lists (find_capable_contractors) and
+ * one-record lookups (find_predecessor_award, get_award_detail) never count: zero contract numbers there is not a thin
+ * market (Neon review of #3534).
+ */
+const THIN_TOOLS: Record<string, ReadonlySet<string>> = {
+  open: new Set(['find_opportunities', 'search_sam_opportunities', 'search_agency_opps_by_office']),
+  recompete: new Set(['find_opportunities', 'get_expiring_contracts', 'match_recompete_sow']),
+  history: new Set(['search_past_contracts', 'search_idv_contracts', 'get_contractor_award_history']),
+};
 export const THIN_AT = 1;
 
 /**
- * Core list requirements whose searches together returned at most THIN_AT records (none found counts). When the model
- * already ran one of the requirement's tools twice it adapted on its own, so it is not asked again.
+ * The part of a result that answers one requirement. find_opportunities returns every horizon in one payload, so open
+ * notices count only horizons.open_now and recompetes only horizons.coming_back (Codex + Neon review of #3534).
+ */
+function resultFor(reqId: string, c: ToolCallEvidence): string {
+  if (c.tool !== 'find_opportunities') return c.result_excerpt;
+  const key = reqId === 'open' ? 'open_now' : reqId === 'recompete' ? 'coming_back' : null;
+  if (!key) return c.result_excerpt;
+  try {
+    const h = (JSON.parse(c.result_excerpt) as { horizons?: Record<string, unknown> })?.horizons;
+    if (h && typeof h === 'object') return JSON.stringify(h[key] ?? null);
+  } catch { /* not JSON: count the whole result */ }
+  return c.result_excerpt;
+}
+
+/**
+ * Core list requirements whose record-list searches together returned at most THIN_AT records (none found counts).
+ * When the model already ran one of those searches twice it adapted on its own, so it is not asked again.
  */
 export function thinRequirements(reqs: Req[], calls: ToolCallEvidence[]): Req[] {
   return reqs.filter((req) => {
-    if (!req.core || !LIST_REQS.has(req.id)) return false;
-    const used = ok(calls).filter((c) => req.tools.includes(c.tool));
+    const list = THIN_TOOLS[req.id];
+    if (!req.core || !list) return false;
+    const used = ok(calls).filter((c) => req.tools.includes(c.tool) && list.has(c.tool));
     if (!used.length) return false;
     if (used.some((c, i) => used.findIndex((x) => x.tool === c.tool) !== i)) return false;
-    return new Set(used.flatMap((c) => recordIdsIn(c.result_excerpt).map(compact))).size <= THIN_AT;
+    return new Set(used.flatMap((c) => recordIdsIn(resultFor(req.id, c)).map(compact))).size <= THIN_AT;
   });
 }
 
@@ -96,9 +131,15 @@ export const LEDGER_MAX = 8;
 
 export type LedgerItem = { id: string; tool: string; context: string; score: number };
 
-/** A short, readable line of the result around the record: its title, dates, amount, holder. */
+/**
+ * A short, readable line of the result around the record: its title, dates, amount, holder. The first occurrence that
+ * is not a USAspending award key (CONT_AWD_..., which carries no title or buyer) is used when there is one.
+ */
 function contextOf(text: string, id: string): string {
-  const at = text.indexOf(id);
+  let at = text.indexOf(id);
+  for (let i = at; i >= 0; i = text.indexOf(id, i + 1)) {
+    if (!/CONT_(?:AWD|IDV)_\S{0,40}$/.test(text.slice(Math.max(0, i - 40), i))) { at = i; break; }
+  }
   const raw = text.slice(Math.max(0, at - 60), at + id.length + 160);
   return raw.replace(/\\"/g, '"').replace(/["{}[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
 }
@@ -136,6 +177,7 @@ export function ledgerBlock(items: LedgerItem[]): string {
     ...items.map((x) => `- ${x.id} (${x.tool}): ${x.context}`),
     'If a record changes a move (a nearer deadline, a better fit for this company, the real incumbent, a better first contact), use it in the plan and say why it ranks where it does.',
     'Otherwise list it once under a short closing heading "Also reviewed" as the record number and a reason of at most eight words (wrong trade, outside the area, too large, already ended, not open to this company). Do not pad the plan with records that change nothing.',
+    'Do not call more tools for this.',
   ].join('\n');
 }
 
@@ -143,7 +185,7 @@ export function ledgerStep(items: LedgerItem[], draft: string): string {
   return [
     'Before you finish:',
     ledgerBlock(items),
-    'Do not call more tools. Return the full answer, starting from your draft below.',
+    'Return the full answer, starting from your draft below.',
     '--- CURRENT DRAFT ---', draft, '--- END DRAFT ---',
   ].join('\n');
 }
@@ -160,7 +202,7 @@ export const OPEN_FIT_MAX = 3;
 export function unopenedLeads(draft: string, calls: ToolCallEvidence[], max = OPEN_FIT_MAX): string[] {
   const okCalls = ok(calls);
   const listed = new Set(okCalls.filter((c) => !OPENERS.has(c.tool)).flatMap((c) => recordIdsIn(c.result_excerpt).map(compact)));
-  const opened = new Set(okCalls.filter((c) => OPENERS.has(c.tool)).flatMap((c) => recordIdsIn(c.result_excerpt).map(compact)));
+  const opened = new Set(okCalls.filter((c) => OPENERS.has(c.tool)).flatMap(openedRecord).map(compact));
   const out: string[] = [];
   for (const id of recordIdsIn(draft)) {
     const k = compact(id);
@@ -169,6 +211,16 @@ export function unopenedLeads(draft: string, calls: ToolCallEvidence[], max = OP
     if (out.length >= max) break;
   }
   return out;
+}
+
+/**
+ * The record an opener call actually inspected: the ids in its arguments, or (no arguments recorded) the first record
+ * in its result. Never every id in the result: an award detail also lists its parent award and successor candidates,
+ * which were not opened (Codex review of #3534).
+ */
+function openedRecord(c: ToolCallEvidence): string[] {
+  const fromArgs = c.args == null ? [] : recordIdsIn(JSON.stringify(c.args).toUpperCase());
+  return fromArgs.length ? fromArgs : recordIdsIn(c.result_excerpt).slice(0, 1);
 }
 
 export function openFitStep(ids: string[], draft: string): string {

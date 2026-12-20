@@ -8,6 +8,7 @@
  * arm and every rerun. Each result is cut at a per-result cap and the pool at a total cap; a cut is recorded and the
  * same cut text is what every arm and the judge see.
  */
+import { createHash } from 'node:crypto';
 
 export type SavedCall = { tool: string; args?: unknown; tool_error?: boolean; result_excerpt?: string; truncated?: boolean };
 export type PooledCall = { tool: string; args: unknown; result_excerpt: string; truncated: boolean; from: string[] };
@@ -38,7 +39,9 @@ export function poolEvidence(sources: Record<string, SavedCall[]>, caps = { perR
       byKey.set(key, { key, tool: c.tool, args: c.args ?? {}, result_excerpt: text, truncated: !!c.truncated, from: [arm] });
     }
   }
-  const sorted = [...byKey.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  // Calls every arm made come first, so a total cap drops one arm's extras before shared evidence, never by tool name
+  // alone (Neon review of #3534); then the fixed key order.
+  const sorted = [...byKey.values()].sort((a, b) => (b.from.length - a.from.length) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const calls: PooledCall[] = [];
   let used = 0, cut = 0, dropped = 0;
   for (const { key: _k, ...c } of sorted) {
@@ -53,12 +56,17 @@ export function poolEvidence(sources: Record<string, SavedCall[]>, caps = { perR
   return { calls, cut, dropped };
 }
 
+/** A fingerprint of everything a writer is given for one answer, so a resumed run never mixes two evidence pools. */
+export function writerInputsSha256(parts: { system: string; user: string; model: string; effort: string; ledger: boolean }): string {
+  return createHash('sha256').update(stable(parts)).digest('hex');
+}
+
 /** The evidence as the writer sees it: numbered, with the tool and its arguments, then the result. */
 export function renderEvidence(calls: PooledCall[]): string {
   return calls.map((c, i) => `### [${i + 1}] ${c.tool} ${stable(c.args)}${c.truncated ? ' (result cut short)' : ''}\n${c.result_excerpt}`).join('\n\n');
 }
 
-export const NO_TOOLS_NOTE = 'This turn has no tools. The research for this question is already done: every Mindy tool result gathered for it is below. Write the answer from these results only. Treat them exactly as tool results (cite them, ground every name, figure, date and contact in them). Do not say that you searched or could not search.';
+export const NO_TOOLS_NOTE = 'This turn has no tools. The research for this question is already done: every Mindy tool result gathered for it is below. Write the answer from these results only. Treat them exactly as tool results (cite them, ground every name, figure, date and contact in them). Do not say that you searched or could not search. A record that appears only in a list (no detail result for it) may still be recommended or cited; say what about it is not yet verified.';
 
 export function sameEvidenceUserMessage(question: string, attachment: string, calls: PooledCall[]): string {
   return [

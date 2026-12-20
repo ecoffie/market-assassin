@@ -31,7 +31,8 @@ describe('harness arm features', () => {
       expect([...harnessFeatures(env)]).toEqual([f]);
     }
     expect(harnessFeatures(STAGING_MODEL_CONFIGS['research-haiku-5.5-harness-all'].env).size).toBe(4);
-    expect(base.ASK_MINDY_HARNESS_FEATURES).toBeUndefined();
+    expect(base.ASK_MINDY_HARNESS_FEATURES).toBe(''); // pinned, so a preview-level env never leaks in (Neon review of #3534)
+    expect(harnessFeatures(base).size).toBe(0);
   });
 
   it('with no features the harness answers exactly as before, step for step', () => {
@@ -133,6 +134,54 @@ describe('harness arm features', () => {
     });
     it('a record the draft names that no tool listed is left to the claim check', () => {
       expect(unopenedLeads('Lead with W9999999D9999.', FULL)).toEqual([]);
+    });
+  });
+
+  describe('review of #3534 (Codex + Neon)', () => {
+    it('never takes a UEI for a record, whatever its key, nor an uppercase UUID', () => {
+      const text = JSON.stringify({
+        rows: [{ piid: 'W9126G27RA009', recipientUei: 'DVBLNG9UHP65', incumbent_uei: 'F3U6Q6NH6V98' }, { piid: 'W9126G27RA010', recipient_uei: 'DVBLNG9UHP65' }],
+        id: '1B4E28BA-2FA1-11D2-883F-0016D3CCA427',
+      });
+      expect(recordIdsIn(text)).toEqual(['W9126G27RA009', 'W9126G27RA010']);
+    });
+
+    it('lists each record once per result, hyphenated or not', () => {
+      expect(recordIdsIn('W91151-23-D-0003 then W9115123D0003')).toHaveLength(1);
+    });
+
+    it('a company list or one-record lookup never makes the past-awards line thin', () => {
+      const companies = { tool: 'find_capable_contractors', result_excerpt: JSON.stringify({ result_state: 'results', rows: [{ name: 'Acme', uei: 'DVBLNG9UHP65' }] }) };
+      expect(thinRequirements(requirementsForV2(AP1).requirements, [FULL[0], FULL[1], companies, FULL[3]]).map((x) => x.id)).not.toContain('history');
+    });
+
+    it('find_opportunities counts open notices and recompetes in their own horizon', () => {
+      const find = { tool: 'find_opportunities', result_excerpt: JSON.stringify({ horizons: { open_now: { items: [] }, coming_back: { items: [{ piid: 'W9115123D0003' }, { piid: 'W9115123D0005' }] } } }) };
+      const ids = thinRequirements(requirementsForV2(AP1).requirements, [find, FULL[2], FULL[3]]).map((x) => x.id);
+      expect(ids).toContain('open');
+      expect(ids).not.toContain('recompete');
+    });
+
+    it('an award detail opens its own record, not the parent or successor candidates it lists', () => {
+      const list = call('get_expiring_contracts', ['W9115123D0003', 'W9115123D0005']);
+      const detail = { tool: 'get_award_detail', args: { piid: 'W9115123D0003' }, result_excerpt: JSON.stringify({ piid: 'W9115123D0003', successor: { candidates: [{ piid: 'W9115123D0005' }] } }) };
+      expect(unopenedLeads('Lead with W9115123D0003, then W9115123D0005.', [list, detail])).toEqual(['W9115123D0005']);
+    });
+
+    it('a ledger on the final step forbids tool calls, keeps $ text as written, and drops "no closing section"', () => {
+      const extra = call('get_expiring_contracts', ["W9115123D0007 $' $& price"]);
+      const h = createHarness(AP1, { features: feats('ledger') });
+      const draft = 'Plan: bid W9126G27RA009.';
+      let msg = h.onAnswer(draft, [...FULL, extra]);
+      while (msg && !/Evidence ledger/.test(msg)) msg = h.onAnswer(draft, [...FULL, extra]);
+      expect(msg).toMatch(/Do not call more tools/);
+      expect(msg).toContain("$' $&");
+      expect(msg).not.toMatch(/no closing section is needed/);
+      expect(msg!.split('--- CURRENT DRAFT ---')).toHaveLength(2);
+    });
+
+    it('history_strict leaves a trace entry', () => {
+      expect(createHarness(AP1, { features: feats('history_strict') }).log).toContainEqual({ step: 'feature', feature: 'history_strict', detail: ['history'] });
     });
   });
 });

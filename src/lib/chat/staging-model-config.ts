@@ -51,7 +51,7 @@ function claudeArm(name: string, model: string, effort: ClaudeEffort): Record<st
   return { [name]: { env: { CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_MODEL: model, CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerProvider: 'anthropic', answerPrimary: model, claudeEffort: effort } };
 }
 
-const HARNESS_ARM_ENV = { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*', ASK_MINDY_HARNESS_MODEL: 'claude-haiku-5-5', ASK_MINDY_HARNESS_EFFORT: 'medium' };
+const HARNESS_ARM_ENV = { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*', ASK_MINDY_HARNESS_MODEL: 'claude-haiku-5-5', ASK_MINDY_HARNESS_EFFORT: 'medium', ASK_MINDY_HARNESS_FEATURES: '' };
 
 /** research-haiku-5.5-harness plus action-plan features (one arm per harness change, measured on its own). */
 function harnessArm(suffix: string, features: string): Record<string, StagingModelConfig> {
