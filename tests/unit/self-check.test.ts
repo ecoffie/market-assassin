@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs script without types
-import { TRAPS, addedLines, scanTraps, selfReviewBlock } from '../../scripts/self-check.mjs';
+import { TRAPS, addedLines, scanTraps, selfReviewBlock, stateMatrixGaps, repoScan, repoScanBlock } from '../../scripts/self-check.mjs';
 
 type Trap = { id: string; ask: string };
 type Finding = { trap: string; file: string; line: string };
@@ -46,6 +46,34 @@ describe('trap scan', () => {
     expect(f('scripts/a.py', ['except Exception:', '    return []'])).toEqual(['T6']);
     // A Tailwind class is not a truncated result.
     expect(scanTraps({ 'src/app/a.tsx': ['<div className="truncate">{name}</div>'] }).touched.map((t) => t.id)).not.toContain('T6 failure-read-as-none');
+  });
+
+  it('S1: code that reads tool output needs a test per state (ok, empty, error, partial, timeout)', () => {
+    const reader = { 'src/lib/x/reader.ts': ['if (p._meta?.result_state === "none_found") return 0;'] };
+    expect(stateMatrixGaps(reader).missing).toHaveLength(5);
+    const tests = { 'src/lib/x/reader.unit.test.ts': [
+      "{ _meta: { result_state: 'results' } }", "{ _meta: { result_state: 'none_found' } }", "{ ok: false, error: 'sam_unavailable' }",
+      "{ _meta: { ignored_args: ['state'] } }", "{ narrowed_search: { reason: 'statement_timeout' } }",
+    ] };
+    expect(stateMatrixGaps({ ...reader, ...tests }).missing).toEqual([]);
+    // Partial coverage names the missing states.
+    expect(stateMatrixGaps({ ...reader, 'src/lib/x/reader.unit.test.ts': ["{ _meta: { result_state: 'results' } }"] }).missing)
+      .toEqual(['empty (verified none)', 'error (ok:false / error)', 'partial / dropped argument', 'timeout / unavailable / narrowed']);
+    expect(stateMatrixGaps({ ...reader, 'src/lib/x/note.ts': ['// state-matrix-ok: reads _meta only to log it'] }).missing).toEqual([]);
+    expect(stateMatrixGaps({ 'src/lib/x/other.ts': ['const a = 1;'] }).readers).toEqual([]);
+  });
+
+  it('S2: the repo scan reports each pattern\'s hit count and samples over every tracked code file', () => {
+    const repo: Record<string, string> = {
+      'src/lib/a.ts': 'x.catch(() => []);\nmods.sort();',
+      'src/lib/a.unit.test.ts': 'x.catch(() => []);',
+      'docs/agents/x.md': 'x.catch(() => []);',
+    };
+    const rows = repoScan(() => Object.keys(repo), (f: string) => repo[f]);
+    const catchRow = rows.find((r) => r.why.startsWith('.catch'))!;
+    expect(catchRow).toMatchObject({ hits: 1, samples: ['src/lib/a.ts:1'] });
+    expect(rows.find((r) => r.trap.startsWith('T5'))).toMatchObject({ hits: 1 });
+    expect(repoScanBlock(rows)).toContain('| T6 | .catch(() => empty)');
   });
 
   it('trap-ok with a reason accepts a line; tests and docs are not scanned', () => {

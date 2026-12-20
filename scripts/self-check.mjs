@@ -6,6 +6,7 @@
  *   node scripts/self-check.mjs              # gate + eslint + trap scan; exit 1 on any failure or trap finding
  *   node scripts/self-check.mjs --traps-only # trap scan only (seconds)
  *   node scripts/self-check.mjs --self-test
+ *   node scripts/self-check.mjs --repo-scan   # every trap pattern over the whole repo (hit counts + samples)
  *
  * Steps:
  *   1. the pre-push gate (`.githooks/pre-push`): tsc, every static audit, the changed-scope unit tests. CI `verify`
@@ -146,6 +147,64 @@ export function scanTraps(files) {
   return { touched, findings };
 }
 
+/**
+ * Rule S1 (known-traps.md, "Tool-output state matrix"): code that reads tool output (`_meta`, `result_state`,
+ * `ignored_args`, `recordKeys(`) ships with tests for every state a tool can return. The heuristic floor: the test
+ * files in the same diff must show each state at least once. Waive with `state-matrix-ok: <why>` in the diff.
+ */
+export const TOOL_OUTPUT_READER = /\b_meta\b|\bresult_state\b|\bignored_args\b|\brecordKeys\(/;
+export const TOOL_STATES = [
+  { state: 'ok (rows returned)', re: /result_state:\s*'results'|status:\s*'grounded'|\bok:\s*true\b/ },
+  { state: 'empty (verified none)', re: /result_state:\s*'none_found'|status:\s*'empty'/ },
+  { state: 'error (ok:false / error)', re: /\bok:\s*false\b|\berror:\s*'/ },
+  { state: 'partial / dropped argument', re: /ignored_args:\s*\[\s*[{'"]|result_state:\s*'(?:partial|filter_not_applied)'|coverage:\s*'partial'/ },
+  { state: 'timeout / unavailable / narrowed', re: /timeout|narrowed_search|degraded:\s*true|'unavailable'/ },
+];
+const STATE_MATRIX_OK = /state-matrix-ok:\s*\S.{9,}/;
+
+export function stateMatrixGaps(files) {
+  const readers = Object.entries(files).filter(([f, lines]) =>
+    CODE.test(f) && !IS_TEST.test(f) && f !== 'scripts/self-check.mjs' && lines.some((l) => TOOL_OUTPUT_READER.test(l))).map(([f]) => f);
+  if (!readers.length) return { readers, missing: [] };
+  const all = Object.values(files).flat();
+  if (all.some((l) => STATE_MATRIX_OK.test(l))) return { readers, missing: [] };
+  const tests = Object.entries(files).filter(([f]) => IS_TEST.test(f)).flatMap(([, lines]) => lines).join('\n');
+  return { readers, missing: TOOL_STATES.filter((s) => !s.re.test(tests)).map((s) => s.state) };
+}
+
+/**
+ * Rule S2 (known-traps.md, "New checks: measure the whole repo first"): every line pattern run over every tracked
+ * code file, with its hit count and samples. A pattern that fires hundreds of times on code nobody calls a bug is a
+ * false-positive generator; the count goes in the PR body so the reviewer sees it before review.
+ */
+export function repoScan(listFiles, read) {
+  const files = listFiles().filter((f) => CODE.test(f) && !IS_TEST.test(f) && !f.startsWith('docs/'));
+  const out = [];
+  for (const trap of TRAPS) {
+    for (const l of [...(trap.lines ?? []).map((x) => ({ ...x, kind: 'line' })), ...(trap.pairs ?? []).map((x) => ({ ...x, kind: 'pair' }))]) {
+      let hits = 0;
+      const samples = [];
+      for (const f of files) {
+        let lines;
+        try { lines = read(f).split('\n'); } catch { continue; } // trap-ok: unreadable file (deleted in the work tree) is skipped, not counted
+        for (let i = 0; i < lines.length; i++) {
+          const a = lines[i];
+          const m = l.kind === 'line' ? l.re.test(a) : (l.first.test(a) && i + 1 < lines.length && l.next.test(lines[i + 1]));
+          if (m && !TRAP_OK.test(a)) { hits++; if (samples.length < 3) samples.push(`${f}:${i + 1}`); }
+        }
+      }
+      out.push({ trap: trap.id, why: l.why, hits, samples });
+    }
+  }
+  return out;
+}
+
+export function repoScanBlock(rows) {
+  return ['## New-rule repo scan', '', '| Trap | Pattern | Hits in repo | Samples |', '|---|---|---:|---|',
+    ...rows.map((r) => `| ${r.trap.split(' ')[0]} | ${r.why} | ${r.hits} | ${r.samples.join(', ')} |`), '',
+    'Read the samples: hits on code that is not a bug are false positives. Narrow the pattern or say why the count is expected.'].join('\n');
+}
+
 /** The block to paste into the PR body. */
 export function selfReviewBlock(touched) {
   if (!touched.length) return '## Self-review\n\nNo known trap matched this diff (docs/agents/known-traps.md).';
@@ -213,6 +272,22 @@ function main(argv) {
   console.log('\n▶ known-trap scan (docs/agents/known-traps.md)');
   for (const f of findings) console.log(`  ✗ ${f.trap}  ${f.file}: ${f.line}\n      ${f.why} (accept with "trap-ok: <why>")`);
   if (findings.length) ok = false;
+  const sm = stateMatrixGaps(files);
+  if (sm.missing.length) {
+    console.log(`\n▶ tool-output state matrix (S1): ${sm.readers.join(', ')} read tool output; no test in this diff covers:`);
+    for (const m of sm.missing) console.log(`  ✗ ${m}`);
+    console.log('  Add a test per state using the real payload shape from the tool source, or waive with "state-matrix-ok: <why>".');
+    ok = false;
+  }
+  // S2: a change to a check measures its patterns over the whole repo before review.
+  const checkChanged = Object.keys(files).some((f) => f === 'scripts/self-check.mjs' || /^scripts\/audit-[^/]+\.mjs$/.test(f));
+  if (checkChanged || argv.includes('--repo-scan')) {
+    const rows = repoScan(() => git(['ls-files']).split('\n').filter(Boolean), (f) => readFileSync(join(ROOT, f), 'utf8'));
+    console.log(`\n${repoScanBlock(rows)}\n`);
+    if (Object.keys(files).some((f) => /^scripts\/audit-[^/]+\.mjs$/.test(f))) {
+      console.log('  An audit script changed: also run it against the whole repo and put its finding count in the PR body.');
+    }
+  }
   console.log(`\n${selfReviewBlock(touched)}\n`);
   console.log(ok ? '✓ self-check passed. Paste the Self-review block into the PR body, answer it, then request review.'
     : '✗ self-check found problems. Fix them before requesting review.');

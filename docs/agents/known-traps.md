@@ -25,10 +25,39 @@ self-check before you ask anyone to review.
    needs a reason.
 3. Do your own code review of the full diff (the `/code-review` skill at `high`, or a careful read). For every branch
    you added, name the test that exercises it. A branch no test reaches is where reviewers find bugs.
-4. Only then ask for review. Codex and Neon are the second pass, not the first.
+4. Code that reads tool output: meet S1 below. A new or changed check: meet S2 below.
+5. Only then ask for review. Codex and Neon are the second pass, not the first.
 
 When a reviewer still finds something: fix it, add the counterexample as a test, and if it fits no trap here, add a
 trap (or a check) in the same PR so it cannot come back.
+
+### S1 Tool-output state matrix (enforced by `scripts/self-check.mjs`)
+
+Code that reads a tool's output (`_meta`, `result_state`, `ignored_args`, `recordKeys(`) gets a test for EACH tool it
+reads, built from the real payload shape in that tool's source (not a shape you remember), for every state the tool can
+return:
+
+| State | Example (find the real one in the tool's source) |
+|---|---|
+| ok | rows returned, `result_state: 'results'` |
+| empty | `result_state: 'none_found'`, horizon `status: 'empty'` |
+| error | `{ ok: false, error: 'sam_unavailable', count: 0, items: [] }`, which the contract annotates `none_found` |
+| partial | non-empty `ignored_args`, `filter_not_applied`, `coverage: 'partial'` / `coverage_gaps` |
+| timeout | `degraded: true`, `status: 'unavailable'`, `narrowed_search` (re-ran over fewer columns) |
+
+The self-check fails when a diff adds such a reader and its tests show none of a state. The tests must also name each
+tool's row array and id fields as that tool writes them. `record-keys.unit.test.ts` checks every named array against
+its producer's source. Waive only with `state-matrix-ok: <why>`. Why: on #3539 Codex passed a head where a SAM
+outage, a partial-coverage forecast search, an unsearched award lookup and a timed-out search all read as 0.
+
+### S2 New checks: measure the whole repo first
+
+A new or changed scan, lint rule or audit runs over the WHOLE repo before review, and the PR body reports its hit
+count with samples (`node scripts/self-check.mjs --repo-scan` prints the table and runs on its own when
+`scripts/self-check.mjs` or `scripts/audit-*.mjs` changes). Read the samples. Hits on code that is not a bug are false
+positives: narrow the pattern, or say why the count is expected. Also run the check from the primary checkout and
+from a linked worktree, and through a symlinked path. Why: on #3539 Neon found `.catch(() => null)` (245 uses),
+`modules.sort()` and a 183,584-file sweep of `.worktrees/`, none of which a diff-only test exercised.
 
 ## T1 exemption-too-broad
 
