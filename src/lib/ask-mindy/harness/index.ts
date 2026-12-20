@@ -27,6 +27,10 @@ import {
 import {
   claimFixV2, continuationV2, DEPTH_METHOD, FIRST_VALUE_NUDGE, FIRST_VALUE_RULES, FIRST_VALUE_TOOLS, firstValueStyle, finalStepV2, NO_EXTRA_PASSES, promptRequirementsV2, requirementsForV2, statusV2, UNCITED, type ToolCallEvidence,
 } from './requirements';
+import { isActionPlan } from './requirements';
+import { PLAN_JUDGMENT_METHOD, ledgerBlock, ledgerStep, openFitStep, strictHistory, thinRequirements, unopenedLeads, unusedRecords, widenStep, type HarnessFeature } from './features';
+
+export { harnessFeatures, type HarnessFeature } from './features';
 
 export const HARNESS_MAX_CONTINUATIONS = 2;
 
@@ -58,7 +62,9 @@ export function harnessModel(env: Env = process.env): string {
 export type HarnessLogEntry =
   | { step: 'status'; statuses: Array<{ id: string; core: boolean; status: string }>; continued: boolean }
   | { step: 'final' }
-  | { step: 'claim_check'; violations: string[]; rewrite: boolean };
+  | { step: 'claim_check'; violations: string[]; rewrite: boolean }
+  /** An action-plan arm feature fired (ASK_MINDY_HARNESS_FEATURES; features.ts). */
+  | { step: 'feature'; feature: HarnessFeature; detail: string[] };
 
 export interface HarnessController {
   /** Question type matched (for the trace). */
@@ -108,16 +114,30 @@ export function claimViolations(
   ];
 }
 
-export function createHarness(question: string, opts: { attachments?: string; context?: string; today?: Date } = {}): HarnessController {
-  const reqs = requirementsForV2(question);
+const NO_CLOSING = 'Every required part has evidence; no closing section is needed.';
+
+export function createHarness(
+  question: string,
+  opts: { attachments?: string; context?: string; today?: Date; features?: ReadonlySet<HarnessFeature> } = {},
+): HarnessController {
+  const base = requirementsForV2(question);
+  // Arm features apply to action plans only, so every other question keeps today's harness whatever is switched on.
+  const feat = isActionPlan(question) && !NO_EXTRA_PASSES.has(base.type) ? (opts.features ?? new Set<HarnessFeature>()) : new Set<HarnessFeature>();
+  const reqs = feat.has('history_strict') ? { ...base, requirements: strictHistory(base.requirements) } : base;
+  let widened = false;
+  let leadsOpened = false;
+  let openFitSent = false;
+  let ledgered = false;
   let continuations = 0;
   let finalised = false;
   let rewritten = false;
   let keywordsRetried = false;
   const log: HarnessLogEntry[] = [];
+  if (feat.has('history_strict')) log.push({ step: 'feature', feature: 'history_strict', detail: ['history'] });
+  if (feat.has('judgment')) log.push({ step: 'feature', feature: 'judgment', detail: ['criteria'] });
   return {
     type: reqs.type,
-    systemAddition: NO_EXTRA_PASSES.has(reqs.type) ? FIRST_VALUE_RULES : `Research method:\n${DEPTH_METHOD}\n\n${promptRequirementsV2(reqs.requirements)}`,
+    systemAddition: NO_EXTRA_PASSES.has(reqs.type) ? FIRST_VALUE_RULES : `Research method:\n${DEPTH_METHOD}\n\n${promptRequirementsV2(reqs.requirements)}${feat.has('judgment') ? `\n\n${PLAN_JUDGMENT_METHOD}` : ''}`,
     log,
     ...(NO_EXTRA_PASSES.has(reqs.type) ? { onlyTools: FIRST_VALUE_TOOLS } : {}),
     onAnswer(answer, calls) {
@@ -132,11 +152,42 @@ export function createHarness(question: string, opts: { attachments?: string; co
       if (keywordGap) keywordsRetried = true;
       const more = firstValueGap ? FIRST_VALUE_NUDGE
         : keywordGap ? KEYWORDS_RETRY
-        : !fixedCalls && !finalised && continuations < HARNESS_MAX_CONTINUATIONS ? continuationV2(st, answer) : null;
+        // After open_fit the order is fixed (Neon review of #3534): what opening found goes to the final step, not a new search.
+        : !fixedCalls && !finalised && !openFitSent && continuations < HARNESS_MAX_CONTINUATIONS ? continuationV2(st, answer) : null;
       log.push({ step: 'status', statuses: st.map((x) => ({ id: x.id, core: x.core, status: x.status })), continued: !!more });
       if (more) { continuations++; return more; }
+      // B: a required list search that came back thin is run once more, broader (uses the continuation budget).
+      if (feat.has('widen_thin') && !widened && !finalised && continuations < HARNESS_MAX_CONTINUATIONS) {
+        widened = true;
+        const thin = thinRequirements(reqs.requirements, calls);
+        if (thin.length) { continuations++; log.push({ step: 'feature', feature: 'widen_thin', detail: thin.map((x) => x.id) }); return widenStep(thin, answer); }
+      }
+      // D: the records the draft leads with are opened before they are recommended (once, its own budget).
+      if (feat.has('open_fit') && !leadsOpened && !finalised) {
+        leadsOpened = true;
+        const ids = unopenedLeads(answer, calls);
+        if (ids.length) { openFitSent = true; log.push({ step: 'feature', feature: 'open_fit', detail: ids }); return openFitStep(ids, answer); }
+      }
       const allConfirmed = st.every((x) => x.status === 'confirmed');
-      if (!fixedCalls && !finalised && (continuations > 0 || !allConfirmed)) { finalised = true; log.push({ step: 'final' }); return finalStepV2(st, answer); }
+      // C: retrieved records the draft never used are accounted for in the write-up (no tool calls).
+      // Checked once, then latched, so a ledger can never fire after the claim check has used its one rewrite.
+      let ledger: ReturnType<typeof unusedRecords> = [];
+      if (feat.has('ledger') && !ledgered && !finalised) {
+        ledgered = true;
+        ledger = unusedRecords(answer, calls);
+        if (ledger.length) log.push({ step: 'feature', feature: 'ledger', detail: ledger.map((x) => x.id) });
+      }
+      if (!fixedCalls && !finalised && (continuations > 0 || !allConfirmed)) {
+        finalised = true; log.push({ step: 'final' });
+        const fin = finalStepV2(st, answer);
+        if (!ledger.length) return fin;
+        // Function replacements: a tool excerpt with $' or $& must be inserted as written (Neon review of #3534).
+        const block = ledgerBlock(ledger);
+        return fin
+          .replace(NO_CLOSING, () => 'Every required part has evidence.')
+          .replace('--- CURRENT DRAFT ---', () => `${block}\n--- CURRENT DRAFT ---`);
+      }
+      if (ledger.length) { finalised = true; return ledgerStep(ledger, answer); }
       const v = claimViolations(question, reqs.type, answer, calls, opts);
       const rewrite = v.length > 0 && !rewritten;
       log.push({ step: 'claim_check', violations: v.slice(0, 20), rewrite });
