@@ -220,7 +220,7 @@ export async function POST(request: NextRequest) {
 
     const { data: existingSave, error: existingSaveErr } = await getSupabase()
       .from('user_notification_settings')
-      .select('user_email, alerts_enabled, alert_frequency, is_active, briefings_enabled')
+      .select('user_email, alerts_enabled, alert_frequency, is_active, briefings_enabled, agencies')
       .eq('user_email', verifiedEmail)
       .maybeSingle();
     if (existingSaveErr) {
@@ -249,6 +249,7 @@ export async function POST(request: NextRequest) {
       user_email: verifiedEmail,
       ...buildSaveProfileTargetingPatch({
         rowExists: !!existingSave,
+        existingAgencies: existingSave ? (existingSave.agencies ?? []) : undefined,
         expandedNaics,
         businessType,
         targetAgencies,

@@ -64,6 +64,7 @@ interface WeeklyOpportunity {
   status?: string;
   marketMatchReason?: string;
   agency: string;
+  subAgency?: string;
   incumbent: string;
   value: number;
   window: string;
@@ -393,8 +394,12 @@ function getSupabase() {
         const agencyFilteredOpps = filterByProfileAgencies(
           opportunities.kept as WeeklyOpportunity[],
           user.agencies || [],
-          (opp) => ({ department: opp.agency }),
-          { agenciesSource: user.agencies_source ?? null, logContext: 'weekly-briefing' },
+          (opp) => ({ department: opp.agency, subTier: opp.subAgency }),
+          {
+            agenciesSource: user.agencies_source ?? null,
+            logContext: 'weekly-briefing',
+            matchSubAgencyToParentWhenSubTierMissing: true,
+          },
         );
         briefing.opportunities = agencyFilteredOpps.rows.map((opp, idx) => ({ ...opp, rank: idx + 1 }));
         if (opportunities.dropped.length > 0) {

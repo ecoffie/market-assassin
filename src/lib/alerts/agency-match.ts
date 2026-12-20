@@ -235,6 +235,8 @@ function buyerToptierOf(
 export interface ProfileAgencyIdentity {
   term: string;
   toptier: string | null;
+  /** Parent toptier department for sub-agencies (or `toptier` itself for toptier terms). */
+  parentToptier: string | null;
   orgNames: Set<string>;
   /** True only when `term` matches a known agency (toptier, curated alias, or curated org name). */
   resolved: boolean;
@@ -253,6 +255,12 @@ export function profileAgencyIdentity(term: string): ProfileAgencyIdentity {
   const normalizedKey = normalizeOrgName(key);
   const knownByName = normalizedKey.length > 0 && KNOWN_ORG_NAMES.has(normalizedKey);
   const resolved = toptier !== null || alias !== null || knownByName;
+  const parentToptier =
+    toptier
+    ?? SUB_AGENCY_TO_TOPTIER.get(normalizedKey)
+    ?? (alias ? SUB_AGENCY_TO_TOPTIER.get(normalizeOrgName(alias)) : undefined)
+    ?? (secondHop ? SUB_AGENCY_TO_TOPTIER.get(normalizeOrgName(secondHop)) : undefined)
+    ?? null;
 
   const orgNames = new Set<string>();
   if (resolved) {
@@ -272,7 +280,7 @@ export function profileAgencyIdentity(term: string): ProfileAgencyIdentity {
     orgNames.delete('');
   }
 
-  const id: ProfileAgencyIdentity = { term: key, toptier, orgNames, resolved };
+  const id: ProfileAgencyIdentity = { term: key, toptier, parentToptier, orgNames, resolved };
   return boundedSet(identityCache, key, id);
 }
 
@@ -281,6 +289,13 @@ export interface ProfileAgencyFilterOptions {
   agenciesSource?: AgenciesProvenance | string | null;
   /** Optional non-PII label included in fallback warning logs (e.g. 'sam-cache', 'weekly-briefing'). */
   logContext?: string;
+  /**
+   * When true, a sub-agency-only profile target (e.g. NOAA, NIH, Navy) also matches
+   * a row that carries ONLY the parent toptier department name and no distinct sub-tier
+   * (such as legacy/cached weekly briefing templates). When a distinct sub-tier IS
+   * present on the row (e.g. Commerce / NIST), sub-agency scoping remains strict.
+   */
+  matchSubAgencyToParentWhenSubTierMissing?: boolean;
 }
 
 export type ProfileAgencyFilterReason =
@@ -330,6 +345,7 @@ export function compileProfileAgencies(
   const resolved: ProfileAgencyIdentity[] = [];
   const unresolvedTerms: string[] = [];
   const toptiers = new Set<string>();
+  const parentToptiers = new Set<string>();
   const orgNames = new Set<string>();
 
   for (const term of list) {
@@ -340,12 +356,15 @@ export function compileProfileAgencies(
     }
     resolved.push(id);
     if (id.toptier) toptiers.add(id.toptier);
+    if (id.parentToptier) parentToptiers.add(id.parentToptier);
     for (const org of id.orgNames) orgNames.add(org);
   }
 
   if (resolved.length === 0) {
     return noop('all_unresolvable', unresolvedTerms);
   }
+
+  const matchSubAgencyToParent = Boolean(opts?.matchSubAgencyToParentWhenSubTierMissing);
 
   return {
     applied: true,
@@ -368,6 +387,18 @@ export function compileProfileAgencies(
         if (deptName && orgNames.has(deptName)) return true;
         const deptAlias = department ? aliasFor(department) : null;
         if (deptAlias && orgNames.has(normalizeOrgName(deptAlias))) return true;
+      }
+      if (matchSubAgencyToParent && parentToptiers.size > 0) {
+        const deptRaw = String(department || '').trim();
+        const subRaw = String(subTier || '').trim();
+        const hasDistinctSubTier =
+          subRaw.length > 0 && normalizeOrgName(subRaw) !== normalizeOrgName(deptRaw);
+        if (!hasDistinctSubTier) {
+          // Only match parent-only records (department itself resolves to a toptier);
+          // sub-agency-only strings in `department` (e.g. NAVSEA vs Army) stay scoped.
+          const deptTop = toptierOf(deptRaw);
+          if (deptTop && parentToptiers.has(deptTop)) return true;
+        }
       }
       return false;
     },

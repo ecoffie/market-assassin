@@ -680,3 +680,89 @@ describe('free-to-trial nudge trigger (expansion: 3 solicitations viewed)', () =
     expect(report.queued).toEqual(['free_to_trial_3viewed k@example.com']);
   });
 });
+
+describe('expansion offer live savings in prepare() (PR #3523 post-merge findings)', () => {
+  const iter = (rows: Row[]) => ({ async *[Symbol.asyncIterator]() { for (const r of rows) yield r; } });
+  const annualDraft = 'Subject: Save {{savings}} on annual, {{first_name}}\n\nSwitch to annual and save {{savings}}: {{portal_url}}';
+  const expansionState = () => [{ workflow: 'expansion', mode: 'autonomous', consecutive_failures: 0, approvals: 0, rejections: 0 }];
+  const annualRow = () => queueRow({
+    workflow: 'expansion', stage: 'annual_offer', source_event_id: 'expansion:annual_offer:dana',
+    facts: { first_name: 'Dana', offer: 'annual_plan', plan: 'Mindy Pro Monthly' },
+    draft: annualDraft,
+  });
+  const stripeWith = (appSub: Row, annualPriceAmount = 149000) => ({
+    ...fakeStripe({ subs: [appSub] }),
+    prices: {
+      list: () => iter([{
+        id: 'price_pro_yr', currency: 'usd', unit_amount: annualPriceAmount,
+        recurring: { interval: 'year', interval_count: 1 },
+      }]),
+    },
+  } as unknown as Stripe);
+
+  it('computes real live savings from monthly*12 minus live annual (does not assume $149/mo)', async () => {
+    const tables: Tables = {
+      growth_agent_queue: [annualRow()],
+      growth_agent_workflow_state: expansionState(),
+      growth_agent_outreach_log: [],
+    };
+    const monthly199 = {
+      id: 'sub_m', status: 'active', cancel_at_period_end: false,
+      items: { data: [{ quantity: 1, price: { id: 'price_pro_199', product: MINDY, unit_amount: 19900, recurring: { interval: 'month', interval_count: 1 } } }] },
+    };
+    slowSend(true);
+    await sendReady(fakeDb(tables), stripeWith(monthly199), 'on');
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    const call = sendEmail.mock.calls[0][0] as { subject: string; text: string };
+    // $199 * 12 - $1,490 = $898.00
+    expect(call.subject).toContain('$898.00');
+    expect(call.text).toContain('$898.00');
+  });
+
+  it('refuses to send fake savings for quarterly (interval_count !== 1) or multi-seat (quantity !== 1) subs', async () => {
+    const quarterly = {
+      id: 'sub_q', status: 'active', cancel_at_period_end: false,
+      items: { data: [{ quantity: 1, price: { id: 'price_pro_qtr', product: MINDY, unit_amount: 44700, recurring: { interval: 'month', interval_count: 3 } } }] },
+    };
+    const multiSeat = {
+      id: 'sub_qty', status: 'active', cancel_at_period_end: false,
+      items: { data: [{ quantity: 2, price: { id: 'price_pro_mo', product: MINDY, unit_amount: 14900, recurring: { interval: 'month', interval_count: 1 } } }] },
+    };
+    for (const s of [quarterly, multiSeat]) {
+      sendEmail.mockReset();
+      const tables: Tables = {
+        growth_agent_queue: [annualRow()],
+        growth_agent_workflow_state: expansionState(),
+        growth_agent_outreach_log: [],
+      };
+      slowSend(true);
+      await sendReady(fakeDb(tables), stripeWith(s), 'on');
+      expect(sendEmail).not.toHaveBeenCalled();
+      expect(['closed', 'blocked']).toContain(tables.growth_agent_queue[0].status);
+    }
+  });
+
+  it('closes an expansion row when live Stripe shows a seat-based Team plan or cancel_at_period_end', async () => {
+    const { TEAM_SEAT_MONTHLY_PRICE_IDS } = await import('@/lib/billing/team-seat-plans');
+    const seatTeam = {
+      id: 'sub_team', status: 'active', cancel_at_period_end: false,
+      items: { data: [{ quantity: 1, price: { id: TEAM_SEAT_MONTHLY_PRICE_IDS[2], product: MINDY, unit_amount: 24900, recurring: { interval: 'month', interval_count: 1 } } }] },
+    };
+    const canceling = {
+      id: 'sub_cancel', status: 'active', cancel_at_period_end: true,
+      items: { data: [{ quantity: 1, price: { id: 'price_pro_mo', product: MINDY, unit_amount: 14900, recurring: { interval: 'month', interval_count: 1 } } }] },
+    };
+    for (const s of [seatTeam, canceling]) {
+      sendEmail.mockReset();
+      const tables: Tables = {
+        growth_agent_queue: [annualRow()],
+        growth_agent_workflow_state: expansionState(),
+        growth_agent_outreach_log: [],
+      };
+      slowSend(true);
+      await sendReady(fakeDb(tables), stripeWith(s), 'on');
+      expect(sendEmail).not.toHaveBeenCalled();
+      expect(tables.growth_agent_queue[0].status).toBe('closed');
+    }
+  });
+});

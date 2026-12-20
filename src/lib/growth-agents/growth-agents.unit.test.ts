@@ -91,7 +91,7 @@ describe('recovery triggers', () => {
     expect(firstNameOf('123 Corp')).toBeNull();
     expect(formatMoney(null, 'usd')).toBeNull();
   });
-  it('ignores email opens when picking recent actions', () => expect(actionLabels(['email_click', 'login'])).toEqual([]));
+  it('ignores email opens and link clicks when picking recent actions', () => expect(actionLabels(['email_click', 'link_click', 'login'])).toEqual([]));
 });
 
 describe('invoice subscription id (both Stripe API shapes)', () => {
@@ -140,11 +140,13 @@ describe('live-state relevance (guardrail 2)', () => {
     expect(stillRelevant('recovery', 'dunning_day3', base)).toBe(false);
   });
   it('never upsells a past-due or annual customer', () => {
-    const paying = { ...base, appStatus: 'active', appPriceId: 'price_pro_mo', appUnitAmountCents: 14900 };
+    const paying = { ...base, appStatus: 'active', appPriceId: 'price_pro_mo', appUnitAmountCents: 14900, appIntervalCount: 1, appQuantity: 1 };
     expect(stillRelevant('expansion', 'annual_offer', paying)).toBe(true);
-    // Phase 3: a trial, a Team plan or an unknown plan is not offered anything
+    // Phase 3: a trial, a Team plan (legacy or seat-based), a canceling sub, or an unknown plan is not offered anything
     expect(stillRelevant('expansion', 'annual_offer', { ...paying, appStatus: 'trialing' })).toBe(false);
     expect(stillRelevant('expansion', 'team_plan', { ...paying, appPriceId: 'price_1TZxaaK5zyiZ50PBzhQJ1Pk8' })).toBe(false);
+    expect(stillRelevant('expansion', 'annual_offer', { ...paying, appPriceId: 'price_1UgRmNK5zyiZ50PBB0eGUTYw' })).toBe(false);
+    expect(stillRelevant('expansion', 'annual_offer', { ...paying, appCancelAtPeriodEnd: true })).toBe(false);
     expect(stillRelevant('expansion', 'annual_offer', base)).toBe(false);
     expect(stillRelevant('expansion', 'annual_offer', { ...base, pastDue: true })).toBe(false);
     expect(stillRelevant('expansion', 'annual_offer', { ...base, interval: 'year' })).toBe(false);
