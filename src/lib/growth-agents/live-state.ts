@@ -3,8 +3,37 @@
  * `null` fields mean UNKNOWN, never "no".
  */
 import type Stripe from 'stripe';
-import { isMindyAppSubscription, MINDY_APP_PRODUCT, MINDY_TEAM_PRICES } from '@/lib/billing/app-subscription-end';
+import { isMindyAppSubscription, isTeamSubscription, MINDY_APP_PRODUCT, MINDY_TEAM_PRICES } from '@/lib/billing/app-subscription-end';
+import { primaryItem } from '@/lib/billing/subscription-items';
+import {
+  MINDY_DAY_ANNUAL_PRICE_IDS,
+  TEAM_SEAT_ANNUAL_PRICE_IDS,
+  TEAM_SEAT_MONTHLY_PRICE_IDS,
+  teamSeatPlanForPriceId,
+} from '@/lib/billing/team-seat-plans';
 import { listCustomerSubscriptions } from '@/lib/stripe/resolve-customer';
+
+const ALL_MINDY_TEAM_PRICE_IDS = new Set<string>([
+  ...MINDY_TEAM_PRICES,
+  ...Object.values(TEAM_SEAT_MONTHLY_PRICE_IDS),
+  ...Object.values(TEAM_SEAT_ANNUAL_PRICE_IDS),
+  ...Object.values(MINDY_DAY_ANNUAL_PRICE_IDS),
+]);
+
+/** True for any Mindy Team price: legacy Team prices, seat-based Team prices (monthly/annual/Mindy Day), and env overrides. */
+export function isMindyTeamPriceId(priceId: string | null | undefined): boolean {
+  if (!priceId) return false;
+  return ALL_MINDY_TEAM_PRICE_IDS.has(priceId) || teamSeatPlanForPriceId(priceId) !== null;
+}
+
+/** True when a Stripe subscription is on any Mindy Team plan (legacy, seat-based, or team metadata). */
+export function isMindyTeamSubscription(sub: Pick<Stripe.Subscription, 'items' | 'metadata'>): boolean {
+  if (isTeamSubscription(sub)) return true;
+  return (sub.items?.data ?? []).some((i) => {
+    const id = typeof i.price === 'string' ? i.price : i.price?.id;
+    return isMindyTeamPriceId(id);
+  });
+}
 
 const idOf = (v: string | { id: string } | null | undefined): string | null => (typeof v === 'string' ? v : v?.id ?? null);
 
@@ -36,6 +65,13 @@ export interface LiveState {
   /** Price id and per-interval amount (cents) of the live Mindy app subscription, when there is one. */
   appPriceId?: string | null;
   appUnitAmountCents?: number | null;
+  /** Recurring interval_count and item quantity of the live Mindy app subscription (1 and 1 for standard single-seat monthly). */
+  appIntervalCount?: number | null;
+  appQuantity?: number | null;
+  /** True when the live Mindy app subscription is set to cancel at period end. */
+  appCancelAtPeriodEnd?: boolean;
+  /** True when the live Mindy app subscription is a Team plan (legacy or seat-based). */
+  appIsTeam?: boolean;
 }
 
 const MAX_INVOICE_PAGES = 20;
@@ -61,7 +97,11 @@ export async function readLiveState(stripe: Stripe, customerId: string): Promise
     listCustomerSubscriptions(stripe, customerId),
   ]);
   if ((customer as Stripe.DeletedCustomer).deleted) {
-    return { customer: customerId, email: null, name: null, pastDue: false, hasAppSubscription: false, interval: null, amountDueCents: null, currency: null, appStatus: null, appPriceId: null, appUnitAmountCents: null };
+    return {
+      customer: customerId, email: null, name: null, pastDue: false, hasAppSubscription: false, interval: null,
+      amountDueCents: null, currency: null, appStatus: null, appPriceId: null, appUnitAmountCents: null,
+      appIntervalCount: null, appQuantity: null, appCancelAtPeriodEnd: false, appIsTeam: false,
+    };
   }
   const c = customer as Stripe.Customer;
   const live = subs.filter((s) => ['active', 'trialing', 'past_due', 'unpaid'].includes(s.status));
@@ -71,6 +111,8 @@ export async function readLiveState(stripe: Stripe, customerId: string): Promise
   const dueSubIds = new Set(dueSubs.map((s) => s.id));
   const pastDue = dueSubs.length > 0;
   const app = appSubs[0];
+  const appItem = app ? primaryItem(app) : null;
+  const appPrice = appItem && typeof appItem.price === 'object' ? appItem.price : null;
   let amountDueCents: number | null = null;
   let currency: string | null = null;
   if (pastDue) {
@@ -90,12 +132,16 @@ export async function readLiveState(stripe: Stripe, customerId: string): Promise
     name: c.name ?? null,
     pastDue,
     hasAppSubscription: !!app,
-    interval: app?.items.data[0]?.price?.recurring?.interval ?? null,
+    interval: appPrice?.recurring?.interval ?? null,
     amountDueCents,
     currency,
     appStatus: app?.status ?? null,
-    appPriceId: app?.items.data[0]?.price?.id ?? null,
-    appUnitAmountCents: app?.items.data[0]?.price?.unit_amount ?? null,
+    appPriceId: appPrice?.id ?? null,
+    appUnitAmountCents: appPrice?.unit_amount ?? null,
+    appIntervalCount: appPrice?.recurring?.interval_count ?? null,
+    appQuantity: appItem?.quantity ?? null,
+    appCancelAtPeriodEnd: app ? !!app.cancel_at_period_end : false,
+    appIsTeam: app ? isMindyTeamSubscription(app) : false,
   };
 }
 
@@ -110,10 +156,12 @@ export function stillRelevant(workflow: string, stage: string, s: LiveState): bo
     // A free-to-trial nudge is relevant only while the user is STILL free (no Mindy app subscription) and
     // not past due. The moment they start a trial (hasAppSubscription) the nudge is moot → the sender closes it.
     if (stage === 'free_to_trial_3viewed') return !s.hasAppSubscription && !s.pastDue;
-    // Phase 3 offers: still a paying (not trialing) Pro Monthly customer, not past due, not already on Team.
+    // Phase 3 offers: still a paying (not trialing, not canceling) single-seat Pro Monthly customer, not past due, not already on Team.
     if (stage === 'annual_offer' || stage === 'team_plan') {
-      return s.hasAppSubscription && !s.pastDue && s.interval === 'month' && s.appStatus === 'active'
-        && !!s.appPriceId && !MINDY_TEAM_PRICES.has(s.appPriceId);
+      return s.hasAppSubscription && !s.pastDue && !s.appCancelAtPeriodEnd
+        && s.interval === 'month' && s.appIntervalCount === 1 && s.appQuantity === 1
+        && s.appStatus === 'active'
+        && !!s.appPriceId && !isMindyTeamPriceId(s.appPriceId) && !s.appIsTeam;
     }
     return s.hasAppSubscription && !s.pastDue && s.interval === 'month';
   }
@@ -129,7 +177,7 @@ export const PRO_ANNUAL_AMOUNT_CENTS = 149000;
  */
 export async function proAnnualPriceCents(stripe: Stripe, expected = PRO_ANNUAL_AMOUNT_CENTS): Promise<number | null> {
   for await (const p of stripe.prices.list({ product: MINDY_APP_PRODUCT, active: true, type: 'recurring', limit: 100 })) {
-    if (p.recurring?.interval !== 'year' || MINDY_TEAM_PRICES.has(p.id)) continue;
+    if (p.recurring?.interval !== 'year' || p.recurring?.interval_count !== 1 || isMindyTeamPriceId(p.id)) continue;
     if ((p.currency || '').toLowerCase() === 'usd' && p.unit_amount === expected) return p.unit_amount;
   }
   return null;

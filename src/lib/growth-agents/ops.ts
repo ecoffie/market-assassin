@@ -5,14 +5,15 @@
 import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ResendSendError, sendEmail, UnapprovedSenderError } from '@/lib/send-email';
-import { isMindyAppSubscription, MINDY_TEAM_PRICES } from '@/lib/billing/app-subscription-end';
+import { isMindyAppSubscription } from '@/lib/billing/app-subscription-end';
+import { primaryItem } from '@/lib/billing/subscription-items';
 import {
   BREAKER_FAILURES, blockIsFinal, bodyToHtml, decideSend, dunningStageDue, fillPlaceholders, parseDraft, typedValuesIn,
   actionLabels, firstNameOf, formatMoney, freeTrialNudgeDue, type Status, type Workflow,
   annualSavingsCents, companyDomainOf, expansionDue, expansionOfferFor,
   EXPANSION_ACTIVE_WINDOW_DAYS, EXPANSION_OFFER_STAGES, EXPANSION_REOFFER_DAYS,
 } from './core';
-import { proAnnualPriceCents, readLiveState, stillRelevant, type LiveState } from './live-state';
+import { isMindyTeamPriceId, isMindyTeamSubscription, proAnnualPriceCents, readLiveState, stillRelevant, type LiveState } from './live-state';
 import {
   activeDaysWithin, bumpState, canContact, coworkersActiveOnDomain, distinctSolicitationsViewedBy, enqueue, getRow, lastActivityAt, listAllRowsSince, listAllWithStatus, logOutreach, otherRowSending, readState, recentEventTypes,
   setStatusFrom,
@@ -128,14 +129,19 @@ export interface ExpansionCandidate {
 
 export interface ExpansionReport { queued: string[]; skippedUnknown: number; errors: string[] }
 
-/** Paying (active, not trialing) Pro Monthly subscribers. Team plans and annual plans are not candidates. */
+/** Paying (active, not trialing, not canceling) single-seat Pro Monthly subscribers. Team plans, annual/multi-month plans, and multi-seat subs are not candidates. */
 export async function expansionCandidatesFromStripe(stripe: Stripe, now: Date = new Date()): Promise<ExpansionCandidate[]> {
   const out: ExpansionCandidate[] = [];
   const seen = new Set<string>();
   for await (const sub of stripe.subscriptions.list({ status: 'active', limit: 100, expand: ['data.customer'] })) {
     if (!isMindyAppSubscription(sub)) continue;
-    const price = sub.items.data[0]?.price;
-    if (!price || price.recurring?.interval !== 'month' || MINDY_TEAM_PRICES.has(price.id)) continue;
+    if (sub.cancel_at_period_end) continue;
+    if (isMindyTeamSubscription(sub)) continue;
+    const item = primaryItem(sub);
+    const price = item && typeof item.price === 'object' ? item.price : null;
+    if (!price || price.recurring?.interval !== 'month' || price.recurring?.interval_count !== 1) continue;
+    if (item?.quantity !== 1) continue;
+    if (isMindyTeamPriceId(price.id)) continue;
     const c = sub.customer as Stripe.Customer | Stripe.DeletedCustomer | string | null;
     if (!c || typeof c === 'string' || (c as Stripe.DeletedCustomer).deleted) continue;
     const cust = c as Stripe.Customer;
@@ -180,9 +186,9 @@ export async function queueExpansionOffers(
         workflow: 'expansion', stage, customer_email: c.email, stripe_customer: c.stripeCustomer,
         source_event_id: `expansion:${stage}:${c.email}:${day}`,
         facts: {
-          stage, offer: stage === 'annual_offer' ? 'annual_2_months_free' : 'team_plan', plan: 'Mindy Pro Monthly',
+          stage, offer: stage === 'annual_offer' ? 'annual_plan' : 'team_plan', plan: 'Mindy Pro Monthly',
           first_name: firstNameOf(c.name), months_active: Math.floor(tenureDays / 30),
-          logins_last_7d: activeDays, teammates_same_domain: coworkers ?? 0,
+          active_days_last_7d: activeDays, teammates_same_domain: coworkers,
           top_feature_used: types ? actionLabels(types, 1)[0] ?? null : null,
         },
       });
@@ -313,8 +319,12 @@ async function prepare(sb: SupabaseClient, stripe: Stripe, row: QueueRow, withPo
   const portal = needsPortal ? (withPortal ? await portalUrl(stripe, row.stripe_customer) : '[billing link]') : null;
   const values = placeholderValues(row, live, portal);
   // {{savings}} only ever comes from live Stripe (current monthly price × 12 − live Pro annual price), never the row.
+  // Require interval === 'month', interval_count === 1, and quantity === 1 so quarterly or multi-seat plans never quote wrong savings.
   if (/\{\{\s*savings\s*\}\}/.test(row.draft || '')) {
-    values.savings = row.workflow === 'expansion' && live.interval === 'month'
+    values.savings = row.workflow === 'expansion'
+      && live.interval === 'month'
+      && live.appIntervalCount === 1
+      && live.appQuantity === 1
       ? formatMoney(annualSavingsCents(live.appUnitAmountCents, await proAnnualPriceCents(stripe)), 'usd')
       : null;
   }
