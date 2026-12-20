@@ -71,6 +71,23 @@ describe('find_opportunities (live shape)', () => {
     expect(recordKeys('find_opportunities', JSON.stringify(LIVE_FIND).slice(0, 4000))).toEqual({ rows: [], answered: [], unknown: ['payload'] });
   });
 
+  it('a dropped filter (result_state filter_not_applied) makes every horizon unknown, rows kept (Codex on #3539)', () => {
+    const r = recordKeys('find_opportunities', { ...LIVE_FIND, _meta: { result_state: 'filter_not_applied', degraded: false } });
+    expect(countByHorizon(r)).toEqual({ open_now: null, coming_back: null, coming_soon: null });
+    expect(r.rows.length).toBe(4);
+  });
+
+  it('an ignored argument (contract ignored_args) makes every horizon unknown', () => {
+    const r = recordKeys('find_opportunities', { ...LIVE_FIND, _meta: { ...LIVE_FIND._meta, result_state: 'partial', ignored_args: ['states'] } });
+    expect(countByHorizon(r)).toEqual({ open_now: null, coming_back: null, coming_soon: null });
+  });
+
+  it('the contract marking the payload unavailable for ONE down horizon keeps the others answered', () => {
+    // runMcpTool's annotateResultContract derives result_state 'unavailable' from degraded:true (one horizon down).
+    const r = recordKeys('find_opportunities', { ...LIVE_FIND, _meta: { ...LIVE_FIND._meta, result_state: 'unavailable', ignored_args: [] } });
+    expect(countByHorizon(r, 'procurement')).toEqual({ open_now: 1, coming_back: 2, coming_soon: null });
+  });
+
   it('a confirmed empty horizon counts 0, not absent (Codex on #3539)', () => {
     const empty = { horizons: { open_now: { status: 'empty', items: [] }, coming_soon: { status: 'unavailable', items: [] } } };
     expect(countByHorizon(recordKeys('find_opportunities', empty))).toEqual({ open_now: 0, coming_soon: null });

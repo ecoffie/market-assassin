@@ -127,11 +127,22 @@ export function recordKeys(tool: string, payload: unknown): RecordKeys {
   const unknown: string[] = [];
   if (!isObj(p)) return { rows, answered, unknown: ['payload'] };
   const meta = isObj(p._meta) ? p._meta : {};
+  // The shared result contract (src/lib/mcp/result-contract.ts) says when an answer is not complete (a dropped filter,
+  // an outage, no coverage). Then every section is unknown: rows found are kept, but their count is not the answer.
+  const metaIncomplete =
+    meta.degraded === true || INCOMPLETE_STATES.has(String(meta.result_state)) || meta.coverage === 'unestablished';
+  // find_opportunities: each horizon reports its own availability, and the contract derives `unavailable` for the
+  // whole payload when any ONE horizon is down. So a payload-level outage is left to the horizon status, but a
+  // dropped filter (ignored_args, filter_not_applied, partial) or an unreported state taints every horizon.
+  const filterIncomplete =
+    (Array.isArray(meta.ignored_args) && meta.ignored_args.length > 0) ||
+    ['filter_not_applied', 'partial', 'not_reported'].includes(String(meta.result_state)) ||
+    meta.coverage === 'unestablished';
 
   if (tool === 'find_opportunities' && isObj(p.horizons)) {
     for (const [name, h] of Object.entries(p.horizons)) {
       if (!isObj(h)) { unknown.push(name); continue; }
-      if (h.status === 'grounded' || h.status === 'empty') answered.push(name); else unknown.push(name);
+      if (!filterIncomplete && (h.status === 'grounded' || h.status === 'empty')) answered.push(name); else unknown.push(name);
       rowsOf(h.items, name, rows);
     }
     return { rows, answered, unknown };
@@ -143,8 +154,7 @@ export function recordKeys(tool: string, payload: unknown): RecordKeys {
     const award = isObj(p.award) ? p.award : isObj(p.announced_award) ? p.announced_award : null;
     const k = award ? rowKey(award) : null;
     if (k) { rows.push({ ...k, horizon: 'award' }); answered.push('award'); }
-    else if (meta.degraded === true || meta.announced_award_check === 'unavailable' || INCOMPLETE_STATES.has(String(meta.result_state))
-      || (award && !k)) unknown.push('award');
+    else if (metaIncomplete || meta.announced_award_check === 'unavailable' || (award && !k)) unknown.push('award');
     else answered.push('award');
     return { rows, answered, unknown };
   }
@@ -152,13 +162,10 @@ export function recordKeys(tool: string, payload: unknown): RecordKeys {
   const named = ROW_ARRAYS[tool];
   const arrays = named ?? Object.keys(p).filter((k) => Array.isArray(p[k]) && (p[k] as unknown[]).some(isObj));
   for (const name of arrays) rowsOf(p[name], name, rows);
-  // The shared result contract (src/lib/mcp/result-contract.ts) says when an answer is not complete: then its sections
-  // are unknown (rows found are kept, but their count is not the whole answer), never answered.
   // A tool's own top-level status other than a success (e.g. search_idv_contracts 'needs_refinement': "Not searched")
   // means nothing was searched. Fail closed: an empty answer counts 0 only with positive evidence that the search ran
   // (rows came back, or result_state says results/none_found); anything else is unknown.
-  const incomplete = meta.degraded === true || INCOMPLETE_STATES.has(String(meta.result_state)) || meta.coverage === 'unestablished'
-    || (typeof p.status === 'string' && !OK_STATUSES.has(p.status));
+  const incomplete = metaIncomplete || (typeof p.status === 'string' && !OK_STATUSES.has(p.status));
   const ran = rows.length > 0 || meta.result_state === 'results' || meta.result_state === 'none_found';
   const present = arrays.filter((name) => Array.isArray(p[name]));
   if (incomplete || !ran) unknown.push(...(present.length ? present : ['payload']));
