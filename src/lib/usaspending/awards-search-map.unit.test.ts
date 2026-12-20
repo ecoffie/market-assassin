@@ -47,3 +47,21 @@ describe('mapAwardRow — issue-log #8 source vs filter honesty', () => {
     expect(row.recipientState).toBe('');
   });
 });
+
+describe('mapAwardRow — reported congressional districts', () => {
+  it('reads congressional_code from the nested location objects as the ORIGINAL (at-award) district', () => {
+    const row = mapAwardRow({
+      'Award ID': 'X1',
+      'Primary Place of Performance': { state_code: 'NC', congressional_code: '08' },
+      'Recipient Location': { state_code: 'NC', congressional_code: '12' },
+    });
+    expect(row.popCongressionalDistrictOriginal).toBe('08');
+    expect(row.recipientCongressionalDistrictOriginal).toBe('12');
+  });
+
+  it('leaves the fields off when USASpending reports none', () => {
+    const row = mapAwardRow({ 'Award ID': 'X2', 'Primary Place of Performance': { state_code: 'NC' } });
+    expect('popCongressionalDistrictOriginal' in row).toBe(false);
+    expect('recipientCongressionalDistrictOriginal' in row).toBe(false);
+  });
+});

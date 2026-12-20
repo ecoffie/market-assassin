@@ -1051,7 +1051,8 @@ const PAST_CONTRACTS_TOOL_DEF = {
       'when nothing matches — broaden the codes/date or try state_scope:"both"; do not invent awards. ' +
       'keyword finds an award by what it is (a phrase from its description, e.g. "identification card", ' +
       '"business management support"); piid_prefix finds an office\'s awards by contract-number prefix (e.g. ' +
-      '"W912EQ" = USACE Memphis District, "N00189" = NAVSUP FLC Norfolk). Only pass the filters the user asked ' +
+      '"W912EQ" = USACE Memphis District, "N00189" = NAVSUP FLC Norfolk); congressional_district narrows to one House ' +
+      'district ("MS-02"), on today\'s lines unless district_basis:"original". Only pass the filters the user asked ' +
       'for: do NOT add a state the user did not name. _meta.applied_filters lists every filter applied. When the ' +
       'date window is recent, _meta.lag_note explains that DoD awards publish with a ~90-day delay: report "recent ' +
       'awards may not be published yet" (in words, no data date), never "no award was made". In that window, ' +
@@ -1065,6 +1066,8 @@ const PAST_CONTRACTS_TOOL_DEF = {
       properties: {
         state: { type: 'string', description: 'State — full name ("Florida") or 2-letter code ("FL").' },
         state_scope: { type: 'string', enum: ['pop', 'recipient', 'both'], description: 'Which location to match (default "pop" = place of performance).' },
+        congressional_district: { type: 'string', description: 'Congressional district, e.g. "MS-02", "TX-33", "AK-AL" (at-large); or "02" with state. Matched on the same side as state_scope (default place of performance) and sets the state. Only pass when the user names a district.' },
+        district_basis: { type: 'string', enum: ['current', 'original'], description: '"current" (default) = award locations mapped onto today\'s district lines; "original" = the district reported on the award at the time.' },
         naics: { type: 'string', description: 'NAICS code — 6-digit exact or 2-5 digit prefix.' },
         psc: { type: 'string', description: 'Product/Service Code.' },
         agency: { type: 'string', description: 'Awarding agency name. Military departments ("Navy", "Army", "Air Force") are matched as USASpending sub-tier agencies.' },
@@ -2774,6 +2777,8 @@ async function dispatchMcpTool(
         args.state_scope === 'pop' || args.state_scope === 'recipient' || args.state_scope === 'both'
           ? args.state_scope
           : undefined,
+      congressional_district: typeof args.congressional_district === 'string' ? args.congressional_district : undefined,
+      district_basis: args.district_basis === 'original' || args.district_basis === 'current' ? args.district_basis : undefined,
       naics: typeof args.naics === 'string' ? args.naics : undefined,
       psc: typeof args.psc === 'string' ? args.psc : undefined,
       agency: typeof args.agency === 'string' ? args.agency : undefined,
