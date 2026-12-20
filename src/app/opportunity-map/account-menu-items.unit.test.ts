@@ -1,6 +1,7 @@
 /**
- * The signed-in account menu is EXACTLY five items, in this order, then Sign out (owner, 2026-12-03):
- *   App · Help Desk Ticket · Settings · Free how-to course · Talk to the team · Sign out
+ * The signed-in account menu is EXACTLY six items, in this order, then Sign out (owner, 2026-12-03;
+ * Cancel plan added 2026-12-20 after trial users could not find how to cancel):
+ *   App · Help Desk Ticket · Settings · Cancel plan · Free how-to course · Talk to the team · Sign out
  *
  * Every surface renders the same strings from account-menu.ts, so each is pinned here:
  *   - ACCOUNT_MENU_HTML: the server-rendered Map pages (favorites, saved, pursuits, vault, …) and /today
@@ -19,6 +20,7 @@ const EXPECTED = [
   { text: 'App', href: '/app', target: null, rel: null },
   { text: 'Help Desk Ticket', href: '/support', target: null, rel: null },
   { text: 'Settings', href: '/app?panel=settings', target: null, rel: null },
+  { text: 'Cancel plan', href: '/account/cancel', target: null, rel: null },
   { text: 'Free how-to course', href: '/course', target: null, rel: null },
   { text: 'Talk to the team', href: 'https://calendly.com/admin-getmindy/mindy-support-call', target: '_blank', rel: 'noopener noreferrer' },
   { text: 'Sign out', href: null, target: null, rel: null },
@@ -36,7 +38,7 @@ function menuItems(html: string) {
   }));
 }
 
-describe('account menu: exactly five items + Sign out', () => {
+describe('account menu: exactly six items + Sign out', () => {
   for (const [surface, html] of [
     ['Map server pages + /today (ACCOUNT_MENU_HTML)', ACCOUNT_MENU_HTML],
     ['/app shell (accountMenuHtml({ email }))', accountMenuHtml({ email: 'pat@example.com', name: 'Pat Doe' })],
@@ -48,7 +50,7 @@ describe('account menu: exactly five items + Sign out', () => {
   }
 
   it('the item list is the single source and reuses the shared support-call URL', () => {
-    expect(ACCOUNT_MENU_ITEMS.map((i) => i.label)).toEqual(EXPECTED.slice(0, 5).map((e) => e.text));
+    expect(ACCOUNT_MENU_ITEMS.map((i) => i.label)).toEqual(EXPECTED.slice(0, 6).map((e) => e.text));
     expect(ACCOUNT_MENU_ITEMS.find((i) => i.label === 'Talk to the team')?.href).toBe(BOOK_CALL_URL);
   });
 
@@ -76,7 +78,7 @@ describe('account menu: exactly five items + Sign out', () => {
   });
 });
 
-describe('account menu script with the five-item menu', () => {
+describe('account menu script with the six-item menu', () => {
   const FIRST_SCRIPT = ACCOUNT_MENU_JS.replace(/^<script>/, '').replace(/<\/script>[\s\S]*$/, '');
   const token = (p: Record<string, unknown>) => Buffer.from(JSON.stringify(p)).toString('base64url') + '.sig';
 
@@ -100,7 +102,7 @@ describe('account menu script with the five-item menu', () => {
     return { w, fetch, errors };
   }
 
-  it('runs without errors, does not probe proposal drafts, and leaves the five items + Sign out', async () => {
+  it('runs without errors, does not probe proposal drafts, and leaves the six items + Sign out', async () => {
     const { w, fetch, errors } = await mount();
     expect(errors).toEqual([]);
     expect(fetch.mock.calls.map((c) => String(c[0])).some((u) => u.includes('/api/app/proposal/drafts'))).toBe(false);
