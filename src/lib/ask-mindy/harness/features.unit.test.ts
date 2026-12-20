@@ -193,6 +193,12 @@ describe('harness arm features', () => {
       expect(thinRequirements(requirementsForV2(AP1).requirements, [FULL[0], FULL[1], past, FULL[3]]).map((x) => x.id)).toContain('history');
     });
 
+    it('open notices without a solicitation number still count as rows', () => {
+      const rows = Array.from({ length: 5 }, (_, i) => ({ notice_id: `${'a'.repeat(31)}${i}`, solicitation_number: null }));
+      const find = { tool: 'find_opportunities', result_excerpt: JSON.stringify({ horizons: { open_now: { items: rows }, coming_back: { items: [{ piid: 'W9115123D0003' }, { piid: 'W9115123D0005' }] } } }) };
+      expect(thinRequirements(requirementsForV2(AP1).requirements, [find, FULL[2], FULL[3]]).map((x) => x.id)).not.toContain('open');
+    });
+
     it('a 12-character PIID in a table next to "(no UEI)" is still a record', () => {
       expect(recordIdsIn('| Acme (no UEI) | 47QTCA20D001 |')).toEqual(['47QTCA20D001']);
     });

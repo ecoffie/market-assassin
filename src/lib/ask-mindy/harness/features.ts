@@ -99,6 +99,15 @@ function resultFor(reqId: string, c: ToolCallEvidence): string {
 }
 const AWARD_KEY = /CONT_(?:AWD|IDV)_[A-Za-z0-9_-]+/g;
 
+/**
+ * One key per search row: its contract or solicitation number, or its SAM notice id when it has no number
+ * (find_opportunities rows with a null solicitation_number still count; Codex review of #3534).
+ */
+const NOTICE_ID = /"(?:notice_id|noticeId)"\s*:\s*"([^"]+)"/g;
+function rowKeys(text: string): string[] {
+  return [...recordIdsIn(text).map(compact), ...[...text.matchAll(NOTICE_ID)].map((m) => `notice:${m[1].toLowerCase()}`)];
+}
+
 /** Rows only: status checks, successors, parents and candidates nested in a row are not search hits (Codex review of #3534). */
 const NESTED_KEYS = new Set(['status_checks', 'status_check', 'successor', 'successors', 'parent_award', 'parent', 'candidates']);
 function withoutNested(v: unknown): unknown {
@@ -118,7 +127,7 @@ export function thinRequirements(reqs: Req[], calls: ToolCallEvidence[]): Req[] 
     const used = ok(calls).filter((c) => req.tools.includes(c.tool) && list.has(c.tool));
     if (!used.length) return false;
     if (used.some((c, i) => used.findIndex((x) => x.tool === c.tool) !== i)) return false;
-    return new Set(used.flatMap((c) => recordIdsIn(resultFor(req.id, c)).map(compact))).size <= THIN_AT;
+    return new Set(used.flatMap((c) => rowKeys(resultFor(req.id, c)))).size <= THIN_AT;
   });
 }
 
