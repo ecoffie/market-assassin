@@ -38,7 +38,7 @@ now 560 contracts. The candidate explanations overlap, so they don't add up to 5
 
 | Signal | Contracts | Obligated |
 |---|---|---|
-| No SBA certification of any kind on record | 514 | $6.53B |
+| No detailed certification records stored (some still carry a certification label, such as WOSB) | 514 | $6.53B |
 | Other certifications only (HUBZone, WOSB, SDVOSB...), no 8(a) | 46 | $0.11B |
 | Order under a larger vehicle | 178 | $4.52B |
 | SAM.gov says the firm is not small for the contract's industry code | 144 | $4.40B |
