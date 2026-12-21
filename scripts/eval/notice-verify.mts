@@ -1,5 +1,5 @@
 /**
- * Notice verify runner (docs/benchmarks/notice-verify/README.md; skill .claude/skills/notice-verify/SKILL.md).
+ * Notice verify runner (docs/benchmarks/notice-verify/README.md; skill: the notice-verify plugin skill).
  *
  *   Offline, saved replies:  npx tsx --tsconfig tsconfig.json scripts/eval/notice-verify.mts --job <job> --answers <dir> [--model <name>]
  *   Live (paid):             npx tsx --tsconfig tsconfig.json scripts/eval/notice-verify.mts --job <job> --models <specs.json> --out <dir>

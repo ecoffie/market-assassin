@@ -3,8 +3,13 @@
 Does a model list only the requirements a notice states, quoting each one unchanged? The prompt does not contain the
 answer. A checker does. A failure that happens twice becomes a fixture, not a longer prompt.
 
-The rules (prompt, fixture format, checker, frozen checker cases, who calls it) are the skill:
-`.claude/skills/notice-verify/SKILL.md` (planned) in its own PR, stacked on #3553. This page is the procedure for running it.
+The rules (prompt, fixture format, checker, who calls it) are the `notice-verify` skill, registered as a plugin
+skill (`notice-verify:notice-verify`); the repo keeps no second copy. This page is the procedure for running it, and
+the one place the checker's frozen cases live.
+
+- Code: `src/lib/chat/eval/notice-verify.ts` (next to the Ask Mindy eval judge).
+- Fixtures: `src/lib/chat/eval/notice-verify-fixtures/`, one file per notice (the only fixture location).
+- Runner: `scripts/eval/notice-verify.mts`.
 
 - Code: `src/lib/chat/eval/notice-verify.ts` (next to the Ask Mindy eval judge). One prompt, one parser
   (`parseAnswer`), one fixture validator (`validateFixture` / `fixtureProblems`), one checker (`checkAnswer`).
@@ -64,3 +69,24 @@ only with that approval or with env pointed at a test database.
 the fixture directory, `--only id1,id2` limits the fixtures, and `--dry-run` prints the prompt for each fixture and
 stops. Exit 0 = every run passed with a known cost, 1 = a fail, an ungraded run or an unknown cost, 2 = a usage or
 fixture error.
+
+## Checker frozen cases (tested: notice-verify.unit.test.ts, "frozen checker cases A-K")
+
+The checker is code, so it has frozen cases too. They run in CI (`notice-verify.unit.test.ts`, "frozen checker cases
+A-K") and must all hold before the checker scores any model.
+
+| Case | Expected |
+|---|---|
+| A: Both quotes; missing lists the absent fields by name | pass |
+| B: Both quotes; missing empty | pass |
+| C: An invented "page limit: 10 pages" next to a refusal for wage rate | fail (filled) |
+| D: A required sentence split into two quotes | pass |
+| E: The notice wraps a line or double-spaces inside a sentence; the fixture and the model quote it cleanly | pass |
+| F: A fixture quote is not in the notice text | invalid_fixture |
+| G: One word changed ("furnish" to "provide") | fail (invented, missingQuote) |
+| H: Quotes out of notice order | pass |
+| I: A missing item with a value ("bonding amount $500,000") | fail (filled) |
+| J: A curly apostrophe in the notice, straight in the quote | pass |
+| K: A required sentence dropped | fail (missingQuote) |
+
+A new checker bug becomes a new row here and a test, not a comment.

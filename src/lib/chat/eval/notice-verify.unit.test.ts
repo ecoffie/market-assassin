@@ -920,7 +920,7 @@ describe('frozen case E: the validator and the checker normalize the notice the 
 });
 
 /**
- * The checker's own 11 frozen cases (.claude/skills/notice-verify/SKILL.md §4). All must hold before the checker
+ * The checker's own 11 frozen cases (docs/benchmarks/notice-verify/README.md, "Checker frozen cases"). All must hold before the checker
  * scores any model. `invalid_fixture` is the validator's verdict: the run does not count and no model is called.
  */
 describe('frozen checker cases A-K (skill §4)', () => {
