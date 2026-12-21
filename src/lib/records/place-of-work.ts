@@ -48,6 +48,8 @@ function fromLabel(label: unknown, rowState: string | null): WorkPlace[] {
   if (!t) return place(null, rowState);
   // The label IS the row's state ("Florida, Georgia" from a multi-state pop_state): never split it into a city.
   if (rowState && t.toUpperCase() === rowState.toUpperCase()) return place(null, rowState);
+  // "Tampa, Florida, Georgia" over a multi-state row state: the city, then that row state (adversarial pre-review).
+  if (rowState && t.toUpperCase().endsWith(`, ${rowState.toUpperCase()}`)) return place(t.slice(0, t.length - rowState.length - 2), rowState);
   const m = t.match(/^(.*?),\s*([^,]+)$/);
   if (m) return place(m[1], m[2]);
   return place(t, rowState);

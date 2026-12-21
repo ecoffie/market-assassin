@@ -100,6 +100,7 @@ describe('placeOfWork reads where the work is done, never the company address', 
     const row = { horizon: 'coming_soon', location_label: 'Florida, Georgia', place_of_performance_state: 'Florida, Georgia' };
     expect(placeOfWork('find_opportunities', row)).toEqual([{ city: null, state: 'Florida, Georgia' }]);
     expect(workIsIn('find_opportunities', row, { states: ['FL'] })).not.toBe(false);
+    expect(placeOfWork('find_opportunities', { ...row, location_label: 'Tampa, Florida, Georgia' })).toEqual([{ city: 'Tampa', state: 'Florida, Georgia' }]);
     // No label at all: the row state alone.
     expect(placeOfWork('find_opportunities', { horizon: 'coming_soon', location_label: null, place_of_performance_state: 'FL' })).toEqual([{ city: null, state: 'FL' }]);
   });

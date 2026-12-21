@@ -62,9 +62,11 @@ export function idTokens(text: string): Set<string> {
 const ECHO_KEYS = 'queried|query|query_summary|requested|request|input|params|args|arguments|_ai_hint|_meta|hint|note|message|applied_filters|refused_filters|ignored_args|filters|parent_ids|map|reason|disambiguation';
 const ECHO = new RegExp(`"(?:${ECHO_KEYS})"\\s*:\\s*(?:"(?:[^"\\\\]|\\\\.)*"|\\[(?:[^\\[\\]]|\\[[^\\[\\]]*\\])*\\]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})`, 'g');
 /** An echo key whose value the excerpt cut off before it closed: everything from it to the end is the echo. */
-const OPEN_ECHO_TAIL = new RegExp(`"(?:${ECHO_KEYS})"\\s*:[\\s\\S]*$`);
+// Only a value that OPENS (a string, array or object): `"note":null` before the records is closed (adversarial pre-review).
+const OPEN_ECHO_TAIL = new RegExp(`"(?:${ECHO_KEYS})"\\s*:\\s*(?=["\\[{])[\\s\\S]*$`);
 export function stripQueryEchoes(text: string, truncated = false): string {
-  const closed = text.replace(ECHO, '"_echo":null').replace(UNFETCHED_PARENT, '"_unfetched":null').replace(RELATION_ID, '"_relation":null');
+  const closed = text.replace(ECHO, '"_echo":null').replace(UNFETCHED_PARENT, '"_unfetched":null').replace(RELATION_ID, '"_relation":null')
+    .replace(SCOPE_LABEL, '"_relation":null');
   // A cut excerpt can end inside an echo ({"queried":{"piid":"X"},"_ai_hint":{"summary":"No award matched X. Do no…).
   // Only for a cut excerpt: an id after that point is unknown, never a retrieval (Neon on #3547).
   return truncated ? closed.replace(OPEN_ECHO_TAIL, '') : closed;
@@ -76,6 +78,8 @@ export function stripQueryEchoes(text: string, truncated = false): string {
  * 'found' (unknownParentAward() keeps the PIID with status 'unknown'). A fetched parent (`"status":"found"`) still counts.
  */
 const RELATION_ID = /"(?:parentIdvPiid|parentIdvId|parent_vehicle_piid|parent_vehicle_id|parent_idv_piid|parent_idv_id|parent_piid|parent_award_piid|parentAwardPiid|parent_id)"\s*:\s*(?:"(?:[^"\\]|\\.)*"|null)/g;
+/** parentScopeMeta's `scope.label` is the parent it scoped to (CONT_IDV_<piid>_<agency>), not a returned record. Other labels are text. */
+const SCOPE_LABEL = /"label"\s*:\s*"CONT_(?:IDV|AWD)_[^"]*"/g;
 const UNFETCHED_PARENT = /"parent_award"\s*:\s*\{(?:[^{}]|\{[^{}]*\})*"status"\s*:\s*"unknown"(?:[^{}]|\{[^{}]*\})*\}/g;
 
 /** Ids a tool result RETURNED: whole tokens, with query echoes left out. */

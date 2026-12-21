@@ -5,6 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { acrossQuestions, assertNeverFound, entityIds, missForensics, recordIds, type ForensicRun } from './miss-forensics';
 import { appliedFilters, scopedMapUrl, scopedParams } from '../vehicles/task-order-search';
+import { resolveParentScope } from '../vehicles/parent-scope';
+import { parentScopeMeta } from '../recompete/recompete-map-paths';
 
 const TAMPA = '36C24823P0010';
 const reference = `Recompete the Tampa VA janitorial order ${TAMPA} (incumbent UEI ZCCVJNG4D9R3) before FY2026Q3; also bid W9126G27RA009 and 80SSC027K0001.`;
@@ -204,7 +206,9 @@ describe('missForensics', () => {
       missForensics(`Bid ${cite}.`, [{ run: 'r1', answer: '', calls: [{ tool: 'search_idv_contracts', evidence: excerpt, truncated }] }]).records[0].fate;
     // Empty scoped search: the parent is only in the map link and the filter receipt the real helpers build.
     const params = scopedParams({ parent: 'CONT_IDV_W9115123D0003_9700' });
-    const empty = { search_type: 'task_orders', contracts: [], status: 'no_parent_orders', scope: { parent_ids: ['CONT_IDV_W9115123D0003_9700'] }, applied_filters: appliedFilters(params), map: { url: scopedMapUrl(params), mapped_total: 0 } };
+    const scope = parentScopeMeta(resolveParentScope({ parent: 'CONT_IDV_W9115123D0003_9700' }), '');
+    expect(JSON.stringify(scope)).toContain('"label":"CONT_IDV_W9115123D0003_9700"');
+    const empty = { search_type: 'task_orders', contracts: [], status: 'no_parent_orders', scope, applied_filters: appliedFilters(params), map: { url: scopedMapUrl(params), mapped_total: 0 } };
     expect(fate(JSON.stringify(empty))).toBe('never_retrieved');
     // A bare PIID the population cannot resolve: the reason names it.
     expect(fate(JSON.stringify({ contracts: [], status: 'empty', reason: 'No orders in the population record PIID W9115123D0003 as their parent, so its agency cannot be established. Pass the full id CONT_IDV_W9115123D0003_<AGENCY>.' }))).toBe('never_retrieved');
@@ -217,6 +221,8 @@ describe('missForensics', () => {
     // A cut excerpt that ends inside an echo: unknown, not retrieved.
     const cut = '{"queried":{"piid":"W9115123D0003"},"award":null,"status":"unknown","_ai_hint":{"summary":"No USASpending award matched W9115123D0003. Do not';
     expect(fate(cut, true)).toBe('unknown_truncated');
+    // A closed echo value (null) before the records does not open a tail, even in a cut excerpt (adversarial pre-review).
+    expect(fate('{"company":{"uei":"ZCCVJNG4D9R3","note":null},"horizons":{"coming_back":{"items":[{"piid":"W9115123D0003"}', true)).toBe('retrieved_not_used');
     // A whole excerpt is not cut at the first echo key: a record after it still counts.
     expect(fate('{"queried":{"piid":"X1"},"contracts":[{"piid":"W9115123D0003"}]}')).toBe('retrieved_not_used');
   });
