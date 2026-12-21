@@ -17,6 +17,7 @@ import {
   announcedMatches,
   compact,
   lookupAnnouncedByContractNumber,
+  orderParentNumbers,
   type AnnouncedAward,
   type AnnouncedCorrection,
   type DodAwardsSource,
@@ -157,10 +158,12 @@ const firmKey = (name: string | null | undefined) =>
 /** Why an announcement that names this contract number is NOT this award, or null when nothing contradicts it. */
 export function identityMismatch(award: OfficialAwardFields, a: AnnouncedAward, number: string): string | null {
   // Parent vehicle: an order announcement that names its parent contract must name THIS award's parent.
+  // Only numbers the announcement names as the order's PARENT count; its own order number (current, or one a correction
+  // superseded) is never a parent (Codex P2).
   const parent = award.parentIdvPiid ? compact(award.parentIdvPiid) : '';
-  const others = a.contract_numbers.map(compact).filter((n) => n && n !== compact(number));
-  if (parent && a.action === 'order' && others.length && !others.includes(parent)) {
-    return `The DoD announcement for ${number} is under a different parent contract (${a.contract_numbers.filter((n) => compact(n) !== compact(number)).join(', ')}), not this award's ${award.parentIdvPiid}.`;
+  const parents = orderParentNumbers(a);
+  if (parent && parents.length && !parents.some((n) => compact(n) === parent)) {
+    return `The DoD announcement for ${number} is under a different parent contract (${parents.join(', ')}), not this award's ${award.parentIdvPiid}.`;
   }
   // Recipient: when the record names a real recipient and the announcement names firms, one must be the same firm.
   const recipient = award.recipientMasked ? '' : firmKey(award.recipientName);
@@ -180,7 +183,11 @@ export async function announcementForAward(source: DodAwardsSource | null, award
   const found = await lookupAnnouncedByContractNumber(source, number);
   if (found.state === 'unavailable') return none('unavailable', 'The DoD contract announcements could not be checked right now.');
   if (found.state === 'none_found') return none('none_found');
-  const matches = announcedMatches(found.awards, number).filter((a) => a.action !== 'modification');
+  const all = announcedMatches(found.awards, number).filter((a) => a.action !== 'modification');
+  // Several announcements under one reused number: when exactly one is consistent with THIS record (its parent
+  // vehicle, its recipient), that one is this award's and the others are not. Otherwise all are shown, none picked.
+  const consistent = all.length > 1 ? all.filter((a) => !identityMismatch(award, a, number)) : all;
+  const matches = consistent.length === 1 ? consistent : all;
   const unmatched = found.unmatched_corrections?.length ? { unmatched_corrections: found.unmatched_corrections } : {};
   if (matches.length > 1) {
     return { check: 'found', matched: null, fields: [], shared: matches, related: found.awards.filter((a) => !matches.includes(a)), note: SHARED_CONTRACT_NUMBER_NOTE, source: ANNOUNCED_SOURCE_TAG, ...unmatched };

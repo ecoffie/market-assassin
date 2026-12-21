@@ -230,6 +230,17 @@ const piidType = (id: string): string | null => /^[A-Z0-9]{6}\d{2}([A-Z0-9])/.ex
 /** The order's OWN numbers: delivery/task order PIIDs (type F). The parent vehicle's number (D, G, A, C, ...) is never one. */
 const orderOwnNumbers = (action: AnnouncedAward['action'], numbers: string[]): string[] => (action === 'order' ? numbers.filter((n) => piidType(n) === 'F') : []);
 
+/**
+ * The parent vehicle(s) an ORDER announcement names: its numbers that are not the order's own (type F) and not a number
+ * a correction superseded. Empty for an award, a modification, or an order that names no parent. One rule for both the
+ * repost key and the record-identity check (award-fill.ts), so an order's own corrected number is never read as a parent.
+ */
+export function orderParentNumbers(a: Pick<AnnouncedAward, 'action' | 'contract_numbers' | 'superseded_contract_numbers'>): string[] {
+  if (a.action !== 'order') return [];
+  const own = new Set([...orderOwnNumbers(a.action, a.contract_numbers), ...(a.superseded_contract_numbers ?? [])].map(compact));
+  return [...new Set(a.contract_numbers.filter((n) => !own.has(compact(n))))];
+}
+
 /** A stored row in the shape tools return. */
 export function toAnnouncedAward(r: DodAwardDbRow): AnnouncedAward {
   const contractors = contractorsOf(r.contractors);
@@ -275,6 +286,8 @@ const repostKey = (a: AnnouncedAward): string => [
   a.action ?? '', compact(a.contract_number ?? ''), a.announced_amount_usd ?? a.shared_ceiling_usd ?? '',
   a.contractors.map((c) => c.name.toLowerCase().replace(/[^a-z0-9]/g, '')).sort().join('|'),
   lower(a.work_locations).replace(/[^a-z0-9]/g, ''), a.modification_number ?? '',
+  // Two orders reusing one PIID under different vehicles are different orders, never reposts (Codex P2).
+  orderParentNumbers(a).map(compact).sort().join('|'),
 ].join('#');
 
 /**

@@ -179,3 +179,53 @@ describe('a reused order number fills only from the announcement that IS this aw
     expect(b.matched).not.toBeNull();
   });
 });
+
+describe('orders reusing one PIID under different vehicles stay distinct (Codex P2 on #3364)', () => {
+  const firm = [{ name: 'Acme Ship Repair Inc.', location: 'Norfolk, Virginia', small_business: false }];
+  const order = (id: string, date: string, parent: string, desc: string) => row({
+    id, announcement_date: date, action: 'order', contractors: firm, amount_usd: 4000000,
+    contract_numbers: ['N00024-26-F-7001', parent], primary_contract_number: 'N00024-26-F-7001',
+    work_locations: 'Norfolk, Virginia', completion_date: null,
+    raw_text: `Acme Ship Repair Inc., Norfolk, Virginia, was awarded a $4,000,000 order (N00024-26-F-7001) against contract ${parent} for ${desc}. Work will be performed in Norfolk, Virginia.`,
+  });
+  const underA = order('a', '2025-10-01', 'N00024-21-D-4312', 'hull repair');
+  const underB = order('b', '2025-11-01', 'N00024-21-D-9999', 'pump overhaul');
+  const record = (parent: string) => ({ ...DOD, awardId: 'N0002426F7001', recipientName: 'ACME SHIP REPAIR INC', parentIdvPiid: parent, description: '', popCity: null, popState: null, popPotentialEnd: null });
+
+  it('they are never merged as reposts: each keeps its own date', () => {
+    const merged = collapseReposts([underB, underA].map(toAnnouncedAward));
+    expect(merged.map((a) => a.announcement_date).sort()).toEqual(['2025-10-01', '2025-11-01']);
+    expect(merged.every((a) => !a.also_announced_on)).toBe(true);
+  });
+
+  it('each record fills from the announcement under ITS OWN vehicle; the other is related', async () => {
+    const a = await announcementForAward(source([underB, underA]), record('N0002421D4312'), 'N0002426F7001');
+    expect(a.matched?.announcement_date).toBe('2025-10-01');
+    expect(a.fields.find((f) => f.field === 'description')?.announced).toMatch(/hull repair/);
+    expect(a.related.map((r) => r.announcement_date)).toEqual(['2025-11-01']);
+    const b = await announcementForAward(source([underB, underA]), record('N0002421D9999'), 'N0002426F7001');
+    expect(b.matched?.announcement_date).toBe('2025-11-01');
+  });
+
+  it('no parent on the record: both are shown, none picked', async () => {
+    const r = await announcementForAward(source([underB, underA]), record(''), 'N0002426F7001');
+    expect(r.matched).toBeNull();
+    expect(r.shared).toHaveLength(2);
+  });
+});
+
+describe('an order\'s own corrected number is never read as its parent (Codex P2 on #3364)', () => {
+  it('F7001 corrected to F7002, no parent named: the record under its vehicle still fills', async () => {
+    const firm = [{ name: 'Acme Ship Repair Inc.', location: 'Norfolk, Virginia', small_business: false }];
+    const order = row({ id: 'o', announcement_date: '2025-10-14', action: 'order', contractors: firm, amount_usd: 4000000,
+      contract_numbers: ['N00024-26-F-7001'], primary_contract_number: 'N00024-26-F-7001', work_locations: 'Norfolk, Virginia', completion_date: null,
+      raw_text: 'Acme Ship Repair Inc., Norfolk, Virginia, was awarded a $4,000,000 order (N00024-26-F-7001) for hull repair. Work will be performed in Norfolk, Virginia.' });
+    const fix = row({ id: 'f', announcement_date: '2025-10-20', parse_status: 'unparsed', contractors: [], amount_usd: null, action: null, contract_numbers: [], primary_contract_number: null,
+      raw_text: 'CORRECTION: The $4,000,000 order (N00024-26-F-7001) announced on Oct. 14, 2025, to Acme Ship Repair Inc., Norfolk, Virginia, was announced with the incorrect contract number. The correct contract number is N00024-26-F-7002.' });
+    const src: DodAwardsSource = { byContractNumbers: async () => [order], byText: async () => [fix], search: async () => [] };
+    const b = await announcementForAward(src, { ...DOD, awardId: 'N0002426F7001', recipientName: 'ACME SHIP REPAIR INC', parentIdvPiid: 'N0002421D4312', description: '', popCity: null, popState: null, popPotentialEnd: null }, 'N0002426F7001');
+    expect(b.note).toBeUndefined();
+    expect(b.matched?.contract_numbers).toContain('N00024-26-F-7002');
+    expect(b.fields.find((f) => f.field === 'work_location')).toMatchObject({ announced: 'Norfolk, Virginia', filled: true });
+  });
+});
