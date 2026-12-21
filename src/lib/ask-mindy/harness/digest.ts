@@ -134,7 +134,10 @@ const KINDS: Array<{ kind: string; key: RegExp; max: number }> = [
  * ("vendor" holds "end"; Neon review of #3544).
  */
 const keyWords = (k: string) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[^A-Za-z0-9]+/g, ' ').toLowerCase();
-const kindOf = (k: string) => KINDS.find((x) => (x.kind === 'dates' ? x.key.test(keyWords(k)) : x.key.test(k)));
+const CODE_KEY = /(naics|psc|product_?service)/i;
+// A NAICS / PSC description is a code label, never the record's title: the title slot keeps the award's own scope
+// ("CLEANING AT THE KILLEEN BARRACKS", not "Janitorial Services"; Codex review of #3544).
+const kindOf = (k: string) => KINDS.find((x) => (x.kind === 'dates' ? x.key.test(keyWords(k)) : x.kind === 'title' && CODE_KEY.test(k) ? false : x.key.test(k)));
 /** An ISO date or timestamp shown as its day; any other date text clipped. */
 const dateText = (v: string) => (/^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : clip(v, 24));
 /** The office or place fields that name the buying office itself or where the work is done come first. */
@@ -198,7 +201,7 @@ function digestRow(row: Row, order: number, focus: DigestFocus): DigestRow | nul
   if (!id) return null;
   // Within a kind, the buying office's own field before agency / department, and where the work is done before any
   // other place; a company's own address is never shown as the place (Neon review of #3544).
-  const pri = (k: string, kind?: string) => ((kind === 'office' && SPECIFIC_OFFICE.test(k)) || (kind === 'place' && WORK_PATH.test(k)) ? 0 : 1);
+  const pri = (k: string, kind?: string) => ((kind === 'office' && SPECIFIC_OFFICE.test(k)) || (kind === 'place' && WORK_PATH.test(k)) || (kind === 'code' && !/desc/i.test(k)) ? 0 : 1);
   const fs = fields(row).map(([k, v]) => ({ k, v, kind: kindOf(k) })).sort((a, b) => pri(a.k, a.kind?.kind) - pri(b.k, b.kind?.kind));
   const picked = new Map<string, string[]>();
   for (const { k, v, kind } of fs) {
@@ -270,6 +273,9 @@ export function digestResult(tool: string, content: string, focus: DigestFocus):
 /** A buying office that this turn's results tie to the customer's place, and that no search has used yet. */
 export interface OfficeLead { office: string; records: number; example: string }
 
+/** Call arguments that search a whole buying office. */
+const USED_OFFICE_ARG = /(piid_?prefix|dodaac|office)/i;
+
 /** A field that holds an office code (the last key, so office_code_type is not one); the value has a digit. */
 const OFFICE_FIELD = /(^|\.)(dodaac|office_?code|contracting_?office_?id|awarding_?office_?code)$/i;
 
@@ -285,10 +291,20 @@ export function officeLeads(
   focus: DigestFocus,
   max = 2,
 ): OfficeLead[] {
-  const used = calls.map((c) => JSON.stringify(c.args ?? {}).toUpperCase().replace(/[-_]/g, '')).join(' ');
+  // An office is searched when a call filtered by it (piid_prefix, dodaac, an office code), never because one award's
+  // own number was opened (get_award_detail W9115123P0000 is not a search of W91151; Codex review of #3544).
+  const searched: string[] = [];
+  const walk = (v: unknown, key: string, depth: number) => {
+    if (depth > 4 || v == null) return;
+    if (Array.isArray(v)) { for (const x of v) walk(x, key, depth + 1); return; }
+    if (typeof v === 'object') { for (const [k, x] of Object.entries(v as Row)) walk(x, k, depth + 1); return; }
+    if (USED_OFFICE_ARG.test(key)) searched.push(String(v).toUpperCase().replace(/[-_\s]/g, ''));
+  };
+  for (const c of calls) if (!c.is_error) walk(c.args, '', 0);
+  const used = (office: string) => searched.some((v) => v.startsWith(office));
   const count = new Map<string, OfficeLead>();
   const add = (office: string, example: string) => {
-    if (used.includes(office)) return;
+    if (used(office)) return;
     const e = count.get(office) ?? { office, records: 0, example };
     e.records++;
     count.set(office, e);

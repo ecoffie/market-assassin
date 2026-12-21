@@ -137,6 +137,14 @@ describe('digestResult', () => {
     expect(line).not.toContain('GA');
   });
 
+  it('the award\'s own description is the title, never the NAICS description (Codex review of #3544)', () => {
+    // get_expiring_contracts COLUMNS put naics_description before description.
+    const rs = Array.from({ length: 60 }, (_, i) => { const r = row(i); return { contract_id: r.contract_id, naics_description: 'Janitorial Services', description: `CLEANING AT THE KILLEEN BARRACKS ${i}`, naics_code: '561720', current_end_date: '2031-03-31' }; });
+    const line = digestResult('get_expiring_contracts', big(rs), digestFocus(TAMPA_Q))!.split('\n')[1];
+    expect(line).toContain('CLEANING AT THE KILLEEN BARRACKS');
+    expect(line).toMatch(/561720/);
+  });
+
   it('records in sibling lists all count (Neon review of #3544)', () => {
     const s = JSON.stringify({ open_now: rows.slice(0, 30), coming_back: rows.slice(30) });
     expect(digestResult('find_opportunities', s, digestFocus(TAMPA_Q))).toMatch(/: 60 records/);
@@ -198,6 +206,12 @@ describe('officeLeads (feature leads)', () => {
     expect(officeLeads([...calls, { tool: 'search_past_contracts', result_excerpt: '{}', args: { piid_prefix: 'W91151' } }], digestFocus(HOOD_Q)).map((l) => l.office)).toEqual(['W9126G']);
     expect(officeLeads(calls, digestFocus(HOOD_Q)).map((l) => l.office)).not.toContain('W912DY');
     expect(officeLeads(calls.map((c) => ({ ...c, is_error: true })), digestFocus(HOOD_Q))).toEqual([]);
+  });
+
+  it('opening one award is not a search of its office; a failed office search does not count (Codex review of #3544)', () => {
+    expect(officeLeads([...calls, { tool: 'get_award_detail', result_excerpt: '{}', args: { award_id: 'W9115123P0000' } }], digestFocus(HOOD_Q)).map((l) => l.office)).toContain('W91151');
+    expect(officeLeads([...calls, { tool: 'search_federal_contacts', result_excerpt: '{}', args: { dodaac: 'W91151' } }], digestFocus(HOOD_Q)).map((l) => l.office)).not.toContain('W91151');
+    expect(officeLeads([...calls, { tool: 'search_past_contracts', result_excerpt: '', is_error: true, args: { piid_prefix: 'W91151' } }], digestFocus(HOOD_Q)).map((l) => l.office)).toContain('W91151');
   });
 
   it('reads a get_buying_offices row: office_code, work places in top_places[], example awards', () => {
