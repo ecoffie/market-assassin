@@ -13,7 +13,14 @@ How an assignment becomes a pull request. This page names the loop. The rules st
 - Branch, push, preview, and stopping at the PR: `.cursor/rules/ship-after-fix.mdc`.
 - A repeated mistake becomes a test, lint, or rule: `.cursor/skills/encode-post-fix-lesson`.
 
-`.cursor/skills/mindy-verification` is not in this tree. Proof recipes are `docs/agents/verification.md`.
+Standing principles (outcomes not methods, proof, failures become safeguards, diagnose before prescribing, customer intent, independent workstreams, what to report): `.claude/skills/poteto-mode/SKILL.md`. `AGENTS.md` and `CLAUDE.md` both route every agent there, so this page points to it and does not restate it.
+
+Two canonical standards of proof, and no third framework:
+
+- **Mindy Verification** (`.cursor/skills/mindy-verification/SKILL.md`) proves customer behavior and engineering changes. Cursor, Codex and Grok read it directly. `/verify-mindy` is only the Claude Code command that opens it.
+- **Notice Verify** proves any claim derived from a solicitation or notice. It is the org `notice-verify` skill, installed through the org plugin settings; this repo has no copy of the skill file yet. Its deterministic checker and fixture are in review in #3553.
+
+Proof recipes and the shared rules for both are in `docs/agents/verification.md`.
 
 ## Roles
 
@@ -34,12 +41,13 @@ No duplicate assignments, and no work created just to fill capacity.
 
 ## Inner loop (owner)
 
+0. Is it already being solved? Search open PRs and issues first (`docs/agents/improvement-loop-mechanics.md`, section 1). Extend or review that work instead of opening a competing PR.
 1. Problem.
-2. Root cause.
+2. Root cause. Name the class of failure (data, retrieval, reasoning, domain knowledge, accuracy, judgment or presentation) before choosing a fix.
 3. Smallest fix.
-4. Regression test.
-5. CI.
-6. A pull request. The body has **Problem**, **Root cause**, **Fix**, **Other producers of this output**, **Proof**, **Risk**, and **Production verification**. Those headings are in `.github/pull_request_template.md`.
+4. Regression test, golden fixture or deterministic check that fails without the fix.
+5. CI. Necessary, not proof: show the customer workflow working (`docs/agents/verification.md`).
+6. A pull request. The body has **Problem**, **Root cause**, **Fix**, **Other producers of this output**, **Proof**, **Risk**, and **Production verification**. Those headings are in `.github/pull_request_template.md`. Proof ends with what was **not** verified, and Risk names any decision needed.
 
 Stop at the PR. Merging follows `docs/agents/release-trains.md` and `.cursor/rules/ship-after-fix.mdc`.
 
