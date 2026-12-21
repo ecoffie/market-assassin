@@ -16,6 +16,7 @@
  * text-faint …) and palette utilities, which mi-light.css re-colours for the light /app look, so
  * the same markup is correct in both the dark and the light theme.
  */
+import { useId, useState } from 'react';
 import type {
   ButtonHTMLAttributes,
   FormEvent,
@@ -103,6 +104,54 @@ export function FilterInput({ className, ...props }: InputHTMLAttributes<HTMLInp
 
 export function FilterSelect({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...props} className={cx(FILTER_SELECT_CLASS, className)}>{children}</select>;
+}
+
+/**
+ * Hick's law (UI batch 2): the less-used filters sit behind "More filters". They stay MOUNTED (only
+ * `hidden`), so their values keep working and still submit with the form. If any of them is set,
+ * the section starts open, and the button names how many are active, so a filter is never applied
+ * out of sight.
+ */
+export function FilterMore({
+  activeCount,
+  children,
+  label = 'More filters',
+}: {
+  /** How many filters inside are set to something other than their default. */
+  activeCount: number;
+  children: ReactNode;
+  label?: string;
+}) {
+  const [open, setOpen] = useState(activeCount > 0);
+  // A filter set from elsewhere (a saved search, Ask Mindy, a deep link) opens the section too.
+  // Adjusted during render (React's pattern for state derived from a changed prop), not in an effect.
+  const [seenCount, setSeenCount] = useState(activeCount);
+  if (activeCount !== seenCount) {
+    setSeenCount(activeCount);
+    if (activeCount > 0 && !open) setOpen(true);
+  }
+  const regionId = useId();
+  return (
+    <div className="mb-4" data-testid="filter-more">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={regionId}
+        data-testid="filter-more-toggle"
+        onClick={() => setOpen((o) => !o)}
+        className="inline-flex items-center gap-1 text-sm text-amber-400 hover:text-amber-300 py-1 max-sm:py-2"
+      >
+        <span aria-hidden="true">{open ? '−' : '+'}</span>
+        {open ? `Fewer filters` : label}
+        {activeCount > 0 && (
+          <span className="ml-1 rounded-full bg-amber-500/15 px-1.5 text-xs text-amber-300">{activeCount} on</span>
+        )}
+      </button>
+      <div id={regionId} hidden={!open} className={cx(FILTER_GRID_CLASS, 'mt-3 mb-0')}>
+        {children}
+      </div>
+    </div>
+  );
 }
 
 /** The orange primary button, filling its grid cell (bottom-aligned with the fields). */
