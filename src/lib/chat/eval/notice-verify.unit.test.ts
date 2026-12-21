@@ -477,6 +477,11 @@ describe('notice-verify blocker 2: an unmeasured run records nothing and never c
     ['usage as an empty object', { model: 'gpt-4o', usage: {} }],
     ['an unpriced model with tokens', { model: 'unpriced-local-model', usage: { prompt_tokens: 100, completion_tokens: 20 } }],
     ['an explicit $0 with no tokens', { model: 'gpt-4o', costUsd: 0 }],
+    // Codex P2 on #3553 (notice-verify.ts:408): a count the provider did not report is unknown, not 0.
+    ['only prompt tokens, no cost (Codex repro)', { model: 'gpt-4o', usage: { prompt_tokens: 1000 } }],
+    ['only completion tokens, no cost', { model: 'gpt-4o', usage: { completion_tokens: 200 } }],
+    ['only input_tokens (Anthropic shape), no cost', { model: 'claude-haiku-4-5', usage: { input_tokens: 1000 } }],
+    ['a non-numeric completion count, no cost', { model: 'gpt-4o', usage: { prompt_tokens: 1000, completion_tokens: 'n/a' } }],
   ])('%s: not counted, cost unknown, and zero recordUsage calls (main would price it $0)', async (_label, resp) => {
     const { res, recordUsage } = await runWith(resp);
     expect(res).toMatchObject({ counted: false, reason: 'missing_cost', costUsd: null });
@@ -494,6 +499,16 @@ describe('notice-verify blocker 2: an unmeasured run records nothing and never c
     });
     expect(res).toMatchObject({ counted: false, reason: 'missing_cost' });
     expect(inserted).toEqual([]);
+  });
+
+  it.each([
+    ['a reported zero completion count', { prompt_tokens: 1000, completion_tokens: 0 }, 0.0025],
+    ['a reported zero output count (Anthropic shape)', { input_tokens: 1000, output_tokens: 0 }, 0.0025],
+  ])('%s is a measured count, not a missing one: the run is still priced and counted', async (_label, usage, cost) => {
+    // T1: the nearest input on which the one-side-missing guard must NOT fire.
+    const { res, recordUsage } = await runWith({ model: 'gpt-4o', usage });
+    expect(res).toMatchObject({ counted: true, costUsd: cost });
+    expect(recordUsage).toHaveBeenCalledTimes(1);
   });
 
   it('a negative reported cost is not used', async () => {

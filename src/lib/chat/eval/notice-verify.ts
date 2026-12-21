@@ -397,6 +397,19 @@ function measuredTokens(u: TokenUsage | undefined): u is TokenUsage {
   return !!u && ((u.prompt_tokens || 0) + (u.completion_tokens || 0)) > 0;
 }
 
+const isCount = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+/**
+ * The provider reported BOTH sides as numbers. `normalizeUsage` turns a count that was never reported into 0, so a
+ * usage of `{ prompt_tokens: 1000 }` would otherwise be priced with zero output: an undercount, not a cost.
+ */
+function reportsBothCounts(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  const r = raw as Record<string, unknown>;
+  if ('input_tokens' in r || 'output_tokens' in r) return isCount(r.input_tokens) && isCount(r.output_tokens);
+  return isCount(r.prompt_tokens) && isCount(r.completion_tokens);
+}
+
 function resolveCostUsd(resp: NoticeModelResponse): number | null {
   const u = normalizeUsage(resp.usage);
   const measured = measuredTokens(u);
@@ -404,7 +417,8 @@ function resolveCostUsd(resp: NoticeModelResponse): number | null {
   if (resp.costUsd != null && Number.isFinite(resp.costUsd) && resp.costUsd >= 0 && (resp.costUsd > 0 || measured)) {
     return Number(resp.costUsd.toFixed(5));
   }
-  if (!measured || !isPriced(resp.model)) return null;
+  // Priced from tokens only when both counts were reported. One side missing is an unknown cost, never a partial one.
+  if (!measured || !reportsBothCounts(resp.usage) || !isPriced(resp.model)) return null;
   return costOf(resp.model, u);
 }
 
