@@ -19,6 +19,8 @@
  * Pure: no I/O.
  */
 
+import { US_STATE_NAMES } from '@/lib/utils/us-states';
+
 export interface WorkPlace {
   city: string | null;
   /** As reported: usually a two-letter code, sometimes a full state name (forecasts). */
@@ -36,12 +38,17 @@ const place = (city: unknown, state: unknown, country?: unknown): WorkPlace[] =>
   return p.city || p.state || p.country ? [p] : [];
 };
 
-/** "Killeen, TX" → { city: Killeen, state: TX }; a bare state → { state }. */
-function fromLabel(label: unknown): WorkPlace[] {
+/**
+ * locLabel(city, state) gives "City, ST", or the one part it has. "Killeen, TX" → city + state. A bare label is the
+ * state when it equals the row's place_of_performance_state, otherwise the city (Neon on #3547: a city-only label
+ * "TAMPA" is not a state).
+ */
+function fromLabel(label: unknown, rowState: string | null): WorkPlace[] {
   const t = s(label);
-  if (!t) return [];
+  if (!t) return place(null, rowState);
   const m = t.match(/^(.*?),\s*([^,]+)$/);
-  return m ? place(m[1], m[2]) : place(null, t);
+  if (m) return place(m[1], m[2]);
+  return rowState && t.toUpperCase() === rowState.toUpperCase() ? place(null, t) : place(t, rowState);
 }
 
 /** Per tool: the work-place fields of one top-level row, by the names its producer emits. */
@@ -76,8 +83,7 @@ const READERS: Record<string, (row: Row) => WorkPlace[]> = {
     // Coming back and coming soon build location_label from place-of-performance city and state (recompete and
     // forecast rows); only Open now falls back to the office address.
     if (r.horizon === 'coming_back' || r.horizon === 'coming_soon') {
-      const fromL = fromLabel(r.location_label);
-      return fromL.length ? fromL : place(null, st);
+      return fromLabel(r.location_label, st);
     }
     return place(null, st);
   },
@@ -98,11 +104,16 @@ export function placeOfWork(tool: string, row: unknown): WorkPlace[] | null {
 }
 
 const STATE_CODE = /^[A-Z]{2}$/;
+const US = /^(?:US|USA|U\.S\.A?\.?|UNITED STATES(?: OF AMERICA)?)$/i;
 
 /**
- * True / false when the row's work place is known; `null` when it is not (tool unmapped, or the row reports none).
- * `states` are two-letter codes; `stateNames` maps a code to its full name, for sources that report full names.
- * `cities` match case-insensitively on the whole city name.
+ * True / false when the row's work place can be compared with what is asked; `null` (unknown) otherwise:
+ *   - the tool is unmapped, or the row reports no work place;
+ *   - the row reports only a coarser or different part than asked (asked a city, row has only a state; asked a state,
+ *     row has only a city; a US award with no state or city). Neon on #3547: unknown is never "elsewhere".
+ * A row whose work is in a known non-US country is `false` for a US state or city.
+ * `states` are two-letter codes; full state names in the row ("Florida") match through `stateNames`, which defaults
+ * to the US state names. `cities` match case-insensitively on the whole city name.
  */
 export function workIsIn(
   tool: string,
@@ -111,12 +122,22 @@ export function workIsIn(
 ): boolean | null {
   const places = placeOfWork(tool, row);
   if (!places || places.length === 0) return null;
+  const names = want.stateNames ?? US_STATE_NAMES;
   const states = new Set((want.states ?? []).map((x) => x.toUpperCase()));
-  const names = new Set((want.states ?? []).map((x) => want.stateNames?.[x.toUpperCase()]?.toUpperCase()).filter(Boolean) as string[]);
+  const stateNames = new Set((want.states ?? []).map((x) => names[x.toUpperCase()]?.toUpperCase()).filter(Boolean) as string[]);
   const cities = new Set((want.cities ?? []).map((x) => x.trim().toUpperCase()));
-  return places.some((p) => {
+  let comparable = false;
+  for (const p of places) {
     const st = p.state?.toUpperCase() ?? '';
-    if (st && (STATE_CODE.test(st) ? states.has(st) : names.has(st))) return true;
-    return !!p.city && cities.has(p.city.toUpperCase());
-  });
+    if (st && states.size) {
+      comparable = true;
+      if (STATE_CODE.test(st) ? states.has(st) : stateNames.has(st)) return true;
+    }
+    if (p.city && cities.size) {
+      comparable = true;
+      if (cities.has(p.city.toUpperCase())) return true;
+    }
+    if (!st && !p.city && p.country && !US.test(p.country.trim()) && (states.size || cities.size)) comparable = true;
+  }
+  return comparable ? false : null;
 }

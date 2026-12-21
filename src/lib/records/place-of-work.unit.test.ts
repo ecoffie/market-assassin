@@ -78,6 +78,26 @@ describe('placeOfWork reads where the work is done, never the company address', 
   });
 });
 
+describe('workIsIn R2 unknown matrix: missing, partial and unknown come back null, never false (Neon on #3547)', () => {
+  const cases: Array<[string, string, unknown, Parameters<typeof workIsIn>[2], boolean | null]> = [
+    ['US award, no state or city', 'get_award_detail', { award: { popCity: null, popState: null, popCountry: 'UNITED STATES', recipientState: 'FL' } }, { states: ['FL'] }, null],
+    ['US award (USA), no state or city, asked a city', 'get_award_detail', { award: { popCountry: 'USA' } }, { cities: ['Tampa'] }, null],
+    ['foreign award, asked a US state', 'get_award_detail', { award: { popCountry: 'GERMANY' } }, { states: ['FL'] }, false],
+    ['state-only row, asked a city', 'find_opportunities', { horizon: 'open_now', place_of_performance_state: 'FL' }, { cities: ['Tampa'] }, null],
+    ['state-only forecast, asked a city', 'get_agency_forecasts', { pop_state: 'Florida' }, { cities: ['Tampa'] }, null],
+    ['city-only row, asked a state', 'search_past_contracts', { popCity: 'TAMPA', popState: '' }, { states: ['FL'] }, null],
+    ['city-only label on Coming back is a city, not a state', 'find_opportunities', { horizon: 'coming_back', location_label: 'TAMPA', place_of_performance_state: null }, { cities: ['Tampa'] }, true],
+    ['bare state label on Coming back stays a state', 'find_opportunities', { horizon: 'coming_back', location_label: 'FL', place_of_performance_state: 'FL' }, { states: ['FL'] }, true],
+    ['no place fields at all', 'search_past_contracts', { awardId: 'X' }, { states: ['FL'] }, null],
+    ['unmapped tool', 'search_agency_opps_by_office', { pop_state: 'FL' }, { states: ['FL'] }, null],
+    ['row is not an object', 'search_past_contracts', null, { states: ['FL'] }, null],
+    ['nothing asked', 'search_past_contracts', { popState: 'FL' }, {}, null],
+    ['full state name with default names (no stateNames passed)', 'get_agency_forecasts', { pop_state: 'Florida' }, { states: ['FL'] }, true],
+    ['known state elsewhere is false', 'get_agency_forecasts', { pop_state: 'Georgia' }, { states: ['FL'] }, false],
+  ];
+  for (const [name, tool, row, want, expected] of cases) it(name, () => expect(workIsIn(tool, row, want)).toBe(expected));
+});
+
 describe('the field names still exist in each producer (a rename fails here, not silently in production)', () => {
   const PRODUCERS: Record<string, [string, string[]][]> = {
     search_past_contracts: [['src/lib/usaspending/awards-search.ts', ['popState:', 'popCity:']]],

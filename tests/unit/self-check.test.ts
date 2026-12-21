@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs script without types
-import { TRAPS, addedLines, scanTraps, selfReviewBlock, stateMatrixGaps, repoScan, repoScanBlock, siblingTests } from '../../scripts/self-check.mjs';
+import { TRAPS, addedLines, scanTraps, selfReviewBlock, stateMatrixGaps, repoScan, repoScanBlock, siblingTests, ruleFixtureGaps, unknownMatrixGaps } from '../../scripts/self-check.mjs';
 
 type Trap = { id: string; ask: string };
 type Finding = { trap: string; file: string; line: string };
@@ -181,3 +181,31 @@ describe('docs/agents/known-traps.md', () => {
     }
   });
 });
+
+describe('R1 motivating-case fixtures, R2 unknown matrix, R3 break-it (Eric 2026-12-21, after Neon on #3547)', () => {
+  const lint = ['export function lintReport(s: string) { return []; }'];
+  it('R1: a new lint with no motivating / shouldFire / shouldNotFire tests fails', () => {
+    expect(ruleFixtureGaps({ 'src/lib/evals/report-lint.ts': lint, 'src/lib/evals/report-lint.unit.test.ts': ["it('x', () => {});"] }, ['src/lib/evals/report-lint.ts'])).toEqual(['src/lib/evals/report-lint.ts']);
+  });
+  it('R1: passes with all three case sets; an edited (not new) lint and a non-rule file are not asked', () => {
+    const tests = ['const motivating = {};', 'const shouldFire = [];', 'const shouldNotFire = [];'];
+    expect(ruleFixtureGaps({ 'src/lib/evals/report-lint.ts': lint, 'src/lib/evals/report-lint.unit.test.ts': tests }, ['src/lib/evals/report-lint.ts'])).toEqual([]);
+    expect(ruleFixtureGaps({ 'src/lib/evals/report-lint.ts': lint }, [])).toEqual([]);
+    expect(ruleFixtureGaps({ 'src/lib/records/place-of-work.ts': lint }, ['src/lib/records/place-of-work.ts'])).toEqual([]);
+  });
+  it('R2: a boolean | null function whose tests never expect null fails; toBeNull passes', () => {
+    const src = ['export function workIsIn(t: string): boolean | null {'];
+    expect(unknownMatrixGaps({ 'src/lib/records/place-of-work.ts': src, 'src/lib/records/place-of-work.unit.test.ts': ['expect(x).toBe(false);'] })).toEqual(['src/lib/records/place-of-work.ts']);
+    expect(unknownMatrixGaps({ 'src/lib/records/place-of-work.ts': src, 'src/lib/records/place-of-work.unit.test.ts': ['expect(x).toBeNull();'] })).toEqual([]);
+    expect(unknownMatrixGaps({ 'src/lib/a.ts': ['export function f(): boolean {'] })).toEqual([]);
+  });
+  it('a waiver in self-check.mjs or the docs (they name every waiver) never waives S1 / R1 / R2', () => {
+    const help = ['console.log("waive with fixtures-ok: <why> or unknown-matrix-ok: <why> or state-matrix-ok: <why>");'];
+    expect(ruleFixtureGaps({ 'src/lib/evals/report-lint.ts': lint, 'scripts/self-check.mjs': help, 'docs/agents/known-traps.md': help }, ['src/lib/evals/report-lint.ts'])).toEqual(['src/lib/evals/report-lint.ts']);
+    expect(stateMatrixGaps({ 'src/lib/a.ts': ['if (p._meta.degraded) x();'], 'scripts/self-check.mjs': help }).missing.length).toBeGreaterThan(0);
+  });
+  it('R3: every Self-review block asks for the break-it probes', () => {
+    expect(selfReviewBlock([])).toContain('R3 break-it pass');
+  });
+});
+

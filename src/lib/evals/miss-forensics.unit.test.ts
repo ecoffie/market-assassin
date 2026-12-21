@@ -81,4 +81,24 @@ describe('missForensics', () => {
       .toEqual(['80XYZ024FA110', 'W912DY25R0001']);
     expect([...entityIds('{"recipientUei":"SMNWM6HN79X5","cage_code":"1ABC2","piid":"W912DY25R0001"}')].sort()).toEqual(['1ABC2', 'SMNWM6HN79X5']);
   });
+  it('a 32-hex SAM notice id that starts with 8 digits is a record, not a date (Neon on #3547)', () => {
+    const hex = '38472910ABCDEF1234567890ABCDEF12';
+    const f = missForensics(`Bid ${hex}.`, [{ run: 'r1', answer: '', calls: [{ tool: 'search_sam_opportunities', evidence: '{"items":[]}' }] }]);
+    expect(f.excluded.date).toEqual([]);
+    expect(f.records.map((r) => r.id)).toEqual([hex]);
+    // A real ISO timestamp is still a date.
+    expect(missForensics('Due 20261201T1500Z, bid 36C24823P0010.', runs).excluded.date).toEqual(['20261201T1500Z']);
+  });
+
+  it('a UEI only the reference names or retrieved is a company, not a never-retrieved record (Neon on #3547)', () => {
+    const one: ForensicRun[] = [{ run: 'r1', answer: '', calls: [{ tool: 'search_sam_opportunities', evidence: '{"items":[]}' }] }];
+    expect(missForensics('Team with the incumbent (UEI ZCCVJNG4D9R3).', one).excluded.entity).toEqual(['ZCCVJNG4D9R3']);
+    const viaRef = missForensics('Team with ABCD12345EFG.', one, { referenceEvidence: '{"recipient_uei":"ABCD12345EFG"}' });
+    expect(viaRef.excluded.entity).toEqual(['ABCD12345EFG']);
+    expect(viaRef.records).toEqual([]);
+  });
+
+  it('with no candidate run, nothing can be called never retrieved (Neon on #3547)', () => {
+    expect(() => missForensics(reference, [])).toThrow(/at least one candidate run/);
+  });
 });

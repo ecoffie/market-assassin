@@ -18,7 +18,8 @@
 const ID = /(?<![A-Za-z0-9_-])(?=[A-Z0-9_-]*\d[A-Z0-9_-]*\d[A-Z0-9_-]*\d)(?=[A-Z0-9_-]*[A-Z][A-Z0-9_-]*[A-Z])[A-Z0-9][A-Z0-9_-]{6,38}[A-Z0-9](?![A-Za-z0-9_-])/g; // trap-ok: this IS the shared record-id rule (T9)
 const NOT_RECORD = /^(?:GAO|FR|NIST|ISO|IEC|FAR|DFARS|MIL|FIPS|SP|NFPA|ASTM|ANSI|IEEE|UFC|OSHA|PL|HR|EO|OMB)-/;
 /** A date or fiscal-year token that the id pattern can still reach (FY2026-Q3, 2026-12-01T00Z). */
-const DATE_LIKE = /^(?:FY\d{2,4}(?:Q\d)?|\d{4}\d{2}\d{2}T?\w*|Q\d(?:FY)?\d{2,4})$/;
+// An ISO timestamp needs a real month/day and the T: a 32-hex SAM notice id can start with 8 digits (Neon on #3547).
+const DATE_LIKE = /^(?:FY\d{2,4}(?:Q\d)?|(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])T\d{2,6}(?:\d{2})?Z?|Q\d(?:FY)?\d{2,4})$/;
 /** A value under a UEI / DUNS / CAGE key in tool-result text: `"recipient_uei": "ZCCVJNG4D9R3"`. */
 const ENTITY_KEY_VALUE = /"\w*(?:uei|duns|cage)\w*"\s*:\s*"([A-Za-z0-9-]{5,15})"/gi;
 
@@ -44,10 +45,17 @@ export function recordIds(text: string): string[] {
   return [...new Set((text.match(ID) ?? []).filter((x) => !NOT_RECORD.test(x)).map(normId))];
 }
 
-/** Entity identifiers (UEI, DUNS, CAGE) that appear as values in tool-result text: companies, never records. */
-export function entityIds(evidence: string): Set<string> {
+/** "UEI ZCCVJNG4D9R3", "(UEI: ZCCVJNG4D9R3)", "CAGE code 1ABC5" in prose: a company id the text itself labels. */
+const ENTITY_LABELLED = /\b(?:UEI|DUNS|CAGE)(?:\s+(?:code|number|no\.?|#))?\s*[:#=]?\s*\(?([A-Za-z0-9-]{5,15})\b/gi;
+
+/**
+ * Entity identifiers (UEI, DUNS, CAGE) in tool-result text (as key values) or in prose (labelled "UEI X"): companies,
+ * never records.
+ */
+export function entityIds(text: string): Set<string> {
   const out = new Set<string>();
-  for (const m of evidence.matchAll(ENTITY_KEY_VALUE)) out.add(normId(m[1]));
+  for (const m of text.matchAll(ENTITY_KEY_VALUE)) out.add(normId(m[1]));
+  for (const m of text.matchAll(ENTITY_LABELLED)) out.add(normId(m[1]));
   return out;
 }
 
@@ -96,9 +104,13 @@ export interface MissForensics {
  *   unknown_truncated  — no run shows it, but some successful result was cut (it may have been retrieved);
  *   never_retrieved    — no run shows it and no result was cut.
  */
-export function missForensics(referenceAnswer: string, runs: ForensicRun[]): MissForensics {
+export function missForensics(referenceAnswer: string, runs: ForensicRun[], opts: { referenceEvidence?: string } = {}): MissForensics {
+  // With no run there is nothing to say about any record (Neon on #3547): never "never retrieved".
+  if (runs.length === 0) throw new Error('missForensics needs at least one candidate run: with none, no record can be called retrieved or missed');
   const okCalls = runs.flatMap((r) => r.calls.filter((c) => !c.error).map((c) => ({ ...c, run: r.run })));
-  const entities = entityIds(okCalls.map((c) => c.evidence).join('\n'));
+  // Company ids from the candidate's AND the reference's evidence, and ids the reference answer labels as UEI/DUNS/CAGE:
+  // a UEI only the reference retrieved is still a company, not a missed record (Neon on #3547).
+  const entities = entityIds([...okCalls.map((c) => c.evidence), opts.referenceEvidence ?? '', referenceAnswer].join('\n'));
   const excluded = { entity: [] as string[], date: [] as string[] };
   const cited: string[] = [];
   for (const id of recordIds(referenceAnswer)) {

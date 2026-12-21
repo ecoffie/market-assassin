@@ -92,13 +92,17 @@ function main(argv: string[]): number {
     const reqs = requirementsForV2(p.prompt);
     const qRuns: ForensicRun[] = [];
     let qReference = '';
+    let qRefEvidence = ''; // the reference's own tool results: its company ids (UEI/DUNS/CAGE) are not records
     for (const run of runs) {
       const c = load(runDir, candidate, p.id, run), r = load(runDir, reference, p.id, run);
       // Cross-run forensics take every valid candidate trace and every valid reference answer on their own: a candidate
       // run whose reference trace is missing, or that errored or answered nothing, still retrieved what it retrieved (Codex on #3547).
       const evRun = loadEvidenceRun(runDir, candidate, p.id, run);
       if (evRun) qRuns.push(evRun);
-      if (typeof r !== 'string') qReference += `\n${r.answer ?? ''}`;
+      if (typeof r !== 'string') {
+        qReference += `\n${r.answer ?? ''}`;
+        qRefEvidence += `\n${(r.tool_calls ?? []).filter((x) => !x.tool_error).map((x) => x.result_excerpt ?? '').join('\n')}`;
+      }
       if (typeof c === 'string' || typeof r === 'string') {
         const why = `${p.id}.r${run}: ${[c, r].filter((x) => typeof x === 'string').join(' + ')}`;
         skipped.push(why);
@@ -127,7 +131,7 @@ function main(argv: string[]): number {
       for (const f of miss) console.log(`  id ${f.id}: ${f.fate === 'never_retrieved' ? 'not retrieved in THIS run by ' + candidate : f.fate === 'unknown_truncated' ? 'not in the saved evidence, but a result was cut in the trace (unknown)' : 'retrieved by ' + candidate + ' but not in its answer'}`);
       console.log(`  current harness on ${candidate}'s calls: ${cont ? `continues (core not investigated: ${gaps.join(', ') || 'partial/unavailable with untried tools'})` : 'no continuation'}`);
     }
-    if (qRuns.length && qReference.trim()) acrossRuns.push({ id: p.id, forensics: missForensics(qReference, qRuns) });
+    if (qRuns.length && qReference.trim()) acrossRuns.push({ id: p.id, forensics: missForensics(qReference, qRuns, { referenceEvidence: qRefEvidence }) });
   }
   if (argv.includes('--json')) { // report_data: the input scripts/eval/report-lint.mts checks a written summary against (T9).
     const report_data = { records: acrossRuns.flatMap((q) => q.forensics.records.map((r) => ({ id: r.id, fate: r.fate, question: q.id }))) };

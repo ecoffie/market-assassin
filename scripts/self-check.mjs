@@ -49,7 +49,7 @@ export const TRAPS = [
     ask: 'State the population of every count in one sentence. Is any filter applied after a limit, page or top-N? Does place logic read where the WORK is done (placeOfWork in src/lib/records/place-of-work.ts), never the company or office address?',
     lines: [
       // #3544 (Codex): a Florida company working in Alabama was a "Florida lead"; get_buying_offices top_places[] missed.
-      { re: /^(?=.*\b(?:recipient|vendor|company|incumbent|contractor|office|awardee)_?(?:[Ss]tate|[Cc]ity|[Ll]ocation|_state|_city|_location)\b(?![(:]))(?=.*(?:\bstates\b|\bplaces?\b|\bregion|\bfocus\b|\bwant|\.includes\(|\.has\(|===|\.test\())/, paths: PLACE_LOGIC, why: 'place logic reads the company or office address: match where the work is done with placeOfWork()/workIsIn() (src/lib/records/place-of-work.ts)' },
+      { re: /^(?!\s*(?:\/\/|\*|\/\*))(?=.*\b(?:(?:recipient|vendor|company|incumbent|contractor|office|awardee)_?(?:[Ss]tate|[Cc]ity|[Ll]ocation|_state|_city|_location)\b(?![(:])|(?:recipient|vendor|company|incumbent|contractor|office|awardee)_?[Aa]ddress\??\.(?:state|city)\b))(?=.*(?:\bstates\b|\bplaces?\b|\bregion|\bfocus\b|\bwant|\.includes\(|\.has\(|===|\.test\())/, paths: PLACE_LOGIC, why: 'place logic reads the company or office address: match where the work is done with placeOfWork()/workIsIn() (src/lib/records/place-of-work.ts)' },
       { re: /\/\^?\((?:\?:)?[^/\n)]*(?:\bcity\b[^/\n)]*\|[^/\n)]*\bstate\b|\bstate\b[^/\n)]*\|[^/\n)]*\bcity\b)[^/\n]*\/[gimsuy]*/, paths: PLACE_LOGIC, why: 'a field-name pattern for place keys (city|state…) also matches recipientState / office_state: read named work-place fields with placeOfWork()' },
     ],
   },
@@ -215,6 +215,12 @@ export const TOOL_STATES = [
   { state: 'timeout / unavailable / narrowed', re: new RegExp(`statement_timeout|narrowed_search|${key('degraded')}true|${Q}unavailable${Q}`) },
 ];
 const STATE_MATRIX_OK = /state-matrix-ok:\s*\S.{9,}/;
+/**
+ * A waiver counts only where the author wrote it about their own code: never in this script (its help text names every
+ * waiver, so any diff touching it waived S1/R1/R2) or in the docs that describe the waivers.
+ */
+const waived = (files, re) => Object.entries(files).some(([f, lines]) =>
+  f !== 'scripts/self-check.mjs' && !f.startsWith('docs/') && lines.some((l) => re.test(l)));
 
 /** A reader's sibling tests on disk: `x.ts` → `x.test.ts`, `x.unit.test.ts`, `x.spec.ts` in the same folder. */
 export function siblingTests(root) {
@@ -232,14 +238,54 @@ export function stateMatrixGaps(files, readTests = null) {
     CODE.test(f) && !IS_TEST.test(f) && !PRODUCER.test(f) && f !== 'scripts/self-check.mjs' &&
     lines.some((l) => TOOL_OUTPUT_READER.test(l))).map(([f]) => f);
   if (!readers.length) return { readers, missing: [] };
-  const all = Object.values(files).flat();
-  if (all.some((l) => STATE_MATRIX_OK.test(l))) return { readers, missing: [] };
+  if (waived(files, STATE_MATRIX_OK)) return { readers, missing: [] };
   // The tests in the diff PLUS each reader's existing sibling tests: a one-line fix to an already-tested reader passes.
   const tests = [
     ...Object.entries(files).filter(([f]) => IS_TEST.test(f)).flatMap(([, lines]) => lines),
     ...readers.flatMap((f) => (readTests ? readTests(f) : [])),
   ].join('\n');
   return { readers, missing: TOOL_STATES.filter((s) => !s.re.test(tests)).map((s) => s.state) };
+}
+
+/**
+ * Rule R1 (known-traps.md, "R1 Motivating-case fixtures"): a NEW check, lint, guard, classifier or matcher ships the
+ * real examples that prompted it, verbatim, plus cases that must not fire. Floor: its tests (in the diff or beside it)
+ * name a `motivating` case set and both `shouldFire` and `shouldNotFire` cases. Waive with `fixtures-ok: <why>`.
+ */
+export const RULE_FILE = /^(?:src|scripts)\/(?:.*\/)?[^/]*(?:lint|check|guard|classif|detect|matcher|filter|rule|audit)[^/]*\.(?:m?[jt]s|mts|py)$/i;
+const FIXTURES_OK = /fixtures-ok:\s*\S.{9,}/;
+export function ruleFixtureGaps(files, newFiles, readTests = null) {
+  const rules = newFiles.filter((f) => RULE_FILE.test(f) && !IS_TEST.test(f) && !/\.fixtures\./.test(f));
+  if (!rules.length || waived(files, FIXTURES_OK)) return [];
+  const diffTests = Object.entries(files).filter(([f]) => IS_TEST.test(f) || /\.fixtures\./.test(f));
+  return rules.filter((f) => {
+    const base = f.replace(/^.*\//, '').replace(/\.[^.]+$/, '');
+    const text = [
+      ...diffTests.filter(([t]) => t.includes(base)).flatMap(([, l]) => l),
+      ...(readTests ? readTests(f) : []),
+    ].join('\n');
+    return !(/\bmotivating\b/i.test(text) && /\bshouldFire\b/.test(text) && /\bshouldNotFire\b/.test(text));
+  });
+}
+
+/**
+ * Rule R2 (known-traps.md, "R2 Unknown-matrix tests"): a function that can answer "unknown" (returns `boolean | null`,
+ * or a value union with null/'unknown') ships tests that expect the unknown answer for missing fields, partial detail
+ * and unknown values. Floor: some test of it expects null / 'unknown'. Waive with `unknown-matrix-ok: <why>`.
+ */
+export const TRISTATE_DECL = /\)\s*:\s*(?:boolean\s*\|\s*null|null\s*\|\s*boolean)\b|=>\s*(?:boolean\s*\|\s*null|null\s*\|\s*boolean)\b/;
+const UNKNOWN_OK = /unknown-matrix-ok:\s*\S.{9,}/;
+const EXPECTS_UNKNOWN = /\.toBeNull\(\)|\.toBe\(\s*null\s*\)|\.toEqual\(\s*null\s*\)|\.toBe\(\s*'unknown'\s*\)/;
+export function unknownMatrixGaps(files, readTests = null) {
+  const readers = Object.entries(files).filter(([f, lines]) =>
+    CODE.test(f) && !IS_TEST.test(f) && f !== 'scripts/self-check.mjs' && lines.some((l) => TRISTATE_DECL.test(l))).map(([f]) => f);
+  if (!readers.length || waived(files, UNKNOWN_OK)) return [];
+  const diffTests = Object.entries(files).filter(([f]) => IS_TEST.test(f));
+  return readers.filter((f) => {
+    const base = f.replace(/^.*\//, '').replace(/\.[^.]+$/, '');
+    const text = [...diffTests.filter(([t]) => t.includes(base)).flatMap(([, l]) => l), ...(readTests ? readTests(f) : [])].join('\n');
+    return !EXPECTS_UNKNOWN.test(text);
+  });
 }
 
 /**
@@ -275,10 +321,12 @@ export function repoScanBlock(rows) {
 }
 
 /** The block to paste into the PR body. */
+// R3 (known-traps.md, "R3 Break-it pass"): every PR body lists the probes its author tried against its own diff.
+const BREAK_IT = '- **R3 break-it pass**: Ran `/code-review` at high effort on this diff and fixed what it found? List the inputs you tried to break it with (real motivating case, paraphrase, negation, two items in one sentence, multi-line, missing field, partial detail, unknown value).\n  - Probes: ';
 export function selfReviewBlock(touched) {
-  if (!touched.length) return '## Self-review\n\nNo known trap matched this diff (docs/agents/known-traps.md).';
+  if (!touched.length) return `## Self-review\n\nNo known trap matched this diff (docs/agents/known-traps.md).\n\n${BREAK_IT}`;
   return ['## Self-review', '', 'Known traps this diff touches (docs/agents/known-traps.md):', '',
-    ...touched.map((t) => `- **${t.id}**: ${t.ask}\n  - Answer: `)].join('\n');
+    ...touched.map((t) => `- **${t.id}**: ${t.ask}\n  - Answer: `), BREAK_IT].join('\n');
 }
 
 function git(args) { return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 }); }
@@ -293,6 +341,15 @@ function diffText() {
   const extra = untracked.filter((f) => CODE.test(f) && !OTHER_TREE.test(f)).map((f) =>
     `+++ b/${f}\n${readFileSync(join(ROOT, f), 'utf8').split('\n').map((l) => `+${l}`).join('\n')}`);
   return [git(['diff', '-U0', base]), ...extra].join('\n');
+}
+
+/** Files this branch ADDS (R1 applies to new checks; an edit to an old one is covered by S2 and review). */
+function newFilesInDiff() {
+  let base;
+  try { base = git(['merge-base', 'origin/main', 'HEAD']).trim(); } catch { return []; } // trap-ok: no base means diffText() already failed loudly
+  const added = git(['diff', '--name-only', '--diff-filter=A', base]).split('\n').filter(Boolean);
+  const untracked = git(['ls-files', '--others', '--exclude-standard']).split('\n').filter(Boolean);
+  return [...new Set([...added, ...untracked])];
 }
 
 function run(label, cmd, args) {
@@ -351,6 +408,21 @@ function main(argv) {
     console.log(`\n▶ tool-output state matrix (S1): ${sm.readers.join(', ')} read tool output; no test in this diff covers:`);
     for (const m of sm.missing) console.log(`  ✗ ${m}`);
     console.log('  Add a test per state using the real payload shape from the tool source, or waive with "state-matrix-ok: <why>".');
+    ok = false;
+  }
+  const newFiles = newFilesInDiff();
+  const r1 = ruleFixtureGaps(files, newFiles, siblingTests(ROOT));
+  if (r1.length) {
+    console.log('\n▶ motivating-case fixtures (R1): new check / lint / guard / classifier without fixtures:');
+    for (const f of r1) console.log(`  ✗ ${f}`);
+    console.log('  Add tests with a `motivating` set (the real cases, verbatim), `shouldFire` and `shouldNotFire` cases (paraphrase, negation, two items in one sentence, multi-line), or waive with "fixtures-ok: <why>".');
+    ok = false;
+  }
+  const r2 = unknownMatrixGaps(files, siblingTests(ROOT));
+  if (r2.length) {
+    console.log('\n▶ unknown-matrix tests (R2): these return true / false / null, but no test expects the unknown (null):');
+    for (const f of r2) console.log(`  ✗ ${f}`);
+    console.log('  Test missing fields, partial detail (state only, city only, country only) and unknown values; they must come back null, never false. Or waive with "unknown-matrix-ok: <why>".');
     ok = false;
   }
   // S2: a change to a check measures its patterns over the whole repo before review.

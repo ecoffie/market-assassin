@@ -24,9 +24,10 @@ self-check before you ask anyone to review.
    with any added line that matches a trap pattern. Fix every finding.
 2. For each trap it lists, answer its questions in writing, in the PR body, under `## Self-review`. "Not applicable"
    needs a reason.
-3. Do your own code review of the full diff (the `/code-review` skill at `high`, or a careful read). For every branch
-   you added, name the test that exercises it. A branch no test reaches is where reviewers find bugs.
-4. Code that reads tool output: meet S1 below. A new or changed check: meet S2 below.
+3. Break-it pass (R3 below): run the `/code-review` skill at `high` on the full diff, fix what it finds, and list the
+   inputs you tried in the Self-review block. For every branch you added, name the test that exercises it.
+4. Code that reads tool output: meet S1 below. A new or changed check: meet S2 and R1. A true/false matcher: meet R2.
+   Read EVERY finding of a review (all inline comments at that commit) before replying, and fix them in one push.
 5. Only then ask for review. Codex and Neon are the second pass, not the first.
 
 When a reviewer still finds something: fix it, add the counterexample as a test, and if it fits no trap here, add a
@@ -67,6 +68,29 @@ count with samples (`node scripts/self-check.mjs --repo-scan` prints the table a
 positives: narrow the pattern, or say why the count is expected. Also run the check from the primary checkout and
 from a linked worktree, and through a symlinked path. Why: on #3539 Neon found `.catch(() => null)` (245 uses),
 `modules.sort()` and a 183,584-file sweep of `.worktrees/`, none of which a diff-only test exercised.
+
+### R1 Motivating-case fixtures (enforced by `scripts/self-check.mjs`)
+
+A new check, lint, guard, classifier or matcher ships the real examples that prompted it, verbatim, as tests: a
+`motivating` set, `shouldFire` cases (paraphrases, two items in one sentence, multi-line lists) and `shouldNotFire`
+cases (negations, the nearest harmless text). The self-check fails a new file whose name says lint / check / guard /
+classif / detect / matcher / filter / rule / audit when its tests lack any of the three (waive: `fixtures-ok: <why>`).
+Why: #3547's report lint, built to catch "The gap is search.", let that exact sentence through (Neon).
+
+### R2 Unknown-matrix tests (enforced by `scripts/self-check.mjs`)
+
+A reader, classifier or matcher that answers true / false tests missing fields, partial detail (state only, city
+only, country only, a city-only label) and unknown values, and those come back `null` / unknown, never `false` or 0.
+The self-check fails a function returning `boolean | null` whose tests never expect `null` (waive:
+`unknown-matrix-ok: <why>`). A function returning plain `boolean` over data that can be missing should return
+`boolean | null` instead. Why: #3547's `workIsIn` said "not in Florida" for a US award with no state reported (Neon).
+
+### R3 Break-it pass (in every Self-review block)
+
+Before asking Codex: run `/code-review` at `high` on your own diff, fix what it finds, then try to break the change
+yourself with the real motivating case, a paraphrase, a negation, two items in one sentence, a multi-line input, a
+missing field, partial detail and an unknown value. List the probes in the Self-review block (the self-check prints
+the line). Send a Neon prompt only after Codex is clean on that exact head.
 
 ## T1 exemption-too-broad
 
@@ -196,7 +220,7 @@ from two tools. That share is the finding that decides what to build.
 5. Say what the data does not justify building. Example: 2 suspected tool failures in 278 omissions do not justify
    rebuilding a search tool.
 
-**Enforced.** `node scripts/eval/report-lint.mts <summary.md> <data.json>` fails a summary that:
+**Enforced.** `npx tsx scripts/eval/report-lint.mts <summary.md> <data.json>` (data.json may be `coverage-diff.mts --json` output as is) fails a summary that:
 - calls a record never found when a run retrieved it;
 - names a main gap that is not the largest share;
 - has no exclusions line or no "not worth building" line.

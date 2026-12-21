@@ -44,3 +44,47 @@ describe('lintReport', () => {
     }
   });
 });
+
+/**
+ * R1 motivating-case fixtures (known-traps.md): the real claims that prompted this lint, verbatim, then paraphrases,
+ * negations, two records in one sentence and multi-line lists (Neon on #3547 found the first version missed
+ * "The gap is search." itself).
+ */
+const motivating = {
+  // 2026-12-21 summary: Tampa VA reported never found though run r1 retrieved it.
+  tampa: 'Haiku never found the Tampa VA janitorial contract 36C24823P0010.',
+  // 2026-12-20 decision line: "gap = SEARCH" while ranking (retrieved, not used) was the largest share.
+  gapIsSearch: 'The gap is search.',
+};
+const shouldFire: Array<[string, string]> = [
+  [motivating.tampa, 'never-found-contradicted'],
+  [motivating.gapIsSearch, 'main-gap-not-largest'],
+  ['36C24823P0010 was not retrieved in any run.', 'never-found-contradicted'],
+  ['No run retrieved 36C24823P0010.', 'never-found-contradicted'],
+  ['Never retrieved in any run:\n- 36C24823P0010\n- 80SSC027K0001', 'never-found-contradicted'],
+  ['80SSC027K0001 was found, but 36C24823P0010 was never retrieved.', 'never-found-contradicted'],
+  ['The main gap is search, not retrieval.', 'main-gap-not-largest'],
+  ['The biggest problem is search arguments.', 'main-gap-not-largest'],
+  ['Not ranking but leads are the main cause.', 'main-gap-not-largest'],
+];
+const shouldNotFire: string[] = [
+  '80SSC027K0001 was never retrieved in any run.',
+  '36C24823P0010 was retrieved in r1, while 80SSC027K0001 was never retrieved.',
+  'The main gap is NOT search arguments.',
+  "The main gap isn't search.",
+  'The main gap is retrieved records that were not used.',
+  'Search was used in every run; the gap is unclear.',
+  'Never retrieved in any run:\n- 80SSC027K0001',
+];
+
+describe('lintReport R1 fixtures (motivating, shouldFire, shouldNotFire)', () => {
+  for (const [text, rule] of shouldFire) {
+    it(`fires ${rule}: ${JSON.stringify(text)}`, () => expect(rules(`${text}\n${footer}`)).toContain(rule));
+  }
+  for (const text of shouldNotFire) {
+    it(`stays quiet: ${JSON.stringify(text)}`, () => expect(rules(`${text}\n${footer}`)).toEqual([]));
+  }
+  it('the motivating cases are the real ones, verbatim', () => {
+    expect(Object.values(motivating)).toHaveLength(2);
+  });
+});

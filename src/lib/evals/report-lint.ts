@@ -27,18 +27,45 @@ export interface LintIssue {
 /** Strongest evidence first: a run that used or retrieved a record outranks one that did not see it. */
 const FATE_RANK: Record<RecordFate, number> = { never_retrieved: 0, unknown_truncated: 1, retrieved_not_used: 2, used: 3 };
 
-const sentences = (text: string) => text.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
-const NEVER = /\bnever\s+(?:found|retrieved|surfaced|seen)\b|\bnot\s+found\s+in\s+any\s+run\b/i;
+/**
+ * Units to check: sentences, with a list under a heading line ("Never retrieved in any run:" then "- 36C24823P0010")
+ * read as one unit per item, heading included (Neon on #3547: bullets were split from the claim).
+ */
+function sentences(text: string): string[] {
+  const out: string[] = [];
+  let heading: string | null = null;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line) { heading = null; continue; }
+    const bullet = line.match(/^(?:[-*•]|\d+[.)])\s+(.*)$/);
+    if (bullet && heading) { out.push(`${heading} ${bullet[1]}`); continue; }
+    if (/:\s*$/.test(line)) { heading = line; continue; }
+    heading = null;
+    out.push(...line.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean));
+  }
+  return out;
+}
+
+/** Clauses of a sentence, so "A was retrieved in r1, while B was never retrieved" judges A and B apart. */
+const clauses = (s: string) => s.split(/;|,\s*(?=(?:while|whereas|but|although|and)\b)|\s+(?=(?:while|whereas)\b)/i).map((x) => x.trim()).filter(Boolean);
+
+const NEVER = /\bnever\s+(?:been\s+)?(?:found|retrieved|surfaced|seen|returned)\b|\bnot\s+(?:found|retrieved|returned|surfaced|seen)\s+(?:in|by|across)\s+any\b|\bno\s+run\s+(?:found|retrieved|returned)\b/i;
 const MAIN = /\b(?:main|biggest|largest|primary|dominant)\s+(?:gap|cause|bottleneck|problem|issue|reason)\b|\bthe\s+gap\s+is\b|\bmostly\s+(?:a|an)\b|\bbottleneck\s+is\b/i;
+/** Where a main-cause claim stops: "not", "n't", "rather than". */
+const NEGATION = /\bnot\b|n't\b|\brather\s+than\b/i;
 const EXCLUSIONS = /\bexclud(?:ed|es|ing)\b[^.\n]*\d|\d[^.\n]*\bexclud(?:ed|es|ing)\b/i;
 const NOT_WORTH = /\bnot\s+(?:worth|justif(?:y|ied|ies))\b|\bdo(?:es)?\s*n[o']t\s+justify\b|\bdo\s+not\s+build\b|\bdon't\s+build\b|\bnot\s+enough\s+(?:evidence\s+)?to\s+justify\b/i;
 
-/** Words of a share label, for matching it in prose ("retrieved_not_used" → retrieved, not, used). */
-const words = (label: string) => label.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 || /^\d+$/.test(w));
+/**
+ * A share label is named when its HEAD word appears as a whole word: "search" names search_arguments, "retrieved"
+ * names retrieved_not_used (Neon on #3547: "The gap is search." slipped through when every word was required, and
+ * "used" matched inside "unused"). Plural and -ing/-ed forms of the head count.
+ */
 function mentions(sentence: string, label: string): boolean {
-  const s = sentence.toLowerCase();
-  const w = words(label);
-  return w.length > 0 && w.every((x) => s.includes(x));
+  const head = label.toLowerCase().split(/[^a-z0-9]+/).find((w) => w.length > 2);
+  if (!head) return false;
+  const stem = head.replace(/(?:ing|ed|es|s)$/, '');
+  return new RegExp(`\\b${stem}(?:s|es|ed|ing|ion|ions)?\\b`, 'i').test(sentence);
 }
 
 export function lintReport(summary: string, data: ReportData): LintIssue[] {
@@ -53,8 +80,9 @@ export function lintReport(summary: string, data: ReportData): LintIssue[] {
   }
 
   for (const s of sentences(summary)) {
-    if (NEVER.test(s)) {
-      for (const id of recordIds(s)) {
+    for (const c of clauses(s)) {
+      if (!NEVER.test(c)) continue;
+      for (const id of recordIds(c)) {
         const f = fate.get(id);
         if (f === 'used' || f === 'retrieved_not_used') {
           issues.push({ rule: 'never-found-contradicted', message: `${id} is called never found, but the rows say ${f === 'used' ? 'a run used it' : 'a run retrieved it'}`, sentence: s });
@@ -63,10 +91,19 @@ export function lintReport(summary: string, data: ReportData): LintIssue[] {
         }
       }
     }
-    if (MAIN.test(s) && data.shares && Object.keys(data.shares).length > 1) {
+    const main = MAIN.exec(s);
+    if (main && data.shares && Object.keys(data.shares).length > 1) {
       const ranked = Object.entries(data.shares).sort((a, b) => b[1] - a[1]);
       const [top, topN] = ranked[0];
-      const named = ranked.filter(([label]) => mentions(s, label));
+      // Only what the sentence CLAIMS is the main cause: the words after the claim, up to a negation ("The main gap is
+      // search, not retrieval" names search; "The main gap is NOT search" names nothing).
+      const claim = s.slice(main.index + main[0].length).split(NEGATION)[0];
+      let named = ranked.filter(([label]) => mentions(claim, label));
+      if (!named.length) {
+        // "Not search but retrieval is the main gap": the claim comes BEFORE the phrase, after the last "but" / comma.
+        const before = s.slice(0, main.index).split(/\bbut\b|,|;/i).pop() ?? '';
+        if (!NEGATION.test(before)) named = ranked.filter(([label]) => mentions(before, label));
+      }
       if (named.length && !named.some(([label, n]) => label === top || n === topN)) {
         issues.push({ rule: 'main-gap-not-largest', message: `the sentence names ${named.map(([l, n]) => `${l} (${n})`).join(', ')} as the main cause, but the largest share is ${top} (${topN})`, sentence: s });
       }
