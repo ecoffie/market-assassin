@@ -10,6 +10,7 @@ import {
   downloadWithRetry,
   isTransientFetchError,
   pollBulkDownloadUntilReady,
+  maxPollIterations as maxPollIterationsFor,
 } from './acquisition-poll';
 
 // The shape Node's fetch (undici) throws on a dropped connection.
@@ -117,5 +118,28 @@ describe('wiring: the ingest script uses both', async () => {
     expect(src).toMatch(/await downloadWithRetry\(pollResult\.fileUrl/);
     expect(src).not.toMatch(/await \(await fetch\(pollResult\.fileUrl\)\)\.arrayBuffer\(\)/);
     expect(src).toMatch(/resp\.status === 429 \|\| resp\.status >= 500\) throw new TransientHttpError/);
+  });
+});
+
+describe('retries are charged against the acquisition TIME budget (Codex on #3543)', () => {
+  it('five 503s then one running, forever, times out at the budget instead of sleeping ~7 hours', async () => {
+    let i = 0;
+    let slept = 0;
+    const maxIterations = maxPollIterationsFor(90);
+    await expect(pollBulkDownloadUntilReady({
+      statusUrl: 's', initialFileUrl: 'f', maxIterations, pollMinutesForTimeoutMessage: 90,
+      fetchStatus: async () => { i++; if (i % 6 === 0) return { status: 'running' }; throw new TransientHttpError(503, 'status'); },
+      sleep: async (ms) => { slept += ms; },
+    })).rejects.toThrow(/did not finish within ~90 min/);
+    expect(slept).toBeLessThanOrEqual(90 * 60_000);
+    expect(slept).toBeGreaterThan(89 * 60_000);
+  });
+  it('a normal 5 s cadence still gets its full poll count', async () => {
+    let n = 0;
+    await expect(pollBulkDownloadUntilReady({
+      statusUrl: 's', initialFileUrl: 'f', maxIterations: 4, pollMinutesForTimeoutMessage: 1,
+      fetchStatus: async () => { n++; return { status: 'running' }; }, sleep: async () => {},
+    })).rejects.toThrow(/did not finish within ~1 min/);
+    expect(n).toBe(5);
   });
 });

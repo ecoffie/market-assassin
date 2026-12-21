@@ -163,6 +163,18 @@ export async function pollBulkDownloadUntilReady(options: {
   const initialFileUrl = options.initialFileUrl;
 
   let consecutiveFailures = 0;
+  // The acquisition budget is TIME, not a poll count (Codex on #3543): a retry can sleep up to 60 s, so counting it as
+  // one 5 s poll let repeated failures run far past the budget into the job's reserved MERGE/verify time. Every sleep
+  // is charged against the budget, and no sleep runs past what is left.
+  const budgetMs = options.maxIterations * pollIntervalMs;
+  let waitedMs = 0;
+  const wait = async (ms: number) => {
+    const left = budgetMs - waitedMs;
+    if (left <= 0) throw new Error(acquisitionPollTimeoutMessage(options.pollMinutesForTimeoutMessage));
+    const d = Math.min(ms, left);
+    waitedMs += d;
+    await sleep(d);
+  };
   for (let i = 0; ; i++) {
     let st: BulkDownloadPollStatus;
     try {
@@ -173,9 +185,9 @@ export async function pollBulkDownloadUntilReady(options: {
       if (!isTransientFetchError(err) || consecutiveFailures >= MAX_CONSECUTIVE_STATUS_FAILURES) {
         throw new Error(`USASpending download status failed (${consecutiveFailures} in a row): ${describeFetchError(err)}`, { cause: err });
       }
-      if (i >= options.maxIterations) throw new Error(acquisitionPollTimeoutMessage(options.pollMinutesForTimeoutMessage));
+      if (i >= options.maxIterations || waitedMs >= budgetMs) throw new Error(acquisitionPollTimeoutMessage(options.pollMinutesForTimeoutMessage));
       options.log?.(`  status poll failed (${describeFetchError(err)}); retry ${consecutiveFailures}/${MAX_CONSECUTIVE_STATUS_FAILURES - 1}`);
-      await sleep(backoffMs(consecutiveFailures));
+      await wait(backoffMs(consecutiveFailures));
       continue;
     }
     if (st.status === 'finished') {
@@ -187,12 +199,12 @@ export async function pollBulkDownloadUntilReady(options: {
     if (st.status === 'failed') {
       throw new Error(`USASpending download failed: ${st.message || 'unknown'}`);
     }
-    if (i >= options.maxIterations) {
+    if (i >= options.maxIterations || waitedMs >= budgetMs) {
       throw new Error(acquisitionPollTimeoutMessage(options.pollMinutesForTimeoutMessage));
     }
     if (i % 6 === 0) {
       options.log?.(`  …${st.status} (${st.total_rows ?? '?'} rows so far)`);
     }
-    await sleep(pollIntervalMs);
+    await wait(pollIntervalMs);
   }
 }
