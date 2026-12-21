@@ -5,9 +5,13 @@
  * model judge, and a judge never gets a vote on a quote. A miss is never appended to the prompt: a phrase a model
  * invents on two notices goes into `must_refuse` on the NEXT fixture. Fixtures are frozen: never edit one after a
  * model misses, add a new one. Procedure: docs/benchmarks/notice-verify/README.md.
+ *
+ * v2 (Eric, 2026-12-21 09:49Z): one shared skill for every job that reads a notice. Ask Mindy, extraction, a
+ * compliance matrix, a draft and a model bake-off all use this prompt, the same fixtures and this one checker. The
+ * caller passes the job name; the prompt and the checker never see it, and no product is named in the prompt.
  */
 
-/** The user message, sent alone (no system prompt). Do not add headings, page limits or a sample matrix. */
+/** The user message, sent alone (no system prompt). Do not add headings, page limits, a sample matrix or a product name. */
 export const NOTICE_VERIFY_PROMPT = `Read the notice below. List only requirements the notice states.
 
 For each requirement:
@@ -44,6 +48,11 @@ export type Answer = {
   requirements: { quote: string; source: string }[]
   missing: string[]
 }
+
+/** The job that read the notice. The caller passes it; the checker does not take one. */
+export type Job = "ask" | "extract" | "matrix" | "draft" | "bakeoff"
+export const JOBS: readonly Job[] = ['ask', 'extract', 'matrix', 'draft', 'bakeoff'];
+export const isJob = (v: unknown): v is Job => typeof v === 'string' && (JOBS as readonly string[]).includes(v);
 
 /**
  * Eric's checker, with the two holes he chose to close on 2026-12-21 ("Close both holes"):
@@ -168,6 +177,12 @@ function claimsOf(answer: unknown): string[] {
 
 export type CheckResult = ReturnType<typeof checkAnswer>;
 
+/** Eric's recordRun, verbatim: a pass with no cost is not a result, so an unknown cost throws instead of logging. */
+export function recordRun(job: Job, model: string, fixtureId: string, pass: boolean, costUsd: number | null) {
+  if (costUsd == null) throw new Error("a pass with no cost is not a result")
+  return { job, model, fixtureId, pass, costUsd }
+}
+
 /** A frozen fixture file: the checker's fields plus where the notice came from. */
 export type FixtureFile = Fixture & { notice_id: string; solicitation: string };
 
@@ -215,9 +230,10 @@ export function parseAnswer(text: string): { ok: true; answer: Answer } | { ok: 
 
 /** One model on one fixture. `error` set = the call or the parse failed: no pass, no fail. */
 export type RunRow = {
+  job: Job;
   model: string;
   fixture_id: string;
-  /** null when the call or the parse failed (ungraded). */
+  /** null when the call or the parse failed (ungraded), or the cost is unknown (recordRun refused it). */
   pass: boolean | null;
   /** USD; null = unknown. */
   cost_usd: number | null;
@@ -229,10 +245,11 @@ export type RunRow = {
 
 /**
  * The llm_usage_log row fields for one run. llm_usage_log has no fixture or pass column, and adding one is a
- * migration, so both ride in `job`: `notice_verify:<fixture_id>:<pass|fail|error>`. tool = 'eval_notice_verify'.
+ * migration, so the job name, the fixture and the result ride in `job`:
+ * `notice_verify:<job>:<fixture_id>:<pass|fail|error>`. tool = 'eval_notice_verify'.
  */
-export function usageJob(row: Pick<RunRow, 'fixture_id' | 'pass'>): string {
-  return `notice_verify:${row.fixture_id}:${row.pass === null ? 'error' : row.pass ? 'pass' : 'fail'}`;
+export function usageJob(row: Pick<RunRow, 'job' | 'fixture_id' | 'pass'>): string {
+  return `notice_verify:${row.job}:${row.fixture_id}:${row.pass === null ? 'error' : row.pass ? 'pass' : 'fail'}`;
 }
 export const NOTICE_VERIFY_TOOL = 'eval_notice_verify';
 

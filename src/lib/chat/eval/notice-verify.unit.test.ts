@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  checkAnswer, fixtureProblems, NOTICE_VERIFY_PROMPT, parseAnswer, renderNoticePrompt, summarize, usageJob, usageLogRow,
+  checkAnswer, fixtureProblems, NOTICE_VERIFY_PROMPT, parseAnswer, recordRun, renderNoticePrompt, summarize, usageJob, usageLogRow, isJob,
   type Answer, type FixtureFile, type RunRow,
 } from './notice-verify';
 
@@ -229,21 +229,34 @@ describe('prompt', () => {
 });
 
 describe('result rows and summary', () => {
-  const row = (over: Partial<RunRow>): RunRow => ({ model: 'm', fixture_id: 'f', pass: true, cost_usd: 0.001, input_tokens: 1, output_tokens: 1, ...over });
+  const row = (over: Partial<RunRow>): RunRow => ({ job: 'bakeoff', model: 'm', fixture_id: 'f', pass: true, cost_usd: 0.001, input_tokens: 1, output_tokens: 1, ...over });
 
   it('names the llm_usage_log job with fixture and result', () => {
-    expect(usageJob({ fixture_id: 'winhall-brook-2026-12', pass: true })).toBe('notice_verify:winhall-brook-2026-12:pass');
-    expect(usageJob({ fixture_id: 'x', pass: false })).toBe('notice_verify:x:fail');
-    expect(usageJob({ fixture_id: 'x', pass: null })).toBe('notice_verify:x:error');
+    expect(usageJob({ job: 'bakeoff', fixture_id: 'winhall-brook-2026-12', pass: true })).toBe('notice_verify:bakeoff:winhall-brook-2026-12:pass');
+    expect(usageJob({ job: 'ask', fixture_id: 'x', pass: false })).toBe('notice_verify:ask:x:fail');
+    expect(usageJob({ job: 'matrix', fixture_id: 'x', pass: null })).toBe('notice_verify:matrix:x:error');
   });
 
   it('keeps an unknown cost and unknown tokens null in the usage row, even for a model with a known price', () => {
     const failed = row({ model: 'anthropic/claude-haiku-5-5', pass: null, cost_usd: null, input_tokens: null, output_tokens: null, error: 'HTTP 500' });
     expect(usageLogRow(failed, 'anthropic', '2020-01-01T00:00:00.000Z')).toEqual({
-      user_email: null, tool: 'eval_notice_verify', job: 'notice_verify:f:error', provider: 'anthropic', model: 'anthropic/claude-haiku-5-5',
+      user_email: null, tool: 'eval_notice_verify', job: 'notice_verify:bakeoff:f:error', provider: 'anthropic', model: 'anthropic/claude-haiku-5-5',
       prompt_tokens: null, completion_tokens: null, cost_usd: null, created_at: '2020-01-01T00:00:00.000Z',
     });
-    expect(usageLogRow(row({ cost_usd: 0.0004, input_tokens: 300, output_tokens: 50 }), 'x', 't')).toMatchObject({ job: 'notice_verify:f:pass', cost_usd: 0.0004, prompt_tokens: 300, completion_tokens: 50 });
+    expect(usageLogRow(row({ cost_usd: 0.0004, input_tokens: 300, output_tokens: 50 }), 'x', 't')).toMatchObject({ job: 'notice_verify:bakeoff:f:pass', cost_usd: 0.0004, prompt_tokens: 300, completion_tokens: 50 });
+  });
+
+  it('records a run only with a known cost (recordRun, Eric v2)', () => {
+    expect(recordRun('matrix', 'm', 'winhall-brook-2026-12', true, 0.0004)).toEqual({ job: 'matrix', model: 'm', fixtureId: 'winhall-brook-2026-12', pass: true, costUsd: 0.0004 });
+    expect(() => recordRun('ask', 'm', 'f', true, null)).toThrow('a pass with no cost is not a result');
+    expect(() => recordRun('ask', 'm', 'f', false, null)).toThrow('a pass with no cost is not a result');
+    // A measured zero is a cost; only null is unknown.
+    expect(recordRun('bakeoff', 'm', 'f', false, 0).costUsd).toBe(0);
+  });
+
+  it('knows exactly the five jobs', () => {
+    for (const j of ['ask', 'extract', 'matrix', 'draft', 'bakeoff']) expect(isJob(j), j).toBe(true);
+    for (const j of ['Ask', 'judge', '', null, undefined]) expect(isJob(j), String(j)).toBe(false);
   });
 
   it('gives counts and no percentage under ten notices', () => {

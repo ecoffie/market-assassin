@@ -1,24 +1,29 @@
 /**
  * Notice verify runner (docs/benchmarks/notice-verify/README.md).
  *
- *   Offline, saved replies:  npx tsx --tsconfig tsconfig.json scripts/eval/notice-verify.mts --answers <dir> [--model <name>]
- *   Live (paid):             npx tsx --tsconfig tsconfig.json scripts/eval/notice-verify.mts --models <specs.json> --out <dir>
+ *   Offline, saved replies:  npx tsx --tsconfig tsconfig.json scripts/eval/notice-verify.mts --job <job> --answers <dir> [--model <name>]
+ *   Live (paid):             npx tsx --tsconfig tsconfig.json scripts/eval/notice-verify.mts --job <job> --models <specs.json> --out <dir>
  *   Print prompts only:      ... --dry-run
+ *
+ * `--job` is the caller's job name, one of ask | extract | matrix | draft | bakeoff (a bake-off runs one model at a
+ * time and gets no fixtures of its own). It goes on every row; the prompt and the checker never see it.
+ * A run counts only through recordRun: a graded run with no cost is not a result, so it is reported as an error and
+ * the exit code is 1. A saved reply (--answers) has no cost, so offline mode checks replies but records no result.
  *
  * `--fixtures <dir>` defaults to docs/benchmarks/notice-verify/fixtures. `--only id1,id2` limits the fixtures.
  * Offline mode reads <answers>/<fixture_id>.json (the raw model reply) and writes no usage row.
- * Live mode builds one llm_usage_log row per call (tool eval_notice_verify, job notice_verify:<fixture>:<result>) and
+ * Live mode builds one llm_usage_log row per call (tool eval_notice_verify, job notice_verify:<job>:<fixture>:<result>) and
  * APPENDS IT TO <out>/llm_usage_log.jsonl by default: the database in .env.local is production, and a production write
  * needs Eric's explicit approval. `--log-db` also inserts the row into llm_usage_log in the env's Supabase; use it only
- * with that approval, or with env pointed at a test database. It also writes <out>/<model>/<fixture_id>.json (row +
- * reply) and <out>/<model>/replies/<fixture_id>.json (the raw reply, for --answers).
- * Exit 0 = every graded run passed, 1 = a fail or an ungraded run, 2 = usage or fixture error.
+ * with that approval, or with env pointed at a test database. It also writes <out>/<job>/<model>/<fixture_id>.json (row
+ * + reply) and <out>/<job>/<model>/replies/<fixture_id>.json (the raw reply, for --answers).
+ * Exit 0 = every run passed with a known cost, 1 = a fail, an ungraded run or an unknown cost, 2 = usage or fixture error.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  checkAnswer, fixtureProblems, MIN_NOTICES_FOR_RATE, parseAnswer, renderNoticePrompt, summarize,
-  usageLogRow, type FixtureFile, type RunRow,
+  checkAnswer, fixtureProblems, isJob, JOBS, MIN_NOTICES_FOR_RATE, parseAnswer, recordRun, renderNoticePrompt, summarize,
+  usageLogRow, type CheckResult, type FixtureFile, type Job, type RunRow,
 } from '../../src/lib/chat/eval/notice-verify';
 import { openAiCompatibleCaller, validateModelSpec, type ModelSpec } from '../../src/lib/evals/extraction/model-client';
 import { createClient } from '@supabase/supabase-js';
@@ -44,6 +49,21 @@ if (flag('dry-run')) {
   process.exit(0);
 }
 
+const jobArg = arg('job');
+if (!isJob(jobArg)) usage(`--job must be one of ${JOBS.join(' | ')} (the caller's job name)`);
+const job = jobArg as Job;
+
+/** A graded run counts only through recordRun: with no cost it is not a result (Eric v2), so it becomes an error. */
+const graded = (model: string, fx: FixtureFile, check: CheckResult, cost: Pick<RunRow, 'cost_usd' | 'input_tokens' | 'output_tokens'>): RunRow => {
+  try {
+    recordRun(job, model, fx.id, check.pass, cost.cost_usd);
+    return { job, model, fixture_id: fx.id, ...cost, pass: check.pass, check };
+  } catch (e) {
+    return { job, model, fixture_id: fx.id, ...cost, pass: null, check, error: `${(e as Error).message} (checker: ${check.pass ? 'pass' : 'fail'})` };
+  }
+};
+const NO_COST = { cost_usd: null, input_tokens: null, output_tokens: null };
+
 const rows: RunRow[] = [];
 const answersDir = arg('answers');
 const modelsFile = arg('models');
@@ -53,12 +73,11 @@ if (answersDir) {
   const model = arg('model') ?? 'saved';
   for (const fx of fixtures) {
     const file = join(answersDir, `${fx.id}.json`);
-    if (!existsSync(file)) { rows.push({ model, fixture_id: fx.id, pass: null, cost_usd: null, input_tokens: null, output_tokens: null, error: 'no saved reply' }); continue; }
+    if (!existsSync(file)) { rows.push({ job, model, fixture_id: fx.id, pass: null, ...NO_COST, error: 'no saved reply' }); continue; }
     const parsed = parseAnswer(readFileSync(file, 'utf8'));
-    if (!parsed.ok) { rows.push({ model, fixture_id: fx.id, pass: null, cost_usd: null, input_tokens: null, output_tokens: null, error: parsed.error }); continue; }
-    const check = checkAnswer(fx, parsed.answer);
-    // A saved reply carries no cost, so it is checked but never counted toward a result.
-    rows.push({ model, fixture_id: fx.id, pass: check.pass, cost_usd: null, input_tokens: null, output_tokens: null, check });
+    if (!parsed.ok) { rows.push({ job, model, fixture_id: fx.id, pass: null, ...NO_COST, error: parsed.error }); continue; }
+    // A saved reply carries no cost: it is checked, and recordRun refuses it as a result.
+    rows.push(graded(model, fx, checkAnswer(fx, parsed.answer), NO_COST));
   }
 } else {
   const out = arg('out') ?? usage('--out <dir> is required with --models');
@@ -80,7 +99,7 @@ if (answersDir) {
     try { return { spec, ...openAiCompatibleCaller(spec) }; } catch (e) { return usage((e as Error).message); }
   });
   for (const { spec, call, stats } of callers) {
-    const dir = join(out, spec.id.replace(/[^\w.-]+/g, '_'));
+    const dir = join(out, job, spec.id.replace(/[^\w.-]+/g, '_'));
     mkdirSync(join(dir, 'replies'), { recursive: true });
     for (const fx of fixtures) {
       let row: RunRow | undefined;
@@ -88,16 +107,16 @@ if (answersDir) {
       try {
         text = (await call({ system: '', user: renderNoticePrompt(fx.notice_text), maxTokens: 4000, temperature: 0 })).text;
       } catch (e) {
-        row = { model: spec.id, fixture_id: fx.id, pass: null, cost_usd: null, input_tokens: null, output_tokens: null, error: (e as Error).message.slice(0, 300) };
+        row = { job, model: spec.id, fixture_id: fx.id, pass: null, ...NO_COST, error: (e as Error).message.slice(0, 300) };
       }
       const stat = stats[stats.length - 1];
       if (text) {
         const parsed = parseAnswer(text);
-        const base = { model: spec.id, fixture_id: fx.id, cost_usd: stat.cost_usd, input_tokens: stat.input_tokens, output_tokens: stat.output_tokens };
-        if (parsed.ok) { const check = checkAnswer(fx, parsed.answer); row = { ...base, pass: check.pass, check }; }
-        else row = { ...base, pass: null, error: parsed.error };
+        const cost = { cost_usd: stat.cost_usd, input_tokens: stat.input_tokens, output_tokens: stat.output_tokens };
+        if (parsed.ok) row = graded(spec.id, fx, checkAnswer(fx, parsed.answer), cost);
+        else row = { job, model: spec.id, fixture_id: fx.id, ...cost, pass: null, error: parsed.error };
       }
-      row ??= { model: spec.id, fixture_id: fx.id, pass: null, cost_usd: null, input_tokens: null, output_tokens: null, error: 'no reply' };
+      row ??= { job, model: spec.id, fixture_id: fx.id, pass: null, ...NO_COST, error: 'no reply' };
       // Local artifacts first, so a database error can never lose a paid reply.
       rows.push(row);
       writeFileSync(join(dir, `${fx.id}.json`), JSON.stringify({ ...row, reply: text }, null, 2));
@@ -119,7 +138,7 @@ if (answersDir) {
 
 for (const r of rows) {
   const why = r.error ?? (r.check && !r.check.pass ? JSON.stringify({ missingQuote: r.check.missingQuote, invented: r.check.invented, filled: r.check.filled }) : '');
-  console.log(`${r.model}\t${r.fixture_id}\t${r.pass === null ? 'ERROR' : r.pass ? 'pass' : 'FAIL'}\t${r.cost_usd ?? 'cost unknown'}\t${why}`);
+  console.log(`${r.job}\t${r.model}\t${r.fixture_id}\t${r.pass === null ? 'ERROR' : r.pass ? 'pass' : 'FAIL'}\t${r.cost_usd ?? 'cost unknown'}\t${why}`);
 }
 for (const s of summarize(rows)) {
   const rate = s.pass_rate === null ? `no percentage until ${MIN_NOTICES_FOR_RATE} notices` : `${(s.pass_rate * 100).toFixed(1)}%`;
