@@ -19,7 +19,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { continuationV2, requirementsForV2, statusV2, type ToolCallEvidence } from '../../../src/lib/ask-mindy/harness/requirements';
 import { SHARE_ALIASES } from '../../../src/lib/evals/report-lint';
-import { acrossQuestions, idTokens, missForensics, recordIds as libRecordIds, type ForensicRun, type MissForensics } from '../../../src/lib/evals/miss-forensics';
+import { acrossQuestions, returnedIdTokens, missForensics, recordIds as libRecordIds, type ForensicRun, type MissForensics } from '../../../src/lib/evals/miss-forensics';
 
 interface Call { tool: string; args?: Record<string, unknown>; tool_error?: boolean; result_excerpt?: string; truncated?: boolean }
 interface Trace { answer?: string; tool_calls?: Call[]; error?: string | null }
@@ -36,7 +36,7 @@ export type IdFate = { id: string; fate: 'in_both_answers' | 'retrieved_not_writ
  */
 export function idFates(referenceAnswer: string, candidateAnswer: string, candidateEvidence: string, evidenceCut = false): IdFate[] {
   const candAnswer = new Set(recordIds(candidateAnswer));
-  const ev = idTokens(candidateEvidence); // whole ids only: W912DY24C0001 is not inside W912DY24C00010 (Codex on #3547)
+  const ev = returnedIdTokens(candidateEvidence); // whole ids only (W912DY24C0001 is not inside W912DY24C00010), query echoes left out (Codex on #3547)
   return recordIds(referenceAnswer).map((id) => ({
     id,
     fate: candAnswer.has(id) ? 'in_both_answers' : ev.has(id) ? 'retrieved_not_written' : evidenceCut ? 'unknown_truncated' : 'never_retrieved',
@@ -66,11 +66,14 @@ export function load(runDir: string, sys: string, id: string, run: number): Trac
  * A candidate trace for the cross-run retrieval check: any trace file that parses, even when its pair partner is
  * missing or it errored or answered nothing. Its successful tool results were still retrieved (Codex on #3547).
  */
-export function loadEvidenceRun(runDir: string, sys: string, id: string, run: number): ForensicRun | null {
+export function loadEvidenceRun(runDir: string, sys: string, id: string, run: number): ForensicRun {
   const f = join(runDir, sys, `${id}.r${run}.json`);
-  if (!existsSync(f)) return null;
+  // A requested run with no file, or an unreadable one, is a run we cannot see: what it might have retrieved is
+  // unknown, never "never retrieved in ANY run" (break-it pass on #3547; CLAUDE.md rule 5).
+  const unseen: ForensicRun = { run: `r${run}`, answer: '', calls: [], incomplete: true };
+  if (!existsSync(f)) return unseen;
   let t: Trace;
-  try { t = JSON.parse(readFileSync(f, 'utf8')) as Trace; } catch { return null; } // trap-ok: an unreadable trace has no evidence to count; the pair loop reports it as skipped
+  try { t = JSON.parse(readFileSync(f, 'utf8')) as Trace; } catch { return unseen; } // trap-ok: returned as an incomplete run, so its records are unknown
   return {
     run: `r${run}`,
     answer: t.answer ?? '',
@@ -106,8 +109,7 @@ function main(argv: string[]): number {
       const c = load(runDir, candidate, p.id, run), r = load(runDir, reference, p.id, run);
       // Cross-run forensics take every valid candidate trace and every valid reference answer on their own: a candidate
       // run whose reference trace is missing, or that errored or answered nothing, still retrieved what it retrieved (Codex on #3547).
-      const evRun = loadEvidenceRun(runDir, candidate, p.id, run);
-      if (evRun) qRuns.push(evRun);
+      qRuns.push(loadEvidenceRun(runDir, candidate, p.id, run));
       if (typeof r !== 'string') {
         qReference += `\n${r.answer ?? ''}`;
         qRefEvidence += `\n${(r.tool_calls ?? []).filter((x) => !x.tool_error).map((x) => x.result_excerpt ?? '').join('\n')}`;

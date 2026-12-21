@@ -45,6 +45,10 @@ describe('coverage diff: review fixes (Neon review of #3527)', () => {
 describe('coverage diff: Codex review of #3547', () => {
   it('a reference id is retrieved only as a whole token, not as the prefix of a longer id', () => {
     expect(idFates('Bid W912DY24C0001.', '', '{"piid":"W912DY24C00010"}')[0].fate).toBe('never_retrieved');
+    // A PIID with its modification suffix is the same record; a longer PIID is not (break-it pass on #3547).
+    expect(idFates('Bid W912DY24C0001.', '', '{"piid":"W912DY24C0001-P00001"}')[0].fate).toBe('retrieved_not_written');
+    // A query echo is not a retrieval (Codex on #3547: not-found get_award_detail echoes queried.piid).
+    expect(idFates('Bid 36C24823P0010.', '', '{"queried":{"piid":"36C24823P0010"},"award":null}')[0].fate).toBe('never_retrieved');
     expect(idFates('Bid W912DY24C0001.', '', '{"generatedId":"CONT_AWD_W912DY24C0001_9700_-NONE-_-NONE-"}')[0].fate).toBe('retrieved_not_written');
     expect(idFates('See 80XYZ027VABHB3_RFI.', '', '{"notice":"80XYZ027VABHB3_RFI"}')[0].fate).toBe('retrieved_not_written');
   });
@@ -56,7 +60,8 @@ describe('coverage diff: Codex review of #3547', () => {
     expect(loadEvidenceRun(dir, 'a', 'X', 1)?.calls[0].evidence).toContain('36C24823P0010');
     // It crashed, so what it lacks is unknown (break-it pass on #3547).
     expect(loadEvidenceRun(dir, 'a', 'X', 1)?.incomplete).toBe(true);
-    expect(loadEvidenceRun(dir, 'a', 'X', 2)).toBeNull();
+    // A requested run with no file is unseen: incomplete, so its records are unknown (break-it pass on #3547).
+    expect(loadEvidenceRun(dir, 'a', 'X', 2)).toEqual({ run: 'r2', answer: '', calls: [], incomplete: true });
   });
 });
 

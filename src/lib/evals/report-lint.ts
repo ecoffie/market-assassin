@@ -51,7 +51,14 @@ function sentences(text: string): string[] {
     const bullet = line.match(/^(?:[-*•]|\d+[.)])\s+(.*)$/);
     if (bullet && heading) { out.push(`${heading} ${bullet[1]}`); continue; }
     const md = line.match(/^#{1,6}\s+(.*)$/);
-    if (md || /:\s*$/.test(line)) { heading = (md ? md[1] : line).trim(); continue; }
+    if (md || /:\s*$/.test(line)) {
+      // The heading is a claim too ("## Haiku never found 36C24823P0010", Codex on #3547), split into sentences like any
+      // line; only its LAST sentence prefixes the list items (break-it pass on #3547).
+      const parts = (md ? md[1] : line).split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
+      out.push(...parts);
+      heading = parts[parts.length - 1] ?? null;
+      continue;
+    }
     heading = null;
     out.push(...line.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean));
   }
@@ -141,7 +148,7 @@ export function lintReport(summary: string, data: ReportData): LintIssue[] {
       // Only what the sentence CLAIMS is the main cause: the words after the phrase. Parentheses and a comma-set aside
       // ("The main gap, at 89 records, is search") are skipped (break-it pass on #3547). "is not X but Y" claims Y;
       // "is not X" alone claims nothing. The claim stops at a negation or a clause boundary.
-      let rest = s.slice(main.index + main[0].length).replace(/\([^)]*\)/g, ' ').replace(/^\s*,[^,]*,/, ' ');
+      let rest = s.slice(main.index + main[0].length).replace(/\([^)]*\)/g, ' ').replace(/^(\s*(?:(?:is|was|are|were)\s*)?),[^,]*,/i, '$1 ');
       let denied = false;
       if (DENIAL.test(rest)) {
         const but = /\bbut\b/i.exec(rest);
@@ -166,6 +173,9 @@ export function lintReport(summary: string, data: ReportData): LintIssue[] {
       }
       if (denied || (!named && UNCLEAR.test(claim))) {
         // A denial or "the main gap is unclear": no cause is claimed, nothing to check.
+      } else if (!named && !rest.replace(/[^\p{L}\p{N}]+/gu, '')) {
+        // Nothing at all after the phrase ("## Main gap", "Main gap:"): a label, not a claim; its list items are checked.
+        // "The main gap is" with the cause cut off is NOT a label (break-it pass on #3547).
       } else if (!named) {
         // The claim names a cause the table has no label or alias for: it cannot be checked, so it is not passed (Codex on #3547).
         if (strong) issues.push({ rule: 'main-gap-unchecked', message: `the sentence names a main cause that matches no label in the share table (${ranked.map(([l]) => l).join(', ')}): the claim cannot be checked`, sentence: s });

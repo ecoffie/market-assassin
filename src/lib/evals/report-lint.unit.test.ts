@@ -80,6 +80,10 @@ const shouldFire: Array<[string, string]> = [
   ['The main gap is search, not retrieval.', 'main-gap-not-largest'],
   ['The biggest problem is search arguments.', 'main-gap-not-largest'],
   ['Not ranking but leads are the main cause.', 'main-gap-not-largest'],
+  ['## The main gap is search', 'main-gap-not-largest'],
+  ['## Haiku never found 36C24823P0010', 'never-found-contradicted'],
+  ['Haiku never found 36C24823P0010:', 'never-found-contradicted'],
+  ['The main gap is', 'main-gap-unchecked'],
 ];
 const shouldNotFire: string[] = [
   '36C24823P0010 was retrieved in r1 and 80SSC027K0001 was never retrieved.',
@@ -91,6 +95,9 @@ const shouldNotFire: string[] = [
   'The main gap is retrieved records that were not used.',
   'Search was used in every run; the gap is unclear.',
   'Never retrieved in any run:\n- 80SSC027K0001',
+  '## Main gap\n- retrieved records not used',
+  '36C24823P0010 was retrieved in r1. 80SSC027K0001 was never retrieved in these runs:\n- see table',
+  'Main gap:\n\n- retrieved records not used',
 ];
 
 describe('lintReport R1 fixtures (motivating, shouldFire, shouldNotFire)', () => {
@@ -116,14 +123,14 @@ describe('lintReport R1 fixtures (motivating, shouldFire, shouldNotFire)', () =>
     expect(lint('Gap = evidence retention.', cd)).toEqual([]);
     expect(lint('The main gap is unclear.', cd)).toEqual([]);
     // Without the alias table the claim names no label: unchecked, never passed.
-    const { aliases: _drop, ...bare } = cd;
+    const bare: ReportData = { records: cd.records, shares: cd.shares };
     expect(lint(motivating.gapEqualsSearch, bare)).toEqual(['main-gap-unchecked']);
     // A cause the table has no word for is unchecked too.
     expect(lint('The main gap is judgment.', cd)).toEqual(['main-gap-unchecked']);
   });
   // Break-it pass on #3547: set-asides, denials with "but", and a generic word from another label must not hide the claim.
   const cdFire = ['The main gap, by count, is search.', 'The biggest problem (89 records) is search.', 'The main gap is not ranking but search.',
-    'Gap = SEARCH for the right evidence.', 'The main gap is search: records never reached the answer.', 'The main gap, at 89 records, is search.'];
+    'Gap = SEARCH for the right evidence.', 'The main gap is, by far, search.', 'The main gap is search: records never reached the answer.', 'The main gap, at 89 records, is search.'];
   const cdQuiet = ['The biggest issue with the Tampa contract was pricing.', 'The main reason the VA order matters is its size.',
     'Coverage gap: see table.', 'The main gap is not search.', 'The main gap is still unclear.'];
   for (const t of cdFire) {

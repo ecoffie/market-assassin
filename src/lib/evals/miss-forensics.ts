@@ -36,8 +36,27 @@ export function idTokens(text: string): Set<string> {
     if (!t) continue;
     out.add(normId(t)); // 80XYZ027VABHB3_RFI as written
     if (t.includes('_')) for (const part of t.split('_')) if (part) out.add(normId(part)); // the PIID inside CONT_AWD_<piid>_...
+    // W912DY24C0001-P00001 (a PIID with its modification): every hyphen prefix, so the base PIID matches while
+    // W912DY24C00010 still does not (break-it pass on #3547). Prefixes, not parts: W912DY-25-R-0001 is one id.
+    if (t.includes('-')) { const parts = t.split('-'); for (let i = 1; i < parts.length; i++) out.add(normId(parts.slice(0, i).join('-'))); }
   }
   return out;
+}
+
+/**
+ * Query echoes in a tool result: what the caller ASKED for, not what came back. A not-found get_award_detail still
+ * echoes `queried.piid` with `award: null` (src/mcp/tools/award-detail.ts), so its PIID is not a retrieval (Codex on
+ * #3547), and its `_ai_hint` prose names the PIID too ("No USASpending award matched <piid>"). Removes those keys
+ * with their value (a string, an array, or an object up to two levels of nesting).
+ */
+const ECHO = /"(?:queried|query|query_summary|requested|request|input|params|args|arguments|_ai_hint|_meta|hint|note|message)"\s*:\s*(?:"(?:[^"\\]|\\.)*"|\[(?:[^\[\]]|\[[^\[\]]*\])*\]|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})/g;
+export function stripQueryEchoes(text: string): string {
+  return text.replace(ECHO, '"_echo":null');
+}
+
+/** Ids a tool result RETURNED: whole tokens, with query echoes left out. */
+export function returnedIdTokens(evidence: string): Set<string> {
+  return idTokens(stripQueryEchoes(evidence));
 }
 
 /** Record ids cited in text, normalized and de-duplicated. */
@@ -125,7 +144,7 @@ export function missForensics(referenceAnswer: string, runs: ForensicRun[], opts
     else cited.push(id);
   }
   const answers = runs.map((r) => ({ run: r.run, ids: new Set(recordIds(r.answer)) }));
-  const evidence = okCalls.map((c) => ({ run: c.run, tool: c.tool, tokens: idTokens(c.evidence), truncated: !!c.truncated }));
+  const evidence = okCalls.map((c) => ({ run: c.run, tool: c.tool, tokens: returnedIdTokens(c.evidence), truncated: !!c.truncated }));
   const anyCut = evidence.some((e) => e.truncated) || runs.some((r) => r.incomplete);
 
   const records: RecordForensics[] = cited.map((id) => {

@@ -129,6 +129,19 @@ describe('missForensics', () => {
     expect(all.records.find((r) => r.id === '80SSC027K0001')!.fate).toBe('unknown_truncated');
     expect(all.counts).toEqual({ used: 0, retrieved_not_used: 0, never_retrieved: 1, unknown_truncated: 1 });
   });
+  it('a lookup that echoes the PIID but found nothing is not a retrieval (Codex on #3547)', () => {
+    const notFound = JSON.stringify({ queried: { piid: '36C24823P0010' }, award: null, result_state: 'none_found', status: 'unknown',
+      _ai_hint: { summary: 'No USASpending award matched 36C24823P0010. Do not invent award figures.', how_to_use: '', key_caveats: ['36C24823P0010 not found'] },
+      _meta: { grounded: false, degraded: false, resolved_id: '36C24823P0010' } });
+    const f = missForensics('Bid 36C24823P0010.', [{ run: 'r1', answer: '', calls: [{ tool: 'get_award_detail', evidence: notFound }] }]);
+    expect(f.records[0].fate).toBe('never_retrieved');
+    expect(() => assertNeverFound(f, '36C24823P0010')).not.toThrow();
+    // The same PIID in the returned award still counts.
+    const found = JSON.stringify({ queried: { piid: '36C24823P0010' }, award: { piid: '36C24823P0010', parent: { id: 'X' } } });
+    const g = missForensics('Bid 36C24823P0010.', [{ run: 'r1', answer: '', calls: [{ tool: 'get_award_detail', evidence: found }] }]);
+    expect(g.records[0].fate).toBe('retrieved_not_used');
+    expect(g.records[0].retrievedBy).toEqual(['get_award_detail']);
+  });
   it('runs that crashed or answered nothing make missing records unknown, not never retrieved (break-it pass on #3547)', () => {
     const dead: ForensicRun[] = [1, 2, 3].map((n) => ({ run: `r${n}`, answer: '', calls: [], incomplete: true }));
     const f = missForensics('Bid 80SSC027K0001.', dead);
