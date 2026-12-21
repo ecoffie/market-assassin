@@ -33,8 +33,8 @@ describe('merge-gate workflow cannot grade itself', () => {
     expect(script).not.toMatch(/GITHUB_TOKEN/);
     const ruleset = JSON.parse(readFileSync(join(root, 'docs/ops/main-ruleset.json'), 'utf8')) as { enforcement: string; rules: Array<{ type: string; parameters?: { required_status_checks?: Array<{ context: string; integration_id: number }> } }> };
     const gate = ruleset.rules.find((r) => r.type === 'required_status_checks')!.parameters!.required_status_checks!.find((c) => c.context === 'merge-gate')!;
-    expect(gate.integration_id).toBe(0);
-    expect(ruleset.enforcement).toBe('disabled');
+    expect(gate.integration_id).toBe(6203594); // mindy-merge-gate, required since Eric's decision of 2026-12-21
+    expect(ruleset.enforcement).toBe('active');
     expect(gate.integration_id).not.toBe(15368);
   });
 

@@ -1015,12 +1015,12 @@ describe('main ruleset', () => {
   const ruleset = JSON.parse(readFileSync(join(__dirname, '../../../docs/ops/main-ruleset.json'), 'utf8'));
   it('requires verify and merge-gate, dismisses stale reviews, and lists no bypass actor', () => {
     expect(ruleset.bypass_actors).toEqual([]);
-    expect(ruleset.enforcement).toBe('disabled');
+    expect(ruleset.enforcement).toBe('active');
     const checks = ruleset.rules.find((r: { type: string }) => r.type === 'required_status_checks');
     expect(checks.parameters.strict_required_status_checks_policy).toBe(false);
     expect(checks.parameters.required_status_checks).toEqual([
       { context: 'verify', integration_id: 15368 },
-      { context: 'merge-gate', integration_id: 0 },
+      { context: 'merge-gate', integration_id: 6203594 },
     ]);
     const gate = checks.parameters.required_status_checks.find((c: { context: string }) => c.context === 'merge-gate');
     expect(gate.integration_id).not.toBe(15368);
