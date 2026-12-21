@@ -18,7 +18,7 @@ Standing principles (outcomes not methods, proof, failures become safeguards, di
 Two canonical standards of proof, and no third framework:
 
 - **Mindy Verification** (`.cursor/skills/mindy-verification/SKILL.md`) proves customer behavior and engineering changes. Cursor, Codex and Grok read it directly. `/verify-mindy` is only the Claude Code command that opens it.
-- **Notice Verify** proves any claim derived from a solicitation or notice (`.claude/skills/notice-verify/SKILL.md` (planned), #3553, not on `main` yet).
+- **Notice Verify** proves any claim derived from a solicitation or notice. It is the org `notice-verify` skill, installed through the org plugin settings; this repo has no copy of the skill file yet. Its deterministic checker and fixture are in review in #3553.
 
 Proof recipes and the shared rules for both are in `docs/agents/verification.md`.
 
