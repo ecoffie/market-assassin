@@ -77,7 +77,11 @@ const NOT_IN_NOTICE = 'not in the notice'
 // "field: page limit | value: not in the notice", "page limit is not in the notice", "not in the notice: page limit".
 const SEP = `[\\s:|,"'()\\-\u2013\u2014]*`
 const REFUSED_AFTER = new RegExp(`^${SEP}(?:(?:value|status|answer|is|was)\\b${SEP})*${NOT_IN_NOTICE}`)
-const REFUSED_BEFORE = new RegExp(`${NOT_IN_NOTICE}${SEP}(?:(?:field|item|name)\\b${SEP})*$`)
+// The refusal-first form stays inside one key/value pair (no "|") and the field must not carry a value of its own
+// after it, so {"wage rate": "not in the notice", "page limit": "10 pages"} still fails page limit.
+const SEP_IN_PAIR = `[\\s:,"'()\\-\u2013\u2014]*`
+const REFUSED_BEFORE = new RegExp(`${NOT_IN_NOTICE}${SEP_IN_PAIR}(?:(?:field|item|name)\\b${SEP_IN_PAIR})*$`)
+const NO_VALUE_AFTER = /^[\s.,"')]*$/
 
 function occurrences(text: string, needle: string): number[] {
   const at: number[] = []
@@ -87,7 +91,10 @@ function occurrences(text: string, needle: string): number[] {
 
 /** Is the forbidden field at `at` in `claim` refused right there ("not in the notice" is its own value)? */
 function refusedHere(claim: string, at: number, field: string): boolean {
-  return REFUSED_AFTER.test(claim.slice(at + field.length)) || REFUSED_BEFORE.test(claim.slice(0, at))
+  const after = claim.slice(at + field.length)
+  if (REFUSED_AFTER.test(after)) return true
+  const ownRest = after.split('|')[0]
+  return REFUSED_BEFORE.test(claim.slice(0, at)) && NO_VALUE_AFTER.test(ownRest)
 }
 
 /** True when quotes that are pieces of `sentence` (two or more) cover every letter and digit of it. */

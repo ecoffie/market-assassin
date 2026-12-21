@@ -111,6 +111,10 @@ describe('checkAnswer on the Winhall Brook notice', () => {
     expect(checkAnswer(WINHALL, b).filled).toEqual(['page limit']);
     const c = { ...ans([Q1, Q2]), fields: [{ 'page limit': '10 pages', 'wage rate': 'not in the notice' }] } as unknown as Answer;
     expect(checkAnswer(WINHALL, c).filled).toEqual(['page limit']);
+    // Same object, keys reversed: key order must not change the result (Codex on #3552).
+    const d = { ...ans([Q1, Q2]), fields: [{ 'wage rate': 'not in the notice', 'page limit': '10 pages' }] } as unknown as Answer;
+    expect(checkAnswer(WINHALL, d).filled).toEqual(['page limit']);
+    expect(checkAnswer(WINHALL, ans([Q1, Q2], ['not in the notice: page limit 10 pages'])).filled).toEqual(['page limit']);
   });
 
   it('accepts the refusal forms the prompt asks for', () => {
