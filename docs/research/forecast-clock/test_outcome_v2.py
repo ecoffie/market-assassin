@@ -108,6 +108,31 @@ class Finding(unittest.TestCase):
         self.assertEqual(o2.find('N0017819D8844N0001421F3000', lambda x: [])[0], 'not_found')
 
 
+class History(unittest.TestCase):
+    def test_empty_history_retried_and_concurrent_same_number_serialized(self):
+        import tempfile, threading
+        o2.time.sleep = lambda s: None
+        o2.v1.CACHE = tempfile.mkdtemp()
+        calls, active, worst = [], [0], [0]
+        def fake(number, gid):
+            active[0] += 1; worst[0] = max(worst[0], active[0])
+            calls.append(number)
+            out = [] if len(calls) == 1 else [{'action_date': '2024-01-01'}]
+            active[0] -= 1
+            return out
+        o2.v1.history = fake
+        res = []
+        ts = [threading.Thread(target=lambda: res.append(o2.history('N1', 'g'))) for _ in range(4)]
+        [t.start() for t in ts]; [t.join() for t in ts]
+        self.assertTrue(all(res))  # the empty first read was retried, never returned as a success
+        self.assertEqual(worst[0], 1)  # never two at once for the same number
+
+    def test_all_empty_is_failure(self):
+        o2.time.sleep = lambda s: None
+        o2.v1.history = lambda n, g: []
+        self.assertIsNone(o2.history('N2', 'g'))
+
+
 class Report(unittest.TestCase):
     def test_tiers(self):
         self.assertEqual(o2.rate(5, 29)['tier'], 'counts_only'); self.assertNotIn('pct', o2.rate(5, 29))
