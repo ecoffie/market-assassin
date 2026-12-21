@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { captureSearchedAgency } from '@/lib/profile/search-capture-agencies';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
 
@@ -167,7 +168,12 @@ export async function POST(request: NextRequest) {
       };
 
       const column = columnMap[searchType];
-      if (column) {
+      if (column === 'agencies') {
+        // A searched agency is inferred: never widen a customer-confirmed agency list.
+        const outcome = await captureSearchedAgency(supabase, email, normalizedValue);
+        profileUpdated = outcome === 'appended' || outcome === 'signal_only_confirmed';
+        if (!profileUpdated) profileReason = outcome;
+      } else if (column) {
         const { data: profile, error: captureReadErr } = await supabase
           .from('user_notification_settings')
           .select(`${column}, aggregated_profile`)
