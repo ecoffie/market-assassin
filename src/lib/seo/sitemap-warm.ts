@@ -45,3 +45,27 @@ export async function warmSitemaps(
   }
   return results;
 }
+
+/**
+ * Poll until production serves the pushed commit. A failed read is "not known yet": it is logged
+ * and retried, never read as "not deployed". Returns false once deadlineMs passes.
+ */
+export async function waitForCommit(
+  read: () => Promise<{ live: boolean; state: string }>,
+  { deadlineMs = 40 * 60_000, intervalMs = 60_000, log = console.log }: { deadlineMs?: number; intervalMs?: number; log?: (line: string) => void } = {},
+): Promise<boolean> {
+  const deadline = Date.now() + deadlineMs;
+  for (;;) {
+    let state: string;
+    try {
+      const r = await read();
+      if (r.live) return true;
+      state = r.state;
+    } catch (e) {
+      state = `read failed: ${(e as Error).message}`;
+    }
+    log(`waiting (${state})`);
+    if (Date.now() > deadline) return false;
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+}

@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { childSitemapUrls, warmSitemaps } from './sitemap-warm';
+import { childSitemapUrls, waitForCommit, warmSitemaps } from './sitemap-warm';
 
 const ORIGIN = 'https://getmindy.ai';
 const INDEX = `<?xml version="1.0" encoding="UTF-8"?>
@@ -66,6 +66,29 @@ describe('warmSitemaps', () => {
     const fn = async () => { n++; if (n === 1) throw new Error('fetch failed'); return { status: 200, text: async () => '' }; };
     const r = await warmSitemaps(['https://getmindy.ai/a.xml'], fn, { retryDelayMs: 0 });
     expect(r[0]).toMatchObject({ ok: true, attempts: 2 });
+  });
+});
+
+describe('waitForCommit', () => {
+  it('treats a failed read as not known yet and keeps waiting until production is live', async () => {
+    const reads = [
+      async () => { throw new Error('GitHub 502'); },
+      async () => ({ live: false, state: 'serving old' }),
+      async () => ({ live: true, state: 'serving new' }),
+    ];
+    let n = 0;
+    const lines: string[] = [];
+    const ok = await waitForCommit(() => reads[n++](), { deadlineMs: 60_000, intervalMs: 0, log: (l) => lines.push(l) });
+    expect(ok).toBe(true);
+    expect(n).toBe(3);
+    expect(lines[0]).toMatch(/read failed: GitHub 502/);
+  });
+
+  it('gives up and returns false once the deadline passes', async () => {
+    let n = 0;
+    const ok = await waitForCommit(async () => { n++; return { live: false, state: 'serving old' }; }, { deadlineMs: 5, intervalMs: 2, log: () => {} });
+    expect(ok).toBe(false);
+    expect(n).toBeGreaterThan(1);
   });
 });
 

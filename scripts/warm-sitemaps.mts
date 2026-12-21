@@ -4,8 +4,8 @@
  * Usage: npx tsx scripts/warm-sitemaps.mts [origin] [--wait-for <sha>]   (default https://getmindy.ai)
  * --wait-for: first wait (up to 40 min) until getmindy.ai serves a build containing <sha>.
  */
-import { childSitemapUrls, warmSitemaps } from '../src/lib/seo/sitemap-warm';
-import { containsCommit, servingDeployment, sleep } from './release/lib/production';
+import { childSitemapUrls, waitForCommit, warmSitemaps } from '../src/lib/seo/sitemap-warm';
+import { containsCommit, servingDeployment } from './release/lib/production';
 
 const args = process.argv.slice(2);
 const waitIdx = args.indexOf('--wait-for');
@@ -13,27 +13,16 @@ const waitFor = waitIdx >= 0 ? args.splice(waitIdx, 2)[1] : undefined;
 const origin = (args[0] || 'https://getmindy.ai').replace(/\/$/, '');
 
 if (waitFor) {
-  const deadline = Date.now() + 40 * 60_000;
-  for (;;) {
-    // A failed read is "not known yet", logged with its reason and retried; it is never read as "not deployed".
-    let state: string;
-    try {
-      const serving = await servingDeployment();
-      if (serving.sha && (await containsCommit(serving.sha, waitFor))) {
-        console.log(`getmindy.ai serves ${serving.sha.slice(0, 9)}, which contains ${waitFor.slice(0, 9)}`);
-        break;
-      }
-      state = serving.sha === null ? `unknown: ${serving.reason}` : `serving ${serving.sha.slice(0, 9)}`;
-    } catch (e) {
-      state = `read failed: ${(e as Error).message}`;
-    }
-    console.log(`waiting for ${waitFor.slice(0, 9)} (${state})`);
-    if (Date.now() > deadline) {
-      console.error(`gave up: getmindy.ai did not serve ${waitFor.slice(0, 9)} within 40 min (${state})`);
-      process.exit(1);
-    }
-    await sleep(60_000);
+  const live = await waitForCommit(async () => {
+    const serving = await servingDeployment();
+    if (serving.sha === null) return { live: false, state: `unknown: ${serving.reason}` };
+    return { live: await containsCommit(serving.sha, waitFor), state: `serving ${serving.sha.slice(0, 9)}` };
+  });
+  if (!live) {
+    console.error(`gave up: getmindy.ai did not serve ${waitFor.slice(0, 9)} within 40 min`);
+    process.exit(1);
   }
+  console.log(`getmindy.ai serves a build containing ${waitFor.slice(0, 9)}`);
 }
 const headers = { 'User-Agent': 'mindy-sitemap-warm (+https://github.com/ecoffie/market-assassin)' };
 const get = (url: string) => fetch(url, { headers, signal: AbortSignal.timeout(60_000) });
