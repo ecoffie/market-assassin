@@ -902,3 +902,42 @@ describe('PR #3569 Codex round 7 (signed numbers in quotes, figure ranges)', () 
     expect(rows(audit('The adjustment was -$2 million.', [sol('adjustment $2 million')])).value).toBe('fail');
   });
 });
+
+describe('PR #3569 Codex round 8 (dash ranges vs statement-separating dashes)', () => {
+  const sol = (description: string): AuditCall => ({
+    tool: 'lookup_solicitation',
+    result_excerpt: JSON.stringify({ solicitation_number: 'W1AB1227RA003', description, _meta: { result_state: 'results' } }),
+  });
+  const ev = [sol('No amounts here.')];
+
+  it('en dash, em dash, hyphen, "to", and "through" figure ranges keep the estimate hedge across both bounds', () => {
+    for (const answer of [
+      'Estimated value is $1M\u2013$2M.',
+      'Estimated value is $1M \u2013 $2M.',
+      'Estimated value is $1M\u2014$2M.',
+      'Estimated value is $1M \u2014 $2M.',
+      'Estimated value is $1M-$2M.',
+      'Estimated value is $1M - $2M.',
+      'Estimated value is $1M to $2M.',
+      'Estimated value is $1M through $2M.',
+      'Estimated value is $100\u2013200.',
+      'Estimated value is $1 million \u2013 $2 million.',
+    ]) {
+      expect(rows(audit(answer, ev)).value, answer).toBe('needs_review');
+    }
+    // Date range joined by an en dash stays in the hedged clause.
+    expect(rows(audit('Recompete expected June 15, 2031 \u2013 July 15, 2031.', ev)).date).toBe('pass');
+  });
+
+  it('a dash or semicolon separating two statements still splits them, so an unhedged figure fails', () => {
+    expect(rows(audit('Estimated value is $1M \u2014 the ceiling is $2M.', ev)).value).toBe('fail');
+    expect(rows(audit('Estimated at $1M; the cap is $2M.', ev)).value).toBe('fail');
+    expect(rows(audit('The contract is worth $2M.', ev)).value).toBe('fail');
+    // Mixed range + separate statement on one line: the range stays hedged, the separate statement fails.
+    expect(rows(audit('Estimated value is $1M\u2013$2M \u2014 the ceiling is $5M.', ev)).value).toBe('fail');
+    // Non-dollar number before dash + dollar figure after dash is not a dollar range.
+    expect(rows(audit('Expected around 2026 \u2014 $2M was awarded.', ev)).value).toBe('fail');
+    // Dollar figure before spaced dash + bare year after dash is not a dollar range.
+    expect(rows(audit('Estimated value is $1M \u2014 2027 award worth $2M.', ev)).value).toBe('fail');
+  });
+});

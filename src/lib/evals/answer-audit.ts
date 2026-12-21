@@ -328,8 +328,40 @@ export function customerPrograms(question: string | readonly string[]): Set<stri
 
 const stripMarkdown = (s: string) => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** Split a line into sentence/clause units without splitting decimals ($7.5M) or abbreviations (approx., avg., c.). */
-const CLAUSE_SPLIT = /[;!?]|(?<!\b(?:approx|est|avg|vs|dr|mr|mrs|ms|jr|sr|st|ft|no|c))\.(?=\s|$)|[—–]/i;
+/** Split a line into sentence/clause units without splitting decimals ($7.5M), abbreviations (approx., avg., c.), or dash ranges ($1M–$2M). */
+const CLAUSE_BREAK_G = /[;!?]|(?<!\b(?:approx|est|avg|vs|dr|mr|mrs|ms|jr|sr|st|ft|no|c))\.(?=\s|$)|[—–]/gi;
+const TRAILING_DOLLAR = /\$\s*\d[\d,.]*(?:\s*(?:thousand|million|billion|bn|mm|mn|k|m|b)\b)?[*_`]*\s*$/i;
+const LEADING_DOLLAR = /^\s*[*_`]*~?\$\s*\d|^\s*[*_`]*\d[\d,.]*\s*(?:thousand|million|billion|bn|mm|mn|k|m|b)\b/i;
+const LEADING_BARE_NUM = /^\d[\d,.]*(?:\b|%)/;
+const TRAILING_NUM_OR_MONTH = /(?<!\$\s*)\b(?:\d[\d,.]*%?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?)[*_`]*\s*$/i;
+const LEADING_NUM_OR_MONTH = /^\s*[*_`]*~?(?:\d[\d,.]*%?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d)/i;
+
+/** True when an en/em dash at `idx` joins two figures into one range rather than separating two statements. */
+function isRangeDash(line: string, idx: number): boolean {
+  const before = line.slice(0, idx);
+  const after = line.slice(idx + 1);
+  if (TRAILING_DOLLAR.test(before)) {
+    if (LEADING_DOLLAR.test(after)) return true;
+    // Unspaced "$100–200" is a dollar range; spaced "$1M — 2027 award" is a separate clause.
+    return !/\s$/.test(before) && LEADING_BARE_NUM.test(after);
+  }
+  // Never join a non-dollar number ("Expected around 2026 — $2M...") with a dollar figure.
+  if (/^\s*[*_`]*~?\$/.test(after)) return false;
+  return TRAILING_NUM_OR_MONTH.test(before) && LEADING_NUM_OR_MONTH.test(after);
+}
+
+function splitClauses(line: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  for (const m of line.matchAll(CLAUSE_BREAK_G)) {
+    const idx = m.index!;
+    if ((m[0] === '—' || m[0] === '–') && isRangeDash(line, idx)) continue;
+    out.push(line.slice(start, idx));
+    start = idx + m[0].length;
+  }
+  out.push(line.slice(start));
+  return out;
+}
 
 /** Whole-token matcher for a dollar figure or date so "$2" never matches inside "$2 million", "$2.4M", "$2,000", or "-$2". */
 function figureTokenRe(needle: string): RegExp {
@@ -354,7 +386,7 @@ const clausesWith = (text: string, needle: string, wholeFigure = false): Array<{
   for (const rawLine of text.split('\n')) {
     if (!hit(rawLine)) continue;
     const line = rawLine.trim();
-    const matched = rawLine.split(CLAUSE_SPLIT).map((c) => c.trim()).filter((c) => c && hit(c));
+    const matched = splitClauses(rawLine).map((c) => c.trim()).filter((c) => c && hit(c));
     if (matched.length) for (const clause of matched) out.push({ clause, line });
     else out.push({ clause: line, line });
   }
@@ -674,7 +706,7 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
   // 4. Constraint (expert review only, per Eric 2026-12-21: never hard fail; unstated customer status remains unknown)
   const status = customerStatus(input.question);
   for (const line of answer.split('\n')) {
-    for (const rawClause of line.split(CLAUSE_SPLIT)) {
+    for (const rawClause of splitClauses(line)) {
       const whole = rawClause.trim();
       if (!whole) continue;
       for (const seg of actionSegments(whole)) {
