@@ -102,6 +102,12 @@ export const TRAPS = [
     text: [/same as|mirror|replay|copied from|keep in sync|twin/i],
     ask: 'Is there a second implementation of this rule (route vs replay, app vs MCP, checker vs grader)? Does one import the other, or is there a parity test?',
   },
+  {
+    id: 'T9 summary-claims-unchecked',
+    paths: [/scripts\/eval\/|src\/lib\/evals\/|docs\/research\/|docs\/benchmarks\/|forensic|coverage|report/],
+    text: [/never[_ ](?:found|retrieved)|retrieved|omitted|missed|summary|totals?\b/i],
+    ask: 'Does every claim in the summary survive the per-run rows? Per record across runs, not per run pair (assertNeverFound() for "never found")? Excluded ids (UEI, dates, codes) counted? Largest share named? What does the data NOT justify building?',
+  },
 ];
 
 const TRAP_OK = /(?:\/\/|#)\s*trap-ok:\s*\S.{9,}/;

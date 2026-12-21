@@ -18,23 +18,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { continuationV2, requirementsForV2, statusV2, type ToolCallEvidence } from '../../../src/lib/ask-mindy/harness/requirements';
+import { missForensics, recordIds as libRecordIds, type ForensicRun, type MissForensics } from '../../../src/lib/evals/miss-forensics';
 
 interface Call { tool: string; args?: Record<string, unknown>; tool_error?: boolean; result_excerpt?: string; truncated?: boolean }
 interface Trace { answer?: string; tool_calls?: Call[]; error?: string | null }
 
-/**
- * Record ids: a letter-and-digit token of 8 to 40 characters with at least 3 digits and 2 letters (80KSC024FA110,
- * 70RTAC26R00000007, PANMCC-27-P-0000061064, 80KSC027VABHB3_RFI). Dollar figures, dates and NAICS codes have no
- * letters. Reports, Federal Register entries and standards (GAO-26-107850, FR-2025-08-27, NIST-800-171) are not
- * records. A 12-character UEI can still match: it is reported like a record id (Neon review of #3527).
- */
-const ID = /(?<![A-Za-z0-9_-])(?=[A-Z0-9_-]*\d[A-Z0-9_-]*\d[A-Z0-9_-]*\d)(?=[A-Z0-9_-]*[A-Z][A-Z0-9_-]*[A-Z])[A-Z0-9][A-Z0-9_-]{6,38}[A-Z0-9](?![A-Za-z0-9_-])/g;
-const NOT_RECORD = /^(?:GAO|FR|NIST|ISO|IEC|FAR|DFARS|MIL|FIPS|SP|NFPA|ASTM|ANSI|IEEE|UFC|OSHA|PL|HR|EO|OMB)-/;
+/** Record ids: one rule, shared with the cross-run forensics (src/lib/evals/miss-forensics.ts). */
 const norm = (s: string) => s.replace(/[-_]/g, '').toUpperCase();
-
-export function recordIds(text: string): string[] {
-  return [...new Set((text.match(ID) ?? []).filter((x) => !NOT_RECORD.test(x)).map(norm))];
-}
+export const recordIds = libRecordIds;
 
 export type IdFate = { id: string; fate: 'in_both_answers' | 'retrieved_not_written' | 'never_retrieved' | 'unknown_truncated' };
 
@@ -83,9 +74,13 @@ function main(argv: string[]): number {
   const rows: unknown[] = [];
   const skipped: string[] = [];
   const totals = { never_retrieved: 0, retrieved_not_written: 0, in_both_answers: 0, unknown_truncated: 0, continued: 0, pairs: 0 };
+  // Per question, across runs: a record is "never found" only if NO run retrieved it (T9, known-traps.md).
+  const acrossRuns: Array<{ id: string; forensics: MissForensics }> = [];
   for (const p of prompts) {
     if (only.size && !only.has(p.id)) continue;
     const reqs = requirementsForV2(p.prompt);
+    const qRuns: ForensicRun[] = [];
+    let qReference = '';
     for (const run of runs) {
       const c = load(runDir, candidate, p.id, run), r = load(runDir, reference, p.id, run);
       if (typeof c === 'string' || typeof r === 'string') {
@@ -96,6 +91,8 @@ function main(argv: string[]): number {
       }
       totals.pairs++;
       const cCalls = c.tool_calls ?? [], rCalls = r.tool_calls ?? [];
+      qRuns.push({ run: `r${run}`, answer: c.answer ?? '', calls: cCalls.map((x) => ({ tool: x.tool, evidence: x.result_excerpt ?? '', truncated: !!x.truncated, error: !!x.tool_error })) });
+      qReference += `\n${r.answer ?? ''}`;
       const cTools = new Set(cCalls.map((x) => x.tool));
       const refOnly = rCalls.filter((x) => !cTools.has(x.tool)).map(callLabel);
       const evidence = cCalls.filter((x) => !x.tool_error).map((x) => x.result_excerpt ?? '').join('\n');
@@ -113,12 +110,23 @@ function main(argv: string[]): number {
       console.log(`  ${reference}: ${rCalls.map(callLabel).join(' → ') || '(no calls)'}`);
       if (refOnly.length) console.log(`  only ${reference} called: ${refOnly.join('; ')}`);
       const miss = fates.filter((f) => f.fate !== 'in_both_answers');
-      for (const f of miss) console.log(`  id ${f.id}: ${f.fate === 'never_retrieved' ? 'NEVER RETRIEVED by ' + candidate : f.fate === 'unknown_truncated' ? 'not in the saved evidence, but a result was cut in the trace (unknown)' : 'retrieved by ' + candidate + ' but not in its answer'}`);
+      for (const f of miss) console.log(`  id ${f.id}: ${f.fate === 'never_retrieved' ? 'not retrieved in THIS run by ' + candidate : f.fate === 'unknown_truncated' ? 'not in the saved evidence, but a result was cut in the trace (unknown)' : 'retrieved by ' + candidate + ' but not in its answer'}`);
       console.log(`  current harness on ${candidate}'s calls: ${cont ? `continues (core not investigated: ${gaps.join(', ') || 'partial/unavailable with untried tools'})` : 'no continuation'}`);
     }
+    if (qRuns.length) acrossRuns.push({ id: p.id, forensics: missForensics(qReference, qRuns) });
   }
-  if (argv.includes('--json')) { console.log(JSON.stringify({ candidate, reference, totals, skipped, rows }, null, 1)); return 0; }
-  console.log(`\n${totals.pairs} pairs. Reference-cited ids: never retrieved by ${candidate} ${totals.never_retrieved}, retrieved but not written ${totals.retrieved_not_written}, in both answers ${totals.in_both_answers}, unknown (evidence cut in the trace) ${totals.unknown_truncated}.`);
+  if (argv.includes('--json')) { console.log(JSON.stringify({ candidate, reference, totals, across_runs: acrossRuns, skipped, rows }, null, 1)); return 0; }
+  console.log(`\n${totals.pairs} pairs. Per-run labels SUMMED over run pairs (one record can count once per run; not a record count): not retrieved in that run ${totals.never_retrieved}, retrieved but not written ${totals.retrieved_not_written}, in both answers ${totals.in_both_answers}, unknown (evidence cut in the trace) ${totals.unknown_truncated}.`);
+  const agg = { used: 0, retrieved_not_used: 0, never_retrieved: 0, unknown_truncated: 0, entity: 0, date: 0 };
+  const tools = new Map<string, number>();
+  for (const q of acrossRuns) {
+    for (const [k, v] of Object.entries(q.forensics.counts)) agg[k as keyof typeof agg] += v;
+    agg.entity += q.forensics.excluded.entity.length; agg.date += q.forensics.excluded.date.length;
+    for (const t of q.forensics.topTools) tools.set(t.tool, (tools.get(t.tool) ?? 0) + t.records);
+  }
+  console.log(`Per record across runs (the numbers to report): used ${agg.used}, retrieved but never used ${agg.retrieved_not_used}, never retrieved in ANY run ${agg.never_retrieved}, unknown (cut) ${agg.unknown_truncated}. Excluded from counts: ${agg.entity} company ids (UEI/DUNS/CAGE), ${agg.date} dates.`);
+  const tTotal = [...tools.values()].reduce((a, b) => a + b, 0);
+  if (tTotal) console.log(`Retrieved-but-never-used by tool: ${[...tools].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t} ${n} (${Math.round((100 * n) / tTotal)}%)`).join(', ')}`);
   if (skipped.length) console.log(`Skipped ${skipped.length} pair(s), not counted: ${skipped.join('; ')}`);
   console.log(`Current harness would send a continuation on ${totals.continued}/${totals.pairs} of ${candidate}'s saved runs.`);
   return 0;

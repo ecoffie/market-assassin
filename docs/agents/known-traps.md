@@ -15,6 +15,7 @@ self-check before you ask anyone to review.
 | [T6 failure-read-as-none](#t6-failure-read-as-none) | 11 | #3364 #3482 #3502 #3510 #3522 #3527 #3537 |
 | [T7 incomplete-guard](#t7-incomplete-guard) | 8 | #3438 #3468 #3477 #3493 #3517 |
 | [T8 twin-drift](#t8-twin-drift) | 7 | #3485 #3492 #3496 #3502 #3522 |
+| [T9 summary-claims-unchecked](#t9-summary-claims-unchecked) | 1 (Eric, 2026-12-20) | action-plan forensics (11a) |
 
 ## Pre-review self-check (every PR, before requesting Codex or any reviewer)
 
@@ -157,3 +158,26 @@ must mirror production code, import it; if that is impossible, add a parity test
 
 **Ask yourself.** Is there a second place that does the same thing? Did I change both, or better, make one call the
 other?
+
+## T9 summary-claims-unchecked
+
+**What happens.** A results summary states something the per-run rows do not support. The action-plan report said
+Haiku never found the Tampa VA janitorial contract (36C24823P0010). The 11a forensics showed one run had retrieved
+it and left it out of the plan. The cause: `coverage-diff.mts` labelled a record "never retrieved" in every RUN that
+lacked it and summed those labels over run pairs, and the summary read the sum as a count of records. The same
+report also counted UEIs and dates as leads, and it missed that 85 of 117 retrieved-but-unused records (73%) came
+from two tools. That share is the finding that decides what to build.
+
+**Rule.** Every results report (benchmark, forensics, eval or study) passes this checklist before anyone reads it:
+1. Check each claim against the per-run rows. "Never found" means no run retrieved it, which
+   `assertNeverFound()` (`src/lib/evals/miss-forensics.ts`) proves. A cut result means unknown.
+2. Count per record across runs, not per run pair. Say which one each number is.
+3. Count what you excluded and say so: company ids (UEI, DUNS, CAGE), dates, fiscal years and industry codes are not
+   records or leads.
+4. Name the largest share (top tools, top questions, top cause) with its percentage. One or two causes usually explain
+   most of a gap.
+5. Say what the data does not justify building. Example: 2 suspected tool failures in 278 omissions do not justify
+   rebuilding a search tool.
+
+**Ask yourself.** If someone opens the per-run rows, does every sentence of my summary survive? Did I count records or
+labels? What is the biggest share, and what does it rule out?

@@ -1,0 +1,130 @@
+/**
+ * Miss forensics: for each record a reference answer cites, did the candidate EVER retrieve it, in ANY run?
+ *
+ * Why this exists (docs/agents/known-traps.md, T9 summary-claims-unchecked): a per-run diff
+ * (scripts/eval/app-arm/coverage-diff.mts) labels a record "never retrieved" in every run that lacks it, and its totals
+ * add those labels up across runs. Read as a summary, "113 never retrieved" became "Haiku never found the Tampa VA
+ * janitorial contract". The forensics then showed that some runs did retrieve it and just left it out of the plan.
+ * This helper answers per record, across every run, and refuses to call a record never found when any run retrieved it.
+ *
+ * Pure: no I/O. Inputs are saved trace text (answers and tool-result excerpts), so it works offline on any run dir.
+ */
+
+/**
+ * Record ids: a letter-and-digit token of 8 to 40 characters with at least 3 digits and 2 letters (80KSC024FA110,
+ * 70RTAC26R00000007, PANMCC-27-P-0000061064). Dollar figures, dates and NAICS codes have no letters. Reports,
+ * Federal Register entries and standards (GAO-26-107850, NIST-800-171) are not records.
+ */
+const ID = /(?<![A-Za-z0-9_-])(?=[A-Z0-9_-]*\d[A-Z0-9_-]*\d[A-Z0-9_-]*\d)(?=[A-Z0-9_-]*[A-Z][A-Z0-9_-]*[A-Z])[A-Z0-9][A-Z0-9_-]{6,38}[A-Z0-9](?![A-Za-z0-9_-])/g;
+const NOT_RECORD = /^(?:GAO|FR|NIST|ISO|IEC|FAR|DFARS|MIL|FIPS|SP|NFPA|ASTM|ANSI|IEEE|UFC|OSHA|PL|HR|EO|OMB)-/;
+/** A date or fiscal-year token that the id pattern can still reach (FY2026-Q3, 2026-12-01T00Z). */
+const DATE_LIKE = /^(?:FY\d{2,4}(?:Q\d)?|\d{4}\d{2}\d{2}T?\w*|Q\d(?:FY)?\d{2,4})$/;
+/** A value under a UEI / DUNS / CAGE key in tool-result text: `"recipient_uei": "ZCCVJNG4D9R3"`. */
+const ENTITY_KEY_VALUE = /"\w*(?:uei|duns|cage)\w*"\s*:\s*"([A-Za-z0-9-]{5,15})"/gi;
+
+export const normId = (s: string) => s.replace(/[-_\s]/g, '').toUpperCase();
+
+/** Record ids cited in text, normalized and de-duplicated. */
+export function recordIds(text: string): string[] {
+  return [...new Set((text.match(ID) ?? []).filter((x) => !NOT_RECORD.test(x)).map(normId))];
+}
+
+/** Entity identifiers (UEI, DUNS, CAGE) that appear as values in tool-result text: companies, never records. */
+export function entityIds(evidence: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of evidence.matchAll(ENTITY_KEY_VALUE)) out.add(normId(m[1]));
+  return out;
+}
+
+export interface ForensicCall {
+  tool: string;
+  /** The saved result text (excerpt) of the call. */
+  evidence: string;
+  /** The saved excerpt was cut: an id missing from it may still have been retrieved. */
+  truncated?: boolean;
+  /** The call failed: its evidence is not a retrieval. */
+  error?: boolean;
+}
+
+export interface ForensicRun {
+  run: string;
+  answer: string;
+  calls: ForensicCall[];
+}
+
+export type RecordFate = 'used' | 'retrieved_not_used' | 'never_retrieved' | 'unknown_truncated';
+
+export interface RecordForensics {
+  id: string;
+  fate: RecordFate;
+  /** Runs whose answer cites it. */
+  usedIn: string[];
+  /** Runs whose tool results contain it (whether or not the answer used it). */
+  retrievedIn: string[];
+  /** Tools whose results contained it, across runs. */
+  retrievedBy: string[];
+}
+
+export interface MissForensics {
+  records: RecordForensics[];
+  /** Ids the reference cited that are companies (UEI/DUNS/CAGE) or dates, left out of every count. */
+  excluded: { entity: string[]; date: string[] };
+  counts: Record<RecordFate, number>;
+  /** For retrieved-but-not-used records: how many each tool retrieved, largest first, with its share. */
+  topTools: { tool: string; records: number; share: number }[];
+}
+
+/**
+ * Per record the reference cites, across ALL candidate runs:
+ *   used               — some run's answer cites it;
+ *   retrieved_not_used — no answer cites it, but some run's tool results contain it;
+ *   unknown_truncated  — no run shows it, but some successful result was cut (it may have been retrieved);
+ *   never_retrieved    — no run shows it and no result was cut.
+ */
+export function missForensics(referenceAnswer: string, runs: ForensicRun[]): MissForensics {
+  const okCalls = runs.flatMap((r) => r.calls.filter((c) => !c.error).map((c) => ({ ...c, run: r.run })));
+  const entities = entityIds(okCalls.map((c) => c.evidence).join('\n'));
+  const excluded = { entity: [] as string[], date: [] as string[] };
+  const cited: string[] = [];
+  for (const id of recordIds(referenceAnswer)) {
+    if (entities.has(id)) excluded.entity.push(id);
+    else if (DATE_LIKE.test(id)) excluded.date.push(id);
+    else cited.push(id);
+  }
+  const answers = runs.map((r) => ({ run: r.run, ids: new Set(recordIds(r.answer)) }));
+  const evidence = okCalls.map((c) => ({ run: c.run, tool: c.tool, text: normId(c.evidence), truncated: !!c.truncated }));
+  const anyCut = evidence.some((e) => e.truncated);
+
+  const records: RecordForensics[] = cited.map((id) => {
+    const usedIn = answers.filter((a) => a.ids.has(id)).map((a) => a.run);
+    const hits = evidence.filter((e) => e.text.includes(id));
+    const retrievedIn = [...new Set(hits.map((h) => h.run))];
+    const retrievedBy = [...new Set(hits.map((h) => h.tool))];
+    const fate: RecordFate = usedIn.length ? 'used' : retrievedIn.length ? 'retrieved_not_used' : anyCut ? 'unknown_truncated' : 'never_retrieved';
+    return { id, fate, usedIn, retrievedIn, retrievedBy };
+  });
+
+  const counts: Record<RecordFate, number> = { used: 0, retrieved_not_used: 0, never_retrieved: 0, unknown_truncated: 0 };
+  for (const r of records) counts[r.fate]++;
+
+  const byTool = new Map<string, number>();
+  const rnu = records.filter((r) => r.fate === 'retrieved_not_used');
+  for (const r of rnu) for (const t of r.retrievedBy) byTool.set(t, (byTool.get(t) ?? 0) + 1);
+  const topTools = [...byTool].map(([tool, n]) => ({ tool, records: n, share: rnu.length ? n / rnu.length : 0 }))
+    .sort((a, b) => b.records - a.records || a.tool.localeCompare(b.tool));
+
+  return { records, excluded, counts, topTools };
+}
+
+/**
+ * The only way to state "the candidate never found <id>". Throws when any run retrieved or cited it, and when a cut
+ * result means it cannot be known. A report that writes "never found" without this check is a T9 trap.
+ */
+export function assertNeverFound(f: MissForensics, id: string): void {
+  const key = normId(id);
+  const r = f.records.find((x) => x.id === key);
+  if (!r) throw new Error(`${id} is not a record the reference cites (excluded or absent): no claim can be made`);
+  if (r.fate === 'used') throw new Error(`${id} was used in run(s) ${r.usedIn.join(', ')}: it was found`);
+  if (r.fate === 'retrieved_not_used') throw new Error(`${id} was retrieved in run(s) ${r.retrievedIn.join(', ')} by ${r.retrievedBy.join(', ')}: found but not used, not "never found"`);
+  if (r.fate === 'unknown_truncated') throw new Error(`${id} is not in the saved evidence, but a result was cut: unknown, not "never found"`);
+}

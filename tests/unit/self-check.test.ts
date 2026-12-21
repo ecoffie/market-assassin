@@ -126,6 +126,11 @@ describe('trap scan', () => {
     expect(Date.now() - t0).toBeLessThan(3000);
   });
 
+  it('T9: an eval or forensics report that states what was never retrieved asks for the results-report checklist', () => {
+    const touched = scanTraps({ 'scripts/eval/app-arm/coverage-diff.mts': ['console.log(`never retrieved ${n}`);'] }).touched.map((t: Trap) => t.id);
+    expect(touched).toContain('T9 summary-claims-unchecked');
+  });
+
   it('trap-ok with a reason accepts a line; tests and docs are not scanned', () => {
     expect(scanTraps({ 'src/lib/a.ts': ['try { x() } catch { return []; } // trap-ok: optional cache, caller refetches'] }).findings).toEqual([]);
     expect(scanTraps({ 'src/lib/a.unit.test.ts': ['try { x() } catch { return []; }'] }).findings).toEqual([]);
