@@ -380,6 +380,8 @@ export async function runResearchLoop(a: {
   let forced: StopReason | null = null;
   /** Harness only: a step cut off at max_tokens with no text gets one final step instead of no answer (re-run 3, r10:R1). */
   let cutOffRetry = false;
+  /** Any research turn: an answer cut off at max_tokens is written once more, whole, with the larger budget (unseen-12 AP-H5/AP-U2). */
+  let rewrite = false;
   /** The turn's tool calls and results, for the harness evidence check (collected only when a harness is set). */
   const harnessCalls: Array<{ tool: string; result_excerpt: string; is_error?: boolean; args?: unknown }> = [];
 
@@ -418,7 +420,9 @@ export async function runResearchLoop(a: {
     try {
       res = await within(a.client.messages.create({
         model: a.model,
-        max_tokens: forceReport ? REPORT_STEP_MAX_TOKENS : STEP_MAX_TOKENS,
+        // A retry after a cut-off step (a rewrite in any research turn, the no-text retry with the harness) writes with the report budget: thinking counts against max_tokens, and at
+        // 16K Haiku's answer was cut at 1,105 characters (unseen-12 AP-H5, 2026-12-21).
+        max_tokens: forceReport || rewrite || (a.harness && cutOffRetry) ? REPORT_STEP_MAX_TOKENS : STEP_MAX_TOKENS,
         // Prompt caching: the system prompt and the tool definitions are the same every step, and the conversation only
         // grows, so each step re-reads the cached prefix (0.1x) instead of paying for it again.
         system: [
@@ -499,6 +503,18 @@ export async function runResearchLoop(a: {
     // Only once something was gathered: a first step cut off with no tool results would be written from nothing.
     if (a.harness && !text && res.stop_reason === 'max_tokens' && !forced && !cutOffRetry && calls > 0 && left() > FINAL_RESERVE_MS) {
       cutOffRetry = true;
+      continue;
+    }
+    // Any model, harness or not: an answer cut off at max_tokens (unseen-12 2026-12-21: AP-H5 at 1,105 characters scored 6 of 12, AP-U2
+    // lost its table and email) is written once more from what was gathered, tools off, with the larger budget. The
+    // cut text is not kept. One extra step per turn at most, and only with time left for it.
+    if (text && res.stop_reason === 'max_tokens' && !cutOffRetry && !rewrite && calls > 0 && left() > FINAL_RESERVE_MS) {
+      rewrite = true;
+      if (!forced) cutOffRetry = true;
+      const again = { type: 'text', text: '[Your answer was cut off at the length limit. Write the whole answer again from what you have gathered, complete and shorter.]' };
+      const last = msgs[msgs.length - 1];
+      if (last?.role === 'user' && Array.isArray(last.content)) last.content.push(again);
+      else msgs.push({ role: 'user', content: [again] });
       continue;
     }
     // A step cut off at max_tokens never runs its (partial) tool call: stop_reason is not 'tool_use'. Its text, if any,
