@@ -240,3 +240,14 @@ describe('recompete detail enrichment never stamps or mis-fills a shared number'
     expect(f).toEqual({ psc_code: null, psc_description: null, description: null });
   });
 });
+
+describe('_ai_hint on a narrowing that excludes every award (P3 from both #3471 reviewers)', () => {
+  it('repeats the disambiguation instead of claiming no award matched', async () => {
+    const r = await getAwardDetail({ piid: SHARED_B, parent_piid: 'NOPE00000' }, { now, fetcher: fakeUsaspending().fetcher, announcedSource: countingSource() });
+    expect(r._meta.incomplete_reason).toBe('narrowing_excluded_all');
+    expect(r._ai_hint?.summary).toBe(r.disambiguation);
+    expect(r._ai_hint?.summary).not.toMatch(/No USASpending award matched/);
+    expect(r._ai_hint?.how_to_use).toMatch(/Never say the award does not exist/);
+    expect(r._ai_hint?.key_caveats.join(' ')).toMatch(/not a confirmed miss/);
+  });
+});

@@ -316,7 +316,7 @@ export async function getAwardDetail(
     result._ai_hint = {
       summary: announced
         ? `${announced.contractors.map((c) => c.name).join('; ') || 'Contractor not stated'} — ${announced.multiple_award ? `shared ceiling ${announced.shared_ceiling_usd != null ? `$${announced.shared_ceiling_usd.toLocaleString()}` : 'not stated'} across all listed contractors` : announced.announced_amount_usd != null ? `$${announced.announced_amount_usd.toLocaleString()}` : 'amount not stated'}, awarded ${announced.announcement_date ?? '(date not stated)'}${announced.contract_number ? ` (${announced.contract_number})` : ''} (announced by DoD; not yet in the federal award record). Present announced_award as the award.${partialSummaryNote}`
-        : undecided
+        : undecided || excludedAll
         ? result.disambiguation!
         : degraded
         ? `USASpending could not be reached for ${piid || rawId || 'this award'} (temporary error) — retry; do NOT state the award doesn't exist.`
@@ -329,6 +329,8 @@ export async function getAwardDetail(
         ? `Present announced_award as the award (announced by DoD; not yet in the federal award record): contractor(s), amount, date, buying command and description. The amount is the value announced on the award date (often a maximum or ceiling), not money obligated. Obligations and parent vehicle are not in this result: do not invent them.${partialUseNote}`
         : undecided
         ? 'List the candidates (recipient, parent vehicle, agency, dates) and ask which one is meant. Never state one candidate\'s figures as the award.'
+        : excludedAll
+        ? 'Say the contract number exists on USAspending but no award fits the filters given; ask which filter to change. Never say the award does not exist.'
         : grounded
         ? 'Cite obligated→ceiling as the prize size, the parent IDV as the gate to compete, and popPotentialEnd as the recompete window. All figures trace to the returned award object.'
         : relatedCount
@@ -343,6 +345,8 @@ export async function getAwardDetail(
               ? [`Partially parsed announcement${partialMissingList ? ` — not stated: ${partialMissingList}` : ''}; state what is not stated rather than asserting unstated fields with full confidence.`]
               : []),
           ]
+        : excludedAll
+        ? ['The contract number matched awards on USAspending; only the filters excluded them. This is not a confirmed miss.']
         : relatedCount
         ? [
             'No award record returned; related_announced_actions are announced by DoD (not yet in the federal award record) and represent modifications or orders referencing this contract only.',
