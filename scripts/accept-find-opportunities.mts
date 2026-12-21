@@ -3,6 +3,8 @@
  * Usage: npx tsx --env-file=.env.local scripts/accept-find-opportunities.mts
  */
 import { findOpportunities } from '../src/lib/opportunities/find-opportunities';
+// Script traffic is not customer demand: it never reaches the coverage gap log.
+import { withoutDemandLogging } from '../src/lib/coverage/log-gap';
 import { creditsFor, isMcpTool, listMcpTools } from '../src/lib/mcp/tool-registry';
 
 const CASES = [
@@ -63,7 +65,7 @@ async function main() {
   const results = [];
   for (const c of CASES) {
     const started = Date.now();
-    const r = await findOpportunities({ ...c.input });
+    const r = await withoutDemandLogging(() => findOpportunities({ ...c.input }));
     const elapsed_ms = Date.now() - started;
     const row = {
       id: c.id,

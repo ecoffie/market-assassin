@@ -15,7 +15,7 @@ const ins = (day: string, kind: string, token: string, reason: string, hits: num
   db.query(`INSERT INTO data_coverage_gaps (day, domain, gap_kind, token, reason, surface, hits) VALUES (${day}, 'forecast', $1, $2, $3, $4, $5)`, [kind, token, reason, surface, hits]);
 
 beforeAll(async () => {
-  await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;`);
+  await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS; CREATE ROLE nobody; CREATE ROLE view_only;`);
   await db.exec(V1);
   await db.exec(V2);
   await db.exec(V2); // idempotent
@@ -96,5 +96,56 @@ describe('v2 migration', () => {
       await expect(db.query(`SELECT purge_coverage_gaps(90)`)).rejects.toThrow(/permission denied/);
       await db.exec(`RESET ROLE`);
     }
+  });
+});
+
+/**
+ * Privileges, executed as each role (Reviewer B nits on #3338). The views are SECURITY INVOKER, so a reader needs its own
+ * grant on data_coverage_gaps: service_role has it (v1); nobody else holds anything on the views or the purge function.
+ */
+describe('v2 privileges', () => {
+  const VIEWS = ['coverage_gap_backlog', 'coverage_gap_rate'];
+  const as = async <T>(role: string, fn: () => Promise<T>): Promise<T> => {
+    await db.exec(`SET ROLE ${role}`);
+    try { return await fn(); } finally { await db.exec('RESET ROLE'); }
+  };
+
+  it('both views are SECURITY INVOKER', async () => {
+    const rows = (await db.query<{ relname: string; reloptions: string[] | null }>(
+      `SELECT relname, reloptions FROM pg_class WHERE relname = ANY($1) ORDER BY relname`, [VIEWS])).rows;
+    expect(rows.map((r) => [r.relname, r.reloptions])).toEqual(VIEWS.map((v) => [v, ['security_invoker=true']]));
+  });
+
+  it('service_role reads both views and executes the purge', async () => {
+    for (const v of VIEWS) {
+      const n = await as('service_role', async () => (await db.query<{ c: number }>(`SELECT COUNT(*)::int AS c FROM ${v}`)).rows[0].c);
+      expect(n).toBeGreaterThan(0);
+    }
+    // A 10-year window deletes nothing here: this proves EXECUTE + DELETE, not retention (covered above).
+    const purged = await as('service_role', async () => (await db.query<{ n: number }>(`SELECT purge_coverage_gaps(3650) AS n`)).rows[0].n);
+    expect(purged).toBe(0);
+  });
+
+  it('PUBLIC, anon and authenticated hold nothing on either view or the purge function', async () => {
+    for (const role of ['anon', 'authenticated', 'nobody']) {
+      for (const v of VIEWS) {
+        await expect(as(role, () => db.query(`SELECT * FROM ${v}`))).rejects.toThrow(/permission denied/);
+      }
+      await expect(as(role, () => db.query(`SELECT purge_coverage_gaps(90)`))).rejects.toThrow(/permission denied/);
+    }
+    const grants = (await db.query<{ role: string; obj: string; ok: boolean }>(`
+      SELECT r AS role, o AS obj, has_table_privilege(r, o, 'SELECT') AS ok FROM unnest($1::text[]) r, unnest($2::text[]) o
+      UNION ALL SELECT r, 'purge', has_function_privilege(r, 'purge_coverage_gaps(integer)', 'EXECUTE') FROM unnest($1::text[]) r
+      ORDER BY 1, 2`, [['anon', 'authenticated', 'nobody', 'service_role'], VIEWS])).rows;
+    expect(grants.filter((g) => g.ok).map((g) => `${g.role}:${g.obj}`)).toEqual([
+      'service_role:coverage_gap_backlog', 'service_role:coverage_gap_rate', 'service_role:purge',
+    ]);
+  });
+
+  it('a grant on the view alone cannot read the log: the view never widens table access', async () => {
+    await db.exec('GRANT SELECT ON coverage_gap_rate TO view_only');
+    try {
+      await expect(as('view_only', () => db.query('SELECT * FROM coverage_gap_rate'))).rejects.toThrow(/permission denied for table data_coverage_gaps/);
+    } finally { await db.exec('REVOKE SELECT ON coverage_gap_rate FROM view_only'); }
   });
 });

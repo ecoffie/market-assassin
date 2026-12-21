@@ -163,3 +163,13 @@ describe('logCoverageGaps — fire-and-forget contract', () => {
     expect(payload.p_token).toBe(REDACTED);
   });
 });
+
+describe('requestGapRows — one indicator row per reason', () => {
+  it('a gap reason that is itself "any" never writes a second "any" row', () => {
+    const rows = requestGapRows('forecast', 'mcp', [{ p_reason: 'any' }, { p_reason: 'unresolved_publisher' }, { p_reason: 'unresolved_publisher' }]);
+    expect(rows.map((r) => r.p_reason)).toEqual(['any', 'unresolved_publisher']);
+  });
+  it('no gap → no indicator rows', () => {
+    expect(requestGapRows('forecast', 'mcp', [])).toEqual([]);
+  });
+});

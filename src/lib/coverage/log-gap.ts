@@ -93,7 +93,8 @@ export function gapIncrements(domain: CoverageDomain, surface: CoverageSurface, 
 export const REQUEST_GAP_KIND = 'request_gap';
 export function requestGapRows(domain: CoverageDomain, surface: CoverageSurface, increments: ReadonlyArray<{ p_reason: string }>) {
   if (!increments.length) return [];
-  const reasons = ['any', ...new Set(increments.map((i) => i.p_reason))];
+  // One Set over everything: a gap reason that is itself 'any' can never write a second 'any' row.
+  const reasons = [...new Set(['any', ...increments.map((i) => i.p_reason)])];
   return reasons.map((reason) => ({ p_domain: domain, p_gap_kind: REQUEST_GAP_KIND, p_token: '*', p_reason: reason, p_surface: surface, p_hits: 1 }));
 }
 

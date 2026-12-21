@@ -1,4 +1,6 @@
 import { findOpportunities } from '../src/lib/opportunities/find-opportunities';
+// Script traffic is not customer demand: it never reaches the coverage gap log.
+import { withoutDemandLogging } from '../src/lib/coverage/log-gap';
 
 async function main() {
   const probes = [
@@ -10,7 +12,7 @@ async function main() {
     { query: 'zzzznonexistentopenphrase', location: 'Florida', advanced: { naics: '541512' }, limit_per_horizon: 5 },
   ];
   for (const p of probes) {
-    const r = await findOpportunities(p as Parameters<typeof findOpportunities>[0]);
+    const r = await withoutDemandLogging(() => findOpportunities(p as Parameters<typeof findOpportunities>[0]));
     console.log(JSON.stringify({
       input: p,
       headline: r.summary.headline,
