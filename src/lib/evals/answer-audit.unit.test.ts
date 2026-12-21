@@ -366,6 +366,37 @@ describe('customerStatus & customerPrograms', () => {
   });
 });
 
+describe('customerStatus: PR #3569 P2 regressions', () => {
+  it('negation modifies only the programme(s) it governs, not a later affirmative predicate', () => {
+    const st = customerStatus('We are not 8(a) certified and are HUBZone certified.')!;
+    expect(st.negated.has('8(a)')).toBe(true);
+    expect(st.held.has('hubzone')).toBe(true);
+    expect(st.negated.has('hubzone')).toBe(false);
+
+    const st2 = customerStatus("We don't have 8(a) status and we're a HUBZone firm.")!;
+    expect([st2.negated.has('8(a)'), st2.held.has('hubzone'), st2.negated.has('hubzone')]).toEqual([true, true, false]);
+
+    // Coordinated negation still covers every programme it names.
+    const both = customerStatus('We are not 8(a) or HUBZone certified.')!;
+    expect(both.negated.has('8(a)') && both.negated.has('hubzone')).toBe(true);
+    expect(both.held.size).toBe(0);
+  });
+
+  it('a later explicit customer correction wins over an earlier assertion (and the reverse)', () => {
+    const off = customerStatus('We are HUBZone certified.\nWe are no longer HUBZone certified.')!;
+    expect(off.negated.has('hubzone')).toBe(true);
+    expect(off.held.has('hubzone')).toBe(false);
+
+    const back = customerStatus('We are not HUBZone certified.\nWe are HUBZone certified now.')!;
+    expect(back.held.has('hubzone')).toBe(true);
+    expect(back.negated.has('hubzone')).toBe(false);
+
+    const large = customerStatus('We are a HUBZone firm.\nWe are a large business.')!;
+    expect(large.held.size).toBe(0);
+    expect(large.negated.has('hubzone')).toBe(true);
+  });
+});
+
 describe('mechanicalCause', () => {
   it('maps objective causes only; unknown/truncated return null', () => {
     expect(mechanicalCause('never_retrieved')).toBe('not_retrieved');
@@ -466,6 +497,17 @@ describe('scorecard & CLI helpers (scripts/eval/app-arm/answer-audit.mts)', () =
     const sUnkRef = scorecard('q', cand, unkRef, 'Q1', 1);
     expect(sUnkRef.refUnknown).toEqual(['W1AB1226F0777']);
     expect(sUnkRef.refTruncated).toEqual([]);
+  });
+
+  it('PR #3569 P2 (scorecard): a reference record supplied in the question or attachment is not "never retrieved" by the candidate', async () => {
+    const { scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const sharedCand = { answer: 'Bid W1AB1226F0101.', tool_calls: cand.tool_calls };
+    const sharedRef = { answer: 'Bid W1AB1226F0101 and W1AB1226F0555 and W1AB1226F0666.', tool_calls: ref.tool_calls };
+    const s = scorecard('Look at W1AB1226F0555 for us.', sharedCand, sharedRef, 'Q9', 1, 'Attached award W1AB1226F0666 history.');
+    const fates = Object.fromEntries(s.missed.map((m) => [m.id, m.fate]));
+    expect(fates).toEqual({ W1AB1226F0555: 'retrieved_not_written', W1AB1226F0666: 'retrieved_not_written' });
+    expect(s.causes.not_retrieved).toBeUndefined();
+    expect(s.causes.retrieved_ignored).toBe(2);
   });
 
   it('probe 13: multi-turn cases (turns and follow_up_of via caseTurns) supply evidence and customer status; attachments stay evidence-only', async () => {

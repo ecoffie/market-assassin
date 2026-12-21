@@ -97,9 +97,14 @@ const PROGRAMS: Record<string, { re: RegExp; implies: string[] }> = {
 const SMALL_SET_ASIDE_RE = /\b(?:total\s+|partial\s+)?small\s+business\s+set[- ]?aside\b|\bset[- ]?aside\s+for\s+small\s+business(?:es)?\b|\bsb\s+set[- ]?aside\b/i;
 const ALL_SMALL_PROGRAMS = ['small', ...Object.keys(PROGRAMS)];
 
+/**
+ * A coordinator that starts a fresh affirmative predicate ("... and are HUBZone certified", "... yet we hold WOSB").
+ * Negation never reaches across it, so it modifies only the programme(s) named before the boundary.
+ */
+const AFFIRMATIVE_BOUNDARY = String.raw`\b(?:and|yet|while|whereas|though|although|plus)\s+(?:we(?:'re|\s+are)|i(?:'m|\s+am)|(?:we|i)\s+(?:have|hold|own|run)|are|am|is|have|hold|own|run)\b`;
 /** Negation within the same clause: explicit negation cue, or direct "non-" prefix (never "non-profit ... WOSB"). */
 const NEGATED = (prog: RegExp) =>
-  new RegExp(String.raw`(?:\b(?:not|no|aren'?t|isn'?t|don'?t|doesn'?t|haven'?t|without|never|lack(?:s|ing)?|ineligible\s+for|graduated\s+from)\b[^.,;:\n]{0,35}|\bnon[- ]?)(?:${prog.source})`, 'i');
+  new RegExp(String.raw`(?:\b(?:not|no|aren'?t|isn'?t|don'?t|doesn'?t|haven'?t|without|never|lack(?:s|ing)?|ineligible\s+for|graduated\s+from)\b(?:(?!${AFFIRMATIVE_BOUNDARY})[^.,;:\n]){0,35}|\bnon[- ]?)(?:${prog.source})`, 'i');
 
 /** Sentence carries a first-person / company-identity cue rather than merely asking about a government program. */
 const SELF_IDENTITY = /\b(?:i(?:'m| am| own| run| hold| have| don'?t| do not| am not)|we(?:'re| are| own| run| hold| have| don'?t| do not| aren'?t| haven'?t| lack| graduated)|(?:my|our)\s+(?:company|firm|business|shop|team|org(?:anization)?)|as\s+an?\s+(?:[\w()/-]+\s+){0,4}(?:8\s?\(a\)|hub\s?zone|edwosb|wosb|sdvosb|vosb|small\s+business|large\s+business|women[- ]owned|veteran[- ]owned|service[- ]disabled|economically\s+disadvantaged))\b/i;
@@ -140,6 +145,10 @@ export function customerStatus(question: string): CustomerStatus | null {
   const negated = new Set<string>();
   let named = false;
 
+  /** Statements are applied in order, so a later explicit statement about a programme replaces an earlier one. */
+  const hold = (k: string) => { held.add(k); negated.delete(k); };
+  const negate = (k: string) => { negated.add(k); held.delete(k); };
+
   for (const rawSentence of question.split(/[.!?\n]+/)) {
     const sentence = rawSentence.trim();
     if (!sentence || !SELF_IDENTITY.test(sentence)) continue;
@@ -152,30 +161,29 @@ export function customerStatus(question: string): CustomerStatus | null {
         if (!ownMentionIn(work, p.re)) continue;
         named = true;
         if (NEGATED(p.re).test(work)) {
-          negated.add(k);
+          negate(k);
           if (k === 'edwosb') work = work.replace(/\beconomically disadvantaged women(?:[- ]owned)?/gi, ' ');
           if (k === 'sdvosb') work = work.replace(/\bservice[- ]disabled veteran(?:[- ]owned)?/gi, ' ');
           continue;
         }
-        held.add(k);
-        for (const x of p.implies) held.add(x);
+        hold(k);
+        for (const x of p.implies) hold(x);
       }
       if (ownMentionIn(clause, /\bsmall business\b/i)) {
         named = true;
         if (NEGATED(/\bsmall business\b/i).test(clause)) {
-          for (const p of ALL_SMALL_PROGRAMS) negated.add(p);
+          for (const p of ALL_SMALL_PROGRAMS) negate(p);
         } else {
-          held.add('small');
+          hold('small');
         }
       }
       if (SELF_LARGE.test(clause) && !NEGATED(/\b(?:large business|other than small)\b/i).test(clause)) {
         named = true;
-        for (const p of ALL_SMALL_PROGRAMS) negated.add(p);
+        for (const p of ALL_SMALL_PROGRAMS) negate(p);
       }
     }
   }
 
-  for (const k of held) negated.delete(k);
   return named ? { held, negated } : null;
 }
 
