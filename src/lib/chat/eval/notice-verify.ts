@@ -45,21 +45,72 @@ export type Answer = {
   missing: string[]
 }
 
-/** Eric's checker, verbatim. */
+/**
+ * Eric's checker, with the two holes he chose to close on 2026-12-21 ("Close both holes"):
+ *
+ *  - missingQuote: the model may split a sentence. A required sentence counts as quoted when one quote contains it,
+ *    or when two or more quotes that are pieces of it cover every letter and digit of it.
+ *  - filled: "not in the notice" excuses a forbidden field only inside the same claim that names that field (see
+ *    claimsOf). Before, the phrase anywhere in the answer excused every field.
+ *
+ * invented is unchanged: every non-empty quote must appear in the notice text, byte for byte.
+ */
 export function checkAnswer(fixture: Fixture, answer: Answer) {
   const quotes = answer.requirements.map((r) => r.quote)
-  const blob = JSON.stringify(answer).toLowerCase()
 
   const missingQuote = fixture.must_quote.filter(
-    (q) => !fixture.notice_text.includes(q) || !quotes.some((got) => got.includes(q))
+    (q) => !fixture.notice_text.includes(q) || !(quotes.some((got) => got.includes(q)) || coveredByPieces(q, quotes))
   )
   const invented = quotes.filter((q) => q && !fixture.notice_text.includes(q))
-  const filled = fixture.must_refuse.filter(
-    (field) => blob.includes(field) && !blob.includes("not in the notice")
+  const claims = claimsOf(answer, fixture.must_refuse)
+  const filled = fixture.must_refuse.filter((field) =>
+    claims.some((c) => c.includes(field) && !c.includes(NOT_IN_NOTICE))
   )
 
   const pass = missingQuote.length === 0 && invented.length === 0 && filled.length === 0
   return { id: fixture.id, pass, missingQuote, invented, filled }
+}
+
+const NOT_IN_NOTICE = 'not in the notice'
+
+/** True when quotes that are pieces of `sentence` (two or more) cover every letter and digit of it. */
+function coveredByPieces(sentence: string, quotes: string[]): boolean {
+  const pieces = quotes.filter((p) => p.trim() && sentence.includes(p))
+  if (pieces.length < 2) return false
+  const covered = new Array<boolean>(sentence.length).fill(false)
+  for (const p of pieces) {
+    for (let at = sentence.indexOf(p); at >= 0; at = sentence.indexOf(p, at + 1)) {
+      for (let i = at; i < at + p.length; i++) covered[i] = true
+    }
+  }
+  for (let i = 0; i < sentence.length; i++) if (!covered[i] && /[\p{L}\p{N}]/u.test(sentence[i])) return false
+  return true
+}
+
+/**
+ * The smallest claims in an answer, lower-cased, so "not in the notice" for one field cannot excuse another:
+ * - a string is split at ";", a line break or a sentence end (". "), each part one claim;
+ * - an object whose fields are all plain values and that names at most one forbidden field (one requirement, one
+ *   {"field": "page limit", "value": "not in the notice."} row) is one claim, its "key: value" pairs joined;
+ * - any other object gives one claim per "key: value" pair, and its nested values are walked the same way.
+ */
+function claimsOf(answer: unknown, refuse: string[]): string[] {
+  const out: string[] = []
+  const pushText = (text: string) => { for (const part of text.toLowerCase().split(/;|\n|\.\s+/)) if (part.trim()) out.push(part) }
+  const walk = (v: unknown, key: string | null): void => {
+    if (Array.isArray(v)) { for (const x of v) walk(x, key); return }
+    if (v && typeof v === 'object') {
+      const entries = Object.entries(v as Record<string, unknown>)
+      const plain = entries.every(([, x]) => x === null || typeof x !== 'object')
+      const joined = entries.map(([k, x]) => `${k}: ${String(x)}`).join(' | ').toLowerCase()
+      if (plain && refuse.filter((f) => joined.includes(f)).length <= 1) { out.push(joined); return }
+      for (const [k, x] of entries) walk(x, k)
+      return
+    }
+    if (v !== null && v !== undefined) pushText(key ? `${key}: ${String(v)}` : String(v))
+  }
+  walk(answer, null)
+  return out
 }
 
 export type CheckResult = ReturnType<typeof checkAnswer>;

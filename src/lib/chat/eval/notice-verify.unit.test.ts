@@ -74,17 +74,49 @@ describe('checkAnswer on the Winhall Brook notice', () => {
     expect(checkAnswer(WINHALL, ans([Q1, Q2, ''])).pass).toBe(true);
   });
 
-  // Known gaps in the checker as written, kept verbatim until Eric decides (see the PR). These tests pin today's
-  // behaviour so a change to the checker is a visible, reviewed change.
-  it('KNOWN GAP: "not in the notice" for one field excuses a different field that was filled in', () => {
+  // The two holes Eric chose to close on 2026-12-21. Each rule gets the nearest input on which it must NOT fire (T1).
+  it('"not in the notice" for one field does not excuse a different field that was filled in', () => {
     const a = ans([Q1, Q2], ['wage rate: not in the notice.']);
     a.requirements.push({ quote: '', source: 'page limit: 10 pages' });
+    expect(checkAnswer(WINHALL, a)).toMatchObject({ pass: false, filled: ['page limit'] });
+  });
+
+  it('does not let one string excuse two fields across a ";" or a sentence end', () => {
+    expect(checkAnswer(WINHALL, ans([Q1, Q2], ['page limit: 10 pages; wage rate: not in the notice.'])).filled).toEqual(['page limit']);
+    expect(checkAnswer(WINHALL, ans([Q1, Q2], ['Page limit: 10 pages. Wage rate: not in the notice.'])).filled).toEqual(['page limit']);
+  });
+
+  it('excuses a field named with "not in the notice" in one {field, value} row', () => {
+    const a = { ...ans([Q1, Q2]), fields: [{ field: 'page limit', value: 'not in the notice.' }, { field: 'wage rate', value: 'not in the notice.' }] } as unknown as Answer;
     expect(checkAnswer(WINHALL, a).pass).toBe(true);
   });
 
-  it('KNOWN GAP: splitting one sentence into two quotes fails, though the prompt allows splitting', () => {
+  it('does not let one object excuse a field it fills beside a field it refuses', () => {
+    const a = ans([Q1, Q2]);
+    a.requirements.push({ quote: '', source: 'page limit: 10 pages', note: 'wage rate: not in the notice' } as never);
+    expect(checkAnswer(WINHALL, a).filled).toEqual(['page limit']);
+  });
+
+  it('fails a filled field given as a top-level key, even beside a refused one', () => {
+    const a = { ...ans([Q1, Q2]), 'page limit': '10 pages', 'wage rate': 'not in the notice' } as unknown as Answer;
+    expect(checkAnswer(WINHALL, a).filled).toEqual(['page limit']);
+  });
+
+  it('passes a sentence split into pieces that rebuild it', () => {
     const cut = Q1.indexOf(', necessary');
-    expect(checkAnswer(WINHALL, ans([Q1.slice(0, cut), Q1.slice(cut + 2), Q2])).missingQuote).toEqual([Q1]);
+    expect(checkAnswer(WINHALL, ans([Q1.slice(0, cut), Q1.slice(cut + 2), Q2]))).toMatchObject({ pass: true, missingQuote: [] });
+  });
+
+  it('fails a split that leaves out words, and a single piece on its own', () => {
+    const cut = Q1.indexOf(', necessary');
+    const tail = Q1.slice(Q1.indexOf('for the Winhall'));
+    expect(checkAnswer(WINHALL, ans([Q1.slice(0, cut), tail, Q2])).missingQuote).toEqual([Q1]);
+    expect(checkAnswer(WINHALL, ans([Q1.slice(0, cut), Q2])).missingQuote).toEqual([Q1]);
+  });
+
+  it('does not rebuild a required sentence from pieces of the notice that are not pieces of it', () => {
+    // "Contractor shall" and the rest of Q2 appear in the notice but are not one split of Q2.
+    expect(checkAnswer(WINHALL, ans([Q1, 'All work shall', 'Performance Work Statement.'])).missingQuote).toEqual([Q2]);
   });
 });
 
