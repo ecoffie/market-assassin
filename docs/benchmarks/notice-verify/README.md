@@ -4,7 +4,7 @@ Does a model list only the requirements a notice states, quoting each one unchan
 answer. A checker does. A failure that happens twice becomes a fixture, not a longer prompt.
 
 The rules (prompt, fixture format, checker, frozen checker cases, who calls it) are the skill:
-`.claude/skills/notice-verify/SKILL.md`. This page is the procedure for running it.
+`.claude/skills/notice-verify/SKILL.md` (planned) in its own PR, stacked on #3553. This page is the procedure for running it.
 
 - Code: `src/lib/chat/eval/notice-verify.ts` (next to the Ask Mindy eval judge). One prompt, one parser
   (`parseAnswer`), one fixture validator (`validateFixture` / `fixtureProblems`), one checker (`checkAnswer`).
