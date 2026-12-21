@@ -131,16 +131,50 @@ export function missForensics(referenceAnswer: string, runs: ForensicRun[], opts
     return { id, fate, usedIn, retrievedIn, retrievedBy };
   });
 
+  return { records, excluded, ...tally(records) };
+}
+
+/** Strongest evidence first: a run that used or retrieved a record outranks one that did not see it. */
+export const FATE_RANK: Record<RecordFate, number> = { never_retrieved: 0, unknown_truncated: 1, retrieved_not_used: 2, used: 3 };
+
+function tally(records: RecordForensics[]): Pick<MissForensics, 'counts' | 'topTools'> {
   const counts: Record<RecordFate, number> = { used: 0, retrieved_not_used: 0, never_retrieved: 0, unknown_truncated: 0 };
   for (const r of records) counts[r.fate]++;
-
   const byTool = new Map<string, number>();
   const rnu = records.filter((r) => r.fate === 'retrieved_not_used');
   for (const r of rnu) for (const t of r.retrievedBy) byTool.set(t, (byTool.get(t) ?? 0) + 1);
   const topTools = [...byTool].map(([tool, n]) => ({ tool, records: n, share: rnu.length ? n / rnu.length : 0 }))
     .sort((a, b) => b.records - a.records || a.tool.localeCompare(b.tool));
+  return { counts, topTools };
+}
 
-  return { records, excluded, counts, topTools };
+/**
+ * One record per id across several questions (Codex on #3547): a contract used under AP1 and absent under AP2 is ONE
+ * record, used, never also "never retrieved". Keeps the strongest fate; runs and tools are unioned and prefixed with
+ * the question (`AP1:r1`). Excluded ids are de-duplicated too.
+ */
+export function mergeAcrossQuestions(parts: Array<{ id: string; forensics: MissForensics }>): MissForensics {
+  const byId = new Map<string, RecordForensics>();
+  const entity = new Set<string>();
+  const date = new Set<string>();
+  for (const { id: q, forensics: f } of parts) {
+    f.excluded.entity.forEach((x) => entity.add(x));
+    f.excluded.date.forEach((x) => date.add(x));
+    for (const r of f.records) {
+      const prev = byId.get(r.id);
+      const scoped = { ...r, usedIn: r.usedIn.map((x) => `${q}:${x}`), retrievedIn: r.retrievedIn.map((x) => `${q}:${x}`) };
+      if (!prev) { byId.set(r.id, scoped); continue; }
+      byId.set(r.id, {
+        id: r.id,
+        fate: FATE_RANK[r.fate] > FATE_RANK[prev.fate] ? r.fate : prev.fate,
+        usedIn: [...prev.usedIn, ...scoped.usedIn],
+        retrievedIn: [...prev.retrievedIn, ...scoped.retrievedIn],
+        retrievedBy: [...new Set([...prev.retrievedBy, ...r.retrievedBy])],
+      });
+    }
+  }
+  const records = [...byId.values()];
+  return { records, excluded: { entity: [...entity], date: [...date] }, ...tally(records) };
 }
 
 /**

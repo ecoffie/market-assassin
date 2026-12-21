@@ -9,7 +9,7 @@
  * Pure: the caller passes the summary text and the data (records from missForensics, shares from its own table).
  */
 import type { RecordFate } from './miss-forensics';
-import { normId, recordIds } from './miss-forensics';
+import { FATE_RANK, normId, recordIds } from './miss-forensics';
 
 export interface ReportData {
   /** Per record, its fate across ALL runs (missForensics().records, merged over questions). */
@@ -23,9 +23,6 @@ export interface LintIssue {
   message: string;
   sentence?: string;
 }
-
-/** Strongest evidence first: a run that used or retrieved a record outranks one that did not see it. */
-const FATE_RANK: Record<RecordFate, number> = { never_retrieved: 0, unknown_truncated: 1, retrieved_not_used: 2, used: 3 };
 
 /**
  * Units to check: sentences, with a list under a heading line ("Never retrieved in any run:" then "- 36C24823P0010")

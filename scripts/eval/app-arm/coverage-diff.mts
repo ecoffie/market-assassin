@@ -18,7 +18,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { continuationV2, requirementsForV2, statusV2, type ToolCallEvidence } from '../../../src/lib/ask-mindy/harness/requirements';
-import { idTokens, missForensics, recordIds as libRecordIds, type ForensicRun, type MissForensics } from '../../../src/lib/evals/miss-forensics';
+import { idTokens, mergeAcrossQuestions, missForensics, recordIds as libRecordIds, type ForensicRun, type MissForensics } from '../../../src/lib/evals/miss-forensics';
 
 interface Call { tool: string; args?: Record<string, unknown>; tool_error?: boolean; result_excerpt?: string; truncated?: boolean }
 interface Trace { answer?: string; tool_calls?: Call[]; error?: string | null }
@@ -134,20 +134,16 @@ function main(argv: string[]): number {
     if (qRuns.length && qReference.trim()) acrossRuns.push({ id: p.id, forensics: missForensics(qReference, qRuns, { referenceEvidence: qRefEvidence }) });
   }
   if (argv.includes('--json')) { // report_data: the input scripts/eval/report-lint.mts checks a written summary against (T9).
-    const report_data = { records: acrossRuns.flatMap((q) => q.forensics.records.map((r) => ({ id: r.id, fate: r.fate, question: q.id }))) };
+    const report_data = { records: mergeAcrossQuestions(acrossRuns).records.map((r) => ({ id: r.id, fate: r.fate })) };
     console.log(JSON.stringify({ candidate, reference, totals, across_runs: acrossRuns, report_data, skipped, rows }, null, 1)); return 0; }
   console.log(`\n${totals.pairs} pairs. Per-run labels SUMMED over run pairs (one record can count once per run; not a record count): not retrieved in that run ${totals.never_retrieved}, retrieved but not written ${totals.retrieved_not_written}, in both answers ${totals.in_both_answers}, unknown (evidence cut in the trace) ${totals.unknown_truncated}.`);
-  const agg = { used: 0, retrieved_not_used: 0, never_retrieved: 0, unknown_truncated: 0, entity: 0, date: 0 };
-  const tools = new Map<string, number>();
-  for (const q of acrossRuns) {
-    for (const [k, v] of Object.entries(q.forensics.counts)) agg[k as keyof typeof agg] += v;
-    agg.entity += q.forensics.excluded.entity.length; agg.date += q.forensics.excluded.date.length;
-    for (const t of q.forensics.topTools) tools.set(t.tool, (tools.get(t.tool) ?? 0) + t.records);
-  }
-  console.log(`Per record across runs (the numbers to report): used ${agg.used}, retrieved but never used ${agg.retrieved_not_used}, never retrieved in ANY run ${agg.never_retrieved}, unknown (cut) ${agg.unknown_truncated}. Excluded from counts: ${agg.entity} company ids (UEI/DUNS/CAGE), ${agg.date} dates.`);
+  // One record per id across questions AND runs, strongest fate wins (Codex on #3547): these are the numbers to report.
+  const all = mergeAcrossQuestions(acrossRuns);
+  const c = all.counts;
+  console.log(`Per distinct record across all questions and runs (the numbers to report): used ${c.used}, retrieved but never used ${c.retrieved_not_used}, never retrieved in ANY run ${c.never_retrieved}, unknown (cut) ${c.unknown_truncated}. Excluded from counts: ${all.excluded.entity.length} company ids (UEI/DUNS/CAGE), ${all.excluded.date.length} dates.`);
   // Share of the retrieved-but-never-used RECORDS each tool returned: one record from two tools counts for both, so
-  // shares can add up past 100% (Codex on #3547; same denominator as missForensics().topTools).
-  if (agg.retrieved_not_used) console.log(`Retrieved-but-never-used by tool (share of the ${agg.retrieved_not_used} records; a record two tools returned counts for both): ${[...tools].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t} ${n} (${Math.round((100 * n) / agg.retrieved_not_used)}%)`).join(', ')}`);
+  // shares can add up past 100% (Codex on #3547; the same denominator as missForensics().topTools).
+  if (c.retrieved_not_used) console.log(`Retrieved-but-never-used by tool (share of the ${c.retrieved_not_used} records; a record two tools returned counts for both): ${all.topTools.map((t) => `${t.tool} ${t.records} (${Math.round(100 * t.share)}%)`).join(', ')}`);
   if (skipped.length) console.log(`Skipped ${skipped.length} pair(s), not counted: ${skipped.join('; ')}`);
   console.log(`Current harness would send a continuation on ${totals.continued}/${totals.pairs} of ${candidate}'s saved runs.`);
   return 0;

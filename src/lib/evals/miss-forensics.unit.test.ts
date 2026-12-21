@@ -3,7 +3,7 @@
  * Tampa VA janitorial contract was reported as "never found" by Haiku when one run had retrieved it and dropped it.
  */
 import { describe, expect, it } from 'vitest';
-import { assertNeverFound, entityIds, missForensics, recordIds, type ForensicRun } from './miss-forensics';
+import { assertNeverFound, entityIds, mergeAcrossQuestions, missForensics, recordIds, type ForensicRun } from './miss-forensics';
 
 const TAMPA = '36C24823P0010';
 const reference = `Recompete the Tampa VA janitorial order ${TAMPA} (incumbent UEI ZCCVJNG4D9R3) before FY2026Q3; also bid W9126G27RA009 and 80SSC027K0001.`;
@@ -100,5 +100,15 @@ describe('missForensics', () => {
 
   it('with no candidate run, nothing can be called never retrieved (Neon on #3547)', () => {
     expect(() => missForensics(reference, [])).toThrow(/at least one candidate run/);
+  });
+  it('mergeAcrossQuestions: a contract used under AP1 and absent under AP2 is one used record (Codex on #3547)', () => {
+    const ap1 = missForensics('Bid W9126G27RA009.', [{ run: 'r1', answer: 'Bid W9126G27RA009.', calls: [] }]);
+    const ap2 = missForensics('Bid W9126G27RA009 and 80SSC027K0001.', [{ run: 'r1', answer: '', calls: [{ tool: 'get_expiring_contracts', evidence: '{"piid":"80SSC027K0001"}' }] }]);
+    for (const parts of [[{ id: 'AP1', forensics: ap1 }, { id: 'AP2', forensics: ap2 }], [{ id: 'AP2', forensics: ap2 }, { id: 'AP1', forensics: ap1 }]]) {
+      const all = mergeAcrossQuestions(parts);
+      expect(all.counts).toEqual({ used: 1, retrieved_not_used: 1, never_retrieved: 0, unknown_truncated: 0 });
+      expect(all.records.find((r) => r.id === 'W9126G27RA009')!.usedIn).toEqual(['AP1:r1']);
+      expect(all.topTools).toEqual([{ tool: 'get_expiring_contracts', records: 1, share: 1 }]);
+    }
   });
 });
