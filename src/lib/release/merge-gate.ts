@@ -554,6 +554,13 @@ export function reviewerHeaderVerdict(body: string, headSha: string): { role: 'A
 }
 
 const BLOCK_VERDICT = /^[*_`\s]*verdict[*_`\s]*[:—–-]+[*_`\s]*(PASS WITH NITS|PASS|FAIL|NEEDS\s+CHANGES|NEEDS\s+WORK|CHANGES\s+REQUESTED|ISSUES\s+FOUND)(?![\w-])/i;
+/**
+ * What may follow a block-form PASS / PASS WITH NITS on the verdict line: formatting wrappers, one optional sha
+ * (`@<sha>`, `at <sha>`, `(<sha>)`, backticks fine) and a full stop. Anything else ("PASS after the P1 is fixed; do not
+ * merge yet", "PASS with conditions") is a conditional or withheld approval, not a PASS, and never supersedes an earlier
+ * negative verdict. A negative word needs no such check: it blocks whatever follows it.
+ */
+const BLOCK_PASS_TAIL = /^[*_`\s]*(?:(?:@|at\s+)`?[0-9a-f]{7,40}`?|\(`?[0-9a-f]{7,40}`?\))?[*_`\s]*\.?[*_`\s]*$/i;
 const BLOCK_SHA_LINE = /^[*_`\s]*(?:reviewed\s+sha|head\s+sha|head|sha|commit)[*_`\s]*[:—–-]/i;
 
 /**
@@ -572,11 +579,14 @@ function blockVerdict(heading: string, rest: string[], headSha: string): { role:
   }
   const vAt = block.findIndex((l) => BLOCK_VERDICT.test(l));
   if (vAt < 0) return null;
-  const verdict = BLOCK_VERDICT.exec(block[vAt]!)![1]!.toUpperCase().replace(/\s+/g, ' ');
+  const found = BLOCK_VERDICT.exec(block[vAt]!)!;
+  const verdict = found[1]!.toUpperCase().replace(/\s+/g, ' ');
+  const affirmative = verdict === 'PASS' || verdict === 'PASS WITH NITS';
+  if (affirmative && !BLOCK_PASS_TAIL.test(block[vAt]!.slice(found[0].length))) return null;
   const head = headSha.toLowerCase();
   const names = (l: string) => (l.match(/(?<![0-9a-f])[0-9a-f]{7,40}(?![0-9a-f])/gi) ?? []).some((t) => head.startsWith(t.toLowerCase()));
   if (!names(block[vAt]!) && !block.some((l) => BLOCK_SHA_LINE.test(l) && names(l))) return null;
-  return { role: h[1]!.toUpperCase() as 'A' | 'B', description: h[2] ?? '', verdict: verdict === 'PASS' || verdict === 'PASS WITH NITS' ? 'PASS' : 'FAIL', strict: false, blockForm: true };
+  return { role: h[1]!.toUpperCase() as 'A' | 'B', description: h[2] ?? '', verdict: affirmative ? 'PASS' : 'FAIL', strict: false, blockForm: true };
 }
 
 const NOT_WORD = '(?![\\w-])';

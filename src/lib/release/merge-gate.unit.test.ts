@@ -1206,6 +1206,37 @@ describe('a negative reviewer verdict blocks at every tier (#3537, #3577)', () =
     }
   });
 
+  it('a conditional or withheld block-form PASS never supersedes an earlier negative verdict (Codex P2 on #3589)', () => {
+    const negative = maxSays(MAX_3577, '2025-06-21T19:50:31Z');
+    const later = (line: string) => maxSays(`## Independent review (Max)\n\n**Verdict:** ${line} (\`${H3577}\`)\n\n### Notes`, '2025-06-21T20:30:00Z');
+    for (const line of [
+      'PASS after the blocking P1 is fixed; do not merge yet',
+      'PASS once the P1 is fixed',
+      'PASS with conditions',
+      'PASS WITH NITS, but do not merge yet',
+      'PASS - pending the fix',
+      'PASS (do not merge)',
+      'PASS, however a P1 remains',
+    ]) {
+      const body = `## Independent review (Max)\n\n**Verdict:** ${line}\n**Reviewed SHA:** \`${H3577}\`\n`;
+      expect(reviewerHeaderVerdict(body, H3577), line).toBeNull();
+      expect(gate({ files: docs, headSha: H3577, reviews: [negative, maxSays(body, '2025-06-21T20:30:00Z')] }).pass, line).toBe(false);
+      expect(gate({ files: docs, headSha: H3577, reviews: [negative, later(line)] }).pass, `${line} (sha on the verdict line)`).toBe(false);
+    }
+  });
+
+  it('an unqualified block-form PASS / PASS WITH NITS still supersedes, with formatting and sha suffixes', () => {
+    const negative = maxSays(MAX_3577, '2025-06-21T19:50:31Z');
+    for (const line of [
+      'PASS', 'PASS WITH NITS', '**PASS**', '`PASS`', 'PASS.', 'PASS  ',
+      `PASS @${H3577}`, `PASS at ${H3577}`, `PASS (${H3577})`, `PASS (\`${H3577}\`)`, `**PASS** at \`${H3577}\``, `PASS WITH NITS @${H3577.slice(0, 9)}`,
+    ]) {
+      const body = `## Independent review (Max)\n\n**Verdict:** ${line}\n**Reviewed SHA:** \`${H3577}\`\n`;
+      expect(reviewerHeaderVerdict(body, H3577), line).toMatchObject({ verdict: 'PASS', blockForm: true });
+      expect(gate({ files: docs, headSha: H3577, reviews: [negative, maxSays(body, '2025-06-21T20:30:00Z')] }).pass, line).toBe(true);
+    }
+  });
+
   it('a block-form PASS never earns family credit at HIGH', () => {
     const blockPass = reviewer({ text: `## Reviewer B (Gemini 4 Neon)\n\n**Verdict:** PASS\n**Head SHA:** \`${HEAD}\`` });
     expect(gate({ files: ['package.json'], reviews: [reviewerA(), blockPass] }).pass).toBe(false);
