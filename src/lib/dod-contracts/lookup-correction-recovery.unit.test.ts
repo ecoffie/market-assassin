@@ -110,6 +110,27 @@ describe('P2-2: "announced on <date>, for <Firm>," corrections and the day scan'
   });
 });
 
+describe('number recovery still honours the firm the notice names (Codex P2 on #3364, head f6f6a68a2)', () => {
+  it('looked up by the CORRECTED number, Boeing\'s notice never renames Theta Marine\'s C7001', async () => {
+    const theta = row({ id: 'th', contractors: [{ name: 'Theta Marine Inc.', location: null, small_business: null }] });
+    const fix = noteRow('fx', '2025-10-20', 'CORRECTION: The contract announced on Oct. 14, 2025, for The Boeing Co., St. Louis, Missouri (N00024-26-C-7001), was announced with the incorrect contract number. The correct contract number is N00024-26-C-7002.');
+    const src = byNumber({ N0002426C7001: [theta] }, { fixes: [fix] });
+    const res = await lookupAnnouncedByContractNumber(src, 'N0002426C7002');
+    if (res.state !== 'found') throw new Error(res.state);
+    expect(res.awards).toHaveLength(0);
+    expect(res.unmatched_corrections).toHaveLength(1);
+  });
+
+  it('the named firm\'s own award under the old number is still recovered by number', async () => {
+    const boeing = row({ id: 'bo', contractors: [{ name: 'The Boeing Co.', location: 'St. Louis, Missouri', small_business: false }] });
+    const fix = noteRow('fx', '2025-10-20', 'CORRECTION: The contract announced on Oct. 14, 2025, for The Boeing Co., St. Louis, Missouri (N00024-26-C-7001), was announced with the incorrect contract number. The correct contract number is N00024-26-C-7002.');
+    const res = await lookupAnnouncedByContractNumber(byNumber({ N0002426C7001: [boeing] }, { fixes: [fix] }), 'N0002426C7002');
+    if (res.state !== 'found') throw new Error(res.state);
+    expect(res.awards[0]?.contract_numbers).toContain('N00024-26-C-7002');
+    expect(res.awards[0]?.corrections).toHaveLength(1);
+  });
+});
+
 describe('P2-3: the parent vehicle is never the replaced contract number', () => {
   const TEXT = 'CORRECTION: The $4,000,000 order against contract N00024-21-D-4312 (N00024-26-F-7001) announced on Oct. 14, 2025, to Acme Ship Repair Inc., Norfolk, Virginia, was announced with the incorrect contract number. The correct contract number is N00024-26-F-7002.';
 

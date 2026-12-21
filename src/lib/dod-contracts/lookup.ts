@@ -416,7 +416,9 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
           // By number, never a full-day scan: a busy day exceeds the search's 50-row page and truncates (Trap T2).
           const byNumber = await source.byContractNumbers(contractNumberCandidates(replaced), 25);
           const named = collapseReposts(byNumber.filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward)).filter(isOriginal);
-          original = c.original_announcement_date ? named.filter(onOriginalDate) : named;
+          // Retrieval is by number; acceptance still honours what the notice states (its date and its firm), so a reused
+          // number never pulls in another firm's announcement (Codex P2).
+          original = named.filter((a) => (!c.original_announcement_date || onOriginalDate(a)) && byFirm(a));
         } else if (c.original_announcement_date && firm.length >= 3) {
           original = (await source.search({ date_from: c.original_announcement_date, date_to: c.original_announcement_date, contractor: firm }, 50))
             .filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward).filter(isOriginal);
