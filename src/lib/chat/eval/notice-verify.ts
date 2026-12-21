@@ -15,6 +15,7 @@
  *      never $0). No percentage until the checker has run on at least 10 frozen notices.
  */
 import { costOf, isPriced, normalizeUsage, recordLlmUsage, type TokenUsage } from '@/lib/llm/usage-cost';
+import type { CostSource } from '@/lib/evals/extraction/score';
 
 export const MIN_NOTICES_FOR_RATE = 10;
 export const MIN_NOTICES_FOR_MUST_REFUSE = 2;
@@ -548,11 +549,130 @@ export type RunRow = {
   pass: boolean | null;
   /** USD; null = unknown. */
   cost_usd: number | null;
+  /** Where `cost_usd` came from when known: provider-billed `usage.cost` or estimated from static prices. */
+  cost_source?: CostSource;
+  /** Provider response/generation id (e.g. OpenRouter `gen-...`), for post-hoc billing verification. */
+  generation_id?: string;
   input_tokens: number | null;
   output_tokens: number | null;
   check?: NoticeCheckResult;
   error?: string;
 };
+
+export type GenerationBillingCheck = {
+  fixture_id: string;
+  model: string;
+  generation_id: string | null;
+  reported_cost_usd: number | null;
+  billed_cost_usd: number | null;
+  provider_name?: string;
+  error?: string;
+};
+
+export type SpendReconciliation = {
+  status: 'reconciled' | 'mismatch' | 'unavailable';
+  total_calls: number;
+  reported_cost_usd: number;
+  /** Sum of server-side billed costs when EVERY call was verified; null otherwise (unknown is never 0). */
+  billed_cost_usd: number | null;
+  /** `reported_cost_usd - billed_cost_usd`; null when `billed_cost_usd` is null or any call has unknown reported cost. */
+  diff_usd: number | null;
+  verified_generation_calls: number;
+  cost_unknown_calls: number;
+  provider_cost_calls: number;
+  estimated_cost_calls: number;
+  generations: GenerationBillingCheck[];
+  note?: string;
+};
+
+const RECONCILE_EPSILON_USD = 1e-6;
+const finiteNonNeg = (v: number | null | undefined): number | null =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+
+/**
+ * Reconcile a live run's per-call reported costs against server-side per-generation billing records
+ * (e.g. OpenRouter `GET /api/v1/generation?id=<gen_id>`). Every call must be verified for `billed_cost_usd` and
+ * `diff_usd` to be non-null; a difference above $0.000001 is reported as `mismatch`, never `reconciled`.
+ */
+export function reconcileSpend(
+  rows: ReadonlyArray<Pick<RunRow, 'fixture_id' | 'model' | 'cost_usd' | 'cost_source' | 'generation_id'>>,
+  checks: ReadonlyArray<{ billed_cost_usd: number | null; provider_name?: string; error?: string }>,
+): SpendReconciliation {
+  const reported = Number(rows.reduce((s, r) => s + (finiteNonNeg(r.cost_usd) ?? 0), 0).toFixed(9)); // zero-ok: unknown costs are counted in cost_unknown_calls and block reconciliation
+  const costUnknownCalls = rows.filter((r) => finiteNonNeg(r.cost_usd) === null).length;
+  const providerCostCalls = rows.filter((r) => finiteNonNeg(r.cost_usd) !== null && r.cost_source === 'provider').length;
+  const estimatedCostCalls = rows.filter((r) => finiteNonNeg(r.cost_usd) !== null && r.cost_source === 'estimated').length;
+
+  const generations: GenerationBillingCheck[] = rows.map((r, i) => {
+    const c = checks[i];
+    const genId = typeof r.generation_id === 'string' && r.generation_id.trim() ? r.generation_id.trim() : null;
+    const billed = finiteNonNeg(c?.billed_cost_usd);
+    const err = billed === null ? (c?.error ?? (genId ? 'billing record unavailable' : 'missing generation_id')) : undefined;
+    return {
+      fixture_id: r.fixture_id,
+      model: r.model,
+      generation_id: genId,
+      reported_cost_usd: finiteNonNeg(r.cost_usd),
+      billed_cost_usd: billed,
+      ...(c?.provider_name ? { provider_name: c.provider_name } : {}),
+      ...(err ? { error: err } : {}),
+    };
+  });
+
+  const verifiedCalls = generations.filter((g) => g.billed_cost_usd !== null).length;
+  const allVerified = rows.length > 0 && verifiedCalls === rows.length;
+  const billedTotal = allVerified
+    ? Number(generations.reduce((s, g) => s + (g.billed_cost_usd ?? 0), 0).toFixed(9)) // zero-ok: guarded by allVerified
+    : null;
+  const diff = billedTotal !== null && costUnknownCalls === 0
+    ? Number((reported - billedTotal).toFixed(9))
+    : null;
+  const perCallMismatch = generations.some(
+    (g) => g.reported_cost_usd !== null && g.billed_cost_usd !== null && Math.abs(g.reported_cost_usd - g.billed_cost_usd) > RECONCILE_EPSILON_USD,
+  );
+  const totalMismatch = diff !== null && Math.abs(diff) > RECONCILE_EPSILON_USD;
+
+  let status: SpendReconciliation['status'];
+  const notes: string[] = [];
+  if (rows.length === 0) {
+    status = 'unavailable';
+    notes.push('no calls made');
+  } else if (perCallMismatch || totalMismatch) {
+    status = 'mismatch';
+    notes.push('reported spend differs from provider billing records');
+    if (!allVerified) {
+      const reasons = [...new Set(generations.map((g) => g.error).filter((e): e is string => !!e))];
+      notes.push(`${verifiedCalls} of ${rows.length} call(s) verified${reasons.length ? `: ${reasons.join('; ')}` : ''}`);
+    } else if (costUnknownCalls > 0) {
+      notes.push('reported spend is a lower bound: one or more calls had unknown cost');
+    }
+  } else if (diff !== null) {
+    status = 'reconciled';
+  } else {
+    status = 'unavailable';
+    if (!allVerified) {
+      const reasons = [...new Set(generations.map((g) => g.error).filter((e): e is string => !!e))];
+      notes.push(`${verifiedCalls} of ${rows.length} call(s) verified${reasons.length ? `: ${reasons.join('; ')}` : ''}`);
+    } else {
+      notes.push('reported spend is a lower bound: one or more calls had unknown cost');
+    }
+  }
+  const note = notes.length ? notes.join('; ') : undefined;
+
+  return {
+    status,
+    total_calls: rows.length,
+    reported_cost_usd: reported,
+    billed_cost_usd: billedTotal,
+    diff_usd: diff,
+    verified_generation_calls: verifiedCalls,
+    cost_unknown_calls: costUnknownCalls,
+    provider_cost_calls: providerCostCalls,
+    estimated_cost_calls: estimatedCostCalls,
+    generations,
+    ...(note ? { note } : {}),
+  };
+}
 
 /**
  * The runner's `llm_usage_log` row for one run, with this run's cost and tokens as measured. Built here, not through
