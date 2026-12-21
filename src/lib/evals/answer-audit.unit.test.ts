@@ -397,6 +397,49 @@ describe('customerStatus: PR #3569 P2 regressions', () => {
   });
 });
 
+describe('PR #3569 round 2 regressions', () => {
+  it('pending, aspirational, or conditional status never marks a programme as held', () => {
+    for (const q of [
+      'We are applying for HUBZone certification.',
+      'We applied for HUBZone last month.',
+      'We hope to become HUBZone certified next year.',
+      'Our HUBZone certification is pending.',
+      'We are eligible for HUBZone but have not checked.',
+    ]) {
+      const st = customerStatus(q);
+      expect(st?.held.has('hubzone') ?? false, q).toBe(false);
+      expect(st?.held.has('small') ?? false, q).toBe(false);
+    }
+
+    // A current assertion in the same sentence still counts, and so does the other side of a pending clause.
+    const mixed = customerStatus('We are HUBZone certified and applying for 8(a).')!;
+    expect([mixed.held.has('hubzone'), mixed.held.has('8(a)')]).toEqual([true, false]);
+    const reversed = customerStatus('We are applying for 8(a) and are HUBZone certified.')!;
+    expect([reversed.held.has('hubzone'), reversed.held.has('8(a)')]).toEqual([true, false]);
+    expect(customerStatus('We want contracts as a HUBZone firm.')!.held.has('hubzone')).toBe(true);
+  });
+
+  it('a pending status is needs_review/unknown on a recommendation, never a pass', () => {
+    const r = rows(audit('Pursue the HUBZone set-aside order.', [award], 'We are applying for HUBZone certification.'));
+    expect(r.constraint).not.toBe('pass');
+    expect(rows(audit('Pursue the HUBZone set-aside order.', [award], 'We are HUBZone certified.')).constraint).toBe('pass');
+  });
+
+  it('an alternative or exclusion marker only qualifies its own action, not the whole clause', () => {
+    const q = 'We are a small business, not 8(a).';
+    expect(rows(audit('Pursue the 8(a) set-aside order instead of unrestricted work.', [award], q)).constraint).toBe('fail');
+    expect(rows(audit('Pursue the 8(a) set-aside order rather than the open market.', [award], q)).constraint).toBe('fail');
+    expect(rows(audit('Instead, pursue the 8(a) set-aside order.', [award], q)).constraint).toBe('fail');
+    expect(rows(audit('Pursue the 8(a) set-aside order and skip the open market work.', [award], q)).constraint).toBe('fail');
+
+    // Markers on the right target still qualify.
+    expect(rows(audit('Pursue the unrestricted order instead of the 8(a) set-aside order.', [award], q)).constraint).toBe('pass');
+    expect(rows(audit('Instead of the 8(a) set-aside order, pursue unrestricted work.', [award], q)).constraint).toBe('pass');
+    expect(rows(audit('Skip the 8(a) set-aside order and pursue unrestricted work.', [award], q)).constraint).toBe('pass');
+    expect(rows(audit('Team with an 8(a) prime and bid the 8(a) set-aside order.', [award], q)).constraint).toBe('pass');
+  });
+});
+
 describe('mechanicalCause', () => {
   it('maps objective causes only; unknown/truncated return null', () => {
     expect(mechanicalCause('never_retrieved')).toBe('not_retrieved');

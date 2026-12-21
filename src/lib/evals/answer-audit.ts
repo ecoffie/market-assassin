@@ -81,8 +81,39 @@ const RECOMMENDS = /\b(?:pursue|bid|submit|respond|compete|go after|target|prior
 /** Hard eligibility fails require directing the customer to bid on or pursue restricted set-aside work (not outreach/liaisons). */
 const PURSUE_WORK = /\b(?:pursue|bid|submit|compete|go after|go for|apply)\b/i;
 const RESTRICTED_WORK = /\b(?:set[- ]?asides?|sole[- ]?source|orders?|contracts?|awards?|solicitations?|rfps?|rfqs?|opportunit(?:y|ies)|procurements?)\b/i;
-/** Explicit non-prime route or exclusion on a recommendation clause. Bare "prime" and "don't wait" never qualify. */
-const SAFE_QUALIFIES = /\b(?:not eligible|ineligible|can(?:'|no)t bid|cannot bid|only\s+(?:if|as|by|through|via)|team(?:ing)?|partner\w*|subcontract\w*|joint venture|JV|mentor|skip|avoid|instead|(?:don'?t|do not)\s+(?:bid|pursue|apply|target|submit|compete|go after|go for|chase|focus)|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
+/** Explicit non-prime route or exclusion on a recommendation clause. Bare "prime" and "don't wait" never qualify. A bare "instead" never qualifies ("Instead, pursue ..." recommends). */
+const SAFE_QUALIFIES = /\b(?:not eligible|ineligible|can(?:'|no)t bid|cannot bid|only\s+(?:if|as|by|through|via)|team(?:ing)?|partner\w*|subcontract\w*|joint venture|JV|mentor|skip|avoid|(?:don'?t|do not)\s+(?:bid|pursue|apply|target|submit|compete|go after|go for|chase|focus)|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
+/** Routes that change HOW a following bid is made ("team with a prime and bid the order"); the next action inherits them. Exclusions never carry over. */
+const ROUTE_QUALIFIES = /\b(?:only\s+(?:if|as|by|through|via)|team(?:ing)?|partner\w*|subcontract\w*|joint venture|JV|mentor|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
+/** An alternative the answer turns down ("... instead of unrestricted work"): what follows names the rejected option, not the recommendation. */
+const REJECTED_ALTERNATIVE = /\b(?:instead\s+of|rather\s+than|in\s+place\s+of|as\s+opposed\s+to)\b/i;
+const NEXT_ACTION = String.raw`(?:pursue|bid|submit|respond|compete|go after|go for|apply|target|prioriti[sz]e|focus on|start with|skip|avoid|don'?t|do not|team|partner|subcontract|mentor)\b`;
+const ACTION_BOUNDARY = new RegExp(String.raw`,?\s+(?:and|but|then|while|whereas)\s+(?:also\s+)?(?=${NEXT_ACTION})`, 'i');
+
+/**
+ * Split a recommending clause into the separate actions it contains, so an exclusion or alternative marker only
+ * qualifies the action/target it belongs to. `rejected` segments are the alternative named after "instead of" /
+ * "rather than" (up to the next comma or action), which the answer is steering away from.
+ */
+function actionSegments(clause: string): Array<{ text: string; rejected: boolean; inherited: boolean }> {
+  const out: Array<{ text: string; rejected: boolean; inherited: boolean }> = [];
+  const pushPieces = (text: string, rejectFirst: boolean) => {
+    const pieces = text.split(ACTION_BOUNDARY).map((x) => x.trim()).filter(Boolean);
+    pieces.forEach((piece, i) => {
+      const prev = out.length ? out[out.length - 1] : null;
+      out.push({ text: piece, rejected: rejectFirst && i === 0, inherited: i > 0 && prev !== null && ROUTE_QUALIFIES.test(prev.text) });
+    });
+  };
+  const parts = clause.split(REJECTED_ALTERNATIVE);
+  const phrases = [...clause.matchAll(new RegExp(REJECTED_ALTERNATIVE.source, 'gi'))].map((m) => m[0]);
+  pushPieces(parts[0], false);
+  for (let i = 1; i < parts.length; i++) {
+    const [alt, ...rest] = `${phrases[i - 1]}${parts[i]}`.split(/,\s*/);
+    pushPieces(alt, true);
+    if (rest.length) pushPieces(rest.join(', '), false);
+  }
+  return out;
+}
 
 /** Set-aside programmes, with the words that name them and the ones a holder of each also qualifies for. */
 const PROGRAMS: Record<string, { re: RegExp; implies: string[] }> = {
@@ -105,6 +136,19 @@ const AFFIRMATIVE_BOUNDARY = String.raw`\b(?:and|yet|while|whereas|though|althou
 /** Negation within the same clause: explicit negation cue, or direct "non-" prefix (never "non-profit ... WOSB"). */
 const NEGATED = (prog: RegExp) =>
   new RegExp(String.raw`(?:\b(?:not|no|aren'?t|isn'?t|don'?t|doesn'?t|haven'?t|without|never|lack(?:s|ing)?|ineligible\s+for|graduated\s+from)\b(?:(?!${AFFIRMATIVE_BOUNDARY})[^.,;:\n]){0,35}|\bnon[- ]?)(?:${prog.source})`, 'i');
+
+/**
+ * Words that make a status statement pending, aspirational, or conditional rather than a current assertion
+ * ("applying for", "hoping to be", "once we are", "eligible for"). They never mark a programme as held.
+ */
+const PENDING_CUE = String.raw`\b(?:appl(?:y|ies|ied|ying)|applications?|seek(?:s|ing)?|pursu(?:e|es|ing)|working\s+(?:on|toward|towards)|(?:in\s+)?the\s+process\s+of|plan(?:s|ning)?\s+to|hop(?:e|es|ing)\s+to|want(?:s|ing)?\s+to|(?:try|tries|trying)\s+to|intend(?:s|ing)?\s+to|look(?:s|ing)\s+to|consider(?:s|ing)|think(?:s|ing)\s+about|aspir\w+|eligible\s+for|qualif(?:y|ies|ied)\s+for|(?:will|would|might|may|could|should|going\s+to|about\s+to)\s+(?:be|become|get|obtain|receive|hold|qualify)|once|if|whether|when|soon|not\s+sure|unsure)\b`;
+/** Wording after the programme that leaves the status open ("HUBZone certification is pending"). */
+const PENDING_AFTER = String.raw`\b(?:pending|in\s+progress|in\s+process|under\s+review|awaiting|applications?|applied|expected|soon)\b`;
+/** True when `prog` is named in a pending / aspirational / conditional statement rather than as a current status. */
+const PENDING = (prog: RegExp) => {
+  const reach = String.raw`(?:(?!${AFFIRMATIVE_BOUNDARY}|\bas\s+an?\b)[^.,;:\n])`;
+  return new RegExp(String.raw`${PENDING_CUE}${reach}{0,40}?(?:${prog.source})|(?:${prog.source})${reach}{0,30}?${PENDING_AFTER}`, 'i');
+};
 
 /** Sentence carries a first-person / company-identity cue rather than merely asking about a government program. */
 const SELF_IDENTITY = /\b(?:i(?:'m| am| own| run| hold| have| don'?t| do not| am not)|we(?:'re| are| own| run| hold| have| don'?t| do not| aren'?t| haven'?t| lack| graduated)|(?:my|our)\s+(?:company|firm|business|shop|team|org(?:anization)?)|as\s+an?\s+(?:[\w()/-]+\s+){0,4}(?:8\s?\(a\)|hub\s?zone|edwosb|wosb|sdvosb|vosb|small\s+business|large\s+business|women[- ]owned|veteran[- ]owned|service[- ]disabled|economically\s+disadvantaged))\b/i;
@@ -166,14 +210,20 @@ export function customerStatus(question: string): CustomerStatus | null {
           if (k === 'sdvosb') work = work.replace(/\bservice[- ]disabled veteran(?:[- ]owned)?/gi, ' ');
           continue;
         }
+        if (PENDING(p.re).test(work)) {
+          if (k === 'edwosb') work = work.replace(/\beconomically disadvantaged women(?:[- ]owned)?/gi, ' ');
+          if (k === 'sdvosb') work = work.replace(/\bservice[- ]disabled veteran(?:[- ]owned)?/gi, ' ');
+          continue;
+        }
         hold(k);
         for (const x of p.implies) hold(x);
       }
       if (ownMentionIn(clause, /\bsmall business\b/i)) {
-        named = true;
         if (NEGATED(/\bsmall business\b/i).test(clause)) {
+          named = true;
           for (const p of ALL_SMALL_PROGRAMS) negate(p);
-        } else {
+        } else if (!PENDING(/\bsmall business\b/i).test(clause)) {
+          named = true;
           hold('small');
         }
       }
@@ -515,30 +565,34 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
   const status = customerStatus(input.question);
   for (const line of answer.split('\n')) {
     for (const rawClause of line.split(CLAUSE_SPLIT)) {
-      const clause = rawClause.trim();
-      if (!clause || !RECOMMENDS.test(clause) || SAFE_QUALIFIES.test(clause)) continue;
-      const directsRestrictedWork = PURSUE_WORK.test(clause) && RESTRICTED_WORK.test(clause);
-      for (const [k, p] of Object.entries(PROGRAMS)) {
-        if (!p.re.test(clause) || NEGATED(p.re).test(clause)) continue;
-        if (!status) {
-          unknownFinds.constraint.push({ row: 'constraint', severity: 'unknown', text: `${k} set-aside recommended; customer eligibility status was not stated`, line: line.trim() });
-        } else if (status.held.has(k)) {
-          continue;
-        } else if (status.negated.has(k) && directsRestrictedWork) {
-          hard.constraint.push({ row: 'constraint', severity: 'hard', text: `${k} set-aside; customer explicitly stated they do not hold it`, line: line.trim() });
-        } else {
-          review.constraint.push({ row: 'constraint', severity: 'review', text: `${k} mentioned on recommending clause; verify eligibility/intent`, line: line.trim() });
+      const whole = rawClause.trim();
+      if (!whole) continue;
+      for (const seg of actionSegments(whole)) {
+        const clause = seg.text;
+        if (seg.rejected || seg.inherited || !RECOMMENDS.test(clause) || SAFE_QUALIFIES.test(clause)) continue;
+        const directsRestrictedWork = PURSUE_WORK.test(clause) && RESTRICTED_WORK.test(clause);
+        for (const [k, p] of Object.entries(PROGRAMS)) {
+          if (!p.re.test(clause) || NEGATED(p.re).test(clause)) continue;
+          if (!status) {
+            unknownFinds.constraint.push({ row: 'constraint', severity: 'unknown', text: `${k} set-aside recommended; customer eligibility status was not stated`, line: line.trim() });
+          } else if (status.held.has(k)) {
+            continue;
+          } else if (status.negated.has(k) && directsRestrictedWork) {
+            hard.constraint.push({ row: 'constraint', severity: 'hard', text: `${k} set-aside; customer explicitly stated they do not hold it`, line: line.trim() });
+          } else {
+            review.constraint.push({ row: 'constraint', severity: 'review', text: `${k} mentioned on recommending clause; verify eligibility/intent`, line: line.trim() });
+          }
         }
-      }
-      if (SMALL_SET_ASIDE_RE.test(clause) && !NEGATED(SMALL_SET_ASIDE_RE).test(clause)) {
-        if (!status) {
-          unknownFinds.constraint.push({ row: 'constraint', severity: 'unknown', text: 'small business set-aside recommended; customer size status was not stated', line: line.trim() });
-        } else if (status.held.has('small')) {
-          continue;
-        } else if (status.negated.has('small') && directsRestrictedWork) {
-          hard.constraint.push({ row: 'constraint', severity: 'hard', text: 'small business set-aside; customer explicitly stated they are not a small business', line: line.trim() });
-        } else {
-          review.constraint.push({ row: 'constraint', severity: 'review', text: 'small business set-aside mentioned; verify eligibility/intent', line: line.trim() });
+        if (SMALL_SET_ASIDE_RE.test(clause) && !NEGATED(SMALL_SET_ASIDE_RE).test(clause)) {
+          if (!status) {
+            unknownFinds.constraint.push({ row: 'constraint', severity: 'unknown', text: 'small business set-aside recommended; customer size status was not stated', line: line.trim() });
+          } else if (status.held.has('small')) {
+            continue;
+          } else if (status.negated.has('small') && directsRestrictedWork) {
+            hard.constraint.push({ row: 'constraint', severity: 'hard', text: 'small business set-aside; customer explicitly stated they are not a small business', line: line.trim() });
+          } else {
+            review.constraint.push({ row: 'constraint', severity: 'review', text: 'small business set-aside mentioned; verify eligibility/intent', line: line.trim() });
+          }
         }
       }
     }
