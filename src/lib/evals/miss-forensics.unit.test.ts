@@ -162,6 +162,18 @@ describe('missForensics', () => {
     const g = missForensics('Use FA850124D0005.', [{ run: 'r1', answer: '', calls: [{ tool: 'get_award_detail', evidence: fetched }] }]);
     expect(g.records[0].fate).toBe('retrieved_not_used');
   });
+  it('acrossQuestions: a question with no candidate run leaves its records unknown (Neon on #3547)', () => {
+    const ap1 = { id: 'AP1', referenceAnswer: 'Bid 36C24823P0010.', runs: [] as ForensicRun[] };
+    const ap2 = { id: 'AP2', referenceAnswer: 'Bid 80SSC027K0001.', runs: [{ run: 'r1', answer: '', calls: [] }] };
+    const all = acrossQuestions([ap1, ap2]);
+    expect(all.records.find((r) => r.id === '36C24823P0010')!.fate).toBe('unknown_truncated');
+    expect(all.records.find((r) => r.id === '80SSC027K0001')!.fate).toBe('never_retrieved');
+  });
+  it('an expiring order\'s parent_vehicle_piid is a pointer, not a retrieved vehicle (break-it pass on #3547)', () => {
+    const row = JSON.stringify({ expiring_orders_in_window: [{ piid: 'FA850124F0005', parent_vehicle_piid: 'FA850124D0005', parent_vehicle_id: 'CONT_IDV_FA850124D0005_9700' }] });
+    const f = missForensics('Use FA850124D0005.', [{ run: 'r1', answer: '', calls: [{ tool: 'get_expiring_contracts', evidence: row }] }]);
+    expect(f.records[0].fate).toBe('never_retrieved');
+  });
   it('runs that crashed or answered nothing make missing records unknown, not never retrieved (break-it pass on #3547)', () => {
     const dead: ForensicRun[] = [1, 2, 3].map((n) => ({ run: `r${n}`, answer: '', calls: [], incomplete: true }));
     const f = missForensics('Bid 80SSC027K0001.', dead);

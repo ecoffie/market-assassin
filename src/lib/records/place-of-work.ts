@@ -133,12 +133,15 @@ export function workIsIn(
     // read through `stateNames` (or the US names) and the shared normalizer (break-it pass on #3547).
     const byName = [...states].find((c) => names[c]?.toUpperCase() === st);
     const code = !st ? null : STATE_CODE.test(st) ? (US_STATE_NAMES[st] || names[st] ? st : null) : byName ?? normalizeStateCode(p.state ?? '');
+    // Work abroad is never "in" a US state or city filter, even with a city of the same name (LONDON, UNITED KINGDOM;
+    // Neon on #3547): it is a confirmed non-match.
+    const foreign = !!p.country && !US.test(p.country.trim());
+    if (foreign) { if (states.size || cities.size) comparable = true; continue; }
     if (code && states.has(code)) return true;
     if (p.city && cities.has(p.city.toUpperCase())) return true;
-    const foreign = !code && !p.city && !!p.country && !US.test(p.country.trim());
     // A place is a confirmed non-match only when every asked part of it is readable (or it is abroad). One place we
     // cannot read ({ city: null } when a city is asked) may be the one asked for: unknown, not "elsewhere" (Codex on #3547).
-    const readable = foreign || ((!states.size || !!code) && (!cities.size || !!p.city));
+    const readable = ((!states.size || !!code) && (!cities.size || !!p.city));
     if (readable && (states.size || cities.size)) comparable = true;
     else unknown = true;
   }

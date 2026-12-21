@@ -197,7 +197,7 @@ export function scanTraps(files) {
 /**
  * Rule S1 (known-traps.md, "Tool-output state matrix"): code that reads tool output (`_meta`, `result_state`,
  * `ignored_args`, `recordKeys(`) ships with tests for every state a tool can return. The heuristic floor: the test
- * files in the same diff must show each state at least once. Waive with `state-matrix-ok: <why>` in the diff.
+ * files in the same diff must show each state at least once. Waive with a `// state-matrix-ok: <why>` comment in that file.
  */
 // READS only: a property read or a comparison, never a producer writing `_meta: {` (src/mcp/tools/ is the producer side).
 export const TOOL_OUTPUT_READER =
@@ -214,13 +214,23 @@ export const TOOL_STATES = [
   // A tool timeout, not a test-runner option: statement_timeout, narrowed_search, degraded true, or 'unavailable'.
   { state: 'timeout / unavailable / narrowed', re: new RegExp(`statement_timeout|narrowed_search|${key('degraded')}true|${Q}unavailable${Q}`) },
 ];
-const STATE_MATRIX_OK = /state-matrix-ok:\s*\S.{9,}/;
 /**
- * A waiver counts only where the author wrote it about their own code: never in this script (its help text names every
- * waiver, so any diff touching it waived S1/R1/R2) or in the docs that describe the waivers.
+ * A waiver is a COMMENT in the file it waives (`// state-matrix-ok: <why>`, `# fixtures-ok: <why>`), about that file
+ * only (Neon on #3547: a test's string literal naming the waivers waived S1/R1/R2 for the whole diff). Never in a test,
+ * in this script (its help text names every waiver) or in the docs. `readSource(f)` adds the file's text on disk, so a
+ * later one-line edit keeps the waiver written earlier.
  */
-const waived = (files, re) => Object.entries(files).some(([f, lines]) =>
-  f !== 'scripts/self-check.mjs' && !f.startsWith('docs/') && lines.some((l) => re.test(l)));
+const waiver = (name) => new RegExp(`(?:\\/\\/|#|\\/\\*|^\\s*\\*)\\s*${name}:\\s*\\S.{9,}`);
+const STATE_MATRIX_OK = waiver('state-matrix-ok');
+const waivedFile = (files, f, re, readSource = null) => {
+  if (f === 'scripts/self-check.mjs' || f.startsWith('docs/') || IS_TEST.test(f)) return false;
+  return [...(files[f] ?? []), ...(readSource ? readSource(f) : [])].some((l) => re.test(l));
+};
+
+/** The file's current text on disk, for waivers written in an earlier commit. */
+export function sourceOnDisk(root) {
+  return (file) => { const p = join(root, file); return existsSync(p) ? readFileSync(p, 'utf8').split('\n') : []; };
+}
 
 /** A reader's sibling tests on disk: `x.ts` → `x.test.ts`, `x.unit.test.ts`, `x.spec.ts` in the same folder. */
 export function siblingTests(root) {
@@ -233,12 +243,12 @@ export function siblingTests(root) {
   };
 }
 
-export function stateMatrixGaps(files, readTests = null) {
+export function stateMatrixGaps(files, readTests = null, readSource = null) {
   const readers = Object.entries(files).filter(([f, lines]) =>
     CODE.test(f) && !IS_TEST.test(f) && !PRODUCER.test(f) && f !== 'scripts/self-check.mjs' &&
-    lines.some((l) => TOOL_OUTPUT_READER.test(l))).map(([f]) => f);
+    lines.some((l) => TOOL_OUTPUT_READER.test(l))).map(([f]) => f)
+    .filter((f) => !waivedFile(files, f, STATE_MATRIX_OK, readSource)); // waived per file, never diff-wide
   if (!readers.length) return { readers, missing: [] };
-  if (waived(files, STATE_MATRIX_OK)) return { readers, missing: [] };
   // The tests in the diff PLUS each reader's existing sibling tests: a one-line fix to an already-tested reader passes.
   const tests = [
     ...Object.entries(files).filter(([f]) => IS_TEST.test(f)).flatMap(([, lines]) => lines),
@@ -250,13 +260,14 @@ export function stateMatrixGaps(files, readTests = null) {
 /**
  * Rule R1 (known-traps.md, "R1 Motivating-case fixtures"): a NEW check, lint, guard, classifier or matcher ships the
  * real examples that prompted it, verbatim, plus cases that must not fire. Floor: its tests (in the diff or beside it)
- * name a `motivating` case set and both `shouldFire` and `shouldNotFire` cases. Waive with `fixtures-ok: <why>`.
+ * name a `motivating` case set and both `shouldFire` and `shouldNotFire` cases. Waive with a `// fixtures-ok: <why>` comment in that file.
  */
 export const RULE_FILE = /^(?:src|scripts)\/(?:.*\/)?[^/]*(?:lint|check|guard|classif|detect|matcher|filter|rule|audit)[^/]*\.(?:m?[jt]s|mts|py)$/i;
-const FIXTURES_OK = /fixtures-ok:\s*\S.{9,}/;
-export function ruleFixtureGaps(files, newFiles, readTests = null) {
-  const rules = newFiles.filter((f) => RULE_FILE.test(f) && !IS_TEST.test(f) && !/\.fixtures\./.test(f));
-  if (!rules.length || waived(files, FIXTURES_OK)) return [];
+const FIXTURES_OK = waiver('fixtures-ok');
+export function ruleFixtureGaps(files, newFiles, readTests = null, readSource = null) {
+  const rules = newFiles.filter((f) => RULE_FILE.test(f) && !IS_TEST.test(f) && !/\.fixtures\./.test(f) &&
+    !waivedFile(files, f, FIXTURES_OK, readSource));
+  if (!rules.length) return [];
   const diffTests = Object.entries(files).filter(([f]) => IS_TEST.test(f) || /\.fixtures\./.test(f));
   return rules.filter((f) => {
     const base = f.replace(/^.*\//, '').replace(/\.[^.]+$/, '');
@@ -271,15 +282,16 @@ export function ruleFixtureGaps(files, newFiles, readTests = null) {
 /**
  * Rule R2 (known-traps.md, "R2 Unknown-matrix tests"): a function that can answer "unknown" (returns `boolean | null`,
  * or a value union with null/'unknown') ships tests that expect the unknown answer for missing fields, partial detail
- * and unknown values. Floor: some test of it expects null / 'unknown'. Waive with `unknown-matrix-ok: <why>`.
+ * and unknown values. Floor: some test of it expects null / 'unknown'. Waive with a `// unknown-matrix-ok: <why>` comment in that file.
  */
 export const TRISTATE_DECL = /\)\s*:\s*(?:boolean\s*\|\s*null|null\s*\|\s*boolean)\b|=>\s*(?:boolean\s*\|\s*null|null\s*\|\s*boolean)\b/;
-const UNKNOWN_OK = /unknown-matrix-ok:\s*\S.{9,}/;
-const EXPECTS_UNKNOWN = /\.toBeNull\(\)|\.toBe\(\s*null\s*\)|\.toEqual\(\s*null\s*\)|\.toBe\(\s*'unknown'\s*\)/;
-export function unknownMatrixGaps(files, readTests = null) {
+const UNKNOWN_OK = waiver('unknown-matrix-ok');
+const EXPECTS_UNKNOWN = /\.toBeNull\(\)|\.to(?:Strict)?(?:Equal|Be)\(\s*(?:null|['"`]unknown['"`])\s*\)/;
+export function unknownMatrixGaps(files, readTests = null, readSource = null) {
   const readers = Object.entries(files).filter(([f, lines]) =>
-    CODE.test(f) && !IS_TEST.test(f) && f !== 'scripts/self-check.mjs' && lines.some((l) => TRISTATE_DECL.test(l))).map(([f]) => f);
-  if (!readers.length || waived(files, UNKNOWN_OK)) return [];
+    CODE.test(f) && !IS_TEST.test(f) && f !== 'scripts/self-check.mjs' && lines.some((l) => TRISTATE_DECL.test(l))).map(([f]) => f)
+    .filter((f) => !waivedFile(files, f, UNKNOWN_OK, readSource));
+  if (!readers.length) return [];
   const diffTests = Object.entries(files).filter(([f]) => IS_TEST.test(f));
   return readers.filter((f) => {
     const base = f.replace(/^.*\//, '').replace(/\.[^.]+$/, '');
@@ -403,26 +415,26 @@ function main(argv) {
   console.log('\n▶ known-trap scan (docs/agents/known-traps.md)');
   for (const f of findings) console.log(`  ✗ ${f.trap}  ${f.file}: ${f.line}\n      ${f.why} (accept with "trap-ok: <why>")`);
   if (findings.length) ok = false;
-  const sm = stateMatrixGaps(files, siblingTests(ROOT));
+  const sm = stateMatrixGaps(files, siblingTests(ROOT), sourceOnDisk(ROOT));
   if (sm.missing.length) {
     console.log(`\n▶ tool-output state matrix (S1): ${sm.readers.join(', ')} read tool output; no test in this diff covers:`);
     for (const m of sm.missing) console.log(`  ✗ ${m}`);
-    console.log('  Add a test per state using the real payload shape from the tool source, or waive with "state-matrix-ok: <why>".');
+    console.log('  Add a test per state using the real payload shape from the tool source, or waive with a "// state-matrix-ok: <why>" comment in that file.');
     ok = false;
   }
   const newFiles = newFilesInDiff();
-  const r1 = ruleFixtureGaps(files, newFiles, siblingTests(ROOT));
+  const r1 = ruleFixtureGaps(files, newFiles, siblingTests(ROOT), sourceOnDisk(ROOT));
   if (r1.length) {
     console.log('\n▶ motivating-case fixtures (R1): new check / lint / guard / classifier without fixtures:');
     for (const f of r1) console.log(`  ✗ ${f}`);
-    console.log('  Add tests with a `motivating` set (the real cases, verbatim), `shouldFire` and `shouldNotFire` cases (paraphrase, negation, two items in one sentence, multi-line), or waive with "fixtures-ok: <why>".');
+    console.log('  Add tests with a `motivating` set (the real cases, verbatim), `shouldFire` and `shouldNotFire` cases (paraphrase, negation, two items in one sentence, multi-line), or waive with a "// fixtures-ok: <why>" comment in that file.');
     ok = false;
   }
-  const r2 = unknownMatrixGaps(files, siblingTests(ROOT));
+  const r2 = unknownMatrixGaps(files, siblingTests(ROOT), sourceOnDisk(ROOT));
   if (r2.length) {
     console.log('\n▶ unknown-matrix tests (R2): these return true / false / null, but no test expects the unknown (null):');
     for (const f of r2) console.log(`  ✗ ${f}`);
-    console.log('  Test missing fields, partial detail (state only, city only, country only) and unknown values; they must come back null, never false. Or waive with "unknown-matrix-ok: <why>".');
+    console.log('  Test missing fields, partial detail (state only, city only, country only) and unknown values; they must come back null, never false. Or waive with a "// unknown-matrix-ok: <why>" comment in that file.');
     ok = false;
   }
   // S2: a change to a check measures its patterns over the whole repo before review.

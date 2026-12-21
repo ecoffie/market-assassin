@@ -19,7 +19,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { continuationV2, requirementsForV2, statusV2, type ToolCallEvidence } from '../../../src/lib/ask-mindy/harness/requirements';
 import { SHARE_ALIASES } from '../../../src/lib/evals/report-lint';
-import { acrossQuestions, returnedIdTokens, missForensics, recordIds as libRecordIds, type ForensicRun, type MissForensics } from '../../../src/lib/evals/miss-forensics';
+import { acrossQuestions, DATE_LIKE, entityIds, returnedIdTokens, missForensics, recordIds as libRecordIds, type ForensicRun, type MissForensics } from '../../../src/lib/evals/miss-forensics';
 
 interface Call { tool: string; args?: Record<string, unknown>; tool_error?: boolean; result_excerpt?: string; truncated?: boolean }
 interface Trace { answer?: string; tool_calls?: Call[]; error?: string | null }
@@ -37,7 +37,9 @@ export type IdFate = { id: string; fate: 'in_both_answers' | 'retrieved_not_writ
 export function idFates(referenceAnswer: string, candidateAnswer: string, candidateEvidence: string, evidenceCut = false): IdFate[] {
   const candAnswer = new Set(recordIds(candidateAnswer));
   const ev = returnedIdTokens(candidateEvidence); // whole ids only (W912DY24C0001 is not inside W912DY24C00010), query echoes left out (Codex on #3547)
-  return recordIds(referenceAnswer).map((id) => ({
+  // Company ids (UEI/DUNS/CAGE) and dates are not records, here as in missForensics (Neon on #3547).
+  const entities = entityIds(`${referenceAnswer}\n${candidateEvidence}`);
+  return recordIds(referenceAnswer).filter((id) => !entities.has(id) && !DATE_LIKE.test(id)).map((id) => ({
     id,
     fate: candAnswer.has(id) ? 'in_both_answers' : ev.has(id) ? 'retrieved_not_written' : evidenceCut ? 'unknown_truncated' : 'never_retrieved',
   }));

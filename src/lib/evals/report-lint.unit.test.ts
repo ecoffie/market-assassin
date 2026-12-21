@@ -171,4 +171,37 @@ describe('lintReport R1 fixtures (motivating, shouldFire, shouldNotFire)', () =>
       expect(lintReport(`${t}\n${footer}`, cd).map((x) => x.rule)).toEqual([]);
     });
   }
+  // Neon on #3547 (FAIL at 93c6234): head words that say nothing, "truncated", the before-fallback, empty tables.
+  const cd2: ReportData = { records: [{ id: '36C24823P0010', fate: 'retrieved_not_used' }], shares: { never_retrieved: 117, retrieved_not_used: 89, unknown_truncated: 3 }, aliases: SHARE_ALIASES };
+  const neon = (t: string, d: ReportData = cd2) => lintReport(`${t}\n${footer}`, d).map((x) => x.rule);
+  it('"never" / "unknown" alone do not name never_retrieved / unknown_truncated; the phrase and aliases do', () => {
+    expect(neon('The main gap is never using retrieved records.')).toEqual(['main-gap-not-largest']);
+    expect(neon('The main gap is unknown.')).toEqual([]);
+    expect(neon('The main gap is never retrieved records.')).toEqual([]);
+    expect(neon('The main gap is truncated traces.')).toEqual(['main-gap-not-largest']);
+  });
+  it('the cause before the phrase is read only when nothing follows it', () => {
+    expect(neon('Across all ranking runs the main gap is judgment.')).toEqual(['main-gap-unchecked']);
+    expect(neon('Across all search runs the main gap is unclear.')).toEqual([]);
+    expect(neon('Not ranking but search is the main gap.')).toEqual([]);
+  });
+  it('no table, an all-zero table, and exemptions with no table', () => {
+    expect(neon('The main gap is unclear.', { records: [] })).toEqual([]);
+    expect(neon('The main gap is search.', { records: [], shares: { never_retrieved: 0, retrieved_not_used: 0 }, aliases: SHARE_ALIASES })).toEqual(['main-gap-unchecked']);
+    // A custom alias is text, not a regex.
+    expect(neon('The main gap is a.b.', { records: [], shares: { x: 5, y: 9 }, aliases: { x: ['a.b'] } })).toEqual(['main-gap-not-largest']);
+    expect(neon('The main gap is axb.', { records: [], shares: { x: 5, y: 9 }, aliases: { x: ['a.b'] } })).toEqual(['main-gap-unchecked']);
+  });
+  it('"was not retrieved" with no "in/by/across" is a never-found claim', () => {
+    expect(neon('36C24823P0010 was not retrieved.')).toEqual(['never-found-contradicted']);
+  });
+  it('break-it pass on #3547 (after Neon): unknown + cause, subject before a copula, answer omissions', () => {
+    expect(neon('The main gap is unknown truncated results.')).toEqual(['main-gap-not-largest']);
+    expect(neon('Ranking is the main reason for most misses.')).toEqual(['main-gap-not-largest']);
+    expect(neon('Ranking is the biggest problem in this benchmark.')).toEqual(['main-gap-not-largest']);
+    expect(neon('Search is the main gap in 9 of 12 questions.')).toEqual([]);
+    expect(neon('36C24823P0010 was retrieved but was not returned in the final answer.')).toEqual([]);
+    expect(neon('36C24823P0010 was not surfaced in the answer.')).toEqual([]);
+    expect(neon('36C24823P0010 was not retrieved in any run.')).toEqual(['never-found-contradicted']);
+  });
 });

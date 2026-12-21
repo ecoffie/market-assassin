@@ -20,7 +20,7 @@ const ID = /(?<![A-Za-z0-9_-])(?=[A-Z0-9_-]*\d[A-Z0-9_-]*\d[A-Z0-9_-]*\d)(?=[A-Z
 const NOT_RECORD = /^(?:GAO|FR|NIST|ISO|IEC|FAR|DFARS|MIL|FIPS|SP|NFPA|ASTM|ANSI|IEEE|UFC|OSHA|PL|HR|EO|OMB)-/;
 /** A date or fiscal-year token that the id pattern can still reach (FY2026-Q3, 2026-12-01T00Z). */
 // An ISO timestamp needs a real month/day and the T: a 32-hex SAM notice id can start with 8 digits (Neon on #3547).
-const DATE_LIKE = /^(?:FY\d{2,4}(?:Q\d)?|(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])T\d{2,6}(?:\d{2})?Z?|Q\d(?:FY)?\d{2,4})$/;
+export const DATE_LIKE = /^(?:FY\d{2,4}(?:Q\d)?|(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])T\d{2,6}(?:\d{2})?Z?|Q\d(?:FY)?\d{2,4})$/;
 /** A value under a UEI / DUNS / CAGE key in tool-result text: `"recipient_uei": "ZCCVJNG4D9R3"`. */
 const ENTITY_KEY_VALUE = /"\w*(?:uei|duns|cage)\w*"\s*:\s*"([A-Za-z0-9-]{5,15})"/gi;
 
@@ -60,10 +60,10 @@ export function stripQueryEchoes(text: string): string {
 
 /**
  * Relationship pointers, not returned records (Codex on #3547): an order names its parent vehicle in
- * `parentIdvPiid`/`parentIdvId`, and get_award_detail's `parent_award` is only a returned record when its status is
+ * `parentIdvPiid`/`parentIdvId` (get_expiring_contracts: `parent_vehicle_piid`/`parent_vehicle_id`), and get_award_detail's `parent_award` is only a returned record when its status is
  * 'found' (unknownParentAward() keeps the PIID with status 'unknown'). A fetched parent (`"status":"found"`) still counts.
  */
-const RELATION_ID = /"(?:parentIdvPiid|parentIdvId|parent_idv_piid|parent_idv_id|parent_piid|parent_award_piid|parentAwardPiid)"\s*:\s*(?:"(?:[^"\\]|\\.)*"|null)/g;
+const RELATION_ID = /"(?:parentIdvPiid|parentIdvId|parent_vehicle_piid|parent_vehicle_id|parent_idv_piid|parent_idv_id|parent_piid|parent_award_piid|parentAwardPiid)"\s*:\s*(?:"(?:[^"\\]|\\.)*"|null)/g;
 const UNFETCHED_PARENT = /"parent_award"\s*:\s*\{(?:[^{}]|\{[^{}]*\})*"status"\s*:\s*"unknown"(?:[^{}]|\{[^{}]*\})*\}/g;
 
 /** Ids a tool result RETURNED: whole tokens, with query echoes left out. */
@@ -205,7 +205,9 @@ export function acrossQuestions(parts: Array<{ id: string; referenceAnswer: stri
     .map((p) => missForensics(p.referenceAnswer, p.runs, { referenceEvidence: p.referenceEvidence }));
   const records = global.records.map((r) => {
     if (r.fate === 'used' || r.fate === 'retrieved_not_used') return r;
-    const cut = local.some((f) => f.records.some((x) => x.id === r.id && x.fate === 'unknown_truncated'));
+    // A question with no candidate run at all cannot say its records were missed: unknown (Neon on #3547).
+    const unrun = parts.some((p) => !p.runs.length && recordIds(p.referenceAnswer).includes(r.id));
+    const cut = unrun || local.some((f) => f.records.some((x) => x.id === r.id && x.fate === 'unknown_truncated'));
     return { ...r, fate: (cut ? 'unknown_truncated' : 'never_retrieved') as RecordFate };
   });
   return { records, excluded: global.excluded, ...tally(records) };

@@ -59,7 +59,10 @@ describe('trap scan', () => {
     // Partial coverage names the missing states.
     expect(stateMatrixGaps({ ...reader, 'src/lib/x/reader.unit.test.ts': ["{ _meta: { result_state: 'results' } }"] }).missing)
       .toEqual(['empty (verified none)', 'error (ok:false / error)', 'partial / dropped argument', 'timeout / unavailable / narrowed']);
-    expect(stateMatrixGaps({ ...reader, 'src/lib/x/note.ts': ['// state-matrix-ok: reads _meta only to log it'] }).missing).toEqual([]);
+    // A waiver is a comment in the reader itself; one in another file does not waive it (Neon on #3547).
+    const [rf, rl] = Object.entries(reader).find(([f]) => !/test/.test(f))!;
+    expect(stateMatrixGaps({ ...reader, [rf]: [...rl, '// state-matrix-ok: reads _meta only to log it'] }).missing).toEqual([]);
+    expect(stateMatrixGaps({ ...reader, 'src/lib/x/note.ts': ['// state-matrix-ok: reads _meta only to log it'] }).missing.length).toBeGreaterThan(0);
     expect(stateMatrixGaps({ 'src/lib/x/other.ts': ['const a = 1;'] }).readers).toEqual([]);
   });
 
@@ -203,6 +206,21 @@ describe('R1 motivating-case fixtures, R2 unknown matrix, R3 break-it (Eric 2026
     const help = ['console.log("waive with fixtures-ok: <why> or unknown-matrix-ok: <why> or state-matrix-ok: <why>");'];
     expect(ruleFixtureGaps({ 'src/lib/evals/report-lint.ts': lint, 'scripts/self-check.mjs': help, 'docs/agents/known-traps.md': help }, ['src/lib/evals/report-lint.ts'])).toEqual(['src/lib/evals/report-lint.ts']);
     expect(stateMatrixGaps({ 'src/lib/a.ts': ['if (p._meta.degraded) x();'], 'scripts/self-check.mjs': help }).missing.length).toBeGreaterThan(0);
+  });
+  it('a test string naming the waivers waives nothing; only a comment in the checked file does (Neon on #3547)', () => {
+    const testText = ['it("x", () => expect(help).toContain("waive with fixtures-ok: <why> or unknown-matrix-ok: <why> or state-matrix-ok: <why>"));'];
+    const files = { 'src/lib/evals/broken-lint.ts': lint, 'tests/unit/self-check.test.ts': testText };
+    expect(ruleFixtureGaps(files, ['src/lib/evals/broken-lint.ts'])).toEqual(['src/lib/evals/broken-lint.ts']);
+    const tri = { 'src/lib/a.ts': ['export function f(): boolean | null {'], 'tests/unit/self-check.test.ts': testText };
+    expect(unknownMatrixGaps(tri)).toEqual(['src/lib/a.ts']);
+    // A bare string in code is not a comment either.
+    expect(unknownMatrixGaps({ 'src/lib/a.ts': ['export function f(): boolean | null {', 'const s = "unknown-matrix-ok: not a real waiver";'] })).toEqual(['src/lib/a.ts']);
+    // A comment in the file itself waives that file only, and a waiver written earlier (on disk) still counts.
+    expect(unknownMatrixGaps({ 'src/lib/a.ts': ['export function f(): boolean | null { // unknown-matrix-ok: wraps a typed DB enum'] })).toEqual([]);
+    expect(ruleFixtureGaps({ 'src/lib/evals/broken-lint.ts': lint }, ['src/lib/evals/broken-lint.ts'], null, () => ['// fixtures-ok: one regex, covered by the caller tests'])).toEqual([]);
+    // Double-quoted 'unknown' and toStrictEqual(null) count as expecting unknown.
+    expect(unknownMatrixGaps({ 'src/lib/a.ts': ['export function f(): boolean | null {'], 'src/lib/a.unit.test.ts': ['expect(f()).toStrictEqual(null);'] })).toEqual([]);
+    expect(unknownMatrixGaps({ 'src/lib/a.ts': ['export function f(): boolean | null {'], 'src/lib/a.unit.test.ts': ['expect(f()).toBe("unknown");'] })).toEqual([]);
   });
   it('R3: every Self-review block asks for the break-it probes', () => {
     expect(selfReviewBlock([])).toContain('R3 break-it pass');

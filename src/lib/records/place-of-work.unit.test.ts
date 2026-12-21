@@ -39,6 +39,12 @@ describe('placeOfWork reads where the work is done, never the company address', 
     expect(workIsIn('get_buying_offices', office, { cities: ['killeen'] })).toBe(true);
     expect(workIsIn('get_buying_offices', { ...office, top_places: [] }, { states: ['TX'] })).toBeNull();
   });
+  it('work abroad is a non-match for US filters, even with a city of the same name (Neon on #3547)', () => {
+    const london = { piid: 'X', popCity: 'LONDON', popState: null, popCountry: 'UNITED KINGDOM' };
+    expect(workIsIn('get_award_detail', { award: london }, { cities: ['London'] })).toBe(false);
+    expect(workIsIn('get_award_detail', { award: london }, { states: ['KY'] })).toBe(false);
+    expect(workIsIn('get_award_detail', { award: { ...london, popCountry: 'USA', popState: 'KY' } }, { cities: ['London'] })).toBe(true);
+  });
   it('one place we cannot read makes a non-match unknown, not false (Codex on #3547)', () => {
     const office = { office_code: 'X', top_places: [{ city: 'MIAMI', state: 'FL' }, { city: null, state: 'FL' }] };
     expect(workIsIn('get_buying_offices', office, { cities: ['Tampa'] })).toBeNull();
