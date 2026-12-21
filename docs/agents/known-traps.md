@@ -93,6 +93,15 @@ write down the population in one sentence and check every source of rows against
 **Ask yourself.** Is there a `limit` before my filter? Which rows can enter this count that are not the thing named?
 Which provenance (customer-chosen vs inferred) does this value have?
 
+**Place of work (#3544).** A place match read the company's address: a Florida company doing the work in Alabama was a
+"Florida lead", because `search_past_contracts` rows carry `recipientState` beside `popState` and a key-name pattern
+(`/(city|state|…)/`) matched both. The same check missed `get_buying_offices` work places, which are in `top_places[]`,
+not scalar `city` / `state`. Rule: match a row to the customer's place only through `placeOfWork()` / `workIsIn()` in
+`src/lib/records/place-of-work.ts`. It reads each tool's place-of-performance fields by name, returns `null` (unknown,
+never "elsewhere") for a tool with no work place, and its tests fail when a producer renames a field. Enforced:
+`node scripts/self-check.mjs` flags, in harness / chat / eval / records code, a line that reads a recipient, vendor,
+company, incumbent or office state or city next to a place match, and any `city|state` key-name pattern.
+
 ## T3 resume-and-cache
 
 **What happens.** A retried or resumed run forgets what earlier attempts cost (#3522, #3534); a saved result is reused

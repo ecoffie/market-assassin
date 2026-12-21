@@ -1,0 +1,96 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { mapAwardRow } from '@/lib/usaspending/awards-search';
+import { forecastCustomerRow } from '@/lib/forecasts/query';
+import { placeOfWork, workIsIn, PLACE_OF_WORK_TOOLS } from './place-of-work';
+
+const ROOT = join(__dirname, '..', '..', '..');
+const src = (p: string) => readFileSync(join(ROOT, p), 'utf8');
+
+describe('placeOfWork reads where the work is done, never the company address', () => {
+  it('search_past_contracts: a Florida company working in Alabama is an Alabama row (Codex on #3544)', () => {
+    // Real producer: the USAspending spending_by_award row through mapAwardRow.
+    const row = mapAwardRow({
+      'Award ID': 'W91278-24-C-0001',
+      'Recipient Name': 'GULF CO',
+      'Recipient Location': { state_code: 'FL', city_name: 'TAMPA' },
+      'Primary Place of Performance': { state_code: 'AL', city_name: 'MOBILE' },
+    });
+    expect(row.recipientState).toBe('FL');
+    expect(placeOfWork('search_past_contracts', row)).toEqual([{ city: 'MOBILE', state: 'AL' }]);
+    expect(workIsIn('search_past_contracts', row, { states: ['FL'] })).toBe(false);
+    expect(workIsIn('search_past_contracts', row, { states: ['AL'] })).toBe(true);
+    expect(workIsIn('search_past_contracts', row, { cities: ['Mobile'] })).toBe(true);
+  });
+
+  it('search_past_contracts: no place reported is unknown, not "elsewhere"', () => {
+    const row = mapAwardRow({ 'Award ID': 'X', 'Recipient Location': { state_code: 'FL' } });
+    expect(placeOfWork('search_past_contracts', row)).toEqual([]);
+    expect(workIsIn('search_past_contracts', row, { states: ['FL'] })).toBeNull();
+  });
+
+  it('get_buying_offices: every top_places[] entry counts; the office has no scalar city/state (Codex on #3544)', () => {
+    const office = {
+      office_code: 'W91151', office_name: 'W6QM MICC-FT HOOD', example_awards: [{ award_id: 'CONT_AWD_W91151X_9700', piid: 'W91151X' }],
+      top_places: [{ city: 'FORT HOOD', state: 'TX', obligated: 9 }, { city: 'KILLEEN', state: 'TX', obligated: 3 }],
+    };
+    expect(placeOfWork('get_buying_offices', office)).toEqual([{ city: 'FORT HOOD', state: 'TX' }, { city: 'KILLEEN', state: 'TX' }]);
+    expect(workIsIn('get_buying_offices', office, { cities: ['killeen'] })).toBe(true);
+    expect(workIsIn('get_buying_offices', { ...office, top_places: [] }, { states: ['TX'] })).toBeNull();
+  });
+
+  it('search_sam_opportunities: the buying office state is not the work place', () => {
+    const item = { notice_id: 'n1', location: { pop_state: null, pop_city: null, office_state: 'FL' } };
+    expect(placeOfWork('search_sam_opportunities', item)).toEqual([]);
+    expect(workIsIn('search_sam_opportunities', item, { states: ['FL'] })).toBeNull();
+    const done = { notice_id: 'n2', location: { pop_state: 'GA', pop_city: 'Atlanta', office_state: 'FL' } };
+    expect(workIsIn('search_sam_opportunities', done, { states: ['FL'] })).toBe(false);
+  });
+
+  it('get_expiring_contracts and search_idv_contracts: place of performance only', () => {
+    expect(placeOfWork('get_expiring_contracts', { incumbent_name: 'A', place_of_performance_city: 'TAMPA', place_of_performance_state: 'FL' }))
+      .toEqual([{ city: 'TAMPA', state: 'FL' }]);
+    expect(workIsIn('search_idv_contracts', { recipientState: 'FL', popState: 'TX' }, { states: ['FL'] })).toBe(false);
+  });
+
+  it('get_agency_forecasts: full state names from the real customer row', () => {
+    const row = forecastCustomerRow({ id: 1, title: 'x', pop_state: 'Florida' });
+    expect(workIsIn('get_agency_forecasts', row, { states: ['FL'], stateNames: { FL: 'Florida' } })).toBe(true);
+  });
+
+  it('get_award_detail: recipient city/state are the company', () => {
+    const p = { award: { recipientCity: 'TAMPA', recipientState: 'FL', popCity: 'DOTHAN', popState: 'AL', popCountry: 'UNITED STATES' } };
+    expect(workIsIn('get_award_detail', p, { states: ['FL'] })).toBe(false);
+  });
+
+  it('find_opportunities: Open now location_label can be the office, so only place_of_performance_state counts', () => {
+    expect(placeOfWork('find_opportunities', { horizon: 'open_now', location_label: 'Tampa, FL', place_of_performance_state: null })).toEqual([]);
+    expect(placeOfWork('find_opportunities', { horizon: 'coming_back', location_label: 'Tampa, FL', place_of_performance_state: 'FL' }))
+      .toEqual([{ city: 'Tampa', state: 'FL' }]);
+  });
+
+  it('a tool with no work-place field is unknown (null), never a fallback to address fields', () => {
+    expect(placeOfWork('search_federal_contacts', { city: 'Tampa', state: 'FL' })).toBeNull();
+    expect(workIsIn('lookup_sam_entity', { state: 'FL' }, { states: ['FL'] })).toBeNull();
+  });
+});
+
+describe('the field names still exist in each producer (a rename fails here, not silently in production)', () => {
+  const PRODUCERS: Record<string, [string, string[]][]> = {
+    search_past_contracts: [['src/lib/usaspending/awards-search.ts', ['popState:', 'popCity:']]],
+    search_idv_contracts: [['src/mcp/tools/idv-contracts.ts', ['popState:']], ['src/lib/idv-search.ts', ['popState:']]],
+    get_expiring_contracts: [['src/lib/recompete/query.ts', ['place_of_performance_state', 'place_of_performance_city']]],
+    search_sam_opportunities: [['src/lib/chat/tier1-tools.ts', ['location: {', 'pop_state:', 'pop_city:']]],
+    get_agency_forecasts: [['src/lib/forecasts/query.ts', ['pop_state:']]],
+    get_buying_offices: [['src/mcp/tools/buying-offices.ts', ['top_places:', 'city: p.city, state: p.state']]],
+    get_award_detail: [['src/lib/usaspending/award-detail.ts', ['popCity:', 'popState:', 'popCountry']]],
+    find_opportunities: [['src/lib/opportunities/find-opportunities.ts', ["horizon: 'coming_back'", 'location_label: locLabel(r.place_of_performance_city', 'place_of_performance_state:']]],
+  };
+  it('covers every mapped tool', () => expect(Object.keys(PRODUCERS).sort()).toEqual([...PLACE_OF_WORK_TOOLS].sort()));
+  for (const [tool, files] of Object.entries(PRODUCERS)) {
+    it(tool, () => {
+      for (const [file, needles] of files) for (const n of needles) expect(src(file), `${file} lost "${n}"`).toContain(n);
+    });
+  }
+});

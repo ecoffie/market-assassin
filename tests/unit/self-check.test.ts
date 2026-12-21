@@ -126,6 +126,20 @@ describe('trap scan', () => {
     expect(Date.now() - t0).toBeLessThan(3000);
   });
 
+  it('T2: place logic in the harness that reads the company or office address is flagged (Codex on #3544)', () => {
+    const f = scanTraps({ 'src/lib/ask-mindy/harness/digest.ts': [
+      "{ kind: 'place', key: /(city|state|place|pop|location)/i, max: 2 },",
+      'const fit = focus.states.includes(row.recipientState);',
+      'const fit2 = placeOfWork(tool, row);',
+    ] }).findings.filter((x: { trap: string }) => x.trap.startsWith('T2'));
+    expect(f.map((x: { line: string }) => x.line).sort()).toEqual([
+      'const fit = focus.states.includes(row.recipientState);',
+      "{ kind: 'place', key: /(city|state|place|pop|location)/i, max: 2 },",
+    ]);
+    // A contractor-HQ search in the data layer reads recipient_state on purpose: not place-of-work logic.
+    expect(scanTraps({ 'src/lib/bigquery/recipients.ts': ["if (state) conds.push('recipient_state = @state');"] }).findings).toEqual([]);
+  });
+
   it('T9: an eval or forensics report that states what was never retrieved asks for the results-report checklist', () => {
     const touched = scanTraps({ 'scripts/eval/app-arm/coverage-diff.mts': ['console.log(`never retrieved ${n}`);'] }).touched.map((t: Trap) => t.id);
     expect(touched).toContain('T9 summary-claims-unchecked');

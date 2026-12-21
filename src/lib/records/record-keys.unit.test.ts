@@ -55,6 +55,18 @@ describe('find_opportunities (live shape)', () => {
     expect(countByHorizon(r, 'procurement').open_now).toBe(1);
   });
 
+  it('a placeholder solicitation number ("---", "N/A", "TBD") never merges notices (Neon on #3539)', () => {
+    for (const sol of ['---', 'N/A', 'TBD', 'none', '0']) {
+      expect(rowKey({ notice_id: 'n-1', solicitation_number: sol })?.procurement).toBe('N1');
+    }
+    expect(rowKey({ notice_id: 'n-1', solicitation_number: 'W912-26-R-0001' })?.procurement).toBe('W91226R0001');
+  });
+
+  it('a notice listed twice in one horizon is one row (Neon on #3539)', () => {
+    const p = { horizons: { open_now: { status: 'grounded', items: [{ notice_id: 'x-1' }, { notice_id: 'x-1' }] } } };
+    expect(recordKeys('find_opportunities', p).rows).toHaveLength(1);
+  });
+
   it('a contract row is its PIID; the incumbent UEI is never a record', () => {
     const back = r.rows.filter((x) => x.horizon === 'coming_back').map((x) => x.key);
     expect(back).toEqual(['6982AF26P000022', '6982AF24C000016']);

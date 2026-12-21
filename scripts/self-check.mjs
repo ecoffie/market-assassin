@@ -30,6 +30,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
  * Each trap: id (matches a `## <id>` heading in docs/agents/known-traps.md), when it applies (paths or added text),
  * the question to answer, and optional line patterns that are findings on their own.
  */
+// Where code matches tool-result rows to the customer's place (harness, chat, evals). Contractor-HQ searches in the data
+// layer (bigquery/recipients.ts) read recipient_state on purpose and are not place-of-work logic.
+const PLACE_LOGIC = /^(?:src\/lib\/(?:ask-mindy|chat|evals|harness)\/|src\/lib\/records\/(?!place-of-work)|scripts\/eval\/).*\.(?:ts|mts|mjs|js)$/;
+
 export const TRAPS = [
   {
     id: 'T1 exemption-too-broad',
@@ -42,7 +46,12 @@ export const TRAPS = [
     id: 'T2 wrong-population',
     paths: [/\/api\/|\/cron\/|growth-agents|funnel|metrics|briefings|alerts/],
     text: [/\.limit\(|\.range\(|\blimit\b\s*[:=]|\.slice\(0,|top_?n\b|\bcount\b/i],
-    ask: 'State the population of every count in one sentence. Is any filter applied after a limit, page or top-N?',
+    ask: 'State the population of every count in one sentence. Is any filter applied after a limit, page or top-N? Does place logic read where the WORK is done (placeOfWork in src/lib/records/place-of-work.ts), never the company or office address?',
+    lines: [
+      // #3544 (Codex): a Florida company working in Alabama was a "Florida lead"; get_buying_offices top_places[] missed.
+      { re: /^(?=.*\b(?:recipient|vendor|company|incumbent|contractor|office|awardee)_?(?:[Ss]tate|[Cc]ity|[Ll]ocation|_state|_city|_location)\b(?![(:]))(?=.*(?:\bstates\b|\bplaces?\b|\bregion|\bfocus\b|\bwant|\.includes\(|\.has\(|===|\.test\())/, paths: PLACE_LOGIC, why: 'place logic reads the company or office address: match where the work is done with placeOfWork()/workIsIn() (src/lib/records/place-of-work.ts)' },
+      { re: /\/\^?\((?:\?:)?[^/\n)]*(?:\bcity\b[^/\n)]*\|[^/\n)]*\bstate\b|\bstate\b[^/\n)]*\|[^/\n)]*\bcity\b)[^/\n]*\/[gimsuy]*/, paths: PLACE_LOGIC, why: 'a field-name pattern for place keys (city|state…) also matches recipientState / office_state: read named work-place fields with placeOfWork()' },
+    ],
   },
   {
     id: 'T3 resume-and-cache',

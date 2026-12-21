@@ -97,7 +97,7 @@ function main(argv: string[]): number {
       const refOnly = rCalls.filter((x) => !cTools.has(x.tool)).map(callLabel);
       const evidence = cCalls.filter((x) => !x.tool_error).map((x) => x.result_excerpt ?? '').join('\n');
       const fates = idFates(r.answer ?? '', c.answer ?? '', evidence, cCalls.some((x) => !x.tool_error && x.truncated));
-      for (const f of fates) totals[f.fate]++;
+      for (const f of fates) totals[f.fate]++; // trap-ok: per-run-pair tally, printed as "summed over run pairs"; per-record fates come from missForensics
       const ev: ToolCallEvidence[] = cCalls.map((x) => ({ tool: x.tool, result_excerpt: x.result_excerpt ?? '', is_error: !!x.tool_error }));
       const st = statusV2(reqs.requirements, ev);
       const cont = continuationV2(st, c.answer ?? '');
