@@ -26,7 +26,7 @@
     "[.horizons[].items[]? | (.set_aside, .set_aside_type, .competition.label) | select(. != null)] | all(type == \"string\" and (test(\"^[A-Z0-9_()&/-]{2,}$\") | not))",
     "[.horizons[].items[]?] | all((.identity.id // .notice_id // .contract_id // .forecast_id) | type == \"string\" and length > 0)",
     "(.horizons.coming_back.items // []) as $i | ($i | length) == 0 or $i[0].competition.class != \"not_competed\" or ([$i[] | select(.competition.class != \"not_competed\")] | length) == 0",
-    "[.horizons.open_now.items[]?.solicitation_number | select(type == \"string\") | gsub(\"\\\\s\"; \"\")] | length == (unique | length)",
+    "[.horizons.open_now.items[]?.solicitation_number | select(type == \"string\") | gsub(\"\\\\s\"; \"\") | ascii_upcase] | length == (unique | length)",
     "[.horizons[].items[]?.location_label | select(. != null)] | all(type == \"string\" and (test(\"(^|[ ,])0($|[ ,])\") | not))"
    ]
   },
@@ -150,7 +150,7 @@
    "asserts": [
     "[.contracts[].competition.class] as $c | ($c | index(\"not_competed\")) as $i | $i == null or ($c[$i:] | all(. == \"not_competed\"))",
     "[.contracts[].follow_on_outcome | select(.status == \"kept\" or .status == \"lost\") | .basis != null] | all",
-    "(._meta.page.total) as $t | (._meta.incomplete_reason | (type == \"string\" and length > 0)) as $why | (if ($t | type) == \"number\" then $t >= (.contracts | length) and (if $t > (.contracts | length) then $why else true end) else $why end)",
+    "(._meta.incomplete_reason | (type == \"string\" and length > 0)) as $why | ._meta.page as $p | if ($p | type) != \"object\" then $why elif ($p.has_more | type) != \"boolean\" or ($p.offset | type) != \"number\" or ($p.returned | type) != \"number\" then false elif $p.has_more then $why and ($p.next_offset | type) == \"number\" elif $p.next_offset != null then false elif ($p.total | type) == \"number\" then $p.total >= ($p.offset + $p.returned) else ($why or ._meta.result_state == \"not_reported\") end",
     "(.queried.limit // 25) as $lim | ($lim | type) == \"number\" and $lim > 0 and (.contracts | length) <= $lim"
    ]
   },

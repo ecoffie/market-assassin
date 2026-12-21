@@ -169,7 +169,17 @@ describe('edge cases from re-review (Gemini 4 Neon at 6cd2b34e)', () => {
   const exp = (n: number, total: unknown, reason?: string, limit?: unknown) => ({
     contracts: Array.from({ length: n }, () => ({})),
     queried: limit === undefined ? {} : { limit },
-    _meta: { page: { total }, ...(reason === undefined ? {} : { incomplete_reason: reason }) },
+    _meta: {
+      page: {
+        offset: 0,
+        limit: 25,
+        returned: n,
+        total,
+        has_more: typeof total === 'number' && total > n,
+        next_offset: typeof total === 'number' && total > n ? n : null,
+      },
+      ...(reason === undefined ? {} : { incomplete_reason: reason }),
+    },
   });
 
   it('expiring: a page larger than a non-numeric limit fails', () => {
@@ -184,6 +194,41 @@ describe('edge cases from re-review (Gemini 4 Neon at 6cd2b34e)', () => {
     expect(r('expiring-561720', exp(10, 40, 'more pages'))[2]).toBe('PASS');
     expect(r('expiring-561720', exp(10, 40, ''))[2]).toBe('FAIL');
     expect(r('expiring-561720', exp(10, null, 'count unavailable'))[2]).toBe('PASS');
+  });
+
+  it('expiring: a complete page whose rows are vehicle orders (contracts.length < total) passes without incomplete_reason', () => {
+    // 3 DB rows on the page: 1 standalone contract, 1 vehicle order, 1 unresolved order. has_more=false, no reason.
+    const complete = {
+      contracts: [{}],
+      expiring_orders_in_window: [{}],
+      unresolved_orders: [{}],
+      queried: { limit: 25 },
+      _meta: { count: 1, total: 3, records_in_window: 3, page: { offset: 0, limit: 25, returned: 3, total: 3, has_more: false, next_offset: null } },
+    };
+    expect(r('expiring-561720', complete)[2]).toBe('PASS');
+    const meta = complete._meta;
+    const withPage = (page: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ ...complete, _meta: { ...meta, ...extra, page: { ...meta.page, ...page } } });
+    // More matching rows remain: the producer must say so.
+    expect(r('expiring-561720', withPage({ total: 10, has_more: true, next_offset: 3 }))[2]).toBe('FAIL');
+    expect(r('expiring-561720', withPage({ total: 10, has_more: true, next_offset: 3 }, { incomplete_reason: 'returned records 1-3 of 10 matching' }))[2]).toBe('PASS');
+    // has_more=true without a cursor cannot be paged.
+    expect(r('expiring-561720', withPage({ total: 10, has_more: true, next_offset: null }, { incomplete_reason: 'more' }))[2]).toBe('FAIL');
+    // A last page may not advertise a next offset, nor claim fewer matches than it returned.
+    expect(r('expiring-561720', withPage({ next_offset: 3 }))[2]).toBe('FAIL');
+    expect(r('expiring-561720', withPage({ total: 2 }))[2]).toBe('FAIL');
+    // Missing completeness metadata is not a pass.
+    expect(r('expiring-561720', { ...complete, _meta: { ...meta, page: { total: 3 } } })[2]).toBe('FAIL');
+    expect(r('expiring-561720', { ...complete, _meta: { count: 1, total: 3 } })[2]).toBe('FAIL');
+  });
+
+  it('find: solicitation numbers that differ only by case or whitespace are duplicates', () => {
+    const find = (nums: Array<string | null>) => ({ horizons: { open_now: { status: 'grounded', items: nums.map((solicitation_number) => ({ solicitation_number })) }, coming_back: { status: 'empty', items: [] }, coming_soon: { status: 'empty', items: [] } } });
+    const p = byId('find-cyber-army');
+    expect(gradeProbe(p, find(['W912L527QA003', 'W912L527QA004']), NOW)[5].result).toBe('PASS');
+    expect(gradeProbe(p, find(['W912L527QA003', 'w912l527qa003']), NOW)[5].result).toBe('FAIL');
+    expect(gradeProbe(p, find(['W912L527QA003', 'w912l527 qa003']), NOW)[5].result).toBe('FAIL');
+    expect(gradeProbe(p, find(['W912L527QA003', 'W912L527QA003']), NOW)[5].result).toBe('FAIL');
+    expect(gradeProbe(p, find(['W912L527QA003', null, null]), NOW)[5].result).toBe('PASS');
   });
 
   it('withheld: a degraded or lower-bound count must be positive', () => {
