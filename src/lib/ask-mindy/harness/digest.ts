@@ -65,16 +65,21 @@ export function digestFocus(question: string): DigestFocus {
   // Longest names first, each match taken out, so "West Virginia" is not also Virginia; a state name that is part of a
   // city ("Kansas City", "Oklahoma City", "Washington DC") is not that state (Codex review of #3544).
   let rest = lower;
+  const cityStates: string[] = [];
   for (const [name, code] of [...STATE_BY_NAME].sort((x, y) => y[0].length - x[0].length)) {
     rest = rest.replace(new RegExp(`\\b${name.replace(/ /g, '\\s+')}\\b(\\s+city\\b|,?\\s*d\\.?\\s?c\\b\\.?)?`, 'g'), (_m, city: string | undefined) => {
       // New York City is in New York; "Maryland DC" is still Maryland, only Washington DC is not Washington.
       if (!city || (code === 'NY' && /city/.test(city)) || (code !== 'WA' && !/city/.test(city))) states.add(code);
+      else if (code === 'WA') states.add('DC');
+      else cityStates.push(code);
       return ' ';
     });
   }
   // A bare two-letter code counts only in capitals after a comma or a capitalised place name ("Tampa, FL", "Killeen
   // TX"), so the agency in "win VA janitorial contracts" is not Virginia.
   for (const m of q.matchAll(/(?:,\s*|\b[A-Z][a-z]+\s)([A-Z]{2})\b/g)) if (STATE_NAMES[m[1]]) states.add(m[1]);
+  // "Oklahoma City" alone is in Oklahoma; "Kansas City, MO" names its state (Neon review of #3544).
+  if (!states.size) for (const c of cityStates) states.add(c);
   const codes = new Set<string>();
   // A year ("in 2027") is not a code: every row dated that year would match it (Neon review of #3544).
   for (const m of q.matchAll(/\b(\d{4,6}|[A-Z]\d{3}|[A-Z]{1,2}\d{4}|[A-Z]\d{5}|\d{2}C\d{3})\b/g)) if (!/^(19|20)\d{2}$/.test(m[1])) codes.add(m[1].toUpperCase());
@@ -152,7 +157,8 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
 const money = (s: string) => (/^-?\d+(\.\d+)?$/.test(s) ? `$${Math.round(Number(s)).toLocaleString('en-US')}` : s);
 
 /** Paths that name where the work is done (place of performance, an office's top places of work). */
-const WORK_PATH = /(pop|place_?of_?performance|performance|top_?places|work_?(city|state|place|location)|installation)/i;
+// Not "performance" alone: period_of_performance_* is a date, place_of_performance_source a label (Neon review of #3544).
+const WORK_PATH = /(pop|place_?of_?performance|top_?places|work_?(city|state|place|location)|installation)/i;
 /** Paths that name a company's own address, never the work place. */
 const COMPANY_PATH = /(recipient|vendor|awardee|contractor|holder|company|business|parent|hq|address|mailing)/i;
 
@@ -167,7 +173,7 @@ export function workPlaces(row: unknown): string {
     if (depth > 4 || v == null) return;
     if (Array.isArray(v)) { for (const x of v) walk(x, path, depth + 1); return; }
     if (typeof v === 'object') { for (const [k, x] of Object.entries(v as Row)) walk(x, path ? `${path}.${k}` : k, depth + 1); return; }
-    if (typeof v !== 'string' || !v.trim() || COMPANY_PATH.test(path)) return;
+    if (typeof v !== 'string' || !v.trim() || COMPANY_PATH.test(path) || /(source|period)/i.test(path)) return;
     const last = path.split('.').pop() ?? '';
     if (WORK_PATH.test(path) || /^(city|state|location|place|state_code|city_name)$/i.test(last)) out.push(v.trim());
   };

@@ -88,7 +88,8 @@ function main(argv: string[]): number {
       for (const id of misses) {
         totals.misses++;
         // The best place across every result that holds it (the model needs to see it once).
-        const order: Place[] = ['top', 'listed', 'omitted', 'not_digested'];
+        // A small result is read whole, so it is more visible than a record a digest left out (Neon review of #3544).
+        const order: Place[] = ['top', 'listed', 'not_digested', 'omitted'];
         const found = calls.map((x) => ({ tool: x.tool, at: placeIn(id, x.tool, x.result_excerpt!, p.prompt) })).filter((f) => f.at);
         found.sort((a, b) => order.indexOf(a.at!.place) - order.indexOf(b.at!.place) || (a.at!.rank ?? 99) - (b.at!.rank ?? 99));
         const best = found[0];

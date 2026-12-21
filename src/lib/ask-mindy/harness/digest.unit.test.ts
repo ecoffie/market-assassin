@@ -43,6 +43,8 @@ describe('digestFocus', () => {
     expect(digestFocus('Janitorial work in Kansas City, MO').states).toEqual(['MO']);
     expect(digestFocus('Janitorial work in New York City').states).toEqual(['NY']);
     expect(digestFocus('Roofing in Spokane, Washington').states).toEqual(['WA']);
+    expect(digestFocus('Janitorial work in Washington, D.C.').states).toEqual(['DC']);
+    expect(digestFocus('Janitorial work in Oklahoma City').states).toEqual(['OK']);
   });
 
   it('a year is not a code; a place word matches only as a whole word (Neon review of #3544)', () => {
@@ -235,6 +237,7 @@ describe('officeLeads (feature leads)', () => {
     const leads = officeLeads([{ tool: 'search_past_contracts', result_excerpt: result, args: {} }], digestFocus('Plan to win construction in Waco, TX for my 8(a) firm.'));
     expect(leads.map((l) => l.office)).toEqual(['W91151']);
     expect(workPlaces({ recipientState: 'TX', popState: 'AL', popCity: 'Huntsville', place_of_performance: { city: 'Mobile' } })).toBe('AL | Huntsville | Mobile');
+    expect(workPlaces({ popState: 'AL', place_of_performance_source: 'usaspending_award', period_of_performance_end: '2031-01-01' })).toBe('AL');
   });
 
   it('an agency or department word is not a place fit; only the buying office\'s own name counts (Neon review of #3544)', () => {
