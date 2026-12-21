@@ -39,9 +39,11 @@ Do not append the miss to the prompt.
    been seen on two notices.
 2. If `missingQuote` is a real sentence, it is already in `must_quote`. The prompt stays the same. The model fails
    until it quotes the sentence.
-3. Each run writes one `llm_usage_log` row: `tool = eval_notice_verify`, `model`, tokens, `cost_usd`, and
+3. Each run builds one `llm_usage_log` row: `tool = eval_notice_verify`, `model`, tokens, `cost_usd`, and
    `job = notice_verify:<fixture_id>:<pass|fail|error>`. A pass with no cost is not a result: the summary does not
-   count it.
+   count it. By default the row is appended to `<out>/llm_usage_log.jsonl`, not the database: the Supabase in
+   `.env.local` is production, and a production write needs Eric's explicit approval. `--log-db` also inserts it into
+   `llm_usage_log`; use it only with that approval or with env pointed at a test database.
 
 ## 5. What not to add
 
@@ -57,7 +59,7 @@ Offline, on saved replies (no model call, no usage row):
 
     npx tsx --tsconfig tsconfig.json scripts/eval/notice-verify.mts --answers <dir with <fixture_id>.json replies>
 
-Live (paid; one call per fixture per model):
+Live (paid; one call per fixture per model; usage rows go to `<out>/llm_usage_log.jsonl`):
 
     npx tsx --tsconfig tsconfig.json scripts/eval/notice-verify.mts --models <model-specs.json> --out <dir>
 
