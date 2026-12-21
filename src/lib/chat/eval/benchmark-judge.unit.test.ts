@@ -139,4 +139,20 @@ describe('direct Anthropic judge client sends a 32k-ceiling call (Neon on #3590)
     expect(sent).toHaveLength(1);
     expect(r.invented_entities).toEqual([]);
   });
+
+  it('judgeBenchmark with no injected client builds one that sends (the default wiring, not just the helper)', async () => {
+    const sent: string[] = [];
+    const prevKey = process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_API_KEY = 'test';
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = stub(sent);
+    try {
+      const r = await judgeBenchmark({ ask: { answer: 'a', evidence: 'e' }, baseline: null }, { model: 'claude-sonnet-5-5' });
+      expect(r.invented_entities).toEqual([]);
+    } finally {
+      globalThis.fetch = realFetch;
+      if (prevKey === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = prevKey;
+    }
+    expect(sent).toHaveLength(1);
+  });
 });
