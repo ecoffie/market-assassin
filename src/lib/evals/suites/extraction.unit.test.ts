@@ -173,9 +173,19 @@ describe('extraction suite', () => {
     expect(typeof f.settings?.extraction_pipeline_version).toBe('string');
     expect((f.settings?.extraction_pipeline_version as string).length).toBeGreaterThan(0);
     expect(typeof f.settings?.gold_and_snapshots).toBe('string');
+    // No max_tokens on the spec: the key is absent, so fingerprints from before per-model limits are unchanged.
+    expect(f.settings?.model_spec).not.toHaveProperty('max_tokens');
     // Unvalidated --config strings never enter fingerprint.models (prevents accidental secret persistence in public history).
     const unknownFp = suite().fingerprintInputs!(ctx('sk-not-a-valid-model-id'));
     expect(unknownFp.models).toBeNull();
+  });
+});
+
+describe('extraction fingerprint: a per-model output limit (Codex P2 on #3578)', () => {
+  it('records max_tokens when the spec sets it, so a 4000 run and a 16000 run do not share a fingerprint', () => {
+    setup(true, true, { note: 'test models', models: MODELS.map((m) => (m.id === 'test/finder' ? { ...m, max_tokens: 16000 } : m)) });
+    const f = suite().fingerprintInputs!(ctx('test/finder'));
+    expect(f.settings?.model_spec).toMatchObject({ id: 'test/finder', max_tokens: 16000 });
   });
 });
 

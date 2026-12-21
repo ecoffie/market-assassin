@@ -36,6 +36,11 @@ export interface ModelSpec {
   max_tokens?: number;
 }
 
+/** The output limit a call actually sends: the spec's own `max_tokens`, else the request's. One rule for every reader. */
+export function effectiveMaxTokens(m: Pick<ModelSpec, 'max_tokens'>, requested: number): number {
+  return m.max_tokens ?? requested;
+}
+
 export function validateModelSpec(m: ModelSpec): string[] {
   const errors: string[] = [];
   if (!m.id) errors.push('id is required');
@@ -106,7 +111,7 @@ export function openAiCompatibleCaller(
             ...(req.system ? [{ role: 'system', content: req.system }] : []),
             { role: 'user', content: req.user },
           ],
-          max_tokens: m.max_tokens ?? req.maxTokens,
+          max_tokens: effectiveMaxTokens(m, req.maxTokens),
           temperature: req.temperature,
           ...(m.json_mode === false ? {} : { response_format: { type: 'json_object' } }),
           ...(m.extra_body ?? {}),
