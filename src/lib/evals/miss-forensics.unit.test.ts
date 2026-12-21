@@ -3,7 +3,7 @@
  * Tampa VA janitorial contract was reported as "never found" by Haiku when one run had retrieved it and dropped it.
  */
 import { describe, expect, it } from 'vitest';
-import { assertNeverFound, entityIds, mergeAcrossQuestions, missForensics, recordIds, type ForensicRun } from './miss-forensics';
+import { acrossQuestions, assertNeverFound, entityIds, missForensics, recordIds, type ForensicRun } from './miss-forensics';
 
 const TAMPA = '36C24823P0010';
 const reference = `Recompete the Tampa VA janitorial order ${TAMPA} (incumbent UEI ZCCVJNG4D9R3) before FY2026Q3; also bid W9126G27RA009 and 80SSC027K0001.`;
@@ -101,15 +101,33 @@ describe('missForensics', () => {
   it('with no candidate run, nothing can be called never retrieved (Neon on #3547)', () => {
     expect(() => missForensics(reference, [])).toThrow(/at least one candidate run/);
   });
-  it('mergeAcrossQuestions: a contract used under AP1 and absent under AP2 is one used record (Codex on #3547)', () => {
-    const ap1 = missForensics('Bid W9126G27RA009.', [{ run: 'r1', answer: 'Bid W9126G27RA009.', calls: [] }]);
-    const ap2 = missForensics('Bid W9126G27RA009 and 80SSC027K0001.', [{ run: 'r1', answer: '', calls: [{ tool: 'get_expiring_contracts', evidence: '{"piid":"80SSC027K0001"}' }] }]);
-    for (const parts of [[{ id: 'AP1', forensics: ap1 }, { id: 'AP2', forensics: ap2 }], [{ id: 'AP2', forensics: ap2 }, { id: 'AP1', forensics: ap1 }]]) {
-      const all = mergeAcrossQuestions(parts);
+  it('acrossQuestions: a contract used under AP1 and absent under AP2 is one used record (Codex on #3547)', () => {
+    const ap1 = { id: 'AP1', referenceAnswer: 'Bid W9126G27RA009.', runs: [{ run: 'r1', answer: 'Bid W9126G27RA009.', calls: [] }] };
+    const ap2 = { id: 'AP2', referenceAnswer: 'Bid W9126G27RA009 and 80SSC027K0001.', runs: [{ run: 'r1', answer: '', calls: [{ tool: 'get_expiring_contracts', evidence: '{"piid":"80SSC027K0001"}' }] }] };
+    for (const parts of [[ap1, ap2], [ap2, ap1]]) {
+      const all = acrossQuestions(parts);
       expect(all.counts).toEqual({ used: 1, retrieved_not_used: 1, never_retrieved: 0, unknown_truncated: 0 });
       expect(all.records.find((r) => r.id === 'W9126G27RA009')!.usedIn).toEqual(['AP1:r1']);
       expect(all.topTools).toEqual([{ tool: 'get_expiring_contracts', records: 1, share: 1 }]);
     }
+  });
+  it('acrossQuestions: a record only another question\'s run retrieved or used is not never retrieved (Codex on #3547)', () => {
+    // AP1's reference cites the Tampa contract and AP1's run missed it; AP2's reference does not cite it, but AP2's run used it.
+    const ap1 = { id: 'AP1', referenceAnswer: 'Bid 36C24823P0010.', runs: [{ run: 'r1', answer: 'Nothing found.', calls: [] }] };
+    const used = { id: 'AP2', referenceAnswer: 'Bid 80SSC027K0001.', runs: [{ run: 'r1', answer: 'Bid 36C24823P0010.', calls: [] }] };
+    const seen = { id: 'AP2', referenceAnswer: 'Bid 80SSC027K0001.', runs: [{ run: 'r1', answer: '', calls: [{ tool: 'search_past_contracts', evidence: '{"piid":"36C24823P0010"}' }] }] };
+    expect(acrossQuestions([ap1, used]).records.find((r) => r.id === '36C24823P0010')!.fate).toBe('used');
+    const r = acrossQuestions([ap1, seen]).records.find((x) => x.id === '36C24823P0010')!;
+    expect(r.fate).toBe('retrieved_not_used');
+    expect(r.retrievedIn).toEqual(['AP2:r1']);
+  });
+  it('acrossQuestions: a cut run in AP2 does not make a clean AP1 miss unknown (break-it pass on #3547)', () => {
+    const ap1 = { id: 'AP1', referenceAnswer: 'Bid 36C24823P0010.', runs: [{ run: 'r1', answer: 'Nothing.', calls: [{ tool: 'search_past_contracts', evidence: '{"piid":"W9126G27RA009"}' }] }] };
+    const ap2 = { id: 'AP2', referenceAnswer: 'Bid 80SSC027K0001.', runs: [{ run: 'r1', answer: '', calls: [], incomplete: true }] };
+    const all = acrossQuestions([ap1, ap2]);
+    expect(all.records.find((r) => r.id === '36C24823P0010')!.fate).toBe('never_retrieved');
+    expect(all.records.find((r) => r.id === '80SSC027K0001')!.fate).toBe('unknown_truncated');
+    expect(all.counts).toEqual({ used: 0, retrieved_not_used: 0, never_retrieved: 1, unknown_truncated: 1 });
   });
   it('runs that crashed or answered nothing make missing records unknown, not never retrieved (break-it pass on #3547)', () => {
     const dead: ForensicRun[] = [1, 2, 3].map((n) => ({ run: `r${n}`, answer: '', calls: [], incomplete: true }));

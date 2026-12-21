@@ -16,7 +16,21 @@ export interface ReportData {
   records: { id: string; fate: RecordFate }[];
   /** The cause / category table the summary draws conclusions from: label → count. */
   shares?: Record<string, number>;
+  /** Other words a summary uses for a share label ("search" for never_retrieved). A main-cause claim that names no label or alias is unchecked. */
+  aliases?: Record<string, string[]>;
 }
+
+/**
+ * The words people write for coverage-diff's share labels (Codex on #3547: "gap = SEARCH" named none of
+ * retrieved_not_used / never_retrieved / unknown_truncated, so the motivating claim passed).
+ */
+export const SHARE_ALIASES: Record<string, string[]> = {
+  // Only words that name ONE cause: generic words (answer, evidence, use, find, cut) appear in claims about any cause
+  // and let a wrong claim pass (break-it pass on #3547).
+  never_retrieved: ['search', 'discovery', 'recall'],
+  retrieved_not_used: ['retention', 'ranking', 'digest'],
+  unknown_truncated: ['truncation'],
+};
 
 export interface LintIssue {
   rule: 'never-found-contradicted' | 'never-found-unknown' | 'never-found-unverified' | 'main-gap-not-largest' | 'main-gap-unchecked' | 'missing-exclusions' | 'missing-not-worth-building';
@@ -59,19 +73,35 @@ const NEVER = new RegExp([
 const MAIN = /\b(?:main|biggest|largest|primary|dominant)\s+(?:gap|cause|bottleneck|problem|issue|reason)\b|\bthe\s+gap\s+is\b|\bgap\s*(?:=|:|->|→)|\bmostly\s+(?:a|an)\b|\bbottleneck\s+is\b/i;
 /** Where a main-cause claim stops: "not", "n't", "rather than". */
 const NEGATION = /\bnot\b|n't\b|\brather\s+than\b/i;
+/**
+ * The forms that always claim ONE cause of the gap ("gap = SEARCH", "the main gap is"): a claim in this form that
+ * names no share label is unchecked. Looser forms ("the main reason", "gap:", "mostly a") are judged only when they
+ * name a label, because ordinary sentences use them too ("The main reason the VA order matters is its size").
+ */
+const STRONG_MAIN = /^(?:(?:main|biggest|largest|primary|dominant)\s+(?:gap|cause|bottleneck)|the\s+gap\s+is|gap\s*(?:=|->|→)|bottleneck\s+is)/i;
+/** A main-cause claim that says no cause is known yet. Only these words: an empty claim is not "unclear". */
+const UNCLEAR = /^\s*(?:(?:is|was|are|were)\s+)?(?:still\s+)?(?:unclear|undetermined)\b/i;
+/** "is not X" / "isn't X" right after the phrase: a denial, unless a "but Y" follows (then Y is the claim). */
+const DENIAL = /^\s*(?:(?:is|was|are|were)\s+not\b|(?:is|was|are|were)n't\b|not\b)/i;
 const EXCLUSIONS = /\bexclud(?:ed|es|ing)\b[^.\n]*\d|\d[^.\n]*\bexclud(?:ed|es|ing)\b/i;
 const NOT_WORTH = /\bnot\s+(?:worth|justif(?:y|ied|ies))\b|\bdo(?:es)?\s*n[o']t\s+justify\b|\bdo\s+not\s+build\b|\bdon't\s+build\b|\bnot\s+enough\s+(?:evidence\s+)?to\s+justify\b/i;
 
 /**
  * A share label is named when its HEAD word appears as a whole word: "search" names search_arguments, "retrieved"
  * names retrieved_not_used (Neon on #3547: "The gap is search." slipped through when every word was required, and
- * "used" matched inside "unused"). Plural and -ing/-ed forms of the head count.
+ * "used" matched inside "unused"). Plural and -ing/-ed forms of the head count, and so do the label's aliases.
+ * Returns where the earliest such word starts, or -1.
  */
-function mentions(sentence: string, label: string): boolean {
+function position(sentence: string, label: string, aliases: string[] = []): number {
   const head = label.toLowerCase().split(/[^a-z0-9]+/).find((w) => w.length > 2);
-  if (!head) return false;
-  const stem = head.replace(/(?:ing|ed|es|s)$/, '');
-  return new RegExp(`\\b${stem}(?:s|es|ed|ing|ion|ions)?\\b`, 'i').test(sentence);
+  let at = -1;
+  for (const word of [head, ...aliases]) {
+    if (!word) continue;
+    const stem = word.toLowerCase().replace(/(?:ing|ed|es|s)$/, '');
+    const m = new RegExp(`\\b${stem}(?:s|es|ed|d|ing|ion|ions)?\\b`, 'i').exec(sentence);
+    if (m && (at < 0 || m.index < at)) at = m.index;
+  }
+  return at;
 }
 
 export function lintReport(summary: string, data: ReportData): LintIssue[] {
@@ -101,23 +131,46 @@ export function lintReport(summary: string, data: ReportData): LintIssue[] {
       }
     }
     const main = MAIN.exec(s);
-    if (main && (!data.shares || Object.keys(data.shares).length < 2)) {
+    const strong = !!main && STRONG_MAIN.test(main[0]);
+    if (main && strong && (!data.shares || Object.keys(data.shares).length < 2)) {
       issues.push({ rule: 'main-gap-unchecked', message: 'the summary names a main cause, but the data has no share table (two or more causes) to check it against', sentence: s });
     }
     if (main && data.shares && Object.keys(data.shares).length > 1) {
       const ranked = Object.entries(data.shares).sort((a, b) => b[1] - a[1]);
       const [top, topN] = ranked[0];
-      // Only what the sentence CLAIMS is the main cause: the words after the claim, up to a negation ("The main gap is
-      // search, not retrieval" names search; "The main gap is NOT search" names nothing).
-      const claim = s.slice(main.index + main[0].length).split(NEGATION)[0].split(/[,;(]|\b(?:and|while|whereas|but|ahead\s+of|over|than|then)\b/i)[0];
-      let named = ranked.filter(([label]) => mentions(claim, label));
-      if (!named.length) {
+      // Only what the sentence CLAIMS is the main cause: the words after the phrase. Parentheses and a comma-set aside
+      // ("The main gap, at 89 records, is search") are skipped (break-it pass on #3547). "is not X but Y" claims Y;
+      // "is not X" alone claims nothing. The claim stops at a negation or a clause boundary.
+      let rest = s.slice(main.index + main[0].length).replace(/\([^)]*\)/g, ' ').replace(/^\s*,[^,]*,/, ' ');
+      let denied = false;
+      if (DENIAL.test(rest)) {
+        const but = /\bbut\b/i.exec(rest);
+        if (but) rest = rest.slice(but.index + but[0].length);
+        else denied = true;
+      }
+      const claim = denied ? '' : rest.split(NEGATION)[0].split(/[,;]|\b(?:and|while|whereas|but|ahead\s+of|over|than|then)\b/i)[0];
+      // The label named FIRST in the claim is the claimed cause: a later word from another label does not rescue it.
+      const firstNamed = (text: string) => {
+        let best: { label: string; n: number; at: number } | null = null;
+        for (const [label, n] of ranked) {
+          const at = position(text, label, data.aliases?.[label]);
+          if (at >= 0 && (!best || at < best.at)) best = { label, n, at };
+        }
+        return best;
+      };
+      let named = denied ? null : firstNamed(claim);
+      if (!named && !denied) {
         // "Not search but retrieval is the main gap": the claim comes BEFORE the phrase, after the last "but" / comma.
         const before = s.slice(0, main.index).split(/\bbut\b|,|;/i).pop() ?? '';
-        if (!NEGATION.test(before)) named = ranked.filter(([label]) => mentions(before, label));
+        if (!NEGATION.test(before)) named = firstNamed(before);
       }
-      if (named.length && !named.some(([label, n]) => label === top || n === topN)) {
-        issues.push({ rule: 'main-gap-not-largest', message: `the sentence names ${named.map(([l, n]) => `${l} (${n})`).join(', ')} as the main cause, but the largest share is ${top} (${topN})`, sentence: s });
+      if (denied || (!named && UNCLEAR.test(claim))) {
+        // A denial or "the main gap is unclear": no cause is claimed, nothing to check.
+      } else if (!named) {
+        // The claim names a cause the table has no label or alias for: it cannot be checked, so it is not passed (Codex on #3547).
+        if (strong) issues.push({ rule: 'main-gap-unchecked', message: `the sentence names a main cause that matches no label in the share table (${ranked.map(([l]) => l).join(', ')}): the claim cannot be checked`, sentence: s });
+      } else if (named.label !== top && named.n !== topN) {
+        issues.push({ rule: 'main-gap-not-largest', message: `the sentence names ${named.label} (${named.n}) as the main cause, but the largest share is ${top} (${topN})`, sentence: s });
       }
     }
   }

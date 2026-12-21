@@ -18,7 +18,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { continuationV2, requirementsForV2, statusV2, type ToolCallEvidence } from '../../../src/lib/ask-mindy/harness/requirements';
-import { idTokens, mergeAcrossQuestions, missForensics, recordIds as libRecordIds, type ForensicRun, type MissForensics } from '../../../src/lib/evals/miss-forensics';
+import { SHARE_ALIASES } from '../../../src/lib/evals/report-lint';
+import { acrossQuestions, idTokens, missForensics, recordIds as libRecordIds, type ForensicRun, type MissForensics } from '../../../src/lib/evals/miss-forensics';
 
 interface Call { tool: string; args?: Record<string, unknown>; tool_error?: boolean; result_excerpt?: string; truncated?: boolean }
 interface Trace { answer?: string; tool_calls?: Call[]; error?: string | null }
@@ -93,6 +94,8 @@ function main(argv: string[]): number {
   const totals = { never_retrieved: 0, retrieved_not_written: 0, in_both_answers: 0, unknown_truncated: 0, continued: 0, pairs: 0 };
   // Per question, across runs: a record is "never found" only if NO run retrieved it (T9, known-traps.md).
   const acrossRuns: Array<{ id: string; forensics: MissForensics }> = [];
+  // Every question's runs and reference, for the global per-record table (Codex on #3547: judge each record against ALL traces).
+  const globalParts: Parameters<typeof acrossQuestions>[0] = [];
   for (const p of prompts) {
     if (only.size && !only.has(p.id)) continue;
     const reqs = requirementsForV2(p.prompt);
@@ -138,21 +141,26 @@ function main(argv: string[]): number {
       console.log(`  current harness on ${candidate}'s calls: ${cont ? `continues (core not investigated: ${gaps.join(', ') || 'partial/unavailable with untried tools'})` : 'no continuation'}`);
     }
     if (qRuns.length && qReference.trim()) acrossRuns.push({ id: p.id, forensics: missForensics(qReference, qRuns, { referenceEvidence: qRefEvidence }) });
+    if (qRuns.length) globalParts.push({ id: p.id, referenceAnswer: qReference, referenceEvidence: qRefEvidence, runs: qRuns });
   }
   if (argv.includes('--json')) { // report_data: the input scripts/eval/report-lint.mts checks a written summary against (T9).
     // shares: the per-record fate table, so report-lint can check a "main gap" claim against it (break-it pass on #3547).
-    const merged = mergeAcrossQuestions(acrossRuns);
-    const shares = { retrieved_not_used: merged.counts.retrieved_not_used, never_retrieved: merged.counts.never_retrieved, unknown_truncated: merged.counts.unknown_truncated };
-    const report_data = { records: merged.records.map((r) => ({ id: r.id, fate: r.fate })), shares };
+    const merged = globalParts.length ? acrossQuestions(globalParts) : null;
+    const shares = merged ? { retrieved_not_used: merged.counts.retrieved_not_used, never_retrieved: merged.counts.never_retrieved, unknown_truncated: merged.counts.unknown_truncated } : undefined;
+    // The words a summary uses for each share ("gap = SEARCH" names never_retrieved), so report-lint can check the claim (Codex on #3547).
+    const report_data = { records: merged ? merged.records.map((r) => ({ id: r.id, fate: r.fate })) : [], shares, aliases: SHARE_ALIASES };
     console.log(JSON.stringify({ candidate, reference, totals, across_runs: acrossRuns, report_data, skipped, rows }, null, 1)); return 0; }
   console.log(`\n${totals.pairs} pairs. Per-run labels SUMMED over run pairs (one record can count once per run; not a record count): not retrieved in that run ${totals.never_retrieved}, retrieved but not written ${totals.retrieved_not_written}, in both answers ${totals.in_both_answers}, unknown (evidence cut in the trace) ${totals.unknown_truncated}.`);
   // One record per id across questions AND runs, strongest fate wins (Codex on #3547): these are the numbers to report.
-  const all = mergeAcrossQuestions(acrossRuns);
-  const c = all.counts;
-  console.log(`Per distinct record across all questions and runs (the numbers to report): used ${c.used}, retrieved but never used ${c.retrieved_not_used}, never retrieved in ANY run ${c.never_retrieved}, unknown (cut) ${c.unknown_truncated}. Excluded from counts: ${all.excluded.entity.length} company ids (UEI/DUNS/CAGE), ${all.excluded.date.length} dates.`);
-  // Share of the retrieved-but-never-used RECORDS each tool returned: one record from two tools counts for both, so
-  // shares can add up past 100% (Codex on #3547; the same denominator as missForensics().topTools).
-  if (c.retrieved_not_used) console.log(`Retrieved-but-never-used by tool (share of the ${c.retrieved_not_used} records; a record two tools returned counts for both): ${all.topTools.map((t) => `${t.tool} ${t.records} (${Math.round(100 * t.share)}%)`).join(', ')}`);
+  if (!globalParts.length) console.log('No question had a usable candidate run: no per-record table.');
+  else {
+    const all = acrossQuestions(globalParts);
+    const c = all.counts;
+    console.log(`Per distinct record across all questions and runs (the numbers to report): used ${c.used}, retrieved but never used ${c.retrieved_not_used}, never retrieved in ANY run ${c.never_retrieved}, unknown (cut) ${c.unknown_truncated}. Excluded from counts: ${all.excluded.entity.length} company ids (UEI/DUNS/CAGE), ${all.excluded.date.length} dates.`);
+    // Share of the retrieved-but-never-used RECORDS each tool returned: one record from two tools counts for both, so
+    // shares can add up past 100% (Codex on #3547; the same denominator as missForensics().topTools).
+    if (c.retrieved_not_used) console.log(`Retrieved-but-never-used by tool (share of the ${c.retrieved_not_used} records; a record two tools returned counts for both): ${all.topTools.map((t) => `${t.tool} ${t.records} (${Math.round(100 * t.share)}%)`).join(', ')}`);
+  }
   if (skipped.length) console.log(`Skipped ${skipped.length} pair(s), not counted: ${skipped.join('; ')}`);
   console.log(`Current harness would send a continuation on ${totals.continued}/${totals.pairs} of ${candidate}'s saved runs.`);
   return 0;

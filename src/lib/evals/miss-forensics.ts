@@ -155,32 +155,29 @@ function tally(records: RecordForensics[]): Pick<MissForensics, 'counts' | 'topT
 }
 
 /**
- * One record per id across several questions (Codex on #3547): a contract used under AP1 and absent under AP2 is ONE
- * record, used, never also "never retrieved". Keeps the strongest fate; runs and tools are unioned and prefixed with
- * the question (`AP1:r1`). Excluded ids are de-duplicated too.
+ * One record per id across several questions AND runs (Codex on #3547, twice). A record is judged against EVERY
+ * candidate trace of every question, not only the traces of the question whose reference cites it: a contract AP1's
+ * reference cites and AP1's runs missed, but an AP2 run retrieved or used, is retrieved or used, never "never retrieved".
+ * Merging per-question results cannot recover that, because each question drops evidence for ids its reference does not
+ * cite. Runs are prefixed with the question (`AP1:r1`); references and their evidence are pooled. A record no run
+ * shows is unknown only when a run of a question citing it was cut or crashed.
  */
-export function mergeAcrossQuestions(parts: Array<{ id: string; forensics: MissForensics }>): MissForensics {
-  const byId = new Map<string, RecordForensics>();
-  const entity = new Set<string>();
-  const date = new Set<string>();
-  for (const { id: q, forensics: f } of parts) {
-    f.excluded.entity.forEach((x) => entity.add(x));
-    f.excluded.date.forEach((x) => date.add(x));
-    for (const r of f.records) {
-      const prev = byId.get(r.id);
-      const scoped = { ...r, usedIn: r.usedIn.map((x) => `${q}:${x}`), retrievedIn: r.retrievedIn.map((x) => `${q}:${x}`) };
-      if (!prev) { byId.set(r.id, scoped); continue; }
-      byId.set(r.id, {
-        id: r.id,
-        fate: FATE_RANK[r.fate] > FATE_RANK[prev.fate] ? r.fate : prev.fate,
-        usedIn: [...prev.usedIn, ...scoped.usedIn],
-        retrievedIn: [...prev.retrievedIn, ...scoped.retrievedIn],
-        retrievedBy: [...new Set([...prev.retrievedBy, ...r.retrievedBy])],
-      });
-    }
-  }
-  const records = [...byId.values()];
-  return { records, excluded: { entity: [...entity], date: [...date] }, ...tally(records) };
+export function acrossQuestions(parts: Array<{ id: string; referenceAnswer: string; referenceEvidence?: string; runs: ForensicRun[] }>): MissForensics {
+  const runs = parts.flatMap((p) => p.runs.map((r) => ({ ...r, run: `${p.id}:${r.run}` })));
+  const referenceAnswer = parts.map((p) => p.referenceAnswer).join('\n');
+  const referenceEvidence = parts.map((p) => p.referenceEvidence ?? '').join('\n');
+  const global = missForensics(referenceAnswer, runs, { referenceEvidence });
+  // Used or retrieved: judged against every trace. Not seen anywhere: "unknown" only when a run of a question that
+  // cites the record was cut or crashed, as before; one cut excerpt elsewhere must not turn every miss in the
+  // benchmark into unknown (break-it pass on #3547).
+  const local = parts.filter((p) => p.runs.length && p.referenceAnswer.trim())
+    .map((p) => missForensics(p.referenceAnswer, p.runs, { referenceEvidence: p.referenceEvidence }));
+  const records = global.records.map((r) => {
+    if (r.fate === 'used' || r.fate === 'retrieved_not_used') return r;
+    const cut = local.some((f) => f.records.some((x) => x.id === r.id && x.fate === 'unknown_truncated'));
+    return { ...r, fate: (cut ? 'unknown_truncated' : 'never_retrieved') as RecordFate };
+  });
+  return { records, excluded: global.excluded, ...tally(records) };
 }
 
 /**

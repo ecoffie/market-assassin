@@ -1,6 +1,6 @@
 /** Report lint on the two wrong conclusions of the 2026-12-20 action-plan reports (known-traps.md T9). */
 import { describe, expect, it } from 'vitest';
-import { lintReport, type ReportData } from './report-lint';
+import { lintReport, SHARE_ALIASES, type ReportData } from './report-lint';
 
 const data: ReportData = {
   records: [
@@ -106,4 +106,36 @@ describe('lintReport R1 fixtures (motivating, shouldFire, shouldNotFire)', () =>
   it('a main-cause claim with no share table is unchecked, not passed (break-it pass on #3547)', () => {
     expect(lintReport(`${motivating.gapIsSearch}\n${footer}`, { records: [] }).map((x) => x.rule)).toEqual(['main-gap-unchecked']);
   });
+  it('checks the motivating claim against the table coverage-diff --json emits (Codex on #3547)', () => {
+    // Shares as coverage-diff writes them; ranking (retrieved, not used) is the largest.
+    const cd: ReportData = { records: [], shares: { retrieved_not_used: 117, never_retrieved: 89, unknown_truncated: 0 }, aliases: SHARE_ALIASES };
+    const lint = (t: string, d: ReportData) => lintReport(`${t}\n${footer}`, d).map((x) => x.rule);
+    expect(lint(motivating.gapEqualsSearch, cd)).toEqual(['main-gap-not-largest']);
+    expect(lint(motivating.gapIsSearch, cd)).toEqual(['main-gap-not-largest']);
+    expect(lint('The main gap is ranking.', cd)).toEqual([]);
+    expect(lint('Gap = evidence retention.', cd)).toEqual([]);
+    expect(lint('The main gap is unclear.', cd)).toEqual([]);
+    // Without the alias table the claim names no label: unchecked, never passed.
+    const { aliases: _drop, ...bare } = cd;
+    expect(lint(motivating.gapEqualsSearch, bare)).toEqual(['main-gap-unchecked']);
+    // A cause the table has no word for is unchecked too.
+    expect(lint('The main gap is judgment.', cd)).toEqual(['main-gap-unchecked']);
+  });
+  // Break-it pass on #3547: set-asides, denials with "but", and a generic word from another label must not hide the claim.
+  const cdFire = ['The main gap, by count, is search.', 'The biggest problem (89 records) is search.', 'The main gap is not ranking but search.',
+    'Gap = SEARCH for the right evidence.', 'The main gap is search: records never reached the answer.', 'The main gap, at 89 records, is search.'];
+  const cdQuiet = ['The biggest issue with the Tampa contract was pricing.', 'The main reason the VA order matters is its size.',
+    'Coverage gap: see table.', 'The main gap is not search.', 'The main gap is still unclear.'];
+  for (const t of cdFire) {
+    it(`coverage-diff table fires main-gap-not-largest: ${JSON.stringify(t)}`, () => {
+      const cd: ReportData = { records: [], shares: { retrieved_not_used: 117, never_retrieved: 89, unknown_truncated: 0 }, aliases: SHARE_ALIASES };
+      expect(lintReport(`${t}\n${footer}`, cd).map((x) => x.rule)).toEqual(['main-gap-not-largest']);
+    });
+  }
+  for (const t of cdQuiet) {
+    it(`coverage-diff table stays quiet: ${JSON.stringify(t)}`, () => {
+      const cd: ReportData = { records: [], shares: { retrieved_not_used: 117, never_retrieved: 89, unknown_truncated: 0 }, aliases: SHARE_ALIASES };
+      expect(lintReport(`${t}\n${footer}`, cd).map((x) => x.rule)).toEqual([]);
+    });
+  }
 });
