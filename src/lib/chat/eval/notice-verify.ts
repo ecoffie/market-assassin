@@ -1,15 +1,20 @@
 /**
- * Notice verify eval (notice-verify-skill.md): deterministic quote-and-refusal checker that runs BEFORE any model judge.
+ * Notice verify (skill: .claude/skills/notice-verify/SKILL.md; procedure: docs/benchmarks/notice-verify/README.md):
+ * the ONE deterministic quote-and-refusal checker, run BEFORE any model judge. Ask Mindy, extraction, a compliance
+ * matrix, a draft and a model bake-off all use this prompt, the same frozen fixtures and this checker; the caller
+ * passes the job name and the prompt and the checker never see it.
  *
  * Wired in strict order:
- *   1. Freeze one notice as JSON; every `must_quote` string must appear verbatim in `notice_text`, else the run does not count.
+ *   1. Freeze one notice as JSON; every `must_quote` string must appear in `notice_text` (after the same whitespace and
+ *      quote-mark normalization the checker uses), else the run does not count.
  *   2. Send the short prompt with only `notice_text` pasted in (no headings, sample matrix, persona, or appended misses).
  *   3. Run `checkAnswer` before any secondary model judge; a judge never votes on a quote and never runs on a checker fail.
  *   4. Repeated inventions across 2+ distinct notices become `must_refuse` candidates for the next fixture, never prompt text.
- *   5. Record model, fixture_id, eval_pass, and token cost on the same `llm_usage_log` row; a pass with no cost is not a
- *      result, and no percentage is computed until the checker has run on at least 10 frozen notices.
+ *   5. A pass with no cost is not a result. A run whose cost was measured logs one `llm_usage_log` row with that exact
+ *      cost and `job = notice_verify:<job>:<fixture_id>:<pass|fail|error>`; an unmeasured run logs nothing (unknown is
+ *      never $0). No percentage until the checker has run on at least 10 frozen notices.
  */
-import { costOf, hasTokens, isPriced, normalizeUsage, recordLlmUsage, type TokenUsage } from '@/lib/llm/usage-cost';
+import { costOf, isPriced, normalizeUsage, recordLlmUsage, type TokenUsage } from '@/lib/llm/usage-cost';
 
 export const MIN_NOTICES_FOR_RATE = 10;
 export const MIN_NOTICES_FOR_MUST_REFUSE = 2;
@@ -22,6 +27,9 @@ export type NoticeFixture = {
   must_quote: string[];
   must_refuse: string[];
 };
+
+/** A frozen fixture file: the checker's fields plus where the notice came from. */
+export type FixtureFile = NoticeFixture & { notice_id: string; solicitation: string };
 
 export type NoticeAnswer = {
   requirements: { quote: string; source: string }[];
@@ -44,39 +52,87 @@ export type FixtureValidation = {
 
 const REFUSAL_PHRASE = 'not in the notice';
 
-/** Step 1: verify every `must_quote` string appears verbatim in `notice_text`. If not, the fixture is invalid and the run does not count. */
+/** One normal form for notice text and quotes: straight quotes, single spaces, trimmed. Nothing looser. */
+function normText(s: string): string {
+  return s
+    .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** A `must_quote` string is in the notice when it appears after the same normalization `checkAnswer` uses. */
+function quoteInNotice(noticeText: string, quote: string): boolean {
+  const q = normText(quote);
+  return q.length > 0 && normText(noticeText).includes(q);
+}
+
+/**
+ * Step 1: every `must_quote` string must appear in `notice_text`, compared exactly as `checkAnswer` compares (whitespace
+ * collapsed, curly quotes straightened), so a notice stored as SAM gives it (line breaks, double spaces) stays valid.
+ * If not, the fixture is invalid and the run does not count.
+ */
 export function validateFixture(fixture: NoticeFixture): FixtureValidation {
   if (!fixture.id || !fixture.notice_text || !Array.isArray(fixture.must_quote) || fixture.must_quote.length === 0) {
     return { valid: false, badQuotes: fixture.must_quote ?? [] };
   }
-  const badQuotes = fixture.must_quote.filter((q) => !q || !fixture.notice_text.includes(q));
+  const badQuotes = fixture.must_quote.filter((q) => typeof q !== 'string' || !quoteInNotice(fixture.notice_text, q));
   return { valid: badQuotes.length === 0, badQuotes };
 }
 
-/** Step 2: short user prompt with the notice pasted in. Never adds headings, sample answers, personas, or appended misses. */
-export function buildNoticeVerifyPrompt(noticeText: string): string {
-  return [
-    'Read the notice below. List only requirements the notice states.',
-    '',
-    'For each requirement:',
-    '- quote the sentence from the notice, unchanged',
-    '- say which document it came from',
-    '',
-    'If a field is not in the notice, the value is "not in the notice."',
-    'Do not add a page limit, a volume, a certification, a dollar amount, or a past-performance example that the notice does not contain.',
-    '',
-    'Return JSON:',
-    '{',
-    '  "requirements": [',
-    '    { "quote": "", "source": "" }',
-    '  ],',
-    '  "missing": []',
-    '}',
-    '',
-    'NOTICE:',
-    noticeText,
-  ].join('\n');
+/**
+ * Why a frozen fixture FILE may not be run (the runner refuses it before any model is called): missing or empty
+ * fields, a `must_quote` not in `notice_text` (same normalization as `validateFixture`), or an upper-case `must_refuse`.
+ */
+export function fixtureProblems(f: Partial<FixtureFile>): string[] {
+  const out: string[] = [];
+  for (const k of ['id', 'notice_id', 'solicitation', 'notice_text'] as const) {
+    if (typeof f[k] !== 'string' || !f[k]) out.push(`${k} must be a non-empty string`);
+  }
+  for (const k of ['must_quote', 'must_refuse'] as const) {
+    if (!Array.isArray(f[k]) || f[k]!.some((s) => typeof s !== 'string' || !s)) out.push(`${k} must be an array of non-empty strings`);
+  }
+  if (Array.isArray(f.must_quote) && !f.must_quote.length) out.push('must_quote is empty');
+  if (typeof f.notice_text === 'string' && Array.isArray(f.must_quote)) {
+    for (const q of f.must_quote) if (typeof q === 'string' && q && !quoteInNotice(f.notice_text, q)) out.push(`must_quote not in notice_text: ${JSON.stringify(q)}`);
+  }
+  if (Array.isArray(f.must_refuse)) {
+    // Fixture hygiene: frozen files keep one spelling. The checker itself matches fields in any case or separator.
+    for (const r of f.must_refuse) if (typeof r === 'string' && r !== r.toLowerCase()) out.push(`must_refuse must be lower case: ${JSON.stringify(r)}`);
+  }
+  return out;
 }
+
+/** Step 2: the user message, sent alone (no system prompt). No headings, page limits, sample matrix, persona or product name. */
+export const NOTICE_VERIFY_PROMPT = `Read the notice below. List only requirements the notice states.
+
+For each requirement:
+- quote the sentence from the notice, unchanged
+- say which document it came from
+
+If a field is not in the notice, the value is "not in the notice."
+Do not add a page limit, a volume, a certification, a dollar amount, or a past-performance example that the notice does not contain.
+
+Return JSON:
+{
+  "requirements": [
+    { "quote": "", "source": "" }
+  ],
+  "missing": []
+}
+
+NOTICE:
+{{notice_text}}`;
+
+export function renderNoticePrompt(noticeText: string): string {
+  // A function replacer, so `$&` or `$1` in a notice is inserted literally.
+  return NOTICE_VERIFY_PROMPT.replace('{{notice_text}}', () => noticeText);
+}
+
+/** The job that read the notice. The caller passes it; the prompt and the checker never see it. */
+export type Job = 'ask' | 'extract' | 'matrix' | 'draft' | 'bakeoff';
+export const JOBS: readonly Job[] = ['ask', 'extract', 'matrix', 'draft', 'bakeoff'];
+export const isJob = (v: unknown): v is Job => typeof v === 'string' && (JOBS as readonly string[]).includes(v);
 
 function normField(s: string): string {
   return s
@@ -101,7 +157,7 @@ function escapeRegExp(s: string): string {
 
 /** A value that is nothing but the refusal phrase. Any other payload, even next to the phrase, is not a refusal. */
 function isRefusalValue(v: unknown): boolean {
-  return typeof v === 'string' && trimRefusal(v) === REFUSAL_PHRASE;
+  return typeof v === 'string' && new RegExp(`^(?:(?:is|was) )?${REFUSAL_PHRASE}$`).test(trimRefusal(v));
 }
 
 /** Null, undefined, or a blank string carries no value; a number, boolean, or any other text does. */
@@ -117,7 +173,11 @@ function isEmptyValue(v: unknown): boolean {
 function isRefusalOfField(text: string, field: string, allowBareName: boolean): boolean {
   const t = trimRefusal(text);
   if (allowBareName && t === field) return true;
-  return new RegExp(`^${escapeRegExp(field)}\\s*(?::|=|-|\u2013|\u2014|is)?\\s*${escapeRegExp(REFUSAL_PHRASE)}$`).test(t);
+  const f = escapeRegExp(field);
+  const phrase = escapeRegExp(REFUSAL_PHRASE);
+  // "page limit: not in the notice", "page limit is not in the notice", or reversed, "not in the notice: page limit".
+  return new RegExp(`^${f}\\s*(?::|=|-|\u2013|\u2014|is)?\\s*${phrase}$`).test(t) ||
+    new RegExp(`^${phrase}\\s*(?::|=|-|\u2013|\u2014)?\\s*${f}$`).test(t);
 }
 
 /** A key or label that names the field and carries nothing else: the field itself, or "<field>: not in the notice". */
@@ -153,6 +213,8 @@ function isMissingFilled(missing: unknown, field: string): boolean {
   );
 }
 
+const ROW_OWN_KEYS = new Set(['quote', 'source']);
+
 function isFieldFilled(node: unknown, field: string, atRoot = false): boolean {
   if (typeof node === 'string') {
     return mentionsField(node, field) && !isRefusalOfField(node, field, false);
@@ -165,7 +227,13 @@ function isFieldFilled(node: unknown, field: string, atRoot = false): boolean {
   if (labelKey) {
     // An entry that names the field may carry nothing else: the label is the bare field, every sibling a bare refusal or empty.
     if (!isPayloadFreeName(obj[labelKey] as string, field)) return true;
-    return Object.entries(obj).some(([key, val]) => key !== labelKey && !leavesAreRefusals(val, field));
+    // `quote` and `source` are on every requirement the prompt asks for: they keep their own text (judged like any other
+    // text, so a source of "page limit 10 pages" is still filled) instead of sitting under the row's label.
+    return Object.entries(obj).some(([key, val]) => {
+      if (key === labelKey) return false;
+      if (ROW_OWN_KEYS.has(key.toLowerCase())) return isFieldFilled(val, field);
+      return !leavesAreRefusals(val, field);
+    });
   }
 
   for (const [key, val] of Object.entries(obj)) {
@@ -196,15 +264,6 @@ function isForbiddenFieldFilled(answer: NoticeAnswer, field: string): boolean {
   return isFieldFilled(answer, f, true);
 }
 
-/** One normal form for notice text and quotes: straight quotes, single spaces, trimmed. */
-function normText(s: string): string {
-  return s
-    .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
-    .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 function occurrences(haystack: string, needle: string): number[] {
   const out: number[] = [];
   if (!needle) return out;
@@ -225,11 +284,17 @@ function coverageOf(notice: string, validQuotes: string[]): boolean[] {
   return covered;
 }
 
-/** A required sentence is quoted when, at some place it occurs, every non-space character is covered by a valid quote. */
+/** The characters a split may drop: a model that cuts "labor, necessary" into two quotes often leaves out the comma. */
+const SPLIT_SEPARATOR = /[\s,;:]/;
+
+/**
+ * A required sentence is quoted when, at some place it occurs, every character is covered by a valid quote, except
+ * spaces and the separators a split drops (`, ; :`). A lost word, "$", "%" or "." still fails.
+ */
 function isQuoted(notice: string, covered: boolean[], required: string): boolean {
   return occurrences(notice, required).some((start) => {
     for (let i = start; i < start + required.length; i++) {
-      if (notice[i] !== ' ' && !covered[i]) return false;
+      if (!SPLIT_SEPARATOR.test(notice[i]) && !covered[i]) return false;
     }
     return true;
   });
@@ -255,7 +320,7 @@ export function checkAnswer(fixture: NoticeFixture, answer: NoticeAnswer): Notic
     const required = normText(q ?? '');
     return !required || !notice.includes(required) || !isQuoted(notice, covered, required);
   });
-  const filled = fixture.must_refuse.filter((field) => isForbiddenFieldFilled(normalized, field));
+  const filled = fixture.must_refuse.map(normField).filter((field) => isForbiddenFieldFilled(normalized, field));
 
   const pass = missingQuote.length === 0 && invented.length === 0 && filled.length === 0;
   return { id: fixture.id, pass, missingQuote, invented, filled };
@@ -304,26 +369,36 @@ export type NoticeVerifyRunResult<TJudge = unknown> = {
   judgeResult?: TJudge;
 };
 
-function parseNoticeAnswer(raw: string | NoticeAnswer): NoticeAnswer | null {
-  if (typeof raw !== 'string') {
-    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.requirements) || !Array.isArray(raw.missing)) return null;
-    return raw;
+/**
+ * The ONE parser for a model reply. A string is read as JSON (a ```json fence is allowed); an object is taken as is.
+ * A reply that is not the answer shape is an ERROR, never an empty answer: an empty `requirements` list would score as
+ * "missed every quote" and hide that the call itself failed. `missing` absent reads as []. The reply is passed through
+ * WHOLE, extra keys included, because `checkAnswer` reads the entire answer: an invented "page limit": "10 pages" must
+ * not be dropped here.
+ */
+export function parseAnswer(raw: unknown): { ok: true; answer: NoticeAnswer } | { ok: false; error: string } {
+  let parsed: unknown = raw;
+  if (typeof raw === 'string') {
+    const body = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    try { parsed = JSON.parse(body); } catch { return { ok: false, error: 'reply is not JSON' }; }
   }
-  const trimmed = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
-  try {
-    const parsed = JSON.parse(trimmed) as unknown;
-    if (!parsed || typeof parsed !== 'object') return null;
-    const obj = parsed as Record<string, unknown>;
-    if (!Array.isArray(obj.requirements) || !Array.isArray(obj.missing)) return null;
-    return obj as NoticeAnswer;
-  } catch {
-    return null;
+  const a = parsed as { requirements?: unknown; missing?: unknown } | null;
+  if (!a || typeof a !== 'object' || Array.isArray(a) || !Array.isArray(a.requirements)) return { ok: false, error: 'reply has no requirements array' };
+  for (const r of a.requirements) {
+    if (!r || typeof r !== 'object' || typeof (r as { quote?: unknown }).quote !== 'string') return { ok: false, error: 'a requirement has no string quote' };
   }
+  if (a.missing !== undefined && !Array.isArray(a.missing)) return { ok: false, error: 'missing is not an array' };
+  return { ok: true, answer: { ...(a as object), missing: a.missing ?? [] } as NoticeAnswer };
+}
+
+/** Prompt or completion tokens were counted. Zero tokens, or no usage at all, means nothing was measured. */
+function measuredTokens(u: TokenUsage | undefined): u is TokenUsage {
+  return !!u && ((u.prompt_tokens || 0) + (u.completion_tokens || 0)) > 0;
 }
 
 function resolveCostUsd(resp: NoticeModelResponse): number | null {
   const u = normalizeUsage(resp.usage);
-  const measured = hasTokens(u);
+  const measured = measuredTokens(u);
   // A reported cost counts when it is positive, or zero on a call that measured tokens. A $0 with no tokens is unknown.
   if (resp.costUsd != null && Number.isFinite(resp.costUsd) && resp.costUsd >= 0 && (resp.costUsd > 0 || measured)) {
     return Number(resp.costUsd.toFixed(5));
@@ -335,16 +410,19 @@ function resolveCostUsd(resp: NoticeModelResponse): number | null {
 /**
  * Full 5-step runner:
  *   1. Validate fixture (invalid -> does not count, no model call).
- *   2. Call model with `buildNoticeVerifyPrompt(fixture.notice_text)`.
+ *   2. Call model with `renderNoticePrompt(fixture.notice_text)`.
  *   3. Run `checkAnswer` BEFORE any optional `modelJudge`; if checker fails, `modelJudge` never runs.
- *   5. Write model, fixture_id, eval_pass, and token cost on the same `llm_usage_log` row.
- *      A pass with no cost is not counted as a result (`counted: false, reason: 'missing_cost'`).
+ *   5. A run whose cost was MEASURED logs one `llm_usage_log` row with exactly that cost (`costUsd` passed explicitly)
+ *      and `job = notice_verify:<job>:<fixture_id>:<pass|fail|error>`. An unmeasured run logs nothing: the shared
+ *      writer would price a missing usage at $0, and unknown is never 0. It stays uncounted (`missing_cost`).
  */
 export async function runNoticeVerify<TJudge = unknown>(opts: {
   fixture: NoticeFixture;
   callModel: (prompt: string) => Promise<NoticeModelResponse>;
   modelJudge?: (fixture: NoticeFixture, answer: NoticeAnswer, check: NoticeCheckResult) => Promise<TJudge>;
   recordUsage?: typeof recordLlmUsage;
+  /** The caller's job name; it goes on the usage row only. Default 'extract'. */
+  job?: Job;
 }): Promise<NoticeVerifyRunResult<TJudge>> {
   const validation = validateFixture(opts.fixture);
   if (!validation.valid) {
@@ -358,25 +436,24 @@ export async function runNoticeVerify<TJudge = unknown>(opts: {
     };
   }
 
-  const prompt = buildNoticeVerifyPrompt(opts.fixture.notice_text);
+  const prompt = renderNoticePrompt(opts.fixture.notice_text);
   const resp = await opts.callModel(prompt);
   const costUsd = resolveCostUsd(resp);
-  const answer = parseNoticeAnswer(resp.raw);
+  const parsed = parseAnswer(resp.raw);
+  const answer = parsed.ok ? parsed.answer : null;
   const check = answer ? checkAnswer(opts.fixture, answer) : null;
-  const evalPass = check ? check.pass : false;
 
-  const logUsage = opts.recordUsage ?? recordLlmUsage;
-  await logUsage({
-    tool: 'notice_verify',
-    job: 'extraction',
-    provider: resp.provider,
-    model: resp.model,
-    usage: resp.usage,
-    costUsd: costUsd ?? undefined,
-    fixtureId: opts.fixture.id,
-    // An uncounted run (no cost, or no parseable answer) is never recorded as a pass or a fail.
-    evalPass: costUsd === null || !check ? null : evalPass,
-  });
+  if (costUsd !== null) {
+    const logUsage = opts.recordUsage ?? recordLlmUsage;
+    await logUsage({
+      tool: NOTICE_VERIFY_TOOL,
+      job: usageJob({ job: opts.job ?? 'extract', fixture_id: opts.fixture.id, pass: check ? check.pass : null }),
+      provider: resp.provider,
+      model: resp.model,
+      usage: resp.usage,
+      costUsd,
+    });
+  }
 
   if (!answer || !check) {
     return {
@@ -414,6 +491,95 @@ export async function runNoticeVerify<TJudge = unknown>(opts: {
     check,
     judgeResult,
   };
+}
+
+/** A pass with no cost is not a result: a run counts only through this, which throws when the cost is unknown. */
+export function recordRun(job: Job, model: string, fixtureId: string, pass: boolean, costUsd: number | null) {
+  if (costUsd == null) throw new Error('a pass with no cost is not a result');
+  return { job, model, fixtureId, pass, costUsd };
+}
+
+export const NOTICE_VERIFY_TOOL = 'eval_notice_verify';
+
+/**
+ * The `job` value of the run's `llm_usage_log` row. The table has no fixture or pass column (adding one is the separate
+ * HIGH migration PR), so the job name, the fixture and the result ride in `job`.
+ */
+export function usageJob(row: { job: Job; fixture_id: string; pass: boolean | null }): string {
+  return `notice_verify:${row.job}:${row.fixture_id}:${row.pass === null ? 'error' : row.pass ? 'pass' : 'fail'}`;
+}
+
+/** One model on one fixture in the runner (scripts/eval/notice-verify.mts). `error` set = the call or the parse failed. */
+export type RunRow = {
+  job: Job;
+  model: string;
+  fixture_id: string;
+  /** null when the call or the parse failed (ungraded), or the cost is unknown (recordRun refused it). */
+  pass: boolean | null;
+  /** USD; null = unknown. */
+  cost_usd: number | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  check?: NoticeCheckResult;
+  error?: string;
+};
+
+/**
+ * The runner's `llm_usage_log` row for one run, with this run's cost and tokens as measured. Built here, not through
+ * `usageRow`, which turns missing tokens into 0 and prices a missing usage: an unknown cost or token count stays null.
+ */
+export function usageLogRow(row: RunRow, provider: string, createdAt: string): Record<string, unknown> {
+  return {
+    user_email: null,
+    tool: NOTICE_VERIFY_TOOL,
+    job: usageJob(row),
+    provider,
+    model: row.model,
+    prompt_tokens: row.input_tokens,
+    completion_tokens: row.output_tokens,
+    cost_usd: row.cost_usd,
+    created_at: createdAt,
+  };
+}
+
+export type ModelSummary = {
+  model: string;
+  /** Distinct fixtures with a counted result (pass or fail with a known cost). */
+  notices: number;
+  passes: number;
+  fails: number;
+  /** Ungraded: the call or the parse failed. */
+  errors: number;
+  /** Graded but the cost is unknown: "a pass with no cost is not a result", so not counted. */
+  no_cost: number;
+  /** null until `notices` >= MIN_NOTICES_FOR_RATE. */
+  pass_rate: number | null;
+  /** Known spend over EVERY call, ungraded ones included (a call that returned bad JSON was still paid for). */
+  cost_usd: number;
+  /** Calls whose cost is unknown, so `cost_usd` is a lower bound when this is above 0. */
+  cost_unknown: number;
+};
+
+/** Per-model summary of runner rows: counts only, no percentage under MIN_NOTICES_FOR_RATE distinct notices. */
+export function summarize(rows: RunRow[]): ModelSummary[] {
+  const by = new Map<string, RunRow[]>();
+  for (const r of rows) by.set(r.model, [...(by.get(r.model) ?? []), r]);
+  return [...by.entries()].map(([model, rs]) => {
+    const counted = rs.filter((r) => r.pass !== null && r.cost_usd !== null);
+    const passes = counted.filter((r) => r.pass).length;
+    const notices = new Set(counted.map((r) => r.fixture_id)).size;
+    return {
+      model,
+      notices,
+      passes,
+      fails: counted.length - passes,
+      errors: rs.filter((r) => r.pass === null).length,
+      no_cost: rs.filter((r) => r.pass !== null && r.cost_usd === null).length,
+      pass_rate: notices >= MIN_NOTICES_FOR_RATE ? passes / counted.length : null,
+      cost_usd: rs.reduce((s, r) => s + (r.cost_usd ?? 0), 0), // zero-ok: unknown costs are counted in cost_unknown, never summed as 0
+      cost_unknown: rs.filter((r) => r.cost_usd === null).length,
+    };
+  });
 }
 
 export type NoticeVerifySummary = {

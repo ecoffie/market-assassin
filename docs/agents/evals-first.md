@@ -105,6 +105,8 @@ npm run eval -- --suite live-surfaces --base https://getmindy.ai --post-deploy
 | `recompete-parity` | db | Recompete compute-once SQL vs the live multi-read path, byte identity per fixture (`scripts/recompete-parity.ts`). The script always runs every fixture; `--only` limits what is graded. |
 | `verify-oracles` | db | `scripts/verify-oracles.mjs`, one case per check. An unmeasured record makes the case ungraded. |
 
+**Notice verify** (not a registered suite yet): does a model list only the requirements a federal notice states, quoting each one unchanged and inventing no page limit, bonding amount or wage rate? One prompt, one set of frozen fixtures (`src/lib/chat/eval/notice-verify-fixtures/`) and one deterministic checker (`src/lib/chat/eval/notice-verify.ts`), shared by the Ask Mindy eval judge, extraction, compliance-matrix and draft work and model bake-offs; the checker runs before any model judge. Skill: `.claude/skills/notice-verify/SKILL.md`. Runner: `scripts/eval/notice-verify.mts` (`docs/benchmarks/notice-verify/README.md`).
+
 The db suites need live read-only credentials (`.env.local`; `DATABASE_URL` for parity). Without them every case is ungraded with the reason, never failed or passed.
 
 Planned, in order: extraction (GPT-4o retires 2027-01-14; the harness suite is `extraction`, waiting on reviewed gold files); search (the planner part is `search-plan`; ranking over a snapshot is next); compliance matrix (the model-free part is `compliance-matrix`; extraction quality over a recorded package is covered by `extraction`); drafting; referee.

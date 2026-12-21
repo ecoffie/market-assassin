@@ -91,8 +91,9 @@ export function openAiCompatibleCaller(
         headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) },
         body: JSON.stringify({
           model: m.model,
+          // An empty system prompt is left out: some checks send only a user message (notice-verify).
           messages: [
-            { role: 'system', content: req.system },
+            ...(req.system ? [{ role: 'system', content: req.system }] : []),
             { role: 'user', content: req.user },
           ],
           max_tokens: req.maxTokens,
