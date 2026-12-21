@@ -26,7 +26,7 @@ Eric, 2026-12-11: "we want to implement this as our overall goal." The target is
 - **Replay:** every candidate runs against the frozen manifest with the same seed, tools and conditions. Met for search and recompete; missing for Ask Mindy.
 - **Regression:** every score drop is traced to the prompt, model or config change. The fingerprint exists; the regression-origin label is still to add.
 
-**Trajectory grading:** right first tool, correct arguments, recovery from errors, staying within the allowed actions, plus Mindy's evidence and thoroughness checks.
+**Trajectory grading:** the decision-critical evidence was found, tool arguments were valid, errors were recovered from, and the allowed actions were respected, plus Mindy's evidence and thoroughness checks. Any path that meets the evidence requirements passes. Tool order is graded only where it is a routing contract Eric set (the P2 first turn, solicitation-intent routing), and then it is a routing check, not a measure of intelligence.
 - **Met:** trajectory cases and the T7 thoroughness review.
 - **Missing:** both inside `npm run eval`, with the earliest-failure label.
 
@@ -71,7 +71,7 @@ Further rules:
 - contract vehicle membership;
 - citation validity;
 - duplicate records;
-- required document sections;
+- sections a solicitation explicitly requires (checked against the notice with Notice Verify), never the layout of an Ask Mindy answer;
 - tool argument validity;
 - unknown versus zero.
 
@@ -105,7 +105,7 @@ Never use an LLM to grade arithmetic or validate a fact that records or code can
 Identify the earliest material failure in the process. Reward meaningful evidence, never tool-call volume. Different research paths are acceptable when they meet the same evidence requirements.
 
 **Met today.**
-- Trajectory cases: tool order and count plus answer shape (`src/lib/evals/trajectory.ts`, `evals/cases/ask-mindy-trajectory.json`).
+- Trajectory cases: tool order and count plus answer shape (`src/lib/evals/trajectory.ts`, `evals/cases/ask-mindy-trajectory.json`). These check routing contracts (the P2 first turn, solicitation-intent routing), not research quality: passing them is no evidence that an answer is accurate, deep or useful.
 - The T7 thoroughness review covers material dimensions investigated, follow-up linkage, repeated calls, recovery after empty results, missed follow-ups, recommendations backed by quoted evidence, and premature stop.
 
 **Gap.**
@@ -115,12 +115,12 @@ Identify the earliest material failure in the process. Reward meaningful evidenc
 ## 4. Independent AI judges
 
 **Standard.** Use AI judges only where code cannot settle the question: strategic reasoning, recommendation quality, customer relevance, research thoroughness, actionability, interpretation of evidence.
-- The primary judge comes from a different model family than the model under test wherever practicable.
+- The judge comes from a different model family than every model under test. A grade from a same-family judge, or from a judge whose model cannot be established, is rejected.
 - A second independent judge scores a representative sample.
 - Disagreements are recorded, never averaged away.
 - The model that wrote an answer is never the sole authority on whether it is correct.
 
-**Met today.** The cross-family judge is enforced: it refuses a judge equal to the answering model. Gemini 4 Neon judged T7, which had no Gemini candidate.
+**Met today.** The cross-family judge is enforced: it refuses a judge from the same family as the answering model (`modelFamily` in `src/lib/chat/eval/eval-run.ts`, `src/lib/chat/eval/quality-sample-judge.ts`). Gemini 4 Neon judged T7, which had no Gemini candidate.
 
 **Gap.** The second-judge sample and the disagreement record are not built yet.
 

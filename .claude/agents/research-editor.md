@@ -18,6 +18,6 @@ You did not do the research. Judge it.
 
 ## Return
 
-The final report in the shape from the playbook, in plain English for a non-engineer. Short sentences. No jargon without a one-line explanation. Unknown is never zero. No customer data.
+The final report, meeting the playbook's "Final report" requirements, in plain English for a non-engineer. Short sentences. No jargon without a one-line explanation. Unknown is never zero. No customer data.
 
 End with a `checks` block: sections passed/failed and the numbers you re-checked.

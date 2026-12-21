@@ -37,3 +37,31 @@ describe('agents inherit the Mindy principles', () => {
     expect(read('.cursor/skills/mindy-verification/SKILL.md').length).toBeGreaterThan(0);
   });
 });
+
+// Guidance that conflicted with the principles was replaced on 2026-12-21. These pins fail if it comes back.
+describe('conflicting guidance stays out', () => {
+  it.each([
+    ['.claude/skills/poteto-mode/SKILL.md', /Copy its steps into the todo list/],
+    ['docs/agents/evaluation-principles.md', /right first tool/],
+    ['docs/agents/evaluation-principles.md', /wherever practicable/],
+    ['docs/agents/evaluation-principles.md', /refuses a judge equal to the answering model/],
+    ['docs/agents/evals-first.md', /\(tool chosen, ids cited, required sections/],
+    ['docs/agents/harness-improvement-loop.md', /poteto-mode Hillclimb playbook/],
+    ['docs/agents/research-team.md', /## Final report shape/],
+    ['docs/agents/verification.md', /live in one shot/],
+    ['docs/strategy/CLAUDE.md', /Build and deploy to Vercel/],
+  ])('%s does not say %s', (file, banned) => {
+    expect(read(file)).not.toMatch(banned);
+  });
+
+  it('the harness loop diagnoses before it patches and stops at a demonstrated limit', () => {
+    const loop = read('docs/agents/harness-improvement-loop.md');
+    expect(loop).toMatch(/classify each failure first/);
+    expect(loop).toMatch(/never optimised around with a longer prompt/);
+    expect(loop).toMatch(/Two dropped hypotheses on the same case stop work on that case/);
+  });
+
+  it('Codex reviews challenge the evidence', () => {
+    expect(read('AGENTS.md')).toMatch(/Challenge the evidence; do not restate the author's conclusion/);
+  });
+});
