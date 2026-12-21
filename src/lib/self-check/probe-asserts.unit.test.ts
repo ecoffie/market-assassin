@@ -63,8 +63,8 @@ describe('the predicates fail what the self-fix loop caught', () => {
   });
 
   it('lookup-sam-link: an older notice must point at a newer version, never an earlier deadline', () => {
-    const base = { intent: 'KNOWN_ID', items: [{ identifiers: ['70RTAC26R00000007'], why_matched: ['exact_identifier'], response_deadline: '2025-06-14T19:00:00+00:00' }] };
-    const withNewer = (d: string) => ({ ...base, items: [{ ...base.items[0], newer_version: { response_deadline: d }, newer_version_note: 'newer' }] });
+    const base = { intent: 'KNOWN_ID', items: [{ notice_id: 'old', identifiers: ['70RTAC26R00000007'], why_matched: ['exact_identifier'], response_deadline: '2025-06-14T19:00:00+00:00' }] };
+    const withNewer = (d: string) => ({ ...base, items: [{ ...base.items[0], newer_version: { notice_id: 'new', response_deadline: d }, newer_version_note: 'newer' }] });
     const p = byId('lookup-sam-link');
     expect(gradeProbe(p, withNewer('2025-06-16T21:00:00+00:00'), NOW).map((r: { result: string }) => r.result)).toEqual(['PASS', 'PASS']);
     expect(gradeProbe(p, withNewer('2025-06-10T21:00:00+00:00'), NOW)[1].result).toBe('FAIL');
@@ -92,5 +92,74 @@ describe('the predicates fail what the self-fix loop caught', () => {
     expect(gradeProbe(p, spend([90, null]), NOW)[1].result).toBe('PASS');
     expect(gradeProbe(p, spend([90, 0]), NOW)[1].result).toBe('FAIL');
     expect(gradeProbe(p, spend([]), NOW)[1].result).toBe('FAIL');
+  });
+});
+
+describe('edge cases from review (Gemini 4 Neon at 550a8f3f)', () => {
+  const r = (id: string, out: unknown) => gradeProbe(byId(id), out, NOW).map((x: { result: string }) => x.result);
+
+  it('a "$0" string is never a positive amount (jq sorts strings above numbers)', () => {
+    expect(r('spend-dhs', { total_obligated: '$0', set_aside_breakdown: [], sub_agencies: [{ amount: 1 }] })[0]).not.toBe('PASS');
+    expect(r('spend-dhs', { total_obligated: 100, set_aside_breakdown: [], sub_agencies: [{ amount: '$0' }] })[1]).toBe('FAIL');
+  });
+
+  it('a bill with no versions has no source', () => {
+    const doc = (versions: unknown[]) => ({ documents: [{ current_stage: 'INTRODUCED', latest_stored_action: { date: '2025-06-01' }, versions }], limitations: ['bill_text_not_held'] });
+    expect(r('legislation-ndaa', doc([{ source_url: 'https://www.congress.gov/x' }]))[0]).toBe('PASS');
+    expect(r('legislation-ndaa', doc([]))[0]).toBe('FAIL');
+  });
+
+  it('deadlines with a non-UTC offset are compared as instants', () => {
+    // 08:00-05:00 is 13:00Z, after NOW (12:00Z): still open.
+    const item = (d: string | null, status: string, nb: boolean) => ({ items: [{ kind: 'RESOLVED_SOLICITATION', response_deadline: d, status, not_biddable: nb }] });
+    expect(r('lookup-open-control', item('2025-06-15T08:00:00-05:00', 'open', false))[1]).toBe('PASS');
+    expect(r('lookup-open-control', item('2025-06-15T08:00:00.000+00:00', 'open', false))[1]).toBe('FAIL');
+    expect(r('lookup-open-control', item(null, 'open', false))[1]).toBe('FAIL');
+    expect(r('lookup-open-control', item('2025-06-01T00:00:00Z', 'open', true))[1]).toBe('FAIL');
+  });
+
+  it('a newer version must be a different notice with a real, later-or-equal deadline', () => {
+    const base = { intent: 'KNOWN_ID', items: [{ notice_id: 'old', identifiers: ['70RTAC26R00000007'], why_matched: ['exact_identifier'], response_deadline: '2025-06-14T19:00:00+00:00' }] };
+    const nv = (id: string, d: string | null) => ({ ...base, items: [{ ...base.items[0], newer_version: { notice_id: id, response_deadline: d }, newer_version_note: 'newer' }] });
+    expect(r('lookup-sam-link', nv('new', '2025-06-14T16:00:00-04:00'))[1]).toBe('PASS'); // 20:00Z, later
+    expect(r('lookup-sam-link', nv('new', '2025-06-14T14:00:00-04:00'))[1]).toBe('FAIL'); // 18:00Z, earlier
+    expect(r('lookup-sam-link', nv('old', '2025-06-16T21:00:00+00:00'))[1]).toBe('FAIL'); // points at itself
+    expect(r('lookup-sam-link', nv('new', null))[1]).toBe('FAIL');
+  });
+
+  it('withheld counts: a degraded read may not report an exact 0; a lower bound may be null', () => {
+    const intel = (meta: Record<string, unknown>) => ({ agency: { painPoints: ['x (Source: GAO-27-1)'], priorities: ['y [LEGACY_MANUAL — provenance unavailable]'] }, _meta: meta });
+    expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: 0 }))[1]).toBe('PASS');
+    expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: 0, degraded: true }))[1]).toBe('FAIL');
+    expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: 3, degraded: true, withheld_unsourced_lower_bound: true }))[1]).toBe('PASS');
+    expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: null, withheld_unsourced_lower_bound: true }))[1]).toBe('PASS');
+    expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: null }))[1]).toBe('FAIL');
+  });
+
+  it('region: an unresolved token fails; a buying-office "…, FL" label with no place of performance passes', () => {
+    const find = (unresolved: string[], item: Record<string, unknown>) => ({ query_summary: { region: { states: ['FL'], unresolved } }, horizons: { open_now: { items: [item] }, coming_back: { items: [] }, coming_soon: { items: [] } } });
+    expect(r('find-janitorial-fl', find([], { place_of_performance_state: null, location_label: 'TYNDALL AFB, FL' })).slice(0, 2)).toEqual(['PASS', 'PASS']);
+    expect(r('find-janitorial-fl', find(['Robins AFB'], { place_of_performance_state: 'FL' }))[1]).toBe('FAIL');
+    expect(r('find-janitorial-fl', find([], { place_of_performance_state: 'GA' }))[0]).toBe('FAIL');
+  });
+
+  it('report: no contractors is not a pass, and "Not comparable" is matched case-insensitively', () => {
+    const rep = (contractors: unknown[], note: string) => ({ summary: { total_market: 1, total_market_basis: { window: 'FY2026' }, section_total_check: { same_window: false, note } }, sections: { top_agencies: [], competition: { contractors } } });
+    expect(r('report-army-484230', rep([], 'Not comparable'))).toEqual(['PASS', 'PASS', 'FAIL']);
+  });
+
+  it('CLI: an input error exits 2, never 1 (a graded FAIL)', () => {
+    const cli = join(__dirname, '../../../.claude/skills/mindy-self-improve/grade.mjs');
+    const status = (args: string[]) => {
+      try {
+        execFileSync(process.execPath, [cli, ...args], { stdio: 'pipe' });
+        return 0;
+      } catch (e) {
+        return (e as { status: number }).status;
+      }
+    };
+    expect(status(['balance', '/nonexistent.json'])).toBe(2);
+    expect(status(['no-such-probe', '/nonexistent.json'])).toBe(2);
+    expect(status(['balance', cli, '--now', 'not-a-date'])).toBe(2);
   });
 });
