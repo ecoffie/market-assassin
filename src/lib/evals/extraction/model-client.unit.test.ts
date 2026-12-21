@@ -38,6 +38,13 @@ describe('openAiCompatibleCaller', () => {
     expect(stats).toEqual([{ ms: 250, input_tokens: 2000, output_tokens: 500, cost_usd: (2000 * 0.05 + 500 * 0.08) / 1e6, ok: true }]);
   });
 
+  it('sends only the user message when the system prompt is empty', async () => {
+    const f = fakeFetch({ body: { choices: [{ message: { content: '{}' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } } });
+    const { call } = openAiCompatibleCaller(spec(), { GROQ_API_KEY: 'k' }, f.impl, now);
+    await call({ ...REQ, system: '' });
+    expect(JSON.parse(f.calls[0].init.body).messages).toEqual([{ role: 'user', content: 'usr' }]);
+  });
+
   it('records a failed call and throws so the window is marked failed', async () => {
     const f = fakeFetch({ ok: false, status: 429, body: { error: 'rate limited' } });
     const { call, stats } = openAiCompatibleCaller(spec(), { GROQ_API_KEY: 'k' }, f.impl, now);

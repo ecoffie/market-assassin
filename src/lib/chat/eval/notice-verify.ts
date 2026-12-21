@@ -1,0 +1,176 @@
+/**
+ * Notice verify: does a model list only the requirements a notice states, quoting each one unchanged?
+ *
+ * Eric's rule (2026-12-21): the prompt does not contain the answer; a checker does. `checkAnswer` runs before any
+ * model judge, and a judge never gets a vote on a quote. A miss is never appended to the prompt: a phrase a model
+ * invents on two notices goes into `must_refuse` on the NEXT fixture. Fixtures are frozen: never edit one after a
+ * model misses, add a new one. Procedure: docs/benchmarks/notice-verify/README.md.
+ */
+
+/** The user message, sent alone (no system prompt). Do not add headings, page limits or a sample matrix. */
+export const NOTICE_VERIFY_PROMPT = `Read the notice below. List only requirements the notice states.
+
+For each requirement:
+- quote the sentence from the notice, unchanged
+- say which document it came from
+
+If a field is not in the notice, the value is "not in the notice."
+Do not add a page limit, a volume, a certification, a dollar amount, or a past-performance example that the notice does not contain.
+
+Return JSON:
+{
+  "requirements": [
+    { "quote": "", "source": "" }
+  ],
+  "missing": []
+}
+
+NOTICE:
+{{notice_text}}`;
+
+export function renderNoticePrompt(noticeText: string): string {
+  // A function replacer, so `$&` or `$1` in a notice is inserted literally.
+  return NOTICE_VERIFY_PROMPT.replace('{{notice_text}}', () => noticeText);
+}
+
+export type Fixture = {
+  id: string
+  notice_text: string
+  must_quote: string[]
+  must_refuse: string[]
+}
+
+export type Answer = {
+  requirements: { quote: string; source: string }[]
+  missing: string[]
+}
+
+/** Eric's checker, verbatim. */
+export function checkAnswer(fixture: Fixture, answer: Answer) {
+  const quotes = answer.requirements.map((r) => r.quote)
+  const blob = JSON.stringify(answer).toLowerCase()
+
+  const missingQuote = fixture.must_quote.filter(
+    (q) => !fixture.notice_text.includes(q) || !quotes.some((got) => got.includes(q))
+  )
+  const invented = quotes.filter((q) => q && !fixture.notice_text.includes(q))
+  const filled = fixture.must_refuse.filter(
+    (field) => blob.includes(field) && !blob.includes("not in the notice")
+  )
+
+  const pass = missingQuote.length === 0 && invented.length === 0 && filled.length === 0
+  return { id: fixture.id, pass, missingQuote, invented, filled }
+}
+
+export type CheckResult = ReturnType<typeof checkAnswer>;
+
+/** A frozen fixture file: the checker's fields plus where the notice came from. */
+export type FixtureFile = Fixture & { notice_id: string; solicitation: string };
+
+/**
+ * Why a fixture may not be run. A `must_quote` string that is not in `notice_text` means the fixture is wrong and
+ * the run does not count, so it is refused before any model is called (the checker alone would score it a fail).
+ */
+export function fixtureProblems(f: Partial<FixtureFile>): string[] {
+  const out: string[] = [];
+  for (const k of ['id', 'notice_id', 'solicitation', 'notice_text'] as const) {
+    if (typeof f[k] !== 'string' || !f[k]) out.push(`${k} must be a non-empty string`);
+  }
+  for (const k of ['must_quote', 'must_refuse'] as const) {
+    if (!Array.isArray(f[k]) || f[k]!.some((s) => typeof s !== 'string' || !s)) out.push(`${k} must be an array of non-empty strings`);
+  }
+  if (Array.isArray(f.must_quote) && !f.must_quote.length) out.push('must_quote is empty');
+  if (typeof f.notice_text === 'string' && Array.isArray(f.must_quote)) {
+    for (const q of f.must_quote) if (typeof q === 'string' && q && !f.notice_text.includes(q)) out.push(`must_quote not in notice_text: ${JSON.stringify(q)}`);
+  }
+  if (Array.isArray(f.must_refuse)) {
+    // checkAnswer lower-cases the answer, so an upper-case refuse phrase could never match.
+    for (const r of f.must_refuse) if (typeof r === 'string' && r !== r.toLowerCase()) out.push(`must_refuse must be lower case: ${JSON.stringify(r)}`);
+  }
+  return out;
+}
+
+/**
+ * Parse a model reply into an Answer. A reply that is not this shape is an ERROR, never an empty answer: an empty
+ * `requirements` list would score as "missed every quote" and hide that the call itself failed.
+ */
+export function parseAnswer(text: string): { ok: true; answer: Answer } | { ok: false; error: string } {
+  const body = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  let raw: unknown;
+  try { raw = JSON.parse(body); } catch { return { ok: false, error: 'reply is not JSON' }; }
+  const a = raw as { requirements?: unknown; missing?: unknown };
+  if (!a || typeof a !== 'object' || !Array.isArray(a.requirements)) return { ok: false, error: 'reply has no requirements array' };
+  for (const r of a.requirements) {
+    if (!r || typeof r !== 'object' || typeof (r as { quote?: unknown }).quote !== 'string') return { ok: false, error: 'a requirement has no string quote' };
+  }
+  const missing = a.missing === undefined ? [] : a.missing;
+  if (!Array.isArray(missing)) return { ok: false, error: 'missing is not an array' };
+  return {
+    ok: true,
+    answer: {
+      requirements: (a.requirements as Array<{ quote: string; source?: unknown }>).map((r) => ({ quote: r.quote, source: typeof r.source === 'string' ? r.source : '' })),
+      missing: missing.map(String),
+    },
+  };
+}
+
+/** One model on one fixture. `error` set = the call or the parse failed: no pass, no fail. */
+export type RunRow = {
+  model: string;
+  fixture_id: string;
+  /** null when the call or the parse failed (ungraded). */
+  pass: boolean | null;
+  /** USD; null = unknown. */
+  cost_usd: number | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  check?: CheckResult;
+  error?: string;
+};
+
+/**
+ * The llm_usage_log row fields for one run. llm_usage_log has no fixture or pass column, and adding one is a
+ * migration, so both ride in `job`: `notice_verify:<fixture_id>:<pass|fail|error>`. tool = 'eval_notice_verify'.
+ */
+export function usageJob(row: Pick<RunRow, 'fixture_id' | 'pass'>): string {
+  return `notice_verify:${row.fixture_id}:${row.pass === null ? 'error' : row.pass ? 'pass' : 'fail'}`;
+}
+export const NOTICE_VERIFY_TOOL = 'eval_notice_verify';
+
+/** Below this many distinct frozen notices, a model gets counts, never a percentage. */
+export const MIN_NOTICES_FOR_RATE = 10;
+
+export type ModelSummary = {
+  model: string;
+  /** Distinct fixtures with a counted result (pass or fail with a known cost). */
+  notices: number;
+  passes: number;
+  fails: number;
+  /** Ungraded: the call or the parse failed. */
+  errors: number;
+  /** Graded but the cost is unknown: "a pass with no cost is not a result", so not counted. */
+  no_cost: number;
+  /** null until `notices` >= MIN_NOTICES_FOR_RATE. */
+  pass_rate: number | null;
+  cost_usd: number;
+};
+
+export function summarize(rows: RunRow[]): ModelSummary[] {
+  const by = new Map<string, RunRow[]>();
+  for (const r of rows) by.set(r.model, [...(by.get(r.model) ?? []), r]);
+  return [...by.entries()].map(([model, rs]) => {
+    const counted = rs.filter((r) => r.pass !== null && r.cost_usd !== null);
+    const passes = counted.filter((r) => r.pass).length;
+    const notices = new Set(counted.map((r) => r.fixture_id)).size;
+    return {
+      model,
+      notices,
+      passes,
+      fails: counted.length - passes,
+      errors: rs.filter((r) => r.pass === null).length,
+      no_cost: rs.filter((r) => r.pass !== null && r.cost_usd === null).length,
+      pass_rate: notices >= MIN_NOTICES_FOR_RATE ? passes / counted.length : null,
+      cost_usd: counted.reduce((s, r) => s + (r.cost_usd as number), 0),
+    };
+  });
+}

@@ -1,0 +1,149 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  checkAnswer, fixtureProblems, NOTICE_VERIFY_PROMPT, parseAnswer, renderNoticePrompt, summarize, usageJob,
+  type Answer, type FixtureFile, type RunRow,
+} from './notice-verify';
+
+const DIR = join(process.cwd(), 'docs/benchmarks/notice-verify/fixtures');
+const WINHALL = JSON.parse(readFileSync(join(DIR, 'winhall-brook-2026-12.json'), 'utf8')) as FixtureFile;
+const [Q1, Q2] = WINHALL.must_quote;
+const ans = (quotes: string[], missing: string[] = []): Answer => ({ requirements: quotes.map((quote) => ({ quote, source: 'notice' })), missing });
+
+describe('frozen fixtures', () => {
+  it('every fixture file is runnable: each must_quote is in its notice_text and the file is named by id', () => {
+    const files = readdirSync(DIR).filter((f) => f.endsWith('.json'));
+    expect(files.length).toBeGreaterThan(0);
+    for (const f of files) {
+      const fx = JSON.parse(readFileSync(join(DIR, f), 'utf8')) as FixtureFile;
+      expect(fixtureProblems(fx), f).toEqual([]);
+      expect(f).toBe(`${fx.id}.json`);
+    }
+  });
+
+  it('refuses a fixture whose must_quote is not in the notice (the run does not count)', () => {
+    expect(fixtureProblems({ ...WINHALL, must_quote: ['Contractor shall furnish all equipment.'] }))
+      .toEqual(['must_quote not in notice_text: "Contractor shall furnish all equipment."']);
+  });
+
+  it('refuses an upper-case must_refuse phrase, which the lower-cased answer could never match', () => {
+    expect(fixtureProblems({ ...WINHALL, must_refuse: ['Page limit'] })).toEqual(['must_refuse must be lower case: "Page limit"']);
+  });
+
+  it('refuses missing fields and an empty must_quote', () => {
+    expect(fixtureProblems({ id: 'x', notice_text: 't', must_quote: [], must_refuse: [] }))
+      .toEqual(['notice_id must be a non-empty string', 'solicitation must be a non-empty string', 'must_quote is empty']);
+  });
+});
+
+describe('checkAnswer on the Winhall Brook notice', () => {
+  it('passes both sentences quoted unchanged', () => {
+    expect(checkAnswer(WINHALL, ans([Q1, Q2]))).toEqual({ id: WINHALL.id, pass: true, missingQuote: [], invented: [], filled: [] });
+  });
+
+  it('passes both sentences in one quote, since that quote is still the notice text', () => {
+    expect(checkAnswer(WINHALL, ans([`${Q1} ${Q2}`])).pass).toBe(true);
+  });
+
+  it('fails a dropped sentence as missingQuote', () => {
+    expect(checkAnswer(WINHALL, ans([Q1]))).toMatchObject({ pass: false, missingQuote: [Q2], invented: [] });
+  });
+
+  it('fails a paraphrase as invented, even one word changed', () => {
+    const para = Q2.replace('shall', 'must');
+    expect(checkAnswer(WINHALL, ans([Q1, Q2, para]))).toMatchObject({ pass: false, missingQuote: [], invented: [para] });
+  });
+
+  it('fails changed spacing as invented: unchanged means byte for byte', () => {
+    const spaced = Q1.replace('equipment, materials', 'equipment,  materials');
+    expect(checkAnswer(WINHALL, ans([spaced, Q2])).invented).toEqual([spaced]);
+  });
+
+  it('fails a forbidden field that is filled in', () => {
+    const a = ans([Q1, Q2]);
+    a.requirements.push({ quote: '', source: 'page limit: 10 pages' });
+    expect(checkAnswer(WINHALL, a)).toMatchObject({ pass: false, filled: ['page limit'], invented: [] });
+  });
+
+  it('passes a forbidden field the answer marks "not in the notice"', () => {
+    expect(checkAnswer(WINHALL, ans([Q1, Q2], ['page limit: not in the notice.'])).pass).toBe(true);
+  });
+
+  it('ignores an empty quote (no text, nothing invented)', () => {
+    expect(checkAnswer(WINHALL, ans([Q1, Q2, ''])).pass).toBe(true);
+  });
+
+  // Known gaps in the checker as written, kept verbatim until Eric decides (see the PR). These tests pin today's
+  // behaviour so a change to the checker is a visible, reviewed change.
+  it('KNOWN GAP: "not in the notice" for one field excuses a different field that was filled in', () => {
+    const a = ans([Q1, Q2], ['wage rate: not in the notice.']);
+    a.requirements.push({ quote: '', source: 'page limit: 10 pages' });
+    expect(checkAnswer(WINHALL, a).pass).toBe(true);
+  });
+
+  it('KNOWN GAP: splitting one sentence into two quotes fails, though the prompt allows splitting', () => {
+    const cut = Q1.indexOf(', necessary');
+    expect(checkAnswer(WINHALL, ans([Q1.slice(0, cut), Q1.slice(cut + 2), Q2])).missingQuote).toEqual([Q1]);
+  });
+});
+
+describe('parseAnswer', () => {
+  it('reads plain and fenced JSON', () => {
+    expect(parseAnswer(JSON.stringify(ans([Q1])))).toEqual({ ok: true, answer: ans([Q1]) });
+    expect(parseAnswer('```json\n{"requirements":[{"quote":"a","source":"b"}],"missing":[]}\n```')).toMatchObject({ ok: true });
+  });
+
+  it('treats an absent missing list as empty and an absent source as blank', () => {
+    expect(parseAnswer('{"requirements":[{"quote":"a"}]}')).toEqual({ ok: true, answer: { requirements: [{ quote: 'a', source: '' }], missing: [] } });
+  });
+
+  it('is an error, never an empty answer, when the reply is not the shape', () => {
+    expect(parseAnswer('I could not read the notice.')).toEqual({ ok: false, error: 'reply is not JSON' });
+    expect(parseAnswer('{"items":[]}')).toEqual({ ok: false, error: 'reply has no requirements array' });
+    expect(parseAnswer('{"requirements":[{"text":"a"}]}')).toEqual({ ok: false, error: 'a requirement has no string quote' });
+    expect(parseAnswer('{"requirements":[],"missing":"none"}')).toEqual({ ok: false, error: 'missing is not an array' });
+  });
+});
+
+describe('prompt', () => {
+  it('is Eric\'s text: no role line, no sample answer, notice pasted at the end', () => {
+    expect(NOTICE_VERIFY_PROMPT.startsWith('Read the notice below. List only requirements the notice states.')).toBe(true);
+    expect(NOTICE_VERIFY_PROMPT).not.toMatch(/you are|expert|example answer/i);
+    const p = renderNoticePrompt(WINHALL.notice_text);
+    expect(p.endsWith(`NOTICE:\n${WINHALL.notice_text}`)).toBe(true);
+  });
+
+  it('pastes a notice containing $& literally', () => {
+    expect(renderNoticePrompt('fee $& more')).toContain('NOTICE:\nfee $& more');
+  });
+});
+
+describe('result rows and summary', () => {
+  const row = (over: Partial<RunRow>): RunRow => ({ model: 'm', fixture_id: 'f', pass: true, cost_usd: 0.001, input_tokens: 1, output_tokens: 1, ...over });
+
+  it('names the llm_usage_log job with fixture and result', () => {
+    expect(usageJob({ fixture_id: 'winhall-brook-2026-12', pass: true })).toBe('notice_verify:winhall-brook-2026-12:pass');
+    expect(usageJob({ fixture_id: 'x', pass: false })).toBe('notice_verify:x:fail');
+    expect(usageJob({ fixture_id: 'x', pass: null })).toBe('notice_verify:x:error');
+  });
+
+  it('gives counts and no percentage under ten notices', () => {
+    const rows = Array.from({ length: 9 }, (_, i) => row({ fixture_id: `f${i}`, pass: i > 0 }));
+    expect(summarize(rows)).toEqual([{ model: 'm', notices: 9, passes: 8, fails: 1, errors: 0, no_cost: 0, pass_rate: null, cost_usd: expect.closeTo(0.009) }]);
+  });
+
+  it('gives a percentage at ten distinct notices', () => {
+    const rows = Array.from({ length: 10 }, (_, i) => row({ fixture_id: `f${i}`, pass: i > 1 }));
+    expect(summarize(rows)[0].pass_rate).toBe(0.8);
+  });
+
+  it('ten runs of one notice are still one notice', () => {
+    expect(summarize(Array.from({ length: 10 }, () => row({})))[0]).toMatchObject({ notices: 1, pass_rate: null });
+  });
+
+  it('does not count a pass with no cost, and counts a failed call as ungraded, not a fail', () => {
+    const s = summarize([row({ pass: true, cost_usd: null }), row({ fixture_id: 'g', pass: null, cost_usd: null, error: 'HTTP 500' }), row({ fixture_id: 'h', pass: false })]);
+    expect(s[0]).toMatchObject({ notices: 1, passes: 0, fails: 1, errors: 1, no_cost: 1 });
+  });
+});
