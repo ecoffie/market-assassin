@@ -189,6 +189,15 @@ describe('missForensics', () => {
     expect(recordIds('CONT_AWD_W9124J25P0123_9700_-NONE-_-NONE- and W9124J25P0123')).toEqual(['W9124J25P0123']);
     expect(recordIds('xCONT_AWD_W9124J25P0123_9700')).toEqual([]);
   });
+  it('an empty vehicle search does not retrieve its parent through the filter receipt (adversarial pre-review on #3547)', () => {
+    // search_idv_contracts' shape (src/mcp/tools/idv-contracts.ts): zero orders, the parent only in scope / applied_filters.
+    const empty = JSON.stringify({ search_type: 'task_orders', contracts: [], status: 'empty', scope: { parent_ids: ['W9115123D0003_9700'] }, applied_filters: [{ filter: 'parent_id', value: 'W9115123D0003_9700', basis: 'parent' }] });
+    const f = missForensics('Bid on orders under W9115123D0003.', [{ run: 'r1', answer: '', calls: [{ tool: 'search_idv_contracts', evidence: empty }] }]);
+    expect(f.records[0]).toMatchObject({ id: 'W9115123D0003', fate: 'never_retrieved' });
+    // The same vehicle returned as a row is a retrieval.
+    const hit = JSON.stringify({ contracts: [{ piid: 'W9115123D0003' }], applied_filters: [{ filter: 'parent_id', value: 'W9115123D0003_9700' }] });
+    expect(missForensics('Bid on W9115123D0003.', [{ run: 'r1', answer: '', calls: [{ tool: 'search_idv_contracts', evidence: hit }] }]).records[0].fate).toBe('retrieved_not_used');
+  });
   it('runs that crashed or answered nothing make missing records unknown, not never retrieved (break-it pass on #3547)', () => {
     const dead: ForensicRun[] = [1, 2, 3].map((n) => ({ run: `r${n}`, answer: '', calls: [], incomplete: true }));
     const f = missForensics('Bid 80SSC027K0001.', dead);

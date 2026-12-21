@@ -53,9 +53,11 @@ export function idTokens(text: string): Set<string> {
  * Query echoes in a tool result: what the caller ASKED for, not what came back. A not-found get_award_detail still
  * echoes `queried.piid` with `award: null` (src/mcp/tools/award-detail.ts), so its PIID is not a retrieval (Codex on
  * #3547), and its `_ai_hint` prose names the PIID too ("No USASpending award matched <piid>"). Removes those keys
- * with their value (a string, an array, or an object up to two levels of nesting).
+ * with their value (a string, an array, or an object up to two levels of nesting). Filter receipts echo the request
+ * too: search_idv_contracts returns `applied_filters: [{filter: 'parent_id', value: '<piid>_<agency>'}]` and
+ * `scope.parent_ids` even when it finds no orders (src/mcp/tools/idv-contracts.ts; adversarial pre-review on #3547).
  */
-const ECHO = /"(?:queried|query|query_summary|requested|request|input|params|args|arguments|_ai_hint|_meta|hint|note|message)"\s*:\s*(?:"(?:[^"\\]|\\.)*"|\[(?:[^\[\]]|\[[^\[\]]*\])*\]|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})/g;
+const ECHO = /"(?:queried|query|query_summary|requested|request|input|params|args|arguments|_ai_hint|_meta|hint|note|message|applied_filters|refused_filters|ignored_args|filters|parent_ids)"\s*:\s*(?:"(?:[^"\\]|\\.)*"|\[(?:[^\[\]]|\[[^\[\]]*\])*\]|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})/g;
 export function stripQueryEchoes(text: string): string {
   return text.replace(ECHO, '"_echo":null').replace(UNFETCHED_PARENT, '"_unfetched":null').replace(RELATION_ID, '"_relation":null');
 }
