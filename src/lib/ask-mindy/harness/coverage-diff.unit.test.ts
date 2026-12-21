@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { callLabel, idFates, load, recordIds } from '../../../../scripts/eval/app-arm/coverage-diff.mts';
+import { callLabel, idFates, idTokens, load, recordIds } from '../../../../scripts/eval/app-arm/coverage-diff.mts';
 
 describe('coverage diff', () => {
   it('finds record ids, not figures, dates or codes', () => {
@@ -54,5 +54,17 @@ describe('coverage diff: cut evidence (Codex review of #3527)', () => {
       { id: '70ABCD27Q00000002', fate: 'unknown_truncated' },
     ]);
     expect(idFates(ref, '', '{"x":"70ABCD27R00000001"}', false)[1].fate).toBe('never_retrieved');
+  });
+});
+
+describe('coverage diff: whole-token record ids (PR #3569 Codex P2)', () => {
+  it('an id never matches inside a longer id in the evidence', () => {
+    const ref = 'Bid W1AB1226F0101.';
+    expect(idFates(ref, '', '{"piid":"W1AB1226F01010"}', false)[0].fate).toBe('never_retrieved');
+    expect(idFates(ref, '', '{"piid":"W1AB1226F01010"}', true)[0].fate).toBe('unknown_truncated');
+    expect(idFates(ref, '', '{"piid":"W1AB1226F0101"}', false)[0].fate).toBe('retrieved_not_written');
+    expect(idFates(ref, 'We bid W1AB1226F0101.', '{"piid":"W1AB1226F01010"}', false)[0].fate).toBe('in_both_answers');
+    expect(idTokens('W1AB1226F01010 and w1ab-1226-f0101').has('W1AB1226F0101')).toBe(true);
+    expect(idTokens('{"piid":"W1AB1226F01010"}').has('W1AB1226F0101')).toBe(false);
   });
 });
