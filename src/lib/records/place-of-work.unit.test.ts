@@ -50,6 +50,9 @@ describe('placeOfWork reads where the work is done, never the company address', 
     expect(workIsIn('get_buying_offices', office, { cities: ['Tampa'] })).toBeNull();
     // Every place readable and none matches: a confirmed non-match.
     expect(workIsIn('get_buying_offices', { top_places: [{ city: 'MIAMI', state: 'FL' }] }, { cities: ['Tampa'] })).toBe(false);
+    // An entry with neither city nor state is unknown too (Codex on #3547 at b3f4e50).
+    expect(workIsIn('get_buying_offices', { top_places: [{ city: 'MIAMI', state: 'FL' }, { city: null, state: null }] }, { cities: ['Tampa'] })).toBeNull();
+    expect(workIsIn('get_buying_offices', { top_places: [{ city: 'MIAMI', state: 'FL' }, { city: null, state: null }] }, { states: ['FL'] })).toBe(true);
     // A match anywhere still wins over an unreadable place.
     expect(workIsIn('get_buying_offices', { top_places: [{ city: null, state: 'FL' }, { city: 'TAMPA', state: 'FL' }] }, { cities: ['Tampa'] })).toBe(true);
   });

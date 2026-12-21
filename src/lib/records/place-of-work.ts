@@ -73,8 +73,11 @@ const READERS: Record<string, (row: Row) => WorkPlace[]> = {
   // src/mcp/tools/buying-offices.ts: an office's work places are top_places[] (location basis = place of performance).
   get_buying_offices: (r) =>
     (Array.isArray(r.top_places) ? (r.top_places as unknown[]) : []).flatMap((p) => {
+      // An entry with no readable city or state is kept as an unknown place, so a known non-match beside it never
+      // becomes a confirmed "elsewhere" (the places query groups nullable city/state; Codex on #3547).
       const o = obj(p);
-      return o ? place(o.city, o.state) : [];
+      const known = o ? place(o.city, o.state) : [];
+      return known.length ? known : [{ city: null, state: null }];
     }),
   // src/lib/usaspending/award-detail.ts AwardDetail (recipientCity / recipientState are the company).
   get_award_detail: (r) => {
