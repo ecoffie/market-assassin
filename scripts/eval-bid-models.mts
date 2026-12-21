@@ -182,7 +182,7 @@ async function main() {
     try { msg = await anthropic!.messages.create(body); } catch { /* counted below */ }
     const rec0 = anthropicCallRecord(body, msg);
     if (msg) {
-      void recordLlmUsage({ tool: 'eval_bid_models', job: 'reasoning', provider: 'claude', model: msg.model, usage: msg.usage });
+      await recordLlmUsage({ tool: 'eval_bid_models', job: 'reasoning', provider: 'claude', model: msg.model, usage: msg.usage });
       referenceCost += costOf(msg.model, normalizeUsage(msg.usage));
     }
     const text = msg && rec0.model === model && !rec0.failed && rec0.finish !== 'length' ? anthropicText(msg.content) : null;
@@ -330,7 +330,9 @@ async function main() {
     blinding, gold_file: args.gold, gates: gateRows, bid_no_bid: bnbRows,
   }, null, 2));
   console.log(`side-by-side outputs + blinding: ${outPath}`);
-  process.exit(clean ? 0 : 1);
+  // exitCode, not process.exit(): callLLM logs each OpenAI call's usage fire-and-forget, and an explicit exit would
+  // drop the inserts still in flight. Node exits once they settle.
+  process.exitCode = clean ? 0 : 1;
 }
 
 main().catch((e) => { console.error('failed:', (e as Error).message); process.exit(1); });

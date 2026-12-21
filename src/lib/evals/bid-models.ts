@@ -304,11 +304,16 @@ export function gateText(g: unknown): string {
   return '';
 }
 
-/** A returned gate matches a gold phrase when it contains every keyword of the phrase (case-insensitive). */
+/**
+ * A returned gate matches a gold phrase when it carries every keyword of the phrase (case-insensitive), matched as
+ * whole tokens: a number must equal a token exactly (gold "3 projects" never matches "30 projects"); a word may match
+ * a token that starts with it, so "certification" still finds "certifications".
+ */
 export function gateMatches(goldPhrase: string, returned: unknown): boolean {
   const kws = gateKeywords(goldPhrase);
-  const text = gateText(returned);
-  return kws.length > 0 && kws.every((k) => text.includes(k));
+  const tokens = gateText(returned).split(/[^a-z0-9]+/).filter(Boolean);
+  const has = (k: string) => (/^\d+$/.test(k) ? tokens.includes(k) : tokens.some((t) => t === k || t.startsWith(k)));
+  return kws.length > 0 && kws.every(has);
 }
 
 export interface GateScore { graded: number; ungraded: number; goldTotal: number; found: number; recall: number | null; returned: number; invented: number }

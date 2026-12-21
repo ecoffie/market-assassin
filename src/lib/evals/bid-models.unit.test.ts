@@ -273,3 +273,13 @@ describe('isInside: packets and gold stay outside the public repo', () => {
     expect(isInside('/tmp/p.md', '/r/x')).toBe(false);
   });
 });
+
+describe('review fixes (#3407 Codex)', () => {
+  it('a number in a gold gate matches only the same whole number', () => {
+    expect(gateMatches('3 projects', 'must show 30 similar projects')).toBe(false);
+    expect(gateMatches('3 projects', 'at least 3 past projects')).toBe(true);
+  });
+  it('a word still matches its plural', () => {
+    expect(gateMatches('ISO certification', 'requires ISO 9001 certifications')).toBe(true);
+  });
+});
