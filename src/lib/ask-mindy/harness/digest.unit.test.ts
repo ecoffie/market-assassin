@@ -37,6 +37,14 @@ describe('digestFocus', () => {
     expect(f.words).not.toEqual(expect.arrayContaining(['plan', 'contracts', 'company', 'florida']));
   });
 
+  it('a state inside a longer state or a city name is not that state (Codex review of #3544)', () => {
+    expect(digestFocus('HVAC work in Charleston, West Virginia').states).toEqual(['WV']);
+    expect(digestFocus('Janitorial work in Washington DC').states).toEqual(['DC']);
+    expect(digestFocus('Janitorial work in Kansas City, MO').states).toEqual(['MO']);
+    expect(digestFocus('Janitorial work in New York City').states).toEqual(['NY']);
+    expect(digestFocus('Roofing in Spokane, Washington').states).toEqual(['WA']);
+  });
+
   it('a year is not a code; a place word matches only as a whole word (Neon review of #3544)', () => {
     expect(digestFocus('HVAC work in San Antonio, TX in 2027 under NAICS 238220').codes).toEqual(['238220']);
     expect(digestFocus('HVAC work in San Antonio, TX').words).not.toContain('san');

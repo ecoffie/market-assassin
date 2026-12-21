@@ -62,7 +62,16 @@ export function digestFocus(question: string): DigestFocus {
   const q = String(question || '');
   const lower = q.toLowerCase();
   const states = new Set<string>();
-  for (const [name, code] of STATE_BY_NAME) if (new RegExp(`\\b${name.replace(/ /g, '\\s+')}\\b`).test(lower)) states.add(code);
+  // Longest names first, each match taken out, so "West Virginia" is not also Virginia; a state name that is part of a
+  // city ("Kansas City", "Oklahoma City", "Washington DC") is not that state (Codex review of #3544).
+  let rest = lower;
+  for (const [name, code] of [...STATE_BY_NAME].sort((x, y) => y[0].length - x[0].length)) {
+    rest = rest.replace(new RegExp(`\\b${name.replace(/ /g, '\\s+')}\\b(\\s+city\\b|,?\\s*d\\.?\\s?c\\b\\.?)?`, 'g'), (_m, city: string | undefined) => {
+      // New York City is in New York; "Maryland DC" is still Maryland, only Washington DC is not Washington.
+      if (!city || (code === 'NY' && /city/.test(city)) || (code !== 'WA' && !/city/.test(city))) states.add(code);
+      return ' ';
+    });
+  }
   // A bare two-letter code counts only in capitals after a comma or a capitalised place name ("Tampa, FL", "Killeen
   // TX"), so the agency in "win VA janitorial contracts" is not Virginia.
   for (const m of q.matchAll(/(?:,\s*|\b[A-Z][a-z]+\s)([A-Z]{2})\b/g)) if (STATE_NAMES[m[1]]) states.add(m[1]);
