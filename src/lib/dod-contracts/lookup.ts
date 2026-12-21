@@ -418,7 +418,9 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
           targets = [corrected];
         }
       }
-      if (!targets.length) {
+      // A notice that names the number it replaces never falls back to date and firm: if that action is not on file, the
+      // notice is disclosed as unmatched rather than given to a sibling under the same parent (Codex P2).
+      if (!targets.length && !c.replaced_contract_number) {
         // The stated amount is the NEW amount and no number was replaced: identify the corrected action by the original
         // announcement date, the firm and the contract number. Never fall back to every action on the contract (a
         // separate modification is not corrected by a notice about the base award).
