@@ -335,7 +335,8 @@ const CLAUSE_SPLIT = /[;!?]|(?<!\b(?:approx|est|avg|vs|dr|mr|mrs|ms|jr|sr|st|ft|
 function figureTokenRe(needle: string): RegExp {
   const esc = escapeRe(needle);
   if (needle.includes('$')) {
-    const pre = needle.startsWith('$') ? '(?<![-\\u2212])' : '(?<![A-Za-z0-9])';
+    // A hyphen is a minus sign only at the start or after a non-alphanumeric ("-$2", "(−$2"); after a figure it is a range ("$1M-$2M").
+    const pre = needle.startsWith('$') ? '(?<!(?:^|[^A-Za-z0-9])[-\\u2212])' : '(?<![A-Za-z0-9])';
     const tail = /[A-Za-z]$/.test(needle)
       ? '(?![A-Za-z0-9])'
       : '(?![\\d]|[.,]\\d|\\s*(?:thousand|million|billion|bn|mm|mn|k|m|b)\\b)';
@@ -366,8 +367,10 @@ const unescapeJsonText = (s: string) => s.replace(/\\(?:r\\n|n|r|t|")/g, ' ');
 /** Comparison operators are meaning-bearing in requirements (">= 5 years" is not "<= 5 years"): kept as their own tokens. */
 const OPERATOR = /≥|≤|[<>]=?|=[<>]|=/g;
 const canonicalOperator = (op: string) => (op === '≥' || op === '=>' ? '>=' : op === '≤' || op === '=<' ? '<=' : op);
+/** A leading minus sign on a number is meaning-bearing ("-5 percent" is not "5 percent"); a hyphen between words or figures is not. */
+const SIGNED_NUMBER = /(?<![a-z0-9])[-\u2212](?=\$?\d)/g;
 const words = (s: string) =>
-  unescapeJsonText(s).toLowerCase().replace(/\.(?!\d)/g, ' ').replace(OPERATOR, (op) => ` ${canonicalOperator(op)} `).replace(/[^a-z0-9$%.<>=]+/g, ' ').trim();
+  unescapeJsonText(s).toLowerCase().replace(SIGNED_NUMBER, ' minus ').replace(/\.(?!\d)/g, ' ').replace(OPERATOR, (op) => ` ${canonicalOperator(op)} `).replace(/[^a-z0-9$%.<>=]+/g, ' ').trim();
 
 /** Attribution cues indicating a quoted span claims to quote a record, notice, solicitation, or requirement. */
 const QUOTE_ATTRIBUTION = /\b(?:notice|solicitation|rfp|rfq|rfi|sow|pws|statement of work|contract|award|amendment|clause|far|dfars|record|forecast)\b[^"\n]{0,80}$|\b(?:states?|says?|said|requires?|specifies?|mandates?|lists?|reads?|notes?|stipulates?|calls?\s+for)\s*:?\s*$/i;

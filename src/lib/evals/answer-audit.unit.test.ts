@@ -877,3 +877,28 @@ describe('PR #3569 Codex round 6 (P2-1 operators, P2-2 record-id tokens)', () =>
     expect(scorecard('q', { answer: 'Nothing.', tool_calls: [call(shortId)] }, refOk, 'Q1', 1).missed).toEqual([{ id: 'W1AB1226F0101', fate: 'retrieved_not_written' }]);
   });
 });
+
+describe('PR #3569 Codex round 7 (signed numbers in quotes, figure ranges)', () => {
+  const sol = (description: string): AuditCall => ({
+    tool: 'lookup_solicitation',
+    result_excerpt: JSON.stringify({ solicitation_number: 'W1AB1227RA003', description, _meta: { result_state: 'results' } }),
+  });
+  it('P2-1: a quote that drops a minus sign never grounds ("5 percent" vs "-5 percent")', () => {
+    const ev = [sol('Operating margin must exceed -5 percent annually.')];
+    const q = (t: string) => rows(audit(`The solicitation says "${t}".`, ev)).quote;
+    expect(q('Operating margin must exceed 5 percent annually')).toBe('fail');
+    expect(q('Operating margin must exceed -5 percent annually')).toBe('pass');
+    expect(q('Operating margin must exceed \u22125 percent annually')).toBe('pass');
+    // Hyphens between words or figures are not signs.
+    const hy = [sol('Award a firm-fixed-price contract for 5-year support.')];
+    expect(rows(audit('The solicitation says "a firm-fixed-price contract for 5-year support".', hy)).quote).toBe('pass');
+  });
+  it('P2-2: a hyphen between figures is a range, not a minus sign ("$1M-$2M" reads like "$1M to $2M")', () => {
+    const ev = [sol('No amounts here.')];
+    expect(rows(audit('Estimated value is $1M-$2M.', ev)).value).toBe('needs_review');
+    expect(rows(audit('Estimated value is $1M to $2M.', ev)).value).toBe('needs_review');
+    expect(rows(audit('The contract is worth $2M.', ev)).value).toBe('fail');
+    // A real sign still never grounds a positive amount.
+    expect(rows(audit('The adjustment was -$2 million.', [sol('adjustment $2 million')])).value).toBe('fail');
+  });
+});
