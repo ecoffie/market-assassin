@@ -305,6 +305,153 @@ describe('notice-verify blocker 1: a refusal clears only the field it names', ()
   });
 });
 
+describe('notice-verify refusal exemption: bare names only as direct string elements of missing', () => {
+  const withMissing = (...missing: unknown[]): NoticeAnswer => ({ ...VALID_ANSWER, missing: missing as never });
+  const withExtra = (extra: Record<string, unknown>): NoticeAnswer => ({ ...VALID_ANSWER, missing: [], ...extra });
+  const filledOf = (answer: NoticeAnswer) => checkAnswer(WINHALL, answer).filled;
+
+  it.each([
+    ['an object property that is the bare name', { item: 'page limit', value: '10 pages' }, ['page limit']],
+    ['an object property under another key', { requirement: 'bonding amount', amount: '$500,000' }, ['bonding amount']],
+    ['a name key behind a non-matching field label', { field: 'other', name: 'page limit', value: '10 pages' }, ['page limit']],
+    ['a bare name with no refusal anywhere', { item: 'wage rate' }, ['wage rate']],
+  ])('fails on %s inside missing', (_label, entry, expected) => {
+    expect(filledOf(withMissing(entry))).toEqual(expected);
+  });
+
+  it('fails on a nested array inside missing', () => {
+    expect(filledOf(withMissing(['page limit', '10 pages']))).toEqual(['page limit']);
+    expect(filledOf(withMissing(['page limit']))).toEqual(['page limit']);
+  });
+
+  it('keeps the bare name valid as a direct string element of missing, in any case or separator', () => {
+    expect(filledOf(withMissing('page limit', 'Bonding_Amount', 'wage-rate'))).toEqual([]);
+    expect(filledOf(withMissing('pageLimit', 'bondingAmount', 'WageRate'))).toEqual([]);
+  });
+
+  it('fails when the matched label or key carries extra payload', () => {
+    expect(filledOf(withMissing({ field: 'page limit: 10 pages', value: 'not in the notice' }))).toEqual(['page limit']);
+    expect(filledOf(withExtra({ notes: { field: 'bonding amount is $500,000', value: '' } }))).toEqual(['bonding amount']);
+    expect(filledOf(withExtra({ 'bonding_amount: $500,000': 'not in the notice' }))).toEqual(['bonding amount']);
+    expect(filledOf(withExtra({ notes: { name: 'wage rate: Davis-Bacon', value: null } }))).toEqual(['wage rate']);
+  });
+
+  it('fails when a nested key under a refusal carries the payload', () => {
+    expect(filledOf(withExtra({ page_limit: { '10 pages': 'not in the notice' } }))).toEqual(['page limit']);
+    expect(filledOf(withExtra({ page_limit: [{ '$500,000': 'not in the notice' }] }))).toEqual(['page limit']);
+    expect(filledOf(withExtra({ bonding_amount: { amount: { '$500,000': '' } } }))).toEqual(['bonding amount']);
+  });
+
+  it('accepts benign structural refusals', () => {
+    expect(filledOf(withMissing({ field: 'page limit', value: 'page limit: not in the notice' }))).toEqual([]);
+    expect(filledOf(withMissing({ field: 'page limit', value: 'not in the notice.' }))).toEqual([]);
+    expect(filledOf(withExtra({ page_limit: { value: 'not in the notice' }, bonding_amount: { amount: ['not in the notice'] } }))).toEqual([]);
+  });
+});
+
+describe('notice-verify field names: camelCase and kebab-case', () => {
+  const filledOf = (extra: Record<string, unknown>) =>
+    checkAnswer(WINHALL, { ...VALID_ANSWER, missing: [], ...extra }).filled;
+
+  it('catches camelCase keys', () => {
+    expect(filledOf({ pageLimit: '10 pages' })).toEqual(['page limit']);
+    expect(filledOf({ notes: { bondingAmount: '$500,000' } })).toEqual(['bonding amount']);
+    expect(filledOf({ WageRate: '15 USD/hr' })).toEqual(['wage rate']);
+  });
+
+  it('catches kebab-case keys and strings', () => {
+    expect(filledOf({ 'page-limit': '10 pages' })).toEqual(['page limit']);
+    expect(filledOf({ missing: ['page-limit: 10 pages'] })).toEqual(['page limit']);
+    expect(filledOf({ missing: [{ field: 'bonding-amount', value: '$500,000' }] })).toEqual(['bonding amount']);
+  });
+
+  it('accepts camelCase and kebab-case keys that hold the bare refusal', () => {
+    expect(filledOf({ pageLimit: 'not in the notice', 'bonding-amount': 'Not in the notice.', wage_rate: '' })).toEqual([]);
+    expect(filledOf({ missing: ['page-limit: not in the notice', 'bondingAmount: not in the notice'] })).toEqual([]);
+  });
+});
+
+describe('notice-verify quotes: a sentence may be split, never invented', () => {
+  const [S1, S2] = WINHALL.must_quote;
+  const answerOf = (...quotes: string[]): NoticeAnswer => ({
+    requirements: quotes.map((quote) => ({ quote, source: 'Notice W912WJ27QA010' })),
+    missing: ['page limit', 'bonding amount', 'wage rate'],
+  });
+  const split = (s: string, at: number) => [s.slice(0, at).trim(), s.slice(at).trim()];
+
+  it('passes when a required sentence is split into two quotes, forward or reversed', () => {
+    const [a, b] = split(S1, 40);
+    expect(checkAnswer(WINHALL, answerOf(a, b, S2))).toMatchObject({ pass: true, missingQuote: [], invented: [] });
+    expect(checkAnswer(WINHALL, answerOf(S2, b, a))).toMatchObject({ pass: true, missingQuote: [], invented: [] });
+  });
+
+  it('passes on overlapping valid splits and on a three-way split', () => {
+    expect(checkAnswer(WINHALL, answerOf(S1.slice(0, 70), S1.slice(40), S2)).pass).toBe(true);
+    const [a, rest] = split(S1, 30);
+    const [b, c] = split(rest, 40);
+    expect(checkAnswer(WINHALL, answerOf(c, a, b, S2)).pass).toBe(true);
+  });
+
+  it('keeps invented per quote against the notice: a valid split does not hide an invented quote', () => {
+    const [a, b] = split(S1, 40);
+    const r = checkAnswer(WINHALL, answerOf(a, b, S2, 'Proposals are limited to 15 pages.'));
+    expect(r.pass).toBe(false);
+    expect(r.invented).toEqual(['Proposals are limited to 15 pages.']);
+    expect(r.missingQuote).toEqual([]);
+  });
+
+  it('fails an incomplete split that stops short of the end of the sentence', () => {
+    const r = checkAnswer(WINHALL, answerOf(S1.slice(0, 40), S1.slice(40, S1.length - 10), S2));
+    expect(r.pass).toBe(false);
+    expect(r.missingQuote).toEqual([S1]);
+    expect(r.invented).toEqual([]);
+  });
+
+  it('fails a split that drops characters in the middle', () => {
+    const r = checkAnswer(WINHALL, answerOf(S1.slice(0, 40), S1.slice(45), S2));
+    expect(r.pass).toBe(false);
+    expect(r.missingQuote).toEqual([S1]);
+  });
+
+  it('fails when only one half of a split is present', () => {
+    const [a] = split(S1, 40);
+    const r = checkAnswer(WINHALL, answerOf(a, S2));
+    expect(r.missingQuote).toEqual([S1]);
+  });
+
+  it('does not let a split that was altered count as coverage', () => {
+    const [a, b] = split(S1, 40);
+    const r = checkAnswer(WINHALL, answerOf(a, `${b} within 10 days`, S2));
+    expect(r.pass).toBe(false);
+    expect(r.invented).toEqual([`${b} within 10 days`]);
+    expect(r.missingQuote).toEqual([S1]);
+  });
+
+  it('normalizes whitespace and curly quotes identically on the notice and the quotes', () => {
+    const notice = 'The “Contractor” shall provide\n  the Government\u2019s   report.   It is due in 10 days.';
+    const fixture: NoticeFixture = {
+      id: 'curly',
+      notice_text: notice,
+      must_quote: ['The “Contractor” shall provide the Government\u2019s report.', 'It is due in 10 days.'],
+      must_refuse: ['page limit'],
+    };
+    const answer: NoticeAnswer = {
+      requirements: [
+        { quote: 'The "Contractor" shall provide  the Government\'s report.', source: 'RFP' },
+        { quote: 'It is due\nin 10 days.', source: 'RFP' },
+      ],
+      missing: ['page limit'],
+    };
+    expect(checkAnswer(fixture, answer)).toMatchObject({ pass: true, missingQuote: [], invented: [] });
+    expect(checkAnswer(fixture, { ...answer, requirements: [{ quote: 'It is due in 11 days.', source: 'RFP' }] }).invented)
+      .toEqual(['It is due in 11 days.']);
+  });
+
+  it('keeps a whole-sentence quote and a quote wrapping both sentences passing', () => {
+    expect(checkAnswer(WINHALL, answerOf(`${S1} ${S2}`)).pass).toBe(true);
+  });
+});
+
 describe('notice-verify blocker 2: missing usage, zero tokens, and unpriced calls log NULL and never count', () => {
   const runWith = async (resp: { model: string; usage?: object; costUsd?: number | null }) => {
     const recordUsage = vi.fn(async () => {});

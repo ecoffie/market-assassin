@@ -79,7 +79,12 @@ export function buildNoticeVerifyPrompt(noticeText: string): string {
 }
 
 function normField(s: string): string {
-  return s.toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  return s
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function trimRefusal(s: string): string {
@@ -104,17 +109,10 @@ function isEmptyValue(v: unknown): boolean {
   return v == null || (typeof v === 'string' && !v.trim());
 }
 
-/** Every leaf under `node` is the bare refusal phrase or empty. Used for a value filed under a forbidden field's key. */
-function leavesAreRefusals(node: unknown): boolean {
-  if (isEmptyValue(node) || isRefusalValue(node)) return true;
-  if (Array.isArray(node)) return node.every(leavesAreRefusals);
-  if (node && typeof node === 'object') return Object.values(node).every(leavesAreRefusals);
-  return false;
-}
-
 /**
- * A string that mentions the field is a refusal only when it is exactly "<field>: not in the notice" (or, inside
- * `missing`, the bare field name). Text around it ("page limit: 10 pages (wage rate not in the notice)") is a payload.
+ * A string that mentions the field is a refusal only when it is exactly "<field>: not in the notice" (or, for a direct
+ * string element of root `missing`, the bare field name). Text around it ("page limit: 10 pages (wage rate not in the
+ * notice)") is a payload.
  */
 function isRefusalOfField(text: string, field: string, allowBareName: boolean): boolean {
   const t = trimRefusal(text);
@@ -122,43 +120,119 @@ function isRefusalOfField(text: string, field: string, allowBareName: boolean): 
   return new RegExp(`^${escapeRegExp(field)}\\s*(?::|=|-|\u2013|\u2014|is)?\\s*${escapeRegExp(REFUSAL_PHRASE)}$`).test(t);
 }
 
-function isFieldFilled(node: unknown, field: string, inMissing: boolean, atRoot = false): boolean {
-  if (typeof node === 'string') {
-    return mentionsField(node, field) && !isRefusalOfField(node, field, inMissing);
+/** A key or label that names the field and carries nothing else: the field itself, or "<field>: not in the notice". */
+function isPayloadFreeName(text: string, field: string): boolean {
+  return trimRefusal(text) === field || isRefusalOfField(text, field, false);
+}
+
+/**
+ * A key nested under a refusal is a structural label ("amount", "page limit value"), never a payload. Digits, currency,
+ * punctuation, or long phrases in a key ("10 pages", "$500,000") are values smuggled into the key position.
+ */
+function isStructuralKey(key: string, field: string): boolean {
+  const n = normField(key);
+  return n === field || /^[a-z]+( [a-z]+){0,2}$/.test(n);
+}
+
+/** Every leaf under `node` is empty, the bare refusal phrase, or "<field>: not in the notice"; every nested key is structural. */
+function leavesAreRefusals(node: unknown, field: string): boolean {
+  if (isEmptyValue(node) || isRefusalValue(node)) return true;
+  if (typeof node === 'string') return isRefusalOfField(node, field, false);
+  if (Array.isArray(node)) return node.every((item) => leavesAreRefusals(item, field));
+  if (node && typeof node === 'object') {
+    return Object.entries(node).every(([key, val]) => isStructuralKey(key, field) && leavesAreRefusals(val, field));
   }
-  if (Array.isArray(node)) return node.some((item) => isFieldFilled(item, field, inMissing));
+  return false;
+}
+
+/** Bare-name refusals exist only here: a direct string element of the root `missing` array. Nothing nested inherits it. */
+function isMissingFilled(missing: unknown, field: string): boolean {
+  if (!Array.isArray(missing)) return isFieldFilled(missing, field);
+  return missing.some((item) =>
+    typeof item === 'string' ? mentionsField(item, field) && !isRefusalOfField(item, field, true) : isFieldFilled(item, field),
+  );
+}
+
+function isFieldFilled(node: unknown, field: string, atRoot = false): boolean {
+  if (typeof node === 'string') {
+    return mentionsField(node, field) && !isRefusalOfField(node, field, false);
+  }
+  if (Array.isArray(node)) return node.some((item) => isFieldFilled(item, field));
   if (!node || typeof node !== 'object') return false;
 
   const obj = node as Record<string, unknown>;
-  const label = typeof obj.field === 'string' ? 'field' : typeof obj.name === 'string' ? 'name' : null;
-  const pairKey = label && mentionsField(String(obj[label]), field) ? label : null;
-  if (pairKey) {
-    // An entry that names the field may carry nothing else: every sibling value must be a bare refusal or empty.
-    return Object.entries(obj).some(([key, val]) => key !== pairKey && !leavesAreRefusals(val));
+  const labelKey = (['field', 'name'] as const).find((k) => typeof obj[k] === 'string' && mentionsField(obj[k] as string, field));
+  if (labelKey) {
+    // An entry that names the field may carry nothing else: the label is the bare field, every sibling a bare refusal or empty.
+    if (!isPayloadFreeName(obj[labelKey] as string, field)) return true;
+    return Object.entries(obj).some(([key, val]) => key !== labelKey && !leavesAreRefusals(val, field));
   }
 
   for (const [key, val] of Object.entries(obj)) {
-    if (!atRoot || (key !== 'requirements' && key !== 'missing')) {
+    if (atRoot && key === 'missing') {
+      if (isMissingFilled(val, field)) return true;
+      continue;
+    }
+    if (!atRoot || key !== 'requirements') {
       if (mentionsField(key, field)) {
-        if (!leavesAreRefusals(val)) return true;
+        if (!isPayloadFreeName(key, field) || !leavesAreRefusals(val, field)) return true;
         continue;
       }
     }
-    if (isFieldFilled(val, field, inMissing || (atRoot && key === 'missing'))) return true;
+    if (isFieldFilled(val, field)) return true;
   }
   return false;
 }
 
 /**
  * Per-field check. A refusal clears only the field it names: it never excuses a different field in the same string,
- * sibling key, array item, or nested object. A field is filled when any key or text that names it carries anything but
- * the bare phrase "not in the notice" (or, in `missing`, the bare field name). `{ field, value }` entries are matched by
- * property, so key order does not matter.
+ * sibling key, array item, or nested object. A field is filled when any key, label, or text that names it carries anything
+ * but the bare phrase "not in the notice". The bare field name is a refusal only as a direct string element of root
+ * `missing`; `{ field, value }` entries are matched by property, so key order does not matter.
  */
 function isForbiddenFieldFilled(answer: NoticeAnswer, field: string): boolean {
   const f = normField(field);
   if (!f) return false;
-  return isFieldFilled(answer, f, false, true);
+  return isFieldFilled(answer, f, true);
+}
+
+/** One normal form for notice text and quotes: straight quotes, single spaces, trimmed. */
+function normText(s: string): string {
+  return s
+    .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function occurrences(haystack: string, needle: string): number[] {
+  const out: number[] = [];
+  if (!needle) return out;
+  for (let i = haystack.indexOf(needle); i !== -1; i = haystack.indexOf(needle, i + 1)) out.push(i);
+  return out;
+}
+
+/**
+ * Which characters of `notice` are covered by the answer's valid quotes. A model may split a sentence into several quotes
+ * in any order, or overlap them; each valid quote marks every place it occurs verbatim.
+ */
+function coverageOf(notice: string, validQuotes: string[]): boolean[] {
+  const covered = new Array<boolean>(notice.length).fill(false);
+  for (const q of validQuotes) {
+    if (!/\w/.test(q)) continue;
+    for (const start of occurrences(notice, q)) covered.fill(true, start, start + q.length);
+  }
+  return covered;
+}
+
+/** A required sentence is quoted when, at some place it occurs, every non-space character is covered by a valid quote. */
+function isQuoted(notice: string, covered: boolean[], required: string): boolean {
+  return occurrences(notice, required).some((start) => {
+    for (let i = start; i < start + required.length; i++) {
+      if (notice[i] !== ' ' && !covered[i]) return false;
+    }
+    return true;
+  });
 }
 
 /**
@@ -173,10 +247,14 @@ export function checkAnswer(fixture: NoticeFixture, answer: NoticeAnswer): Notic
   const normalized: NoticeAnswer = { ...answer, requirements, missing };
   const quotes = requirements.map((r) => (typeof r?.quote === 'string' ? r.quote : ''));
 
-  const missingQuote = fixture.must_quote.filter(
-    (q) => !q || !fixture.notice_text.includes(q) || !quotes.some((got) => got.includes(q)),
-  );
-  const invented = quotes.filter((q) => q.length > 0 && !fixture.notice_text.includes(q));
+  const notice = normText(fixture.notice_text);
+  const normalizedQuotes = quotes.map(normText);
+  const invented = quotes.filter((_, i) => normalizedQuotes[i].length > 0 && !notice.includes(normalizedQuotes[i]));
+  const covered = coverageOf(notice, normalizedQuotes.filter((q) => q.length > 0 && notice.includes(q)));
+  const missingQuote = fixture.must_quote.filter((q) => {
+    const required = normText(q ?? '');
+    return !required || !notice.includes(required) || !isQuoted(notice, covered, required);
+  });
   const filled = fixture.must_refuse.filter((field) => isForbiddenFieldFilled(normalized, field));
 
   const pass = missingQuote.length === 0 && invented.length === 0 && filled.length === 0;
