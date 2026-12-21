@@ -1,5 +1,5 @@
 /**
- * Loop 2, one Hillclimb iteration (poteto-mode Hillclimb playbook; docs/agents/harness-improvement-loop.md).
+ * Loop 2, one hillclimb iteration (docs/agents/harness-improvement-loop.md).
  *
  * One hypothesis, one change, one measurement, keep or revert. This script is the lever: it measures the frozen suite
  * on the base and on the candidate, runs the regression gate, decides with the keep-or-drop gate

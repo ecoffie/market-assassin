@@ -105,7 +105,7 @@ Comprehensive feature list and development priorities for all GovCon tools:
 
 | Command | Purpose |
 |---------|---------|
-| `/deploy [project]` | Build and deploy to Vercel with verification |
+| `/deploy [project]` | Not for this repo: production deploys only from a merge to `main` (root `CLAUDE.md` rule 1) |
 | `/continue` | Resume previous session from tasks/todo.md |
 | `/goto [shortcut]` | Quick switch projects (ma, shop, funnels, bootcamp) |
 | `/fix-colors [file]` | Apply canonical GovCon color scheme |
