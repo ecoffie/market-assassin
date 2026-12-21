@@ -3,8 +3,8 @@
 Does a model list only the requirements a notice states, quoting each one unchanged? The prompt does not contain the
 answer. A checker does. A failure that happens twice becomes a fixture, not a longer prompt.
 
-The rules (prompt, fixture format, checker, who calls it) are the `notice-verify` skill, registered as a plugin
-skill (`notice-verify:notice-verify`); the repo keeps no second copy. This page is the procedure for running it, and
+The rules (prompt, fixture format, checker, what a miss becomes) are the repo skill
+`.cursor/skills/notice-verify/SKILL.md`; the repo keeps no second copy. This page is the procedure for running it, and
 the one place the checker's frozen cases live.
 
 - Code: `src/lib/chat/eval/notice-verify.ts` (next to the Ask Mindy eval judge). One prompt, one parser

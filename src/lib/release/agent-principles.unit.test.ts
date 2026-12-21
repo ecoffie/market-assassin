@@ -57,6 +57,14 @@ describe('agents inherit the Mindy principles', () => {
     expect(p).toMatch(/versioned reference evidence/);
   });
 
+  it.each(['mindy-verification', 'notice-verify'])('the canonical skill %s is model-invocable and reachable from Claude Code', (name) => {
+    const skill = read(`.cursor/skills/${name}/SKILL.md`);
+    expect(skill).toMatch(new RegExp(`^---\\nname: ${name}\\n`));
+    expect(skill.split('\n---\n')[0]).not.toContain('disable-model-invocation');
+    expect(read(`.claude/skills/${name}/SKILL.md`)).toBe(skill);
+    for (const doc of ['AGENTS.md', 'CLAUDE.md']) expect(read(doc)).toContain(`.cursor/skills/${name}/SKILL.md`);
+  });
+
   it('Mindy Verification routes notice-derived claims to Notice Verify', () => {
     expect(read('.cursor/skills/mindy-verification/SKILL.md')).toContain('docs/benchmarks/notice-verify/README.md');
   });

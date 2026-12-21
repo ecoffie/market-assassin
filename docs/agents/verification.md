@@ -9,7 +9,7 @@ The concrete "it works" evidence, centralized so skills/agents stop re-deriving 
 
 **Standard of proof.** Two canonical verification skills, and no competing framework. Customer behavior and engineering
 changes: Mindy Verification (`.cursor/skills/mindy-verification/SKILL.md`). Any claim derived from a solicitation or
-notice: Notice Verify (the org `notice-verify` skill; procedure, deterministic checker and frozen fixtures in
+notice: Notice Verify (`.cursor/skills/notice-verify/SKILL.md`; procedure, deterministic checker and frozen fixtures in
 `docs/benchmarks/notice-verify/README.md`). Notice Verify grounds each claim in the source text, keeps stated requirements apart from
 interpretation, reports missing information as missing, and keeps a failing case as a fixture. Both share these rules:
 

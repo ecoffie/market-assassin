@@ -3,7 +3,9 @@
  * Offline integrity check for Market Assassin Phase 2 skills.
  *
  * Proves the skill layer still points at live repo paths and that each
- * SKILL.md frontmatter is parseable and on-demand. Does not drive the Map,
+ * SKILL.md frontmatter is parseable and on-demand (the canonical verification
+ * skills in registry.autonomousSkills are instead model-invocable and linked
+ * from .claude/skills). Does not drive the Map,
  * call prod, or mutate data.
  *
  * Usage:
@@ -12,13 +14,14 @@
  *
  * Exit 0 = registry + skills intact. Exit 1 = missing path or bad frontmatter.
  */
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY_PATH = join(ROOT, 'scripts/ma-skill-registry.json');
 const SKILLS_DIR = join(ROOT, '.cursor/skills');
+const CLAUDE_SKILLS_DIR = join(ROOT, '.claude/skills');
 
 const failures = [];
 const ok = (msg) => console.log(`OK  ${msg}`);
@@ -64,7 +67,7 @@ function collectPaths(node, into = []) {
   }
   if (node && typeof node === 'object') {
     for (const [k, v] of Object.entries(node)) {
-      if (k === 'version' || k === 'purpose' || k === 'skills' || k === 'npm' || k === 'exampleOnly') continue;
+      if (k === 'version' || k === 'purpose' || k === 'skills' || k === 'autonomousSkills' || k === 'npm' || k === 'exampleOnly') continue;
       collectPaths(v, into);
     }
   }
@@ -86,6 +89,8 @@ const skillDirs = existsSync(SKILLS_DIR)
   : [];
 
 const expected = [...registry.skills].sort();
+const autonomous = new Set(registry.autonomousSkills || []);
+for (const name of autonomous) if (!expected.includes(name)) fail(`autonomousSkills lists unregistered skill ${name}`);
 if (JSON.stringify(skillDirs) !== JSON.stringify(expected)) {
   fail(`skill dirs ${JSON.stringify(skillDirs)} !== registry ${JSON.stringify(expected)}`);
 } else {
@@ -109,7 +114,16 @@ for (const name of expected) {
   else ok(`${name}: name`);
   if (!meta.description || meta.description.length < 20) fail(`${name}: description too short`);
   else ok(`${name}: description`);
-  if (meta['disable-model-invocation'] !== 'true') {
+  if (autonomous.has(name)) {
+    if ('disable-model-invocation' in meta) fail(`${name}: canonical verification skill must be model-invocable (remove disable-model-invocation)`);
+    else ok(`${name}: autonomous`);
+    const link = join(CLAUDE_SKILLS_DIR, name);
+    if (!existsSync(join(link, 'SKILL.md')) || realpathSync(link) !== join(SKILLS_DIR, name)) {
+      fail(`${name}: .claude/skills/${name} must link to .cursor/skills/${name} so Claude Code discovers it`);
+    } else {
+      ok(`${name}: Claude Code link`);
+    }
+  } else if (meta['disable-model-invocation'] !== 'true') {
     fail(`${name}: disable-model-invocation must be true (on-demand)`);
   } else {
     ok(`${name}: on-demand`);
