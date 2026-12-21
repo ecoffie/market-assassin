@@ -302,7 +302,14 @@ export async function GET(request: NextRequest) {
         profile = retry.data ? { ...retry.data, agencies_source: null } : null;
         profileErr = retry.error;
       }
-      if (profileErr) console.error('[mi-dashboard] profile query error:', profileErr.message);
+      if (profileErr) {
+        // Fail CLOSED. Continuing with profile=null would drop a user_confirmed agency boundary, return
+        // out-of-scope (DoD) rows, and save that unfiltered payload over the constrained last-good snapshot.
+        // Throwing an Error routes through the outer catch: serve the existing constrained snapshot on an
+        // upstream timeout, otherwise an error — never an unfiltered query or snapshot write.
+        console.error('[mi-dashboard] profile query error:', profileErr.message);
+        throw new Error(`profile read failed: ${profileErr.message || 'unknown error'}`);
+      }
 
       if (profile?.naics_codes?.length > 0 && !naics) {
         userNaicsCodes = profile.naics_codes;
@@ -337,9 +344,13 @@ export async function GET(request: NextRequest) {
     // A pasted SAM.gov link (or bare notice id) names ONE notice: look it up exactly, whatever
     // its status, instead of keyword-matching the URL text ("sam.gov", "opp", "view").
     const linkedNoticeId = noticeIdFromSamLink(search);
+    // List mode never reads the DB count (it uses the deduped total), so no `count: 'exact'`; the light
+    // columns are selected ONCE here. The scan loop below only sets `.range()` — PostgREST builders mutate
+    // in place, so select()/order() inside the loop would stack params and Prefer tokens on every page.
+    const lightCols = 'id,notice_id,solicitation_number,title,department,sub_tier,response_deadline,posted_date,has_sow_doc,description';
     let query = supabase
       .from('sam_opportunities')
-      .select('*', { count: 'exact' });
+      .select(lightCols);
     if (linkedNoticeId) {
       // Exact notice lookup — no active/deadline gate, so a closed notice is still found.
     } else if (status === 'inactive') {
@@ -699,6 +710,9 @@ export async function GET(request: NextRequest) {
       ascending: sort !== 'furthest',
       nullsFirst: false,
     });
+    query = query
+      .order('posted_date', { ascending: false, nullsFirst: false })
+      .order('id', { ascending: false });
 
     // DEDUP-BEFORE-PAGINATE (the Recompete vehicle-rollup pattern). SAM publishes
     // the same solicitation as many notices (amendments, re-posts) — measured 9.9%
@@ -709,7 +723,6 @@ export async function GET(request: NextRequest) {
     // survivor-tiebreak columns), collapse by solicitation_number to ONE canonical
     // row, THEN paginate the deduped list and hydrate only that page to full rows.
     const SCAN_CAP = 6000; // guards a runaway no-filter scan; well above any real filtered set
-    const lightCols = 'id,notice_id,solicitation_number,title,department,sub_tier,response_deadline,posted_date,has_sow_doc,description';
     // ⚠️ PostgREST hard-caps a single response at 1000 rows, so `.range(0, 5999)` silently
     // returned only the FIRST 1000 matches — in an ARBITRARY order (no `.order()` was applied).
     // That quietly broke multi-word relevance ranking: a real query like Andre's "cyber cloud
@@ -729,11 +742,7 @@ export async function GET(request: NextRequest) {
     let lightErr: unknown = null;
     let scanExhausted = false;
     for (let off = 0; off < MAX_RAW_SCAN && lightRows.length < SCAN_CAP; off += PAGE) {
-      const { data: chunk, error: chunkErr } = await query
-        .select(lightCols)
-        .order('posted_date', { ascending: false, nullsFirst: false })
-        .order('id', { ascending: false })
-        .range(off, off + PAGE - 1);
+      const { data: chunk, error: chunkErr } = await query.range(off, off + PAGE - 1);
       if (chunkErr) { lightErr = chunkErr; break; }
       if (!chunk || chunk.length === 0) { scanExhausted = true; break; }
       if (applyProfileAgencyBoundary && compiledAgencies) {
