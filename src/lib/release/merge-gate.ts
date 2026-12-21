@@ -316,13 +316,14 @@ export function codexStatus(reviews: PullReview[], login: string | null | undefi
 export function withoutCode(body: string): string {
   const kept: string[] = [];
   let fence: { ch: string; len: number } | null = null;
-  for (const line of body.split('\n')) {
+  for (const line of body.replace(/\r\n?/g, '\n').split('\n')) {
     const m = line.match(/^[ \t]{0,3}(`{3,}|~{3,})/);
     if (fence) {
-      if (m && m[1]![0] === fence.ch && m[1]!.length >= fence.len && line.trim() === m[1]) fence = null;
+      if (m && m[1]![0] === fence.ch && m[1]!.length >= fence.len && line.trim() === m[1]) { fence = null; kept.push(''); }
       continue;
     }
-    if (m) { fence = { ch: m[1]![0]!, len: m[1]!.length }; continue; }
+    // A backtick fence's info string has no backtick; ```foo``` on one line is an inline span, not a fence.
+    if (m && !(m[1]![0] === '`' && line.slice(m[0].length).includes('`'))) { fence = { ch: m[1]![0]!, len: m[1]!.length }; kept.push(''); continue; }
     kept.push(line);
   }
   return kept.join('\n').split(/\n[ \t]*\n/).map((para) => {
@@ -405,7 +406,7 @@ export function unfinishedReview(reviews: PullReview[], headSha: string, login: 
     const summary = codexSummary(r.body ?? '');
     if (summary.kind === 'not_summary') continue;
     if (summary.kind === 'unreadable') return `the ${who} review summary cannot be read, so the review is not known to be finished (${short})`;
-    if (summary.status !== 'completed') return `a requested ${who} review is still running (status ${summary.status}) on ${short}`;
+    if (summary.status !== 'completed' && (!summary.commitSha || summary.commitSha === headSha.toLowerCase())) return `a requested ${who} review is still running (status ${summary.status}) on ${short}`;
     if (summary.securityRunning && summary.securitySha === headSha.toLowerCase()) return `a ${who} security review is still running (status ${summary.securityRunning}) on ${short}`;
   }
   const lastRequest = reviews.filter((r) => !isCodexActor(r, who) && isCodexReviewRequest(r.body ?? '')).map((r) => r.submittedAt).sort().at(-1);

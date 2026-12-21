@@ -1025,6 +1025,10 @@ describe('unfinished requested reviews block at every tier (#3553 on 2026-12-21)
     expect(isCodexReviewRequest('Document ``run `foo` then @codex review`` in README')).toBe(false);
     expect(isCodexReviewRequest('Fixed `foo` in `abc1234.\n\n@codex review\n\nAlso check `bar`.')).toBe(true);
     expect(isCodexReviewRequest('~~~\n@codex review\n~~~~\n\nthanks')).toBe(false);
+    // Gemini at b31a12cd: CRLF from the web form, an inline ```span```, and a fence between two paragraphs.
+    expect(isCodexReviewRequest('Fixed `foo` in `abc1234.\r\n\r\n@codex review\r\n\r\nAlso check `bar`.')).toBe(true);
+    expect(isCodexReviewRequest('```foo```\n\n@codex review')).toBe(true);
+    expect(isCodexReviewRequest('Fixed `abc1234.\n```\ncode\n```\n@codex review\nAlso check `bar`.')).toBe(true);
   });
 
   it('a Codex PR review with findings on the head finishes the requested review', () => {
@@ -1063,6 +1067,11 @@ describe('unfinished requested reviews block at every tier (#3553 on 2026-12-21)
     const done = codex({ commitId: null, submittedAt: '2025-06-21T10:02:00Z', body });
     expect(unfinishedReview([done], HEAD, null)).toBeNull();
     expect(unfinishedReview([ask('2025-06-21T10:00:00Z'), done], HEAD, null)).toBeNull();
+  });
+
+  it('a code review still running on an older commit does not wedge a head whose security review finished', () => {
+    const body = `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${OLD}","status":"in_progress"},"security_review":{"commit_sha":"${HEAD}","status":"completed"}} -->`;
+    expect(unfinishedReview([codex({ commitId: null, submittedAt: '2025-06-21T10:02:00Z', body })], HEAD, null)).toBeNull();
   });
 
   it("Codex's own comments never count as a request", () => {
