@@ -6,8 +6,8 @@
  *     [--prompts file] [--runs 1] [--only ids] [--json]
  *
  * For each question, for the candidate (and the reference, audited the same way):
- *   found on its own  records the candidate's answer cites from its own evidence (echoed request fields stripped)
- *                     that the reference answer does not;
+ *   found on its own  records the candidate's answer cites from its own evidence (echoed request fields and
+ *                     unparseable JSON-looking excerpts excluded) that the reference answer does not;
  *   missed            confirmed reference records missing from the candidate answer: never retrieved, retrieved but
  *                     left out, unknown_truncated (candidate result cut), or unknown_unrecorded (candidate excerpt missing);
  *   refTruncated      reference-cited records absent from saved reference excerpts when a reference call was cut (never
@@ -17,19 +17,20 @@
  *   audit rows        five separate states: pass, fail (objective error), needs_review (heuristics / ambiguous /
  *                     eligibility / unattributed quotes), truncated (saved trace cut), unknown (evidence or customer
  *                     status unestablished);
- *   cause             Eric's seven failure causes where code can assign one objectively (mechanicalCause); heuristics,
- *                     ambiguous language, eligibility interpretation, weak advice, and presentation need expert review.
+ *   cause             Eric's seven failure causes where code can assign one objectively (mechanicalCause, hard findings
+ *                     only); heuristics, ambiguous language, eligibility interpretation, weak advice, and presentation
+ *                     need expert review.
  *
  * Offline and exploratory only: changes no answer, no research loop, and no benchmark acceptance criteria.
  */
-// branch-tests-ok: scorecard(), parseAuditArgs(), and loadPromptInput() branches are tested in src/lib/evals/answer-audit.unit.test.ts; main() only invokes them and prints.
+// branch-tests-ok: scorecard(), parseAuditArgs(), loadPromptInput(), and failingClaimCount() branches are tested in src/lib/evals/answer-audit.unit.test.ts; main() only invokes them and prints.
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   auditAnswer,
   mechanicalCause,
-  stripEchoedRequestFields,
+  sanitizeExcerpt,
   type AuditResult,
   type AuditStatus,
   type FailureCause,
@@ -61,13 +62,31 @@ const FIXTURES_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../../tes
 const isCallError = (c: SavedCall) => Boolean(c.tool_error || c.is_error);
 const normCompact = (s: string) => s.replace(/[-_]/g, '').toUpperCase();
 
-/** Tool evidence with error payloads and echoed request/filter fields stripped (same rule as auditAnswer). */
-const evidenceOf = (t: Trace) =>
-  (t.tool_calls ?? [])
-    .filter((c) => !isCallError(c) && typeof c.result_excerpt === 'string')
-    .map((c) => stripEchoedRequestFields(c.result_excerpt!))
-    .filter((s): s is string => typeof s === 'string' && s.length > 0)
-    .join('\n');
+/** Extract sanitized tool evidence and truncation/unrecorded flags (unparseable JSON-looking excerpts count as truncated). */
+function traceEvidence(t: Trace): { text: string; cut: boolean; unrecorded: boolean } {
+  const parts: string[] = [];
+  let cut = false;
+  let unrecorded = false;
+  for (const c of t.tool_calls ?? []) {
+    if (isCallError(c)) continue;
+    if (c.truncated === true) cut = true;
+    if (c.result_excerpt === undefined) {
+      if (!c.truncated) unrecorded = true;
+      continue;
+    }
+    const san = sanitizeExcerpt(c.result_excerpt);
+    if (san.truncatedJson) cut = true;
+    if (san.text) parts.push(san.text);
+  }
+  return { text: parts.join('\n'), cut, unrecorded };
+}
+
+/** Count ONLY hard findings on failing rows (review findings on a mixed row never enter cause or fail totals). */
+export function failingClaimCount(audit: readonly AuditResult[]): number {
+  return audit
+    .filter((r) => r.status === 'fail')
+    .reduce((n, r) => n + r.findings.filter((f) => f.severity === 'hard').length, 0);
+}
 
 const auditOf = (q: string, attachments: string, t: Trace) =>
   auditAnswer({ question: q, attachments: attachments || undefined, answer: t.answer ?? '', calls: (t.tool_calls ?? []).map((c) => ({ ...c })) });
@@ -75,18 +94,14 @@ const auditOf = (q: string, attachments: string, t: Trace) =>
 export function scorecard(question: string, cand: Trace, ref: Trace | null, id: string, run: number, attachments = ''): Scorecard {
   const candCalls = cand.tool_calls ?? [];
   const refCalls = ref?.tool_calls ?? [];
-  const candEv = evidenceOf(cand);
-  const evNorm = normCompact(candEv);
+  const candInfo = traceEvidence(cand);
+  const refInfo = ref ? traceEvidence(ref) : { text: '', cut: false, unrecorded: false };
+  const evNorm = normCompact(candInfo.text);
   const refCited = new Set(ref ? recordIds(ref.answer ?? '') : []);
   const ownFinds = recordIds(cand.answer ?? '').filter((x) => evNorm.includes(x) && !refCited.has(x));
 
-  const candCut = candCalls.some((c) => !isCallError(c) && c.truncated === true);
-  const candUnknown = candCalls.some((c) => !isCallError(c) && !c.truncated && c.result_excerpt === undefined);
-  const refCut = !!ref && refCalls.some((c) => !isCallError(c) && c.truncated === true);
-  const refUnknown = !!ref && refCalls.some((c) => !isCallError(c) && !c.truncated && c.result_excerpt === undefined);
-  const refEv = ref ? normCompact(`${question}\n${attachments}\n${evidenceOf(ref)}`) : '';
-
-  const fates = ref ? idFates(ref.answer ?? '', cand.answer ?? '', candEv, candCut).filter((f) => f.fate !== 'in_both_answers') : [];
+  const refEv = ref ? normCompact(`${question}\n${attachments}\n${refInfo.text}`) : '';
+  const fates = ref ? idFates(ref.answer ?? '', cand.answer ?? '', candInfo.text, candInfo.cut).filter((f) => f.fate !== 'in_both_answers') : [];
   const missed: MissedId[] = [];
   const refTruncated: string[] = [];
   const refUnknownIds: string[] = [];
@@ -94,11 +109,11 @@ export function scorecard(question: string, cand: Trace, ref: Trace | null, id: 
 
   for (const f of fates) {
     if (refEv.includes(f.id)) {
-      const fate: MissFate = f.fate === 'never_retrieved' && !candCut && candUnknown ? 'unknown_unrecorded' : f.fate;
+      const fate: MissFate = f.fate === 'never_retrieved' && !candInfo.cut && candInfo.unrecorded ? 'unknown_unrecorded' : f.fate;
       missed.push({ id: f.id, fate });
-    } else if (refCut) {
+    } else if (refInfo.cut) {
       refTruncated.push(f.id);
-    } else if (refUnknown) {
+    } else if (refInfo.unrecorded) {
       refUnknownIds.push(f.id);
     } else {
       refUnsupported.push(f.id);
@@ -107,9 +122,12 @@ export function scorecard(question: string, cand: Trace, ref: Trace | null, id: 
 
   const audit = auditOf(question, attachments, cand);
   const causes: Partial<Record<FailureCause, number>> = {};
-  const add = (c: FailureCause | null, n = 1) => { if (c) causes[c] = (causes[c] ?? 0) + n; };
+  const add = (c: FailureCause | null, n = 1) => { if (c && n > 0) causes[c] = (causes[c] ?? 0) + n; };
   for (const f of missed) add(mechanicalCause(f.fate as 'never_retrieved' | 'retrieved_not_written' | 'unknown_truncated' | 'unknown_unrecorded'));
-  for (const r of audit) if (r.status === 'fail') add(mechanicalCause(r.row), r.findings.length);
+  for (const r of audit) {
+    if (r.status !== 'fail') continue;
+    add(mechanicalCause(r.row), r.findings.filter((f) => f.severity === 'hard').length);
+  }
   return {
     id, run,
     candidate: { audit, ownFinds, calls: candCalls.length },
@@ -176,7 +194,6 @@ export function parseAuditArgs(argv: readonly string[]): ParsedAuditArgs | { err
   return { runDir, candidate, reference, promptsFile, runs, only, json: argv.includes('--json') };
 }
 
-const fails = (a: AuditResult[]) => a.filter((r) => r.status === 'fail').reduce((n, r) => n + r.findings.length, 0);
 const byStatus = (a: AuditResult[], st: AuditStatus) => a.filter((r) => r.status === st).map((r) => r.row);
 const STATUS_TAG: Record<Exclude<AuditStatus, 'pass'>, string> = { fail: 'WRONG', needs_review: 'REVIEW', truncated: 'TRUNCATED', unknown: 'UNKNOWN' };
 
@@ -215,7 +232,14 @@ function main(argv: string[]): number {
     if (s.refUnknown.length) console.log(`  reference evidence unrecorded (not counted as misses or fabrications): ${s.refUnknown.join(', ')}`);
     if (s.refUnsupported.length) console.log(`  cited by the reference but not in its own evidence (not counted as misses): ${s.refUnsupported.join(', ')}`);
     for (const r of s.candidate.audit.filter((x) => x.status !== 'pass')) {
-      console.log(`  ${STATUS_TAG[r.status as Exclude<AuditStatus, 'pass'>]} ${r.row}: ${r.findings.map((f) => f.text).join(' | ')}`);
+      if (r.status === 'fail') {
+        const hardF = r.findings.filter((f) => f.severity === 'hard');
+        const revF = r.findings.filter((f) => f.severity === 'review');
+        if (hardF.length) console.log(`  WRONG ${r.row}: ${hardF.map((f) => f.text).join(' | ')}`);
+        if (revF.length) console.log(`  REVIEW ${r.row}: ${revF.map((f) => f.text).join(' | ')}`);
+      } else {
+        console.log(`  ${STATUS_TAG[r.status as Exclude<AuditStatus, 'pass'>]} ${r.row}: ${r.findings.map((f) => f.text).join(' | ')}`);
+      }
     }
     if (s.reference) {
       const refNotes = [
@@ -223,15 +247,15 @@ function main(argv: string[]): number {
         byStatus(s.reference.audit, 'truncated').length ? `truncated: ${byStatus(s.reference.audit, 'truncated').join(', ')}` : '',
         byStatus(s.reference.audit, 'unknown').length ? `unknown: ${byStatus(s.reference.audit, 'unknown').join(', ')}` : '',
       ].filter(Boolean).join('; ');
-      console.log(`  reference, same audit: ${fails(s.reference.audit)} failing claims${refNotes ? `; ${refNotes}` : ''}`);
+      console.log(`  reference, same audit: ${failingClaimCount(s.reference.audit)} failing claims${refNotes ? `; ${refNotes}` : ''}`);
     }
     console.log(`  causes (code-assigned, objective fails only): ${Object.entries(s.causes).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}; review items / weak advice / presentation: needs expert review`);
     for (const [k, n] of Object.entries(s.causes)) totals[k as FailureCause] = (totals[k as FailureCause] ?? 0) + (n ?? 0);
   }
   const sum = (f: (s: Scorecard) => number) => cards.reduce((n, s) => n + f(s), 0);
   console.log(`\n${cards.length} of ${prompts.length * runs.length} questions read${skipped.length ? ` (skipped: ${skipped.join('; ')})` : ''}.`);
-  console.log(`Candidate: ${sum((s) => s.candidate.ownFinds.length)} records found on its own; ${sum((s) => fails(s.candidate.audit))} failing claims; ${sum((s) => byStatus(s.candidate.audit, 'needs_review').length)} review rows; ${sum((s) => byStatus(s.candidate.audit, 'truncated').length)} truncated rows; ${sum((s) => byStatus(s.candidate.audit, 'unknown').length)} unknown rows.`);
-  console.log(`Reference: ${sum((s) => (s.reference ? fails(s.reference.audit) : 0))} failing claims under the same audit.`);
+  console.log(`Candidate: ${sum((s) => s.candidate.ownFinds.length)} records found on its own; ${sum((s) => failingClaimCount(s.candidate.audit))} failing claims; ${sum((s) => byStatus(s.candidate.audit, 'needs_review').length)} review rows; ${sum((s) => byStatus(s.candidate.audit, 'truncated').length)} truncated rows; ${sum((s) => byStatus(s.candidate.audit, 'unknown').length)} unknown rows.`);
+  console.log(`Reference: ${sum((s) => (s.reference ? failingClaimCount(s.reference.audit) : 0))} failing claims under the same audit.`);
   console.log(`Causes (code-assigned, candidate): ${Object.entries(totals).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}.`);
   console.log('Exploratory offline audit only. Not decided by code: heuristic checks, ambiguous language, eligibility interpretation, weak advice, poor presentation, and whether advice helps the customer (expert review).');
   return cards.length ? 0 : 1;

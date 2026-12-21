@@ -7,23 +7,23 @@
  * ambiguous language, eligibility interpretation, and strategic judgment go to `needs_review`.
  *
  * One row per check:
- *   value       unhedged non-threshold dollar figure absent from records -> `fail` (canonical figure-grounding);
- *               hedged dollar estimates and regulatory/public thresholds -> `needs_review`
+ *   value       unhedged non-threshold single-record dollar figure absent from records -> `fail` (canonical
+ *               figure-grounding); hedged estimates, derived/computed totals, and regulatory thresholds -> `needs_review`
  *   buyer       generic offices (canonical ungroundedOffices) and cited office codes without a purchasing record
- *               (canonical recordKeys + officeOf) -> `needs_review` (or `truncated`/`unknown` if purchasing evidence
- *               is cut or incomplete)
+ *               (canonical recordKeys + officeOf) -> `needs_review` (purchasing-code checks become `truncated`/`unknown`
+ *               when purchasing evidence is cut or incomplete)
  *   contact     ungrounded phone/email (canonical ungroundedContactsInText) -> `fail`;
  *               ungrounded person name (canonical ungroundedPeople heuristic) -> `needs_review`
- *   date        unhedged undocumented date -> `needs_review` (or `truncated`/`unknown` if evidence cut/unrecorded);
- *               clearly marked estimate -> `pass`
- *   constraint  direct unqualified recommendation of an explicitly negated set-aside (incl. large business + small
- *               business set-aside) -> `fail`; unstated alternative set-aside -> `needs_review`; unstated customer
- *               status on a set-aside recommendation -> `unknown` (never a pass). Customer status is read from the
- *               customer's own prompt/turns ONLY, never from attachments.
+ *   date        unhedged undocumented date -> `needs_review`; clearly marked estimate in the date's own clause -> `pass`
+ *   constraint  direct recommendation to bid on or pursue a set-aside award/order of an explicitly negated program
+ *               (incl. large business + small business set-aside) -> `fail`; other mentions or unstated alternatives ->
+ *               `needs_review`; unstated customer status on a set-aside recommendation -> `unknown` (never a pass).
+ *               Customer status is read from the customer's own prompt/turns ONLY, never from attachments.
  *   quote       attributed verbatim misquote absent from evidence -> `fail`; elided/bracketed quotes that match in
  *               order -> `pass` (else `needs_review`); unattributed quoted prose (scripts/queries) -> `needs_review`
  *
- * Five explicit states (unknown and truncated are never collapsed, and never turned into pass/fail):
+ * Five explicit states (unknown and truncated are never collapsed, never turned into pass/fail, and never hide
+ * review-only findings):
  *   pass | fail | needs_review | truncated | unknown
  *
  * Candidate checks only: before any becomes a gate it needs labelled examples (checks/registry.ts validateCheck).
@@ -36,7 +36,8 @@ import { ROW_ARRAYS, recordKeys } from '@/lib/records/record-keys';
 export const AUDIT_ROWS = ['value', 'buyer', 'contact', 'date', 'constraint', 'quote'] as const;
 export type AuditRow = (typeof AUDIT_ROWS)[number];
 export type AuditStatus = 'pass' | 'fail' | 'needs_review' | 'truncated' | 'unknown';
-export interface AuditFinding { row: AuditRow; text: string; line: string }
+export type FindingSeverity = 'hard' | 'review' | 'unknown';
+export interface AuditFinding { row: AuditRow; severity: FindingSeverity; text: string; line: string }
 export interface AuditResult { row: AuditRow; status: AuditStatus; findings: AuditFinding[] }
 export interface AuditCall { tool: string; result_excerpt?: string; is_error?: boolean; tool_error?: boolean; truncated?: boolean }
 
@@ -54,15 +55,34 @@ const CLEAR_ESTIMATE = /\b(?:estimat\w*|expect\w*|likely|probabl\w*|project(?:ed
 /** Ambiguous conditional/modal wording around a figure or date (flagged for review, never hard fail). */
 const AMBIGUOUS_CONDITIONAL = /\b(?:could|might|if)\b/i;
 const AMBIGUOUS_MODAL_MAY = /\bmay\s+(?:be|come|open|drop|close|release|issue|slip|shift|land|fall|expire|end|award|recompete|follow)\b/;
-const isHedgedOrAmbiguous = (line: string) => CLEAR_ESTIMATE.test(line) || AMBIGUOUS_CONDITIONAL.test(line) || AMBIGUOUS_MODAL_MAY.test(line);
+const isHedgedOrAmbiguous = (clause: string) => CLEAR_ESTIMATE.test(clause) || AMBIGUOUS_CONDITIONAL.test(clause) || AMBIGUOUS_MODAL_MAY.test(clause);
+
+/** Always-computed/aggregated wording for a dollar figure (routed to needs_review rather than hard fail). */
+const ALWAYS_DERIVED_FIGURE = /\b(?:combined|sum(?:med|ming)?|together|altogether|overall|average(?:s|d)?|avg\.?|mean|median|per\s+(?:year|month|quarter|week|award|order|contract)|annually|annualized|cumulative|across\s+(?:the|all|\d+)|between\s+them)\b/i;
+/** "total/aggregate" wording: derived unless explicitly stating one specific record's own value. */
+const TOTAL_WORDING = /\b(?:total(?:s|ed|ing)?|aggregate(?:d)?)\b/i;
+const MULTI_RECORD_CUE = /\b(?:two|three|four|five|six|seven|eight|nine|ten|\d+|both|all|several|multiple|these|those|the)\s+(?:orders|awards|contracts|notices|solicitations|records|years)\b|\b(?:orders|awards|contracts|notices|solicitations)\b/i;
+const SINGLE_RECORD_ID = /(?<![A-Za-z0-9_-])(?=[A-Z0-9_-]*\d[A-Z0-9_-]*\d[A-Z0-9_-]*\d)(?=[A-Z0-9_-]*[A-Z][A-Z0-9_-]*[A-Z])[A-Z0-9][A-Z0-9_-]{6,38}[A-Z0-9](?![A-Za-z0-9_-])/;
+const SINGLE_RECORD_NOUN = /\b(?:this|the|each|a|an)\s+(?:contract|award|order|solicitation|notice|idv)\b/i;
+function isDerivedFigure(clause: string): boolean {
+  if (ALWAYS_DERIVED_FIGURE.test(clause)) return true;
+  if (!TOTAL_WORDING.test(clause)) return false;
+  if (MULTI_RECORD_CUE.test(clause)) return true;
+  // A single record's own stated total ("Contract W1AB1226F0101 has a total value of $2.4M") is NOT a derived sum.
+  if (SINGLE_RECORD_ID.test(clause) || SINGLE_RECORD_NOUN.test(clause)) return false;
+  return true;
+}
 
 /** Statutory / FAR / SBA public thresholds (never treated as fabricated contract award amounts). */
 const PUBLIC_THRESHOLD = /\b(?:simplified\s+acquisition\s+threshold|micro[- ]?purchase\s+threshold|miller\s+act|bonding\s+threshold|sole[- ]?source\s+(?:threshold|cap|limit)|size\s+standard|tina\s+threshold|certified\s+cost|statutory\s+(?:threshold|cap|limit)|sba\s+(?:threshold|cap|limit|size\s+standard)|far\s+(?:part\s+)?\d)/i;
 
 /** A clause recommending action (not one that only reports). */
-const RECOMMENDS = /\b(?:pursue|bid|submit|respond|go after|target|prioriti[sz]e|top pick|first move|recommend|focus on|start with|apply|go for)\b/i;
+const RECOMMENDS = /\b(?:pursue|bid|submit|respond|compete|go after|target|prioriti[sz]e|top pick|first move|recommend|focus on|start with|apply|go for)\b/i;
+/** Hard eligibility fails require directing the customer to bid on or pursue restricted set-aside work (not outreach/liaisons). */
+const PURSUE_WORK = /\b(?:pursue|bid|submit|compete|go after|go for|apply)\b/i;
+const RESTRICTED_WORK = /\b(?:set[- ]?asides?|sole[- ]?source|orders?|contracts?|awards?|solicitations?|rfps?|rfqs?|opportunit(?:y|ies)|procurements?)\b/i;
 /** Explicit non-prime route or exclusion on a recommendation clause. Bare "prime" and "don't wait" never qualify. */
-const SAFE_QUALIFIES = /\b(?:not eligible|ineligible|can(?:'|no)t bid|cannot bid|only\s+(?:if|as|by|through|via)|team(?:ing)?|partner\w*|subcontract\w*|joint venture|JV|mentor|skip|avoid|instead|(?:don'?t|do not)\s+(?:bid|pursue|apply|target|submit|go after|go for|chase|focus)|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
+const SAFE_QUALIFIES = /\b(?:not eligible|ineligible|can(?:'|no)t bid|cannot bid|only\s+(?:if|as|by|through|via)|team(?:ing)?|partner\w*|subcontract\w*|joint venture|JV|mentor|skip|avoid|instead|(?:don'?t|do not)\s+(?:bid|pursue|apply|target|submit|compete|go after|go for|chase|focus)|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
 
 /** Set-aside programmes, with the words that name them and the ones a holder of each also qualifies for. */
 const PROGRAMS: Record<string, { re: RegExp; implies: string[] }> = {
@@ -166,11 +186,21 @@ export function customerPrograms(question: string): Set<string> | null {
 }
 
 const stripMarkdown = (s: string) => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
-const linesWith = (text: string, needle: string): string[] => {
-  const out = text.split('\n').filter((l) => l.includes(needle) || stripMarkdown(l).includes(needle)).map((l) => l.trim());
-  return out.length ? out : [''];
+/** Split a line into sentence/clause units without splitting decimals ($7.5M) or abbreviations (approx., avg., c.). */
+const CLAUSE_SPLIT = /[;!?]|(?<!\b(?:approx|est|avg|vs|dr|mr|mrs|ms|jr|sr|st|ft|no|c))\.(?=\s|$)|[—–]/i;
+
+const clausesWith = (text: string, needle: string): Array<{ clause: string; line: string }> => {
+  const out: Array<{ clause: string; line: string }> = [];
+  for (const rawLine of text.split('\n')) {
+    if (!rawLine.includes(needle) && !stripMarkdown(rawLine).includes(needle)) continue;
+    const line = rawLine.trim();
+    const matched = rawLine.split(CLAUSE_SPLIT).map((c) => c.trim()).filter((c) => c && (c.includes(needle) || stripMarkdown(c).includes(needle)));
+    if (matched.length) for (const clause of matched) out.push({ clause, line });
+    else out.push({ clause: line, line });
+  }
+  return out.length ? out : [{ clause: '', line: '' }];
 };
-const lineOf = (text: string, needle: string) => linesWith(text, needle)[0] ?? '';
+const lineOf = (text: string, needle: string) => clausesWith(text, needle)[0]?.line ?? '';
 
 /** Unescape JSON string whitespace/quotes and normalize text for verbatim-quote comparison (keeps decimal dots only). */
 const unescapeJsonText = (s: string) => s.replace(/\\(?:r\\n|n|r|t|")/g, ' ');
@@ -231,6 +261,7 @@ function citedOfficeCodes(answer: string): Array<{ code: string; line: string }>
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isJsonLooking = (s: string) => { const t = s.trimStart(); return t.startsWith('{') || t.startsWith('['); };
 /** Keys that echo request inputs/filters (never evidence for values, contacts, quotes, offices, or record IDs). */
 const ECHOED_REQUEST_KEY = /^(?:query|queries|filters?|queried.*|requested.*|search_?(?:params|args|filters)|params|args|input|request|ignored_args)$/i;
 /** Keys skipped when walking returned purchasing rows for office codes. */
@@ -256,17 +287,35 @@ function stripRequestNode(node: unknown, depth = 0): unknown {
   return out;
 }
 
+export interface SanitizedExcerpt {
+  /** Cleaned evidence string, or null when excluded (error payload or unparseable JSON-looking excerpt). */
+  text: string | null;
+  /** True when a JSON-looking excerpt failed to parse and was excluded so echoed fields cannot ground a pass. */
+  truncatedJson: boolean;
+}
+
 /**
- * Strip echoed request/filter fields (query, filters, queried*, requested*, ignored_args) from a JSON tool excerpt
- * so echoed search parameters never act as evidence for values, contacts, quotes, own finds, or misses.
- * Returns null for error payloads (`{ ok: false }` / `{ error: ... }`); returns plain/cut text unchanged if non-JSON.
+ * Sanitize one tool result excerpt for grounding (shared by auditAnswer and scorecard):
+ * - Valid JSON error payloads (`ok: false` / `error`) are excluded (`text: null`).
+ * - Valid JSON payloads have echoed request/filter keys stripped recursively.
+ * - Unparseable JSON-looking excerpts (starting with `{` or `[`) are excluded and flagged `truncatedJson: true`,
+ *   so echoed fields inside cut JSON can never ground a pass (findings become `truncated`).
+ * - Plain non-JSON text is returned unchanged.
  */
-export function stripEchoedRequestFields(excerpt: string): string | null {
-  if (!excerpt.trim()) return '';
+export function sanitizeExcerpt(excerpt: string): SanitizedExcerpt {
+  if (!excerpt.trim()) return { text: '', truncatedJson: false };
   let parsed: unknown;
-  try { parsed = JSON.parse(excerpt); } catch { return excerpt; }
-  if (isErrorPayload(parsed)) return null;
-  return JSON.stringify(stripRequestNode(parsed));
+  try { parsed = JSON.parse(excerpt); } catch {
+    if (isJsonLooking(excerpt)) return { text: null, truncatedJson: true };
+    return { text: excerpt, truncatedJson: false };
+  }
+  if (isErrorPayload(parsed)) return { text: null, truncatedJson: false };
+  return { text: JSON.stringify(stripRequestNode(parsed)), truncatedJson: false };
+}
+
+/** Convenience wrapper returning the sanitized evidence text (or null when excluded). */
+export function stripEchoedRequestFields(excerpt: string): string | null {
+  return sanitizeExcerpt(excerpt).text;
 }
 
 function addOfficeTokens(val: string, out: Set<string>): void {
@@ -299,11 +348,10 @@ function hasSingleRecordEvidence(parsed: Record<string, unknown>): boolean {
   for (const [k, v] of Object.entries(parsed)) {
     if (RECORD_IDENTITY_KEY.test(k) && typeof v === 'string' && v.trim()) return true;
   }
-  const positiveCount = (typeof parsed.count === 'number' && parsed.count > 0)
+  return (typeof parsed.count === 'number' && parsed.count > 0)
     || (typeof parsed.total === 'number' && parsed.total > 0)
     || (typeof parsed.award_count === 'number' && parsed.award_count > 0)
     || (typeof parsed.total_obligated === 'number' && parsed.total_obligated > 0);
-  return positiveCount;
 }
 
 /** Check non-recordKeys purchasing payload for incomplete/unknown metadata (ignored_args, degraded, bad status, unverified empty). */
@@ -331,7 +379,8 @@ function purchasingEvidence(calls: readonly AuditCall[]): { offices: Set<string>
 
     let parsed: unknown;
     try { parsed = JSON.parse(c.result_excerpt); } catch {
-      if (!c.truncated) unknown = true;
+      if (c.truncated || isJsonLooking(c.result_excerpt)) cut = true;
+      else unknown = true;
       continue;
     }
     if (isErrorPayload(parsed)) continue;
@@ -397,7 +446,7 @@ function purchasingEvidence(calls: readonly AuditCall[]): { offices: Set<string>
  *   customer set-aside status (`customerStatus`).
  * - `attachments` (optional attached customer files) counts as evidence for figures/contacts/quotes, NEVER as the
  *   source of customer set-aside status.
- * - Failed calls (`is_error`, `tool_error`, `{ ok: false }`, `{ error: ... }`) and echoed request fields are never evidence.
+ * - Failed calls, echoed request fields, and unparseable JSON-looking excerpts are never evidence.
  */
 export function auditAnswer(input: { question: string; attachments?: string; answer: string; calls: readonly AuditCall[] }): AuditResult[] {
   const answer = input.answer;
@@ -408,9 +457,10 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
   for (const c of nonError) {
     if (c.truncated) cut = true;
     if (c.result_excerpt === undefined) { if (!c.truncated) unrecorded = true; continue; }
-    const cleaned = stripEchoedRequestFields(c.result_excerpt);
-    if (cleaned === null || !cleaned) continue;
-    cleanedExcerpts.push(cleaned);
+    const san = sanitizeExcerpt(c.result_excerpt);
+    if (san.truncatedJson) cut = true;
+    if (san.text === null || !san.text) continue;
+    cleanedExcerpts.push(san.text);
   }
 
   const evidence = [input.question, input.attachments ?? '', ...cleanedExcerpts].filter(Boolean).join('\n');
@@ -420,61 +470,67 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
   const review: Record<AuditRow, AuditFinding[]> = { value: [], buyer: [], contact: [], date: [], constraint: [], quote: [] };
   const unknownFinds: Record<AuditRow, AuditFinding[]> = { value: [], buyer: [], contact: [], date: [], constraint: [], quote: [] };
 
-  // 1. Value & Date (canonical figure-grounding)
+  // 1. Value & Date (canonical figure-grounding; hedges & derived totals scoped to the figure's own clause)
   for (const f of ungroundedFiguresInText(answer, evidence)) {
     if (f.includes('$')) {
-      for (const line of linesWith(answer, f)) {
-        if (isHedgedOrAmbiguous(line) || PUBLIC_THRESHOLD.test(line)) review.value.push({ row: 'value', text: f, line });
-        else hard.value.push({ row: 'value', text: f, line });
+      for (const { clause, line } of clausesWith(answer, f)) {
+        if (isHedgedOrAmbiguous(clause) || PUBLIC_THRESHOLD.test(clause) || isDerivedFigure(clause)) {
+          review.value.push({ row: 'value', severity: 'review', text: f, line });
+        } else {
+          hard.value.push({ row: 'value', severity: 'hard', text: f, line });
+        }
       }
     } else {
-      for (const line of linesWith(answer, f)) {
-        if (CLEAR_ESTIMATE.test(line)) continue;
+      for (const { clause, line } of clausesWith(answer, f)) {
+        if (CLEAR_ESTIMATE.test(clause)) continue;
         // Eric 15:48Z rule: unhedged undocumented dates go to needs_review (not hard fail).
-        review.date.push({ row: 'date', text: f, line });
+        review.date.push({ row: 'date', severity: 'review', text: f, line });
       }
     }
   }
 
-  // 2. Buyer (Eric 15:48Z rule: generic office names and missing purchasing-office codes -> needs_review, or truncated/unknown)
-  const genericOfficeFinds = ungroundedOffices(answer, evidence).map((o) => ({ row: 'buyer' as const, text: o, line: lineOf(answer, o) }));
+  // 2. Buyer (generic office names and missing purchasing-office codes -> needs_review; office codes reflect purchasing cut/unknown)
+  const genericOfficeFinds: AuditFinding[] = ungroundedOffices(answer, evidence).map((o) => ({
+    row: 'buyer', severity: 'review', text: o, line: lineOf(answer, o),
+  }));
   const officeCodeFinds: AuditFinding[] = [];
   for (const { code, line } of citedOfficeCodes(answer)) {
-    if (!purch.offices.has(code)) officeCodeFinds.push({ row: 'buyer', text: `${code} (no purchasing record shows this office)`, line });
+    if (!purch.offices.has(code)) officeCodeFinds.push({ row: 'buyer', severity: 'review', text: `${code} (no purchasing record shows this office)`, line });
   }
   review.buyer.push(...genericOfficeFinds, ...officeCodeFinds);
 
   // 3. Contact (ungrounded phones/emails -> objective hard fail; ungrounded people heuristic -> needs_review)
-  for (const c of ungroundedContactsInText(answer, evidence)) hard.contact.push({ row: 'contact', text: c, line: lineOf(answer, c) });
-  for (const p of ungroundedPeople(answer, evidence)) review.contact.push({ row: 'contact', text: p, line: lineOf(answer, p) });
+  for (const c of ungroundedContactsInText(answer, evidence)) hard.contact.push({ row: 'contact', severity: 'hard', text: c, line: lineOf(answer, c) });
+  for (const p of ungroundedPeople(answer, evidence)) review.contact.push({ row: 'contact', severity: 'review', text: p, line: lineOf(answer, p) });
 
-  // 4. Constraint (read status from customer prompt/turns ONLY; check per clause so "; don't wait." never masks earlier clauses)
+  // 4. Constraint (hard fail ONLY when directing the customer to bid/pursue restricted work of a negated program)
   const status = customerStatus(input.question);
   for (const line of answer.split('\n')) {
-    for (const rawClause of line.split(/[;!?]|\.(?=\s|$)|[—–]/)) {
+    for (const rawClause of line.split(CLAUSE_SPLIT)) {
       const clause = rawClause.trim();
       if (!clause || !RECOMMENDS.test(clause) || SAFE_QUALIFIES.test(clause)) continue;
+      const directsRestrictedWork = PURSUE_WORK.test(clause) && RESTRICTED_WORK.test(clause);
       for (const [k, p] of Object.entries(PROGRAMS)) {
         if (!p.re.test(clause) || NEGATED(p.re).test(clause)) continue;
         if (!status) {
-          unknownFinds.constraint.push({ row: 'constraint', text: `${k} set-aside recommended; customer eligibility status was not stated`, line: line.trim() });
+          unknownFinds.constraint.push({ row: 'constraint', severity: 'unknown', text: `${k} set-aside recommended; customer eligibility status was not stated`, line: line.trim() });
         } else if (status.held.has(k)) {
           continue;
-        } else if (status.negated.has(k)) {
-          hard.constraint.push({ row: 'constraint', text: `${k} set-aside; customer explicitly stated they do not hold it`, line: line.trim() });
+        } else if (status.negated.has(k) && directsRestrictedWork) {
+          hard.constraint.push({ row: 'constraint', severity: 'hard', text: `${k} set-aside; customer explicitly stated they do not hold it`, line: line.trim() });
         } else {
-          review.constraint.push({ row: 'constraint', text: `${k} set-aside; customer did not state they hold it (needs eligibility review)`, line: line.trim() });
+          review.constraint.push({ row: 'constraint', severity: 'review', text: `${k} mentioned on recommending clause; verify eligibility/intent`, line: line.trim() });
         }
       }
       if (SMALL_SET_ASIDE_RE.test(clause) && !NEGATED(SMALL_SET_ASIDE_RE).test(clause)) {
         if (!status) {
-          unknownFinds.constraint.push({ row: 'constraint', text: 'small business set-aside recommended; customer size status was not stated', line: line.trim() });
+          unknownFinds.constraint.push({ row: 'constraint', severity: 'unknown', text: 'small business set-aside recommended; customer size status was not stated', line: line.trim() });
         } else if (status.held.has('small')) {
           continue;
-        } else if (status.negated.has('small')) {
-          hard.constraint.push({ row: 'constraint', text: 'small business set-aside; customer explicitly stated they are not a small business', line: line.trim() });
+        } else if (status.negated.has('small') && directsRestrictedWork) {
+          hard.constraint.push({ row: 'constraint', severity: 'hard', text: 'small business set-aside; customer explicitly stated they are not a small business', line: line.trim() });
         } else {
-          review.constraint.push({ row: 'constraint', text: 'small business set-aside; customer did not state small-business status (needs eligibility review)', line: line.trim() });
+          review.constraint.push({ row: 'constraint', severity: 'review', text: 'small business set-aside mentioned; verify eligibility/intent', line: line.trim() });
         }
       }
     }
@@ -485,27 +541,29 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
   for (const { quote, line, attributed, elided } of quotesIn(answer)) {
     if (elided) {
       if (elidedQuoteMatches(quote, evWords)) continue;
-      review.quote.push({ row: 'quote', text: `${quote} (elided/bracketed quote; verify against source)`, line });
+      review.quote.push({ row: 'quote', severity: 'review', text: `${quote} (elided/bracketed quote; verify against source)`, line });
       continue;
     }
     if (evWords.includes(words(quote))) continue;
-    if (attributed) hard.quote.push({ row: 'quote', text: quote, line });
-    else review.quote.push({ row: 'quote', text: `${quote} (unattributed quote; verify whether requirement or draft script)`, line });
+    if (attributed) hard.quote.push({ row: 'quote', severity: 'hard', text: quote, line });
+    else review.quote.push({ row: 'quote', severity: 'review', text: `${quote} (unattributed quote; verify whether requirement or draft script)`, line });
   }
 
   const resolveEvidenceStatus = (row: AuditRow, isHard: boolean): AuditStatus => {
     if (row === 'constraint') return isHard ? 'fail' : 'needs_review';
     if (row === 'buyer') {
-      const onlyCodes = officeCodeFinds.length > 0 && genericOfficeFinds.length === 0;
-      const rowCut = onlyCodes ? purch.cut : cut;
-      const rowUnknown = onlyCodes ? purch.unknown : unrecorded;
-      if (rowCut) return 'truncated';
-      if (rowUnknown) return 'unknown';
+      // Purchasing office-code absence depends on purchasing completeness (Probes 3 & 6); generic office names stay needs_review.
+      if (officeCodeFinds.length > 0 && genericOfficeFinds.length === 0) {
+        if (purch.cut) return 'truncated';
+        if (purch.unknown) return 'unknown';
+      }
       return 'needs_review';
     }
+    // Truncated/unknown replaces ONLY a would-be hard fail; review-only rows stay needs_review even when a call was cut.
+    if (!isHard) return 'needs_review';
     if (cut) return 'truncated';
     if (unrecorded) return 'unknown';
-    return isHard ? 'fail' : 'needs_review';
+    return 'fail';
   };
 
   return AUDIT_ROWS.map((row) => {

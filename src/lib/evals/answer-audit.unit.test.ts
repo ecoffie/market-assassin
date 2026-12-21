@@ -8,6 +8,7 @@ import {
   customerPrograms,
   customerStatus,
   mechanicalCause,
+  sanitizeExcerpt,
   stripEchoedRequestFields,
   type AuditCall,
   type AuditRow,
@@ -74,6 +75,63 @@ describe('auditAnswer', () => {
     expect(rows(audit('We estimate roughly $2 million a year.')).value).toBe('needs_review');
     expect(rows(audit('Below the simplified acquisition threshold of $250,000.')).value).toBe('needs_review');
     expect(rows(audit('The contract is worth $2.4 million.')).value).toBe('fail');
+  });
+
+  it('PR #3569 finding 1: derived totals go to needs_review while single-record fabricated totals still hard fail', () => {
+    const twoAwards: AuditCall = {
+      tool: 'search_past_contracts',
+      result_excerpt: JSON.stringify({
+        awards: [
+          { piid: 'W1AB1226F0101', total_obligated: 450000 },
+          { piid: 'W1AB1226F0102', total_obligated: 450000 },
+        ],
+        _meta: { result_state: 'results' },
+      }),
+    };
+    expect(rows(audit('Together the two orders total $900,000.', [twoAwards])).value).toBe('needs_review');
+    expect(rows(audit('Combined awards average $450,000 per year; overall spend is $900,000.', [twoAwards])).value).toBe('needs_review');
+    // Stating a fabricated total as ONE record's own value remains an objective hard fail.
+    expect(rows(audit('Award W1AB1226F0101 has a total value of $900,000.', [twoAwards])).value).toBe('fail');
+  });
+
+  it('PR #3569 finding 2: hedges are read in the figure own clause, not across the whole line', () => {
+    const res = audit('Worth $7 million. Expected around $8 million.');
+    const v = res.find((x) => x.row === 'value')!;
+    expect(v.status).toBe('fail');
+    expect(v.findings.find((f) => f.text === '$7 million')?.severity).toBe('hard');
+    expect(v.findings.find((f) => f.text === '$8 million')?.severity).toBe('review');
+  });
+
+  it('PR #3569 finding 3: a cut result replaces only a would-be fail, never hiding review-only findings', () => {
+    const cutCall: AuditCall = { ...award, truncated: true };
+    expect(rows(audit('Contact: Robert Smith, Contracting Officer.', [cutCall])).contact).toBe('needs_review');
+    expect(rows(audit('The recompete is on June 15, 2031.', [cutCall])).date).toBe('needs_review');
+    expect(rows(audit('We estimate roughly $2 million a year.', [cutCall])).value).toBe('needs_review');
+    // Contrast: objective hard contact fail (phone) IS masked to truncated when a call was cut.
+    expect(rows(audit('Call 555-123-4567.', [cutCall])).contact).toBe('truncated');
+  });
+
+  it('PR #3569 finding 5: hard eligibility fail requires directing pursuit of restricted work (not outreach/liaisons)', () => {
+    const negQ = 'We are a small business, not 8(a).';
+    expect(rows(audit('Target the 8(a) liaison for market research.', [award], negQ)).constraint).toBe('needs_review');
+    expect(rows(audit('Focus on the 8(a) office for outreach.', [award], negQ)).constraint).toBe('needs_review');
+    expect(rows(audit('Pursue the 8(a) sole-source paving order.', [award], negQ)).constraint).toBe('fail');
+  });
+
+  it('PR #3569 finding 6: unparseable JSON-looking excerpt cannot ground a pass (becomes truncated); plain text stays usable', () => {
+    const cutJson: AuditCall = {
+      tool: 'search_past_contracts',
+      result_excerpt: '{"filters":{"min_amount":2400000,"email":"bob@army.mil","piid":"W1AB1226F0999"},"awards":[',
+    };
+    expect(sanitizeExcerpt(cutJson.result_excerpt!)).toEqual({ text: null, truncatedJson: true });
+    const r = rows(audit('The contract is worth $2.4 million. Email bob@army.mil.', [cutJson]));
+    expect(r.value).toBe('truncated');
+    expect(r.contact).toBe('truncated');
+
+    // Plain non-JSON text stays usable as evidence.
+    const plain: AuditCall = { tool: 'search_web', result_excerpt: 'Awarded $450,000 to Some Paving LLC.' };
+    expect(sanitizeExcerpt(plain.result_excerpt!)).toEqual({ text: 'Awarded $450,000 to Some Paving LLC.', truncatedJson: false });
+    expect(rows(audit('The contract is worth $450,000.', [plain])).value).toBe('pass');
   });
 
   it('probe 2: ellipsis or bracket inside a correct quote passes (or goes to review), never fails', () => {
@@ -349,6 +407,39 @@ describe('scorecard & CLI helpers (scripts/eval/app-arm/answer-audit.mts)', () =
     expect(s.candidate.ownFinds).toEqual([]);
     expect(s.missed).toEqual([]);
     expect(s.refUnsupported).toEqual(['W1AB1226F0888']);
+  });
+
+  it('PR #3569 finding 4 & 6 (scorecard): count only hard findings in causes/fails; unparsed JSON excerpt marks truncated and grounds nothing', async () => {
+    const { failingClaimCount, scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const mixed = scorecard(
+      'We are a small business, not 8(a).',
+      { answer: 'Pursue the 8(a) and HUBZone set-asides. Worth $7 million. Expected around $8 million.', tool_calls: cand.tool_calls },
+      null,
+      'Q4',
+      1,
+    );
+    expect(mixed.causes).toEqual({ misinterpreted: 1, incorrect_claim: 1 });
+    expect(failingClaimCount(mixed.candidate.audit)).toBe(2);
+    const cRow = mixed.candidate.audit.find((x) => x.row === 'constraint')!;
+    expect(cRow.findings.map((f) => [f.severity, f.text.slice(0, 4)])).toEqual([
+      ['hard', '8(a)'],
+      ['review', 'hubz'],
+    ]);
+
+    // Unparseable JSON-looking excerpt in scorecard: grounds no ownFinds, marks refTruncated, never a pass or miss.
+    const cutCand = {
+      answer: 'Bid W1AB1226F0999.',
+      tool_calls: [{ tool: 'search_past_contracts', result_excerpt: '{"filters":{"piid":"W1AB1226F0999"},"awards":[' }],
+    };
+    const cutRef = {
+      answer: 'Bid W1AB1226F0888.',
+      tool_calls: [{ tool: 'search_past_contracts', result_excerpt: '{"filters":{"piid":"W1AB1226F0888"},"awards":[' }],
+    };
+    const sCut = scorecard('How do we win Army paving work?', cutCand, cutRef, 'Q6', 1);
+    expect(sCut.candidate.ownFinds).toEqual([]);
+    expect(sCut.missed).toEqual([]);
+    expect(sCut.refTruncated).toEqual(['W1AB1226F0888']);
+    expect(sCut.refUnsupported).toEqual([]);
   });
 
   it('regression: truncated reference evidence stays in refTruncated; unrecorded stays separate', async () => {
