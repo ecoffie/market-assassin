@@ -182,7 +182,7 @@ describe('usageJob and usageLogRow (the llm_usage_log row the live mode appends)
   });
 
   it('keeps an unknown cost and unknown token counts null, never 0', () => {
-    const logged = usageLogRow(row({ cost_usd: null, input_tokens: null, output_tokens: null, pass: null }), 'openai', '2026-12-21T00:00:00.000Z');
+    const logged = usageLogRow(row({ cost_usd: null, input_tokens: null, output_tokens: null, pass: null }), 'openai', '2020-01-01T00:00:00.000Z');
     expect(logged).toEqual({
       user_email: null,
       tool: 'eval_notice_verify',
@@ -192,12 +192,12 @@ describe('usageJob and usageLogRow (the llm_usage_log row the live mode appends)
       prompt_tokens: null,
       completion_tokens: null,
       cost_usd: null,
-      created_at: '2026-12-21T00:00:00.000Z',
+      created_at: '2020-01-01T00:00:00.000Z',
     });
   });
 
   it('carries measured cost and tokens as they are', () => {
-    const logged = usageLogRow(row({ cost_usd: 0.0123, input_tokens: 100, output_tokens: 20 }), 'anthropic', '2026-12-21T00:00:00.000Z');
+    const logged = usageLogRow(row({ cost_usd: 0.0123, input_tokens: 100, output_tokens: 20 }), 'anthropic', '2020-01-01T00:00:00.000Z');
     expect(logged).toMatchObject({ cost_usd: 0.0123, prompt_tokens: 100, completion_tokens: 20, provider: 'anthropic', job: 'notice_verify:extract:f1:pass' });
   });
 });
