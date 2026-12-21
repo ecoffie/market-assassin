@@ -3,10 +3,15 @@
     "cases": 58,
     "built": 58,
     "missing_files": [],
+    "short_rows_dropped": null,
     "end_date_differs_from_snapshot": 25,
     "value_differs_from_snapshot": 45,
     "awarded_inside_window": 0,
-    "followon_signed_before_asof": 1
+    "followon_signed_before_asof": {
+      "yes": 1,
+      "no": 57,
+      "unknown": 0
+    }
   },
   "cases": [
     {

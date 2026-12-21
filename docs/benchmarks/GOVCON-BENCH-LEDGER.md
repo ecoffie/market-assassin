@@ -441,7 +441,7 @@ to the no-model baseline. `scripts/incumbent-eval/build-asof.mts` now downloads 
 transaction file and rebuilds the record from the transactions signed on or before (final end date - 182 days); value
 with all options, competition, offers and set-aside come from the base award, as the prompt says. How much changed: the
 end date differs from the snapshot in **53 of 109** original cases and **25 of 58** post-cutoff cases (value in 66 and
-45). No contract was awarded inside the six-month window; one post-cutoff follow-on was signed before the as-of date.
+45). No contract was awarded inside the six-month window. One post-cutoff follow-on was signed before the as-of date (57 were not); for the 109 original cases it is unknown, because those labels carry no follow-on signing date.
 
 The same 9 models plus the no-model baseline were rerun on both sets (no new models). Spend: OpenRouter key usage
 502.44 -> 507.29 = **$4.85** (budgets $6 and $4 run side by side; each runner counted the other's spend). Cost "—" in

@@ -113,7 +113,7 @@ if (process.argv.includes('--fetch')) {
       }
       if (s.status !== 'finished') continue;
       const z = await fetch(`https://files.usaspending.gov/generated_downloads/${name}`).catch(() => null);
-      const buf = z ? Buffer.from(await z.arrayBuffer()) : Buffer.alloc(0);
+      const buf = z ? Buffer.from(await z.arrayBuffer().catch(() => new ArrayBuffer(0))) : Buffer.alloc(0);
       if (!z?.ok || buf.subarray(0, 2).toString() !== 'PK') continue; // not served yet; retry next pass
       try { saveTx(piid, scored.find((c) => c.piid === piid)!.id, buf); process.stdout.write('.'); } catch (e) { console.error(`${piid}: ${(e as Error).message}`); }
       delete pending[piid];
@@ -152,13 +152,14 @@ for (const c of scored) {
   const view = inside ? all.slice(0, 1) : known;
   const base = all[0];
   const num = (s: string | null) => (s == null || !Number.isFinite(Number(s)) ? null : Number(s));
-  const desc = nz(base.prime_award_base_transaction_description) ?? firstNonEmpty(all, 'transaction_description') ?? '';
+  // Fallbacks read only what was on file by the as-of date (view), never a later transaction.
+  const desc = nz(base.prime_award_base_transaction_description) ?? firstNonEmpty(view, 'transaction_description') ?? '';
   const p = {
     piid: c.piid, id: c.id,
     agency: lastNonEmpty(view, 'awarding_agency_name'), sub_agency: lastNonEmpty(view, 'awarding_sub_agency_name'), office: lastNonEmpty(view, 'awarding_office_name'),
     description: desc, full_description: desc,
     psc: lastNonEmpty(view, 'product_or_service_code'), naics: lastNonEmpty(view, 'naics_code'),
-    start: d10(firstNonEmpty(all, 'period_of_performance_start_date') ?? undefined) || null,
+    start: d10(firstNonEmpty(view, 'period_of_performance_start_date') ?? undefined) || null,
     end: d10(lastNonEmpty(view, 'period_of_performance_current_end_date') ?? undefined) || null,
     base_and_all_options: num(nz(base.potential_total_value_of_award)),
     set_aside: nz(base.type_of_set_aside) ?? firstNonEmpty(view, 'type_of_set_aside'),
@@ -179,12 +180,23 @@ for (const c of scored) {
 
 const changed = meta.filter((m) => m.end_changed).length;
 const summary = {
-  cases: scored.length, built: parents.length, missing_files: missing, short_rows_dropped: shortTotal,
+  cases: scored.length, built: parents.length, missing_files: missing, short_rows_dropped: parents.length ? shortTotal : null,
   end_date_differs_from_snapshot: changed,
   value_differs_from_snapshot: meta.filter((m) => m.value_snapshot !== m.value_at_award).length,
   awarded_inside_window: meta.filter((m) => m.awarded_inside_window).length,
-  followon_signed_before_asof: meta.filter((m) => m.followon_signed_before_asof === true).length,
+  // Labels without a follow-on signing date are unknown here, never counted as 'not before as-of'.
+  followon_signed_before_asof: {
+    yes: meta.filter((m) => m.followon_signed_before_asof === true).length,
+    no: meta.filter((m) => m.followon_signed_before_asof === false).length,
+    unknown: meta.filter((m) => m.followon_signed_before_asof == null).length,
+  },
 };
+// Guard: a yes/no field with any unknown case must not be summarised as a bare count (unknown is never zero).
+for (const k of Object.keys(meta[0] ?? {})) {
+  const vals = meta.map((m) => m[k]);
+  if (!vals.every((v) => v === true || v === false || v == null) || !vals.some((v) => v == null)) continue;
+  if (typeof (summary as Record<string, unknown>)[k] === 'number') throw new Error(`summary.${k} is a bare count but ${vals.filter((v) => v == null).length} case(s) are unknown`);
+}
 writeJson(join(OUT_DIR, 'parents.json'), { built_at: new Date().toISOString(), rule: 'facts as of final end − 182 days (scripts/incumbent-eval/build-asof.mts)', parents });
 writeJson(join(OUT_DIR, 'asof-meta.json'), { summary, cases: meta });
 console.log(JSON.stringify(summary, null, 1));
