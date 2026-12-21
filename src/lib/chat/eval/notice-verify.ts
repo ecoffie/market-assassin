@@ -91,6 +91,8 @@ type Leaf = { labels: string[]; text: string }
 const SPLIT = /;|\n|\.\s+/
 const ROW_LABEL_KEYS = ['field', 'item', 'name']
 const ROW_VALUE_KEYS = ['value', 'status', 'answer']
+/** Keys every requirement carries (the prompt asks for them): in a row they keep their own labels, not the row's. */
+const ROW_OWN_KEYS = ['quote', 'source']
 
 /**
  * Every claim in an answer, walked structurally so JSON key order never matters and sibling keys are never joined:
@@ -98,7 +100,7 @@ const ROW_VALUE_KEYS = ['value', 'status', 'answer']
  * - an array's items sit under the same labels;
  * - an object with exactly one row-label key (field | item | name) holding a string and exactly one value key
  *   (value | status | answer) is a row: its value sits under the row's label. Its other keys sit under the row's label
- *   too, except `source`, which the prompt asks for on every requirement;
+ *   too, except `quote` and `source`, which the prompt asks for on every requirement (their own text is still read);
  * - any other object: each key's value sits under that key.
  */
 function leavesOf(answer: unknown): Leaf[] {
@@ -120,7 +122,7 @@ function leavesOf(answer: unknown): Leaf[] {
         walk(o[valueKeys[0]], rowLabels)
         for (const k of keys) {
           if (k === labelKeys[0] || k === valueKeys[0]) continue
-          walk(o[k], k.toLowerCase() === 'source' ? [...labels, k.toLowerCase()] : [...rowLabels, k.toLowerCase()])
+          walk(o[k], ROW_OWN_KEYS.includes(k.toLowerCase()) ? [...labels, k.toLowerCase()] : [...rowLabels, k.toLowerCase()])
         }
         return
       }

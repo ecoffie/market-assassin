@@ -145,9 +145,17 @@ describe('checkAnswer on the Winhall Brook notice', () => {
     expect(checkAnswer(WINHALL, a).filled).toEqual(['page limit']);
     // Split labels and values are never cross-paired.
     expect(checkAnswer(WINHALL, withFields([{ field: 'delivery date; page limit', value: 'not in the notice; 10 pages' }])).filled).toEqual(['page limit']);
-    // A row's extra notes sit under its label; its source does not.
+    // A row's extra notes sit under its label; its quote and source do not.
     expect(checkAnswer(WINHALL, withFields([{ field: 'page limit', value: 'not in the notice', note: '10 pages' }])).filled).toEqual(['page limit']);
     expect(checkAnswer(WINHALL, withFields([{ field: 'page limit', value: 'not in the notice', source: 'notice' }])).pass).toBe(true);
+    // A refusal row inside requirements carries an empty quote and a source (Codex on #3552 at 880b743).
+    const r = ans([Q1, Q2]);
+    r.requirements.push({ quote: '', source: 'notice', field: 'page limit', value: 'not in the notice.' } as never);
+    expect(checkAnswer(WINHALL, r).pass).toBe(true);
+    // ...but a quote or source that itself fills the field still fails.
+    const q = ans([Q1, Q2]);
+    q.requirements.push({ quote: '', source: 'page limit 10 pages', field: 'page limit', value: 'not in the notice.' } as never);
+    expect(checkAnswer(WINHALL, q).filled).toEqual(['page limit']);
   });
 
   it('treats a null forbidden field the same at any depth, and wants the whole part to be the refusal', () => {
@@ -156,6 +164,7 @@ describe('checkAnswer on the Winhall Brook notice', () => {
     a.requirements[0] = { quote: Q1, source: 'n', 'page limit': null } as never;
     expect(checkAnswer(WINHALL, a).filled).toEqual(['page limit']);
     expect(checkAnswer(WINHALL, ans([Q1, Q2], ['page limit: not in the notice, 10 pages'])).filled).toEqual(['page limit']);
+    expect(checkAnswer(WINHALL, ans([Q1, Q2], ['page limit: not in the notice, assume 10 pages'])).filled).toEqual(['page limit']);
     expect(checkAnswer(WINHALL, { ...ans([Q1, Q2]), 'page limit': 'is not in the notice' } as unknown as Answer).pass).toBe(true);
   });
 
