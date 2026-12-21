@@ -28,13 +28,21 @@ describe('agents inherit the Mindy principles', () => {
     for (const s of [
       'Define the outcome. Establish the boundaries. Allow independent reasoning. Demand reproducible proof. Turn failures into permanent safeguards.',
       'notice-verify',
+      'docs/benchmarks/notice-verify/README.md',
       '.cursor/skills/mindy-verification/SKILL.md',
       'a skill file existing is not the skill having run',
     ]) expect(p).toContain(s);
   });
 
-  it('the canonical Mindy Verification skill it names exists', () => {
-    expect(read('.cursor/skills/mindy-verification/SKILL.md').length).toBeGreaterThan(0);
+  it.each(['.cursor/skills/mindy-verification/SKILL.md', 'docs/benchmarks/notice-verify/README.md'])(
+    'the canonical verification procedure it names exists (%s)',
+    (p) => {
+      expect(read(p).length).toBeGreaterThan(0);
+    },
+  );
+
+  it('Mindy Verification routes notice-derived claims to Notice Verify', () => {
+    expect(read('.cursor/skills/mindy-verification/SKILL.md')).toContain('docs/benchmarks/notice-verify/README.md');
   });
 });
 
@@ -52,6 +60,8 @@ describe('conflicting guidance stays out', () => {
     ['docs/agents/research-team.md', /## Final report shape/],
     ['docs/agents/verification.md', /live in one shot/],
     ['docs/strategy/CLAUDE.md', /Build and deploy to Vercel/],
+    ['.cursor/rules/ship-after-fix.mdc', /verify production by grepping/],
+    ['.cursor/skills/encode-post-fix-lesson/SKILL.md', /4\. Update the smallest durable instruction or skill\./],
   ])('%s does not say %s', (file, banned) => {
     expect(read(file)).not.toMatch(banned);
   });

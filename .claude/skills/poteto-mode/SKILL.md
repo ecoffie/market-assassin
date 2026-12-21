@@ -56,7 +56,7 @@ Freedom in execution. Discipline in verification. Permanent memory of failures.
 - "It works", green CI, a merge and a successful deploy are not proof of customer value.
 - Show the intended customer workflow working, and make the check reproducible. Wherever possible, the check must not depend on a model's own judgment.
 - Report what could not be verified. Never tell an agent to treat a check as passed. Confidence is not correctness.
-- **Notice Verify** (the org `notice-verify` skill) is the standard for any solicitation, notice, compliance-requirement or notice-derived claim:
+- **Notice Verify** (the org `notice-verify` skill; repo procedure, checker and frozen fixtures in `docs/benchmarks/notice-verify/README.md`) is the standard for any solicitation, notice, compliance-requirement or notice-derived claim:
   - every quoted requirement exists in the source text;
   - nothing mandatory is invented or omitted;
   - stated requirements stay separate from interpretation;
