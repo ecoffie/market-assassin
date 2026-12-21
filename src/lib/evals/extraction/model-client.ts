@@ -93,6 +93,8 @@ export function openAiCompatibleCaller(
     const t0 = now();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), m.timeout_ms ?? 120_000);
+    // Exactly one stat per call: set once a stat is pushed, so the catch does not add a second one.
+    let recorded = false;
     try {
       const res = await fetchImpl(url, {
         method: 'POST',
@@ -117,7 +119,6 @@ export function openAiCompatibleCaller(
       }
       const data = (await res.json()) as ChatResponse;
       const text = data.choices?.[0]?.message?.content ?? '';
-      if (!text) throw new Error(`${m.id}: empty response`);
       const reportedIn = tokenCount(data.usage?.prompt_tokens);
       const reportedOut = tokenCount(data.usage?.completion_tokens);
       const counted = (reportedIn ?? 0) + (reportedOut ?? 0) > 0;
@@ -125,10 +126,14 @@ export function openAiCompatibleCaller(
       const output = counted ? reportedOut : null;
       // The tokens were spent either way, so a cut-off call keeps its cost; the caller decides the reply is not an answer.
       const cutOff = data.choices?.[0]?.finish_reason === 'length';
-      stats.push({ ms: now() - t0, input_tokens: input, output_tokens: output, cost_usd: callCost(m, input, output), ok: true, ...(cutOff ? { cut_off: true } : {}) });
+      stats.push({ ms: now() - t0, input_tokens: input, output_tokens: output, cost_usd: callCost(m, input, output), ok: !!text, ...(cutOff ? { cut_off: true } : {}) });
+      // A call with no text still failed (ok: false, counted in calls_failed), but its measured tokens and cost are kept.
+      recorded = true;
+      // A reasoning model can spend the whole limit on reasoning and return no content: a cut-off, not an empty response.
+      if (!text) throw new Error(cutOff ? `${m.id}: cut off at the output limit with no reply` : `${m.id}: empty response`);
       return { text, model: m.id };
     } catch (err) {
-      stats.push({ ms: now() - t0, input_tokens: null, output_tokens: null, cost_usd: null, ok: false });
+      if (!recorded) stats.push({ ms: now() - t0, input_tokens: null, output_tokens: null, cost_usd: null, ok: false });
       throw err;
     } finally {
       clearTimeout(timer);

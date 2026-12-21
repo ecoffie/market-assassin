@@ -300,6 +300,15 @@ describe('scripts/eval/notice-verify.mts: a reply cut off at the output limit', 
     expect(r.out).not.toMatch(/reply is not JSON/);
   }, 120_000);
 
+  it('reports a reasoning model that returned no content at the limit as cut off with no reply, keeping its cost (Max P2 on #3578)', async () => {
+    reply = { content: '', finish_reason: 'length', completion_tokens: 4000 };
+    const r = await runAsync(['--fixtures', fixtures, '--job', 'bakeoff', '--models', specFile(), '--out', join(tmp, 'out-empty-cut')]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/fake\/reasoner\t\S+\tERROR\t0\.00\d+\tcut off at the output limit \(4000 tokens\) with no reply/);
+    expect(r.out).not.toMatch(/empty response/);
+    expect(r.out).not.toMatch(/\tno reply$/m);
+  }, 120_000);
+
   it("uses the model's own max_tokens and names that limit", async () => {
     seen.length = 0;
     reply = { content: '{"requirements":[', finish_reason: 'length', completion_tokens: 16000 };

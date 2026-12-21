@@ -114,18 +114,20 @@ if (answersDir) {
       let text = '';
       const limit = spec.max_tokens ?? DEFAULT_MAX_TOKENS;
       try {
-        text = (await call({ system: '', user: renderNoticePrompt(fx.notice_text), maxTokens: DEFAULT_MAX_TOKENS, temperature: 0 })).text;
+        text = (await call({ system: '', user: renderNoticePrompt(fx.notice_text), maxTokens: limit, temperature: 0 })).text;
       } catch (e) {
         row = { job, model: spec.id, fixture_id: fx.id, pass: null, ...NO_COST, error: (e as Error).message.slice(0, 300) };
       }
       const stat = stats[stats.length - 1];
-      if (text) {
+      const cost = stat ? { cost_usd: stat.cost_usd, input_tokens: stat.input_tokens, output_tokens: stat.output_tokens } : NO_COST;
+      // A reply the provider cut off at the output limit is not the model's answer: ungraded, never a pass or a fail,
+      // and named as a cut-off so it is not mistaken for a model that cannot write JSON. That includes a reasoning model
+      // that spent the whole limit and returned no content (the client throws, but the stat keeps the spent cost).
+      if (stat?.cut_off) {
+        row = { job, model: spec.id, fixture_id: fx.id, ...cost, pass: null, error: `cut off at the output limit (${limit} tokens) ${text ? 'before the reply finished' : 'with no reply'}` };
+      } else if (text) {
         const parsed = parseAnswer(text);
-        const cost = { cost_usd: stat.cost_usd, input_tokens: stat.input_tokens, output_tokens: stat.output_tokens };
-        // A reply the provider cut off at the output limit is not the model's answer: ungraded, never a pass or a fail,
-        // and named as a cut-off so it is not mistaken for a model that cannot write JSON.
-        if (stat.cut_off) row = { job, model: spec.id, fixture_id: fx.id, ...cost, pass: null, error: `cut off at the output limit (${limit} tokens) before the reply finished` };
-        else if (parsed.ok) row = graded(spec.id, fx, checkAnswer(fx, parsed.answer), cost);
+        if (parsed.ok) row = graded(spec.id, fx, checkAnswer(fx, parsed.answer), cost);
         else row = { job, model: spec.id, fixture_id: fx.id, ...cost, pass: null, error: parsed.error };
       }
       row ??= { job, model: spec.id, fixture_id: fx.id, pass: null, ...NO_COST, error: 'no reply' };
