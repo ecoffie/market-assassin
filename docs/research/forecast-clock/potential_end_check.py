@@ -21,8 +21,8 @@ COLS = ['looked_up', 'modification_number', 'action_date', 'period_of_performanc
 
 
 def awards():
-    rows = csv.DictReader(open(os.path.join(HERE, 'outcome_v2_original.csv')))
-    return sorted({r['looked_up'] for r in rows if r['award']})
+    with open(os.path.join(HERE, 'outcome_v2_original.csv')) as fh:
+        return sorted({r['looked_up'] for r in csv.DictReader(fh) if r['award']})
 
 
 def extract():
@@ -30,8 +30,9 @@ def extract():
     with gzip.open(EXTRACT, 'wt', newline='') as fh:
         w = csv.writer(fh); w.writerow(COLS)
         for n in awards():
-            for r in csv.DictReader(open(os.path.join(cache, n + '.csv'), encoding='utf-8-sig')):
-                w.writerow([n] + [r.get(c, '') for c in COLS[1:]])
+            with open(os.path.join(cache, n + '.csv'), encoding='utf-8-sig') as src:
+                for r in csv.DictReader(src):
+                    w.writerow([n] + [r.get(c, '') for c in COLS[1:]])
 
 
 def count(rows):
@@ -44,12 +45,18 @@ def count(rows):
             'awards_with_potential_end': len(filled), 'awards_where_it_changes': len(changed)}
 
 
+def read_extract():
+    with gzip.open(EXTRACT, 'rt', newline='') as fh:
+        return list(csv.DictReader(fh))
+
+
 def check():
-    rows = list(csv.DictReader(gzip.open(EXTRACT, 'rt', newline='')))
+    rows = read_extract()
     c = count(rows)
     expected = set(awards())
     c['matches_original_sample'] = {r['looked_up'] for r in rows} == expected
-    json.dump(c, open(COUNTS, 'w'), indent=1, sort_keys=True)
+    with open(COUNTS, 'w') as fh:
+        json.dump(c, fh, indent=1, sort_keys=True)
     print(json.dumps(c, sort_keys=True))
     ok = c['matches_original_sample'] and c['awards_with_potential_end'] > 0 and c['awards_where_it_changes'] > 0
     sys.exit(0 if ok else 1)
