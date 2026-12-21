@@ -36,7 +36,7 @@ import {
   type FailureCause,
 } from '../../../src/lib/evals/answer-audit';
 import { caseTurns, type TurnCase } from '../../../src/lib/evals/multi-turn';
-import { idFates, load, recordIds, type IdFate } from './coverage-diff.mjs';
+import { idFates, idTokens, load, recordIds, type IdFate } from './coverage-diff.mjs';
 
 export type SavedCall = { tool: string; args?: Record<string, unknown>; is_error?: boolean; tool_error?: boolean; truncated?: boolean; result_excerpt?: string };
 export type Trace = { answer?: string; tool_calls?: SavedCall[]; turns?: string[] };
@@ -60,7 +60,6 @@ export interface Scorecard {
 
 const FIXTURES_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../../tests/fixtures/claude-mcp-baseline');
 const isCallError = (c: SavedCall) => Boolean(c.tool_error || c.is_error);
-const normCompact = (s: string) => s.replace(/[-_]/g, '').toUpperCase();
 
 /** Extract sanitized tool evidence and truncation/unrecorded flags (unparseable JSON-looking excerpts count as truncated). */
 function traceEvidence(t: Trace): { text: string; cut: boolean; unrecorded: boolean } {
@@ -96,11 +95,11 @@ export function scorecard(question: string, cand: Trace, ref: Trace | null, id: 
   const refCalls = ref?.tool_calls ?? [];
   const candInfo = traceEvidence(cand);
   const refInfo = ref ? traceEvidence(ref) : { text: '', cut: false, unrecorded: false };
-  const evNorm = normCompact(candInfo.text);
+  const evIds = idTokens(candInfo.text);
   const refCited = new Set(ref ? recordIds(ref.answer ?? '') : []);
-  const ownFinds = recordIds(cand.answer ?? '').filter((x) => evNorm.includes(x) && !refCited.has(x));
+  const ownFinds = recordIds(cand.answer ?? '').filter((x) => evIds.has(x) && !refCited.has(x));
 
-  const refEv = ref ? normCompact(`${question}\n${attachments}\n${refInfo.text}`) : '';
+  const refEv = ref ? idTokens(`${question}\n${attachments}\n${refInfo.text}`) : new Set<string>();
   const fates = ref ? idFates(ref.answer ?? '', cand.answer ?? '', `${question}\n${attachments}\n${candInfo.text}`, candInfo.cut) : [];
   const missed: MissedId[] = [];
   const refTruncated: string[] = [];
@@ -108,7 +107,7 @@ export function scorecard(question: string, cand: Trace, ref: Trace | null, id: 
   const refUnsupported: string[] = [];
 
   for (const f of fates) {
-    const supported = refEv.includes(f.id);
+    const supported = refEv.has(f.id);
     if (supported) {
       if (f.fate === 'in_both_answers') continue;
       const fate: MissFate = f.fate === 'never_retrieved' && !candInfo.cut && candInfo.unrecorded ? 'unknown_unrecorded' : f.fate;

@@ -363,7 +363,11 @@ const lineOf = (text: string, needle: string) => clausesWith(text, needle)[0]?.l
 
 /** Unescape JSON string whitespace/quotes and normalize text for verbatim-quote comparison (keeps decimal dots only). */
 const unescapeJsonText = (s: string) => s.replace(/\\(?:r\\n|n|r|t|")/g, ' ');
-const words = (s: string) => unescapeJsonText(s).toLowerCase().replace(/\.(?!\d)/g, ' ').replace(/[^a-z0-9$%.]+/g, ' ').trim();
+/** Comparison operators are meaning-bearing in requirements (">= 5 years" is not "<= 5 years"): kept as their own tokens. */
+const OPERATOR = /≥|≤|[<>]=?|=[<>]|=/g;
+const canonicalOperator = (op: string) => (op === '≥' || op === '=>' ? '>=' : op === '≤' || op === '=<' ? '<=' : op);
+const words = (s: string) =>
+  unescapeJsonText(s).toLowerCase().replace(/\.(?!\d)/g, ' ').replace(OPERATOR, (op) => ` ${canonicalOperator(op)} `).replace(/[^a-z0-9$%.<>=]+/g, ' ').trim();
 
 /** Attribution cues indicating a quoted span claims to quote a record, notice, solicitation, or requirement. */
 const QUOTE_ATTRIBUTION = /\b(?:notice|solicitation|rfp|rfq|rfi|sow|pws|statement of work|contract|award|amendment|clause|far|dfars|record|forecast)\b[^"\n]{0,80}$|\b(?:states?|says?|said|requires?|specifies?|mandates?|lists?|reads?|notes?|stipulates?|calls?\s+for)\s*:?\s*$/i;

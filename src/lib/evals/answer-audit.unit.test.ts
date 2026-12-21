@@ -820,3 +820,60 @@ describe('PR #3569 Reviewer B round 6 (5 P2 + 3 P3)', () => {
     expect(both.findings.length).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('PR #3569 Codex round 6 (P2-1 operators, P2-2 record-id tokens)', () => {
+  it('P2-1: quote normalization keeps comparison operators, so ">= 5 years" never grounds "<= 5 years"', () => {
+    const sol: AuditCall = {
+      tool: 'lookup_solicitation',
+      result_excerpt: JSON.stringify({
+        solicitation_number: 'W1AB1227RA003',
+        description: 'Key personnel must have >= 5 years of experience and bonding < $5 million.',
+        _meta: { result_state: 'results' },
+      }),
+    };
+    const q = (t: string) => rows(audit(`The solicitation says "${t}".`, [sol])).quote;
+    expect(q('Key personnel must have >= 5 years of experience')).toBe('pass');
+    expect(q('Key personnel must have >=5 years of experience')).toBe('pass');
+    expect(q('Key personnel must have ≥ 5 years of experience')).toBe('pass');
+    expect(q('Key personnel must have <= 5 years of experience')).toBe('fail');
+    expect(q('Key personnel must have > 5 years of experience')).toBe('fail');
+    expect(q('Key personnel must have = 5 years of experience')).toBe('fail');
+    expect(q('Key personnel must have ... <= 5 years of experience')).toBe('needs_review');
+    expect(q('Key personnel must have ... >= 5 years of experience')).toBe('pass');
+    expect(q('Key personnel must have >= 5 years of experience and bonding < $5 million')).toBe('pass');
+    expect(q('Key personnel must have >= 5 years of experience and bonding > $5 million')).toBe('fail');
+  });
+
+  it('P2-2: record ids compare as whole tokens ("W1AB1226F0101" never matches inside "W1AB1226F01010")', async () => {
+    const { scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const { idFates, idTokens } = await import('../../../scripts/eval/app-arm/coverage-diff.mts');
+    expect([...idTokens('{"piid":"W1AB1226F01010"}')]).toEqual(['W1AB1226F01010']);
+    expect(idTokens('{"piid":"w1ab1226f0101"}').has('W1AB1226F0101')).toBe(true);
+    expect(idTokens('{"piid":"W1AB-1226-F0101"}').has('W1AB1226F0101')).toBe(true);
+
+    expect(idFates('Bid W1AB1226F0101.', '', '{"piid":"W1AB1226F01010"}', false)[0].fate).toBe('never_retrieved');
+    expect(idFates('Bid W1AB1226F0101.', '', '{"piid":"W1AB1226F01010"}', true)[0].fate).toBe('unknown_truncated');
+    expect(idFates('Bid W1AB1226F0101.', '', '{"piid":"W1AB1226F0101"}', false)[0].fate).toBe('retrieved_not_written');
+
+    const longId = JSON.stringify({ awards: [{ piid: 'W1AB1226F01010' }], _meta: { result_state: 'results' } });
+    const shortId = JSON.stringify({ awards: [{ piid: 'W1AB1226F0101' }], _meta: { result_state: 'results' } });
+    const call = (r: string) => ({ tool: 'search_past_contracts', result_excerpt: r });
+
+    // ownFinds: the candidate cites the short id; its evidence only holds the longer one.
+    const own = scorecard('q', { answer: 'Bid W1AB1226F0101.', tool_calls: [call(longId)] }, null, 'Q1', 1);
+    expect(own.candidate.ownFinds).toEqual([]);
+    expect(scorecard('q', { answer: 'Bid W1AB1226F0101.', tool_calls: [call(shortId)] }, null, 'Q1', 1).candidate.ownFinds).toEqual(['W1AB1226F0101']);
+
+    // Reference support: reference evidence holds only the longer id, so the short id is unsupported, never a candidate miss.
+    const refUnsup = scorecard('q', { answer: 'Nothing.', tool_calls: [call(shortId)] }, { answer: 'Bid W1AB1226F0101.', tool_calls: [call(longId)] }, 'Q1', 1);
+    expect(refUnsup.refUnsupported).toEqual(['W1AB1226F0101']);
+    expect(refUnsup.missed).toEqual([]);
+
+    // Fates: candidate evidence holds only the longer id, so the reference's short id was never retrieved.
+    const refOk = { answer: 'Bid W1AB1226F0101.', tool_calls: [call(shortId)] };
+    const fate = scorecard('q', { answer: 'Nothing.', tool_calls: [call(longId)] }, refOk, 'Q1', 1);
+    expect(fate.missed).toEqual([{ id: 'W1AB1226F0101', fate: 'never_retrieved' }]);
+    // Contrast: exact id in candidate evidence is retrieved_not_written.
+    expect(scorecard('q', { answer: 'Nothing.', tool_calls: [call(shortId)] }, refOk, 'Q1', 1).missed).toEqual([{ id: 'W1AB1226F0101', fate: 'retrieved_not_written' }]);
+  });
+});

@@ -43,6 +43,9 @@ export function recordIds(text: string): string[] {
   return [...new Set((contractOfKey(text).match(ID) ?? []).filter((x) => !NOT_RECORD.test(x)).map(norm))];
 }
 
+/** Whole record-id tokens in `text` (case-insensitive): `W1AB1226F0101` never matches inside `W1AB1226F01010`. */
+export const idTokens = (text: string): Set<string> => new Set(recordIds(text.toUpperCase()));
+
 export type IdFate = { id: string; fate: 'in_both_answers' | 'retrieved_not_written' | 'never_retrieved' | 'unknown_truncated' };
 
 /**
@@ -52,10 +55,10 @@ export type IdFate = { id: string; fate: 'in_both_answers' | 'retrieved_not_writ
  */
 export function idFates(referenceAnswer: string, candidateAnswer: string, candidateEvidence: string, evidenceCut = false): IdFate[] {
   const candAnswer = new Set(recordIds(candidateAnswer));
-  const ev = norm(candidateEvidence);
+  const ev = idTokens(candidateEvidence);
   return recordIds(referenceAnswer).map((id) => ({
     id,
-    fate: candAnswer.has(id) ? 'in_both_answers' : ev.includes(id) ? 'retrieved_not_written' : evidenceCut ? 'unknown_truncated' : 'never_retrieved',
+    fate: candAnswer.has(id) ? 'in_both_answers' : ev.has(id) ? 'retrieved_not_written' : evidenceCut ? 'unknown_truncated' : 'never_retrieved',
   }));
 }
 
