@@ -215,7 +215,7 @@ function identifiersFor(query: string, notice: SolicitationVersionRow, matchedBy
   add(notice.solicitation_number);
   add(notice.notice_id);
   const rfp = notice.description?.match(/\bN\d{5,}[A-Z0-9]*\b/i);
-  if (rfp && isSolicitationIdentifier(rfp[0])) add(rfp[0]);
+  if (rfp && isSolicitationIdentifier(rfp[0]) && classifyDescriptionHit(notice, rfp[0]) === 'alias') add(rfp[0]);
   return out;
 }
 
@@ -227,13 +227,14 @@ function descriptionMentions(description: string | null | undefined, token: stri
 const SOLICITATION_NOUN =
   String.raw`(?:rfp|rfq|ifb|rfi|request\s+for\s+(?:proposals?|quotes?|quotations?|information)|invitation\s+for\s+bids?|solicitation|combined\s+synopsis\s*/\s*solicitation)`;
 /** "Solicitation Number: X", "RFQ No. X", "RFP #X" — a label naming this notice. */
-const LABEL_BEFORE = new RegExp(String.raw`\b${SOLICITATION_NOUN}\s*(?:\([a-z]+\)\s*)?(?:number|no\.?|#)\s*[:#-]?\s*$`, 'i');
+const LABEL_BEFORE = new RegExp(String.raw`\b${SOLICITATION_NOUN}\s*(?:\([a-z]+\)\s*)?(?:number|no\.?|#)\s*[:#-]?\s*["'“‘(\[]?$`, 'i');
 /** "Request for Proposal (RFP) X is hereby issued" — the notice issuing itself. */
-const ISSUE_BEFORE = new RegExp(String.raw`\b${SOLICITATION_NOUN}\s*(?:\([a-z]+\)\s*)?(?:number|no\.?|#)?\s*[:#-]?\s*$`, 'i');
-const ISSUE_AFTER = /^["'”’)\]]?\s*(?:is|are|has\s+been|was|will\s+be)\s+(?:hereby\s+|being\s+)?(?:issued|posted|released|amended|extended)\b/i;
+const ISSUE_BEFORE = new RegExp(String.raw`\b${SOLICITATION_NOUN}\s*(?:\([a-z]+\)\s*)?(?:number|no\.?|#)?\s*[:#-]?\s*["'“‘(\[]?$`, 'i');
+const ISSUE_AFTER = /^["'”’)\]]?\s*(?:is|are|has\s+been|will\s+be)\s+(?:hereby\s+|being\s+)?(?:issued|posted|released|amended|extended)\b/i;
 /** A label that points AWAY from this notice: "previous Solicitation No. X", "replaces RFQ X", "see RFP X". */
 const CITATION_BEFORE =
-  /\b(?:previous(?:ly)?|prior|former|earlier|original|old|replac\w*|supersed\w*|referenc\w*|see|under|cancel\w*|in\s+lieu\s+of|related|companion|provided\s+by)\b(?:no\.|[^.;\n]){0,40}$/i;
+  /\b(?:previous(?:ly)?|prior|former|earlier|original|old|replac\w*|supersed\w*|referenc\w*|see|under|cancel\w*|in\s+lieu\s+of|related|companion|provided\s+by|follow-?on|associated\s+with|result(?:s|ing)\s+from|in\s+response\s+to|successor|draft)\b(?:no\.|[^.;\n]){0,80}$/i;
+const CONTEXT_BEFORE = 160;
 
 /**
  * Does this row name ITSELF with the token (alias → identity), or only mention it?
@@ -250,23 +251,33 @@ export function classifyDescriptionHit(
 ): 'alias' | 'mention' | 'none' {
   const want = token.trim().toUpperCase();
   if (!want) return 'none';
-  if ((row.title || '').toUpperCase().includes(want)) return 'alias';
-  if ((row.solicitation_number || '').toUpperCase().includes(want)) return 'alias';
-  // The notice's own number written with different punctuation (N00174-26-RFPREQ-M22-0011).
   const bare = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (row.solicitation_number && bare(row.solicitation_number) === bare(want)) return 'alias';
-  const desc = row.description || '';
-  const upper = desc.toUpperCase();
-  let found = false;
-  for (let i = upper.indexOf(want); i !== -1; i = upper.indexOf(want, i + want.length)) {
-    found = true;
-    const before = desc.slice(Math.max(0, i - 80), i);
-    const after = desc.slice(i + want.length, i + want.length + 60);
+  const wantBare = bare(want);
+  if (wantBare.length === 0) return 'none';
+  const isBoundedAt = (hay: string, i: number) =>
+    !/[A-Z0-9]/.test(hay[i - 1] ?? '') && !/[A-Z0-9]/.test(hay[i + want.length] ?? '');
+  const occurrences = (hay: string): number[] => {
+    const at: number[] = [];
+    for (let i = hay.indexOf(want); i !== -1; i = hay.indexOf(want, i + want.length)) {
+      if (isBoundedAt(hay, i)) at.push(i);
+    }
+    return at;
+  };
+  if (occurrences((row.title || '').toUpperCase()).length) return 'alias';
+  // Exact, punctuation-normalized: 36C24824R0177 is never 36C24824R0177A, but
+  // N00174-26-RFPREQ-M22-0011 is N0017426RFPREQM220011.
+  if (row.solicitation_number && bare(row.solicitation_number) === wantBare) return 'alias';
+  // Slice the uppercased text: uppercasing can change length (ß -> SS), which would shift offsets.
+  const upper = (row.description || '').toUpperCase();
+  const hits = occurrences(upper);
+  for (const i of hits) {
+    const before = upper.slice(Math.max(0, i - CONTEXT_BEFORE), i);
+    const after = upper.slice(i + want.length, i + want.length + 60);
     if (CITATION_BEFORE.test(before)) continue;
     if (LABEL_BEFORE.test(before)) return 'alias';
     if (ISSUE_BEFORE.test(before) && ISSUE_AFTER.test(after)) return 'alias';
   }
-  return found ? 'mention' : 'none';
+  return hits.length ? 'mention' : 'none';
 }
 
 export function resolveFromCandidateRows(
@@ -468,7 +479,10 @@ export async function resolveSolicitation(
 
   const hits = await fetchByDescriptionIdentifier(sb, queried);
   if (!hits.length) return none;
-  const aliasHits = hits.filter((r) => classifyDescriptionHit(r, queried) === 'alias');
+  const hitClass = new Map(hits.map((r) => [r, classifyDescriptionHit(r, queried)] as const));
+  const mentionHits = hits.filter((r) => hitClass.get(r) !== 'none');
+  if (!mentionHits.length) return none;
+  const aliasHits = mentionHits.filter((r) => hitClass.get(r) === 'alias');
   const aliasFamilies = groupByFamily(aliasHits);
 
   // One solicitation names itself with the token → identity (#1560 MASA alias).
@@ -477,15 +491,16 @@ export async function resolveSolicitation(
     return { canonical: resolveFromCandidateRows(queried, family, 'description_identifier', now), candidates: [] };
   }
 
-  // Otherwise: candidates, one per solicitation number. An alias claimed by several solicitations
-  // is ambiguous (still an alias); a family with no alias hit only mentions the token.
-  const aliasKeys = new Set(aliasHits.map(familyKey));
+  // Otherwise: candidates, one per solicitation number. Two or more families that name themselves
+  // with the token are ambiguous aliases and are the ONLY candidates: mention-only notices never
+  // evict them or share their list. With no alias family, the families only mention the token.
   const candidates: CanonicalSolicitation[] = [];
-  for (const group of groupByFamily(hits).slice(0, MENTION_FAMILY_CAP)) {
+  const groups = aliasFamilies.length >= 2
+    ? aliasFamilies.slice(0, MENTION_FAMILY_CAP)
+    : groupByFamily(mentionHits).slice(0, MENTION_FAMILY_CAP);
+  const matchedBy: SolicitationMatchBy = aliasFamilies.length >= 2 ? 'description_identifier' : 'description_mention';
+  for (const group of groups) {
     const family = await expandFamily(sb, group);
-    const matchedBy: SolicitationMatchBy = aliasKeys.has(familyKey(group[0]))
-      ? 'description_identifier'
-      : 'description_mention';
     const c = resolveFromCandidateRows(queried, family, matchedBy, now);
     if (c) candidates.push(c);
   }

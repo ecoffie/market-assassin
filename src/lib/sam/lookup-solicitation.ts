@@ -22,6 +22,7 @@ import {
   type LotDeadline,
 } from '@/lib/sam/notice-identity';
 import {
+  classifyDescriptionHit,
   deriveSolicitationStatus,
   extractAmendmentLabel,
   isNoticeUuid,
@@ -256,7 +257,7 @@ function identifiersFor(query: string, row: LookupRow, extra: string[] = []): st
   add(row.notice_id);
   for (const x of extra) add(x);
   const rfp = row.description?.match(/\bN\d{5,}[A-Z0-9]*\b/i);
-  if (rfp) add(rfp[0]);
+  if (rfp && classifyDescriptionHit(row, rfp[0]) === 'alias') add(rfp[0]);
   return out.filter((id) => id !== query || extractIdentifierTokens(query).length > 0 || isNoticeUuid(query));
 }
 
