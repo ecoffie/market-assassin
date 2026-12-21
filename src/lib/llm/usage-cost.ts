@@ -136,7 +136,7 @@ export function usageRow(params: RecordLlmUsageParams): { legacy: Record<string,
     cost_usd: cost,
   };
   // New columns (20261204_llm_usage_cache_reasoning_tokens.sql). null = the provider did not report it.
-  const extended = {
+  const extended: Record<string, unknown> = {
     ...legacy,
     cached_input_tokens: u?.cached_input_tokens ?? null,
     cache_write_tokens: u?.cache_write_tokens ?? null,
@@ -144,6 +144,12 @@ export function usageRow(params: RecordLlmUsageParams): { legacy: Record<string,
     billed_units: params.billedUnits ?? null,
     billed_unit: params.billedUnit ?? null,
   };
+  // Eval columns (20261220_llm_usage_eval_fixture.sql): only included on eval calls so normal chat rows never hit
+  // missing-column fallback before the migration is applied.
+  if (params.fixtureId !== undefined || params.evalPass !== undefined) {
+    extended.fixture_id = params.fixtureId ?? null;
+    extended.eval_pass = params.evalPass ?? null;
+  }
   return { legacy, extended };
 }
 
@@ -160,6 +166,10 @@ export type RecordLlmUsageParams = {
   /** The non-token billing quantity and its unit, e.g. 42.5 'audio_second' or 1 'request'. */
   billedUnits?: number;
   billedUnit?: string;
+  /** Frozen eval fixture id (notice_verify, etc.), stored on the same llm_usage_log row as cost_usd. */
+  fixtureId?: string | null;
+  /** Deterministic checker pass/fail for an eval call, stored on the same llm_usage_log row. */
+  evalPass?: boolean | null;
 };
 
 /** A PostgREST error that means "this column is not in the table yet" (the migration is not applied). */
@@ -178,7 +188,17 @@ export async function recordLlmUsage(params: RecordLlmUsageParams, db: () => Ret
     const { legacy, extended } = usageRow(params);
     const client = db();
     const r = await client.from('llm_usage_log').insert(extended);
-    if (r?.error && isMissingColumn(r.error)) await client.from('llm_usage_log').insert(legacy);
+    if (r?.error && isMissingColumn(r.error)) {
+      if ('fixture_id' in extended || 'eval_pass' in extended) {
+        const withoutEval = { ...extended };
+        delete withoutEval.fixture_id;
+        delete withoutEval.eval_pass;
+        const r2 = await client.from('llm_usage_log').insert(withoutEval);
+        if (r2?.error && isMissingColumn(r2.error)) await client.from('llm_usage_log').insert(legacy);
+      } else {
+        await client.from('llm_usage_log').insert(legacy);
+      }
+    }
   } catch { /* telemetry must never break the request */ }
 }
 
