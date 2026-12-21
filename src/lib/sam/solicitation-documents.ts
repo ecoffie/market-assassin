@@ -249,9 +249,14 @@ function windowText(
       : opts.quality === 'no_text_layer'
         ? 'no_text_layer'
         : 'file_unavailable';
+  } else if (opts.quality === 'no_text_layer') {
+    // A scan's stored text is page markers and stray header lines, whatever the
+    // window size. Paging it reads nothing, so it is never 'partial' (production,
+    // 2026-12-21: a 32-page scan read with text_limit 400 came back 'partial').
+    availability = 'no_text_layer';
   } else if (hasMore) {
-    // "More text exists" outranks a quality verdict, so next_offset stays visible
-    // and one document isn't counted as both unavailable and with-more-text.
+    // "More text exists" outranks the other quality verdicts, so next_offset stays
+    // visible and one document isn't counted as both unavailable and with-more-text.
     availability = 'partial';
   } else if (opts.quality !== 'ok') {
     availability = opts.quality;
@@ -281,7 +286,7 @@ function summarize(
   documents: SolicitationDocument[],
   totalOnNotice: number,
 ): SolicitationDocumentsResult['coverage'] {
-  const withMore = documents.filter((d) => d.text_window.has_more).length;
+  const withMore = documents.filter((d) => d.text_window.has_more && d.text_availability !== 'no_text_layer').length;
   const unavailable = documents.filter(
     (d) =>
       d.text_availability === 'file_unavailable' ||
