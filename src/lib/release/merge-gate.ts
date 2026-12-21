@@ -367,6 +367,8 @@ export interface ReviewerVerdict {
   at: string;
   /** A PASS that was edited after posting. It cannot count, and it blocks until the reviewer posts a fresh verdict. */
   edited?: boolean;
+  /** A blocker whose edit time is unknown (GraphQL edit metadata failed). No other verdict can supersede it, as in `codexStatus()`. */
+  sticky?: boolean;
   /** The model description from the header, kept so an unplaced reviewer's FAIL can name itself. */
   description: string;
   /** A PASS from a reviewer whose family cannot be placed: it replaces that reviewer's earlier verdict, but earns no family credit. */
@@ -468,12 +470,17 @@ export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { ve
     if (!parsed) continue;
     const family = modelFamilyOf(parsed.description);
     if (family === 'excluded') continue;
-    const edited = parsed.verdict === 'PASS' && !!(r.lastEditedAt || r.editUnchecked);
+    const editedAny = !!(r.lastEditedAt || r.editUnchecked);
+    const edited = parsed.verdict === 'PASS' && editedAny;
     const noCredit = family === 'unknown' && parsed.verdict === 'PASS' && !edited;
-    if (noCredit) unplaced.push(`Reviewer ${parsed.role} (${parsed.description.trim()})`);
-    // An edited blocker is ordered by its edit time, so only a verdict posted AFTER the edit replaces it.
-    const at = edited && r.lastEditedAt && r.lastEditedAt > r.submittedAt ? r.lastEditedAt : r.submittedAt;
-    verdicts.push({ role: parsed.role, family, verdict: edited ? 'FAIL' : parsed.verdict, login: r.login, at, ...(edited ? { edited: true } : {}), ...(noCredit ? { noCredit: true } : {}), description: parsed.description.trim() });
+    if (noCredit) {
+      const label = `Reviewer ${parsed.role} (${parsed.description.trim()})`;
+      if (!unplaced.includes(label)) unplaced.push(label);
+    }
+    // A blocker is ordered by its edit time (a comment edited into a FAIL included), so only a verdict posted AFTER the edit replaces it.
+    const at = editedAny && r.lastEditedAt && r.lastEditedAt > r.submittedAt ? r.lastEditedAt : r.submittedAt;
+    const sticky = !!r.editUnchecked && (edited || parsed.verdict === 'FAIL');
+    verdicts.push({ role: parsed.role, family, verdict: edited ? 'FAIL' : parsed.verdict, login: r.login, at, ...(edited ? { edited: true } : {}), ...(sticky ? { sticky: true } : {}), ...(noCredit ? { noCredit: true } : {}), description: parsed.description.trim() });
   }
   return { verdicts, unplaced };
 }
@@ -497,7 +504,13 @@ export function crossFamilyApproval(reviews: PullReview[], headSha: string, opts
   const { verdicts, unplaced } = reviewerVerdictsOn(reviews, headSha);
 
   const newest = new Map<string, ReviewerVerdict>();
-  for (const v of [...verdicts].sort((a, b) => a.at.localeCompare(b.at))) newest.set(`${v.role}:${v.family === 'unknown' ? v.description.toLowerCase() : v.family}`, v);
+  // Oldest first; on an equal second a blocker sorts last so FAIL wins the tie (as in codexStatus()), never array order.
+  const blocking = (v: ReviewerVerdict) => (v.verdict === 'FAIL' ? 1 : 0);
+  for (const v of [...verdicts].sort((a, b) => a.at.localeCompare(b.at) || blocking(a) - blocking(b))) {
+    const key = `${v.role}:${v.family === 'unknown' ? v.description.toLowerCase() : v.family}`;
+    if (newest.get(key)?.sticky) continue;
+    newest.set(key, v);
+  }
   const failed = [...newest.values()].filter((v) => v.verdict === 'FAIL');
   const codex = codexStatus(reviews, opts.codexLogin, headSha);
 

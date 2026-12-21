@@ -490,6 +490,53 @@ describe('Reviewer A/B verdict headers', () => {
     expect(gate({ files, reviews: [reviewerA(), editedLater, freshBeforeEdit, freshAfterEdit] }).pass).toBe(true);
   });
 
+  // Reviewer B on #3572 (P2 x3): the per-reviewer "newest wins" fold failed open in three edge cases.
+  it('an edited blocker and a fresh PASS in the same second fail closed, whatever the array order', () => {
+    const files = ['package.json'];
+    const editedPass = reviewerB('PASS', { submittedAt: '2024-12-01T01:00:00Z', lastEditedAt: '2024-12-01T03:00:00Z' });
+    const sameSecond = reviewerB('PASS', { submittedAt: '2024-12-01T03:00:00Z' });
+    for (const reviews of [[reviewerA(), editedPass, sameSecond], [reviewerA(), sameSecond, editedPass]]) {
+      const blocked = gate({ files, reviews });
+      expect(blocked.pass).toBe(false);
+      expect(blocked.summary).toMatch(/PASS was edited after posting/);
+    }
+    const fail = reviewerB('FAIL', { submittedAt: '2024-12-01T02:00:00Z' });
+    const pass = reviewerB('PASS', { submittedAt: '2024-12-01T02:00:00Z' });
+    expect(gate({ files, reviews: [reviewerA(), fail, pass] }).pass).toBe(false);
+    expect(gate({ files, reviews: [reviewerA(), pass, fail] }).pass).toBe(false);
+  });
+
+  it('a verdict whose edit history could not be read is never cleared by an earlier or a later PASS', () => {
+    const files = ['package.json'];
+    const unchecked = reviewerB('PASS', { submittedAt: '2024-12-01T02:00:00Z', editUnchecked: true });
+    const earlier = reviewerB('PASS', { submittedAt: '2024-12-01T01:00:00Z' });
+    const later = reviewerB('PASS', { submittedAt: '2024-12-01T04:00:00Z' });
+    for (const reviews of [[unchecked, earlier], [unchecked, later], [later, unchecked], [earlier, unchecked, later]]) {
+      const blocked = gate({ files, reviews: [reviewerA(), ...reviews] });
+      expect(blocked.pass).toBe(false);
+      expect(blocked.summary).toMatch(/Reviewer B \(gemini\)/);
+    }
+    const uncheckedFail = reviewerB('FAIL', { submittedAt: '2024-12-01T02:00:00Z', editUnchecked: true });
+    expect(gate({ files, reviews: [reviewerA(), uncheckedFail, later] }).pass).toBe(false);
+  });
+
+  it('an old comment edited into a FAIL after a fresh PASS is dated by its edit, so the older PASS does not clear it', () => {
+    const files = ['package.json'];
+    const editedToFail = reviewerB('FAIL', { submittedAt: '2024-12-01T01:00:00Z', lastEditedAt: '2024-12-01T03:00:00Z' });
+    const freshPass = reviewerB('PASS', { submittedAt: '2024-12-01T02:00:00Z' });
+    const blocked = gate({ files, reviews: [reviewerA(), editedToFail, freshPass] });
+    expect(blocked.pass).toBe(false);
+    expect(blocked.summary).toMatch(/Reviewer B \(gemini\) FAIL/);
+    const afterEdit = reviewerB('PASS', { submittedAt: '2024-12-01T04:00:00Z' });
+    expect(gate({ files, reviews: [reviewerA(), editedToFail, freshPass, afterEdit] }).pass).toBe(true);
+  });
+
+  it('names an unplaced reviewer once, however many unplaced PASSes it posted', () => {
+    const maxPass = (submittedAt: string) => reviewer({ text: `## Reviewer B (Max) — PASS @${HEAD}`, login: 'cursor[bot]', userType: 'Bot', submittedAt });
+    const { summary } = gate({ files: ['package.json'], reviews: [reviewerA(), maxPass('2024-12-01T01:00:00Z'), maxPass('2024-12-01T02:00:00Z')] });
+    expect(summary.match(/Reviewer B \(Max\)/g)).toHaveLength(1);
+  });
+
   // Codex on #3468 (P2): an unplaced reviewer's fresh PASS was dropped, so its own earlier FAIL kept blocking
   // even after two known families passed. The PASS replaces that reviewer's FAIL but still earns no family credit.
   it('an unplaced reviewer\'s fresh PASS replaces its own earlier FAIL without counting as a family', () => {
