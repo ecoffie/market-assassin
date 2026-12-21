@@ -102,8 +102,16 @@ async function worker(queue) {
       else {
         seeded++;
         if (!DRY) {
-          const { error } = await sb.from('user_notification_settings')
-            .update({ agencies }).eq('user_email', row.user_email);
+          // Derived agencies are inferred: stamp auto_seeded (soft boost, never the hard
+          // filter) and never overwrite a customer-confirmed list (guard in the write).
+          let { error } = await sb.from('user_notification_settings')
+            .update({ agencies, agencies_source: 'auto_seeded' }).eq('user_email', row.user_email)
+            .or('agencies_source.is.null,agencies_source.neq.user_confirmed');
+          if (error && /agencies_source/.test(error.message || '')) {
+            // Before the migration no list can be confirmed, so the unfiltered write is safe.
+            ({ error } = await sb.from('user_notification_settings')
+              .update({ agencies }).eq('user_email', row.user_email));
+          }
           if (error) { failed++; seeded--; console.warn(`  write fail ${row.user_email}: ${error.message}`); }
         }
       }
