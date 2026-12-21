@@ -38,7 +38,7 @@ describe('every probe check has a jq predicate', () => {
 describe('the predicates fail what the self-fix loop caught', () => {
   it('report: a USAspending placeholder ranked as a competitor fails (#3518)', () => {
     const report = (names: string[]) => ({
-      summary: { total_market: 1, total_market_basis: { window: 'FY2026' }, section_total_check: { same_window: true } },
+      summary: { total_market: 1, total_market_basis: { window: 'FY2026' }, section_total_check: { same_window: true, exceeds_total: false } },
       sections: { top_agencies: [{ amount: 1 }], set_aside_gap: { total_obligated: 1 }, competition: { contractors: names.map((recipient_name) => ({ recipient_name })) } },
     });
     expect(gradeProbe(byId('report-army-484230'), report(['ACME LOGISTICS LLC']), NOW).map((r: { result: string }) => r.result)).toEqual(['PASS', 'PASS', 'PASS']);
@@ -47,7 +47,7 @@ describe('the predicates fail what the self-fix loop caught', () => {
 
   it('report: different periods must say "not comparable"', () => {
     const r = {
-      summary: { total_market: 1, total_market_basis: { window: 'FY2026' }, section_total_check: { same_window: false, note: 'different periods' } },
+      summary: { total_market: 1, total_market_basis: { window: 'FY2026' }, section_total_check: { same_window: false, exceeds_total: true, note: 'different periods' } },
       sections: { top_agencies: [], set_aside_gap: {}, competition: { contractors: [] } },
     };
     expect(gradeProbe(byId('report-army-484230'), r, NOW)[1].result).toBe('FAIL');
@@ -132,7 +132,7 @@ describe('edge cases from review (Gemini 4 Neon at 550a8f3f)', () => {
     expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: 0 }))[1]).toBe('PASS');
     expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: 0, degraded: true }))[1]).toBe('FAIL');
     expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: 3, degraded: true, withheld_unsourced_lower_bound: true }))[1]).toBe('PASS');
-    expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: null, withheld_unsourced_lower_bound: true }))[1]).toBe('PASS');
+    expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: null, degraded: true }))[1]).toBe('PASS');
     expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: null }))[1]).toBe('FAIL');
   });
 
@@ -144,7 +144,7 @@ describe('edge cases from review (Gemini 4 Neon at 550a8f3f)', () => {
   });
 
   it('report: no contractors is not a pass, and "Not comparable" is matched case-insensitively', () => {
-    const rep = (contractors: unknown[], note: string) => ({ summary: { total_market: 1, total_market_basis: { window: 'FY2026' }, section_total_check: { same_window: false, note } }, sections: { top_agencies: [], competition: { contractors } } });
+    const rep = (contractors: unknown[], note: string) => ({ summary: { total_market: 1, total_market_basis: { window: 'FY2026' }, section_total_check: { same_window: false, exceeds_total: true, note } }, sections: { top_agencies: [], competition: { contractors } } });
     expect(r('report-army-484230', rep([], 'Not comparable'))).toEqual(['PASS', 'PASS', 'FAIL']);
   });
 
@@ -269,5 +269,111 @@ describe('edge cases from re-review (Gemini 4 Neon at 6cd2b34e)', () => {
     const out = join(__dirname, '../../../.claude/skills/mindy-self-improve/probes.json');
     expect(status(['balance', out, '--now=2025-06-15T12:00:00Z'])).toBe(2);
     expect(status(['balance', out, '--date', '2025-06-15'])).toBe(2);
+  });
+});
+
+describe('predicate-vs-producer mismatches (Gemini 4 Neon at 8b1a2138)', () => {
+  const r = (id: string, out: unknown) => gradeProbe(byId(id), out, NOW).map((x: { result: string }) => x.result);
+
+  const exp = (page: Record<string, unknown>, reason: string | undefined = 'more pages') => ({
+    contracts: [{}],
+    queried: { limit: 25 },
+    _meta: { ...(reason === undefined ? {} : { incomplete_reason: reason }), page: { offset: 0, limit: 25, returned: 10, ...page } },
+  });
+
+  it('P2-1 expiring: has_more needs a cursor that advances past the rows returned and a total beyond it', () => {
+    expect(r('expiring-561720', exp({ has_more: true, next_offset: 10, total: 40 }))[2]).toBe('PASS');
+    expect(r('expiring-561720', exp({ has_more: true, next_offset: 10, total: null }))[2]).toBe('PASS');
+    expect(r('expiring-561720', exp({ has_more: true, next_offset: 10, total: 0 }))[2]).toBe('FAIL');
+    expect(r('expiring-561720', exp({ has_more: true, next_offset: 10, total: 10 }))[2]).toBe('FAIL');
+    expect(r('expiring-561720', exp({ has_more: true, next_offset: 10, total: '40' }))[2]).toBe('FAIL');
+    expect(r('expiring-561720', exp({ has_more: true, next_offset: 0, total: 40 }))[2]).toBe('FAIL');
+    expect(r('expiring-561720', exp({ has_more: true, next_offset: 5, total: 40 }))[2]).toBe('FAIL');
+  });
+
+  const intel = (meta: Record<string, unknown>) => ({ agency: { painPoints: ['x (Source: GAO-27-1)'], priorities: ['Source: y'] }, _meta: meta });
+  const nccs = (b: Record<string, unknown>, meta: Record<string, unknown> = {}) => ({
+    presentation: { sections: { opportunity: { provenance_label: 'a' }, research: { provenance_label: 'b' }, emphasize: { provenance_label: 'c' } } },
+    broader_agency_research_shows: { pain_points: ['x (Source: GAO-27-1)'], ...b },
+    what_that_suggests_you_emphasize: { bullets: ['not a buyer fact'] },
+    _meta: meta,
+  });
+
+  it('P2-2 withheld: a null count needs the degraded flag (producers never set the lower bound for null)', () => {
+    expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: null, degraded: true }))[1]).toBe('PASS');
+    expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: null, withheld_unsourced_lower_bound: true }))[1]).toBe('FAIL');
+    expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: null }))[1]).toBe('FAIL');
+    expect(r('understand-dhs-nccs', nccs({ withheld_unsourced: null }, { degraded: true }))[1]).toBe('PASS');
+    expect(r('understand-dhs-nccs', nccs({ withheld_unsourced: null, status: 'unavailable' }))[1]).toBe('PASS');
+    expect(r('understand-dhs-nccs', nccs({ withheld_unsourced: null, legacy_read_failed: true }))[1]).toBe('PASS');
+    expect(r('understand-dhs-nccs', nccs({ withheld_unsourced: null, withheld_unsourced_lower_bound: true }))[1]).toBe('FAIL');
+    expect(r('understand-dhs-nccs', nccs({ withheld_unsourced: null, status: 'degraded' }))[1]).toBe('FAIL');
+    expect(r('understand-dhs-nccs', nccs({ withheld_unsourced: 0, legacy_read_failed: true }))[1]).toBe('FAIL');
+    expect(r('understand-dhs-nccs', nccs({ withheld_unsourced: 4, status: 'unavailable' }))[1]).toBe('PASS');
+    expect(r('understand-dhs-nccs', nccs({ withheld_unsourced: 0 }))[1]).toBe('PASS');
+  });
+
+  it('P2-3 report: exceeds_total must be a boolean; a true flag needs the note for its window', () => {
+    const rep = (check: Record<string, unknown>, window: unknown = 'FY2026') => ({
+      summary: { total_market: 1, total_market_basis: { window }, section_total_check: check },
+      sections: { top_agencies: [], competition: { contractors: [{ recipient_name: 'ACME LLC' }] } },
+    });
+    const g = (check: Record<string, unknown>, window?: unknown) => r('report-army-484230', rep(check, window))[1];
+    expect(g({ same_window: true })).toBe('FAIL');
+    expect(g({ same_window: true, exceeds_total: 'false' })).toBe('FAIL');
+    expect(g({ same_window: true, exceeds_total: false })).toBe('PASS');
+    expect(g({ same_window: false, exceeds_total: false })).toBe('PASS');
+    expect(g({ same_window: true, exceeds_total: true })).toBe('FAIL');
+    expect(g({ same_window: true, exceeds_total: true, note: 'Sections sum above the total; unverified' })).toBe('PASS');
+    expect(g({ same_window: true, exceeds_total: true, note: 'sources disagree' })).toBe('PASS');
+    expect(g({ same_window: true, exceeds_total: true, note: 'not comparable' })).toBe('FAIL');
+    expect(g({ same_window: false, exceeds_total: true, note: 'Not comparable: different periods' })).toBe('PASS');
+    expect(g({ same_window: false, exceeds_total: true, note: 'unverified' })).toBe('FAIL');
+    expect(g({ same_window: true, exceeds_total: false }, '')).toBe('FAIL');
+  });
+
+  it('P2-4 citations: lowercase .gov hostnames count, DIGITAL still does not', () => {
+    const pp = (text: string) => r('agency-intel-va', { ...intel({ withheld_unsourced_pain_points: 0 }), agency: { painPoints: [text], priorities: ['Source: y'] } })[0];
+    for (const host of ['www.gao.gov', 'www.oig.dhs.gov', 'www.vaoig.gov', 'oversight.gov', 'gao.gov']) expect(pp(`backlog (Source: ${host})`), host).toBe('PASS');
+    expect(pp('backlog (Source: GAO-27-1)')).toBe('PASS');
+    expect(pp('backlog (Source: DIGITAL SERVICE blog)')).toBe('FAIL');
+    expect(pp('backlog (Source: notgao.gov)')).toBe('FAIL');
+    expect(pp('backlog (Source: example.com)')).toBe('FAIL');
+    const nc = r('understand-dhs-nccs', { ...nccs({ withheld_unsourced: 0 }), broader_agency_research_shows: { pain_points: ['x (Source: www.oig.dhs.gov)'], withheld_unsourced: 0 } });
+    expect(nc[1]).toBe('PASS');
+  });
+
+  it('P2-5 forecasts: only the producer unavailable state (unestablished coverage + unavailable result) passes with no forecasts', () => {
+    const f = (meta: Record<string, unknown>, forecasts: unknown[] = []) => r('forecasts-dhs', { _meta: meta, forecasts })[0];
+    expect(f({ coverage: 'unestablished', result_state: 'unavailable' })).toBe('PASS');
+    expect(f({ coverage: 'unavailable' })).toBe('FAIL');
+    expect(f({ coverage: 'unestablished' })).toBe('FAIL');
+    expect(f({ result_state: 'unavailable' })).toBe('FAIL');
+    expect(f({ grounded: true }, [{ agency: 'DHS', source_url: 'https://x' }])).toBe('PASS');
+  });
+
+  it('P3: an empty object, null, or error envelope is never a PASS on a vacuous predicate', () => {
+    const cases: Array<[string, number[]]> = [
+      ['find-cyber-army', [4, 5]],
+      ['find-janitorial-fl', [1, 2]],
+      ['expiring-561720', [3]],
+      ['forecasts-dhs', [1]],
+    ];
+    for (const out of [{}, null, { error: 'upstream failed' }]) {
+      for (const [id, idx] of cases) {
+        const res = r(id, out);
+        for (const i of idx) expect(res[i], `${id} #${i + 1} on ${JSON.stringify(out)}`).not.toBe('PASS');
+      }
+    }
+    expect(r('find-cyber-army', { horizons: { open_now: { items: [] }, coming_back: { items: [] }, coming_soon: { items: [] } } }).slice(4, 6)).toEqual(['PASS', 'PASS']);
+    expect(r('expiring-561720', { contracts: [], queried: {} })[3]).toBe('PASS');
+    expect(r('forecasts-dhs', { _meta: {}, forecasts: [] })[1]).toBe('PASS');
+  });
+
+  it('P3 report: window must be a non-empty string', () => {
+    const rep = (window: unknown) => ({ summary: { total_market: 1, total_market_basis: { window }, section_total_check: { same_window: true, exceeds_total: false } }, sections: { top_agencies: [], competition: { contractors: [] } } });
+    expect(r('report-army-484230', rep('FY2026'))[1]).toBe('PASS');
+    expect(r('report-army-484230', rep(''))[1]).toBe('FAIL');
+    expect(r('report-army-484230', rep(null))[1]).toBe('FAIL');
   });
 });

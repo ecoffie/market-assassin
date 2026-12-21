@@ -25,8 +25,8 @@
     "[.horizons[] | select(.status == \"unavailable\") | .matched_count] | all(. == null)",
     "[.horizons[].items[]? | (.set_aside, .set_aside_type, .competition.label) | select(. != null)] | all(type == \"string\" and (test(\"^[A-Z0-9_()&/-]{2,}$\") | not))",
     "[.horizons[].items[]?] | all((.identity.id // .notice_id // .contract_id // .forecast_id) | type == \"string\" and length > 0)",
-    "(.horizons.coming_back.items // []) as $i | ($i | length) == 0 or $i[0].competition.class != \"not_competed\" or ([$i[] | select(.competition.class != \"not_competed\")] | length) == 0",
-    "[.horizons.open_now.items[]?.solicitation_number | select(type == \"string\") | gsub(\"\\\\s\"; \"\") | ascii_upcase] | length == (unique | length)",
+    "(.horizons.coming_back.items | type) == \"array\" and ((.horizons.coming_back.items // []) as $i | ($i | length) == 0 or $i[0].competition.class != \"not_competed\" or ([$i[] | select(.competition.class != \"not_competed\")] | length) == 0)",
+    "(.horizons.open_now.items | type) == \"array\" and ([.horizons.open_now.items[]?.solicitation_number | select(type == \"string\") | gsub(\"\\\\s\"; \"\") | ascii_upcase] | length == (unique | length))",
     "[.horizons[].items[]?.location_label | select(. != null)] | all(type == \"string\" and (test(\"(^|[ ,])0($|[ ,])\") | not))"
    ]
   },
@@ -45,8 +45,8 @@
    ],
    "asserts": [
     ".query_summary.region.states == [\"FL\"] and ([.horizons.open_now.items[]?, .horizons.coming_back.items[]? | (.place_of_performance_state // ((.location_label // \"\") | capture(\"(?<s>[A-Z]{2})$\").s // null))] | all(. == \"FL\")) and ([.horizons.coming_soon.items[]? | .place_of_performance_state | select(. != null)] | all(. == \"FL\"))",
-    "(.query_summary.region.unresolved | type) == \"array\" and (.query_summary.region.unresolved | length) == 0 and (.query_summary.region.states | length) == 1",
-    "(.horizons.coming_back.items // []) as $i | ($i | length) == 0 or $i[0].competition.class != \"not_competed\" or ([$i[] | select(.competition.class != \"not_competed\")] | length) == 0"
+    "(.query_summary.region.unresolved | type) == \"array\" and (.query_summary.region.states | type) == \"array\" and (.query_summary.region.unresolved | length) == 0 and (.query_summary.region.states | length) == 1",
+    "(.horizons.coming_back.items | type) == \"array\" and ((.horizons.coming_back.items // []) as $i | ($i | length) == 0 or $i[0].competition.class != \"not_competed\" or ([$i[] | select(.competition.class != \"not_competed\")] | length) == 0)"
    ]
   },
   {
@@ -130,7 +130,7 @@
    ],
    "asserts": [
     "(.summary.total_market | (type == \"number\" and . > 0)) and ([.sections.top_agencies[]?.amount] | all(. == null or (type == \"number\" and . > 0))) and (.sections.set_aside_gap.total_obligated | . == null or (type == \"number\" and . > 0))",
-    "(.summary.total_market_basis.window | type) == \"string\" and (.summary.section_total_check.same_window | type) == \"boolean\" and (if .summary.section_total_check.same_window == false then (.summary.section_total_check.note | type == \"string\" and test(\"not comparable\"; \"i\")) else true end)",
+    "(.summary.total_market_basis.window | (type == \"string\" and length > 0)) and (.summary.section_total_check.same_window | type) == \"boolean\" and (.summary.section_total_check.exceeds_total | type) == \"boolean\" and (if .summary.section_total_check.exceeds_total == true then (.summary.section_total_check as $c | $c.note | type == \"string\" and (if $c.same_window == false then test(\"not comparable\"; \"i\") else test(\"unverified|disagree\"; \"i\") end)) else true end)",
     "(.sections.competition.contractors | length) > 0 and ([.sections.competition.contractors[].recipient_name] | all(type == \"string\" and length > 0 and (test(\"UNDISCLOSED|MULTIPLE RECIPIENTS|REDACTED|MISCELLANEOUS FOREIGN|PRIVATE INDIVIDUAL|DEPARTMENT OF|DEPT OF\"; \"i\") | not)))"
    ]
   },
@@ -150,8 +150,8 @@
    "asserts": [
     "[.contracts[].competition.class] as $c | ($c | index(\"not_competed\")) as $i | $i == null or ($c[$i:] | all(. == \"not_competed\"))",
     "[.contracts[].follow_on_outcome | select(.status == \"kept\" or .status == \"lost\") | .basis != null] | all",
-    "(._meta.incomplete_reason | (type == \"string\" and length > 0)) as $why | ._meta.page as $p | if ($p | type) != \"object\" then $why elif ($p.has_more | type) != \"boolean\" or ($p.offset | type) != \"number\" or ($p.returned | type) != \"number\" then false elif $p.has_more then $why and ($p.next_offset | type) == \"number\" elif $p.next_offset != null then false elif ($p.total | type) == \"number\" then $p.total >= ($p.offset + $p.returned) else ($why or ._meta.result_state == \"not_reported\") end",
-    "(.queried.limit // 25) as $lim | ($lim | type) == \"number\" and $lim > 0 and (.contracts | length) <= $lim"
+    "(._meta.incomplete_reason | (type == \"string\" and length > 0)) as $why | ._meta.page as $p | if ($p | type) != \"object\" then $why elif ($p.has_more | type) != \"boolean\" or ($p.offset | type) != \"number\" or ($p.returned | type) != \"number\" then false elif $p.has_more then $why and ($p.next_offset | type) == \"number\" and $p.next_offset >= ($p.offset + $p.returned) and ($p.next_offset > $p.offset) and ($p.total == null or (($p.total | type) == \"number\" and $p.total > $p.next_offset)) elif $p.next_offset != null then false elif ($p.total | type) == \"number\" then $p.total >= ($p.offset + $p.returned) else ($why or ._meta.result_state == \"not_reported\") end",
+    "(.contracts | type) == \"array\" and ((.queried.limit // 25) as $lim | ($lim | type) == \"number\" and $lim > 0 and (.contracts | length) <= $lim)"
    ]
   },
   {
@@ -180,8 +180,8 @@
     "each forecast names its publisher or source"
    ],
    "asserts": [
-    "(._meta.grounded == true and (.forecasts | length) > 0) or ._meta.coverage == \"unavailable\"",
-    "[.forecasts[]? | (.agency | type == \"string\" and length > 0) and (.source_url | type == \"string\" and length > 0)] | all"
+    "(._meta.grounded == true and (.forecasts | length) > 0) or (._meta.coverage == \"unestablished\" and ._meta.result_state == \"unavailable\")",
+    "(.forecasts | type) == \"array\" and ([.forecasts[] | (.agency | type == \"string\" and length > 0) and (.source_url | type == \"string\" and length > 0)] | all)"
    ]
   },
   {
@@ -209,8 +209,8 @@
     "priorities without provenance are labelled as such (e.g. LEGACY_MANUAL — provenance unavailable), never presented as sourced"
    ],
    "asserts": [
-    "(.agency.painPoints | length) > 0 and ([.agency.painPoints[] | type == \"string\" and test(\"\\\\(Source: [^)]*\\\\b(GAO|OIG|IG)\\\\b\")] | all)",
-    "._meta.withheld_unsourced_pain_points as $w | (._meta.withheld_unsourced_lower_bound == true) as $lb | (._meta.degraded == true) as $deg | (if ($w | type) == \"number\" then (if $deg or $lb then $w > 0 else $w >= 0 end) else $w == null and $lb end)",
+    "(.agency.painPoints | length) > 0 and ([.agency.painPoints[] | type == \"string\" and test(\"\\\\(Source: [^)]*(\\\\b(GAO|OIG|IG)\\\\b|\\\\b([a-z0-9-]+\\\\.)*(gao\\\\.gov|oversight\\\\.gov|vaoig\\\\.gov|oig\\\\.[a-z0-9-]+\\\\.gov)\\\\b)\")] | all)",
+    "._meta.withheld_unsourced_pain_points as $w | (._meta.withheld_unsourced_lower_bound == true) as $lb | (._meta.degraded == true) as $deg | (if ($w | type) == \"number\" then (if $deg or $lb then $w > 0 else $w >= 0 end) else $w == null and $deg end)",
     "(.agency.priorities | length) > 0 and ([.agency.priorities[] | tostring] | all(test(\"LEGACY_MANUAL|Source:|https?://\")))"
    ]
   },
@@ -228,7 +228,7 @@
    ],
    "asserts": [
     "[.presentation.sections.opportunity, .presentation.sections.research, .presentation.sections.emphasize] | all(type == \"object\" and (.provenance_label | type == \"string\" and length > 0))",
-    "(.broader_agency_research_shows.pain_points | length) > 0 and ([.broader_agency_research_shows.pain_points[] | type == \"string\" and test(\"\\\\(Source: [^)]*\\\\b(GAO|OIG|IG)\\\\b\")] | all) and (.broader_agency_research_shows as $b | ($b.withheld_unsourced_lower_bound == true) as $lb | ((._meta.degraded == true) or ($b.status == \"degraded\")) as $deg | (if ($b.withheld_unsourced | type) == \"number\" then (if $deg or $lb then $b.withheld_unsourced > 0 else $b.withheld_unsourced >= 0 end) else $b.withheld_unsourced == null and $lb end))",
+    "(.broader_agency_research_shows.pain_points | length) > 0 and ([.broader_agency_research_shows.pain_points[] | type == \"string\" and test(\"\\\\(Source: [^)]*(\\\\b(GAO|OIG|IG)\\\\b|\\\\b([a-z0-9-]+\\\\.)*(gao\\\\.gov|oversight\\\\.gov|vaoig\\\\.gov|oig\\\\.[a-z0-9-]+\\\\.gov)\\\\b)\")] | all) and (.broader_agency_research_shows as $b | ($b.withheld_unsourced_lower_bound == true) as $lb | ((._meta.degraded == true) or ($b.status == \"unavailable\") or ($b.legacy_read_failed == true)) as $deg | (if ($b.withheld_unsourced | type) == \"number\" then (if $deg or $lb then $b.withheld_unsourced > 0 else $b.withheld_unsourced >= 0 end) else $b.withheld_unsourced == null and $deg end))",
     "(.what_that_suggests_you_emphasize.bullets | length) > 0 and ([.what_that_suggests_you_emphasize.bullets[] | type == \"string\" and test(\"not a buyer fact\")] | all)"
    ]
   },
