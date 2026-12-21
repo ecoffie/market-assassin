@@ -309,17 +309,52 @@ export function codexStatus(reviews: PullReview[], login: string | null | undefi
 // durable signal. A review handed to a person or another model by label (`next:max`) is not read here.
 
 /**
- * A comment that asks Codex for a review. Text in a fenced block or an inline code span (any number of backticks) is
- * quoted, not asked, and `@codex` must be followed by `review` on the same line, as Codex itself reads it.
+ * The text of a Markdown comment with code removed, as CommonMark reads it: fenced blocks (``` or ~~~, closed by a fence
+ * of the same character at least as long) and inline spans (a run of N backticks closed by the next run of exactly N
+ * in the same paragraph; an unmatched run is literal).
  */
-export function isCodexReviewRequest(body: string): boolean {
-  const unquoted = body
-    .replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\1[ \t]*$/gm, '')
-    .replace(/(`+)[^`]*?\1/g, '');
-  return /(^|[^\w@])@codex[ \t]+review\b/i.test(unquoted);
+export function withoutCode(body: string): string {
+  const kept: string[] = [];
+  let fence: { ch: string; len: number } | null = null;
+  for (const line of body.split('\n')) {
+    const m = line.match(/^[ \t]{0,3}(`{3,}|~{3,})/);
+    if (fence) {
+      if (m && m[1]![0] === fence.ch && m[1]!.length >= fence.len && line.trim() === m[1]) fence = null;
+      continue;
+    }
+    if (m) { fence = { ch: m[1]![0]!, len: m[1]!.length }; continue; }
+    kept.push(line);
+  }
+  return kept.join('\n').split(/\n[ \t]*\n/).map((para) => {
+    let out = '';
+    let i = 0;
+    while (i < para.length) {
+      if (para[i] !== '`') { out += para[i]; i++; continue; }
+      let n = 0;
+      while (para[i + n] === '`') n++;
+      let j = i + n;
+      let close = -1;
+      while (j < para.length) {
+        if (para[j] !== '`') { j++; continue; }
+        let k = 0;
+        while (para[j + k] === '`') k++;
+        if (k === n) { close = j; break; }
+        j += k;
+      }
+      if (close < 0) { out += '`'.repeat(n); i += n; continue; }
+      out += ' ';
+      i = close + n;
+    }
+    return out;
+  }).join('\n\n');
 }
 
-type SummaryState = { kind: 'not_summary' } | { kind: 'unreadable' } | { kind: 'read'; status: string; commitSha: string | null; securityRunning: string | null };
+/** A comment that asks Codex for a review: `@codex review` on one line, outside code. */
+export function isCodexReviewRequest(body: string): boolean {
+  return /(^|[^\w@])@codex[ \t]+review\b/i.test(withoutCode(body));
+}
+
+type SummaryState = { kind: 'not_summary' } | { kind: 'unreadable' } | { kind: 'read'; status: string; commitSha: string | null; securityRunning: string | null; securitySha: string | null };
 
 /** Codex's native summary comment, read. A summary whose state cannot be read is `unreadable`, never finished. */
 function codexSummary(body: string): SummaryState {
@@ -331,8 +366,9 @@ function codexSummary(body: string): SummaryState {
   const code = parsed?.code_review;
   if (!code || typeof code.status !== 'string') return { kind: 'unreadable' };
   const sec = parsed.security_review;
-  const securityRunning = sec && typeof sec.commit_sha === 'string' && sec.status !== 'completed' ? String(sec.status ?? 'unknown') : null;
-  return { kind: 'read', status: code.status, commitSha: typeof code.commit_sha === 'string' ? code.commit_sha.toLowerCase() : null, securityRunning };
+  const securitySha = sec && typeof sec.commit_sha === 'string' ? sec.commit_sha.toLowerCase() : null;
+  const securityRunning = securitySha && sec!.status !== 'completed' ? String(sec!.status ?? 'unknown') : null;
+  return { kind: 'read', status: code.status, commitSha: typeof code.commit_sha === 'string' ? code.commit_sha.toLowerCase() : null, securityRunning, securitySha };
 }
 
 /** True when this Codex item is a finished review of exactly `headSha`. */
@@ -340,7 +376,7 @@ function finishedReviewOf(r: PullReview, headSha: string): boolean {
   const head = headSha.toLowerCase();
   const body = r.body ?? '';
   const summary = codexSummary(body);
-  if (summary.kind === 'read') return summary.status === 'completed' && !summary.securityRunning && summary.commitSha === head;
+  if (summary.kind === 'read') return summary.status === 'completed' && summary.commitSha === head && !(summary.securityRunning && summary.securitySha === head);
   if (summary.kind === 'unreadable') return false;
   if (r.commitId) return r.commitId.toLowerCase() === head; // a Codex PR review or inline comment on the head
   const receipt = body.match(/Reviewed commit:\**\s*`?([0-9a-f]{7,40})`?/i);
@@ -361,14 +397,16 @@ export function unfinishedReview(reviews: PullReview[], headSha: string, login: 
   const short = headSha.slice(0, 9);
   const codexItems = reviews.filter((r) => isCodexActor(r, who));
   for (const r of codexItems) {
+    // An item about another commit (a new push since) is not about this head and must not wedge it, as in codexStatus.
+    // Same trust caveat as codexStatus: a shared account can edit a body to name another commit; this is a tripwire.
+    if (r.commitId ? r.commitId.toLowerCase() !== headSha.toLowerCase() : namesOnlyOtherShas(r.body ?? '', headSha)) continue;
+    // Trust before reading the body: an edit by someone else (marker removed, status changed) fails closed.
+    if (!codexEditTrusted(r, who)) return `a ${who} item on ${short} was edited by someone else or its edit history could not be read`;
     const summary = codexSummary(r.body ?? '');
     if (summary.kind === 'not_summary') continue;
-    // A summary about another commit (a new push since) is not about this head and must not wedge it, as in codexStatus.
-    if (namesOnlyOtherShas(r.body ?? '', headSha)) continue;
-    if (!codexEditTrusted(r, who)) return `the ${who} review summary was edited by someone else or its edit history could not be read (${short})`;
     if (summary.kind === 'unreadable') return `the ${who} review summary cannot be read, so the review is not known to be finished (${short})`;
     if (summary.status !== 'completed') return `a requested ${who} review is still running (status ${summary.status}) on ${short}`;
-    if (summary.securityRunning) return `a ${who} security review is still running (status ${summary.securityRunning}) on ${short}`;
+    if (summary.securityRunning && summary.securitySha === headSha.toLowerCase()) return `a ${who} security review is still running (status ${summary.securityRunning}) on ${short}`;
   }
   const lastRequest = reviews.filter((r) => !isCodexActor(r, who) && isCodexReviewRequest(r.body ?? '')).map((r) => r.submittedAt).sort().at(-1);
   if (!lastRequest) return null;
