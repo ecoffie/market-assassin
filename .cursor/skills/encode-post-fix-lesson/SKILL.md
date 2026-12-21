@@ -1,6 +1,6 @@
 ---
 name: encode-post-fix-lesson
-description: After a verified fix, records the failure class, points at the gold master, adds or links a red/green regression, updates the smallest durable skill or instruction, removes stale prose, and stops at the authorization boundary. Use when a fix would otherwise become another chat-only lesson, or for a read-only lesson-encoding checkpoint from current main.
+description: After a verified fix, records the failure class, points at the gold master, adds or links a red/green regression, updates the smallest durable skill or instruction only when the regression cannot carry the lesson, removes stale prose, and stops at the authorization boundary. Use when a fix would otherwise become another chat-only lesson, or for a read-only lesson-encoding checkpoint from current main.
 disable-model-invocation: true
 ---
 

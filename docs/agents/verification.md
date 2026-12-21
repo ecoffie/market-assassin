@@ -9,8 +9,8 @@ The concrete "it works" evidence, centralized so skills/agents stop re-deriving 
 
 **Standard of proof.** Two canonical verification skills, and no competing framework. Customer behavior and engineering
 changes: Mindy Verification (`.cursor/skills/mindy-verification/SKILL.md`). Any claim derived from a solicitation or
-notice: Notice Verify (the org `notice-verify` skill; no copy of the skill file is in this repo yet, and its deterministic
-checker is in review in #3553). Notice Verify grounds each claim in the source text, keeps stated requirements apart from
+notice: Notice Verify (the org `notice-verify` skill; procedure, deterministic checker and frozen fixtures in
+`docs/benchmarks/notice-verify/README.md`). Notice Verify grounds each claim in the source text, keeps stated requirements apart from
 interpretation, reports missing information as missing, and keeps a failing case as a fixture. Both share these rules:
 
 - Green CI is not proof of a customer outcome, and code correctness is reported apart from the customer outcome.

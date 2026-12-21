@@ -71,6 +71,8 @@ describe('conflicting guidance stays out', () => {
     ['docs/agents/verification.md', /live in one shot/],
     ['docs/strategy/CLAUDE.md', /Build and deploy to Vercel/],
     ['.cursor/rules/ship-after-fix.mdc', /verify production by grepping/],
+    ['docs/agents/engineering-workflow.md', /in review in #3553/],
+    ['docs/agents/verification.md', /in review in #3553/],
     ['.cursor/skills/encode-post-fix-lesson/SKILL.md', /4\. Update the smallest durable instruction or skill\./],
   ])('%s does not say %s', (file, banned) => {
     expect(read(file)).not.toMatch(banned);
