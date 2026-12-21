@@ -477,6 +477,36 @@ describe('Reviewer A/B verdict headers', () => {
     expect(gate({ files, reviews: [reviewerA(), editedPass, fresh] }).pass).toBe(true);
   });
 
+  // Codex on #3468 (P2): a fresh PASS posted BEFORE an old comment was edited cleared the edited blocker,
+  // because the edited comment kept its first-posted time. The fresh verdict must postdate the edit.
+  it('an edit made after the reviewer\'s newest verdict still blocks until a verdict newer than the edit', () => {
+    const files = ['package.json'];
+    const editedLater = reviewerB('PASS', { submittedAt: '2024-12-01T01:00:00Z', lastEditedAt: '2024-12-01T03:00:00Z' });
+    const freshBeforeEdit = reviewerB('PASS', { submittedAt: '2024-12-01T02:00:00Z' });
+    const blocked = gate({ files, reviews: [reviewerA(), editedLater, freshBeforeEdit] });
+    expect(blocked.pass).toBe(false);
+    expect(blocked.summary).toMatch(/PASS was edited after posting/);
+    const freshAfterEdit = reviewerB('PASS', { submittedAt: '2024-12-01T04:00:00Z' });
+    expect(gate({ files, reviews: [reviewerA(), editedLater, freshBeforeEdit, freshAfterEdit] }).pass).toBe(true);
+  });
+
+  // Codex on #3468 (P2): an unplaced reviewer's fresh PASS was dropped, so its own earlier FAIL kept blocking
+  // even after two known families passed. The PASS replaces that reviewer's FAIL but still earns no family credit.
+  it('an unplaced reviewer\'s fresh PASS replaces its own earlier FAIL without counting as a family', () => {
+    const files = ['package.json'];
+    const maxFail = reviewer({ text: `## Reviewer B (Max) — FAIL @${HEAD}`, login: 'cursor[bot]', userType: 'Bot', submittedAt: '2024-12-01T01:00:00Z' });
+    const maxPass = reviewer({ text: `## Reviewer B (Max) — PASS @${HEAD}`, login: 'cursor[bot]', userType: 'Bot', submittedAt: '2024-12-01T02:00:00Z' });
+    expect(gate({ files, reviews: [reviewerA(), codex(), maxFail] }).pass).toBe(false);
+    expect(gate({ files, reviews: [reviewerA(), codex(), maxFail, maxPass] }).pass).toBe(true);
+    // Still no credit: one known family plus the unplaced PASS is not two families.
+    const alone = gate({ files, reviews: [reviewerA(), maxFail, maxPass] });
+    expect(alone.pass).toBe(false);
+    expect(alone.summary).toMatch(/Reviewer B \(Max\) names no single model family/);
+    // A FAIL after the PASS blocks again.
+    const maxFailAgain = { ...maxFail, submittedAt: '2024-12-01T03:00:00Z' };
+    expect(gate({ files, reviews: [reviewerA(), codex(), maxFail, maxPass, maxFailAgain] }).pass).toBe(false);
+  });
+
   it('a Claude Shipping report from cursor[bot] is not a reviewer verdict', () => {
     const shipping = reviewer({ text: `## poteto Shipping (Claude Sonnet 5.5) — PASS @${HEAD}`, login: 'cursor[bot]', userType: 'Bot' });
     expect(gate({ files: ['package.json'], reviews: [reviewerA(), shipping] }).pass).toBe(false);

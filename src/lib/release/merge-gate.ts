@@ -38,7 +38,7 @@ export interface PullReview {
   state: string;
   /** The commit a review was submitted on. Null for a pull-request conversation comment. */
   commitId: string | null;
-  /** When the bot created the review or comment. Ordering uses this, never an edit time. */
+  /** When the bot created the review or comment. Ordering uses this; only an edited (so blocking) verdict is dated by its edit instead. */
   submittedAt: string;
   body?: string | null;
   /** GitHub user.type. Codex counts only when this is Bot. */
@@ -369,6 +369,8 @@ export interface ReviewerVerdict {
   edited?: boolean;
   /** The model description from the header, kept so an unplaced reviewer's FAIL can name itself. */
   description: string;
+  /** A PASS from a reviewer whose family cannot be placed: it replaces that reviewer's earlier verdict, but earns no family credit. */
+  noCredit?: boolean;
 }
 
 const VERDICT = '(PASS WITH NITS|PASS|FAIL|NEEDS CHANGES)';
@@ -451,7 +453,8 @@ function strictHeaderVerdict(line: string, headSha: string): { role: 'A' | 'B'; 
  * An edited PASS never counts and, because the edit may have turned a FAIL into it, it blocks (`edited`) until the
  * same reviewer posts a fresh verdict; post a new comment instead of editing. A reviewer whose family cannot be placed
  * gets no PASS credit (named in `unplaced`), but its FAIL is kept with family 'unknown': an accepted account's
- * objection never disappears over a header the gate cannot read.
+ * objection never disappears over a header the gate cannot read. Its PASS is kept too (`noCredit`), so a re-review
+ * replaces its own earlier FAIL. An edited blocker is dated by its edit, so only a verdict posted after it clears it.
  */
 export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { verdicts: ReviewerVerdict[]; unplaced: string[] } {
   const verdicts: ReviewerVerdict[] = [];
@@ -466,8 +469,11 @@ export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { ve
     const family = modelFamilyOf(parsed.description);
     if (family === 'excluded') continue;
     const edited = parsed.verdict === 'PASS' && !!(r.lastEditedAt || r.editUnchecked);
-    if (family === 'unknown' && parsed.verdict === 'PASS' && !edited) { unplaced.push(`Reviewer ${parsed.role} (${parsed.description.trim()})`); continue; }
-    verdicts.push({ role: parsed.role, family, verdict: edited ? 'FAIL' : parsed.verdict, login: r.login, at: r.submittedAt, ...(edited ? { edited: true } : {}), description: parsed.description.trim() });
+    const noCredit = family === 'unknown' && parsed.verdict === 'PASS' && !edited;
+    if (noCredit) unplaced.push(`Reviewer ${parsed.role} (${parsed.description.trim()})`);
+    // An edited blocker is ordered by its edit time, so only a verdict posted AFTER the edit replaces it.
+    const at = edited && r.lastEditedAt && r.lastEditedAt > r.submittedAt ? r.lastEditedAt : r.submittedAt;
+    verdicts.push({ role: parsed.role, family, verdict: edited ? 'FAIL' : parsed.verdict, login: r.login, at, ...(edited ? { edited: true } : {}), ...(noCredit ? { noCredit: true } : {}), description: parsed.description.trim() });
   }
   return { verdicts, unplaced };
 }
@@ -501,7 +507,7 @@ export function crossFamilyApproval(reviews: PullReview[], headSha: string, opts
   const passing = new Set<ModelFamily>();
   const sameAsAuthor = new Set<ModelFamily>();
   for (const v of newest.values()) {
-    if (v.verdict !== 'PASS') continue;
+    if (v.verdict !== 'PASS' || v.noCredit) continue;
     if (authors.has(v.family)) sameAsAuthor.add(v.family); else passing.add(v.family);
   }
   if (codex.state === 'pass') { if (authors.has('gpt')) sameAsAuthor.add('gpt'); else passing.add('gpt'); }
