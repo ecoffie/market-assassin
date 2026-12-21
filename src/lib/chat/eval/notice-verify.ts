@@ -406,12 +406,25 @@ const isCount = (v: unknown): boolean => typeof v === 'number' && Number.isFinit
 function reportsBothCounts(raw: unknown): boolean {
   if (!raw || typeof raw !== 'object') return false;
   const r = raw as Record<string, unknown>;
-  if ('input_tokens' in r || 'output_tokens' in r) return isCount(r.input_tokens) && isCount(r.output_tokens);
-  return isCount(r.prompt_tokens) && isCount(r.completion_tokens);
+  // Either complete pair counts, so an adapter that carries both shapes (one of them undefined) is still priced.
+  return (isCount(r.prompt_tokens) && isCount(r.completion_tokens)) || (isCount(r.input_tokens) && isCount(r.output_tokens));
+}
+
+/**
+ * The usage to normalize. `normalizeUsage` reads the Anthropic shape whenever an `input_tokens`/`output_tokens` KEY
+ * exists, even an undefined one, so a complete prompt/completion pair next to an empty Anthropic key would be read as
+ * zero. Keep only the complete shape.
+ */
+function completeShape(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const r = raw as Record<string, unknown>;
+  if (isCount(r.input_tokens) && isCount(r.output_tokens)) return raw;
+  if (!isCount(r.prompt_tokens) || !isCount(r.completion_tokens)) return raw;
+  return Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'input_tokens' && k !== 'output_tokens'));
 }
 
 function resolveCostUsd(resp: NoticeModelResponse): number | null {
-  const u = normalizeUsage(resp.usage);
+  const u = normalizeUsage(completeShape(resp.usage));
   const measured = measuredTokens(u);
   // A reported cost counts when it is positive, or zero on a call that measured tokens. A $0 with no tokens is unknown.
   if (resp.costUsd != null && Number.isFinite(resp.costUsd) && resp.costUsd >= 0 && (resp.costUsd > 0 || measured)) {

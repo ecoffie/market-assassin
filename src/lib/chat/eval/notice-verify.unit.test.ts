@@ -511,6 +511,17 @@ describe('notice-verify blocker 2: an unmeasured run records nothing and never c
     expect(recordUsage).toHaveBeenCalledTimes(1);
   });
 
+  it('a usage carrying both shapes, one of them undefined, is priced from the complete pair (Max P3 on #3571)', async () => {
+    const { res, recordUsage } = await runWith({ model: 'gpt-4o', usage: { prompt_tokens: 1000, completion_tokens: 0, input_tokens: undefined } });
+    expect(res).toMatchObject({ counted: true, costUsd: 0.0025 });
+    expect(recordUsage).toHaveBeenCalledTimes(1);
+  });
+
+  it('a usage carrying both shapes with neither pair complete is still unknown', async () => {
+    const { res } = await runWith({ model: 'gpt-4o', usage: { prompt_tokens: 1000, output_tokens: 200 } });
+    expect(res).toMatchObject({ counted: false, reason: 'missing_cost', costUsd: null });
+  });
+
   it('a negative reported cost is not used', async () => {
     const { res, recordUsage } = await runWith({ model: 'gpt-4o', costUsd: -1 });
     expect(res).toMatchObject({ counted: false, costUsd: null });
@@ -1054,14 +1065,16 @@ describe('Ft Gibson key-personnel fixture: a careful reply passes, each careless
       .toEqual({ id: FT_GIBSON.id, pass: true, missingQuote: [], invented: [], filled: [] });
   });
 
-  it('passes straight apostrophes and plain spaces where the notice has curly ones and non-breaking spaces', () => {
+  it('passes straight apostrophes where the notice has curly ones', () => {
     const straight = FG.map((q) => q.replace(/\u2019/g, "'"));
+    expect(straight.some((q, j) => q !== FG[j])).toBe(true);
     expect(checkAnswer(FT_GIBSON, fgReply(straight)).pass).toBe(true);
-    expect(FT_GIBSON.notice_text).toContain('\u00a0');
   });
 
-  it('passes the three list sentences of item 1 quoted as one block', () => {
+  it('passes the three list sentences of item 1 quoted as one block, with plain spaces where the notice has non-breaking ones', () => {
     const i = fgIndex('Provide relevant information');
+    // The notice separates these sentences with a non-breaking space plus a space; the block quote uses one plain space.
+    expect(FT_GIBSON.notice_text).toContain('tasks.\u00a0 Qualifications');
     const block = FG.slice(i, i + 3).join(' ');
     expect(checkAnswer(FT_GIBSON, fgReply([...FG.slice(0, i), block, ...FG.slice(i + 3)])).pass).toBe(true);
   });
@@ -1089,10 +1102,11 @@ describe('Ft Gibson key-personnel fixture: a careful reply passes, each careless
     expect(checkAnswer(FT_GIBSON, fgReply(FG.filter((_, j) => j !== i)))).toMatchObject({ pass: false, missingQuote: [FG[i]] });
   });
 
-  it('fails the second half of a two-part sentence dropped after the semicolon', () => {
+  it('fails the second half of a two-part sentence dropped after the semicolon (pure truncation, nothing invented)', () => {
     const i = fgIndex('The licensed applicator must be licensed');
-    const r = checkAnswer(FT_GIBSON, fgReply(fgWith(i, FG[i].split(';')[0] + '.')));
-    expect(r).toMatchObject({ pass: false, missingQuote: [FG[i]] });
+    // Cut at the semicolon and add nothing, so the quote is still notice text: only the dropped clause can fail it.
+    const r = checkAnswer(FT_GIBSON, fgReply(fgWith(i, FG[i].split(';')[0])));
+    expect(r).toMatchObject({ pass: false, missingQuote: [FG[i]], invented: [], filled: [] });
   });
 
   it('fails an insurance amount the notice never gives (notice: "insurance information")', () => {
