@@ -264,7 +264,7 @@ function runAsync(args: string[]): Promise<{ code: number | null; out: string }>
 
 describe('scripts/eval/notice-verify.mts: a reply cut off at the output limit', () => {
   let server: Server;
-  let reply: { content: string; finish_reason: string; completion_tokens: number };
+  let reply: { content: string | null; finish_reason: string; completion_tokens: number };
   const seen: Array<{ max_tokens: number }> = [];
   let base = '';
 
@@ -307,6 +307,19 @@ describe('scripts/eval/notice-verify.mts: a reply cut off at the output limit', 
     expect(r.out).toMatch(/fake\/reasoner\t\S+\tERROR\t0\.00\d+\tcut off at the output limit \(4000 tokens\) with no reply/);
     expect(r.out).not.toMatch(/empty response/);
     expect(r.out).not.toMatch(/\tno reply$/m);
+  }, 120_000);
+
+  it('reports null content at the limit the same way, and keeps the real tokens and cost in the saved row and the usage log', async () => {
+    reply = { content: null, finish_reason: 'length', completion_tokens: 4000 };
+    const out = join(tmp, 'out-null-cut');
+    const r = await runAsync(['--fixtures', fixtures, '--job', 'bakeoff', '--models', specFile(), '--out', out]);
+    expect(r.out).toMatch(/fake\/reasoner\t\S+\tERROR\t0\.00\d+\tcut off at the output limit \(4000 tokens\) with no reply/);
+    expect(r.out).not.toMatch(/cost unknown/);
+    const saved = JSON.parse(readFileSync(join(out, 'bakeoff', 'fake_reasoner', `${WINHALL.id}.json`), 'utf8'));
+    expect(saved).toMatchObject({ pass: null, input_tokens: 663, output_tokens: 4000, reply: '' });
+    expect(saved.cost_usd).toBeGreaterThan(0);
+    expect(existsSync(join(out, 'bakeoff', 'fake_reasoner', 'replies', `${WINHALL.id}.json`))).toBe(false);
+    expect(readFileSync(join(out, 'llm_usage_log.jsonl'), 'utf8')).toMatch(/"completion_tokens":4000/);
   }, 120_000);
 
   it("uses the model's own max_tokens and names that limit", async () => {
