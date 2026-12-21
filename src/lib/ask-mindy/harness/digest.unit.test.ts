@@ -341,6 +341,9 @@ describe('work states and trade codes are compared whole (Codex review of #3544)
     expect(low.places).toEqual([]);
     expect(placeFitOf({ piid: 'W91151X', popCity: 'Killeen' }, low)).toBe(true);
     expect(placeFitOf({ piid: 'W91151X', awardingOffice: 'KILLEEN HVAC OFFICE', popCity: 'Austin' }, low)).toBe(false);
+    const nasa = digestFocus('give me an action plan for nasa kennedy space center fire protection services');
+    expect(placeFitOf({ piid: '80MSFC24X', popCity: 'Marshall Space Flight Center', popState: 'AL' }, nasa)).toBe(false);
+    expect(placeFitOf({ piid: '80KSC024X', popCity: 'Kennedy Space Center', popState: 'FL' }, nasa)).toBe(true);
   });
 
   it('a buying office\'s codes in top_naics[] count for trade fit', () => {

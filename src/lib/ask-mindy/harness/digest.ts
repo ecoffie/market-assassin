@@ -269,7 +269,8 @@ export function placeFitOf(row: Row, focus: DigestFocus): boolean {
     // A lower-case question with no state ("hvac work in killeen") names its place only in plain words: they count
     // where the work is done, never in an office name, where a trade or agency word would also match (Neon nit).
     const work = workPlaces(row);
-    return focus.words.some((w) => hasWord(work, w));
+    // Office-kind words (space, center) are never place evidence, here either (Codex review of #3555).
+    return focus.words.some((w) => !NOT_PLACE.has(w) && hasWord(work, w));
   }
   const text = `${workPlaces(row)} ${officeText(row)}`;
   return places.some((w) => hasWord(text, w)) || focus.states.some((st) => states.has(st));
