@@ -327,6 +327,8 @@ const sameMoney = (a: number | null, b: number | null) => a != null && b != null
  *   - a DoD CORRECTION naming `piid` is applied: a corrected contract number brings back the original award under the
  *     correct number, and every correction is attached to its award as `corrections` (text verbatim, with its date).
  */
+// branch-tests-ok: every branch here is exercised by lookup-defects.unit.test.ts, lookup-match.unit.test.ts,
+// lookup-piid-shapes.unit.test.ts and lookup.pglite.unit.test.ts (no file named lookup.unit.test.ts).
 export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | null, piid: string, limit = 10): Promise<AnnouncedLookup> {
   if (!source) return { state: 'unavailable', reason: 'not_configured' };
   const candidates = contractNumberCandidates(piid);
