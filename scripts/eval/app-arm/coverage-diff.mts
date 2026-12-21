@@ -32,8 +32,15 @@ const ID = /(?<![A-Za-z0-9_-])(?=[A-Z0-9_-]*\d[A-Z0-9_-]*\d[A-Z0-9_-]*\d)(?=[A-Z
 const NOT_RECORD = /^(?:GAO|FR|NIST|ISO|IEC|FAR|DFARS|MIL|FIPS|SP|NFPA|ASTM|ANSI|IEEE|UFC|OSHA|PL|HR|EO|OMB)-/;
 const norm = (s: string) => s.replace(/[-_]/g, '').toUpperCase();
 
+/**
+ * USAspending's long award key (CONT_IDV_W9115123D0003_9700, CONT_AWD_<order>_<agency>_<vehicle>_<agency>) is the same
+ * contract as its own number: counted once, as that number (step 13: 80KSC022DA002 was named in the answer but its
+ * CONT_IDV form counted as not used).
+ */
+export const contractOfKey = (text: string) => text.replace(/CONT_(?:AWD|IDV)_([A-Z0-9-]+?)_[0-9A-Z]{4}(?:_[A-Z0-9-]+?_[0-9A-Z]{4})?(?![A-Z0-9])/g, '$1');
+
 export function recordIds(text: string): string[] {
-  return [...new Set((text.match(ID) ?? []).filter((x) => !NOT_RECORD.test(x)).map(norm))];
+  return [...new Set((contractOfKey(text).match(ID) ?? []).filter((x) => !NOT_RECORD.test(x)).map(norm))];
 }
 
 export type IdFate = { id: string; fate: 'in_both_answers' | 'retrieved_not_written' | 'never_retrieved' | 'unknown_truncated' };

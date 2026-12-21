@@ -27,12 +27,15 @@
  *     40+ rows, events 9 months ahead, the leaned-on award opened (digest.ts searchArgsMethod).
  *   - leads (priority 3): once, before the plan is final, buying offices that this turn's records tie to the
  *     customer's place and that no search used yet are searched by code (digest.ts officeLeads).
+ *   - key_records (step 13 follow-up): before the final step, the records that match the customer's place and trade but
+ *     are not in the draft go to the writer in the evidence-ledger shape: use each in a move or say in one line why
+ *     not; no tool calls (digest.ts keyRecords).
  */
 import { extractIds } from '@/lib/chat/eval/grade';
 import type { Req, ToolCallEvidence } from './requirements';
 
-export type HarnessFeature = 'history_strict' | 'widen_thin' | 'ledger' | 'open_fit' | 'judgment' | 'digest' | 'search_args' | 'leads';
-export const HARNESS_FEATURES: readonly HarnessFeature[] = ['history_strict', 'widen_thin', 'ledger', 'open_fit', 'judgment', 'digest', 'search_args', 'leads'];
+export type HarnessFeature = 'history_strict' | 'widen_thin' | 'ledger' | 'open_fit' | 'judgment' | 'digest' | 'search_args' | 'leads' | 'key_records';
+export const HARNESS_FEATURES: readonly HarnessFeature[] = ['history_strict', 'widen_thin', 'ledger', 'open_fit', 'judgment', 'digest', 'search_args', 'leads', 'key_records'];
 
 type Env = Record<string, string | undefined>;
 

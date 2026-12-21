@@ -196,7 +196,24 @@ export function placeFitOf(row: Row, focus: DigestFocus): boolean {
 
 /** The buying office code of a federal contract number: its first six characters (W91151, FA3016, 36C248, 80KSC0). */
 export function officeOf(compactId: string): string | null {
-  return /^[A-Z0-9]{6}\d{2}[A-Z]/.test(compactId) ? compactId.slice(0, 6) : null;
+  // An office code has a letter; a date run together ("20261220T...") is never an office (step 13, AP2 "202612").
+  return /^[A-Z0-9]{6}\d{2}[A-Z]/.test(compactId) && /[A-Z]/.test(compactId.slice(0, 6)) ? compactId.slice(0, 6) : null;
+}
+
+/** What the work is, in a row: its title, description and NAICS / PSC fields. */
+const tradeText = (row: Row) => fields(row).filter(([k]) => !SKIP.test(k) && (/(desc|title|requirement|subject|naics|psc|product_?service)/i.test(k) || kindOf(k)?.kind === 'title')).map(([, v]) => v).join(' ');
+
+/**
+ * The row is the customer's trade: a code the question names, or a question word in what the work is that is not a
+ * place word for this row ("fire" in "FIRE PROTECTION SERVICES"; "Kennedy" where the work is done is place, not trade).
+ * A launch traffic-control order at Kennedy is not a fire-protection record (step 13, AP7).
+ */
+export function tradeFitOf(row: Row, focus: DigestFocus): boolean {
+  const json = JSON.stringify(row).toUpperCase();
+  if (focus.codes.some((c) => json.includes(c))) return true;
+  const where = `${workPlaces(row)} ${officeText(row)}`;
+  const what = tradeText(row);
+  return focus.words.some((w) => hasWord(what, w) && !hasWord(where, w));
 }
 
 interface DigestRow { id: string; line: string; score: number; office: string | null; order: number; placeFit: boolean }
@@ -309,11 +326,14 @@ export function officeLeads(
   for (const c of calls) if (!c.is_error) walk(c.args, '', 0);
   const used = (office: string) => searched.some((v) => v.startsWith(office));
   const count = new Map<string, OfficeLead>();
-  const add = (office: string, example: string) => {
+  const trade = new Set<string>();
+  let anyTrade = false;
+  const add = (office: string, example: string, tradeFit: boolean) => {
     if (used(office)) return;
     const e = count.get(office) ?? { office, records: 0, example };
     e.records++;
     count.set(office, e);
+    if (tradeFit) trade.add(office);
   };
   for (const c of calls) {
     if (c.is_error) continue;
@@ -321,15 +341,58 @@ export function officeLeads(
     try { data = JSON.parse(c.result_excerpt); } catch { continue; }
     recordRows(data).forEach((r, i) => {
       const d = digestRow(r, i, focus);
-      const codes = fields(r).filter(([k, v]) => OFFICE_FIELD.test(k) && /^[A-Z0-9]{6}$/i.test(v) && /\d/.test(v)).map(([, v]) => v.toUpperCase());
+      const codes = fields(r).filter(([k, v]) => OFFICE_FIELD.test(k) && /^[A-Z0-9]{6}$/i.test(v) && /\d/.test(v) && /[A-Z]/i.test(v)).map(([, v]) => v.toUpperCase());
       // A row with no record number (an office with no example award) is judged by the same work-place rule.
       const fit = d ? d.placeFit : placeFitOf(r, focus);
       if (!fit) return;
       const offices = new Set([...(d?.office ? [d.office] : []), ...codes]);
-      for (const o of offices) add(o, d?.id ?? o);
+      const tf = tradeFitOf(r, focus);
+      if (tf) anyTrade = true;
+      for (const o of offices) add(o, d?.id ?? o, tf);
     });
   }
-  return [...count.values()].sort((a, b) => b.records - a.records || a.office.localeCompare(b.office)).slice(0, max);
+  // When the results show the trade at all, an office is a lead only if one of its records here is the trade
+  // (step 13, AP7: 80NSSC / 80MSFC and a $4K launch traffic-control vendor were leads for a fire-protection plan).
+  return [...count.values()].filter((l) => !anyTrade || trade.has(l.office)).sort((a, b) => b.records - a.records || a.office.localeCompare(b.office)).slice(0, max);
+}
+
+/** A record the draft leaves out, in the shape of the evidence ledger (features.ts LedgerItem). */
+export interface KeyRecord { id: string; tool: string; context: string; score: number }
+export const KEY_RECORDS_MAX = 5;
+
+/**
+ * Key records (feature key_records): the records this turn's results hold that match the customer's place and trade
+ * but are not in the draft, best fit first. In step 13 (Dec 21), the digest and leads raised retrieval (Fable's cited
+ * records never retrieved 18 -> 12) but use stayed flat (5 -> 6): at Fort Hood the plan named W91151 and W9126G and
+ * their contacts but none of the awards behind them. A record the draft already names (either its short number or the
+ * long IDV form) is used.
+ */
+export function keyRecords(
+  draft: string,
+  calls: ReadonlyArray<{ tool: string; result_excerpt: string; is_error?: boolean }>,
+  focus: DigestFocus,
+  max = KEY_RECORDS_MAX,
+): KeyRecord[] {
+  const cited = draft.replace(/[-_\s]/g, '').toUpperCase();
+  const best = new Map<string, KeyRecord & { order: number }>();
+  let order = 0;
+  for (const c of calls) {
+    if (c.is_error) continue;
+    let data: unknown;
+    try { data = JSON.parse(c.result_excerpt); } catch { continue; }
+    recordRows(data).forEach((r, i) => {
+      const d = digestRow(r, i, focus);
+      if (!d || !d.placeFit || !tradeFitOf(r, focus)) return;
+      const k = d.id.replace(/[-_]/g, '').toUpperCase();
+      if (cited.includes(k)) return;
+      const cur = best.get(k);
+      const context = d.line.slice(d.line.indexOf(' | ') + 3);
+      if (!cur) best.set(k, { id: d.id, tool: c.tool, context, score: d.score, order: order++ });
+      else if (d.score > cur.score) Object.assign(cur, { tool: c.tool, context, score: d.score });
+    });
+  }
+  return [...best.values()].sort((a, b) => b.score - a.score || a.order - b.order).slice(0, max)
+    .map(({ id, tool, context, score }) => ({ id, tool, context, score }));
 }
 
 /** The one continuation that sends the model to the leads it found, in the shape of the other harness steps. */

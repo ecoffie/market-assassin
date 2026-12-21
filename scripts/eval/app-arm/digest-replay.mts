@@ -19,12 +19,15 @@
  * office code (first six characters) is one of the two office leads the harness would send the candidate to from its
  * own saved results. Approximation: the harness checks once, at the first draft, and sees the real arguments; saved
  * traces redact free-text arguments (piid_prefix included), so an office the candidate did search can still be named.
+ * Key records (feature `key_records`): for the same "retrieved, not used" records, whether the key-records check would
+ * have put them in front of the writer (from the candidate's saved answer and results), and how many other records it
+ * would have listed with them (the noise the writer has to dismiss).
  * A result cut in the saved trace is still digested from what was saved: its records past the cut are not counted.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { digestFocus, digestResult, officeLeads, officeOf } from '../../../src/lib/ask-mindy/harness/digest';
+import { digestFocus, digestResult, keyRecords, officeLeads, officeOf } from '../../../src/lib/ask-mindy/harness/digest';
 import { load, recordIds } from './coverage-diff.mjs';
 
 const norm = (s: string) => s.replace(/[-_]/g, '').toUpperCase();
@@ -55,7 +58,7 @@ function main(argv: string[]): number {
   const runs = arg('runs', '1,2,3').split(',').map(Number);
   const only = new Set(arg('only', '').split(',').filter(Boolean));
   const prompts: Array<{ id: string; prompt: string }> = JSON.parse(readFileSync(resolve(arg('prompts', 'docs/benchmarks/action-plan/prompts.json')), 'utf8')).prompts;
-  const totals = { pairs: 0, misses: 0, top: 0, listed: 0, omitted: 0, not_digested: 0, results: 0, digested: 0, added_chars: 0, original_chars: 0, never_retrieved: 0, never_truncated: 0, never_with_office: 0, never_office_led: 0 };
+  const totals = { pairs: 0, misses: 0, top: 0, listed: 0, omitted: 0, not_digested: 0, results: 0, digested: 0, added_chars: 0, original_chars: 0, never_retrieved: 0, never_truncated: 0, never_with_office: 0, never_office_led: 0, key_named: 0, key_listed: 0, key_other: 0 };
   const rows: unknown[] = [];
   const skipped: string[] = [];
   for (const p of prompts) {
@@ -85,6 +88,10 @@ function main(argv: string[]): number {
       if (!argv.includes('--json')) console.log(`${p.id}.r${run} office leads: ${leads.join(', ') || 'none'}; never-retrieved records from those offices: ${never.filter((id) => leads.includes(officeOf(id) ?? '')).join(', ') || 'none'}`);
       const used = new Set(recordIds(c.answer ?? ''));
       const misses = recordIds(r.answer ?? '').filter((id) => !used.has(id) && calls.some((x) => norm(x.result_excerpt!).includes(id)));
+      const key = keyRecords(c.answer ?? '', calls.map((x) => ({ tool: x.tool, result_excerpt: x.result_excerpt! })), digestFocus(p.prompt)).map((k) => norm(k.id));
+      const keyHits = misses.filter((id) => key.includes(id));
+      totals.key_listed += key.length; totals.key_named += keyHits.length; totals.key_other += key.length - keyHits.length;
+      if (!argv.includes('--json')) console.log(`${p.id}.r${run} key records: ${key.join(', ') || 'none'}; of the reference's unused records: ${keyHits.join(', ') || 'none'} (of ${misses.length})`);
       for (const id of misses) {
         totals.misses++;
         // The best place across every result that holds it (the model needs to see it once).
@@ -106,6 +113,7 @@ function main(argv: string[]): number {
   console.log(`Digested ${totals.digested} of ${totals.results} results; the digests add ${totals.added_chars.toLocaleString('en-US')} characters to ${totals.original_chars.toLocaleString('en-US')} (${totals.original_chars ? Math.round((100 * totals.added_chars) / totals.original_chars) : 0}%).`);
   if (totals.never_truncated) console.log(`Reference records not in the saved results of a pair whose results were cut in the trace (unknown, not counted below): ${totals.never_truncated}.`);
   console.log(`Leads: of ${totals.never_retrieved} reference records ${candidate} never retrieved, ${totals.never_with_office} carry a buying office code; ${totals.never_office_led} of those come from an office the leads step would send it to.`);
+  console.log(`Key records: the check would name ${totals.key_named} of the ${totals.misses} retrieved-but-unused reference records, listing ${totals.key_listed} records in all (${totals.key_other} the reference did not cite).`);
   if (skipped.length) console.log(`Skipped ${skipped.length} pair(s): ${skipped.join(', ')}`);
   return 0;
 }

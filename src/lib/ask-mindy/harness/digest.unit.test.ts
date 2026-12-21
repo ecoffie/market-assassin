@@ -3,7 +3,7 @@
  * sat deep inside a long Haiku result (Tampa VA 36C24823P0010 at 57%, Fort Hood W9115123D0003 at 67%).
  */
 import { describe, it, expect } from 'vitest';
-import { digestFocus, digestResult, officeLeads, officeOf, searchArgsMethod, workPlaces, DIGEST_FROM_CHARS, DIGEST_TOP_ROWS } from './digest';
+import { digestFocus, digestResult, keyRecords, officeLeads, officeOf, tradeFitOf, searchArgsMethod, workPlaces, DIGEST_FROM_CHARS, DIGEST_TOP_ROWS } from './digest';
 import { createHarness } from './index';
 
 const TAMPA_Q = 'Build me an action plan to win VA janitorial contracts in Tampa, Florida for my small cleaning company over the next 12 months.';
@@ -264,6 +264,53 @@ describe('officeLeads (feature leads)', () => {
     const fin = on.log.findIndex((e) => e.step === 'final');
     expect(fin === -1 || on.log.findIndex((e) => e.step === 'feature' && e.feature === 'leads') < fin).toBe(true);
     expect(run(createHarness(HOOD_Q)).some((m) => m.startsWith('Mindy lead check'))).toBe(false);
+  });
+});
+
+describe('step 13 defects (Dec 21 live check)', () => {
+  const KSC_Q = 'Give me a 90-day plan to win fire protection work at Kennedy Space Center, FL for my small business.';
+  const ksc = (piid: string, description: string, office: string) => ({ piid, description, awarding_office: office, pop_city: 'Kennedy Space Center', pop_state: 'FL', amount: 4000 });
+
+  it('a date run together is never an office code (AP2 "202612")', () => {
+    expect(officeOf('20261220T000000')).toBeNull();
+    expect(officeOf('202612200000Z1')).toBeNull();
+    expect(officeOf('36C24823P0010')).toBe('36C248');
+  });
+
+  it('when the results show the trade, an office is a lead only with a record of that trade (AP7)', () => {
+    const result = JSON.stringify({ awards: [ksc('80KSC026FA073', 'FIRE PROTECTION SERVICES', 'NASA KENNEDY'), ksc('80NSSC24P0101', 'LAUNCH TRAFFIC CONTROL', 'NASA SHARED SERVICES'), ksc('80MSFC25P0007', 'GROUNDS MAINTENANCE', 'NASA MARSHALL')] });
+    expect(officeLeads([{ tool: 'search_past_contracts', result_excerpt: result, args: {} }], digestFocus(KSC_Q)).map((l) => l.office)).toEqual(['80KSC0']);
+    expect(tradeFitOf(ksc('X', 'LAUNCH TRAFFIC CONTROL', 'NASA KENNEDY'), digestFocus(KSC_Q))).toBe(false);
+    expect(tradeFitOf(ksc('X', 'FIRE PROTECTION SERVICES', 'NASA KENNEDY'), digestFocus(KSC_Q))).toBe(true);
+  });
+});
+
+describe('keyRecords (feature key_records)', () => {
+  const Q = 'Give me an action plan to win barracks construction work at Fort Hood in Killeen, TX for my 8(a) firm.';
+  const rows = [award('W9115123D0003', 'Killeen'), award('W9115123D0005', 'Fort Hood'), award('W912DY25C0001', 'Huntsville', 'AL'), { ...award('W9115126CA011', 'Killeen'), description: 'LAUNDRY SERVICE' }];
+  const calls = [{ tool: 'search_past_contracts', result_excerpt: JSON.stringify({ awards: rows }) }];
+
+  it('lists place-and-trade records the draft leaves out, never one it names, one elsewhere or another trade', () => {
+    const key = keyRecords('Move 1: compete for W9115123D0003 at MICC Fort Hood.', calls, digestFocus(Q));
+    expect(key.map((k) => k.id)).toEqual(['W9115123D0005']);
+    expect(key[0].context).toContain('BARRACKS RENOVATION');
+    expect(keyRecords('Move 1: W9115123D0003 and W9115123D0005.', calls, digestFocus(Q))).toEqual([]);
+    expect(keyRecords('', calls.map((c) => ({ ...c, is_error: true })), digestFocus(Q))).toEqual([]);
+  });
+
+  it('the harness puts them in front of the writer once, before the final answer, only when switched on', () => {
+    const run = (h: ReturnType<typeof createHarness>) => {
+      const out: string[] = [];
+      for (let i = 0; i < 8; i++) { const m = h.onAnswer('Plan: bid on Fort Hood barracks work.', calls); if (!m) break; out.push(m); }
+      return out;
+    };
+    const on = createHarness(Q, { features: new Set(['key_records']) });
+    const sent = run(on).filter((m) => m.includes('Evidence ledger'));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain('- W9115123D0003 (search_past_contracts)');
+    expect(sent[0]).not.toContain('W912DY25C0001');
+    expect(on.log).toContainEqual({ step: 'feature', feature: 'key_records', detail: ['W9115123D0003', 'W9115123D0005'] });
+    expect(run(createHarness(Q)).some((m) => m.includes('Evidence ledger'))).toBe(false);
   });
 });
 

@@ -28,8 +28,8 @@ import {
   claimFixV2, continuationV2, DEPTH_METHOD, FIRST_VALUE_NUDGE, FIRST_VALUE_RULES, FIRST_VALUE_TOOLS, firstValueStyle, finalStepV2, NO_EXTRA_PASSES, promptRequirementsV2, requirementsForV2, statusV2, UNCITED, type ToolCallEvidence,
 } from './requirements';
 import { isActionPlan } from './requirements';
-import { digestFocus, digestResult, leadsStep, officeLeads, searchArgsMethod } from './digest';
-import { PLAN_JUDGMENT_METHOD, ledgerBlock, ledgerStep, openFitStep, strictHistory, thinRequirements, unopenedLeads, unusedRecords, widenStep, type HarnessFeature } from './features';
+import { digestFocus, digestResult, keyRecords, leadsStep, officeLeads, searchArgsMethod } from './digest';
+import { LEDGER_MAX, PLAN_JUDGMENT_METHOD, ledgerBlock, ledgerStep, openFitStep, strictHistory, thinRequirements, unopenedLeads, unusedRecords, widenStep, type HarnessFeature } from './features';
 
 export { harnessFeatures, type HarnessFeature } from './features';
 
@@ -142,7 +142,7 @@ export function createHarness(
   if (feat.has('history_strict')) log.push({ step: 'feature', feature: 'history_strict', detail: ['history'] });
   if (feat.has('judgment')) log.push({ step: 'feature', feature: 'judgment', detail: ['criteria'] });
   // Read only when a switch that uses it is on (Neon review of #3544).
-  const asked = feat.has('digest') || feat.has('search_args') || feat.has('leads') ? digestFocus(question) : { words: [], states: [], codes: [] };
+  const asked = feat.has('digest') || feat.has('search_args') || feat.has('leads') || feat.has('key_records') ? digestFocus(question) : { words: [], states: [], codes: [] };
   const focus = feat.has('digest') ? asked : null;
   let leadsChecked = false;
   if (feat.has('search_args')) log.push({ step: 'feature', feature: 'search_args', detail: ['method'] });
@@ -200,10 +200,15 @@ export function createHarness(
       // C: retrieved records the draft never used are accounted for in the write-up (no tool calls).
       // Checked once, then latched, so a ledger can never fire after the claim check has used its one rewrite.
       let ledger: ReturnType<typeof unusedRecords> = [];
-      if (feat.has('ledger') && !ledgered && !finalised) {
+      if ((feat.has('ledger') || feat.has('key_records')) && !ledgered && !finalised) {
         ledgered = true;
-        ledger = unusedRecords(answer, calls);
-        if (ledger.length) log.push({ step: 'feature', feature: 'ledger', detail: ledger.map((x) => x.id) });
+        // Key records (place and trade fit) come first; the ledger's own picks fill the rest, each record once.
+        const key = feat.has('key_records') ? keyRecords(answer, calls, asked) : [];
+        if (key.length) log.push({ step: 'feature', feature: 'key_records', detail: key.map((x) => x.id) });
+        const rest = feat.has('ledger') ? unusedRecords(answer, calls) : [];
+        if (rest.length) log.push({ step: 'feature', feature: 'ledger', detail: rest.map((x) => x.id) });
+        const seen = new Set(key.map((x) => x.id.replace(/[-_]/g, '').toUpperCase()));
+        ledger = [...key, ...rest.filter((x) => !seen.has(x.id.replace(/[-_]/g, '').toUpperCase()))].slice(0, LEDGER_MAX);
       }
       if (!fixedCalls && !finalised && (continuations > 0 || !allConfirmed)) {
         finalised = true; log.push({ step: 'final' });
