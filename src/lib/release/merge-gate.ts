@@ -261,6 +261,22 @@ function supersededBy(r: PullReview, latest: { at: string } | undefined): boolea
   return !!latest && latest.at > r.submittedAt && (!r.lastEditedAt || latest.at > r.lastEditedAt);
 }
 
+/** Codex items that can be about `headSha`: every conversation comment, plus reviews and inline comments on that commit. */
+function codexItemsOnHead(reviews: PullReview[], who: string, headSha: string): PullReview[] {
+  return reviews.filter((r) => {
+    if (!isCodexActor(r, who)) return false;
+    if (r.commitId && r.commitId.toLowerCase() !== headSha.toLowerCase()) return false;
+    return true;
+  }).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.login.localeCompare(b.login));
+}
+
+function headVerdicts(onHead: PullReview[], who: string, headSha: string): { at: string; verdict: NonNullable<NativeCodexVerdict>; trusted: boolean }[] {
+  return onHead.flatMap((r) => {
+    const verdict = signalVerdict(r.body ?? '', headSha);
+    return verdict ? [{ at: r.submittedAt, verdict, trusted: codexEditTrusted(r, who) }] : [];
+  });
+}
+
 export type CodexState = 'pass' | 'fail' | 'none';
 
 /**
@@ -271,15 +287,8 @@ export type CodexState = 'pass' | 'fail' | 'none';
 export function codexStatus(reviews: PullReview[], login: string | null | undefined, headSha: string): { state: CodexState; reason: string } {
   const who = codexLoginOf(login);
   if (!who) return { state: 'fail', reason: 'Codex reviewer must be chatgpt-codex-connector[bot]' };
-  const onHead = reviews.filter((r) => {
-    if (!isCodexActor(r, who)) return false;
-    if (r.commitId && r.commitId.toLowerCase() !== headSha.toLowerCase()) return false;
-    return true;
-  }).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.login.localeCompare(b.login));
-  const verdicts = onHead.flatMap((r) => {
-    const verdict = signalVerdict(r.body ?? '', headSha);
-    return verdict ? [{ at: r.submittedAt, verdict, trusted: codexEditTrusted(r, who) }] : [];
-  });
+  const onHead = codexItemsOnHead(reviews, who, headSha);
+  const verdicts = headVerdicts(onHead, who, headSha);
   // An edited or unchecked body can never produce a PASS, but it can still produce a FAIL: a write-access user
   // editing a FAIL, or a GraphQL failure leaving the edit history unread, must not turn it into silence.
   const latest = verdicts.filter((v) => v.trusted).at(-1);
@@ -298,6 +307,133 @@ export function codexStatus(reviews: PullReview[], login: string | null | undefi
   if (onHead.some((r) => r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { state: 'fail', reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
   if (latest.verdict !== 'PASS' && latest.verdict !== 'PASS WITH NITS') return { state: 'none', reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   return { state: 'pass', reason: `${who} verdict ${latest.verdict} on ${headSha.slice(0, 9)}` };
+}
+
+// ── Unfinished requested reviews (every tier) ─────────────────────────────────────────────────────────────────────
+//
+// #3553 (2026-12-21) merged at 15:22:10 while Codex, started by ready-for-review at 15:21:51, was still running: its
+// summary appeared at 15:22:06 and its review, with an unresolved finding, at 15:24:18. A review that has started or
+// been asked for is part of the evidence, so the gate waits for it at every tier. Codex keeps ONE summary comment and
+// rewrites it in place, so its running state is visible only while it runs; an `@codex review` request is the other
+// durable signal. A review handed to a person or another model by label (`next:max`) is not read here.
+
+/**
+ * The text of a Markdown comment with code removed, as CommonMark reads it: fenced blocks (``` or ~~~, closed by a fence
+ * of the same character at least as long) and inline spans (a run of N backticks closed by the next run of exactly N
+ * in the same paragraph; an unmatched run is literal).
+ */
+export function withoutCode(body: string): string {
+  const kept: string[] = [];
+  let fence: { ch: string; len: number } | null = null;
+  for (const line of body.replace(/\r\n?/g, '\n').split('\n')) {
+    const m = line.match(/^[ \t]{0,3}(`{3,}|~{3,})/);
+    if (fence) {
+      if (m && m[1]![0] === fence.ch && m[1]!.length >= fence.len && line.trim() === m[1]) { fence = null; kept.push(''); }
+      continue;
+    }
+    // A backtick fence's info string has no backtick; ```foo``` on one line is an inline span, not a fence.
+    if (m && !(m[1]![0] === '`' && line.slice(m[0].length).includes('`'))) { fence = { ch: m[1]![0]!, len: m[1]!.length }; kept.push(''); continue; }
+    kept.push(line);
+  }
+  return kept.join('\n').split(/\n[ \t]*\n/).map((para) => {
+    let out = '';
+    let i = 0;
+    while (i < para.length) {
+      if (para[i] !== '`') { out += para[i]; i++; continue; }
+      let n = 0;
+      while (para[i + n] === '`') n++;
+      let j = i + n;
+      let close = -1;
+      while (j < para.length) {
+        if (para[j] !== '`') { j++; continue; }
+        let k = 0;
+        while (para[j + k] === '`') k++;
+        if (k === n) { close = j; break; }
+        j += k;
+      }
+      if (close < 0) { out += '`'.repeat(n); i += n; continue; }
+      out += ' ';
+      i = close + n;
+    }
+    return out;
+  }).join('\n\n');
+}
+
+/** A comment that asks Codex for a review: `@codex review` on one line, outside code. */
+export function isCodexReviewRequest(body: string): boolean {
+  return /(^|[^\w@])@codex[ \t]+review\b/i.test(withoutCode(body));
+}
+
+type SummaryState = { kind: 'not_summary' } | { kind: 'unreadable' } | { kind: 'read'; status: string; commitSha: string | null; securityRunning: string | null; securitySha: string | null };
+
+/** Codex's native summary comment, read. A summary whose state cannot be read is `unreadable`, never finished. */
+function codexSummary(body: string): SummaryState {
+  if (!body.includes('<!-- codex-pull-request-review-summary -->')) return { kind: 'not_summary' };
+  const m = body.match(/<!-- codex-review-state:v1 (\{[\s\S]*?\}) -->/);
+  if (!m) return { kind: 'unreadable' };
+  let parsed: { code_review?: { status?: unknown; commit_sha?: unknown }; security_review?: { status?: unknown; commit_sha?: unknown } };
+  try { parsed = JSON.parse(m[1]!); } catch { return { kind: 'unreadable' }; } // trap-ok: returned as 'unreadable', which blocks
+  const code = parsed?.code_review;
+  if (!code || typeof code.status !== 'string') return { kind: 'unreadable' };
+  const sec = parsed.security_review;
+  const securitySha = sec && typeof sec.commit_sha === 'string' ? sec.commit_sha.toLowerCase() : null;
+  const securityRunning = securitySha && sec!.status !== 'completed' ? String(sec!.status ?? 'unknown') : null;
+  return { kind: 'read', status: code.status, commitSha: typeof code.commit_sha === 'string' ? code.commit_sha.toLowerCase() : null, securityRunning, securitySha };
+}
+
+/** True when this Codex item is a finished review of exactly `headSha`. */
+function finishedReviewOf(r: PullReview, headSha: string): boolean {
+  const head = headSha.toLowerCase();
+  const body = r.body ?? '';
+  const summary = codexSummary(body);
+  if (summary.kind === 'read') return summary.status === 'completed' && summary.commitSha === head && !(summary.securityRunning && summary.securitySha === head);
+  if (summary.kind === 'unreadable') return false;
+  if (r.commitId) return r.commitId.toLowerCase() === head; // a Codex PR review or inline comment on the head
+  const receipt = body.match(/Reviewed commit:\**\s*`?([0-9a-f]{7,40})`?/i);
+  if (receipt && head.startsWith(receipt[1]!.toLowerCase())) return true;
+  return codexVerdictOn(body, headSha) !== null;
+}
+
+/**
+ * Why a requested review is unfinished, or null. Blocks at every tier while:
+ * - Codex's summary about this head (or naming no commit) is still running (code or security review), cannot be read,
+ *   or was edited by someone else;
+ * - the newest `@codex review` request has no finished Codex review OF THE HEAD posted after it.
+ * Only Codex's own, unedited (or self-edited) items count; a summary Codex rewrote in place counts at that edit.
+ * An old conversation comment someone else edited stops blocking once a trusted PASS on the head post-dates its creation
+ * and its edit (`supersededBy`, as in codexStatus).
+ * A request answered on an older commit is not answered for the head: after a push, ask again or let Codex re-review.
+ */
+export function unfinishedReview(reviews: PullReview[], headSha: string, login: string | null | undefined): string | null {
+  const who = codexLoginOf(login) ?? DEFAULT_CODEX_LOGIN;
+  const short = headSha.slice(0, 9);
+  const codexItems = reviews.filter((r) => isCodexActor(r, who));
+  const latestTrusted = headVerdicts(codexItemsOnHead(reviews, who, headSha), who, headSha).filter((v) => v.trusted).at(-1);
+  const latestPass = latestTrusted && latestTrusted.verdict !== 'FAIL' ? latestTrusted : undefined;
+  for (const r of codexItems) {
+    // An item about another commit (a new push since) is not about this head and must not wedge it, as in codexStatus.
+    // Same trust caveat as codexStatus: a shared account can edit a body to name another commit; this is a tripwire.
+    if (r.commitId ? r.commitId.toLowerCase() !== headSha.toLowerCase() : namesOnlyOtherShas(r.body ?? '', headSha)) continue;
+    // Trust before reading the body: an edit by someone else (marker removed, status changed) fails closed.
+    // As in codexStatus, an old edited CONVERSATION comment is superseded by a trusted PASS on this head strictly after
+    // it; an untrusted item tied to the head by commit id, or any edit that could not be read, is never superseded.
+    if (!codexEditTrusted(r, who)) {
+      if (r.commitId === null && supersededBy(r, latestPass)) continue;
+      return `a ${who} item on ${short} was edited by someone else or its edit history could not be read`;
+    }
+    const summary = codexSummary(r.body ?? '');
+    if (summary.kind === 'not_summary') continue;
+    if (summary.kind === 'unreadable') return `the ${who} review summary cannot be read, so the review is not known to be finished (${short})`;
+    if (summary.status !== 'completed' && (!summary.commitSha || summary.commitSha === headSha.toLowerCase())) return `a requested ${who} review is still running (status ${summary.status}) on ${short}`;
+    if (summary.securityRunning && summary.securitySha === headSha.toLowerCase()) return `a ${who} security review is still running (status ${summary.securityRunning}) on ${short}`;
+  }
+  const lastRequest = reviews.filter((r) => !isCodexActor(r, who) && isCodexReviewRequest(r.body ?? '')).map((r) => r.submittedAt).sort().at(-1);
+  if (!lastRequest) return null;
+  const answered = codexItems.some((r) => {
+    if (!codexEditTrusted(r, who) || !finishedReviewOf(r, headSha)) return false;
+    return (r.lastEditedAt ?? r.submittedAt) >= lastRequest;
+  });
+  return answered ? null : `a ${who} review requested at ${lastRequest} has not finished on ${short}`;
 }
 
 export function codexApproved(reviews: PullReview[], login: string | null | undefined, headSha: string): { ok: boolean; reason: string } {
@@ -575,6 +711,8 @@ export function evaluateMergeGate(input: MergeGateInput): MergeGateResult {
   if (input.verify !== 'success') problems.push(`verify is ${input.verify}`);
   const changes = unresolvedChangesRequested(input.reviews ?? [], input.headSha);
   if (changes) problems.push(changes);
+  const unfinished = unfinishedReview(input.reviews ?? [], input.headSha, input.codexLogin);
+  if (unfinished) problems.push(unfinished);
   let review: CrossFamilyResult | null = null;
   if (merge.needsCodex) {
     review = crossFamilyApproval(input.reviews ?? [], input.headSha, { codexLogin: input.codexLogin, authorFamilies: input.authorFamilies });
