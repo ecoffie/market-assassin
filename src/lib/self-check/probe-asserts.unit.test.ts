@@ -163,3 +163,66 @@ describe('edge cases from review (Gemini 4 Neon at 550a8f3f)', () => {
     expect(status(['balance', cli, '--now', 'not-a-date'])).toBe(2);
   });
 });
+
+describe('edge cases from re-review (Gemini 4 Neon at 6cd2b34e)', () => {
+  const r = (id: string, out: unknown) => gradeProbe(byId(id), out, NOW).map((x: { result: string }) => x.result);
+  const exp = (n: number, total: unknown, reason?: string, limit?: unknown) => ({
+    contracts: Array.from({ length: n }, () => ({})),
+    queried: limit === undefined ? {} : { limit },
+    _meta: { page: { total }, ...(reason === undefined ? {} : { incomplete_reason: reason }) },
+  });
+
+  it('expiring: a page larger than a non-numeric limit fails', () => {
+    expect(r('expiring-561720', exp(10, 10, undefined, 25))[3]).toBe('PASS');
+    expect(r('expiring-561720', exp(50, 50, undefined, '10'))[3]).toBe('FAIL');
+    expect(r('expiring-561720', exp(30, 30))[3]).toBe('FAIL');
+  });
+
+  it('expiring: a total below the rows on the page is fabricated, and an empty reason is no reason', () => {
+    expect(r('expiring-561720', exp(10, 10))[2]).toBe('PASS');
+    expect(r('expiring-561720', exp(10, 0))[2]).toBe('FAIL');
+    expect(r('expiring-561720', exp(10, 40, 'more pages'))[2]).toBe('PASS');
+    expect(r('expiring-561720', exp(10, 40, ''))[2]).toBe('FAIL');
+    expect(r('expiring-561720', exp(10, null, 'count unavailable'))[2]).toBe('PASS');
+  });
+
+  it('withheld: a degraded or lower-bound count must be positive', () => {
+    const intel = (meta: Record<string, unknown>) => ({ agency: { painPoints: ['x (Source: GAO-27-1)'], priorities: ['y Source: z'] }, _meta: meta });
+    expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: 0, degraded: true, withheld_unsourced_lower_bound: true }))[1]).toBe('FAIL');
+    expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: 0, withheld_unsourced_lower_bound: true }))[1]).toBe('FAIL');
+    expect(r('agency-intel-va', intel({ withheld_unsourced_pain_points: 51, degraded: false }))[1]).toBe('PASS');
+  });
+
+  it('citations: IG must be a word, not part of DIGITAL', () => {
+    const intel = (pp: string) => ({ agency: { painPoints: [pp], priorities: ['Source: x'] }, _meta: { withheld_unsourced_pain_points: 0 } });
+    expect(r('agency-intel-va', intel('backlog (Source: VA OIG report 25-01)'))[0]).toBe('PASS');
+    expect(r('agency-intel-va', intel('backlog (Source: DIGITAL SERVICE blog)'))[0]).toBe('FAIL');
+  });
+
+  it('depth: an unknown award count may not carry a $0 total', () => {
+    const depth = (b: Record<string, unknown>) => ({ small_status_unknown: 0, businesses: [b] });
+    expect(r('depth-541512', depth({ awardCount: null, totalObligated: null }))[1]).toBe('PASS');
+    expect(r('depth-541512', depth({ awardCount: null, totalObligated: 0 }))[1]).toBe('FAIL');
+  });
+
+  it('empty strings are not values', () => {
+    const doc = (stage: string) => ({ documents: [{ current_stage: stage, latest_stored_action: { date: '2025-06-01' }, versions: [{ source_url: 'https://www.congress.gov/x' }] }], limitations: [] });
+    expect(r('legislation-ndaa', doc('INTRODUCED'))[0]).toBe('PASS');
+    expect(r('legislation-ndaa', doc(''))[0]).toBe('FAIL');
+  });
+
+  it('CLI: an unknown or malformed flag exits 2 instead of grading against the wall clock', () => {
+    const cli = join(__dirname, '../../../.claude/skills/mindy-self-improve/grade.mjs');
+    const status = (args: string[]) => {
+      try {
+        execFileSync(process.execPath, [cli, ...args], { stdio: 'pipe' });
+        return 0;
+      } catch (e) {
+        return (e as { status: number }).status;
+      }
+    };
+    const out = join(__dirname, '../../../.claude/skills/mindy-self-improve/probes.json');
+    expect(status(['balance', out, '--now=2025-06-15T12:00:00Z'])).toBe(2);
+    expect(status(['balance', out, '--date', '2025-06-15'])).toBe(2);
+  });
+});

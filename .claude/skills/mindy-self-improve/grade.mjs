@@ -68,6 +68,7 @@ if (isMain()) {
     now = Math.floor(ms / 1000);
     args.splice(nowAt, 2);
   }
+  if (args.length !== 2 || args.some((a) => a.startsWith('--'))) usage(`expected exactly <probe-id> <output.json>, got: ${args.join(' ')}`);
   const [id, file] = args;
   const probe = loadProbes().find((p) => p.id === id);
   if (!probe || !file) usage(`unknown probe or missing output file: ${id ?? ''}`);
