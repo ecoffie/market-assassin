@@ -854,6 +854,47 @@ describe('codexStatus fails closed when no trusted verdict exists', () => {
     expect(codexStatus([codex({ commitId: null, body: `see ${HEAD.slice(0, 8)} for the head`, ...edited })], null, HEAD).state).toBe('fail');
   });
 
+  it('Codex on #3582 (P2): evaluateMergeGate stays green when an old edited conversation comment is superseded by a later trusted PASS', () => {
+    const wiped = codex({ commitId: null, body: 'Codex Review Summary', submittedAt: '2024-12-01T00:00:00Z', ...edited });
+    const pass = (at: string) => codex({ submittedAt: at });
+    for (const files of [['docs/a.md'], ['package.json']]) {
+      const both = files[0] === 'package.json' ? [reviewerA(), reviewerB()] : [];
+      expect(codexStatus([wiped, pass('2024-12-01T03:00:00Z')], null, HEAD).state).toBe('pass');
+      expect(gate({ files, reviews: [...both, wiped, pass('2024-12-01T03:00:00Z')] }).pass, files[0]).toBe(true);
+      // Not strictly after the edit: still blocked.
+      expect(gate({ files, reviews: [...both, wiped, pass('2024-12-01T02:00:00Z')] }).pass, files[0]).toBe(false);
+      expect(gate({ files, reviews: [...both, wiped, pass('2024-12-01T01:00:00Z')] }).pass, files[0]).toBe(false);
+      expect(gate({ files, reviews: [...both, wiped] }).pass, files[0]).toBe(false);
+    }
+  });
+
+  it('the superseded edited comment never lets an untrusted item tied to the head, or an unchecked edit, through', () => {
+    const files = ['package.json'];
+    const both = [reviewerA(), reviewerB()];
+    const pass = codex({ submittedAt: '2024-12-01T05:00:00Z' });
+    const unfinishedAt = (reviews: PullReview[]) => unfinishedReview(reviews, HEAD, null);
+    // Edited by someone else, tied to the head by commit id: blocks every tier.
+    const tiedToHead = codex({ commitId: HEAD, body: 'Codex Review', threadResolved: true, ...edited });
+    expect(gate({ files, reviews: [...both, tiedToHead, pass] }).pass).toBe(false);
+    expect(gate({ reviews: [tiedToHead, pass] }).pass).toBe(false);
+    expect(unfinishedAt([tiedToHead, pass])).toMatch(/edited by someone else/);
+    // An edit that could not be read has no trustworthy time, so nothing supersedes it.
+    const unchecked = codex({ commitId: null, body: 'Codex Review Summary', submittedAt: '2024-12-01T00:00:00Z', editUnchecked: true });
+    expect(gate({ files, reviews: [...both, unchecked, pass] }).pass).toBe(false);
+    expect(unfinishedAt([unchecked, pass])).toMatch(/edited by someone else/);
+    // A later item that is itself untrusted, or a later FAIL, is not a trusted PASS.
+    const wiped = codex({ commitId: null, body: 'Codex Review Summary', submittedAt: '2024-12-01T00:00:00Z', ...edited });
+    const editedPass = codex({ submittedAt: '2024-12-01T05:00:00Z', ...edited });
+    const trustedFail = codex({ submittedAt: '2024-12-01T05:00:00Z', body: `Codex verdict: FAIL ${HEAD}` });
+    expect(gate({ files, reviews: [...both, wiped, editedPass] }).pass).toBe(false);
+    expect(gate({ files, reviews: [...both, wiped, trustedFail] }).pass).toBe(false);
+    expect(unfinishedAt([wiped, trustedFail])).toMatch(/edited by someone else/);
+    // An old edited comment that is a running summary does not outlive a later trusted PASS, but blocks without one.
+    const running = codex({ commitId: null, submittedAt: '2024-12-01T00:00:00Z', body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${HEAD}","status":"in_progress"}} -->`, ...edited });
+    expect(unfinishedAt([running])).toMatch(/edited by someone else/);
+    expect(unfinishedAt([running, pass])).toBeNull();
+  });
+
   it('with Reviewer A and B passing, each of the three paths still blocks HIGH', () => {
     const files = ['package.json'];
     const both = [reviewerA(), reviewerB()];

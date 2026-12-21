@@ -261,6 +261,22 @@ function supersededBy(r: PullReview, latest: { at: string } | undefined): boolea
   return !!latest && latest.at > r.submittedAt && (!r.lastEditedAt || latest.at > r.lastEditedAt);
 }
 
+/** Codex items that can be about `headSha`: every conversation comment, plus reviews and inline comments on that commit. */
+function codexItemsOnHead(reviews: PullReview[], who: string, headSha: string): PullReview[] {
+  return reviews.filter((r) => {
+    if (!isCodexActor(r, who)) return false;
+    if (r.commitId && r.commitId.toLowerCase() !== headSha.toLowerCase()) return false;
+    return true;
+  }).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.login.localeCompare(b.login));
+}
+
+function headVerdicts(onHead: PullReview[], who: string, headSha: string): { at: string; verdict: NonNullable<NativeCodexVerdict>; trusted: boolean }[] {
+  return onHead.flatMap((r) => {
+    const verdict = signalVerdict(r.body ?? '', headSha);
+    return verdict ? [{ at: r.submittedAt, verdict, trusted: codexEditTrusted(r, who) }] : [];
+  });
+}
+
 export type CodexState = 'pass' | 'fail' | 'none';
 
 /**
@@ -271,15 +287,8 @@ export type CodexState = 'pass' | 'fail' | 'none';
 export function codexStatus(reviews: PullReview[], login: string | null | undefined, headSha: string): { state: CodexState; reason: string } {
   const who = codexLoginOf(login);
   if (!who) return { state: 'fail', reason: 'Codex reviewer must be chatgpt-codex-connector[bot]' };
-  const onHead = reviews.filter((r) => {
-    if (!isCodexActor(r, who)) return false;
-    if (r.commitId && r.commitId.toLowerCase() !== headSha.toLowerCase()) return false;
-    return true;
-  }).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.login.localeCompare(b.login));
-  const verdicts = onHead.flatMap((r) => {
-    const verdict = signalVerdict(r.body ?? '', headSha);
-    return verdict ? [{ at: r.submittedAt, verdict, trusted: codexEditTrusted(r, who) }] : [];
-  });
+  const onHead = codexItemsOnHead(reviews, who, headSha);
+  const verdicts = headVerdicts(onHead, who, headSha);
   // An edited or unchecked body can never produce a PASS, but it can still produce a FAIL: a write-access user
   // editing a FAIL, or a GraphQL failure leaving the edit history unread, must not turn it into silence.
   const latest = verdicts.filter((v) => v.trusted).at(-1);
@@ -391,18 +400,27 @@ function finishedReviewOf(r: PullReview, headSha: string): boolean {
  *   or was edited by someone else;
  * - the newest `@codex review` request has no finished Codex review OF THE HEAD posted after it.
  * Only Codex's own, unedited (or self-edited) items count; a summary Codex rewrote in place counts at that edit.
+ * An old conversation comment someone else edited stops blocking once a trusted PASS on the head post-dates its creation
+ * and its edit (`supersededBy`, as in codexStatus).
  * A request answered on an older commit is not answered for the head: after a push, ask again or let Codex re-review.
  */
 export function unfinishedReview(reviews: PullReview[], headSha: string, login: string | null | undefined): string | null {
   const who = codexLoginOf(login) ?? DEFAULT_CODEX_LOGIN;
   const short = headSha.slice(0, 9);
   const codexItems = reviews.filter((r) => isCodexActor(r, who));
+  const latestTrusted = headVerdicts(codexItemsOnHead(reviews, who, headSha), who, headSha).filter((v) => v.trusted).at(-1);
+  const latestPass = latestTrusted && latestTrusted.verdict !== 'FAIL' ? latestTrusted : undefined;
   for (const r of codexItems) {
     // An item about another commit (a new push since) is not about this head and must not wedge it, as in codexStatus.
     // Same trust caveat as codexStatus: a shared account can edit a body to name another commit; this is a tripwire.
     if (r.commitId ? r.commitId.toLowerCase() !== headSha.toLowerCase() : namesOnlyOtherShas(r.body ?? '', headSha)) continue;
     // Trust before reading the body: an edit by someone else (marker removed, status changed) fails closed.
-    if (!codexEditTrusted(r, who)) return `a ${who} item on ${short} was edited by someone else or its edit history could not be read`;
+    // As in codexStatus, an old edited CONVERSATION comment is superseded by a trusted PASS on this head strictly after
+    // it; an untrusted item tied to the head by commit id, or any edit that could not be read, is never superseded.
+    if (!codexEditTrusted(r, who)) {
+      if (r.commitId === null && supersededBy(r, latestPass)) continue;
+      return `a ${who} item on ${short} was edited by someone else or its edit history could not be read`;
+    }
     const summary = codexSummary(r.body ?? '');
     if (summary.kind === 'not_summary') continue;
     if (summary.kind === 'unreadable') return `the ${who} review summary cannot be read, so the review is not known to be finished (${short})`;
