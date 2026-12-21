@@ -43,6 +43,7 @@ export function recordIds(text: string): string[] {
   return [...new Set((contractOfKey(text).match(ID) ?? []).filter((x) => !NOT_RECORD.test(x)).map(norm))];
 }
 
+// branch-tests-ok: idFates()/idTokens() are covered in src/lib/ask-mindy/harness/coverage-diff.unit.test.ts (whole-token record ids).
 /** Whole record-id tokens in `text` (case-insensitive): `W1AB1226F0101` never matches inside `W1AB1226F01010`. */
 export const idTokens = (text: string): Set<string> => new Set(recordIds(text.toUpperCase()));
 
