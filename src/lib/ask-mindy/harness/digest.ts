@@ -293,11 +293,18 @@ function digestRow(row: Row, order: number, focus: DigestFocus): DigestRow | nul
   // Within a kind, the buying office's own field before agency / department, and where the work is done before any
   // other place; a company's own address is never shown as the place (Neon review of #3544).
   const pri = (k: string, kind?: string) => ((kind === 'office' && SPECIFIC_OFFICE.test(k)) || (kind === 'place' && WORK_PATH.test(k)) || (kind === 'code' && !/desc/i.test(k)) ? 0 : 1);
-  const fs = fields(row).map(([k, v]) => ({ k, v, kind: kindOf(k) })).sort((a, b) => pri(a.k, a.kind?.kind) - pri(b.k, b.kind?.kind));
+  const own = fields(row);
+  // An id found only inside a list in the row (a buying office's example_awards[]) is an example, not this row: the
+  // row's dollars and dates are the office's totals, so they are never shown beside that id (Codex review of #3544).
+  const example = !recordIdsIn(own.map(([, v]) => v).join(' ').replace(/CONT_(?:AWD|IDV)_[A-Za-z0-9_-]+/g, ' '))
+    .some((x) => x.replace(/-/g, '').toUpperCase() === id.replace(/-/g, '').toUpperCase());
+  const fs = own.map(([k, v]) => ({ k, v, kind: kindOf(k) })).sort((a, b) => pri(a.k, a.kind?.kind) - pri(b.k, b.kind?.kind));
   const picked = new Map<string, string[]>();
+  if (example) picked.set('title', ['example award of this office']);
   for (const { k, v, kind } of fs) {
     if (SKIP.test(k) || v.replace(/-/g, '').toUpperCase() === id.replace(/-/g, '')) continue;
     if (!kind || (kind.kind === 'place' && COMPANY_PATH.test(k))) continue;
+    if (example && (kind.kind === 'value' || kind.kind === 'dates')) continue;
     const have = picked.get(kind.kind) ?? [];
     if (have.length >= kind.max) continue;
     const label = kind.kind === 'value' ? money(v) : kind.kind === 'dates' ? `${k.replace(/^.*\./, '')} ${dateText(v)}` : clip(v, kind.kind === 'title' ? 80 : 50);

@@ -312,6 +312,18 @@ describe('work states and trade codes are compared whole (Codex review of #3544)
     expect(digestFocus('Find HVAC buyers near Killeen TX 76541').states).toEqual(['TX']);
   });
 
+  it('an office\'s total dollars are never shown beside one of its example awards', () => {
+    const offices = Array.from({ length: 8 }, (_, i) => ({
+      office_name: `MICC FORT HOOD ${i}`, office_code: `W9115${i}`, obligated: 25_000_000 + i, top_places: [{ city: 'Fort Hood', state: 'TX' }],
+      example_awards: [{ piid: `W91151${i}P000${i}`, amount: 1_000_000 }], filler: 'x'.repeat(1200),
+    }));
+    const head = digestResult('get_buying_offices', JSON.stringify({ offices }), digestFocus('HVAC plan at Fort Hood, Texas'));
+    expect(head).toContain('W911510P0000');
+    const line = head!.split('\n').find((l) => l.includes('W911510P0000'))!;
+    expect(line).toContain('example award of this office');
+    expect(line).not.toContain('25,000,000');
+  });
+
   it('an obligated dollar amount in top_naics[] is not a NAICS code', () => {
     const q = digestFocus('Plan to win fire alarm work (NAICS 238210) at Kennedy Space Center, FL.');
     expect(tradeFitOf({ office_name: 'NASA KSC', office_code: '80KSC0', top_naics: [{ code: '561990', obligated: 238210 }] }, q)).toBe(false);
