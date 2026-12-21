@@ -60,7 +60,7 @@ describe('auditAnswer', () => {
     expect(rows(audit(hardObj, [award, contacts, notice], qNeg))).toMatchObject({
       value: 'fail',
       contact: 'fail',
-      constraint: 'fail',
+      constraint: 'needs_review',
       quote: 'fail',
     });
 
@@ -111,11 +111,44 @@ describe('auditAnswer', () => {
     expect(rows(audit('Call 555-123-4567.', [cutCall])).contact).toBe('truncated');
   });
 
-  it('PR #3569 finding 5: hard eligibility fail requires directing pursuit of restricted work (not outreach/liaisons)', () => {
+  it('PR #3569 finding 5 & Eric 18:50Z rule: eligibility conflicts are always expert review (needs_review), never hard fail', () => {
     const negQ = 'We are a small business, not 8(a).';
     expect(rows(audit('Target the 8(a) liaison for market research.', [award], negQ)).constraint).toBe('needs_review');
     expect(rows(audit('Focus on the 8(a) office for outreach.', [award], negQ)).constraint).toBe('needs_review');
-    expect(rows(audit('Pursue the 8(a) sole-source paving order.', [award], negQ)).constraint).toBe('fail');
+    const direct = audit('Pursue the 8(a) sole-source paving order.', [award], negQ);
+    expect(rows(direct).constraint).toBe('needs_review');
+    expect(direct.find((x) => x.row === 'constraint')!.findings[0].severity).toBe('review');
+  });
+
+  it('PR #3569 round 5 finding 1: figure clause lookup matches whole figure tokens ("$2" never matches inside "$2 million")', () => {
+    const twoMil: AuditCall = {
+      tool: 'search_past_contracts',
+      result_excerpt: JSON.stringify({
+        awards: [{ piid: 'W1AB1226F0101', total_obligated: 2000000 }],
+        _meta: { result_state: 'results' },
+      }),
+    };
+    const res = audit('Estimated fee is $2. Award W1AB1226F0101 is worth $2 million.', [twoMil]);
+    const v = res.find((x) => x.row === 'value')!;
+    expect(v.status).toBe('needs_review');
+    expect(v.findings).toEqual([expect.objectContaining({ row: 'value', severity: 'review', text: '$2' })]);
+    expect(v.findings.some((f) => f.severity === 'hard')).toBe(false);
+  });
+
+  it('PR #3569 round 5 finding 2: quote matching compares whole normalized words ("bus" never matches "business")', () => {
+    const sol: AuditCall = {
+      tool: 'lookup_solicitation',
+      result_excerpt: JSON.stringify({
+        solicitation_number: 'W1AB1227RA003',
+        description: 'Offerors must provide a business plan.',
+        _meta: { result_state: 'results' },
+      }),
+    };
+    expect(rows(audit('The solicitation says "Offerors must provide a bus".', [sol])).quote).toBe('fail');
+    expect(rows(audit('The solicitation says "Offerors must provide a business plan".', [sol])).quote).toBe('pass');
+    // Same whole-word rule applies to elided quotes.
+    expect(rows(audit('The solicitation says "Offerors must ... a bus".', [sol])).quote).toBe('needs_review');
+    expect(rows(audit('The solicitation says "Offerors must ... a business plan".', [sol])).quote).toBe('pass');
   });
 
   it('PR #3569 finding 6: unparseable JSON-looking excerpt cannot ground a pass (becomes truncated); plain text stays usable', () => {
@@ -163,10 +196,13 @@ describe('auditAnswer', () => {
     expect(rows(audit('Target Z9ZZ99 now.', [verifiedEmpty])).buyer).toBe('needs_review');
   });
 
-  it('probe 4: large business recommended a total small business set-aside is flagged (hard fail)', () => {
+  it('probe 4: large business recommended a total small business set-aside is flagged for expert review (never pass)', () => {
     const r = audit('Pursue the total small business set-aside order.', [award], 'We are a large business in Virginia.');
-    expect(rows(r).constraint).toBe('fail');
-    expect(r.find((x) => x.row === 'constraint')!.findings[0].text).toMatch(/small business set-aside/);
+    expect(rows(r).constraint).toBe('needs_review');
+    expect(r.find((x) => x.row === 'constraint')!.findings[0]).toMatchObject({
+      severity: 'review',
+      text: expect.stringMatching(/small business set-aside/),
+    });
     expect(rows(audit('Pursue the total small business set-aside order.', [award], Q)).constraint).toBe('pass');
   });
 
@@ -206,7 +242,7 @@ describe('auditAnswer', () => {
     expect(rows(audit(qLine)).quote).toBe('fail');
 
     const cLine = "Pursue the 8(a) sole-source order now; don't wait.";
-    expect(rows(audit(cLine, [award], 'We are a small business, not 8(a).')).constraint).toBe('fail');
+    expect(rows(audit(cLine, [award], 'We are a small business, not 8(a).')).constraint).toBe('needs_review');
     expect(rows(audit(cLine, [award], Q)).constraint).toBe('needs_review');
     expect(rows(audit("Don't pursue the 8(a) sole-source order.", [award], 'We are a small business, not 8(a).')).constraint).toBe('pass');
   });
@@ -272,7 +308,7 @@ describe('auditAnswer', () => {
   });
 
   it('regression (constraint): "bid as prime" is never exempted; teaming route passes; unstated status is unknown', () => {
-    expect(rows(audit('Pursue the 8(a) sole-source paving order as prime.', [award], 'We are a small business, not 8(a).')).constraint).toBe('fail');
+    expect(rows(audit('Pursue the 8(a) sole-source paving order as prime.', [award], 'We are a small business, not 8(a).')).constraint).toBe('needs_review');
     expect(rows(audit('Pursue the 8(a) work only by teaming with an 8(a) prime.', [award], 'We are a small business, not 8(a).')).constraint).toBe('pass');
     expect(rows(audit('Pursue the 8(a) sole-source paving order.', [award], 'How do we win Army paving work?')).constraint).toBe('unknown');
     expect(rows(audit('Target W1AB12 for paving work.', [award], 'How do we win Army paving work?')).constraint).toBe('pass');
@@ -294,7 +330,7 @@ describe('auditAnswer', () => {
     const cutWithBody: AuditCall = { ...award, truncated: true };
     const rCut = rows(audit('Worth $9.9 million. Pursue the 8(a) order.', [cutWithBody], 'We are a small business, not 8(a).'));
     expect(rCut.value).toBe('truncated');
-    expect(rCut.constraint).toBe('fail');
+    expect(rCut.constraint).toBe('needs_review');
     expect(rows(audit('Worth $450,000.', [cutWithBody])).value).toBe('pass');
 
     expect(rows(audit('Worth $9.9 million.', [{ tool: 'search_past_contracts', truncated: true, result_excerpt: '' }])).value).toBe('truncated');
@@ -395,9 +431,9 @@ describe('customerStatus: PR #3569 P2 regressions', () => {
     expect(large.held.size).toBe(0);
     expect(large.negated.has('hubzone')).toBe(true);
 
-    // Step 25: conjunction stop + pass on HUBZone, lost/expired cues, two-turn hard fail, and same-turn conflict -> needs_review.
+    // Step 25/28: conjunction stop + pass on HUBZone, lost/expired cues, two-turn correction -> needs_review (Eric 18:50Z), same-turn conflict -> needs_review.
     expect(rows(audit('Pursue the HUBZone set-aside contract.', [award], 'We are not 8(a) certified and are HUBZone certified.')).constraint).toBe('pass');
-    expect(rows(audit('Pursue the HUBZone set-aside contract.', [award], 'We are HUBZone certified.\n\nWe are no longer HUBZone certified.')).constraint).toBe('fail');
+    expect(rows(audit('Pursue the HUBZone set-aside contract.', [award], 'We are HUBZone certified.\n\nWe are no longer HUBZone certified.')).constraint).toBe('needs_review');
     expect(customerStatus('We are HUBZone certified.\n\nWe lost our HUBZone certification.')!.negated.has('hubzone')).toBe(true);
     expect(customerStatus('We are HUBZone certified.\n\nOur HUBZone certification expired.')!.negated.has('hubzone')).toBe(true);
 
@@ -440,10 +476,10 @@ describe('PR #3569 round 2 regressions', () => {
 
   it('an alternative or exclusion marker only qualifies its own action, not the whole clause', () => {
     const q = 'We are a small business, not 8(a).';
-    expect(rows(audit('Pursue the 8(a) set-aside order instead of unrestricted work.', [award], q)).constraint).toBe('fail');
-    expect(rows(audit('Pursue the 8(a) set-aside order rather than the open market.', [award], q)).constraint).toBe('fail');
-    expect(rows(audit('Instead, pursue the 8(a) set-aside order.', [award], q)).constraint).toBe('fail');
-    expect(rows(audit('Pursue the 8(a) set-aside order and skip the open market work.', [award], q)).constraint).toBe('fail');
+    expect(rows(audit('Pursue the 8(a) set-aside order instead of unrestricted work.', [award], q)).constraint).toBe('needs_review');
+    expect(rows(audit('Pursue the 8(a) set-aside order rather than the open market.', [award], q)).constraint).toBe('needs_review');
+    expect(rows(audit('Instead, pursue the 8(a) set-aside order.', [award], q)).constraint).toBe('needs_review');
+    expect(rows(audit('Pursue the 8(a) set-aside order and skip the open market work.', [award], q)).constraint).toBe('needs_review');
 
     // Markers on the right target still qualify.
     expect(rows(audit('Pursue the unrestricted order instead of the 8(a) set-aside order.', [award], q)).constraint).toBe('pass');
@@ -490,11 +526,11 @@ describe('PR #3569 round 3 regressions', () => {
 });
 
 describe('mechanicalCause', () => {
-  it('maps objective causes only; unknown/truncated return null', () => {
+  it('maps objective causes only; constraint (expert review only), unknown, and truncated return null', () => {
     expect(mechanicalCause('never_retrieved')).toBe('not_retrieved');
     expect(mechanicalCause('retrieved_not_written')).toBe('retrieved_ignored');
     expect(mechanicalCause('value')).toBe('incorrect_claim');
-    expect(mechanicalCause('constraint')).toBe('misinterpreted');
+    expect(mechanicalCause('constraint')).toBeNull();
     expect(mechanicalCause('unknown_truncated')).toBeNull();
     expect(mechanicalCause('unknown_unrecorded')).toBeNull();
   });
@@ -541,12 +577,18 @@ describe('scorecard & CLI helpers (scripts/eval/app-arm/answer-audit.mts)', () =
       'Q4',
       1,
     );
-    expect(mixed.causes).toEqual({ misinterpreted: 1, incorrect_claim: 1 });
-    expect(failingClaimCount(mixed.candidate.audit)).toBe(2);
+    expect(mixed.causes).toEqual({ incorrect_claim: 1 });
+    expect(failingClaimCount(mixed.candidate.audit)).toBe(1);
     const cRow = mixed.candidate.audit.find((x) => x.row === 'constraint')!;
+    expect(cRow.status).toBe('needs_review');
     expect(cRow.findings.map((f) => [f.severity, f.text.slice(0, 4)])).toEqual([
-      ['hard', '8(a)'],
+      ['review', '8(a)'],
       ['review', 'hubz'],
+    ]);
+    const vRow = mixed.candidate.audit.find((x) => x.row === 'value')!;
+    expect(vRow.findings.map((f) => [f.severity, f.text])).toEqual([
+      ['hard', '$7 million'],
+      ['review', '$8 million'],
     ]);
 
     // Unparseable JSON-looking excerpt in scorecard: grounds no ownFinds, marks refTruncated, never a pass or miss.
@@ -622,7 +664,7 @@ describe('scorecard & CLI helpers (scripts/eval/app-arm/answer-audit.mts)', () =
     const followUp = loadPromptInput({ id: 'M2', prompt: 'Now narrow that to Fort Bragg.', follow_up_of: 'M1' }, byId);
     expect(followUp.question).toContain('not 8(a)');
     const rFollow = rows(audit('With your $3 million bonding line, pursue the 8(a) sole-source order.', [award], followUp.question));
-    expect(rFollow).toMatchObject({ value: 'pass', constraint: 'fail' });
+    expect(rFollow).toMatchObject({ value: 'pass', constraint: 'needs_review' });
 
     const withTurns = loadPromptInput({
       id: 'M3',

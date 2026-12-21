@@ -15,10 +15,10 @@
  *   contact     ungrounded phone/email (canonical ungroundedContactsInText) -> `fail`;
  *               ungrounded person name (canonical ungroundedPeople heuristic) -> `needs_review`
  *   date        unhedged undocumented date -> `needs_review`; clearly marked estimate in the date's own clause -> `pass`
- *   constraint  direct recommendation to bid on or pursue a set-aside award/order of an explicitly negated program
- *               (incl. large business + small business set-aside) -> `fail`; other mentions or unstated alternatives ->
- *               `needs_review`; unstated customer status on a set-aside recommendation -> `unknown` (never a pass).
- *               Customer status is read from the customer's own prompt/turns ONLY, never from attachments.
+ *   constraint  expert review only (per Eric 2026-12-21): eligibility conflicts, negated-program recommendations,
+ *               and unstated alternatives -> `needs_review` (no hard fail, no mechanical `misinterpreted` cause);
+ *               unstated customer status on a set-aside recommendation -> `unknown` (never a pass). Customer status
+ *               is read from the customer's own prompt/turns ONLY, never from attachments.
  *   quote       attributed verbatim misquote absent from evidence -> `fail`; elided/bracketed quotes that match in
  *               order -> `pass` (else `needs_review`); unattributed quoted prose (scripts/queries) -> `needs_review`
  *
@@ -290,15 +290,33 @@ export function customerPrograms(question: string | readonly string[]): Set<stri
 }
 
 const stripMarkdown = (s: string) => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Split a line into sentence/clause units without splitting decimals ($7.5M) or abbreviations (approx., avg., c.). */
 const CLAUSE_SPLIT = /[;!?]|(?<!\b(?:approx|est|avg|vs|dr|mr|mrs|ms|jr|sr|st|ft|no|c))\.(?=\s|$)|[—–]/i;
 
-const clausesWith = (text: string, needle: string): Array<{ clause: string; line: string }> => {
+/** Whole-token matcher for a dollar figure or date so "$2" never matches inside "$2 million", "$2.4M", "$2,000", or "-$2". */
+function figureTokenRe(needle: string): RegExp {
+  const esc = escapeRe(needle);
+  if (needle.includes('$')) {
+    const pre = needle.startsWith('$') ? '(?<![-\\u2212])' : '(?<![A-Za-z0-9])';
+    const tail = /[A-Za-z]$/.test(needle)
+      ? '(?![A-Za-z0-9])'
+      : '(?![\\d]|[.,]\\d|\\s*(?:thousand|million|billion|bn|mm|mn|k|m|b)\\b)';
+    return new RegExp(`${pre}${esc}${tail}`, 'i');
+  }
+  const hasYear = /\b\d{4}\b/.test(needle);
+  const yearGuard = hasYear ? '' : '(?!,?\\s+\\d{4}\\b)';
+  return new RegExp(`(?<![A-Za-z0-9])${esc}(?![A-Za-z0-9])${yearGuard}`);
+}
+
+const clausesWith = (text: string, needle: string, wholeFigure = false): Array<{ clause: string; line: string }> => {
+  const re = wholeFigure ? figureTokenRe(needle) : null;
+  const hit = (s: string) => (re ? re.test(s) || re.test(stripMarkdown(s)) : s.includes(needle) || stripMarkdown(s).includes(needle));
   const out: Array<{ clause: string; line: string }> = [];
   for (const rawLine of text.split('\n')) {
-    if (!rawLine.includes(needle) && !stripMarkdown(rawLine).includes(needle)) continue;
+    if (!hit(rawLine)) continue;
     const line = rawLine.trim();
-    const matched = rawLine.split(CLAUSE_SPLIT).map((c) => c.trim()).filter((c) => c && (c.includes(needle) || stripMarkdown(c).includes(needle)));
+    const matched = rawLine.split(CLAUSE_SPLIT).map((c) => c.trim()).filter((c) => c && hit(c));
     if (matched.length) for (const clause of matched) out.push({ clause, line });
     else out.push({ clause: line, line });
   }
@@ -334,15 +352,17 @@ function quotesIn(text: string): Array<{ quote: string; line: string; attributed
   return out;
 }
 
-/** Do all non-empty fragments of an elided/bracketed quote appear in `evWords` in order? */
+/** Do all non-empty fragments of an elided/bracketed quote appear in `evWords` as whole normalized tokens in order? */
 function elidedQuoteMatches(quote: string, evWords: string): boolean {
   const frags = quote.split(ELISION_OR_BRACKET).map(words).filter(Boolean);
   if (!frags.length) return false;
+  const padded = ` ${evWords} `;
   let pos = 0;
   for (const f of frags) {
-    const idx = evWords.indexOf(f, pos);
+    const token = ` ${f} `;
+    const idx = padded.indexOf(token, pos);
     if (idx < 0) return false;
-    pos = idx + f.length;
+    pos = idx + token.length - 1;
   }
   return true;
 }
@@ -574,10 +594,10 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
   const review: Record<AuditRow, AuditFinding[]> = { value: [], buyer: [], contact: [], date: [], constraint: [], quote: [] };
   const unknownFinds: Record<AuditRow, AuditFinding[]> = { value: [], buyer: [], contact: [], date: [], constraint: [], quote: [] };
 
-  // 1. Value & Date (canonical figure-grounding; hedges & derived totals scoped to the figure's own clause)
+  // 1. Value & Date (canonical figure-grounding; whole-token clause scoping so "$2" never matches "$2 million")
   for (const f of ungroundedFiguresInText(answer, evidence)) {
     if (f.includes('$')) {
-      for (const { clause, line } of clausesWith(answer, f)) {
+      for (const { clause, line } of clausesWith(answer, f, true)) {
         if (isHedgedOrAmbiguous(clause) || PUBLIC_THRESHOLD.test(clause) || isDerivedFigure(clause)) {
           review.value.push({ row: 'value', severity: 'review', text: f, line });
         } else {
@@ -585,7 +605,7 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
         }
       }
     } else {
-      for (const { clause, line } of clausesWith(answer, f)) {
+      for (const { clause, line } of clausesWith(answer, f, true)) {
         if (CLEAR_ESTIMATE.test(clause)) continue;
         // Eric 15:48Z rule: unhedged undocumented dates go to needs_review (not hard fail).
         review.date.push({ row: 'date', severity: 'review', text: f, line });
@@ -607,7 +627,7 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
   for (const c of ungroundedContactsInText(answer, evidence)) hard.contact.push({ row: 'contact', severity: 'hard', text: c, line: lineOf(answer, c) });
   for (const p of ungroundedPeople(answer, evidence)) review.contact.push({ row: 'contact', severity: 'review', text: p, line: lineOf(answer, p) });
 
-  // 4. Constraint (hard fail ONLY when directing the customer to bid/pursue restricted work of a negated program)
+  // 4. Constraint (expert review only, per Eric 2026-12-21: never hard fail; unstated customer status remains unknown)
   const status = customerStatus(input.question);
   for (const line of answer.split('\n')) {
     for (const rawClause of line.split(CLAUSE_SPLIT)) {
@@ -626,7 +646,7 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
           } else if (status.held.has(k)) {
             continue;
           } else if (status.negated.has(k) && directsRestrictedWork) {
-            hard.constraint.push({ row: 'constraint', severity: 'hard', text: `${k} set-aside; customer explicitly stated they do not hold it`, line: line.trim() });
+            review.constraint.push({ row: 'constraint', severity: 'review', text: `${k} set-aside; customer explicitly stated they do not hold it`, line: line.trim() });
           } else {
             review.constraint.push({ row: 'constraint', severity: 'review', text: `${k} mentioned on recommending clause; verify eligibility/intent`, line: line.trim() });
           }
@@ -639,7 +659,7 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
           } else if (status.held.has('small')) {
             continue;
           } else if (status.negated.has('small') && directsRestrictedWork) {
-            hard.constraint.push({ row: 'constraint', severity: 'hard', text: 'small business set-aside; customer explicitly stated they are not a small business', line: line.trim() });
+            review.constraint.push({ row: 'constraint', severity: 'review', text: 'small business set-aside; customer explicitly stated they are not a small business', line: line.trim() });
           } else {
             review.constraint.push({ row: 'constraint', severity: 'review', text: 'small business set-aside mentioned; verify eligibility/intent', line: line.trim() });
           }
@@ -648,21 +668,23 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
     }
   }
 
-  // 5. Quote (attributed verbatim misquotes -> hard fail; elided/bracketed quotes match in order or review; unattributed -> review)
+  // 5. Quote (whole-word token match; attributed verbatim misquotes -> hard fail; elided/unattributed -> review)
   const evWords = words(evidence);
+  const paddedEv = ` ${evWords} `;
   for (const { quote, line, attributed, elided } of quotesIn(answer)) {
     if (elided) {
       if (elidedQuoteMatches(quote, evWords)) continue;
       review.quote.push({ row: 'quote', severity: 'review', text: `${quote} (elided/bracketed quote; verify against source)`, line });
       continue;
     }
-    if (evWords.includes(words(quote))) continue;
+    const qWords = words(quote);
+    if (qWords && paddedEv.includes(` ${qWords} `)) continue;
     if (attributed) hard.quote.push({ row: 'quote', severity: 'hard', text: quote, line });
     else review.quote.push({ row: 'quote', severity: 'review', text: `${quote} (unattributed quote; verify whether requirement or draft script)`, line });
   }
 
   const resolveEvidenceStatus = (row: AuditRow, isHard: boolean): AuditStatus => {
-    if (row === 'constraint') return isHard ? 'fail' : 'needs_review';
+    if (row === 'constraint') return 'needs_review';
     if (row === 'buyer') {
       // Purchasing office-code absence depends on purchasing completeness (Probes 3 & 6); generic office names stay needs_review.
       if (officeCodeFinds.length > 0 && genericOfficeFinds.length === 0) {
@@ -695,14 +717,15 @@ export type FailureCause = (typeof FAILURE_CAUSES)[number];
 /**
  * The causes code can assign from a trace alone. A reference record the candidate never retrieved is `not_retrieved`
  * when the reference got it from Mindy's own tools (the data exists), never `data_unavailable`; retrieved but left
- * out is `retrieved_ignored`; an objective audit fail is `incorrect_claim` (an explicit constraint fail is
- * `misinterpreted`). Ambiguous review items, weak advice, poor presentation, truncated, and unknown never get a cause.
+ * out is `retrieved_ignored`; an objective audit fail is `incorrect_claim`. Eligibility interpretation (`constraint`:
+ * expert review only, per Eric 2026-12-21), ambiguous review items, weak advice, poor presentation, truncated, and
+ * unknown never get a mechanical cause.
  */
 export function mechanicalCause(
   kind: 'never_retrieved' | 'retrieved_not_written' | 'unknown_truncated' | 'unknown_unrecorded' | AuditRow,
 ): FailureCause | null {
   if (kind === 'never_retrieved') return 'not_retrieved';
   if (kind === 'retrieved_not_written') return 'retrieved_ignored';
-  if (kind === 'unknown_truncated' || kind === 'unknown_unrecorded') return null;
-  return kind === 'constraint' ? 'misinterpreted' : 'incorrect_claim';
+  if (kind === 'unknown_truncated' || kind === 'unknown_unrecorded' || kind === 'constraint') return null;
+  return 'incorrect_claim';
 }
