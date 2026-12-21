@@ -69,19 +69,19 @@ The rows below are kept for the record; none of them will be done here.
 | ☑ | 4.1 | **W3-1:** one migration (3 tables) + quality-sample persistence + truncation flag + the 30-day purge nulls both note columns | — | **HIGH** | Builder → 2 reviewers + Eric | Merged **#3423 merged (migration NOT yet applied: step 4.2)** |
 | ☐ | 4.2 | **Ops W3-2:** apply the migration with `--only <file>` | 4.1, 0.3 | — | Eric | 3 tables exist; 3 clean daily sample runs write rows; 0 emails |
 | ☐ | 4.3 | Measure 7-day organic eligible volume and the truncation rate (Decisions 4 and 6 act on these) | 4.2 | — | Eric (read-only query) | Both numbers recorded in the plan PR |
-| ☐ | 4.4 | **W4-1:** `/admin/ask-mindy-review` (session/2FA only, opaque reviewer handle, live eligibility re-check; no migration) | 4.2, 1.6 | **HIGH** | Builder → 2 reviewers + Eric | Merged; all 7 exclusion cases tested |
+| ☑ | 4.4 | **W4-1:** `/admin/ask-mindy-review` (session/2FA only, opaque reviewer handle, live eligibility re-check; no migration) | 4.2, 1.6 | **HIGH** | Builder → 2 reviewers + Eric | Merged; all 7 exclusion cases tested **#3435 merged (needs 4.2 migration to work)** |
 
 ## Stage 5: labels, cases and checks
 
 | ✓ | # | Step | Needs | Tier | Owner | Done when |
 |---|---|---|---|---|---|---|
-| ☑ | 5.1 | **W7-1:** check registry + blind-split validator | 1.4 | MEDIUM | Builder | Merged; an uncalibrated judge check returns `pass: null` **#3422 merged (review fixes in progress)** |
+| ☑ | 5.1 | **W7-1:** check registry + blind-split validator | 1.4 | MEDIUM | Builder | Merged; an uncalibrated judge check returns `pass: null` **#3422 merged; review fixes #3434 merged** |
 | ☐ | 5.2 | **W4-2:** open-code the first 50 answers (~15–20 a week; the 3.2 packet no longer exists: seed from the release-gate eval's answers if its owner shares them, else from eligible production answers) | 4.4 | — | Eric (or a designated expert) | 50 labels stored |
 | ☐ | 5.3 | **W4-3:** freeze Taxonomy v1.0 (library only, no admin diff) | 5.2 | MEDIUM | Builder + Eric | Merged; the review screen shows v1.0 |
-| ☑ | 5.4 | **W5-2:** mine human-confirmed production fails → draft cases | 5.3 | MEDIUM | Builder | Merged **#3430 merged (review fixes in progress)** |
+| ☑ | 5.4 | **W5-2:** mine human-confirmed production fails → draft cases | 5.3 | MEDIUM | Builder | Merged **#3430 merged; review fixes #3434 merged** |
 | ☐ | 5.5 | Promote the first 5+ production failures into golden cases (`--refreeze`) | 5.4 | MEDIUM | Builder + Eric | Merged; each is red on its recorded trace |
 | ☐ | 5.6 | **W7A:** deterministic invariant checks, one PR each (1 confirmed fail is enough) | 5.1, 5.2 | MEDIUM | Builder | ≥2 active; <10% false positives on spot-check |
-| ☐ | 5.7 | **W6-1:** two-judge calibration runner + `judge-trust.json` | 1.3, 5.3 | MEDIUM | Builder; Eric runs the paid calibration | Report on ≥50 labels; most classes honestly `uncalibrated` |
+| ☑ | 5.7 | **W6-1:** two-judge calibration runner + `judge-trust.json` | 1.3, 5.3 | MEDIUM | Builder; Eric runs the paid calibration | Report on ≥50 labels; most classes honestly `uncalibrated` **#3429 merged (runs once Taxonomy v1.0 exists, 5.3)** |
 | ☐ | 5.8 | **W9-1:** nightly suite A blockers, merged into the existing regression cron, budget-capped | 0.2, Decisions 1–2 | MEDIUM | Builder | 7 nightly runs within budget |
 | ☐ | 5.9 | **Ops W9-2:** review the 11 suite B extraction gold drafts; freeze group B | — | — | Eric | Group B has reviewed cases |
 | ☐ | 5.10 | **W9-3:** suite B GEPA light-mode pilot | 5.9 | MEDIUM | #3301/#3373 Loop 2 thread (Decision 7) | `KEEP` draft PR or a logged `DROP` |
