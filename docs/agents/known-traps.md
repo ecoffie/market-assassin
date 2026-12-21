@@ -20,13 +20,18 @@ self-check before you ask anyone to review.
 
 1. Run `node scripts/self-check.mjs`. It runs the same pre-push gate as `git push` (tsc, every static audit, the
    changed-scope unit tests), eslint on the files you changed, and lists the traps below that your diff touches,
-   with any added line that matches a trap pattern. Fix every finding.
-2. For each trap it lists, answer its questions in writing, in the PR body, under `## Self-review`. "Not applicable"
-   needs a reason.
-3. Do your own code review of the full diff (the `/code-review` skill at `high`, or a careful read). For every branch
-   you added, name the test that exercises it. A branch no test reaches is where reviewers find bugs.
-4. Code that reads tool output: meet S1 below. A new or changed check: meet S2 below.
-5. Only then ask for review. Codex and Neon are the second pass, not the first.
+   with any added line that matches a trap pattern. Fix every finding. Note: `node scripts/self-check.mjs --traps-only --committed`
+   is also enforced automatically in `.githooks/pre-push` (step 7e) and CI `verify` (`Repeated-mistake guards`), so
+   trap hits, S1 state-matrix gaps, S3 untested branches, and S4 broken doc CLI commands hard-block pushes and PRs.
+2. For each trap and added branch it lists, answer its questions in writing, in the PR body, under `## Self-review`.
+   "Not applicable" needs a reason.
+3. Run a **fresh-context adversarial pre-review** using `.claude/agents/adversarial-reviewer.md` (pass ONLY the diff
+   and producer files, never your own reasoning) to attack partial-null rows, real corpus IDs, end-to-end CLI piping,
+   and every added branch. Same-session self-review has confirmation bias; a branch no test reaches is where reviewers
+   find bugs.
+4. Code that reads tool output: meet S1 below. A new or changed check: meet S2 below. New logic in `src/lib/` or
+   `scripts/eval/`: meet S3 below. Documented CLI commands: meet S4 below.
+5. Only then ask for cross-LLM review. Codex and Neon are the second pass, not the first.
 
 When a reviewer still finds something: fix it, add the counterexample as a test, and if it fits no trap here, add a
 trap (or a check) in the same PR so it cannot come back.
@@ -58,6 +63,21 @@ count with samples (`node scripts/self-check.mjs --repo-scan` prints the table a
 positives: narrow the pattern, or say why the count is expected. Also run the check from the primary checkout and
 from a linked worktree, and through a symlinked path. Why: on #3539 Neon found `.catch(() => null)` (245 uses),
 `modules.sort()` and a 183,584-file sweep of `.worktrees/`, none of which a diff-only test exercised.
+
+### S3 Changed-branch test check (enforced by `scripts/self-check.mjs`)
+
+Every non-test file in `src/lib/` or `scripts/eval/` that adds decision branches (`if`, `case`, `catch`, ternary) is
+listed under `Added decision branches` in `## Self-review`, and fails the check if it has neither a sibling unit test
+nor a test in the same diff (a test named for that file, in its folder or `tests/unit/`). Waive per file, only with a
+`// branch-tests-ok: <why>` comment inside that file; a waiver elsewhere in the PR does not count. When writing tests for boolean/tri-state helpers,
+cover partially populated rows (`countryOnly`, `cityOnly`, `stateOnly`, empty array) — not just full objects and `{}`.
+
+### S4 Documented CLI commands must actually run (enforced by `scripts/self-check.mjs`)
+
+Every CLI command added to docs or comments must be executed verbatim before review. `scripts/self-check.mjs` flags
+`node <path>.mts` whenever the target `.mts` file uses extensionless relative imports or `@/` aliases (which fail under
+bare `node` with `ERR_MODULE_NOT_FOUND` and require `npx tsx`). When one script's `--json` output feeds another, add a
+test that pipes the real producer output into the real consumer.
 
 ## T1 exemption-too-broad
 

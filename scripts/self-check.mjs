@@ -4,7 +4,8 @@
  * Why and what each trap means: docs/agents/known-traps.md.
  *
  *   node scripts/self-check.mjs              # gate + eslint + trap scan; exit 1 on any failure or trap finding
- *   node scripts/self-check.mjs --traps-only # trap scan only (seconds)
+ *   node scripts/self-check.mjs --traps-only # trap scan + S1/S3/S4 only (seconds)
+ *   node scripts/self-check.mjs --traps-only --committed [--base <ref>] # committed diff only (pre-push / CI)
  *   node scripts/self-check.mjs --self-test
  *   node scripts/self-check.mjs --repo-scan   # every trap pattern over the whole repo (hit counts + samples)
  *
@@ -196,14 +197,18 @@ export const TOOL_STATES = [
 ];
 const STATE_MATRIX_OK = /state-matrix-ok:\s*\S.{9,}/;
 
-/** A reader's sibling tests on disk: `x.ts` → `x.test.ts`, `x.unit.test.ts`, `x.spec.ts` in the same folder. */
+/** A reader's sibling tests on disk: `x.ts` → `x.test.ts`, `x.unit.test.ts`, `x.spec.ts` (same folder or tests/unit/). */
 export function siblingTests(root) {
   return (file) => {
-    const m = file.match(/^(.*\/)?([^/]+?)\.(m?[jt]sx?|cts|py)$/);
+    const m = file.match(/^(.*\/)?([^/]+?)\.([cm]?[jt]sx?|py)$/);
     if (!m) return [];
     const [, dir = '', base, ext] = m;
-    const names = ext === 'py' ? [`test_${base}.py`, `${base}_test.py`] : ['test', 'unit.test', 'spec'].map((k) => `${base}.${k}.${ext}`);
-    return names.map((n) => join(root, dir, n)).filter((p) => existsSync(p)).flatMap((p) => readFileSync(p, 'utf8').split('\n'));
+    const local = ext === 'py' ? [`test_${base}.py`, `${base}_test.py`] : ['test', 'unit.test', 'spec'].map((k) => `${base}.${k}.${ext}`);
+    const candidates = [
+      ...local.map((n) => join(root, dir, n)),
+      ...(ext === 'py' ? [] : ['test.ts', 'unit.test.ts'].map((k) => join(root, 'tests', 'unit', `${base}.${k}`))),
+    ];
+    return [...new Set(candidates)].filter((p) => existsSync(p)).flatMap((p) => readFileSync(p, 'utf8').split('\n'));
   };
 }
 
@@ -253,23 +258,137 @@ export function repoScanBlock(rows) {
     'Read the samples: hits on code that is not a bug are false positives. Narrow the pattern or say why the count is expected.'].join('\n');
 }
 
+/**
+ * Rule S3 (known-traps.md, "Changed-branch test check"): every added decision branch in `src/lib/` or `scripts/eval/`
+ * is listed in the self-review block, and a branch-adding file with zero sibling or diff tests fails the check.
+ * Waive per file with `// branch-tests-ok: <why, 10+ chars>` (or `# ...`) as a comment in that file's own added lines;
+ * a waiver in another file, a test, or docs never applies. A diff test counts only when its name is this file's test
+ * (`<base>.test|unit.test|spec.<ext>`) in the same folder or `tests/unit/`.
+ */
+const BRANCH_SCOPE = /^(?:src\/lib\/|scripts\/eval\/).*\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/;
+const BRANCH_LINE = /^\s*(?:\}\s*)?(?:else\s+)?if\s*\(|\bcase\s+[^:]+:|\bcatch\b|[^?\s]\s+\?\s+[^:\n]+\s+:\s+/;
+const BRANCH_TESTS_OK = /(?:\/\/|#)\s*branch-tests-ok:\s*\S.{9,}/;
+const TEST_NAME = /^(.+?)\.(?:test|unit\.test|spec)\.[cm]?[jt]sx?$/;
+
+function stripLineComment(line) {
+  return line.replace(/\/\/.*$/, '');
+}
+
+/** Added branch lines per in-scope source file, and files that add branches with no sibling or diff test. */
+export function branchAudit(files, readTests = null) {
+  const branches = [];
+  const diffTestFiles = Object.keys(files).filter((f) => IS_TEST.test(f));
+  const untested = [];
+
+  for (const [file, lines] of Object.entries(files)) {
+    if (!BRANCH_SCOPE.test(file) || IS_TEST.test(file) || file.endsWith('.d.ts')) continue;
+    const hits = lines
+      .filter((l) => l !== HUNK_BREAK && !/^\s*(?:\/\/|\/\*|\*)/.test(l) && BRANCH_LINE.test(stripLineComment(l)))
+      .map((l) => l.trim().slice(0, 120));
+    if (!hits.length) continue;
+    branches.push({ file, count: hits.length, samples: hits.slice(0, 5) });
+    if (lines.some((l) => BRANCH_TESTS_OK.test(l))) continue;
+    const base = file.match(/([^/]+?)\.[cm]?[jt]sx?$/)?.[1];
+    const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/') + 1) : '';
+    const hasDiffTest = diffTestFiles.some((t) => {
+      const tDir = t.includes('/') ? t.slice(0, t.lastIndexOf('/') + 1) : '';
+      const tBase = t.slice(tDir.length).match(TEST_NAME)?.[1];
+      return base && tBase === base && (tDir === dir || tDir === 'tests/unit/');
+    });
+    const hasSibling = readTests ? readTests(file).length > 0 : false;
+    if (!hasDiffTest && !hasSibling) untested.push({ file, count: hits.length });
+  }
+  return { branches, untested };
+}
+
+/**
+ * Rule S4 (known-traps.md, "Documented CLI commands must actually run"): `node <file>.mts` fails with
+ * ERR_MODULE_NOT_FOUND when the `.mts` file uses extensionless relative imports or `@/` aliases (needs `npx tsx`).
+ */
+const DOC_NODE_MTS = /\bnode\s+((?:scripts|src|tests)\/[\w./-]+\.mts)\b/g;
+// One static import/re-export statement at a time: the specifier is the first quoted string after `from` (or a bare
+// `import 'x'`), and the clause may not contain quotes or `;`, so it never reaches into the next statement. Type-only
+// imports are erased, so they never load the file.
+const STATIC_SPECIFIER = /^[ \t]*(?:import(?!\s+type\b)(?:[^'";]*?\bfrom)?|export(?!\s+type\b)[^'";]*?\bfrom)\s*['"]([^'"\n]+)['"]/gm;
+const LOADABLE_EXT = /\.(?:[cm]?[jt]s|json|node)$/;
+
+/** True when a source file has a relative import node cannot resolve (no loadable extension) or an `@/` alias. */
+export function needsTsxImport(src) {
+  for (const m of src.matchAll(STATIC_SPECIFIER)) {
+    const spec = m[1];
+    if (spec.startsWith('@/')) return true;
+    if (/^\.\.?\//.test(spec) && !LOADABLE_EXT.test(spec)) return true;
+  }
+  return false;
+}
+
+export function docCliIssues(files, readFile) {
+  const issues = [];
+  for (const [file, lines] of Object.entries(files)) {
+    if (!/\.md$|^scripts\/|^src\//.test(file) || IS_TEST.test(file) || file === 'scripts/self-check.mjs') continue;
+    for (const line of lines) {
+      if (line === HUNK_BREAK || TRAP_OK.test(line) || /<!--\s*trap-ok:\s*\S.{9,}/.test(line)) continue;
+      for (const m of line.matchAll(DOC_NODE_MTS)) {
+        const target = m[1];
+        const src = readFile(target);
+        if (src != null && needsTsxImport(src)) {
+          issues.push({
+            file,
+            target,
+            line: line.trim().slice(0, 160),
+            why: `\`node ${target}\` fails on extensionless/aliased TS imports (ERR_MODULE_NOT_FOUND): use \`npx tsx ${target}\` or add explicit \`.ts\` extensions`,
+          });
+        }
+      }
+    }
+  }
+  return issues;
+}
+
 /** The block to paste into the PR body. */
-export function selfReviewBlock(touched) {
-  if (!touched.length) return '## Self-review\n\nNo known trap matched this diff (docs/agents/known-traps.md).';
-  return ['## Self-review', '', 'Known traps this diff touches (docs/agents/known-traps.md):', '',
-    ...touched.map((t) => `- **${t.id}**: ${t.ask}\n  - Answer: `)].join('\n');
+export function selfReviewBlock(touched, branches = []) {
+  const lines = ['## Self-review', ''];
+  if (!touched.length) lines.push('No known trap matched this diff (docs/agents/known-traps.md).');
+  else {
+    lines.push('Known traps this diff touches (docs/agents/known-traps.md):', '');
+    for (const t of touched) lines.push(`- **${t.id}**: ${t.ask}\n  - Answer: `);
+  }
+  if (branches.length) {
+    lines.push('', 'Added decision branches (name the test exercising each, or run `.claude/agents/adversarial-reviewer.md`):', '');
+    for (const b of branches) {
+      lines.push(`- \`${b.file}\` (${b.count} branch line${b.count === 1 ? '' : 's'}): ${b.samples.map((s) => `\`${s}\``).join(' · ')}`);
+    }
+  }
+  return lines.join('\n');
 }
 
 function git(args) { return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 }); }
 
-function diffText() {
+/** Parse CLI flags cleanly (`--traps-only`, `--committed`, `--base <ref>`, `--self-test`, `--repo-scan`). */
+export function parseCliFlags(argv) {
+  let baseRef = 'origin/main';
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--base' && argv[i + 1]) { baseRef = argv[i + 1]; i++; }
+    else if (argv[i].startsWith('--base=')) baseRef = argv[i].slice('--base='.length);
+  }
+  return {
+    selfTest: argv.includes('--self-test'),
+    repoScan: argv.includes('--repo-scan'),
+    trapsOnly: argv.includes('--traps-only'),
+    committed: argv.includes('--committed'),
+    baseRef,
+  };
+}
+
+function diffText({ committed = false, baseRef = 'origin/main' } = {}) {
   let base;
-  try { base = git(['merge-base', 'origin/main', 'HEAD']).trim(); } catch { throw new Error('origin/main is unknown: run `git fetch origin main` first'); }
+  try { base = git(['merge-base', baseRef, 'HEAD']).trim(); } catch { throw new Error(`${baseRef} is unknown: run \`git fetch origin main\` first`); }
+  if (committed) return git(['diff', '-U0', base, 'HEAD']);
   // Untracked files are new code too: the whole file counts as added.
   const untracked = git(['ls-files', '--others', '--exclude-standard']).split('\n').filter(Boolean);
   // Linked worktrees inside the checkout (.worktrees/, .claude/worktrees/) and dependencies are other trees, not this diff.
   const OTHER_TREE = /^(?:\.worktrees|\.claude\/worktrees)\/|(?:^|\/)node_modules\//;
-  const extra = untracked.filter((f) => CODE.test(f) && !OTHER_TREE.test(f)).map((f) =>
+  const extra = untracked.filter((f) => (CODE.test(f) || f.endsWith('.md')) && !OTHER_TREE.test(f)).map((f) =>
     `+++ b/${f}\n${readFileSync(join(ROOT, f), 'utf8').split('\n').map((l) => `+${l}`).join('\n')}`);
   return [git(['diff', '-U0', base]), ...extra].join('\n');
 }
@@ -298,24 +417,31 @@ function selfTest() {
   const { findings, touched } = scanTraps(addedLines(diff));
   const want = [['scripts/x.py', 'T6'], ['src/lib/a.ts', 'T6'], ['src/lib/a.ts', 'T5'], ['src/lib/a.ts', 'T6']];
   const got = findings.map((f) => [f.file, f.trap.slice(0, 2)]).sort();
-  const ok = JSON.stringify(got) === JSON.stringify(want.sort()) && touched.some((t) => t.id.startsWith('T6'));
+  const s3 = branchAudit({ 'src/lib/untested.ts': ['if (x > 0) return x;'] });
+  const s4 = docCliIssues(
+    { 'docs/a.md': ['Run `node scripts/eval/x.mts`'] },
+    (p) => (p === 'scripts/eval/x.mts' ? "import { y } from '../../src/lib/y';\n" : null),
+  );
+  const ok = JSON.stringify(got) === JSON.stringify(want.sort()) && touched.some((t) => t.id.startsWith('T6'))
+    && s3.untested.length === 1 && s4.length === 1;
   const doc = readFileSync(join(ROOT, 'docs/agents/known-traps.md'), 'utf8');
   const missing = TRAPS.filter((t) => !doc.includes(`## ${t.id}\n`)).map((t) => t.id);
-  if (!ok || missing.length) { console.error('✗ self-check self-test', { got, want, missing }); return 1; }
+  if (!ok || missing.length) { console.error('✗ self-check self-test', { got, want, missing, s3, s4 }); return 1; }
   console.log('✓ self-check self-test');
   return 0;
 }
 
 function main(argv) {
-  if (argv.includes('--self-test')) return selfTest();
-  if (argv.includes('--repo-scan')) {
+  const flags = parseCliFlags(argv);
+  if (flags.selfTest) return selfTest();
+  if (flags.repoScan) {
     // Standalone: the whole-repo table only (no gate, no eslint, no diff), so it runs anywhere, even without node_modules.
     console.log(repoScanBlock(repoScan(() => git(['ls-files']).split('\n').filter(Boolean), (f) => readFileSync(join(ROOT, f), 'utf8'))));
     return 0;
   }
-  const files = addedLines(diffText());
+  const files = addedLines(diffText(flags));
   let ok = true;
-  if (!argv.includes('--traps-only')) {
+  if (!flags.trapsOnly) {
     ok = run('pre-push gate (tsc, audits, changed-scope unit tests)', 'bash', ['.githooks/pre-push']) && ok;
     const lintable = Object.keys(files).filter((f) => /\.(ts|tsx|js|mjs|mts)$/.test(f) && !f.startsWith('docs/'));
     const existing = lintable.filter((f) => existsSync(join(ROOT, f)));
@@ -325,11 +451,28 @@ function main(argv) {
   console.log('\n▶ known-trap scan (docs/agents/known-traps.md)');
   for (const f of findings) console.log(`  ✗ ${f.trap}  ${f.file}: ${f.line}\n      ${f.why} (accept with "trap-ok: <why>")`);
   if (findings.length) ok = false;
-  const sm = stateMatrixGaps(files, siblingTests(ROOT));
+  const readSiblings = siblingTests(ROOT);
+  const sm = stateMatrixGaps(files, readSiblings);
   if (sm.missing.length) {
     console.log(`\n▶ tool-output state matrix (S1): ${sm.readers.join(', ')} read tool output; no test in this diff covers:`);
     for (const m of sm.missing) console.log(`  ✗ ${m}`);
     console.log('  Add a test per state using the real payload shape from the tool source, or waive with "state-matrix-ok: <why>".');
+    ok = false;
+  }
+  const ba = branchAudit(files, readSiblings);
+  if (ba.untested.length) {
+    console.log('\n▶ changed-branch test check (S3): files adding decision branches with no sibling or diff test:');
+    for (const u of ba.untested) console.log(`  ✗ ${u.file} (${u.count} added branch line${u.count === 1 ? '' : 's'})`);
+    console.log('  Add a unit test exercising each branch, or waive with "branch-tests-ok: <why>".');
+    ok = false;
+  }
+  const cliIssues = docCliIssues(files, (p) => {
+    const abs = join(ROOT, p);
+    return existsSync(abs) ? readFileSync(abs, 'utf8') : null;
+  });
+  if (cliIssues.length) {
+    console.log('\n▶ documented CLI command check (S4):');
+    for (const c of cliIssues) console.log(`  ✗ ${c.file}: ${c.line}\n      ${c.why}`);
     ok = false;
   }
   // S2: a change to a check measures its patterns over the whole repo before review.
@@ -341,7 +484,7 @@ function main(argv) {
       console.log('  An audit script changed: also run it against the whole repo and put its finding count in the PR body.');
     }
   }
-  console.log(`\n${selfReviewBlock(touched)}\n`);
+  console.log(`\n${selfReviewBlock(touched, ba.branches)}\n`);
   console.log(ok ? '✓ self-check passed. Paste the Self-review block into the PR body, answer it, then request review.'
     : '✗ self-check found problems. Fix them before requesting review.');
   return ok ? 0 : 1;
