@@ -18,6 +18,7 @@ This file is the only procedure. `/verify-mindy` (`.claude/commands/verify-mindy
 3. Preserve release authority and production safety rules. Never run `vercel --prod`, `npm run deploy`, `npm run migrate -- --go`, or any bulk writer from this skill.
 4. Verify customer outcomes, not only CI. "Green tests" without behavior evidence is unverified.
 5. Keep procedures model-independent: prefer deterministic script checks and fixture grading over model-judge opinions.
+6. A claim drawn from a solicitation or notice (a quoted requirement, a compliance item), in any workstream, is checked with Notice Verify (`docs/benchmarks/notice-verify/README.md`): a quote that is not in the source fails.
 
 ## Workstreams
 
@@ -43,7 +44,6 @@ Rules:
 - Trace events are for preview or local. Production ignores `ASK_MINDY_TRACE_EVENTS`.
 - `--compare` exits 1 on a regression. That blocks release.
 - `--judge` is optional and non-authoritative. The deterministic grader is the result.
-- A claim drawn from a solicitation or notice (a quoted requirement, a compliance item) is checked with Notice Verify (`docs/benchmarks/notice-verify/README.md`): a quote that is not in the source fails.
 
 Primary references: `.claude/skills/verify-ask-mindy/SKILL.md`, `scripts/ask-mindy-baseline.mts`, `scripts/provision-regression-account.ts`.
 

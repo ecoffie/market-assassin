@@ -50,6 +50,13 @@ describe('agents inherit the Mindy principles', () => {
     expect(style).not.toMatch(/^name: .*\n.*principles/m);
   });
 
+  it('model selection benchmarks against a current frontier model (Eric, 2026-12-21)', () => {
+    const p = read(PRINCIPLES);
+    expect(p).toContain('at minimum the latest Opus or flagship GPT');
+    expect(p).toContain('Beating an older production model does not establish intelligence quality.');
+    expect(p).toMatch(/versioned reference evidence/);
+  });
+
   it('Mindy Verification routes notice-derived claims to Notice Verify', () => {
     expect(read('.cursor/skills/mindy-verification/SKILL.md')).toContain('docs/benchmarks/notice-verify/README.md');
   });
@@ -71,6 +78,8 @@ describe('conflicting guidance stays out', () => {
     ['docs/agents/verification.md', /live in one shot/],
     ['docs/strategy/CLAUDE.md', /Build and deploy to Vercel/],
     ['.cursor/rules/ship-after-fix.mdc', /verify production by grepping/],
+    ['docs/agents/engineering-workflow.md', /in review in #3553/],
+    ['docs/agents/verification.md', /in review in #3553/],
     ['.cursor/skills/encode-post-fix-lesson/SKILL.md', /4\. Update the smallest durable instruction or skill\./],
   ])('%s does not say %s', (file, banned) => {
     expect(read(file)).not.toMatch(banned);

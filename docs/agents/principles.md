@@ -92,6 +92,10 @@ Freedom in execution. Discipline in verification. Permanent memory of failures.
 - Use real customer questions, historical consulting work, golden examples and verified evidence as quality references.
 - Do not force a research process or a report structure. Judge whether the model finds the right evidence, understands its significance and recommends something useful.
 - When evidence establishes a model's limit, accept it instead of prompting around it. Choose models by demonstrated capability and customer need, not token cost alone.
+- **Frontier reference (Eric, 2026-12-21).** Benchmark every candidate model against a current frontier model, at minimum the latest Opus or flagship GPT. Beating an older production model does not establish intelligence quality.
+  - Compare factual accuracy, independent discovery, reasoning, judgment, actionability, latency and cost.
+  - Give both the same tools and the same customer context.
+  - Keep the frontier answers as versioned reference evidence in the existing benchmark infrastructure, so the baseline is reused rather than paid for again. A reference names its model, the date it ran and the question set version.
 - Record the answering model and the grading model. Reject same-family grades and grades whose model cannot be established.
 
 ## Workstreams
