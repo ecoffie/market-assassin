@@ -517,6 +517,19 @@ describe('notice-verify blocker 2: an unmeasured run records nothing and never c
     expect(recordUsage).toHaveBeenCalledTimes(1);
   });
 
+  it('the llm_usage_log row for a mixed-shape usage carries the token counts it was priced from (Max P2 on #3573)', async () => {
+    const inserted: Array<Record<string, unknown>> = [];
+    const db = () => ({ from: () => ({ insert: async (row: Record<string, unknown>) => { inserted.push(row); return { error: null }; } }) }) as never;
+    const res = await runNoticeVerify({
+      fixture: WINHALL,
+      callModel: async () => ({ model: 'gpt-4o', usage: { prompt_tokens: 1000, completion_tokens: 0, input_tokens: undefined }, raw: VALID_ANSWER }),
+      recordUsage: (params) => recordLlmUsage(params, db),
+    });
+    expect(res).toMatchObject({ counted: true, costUsd: 0.0025 });
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0]).toMatchObject({ prompt_tokens: 1000, completion_tokens: 0, cost_usd: 0.0025 });
+  });
+
   it('a usage carrying both shapes with neither pair complete is still unknown', async () => {
     const { res } = await runWith({ model: 'gpt-4o', usage: { prompt_tokens: 1000, output_tokens: 200 } });
     expect(res).toMatchObject({ counted: false, reason: 'missing_cost', costUsd: null });

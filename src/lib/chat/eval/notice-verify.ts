@@ -478,7 +478,8 @@ export async function runNoticeVerify<TJudge = unknown>(opts: {
       job: usageJob({ job: opts.job ?? 'extract', fixture_id: opts.fixture.id, pass: check ? check.pass : null }),
       provider: resp.provider,
       model: resp.model,
-      usage: resp.usage,
+      // The same shape the cost was priced from, so the row's token counts agree with its cost_usd.
+      usage: completeShape(resp.usage) as NoticeModelResponse['usage'],
       costUsd,
     });
   }
