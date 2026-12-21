@@ -72,15 +72,17 @@ describe('warmSitemaps', () => {
 describe('sitemap-warm.yml', () => {
   const yml = readFileSync(join(__dirname, '../../../.github/workflows/sitemap-warm.yml'), 'utf8');
 
-  it('runs after a successful Production deploy, and by hand', () => {
-    expect(yml).toMatch(/^\s{2}deployment_status:/m);
+  // Vercel's Production deployment_status never started a workflow here (0 runs for the 12-21 12:46Z deploy),
+  // so the job starts on the push to main and waits until getmindy.ai serves that commit.
+  it('runs on a push to main, and by hand, and waits for production to serve the push', () => {
+    expect(yml).toMatch(/^\s{2}push:\s*\n\s+branches: \[main\]/m);
     expect(yml).toMatch(/^\s{2}workflow_dispatch:/m);
-    expect(yml).toMatch(/deployment_status\.state == 'success'/);
-    expect(yml).toMatch(/contains\(github\.event\.deployment_status\.environment, 'Production'\)/);
+    expect(yml).not.toMatch(/^\s{2}deployment_status:/m);
+    expect(yml).toMatch(/--wait-for "\$GITHUB_SHA"/);
   });
 
   it('reads nothing secret and writes nothing', () => {
-    expect(yml).toMatch(/permissions:\s*\n\s+contents: read/);
+    expect(yml).toMatch(/permissions:\s*\n\s+contents: read\s*\n\s+deployments: read\s*\n\S/);
     expect(yml).not.toMatch(/secrets\./);
     expect(yml).not.toMatch(/pull_request_target:/);
   });
