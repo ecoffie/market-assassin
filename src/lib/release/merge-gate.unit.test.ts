@@ -1200,6 +1200,23 @@ describe('a negative reviewer verdict blocks at every tier (#3537, #3577)', () =
     expect(gate({ files: docs, headSha: H3577, reviews: [maxSays(routing, '2025-06-21T19:50:31Z')] }).pass).toBe(true);
   });
 
+  // Gemini 4 Neon on #3589 at 8d706977: plausible layouts that were missed or misread.
+  it('bulleted lines, commit labels, a heading with trailing context and a ### verdict heading all block', () => {
+    const at = (body: string) => gate({ files: docs, headSha: H3577, reviews: [maxSays(body, '2025-06-21T19:50:31Z')] }).pass;
+    expect(at(`## Independent review (Max)\n\n- **Verdict:** NEEDS WORK\n- **Reviewed SHA:** \`${H3577}\``)).toBe(false);
+    expect(at(`## Independent review (Max)\n\n**Verdict:** NEEDS WORK\n**Reviewed commit:** \`${H3577}\``)).toBe(false);
+    expect(at(`## Independent review (Max)\n\n**Verdict:** NEEDS WORK\n**Commit SHA:** \`${H3577}\``)).toBe(false);
+    expect(at(`## Independent review (Max) — re-review\n\n**Verdict:** NEEDS WORK\n**Reviewed SHA:** \`${H3577}\``)).toBe(false);
+    expect(at(`## Independent review (Max)\n\n### Verdict: NEEDS WORK\n**Reviewed SHA:** \`${H3577}\``)).toBe(false);
+  });
+
+  it('only the reviewed sha ties a verdict to the head, not a note naming the head', () => {
+    const at = (body: string) => gate({ files: docs, headSha: H3577, reviews: [maxSays(body, '2025-06-21T19:50:31Z')] }).pass;
+    expect(at(`## Independent review (Max)\n\n**Verdict:** NEEDS WORK (\`1111111\`)\n**Reviewed SHA:** \`1111111\` (note: head moved to \`${H3577.slice(0, 7)}\` while reviewing)`)).toBe(true);
+    expect(at(`## Independent review (Max)\n\n**Verdict:** NEEDS WORK\n**Reviewed SHA:** \`1111111\`\n**Head SHA:** \`${H3577.slice(0, 7)}\` (not yet reviewed)`)).toBe(true);
+    expect(at(`## Independent review (Max)\n\n**Verdict:** NEEDS WORK\n**Head SHA:** \`${H3577.slice(0, 7)}\``)).toBe(false);
+  });
+
   it('every negative word blocks in the one-line forms too', () => {
     for (const v of ['NEEDS WORK', 'CHANGES REQUESTED', 'ISSUES FOUND', 'FAIL', 'NEEDS CHANGES']) {
       expect(gate({ files: docs, reviews: [reviewer({ text: `## Reviewer A (Max, Grok) — ${v} @${HEAD}` })] }).pass, v).toBe(false);

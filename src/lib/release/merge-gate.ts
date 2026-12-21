@@ -553,29 +553,40 @@ export function reviewerHeaderVerdict(body: string, headSha: string): { role: 'A
   return blockVerdict(line, lines.slice(firstAt + 1), headSha);
 }
 
+/** A header-block line, with an optional list bullet or `###` heading marker removed. */
+const blockLine = (l: string): string => l.trim().replace(/^(?:#{1,6}\s+|[-•]\s+)/, '');
 const BLOCK_VERDICT = /^[*_`\s]*verdict[*_`\s]*[:—–-]+[*_`\s]*(PASS WITH NITS|PASS|FAIL|NEEDS\s+CHANGES|NEEDS\s+WORK|CHANGES\s+REQUESTED|ISSUES\s+FOUND)(?![\w-])/i;
-const BLOCK_SHA_LINE = /^[*_`\s]*(?:reviewed\s+sha|head\s+sha|head|sha|commit)[*_`\s]*[:—–-]/i;
+const REVIEWED_SHA_LINE = /^[*_`\s]*(?:reviewed\s+(?:sha|commit)|commit\s+sha|commit|sha)[*_`\s]*[:—–-]/i;
+const OTHER_SHA_LINE = /^[*_`\s]*(?:head\s+(?:sha|commit)|head)[*_`\s]*[:—–-]/i;
+const firstSha = (l: string): string | null => l.match(/(?<![0-9a-f])[0-9a-f]{7,40}(?![0-9a-f])/i)?.[0]?.toLowerCase() ?? null;
 
 /**
- * Max's block layout (#3537, #3577 on 2026-12-20/21): a bare reviewer heading, then `**Verdict:** NEEDS WORK` with the
- * sha on that line or on a `**Reviewed SHA:**` / `**Head SHA:**` line in the same header block (the lines before the
- * first `###` subheading, at most 8). A negative verdict blocks like any FAIL. A PASS here is `blockForm`: it can replace
- * the same reviewer's earlier verdict, but it never earns family credit at HIGH (only the strict one-line forms do).
+ * Max's block layout (#3537, #3577 on 2026-12-20/21): a reviewer heading (any trailing context after a dash, such as
+ * `— re-review`), then `**Verdict:** NEEDS WORK`, bulleted or not, in the same header block (the lines before the first
+ * `###` subheading that is not itself the verdict, at most 8). The reviewed commit is the FIRST sha on the verdict line,
+ * else on a `Reviewed SHA` / `Reviewed commit` / `Commit SHA` line, else on a `Head SHA` line; only that one sha is
+ * compared, so a note naming the head beside an older reviewed sha does not tie the verdict to the head.
+ * A negative verdict blocks like any FAIL. A PASS here is `blockForm`: it can replace the same reviewer's earlier
+ * verdict, but it never earns family credit at HIGH (only the strict one-line forms do).
  */
 function blockVerdict(heading: string, rest: string[], headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind; strict: boolean; blockForm: true } | null {
-  const h = new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}(?:\\(([^)]*)\\))?${WRAP}$`, 'i').exec(heading);
+  const h = new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}(?:\\(([^)]*)\\))?${WRAP}(?:[—–-]+.*)?$`, 'i').exec(heading);
   if (!h) return null;
   const block: string[] = [];
-  for (const l of rest) {
-    if (/^\s*#{1,6}\s/.test(l) || block.length >= 8) break;
-    if (l.trim() !== '') block.push(l.trim());
+  for (const raw of rest) {
+    if (block.length >= 8) break;
+    const l = blockLine(raw);
+    if (/^\s*#{1,6}\s/.test(raw) && !BLOCK_VERDICT.test(l)) break;
+    if (l !== '') block.push(l);
   }
   const vAt = block.findIndex((l) => BLOCK_VERDICT.test(l));
   if (vAt < 0) return null;
   const verdict = BLOCK_VERDICT.exec(block[vAt]!)![1]!.toUpperCase().replace(/\s+/g, ' ');
-  const head = headSha.toLowerCase();
-  const names = (l: string) => (l.match(/(?<![0-9a-f])[0-9a-f]{7,40}(?![0-9a-f])/gi) ?? []).some((t) => head.startsWith(t.toLowerCase()));
-  if (!names(block[vAt]!) && !block.some((l) => BLOCK_SHA_LINE.test(l) && names(l))) return null;
+  const reviewed = firstSha(block[vAt]!)
+    ?? block.filter((l) => REVIEWED_SHA_LINE.test(l)).map(firstSha).find((x) => x !== null)
+    ?? block.filter((l) => OTHER_SHA_LINE.test(l)).map(firstSha).find((x) => x !== null)
+    ?? null;
+  if (!reviewed || !headSha.toLowerCase().startsWith(reviewed)) return null;
   return { role: h[1]!.toUpperCase() as 'A' | 'B', description: h[2] ?? '', verdict: verdict === 'PASS' || verdict === 'PASS WITH NITS' ? 'PASS' : 'FAIL', strict: false, blockForm: true };
 }
 
