@@ -141,8 +141,9 @@ function main(argv: string[]): number {
     for (const t of q.forensics.topTools) tools.set(t.tool, (tools.get(t.tool) ?? 0) + t.records);
   }
   console.log(`Per record across runs (the numbers to report): used ${agg.used}, retrieved but never used ${agg.retrieved_not_used}, never retrieved in ANY run ${agg.never_retrieved}, unknown (cut) ${agg.unknown_truncated}. Excluded from counts: ${agg.entity} company ids (UEI/DUNS/CAGE), ${agg.date} dates.`);
-  const tTotal = [...tools.values()].reduce((a, b) => a + b, 0);
-  if (tTotal) console.log(`Retrieved-but-never-used by tool: ${[...tools].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t} ${n} (${Math.round((100 * n) / tTotal)}%)`).join(', ')}`);
+  // Share of the retrieved-but-never-used RECORDS each tool returned: one record from two tools counts for both, so
+  // shares can add up past 100% (Codex on #3547; same denominator as missForensics().topTools).
+  if (agg.retrieved_not_used) console.log(`Retrieved-but-never-used by tool (share of the ${agg.retrieved_not_used} records; a record two tools returned counts for both): ${[...tools].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t} ${n} (${Math.round((100 * n) / agg.retrieved_not_used)}%)`).join(', ')}`);
   if (skipped.length) console.log(`Skipped ${skipped.length} pair(s), not counted: ${skipped.join('; ')}`);
   console.log(`Current harness would send a continuation on ${totals.continued}/${totals.pairs} of ${candidate}'s saved runs.`);
   return 0;

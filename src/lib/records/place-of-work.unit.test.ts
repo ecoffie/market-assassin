@@ -68,6 +68,8 @@ describe('placeOfWork reads where the work is done, never the company address', 
     expect(placeOfWork('find_opportunities', { horizon: 'open_now', location_label: 'Tampa, FL', place_of_performance_state: null })).toEqual([]);
     expect(placeOfWork('find_opportunities', { horizon: 'coming_back', location_label: 'Tampa, FL', place_of_performance_state: 'FL' }))
       .toEqual([{ city: 'Tampa', state: 'FL' }]);
+    // Coming soon (forecasts) builds the label from pop_city / pop_state (Codex on #3547).
+    expect(workIsIn('find_opportunities', { horizon: 'coming_soon', location_label: 'Tampa, FL', place_of_performance_state: 'FL' }, { cities: ['Tampa'] })).toBe(true);
   });
 
   it('a tool with no work-place field is unknown (null), never a fallback to address fields', () => {
@@ -85,7 +87,7 @@ describe('the field names still exist in each producer (a rename fails here, not
     get_agency_forecasts: [['src/lib/forecasts/query.ts', ['pop_state:']]],
     get_buying_offices: [['src/mcp/tools/buying-offices.ts', ['top_places:', 'city: p.city, state: p.state']]],
     get_award_detail: [['src/lib/usaspending/award-detail.ts', ['popCity:', 'popState:', 'popCountry']]],
-    find_opportunities: [['src/lib/opportunities/find-opportunities.ts', ["horizon: 'coming_back'", 'location_label: locLabel(r.place_of_performance_city', 'place_of_performance_state:']]],
+    find_opportunities: [['src/lib/opportunities/find-opportunities.ts', ["horizon: 'coming_back'", "horizon: 'coming_soon'", 'location_label: locLabel(r.place_of_performance_city', 'location_label: locLabel(r.pop_city as string, r.pop_state as string)', 'place_of_performance_state:']]],
   };
   it('covers every mapped tool', () => expect(Object.keys(PRODUCERS).sort()).toEqual([...PLACE_OF_WORK_TOOLS].sort()));
   for (const [tool, files] of Object.entries(PRODUCERS)) {

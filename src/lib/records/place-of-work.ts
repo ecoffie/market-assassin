@@ -13,7 +13,8 @@
  *   - `null` = this tool's rows carry no work place (or the tool is not mapped): unknown, never "not in the place".
  *     `[]` = the row's work place is not reported;
  *   - find_opportunities Open now `location_label` falls back to the office address when the notice has no place of
- *     performance, so it is not read; `place_of_performance_state` is.
+ *     performance, so it is not read there (`place_of_performance_state` is); Coming back / Coming soon labels are
+ *     built from place of performance and are read.
  *
  * Pure: no I/O.
  */
@@ -72,7 +73,9 @@ const READERS: Record<string, (row: Row) => WorkPlace[]> = {
   // src/lib/opportunities/find-opportunities.ts horizon items.
   find_opportunities: (r) => {
     const st = s(r.place_of_performance_state);
-    if (r.horizon === 'coming_back') {
+    // Coming back and coming soon build location_label from place-of-performance city and state (recompete and
+    // forecast rows); only Open now falls back to the office address.
+    if (r.horizon === 'coming_back' || r.horizon === 'coming_soon') {
       const fromL = fromLabel(r.location_label);
       return fromL.length ? fromL : place(null, st);
     }
