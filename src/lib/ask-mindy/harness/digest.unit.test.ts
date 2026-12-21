@@ -3,7 +3,7 @@
  * sat deep inside a long Haiku result (Tampa VA 36C24823P0010 at 57%, Fort Hood W9115123D0003 at 67%).
  */
 import { describe, it, expect } from 'vitest';
-import { digestFocus, digestResult, keyRecords, officeLeads, officeOf, tradeFitOf, searchArgsMethod, workPlaces, DIGEST_FROM_CHARS, DIGEST_TOP_ROWS } from './digest';
+import { digestFocus, digestResult, keyRecords, officeLeads, officeOf, tradeFitOf, workStates, searchArgsMethod, workPlaces, DIGEST_FROM_CHARS, DIGEST_TOP_ROWS } from './digest';
 import { createHarness } from './index';
 
 const TAMPA_Q = 'Build me an action plan to win VA janitorial contracts in Tampa, Florida for my small cleaning company over the next 12 months.';
@@ -282,6 +282,26 @@ describe('step 13 defects (Dec 21 live check)', () => {
     expect(officeLeads([{ tool: 'search_past_contracts', result_excerpt: result, args: {} }], digestFocus(KSC_Q)).map((l) => l.office)).toEqual(['80KSC0']);
     expect(tradeFitOf(ksc('X', 'LAUNCH TRAFFIC CONTROL', 'NASA KENNEDY'), digestFocus(KSC_Q))).toBe(false);
     expect(tradeFitOf(ksc('X', 'FIRE PROTECTION SERVICES', 'NASA KENNEDY'), digestFocus(KSC_Q))).toBe(true);
+  });
+});
+
+describe('work states and trade codes are compared whole (Codex review of #3544)', () => {
+  it('Kansas City, MO and Arkansas are not Kansas; a state after the comma counts', () => {
+    expect([...workStates({ popCity: 'Kansas City', popState: 'MO' })]).toEqual(['MO']);
+    expect([...workStates({ place_of_performance: { state: 'Arkansas' } })]).toEqual(['AR']);
+    expect([...workStates({ place_of_performance: 'Tampa, FL 33612' })]).toEqual(['FL']);
+    expect([...workStates({ recipientState: 'KS', popState: 'MO' })]).toEqual(['MO']);
+    const q = digestFocus('Plan to win janitorial work in Kansas for my company.');
+    const r = (piid: string, popCity: string, popState: string) => ({ piid, description: 'JANITORIAL SERVICES', popCity, popState, amount: 5 });
+    const result = JSON.stringify({ awards: [r('W91XYZ25P0001', 'Kansas City', 'MO'), r('W91ABC25P0002', 'Little Rock', 'Arkansas'), r('W91KAN25P0003', 'Fort Riley', 'KS')] });
+    expect(officeLeads([{ tool: 'search_past_contracts', result_excerpt: result, args: {} }], q).map((l) => l.office)).toEqual(['W91KAN']);
+  });
+
+  it('a code the question names counts only in the row\'s own NAICS / PSC, never in the search\'s filters', () => {
+    const q = digestFocus('Plan to win fire alarm work (NAICS 238210) at Kennedy Space Center, FL.');
+    const row = { piid: '80KSC024P0001', description: 'LAUNCH TRAFFIC CONTROL', naicsCode: '561990', queriedNaics: '238210', popState: 'FL' };
+    expect(tradeFitOf(row, q)).toBe(false);
+    expect(tradeFitOf({ ...row, naicsCode: '238210' }, q)).toBe(true);
   });
 });
 

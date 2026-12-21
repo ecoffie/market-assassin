@@ -181,6 +181,36 @@ export function workPlaces(row: unknown): string {
   return out.join(' | ');
 }
 
+/**
+ * The states where a row's work is done, as two-letter codes, compared whole: a work-state field's value ("FL",
+ * "Florida"), or the state after the comma in a work-place value ("Tampa, FL"). Never a substring: Kansas City, MO is
+ * not Kansas, and Arkansas is not Kansas (Codex review of #3544).
+ */
+export function workStates(row: unknown): Set<string> {
+  const out = new Set<string>();
+  const add = (v: string) => {
+    const t = v.trim();
+    if (/^[A-Za-z]{2}$/.test(t) && STATE_NAMES[t.toUpperCase()]) out.add(t.toUpperCase());
+    else { const c = STATE_BY_NAME.get(t.toLowerCase().replace(/\s+/g, ' ')); if (c) out.add(c); }
+  };
+  const walk = (v: unknown, path: string, depth: number) => {
+    if (depth > 4 || v == null) return;
+    if (Array.isArray(v)) { for (const x of v) walk(x, path, depth + 1); return; }
+    if (typeof v === 'object') { for (const [k, x] of Object.entries(v as Row)) walk(x, path ? `${path}.${k}` : k, depth + 1); return; }
+    if (typeof v !== 'string' || !v.trim() || COMPANY_PATH.test(path) || /(source|period)/i.test(path)) return;
+    const last = path.split('.').pop() ?? '';
+    const work = WORK_PATH.test(path) || /^(city|state|location|place|state_code|city_name)$/i.test(last);
+    if (!work) return;
+    if (/state/i.test(last)) add(v);
+    else { const m = v.match(/,\s*([A-Za-z]{2})(?:\s+\d{5}(?:-\d{4})?)?\s*$/); if (m) add(m[1]); }
+  };
+  walk(row, '', 0);
+  return out;
+}
+
+/** The row's own NAICS / PSC classification values (never the search's own filters, which SKIP drops). */
+const classCodes = (row: Row) => fields(row).filter(([k]) => !SKIP.test(k) && CODE_KEY.test(k)).map(([, v]) => v).join(' ').toUpperCase();
+
 /** Office names in a row (the fields the digest shows as the buying office). */
 // Only the buying office's own name or code, never the agency or department: "Veterans" in a Tampa VA question must
 // not make every VA award nationwide a fit (Neon review of #3544).
@@ -191,7 +221,7 @@ export function placeFitOf(row: Row, focus: DigestFocus): boolean {
   const work = workPlaces(row);
   const text = `${work} ${officeText(row)}`;
   return focus.words.some((w) => hasWord(text, w))
-    || focus.states.some((st) => new RegExp(`(^|[^A-Za-z])${st}([^A-Za-z]|$)`).test(work) || work.toLowerCase().includes(STATE_NAMES[st].toLowerCase()));
+    || focus.states.some((st) => workStates(row).has(st));
 }
 
 /** The buying office code of a federal contract number: its first six characters (W91151, FA3016, 36C248, 80KSC0). */
@@ -209,8 +239,9 @@ const tradeText = (row: Row) => fields(row).filter(([k]) => !SKIP.test(k) && (/(
  * A launch traffic-control order at Kennedy is not a fire-protection record (step 13, AP7).
  */
 export function tradeFitOf(row: Row, focus: DigestFocus): boolean {
-  const json = JSON.stringify(row).toUpperCase();
-  if (focus.codes.some((c) => json.includes(c))) return true;
+  // The row's own classification, never a filter echoed back on it (queriedNaics; Codex review of #3544).
+  const codes = classCodes(row);
+  if (focus.codes.some((c) => codes.includes(c))) return true;
   const where = `${workPlaces(row)} ${officeText(row)}`;
   const what = tradeText(row);
   return focus.words.some((w) => hasWord(what, w) && !hasWord(where, w));
@@ -243,8 +274,10 @@ function digestRow(row: Row, order: number, focus: DigestFocus): DigestRow | nul
   let score = 0;
   for (const w of focus.words) if (hasWord(json, w)) score += hasWord(where, w) ? 3 : 1;
   // The state counts where the work is done, never the company's address.
-  for (const s of focus.states) if (new RegExp(`(^|[^A-Za-z])${s}([^A-Za-z]|$)`).test(work) || work.toLowerCase().includes(STATE_NAMES[s].toLowerCase())) score += 2;
-  for (const c of focus.codes) if (json.toUpperCase().includes(c)) score += 3;
+  const states = workStates(row);
+  for (const s of focus.states) if (states.has(s)) score += 2;
+  const codes = classCodes(row);
+  for (const c of focus.codes) if (codes.includes(c)) score += 3;
   const compact = id.replace(/-/g, '').toUpperCase();
   const office = officeOf(compact);
   // The record is where the customer works: a question word in where the work is done or in its office name, or the
