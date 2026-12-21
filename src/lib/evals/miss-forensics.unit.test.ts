@@ -111,4 +111,10 @@ describe('missForensics', () => {
       expect(all.topTools).toEqual([{ tool: 'get_expiring_contracts', records: 1, share: 1 }]);
     }
   });
+  it('runs that crashed or answered nothing make missing records unknown, not never retrieved (break-it pass on #3547)', () => {
+    const dead: ForensicRun[] = [1, 2, 3].map((n) => ({ run: `r${n}`, answer: '', calls: [], incomplete: true }));
+    const f = missForensics('Bid 80SSC027K0001.', dead);
+    expect(f.records[0].fate).toBe('unknown_truncated');
+    expect(() => assertNeverFound(f, '80SSC027K0001')).toThrow(/unknown/);
+  });
 });

@@ -54,6 +54,8 @@ describe('coverage diff: Codex review of #3547', () => {
     const calls = [{ tool: 'get_expiring_contracts', result_excerpt: '{"piid":"36C24823P0010"}' }];
     writeFileSync(join(dir, 'a', 'X.r1.json'), JSON.stringify({ answer: '', error: 'timeout', tool_calls: calls }));
     expect(loadEvidenceRun(dir, 'a', 'X', 1)?.calls[0].evidence).toContain('36C24823P0010');
+    // It crashed, so what it lacks is unknown (break-it pass on #3547).
+    expect(loadEvidenceRun(dir, 'a', 'X', 1)?.incomplete).toBe(true);
     expect(loadEvidenceRun(dir, 'a', 'X', 2)).toBeNull();
   });
 });

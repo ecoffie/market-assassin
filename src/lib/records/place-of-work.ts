@@ -19,7 +19,7 @@
  * Pure: no I/O.
  */
 
-import { US_STATE_NAMES } from '@/lib/utils/us-states';
+import { US_STATE_NAMES, normalizeStateCode } from '@/lib/utils/us-states';
 
 export interface WorkPlace {
   city: string | null;
@@ -124,20 +124,23 @@ export function workIsIn(
   if (!places || places.length === 0) return null;
   const names = want.stateNames ?? US_STATE_NAMES;
   const states = new Set((want.states ?? []).map((x) => x.toUpperCase()));
-  const stateNames = new Set((want.states ?? []).map((x) => names[x.toUpperCase()]?.toUpperCase()).filter(Boolean) as string[]);
   const cities = new Set((want.cities ?? []).map((x) => x.trim().toUpperCase()));
   let comparable = false;
   for (const p of places) {
     const st = p.state?.toUpperCase() ?? '';
-    if (st && states.size) {
+    // A row state we cannot read ("Nationwide", "Various", "TBD", "Fla.") is unknown, never "elsewhere"; full names
+    // read through `stateNames` (or the US names) and the shared normalizer (break-it pass on #3547).
+    const byName = [...states].find((c) => names[c]?.toUpperCase() === st);
+    const code = !st ? null : STATE_CODE.test(st) ? (US_STATE_NAMES[st] || names[st] ? st : null) : byName ?? normalizeStateCode(p.state ?? '');
+    if (code && states.size) {
       comparable = true;
-      if (STATE_CODE.test(st) ? states.has(st) : stateNames.has(st)) return true;
+      if (states.has(code)) return true;
     }
     if (p.city && cities.size) {
       comparable = true;
       if (cities.has(p.city.toUpperCase())) return true;
     }
-    if (!st && !p.city && p.country && !US.test(p.country.trim()) && (states.size || cities.size)) comparable = true;
+    if (!code && !p.city && p.country && !US.test(p.country.trim()) && (states.size || cities.size)) comparable = true;
   }
   return comparable ? false : null;
 }

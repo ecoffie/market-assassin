@@ -94,6 +94,12 @@ describe('workIsIn R2 unknown matrix: missing, partial and unknown come back nul
     ['nothing asked', 'search_past_contracts', { popState: 'FL' }, {}, null],
     ['full state name with default names (no stateNames passed)', 'get_agency_forecasts', { pop_state: 'Florida' }, { states: ['FL'] }, true],
     ['known state elsewhere is false', 'get_agency_forecasts', { pop_state: 'Georgia' }, { states: ['FL'] }, false],
+    // Unreadable states are unknown, never "elsewhere" (break-it pass on #3547).
+    ['forecast state "Nationwide"', 'get_agency_forecasts', { pop_state: 'Nationwide' }, { states: ['FL'] }, null],
+    ['forecast state "Various"', 'get_agency_forecasts', { pop_state: 'Various' }, { states: ['FL'] }, null],
+    ['forecast state "TBD"', 'get_agency_forecasts', { pop_state: 'TBD' }, { states: ['FL'] }, null],
+    ['abbreviation "Fla."', 'get_agency_forecasts', { pop_state: 'Fla.' }, { states: ['FL'] }, null],
+    ['two-letter code that is not a state', 'search_past_contracts', { popState: 'ZZ' }, { states: ['FL'] }, null],
   ];
   for (const [name, tool, row, want, expected] of cases) it(name, () => expect(workIsIn(tool, row, want)).toBe(expected));
 });

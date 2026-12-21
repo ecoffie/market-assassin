@@ -73,6 +73,11 @@ export interface ForensicRun {
   run: string;
   answer: string;
   calls: ForensicCall[];
+  /**
+   * The run crashed or answered nothing: what it did not show is unknown, like a cut result (break-it pass on #3547:
+   * three timed-out runs must not make every reference record "never retrieved").
+   */
+  incomplete?: boolean;
 }
 
 export type RecordFate = 'used' | 'retrieved_not_used' | 'never_retrieved' | 'unknown_truncated';
@@ -101,7 +106,8 @@ export interface MissForensics {
  * Per record the reference cites, across ALL candidate runs:
  *   used               — some run's answer cites it;
  *   retrieved_not_used — no answer cites it, but some run's tool results contain it;
- *   unknown_truncated  — no run shows it, but some successful result was cut (it may have been retrieved);
+ *   unknown_truncated  — no run shows it, but some successful result was cut, or a run crashed or answered nothing
+ *                        (it may have been retrieved);
  *   never_retrieved    — no run shows it and no result was cut.
  */
 export function missForensics(referenceAnswer: string, runs: ForensicRun[], opts: { referenceEvidence?: string } = {}): MissForensics {
@@ -120,7 +126,7 @@ export function missForensics(referenceAnswer: string, runs: ForensicRun[], opts
   }
   const answers = runs.map((r) => ({ run: r.run, ids: new Set(recordIds(r.answer)) }));
   const evidence = okCalls.map((c) => ({ run: c.run, tool: c.tool, tokens: idTokens(c.evidence), truncated: !!c.truncated }));
-  const anyCut = evidence.some((e) => e.truncated);
+  const anyCut = evidence.some((e) => e.truncated) || runs.some((r) => r.incomplete);
 
   const records: RecordForensics[] = cited.map((id) => {
     const usedIn = answers.filter((a) => a.ids.has(id)).map((a) => a.run);

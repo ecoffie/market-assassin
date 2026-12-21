@@ -53,12 +53,26 @@ describe('lintReport', () => {
 const motivating = {
   // 2026-12-21 summary: Tampa VA reported never found though run r1 retrieved it.
   tampa: 'Haiku never found the Tampa VA janitorial contract 36C24823P0010.',
-  // 2026-12-20 decision line: "gap = SEARCH" while ranking (retrieved, not used) was the largest share.
+  // 2026-12-20 decision line, verbatim from the project record: "gap = SEARCH" while ranking (retrieved, not used)
+  // was the largest share.
+  gapEqualsSearch: 'Decision: judgment switch stays OFF; gap = SEARCH; unseen 12 HOLD.',
+  // The same claim as it was paraphrased in the thread.
   gapIsSearch: 'The gap is search.',
 };
 const shouldFire: Array<[string, string]> = [
   [motivating.tampa, 'never-found-contradicted'],
   [motivating.gapIsSearch, 'main-gap-not-largest'],
+  [motivating.gapEqualsSearch, 'main-gap-not-largest'],
+  ['Haiku did not find the Tampa VA contract 36C24823P0010.', 'never-found-contradicted'],
+  ["Haiku didn't retrieve 36C24823P0010.", 'never-found-contradicted'],
+  ['Haiku missed 36C24823P0010 in every run.', 'never-found-contradicted'],
+  ['36C24823P0010 was not found by Haiku.', 'never-found-contradicted'],
+  ['80SSC027K0001 was found and 36C24823P0010 was never retrieved.', 'never-found-contradicted'],
+  ['Never retrieved in any run:\n\n- 36C24823P0010', 'never-found-contradicted'],
+  ['## Never retrieved by Haiku\n- 36C24823P0010', 'never-found-contradicted'],
+  ['The gap is search, and retrieved records were fine.', 'main-gap-not-largest'],
+  ['The main gap is search arguments (32%), while retrieved-but-unused is 42%.', 'main-gap-not-largest'],
+  ['Haiku never found 99XYZ12345ABC.', 'never-found-unverified'],
   ['36C24823P0010 was not retrieved in any run.', 'never-found-contradicted'],
   ['No run retrieved 36C24823P0010.', 'never-found-contradicted'],
   ['Never retrieved in any run:\n- 36C24823P0010\n- 80SSC027K0001', 'never-found-contradicted'],
@@ -68,6 +82,8 @@ const shouldFire: Array<[string, string]> = [
   ['Not ranking but leads are the main cause.', 'main-gap-not-largest'],
 ];
 const shouldNotFire: string[] = [
+  '36C24823P0010 was retrieved in r1 and 80SSC027K0001 was never retrieved.',
+  'Gap = retrieved records not used.',
   '80SSC027K0001 was never retrieved in any run.',
   '36C24823P0010 was retrieved in r1, while 80SSC027K0001 was never retrieved.',
   'The main gap is NOT search arguments.',
@@ -85,6 +101,9 @@ describe('lintReport R1 fixtures (motivating, shouldFire, shouldNotFire)', () =>
     it(`stays quiet: ${JSON.stringify(text)}`, () => expect(rules(`${text}\n${footer}`)).toEqual([]));
   }
   it('the motivating cases are the real ones, verbatim', () => {
-    expect(Object.values(motivating)).toHaveLength(2);
+    expect(Object.values(motivating)).toHaveLength(3);
+  });
+  it('a main-cause claim with no share table is unchecked, not passed (break-it pass on #3547)', () => {
+    expect(lintReport(`${motivating.gapIsSearch}\n${footer}`, { records: [] }).map((x) => x.rule)).toEqual(['main-gap-unchecked']);
   });
 });

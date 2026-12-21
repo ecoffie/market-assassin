@@ -70,7 +70,13 @@ export function loadEvidenceRun(runDir: string, sys: string, id: string, run: nu
   if (!existsSync(f)) return null;
   let t: Trace;
   try { t = JSON.parse(readFileSync(f, 'utf8')) as Trace; } catch { return null; } // trap-ok: an unreadable trace has no evidence to count; the pair loop reports it as skipped
-  return { run: `r${run}`, answer: t.answer ?? '', calls: (t.tool_calls ?? []).map((x) => ({ tool: x.tool, evidence: x.result_excerpt ?? '', truncated: !!x.truncated, error: !!x.tool_error })) };
+  return {
+    run: `r${run}`,
+    answer: t.answer ?? '',
+    calls: (t.tool_calls ?? []).map((x) => ({ tool: x.tool, evidence: x.result_excerpt ?? '', truncated: !!x.truncated, error: !!x.tool_error })),
+    // A crashed or empty run may have stopped before retrieving: what it lacks is unknown, not "never retrieved".
+    incomplete: !!t.error || !String(t.answer ?? '').trim(),
+  };
 }
 
 function main(argv: string[]): number {
@@ -134,7 +140,10 @@ function main(argv: string[]): number {
     if (qRuns.length && qReference.trim()) acrossRuns.push({ id: p.id, forensics: missForensics(qReference, qRuns, { referenceEvidence: qRefEvidence }) });
   }
   if (argv.includes('--json')) { // report_data: the input scripts/eval/report-lint.mts checks a written summary against (T9).
-    const report_data = { records: mergeAcrossQuestions(acrossRuns).records.map((r) => ({ id: r.id, fate: r.fate })) };
+    // shares: the per-record fate table, so report-lint can check a "main gap" claim against it (break-it pass on #3547).
+    const merged = mergeAcrossQuestions(acrossRuns);
+    const shares = { retrieved_not_used: merged.counts.retrieved_not_used, never_retrieved: merged.counts.never_retrieved, unknown_truncated: merged.counts.unknown_truncated };
+    const report_data = { records: merged.records.map((r) => ({ id: r.id, fate: r.fate })), shares };
     console.log(JSON.stringify({ candidate, reference, totals, across_runs: acrossRuns, report_data, skipped, rows }, null, 1)); return 0; }
   console.log(`\n${totals.pairs} pairs. Per-run labels SUMMED over run pairs (one record can count once per run; not a record count): not retrieved in that run ${totals.never_retrieved}, retrieved but not written ${totals.retrieved_not_written}, in both answers ${totals.in_both_answers}, unknown (evidence cut in the trace) ${totals.unknown_truncated}.`);
   // One record per id across questions AND runs, strongest fate wins (Codex on #3547): these are the numbers to report.
