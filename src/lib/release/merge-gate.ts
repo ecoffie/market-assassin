@@ -541,18 +541,46 @@ const MODEL_HEAD_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])
 const INDEPENDENT_REVIEW_ALIAS = /^((?:#{1,6}\s*)?[*_`\s]*)Independent\s+Review\b/i;
 export const normalizeReviewerHeading = (line: string): string => line.replace(INDEPENDENT_REVIEW_ALIAS, '$1Reviewer A');
 
-export function reviewerHeaderVerdict(body: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind; strict: boolean } | null {
-  const first = body.split(/\r?\n/).find((line) => line.trim() !== '');
-  if (!first) return null;
-  const line = normalizeReviewerHeading(first.trim());
+export function reviewerHeaderVerdict(body: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind; strict: boolean; blockForm?: boolean } | null {
+  const lines = body.split(/\r?\n/);
+  const firstAt = lines.findIndex((line) => line.trim() !== '');
+  if (firstAt < 0) return null;
+  const line = normalizeReviewerHeading(lines[firstAt]!.trim());
   const strict = strictHeaderVerdict(line, headSha);
   if (strict) return { ...strict, strict: true };
   const loose = looseBlockingHeader(line, headSha);
-  return loose ? { ...loose, strict: false } : null;
+  if (loose) return { ...loose, strict: false };
+  return blockVerdict(line, lines.slice(firstAt + 1), headSha);
+}
+
+const BLOCK_VERDICT = /^[*_`\s]*verdict[*_`\s]*[:—–-]+[*_`\s]*(PASS WITH NITS|PASS|FAIL|NEEDS\s+CHANGES|NEEDS\s+WORK|CHANGES\s+REQUESTED|ISSUES\s+FOUND)(?![\w-])/i;
+const BLOCK_SHA_LINE = /^[*_`\s]*(?:reviewed\s+sha|head\s+sha|head|sha|commit)[*_`\s]*[:—–-]/i;
+
+/**
+ * Max's block layout (#3537, #3577 on 2026-12-20/21): a bare reviewer heading, then `**Verdict:** NEEDS WORK` with the
+ * sha on that line or on a `**Reviewed SHA:**` / `**Head SHA:**` line in the same header block (the lines before the
+ * first `###` subheading, at most 8). A negative verdict blocks like any FAIL. A PASS here is `blockForm`: it can replace
+ * the same reviewer's earlier verdict, but it never earns family credit at HIGH (only the strict one-line forms do).
+ */
+function blockVerdict(heading: string, rest: string[], headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind; strict: boolean; blockForm: true } | null {
+  const h = new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}(?:\\(([^)]*)\\))?${WRAP}$`, 'i').exec(heading);
+  if (!h) return null;
+  const block: string[] = [];
+  for (const l of rest) {
+    if (/^\s*#{1,6}\s/.test(l) || block.length >= 8) break;
+    if (l.trim() !== '') block.push(l.trim());
+  }
+  const vAt = block.findIndex((l) => BLOCK_VERDICT.test(l));
+  if (vAt < 0) return null;
+  const verdict = BLOCK_VERDICT.exec(block[vAt]!)![1]!.toUpperCase().replace(/\s+/g, ' ');
+  const head = headSha.toLowerCase();
+  const names = (l: string) => (l.match(/(?<![0-9a-f])[0-9a-f]{7,40}(?![0-9a-f])/gi) ?? []).some((t) => head.startsWith(t.toLowerCase()));
+  if (!names(block[vAt]!) && !block.some((l) => BLOCK_SHA_LINE.test(l) && names(l))) return null;
+  return { role: h[1]!.toUpperCase() as 'A' | 'B', description: h[2] ?? '', verdict: verdict === 'PASS' || verdict === 'PASS WITH NITS' ? 'PASS' : 'FAIL', strict: false, blockForm: true };
 }
 
 const NOT_WORD = '(?![\\w-])';
-const LOOSE_VERDICT = '(?:FAIL|NEEDS\\s+CHANGES)';
+const LOOSE_VERDICT = '(?:FAIL|NEEDS\\s+CHANGES|NEEDS\\s+WORK|CHANGES\\s+REQUESTED|ISSUES\\s+FOUND)';
 const WRAP = '[*_`\\s]*';
 const ROLE = 'Reviewer\\s+([AB])';
 /** The three places a verdict token sits. `FAIL` anywhere else on the line (a note, a hyphenated word) is not one. */
@@ -624,7 +652,7 @@ export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { ve
     if (family === 'excluded') continue;
     const editedAny = !!(r.lastEditedAt || r.editUnchecked);
     const edited = parsed.verdict === 'PASS' && editedAny;
-    const noCredit = family === 'unknown' && parsed.verdict === 'PASS' && !edited;
+    const noCredit = (family === 'unknown' || !!parsed.blockForm) && parsed.verdict === 'PASS' && !edited;
     if (noCredit) {
       const label = `Reviewer ${parsed.role} (${parsed.description.trim()})`;
       if (!unplaced.includes(label)) unplaced.push(label);
@@ -650,11 +678,8 @@ export interface CrossFamilyResult {
  * (`authorFamilies`, when determinable) does not count toward the two, but its FAIL still blocks.
  * Per reviewer (role + family) the newest verdict on the head wins, so a re-review replaces an earlier one.
  */
-export function crossFamilyApproval(reviews: PullReview[], headSha: string, opts: { codexLogin?: string | null; authorFamilies?: ModelFamily[] } = {}): CrossFamilyResult {
-  const short = headSha.slice(0, 9);
-  const authors = new Set(opts.authorFamilies ?? []);
-  const { verdicts, unplaced } = reviewerVerdictsOn(reviews, headSha);
-
+/** The newest verdict per reviewer (role + family, or role + header text when the family is unknown) on this head. */
+function newestPerReviewer(verdicts: ReviewerVerdict[]): Map<string, ReviewerVerdict> {
   const newest = new Map<string, ReviewerVerdict>();
   // Oldest first; on an equal second a blocker sorts last so FAIL wins the tie (as in codexStatus()), never array order.
   const blocking = (v: ReviewerVerdict) => (v.verdict === 'FAIL' ? 1 : 0);
@@ -663,10 +688,34 @@ export function crossFamilyApproval(reviews: PullReview[], headSha: string, opts
     if (newest.get(key)?.sticky) continue;
     newest.set(key, v);
   }
+  return newest;
+}
+
+function blockerText(v: ReviewerVerdict, short: string): string {
+  return `Reviewer ${v.role} (${v.family === 'unknown' ? v.description : v.family}) ${v.edited ? 'PASS was edited after posting, so it blocks until a fresh verdict is posted' : 'FAIL'} on ${short}`;
+}
+
+/**
+ * Every tier (#3537, #3577): an accepted reviewer's standing negative verdict on this head, or a Codex FAIL / unresolved
+ * P0-P1 / untrusted item on it, blocks. Null when nothing blocks. HIGH additionally needs two families (crossFamilyApproval).
+ */
+export function reviewBlockers(reviews: PullReview[], headSha: string, codexLogin?: string | null): string | null {
+  const short = headSha.slice(0, 9);
+  const problems = [...newestPerReviewer(reviewerVerdictsOn(reviews, headSha).verdicts).values()].filter((v) => v.verdict === 'FAIL').map((v) => blockerText(v, short));
+  const codex = codexStatus(reviews, codexLogin, headSha);
+  if (codex.state === 'fail') problems.push(codex.reason);
+  return problems.length ? problems.join('; ') : null;
+}
+
+export function crossFamilyApproval(reviews: PullReview[], headSha: string, opts: { codexLogin?: string | null; authorFamilies?: ModelFamily[] } = {}): CrossFamilyResult {
+  const short = headSha.slice(0, 9);
+  const authors = new Set(opts.authorFamilies ?? []);
+  const { verdicts, unplaced } = reviewerVerdictsOn(reviews, headSha);
+  const newest = newestPerReviewer(verdicts);
   const failed = [...newest.values()].filter((v) => v.verdict === 'FAIL');
   const codex = codexStatus(reviews, opts.codexLogin, headSha);
 
-  const problems: string[] = failed.map((v) => `Reviewer ${v.role} (${v.family === 'unknown' ? v.description : v.family}) ${v.edited ? 'PASS was edited after posting, so it blocks until a fresh verdict is posted' : 'FAIL'} on ${short}`);
+  const problems: string[] = failed.map((v) => blockerText(v, short));
   if (codex.state === 'fail') problems.push(codex.reason);
 
   const passing = new Set<ModelFamily>();
@@ -713,6 +762,10 @@ export function evaluateMergeGate(input: MergeGateInput): MergeGateResult {
   if (changes) problems.push(changes);
   const unfinished = unfinishedReview(input.reviews ?? [], input.headSha, input.codexLogin);
   if (unfinished) problems.push(unfinished);
+  if (!merge.needsCodex) {
+    const blockers = reviewBlockers(input.reviews ?? [], input.headSha, input.codexLogin);
+    if (blockers) problems.push(blockers);
+  }
   let review: CrossFamilyResult | null = null;
   if (merge.needsCodex) {
     review = crossFamilyApproval(input.reviews ?? [], input.headSha, { codexLogin: input.codexLogin, authorFamilies: input.authorFamilies });
