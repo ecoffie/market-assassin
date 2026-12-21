@@ -105,6 +105,13 @@ describe('digestResult', () => {
     expect(line).toContain('NETWORK CONTRACT OFFICE 16 (36C256)');
   });
 
+  it('the search\'s own filters are never shown as the record\'s codes (Codex review of #3544)', () => {
+    const rs = Array.from({ length: 60 }, (_, i) => { const r: Record<string, unknown> = row(i, { queriedNaics: '999999', queriedPsc: 'Z999' }); delete r.naics_code; return r; });
+    const d = digestResult('search_past_contracts', big(rs), digestFocus(TAMPA_Q))!;
+    expect(d).not.toContain('999999');
+    expect(d).not.toContain('Z999');
+  });
+
   it('the same record twice is listed once', () => {
     const dup = [...rows, rows[35]];
     const d = digestResult('get_expiring_contracts', big(dup), digestFocus(TAMPA_Q))!;
@@ -170,6 +177,11 @@ describe('officeLeads (feature leads)', () => {
     expect(officeLeads([{ tool: 'get_buying_offices', result_excerpt: offices, args: {} }], digestFocus('Plan to win construction work at Fort Hood in Killeen for my 8(a) firm.')).map((l) => l.office)).toEqual(['W91151']);
     const noExample = JSON.stringify({ offices: [{ office_name: 'MICC', office_code: 'W91151', example_awards: [], top_places: [{ city: 'Killeen', state: 'TX', obligated: 1 }] }] });
     expect(officeLeads([{ tool: 'get_buying_offices', result_excerpt: noExample, args: {} }], digestFocus('Plan to win construction work at Fort Hood in Killeen for my 8(a) firm.')).map((l) => l.office)).toEqual(['W91151']);
+  });
+
+  it('one office with nested lists is still the record list (Codex review of #3544)', () => {
+    const one = JSON.stringify({ offices: [{ office_name: 'MICC', office_code: 'W91151', top_naics: [{ code: '236220' }, { code: '237310' }, { code: '238220' }], example_awards: [{ award_id: 'A', piid: 'W9115123D0005', obligated: 1 }, { award_id: 'B', piid: 'W9115124C0001', obligated: 1 }, { award_id: 'C', piid: 'W9115125C0002', obligated: 1 }], top_places: [{ city: 'Killeen', state: 'TX', obligated: 1 }, { city: 'Austin', state: 'TX', obligated: 1 }, { city: 'Waco', state: 'TX', obligated: 1 }] }] });
+    expect(officeLeads([{ tool: 'get_buying_offices', result_excerpt: one, args: {} }], digestFocus('Plan to win construction work at Fort Hood in Killeen for my 8(a) firm.')).map((l) => l.office)).toEqual(['W91151']);
   });
 
   it('a company\'s address is not where the work is (Codex review of #3544)', () => {

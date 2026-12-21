@@ -73,12 +73,16 @@ export function digestFocus(question: string): DigestFocus {
 
 type Row = Record<string, unknown>;
 
-/** The largest list of objects anywhere in the payload (depth-first, first wins on ties). */
+/**
+ * The largest list of records in the payload. A list of objects is a candidate and is not searched inside: arrays
+ * inside a record (an office's top_naics, example_awards, top_places) never displace the record list itself, however
+ * few records it has (Codex review of #3544). First wins on ties.
+ */
 function largestRowList(v: unknown, depth = 0): Row[] {
   if (depth > 5 || !v || typeof v !== 'object') return [];
-  let best: Row[] = Array.isArray(v) && v.length && v.every((x) => x && typeof x === 'object' && !Array.isArray(x)) ? (v as Row[]) : [];
-  const kids = Array.isArray(v) ? v : Object.values(v as Row);
-  for (const k of kids) {
+  if (Array.isArray(v) && v.length && v.every((x) => x && typeof x === 'object' && !Array.isArray(x))) return v as Row[];
+  let best: Row[] = [];
+  for (const k of Array.isArray(v) ? v : Object.values(v as Row)) {
     const r = largestRowList(k, depth + 1);
     if (r.length > best.length) best = r;
   }
@@ -113,7 +117,9 @@ const KINDS: Array<{ kind: string; key: RegExp; max: number }> = [
   { kind: 'contact', key: /(email|phone|contact|officer|poc)/i, max: 2 },
 ];
 /** Fields that are links, internal keys or scores: never shown. */
-const SKIP = /(url|link|uuid|_id$|^id$|generated|score|rank|hash|raw|internal|lineage|candidates|updated|created|synced|fetched|cached|count|offers)/i;
+// queried* / filter fields echo the search's own filters, not the record (past-contracts.ts: queriedNaics is the
+// submitted filter, never award evidence; Codex review of #3544).
+const SKIP = /(url|link|uuid|_id$|^id$|generated|score|rank|hash|raw|internal|lineage|candidates|updated|created|synced|fetched|cached|count|offers|queried|filter|requested)/i;
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const money = (s: string) => (/^-?\d+(\.\d+)?$/.test(s) ? `$${Math.round(Number(s)).toLocaleString('en-US')}` : s);
