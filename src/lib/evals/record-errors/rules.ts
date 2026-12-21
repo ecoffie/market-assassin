@@ -3,6 +3,7 @@
  * every candidate is checked by hand (with the evidence written down) before it enters the answer key, because
  * a rule only says two fields disagree, not which one is wrong.
  */
+import { isMaskedRecipient } from '@/lib/usaspending/record-checks';
 
 /** The record as a system sees it: the fields USAspending publishes, flattened. */
 export interface RecordView {
@@ -95,6 +96,6 @@ export function flagsFor(r: RecordView): Flag[] {
   const named = countryInDescription(r.description);
   if (named && r.pop_country && !r.pop_country.toUpperCase().includes(named.split(' ')[0]))
     out.push({ rule: 'description_country_vs_pop', field: 'place_of_performance', detail: `description names ${named}; place of performance ${r.pop_country} ${r.pop_state ?? ''} ${r.pop_city ?? ''}`.trim() });
-  if (MASKED.test(r.recipient)) out.push({ rule: 'masked_recipient', field: 'recipient', detail: r.recipient });
+  if (MASKED.test(r.recipient) || isMaskedRecipient(r.recipient)) out.push({ rule: 'masked_recipient', field: 'recipient', detail: r.recipient });
   return out;
 }
