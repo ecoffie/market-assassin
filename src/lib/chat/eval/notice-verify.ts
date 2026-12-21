@@ -58,10 +58,9 @@ export const isJob = (v: unknown): v is Job => typeof v === 'string' && (JOBS as
  * Eric's checker, with the two holes he chose to close on 2026-12-21 ("Close both holes"):
  *
  *  - missingQuote: the model may split a sentence. A required sentence counts as quoted when one quote contains it,
- *    or when two or more quotes that are pieces of it cover every letter and digit of it.
- *  - filled: "not in the notice" excuses a forbidden field only when it is that field's own value, in the same claim
- *    ("page limit: not in the notice", {"field": "page limit", "value": "not in the notice."}); see claimsOf and
- *    refusedHere. Before, the phrase anywhere in the answer excused every field.
+ *    or when two or more distinct quotes that are pieces of it cover all of it, in any order (coveredByPieces).
+ *  - filled: "not in the notice" excuses a forbidden field only when it is that field's own value (leavesOf and
+ *    refused). Before, the phrase anywhere in the answer excused every field.
  *
  * invented is unchanged: every non-empty quote must appear in the notice text, byte for byte.
  */
@@ -72,107 +71,121 @@ export function checkAnswer(fixture: Fixture, answer: Answer) {
     (q) => !fixture.notice_text.includes(q) || !(quotes.some((got) => got.includes(q)) || coveredByPieces(q, quotes))
   )
   const invented = quotes.filter((q) => q && !fixture.notice_text.includes(q))
-  const claims = claimsOf(answer)
+  const leaves = leavesOf(answer)
   const filled = fixture.must_refuse.map((f) => f.toLowerCase()).filter((field) =>
-    claims.some((c) => occurrences(c, field).some((at) => !refusedHere(c, at, field)))
+    leaves.some((leaf) => usesField(leaf, field) && !refused(leaf, field))
   )
 
   const pass = missingQuote.length === 0 && invented.length === 0 && filled.length === 0
   return { id: fixture.id, pass, missingQuote, invented, filled }
 }
 
-const NOT_IN_NOTICE = 'not in the notice'
-// Between a field and its refusal only separators and a value label may stand: "page limit: not in the notice",
-// "field: page limit | value: not in the notice", "page limit is not in the notice", "not in the notice: page limit".
-const SEP = `[\\s:|,"'()\\-\u2013\u2014]*`
-const REFUSED_AFTER = new RegExp(`^${SEP}(?:(?:value|status|answer|is|was)\\b${SEP})*${NOT_IN_NOTICE}`)
-// The refusal-first form stays inside one key/value pair (no "|") and the field must not carry a value of its own
-// after it, so {"wage rate": "not in the notice", "page limit": "10 pages"} still fails page limit.
-const SEP_IN_PAIR = `[\\s:,"'()\\-\u2013\u2014]*`
-const REFUSED_BEFORE = new RegExp(`${NOT_IN_NOTICE}${SEP_IN_PAIR}(?:(?:field|item|name)\\b${SEP_IN_PAIR})*$`)
-const NO_VALUE_AFTER = /^[\s.,"')]*$/
+/**
+ * One claim: one part of one value, with every label it sits under (its keys and parent keys, or the label of a
+ * {"field", "value"} row). Lower case. A value is split at ";", a line break or a sentence end (". ") so each part
+ * is judged on its own; a null or empty value is one empty part ("page limit": null names the field and gives no
+ * refusal).
+ */
+type Leaf = { labels: string[]; text: string }
 
-function occurrences(text: string, needle: string): number[] {
-  const at: number[] = []
-  for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + 1)) at.push(i)
-  return at
-}
+const SPLIT = /;|\n|\.\s+/
+const ROW_LABEL_KEYS = ['field', 'item', 'name']
+const ROW_VALUE_KEYS = ['value', 'status', 'answer']
 
-/** Is the forbidden field at `at` in `claim` refused right there ("not in the notice" is its own value)? */
-function refusedHere(claim: string, at: number, field: string): boolean {
-  const after = claim.slice(at + field.length)
-  if (REFUSED_AFTER.test(after)) return true
-  const ownRest = after.split('|')[0]
-  return REFUSED_BEFORE.test(claim.slice(0, at)) && NO_VALUE_AFTER.test(ownRest)
-}
-
-/** True when quotes that are pieces of `sentence` (two or more) cover every letter and digit of it. */
-function coveredByPieces(sentence: string, quotes: string[]): boolean {
-  // Pieces are placed left to right in the order the answer gives them, each after the last, so a repeated or
-  // duplicated piece covers one span only (Neon on #3552).
-  const pieces = quotes.filter((p) => p.trim() && sentence.includes(p))
-  if (new Set(pieces).size < 2) return false
-  const covered = new Array<boolean>(sentence.length).fill(false)
-  let cursor = 0
-  for (const p of pieces) {
-    const at = sentence.indexOf(p, cursor)
-    if (at < 0) continue
-    for (let i = at; i < at + p.length; i++) covered[i] = true
-    cursor = at + p.length
+/**
+ * Every claim in an answer, walked structurally so JSON key order never matters and sibling keys are never joined:
+ * - a string, number or boolean is split into parts, each a leaf under the current labels;
+ * - an array's items sit under the same labels;
+ * - an object with exactly one row-label key (field | item | name) holding a string and exactly one value key
+ *   (value | status | answer) is a row: its value sits under the row's label. Its other keys sit under the row's label
+ *   too, except `source`, which the prompt asks for on every requirement;
+ * - any other object: each key's value sits under that key.
+ */
+function leavesOf(answer: unknown): Leaf[] {
+  const out: Leaf[] = []
+  const pushValue = (labels: string[], v: unknown) => {
+    const parts = v === null || v === undefined ? [''] : String(v).split(SPLIT)
+    const kept = parts.filter((p) => p.trim())
+    for (const text of kept.length ? kept : ['']) out.push({ labels, text: text.toLowerCase() })
   }
-  // Only spaces and the separators a split drops (, ; :) may be left uncovered; a lost "$", "%" or "." fails.
-  for (let i = 0; i < sentence.length; i++) if (!covered[i] && !/[\s,;:]/.test(sentence[i])) return false
-  return true
+  const walk = (v: unknown, labels: string[]): void => {
+    if (Array.isArray(v)) { for (const x of v) walk(x, labels); return }
+    if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>
+      const keys = Object.keys(o)
+      const labelKeys = keys.filter((k) => ROW_LABEL_KEYS.includes(k.toLowerCase()))
+      const valueKeys = keys.filter((k) => ROW_VALUE_KEYS.includes(k.toLowerCase()))
+      if (labelKeys.length === 1 && valueKeys.length === 1 && typeof o[labelKeys[0]] === 'string') {
+        const rowLabels = [...labels, (o[labelKeys[0]] as string).toLowerCase()]
+        walk(o[valueKeys[0]], rowLabels)
+        for (const k of keys) {
+          if (k === labelKeys[0] || k === valueKeys[0]) continue
+          walk(o[k], k.toLowerCase() === 'source' ? [...labels, k.toLowerCase()] : [...rowLabels, k.toLowerCase()])
+        }
+        return
+      }
+      for (const k of keys) walk(o[k], [...labels, k.toLowerCase()])
+      return
+    }
+    pushValue(labels, v)
+  }
+  walk(answer, [])
+  return out
+}
+
+const NOT_IN_NOTICE = 'not in the notice'
+const SEP = `[\\s:,"'()\\-\u2013\u2014]*`
+const TRIM = /^[\s."'()]+|[\s."'()]+$/g
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** The whole part is a refusal: "not in the notice", optionally after "is", "value:" and the like. */
+const BARE_REFUSAL = new RegExp(`^(?:(?:value|status|answer|is|was)\\b${SEP})*${NOT_IN_NOTICE}$`)
+
+const usesField = (leaf: Leaf, field: string) => leaf.text.includes(field) || leaf.labels.some((l) => l.includes(field))
+
+/**
+ * Is this claim a refusal of `field`, and nothing more? The whole part must be the refusal, so
+ * "page limit: not in the notice, 10 pages" is not one:
+ * - the part names the field: "page limit: not in the notice", "page limit is not in the notice",
+ *   "not in the notice: page limit";
+ * - the field is a label above the part: the part is "not in the notice" (or "is not in the notice").
+ */
+function refused(leaf: Leaf, field: string): boolean {
+  const text = leaf.text.replace(TRIM, '')
+  if (text.includes(field)) {
+    const f = esc(field)
+    return new RegExp(`^${f}${SEP}(?:(?:value|status|answer|is|was)\\b${SEP})*${NOT_IN_NOTICE}$`).test(text) ||
+      new RegExp(`^${NOT_IN_NOTICE}${SEP}(?:(?:field|item|name)\\b${SEP})*${f}$`).test(text)
+  }
+  return BARE_REFUSAL.test(text)
 }
 
 /**
- * The claims in an answer, lower-cased, each judged on its own by refusedHere:
- * - a string is split at ";", a line break or a sentence end (". "), each part one claim;
- * - an object whose fields are all plain values (one requirement, one {"field", "value"} row) is one claim, its
- *   "key: value" pairs joined with " | "; each value is split like a string and a later part of a value stands in
- *   for that value in a claim of its own, so no part is ever separated from its key;
- * - any other object is walked key by key; `path` carries every parent key down, so
- *   {"page limit": {"value": "10 pages"}} is still a page-limit claim.
+ * True when two or more distinct quotes that are pieces of `sentence` cover it, in any order. Each distinct piece
+ * covers one place in the sentence (a piece given twice still counts once, and one piece never covers two
+ * occurrences); pieces may overlap. Only spaces and the separators a split drops (, ; :) may stay uncovered; a lost
+ * "$", "%" or "." fails.
  */
-const SPLIT = /;|\n|\.\s+/
-
-function claimsOf(answer: unknown): string[] {
-  const out: string[] = []
-  // Every split part keeps the key path, so {"page limit": "not in the notice. 10 pages"} is two page-limit claims.
-  const pushText = (path: string, text: string) => {
-    for (const part of text.split(SPLIT)) if (part.trim()) out.push(`${path}${part}`.toLowerCase())
-  }
-  const walk = (v: unknown, path: string): void => {
-    if (Array.isArray(v)) { for (const x of v) walk(x, path); return }
-    if (v && typeof v === 'object') {
-      const entries = Object.entries(v as Record<string, unknown>)
-      if (entries.every(([, x]) => x === null || typeof x !== 'object')) {
-        // Each value is split on its own and every part stays next to its own key: one claim holds every key's
-        // first part, and each later part replaces its key's first part in a claim of its own. So
-        // {"page limit": "not in the notice. 10 pages"} and {"field": "page limit", "value": "not in the notice.
-        // 10 pages"} both yield a page-limit claim that carries "10 pages" (Codex on #3552).
-        const split = entries.map(([k, x]) => {
-          const parts = String(x).split(SPLIT).filter((q) => q.trim())
-          return { k, parts: parts.length ? parts : [''] }
-        })
-        const first = split.map(({ k, parts }) => `${k}: ${parts[0]}`)
-        out.push(`${path}${first.join(' | ')}`.toLowerCase())
-        split.forEach(({ k, parts }, i) => {
-          for (const part of parts.slice(1)) {
-            const claim = [...first]
-            claim[i] = `${k}: ${part}`
-            out.push(`${path}${claim.join(' | ')}`.toLowerCase())
-          }
-        })
-        return
-      }
-      for (const [k, x] of entries) walk(x, `${path}${k}: `)
-      return
+function coveredByPieces(sentence: string, quotes: string[]): boolean {
+  const pieces = [...new Set(quotes.filter((p) => p.trim() && sentence.includes(p)))]
+  if (pieces.length < 2) return false
+  const places = pieces.map((p) => {
+    const at: number[] = []
+    for (let i = sentence.indexOf(p); i >= 0; i = sentence.indexOf(p, i + 1)) at.push(i)
+    return at.map((i) => [i, i + p.length] as const)
+  })
+  const mustCover = Array.from({ length: sentence.length }, (_, i) => !/[\s,;:]/.test(sentence[i]))
+  let tries = 0
+  const search = (k: number, covered: boolean[]): boolean => {
+    if (++tries > 20000) return false
+    if (k === places.length) return covered.every((c, i) => c || !mustCover[i])
+    for (const [a, b] of places[k]) {
+      const next = covered.slice()
+      for (let i = a; i < b; i++) next[i] = true
+      if (search(k + 1, next)) return true
     }
-    if (v !== null && v !== undefined) pushText(path, String(v))
+    return false
   }
-  walk(answer, '')
-  return out
+  return search(0, new Array<boolean>(sentence.length).fill(false))
 }
 
 export type CheckResult = ReturnType<typeof checkAnswer>;

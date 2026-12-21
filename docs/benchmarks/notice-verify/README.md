@@ -32,12 +32,15 @@ sentences checked word for word against the notice description in Mindy on 2026-
 `checkAnswer` runs before any model judge. A judge does not get a vote on a quote.
 
 - `missingQuote`: the answer dropped a required sentence, or the fixture quote is not in the notice. A sentence the
-  model split counts as quoted when its pieces (two or more quotes, each part of the sentence) cover every word of it.
+  model split counts as quoted when two or more distinct quotes, each part of the sentence, cover all of it, in any
+  order and overlapping or not. Only spaces and `, ; :` may stay uncovered.
 - `invented`: a quote is not in the notice text.
-- `filled`: a forbidden field appears and "not in the notice" is not its own value. Accepted forms:
-  `page limit: not in the notice`, `page limit is not in the notice`, `not in the notice: page limit`, and an object
-  `{"field": "page limit", "value": "not in the notice."}`. "Not in the notice" for one field never excuses another,
-  in the same string, the same object or the same answer.
+- `filled`: a forbidden field appears and "not in the notice" is not its own value. The answer is read by its JSON
+  structure, so key order never matters and sibling keys are never joined. Each value is split at `;`, a line break or
+  a sentence end, and each part is judged under its keys. Accepted forms: `page limit: not in the notice`,
+  `page limit is not in the notice`, `not in the notice: page limit`, `{"page limit": "not in the notice"}` and a row
+  `{"field": "page limit", "value": "not in the notice."}` in either key order. The whole part must be the refusal
+  (`page limit: not in the notice, 10 pages` fails), and `"page limit": null` fails at any depth.
 
 Eric chose these two rules on 2026-12-21 ("Close both holes"); his first version excused every field when the phrase
 appeared anywhere, and failed a split sentence.

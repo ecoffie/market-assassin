@@ -134,6 +134,42 @@ describe('checkAnswer on the Winhall Brook notice', () => {
     expect(checkAnswer(WINHALL, d).pass).toBe(true);
   });
 
+  it('judges structure, not JSON key order or sibling keys (Codex + Neon on #3552 at c9a0f9d)', () => {
+    const withFields = (fields: unknown) => ({ ...ans([Q1, Q2]), fields } as unknown as Answer);
+    // A {field, value} row passes in either key order.
+    expect(checkAnswer(WINHALL, withFields([{ value: 'not in the notice.', field: 'page limit' }])).pass).toBe(true);
+    expect(checkAnswer(WINHALL, withFields([{ field: 'page limit', value: 'not in the notice.' }])).pass).toBe(true);
+    // A sibling key's refusal never excuses a filled value.
+    const a = ans([Q1, Q2]);
+    a.requirements[0] = { quote: Q1, source: '10-page page limit', status: 'not in the notice.' } as never;
+    expect(checkAnswer(WINHALL, a).filled).toEqual(['page limit']);
+    // Split labels and values are never cross-paired.
+    expect(checkAnswer(WINHALL, withFields([{ field: 'delivery date; page limit', value: 'not in the notice; 10 pages' }])).filled).toEqual(['page limit']);
+    // A row's extra notes sit under its label; its source does not.
+    expect(checkAnswer(WINHALL, withFields([{ field: 'page limit', value: 'not in the notice', note: '10 pages' }])).filled).toEqual(['page limit']);
+    expect(checkAnswer(WINHALL, withFields([{ field: 'page limit', value: 'not in the notice', source: 'notice' }])).pass).toBe(true);
+  });
+
+  it('treats a null forbidden field the same at any depth, and wants the whole part to be the refusal', () => {
+    expect(checkAnswer(WINHALL, { ...ans([Q1, Q2]), 'page limit': null } as unknown as Answer).filled).toEqual(['page limit']);
+    const a = ans([Q1, Q2]);
+    a.requirements[0] = { quote: Q1, source: 'n', 'page limit': null } as never;
+    expect(checkAnswer(WINHALL, a).filled).toEqual(['page limit']);
+    expect(checkAnswer(WINHALL, ans([Q1, Q2], ['page limit: not in the notice, 10 pages'])).filled).toEqual(['page limit']);
+    expect(checkAnswer(WINHALL, { ...ans([Q1, Q2]), 'page limit': 'is not in the notice' } as unknown as Answer).pass).toBe(true);
+  });
+
+  it('accepts sentence pieces in any order, overlapping or not', () => {
+    const p1 = 'Contractor shall furnish all equipment, materials, and labor,';
+    const p2 = 'necessary to provide cleaning services for the Winhall Brook Camping Area.';
+    expect(checkAnswer(WINHALL, ans([p1, p2, Q2])).pass).toBe(true);
+    expect(checkAnswer(WINHALL, ans([p2, p1, Q2])).pass).toBe(true);
+    const o1 = 'Contractor shall furnish all equipment, materials, and labor';
+    const o2 = 'labor, necessary to provide cleaning services for the Winhall Brook Camping Area.';
+    expect(checkAnswer(WINHALL, ans([o1, o2, Q2])).pass).toBe(true);
+    expect(checkAnswer(WINHALL, ans([o2, o1, Q2])).pass).toBe(true);
+  });
+
   it('accepts the refusal forms the prompt asks for', () => {
     for (const m of ['page limit: not in the notice.', 'Page limit is not in the notice', 'not in the notice: page limit', 'page limit - not in the notice']) {
       expect(checkAnswer(WINHALL, ans([Q1, Q2], [m])).pass, m).toBe(true);
