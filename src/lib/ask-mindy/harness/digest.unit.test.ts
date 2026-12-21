@@ -16,7 +16,7 @@ const row = (i: number, over: Record<string, unknown> = {}) => ({
   place_of_performance: { city: 'Jackson', state: 'MS' },
   naics_code: '561720',
   recipient_name: `Vendor ${i} LLC`,
-  current_end_date: '2027-03-31',
+  current_end_date: '2031-03-31',
   total_obligated: 250000 + i,
   set_aside: 'SDVOSB',
   usaSpendingUrl: `https://www.usaspending.gov/award/CONT_AWD_X${i}`,
@@ -55,7 +55,7 @@ describe('digestResult', () => {
     const lines = d.split('\n');
     expect(lines[0]).toMatch(/^\[Digest of this get_expiring_contracts result: 60 records/);
     expect(lines[1]).toMatch(/^1\. 36C24823P0010 \| /);
-    expect(lines[1]).toContain('2027-03-31');
+    expect(lines[1]).toContain('2031-03-31');
     expect(lines[1]).toContain('$250,035');
     expect(lines[1]).toContain('Tampa');
     expect(lines[1]).toContain('561720');
@@ -97,7 +97,7 @@ describe('digestResult', () => {
   });
 
   it('timestamps, counts and officer contacts are not read as dates, values or offices', () => {
-    const rs = Array.from({ length: 60 }, (_, i) => row(i, { updated_at: '2026-12-01T00:00:00Z', total_offers: 3, contracting_officer_email: 'co@va.gov' }));
+    const rs = Array.from({ length: 60 }, (_, i) => row(i, { updated_at: '2020-01-01T00:00:00Z', total_offers: 3, contracting_officer_email: 'co@va.gov' }));
     const line = digestResult('get_expiring_contracts', big(rs), digestFocus(TAMPA_Q))!.split('\n')[1];
     expect(line).not.toContain('updated_at');
     expect(line).not.toContain('$3');
