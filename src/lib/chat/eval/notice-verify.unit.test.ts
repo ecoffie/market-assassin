@@ -117,6 +117,23 @@ describe('checkAnswer on the Winhall Brook notice', () => {
     expect(checkAnswer(WINHALL, ans([Q1, Q2], ['not in the notice: page limit 10 pages'])).filled).toEqual(['page limit']);
   });
 
+  it('keeps a flat object\'s key on every part of a split value', () => {
+    // Codex on #3552: the refusal and the value in one field, split by ". ".
+    const a = ans([Q1, Q2]);
+    a.requirements.push({ quote: '', source: 'notice', 'page limit': 'not in the notice. 10 pages' } as never);
+    expect(checkAnswer(WINHALL, a).filled).toEqual(['page limit']);
+    const b = ans([Q1, Q2]);
+    b.requirements.push({ quote: '', field: 'page limit', value: 'not in the notice; 10 pages' } as never);
+    expect(checkAnswer(WINHALL, b).filled).toEqual(['page limit']);
+    const c = ans([Q1, Q2]);
+    c.requirements.push({ quote: '', source: 'notice', 'page limit': 'not in the notice.\nsee section L' } as never);
+    expect(checkAnswer(WINHALL, c).filled).toEqual(['page limit']);
+    // A refusal that is the whole value still passes, split or not.
+    const d = ans([Q1, Q2]);
+    d.requirements.push({ quote: '', source: 'notice', 'page limit': 'not in the notice. ' } as never);
+    expect(checkAnswer(WINHALL, d).pass).toBe(true);
+  });
+
   it('accepts the refusal forms the prompt asks for', () => {
     for (const m of ['page limit: not in the notice.', 'Page limit is not in the notice', 'not in the notice: page limit', 'page limit - not in the notice']) {
       expect(checkAnswer(WINHALL, ans([Q1, Q2], [m])).pass, m).toBe(true);

@@ -120,22 +120,41 @@ function coveredByPieces(sentence: string, quotes: string[]): boolean {
  * The claims in an answer, lower-cased, each judged on its own by refusedHere:
  * - a string is split at ";", a line break or a sentence end (". "), each part one claim;
  * - an object whose fields are all plain values (one requirement, one {"field", "value"} row) is one claim, its
- *   "key: value" pairs joined with " | " and then split like a string;
+ *   "key: value" pairs joined with " | "; each value is split like a string and a later part of a value stands in
+ *   for that value in a claim of its own, so no part is ever separated from its key;
  * - any other object is walked key by key; `path` carries every parent key down, so
  *   {"page limit": {"value": "10 pages"}} is still a page-limit claim.
  */
+const SPLIT = /;|\n|\.\s+/
+
 function claimsOf(answer: unknown): string[] {
   const out: string[] = []
   // Every split part keeps the key path, so {"page limit": "not in the notice. 10 pages"} is two page-limit claims.
   const pushText = (path: string, text: string) => {
-    for (const part of text.split(/;|\n|\.\s+/)) if (part.trim()) out.push(`${path}${part}`.toLowerCase())
+    for (const part of text.split(SPLIT)) if (part.trim()) out.push(`${path}${part}`.toLowerCase())
   }
   const walk = (v: unknown, path: string): void => {
     if (Array.isArray(v)) { for (const x of v) walk(x, path); return }
     if (v && typeof v === 'object') {
       const entries = Object.entries(v as Record<string, unknown>)
       if (entries.every(([, x]) => x === null || typeof x !== 'object')) {
-        pushText(path, entries.map(([k, x]) => `${k}: ${String(x)}`).join(' | '))
+        // Each value is split on its own and every part stays next to its own key: one claim holds every key's
+        // first part, and each later part replaces its key's first part in a claim of its own. So
+        // {"page limit": "not in the notice. 10 pages"} and {"field": "page limit", "value": "not in the notice.
+        // 10 pages"} both yield a page-limit claim that carries "10 pages" (Codex on #3552).
+        const split = entries.map(([k, x]) => {
+          const parts = String(x).split(SPLIT).filter((q) => q.trim())
+          return { k, parts: parts.length ? parts : [''] }
+        })
+        const first = split.map(({ k, parts }) => `${k}: ${parts[0]}`)
+        out.push(`${path}${first.join(' | ')}`.toLowerCase())
+        split.forEach(({ k, parts }, i) => {
+          for (const part of parts.slice(1)) {
+            const claim = [...first]
+            claim[i] = `${k}: ${part}`
+            out.push(`${path}${claim.join(' | ')}`.toLowerCase())
+          }
+        })
         return
       }
       for (const [k, x] of entries) walk(x, `${path}${k}: `)
