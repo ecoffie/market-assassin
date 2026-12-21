@@ -7,6 +7,7 @@ import { acrossQuestions, assertNeverFound, entityIds, missForensics, recordIds,
 import { appliedFilters, scopedMapUrl, scopedParams } from '../vehicles/task-order-search';
 import { resolveParentScope } from '../vehicles/parent-scope';
 import { parentScopeMeta } from '../recompete/recompete-map-paths';
+import { unknownParentAward } from '../usaspending/award-detail-context';
 
 const TAMPA = '36C24823P0010';
 const reference = `Recompete the Tampa VA janitorial order ${TAMPA} (incumbent UEI ZCCVJNG4D9R3) before FY2026Q3; also bid W9126G27RA009 and 80SSC027K0001.`;
@@ -296,5 +297,21 @@ describe('missForensics', () => {
     const f = missForensics('Bid 80SSC027K0001.', dead);
     expect(f.records[0].fate).toBe('unknown_truncated');
     expect(() => assertNeverFound(f, '80SSC027K0001')).toThrow(/unknown/);
+  });
+  it('get_award_detail parent pointers are not retrievals: candidates[].parentPiid and a cut unfetched parent_award (Neon on #3547 at d9e01fa)', () => {
+    const run = (evidence: string, truncated = false): ForensicRun[] => [{ run: 'r1', answer: '', calls: [{ tool: 'get_award_detail', evidence, truncated }] }];
+    // AwardCandidate (src/lib/usaspending/award-detail.ts) on an ambiguous PIID.
+    const ambiguous = JSON.stringify({ queried: { piid: '75N91026F00001' }, award: null, candidates: [{ generatedId: 'CONT_AWD_75N91026F00001_7529_75N91019D00024_7529', piid: '75N91026F00001', parentPiid: '75N91019D00024' }], disambiguation: 'Contract number 75N91026F00001 names 2 different awards.' });
+    expect(missForensics('Use 75N91019D00024.', run(ambiguous)).records[0]).toMatchObject({ id: '75N91019D00024', fate: 'never_retrieved' });
+    // unknownParentAward() (award-detail-context.ts) cut after its piid.
+    const parent = unknownParentAward({ id: 'CONT_IDV_FA850124D0005_9700', piid: 'FA850124D0005' }, 'not fetched');
+    const whole = JSON.stringify({ award: { piid: 'FA850126F0047', parentIdvPiid: 'FA850124D0005', parentIdvId: 'CONT_IDV_FA850124D0005_9700' }, parent_award: parent });
+    const cut = whole.slice(0, whole.indexOf('FA850124D0005"', whole.indexOf('parent_award')) + 'FA850124D0005",'.length);
+    expect(cut.endsWith('"piid":"FA850124D0005",')).toBe(true);
+    expect(missForensics('Use FA850124D0005.', run(cut, true)).records[0].fate).toBe('unknown_truncated');
+    expect(missForensics('Use FA850124D0005.', run(whole)).records[0].fate).toBe('never_retrieved');
+    // A FOUND parent cut mid-record is still a retrieval.
+    const found = JSON.stringify({ award: { piid: 'FA850126F0047' }, parent_award: { status: 'found', id: 'CONT_IDV_FA850124D0005_9700', piid: 'FA850124D0005', x: 1 } });
+    expect(missForensics('Use FA850124D0005.', run(found.slice(0, -8), true)).records[0].fate).toBe('retrieved_not_used');
   });
 });

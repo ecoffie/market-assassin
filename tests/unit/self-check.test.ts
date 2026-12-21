@@ -154,6 +154,8 @@ describe('trap scan', () => {
     expect(ids(scanTraps({ 'scripts/eval/x/diff.mts': ['for (const f of fates) totals[f.fate]++;'] }).findings)).toEqual(['T9']);
     expect(ids(scanTraps({ 'src/lib/evals/y.ts': ["const RECORD_ID = /[A-Z0-9]{8,}/g;"] }).findings)).toEqual(['T9']);
     expect(scanTraps({ 'src/lib/other/y.ts': ['for (const f of fates) totals[f.fate]++;'] }).findings).toEqual([]);
+    // A comment that shows the wrong pattern is not the pattern (Neon on #3547 at d9e01fa).
+    expect(scanTraps({ 'src/lib/evals/y.ts': ['// never: totals[f.fate]++;', ' * const RECORD_ID = /[A-Z0-9]{8,}/g;'] }).findings).toEqual([]);
   });
 
   it('trap-ok with a reason accepts a line; tests and docs are not scanned', () => {

@@ -56,7 +56,7 @@ describe('find_opportunities (live shape)', () => {
   });
 
   it('a placeholder solicitation number ("---", "N/A", "TBD") never merges notices (Neon on #3539)', () => {
-    for (const sol of ['---', 'N/A', 'TBD', 'none', '0']) {
+    for (const sol of ['---', 'N/A', 'N.A.', 'NA', 'TBD', 'none', '0']) {
       expect(rowKey({ notice_id: 'n-1', solicitation_number: sol })?.procurement).toBe('N1');
     }
     expect(rowKey({ notice_id: 'n-1', solicitation_number: 'W912-26-R-0001' })?.procurement).toBe('W91226R0001');

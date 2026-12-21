@@ -70,17 +70,20 @@ export function stripQueryEchoes(text: string, truncated = false): string {
   // A cut excerpt can end inside an echo ({"queried":{"piid":"X"},"_ai_hint":{"summary":"No award matched X. Do no…).
   // Only for a cut excerpt: an id after that point is unknown, never a retrieval (Neon on #3547).
   // The last token of a cut excerpt may be cut too (W912DY24C0001|0): it is not a whole id (Codex on #3547).
-  return truncated ? closed.replace(OPEN_ECHO_TAIL, '').replace(/[A-Za-z0-9_-]+$/, '') : closed;
+  return truncated ? closed.replace(OPEN_ECHO_TAIL, '').replace(OPEN_UNFETCHED_PARENT, '').replace(/[A-Za-z0-9_-]+$/, '') : closed;
 }
 
 /**
  * Relationship pointers, not returned records (Codex on #3547): an order names its parent vehicle in
  * `parentIdvPiid`/`parentIdvId` (get_expiring_contracts: `parent_vehicle_piid`/`parent_vehicle_id`), and get_award_detail's `parent_award` is only a returned record when its status is
  * 'found' (unknownParentAward() keeps the PIID with status 'unknown'). A fetched parent (`"status":"found"`) still counts.
+ * get_award_detail's ambiguous `candidates[]` (AwardCandidate) name the parent as `parentPiid` (Neon on #3547).
  */
-const RELATION_ID = /"(?:parentIdvPiid|parentIdvId|parent_vehicle_piid|parent_vehicle_id|parent_idv_piid|parent_idv_id|parent_piid|parent_award_piid|parentAwardPiid|parent_id)"\s*:\s*(?:"(?:[^"\\]|\\.)*"|null)/g;
+const RELATION_ID = /"(?:parentIdvPiid|parentIdvId|parent_vehicle_piid|parent_vehicle_id|parent_idv_piid|parent_idv_id|parent_piid|parent_award_piid|parentAwardPiid|parentPiid|parent_id)"\s*:\s*(?:"(?:[^"\\]|\\.)*"|null)/g;
 /** parentScopeMeta's `scope.label` is the parent it scoped to (CONT_IDV_<piid>_<agency>), not a returned record. Other labels are text. */
 const SCOPE_LABEL = /"label"\s*:\s*"CONT_(?:IDV|AWD)_[^"]*"/g;
+/** A cut excerpt that ends inside a `parent_award` with no "found" status: an unfetched parent, not a record (Neon on #3547). */
+const OPEN_UNFETCHED_PARENT = /"parent_award"\s*:\s*\{(?:(?!"status"\s*:\s*"found")[^{}]|\{[^{}]*\})*$/;
 const UNFETCHED_PARENT = /"parent_award"\s*:\s*\{(?:[^{}]|\{[^{}]*\})*"status"\s*:\s*"unknown"(?:[^{}]|\{[^{}]*\})*\}/g;
 
 /** Ids a tool result RETURNED: whole tokens, with query echoes left out. */

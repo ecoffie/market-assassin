@@ -118,8 +118,8 @@ export const TRAPS = [
     text: [/never[_ ](?:found|retrieved)|retrieved|omitted|missed|summary|totals?\b/i],
     // Code lint, eval code only: the two counting bugs behind the 2026-12-20 reports.
     lines: [
-      { re: /(?:never_retrieved|retrieved_not_(?:used|written))['"]?\]?\s*(?:\+\+|\+=)|totals\[\w+\.fate\]\s*(?:\+\+|\+=)/, paths: /scripts\/eval\/|src\/lib\/evals\//, why: 'adds up per-run fate labels: one record counts once per run. Count per record across runs (missForensics in src/lib/evals/miss-forensics.ts)' },
-      { re: /const\s+\w*ID\w*\s*=\s*\/.*\[A-Z0-9/, paths: /scripts\/eval\/|src\/lib\/evals\//, why: 'a private record-id regex: use recordIds() from src/lib/evals/miss-forensics.ts (drops reports, and pair it with entityIds() for UEIs)' },
+      { re: /^(?!\s*(?:\/\/|\*|\/\*)).*(?:(?:never_retrieved|retrieved_not_(?:used|written))['"]?\]?\s*(?:\+\+|\+=)|totals\[\w+\.fate\]\s*(?:\+\+|\+=))/, paths: /scripts\/eval\/|src\/lib\/evals\//, why: 'adds up per-run fate labels: one record counts once per run. Count per record across runs (missForensics in src/lib/evals/miss-forensics.ts)' },
+      { re: /^(?!\s*(?:\/\/|\*|\/\*)).*const\s+\w*ID\w*\s*=\s*\/.*\[A-Z0-9/, paths: /scripts\/eval\/|src\/lib\/evals\//, why: 'a private record-id regex: use recordIds() from src/lib/evals/miss-forensics.ts (drops reports, and pair it with entityIds() for UEIs)' },
     ],
     ask: 'Does every claim in the summary survive the per-run rows? Per record across runs, not per run pair (assertNeverFound() for "never found")? Excluded ids (UEI, dates, codes) counted? Largest share named? What does the data NOT justify building?',
   },

@@ -11,6 +11,7 @@
  */
 import type { RecordFate } from './miss-forensics';
 import { FATE_RANK, normId, recordIds } from './miss-forensics';
+import { normalizeRecordId } from '../records/record-keys';
 
 export interface ReportData {
   /** Per record, its fate across ALL runs (missForensics().records, merged over questions). */
@@ -111,7 +112,7 @@ export function lintReport(summary: string, data: ReportData): LintIssue[] {
   // A retrieval seen anywhere contradicts an unqualified "never found", whatever the row order.
   const fate = new Map<string, RecordFate>();
   for (const r of data.records) {
-    const id = normId(r.id);
+    const id = normId(normalizeRecordId(r.id)); // a raw CONT_AWD_/CONT_IDV_ key is its own PIID (Neon on #3547)
     const prev = fate.get(id);
     if (!prev || FATE_RANK[r.fate] > FATE_RANK[prev]) fate.set(id, r.fate);
   }

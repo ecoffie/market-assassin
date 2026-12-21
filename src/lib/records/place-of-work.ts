@@ -111,7 +111,8 @@ export function placeOfWork(tool: string, row: unknown): WorkPlace[] | null {
 }
 
 const STATE_CODE = /^[A-Z]{2}$/;
-const US = /^(?:US|USA|U\.S\.A?\.?|UNITED STATES(?: OF AMERICA)?)$/i;
+// US territories carry a state code too (PR, GU, VI, AS, MP); a row naming one as its country is not abroad (Neon on #3547).
+const US = /^(?:US|USA|U\.S\.A?\.?|UNITED STATES(?: OF AMERICA)?|PUERTO RICO|GUAM|U\.?S\.? VIRGIN ISLANDS|VIRGIN ISLANDS(?: OF THE U\.?S\.?)?|AMERICAN SAMOA|NORTHERN MARIANA ISLANDS)$/i;
 
 /**
  * True / false when the row's work place can be compared with what is asked; `null` (unknown) otherwise:

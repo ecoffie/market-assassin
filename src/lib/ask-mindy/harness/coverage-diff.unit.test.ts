@@ -53,6 +53,8 @@ describe('coverage diff: review fixes (Neon review of #3527)', () => {
 describe('coverage diff: Codex review of #3547', () => {
   it('a reference id is retrieved only as a whole token, not as the prefix of a longer id', () => {
     expect(idFates('Bid W912DY24C0001.', '', '{"piid":"W912DY24C00010"}')[0].fate).toBe('never_retrieved');
+    // One cut excerpt passed as a string: its open last token is unknown, not a retrieval (Neon on #3547 at d9e01fa).
+    expect(idFates('Bid W9115123D0003.', '', '{"contracts":[{"piid":"W9115123D0003', true)[0].fate).toBe('unknown_truncated');
     // A PIID with its modification suffix is the same record; a longer PIID is not (break-it pass on #3547).
     expect(idFates('Bid W912DY24C0001.', '', '{"piid":"W912DY24C0001-P00001"}')[0].fate).toBe('retrieved_not_written');
     // A query echo is not a retrieval (Codex on #3547: not-found get_award_detail echoes queried.piid).

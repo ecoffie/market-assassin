@@ -118,4 +118,8 @@ describe('lintReport fixtures (motivating, shouldFire, shouldNotFire)', () => {
     expect(neon('Haiku did not return 36C24823P0010 in any run.')).toEqual(['never-found-contradicted']);
     expect(neon('36C24823P0010 was not retrieved in any run.')).toEqual(['never-found-contradicted']);
   });
+  it('a record given as a raw USAspending key matches the PIID the report names (Neon on #3547 at d9e01fa)', () => {
+    const r = lintReport(`36C24823P0010 was never found. ${footer}`, { records: [{ id: 'CONT_AWD_36C24823P0010_3600_-NONE-_-NONE-', fate: 'retrieved_not_used' }] });
+    expect(r.map((x) => x.rule)).toEqual(['never-found-contradicted']);
+  });
 });

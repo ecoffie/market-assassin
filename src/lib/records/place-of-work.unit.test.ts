@@ -44,6 +44,9 @@ describe('placeOfWork reads where the work is done, never the company address', 
     expect(workIsIn('get_award_detail', { award: london }, { cities: ['London'] })).toBe(false);
     expect(workIsIn('get_award_detail', { award: london }, { states: ['KY'] })).toBe(false);
     expect(workIsIn('get_award_detail', { award: { ...london, popCountry: 'USA', popState: 'KY' } }, { cities: ['London'] })).toBe(true);
+    // A US territory named as the country is not abroad (Neon on #3547 at d9e01fa).
+    expect(workIsIn('get_award_detail', { award: { piid: 'X', popCity: 'SAN JUAN', popState: 'PR', popCountry: 'PUERTO RICO' } }, { states: ['PR'] })).toBe(true);
+    expect(workIsIn('get_award_detail', { award: { piid: 'X', popCity: 'HAGATNA', popState: 'GU', popCountry: 'GUAM' } }, { states: ['FL'] })).toBe(false);
   });
   it('one place we cannot read makes a non-match unknown, not false (Codex on #3547)', () => {
     const office = { office_code: 'X', top_places: [{ city: 'MIAMI', state: 'FL' }, { city: null, state: 'FL' }] };

@@ -37,7 +37,7 @@ export type IdFate = { id: string; fate: 'in_both_answers' | 'retrieved_not_writ
 export function idFates(referenceAnswer: string, candidateAnswer: string, candidateEvidence: string | { text: string; truncated: boolean }[], evidenceCut = false, referenceEvidence = ''): IdFate[] {
   const candAnswer = new Set(recordIds(candidateAnswer));
   // Per call, so a cut excerpt's open echo is dropped from that call only (Neon on #3547).
-  const calls = typeof candidateEvidence === 'string' ? [{ text: candidateEvidence, truncated: false }] : candidateEvidence;
+  const calls = typeof candidateEvidence === 'string' ? [{ text: candidateEvidence, truncated: evidenceCut }] : candidateEvidence;
   const ev = new Set(calls.flatMap((c) => [...returnedIdTokens(c.text, c.truncated)])); // whole ids only (W912DY24C0001 is not inside W912DY24C00010), query echoes left out (Codex on #3547)
   // Company ids (UEI/DUNS/CAGE) and dates are not records, here as in missForensics, which also reads the reference's
   // own tool output (Neon on #3547: a UEI only there was excluded cross-run but counted per run).

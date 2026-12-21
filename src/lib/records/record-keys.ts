@@ -84,7 +84,7 @@ export function normalizeRecordId(raw: string): string {
   return (gen ? gen[1] : s).replace(/[\s_-]/g, '');
 }
 
-const PLACEHOLDER_SOLICITATION = /^(?:[^A-Z0-9]*|N\/?A|TBD|TBA|NONE|NULL|UNKNOWN|0+)$/;
+const PLACEHOLDER_SOLICITATION = /^(?:[^A-Z0-9]*|N\.?\/?A\.?|TBD|TBA|NONE|NULL|UNKNOWN|0+)$/;
 
 function firstString(row: Record<string, unknown>, fields: readonly string[]): string | null {
   for (const f of fields) {
