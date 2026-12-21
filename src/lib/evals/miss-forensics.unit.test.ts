@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { acrossQuestions, assertNeverFound, entityIds, missForensics, recordIds, type ForensicRun } from './miss-forensics';
+import { appliedFilters, scopedMapUrl, scopedParams } from '../vehicles/task-order-search';
 
 const TAMPA = '36C24823P0010';
 const reference = `Recompete the Tampa VA janitorial order ${TAMPA} (incumbent UEI ZCCVJNG4D9R3) before FY2026Q3; also bid W9126G27RA009 and 80SSC027K0001.`;
@@ -197,6 +198,27 @@ describe('missForensics', () => {
     // The same vehicle returned as a row is a retrieval.
     const hit = JSON.stringify({ contracts: [{ piid: 'W9115123D0003' }], applied_filters: [{ filter: 'parent_id', value: 'W9115123D0003_9700' }] });
     expect(missForensics('Bid on W9115123D0003.', [{ run: 'r1', answer: '', calls: [{ tool: 'search_idv_contracts', evidence: hit }] }]).records[0].fate).toBe('retrieved_not_used');
+  });
+  it('real empty and pointer outputs are echoes, not retrievals (Neon on #3547)', () => {
+    const fate = (excerpt: string, truncated = false, cite = 'W9115123D0003') =>
+      missForensics(`Bid ${cite}.`, [{ run: 'r1', answer: '', calls: [{ tool: 'search_idv_contracts', evidence: excerpt, truncated }] }]).records[0].fate;
+    // Empty scoped search: the parent is only in the map link and the filter receipt the real helpers build.
+    const params = scopedParams({ parent: 'CONT_IDV_W9115123D0003_9700' });
+    const empty = { search_type: 'task_orders', contracts: [], status: 'no_parent_orders', scope: { parent_ids: ['CONT_IDV_W9115123D0003_9700'] }, applied_filters: appliedFilters(params), map: { url: scopedMapUrl(params), mapped_total: 0 } };
+    expect(fate(JSON.stringify(empty))).toBe('never_retrieved');
+    // A bare PIID the population cannot resolve: the reason names it.
+    expect(fate(JSON.stringify({ contracts: [], status: 'empty', reason: 'No orders in the population record PIID W9115123D0003 as their parent, so its agency cannot be established. Pass the full id CONT_IDV_W9115123D0003_<AGENCY>.' }))).toBe('never_retrieved');
+    // An order row points at its parent; the order is the record, the parent is not.
+    const order = JSON.stringify({ contracts: [{ piid: 'W9115124F0042', parent: { parent_id: 'CONT_IDV_W9115123D0003_9700', source: 'contract_id', vehicle: null } }] });
+    expect(fate(order)).toBe('never_retrieved');
+    expect(fate(order, false, 'W9115124F0042')).toBe('retrieved_not_used');
+    // get_award_detail that matched but filtered everything out names the PIID in disambiguation.
+    expect(fate(JSON.stringify({ award: null, candidates_total: 0, disambiguation: 'Contract number W9115123D0003 matched 2 awards on USAspending, but none fit the filters given (agency: VA).' }))).toBe('never_retrieved');
+    // A cut excerpt that ends inside an echo: unknown, not retrieved.
+    const cut = '{"queried":{"piid":"W9115123D0003"},"award":null,"status":"unknown","_ai_hint":{"summary":"No USASpending award matched W9115123D0003. Do not';
+    expect(fate(cut, true)).toBe('unknown_truncated');
+    // A whole excerpt is not cut at the first echo key: a record after it still counts.
+    expect(fate('{"queried":{"piid":"X1"},"contracts":[{"piid":"W9115123D0003"}]}')).toBe('retrieved_not_used');
   });
   it('runs that crashed or answered nothing make missing records unknown, not never retrieved (break-it pass on #3547)', () => {
     const dead: ForensicRun[] = [1, 2, 3].map((n) => ({ run: `r${n}`, answer: '', calls: [], incomplete: true }));

@@ -55,11 +55,19 @@ export function idTokens(text: string): Set<string> {
  * #3547), and its `_ai_hint` prose names the PIID too ("No USASpending award matched <piid>"). Removes those keys
  * with their value (a string, an array, or an object up to two levels of nesting). Filter receipts echo the request
  * too: search_idv_contracts returns `applied_filters: [{filter: 'parent_id', value: '<piid>_<agency>'}]` and
- * `scope.parent_ids` even when it finds no orders (src/mcp/tools/idv-contracts.ts; adversarial pre-review on #3547).
+ * `scope.parent_ids` even when it finds no orders (src/mcp/tools/idv-contracts.ts; adversarial pre-review on #3547), plus
+ * `map.url` (`parent=CONT_IDV_<piid>_<agency>`) and a `reason` that names the queried PIID (src/lib/vehicles/task-order-search.ts);
+ * a get_award_detail that matched nothing names the PIID in `disambiguation` (src/mcp/tools/award-detail.ts). Neon on #3547.
  */
-const ECHO = /"(?:queried|query|query_summary|requested|request|input|params|args|arguments|_ai_hint|_meta|hint|note|message|applied_filters|refused_filters|ignored_args|filters|parent_ids)"\s*:\s*(?:"(?:[^"\\]|\\.)*"|\[(?:[^\[\]]|\[[^\[\]]*\])*\]|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})/g;
-export function stripQueryEchoes(text: string): string {
-  return text.replace(ECHO, '"_echo":null').replace(UNFETCHED_PARENT, '"_unfetched":null').replace(RELATION_ID, '"_relation":null');
+const ECHO_KEYS = 'queried|query|query_summary|requested|request|input|params|args|arguments|_ai_hint|_meta|hint|note|message|applied_filters|refused_filters|ignored_args|filters|parent_ids|map|reason|disambiguation';
+const ECHO = new RegExp(`"(?:${ECHO_KEYS})"\\s*:\\s*(?:"(?:[^"\\\\]|\\\\.)*"|\\[(?:[^\\[\\]]|\\[[^\\[\\]]*\\])*\\]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})`, 'g');
+/** An echo key whose value the excerpt cut off before it closed: everything from it to the end is the echo. */
+const OPEN_ECHO_TAIL = new RegExp(`"(?:${ECHO_KEYS})"\\s*:[\\s\\S]*$`);
+export function stripQueryEchoes(text: string, truncated = false): string {
+  const closed = text.replace(ECHO, '"_echo":null').replace(UNFETCHED_PARENT, '"_unfetched":null').replace(RELATION_ID, '"_relation":null');
+  // A cut excerpt can end inside an echo ({"queried":{"piid":"X"},"_ai_hint":{"summary":"No award matched X. Do no…).
+  // Only for a cut excerpt: an id after that point is unknown, never a retrieval (Neon on #3547).
+  return truncated ? closed.replace(OPEN_ECHO_TAIL, '') : closed;
 }
 
 /**
@@ -67,12 +75,12 @@ export function stripQueryEchoes(text: string): string {
  * `parentIdvPiid`/`parentIdvId` (get_expiring_contracts: `parent_vehicle_piid`/`parent_vehicle_id`), and get_award_detail's `parent_award` is only a returned record when its status is
  * 'found' (unknownParentAward() keeps the PIID with status 'unknown'). A fetched parent (`"status":"found"`) still counts.
  */
-const RELATION_ID = /"(?:parentIdvPiid|parentIdvId|parent_vehicle_piid|parent_vehicle_id|parent_idv_piid|parent_idv_id|parent_piid|parent_award_piid|parentAwardPiid)"\s*:\s*(?:"(?:[^"\\]|\\.)*"|null)/g;
+const RELATION_ID = /"(?:parentIdvPiid|parentIdvId|parent_vehicle_piid|parent_vehicle_id|parent_idv_piid|parent_idv_id|parent_piid|parent_award_piid|parentAwardPiid|parent_id)"\s*:\s*(?:"(?:[^"\\]|\\.)*"|null)/g;
 const UNFETCHED_PARENT = /"parent_award"\s*:\s*\{(?:[^{}]|\{[^{}]*\})*"status"\s*:\s*"unknown"(?:[^{}]|\{[^{}]*\})*\}/g;
 
 /** Ids a tool result RETURNED: whole tokens, with query echoes left out. */
-export function returnedIdTokens(evidence: string): Set<string> {
-  return idTokens(stripQueryEchoes(evidence));
+export function returnedIdTokens(evidence: string, truncated = false): Set<string> {
+  return idTokens(stripQueryEchoes(evidence, truncated));
 }
 
 /** Record ids cited in text, normalized and de-duplicated. */
@@ -164,7 +172,7 @@ export function missForensics(referenceAnswer: string, runs: ForensicRun[], opts
     else cited.push(id);
   }
   const answers = runs.map((r) => ({ run: r.run, ids: new Set(recordIds(r.answer)) }));
-  const evidence = okCalls.map((c) => ({ run: c.run, tool: c.tool, tokens: returnedIdTokens(c.evidence), truncated: !!c.truncated }));
+  const evidence = okCalls.map((c) => ({ run: c.run, tool: c.tool, tokens: returnedIdTokens(c.evidence, !!c.truncated), truncated: !!c.truncated }));
   const anyCut = evidence.some((e) => e.truncated) || runs.some((r) => r.incomplete);
 
   const records: RecordForensics[] = cited.map((id) => {

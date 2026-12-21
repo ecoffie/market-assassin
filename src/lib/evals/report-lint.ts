@@ -105,6 +105,7 @@ const EXCLUSIONS = /\bexclud(?:ed|es|ing)\b[^.\n]*\d|\d[^.\n]*\bexclud(?:ed|es|i
 const NOT_WORTH = /\bnot\s+(?:worth|justif(?:y|ied|ies))\b|\bdo(?:es)?\s*n[o']t\s+justify\b|\bdo\s+not\s+build\b|\bdon't\s+build\b|\bnot\s+enough\s+(?:evidence\s+)?to\s+justify\b/i;
 
 export function lintReport(summary: string, data: ReportData): LintIssue[] {
+  summary = summary.replace(/[’‘]/g, "'"); // "don’t justify" is "don't justify" (Neon on #3547)
   const issues: LintIssue[] = [];
   // One record can appear under several questions: keep the strongest evidence, never the last row (Codex on #3547).
   // A retrieval seen anywhere contradicts an unqualified "never found", whatever the row order.

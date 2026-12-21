@@ -86,6 +86,24 @@ describe('placeOfWork reads where the work is done, never the company address', 
     expect(workIsIn('find_opportunities', { horizon: 'coming_soon', location_label: 'Tampa, FL', place_of_performance_state: 'FL' }, { cities: ['Tampa'] })).toBe(true);
   });
 
+  it('states and cities together: a city counts only inside the asked states (Neon on #3547)', () => {
+    const pc = (popCity: string, popState: string) => ({ popCity, popState });
+    expect(workIsIn('search_past_contracts', pc('JACKSONVILLE', 'NC'), { states: ['FL'], cities: ['Jacksonville'] })).toBe(false);
+    expect(workIsIn('search_past_contracts', pc('ARLINGTON', 'VA'), { states: ['TX'], cities: ['Arlington'] })).toBe(false);
+    expect(workIsIn('search_past_contracts', pc('', 'AL'), { states: ['FL'], cities: ['Tampa'] })).toBe(false);
+    expect(workIsIn('search_past_contracts', pc('JACKSONVILLE', 'FL'), { states: ['FL'], cities: ['Jacksonville'] })).toBe(true);
+    // No readable state: the city decides, and a missing city is unknown.
+    expect(workIsIn('search_past_contracts', pc('JACKSONVILLE', ''), { states: ['FL'], cities: ['Jacksonville'] })).toBe(true);
+    expect(workIsIn('search_past_contracts', pc('', 'Nationwide'), { states: ['FL'], cities: ['Tampa'] })).toBeNull();
+  });
+  it('a multi-state label equal to the row state is never split into a city (Neon on #3547)', () => {
+    const row = { horizon: 'coming_soon', location_label: 'Florida, Georgia', place_of_performance_state: 'Florida, Georgia' };
+    expect(placeOfWork('find_opportunities', row)).toEqual([{ city: null, state: 'Florida, Georgia' }]);
+    expect(workIsIn('find_opportunities', row, { states: ['FL'] })).not.toBe(false);
+    // No label at all: the row state alone.
+    expect(placeOfWork('find_opportunities', { horizon: 'coming_soon', location_label: null, place_of_performance_state: 'FL' })).toEqual([{ city: null, state: 'FL' }]);
+  });
+
   it('a tool with no work-place field is unknown (null), never a fallback to address fields', () => {
     expect(placeOfWork('search_federal_contacts', { city: 'Tampa', state: 'FL' })).toBeNull();
     expect(workIsIn('lookup_sam_entity', { state: 'FL' }, { states: ['FL'] })).toBeNull();

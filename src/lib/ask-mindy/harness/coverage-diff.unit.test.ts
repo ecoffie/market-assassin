@@ -1,5 +1,5 @@
 /** The offline coverage diff (scripts/eval/app-arm/coverage-diff.mts): why the candidate lacks a record the reference cites. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -81,5 +81,42 @@ describe('coverage diff: cut evidence (Codex review of #3527)', () => {
       { id: '70ABCD27Q00000002', fate: 'unknown_truncated' },
     ]);
     expect(idFates(ref, '', '{"x":"70ABCD27R00000001"}', false)[1].fate).toBe('never_retrieved');
+  });
+});
+
+describe('coverage diff: Neon on #3547 (per-call cut echo, reference UEIs, --json piped into report-lint)', () => {
+  it('a cut call that ends inside an echo does not retrieve the queried id; other calls still count', () => {
+    const cut = { text: '{"queried":{"piid":"36C24823P0010"},"award":null,"_ai_hint":{"summary":"No award matched 36C24823P0010. Do', truncated: true };
+    expect(idFates('Bid 36C24823P0010.', '', [cut], true)[0].fate).toBe('unknown_truncated');
+    expect(idFates('Bid 36C24823P0010.', '', [cut, { text: '{"piid":"36C24823P0010"}', truncated: false }], true)[0].fate).toBe('retrieved_not_written');
+  });
+  it('a UEI only in the reference tool output is not a record, per run as across runs', () => {
+    const refEvidence = '{"recipient_uei":"ZCCVJNG4D9R3"}';
+    expect(idFates('Partner ZCCVJNG4D9R3 on 36C24823P0010.', '', '{}', false, refEvidence).map((f) => f.id)).toEqual(['36C24823P0010']);
+  });
+  it('--json output feeds report-lint.mts as is', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'covdiff-cli-'));
+    for (const sys of ['cand', 'ref']) mkdirSync(join(dir, sys));
+    writeFileSync(join(dir, 'prompts.json'), JSON.stringify({ prompts: [{ id: 'Q1', prompt: 'Help me win VA janitorial work in Tampa.' }] }));
+    writeFileSync(join(dir, 'ref', 'Q1.r1.json'), JSON.stringify({ answer: 'Bid 36C24823P0010 and 80SSC027K0001.', tool_calls: [] }));
+    writeFileSync(join(dir, 'cand', 'Q1.r1.json'), JSON.stringify({ answer: 'No plan.', tool_calls: [{ tool: 'search_past_contracts', result_excerpt: '{"awards":[{"piid":"36C24823P0010"}]}' }] }));
+    const out: string[] = [];
+    const log = vi.spyOn(console, 'log').mockImplementation((x: unknown) => { out.push(String(x)); });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { main } = await import('../../../../scripts/eval/app-arm/coverage-diff.mts');
+      expect(main([dir, '--candidate', 'cand', '--reference', 'ref', '--prompts', join(dir, 'prompts.json'), '--runs', '1', '--json'])).toBe(0);
+      const data = JSON.parse(out.join('\n'));
+      expect(data.report_data.records).toEqual(expect.arrayContaining([
+        { id: '36C24823P0010', fate: 'retrieved_not_used' }, { id: '80SSC027K0001', fate: 'never_retrieved' },
+      ]));
+      writeFileSync(join(dir, 'data.json'), JSON.stringify(data));
+      const footer = 'Excluded 0 company ids. This does not justify a new tool.';
+      writeFileSync(join(dir, 'bad.md'), `Haiku never found 36C24823P0010. ${footer}`);
+      writeFileSync(join(dir, 'good.md'), `Haiku never found 80SSC027K0001. ${footer}`);
+      const lint = await import('../../../../scripts/eval/report-lint.mts');
+      expect(lint.main([join(dir, 'bad.md'), join(dir, 'data.json')])).toBe(1);
+      expect(lint.main([join(dir, 'good.md'), join(dir, 'data.json')])).toBe(0);
+    } finally { log.mockRestore(); err.mockRestore(); }
   });
 });

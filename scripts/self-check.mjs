@@ -263,6 +263,19 @@ export function stateMatrixGaps(files, readTests = null, readSource = null) {
 }
 
 /**
+ * The test named for `file`: <base>.test|unit.test|spec.<ext>, in its own folder or tests/unit/. One rule for S3 and S7
+ * (Neon on #3547: S7's substring match let query-cache.unit.test.ts stand in for query.ts).
+ */
+const TEST_NAME = /^(.+?)\.(?:test|unit\.test|spec)\.[cm]?[jt]sx?$/;
+export function isTestFor(file, test) {
+  const base = file.match(/([^/]+?)\.[cm]?[jt]sx?$/)?.[1];
+  const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/') + 1) : '';
+  const tDir = test.includes('/') ? test.slice(0, test.lastIndexOf('/') + 1) : '';
+  const tBase = test.slice(tDir.length).match(TEST_NAME)?.[1];
+  return !!base && tBase === base && (tDir === dir || tDir === 'tests/unit/');
+}
+
+/**
  * Rule S7 (known-traps.md, "S7 Unknown-matrix tests"): a function that can answer "unknown" (returns `boolean | null`,
  * or a value union with null/'unknown') ships tests that expect the unknown answer for missing fields, partial detail
  * and unknown values. Floor: some test of it expects null / 'unknown'. Waive with a `// unknown-matrix-ok: <why>` comment in that file.
@@ -277,8 +290,7 @@ export function unknownMatrixGaps(files, readTests = null, readSource = null) {
   if (!readers.length) return [];
   const diffTests = Object.entries(files).filter(([f]) => IS_TEST.test(f));
   return readers.filter((f) => {
-    const base = f.replace(/^.*\//, '').replace(/\.[^.]+$/, '');
-    const text = [...diffTests.filter(([t]) => t.includes(base)).flatMap(([, l]) => l), ...(readTests ? readTests(f) : [])].join('\n');
+    const text = [...diffTests.filter(([t]) => isTestFor(f, t)).flatMap(([, l]) => l), ...(readTests ? readTests(f) : [])].join('\n');
     return !EXPECTS_UNKNOWN.test(text);
   });
 }
@@ -325,7 +337,6 @@ export function repoScanBlock(rows) {
 const BRANCH_SCOPE = /^(?:src\/lib\/|scripts\/eval\/).*\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/;
 const BRANCH_LINE = /^\s*(?:\}\s*)?(?:else\s+)?if\s*\(|\bcase\s+[^:]+:|\bcatch\b|[^?\s]\s+\?\s+[^:\n]+\s+:\s+/;
 const BRANCH_TESTS_OK = /(?:\/\/|#)\s*branch-tests-ok:\s*\S.{9,}/;
-const TEST_NAME = /^(.+?)\.(?:test|unit\.test|spec)\.[cm]?[jt]sx?$/;
 
 function stripLineComment(line) {
   return line.replace(/\/\/.*$/, '');
@@ -345,13 +356,7 @@ export function branchAudit(files, readTests = null) {
     if (!hits.length) continue;
     branches.push({ file, count: hits.length, samples: hits.slice(0, 5) });
     if (lines.some((l) => BRANCH_TESTS_OK.test(l))) continue;
-    const base = file.match(/([^/]+?)\.[cm]?[jt]sx?$/)?.[1];
-    const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/') + 1) : '';
-    const hasDiffTest = diffTestFiles.some((t) => {
-      const tDir = t.includes('/') ? t.slice(0, t.lastIndexOf('/') + 1) : '';
-      const tBase = t.slice(tDir.length).match(TEST_NAME)?.[1];
-      return base && tBase === base && (tDir === dir || tDir === 'tests/unit/');
-    });
+    const hasDiffTest = diffTestFiles.some((t) => isTestFor(file, t));
     const hasSibling = readTests ? readTests(file).length > 0 : false;
     if (!hasDiffTest && !hasSibling) untested.push({ file, count: hits.length });
   }

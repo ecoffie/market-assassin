@@ -23,6 +23,12 @@ describe('lintReport', () => {
     expect(rules('Haiku used 49 records.')).toEqual(['missing-exclusions', 'missing-not-worth-building']);
     expect(rules('Excluded: 6 UEIs. This does not justify a new tool.')).toEqual([]);
   });
+  it('a record a run USED is contradicted too; curly apostrophes count (Neon on #3547)', () => {
+    const used = lintReport(`36C24823P0010 was never found. ${footer}`, { records: [{ id: '36C24823P0010', fate: 'used' }] });
+    expect(used.map((x) => x.rule)).toEqual(['never-found-contradicted']);
+    expect(used[0].message).toContain('a run used it');
+    expect(rules('Excluded 6 company ids. 2 tool failures don’t justify rebuilding the search tools.')).toEqual([]);
+  });
   it('a record under several questions keeps its strongest fate, whatever the row order (Codex on #3547)', () => {
     const text = 'Tampa 36C24823P0010 was never found. Excluded 4 company ids. This does not justify building a new tool.';
     const rows = [

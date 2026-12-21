@@ -46,9 +46,11 @@ const place = (city: unknown, state: unknown, country?: unknown): WorkPlace[] =>
 function fromLabel(label: unknown, rowState: string | null): WorkPlace[] {
   const t = s(label);
   if (!t) return place(null, rowState);
+  // The label IS the row's state ("Florida, Georgia" from a multi-state pop_state): never split it into a city.
+  if (rowState && t.toUpperCase() === rowState.toUpperCase()) return place(null, rowState);
   const m = t.match(/^(.*?),\s*([^,]+)$/);
   if (m) return place(m[1], m[2]);
-  return rowState && t.toUpperCase() === rowState.toUpperCase() ? place(null, t) : place(t, rowState);
+  return place(t, rowState);
 }
 
 /** Per tool: the work-place fields of one top-level row, by the names its producer emits. */
@@ -113,7 +115,8 @@ const US = /^(?:US|USA|U\.S\.A?\.?|UNITED STATES(?: OF AMERICA)?)$/i;
  *     row has only a city; a US award with no state or city). Neon on #3547: unknown is never "elsewhere".
  * A row whose work is in a known non-US country is `false` for a US state or city.
  * `states` are two-letter codes; full state names in the row ("Florida") match through `stateNames`, which defaults
- * to the US state names. `cities` match case-insensitively on the whole city name.
+ * to the US state names. `cities` match case-insensitively on the whole city name. With both, a city counts only
+ * inside the asked states: a row in another state is `false` (JACKSONVILLE, NC for { states: [FL], cities: [Jacksonville] }).
  */
 export function workIsIn(
   tool: string,
@@ -138,10 +141,13 @@ export function workIsIn(
     const foreign = !!p.country && !US.test(p.country.trim());
     if (foreign) { if (states.size || cities.size) comparable = true; continue; }
     if (code && states.has(code)) return true;
-    if (p.city && cities.has(p.city.toUpperCase())) return true;
+    // With states asked, a readable state outside them rules the place out, whatever its city: JACKSONVILLE, NC is not
+    // the Jacksonville a Florida search means, and AL with no city is not Tampa, FL (Neon on #3547).
+    const otherState = !!code && states.size > 0;
+    if (!otherState && p.city && cities.has(p.city.toUpperCase())) return true;
     // A place is a confirmed non-match only when every asked part of it is readable (or it is abroad). One place we
     // cannot read ({ city: null } when a city is asked) may be the one asked for: unknown, not "elsewhere" (Codex on #3547).
-    const readable = ((!states.size || !!code) && (!cities.size || !!p.city));
+    const readable = otherState || ((!states.size || !!code) && (!cities.size || !!p.city));
     if (readable && (states.size || cities.size)) comparable = true;
     else unknown = true;
   }

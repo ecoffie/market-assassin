@@ -34,11 +34,14 @@ export type IdFate = { id: string; fate: 'in_both_answers' | 'retrieved_not_writ
  * candidate result was cut at the trace limit, so an id missing from the saved excerpt may still have been retrieved:
  * it is `unknown_truncated`, never counted as never retrieved (Codex review of #3527).
  */
-export function idFates(referenceAnswer: string, candidateAnswer: string, candidateEvidence: string, evidenceCut = false): IdFate[] {
+export function idFates(referenceAnswer: string, candidateAnswer: string, candidateEvidence: string | { text: string; truncated: boolean }[], evidenceCut = false, referenceEvidence = ''): IdFate[] {
   const candAnswer = new Set(recordIds(candidateAnswer));
-  const ev = returnedIdTokens(candidateEvidence); // whole ids only (W912DY24C0001 is not inside W912DY24C00010), query echoes left out (Codex on #3547)
-  // Company ids (UEI/DUNS/CAGE) and dates are not records, here as in missForensics (Neon on #3547).
-  const entities = entityIds(`${referenceAnswer}\n${candidateEvidence}`);
+  // Per call, so a cut excerpt's open echo is dropped from that call only (Neon on #3547).
+  const calls = typeof candidateEvidence === 'string' ? [{ text: candidateEvidence, truncated: false }] : candidateEvidence;
+  const ev = new Set(calls.flatMap((c) => [...returnedIdTokens(c.text, c.truncated)])); // whole ids only (W912DY24C0001 is not inside W912DY24C00010), query echoes left out (Codex on #3547)
+  // Company ids (UEI/DUNS/CAGE) and dates are not records, here as in missForensics, which also reads the reference's
+  // own tool output (Neon on #3547: a UEI only there was excluded cross-run but counted per run).
+  const entities = entityIds(`${referenceAnswer}\n${calls.map((c) => c.text).join('\n')}\n${referenceEvidence}`);
   return recordIds(referenceAnswer).filter((id) => !entities.has(id) && !DATE_LIKE.test(id)).map((id) => ({
     id,
     fate: candAnswer.has(id) ? 'in_both_answers' : ev.has(id) ? 'retrieved_not_written' : evidenceCut ? 'unknown_truncated' : 'never_retrieved',
@@ -85,7 +88,7 @@ export function loadEvidenceRun(runDir: string, sys: string, id: string, run: nu
   };
 }
 
-function main(argv: string[]): number {
+export function main(argv: string[]): number {
   const runDir = argv[0];
   const arg = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? (argv[i + 1] ?? d) : d; };
   if (!runDir || runDir.startsWith('--')) { console.error('usage: coverage-diff.mts <runDir> [--candidate A] [--reference B] [--prompts file] [--runs 1,2,3] [--only ids] [--json]'); return 2; }
@@ -126,8 +129,9 @@ function main(argv: string[]): number {
       const cCalls = c.tool_calls ?? [], rCalls = r.tool_calls ?? [];
       const cTools = new Set(cCalls.map((x) => x.tool));
       const refOnly = rCalls.filter((x) => !cTools.has(x.tool)).map(callLabel);
-      const evidence = cCalls.filter((x) => !x.tool_error).map((x) => x.result_excerpt ?? '').join('\n');
-      const fates = idFates(r.answer ?? '', c.answer ?? '', evidence, cCalls.some((x) => !x.tool_error && x.truncated));
+      const evidence = cCalls.filter((x) => !x.tool_error).map((x) => ({ text: x.result_excerpt ?? '', truncated: !!x.truncated }));
+      const refEvidence = rCalls.filter((x) => !x.tool_error).map((x) => x.result_excerpt ?? '').join('\n');
+      const fates = idFates(r.answer ?? '', c.answer ?? '', evidence, cCalls.some((x) => !x.tool_error && x.truncated), refEvidence);
       for (const f of fates) totals[f.fate]++; // trap-ok: per-run-pair tally, printed as "summed over run pairs"; per-record fates come from missForensics
       const ev: ToolCallEvidence[] = cCalls.map((x) => ({ tool: x.tool, result_excerpt: x.result_excerpt ?? '', is_error: !!x.tool_error }));
       const st = statusV2(reqs.requirements, ev);

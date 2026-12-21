@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs script without types
-import { TRAPS, addedLines, scanTraps, selfReviewBlock, stateMatrixGaps, repoScan, repoScanBlock, siblingTests, branchAudit, docCliIssues, needsTsxImport, parseCliFlags, unknownMatrixGaps } from '../../scripts/self-check.mjs';
+import { TRAPS, addedLines, scanTraps, selfReviewBlock, stateMatrixGaps, repoScan, repoScanBlock, siblingTests, branchAudit, docCliIssues, needsTsxImport, parseCliFlags, unknownMatrixGaps, isTestFor } from '../../scripts/self-check.mjs';
 
 type Trap = { id: string; ask: string };
 type Finding = { trap: string; file: string; line: string };
@@ -327,6 +327,13 @@ describe('S7 unknown matrix and file-scoped waivers (Eric 2026-12-21, after Neon
     const help = ['console.log("waive with unknown-matrix-ok: <why> or state-matrix-ok: <why>");'];
     expect(unknownMatrixGaps({ 'src/lib/a.ts': ['export function f(): boolean | null {'], 'scripts/self-check.mjs': help, 'docs/agents/known-traps.md': help })).toEqual(['src/lib/a.ts']);
     expect(stateMatrixGaps({ 'src/lib/a.ts': ['if (p._meta.degraded) x();'], 'scripts/self-check.mjs': help }).missing.length).toBeGreaterThan(0);
+  });
+  it('S7 reads only the test named for the file, the same rule as S3 (Neon on #3547)', () => {
+    const src = ['export function isMatch(x: unknown): boolean | null { return false; }'];
+    expect(unknownMatrixGaps({ 'src/lib/foo/query.ts': src, 'src/lib/other/query-cache.unit.test.ts': ['expect(cache.get("k")).toBeNull();'] })).toEqual(['src/lib/foo/query.ts']);
+    expect(unknownMatrixGaps({ 'src/lib/foo/query.ts': src, 'src/lib/foo/query.unit.test.ts': ['expect(isMatch(1)).toBeNull();'] })).toEqual([]);
+    expect(unknownMatrixGaps({ 'src/lib/foo/query.ts': src, 'tests/unit/query.test.ts': ['expect(isMatch(1)).toBeNull();'] })).toEqual([]);
+    expect(isTestFor('src/lib/foo/query.ts', 'src/lib/bar/query.unit.test.ts')).toBe(false);
   });
   it('a test string naming the waivers waives nothing; only a comment in the checked file does (Neon on #3547)', () => {
     const testText = ['it("x", () => expect(help).toContain("waive with unknown-matrix-ok: <why> or state-matrix-ok: <why>"));'];
