@@ -126,7 +126,23 @@ export function addedLines(diff) {
 }
 
 const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs|py|sql|ya?ml|sh)$/;
-const IS_TEST = /(\.test\.|\.spec\.|__fixtures__|\/fixtures\/)/;
+const IS_TEST = /(\.test\.|\.spec\.|__fixtures__|\/fixtures\/|(?:^|\/)test_[^/]*\.py$|_test\.py$)/;
+
+function nextNonBlank(lines, i) {
+  return lines.slice(i + 1).find((x) => x.trim() !== '');
+}
+
+/** Indexes where a two-line pattern matches: the next non-blank line, never across a hunk break; trap-ok on either line accepts it. */
+function pairHits(pr, lines) {
+  const out = [];
+  for (let i = 0; i + 1 < lines.length; i++) {
+    const a = lines[i];
+    const b = nextNonBlank(lines, i);
+    if (b === undefined || b === HUNK_BREAK || !pr.first.test(a) || !pr.next.test(b) || TRAP_OK.test(a) || TRAP_OK.test(b)) continue;
+    out.push(i);
+  }
+  return out;
+}
 
 /** Which traps a diff touches, and the added lines that match a trap pattern. Tests and docs are not scanned. */
 export function scanTraps(files) {
@@ -144,11 +160,9 @@ export function scanTraps(files) {
         }
       }
       for (const pr of trap.pairs ?? []) {
-        for (let i = 0; i + 1 < lines.length; i++) {
-          const a = lines[i];
-          const b = lines.slice(i + 1).find((x) => x.trim() !== '');
-          if (b === undefined || b === HUNK_BREAK || !pr.first.test(a) || !pr.next.test(b) || TRAP_OK.test(a) || TRAP_OK.test(b)) continue;
-          findings.push({ trap: trap.id, file, line: `${a.trim()} ${b.trim()}`.slice(0, 160), why: pr.why }); hit = true;
+        for (const i of pairHits(pr, lines)) {
+          const b = nextNonBlank(lines, i);
+          findings.push({ trap: trap.id, file, line: `${lines[i].trim()} ${b.trim()}`.slice(0, 160), why: pr.why }); hit = true;
         }
       }
     }
@@ -162,23 +176,46 @@ export function scanTraps(files) {
  * `ignored_args`, `recordKeys(`) ships with tests for every state a tool can return. The heuristic floor: the test
  * files in the same diff must show each state at least once. Waive with `state-matrix-ok: <why>` in the diff.
  */
-export const TOOL_OUTPUT_READER = /\b_meta\b|\bresult_state\b|\bignored_args\b|\brecordKeys\(/;
+// READS only: a property read or a comparison, never a producer writing `_meta: {` (src/mcp/tools/ is the producer side).
+export const TOOL_OUTPUT_READER =
+  /\??\._meta\b(?!\s*[:=](?!=))|\[['"]_meta['"]\]|\.get\(\s*['"](?:_meta|result_state)['"]|\bresult_state\s*[!=]==?|\.result_state\b(?!\s*[:=](?!=))|\.ignored_args\b|\brecordKeys\(/;
+const PRODUCER = /^src\/mcp\/tools\//;
+const Q = `['"]`;
+const key = (k) => `${Q}?${k}${Q}?\\s*:\\s*`;
 export const TOOL_STATES = [
-  { state: 'ok (rows returned)', re: /result_state:\s*'results'|status:\s*'grounded'|\bok:\s*true\b/ },
-  { state: 'empty (verified none)', re: /result_state:\s*'none_found'|status:\s*'empty'/ },
-  { state: 'error (ok:false / error)', re: /\bok:\s*false\b|\berror:\s*'/ },
-  { state: 'partial / dropped argument', re: /ignored_args:\s*\[\s*[{'"]|result_state:\s*'(?:partial|filter_not_applied)'|coverage:\s*'partial'/ },
-  { state: 'timeout / unavailable / narrowed', re: /timeout|narrowed_search|degraded:\s*true|'unavailable'/ },
+  // Keys bare or quoted, values in single or double quotes (TS objects and JSON fixtures alike).
+  { state: 'ok (rows returned)', re: new RegExp(`${key('result_state')}${Q}results${Q}|${key('status')}${Q}grounded${Q}|${key('ok')}true\\b`) },
+  { state: 'empty (verified none)', re: new RegExp(`${key('result_state')}${Q}none_found${Q}|${key('status')}${Q}empty${Q}`) },
+  { state: 'error (ok:false / error)', re: new RegExp(`${key('ok')}false\\b|${key('error')}${Q}`) },
+  { state: 'partial / dropped argument', re: new RegExp(`${key('ignored_args')}\\[\\s*[{'"]|${key('result_state')}${Q}(?:partial|filter_not_applied)${Q}|${key('coverage')}${Q}partial${Q}`) },
+  // A tool timeout, not a test-runner option: statement_timeout, narrowed_search, degraded true, or 'unavailable'.
+  { state: 'timeout / unavailable / narrowed', re: new RegExp(`statement_timeout|narrowed_search|${key('degraded')}true|${Q}unavailable${Q}`) },
 ];
 const STATE_MATRIX_OK = /state-matrix-ok:\s*\S.{9,}/;
 
-export function stateMatrixGaps(files) {
+/** A reader's sibling tests on disk: `x.ts` → `x.test.ts`, `x.unit.test.ts`, `x.spec.ts` in the same folder. */
+export function siblingTests(root) {
+  return (file) => {
+    const m = file.match(/^(.*\/)?([^/]+?)\.(m?[jt]sx?|cts|py)$/);
+    if (!m) return [];
+    const [, dir = '', base, ext] = m;
+    const names = ext === 'py' ? [`test_${base}.py`, `${base}_test.py`] : ['test', 'unit.test', 'spec'].map((k) => `${base}.${k}.${ext}`);
+    return names.map((n) => join(root, dir, n)).filter((p) => existsSync(p)).flatMap((p) => readFileSync(p, 'utf8').split('\n'));
+  };
+}
+
+export function stateMatrixGaps(files, readTests = null) {
   const readers = Object.entries(files).filter(([f, lines]) =>
-    CODE.test(f) && !IS_TEST.test(f) && f !== 'scripts/self-check.mjs' && lines.some((l) => TOOL_OUTPUT_READER.test(l))).map(([f]) => f);
+    CODE.test(f) && !IS_TEST.test(f) && !PRODUCER.test(f) && f !== 'scripts/self-check.mjs' &&
+    lines.some((l) => TOOL_OUTPUT_READER.test(l))).map(([f]) => f);
   if (!readers.length) return { readers, missing: [] };
   const all = Object.values(files).flat();
   if (all.some((l) => STATE_MATRIX_OK.test(l))) return { readers, missing: [] };
-  const tests = Object.entries(files).filter(([f]) => IS_TEST.test(f)).flatMap(([, lines]) => lines).join('\n');
+  // The tests in the diff PLUS each reader's existing sibling tests: a one-line fix to an already-tested reader passes.
+  const tests = [
+    ...Object.entries(files).filter(([f]) => IS_TEST.test(f)).flatMap(([, lines]) => lines),
+    ...readers.flatMap((f) => (readTests ? readTests(f) : [])),
+  ].join('\n');
   return { readers, missing: TOOL_STATES.filter((s) => !s.re.test(tests)).map((s) => s.state) };
 }
 
@@ -197,11 +234,9 @@ export function repoScan(listFiles, read) {
       for (const f of files) {
         let lines;
         try { lines = read(f).split('\n'); } catch { continue; } // trap-ok: unreadable file (deleted in the work tree) is skipped, not counted
-        for (let i = 0; i < lines.length; i++) {
-          const a = lines[i];
-          const m = l.kind === 'line' ? l.re.test(a) : (l.first.test(a) && i + 1 < lines.length && l.next.test(lines[i + 1]));
-          if (m && !TRAP_OK.test(a)) { hits++; if (samples.length < 3) samples.push(`${f}:${i + 1}`); }
-        }
+        // The same matching as scanTraps (one rule, T8): line patterns per line, pairs via pairHits.
+        const idx = l.kind === 'line' ? lines.flatMap((a, i) => (l.re.test(a) && !TRAP_OK.test(a) ? [i] : [])) : pairHits(l, lines);
+        for (const i of idx) { hits++; if (samples.length < 3) samples.push(`${f}:${i + 1}`); }
       }
       out.push({ trap: trap.id, why: l.why, hits, samples });
     }
@@ -270,6 +305,11 @@ function selfTest() {
 
 function main(argv) {
   if (argv.includes('--self-test')) return selfTest();
+  if (argv.includes('--repo-scan')) {
+    // Standalone: the whole-repo table only (no gate, no eslint, no diff), so it runs anywhere, even without node_modules.
+    console.log(repoScanBlock(repoScan(() => git(['ls-files']).split('\n').filter(Boolean), (f) => readFileSync(join(ROOT, f), 'utf8'))));
+    return 0;
+  }
   const files = addedLines(diffText());
   let ok = true;
   if (!argv.includes('--traps-only')) {
@@ -282,7 +322,7 @@ function main(argv) {
   console.log('\n▶ known-trap scan (docs/agents/known-traps.md)');
   for (const f of findings) console.log(`  ✗ ${f.trap}  ${f.file}: ${f.line}\n      ${f.why} (accept with "trap-ok: <why>")`);
   if (findings.length) ok = false;
-  const sm = stateMatrixGaps(files);
+  const sm = stateMatrixGaps(files, siblingTests(ROOT));
   if (sm.missing.length) {
     console.log(`\n▶ tool-output state matrix (S1): ${sm.readers.join(', ')} read tool output; no test in this diff covers:`);
     for (const m of sm.missing) console.log(`  ✗ ${m}`);
@@ -291,7 +331,7 @@ function main(argv) {
   }
   // S2: a change to a check measures its patterns over the whole repo before review.
   const checkChanged = Object.keys(files).some((f) => f === 'scripts/self-check.mjs' || /^scripts\/audit-[^/]+\.mjs$/.test(f));
-  if (checkChanged || argv.includes('--repo-scan')) {
+  if (checkChanged) {
     const rows = repoScan(() => git(['ls-files']).split('\n').filter(Boolean), (f) => readFileSync(join(ROOT, f), 'utf8'));
     console.log(`\n${repoScanBlock(rows)}\n`);
     if (Object.keys(files).some((f) => /^scripts\/audit-[^/]+\.mjs$/.test(f))) {

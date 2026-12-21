@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs script without types
-import { TRAPS, addedLines, scanTraps, selfReviewBlock, stateMatrixGaps, repoScan, repoScanBlock } from '../../scripts/self-check.mjs';
+import { TRAPS, addedLines, scanTraps, selfReviewBlock, stateMatrixGaps, repoScan, repoScanBlock, siblingTests } from '../../scripts/self-check.mjs';
 
 type Trap = { id: string; ask: string };
 type Finding = { trap: string; file: string; line: string };
@@ -61,6 +61,35 @@ describe('trap scan', () => {
       .toEqual(['empty (verified none)', 'error (ok:false / error)', 'partial / dropped argument', 'timeout / unavailable / narrowed']);
     expect(stateMatrixGaps({ ...reader, 'src/lib/x/note.ts': ['// state-matrix-ok: reads _meta only to log it'] }).missing).toEqual([]);
     expect(stateMatrixGaps({ 'src/lib/x/other.ts': ['const a = 1;'] }).readers).toEqual([]);
+  });
+
+  it('S1 review of #3539 (Neon @31c03f8): producers and quote styles', () => {
+    // A producer writing _meta is not a reader.
+    expect(stateMatrixGaps({ 'src/mcp/tools/forecasts.ts': ['_meta: { grounded, degraded: res.degraded, count: res.forecasts.length },'] }).readers).toEqual([]);
+    expect(stateMatrixGaps({ 'src/lib/x/w.ts': ['result._meta = { ...meta, result_state: state };'] }).readers).toEqual([]);
+    // Double-quoted TS and JSON fixtures count.
+    const reader = { 'src/lib/x/reader.ts': ['if (p._meta?.result_state === "none_found") return null;'] };
+    expect(stateMatrixGaps({ ...reader, 'src/lib/x/reader.unit.test.ts': [
+      '{ _meta: { result_state: "results" } }', '{ "_meta": { "result_state": "none_found" } }', '{ "ok": false, "error": "sam_unavailable" }',
+      '{ _meta: { result_state: "partial", ignored_args: ["state"] } }', '{ _meta: { result_state: "unavailable", degraded: true } }',
+    ] }).missing).toEqual([]);
+    // A test-runner timeout is not a tool timeout.
+    expect(stateMatrixGaps({ ...reader, 'src/lib/x/reader.unit.test.ts': ["it('x', { timeout: 5000 }, () => {})"] }).missing).toContain('timeout / unavailable / narrowed');
+    // Python tests named test_*.py are tests, not readers.
+    expect(stateMatrixGaps({ 'scripts/x/test_reader.py': ['assert read({"_meta": {"result_state": "results"}}) == 1'] }).readers).toEqual([]);
+  });
+
+  it('S1 counts the reader\'s existing sibling tests, so a one-line fix to a tested reader passes', () => {
+    const reader = { 'src/lib/records/record-keys.ts': ['  const m = p._meta;'] };
+    expect(stateMatrixGaps(reader).missing.length).toBeGreaterThan(0);
+    expect(stateMatrixGaps(reader, siblingTests(process.cwd())).missing).toEqual([]);
+  });
+
+  it('S2 repo scan and the diff scan agree on pairs (blank line, trap-ok on the second line)', () => {
+    const repo: Record<string, string> = { 'src/a.ts': '} catch {\n\n  return [];\n} catch {\n  return []; // trap-ok: intentional fallback here' };
+    const row = repoScan(() => Object.keys(repo), (f: string) => repo[f]).find((r) => r.why.startsWith('a failure returns') && r.trap.startsWith('T6') && r.hits > 0);
+    expect(row).toMatchObject({ hits: 1, samples: ['src/a.ts:1'] });
+    expect(scanTraps({ 'src/a.ts': repo['src/a.ts'].split('\n') }).findings).toHaveLength(1);
   });
 
   it('S2: the repo scan reports each pattern\'s hit count and samples over every tracked code file', () => {
