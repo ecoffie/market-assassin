@@ -14,6 +14,10 @@ describe('coverage diff', () => {
     expect(recordIds('80XYZ022DA002 and CONT_IDV_80XYZ022DA002_8000; CONT_AWD_80XYZ026FA073_8000_80XYZ022DA002_8000'))
       .toEqual(['80XYZ022DA002', '80XYZ026FA073']);
   });
+
+  it('a standalone award key (_-NONE-_-NONE-) is its own number (Neon nit on #3544)', () => {
+    expect(recordIds('CONT_AWD_W9124J25P0123_9700_-NONE-_-NONE- and W9124J25P0123')).toEqual(['W9124J25P0123']);
+  });
   it('sorts each reference id by why the candidate lacks it', () => {
     const f = idFates('Due Jan 4: 70ABCD27R00000001 and 70ABCD27Q00000002; past 80XYZ024FA110', 'Bid 70ABCD27R00000001', '{"notice":"70ABCD27Q00000002"}');
     expect(f).toEqual([
