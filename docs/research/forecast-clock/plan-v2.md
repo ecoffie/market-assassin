@@ -1,6 +1,6 @@
 # Study 4, plan v2: does the agency keep its own forecast quarter? (frozen before the v2 run)
 
-Status: **draft, revised after Antigravity reviews 1 and 2 (NEEDS CHANGES); for final check before anything runs.** Public USAspending data plus one
+Status: **FROZEN 2026-12-21. Antigravity review 3: PASS (reviews 1 and 2 were NEEDS CHANGES, fixed in #3542).** Rules below do not change after the holdout is pulled. Public USAspending data plus one
 read-only production export run by Eric. $0, no model calls.
 
 ## Why a v2
