@@ -565,13 +565,14 @@ const BLOCK_VERDICT = /^[*_`\s]*verdict[*_`\s]*[:—–-]+[*_`\s]*(PASS WITH NIT
 const BLOCK_PASS_TAIL = /^[*_`\s]*(?:(?:@|at\s+)`?[0-9a-f]{7,40}`?|\(`?[0-9a-f]{7,40}`?\))?[*_`\s]*\.?[*_`\s]*$/i;
 const REVIEWED_SHA_LINE = /^[*_`\s]*(?:reviewed\s+(?:sha|commit)|commit\s+sha|commit|sha)[*_`\s]*[:—–-]/i;
 const OTHER_SHA_LINE = /^[*_`\s]*(?:head\s+(?:sha|commit)|head)[*_`\s]*[:—–-]/i;
-const firstSha = (l: string): string | null => l.match(/(?<![0-9a-f])[0-9a-f]{7,40}(?![0-9a-f])/i)?.[0]?.toLowerCase() ?? null;
+/** The first whole-word hex token of 7-40 characters; `feedback` is a word, not the sha `feedbac`. */
+const firstSha = (l: string): string | null => l.match(/\b[0-9a-f]{7,40}\b/i)?.[0]?.toLowerCase() ?? null;
 
 /**
  * Max's block layout (#3537, #3577 on 2026-12-20/21): a reviewer heading (any trailing context after a dash, such as
  * `— re-review`), then `**Verdict:** NEEDS WORK`, bulleted or not, in the same header block (the lines before the first
- * `###` subheading that is not itself the verdict, at most 8). The reviewed commit is the FIRST sha on the verdict line,
- * else on a `Reviewed SHA` / `Reviewed commit` / `Commit SHA` line, else on a `Head SHA` line; only that one sha is
+ * `###` subheading that is not itself the verdict, at most 8). The reviewed commit is the first sha on a `Reviewed SHA` /
+ * `Reviewed commit` / `Commit SHA` line, else the first on the verdict line, else on a `Head SHA` line; only that one sha is
  * compared, so a note naming the head beside an older reviewed sha does not tie the verdict to the head.
  * A negative verdict blocks like any FAIL. A PASS here is `blockForm`: it can replace the same reviewer's earlier
  * verdict, but it never earns family credit at HIGH (only the strict one-line forms do).
@@ -592,8 +593,8 @@ function blockVerdict(heading: string, rest: string[], headSha: string): { role:
   const verdict = found[1]!.toUpperCase().replace(/\s+/g, ' ');
   const affirmative = verdict === 'PASS' || verdict === 'PASS WITH NITS';
   if (affirmative && !BLOCK_PASS_TAIL.test(block[vAt]!.slice(found[0].length))) return null;
-  const reviewed = firstSha(block[vAt]!)
-    ?? block.filter((l) => REVIEWED_SHA_LINE.test(l)).map(firstSha).find((x) => x !== null)
+  const reviewed = block.filter((l) => REVIEWED_SHA_LINE.test(l)).map(firstSha).find((x) => x !== null)
+    ?? firstSha(block[vAt]!)
     ?? block.filter((l) => OTHER_SHA_LINE.test(l)).map(firstSha).find((x) => x !== null)
     ?? null;
   if (!reviewed || !headSha.toLowerCase().startsWith(reviewed)) return null;

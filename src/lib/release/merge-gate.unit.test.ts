@@ -1217,6 +1217,14 @@ describe('a negative reviewer verdict blocks at every tier (#3537, #3577)', () =
     expect(at(`## Independent review (Max)\n\n**Verdict:** NEEDS WORK\n**Head SHA:** \`${H3577.slice(0, 7)}\``)).toBe(false);
   });
 
+  // Gemini 4 Neon on #3589 at 8261f3fd.
+  it('a word that starts with hex is not a sha, and an explicit Reviewed SHA beats an older sha cited on the verdict line', () => {
+    const at = (body: string) => gate({ files: docs, headSha: H3577, reviews: [maxSays(body, '2025-06-21T19:50:31Z')] }).pass;
+    expect(at(`## Independent review (Max)\n\n**Verdict:** NEEDS WORK — see feedback below\n**Reviewed SHA:** \`${H3577}\``)).toBe(false);
+    expect(at(`## Independent review (Max)\n\n**Verdict:** NEEDS WORK — see feedback below (\`${H3577.slice(0, 7)}\`)`)).toBe(false);
+    expect(at(`## Independent review (Max) — re-review\n\n**Verdict:** NEEDS WORK — P1 from \`1111111\` is still unresolved\n**Reviewed SHA:** \`${H3577}\``)).toBe(false);
+  });
+
   it('every negative word blocks in the one-line forms too', () => {
     for (const v of ['NEEDS WORK', 'CHANGES REQUESTED', 'ISSUES FOUND', 'FAIL', 'NEEDS CHANGES']) {
       expect(gate({ files: docs, reviews: [reviewer({ text: `## Reviewer A (Max, Grok) — ${v} @${HEAD}` })] }).pass, v).toBe(false);
