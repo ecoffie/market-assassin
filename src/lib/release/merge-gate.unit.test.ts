@@ -989,12 +989,13 @@ describe('unfinished requested reviews block at every tier (#3553 on 2026-12-21)
     const byCodex = summary('completed', '2025-06-21T09:00:00Z', { lastEditedAt: '2025-06-21T10:05:00Z', editorLogin: DEFAULT_CODEX_LOGIN, editorType: 'Bot' });
     const byOther = summary('completed', '2025-06-21T09:00:00Z', { lastEditedAt: '2025-06-21T10:05:00Z', editorLogin: 'ecoffie', editorType: 'User' });
     expect(unfinishedReview([ask('2025-06-21T10:00:00Z'), byCodex], HEAD, null)).toBeNull();
-    expect(unfinishedReview([ask('2025-06-21T10:00:00Z'), byOther], HEAD, null)).toMatch(/has not finished/);
+    expect(unfinishedReview([ask('2025-06-21T10:00:00Z'), byOther], HEAD, null)).toMatch(/edited by someone else/);
   });
 
   it('a summary whose state cannot be read is not a finished review', () => {
     const broken = codex({ commitId: null, submittedAt: '2025-06-21T10:05:00Z', body: '<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {not json} -->' });
-    expect(unfinishedReview([ask('2025-06-21T10:00:00Z'), broken], HEAD, null)).toMatch(/has not finished/);
+    expect(unfinishedReview([ask('2025-06-21T10:00:00Z'), broken], HEAD, null)).toMatch(/cannot be read/);
+    expect(unfinishedReview([broken], HEAD, null)).toMatch(/cannot be read/);
   });
 
   it('only a real request counts: quoted in backticks or an email address is not one', () => {
@@ -1003,6 +1004,52 @@ describe('unfinished requested reviews block at every tier (#3553 on 2026-12-21)
     expect(isCodexReviewRequest('run `@codex review` once the head settles')).toBe(false);
     expect(isCodexReviewRequest('mail bot@codex review-team')).toBe(false);
     expect(unfinishedReview([ask('2025-06-21T10:00:00Z', 'Next: post `@codex review`.')], HEAD, null)).toBeNull();
+  });
+
+  // Gemini 4 Neon review of #3582 at ad6e2d9c: each input below was graded wrongly there.
+  it('an edit by someone else never turns a running summary into a finished one, with or without a request', () => {
+    const tampered = summary('completed', '2025-06-21T10:00:05Z', { lastEditedAt: '2025-06-21T10:00:10Z', editorLogin: 'ecoffie', editorType: 'User' });
+    expect(gate({ reviews: [tampered] }).pass).toBe(false);
+    expect(gate({ reviews: [ask('2025-06-21T10:00:00Z'), tampered] }).pass).toBe(false);
+  });
+
+  it('quoted or split mentions are not requests: fenced blocks, double-backtick spans, a line break', () => {
+    expect(isCodexReviewRequest('Example:\n```\n@codex review\n```')).toBe(false);
+    expect(isCodexReviewRequest('Example:\n~~~md\n@codex review\n~~~')).toBe(false);
+    expect(isCodexReviewRequest('Comment ``@codex review`` when ready.')).toBe(false);
+    expect(isCodexReviewRequest('Pinged @codex\n\nReview of the diff looks clean.')).toBe(false);
+    expect(isCodexReviewRequest('```\nquoted\n```\n\n@codex review')).toBe(true);
+  });
+
+  it('a Codex PR review with findings on the head finishes the requested review', () => {
+    const findings = codex({ state: 'COMMENTED', commitId: HEAD, submittedAt: '2025-06-21T10:02:00Z', body: '### 💡 Codex Review\n\nHere are some automated review suggestions for this pull request.' });
+    expect(unfinishedReview([ask('2025-06-21T10:00:00Z'), findings], HEAD, null)).toBeNull();
+    expect(unfinishedReview([ask('2025-06-21T10:00:00Z'), { ...findings, commitId: OLD }], HEAD, null)).toMatch(/has not finished/);
+  });
+
+  it('a result for an older commit, even one Codex finished after the request, does not answer it for the head', () => {
+    const oldSummary = codex({
+      commitId: null,
+      submittedAt: '2025-06-21T10:00:00Z',
+      lastEditedAt: '2025-06-21T10:05:12Z',
+      editorLogin: DEFAULT_CODEX_LOGIN,
+      editorType: 'Bot',
+      body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${OLD}","has_any_findings":false,"has_unresolved_findings":false,"status":"completed"}} -->`,
+    });
+    expect(unfinishedReview([ask('2025-06-21T10:05:05Z'), oldSummary], HEAD, null)).toMatch(/has not finished/);
+    const oldReceipt = codex({ commitId: null, submittedAt: '2025-06-21T10:06:00Z', body: `**Reviewed commit:** \`${OLD.slice(0, 10)}\`` });
+    expect(unfinishedReview([ask('2025-06-21T10:05:05Z'), oldReceipt], HEAD, null)).toMatch(/has not finished/);
+  });
+
+  it('a summary still running for an older commit does not wedge a new head', () => {
+    const oldRunning = codex({ commitId: null, body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${OLD}","has_any_findings":false,"has_unresolved_findings":false,"status":"in_progress"}} -->` });
+    expect(unfinishedReview([oldRunning], HEAD, null)).toBeNull();
+    expect(unfinishedReview([oldRunning], OLD, null)).toMatch(/still running/);
+  });
+
+  it('a security review still running blocks even when the code review completed', () => {
+    const body = `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${HEAD}","has_any_findings":false,"has_unresolved_findings":false,"status":"completed"},"security_review":{"commit_sha":"${HEAD}","status":"in_progress"}} -->`;
+    expect(unfinishedReview([codex({ commitId: null, body })], HEAD, null)).toMatch(/security review is still running/);
   });
 
   it("Codex's own comments never count as a request", () => {

@@ -308,47 +308,74 @@ export function codexStatus(reviews: PullReview[], login: string | null | undefi
 // rewrites it in place, so its running state is visible only while it runs; an `@codex review` request is the other
 // durable signal. A review handed to a person or another model by label (`next:max`) is not read here.
 
-/** A comment that asks Codex for a review. Inside backticks (quoted, not asked) it does not count. */
+/**
+ * A comment that asks Codex for a review. Text in a fenced block or an inline code span (any number of backticks) is
+ * quoted, not asked, and `@codex` must be followed by `review` on the same line, as Codex itself reads it.
+ */
 export function isCodexReviewRequest(body: string): boolean {
-  const unquoted = body.replace(/`[^`\n]*`/g, '');
-  return /(^|[^\w@])@codex\s+review\b/i.test(unquoted);
+  const unquoted = body
+    .replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\1[ \t]*$/gm, '')
+    .replace(/(`+)[^`]*?\1/g, '');
+  return /(^|[^\w@])@codex[ \t]+review\b/i.test(unquoted);
 }
 
-/** The Codex summary's code_review.status, or null when this is not a summary or its state cannot be read. */
-function codexSummaryStatus(body: string): string | null {
-  if (!body.includes('<!-- codex-pull-request-review-summary -->')) return null;
+type SummaryState = { kind: 'not_summary' } | { kind: 'unreadable' } | { kind: 'read'; status: string; commitSha: string | null; securityRunning: string | null };
+
+/** Codex's native summary comment, read. A summary whose state cannot be read is `unreadable`, never finished. */
+function codexSummary(body: string): SummaryState {
+  if (!body.includes('<!-- codex-pull-request-review-summary -->')) return { kind: 'not_summary' };
   const m = body.match(/<!-- codex-review-state:v1 (\{[\s\S]*?\}) -->/);
-  if (!m) return null;
-  try {
-    const code = (JSON.parse(m[1]!) as { code_review?: { status?: unknown } }).code_review;
-    return code && typeof code.status === 'string' ? code.status : null;
-  } catch { // trap-ok: unreadable is never 'completed', so it can never answer a request; HIGH also fails it in codexStatus
-    return null;
-  }
+  if (!m) return { kind: 'unreadable' };
+  let parsed: { code_review?: { status?: unknown; commit_sha?: unknown }; security_review?: { status?: unknown; commit_sha?: unknown } };
+  try { parsed = JSON.parse(m[1]!); } catch { return { kind: 'unreadable' }; } // trap-ok: returned as 'unreadable', which blocks
+  const code = parsed?.code_review;
+  if (!code || typeof code.status !== 'string') return { kind: 'unreadable' };
+  const sec = parsed.security_review;
+  const securityRunning = sec && typeof sec.commit_sha === 'string' && sec.status !== 'completed' ? String(sec.status ?? 'unknown') : null;
+  return { kind: 'read', status: code.status, commitSha: typeof code.commit_sha === 'string' ? code.commit_sha.toLowerCase() : null, securityRunning };
 }
 
-/** A Codex item that ends a review: a summary whose status is exactly `completed`, a receipt naming the reviewed commit, or a verdict line. */
-function isCodexResult(body: string): boolean {
-  if (body.includes('<!-- codex-pull-request-review-summary -->')) return codexSummaryStatus(body) === 'completed';
-  return body.includes('<!-- codex-review-receipt') || /Reviewed commit:/i.test(body) || /^[ \t]*Codex verdict:/im.test(body);
+/** True when this Codex item is a finished review of exactly `headSha`. */
+function finishedReviewOf(r: PullReview, headSha: string): boolean {
+  const head = headSha.toLowerCase();
+  const body = r.body ?? '';
+  const summary = codexSummary(body);
+  if (summary.kind === 'read') return summary.status === 'completed' && !summary.securityRunning && summary.commitSha === head;
+  if (summary.kind === 'unreadable') return false;
+  if (r.commitId) return r.commitId.toLowerCase() === head; // a Codex PR review or inline comment on the head
+  const receipt = body.match(/Reviewed commit:\**\s*`?([0-9a-f]{7,40})`?/i);
+  if (receipt && head.startsWith(receipt[1]!.toLowerCase())) return true;
+  return codexVerdictOn(body, headSha) !== null;
 }
 
 /**
- * Why a requested review is unfinished, or null. Blocks at every tier:
- * - a Codex summary reports a status other than `completed` (still running);
- * - the newest `@codex review` request has no Codex result posted after it.
- * A result counts at its last edit when Codex rewrote its own summary in place.
+ * Why a requested review is unfinished, or null. Blocks at every tier while:
+ * - Codex's summary about this head (or naming no commit) is still running (code or security review), cannot be read,
+ *   or was edited by someone else;
+ * - the newest `@codex review` request has no finished Codex review OF THE HEAD posted after it.
+ * Only Codex's own, unedited (or self-edited) items count; a summary Codex rewrote in place counts at that edit.
+ * A request answered on an older commit is not answered for the head: after a push, ask again or let Codex re-review.
  */
 export function unfinishedReview(reviews: PullReview[], headSha: string, login: string | null | undefined): string | null {
   const who = codexLoginOf(login) ?? DEFAULT_CODEX_LOGIN;
   const short = headSha.slice(0, 9);
   const codexItems = reviews.filter((r) => isCodexActor(r, who));
-  const running = codexItems.map((r) => codexSummaryStatus(r.body ?? '')).find((s) => s !== null && s !== 'completed');
-  if (running) return `a requested ${who} review is still running (status ${running}) on ${short}`;
-  const requests = reviews.filter((r) => !isCodexActor(r, who) && isCodexReviewRequest(r.body ?? '')).map((r) => r.submittedAt).sort();
-  const lastRequest = requests.at(-1);
+  for (const r of codexItems) {
+    const summary = codexSummary(r.body ?? '');
+    if (summary.kind === 'not_summary') continue;
+    // A summary about another commit (a new push since) is not about this head and must not wedge it, as in codexStatus.
+    if (namesOnlyOtherShas(r.body ?? '', headSha)) continue;
+    if (!codexEditTrusted(r, who)) return `the ${who} review summary was edited by someone else or its edit history could not be read (${short})`;
+    if (summary.kind === 'unreadable') return `the ${who} review summary cannot be read, so the review is not known to be finished (${short})`;
+    if (summary.status !== 'completed') return `a requested ${who} review is still running (status ${summary.status}) on ${short}`;
+    if (summary.securityRunning) return `a ${who} security review is still running (status ${summary.securityRunning}) on ${short}`;
+  }
+  const lastRequest = reviews.filter((r) => !isCodexActor(r, who) && isCodexReviewRequest(r.body ?? '')).map((r) => r.submittedAt).sort().at(-1);
   if (!lastRequest) return null;
-  const answered = codexItems.some((r) => isCodexResult(r.body ?? '') && (r.lastEditedAt && codexEditTrusted(r, who) ? r.lastEditedAt : r.submittedAt) >= lastRequest);
+  const answered = codexItems.some((r) => {
+    if (!codexEditTrusted(r, who) || !finishedReviewOf(r, headSha)) return false;
+    return (r.lastEditedAt ?? r.submittedAt) >= lastRequest;
+  });
   return answered ? null : `a ${who} review requested at ${lastRequest} has not finished on ${short}`;
 }
 
