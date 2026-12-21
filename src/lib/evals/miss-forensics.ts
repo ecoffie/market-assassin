@@ -69,7 +69,8 @@ export function stripQueryEchoes(text: string, truncated = false): string {
     .replace(SCOPE_LABEL, '"_relation":null');
   // A cut excerpt can end inside an echo ({"queried":{"piid":"X"},"_ai_hint":{"summary":"No award matched X. Do no…).
   // Only for a cut excerpt: an id after that point is unknown, never a retrieval (Neon on #3547).
-  return truncated ? closed.replace(OPEN_ECHO_TAIL, '') : closed;
+  // The last token of a cut excerpt may be cut too (W912DY24C0001|0): it is not a whole id (Codex on #3547).
+  return truncated ? closed.replace(OPEN_ECHO_TAIL, '').replace(/[A-Za-z0-9_-]+$/, '') : closed;
 }
 
 /**

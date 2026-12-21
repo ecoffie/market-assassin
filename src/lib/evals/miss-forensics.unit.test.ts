@@ -223,6 +223,10 @@ describe('missForensics', () => {
     // A cut excerpt that ends inside an echo: unknown, not retrieved.
     const cut = '{"queried":{"piid":"W9115123D0003"},"award":null,"status":"unknown","_ai_hint":{"summary":"No USASpending award matched W9115123D0003. Do not';
     expect(fate(cut, true)).toBe('unknown_truncated');
+    // An id cut mid-token at the end of a cut excerpt is not that id; earlier whole ids still count (Codex on #3547).
+    expect(fate('{"contracts":[{"piid":"W9115124F0042"},{"piid":"W9115123D0003', true)).toBe('unknown_truncated');
+    expect(fate('{"contracts":[{"piid":"W9115123D0003"},{"piid":"W91151', true)).toBe('retrieved_not_used');
+    expect(fate('{"contracts":[{"piid":"W9115123D0003', false)).toBe('retrieved_not_used');
     // A closed echo value (null) before the records does not open a tail, even in a cut excerpt (adversarial pre-review).
     expect(fate('{"company":{"uei":"ZCCVJNG4D9R3","note":null},"horizons":{"coming_back":{"items":[{"piid":"W9115123D0003"}', true)).toBe('retrieved_not_used');
     // A whole excerpt is not cut at the first echo key: a record after it still counts.
