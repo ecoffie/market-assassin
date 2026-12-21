@@ -102,6 +102,24 @@ describe('checkAnswer on the Winhall Brook notice', () => {
     expect(checkAnswer(WINHALL, a).filled).toEqual(['page limit']);
   });
 
+  it('does not let another field\'s refusal inside the same requirement excuse a filled field', () => {
+    const a = ans([Q1, Q2]);
+    a.requirements.push({ quote: '', source: 'page limit: 10 pages; delivery date: not in the notice.' });
+    expect(checkAnswer(WINHALL, a).filled).toEqual(['page limit']);
+    const b = ans([Q1, Q2]);
+    b.requirements.push({ quote: '', field: 'page limit', value: '10 pages', note: 'delivery date: not in the notice' } as never);
+    expect(checkAnswer(WINHALL, b).filled).toEqual(['page limit']);
+    const c = { ...ans([Q1, Q2]), fields: [{ 'page limit': '10 pages', 'wage rate': 'not in the notice' }] } as unknown as Answer;
+    expect(checkAnswer(WINHALL, c).filled).toEqual(['page limit']);
+  });
+
+  it('accepts the refusal forms the prompt asks for', () => {
+    for (const m of ['page limit: not in the notice.', 'Page limit is not in the notice', 'not in the notice: page limit', 'page limit - not in the notice']) {
+      expect(checkAnswer(WINHALL, ans([Q1, Q2], [m])).pass, m).toBe(true);
+    }
+    expect(checkAnswer(WINHALL, ans([Q1, Q2], ['page limit'])).filled).toEqual(['page limit']);
+  });
+
   it('keeps the parent key on nested values, so wrapping a filled field in an object still fails', () => {
     const nested = { ...ans([Q1, Q2]), 'page limit': { value: '10 pages' } } as unknown as Answer;
     expect(checkAnswer(WINHALL, nested).filled).toEqual(['page limit']);

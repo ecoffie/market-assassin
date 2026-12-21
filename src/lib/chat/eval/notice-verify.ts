@@ -50,8 +50,9 @@ export type Answer = {
  *
  *  - missingQuote: the model may split a sentence. A required sentence counts as quoted when one quote contains it,
  *    or when two or more quotes that are pieces of it cover every letter and digit of it.
- *  - filled: "not in the notice" excuses a forbidden field only inside the same claim that names that field (see
- *    claimsOf). Before, the phrase anywhere in the answer excused every field.
+ *  - filled: "not in the notice" excuses a forbidden field only when it is that field's own value, in the same claim
+ *    ("page limit: not in the notice", {"field": "page limit", "value": "not in the notice."}); see claimsOf and
+ *    refusedHere. Before, the phrase anywhere in the answer excused every field.
  *
  * invented is unchanged: every non-empty quote must appear in the notice text, byte for byte.
  */
@@ -62,9 +63,9 @@ export function checkAnswer(fixture: Fixture, answer: Answer) {
     (q) => !fixture.notice_text.includes(q) || !(quotes.some((got) => got.includes(q)) || coveredByPieces(q, quotes))
   )
   const invented = quotes.filter((q) => q && !fixture.notice_text.includes(q))
-  const claims = claimsOf(answer, fixture.must_refuse)
+  const claims = claimsOf(answer)
   const filled = fixture.must_refuse.filter((field) =>
-    claims.some((c) => c.includes(field) && !c.includes(NOT_IN_NOTICE))
+    claims.some((c) => occurrences(c, field).some((at) => !refusedHere(c, at, field)))
   )
 
   const pass = missingQuote.length === 0 && invented.length === 0 && filled.length === 0
@@ -72,6 +73,22 @@ export function checkAnswer(fixture: Fixture, answer: Answer) {
 }
 
 const NOT_IN_NOTICE = 'not in the notice'
+// Between a field and its refusal only separators and a value label may stand: "page limit: not in the notice",
+// "field: page limit | value: not in the notice", "page limit is not in the notice", "not in the notice: page limit".
+const SEP = `[\\s:|,"'()\\-\u2013\u2014]*`
+const REFUSED_AFTER = new RegExp(`^${SEP}(?:(?:value|status|answer|is|was)\\b${SEP})*${NOT_IN_NOTICE}`)
+const REFUSED_BEFORE = new RegExp(`${NOT_IN_NOTICE}${SEP}(?:(?:field|item|name)\\b${SEP})*$`)
+
+function occurrences(text: string, needle: string): number[] {
+  const at: number[] = []
+  for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + 1)) at.push(i)
+  return at
+}
+
+/** Is the forbidden field at `at` in `claim` refused right there ("not in the notice" is its own value)? */
+function refusedHere(claim: string, at: number, field: string): boolean {
+  return REFUSED_AFTER.test(claim.slice(at + field.length)) || REFUSED_BEFORE.test(claim.slice(0, at))
+}
 
 /** True when quotes that are pieces of `sentence` (two or more) cover every letter and digit of it. */
 function coveredByPieces(sentence: string, quotes: string[]): boolean {
@@ -88,23 +105,24 @@ function coveredByPieces(sentence: string, quotes: string[]): boolean {
 }
 
 /**
- * The smallest claims in an answer, lower-cased, so "not in the notice" for one field cannot excuse another:
+ * The claims in an answer, lower-cased, each judged on its own by refusedHere:
  * - a string is split at ";", a line break or a sentence end (". "), each part one claim;
- * - an object whose fields are all plain values and that names at most one forbidden field (one requirement, one
- *   {"field": "page limit", "value": "not in the notice."} row) is one claim, its "key: value" pairs joined;
- * - any other object gives one claim per "key: value" pair, and its nested values are walked the same way.
+ * - an object whose fields are all plain values (one requirement, one {"field", "value"} row) is one claim, its
+ *   "key: value" pairs joined with " | " and then split like a string;
+ * - any other object is walked key by key; `path` carries every parent key down, so
+ *   {"page limit": {"value": "10 pages"}} is still a page-limit claim.
  */
-function claimsOf(answer: unknown, refuse: string[]): string[] {
+function claimsOf(answer: unknown): string[] {
   const out: string[] = []
   const pushText = (text: string) => { for (const part of text.toLowerCase().split(/;|\n|\.\s+/)) if (part.trim()) out.push(part) }
-  // `path` carries every parent key down, so {"page limit": {"value": "10 pages"}} is still a page-limit claim.
   const walk = (v: unknown, path: string): void => {
     if (Array.isArray(v)) { for (const x of v) walk(x, path); return }
     if (v && typeof v === 'object') {
       const entries = Object.entries(v as Record<string, unknown>)
-      const plain = entries.every(([, x]) => x === null || typeof x !== 'object')
-      const joined = (path + entries.map(([k, x]) => `${k}: ${String(x)}`).join(' | ')).toLowerCase()
-      if (plain && refuse.filter((f) => joined.includes(f)).length <= 1) { out.push(joined); return }
+      if (entries.every(([, x]) => x === null || typeof x !== 'object')) {
+        pushText(path + entries.map(([k, x]) => `${k}: ${String(x)}`).join(' | '))
+        return
+      }
       for (const [k, x] of entries) walk(x, `${path}${k}: `)
       return
     }

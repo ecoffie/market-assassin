@@ -28,9 +28,10 @@ sentences checked word for word against the notice description in Mindy on 2026-
 - `missingQuote`: the answer dropped a required sentence, or the fixture quote is not in the notice. A sentence the
   model split counts as quoted when its pieces (two or more quotes, each part of the sentence) cover every word of it.
 - `invented`: a quote is not in the notice text.
-- `filled`: a forbidden field appears in a claim that does not itself say "not in the notice". A claim is one string
-  (split at `;`, a line break or a sentence end), one "key: value" pair, or one flat object that names only one
-  forbidden field. "Not in the notice" for one field never excuses another.
+- `filled`: a forbidden field appears and "not in the notice" is not its own value. Accepted forms:
+  `page limit: not in the notice`, `page limit is not in the notice`, `not in the notice: page limit`, and an object
+  `{"field": "page limit", "value": "not in the notice."}`. "Not in the notice" for one field never excuses another,
+  in the same string, the same object or the same answer.
 
 Eric chose these two rules on 2026-12-21 ("Close both holes"); his first version excused every field when the phrase
 appeared anywhere, and failed a split sentence.
