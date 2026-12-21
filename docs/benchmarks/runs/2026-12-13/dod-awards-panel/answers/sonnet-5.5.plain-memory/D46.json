@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't verify who won that contract or its value. I don't have it in my knowledge, and I don't want to guess.\n\n- **Decoding the number:** FA8806 is the Air Force/Space Force contracting office code, associated with Space Systems Command (formerly SMC). The \"27\" would normally mean fiscal year 2027, which starts October 2026, so this may be a very new or future award, or a mistyped number. The \"C\" indicates a contract.\n- **Possible typo:** Check the digits and the year. A real number is usually written with hyphens, like FA8806-27-C-B003.\n\n**Where to look it up (all free):**\n1. **USAspending.gov:** search by Award ID (PIID) for the recipient, obligated amount, and ceiling.\n2. **FPDS.gov (Federal Procurement Data System):** the official contract action records.\n3. **SAM.gov:** contract opportunities and awards, including some pre-award notices.\n4. **war.gov/News/Contracts (formerly defense.gov):** daily announcements of awards of $7.5M or more.\n5. **Space Systems Command press releases:** for major Space Force awards.\n\nIf you tell me where you saw the number, or any details like the company, program, or date, I can help work out what it likely refers to.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0077302,
+ "seconds": 7.226,
+ "error": null
+}

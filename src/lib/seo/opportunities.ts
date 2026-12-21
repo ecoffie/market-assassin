@@ -396,7 +396,11 @@ export interface ClosedOpportunitySitemapRow {
   lastModified: string | null;
 }
 
-const PAGE = 1000; // PostgREST max-rows: a larger .limit() is silently clipped to this
+// The id list is read in keyset pages of ID_PAGE (<= PostgREST max-rows, 1,000). The thin test then
+// runs on BATCH ids at a time (BATCH ids keep the request URL a few KB), PARALLEL batches at once.
+const ID_PAGE = 1000;
+const BATCH = 100;
+const PARALLEL = 4;
 
 type SitemapSourceRow = {
   notice_id: string; title: string | null; notice_type: string | null; active?: boolean | null;
@@ -414,8 +418,18 @@ type Filterable = any;
  * 2 KB descriptions and 20 KB sow_text never leave the database (pulling them for ~40K rows
  * would be ~800 MB per build). Rows whose description is short qualify only if sow_text alone
  * reaches MIN_BODY — a strict SUBSET of isIndexableOpp(), so a sitemap can never assert a
- * page the renderer would 404. Throws on any read error: the caller answers 503, never an
- * empty family.
+ * page the renderer would 404.
+ *
+ * Two steps, so no statement's cost depends on the size of the candidate set:
+ * 1. The ids in `scope` (title long enough), keyset-paged by notice_id. This touches no long text.
+ * 2. The thin test on BATCH ids at a time, each row found by its unique notice_id: description
+ *    first, then sow_text for the ids the description read did not return.
+ * Before this (#3388, #3460, #3554), every page applied the description LIKE while walking the whole
+ * candidate set, so even 250-row keyset pages hit the statement timeout ("(description) page 1/2/5/41",
+ * 2026-12-21) and the family answered 503.
+ *
+ * An id page or description batch that fails throws: the caller answers 503, never an empty or
+ * partial family. The sow half is a SUPPLEMENT: a failed sow batch is logged and skipped.
  */
 async function drainIndexable(
   client: SupabaseClient,
@@ -423,26 +437,54 @@ async function drainIndexable(
   select: string,
   scope: (q: Filterable) => Filterable,
 ): Promise<SitemapSourceRow[]> {
-  const base = (): Filterable => scope(client.from('sam_opportunities').select(select).like('title', atLeast(8)));
-  async function drain(thin: (q: Filterable) => Filterable, part: string): Promise<SitemapSourceRow[]> {
-    const rows: SitemapSourceRow[] = [];
-    for (let from = 0; ; from += PAGE) {
-      const { data, error } = await thin(base())
-        .order('notice_id', { ascending: true })
-        .range(from, from + PAGE - 1);
-      if (error) throw new Error(`${label} (${part}) page ${from / PAGE}: ${error.message}`);
-      const page = (data ?? []) as SitemapSourceRow[];
-      rows.push(...page);
-      if (page.length < PAGE) break;
-      if (rows.length > 200_000) throw new Error(`${label} (${part}): runaway pagination`);
-    }
-    return rows;
+  // branch-tests-ok: every branch below is exercised in src/lib/seo/sitemap-phase2.unit.test.ts ("opportunity sitemap pagination")
+  // Keyset, not OFFSET: each id page starts after the last id read, so no page re-walks earlier matches.
+  const ids: string[] = [];
+  let cursor: string | null = null;
+  for (let n = 0; ; n++) {
+    let q = scope(client.from('sam_opportunities').select('notice_id').like('title', atLeast(8)));
+    if (cursor) q = q.gt('notice_id', cursor);
+    const { data, error } = await q.order('notice_id', { ascending: true }).limit(ID_PAGE);
+    if (error) throw new Error(`${label} (ids) page ${n}: ${error.message}`);
+    const page = (data ?? []) as Array<{ notice_id: string }>;
+    ids.push(...page.map((r) => r.notice_id));
+    if (page.length < ID_PAGE) break;
+    cursor = page[page.length - 1].notice_id;
+    if (ids.length > 200_000) throw new Error(`${label} (ids): runaway pagination`);
   }
 
-  const [byDescription, bySow] = await Promise.all([
-    drain((q) => q.like('description', atLeast(MIN_BODY)), 'description'),
-    drain((q) => q.not('description', 'like', atLeast(MIN_BODY)).like('sow_text', atLeast(MIN_BODY)), 'sow'),
-  ]);
+  const byIds = (batch: string[]): Filterable =>
+    client.from('sam_opportunities').select(select).in('notice_id', batch).order('notice_id', { ascending: true });
+  const sowFailures: string[] = [];
+  async function testBatch(batch: string[], i: number): Promise<[SitemapSourceRow[], SitemapSourceRow[]]> {
+    const desc = await byIds(batch).like('description', atLeast(MIN_BODY));
+    if (desc.error) throw new Error(`${label} (description) batch ${i}: ${desc.error.message}`);
+    const byDescription = (desc.data ?? []) as SitemapSourceRow[];
+    const found = new Set(byDescription.map((r) => r.notice_id));
+    const rest = batch.filter((id) => !found.has(id));
+    if (!rest.length) return [byDescription, []];
+    const sow = await byIds(rest).like('sow_text', atLeast(MIN_BODY));
+    if (sow.error) {
+      sowFailures.push(`batch ${i}: ${sow.error.message}`);
+      return [byDescription, []];
+    }
+    return [byDescription, (sow.data ?? []) as SitemapSourceRow[]];
+  }
+
+  const batches: string[][] = [];
+  for (let i = 0; i < ids.length; i += BATCH) batches.push(ids.slice(i, i + BATCH));
+  const byDescription: SitemapSourceRow[] = [];
+  const bySow: SitemapSourceRow[] = [];
+  for (let i = 0; i < batches.length; i += PARALLEL) {
+    const done = await Promise.all(batches.slice(i, i + PARALLEL).map((b, k) => testBatch(b, i + k)));
+    for (const [d, w] of done) { byDescription.push(...d); bySow.push(...w); }
+  }
+  if (sowFailures.length) {
+    // Logged, not thrown: the description half still publishes (200), never a 503 for a supplement.
+    console.error(
+      `[sitemap] ${label} (sow): ${sowFailures.length} of ${batches.length} batches unavailable; listing description-qualified rows plus ${bySow.length} sow rows read. ${sowFailures.join(' | ')}`,
+    );
+  }
 
   const seen = new Set<string>();
   const out: SitemapSourceRow[] = [];

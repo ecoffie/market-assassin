@@ -1,0 +1,13 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "VIGOR MARINE LLC | 20945615.72 | 2026-11-05 | https://sam.gov/workspace/contract/opp/ad6ab043d88a4a6086d9870a2d03c0ee/view",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0105283,
+ "seconds": 2.584,
+ "error": null
+}

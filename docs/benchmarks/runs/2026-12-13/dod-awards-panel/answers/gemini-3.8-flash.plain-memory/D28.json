@@ -1,0 +1,13 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "A contract with the identifier **SPE8E327D0002** does not exist in Department of Defense records. \n\nUnder the DoD Procurement Instrument Identifier (PIID) standard (DFARS 204.16):\n* **Positions 1–6 (`SPE8E3`)**: Represents the contracting office — **Defense Logistics Agency (DLA) Troop Support, Construction and Equipment** in Philadelphia, PA.\n* **Positions 7–8 (`27`)**: Represents the **Fiscal Year** of the award (FY 2027, which has not yet occurred).\n* **Position 9 (`D`)**: Indicates an Indefinite Delivery Contract (IDIQ).\n* **Positions 10–13 (`0002`)**: Serial number.\n\nBecause positions 7 and 8 designate the fiscal year, this is likely a typographical error for another year (such as FY17, FY21, FY22, or FY23). \n\nIf you can double-check the two digits following `SPE8E3` (or provide the contractor name / item description), the exact award details, vendor, and ceiling amount can be identified.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00751745,
+ "seconds": 13.073,
+ "error": null
+}

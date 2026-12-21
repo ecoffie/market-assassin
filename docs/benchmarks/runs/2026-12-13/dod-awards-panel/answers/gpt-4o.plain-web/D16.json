@@ -1,0 +1,13 @@
+{
+ "id": "D16",
+ "piid": "SPE1C127D0013",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The Department of Defense contract SPE1C127D0013 was awarded to S by S Studio Inc., a company based in Brooklyn, New York. The contract has a maximum value of $15.3 million. It is a firm-fixed-price, indefinite-delivery/indefinite-quantity contract for the supply of trousers, wash-and-wear trousers, slacks, and wash-and-wear slacks for the Coast Guard. The performance is expected to be completed by October 28, 2031 ([highergov.com](https://www.highergov.com/news/s-by-s-studio-wins-15-million-coast-guard-uniform-6496035/) and [awardtape.com](https://awardtape.com/awards/spe1c127d0013)).",
+ "extracted": "S by S Studio Inc. | $15.3 million | UNKNOWN | https://www.highergov.com/news/s-by-s-studio-wins-15-million-coast-guard-uniform-6496035/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0128233,
+ "seconds": 3.319,
+ "error": null
+}

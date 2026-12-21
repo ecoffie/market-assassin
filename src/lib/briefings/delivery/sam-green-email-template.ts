@@ -17,6 +17,8 @@ import { MindyFeedbackSignals, scoreOpportunityWithMindyFeedback } from '@/lib/m
 import { MINDY_APP_URL, MINDY_SITE_URL, MINDY_PREFERENCES_URL } from '@/lib/mindy/email-branding';
 import { getBuyerAgencyParts } from '@/lib/mindy/agency-display';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
+import { filterByProfileAgencies, matchProfileAgencies } from '@/lib/alerts/agency-match';
+import type { AgenciesProvenance } from '@/lib/profile/agencies-provenance';
 
 // ============ INTERFACES ============
 
@@ -94,6 +96,7 @@ export interface SamDailyBriefing {
 export interface SamStrategicRankingContext {
   naicsCodes?: string[];
   agencies?: string[];
+  agenciesSource?: AgenciesProvenance | string | null;
   keywords?: string[];
   businessType?: string;
   businessDescription?: string;
@@ -297,18 +300,17 @@ function scoreNaicsFit(oppNaics: string | undefined, userNaics: string[]): { sco
   return { score: 0, label: 'Weak NAICS fit' };
 }
 
-function scoreAgencyFit(agency: string | undefined, targetAgencies: string[]): { score: number; label: string } {
-  if (!agency || targetAgencies.length === 0) {
+function scoreAgencyFit(
+  opportunity: Pick<SAMOpportunity, 'department' | 'subTier'>,
+  targetAgencies: string[]
+): { score: number; label: string } {
+  if ((!opportunity.department && !opportunity.subTier) || targetAgencies.length === 0) {
     return { score: 0, label: 'No explicit agency target' };
   }
 
-  const normalizedAgency = agency.toLowerCase();
-  const match = targetAgencies.find(target =>
-    normalizedAgency.includes(target.toLowerCase()) || target.toLowerCase().includes(normalizedAgency)
-  );
-
-  if (match) {
-    return { score: 14, label: `Target agency match: ${match}` };
+  const matched = matchProfileAgencies(targetAgencies, opportunity.department, opportunity.subTier);
+  if (matched.length > 0) {
+    return { score: 14, label: `Target agency match: ${matched[0]}` };
   }
 
   return { score: 0, label: 'New agency' };
@@ -478,7 +480,7 @@ function buildStrategicAssessment(opportunity: SAMOpportunity, context?: SamStra
 
   const noticeTypeFactor = scoreNoticeType(opportunity.noticeType);
   const naicsFactor = scoreNaicsFit(opportunity.naicsCode, naicsCodes);
-  const agencyFactor = scoreAgencyFit(opportunity.department || opportunity.subTier, agencies);
+  const agencyFactor = scoreAgencyFit(opportunity, agencies);
   const keywordFactor = scoreKeywordFit(opportunity, keywords);
   const descriptionFactor = scoreBusinessDescriptionFit(opportunity, descriptionTerms);
   const setAsideFactor = scoreSetAside(opportunity.setAsideDescription || opportunity.setAside, businessType);
@@ -775,9 +777,19 @@ export function buildSamGreenBriefing(
   context?: SamStrategicRankingContext,
   noticeSummaryOverride?: NoticeSummary
 ): SamDailyBriefing {
+  // Enforce customer-chosen target agencies as a hard boundary so callers with
+  // customer-chosen agencies never leak non-target agencies (e.g. DoD for fedciv
+  // profiles) into opportunities or deadlines. Auto-seeded lists keep soft-boost only.
+  const agencyScoped = filterByProfileAgencies(
+    opportunities,
+    context?.agencies,
+    (opp) => ({ department: opp.department, subTier: opp.subTier }),
+    { agenciesSource: context?.agenciesSource, logContext: 'daily-briefing' },
+  ).rows;
+
   // Fast deterministic strategic ranking for beta delivery.
   // This keeps the hot path fast while improving over pure deadline sorting.
-  const ranked = [...opportunities]
+  const ranked = [...agencyScoped]
     .filter(o => o.active && o.responseDeadline)
     .map(opportunity => ({
       opportunity,

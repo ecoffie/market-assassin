@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The Department of Defense contract with ID W912CH26CA092 was awarded to Wright Tool Co. LLC of Warren, Michigan. The contract is valued at $9,718,553 and involves the procurement of Standard Automotive Tool Set (SATS) Base in Mobile systems to support the Army’s field-maintenance needs. The contract was awarded by the Army Contracting Command at Detroit Arsenal and is expected to be completed by March 2, 2027 ([highergov.com](https://www.highergov.com/news/wright-tool-wins-10-million-army-standard-automot-6496280/), [awardtape.com](https://awardtape.com/awards/w912ch26ca092/)).",
+ "extracted": "Wright Tool Co. LLC | 9718553 | UNKNOWN | https://www.highergov.com/news/wright-tool-wins-10-million-army-standard-automot-6496280/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0133865,
+ "seconds": 3.227,
+ "error": null
+}

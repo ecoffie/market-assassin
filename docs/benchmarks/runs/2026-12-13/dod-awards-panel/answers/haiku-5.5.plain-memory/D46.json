@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up that contract, and I don't have a record of it in my training data, so I can't tell you the awardee or amount without guessing, which would be unreliable.\n\nYou can find it quickly in these public databases:\n\n- **USASpending.gov**: Search for the contract number in the award search. It shows the recipient, obligated amount, awarding agency, and period of performance.\n- **FPDS-NG (fpds.gov)**: The official federal procurement data source. It has the full contract record, including modifications and the contracting office.\n- **SAM.gov**: Useful for contract opportunities and award notices, and for checking the recipient's registration.\n- **DoD daily contract announcements (defense.gov)**: Large awards over $7.5 million are published here, though the announcement may not include your specific contract number.\n\nThe \"FA\" prefix means it was issued by an Air Force contracting office. If you can't find it in FPDS, the Air Force contracting office named in the record can often confirm the details if you contact them. If you tell me what you find, I can help you interpret the data.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003456,
+ "seconds": 3.852,
+ "error": null
+}

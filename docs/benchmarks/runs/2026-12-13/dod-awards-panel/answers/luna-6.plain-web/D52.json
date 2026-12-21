@@ -1,0 +1,13 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Carahsoft Technology Corp.** won contract **N6600127D0009**, valued at **$413,793,192** (about **$413.8 million**). It covers Salesforce products and services. ([ebs.publicnow.com](https://ebs.publicnow.com/view/BAE6F09CD980B751448A5B545C1D6A908E984CEC?utm_source=openai))",
+ "extracted": "Carahsoft Technology Corp. | 413793192 | UNKNOWN | https://ebs.publicnow.com/view/BAE6F09CD980B751448A5B545C1D6A908E984CEC?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020666775000000002,
+ "seconds": 4.191,
+ "error": null
+}

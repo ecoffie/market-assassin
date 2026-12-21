@@ -1,0 +1,13 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the awardee or contract value for **N0002427C4414**. If you share a link or award notice, I can help identify both.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0016037,
+ "seconds": 7.121,
+ "error": null
+}

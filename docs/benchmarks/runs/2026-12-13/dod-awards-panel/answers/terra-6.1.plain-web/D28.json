@@ -1,0 +1,13 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**SupplyCore Inc.**, of Rockford, Illinois, won contract **SPE8E3-27-D-0002** for a maximum of **$80 million**. The sole-source contract covers facilities maintenance, repair, and operations supplies. ([hstoday.us](https://www.hstoday.us/industry/industry-news/department-of-war-contracts-for-november-2-2026/?utm_source=openai))\n\nThe $80 million is the contract’s ceiling, not necessarily the amount ultimately spent.",
+ "extracted": "SupplyCore Inc. | $80,000,000 | UNKNOWN | https://www.hstoday.us/industry/industry-news/department-of-war-contracts-for-november-2-2026/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.044076,
+ "seconds": 7.372,
+ "error": null
+}

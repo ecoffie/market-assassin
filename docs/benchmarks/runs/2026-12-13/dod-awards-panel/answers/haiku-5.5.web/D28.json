@@ -1,0 +1,11 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "SupplyCore | 80000000 | 2026-11-02 | https://www.highergov.com/news/supplycore-wins-80-million-dla-north-central-mro-6496755/",
+ "cost_usd": 0.0113095,
+ "seconds": 3.686,
+ "error": null
+}

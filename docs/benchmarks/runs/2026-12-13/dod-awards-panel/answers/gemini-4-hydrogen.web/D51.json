@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0418285,
+ "seconds": 27.166,
+ "error": null
+}

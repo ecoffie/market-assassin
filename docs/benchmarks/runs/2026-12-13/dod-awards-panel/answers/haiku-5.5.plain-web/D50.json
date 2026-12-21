@@ -1,0 +1,13 @@
+{
+ "id": "D50",
+ "piid": "FA830727FB001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The contract was won by **Dell Federal Systems L.P.** of Round Rock, Texas, for **$10,000,000**. The number is the same as FA8307-27-F-B001, which is the hyphenated form of your contract number.\n\n- **Award and scope:** The contract is a $10 million firm-fixed-price award for hardware warranty and monitoring support for Cyber Hardware Defensive Operations – Global. Dell Federal Systems L.P, Round Rock, Texas, has been awarded a $10,000,000 firm-fixed-price contract for hardware warranty and monitoring support warranty, assurance, and telemetry for Cyber Hardware Defensive Operations – Global.\n- **Date and contracting office:** The Air Force Lifecycle Management Center, Joint Base San Antonio-Lackland, Texas, is the contracting activity (FA8307-27-F-B001) (Awarded Nov. 20, 2026).\n- **Competition:** It was not competed. This contract was a sole source acquisition.\n- **Funding:** Funds obligated at award were Fiscal 2026 procurement funds in the amount of $2,759,218; fiscal 2027 procurement funds in the amount of $2,882,779; and fiscal 2027 operations and maintenance funds in the amount of $4,358,002, are being obligated at time of award. Those three amounts sum to $9,999,999, so the obligation is essentially the full $10 million.\n- **Performance period:** Work will be performed in San Antonio, Texas, and is expected to be completed by Nov. 22, 2027.",
+ "extracted": "Dell Federal Systems L.P. | $10,000,000 | 2026-11-20 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.03533,
+ "seconds": 9.24,
+ "error": null
+}

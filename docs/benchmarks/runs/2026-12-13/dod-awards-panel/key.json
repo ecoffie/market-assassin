@@ -1,0 +1,487 @@
+{
+ "note": "Answer key from DoD's own war.gov announcements (awards.csv.gz). D14 and D17 were CORRECTION paragraphs in the CSV and were corrected to the named award from the correction text.",
+ "key": [
+  {
+   "id": "D01",
+   "piid": "FA282327D0002",
+   "date": "2026-10-01",
+   "service": "AIR FORCE",
+   "company": "AHNTECH INC.",
+   "amount": 30000000.0
+  },
+  {
+   "id": "D02",
+   "piid": "M6785426D5110",
+   "date": "2026-10-01",
+   "service": "NAVY",
+   "company": "Keysight Technologies Inc.",
+   "amount": 11376546.0
+  },
+  {
+   "id": "D03",
+   "piid": "N4008526C0029",
+   "date": "2026-10-01",
+   "service": "NAVY",
+   "company": "Seaward Marine Corp.",
+   "amount": 15264000.0
+  },
+  {
+   "id": "D04",
+   "piid": "W9124D27CA001",
+   "date": "2026-10-01",
+   "service": "ARMY",
+   "company": "Choctaw Premier Services LLC",
+   "amount": 22767991.0
+  },
+  {
+   "id": "D05",
+   "piid": "N0002426C5207",
+   "date": "2026-10-02",
+   "service": "NAVY",
+   "company": "Northrop Grumman Corp.",
+   "amount": 29219125.0
+  },
+  {
+   "id": "D06",
+   "piid": "FA830726FB099",
+   "date": "2026-10-07",
+   "service": "AIR FORCE",
+   "company": "FCN Inc.",
+   "amount": 29690466.0
+  },
+  {
+   "id": "D07",
+   "piid": "FA910127DB001",
+   "date": "2026-10-09",
+   "service": "AIR FORCE",
+   "company": "Pond-IMEG JV",
+   "amount": 50000000.0
+  },
+  {
+   "id": "D08",
+   "piid": "N0002427C2133",
+   "date": "2026-10-13",
+   "service": "NAVY",
+   "company": "Huntington Ingalls Inc.-Newport News Shipbuilding",
+   "amount": 56178573.0
+  },
+  {
+   "id": "D09",
+   "piid": "W9128Z26DA020",
+   "date": "2026-10-14",
+   "service": "ARMY",
+   "company": "Shift5 Inc.",
+   "amount": 99000000.0
+  },
+  {
+   "id": "D10",
+   "piid": "N0018927DW001",
+   "date": "2026-10-15",
+   "service": "NAVY",
+   "company": "Core Services Group Inc.",
+   "amount": 23873454.0
+  },
+  {
+   "id": "D11",
+   "piid": "N0001927D1006",
+   "date": "2026-10-16",
+   "service": "NAVY",
+   "company": "The Boeing Co.",
+   "amount": 80000000.0
+  },
+  {
+   "id": "D12",
+   "piid": "W912LR27CA001",
+   "date": "2026-10-16",
+   "service": "ARMY",
+   "company": "Sustech LLC",
+   "amount": 16017438.0
+  },
+  {
+   "id": "D13",
+   "piid": "N6600127D0006",
+   "date": "2026-10-26",
+   "service": "NAVY",
+   "company": "Lockheed Martin Corp.",
+   "amount": 88560319.0
+  },
+  {
+   "id": "D14",
+   "piid": "W9128Z27DA001",
+   "date": "2026-10-27",
+   "service": "ARMY",
+   "company": "Shift5 Inc.",
+   "amount": 99000000.0,
+   "note": "correction paragraph 2026-10-27 assigns W9128Z-27-D-A001 to the Oct 14 Shift5 award"
+  },
+  {
+   "id": "D15",
+   "piid": "W912HN27CA003",
+   "date": "2026-10-28",
+   "service": "ARMY",
+   "company": "Advon Corp.",
+   "amount": 22301940.0
+  },
+  {
+   "id": "D16",
+   "piid": "SPE1C127D0013",
+   "date": "2026-10-29",
+   "service": "DEFENSE LOGISTICS AGENCY",
+   "company": "S by S Studio Inc.",
+   "amount": 15261914.0
+  },
+  {
+   "id": "D17",
+   "piid": "SPE60227D0456",
+   "date": "2026-10-29",
+   "service": "DEFENSE LOGISTICS AGENCY",
+   "company": "Vitol Aviation Co.",
+   "amount": 230101364.0,
+   "note": "correction paragraph 2026-10-29 to the Oct 23 Vitol award"
+  },
+  {
+   "id": "D18",
+   "piid": "W519TC27DA019",
+   "date": "2026-10-29",
+   "service": "ARMY",
+   "company": "Pegasystems Inc.",
+   "amount": 419008836.0
+  },
+  {
+   "id": "D19",
+   "piid": "W91CRB27DA001",
+   "date": "2026-10-29",
+   "service": "ARMY",
+   "company": "Deloitte Financial Advisory Services LLP",
+   "amount": 37490565.0
+  },
+  {
+   "id": "D20",
+   "piid": "FA825227DB001",
+   "date": "2026-10-30",
+   "service": "AIR FORCE",
+   "company": "Pratt & Whitney",
+   "amount": 25193724.0
+  },
+  {
+   "id": "D21",
+   "piid": "W31P4Q27FA004",
+   "date": "2026-10-30",
+   "service": "ARMY",
+   "company": "Lockheed Martin Corp.",
+   "amount": 10439315.0
+  },
+  {
+   "id": "D22",
+   "piid": "W5168W27CA001",
+   "date": "2026-10-30",
+   "service": "ARMY",
+   "company": "Chimes District of Columbia Inc.",
+   "amount": 50577780.0
+  },
+  {
+   "id": "D23",
+   "piid": "W911SA27DA002",
+   "date": "2026-10-30",
+   "service": "ARMY",
+   "company": "Khotol Services Corp.",
+   "amount": 15000000.0
+  },
+  {
+   "id": "D24",
+   "piid": "W912CH26CA092",
+   "date": "2026-10-30",
+   "service": "ARMY",
+   "company": "Wright Tool Co. LLC",
+   "amount": 9718553.0
+  },
+  {
+   "id": "D25",
+   "piid": "W912QR27CA002",
+   "date": "2026-10-30",
+   "service": "ARMY",
+   "company": "Dominion Privatization Texas LLC",
+   "amount": 61011748.0
+  },
+  {
+   "id": "D26",
+   "piid": "W912QR27FA007",
+   "date": "2026-10-30",
+   "service": "ARMY",
+   "company": "Butt Construction Co. Inc.",
+   "amount": 23579400.0
+  },
+  {
+   "id": "D27",
+   "piid": "FA862127CB001",
+   "date": "2026-11-02",
+   "service": "AIR FORCE",
+   "company": "CAE USA Inc.",
+   "amount": 14800647.0
+  },
+  {
+   "id": "D28",
+   "piid": "SPE8E327D0002",
+   "date": "2026-11-02",
+   "service": "DEFENSE LOGISTICS AGENCY",
+   "company": "SupplyCore Inc.",
+   "amount": 80000000.0
+  },
+  {
+   "id": "D29",
+   "piid": "N3220527C1204",
+   "date": "2026-11-03",
+   "service": "NAVY",
+   "company": "Pacific Shipyards International",
+   "amount": 14428074.0
+  },
+  {
+   "id": "D30",
+   "piid": "FA877327D0001",
+   "date": "2026-11-04",
+   "service": "AIR FORCE",
+   "company": "Computer World Services Corp.",
+   "amount": 33842284.0
+  },
+  {
+   "id": "D31",
+   "piid": "W519TC27CA019",
+   "date": "2026-11-04",
+   "service": "ARMY",
+   "company": "Avum",
+   "amount": 61053453.0
+  },
+  {
+   "id": "D32",
+   "piid": "N3220527C1207",
+   "date": "2026-11-05",
+   "service": "NAVY",
+   "company": "Vigor Marine",
+   "amount": 18083104.0
+  },
+  {
+   "id": "D33",
+   "piid": "W912HP27FA004",
+   "date": "2026-11-05",
+   "service": "ARMY",
+   "company": "Enviremedial Services Inc.",
+   "amount": 19562841.0
+  },
+  {
+   "id": "D34",
+   "piid": "N0002427C4414",
+   "date": "2026-11-06",
+   "service": "NAVY",
+   "company": "Vigor Marine LLC",
+   "amount": 222483603.0
+  },
+  {
+   "id": "D35",
+   "piid": "N0002427C4441",
+   "date": "2026-11-06",
+   "service": "NAVY",
+   "company": "BAE Systems Maritime Solutions Inc.",
+   "amount": 56639711.0
+  },
+  {
+   "id": "D36",
+   "piid": "FA240127C0001",
+   "date": "2026-11-10",
+   "service": "AIR FORCE",
+   "company": "Space Exploration Technologies Corp.",
+   "amount": 9921992.0
+  },
+  {
+   "id": "D37",
+   "piid": "SPE1C127D0003",
+   "date": "2026-11-10",
+   "service": "DEFENSE LOGISTICS AGENCY",
+   "company": "Burlington Industries LLC",
+   "amount": 224373811.0
+  },
+  {
+   "id": "D38",
+   "piid": "W912P827CA003",
+   "date": "2026-11-10",
+   "service": "ARMY",
+   "company": "TKTMJ",
+   "amount": 42398851.0
+  },
+  {
+   "id": "D39",
+   "piid": "SPE1C127D0014",
+   "date": "2026-11-12",
+   "service": "DEFENSE LOGISTICS AGENCY",
+   "company": "Hardwick Tactical Corp.",
+   "amount": 20240482.0
+  },
+  {
+   "id": "D40",
+   "piid": "HTC71127DE116",
+   "date": "2026-11-16",
+   "service": "U.S. TRANSPORTATION COMMAND",
+   "company": "Stevedoring and Related Terminal Services",
+   "amount": 17473109.0
+  },
+  {
+   "id": "D41",
+   "piid": "N3220527C1203",
+   "date": "2026-11-16",
+   "service": "NAVY",
+   "company": "Air Center Helicopters Inc.",
+   "amount": 87357186.0
+  },
+  {
+   "id": "D42",
+   "piid": "W912CH27DA111",
+   "date": "2026-11-18",
+   "service": "ARMY",
+   "company": "General Dynamics Land Systems Inc.",
+   "amount": 332500000.0
+  },
+  {
+   "id": "D43",
+   "piid": "HTC71127DE117",
+   "date": "2026-11-19",
+   "service": "U.S. TRANSPORTATION COMMAND",
+   "company": "Mehrs Global LLC",
+   "amount": 26975174.0
+  },
+  {
+   "id": "D44",
+   "piid": "W912EP27FA003",
+   "date": "2026-11-19",
+   "service": "ARMY",
+   "company": "Parsons Government Services Inc.",
+   "amount": 45728493.0
+  },
+  {
+   "id": "D45",
+   "piid": "FA238427CB002",
+   "date": "2026-11-20",
+   "service": "AIR FORCE",
+   "company": "Applied Research Associates",
+   "amount": 65514830.0
+  },
+  {
+   "id": "D46",
+   "piid": "FA880627CB003",
+   "date": "2026-11-20",
+   "service": "AIR FORCE",
+   "company": "Parsons Government Services Inc.",
+   "amount": 29754691.0
+  },
+  {
+   "id": "D47",
+   "piid": "N3220527C1202",
+   "date": "2026-11-20",
+   "service": "NAVY",
+   "company": "Crowley Government Services Inc.",
+   "amount": 270425765.0
+  },
+  {
+   "id": "D48",
+   "piid": "SPE4A727D0010",
+   "date": "2026-11-23",
+   "service": "DEFENSE LOGISTICS AGENCY",
+   "company": "L3 Technologies Inc.",
+   "amount": 47062133.0
+  },
+  {
+   "id": "D49",
+   "piid": "N6117726C2307",
+   "date": "2026-11-24",
+   "service": "NAVY",
+   "company": "General Dynamics NASSCO-Norfolk",
+   "amount": 20971962.0
+  },
+  {
+   "id": "D50",
+   "piid": "FA830727FB001",
+   "date": "2026-11-25",
+   "service": "AIR FORCE",
+   "company": "Dell Federal Systems L.P",
+   "amount": 10000000.0
+  },
+  {
+   "id": "D51",
+   "piid": "N0001926C0112",
+   "date": "2026-11-25",
+   "service": "NAVY",
+   "company": "RTX Corp.",
+   "amount": 2525033340.0
+  },
+  {
+   "id": "D52",
+   "piid": "N6600127D0009",
+   "date": "2026-11-27",
+   "service": "NAVY",
+   "company": "Carahsoft Technology Corp.",
+   "amount": 413793192.0
+  },
+  {
+   "id": "D53",
+   "piid": "SPE2DP27D0001",
+   "date": "2026-11-27",
+   "service": "NAVY",
+   "company": "Valneva USA Inc.",
+   "amount": 75386573.0
+  },
+  {
+   "id": "D54",
+   "piid": "FA812127DB001",
+   "date": "2026-11-30",
+   "service": "AIR FORCE",
+   "company": "Liburdi Turbine Services LLC",
+   "amount": 9267777.0
+  },
+  {
+   "id": "D55",
+   "piid": "N0001927C1006",
+   "date": "2026-11-30",
+   "service": "NAVY",
+   "company": "Sikorsky Aircraft Corp.",
+   "amount": 1800000000.0
+  },
+  {
+   "id": "D56",
+   "piid": "W9115127DA002",
+   "date": "2026-11-30",
+   "service": "ARMY",
+   "company": "Training",
+   "amount": 19829957.0
+  },
+  {
+   "id": "D57",
+   "piid": "FA500427D0002",
+   "date": "2026-12-01",
+   "service": "AIR FORCE",
+   "company": "MilSup LLC",
+   "amount": 25000000.0
+  },
+  {
+   "id": "D58",
+   "piid": "FA701427D0001",
+   "date": "2026-12-02",
+   "service": "AIR FORCE",
+   "company": "RAND Corp.",
+   "amount": 345509959.0
+  },
+  {
+   "id": "D59",
+   "piid": "W912CH27DA015",
+   "date": "2026-12-02",
+   "service": "ARMY",
+   "company": "Seiler Instrument & Manufacturing",
+   "amount": 17516503.0
+  },
+  {
+   "id": "D60",
+   "piid": "SPE3S127DZ100",
+   "date": "2026-12-04",
+   "service": "DEFENSE LOGISTICS AGENCY",
+   "company": "SOPAKCO Inc.",
+   "amount": 65541000.0
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Khotol Services Corporation** won DoD contract **W911SA27DA002**, with a total value of **$15 million**. The award was dated **November 6, 2026**. ([sam.gov](https://sam.gov/opp/f3941ed7bd4f46e5b5286f651a295943/view?utm_source=openai))",
+ "extracted": "Khotol Services Corporation | $15 million | 2026-11-06 | https://sam.gov/opp/f3941ed7bd4f46e5b5286f651a295943/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.01057465,
+ "seconds": 4.12,
+ "error": null
+}

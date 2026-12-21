@@ -50,7 +50,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { bqQuery, BQ_TABLES } from '@/lib/bigquery/client';
+import { runDistrictFactsMerge } from '@/lib/district-profile/facts-ingest';
 import { runCompletenessGate } from '@/lib/awards-ingest/completeness-gate-run';
+import { classifyIngestFailure, preflightBigQueryCredentials } from '@/lib/bigquery/credential-error';
 import {
   buildPipelinePlan,
   buildAwardsMergeScript,
@@ -67,12 +69,10 @@ import {
   IDV_IDENTITY_COLUMNS,
   LAGGARD_CONTINUITY_SLACK_DAYS,
   MAX_LAGGARD_EXTENSION_DAYS,
-  resolveIdvIdentityColumnsMode,
-  resolveCompetitionColumnsMode,
   COMPETITION_COLUMNS,
-  COMPETITION_COLUMNS_REQUIRED,
   awardsColumnsQuery,
-  IDV_IDENTITY_REQUIRED,
+  resolveOptionalColumnGroups,
+  type AwardsSchemaRead,
   resolveIngestWindowStart,
   planLaggardCatchUps,
   type LaggardCatchUp,
@@ -94,6 +94,8 @@ import {
   maxPollIterations,
   parseAcquisitionPollMinutes,
   pollBulkDownloadUntilReady,
+  downloadWithRetry,
+  TransientHttpError,
   type AwardsIngestClocks,
 } from '@/lib/awards-ingest';
 
@@ -152,47 +154,41 @@ async function currentWatermarks(): Promise<{ global: string; dod: string | null
 
 /**
  * Which optional column groups does the live `awards` schema carry — the 7 IDV identity columns
- * and the 9 competition columns (tasks/competition-fields/)? Reads names AND data types once (see
- * merge-sql.ts `resolveIdvIdentityColumnsMode` / `resolveCompetitionColumnsMode`): refuses on a
- * partial DDL of either group, a type mismatch or a missing legacy column.
- *
- * A failed or empty metadata read is UNMEASURED:
- *   * while neither group is REQUIRED → the legacy 41-column MERGE (valid against any of the
- *     schemas — the new columns are simply left NULL/unchanged), with a warning (#1658 behaviour);
- *   * once IDV_IDENTITY_REQUIRED or COMPETITION_COLUMNS_REQUIRED is true → the ingest REFUSES.
- *     Falling back to 41 columns then would silently stop writing columns the product depends on.
+ * and the 9 competition columns (tasks/competition-fields/)? One read of names AND types; the
+ * decision is src/lib/awards-ingest/schema-read.ts. A failed or empty read now FAILS CLOSED
+ * (1c, 2026-12-13): the old fallback to the legacy 41-column MERGE left the IDV columns NULL on every
+ * merged row when a read-only key could not see INFORMATION_SCHEMA. A partial DDL or a type mismatch
+ * still refuses; a readable schema that lacks a group still uses the narrower MERGE.
  */
 async function optionalColumnGroupsPresent(): Promise<{ idv: boolean; competition: boolean }> {
-  const anyRequired = IDV_IDENTITY_REQUIRED || COMPETITION_COLUMNS_REQUIRED;
-  let live: Array<{ name: string; dataType: string }>;
+  let read: AwardsSchemaRead;
   try {
     const rows = await bqQuery<{ column_name: string; data_type: string }>({
       query: awardsColumnsQuery(PROJECT, DATASET),
     });
-    live = (rows ?? []).map((r) => ({ name: r.column_name, dataType: r.data_type }));
+    read = { ok: true, columns: (rows ?? []).map((r) => ({ name: r.column_name, dataType: r.data_type })) };
   } catch (error) {
-    const why = error instanceof Error ? error.message : String(error);
-    if (anyRequired) {
-      throw new Error(`awards schema read failed (${why}) and IDV identity / competition columns are REQUIRED — refusing to run the legacy MERGE`, { cause: error });
-    }
-    log(`WARNING: awards schema read failed (${why}) — using the legacy MERGE`);
-    return { idv: false, competition: false };
+    read = { ok: false, error };
   }
-  if (live.length === 0) {
-    if (anyRequired) {
-      throw new Error('INFORMATION_SCHEMA returned no columns for awards and IDV identity / competition columns are REQUIRED — refusing to run');
-    }
-    log('WARNING: INFORMATION_SCHEMA returned no columns for awards — using the legacy MERGE');
-    return { idv: false, competition: false };
-  }
-  return {
-    idv: resolveIdvIdentityColumnsMode(live) === 'present',
-    competition: resolveCompetitionColumnsMode(live) === 'present',
-  };
+  return resolveOptionalColumnGroups(read);
 }
+
+let preflightPassed = false;
 
 async function main() {
   log(APPLY ? 'MODE: APPLY (real load)' : 'MODE: DRY-RUN (no writes) — pass --apply to load for real');
+
+  // LOGIN PREFLIGHT (1c, 2026-12-13): a rotated or revoked key used to surface as a bare `invalid_grant`
+  // halfway into the run. Prove both logins first: the app client (GCP_SA_JSON) always, and the `bq` CLI
+  // (gcloud login; the apply path's load + MERGE) on --apply. A dead login exits 2 with one clear message.
+  await preflightBigQueryCredentials({
+    probeSdk: () => bqQuery({ query: 'SELECT 1 AS ok' }),
+    probeCli: APPLY
+      ? () => { execFileSync('bq', ['--project_id=' + PROJECT, 'query', '--nouse_legacy_sql', '--dry_run', 'SELECT 1'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
+      : undefined,
+  });
+  preflightPassed = true;
+  log(`BigQuery login OK (GCP_SA_JSON${APPLY ? ' + bq CLI' : ''})`);
 
   const watermarks = await currentWatermarks();
   const watermark = watermarks.global;
@@ -313,6 +309,8 @@ async function main() {
         pollMinutesForTimeoutMessage: pollMinutes,
         fetchStatus: async (statusUrl) => {
           const resp = await fetch(statusUrl);
+          // 429 / 5xx are retried by the poller (a dropped connection too); any other non-2xx fails at once.
+          if (resp.status === 429 || resp.status >= 500) throw new TransientHttpError(resp.status, `[${label}] bulk-download status`);
           if (!resp.ok) {
             throw new Error(`[${label}] bulk-download status failed: ${resp.status}`);
           }
@@ -325,7 +323,7 @@ async function main() {
       // behind a contracts-only filename filter.
       mkdirSync(dir, { recursive: true });
       const zipPath = join(dir, 'awards.zip');
-      const buf = Buffer.from(await (await fetch(pollResult.fileUrl)).arrayBuffer());
+      const buf = await downloadWithRetry(pollResult.fileUrl, { log: (message) => log(`[${label}] ${message}`) });
       writeFileSync(zipPath, buf);
       const memberPaths = execFileSync('unzip', ['-Z1', zipPath], { encoding: 'utf8' })
         .split(/\r?\n/)
@@ -456,6 +454,26 @@ async function main() {
 
     const after = await currentWatermark();
     log(`MERGE complete. Awards source max is now ${after} (was ${watermark}). Loaded ~${totalRows} transactions.`);
+
+    // DISTRICT FACTS (tasks/district-profile): the same staged rows → award_district_facts on txn_id.
+    // A no-op until that table exists; a failure is logged and never undoes or fails the awards MERGE.
+    const factsJobId = `${jobIds.script}_district_facts`;
+    const facts = runDistrictFactsMerge({
+      run: (bqArgs, stdin) => execFileSync('bq', bqArgs, { input: stdin, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }),
+      log,
+      project: PROJECT,
+      dataset: DATASET,
+      stagingTable: STAGING_TABLE,
+      jobId: factsJobId,
+    });
+    if (facts.status !== 'skipped_table_absent') {
+      // Billed bytes of the facts MERGE, read back like the awards MERGE's. Reporting never fails the run.
+      try {
+        log(formatJobBytes('district-facts', parseJobBytes(execFileSync('bq',
+          ['--project_id=' + PROJECT, '--location=US', 'show', '--format=json', '-j', factsJobId],
+          { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }))));
+      } catch (e) { log(`[bytes] district-facts unmeasured: ${e instanceof Error ? e.message.split('\n')[0] : e}`); }
+    }
 
     // ADVANCEMENT RECORD (2026-11-29, src/lib/awards-ingest/advancement.ts): what this run actually changed, written
     // BEFORE the gates below so a run that later fails still records it. check-data-freshness alerts on zero
@@ -623,4 +641,11 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error('[ingest-awards] FAILED:', e?.message || e); process.exit(1); });
+main().catch((e) => {
+  // A dead credential gets the one operator message and exit code 2. Only a PREFLIGHT failure may say
+  // nothing was read or written; after it, the run may have written, and any other error (a USASpending
+  // SyntaxError included) stays an ordinary exit 1.
+  const { exitCode, message } = classifyIngestFailure(e, preflightPassed);
+  console.error(`[ingest-awards] FAILED: ${message}`);
+  process.exit(exitCode);
+});

@@ -1,0 +1,13 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "TKTMJ, Inc. | $53,254,517 | 2026-11-10 | https://sam.gov/workspace/contract/opp/7cd327e1ca7d4285be3c319d3ee4ddbd/view",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.018376,
+ "seconds": 15.084,
+ "error": null
+}

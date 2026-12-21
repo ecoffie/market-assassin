@@ -1,0 +1,11 @@
+{
+ "id": "D56",
+ "piid": "W9115127DA002",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Training, Rehabilitation & Development Institute Inc. | 19829957 | 2026-11-30 | https://www.war.gov/News/Contracts/Contract/Article/4661220/contracts-for-nov-30-2026/",
+ "cost_usd": 0.290796,
+ "seconds": 14.565,
+ "error": null
+}

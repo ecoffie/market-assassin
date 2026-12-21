@@ -14,15 +14,19 @@
 
 <!-- The smallest change, and why. -->
 
+## Other producers of this output
+
+<!-- Name the output this PR fixes (a table, file, API field, email, page or prompt). List every function, route, cron, fallback or script that produces it, with the git grep you ran and what it returned, or "none found". Say which ones this PR fixes and why each other one needs no change. Example: git grep -nE "export (async )?function generate[A-Za-z0-9_]*Briefing[A-Za-z0-9_]*" origin/main -- src -->
+
 ## Proof
 
-<!-- Tests, gates, and what was run. Screenshots for UI changes. -->
+<!-- Tests, gates, and what was run. Screenshots for UI changes. CI green is necessary, not proof: show the customer workflow working (docs/agents/verification.md). End with **Not verified:** each gap and why, or none. -->
 
 - [ ] Bug fix: regression check added (test or gate) that fails on `main` (docs/agents/data-integrity.md)
 
 ## Risk
 
-<!-- What this can break. Name the tier when a file raises it. -->
+<!-- What this can break. Name the tier when a file raises it. Name any decision you need from Eric. -->
 
 ## Production verification
 

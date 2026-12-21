@@ -1,0 +1,13 @@
+{
+ "id": "D22",
+ "piid": "W5168W27CA001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **W5168W-27-C-A001** was awarded to **Chimes District of Columbia Inc.** (based in Baltimore, Maryland) [awardtape.com](https://awardtape.com/awards/w5168w27ca001/).\n\n* **Total Award Value:** **$50,577,780** (firm-fixed-price) [awardtape.com](https://awardtape.com/awards/w5168w27ca001/)\n* **Initial Obligation:** $1,671,327 (from Fiscal 2027 operation and maintenance, Army funds obligated at the time of award) [awardtape.com](https://awardtape.com/awards/w5168w27ca001/)\n* **Scope of Work:** Base operations support services at Carlisle Barracks, Pennsylvania [highergov.com](https://www.highergov.com/news/chimes-wins-51-million-army-contract-for-carlisle-6496272/)\n* **Awarding Agency:** Department of the Army (Army Field Directorate Office, Fort Sam Houston, Texas) [awardtape.com](https://awardtape.com/awards/w5168w27ca001/)",
+ "extracted": "Chimes District of Columbia Inc. | $50,577,780 | UNKNOWN | https://awardtape.com/awards/w5168w27ca001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00966515,
+ "seconds": 3.946,
+ "error": null
+}

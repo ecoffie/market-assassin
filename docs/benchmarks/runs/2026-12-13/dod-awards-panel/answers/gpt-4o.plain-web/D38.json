@@ -1,0 +1,13 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The DoD contract W912P827CA003 was awarded to TKTMJ Inc. of Natchitoches, Louisiana. The contract amount was $53,254,517, as per the sources from [govcontractfinder.com](https://govcontractfinder.com/contracts/lake-pontchartrain-vicinity-lpv-foreshore-risk-reduction-rep-sam-opportunity-6675ac96b6864a77879696e4d22f1200) and [avocolab.com](https://www.avocolab.com/government-contracts/7cd327e1ca7d4285be3c319d3ee4ddbd).",
+ "extracted": "TKTMJ Inc. | 53254517 | UNKNOWN | https://govcontractfinder.com/contracts/lake-pontchartrain-vicinity-lpv-foreshore-risk-reduction-rep-sam-opportunity-6675ac96b6864a77879696e4d22f1200, https://www.avocolab.com/government-contracts/7cd327e1ca7d4285be3c319d3ee4ddbd",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.012752,
+ "seconds": 3.47,
+ "error": null
+}

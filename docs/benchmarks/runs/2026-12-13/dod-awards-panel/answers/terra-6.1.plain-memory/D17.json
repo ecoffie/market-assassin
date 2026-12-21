@@ -1,0 +1,13 @@
+{
+ "id": "D17",
+ "piid": "SPE60227D0456",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or amount for **SPE602-27-D-0456** from the information available to me.\n\nYou can search the contract number on [USAspending.gov](https://www.usaspending.gov/search). The “27” indicates fiscal year 2027.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0031514000000000004,
+ "seconds": 10.989,
+ "error": null
+}

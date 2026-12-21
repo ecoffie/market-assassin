@@ -1,0 +1,13 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0000395,
+ "seconds": 0.438,
+ "error": null
+}

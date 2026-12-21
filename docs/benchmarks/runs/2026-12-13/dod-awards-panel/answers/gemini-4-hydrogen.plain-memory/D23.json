@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-memory",
+ "answer": "I do not have information on DoD contract **W911SA27DA002**, and I do not have access to live search or federal procurement databases to look it up. Because of that, I cannot confirm who won the contract or the award amount.\n\n*(Note: In standard DoD Procurement Instrument Identifier (PIID) formatting, the `27` in `W911SA27DA002` typically denotes Fiscal Year 2027, so it is also possible the award has not yet occurred or the identifier refers to a future/planned action.)*\n\nYou can look up the status and award details directly on:\n- **SAM.gov** (Contract Opportunities / Contract Data)\n- **USAspending.gov** (Award Search by PIID)\n- **Defense.gov** (Daily DoD Contract Announcements, for awards over $7.5 million)",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.004902200000000001,
+ "seconds": 6.422,
+ "error": null
+}

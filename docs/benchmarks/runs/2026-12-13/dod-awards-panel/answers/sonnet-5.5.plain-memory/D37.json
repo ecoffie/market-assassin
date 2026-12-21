@@ -1,0 +1,13 @@
+{
+ "id": "D37",
+ "piid": "SPE1C127D0003",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have a record of that contract, so I can't say who won it or for how much. I'd rather not guess at a company or dollar figure.\n\nHere is what I can tell from the number:\n- **SPE1C1** is a DLA Troop Support (Defense Logistics Agency, Philadelphia) buying office code.\n- **27** would normally be the fiscal year, and FY2027 is unusual. It may be a typo (for example 17 or 21), or it may be a very new or placeholder award.\n- **D** means an indefinite-delivery contract (IDC), such as an IDIQ.\n- **0003** is the sequence number.\n\nWays to look it up:\n1. **USAspending.gov**: search the award ID (PIID). It shows the recipient, obligated amount, and ceiling value.\n2. **SAM.gov** (Contract Awards / FPDS data): search by PIID.\n3. **FPDS.gov**: the Federal Procurement Data System has the full award record.\n4. **War.gov/defense.gov Contracts announcements**: awards over $7.5 million are announced daily, and you can search by the contract number.\n\nIf you paste the details from the record, such as the vendor or description, I can help interpret them. If the number came from a document, double-check the characters, since a one-digit error would point to a different contract.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.008805200000000001,
+ "seconds": 8.392,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D33",
+ "piid": "W912HP27FA004",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Enviremedial Services Inc. | $19,562,841 | 2026-11-05 | [awardtape.com](https://awardtape.com/awards/w912hp27fa004/)",
+ "cost_usd": 0.01186,
+ "seconds": 1.821,
+ "error": null
+}

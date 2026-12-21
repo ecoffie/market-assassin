@@ -1,0 +1,13 @@
+{
+ "id": "D03",
+ "piid": "N4008526C0029",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is currently **no public record of a Department of Defense contract awarded under the identifier `N4008526C0029`**.\n\nBased on standard DoD Procurement Instrument Identifier (PIID) numbering:\n* **`N40085`**: Identifies the contracting office as **Naval Facilities Engineering Systems Command (NAVFAC) Mid-Atlantic**.\n* **`26`**: Signifies the **Fiscal Year** of the award (FY 2026).\n* **`C`**: Indicates a standalone, definitive contract.\n* **`0029`**: The specific award sequence number.\n\nBecause Fiscal Year 2026 contracts have not been finalized or published, this contract number either does not exist yet or contains a typo. \n\nIf you are looking for a past award from NAVFAC Mid-Atlantic, please check the two-digit fiscal year (e.g., `21`, `22`, `23`, or `24`) or the sequence number.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0045896,
+ "seconds": 8.343,
+ "error": null
+}

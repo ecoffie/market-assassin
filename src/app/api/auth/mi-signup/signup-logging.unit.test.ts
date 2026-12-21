@@ -15,9 +15,17 @@ const enqueuePendingSignup = vi.fn();
 const logSignupEvent = vi.fn(async () => null);
 const logSignupFailed = vi.fn(async () => null);
 const logExistingAccountRedirect = vi.fn(async () => null);
+const scheduleFreeAccountCreated = vi.fn();
 
 vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({ auth: { admin: { generateLink } }, from: () => ({ insert: async () => ({ error: null }) }) }),
+  createClient: () => ({
+    auth: { admin: { generateLink } },
+    from: () => ({
+      // signup_attribution inserts and the free_account_created lookup share this client.
+      select: () => ({ eq: () => ({ eq: () => ({ limit: async () => ({ data: [], error: null }) }) }) }),
+      insert: async () => ({ error: null }),
+    }),
+  }),
 }));
 vi.mock('dns/promises', () => ({ resolveMx: vi.fn(async () => [{ exchange: 'mx.example.com', priority: 10 }]) }));
 vi.mock('@/lib/send-email', () => ({ sendEmail: (...a: unknown[]) => sendEmail(...a) }));
@@ -28,6 +36,7 @@ vi.mock('@/lib/signup-events', async (orig) => ({
   logSignupEvent: (...a: unknown[]) => logSignupEvent(...(a as [])),
   logSignupFailed: (...a: unknown[]) => logSignupFailed(...(a as [])),
   logExistingAccountRedirect: (...a: unknown[]) => logExistingAccountRedirect(...(a as [])),
+  scheduleFreeAccountCreated: (...a: unknown[]) => scheduleFreeAccountCreated(...a),
 }));
 
 const { POST } = await import('../mindy-signup/route');
@@ -51,6 +60,7 @@ beforeEach(() => {
   sendEmail.mockReset().mockResolvedValue(true);
   enqueuePendingSignup.mockReset().mockResolvedValue(true);
   logSignupEvent.mockClear(); logSignupFailed.mockClear(); logExistingAccountRedirect.mockClear();
+  scheduleFreeAccountCreated.mockClear();
 });
 
 describe('mindy-signup logs the funnel', () => {
@@ -97,6 +107,32 @@ describe('mindy-signup logs the funnel', () => {
       .map(([e]) => e).find((e) => e.eventType === SignupEventType.SIGNUP_COMPLETED);
     expect(completed?.metadata?.queued).toBe(true);
     expect(logSignupFailed).not.toHaveBeenCalled();
+  });
+
+  it('free_account_created is recorded once for a new account (invite)', async () => {
+    const email = uniq();
+    const res = await post({ email, source: 'opportunity_map' });
+    expect(res.status).toBe(200);
+    expect(scheduleFreeAccountCreated).toHaveBeenCalledTimes(1);
+    expect(scheduleFreeAccountCreated.mock.calls[0][0]).toBe(email);
+    expect((scheduleFreeAccountCreated.mock.calls[0][2] as Record<string, unknown>).link_type).toBe('invite');
+  });
+
+  it('free_account_created survives a welcome-email failure after the auth user was created', async () => {
+    // generateSetupLink already created the user; a retry would take the recovery branch, so the event
+    // must be recorded before email delivery or it is lost for good.
+    sendEmail.mockReset().mockRejectedValue(new Error('resend 503'));
+    const res = await post({ email: uniq() });
+    expect(res.status).toBe(500);
+    expect(scheduleFreeAccountCreated).toHaveBeenCalledTimes(1);
+  });
+
+  it('a returning address (recovery link) never records free_account_created', async () => {
+    generateLink.mockReset()
+      .mockResolvedValueOnce({ data: null, error: { message: 'already registered' } })
+      .mockResolvedValueOnce(link('recovery'));
+    await post({ email: uniq() });
+    expect(scheduleFreeAccountCreated).not.toHaveBeenCalled();
   });
 
   it('logging never changes the response when the logger rejects', async () => {

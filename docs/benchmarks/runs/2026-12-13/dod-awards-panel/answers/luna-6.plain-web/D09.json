@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Shift5 Inc.** was awarded the contract, with a **maximum value of $99 million**. The $99 million is the contract ceiling, not necessarily money obligated upfront. The number **W9128Z26DA020 was later corrected**; the corrected contract number is **W9128Z-27-D-A001**. ([awardtape.com](https://awardtape.com/awards/w9128z26da020/?utm_source=openai))",
+ "extracted": "Shift5 Inc. | $99 million | UNKNOWN | https://awardtape.com/awards/w9128z26da020/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.042190575,
+ "seconds": 10.425,
+ "error": null
+}

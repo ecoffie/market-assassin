@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find who won contract W91CRB27DA001 or how much it was worth. None of my search results mention an award under that number, and I didn't want to guess.\n\nThe closest match I found is a different number, W91CRB27**RA**001. That is a solicitation, not an award. The Army Contracting Command – Aberdeen Proving Ground issued it as a Request for Proposals for AN/PVS-31A Night Vision Devices and associated accessories. It was a total small business set-aside for a Foreign Military Sales requirement for Colombia. Proposals were due October 5, 2026. It's also unclear whether that solicitation and your \"DA\" number are related. In federal procurement numbering, the \"DA\" in the middle usually marks an indefinite-delivery contract. The solicitation I found was planned as a firm-fixed-price award to a single contractor.\n\nTo find the answer, you could try these sources:\n- **USAspending.gov or SAM.gov:** Search the exact award number. SAM.gov's Contract Awards data will show the awardee and the obligated amount.\n- **FPDS (fpds.gov):** This is the official federal procurement database. Note that DoD delays publishing some award details by up to 90 days.\n- **Army Contracting Command – Aberdeen Proving Ground:** The office behind the W91CRB prefix can confirm the award.\n\nIf you tell me where you got the number, such as a news item or a spreadsheet, I can help narrow it down.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0749322,
+ "seconds": 8.747,
+ "error": null
+}

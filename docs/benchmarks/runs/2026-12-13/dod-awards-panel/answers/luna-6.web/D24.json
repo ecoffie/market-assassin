@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Wright Tool Co. LLC | 9718553 | 2026-10-30 | https://awardtape.com/awards/w912ch26ca092/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.020643175,
+ "seconds": 3.916,
+ "error": null
+}

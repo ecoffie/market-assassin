@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The contract was awarded to **Shift5 Inc.** of Arlington, Virginia, with a **$99 million ceiling**. Shift5 Inc.,* Arlington, Virginia, was awarded a $99,000,000 firm-fixed-price, indefinite-delivery/indefinite-quantity contract for commercial offerings.\n\nSome context on the figure:\n\n- **Contract type:** It is an IDIQ, so $99 million is the maximum value rather than a guaranteed payout. Work locations and funding will be determined with each order, with an estimated completion date of Sept. 30, 2031.\n- **Contracting activity:** Army Contracting Command, Aberdeen Proving Ground, Maryland, is the contracting activity (W9128Z-26-D-A020). The War Department's daily announcement for this award is dated October 14, 2026.\n- **Competition:** Bids were solicited via the internet with nine received.\n\nI didn't find the amount actually obligated at award, only the ceiling.",
+ "extracted": "Shift5 Inc. | $99,000,000 | 2026-10-14 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0347145,
+ "seconds": 7.969,
+ "error": null
+}

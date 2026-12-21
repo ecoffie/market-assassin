@@ -13,6 +13,15 @@ const m = vi.hoisted(() => ({
   rowCounts: vi.fn(),
   oppPages: [] as Array<{ data: unknown[] | null; error: { message: string } | null }>,
   oppCalls: [] as Array<{ filters: string[]; range: [number, number] }>,
+  // Optional id-query dataset: when set, .limit() reads answer from it by keyset (gt:notice_id,
+  // ascending), like Postgres would; idFailAtCall makes one statement time out.
+  idRows: null as null | Array<Record<string, unknown> & { notice_id: string }>,
+  idFailAtCall: -1,
+  // Every row an id query returned, by notice_id: the thin-test batches (.in) answer from here.
+  // A row qualifies by description unless shortDesc; a shortDesc row qualifies by sow only if longSow.
+  store: new Map<string, Record<string, unknown>>(),
+  inCalls: [] as Array<{ filters: string[]; ids: string[] }>,
+  inFail: null as null | ((filters: string[]) => string | null),
 }));
 
 vi.mock('@vercel/kv', () => ({ kv: { mget: m.mget } }));
@@ -30,17 +39,43 @@ vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     from: () => {
       const filters: string[] = [];
+      let ids: string[] | null = null;
       const q: Record<string, unknown> = {};
-      for (const f of ['select', 'eq', 'neq', 'lt', 'gte', 'like', 'or', 'not', 'order']) {
+      for (const f of ['select', 'eq', 'neq', 'lt', 'gt', 'gte', 'like', 'or', 'not', 'order']) {
         q[f] = (...a: unknown[]) => { filters.push(`${f}:${a.map(String).join('|')}`); return q; };
       }
+      q.in = (_col: string, v: string[]) => { ids = [...v]; filters.push('in:notice_id'); return q; };
+      const remember = (r: { data: unknown[] | null; error: unknown }) => {
+        for (const row of (r.data ?? []) as Array<{ notice_id: string }>) m.store.set(row.notice_id, row);
+        return r;
+      };
       q.range = (from: number, to: number) => {
         m.oppCalls.push({ filters: [...filters], range: [from, to] });
-        return Promise.resolve(m.oppPages.shift() ?? { data: [], error: null });
+        return Promise.resolve(remember(m.oppPages.shift() ?? { data: [], error: null }));
       };
       q.limit = (n: number) => {
         m.oppCalls.push({ filters: [...filters, `limit:${n}`], range: [0, n - 1] });
-        return Promise.resolve(m.oppPages.shift() ?? { data: [], error: null });
+        if (m.idRows) {
+          if (m.oppCalls.length - 1 === m.idFailAtCall) {
+            return Promise.resolve({ data: null, error: { message: 'canceling statement due to statement timeout' } });
+          }
+          const gt = filters.find((f) => f.startsWith('gt:notice_id|'))?.slice('gt:notice_id|'.length);
+          const sorted = [...m.idRows].sort((a, b) => (a.notice_id < b.notice_id ? -1 : 1));
+          return Promise.resolve(remember({ data: sorted.filter((r) => gt === undefined || r.notice_id > gt).slice(0, n), error: null }));
+        }
+        return Promise.resolve(remember(m.oppPages.shift() ?? { data: [], error: null }));
+      };
+      // A batch read (.in(...)) is awaited directly: answer it from the rows the id queries returned.
+      q.then = (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) => {
+        const batch = ids ?? [];
+        m.inCalls.push({ filters: [...filters], ids: batch });
+        const fail = m.inFail?.(filters);
+        if (fail) return Promise.resolve({ data: null, error: { message: fail } }).then(ok, bad);
+        const rows = batch.map((id) => m.store.get(id)).filter(Boolean) as Array<Record<string, unknown>>;
+        const data = filters.some((f) => f.startsWith('like:sow_text'))
+          ? rows.filter((r) => r.shortDesc && r.longSow)
+          : rows.filter((r) => !r.shortDesc);
+        return Promise.resolve({ data, error: null }).then(ok, bad);
       };
       return q;
     },
@@ -69,6 +104,11 @@ beforeEach(() => {
   m.rowCounts.mockReset().mockResolvedValue(new Map());
   m.oppPages = [];
   m.oppCalls = [];
+  m.idRows = null;
+  m.idFailAtCall = -1;
+  m.store = new Map();
+  m.inCalls = [];
+  m.inFail = null;
 });
 
 describe('lastmod is a data date or nothing', () => {
@@ -209,17 +249,14 @@ describe('opportunity sitemap pagination (the 798 cap)', () => {
     notice_type: 'Solicitation', response_deadline: '2026-12-15T00:00:00Z',
     posted_date: '2026-10-01T00:00:00Z', seo_enriched_at: '2026-10-05T00:00:00Z', ...extra,
   });
-  const page = (from: number, n: number) => ({ data: Array.from({ length: n }, (_, k) => row(from + k)), error: null });
 
   it('reads past PostgREST’s 1,000-row clip and never selects the 20 KB text columns', async () => {
-    // description-qualified: 1000 + 1000 + 500 rows; sow-qualified: 0
-    m.oppPages = [page(0, 1000), { data: [], error: null }, page(1000, 1000), page(2000, 500)];
+    m.idRows = Array.from({ length: 2500 }, (_, i) => row(i));
     const rows = await getOpportunitySitemapEntries(NOW);
     expect(rows).toHaveLength(2500);
-    const ranges = m.oppCalls.map((c) => c.range[0]);
-    expect(ranges).toEqual(expect.arrayContaining([0, 1000, 2000]));
-    for (const c of m.oppCalls) {
-      const select = c.filters.find((f) => f.startsWith('select:'))!;
+    expect(m.oppCalls.length).toBeGreaterThan(2);
+    for (const c of [...m.oppCalls.map((x) => x.filters), ...m.inCalls.map((x) => x.filters)]) {
+      const select = c.find((f) => f.startsWith('select:'))!;
       expect(select).not.toMatch(/description|sow_text/);
     }
     expect(rows[0]).toEqual(expect.objectContaining({ status: 'open', lastModified: '2026-10-05' }));
@@ -228,24 +265,71 @@ describe('opportunity sitemap pagination (the 798 cap)', () => {
   it('runs the thin test in Postgres and excludes closed notices', async () => {
     m.oppPages = [
       { data: [row(1), row(2, { response_deadline: '2026-11-12T01:00:00Z' }), row(3, { notice_type: 'Award Notice', response_deadline: null })], error: null },
-      { data: [], error: null },
     ];
     const rows = await getOpportunitySitemapEntries(NOW);
     expect(rows.map((r) => r.status)).toEqual(['open', 'awarded']); // row 2 closed earlier today
-    const desc = m.oppCalls[0].filters.find((f) => f.startsWith('like:description'))!;
-    expect(desc).toBe(`like:description|${'_'.repeat(200)}*`);
+    expect(m.inCalls[0].filters).toContain(`like:description|${'_'.repeat(200)}*`);
   });
 
-  it('a short-description row qualifies only if sow_text alone clears the bar (a subset of the page rule)', () => {
+  it('a short-description row qualifies only if sow_text alone clears the bar (a subset of the page rule)', async () => {
     // The page's rule would accept 150 + 60; the sitemap's server-side test would not. Subset = safe.
     expect(isIndexableOpp({ title: 'Engineering services', description: 'x'.repeat(150), sow_text: 'y'.repeat(60) })).toBe(true);
-    const src = read('src/lib/seo/opportunities.ts');
-    expect(src).toContain(".not('description', 'like', atLeast(MIN_BODY)).like('sow_text', atLeast(MIN_BODY))");
+    m.idRows = [row(1), row(2, { shortDesc: true, longSow: true }), row(3, { shortDesc: true })];
+    const rows = await getOpportunitySitemapEntries(NOW);
+    expect(rows.map((r) => r.slug)).toEqual(['engineering-support-services-1-0001abcd', 'engineering-support-services-2-0002abcd']);
+    // The sow read asks only for ids the description read did not return.
+    const sow = m.inCalls.find((c) => c.filters.some((f) => f.startsWith('like:sow_text')))!;
+    expect(sow.filters).toContain(`like:sow_text|${'_'.repeat(200)}*`);
+    expect(sow.ids).toEqual([row(2).notice_id, row(3).notice_id]);
   });
 
-  it('throws on any read error instead of returning a partial list', async () => {
-    m.oppPages = [page(0, 1000), { data: null, error: { message: 'canceling statement due to statement timeout' } }];
-    await expect(getOpportunitySitemapEntries(NOW)).rejects.toThrow(/statement timeout/);
+  // Production 2026-12-21T15:24-15:28Z (after #3554, 250-row keyset pages): "(description) page 1/2/5/41:
+  // canceling statement due to statement timeout". Any page that applies the description LIKE to the
+  // whole candidate set can time out, however small its LIMIT. The id list is read without touching the
+  // long text; the LIKE then runs on at most a fixed batch of rows, each found by its unique notice_id.
+  it('reads the id list by keyset without the long-text filter, then tests ids in small batches', async () => {
+    const ids = Array.from({ length: 2345 }, (_, i) => `${((i * 7919) % 2345).toString(16).padStart(6, '0')}cafe`);
+    m.idRows = ids.map((id, i) => row(i, { notice_id: id, title: `Engineering support services ${id}` }));
+    const rows = await getOpportunitySitemapEntries(NOW);
+    const sorted = [...ids].sort();
+    expect(rows.map((r) => r.slug)).toEqual(sorted.map((id) => `engineering-support-services-${id}-${id.slice(-8)}`));
+    expect(m.oppCalls.length).toBeGreaterThan(2);
+    for (const c of m.oppCalls) {
+      expect(c.range[0]).toBe(0);
+      expect(c.filters).toContain('order:notice_id|[object Object]');
+      expect(c.filters.some((f) => /^like:(description|sow_text)/.test(f))).toBe(false);
+    }
+    expect(m.oppCalls[0].filters.some((f) => f.startsWith('gt:notice_id'))).toBe(false);
+    for (let k = 1; k < m.oppCalls.length; k++) {
+      const n = Number(m.oppCalls[k - 1].filters.find((f) => f.startsWith('limit:'))!.slice(6));
+      expect(m.oppCalls[k].filters).toContain(`gt:notice_id|${sorted[k * n - 1]}`);
+    }
+    for (const c of m.inCalls) expect(c.ids.length).toBeLessThanOrEqual(100);
+    expect(m.inCalls.flatMap((c) => (c.filters.some((f) => f.startsWith('like:description')) ? c.ids : []))).toEqual(sorted);
+  });
+
+  it('an id page that times out fails the family (503), never a partial list', async () => {
+    m.idRows = Array.from({ length: 3000 }, (_, i) => row(i));
+    m.idFailAtCall = 2;
+    await expect(getOpportunitySitemapEntries(NOW)).rejects.toThrow(/\(ids\) page 2: canceling statement due to statement timeout/);
+  });
+
+  it('a description batch that fails fails the family (503), never a partial list', async () => {
+    m.idRows = Array.from({ length: 300 }, (_, i) => row(i));
+    m.inFail = (f) => (f.some((x) => x.startsWith('like:description')) ? 'canceling statement due to statement timeout' : null);
+    await expect(getOpportunitySitemapEntries(NOW)).rejects.toThrow(/\(description\) batch 0: canceling statement due to statement timeout/);
+  });
+
+  // Production 2026-11-18 → 2026-12-13: "opportunity sitemap (sow) page 0: canceling statement
+  // due to statement timeout" turned the whole sitemap into a 503 (6 times in 24 h).
+  it('a sow-half failure still lists the description half and logs the gap (200, not 503)', async () => {
+    m.idRows = [row(0), row(1), row(2), row(3, { shortDesc: true, longSow: true })];
+    m.inFail = (f) => (f.some((x) => x.startsWith('like:sow_text')) ? 'canceling statement due to statement timeout' : null);
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const rows = await getOpportunitySitemapEntries(NOW);
+    expect(rows.map((r) => r.slug)).toEqual(['engineering-support-services-0-0000abcd', 'engineering-support-services-1-0001abcd', 'engineering-support-services-2-0002abcd']);
+    expect(err).toHaveBeenCalledWith(expect.stringMatching(/opportunity sitemap.*sow.*statement timeout/));
+    err.mockRestore();
   });
 });
 
@@ -353,12 +437,12 @@ describe('closed opportunities: honest label, own sitemap child', () => {
     expect(rows.every((r) => r.status === 'closed')).toBe(true);
     expect(rows[0].lastModified).toBe('2026-05-01');
 
-    // The window, the exclusions and the thin gate are all in the query, before the paging.
+    // The window and the exclusions are in the id query; the thin gate runs on the id batches.
     const f = m.oppCalls[0].filters;
     expect(f).toContain(`lt:response_deadline|${NOW.toISOString()}`);
     expect(f).toContain('gte:response_deadline|2024-11-12T12:00:00.000Z');
     expect(f).toContain('or:notice_type.is.null,notice_type.not.ilike.*award*');
-    expect(f).toContain(`like:description|${'_'.repeat(200)}*`);
+    expect(m.inCalls[0].filters).toContain(`like:description|${'_'.repeat(200)}*`);
     expect(f.some((x) => x.startsWith('eq:active'))).toBe(false); // archived rows render too
   });
 

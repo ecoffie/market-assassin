@@ -14,6 +14,7 @@
  */
 import { BigQuery, type BigQueryOptions } from '@google-cloud/bigquery';
 import { assertLiveBigQueryAllowed } from './guard';
+import { GcpSaJsonParseError } from './credential-error';
 
 const PROJECT_ID = 'market-assasin';
 const DATASET = 'usaspending';
@@ -89,18 +90,23 @@ function parseSaJson(raw: string): Record<string, unknown> {
   //   3. JSON with escaped \n that need converting to real newlines
   //      (Vercel sometimes does this with multi-line PEM keys)
   const trimmed = raw.trim();
-  if (trimmed.startsWith('{')) {
-    // Try direct first, fall back to \n unescape for the private_key field
-    try {
-      return JSON.parse(trimmed);
-    } catch {
-      // Vercel can double-escape \n inside private_key
-      return JSON.parse(trimmed.replace(/\\n/g, '\n'));
+  try {
+    if (trimmed.startsWith('{')) {
+      // Try direct first, fall back to \n unescape for the private_key field
+      try {
+        return JSON.parse(trimmed);
+      } catch {
+        // Vercel can double-escape \n inside private_key
+        return JSON.parse(trimmed.replace(/\\n/g, '\n'));
+      }
     }
+    // Assume base64
+    const decoded = Buffer.from(trimmed, 'base64').toString('utf8');
+    return JSON.parse(decoded);
+  } catch {
+    // Never forward V8's JSON.parse message: it quotes the env value (the secret).
+    throw new GcpSaJsonParseError();
   }
-  // Assume base64
-  const decoded = Buffer.from(trimmed, 'base64').toString('utf8');
-  return JSON.parse(decoded);
 }
 
 // Returns the client_email of the service account the BQ client is
@@ -223,6 +229,12 @@ export const BQ_TABLES = {
   // the whole 63M-row table — these clustered-by-key tables scan ~MB instead.
   piidLookup: `\`${PROJECT_ID}.${DATASET}.piid_lookup\``,
   awardDetailLookup: `\`${PROJECT_ID}.${DATASET}.award_detail_lookup\``,
+  // Congressional district profile (tasks/district-profile/). award_district_facts holds the
+  // districts and business-type facts per transaction; district_annual / district_top are the
+  // clustered rollups the profile reads at request time (~MB per district).
+  awardDistrictFacts: `\`${PROJECT_ID}.${DATASET}.award_district_facts\``,
+  districtAnnual: `\`${PROJECT_ID}.${DATASET}.district_annual\``,
+  districtTop: `\`${PROJECT_ID}.${DATASET}.district_top\``,
 } as const;
 
 export interface BqQueryParams {

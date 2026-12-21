@@ -1,0 +1,11 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "SupplyCore Inc. | $80,000,000 maximum | 2026-11-02 | https://www.war.gov/News/Contracts/Contract/Article/4639373/contracts-for-nov-2-2026/ ([hstoday.us](https://www.hstoday.us/industry/industry-news/department-of-war-contracts-for-november-2-2026/?utm_source=openai))",
+ "cost_usd": 0.04668725,
+ "seconds": 10.237,
+ "error": null
+}

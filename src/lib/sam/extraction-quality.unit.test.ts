@@ -10,7 +10,7 @@
  * (notice d441cf3c3ee048548057c9fd52499db9), 2026-09-22.
  */
 import { describe, it, expect } from 'vitest';
-import { classifyExtraction, isPdfPortfolioStub, isMojibake, readableRatio, hasSymbolEncodedBody, MIN_READABLE_RATIO } from './extraction-quality';
+import { classifyExtraction, isPdfPortfolioStub, isMojibake, readableRatio, hasSymbolEncodedBody, hasNoTextLayer, MIN_READABLE_RATIO } from './extraction-quality';
 
 // Attachment C - DLA Energy CQAP.pdf: 1,796,570 bytes on disk → 128 chars.
 const PORTFOLIO_STUB =
@@ -113,5 +113,28 @@ describe('unreadable encoding', () => {
 
   it('short text is NOT judged — a label is not evidence of an encoding failure', () => {
     expect(isMojibake('\u0001\u0002\u0003')).toBe(false);
+  });
+});
+
+describe('no text layer: scanned or image-only PDFs (HF study P5b, 16 of 20 failing SAM PDFs)', () => {
+  it('a PDF with pages and no text is no_text_layer, not ok', () => {
+    expect(classifyExtraction('', 3)).toBe('no_text_layer');
+    expect(classifyExtraction('\n\f\n  \f', 10)).toBe('no_text_layer');
+  });
+  it('a scan with only a printed header or date stamp is still no_text_layer', () => {
+    expect(classifyExtraction('Page 1 of 5 11/10/26 SOLICITATION', 5)).toBe('no_text_layer');
+  });
+  it('a short real text page is ok', () => {
+    const page = 'The contractor shall provide janitorial services at Building 12 in accordance with the PWS. '.repeat(3);
+    expect(hasNoTextLayer(page, 1)).toBe(false);
+    expect(classifyExtraction(page, 1)).toBe('ok');
+  });
+  it('without a page count (DOCX, XLSX, unknown) the check never fires', () => {
+    expect(classifyExtraction('Short note.')).toBe('ok');
+    expect(classifyExtraction('Short note.', null)).toBe('ok');
+    expect(classifyExtraction('Short note.', 0)).toBe('ok');
+  });
+  it('a portfolio cover sheet stays container_stub', () => {
+    expect(classifyExtraction(PORTFOLIO_STUB, 1)).toBe('container_stub');
   });
 });

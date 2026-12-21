@@ -8,8 +8,12 @@
  *   - Eric-only is the label `eric-only` or ERIC_ONLY_PATHS (product direction). Destructive prod-data work uses the
  *     same label, or a path Eric adds to ERIC_ONLY_PATHS.
  *
- * A PR is HIGH when any file is HIGH (Codex review and Eric's owner approval). Eric-only needs Eric's owner approval
- * and not the Codex review. A HIGH file plus the eric-only label stays HIGH, so the Codex review is not dropped.
+ * A PR is HIGH when any file is HIGH. The merge-gate check (merge-gate.ts) then needs PASS verdicts from two model
+ * families; Eric's approval is his "merge N" in chat, not a GitHub check. Eric-only has no review requirement in the
+ * gate. A HIGH file plus the eric-only label stays HIGH, so the family review is not dropped.
+ *
+ * `needsOwner` / `needsCodex` are kept for Orbital (a dashboard): needsOwner means Eric decides, needsCodex means the
+ * HIGH review applies. The gate itself no longer reads either as a GitHub check.
  */
 
 import { classifyFile, type ChangedFile, type RiskTier } from './risk-tier';

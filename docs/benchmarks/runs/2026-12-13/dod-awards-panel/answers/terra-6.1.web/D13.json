@@ -1,0 +1,11 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Lockheed Martin Corp. | $88,560,319 | 2026-10-26 | https://www.awardtape.com/awards/n6600127d0006/ ([awardtape.com](https://www.awardtape.com/awards/n6600127d0006/?utm_source=openai))",
+ "cost_usd": 0.05860425,
+ "seconds": 10.57,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D44",
+ "piid": "W912EP27FA003",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Parsons Government Services Inc. | 45728493 | 2026-11-19 | https://www.war.gov/News/Contracts/Contract/Article/4653606/contracts-for-nov-19-2026/",
+ "cost_usd": 0.469498,
+ "seconds": 16.627,
+ "error": null
+}

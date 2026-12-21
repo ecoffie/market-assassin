@@ -1,0 +1,13 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Department of Defense (U.S. Air Force) contract **FA812127DB001** was won by **Liburdi Turbine Services, LLC** for **$9,267,777.23** (approximately $9.3 million) [matchawards.com](https://matchawards.com/dept_of_defense/posts/117754707192531198) [highergov.com](https://www.highergov.com/news/liburdi-turbine-services-wins-9-million-air-force-6502869/).\n\nAdditional contract details include:\n* **Scope:** Repair of TF33 1st stage turbine nozzle vanes [matchawards.com](https://matchawards.com/dept_of_defense/posts/117754707192531198).\n* **Contract Type:** Indefinite-delivery/indefinite-quantity (IDIQ) with firm-fixed pricing, meaning the $9.3 million represents the contract ceiling (with $500 obligated at the time of award) [highergov.com](https://www.highergov.com/news/liburdi-turbine-services-wins-9-million-air-force-6502869/).\n* **Award Date:** December 8, 2026 [avocolab.com](https://www.avocolab.com/government-contracts/a69530f2d9a74146b36e908aca754180) [fedops.com](https://fedops.com/opportunities/a69530f2d9a74146b36e908aca754180).",
+ "extracted": "Liburdi Turbine Services, LLC | $9,267,777.23 | 2026-12-08 | https://matchawards.com/dept_of_defense/posts/117754707192531198",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0170626,
+ "seconds": 17.114,
+ "error": null
+}

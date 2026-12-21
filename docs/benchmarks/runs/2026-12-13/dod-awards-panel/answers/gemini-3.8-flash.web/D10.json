@@ -1,0 +1,13 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Core Services Group Inc. | $23,873,454 | 2026-10-15 | [awardtape.com](https://awardtape.com/awards/n0018927dw001/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.011731,
+ "seconds": 6.742,
+ "error": null
+}

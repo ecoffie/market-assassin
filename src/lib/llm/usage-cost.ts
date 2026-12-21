@@ -114,6 +114,11 @@ export function costOf(model: string | undefined, usage: TokenUsage | undefined)
   return Number((pIn + pOut).toFixed(5));
 }
 
+/** True when the usage reports at least one prompt or completion token. Zero tokens means nothing was measured. */
+export function hasTokens(u: TokenUsage | undefined): u is TokenUsage {
+  return !!u && ((u.prompt_tokens || 0) + (u.completion_tokens || 0)) > 0;
+}
+
 function sb() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 }
@@ -122,9 +127,10 @@ function sb() {
 export function usageRow(params: RecordLlmUsageParams): { legacy: Record<string, unknown>; extended: Record<string, unknown> } {
   // Normalized here too, so a caller that passes a provider's raw usage object still logs it correctly.
   const u = normalizeUsage(params.usage);
-  // A provider-reported or per-unit cost wins; else the token price; an unpriced model is NULL (unknown), never $0.
-  const cost = params.costUsd != null && Number.isFinite(params.costUsd) ? Number(params.costUsd.toFixed(5))
-    : isPriced(params.model) ? costOf(params.model, u) : null;
+  // A provider-reported or per-unit cost wins; else the token price. Unknown is NULL, never $0: an unpriced model,
+  // missing usage, and a zero-token usage object all log NULL because nothing was measured.
+  const cost = params.costUsd != null && Number.isFinite(params.costUsd) && params.costUsd >= 0 ? Number(params.costUsd.toFixed(5))
+    : isPriced(params.model) && hasTokens(u) ? costOf(params.model, u) : null;
   const legacy = {
     user_email: params.userEmail || null,
     tool: params.tool,
@@ -136,7 +142,7 @@ export function usageRow(params: RecordLlmUsageParams): { legacy: Record<string,
     cost_usd: cost,
   };
   // New columns (20261204_llm_usage_cache_reasoning_tokens.sql). null = the provider did not report it.
-  const extended = {
+  const extended: Record<string, unknown> = {
     ...legacy,
     cached_input_tokens: u?.cached_input_tokens ?? null,
     cache_write_tokens: u?.cache_write_tokens ?? null,
@@ -144,6 +150,12 @@ export function usageRow(params: RecordLlmUsageParams): { legacy: Record<string,
     billed_units: params.billedUnits ?? null,
     billed_unit: params.billedUnit ?? null,
   };
+  // Eval columns (20261220_llm_usage_eval_fixture.sql): only included on eval calls so normal chat rows never hit
+  // missing-column fallback before the migration is applied.
+  if (params.fixtureId !== undefined || params.evalPass !== undefined) {
+    extended.fixture_id = params.fixtureId ?? null;
+    extended.eval_pass = params.evalPass ?? null;
+  }
   return { legacy, extended };
 }
 
@@ -160,6 +172,10 @@ export type RecordLlmUsageParams = {
   /** The non-token billing quantity and its unit, e.g. 42.5 'audio_second' or 1 'request'. */
   billedUnits?: number;
   billedUnit?: string;
+  /** Frozen eval fixture id (notice_verify, etc.), stored on the same llm_usage_log row as cost_usd. */
+  fixtureId?: string | null;
+  /** Deterministic checker pass/fail for an eval call, stored on the same llm_usage_log row. */
+  evalPass?: boolean | null;
 };
 
 /** A PostgREST error that means "this column is not in the table yet" (the migration is not applied). */
@@ -178,7 +194,17 @@ export async function recordLlmUsage(params: RecordLlmUsageParams, db: () => Ret
     const { legacy, extended } = usageRow(params);
     const client = db();
     const r = await client.from('llm_usage_log').insert(extended);
-    if (r?.error && isMissingColumn(r.error)) await client.from('llm_usage_log').insert(legacy);
+    if (r?.error && isMissingColumn(r.error)) {
+      if ('fixture_id' in extended || 'eval_pass' in extended) {
+        const withoutEval = { ...extended };
+        delete withoutEval.fixture_id;
+        delete withoutEval.eval_pass;
+        const r2 = await client.from('llm_usage_log').insert(withoutEval);
+        if (r2?.error && isMissingColumn(r2.error)) await client.from('llm_usage_log').insert(legacy);
+      } else {
+        await client.from('llm_usage_log').insert(legacy);
+      }
+    }
   } catch { /* telemetry must never break the request */ }
 }
 

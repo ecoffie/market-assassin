@@ -1,0 +1,13 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Core Services Group Inc | 263,855,666 | 2026-10-16 | [hillsignal.com](https://www.hillsignal.com/sam-notice/59d7204d-a310-43c5-9295-846048bfbac7)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0129025,
+ "seconds": 1.459,
+ "error": null
+}

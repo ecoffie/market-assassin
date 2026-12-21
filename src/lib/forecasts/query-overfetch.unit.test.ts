@@ -31,7 +31,7 @@ describe('past-fiscal-year exclusion', () => {
     // The in-memory pass alone starves agencies whose corpus is mostly
     // historical, because OVERFETCH truncates before the filter sees the rows.
     const beforeFetch = SRC.slice(0, SRC.indexOf('const OVERFETCH'));
-    expect(beforeFetch).toContain('input.includePast');
+    expect(beforeFetch).toContain('pastFiscalYearsIncluded(input)');
     expect(beforeFetch).toMatch(/fiscal_year\.is\.null/);
   });
 
@@ -53,7 +53,7 @@ describe('past-fiscal-year exclusion', () => {
     // Assert the STRUCTURE (guard opens before the clause), not proximity — the
     // explanatory comment sits between them, so a character-window check is
     // brittle and fails on a doc edit rather than a behaviour change.
-    const guardIdx = SRC.indexOf('if (!input.includePast)');
+    const guardIdx = SRC.indexOf('if (!includePast)');
     const clauseIdx = SRC.indexOf('fiscal_year.is.null');
     expect(guardIdx, 'includePast guard must exist').toBeGreaterThan(-1);
     expect(guardIdx).toBeLessThan(clauseIdx);

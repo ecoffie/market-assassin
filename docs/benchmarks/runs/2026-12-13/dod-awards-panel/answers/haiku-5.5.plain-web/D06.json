@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't confirm the winner or the dollar amount for this contract. Your number is almost certainly FA8307-26-F-B099 (the usual dashed format of FA830726FB099). The Department of War's contract announcements list it with the Air Force Life Cycle Management Center, Joint Base San Antonio, Texas, is the contracting activity, in the Contracts for Oct. 7, 2026 announcement on war.gov. The snippets I could access didn't include the awardee or value.\n\nTrade publications repeated the contract number in a contract-briefs roundup, but the awardee there is not clearly tied to it. In that roundup, the FA8307-26-F-B099 line sits right before an unrelated Navy award, and the Air Force award that appears in the same roundup is FCN Inc., Rockville, Maryland, has been awarded a $29,690,466 firm-fixed-price contract for Palo Alto Cortex Extended Security Orchestration, Automation, and Response (XSOAR) Platform sustainment renewal. That contract number's placement in the text suggests it belongs to a different entry, so I wouldn't attribute the FCN award to FA8307-26-F-B099 without confirmation.\n\nTo verify, check the full war.gov announcement for October 7, 2026, or search the contract number in SAM.gov's contract award data or USAspending.gov, which list the awardee and obligated amount.",
+ "extracted": "UNKNOWN | UNKNOWN | 2026-10-07 | war.gov",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.034215300000000004,
+ "seconds": 14.68,
+ "error": null
+}

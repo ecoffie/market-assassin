@@ -1,0 +1,13 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Vigor Marine LLC won the Department of Defense (DoD) contract N0002427C4414 for $222,483,603. The contract is a firm-fixed-price action for the maintenance, modernization, and repair of USS Gridley (DDG 101) during the Fiscal Year 2027 Depot Modernization Period (DMP) [primerfp.com](https://primerfp.com/intel/awards/2026-11-06/piid%3AN0002427C4414).",
+ "extracted": "Vigor Marine LLC | 222483603 | UNKNOWN | https://primerfp.com/intel/awards/2026-11-06/piid%3AN0002427C4414",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.007935,
+ "seconds": 3.208,
+ "error": null
+}

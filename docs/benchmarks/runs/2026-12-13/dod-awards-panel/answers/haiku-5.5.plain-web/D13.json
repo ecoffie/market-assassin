@@ -1,0 +1,13 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "The contract is most likely **Systems Planning and Analysis**, for about **$36.8 million**, but my search results only support this through an article headline, so treat it as unconfirmed.\n\n- **Contract identity:** The number you gave is the same as N66001-27-D-0006, written without hyphens. The Department of War's October 26, 2026 contract announcement lists Naval Information Warfare Center Pacific, San Diego, California, is the contracting activity (N66001-27-D-0006).\n- **Winner and amount:** ClearanceJobs ran a story dated October 26, 2026, headlined \"Systems Planning and Analysis Wins $36.8M Navy Trident II Missile Support Contract,\" and it cites the same contract activity. The search snippet did not include the body text naming the awardee, so I could not verify the details beyond the headline.\n\nTo confirm, check the full war.gov announcement for October 26, 2026, or search for N66001-27-D-0006 in SAM.gov's contract award search, which replaced FPDS.",
+ "extracted": "Systems Planning and Analysis | $36.8 million | 2026-10-26 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0226165,
+ "seconds": 7.723,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-memory",
+ "answer": "I can try to help you with that. The contract information you are asking about is related to a Department of Defense (DoD) contract with the identifier FA282327D0002.\n\nTo get the most accurate and up-to-date information, I recommend checking the official government contract database, such as the Federal Procurement Data System (FPDS) or the USASpending.gov website. These resources provide detailed information on government contracts, including contract awards, modifications, and the contractors who have been awarded contracts.\n\nIf you are unable to find the information through these channels, you might also consider reaching out directly to the relevant government agency or department for more information.\n\nThat being said, I can suggest some possible steps to find the information you're looking for:\n\n1. Visit the FPDS website (https://www.fpds.gov/) and search for contract FA282327D0002.\n2. Check the USASpending.gov website (https://www.usaspending.gov/) for information on the contract.\n\nBy following these steps, you should be able to find the details of the contract, including the awardee and the contract value.\n\nIf you have any more specific details or need further assistance, feel free to ask.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00032020000000000003,
+ "seconds": 5.317,
+ "error": null
+}

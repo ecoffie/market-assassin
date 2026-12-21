@@ -1,0 +1,13 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or amount from the information available to me. You can search **SPE2DP27D0001** on [USAspending.gov](https://www.usaspending.gov/search) for the recipient and award value.\n\nIt’s an indefinite-delivery contract, so the contract ceiling may differ from the amount actually obligated.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | https://www.usaspending.gov/search",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0023347000000000003,
+ "seconds": 11.211,
+ "error": null
+}

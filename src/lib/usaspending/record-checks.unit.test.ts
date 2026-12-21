@@ -73,6 +73,10 @@ describe('placeholders', () => {
     expect(isMaskedRecipient('MISCELLANEOUS FOREIGN AWARDEES')).toBe(true);
     expect(isMaskedRecipient('GPC FOREIGN CONTRACTOR CONSOLIDATED REPORTING')).toBe(true);
     expect(isMaskedRecipient('CONSOLIDATED SAFETY SERVICES INCORPORATED')).toBe(false);
+    // #3518: USAspending's withheld-foreign-vendor placeholder ranked as a competitor on the Army 484230 report.
+    expect(isMaskedRecipient('FOREIGN AWARDEES (UNDISCLOSED)')).toBe(true);
+    expect(isMaskedRecipient('MULTIPLE RECIPIENTS (UNDISCLOSED)')).toBe(true);
+    expect(isMaskedRecipient('FOREIGN TRADE SERVICES LLC')).toBe(false);
     expect(checkAwardRecord({ ...base, recipientName: 'MISCELLANEOUS FOREIGN AWARDEES' }).issues[0]).toMatchObject({ field: 'recipient', status: 'masked' });
   });
   it('treats 999-style offer counts as filler: unknown, never a count', () => {
@@ -97,7 +101,10 @@ describe('what was checked', () => {
     const note = recordChecksNote(c);
     expect(note).toMatch(/1 problem found/);
     expect(note).toMatch(/NOT verified: obligated/);
-    expect(recordChecksNote(checkAwardRecord(base))).toMatch(/No conflicts found/);
+    const cleanNote = recordChecksNote(checkAwardRecord(base));
+    expect(cleanNote).toMatch(/compared .* against the rest of the record; no conflict was found between them/i);
+    expect(cleanNote).toMatch(/does not show the codes, place, or dates are right for the work described/i);
+    expect(cleanNote).not.toMatch(/no conflicts found|no problems/i);
   });
 });
 
@@ -116,7 +123,10 @@ describe('fields the record does not report are not_checked, never checked-clean
     const c = checkAwardRecord({ ...base, pscCode: 'R408', naicsCode: '541611', description: 'PROGRAM SUPPORT' });
     expect(c.checked).toEqual(['naics', 'psc', 'place_of_performance', 'recipient', 'number_of_offers']);
     expect(c.not_checked).toEqual([]);
-    expect(recordChecksNote(c)).toMatch(/No conflicts found in the checked fields/);
+    const cleanNote = recordChecksNote(c);
+    expect(cleanNote).toMatch(/Mindy compared naics, psc, place_of_performance, recipient, number_of_offers against the rest of the record; no conflict was found between them\./);
+    expect(cleanNote).toMatch(/This does not show the codes, place, or dates are right for the work described\./);
+    expect(cleanNote).not.toMatch(/no conflicts found|no problems/i);
   });
   it('keeps PSC and NAICS under not_checked when the work description is missing', () => {
     const c = checkAwardRecord({ ...base, pscCode: 'S112', naicsCode: '221122', description: '' });

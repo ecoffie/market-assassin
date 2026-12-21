@@ -1,0 +1,13 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify a winner or award amount for **W912P8-27-C-A003**. The identifier appears to be for an FY2027 contract, so it may be a planned action or a typo. If you share the notice or source where you found it, I can help check the details.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0005933000000000001,
+ "seconds": 9.115,
+ "error": null
+}

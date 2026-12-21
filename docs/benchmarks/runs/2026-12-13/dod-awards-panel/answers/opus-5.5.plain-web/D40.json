@@ -1,0 +1,13 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "The contract went to a company called North Star, based in Anchorage, Alaska. Its base value is $17,473,109.\n\n- **Winner:** HigherGov reports the winner as North Star, describing it as an Alaska stevedoring contract from USTRANSCOM. In the official announcement, the text before the contract number reads \"Stevedoring and Related Terminal Services, Anchorage, Alaska (HTC71127DE116)\", but the excerpts I found seem to cut off the start of the company's full name. This is probably North Star Terminal & Stevedoring Co., but I couldn't confirm that exact legal name.\n- **Value:** It's a $17,473,109 indefinite-delivery/indefinite-quantity contract that provides services throughout various ports in Alaska, in connection with the import and export of Defense Transportation System sponsored and non-sponsored cargo. The contract has a total cumulative face value of $21,841,386.\n- **Period of performance:** From Nov. 15, 2026, through May 14, 2031.\n- **Competition:** One offer was received.\n- **Funding and contracting office:** Fiscal 2027 Transportation working capital funds are being obligated at the time of award. Transportation Command Directorate of Acquisition, Scott Air Force Base, Illinois, is the contracting activity.\n- **Dates:** The contract was awarded on Nov. 12, 2026, and announced on Nov. 16, 2026.",
+ "extracted": "North Star | $17,473,109 | 2026-11-12 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0659765,
+ "seconds": 11.34,
+ "error": null
+}

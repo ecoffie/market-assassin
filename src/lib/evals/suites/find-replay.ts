@@ -10,6 +10,7 @@
  *
  * No hosted MCP call and no credits. Without --snapshot every case is ungraded.
  */
+import { withoutDemandLogging } from '@/lib/coverage/log-gap';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
@@ -58,7 +59,8 @@ export function findReplaySuite(find?: Find): Suite<EvalCase & { input: FindOppo
       // Same retry rule as the replay script: a transient failure is retried, a persistent one is kept as behaviour.
       let now: Normalized = {};
       for (let attempt = 0; attempt < 3; attempt++) {
-        try { now = normalizeFindResult(await run(c.input)); } catch (e) { now = { thrown: (e as Error).message }; }
+        // An eval replay is not customer demand: keep it out of the coverage gap log (docs/PLAN-data-coverage-loop.md §5b).
+        try { now = normalizeFindResult(await withoutDemandLogging(() => run(c.input))); } catch (e) { now = { thrown: (e as Error).message }; }
         const failed = now.thrown || Object.values(now.horizons ?? {}).some((h) => h.error === 'query_failed');
         if (!failed) break;
       }

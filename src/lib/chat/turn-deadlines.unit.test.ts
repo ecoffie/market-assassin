@@ -13,9 +13,10 @@ describe('chatDeadlines', () => {
     expect(d.toolMsFromEnv).toBe(false);
   });
   it('can lower each value from the environment, but never raise the turn deadline past the default', () => {
-    const d = chatDeadlines({ CHAT_TOOL_TIMEOUT_MS: '100', CHAT_TURN_DEADLINE_MS: '9999999' });
+    const d = chatDeadlines({ CHAT_TOOL_TIMEOUT_MS: '100', CHAT_TURN_DEADLINE_MS: '9999999', CHAT_SSE_HEARTBEAT_MS: '2500' });
     expect(d.toolMs).toBe(100);
     expect(d.turnMs).toBe(DEFAULT_CHAT_DEADLINES.turnMs);
+    expect(d.sseHeartbeatMs).toBe(2500);
   });
   it('the watchdog fires before the route maxDuration, and the route declares that maxDuration', () => {
     expect(DEFAULT_CHAT_DEADLINES.turnMs).toBeLessThan(CHAT_ROUTE_MAX_DURATION_S * 1000);

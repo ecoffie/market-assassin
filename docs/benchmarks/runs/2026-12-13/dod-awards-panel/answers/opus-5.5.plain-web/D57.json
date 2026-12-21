@@ -1,0 +1,13 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "MilSup LLC of Las Vegas, Nevada won contract FA5004-27-D-0002. It's worth up to $25 million, but that's a ceiling, not money already paid out.\n\n**Award details:**\n- **Amount:** A maximum $25,000,000 indefinite-delivery/indefinite-quantity contract for Range Training Officer and tactical training support. At award, fiscal 2027 operation and maintenance funds in the amount of $15,000 are being obligated.\n- **What it covers:** Range Training Officer support, threat emulation, and a pre-existing commercial-type software application for real-time air-to-surface weapons validation supporting joint large-force exercises. These include RED FLAG-Alaska and Northern Edge, within the Joint Pacific Alaska Range Complex (JPARC) at Eielson Air Force Base, Alaska, and contingency training operations at Nellis Air Force Base, Nevada.\n- **Duration:** The ordering period spans five (5) years from December 1, 2026 through November 30, 2031.\n- **Competition:** Three offers were received. It was a 100% Small Business Set-Aside.\n- **Contracting activity:** The 354th Contracting Squadron, Eielson AFB, Alaska.\n\nThe award was announced in the Department of War's contract list for December 1, 2026.",
+ "extracted": "MilSup LLC | $25,000,000 | 2026-12-01 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.2566462,
+ "seconds": 13.935,
+ "error": null
+}

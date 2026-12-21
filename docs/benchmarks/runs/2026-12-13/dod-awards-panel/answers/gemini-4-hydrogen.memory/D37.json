@@ -1,0 +1,13 @@
+{
+ "id": "D37",
+ "piid": "SPE1C127D0003",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0029385,
+ "seconds": 9.231,
+ "error": null
+}

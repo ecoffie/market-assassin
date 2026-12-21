@@ -156,6 +156,27 @@ Reading it honestly:
   description words.
 Scorer: `score-checks-by-rule.mts --sets fresh-v3,heldout,t3,fresh [--checks <old file>]`.
 
+#### Independent label audit and re-score (2026-12-14)
+
+Both fresh label sets were written by Claude models, so Antigravity (Gemini, a non-Claude model) relabelled all 153 records blind
+from the record alone, then compared (`docs/benchmarks/runs/2026-12-14/record-label-audit/`, branch `agy/record-label-audit`
+at `dd619eac4`). Agreement where both scored the record: fresh 73/74, fresh v3 61/64. The audit calls the DLA frozen beef coded
+311991 an error (perishable prepared food vs boxed meat cuts, 311612), consistent with how fresh already labelled the same pattern.
+
+Re-score with `score-checks-by-rule.mts --sets fresh,fresh-v3`, the original labels and the audited labels, each version
+(v1 = `2baab25f3^`, v2 = `2baab25f3`, v3 = `53d4b3ab0`). The original-label rows reproduce the tables above exactly.
+
+| Checks | Fresh, original | Fresh, audited | **Fresh v3, original** | **Fresh v3, audited** |
+|---|---|---|---|---|
+| v1 | 15/27 · 5/51 | 13/30 · 6/51 | 3/10 · 0/54 | 3/13 · 0/52 |
+| v2 | 20/27 · 3/51 | 18/30 · 4/51 | 4/10 · 2/54 | 6/13 · 0/52 |
+| v3 (main) | 20/27 · 0/51 (tuned) | 18/30 · 1/51 | 4/10 · 2/54 | **6/13 · 0/52** |
+
+Reading it: on the unseen set, v3 catches 6 of 13 audited errors with no false alarms. The audit adds errors the checks don't
+look for (a start date a year early, aircraft manuals under a software code), so recall stays the gap: most errors in a fresh
+draw are still unflagged. Fresh is seen (v3 was tuned on it), so its column is not a score. Audited label files used for this
+re-score were built from the audit's blind labels only (error, clean, uncertain = excluded), not adjudicated.
+
 #### Sized option (not built): a part-number / item-name reference for wrong codes with no telltale word (2026-12-11)
 
 Read-only sizing, public data only. Pending review; this is not a build.
@@ -177,6 +198,32 @@ Read-only sizing, public data only. Pending review; this is not a build.
   rare-pair rule offline on held-out, fresh and fresh v3 at 12 thresholds, beside the current checks. An unseen PSC is unknown,
   never an alarm. Pick the threshold on held-out + fresh, and report fresh v3 at it as the unseen score. Waiting for an
   executor with BigQuery; low priority behind B2.
+
+#### Code-pair check, scored (2026-12-14): gate not met, not built
+
+The parked sizing above was run. `pair-counts.sql` (read-only BigQuery, FY2021-25 contracts, award grain; Eric's local
+session, `mindy-bq-reader`, 3.96 GB billed) gave 97,771 NAICS/PSC pairs (`docs/benchmarks/runs/2026-12-14/record-pair-counts/`,
+branch `agy/record-pair-counts` at `b4da6475f`). `cooccur/score-rare-pairs.mts` scored the rare-pair rule at 12 thresholds.
+
+The frozen rule picks the threshold on held-out + fresh only. There the rule adds almost nothing beyond the current checks:
+
+| Set (original labels) | Code errors the current checks catch | Best new catches from the rule | False alarms at those thresholds |
+|---|---|---|---|
+| Held-out (148) | 22/25 | +1 (share 0.005-0.02, seen at most 25 times) | 8/114 |
+| Fresh (78) | 16/22 | +0 at every threshold | 1/51 |
+
+One extra catch for 9 false alarms is not a gain, so the rule is **not built** and step 4 of the B4 plan is dropped. The unseen set
+(fresh v3) looks better at some thresholds (+2 new catches, 0 false alarms at share 0.01, seen at most 5 times; the same under
+the audited labels, 3/12 · 0/52), but choosing a threshold there would tune on the test, so it is not a result. Under the audited
+labels, fresh shows +0 new catches at every threshold. A pair count alone does not separate wrong codes from rare-but-right
+ones; a future attempt needs another signal (the description) beside it.
+#### Fresh v4 head-to-head: Mindy vs plain Haiku (2026-12-14) — FAIL on the pre-registered mark
+
+New FY2026 draw (153 records: 3 the checks flag + 150 random of 872), labelled blind by Antigravity (23 errors, 125 clean, 5
+excluded). Pass mark frozen before any model call: the Mindy arm (checks OR Haiku given Mindy's award record) must catch more
+errors than plain Haiku with no more false alarms. Result: 19/23 vs 20/23 caught, 14/125 vs 27/125 false alarms: **FAIL**. Mindy's
+data halved Haiku's false alarms for one fewer catch (58% of its flags were errors vs 43%), reported as an observation only. Rule
+checks alone: 3/23, 0 false. $0.19 spent. Record: `docs/benchmarks/runs/2026-12-14/fresh-v4/results.md`.
 
 ### T4 Incumbent retention — design (2026-12-06)
 
@@ -385,12 +432,47 @@ the research method, the minimum evidence and the completion check. Pilot only: 
 - war.gov pages refuse automated requests: never evade. DoD daily contract announcements come by email subscription
   (PR #3056). GAO is never scraped.
 
+### T4 facts frozen at the prediction date: rerun on both case sets (2026-12-15)
+
+A post-merge review of #3189 found that T4's facts came from the CURRENT award record (latest end date, latest value
+with options, latest transaction's competition fields), while the prompt says the record is "as it stood about six
+months before the contract ended". A contract extended after that date therefore showed its extension to the models and
+to the no-model baseline. `scripts/incumbent-eval/build-asof.mts` now downloads each scored award's public USAspending
+transaction file and rebuilds the record from the transactions signed on or before (final end date - 182 days); value
+with all options, competition, offers and set-aside come from the base award, as the prompt says. How much changed: the
+end date differs from the snapshot in **53 of 109** original cases and **25 of 58** post-cutoff cases (value in 66 and
+45). No contract was awarded inside the six-month window. One post-cutoff follow-on was signed before the as-of date (57 were not); for the 109 original cases it is unknown, because those labels carry no follow-on signing date.
+
+The same 9 models plus the no-model baseline were rerun on both sets (no new models). Spend: OpenRouter key usage
+502.44 -> 507.29 = **$4.85** (budgets $6 and $4 run side by side; each runner counted the other's spend). Cost "—" in
+the archive tables is unknown, not $0. Outputs: `docs/benchmarks/runs/2026-12-15/incumbent-asof/{t4,post}/`.
+
+| System | Original T4 n=109, snapshot -> **as-of** | Post-cutoff n=58, snapshot (v3) -> **as-of** |
+|---|---|---|
+| Gemini 4 Neon | 0.84 -> **0.81** (0.72-0.89) | 0.78 -> **0.78** (0.64-0.91) |
+| GPT-6.1 Terra (Low) | 0.77 -> **0.79** (0.70-0.87) | 0.75 -> **0.78** (0.62-0.91) |
+| GPT-6 Luna (Xhigh) | 0.75 -> **0.75** (0.65-0.85) | 0.79 -> **0.83** (0.68-0.95) |
+| GLM 5.3 | 0.73 -> **0.77** (0.68-0.86) | 0.72 -> **0.72** (0.54-0.87) |
+| MiMo-V2.6-Flash | 0.71 -> **0.73** (0.63-0.82) | 0.71 -> **0.63** (0.46-0.77) |
+| Claude Haiku 5.5 (Medium) | 0.62 -> **0.68** (0.58-0.77) | 0.69 -> **0.68** (0.50-0.83) |
+| Claude Sonnet 5.5 (Medium) | 0.73 -> **0.66** (0.55-0.77) | 0.73 -> **0.70** (0.54-0.87) |
+| DeepSeek V4 Pro | 0.73 -> **0.57** (0.45-0.68) | 0.64 -> **0.67** (0.48-0.82) |
+| Record numbers only (no model) | 0.79 -> **0.80** (0.71-0.88) | 0.63 -> **0.63** (0.43-0.80) |
+| GPT-4o mini | 0.47 -> **0.46** (0.41-0.50) | 0.46 -> **0.52** (0.42-0.64) |
+
+Reading: the leak did not drive the results. The no-model baseline is unchanged (0.79 -> 0.80), so its strength on the
+original set was not the leaked end date. The leaders are the same on both sets (Gemini 4 Neon, GPT-6.1 Terra, GPT-6
+Luna), every model moved by less than its 95% range except DeepSeek V4 Pro on the original set (0.73 -> 0.57), and
+Claude Sonnet drops 0.07 there. The as-of numbers replace the snapshot numbers as the figures of record for T4; the
+snapshot runs stay archived for comparison. Still small samples: no order among the top five is supported.
+
 ## Related PRs and branches
 
 | What | Where | State |
 |---|---|---|
 | Eval code (T1–T6), ledger, archive | branch `claude/recompete-defense-eval` | merged into `claude/t4-postcutoff` (2026-12-10) |
-| T4 post-cutoff, labeller/verifier agents, `benchmark-run` skill, tooling | branch `claude/t4-postcutoff` | draft PR to main (2026-12-10) |
+| T4 post-cutoff, labeller/verifier agents, `benchmark-run` skill, tooling | PR #3189 `claude/t4-postcutoff` | merged 2026-12-11 |
+| T4 facts as of the prediction date; challenger checks keep unknowns; finder scores fingerprinted (#3189 review follow-up) | branch `claude/t4-postcutoff` | draft PR (2026-12-15) |
 | Mindy record checks | PR #3071 `claude/mindy-record-checks` | merged |
 | DoD contract announcements by email | PR #3056 `claude/dod-contract-announcements` | merged; migration not applied |
 | DoD intake parser fix | PR #3167 | merged |

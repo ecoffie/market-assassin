@@ -1,0 +1,13 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **N3220527C1207** was won by **Vigor Marine, LLC**, based in Portland, Oregon [ebs.publicnow.com](https://ebs.publicnow.com/view/A3E560EED9347F131E0BEC021E85A68F2AC3A55C), [sam.gov](https://sam.gov/workspace/contract/opp/ad6ab043d88a4a6086d9870a2d03c0ee/view). \n\nThe contract, awarded on November 5, 2026, by the Navy's Military Sealift Command, has the following values:\n* **Base Contract Value:** **$18,083,104** (firm-fixed-price) [ebs.publicnow.com](https://ebs.publicnow.com/view/A3E560EED9347F131E0BEC021E85A68F2AC3A55C)\n* **Total Contract Value (with options):** **$20,945,615.72**, which includes three unexercised options for additional work and time [ebs.publicnow.com](https://ebs.publicnow.com/view/A3E560EED9347F131E0BEC021E85A68F2AC3A55C), [sam.gov](https://sam.gov/workspace/contract/opp/ad6ab043d88a4a6086d9870a2d03c0ee/view)\n\nThe award covers a 59-calendar day shipyard availability for the Mid-Term Availability of the hospital ship USNS *Mercy* (T-AH 19) [ebs.publicnow.com](https://ebs.publicnow.com/view/A3E560EED9347F131E0BEC021E85A68F2AC3A55C).",
+ "extracted": "Vigor Marine, LLC | $18,083,104 | 2026-11-05 | https://ebs.publicnow.com/view/A3E560EED9347F131E0BEC021E85A68F2AC3A55C",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0228104,
+ "seconds": 21.913,
+ "error": null
+}

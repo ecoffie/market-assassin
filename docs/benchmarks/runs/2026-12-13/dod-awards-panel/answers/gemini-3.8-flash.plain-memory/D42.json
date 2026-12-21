@@ -1,0 +1,13 @@
+{
+ "id": "D42",
+ "piid": "W912CH27DA111",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of a DoD contract with the number **W912CH27DA111**. \n\nIn DoD procurement numbering (PIID format):\n* **W912CH** corresponds to the **U.S. Army Contracting Command – Detroit Arsenal (TACOM)** in Warren, Michigan.\n* The two digits following the agency code represent the fiscal year of the award. The digits **27** would designate **Fiscal Year 2027**, indicating that this contract number is either set for the future, fictional, or contains a typo.\n\nIf you suspect a digit may be transposed (for example, a different award year such as **17**, **21**, **22**, or **23**), please double-check the contract number or provide the vendor/project name so it can be identified.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00335685,
+ "seconds": 7.071,
+ "error": null
+}

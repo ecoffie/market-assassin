@@ -88,6 +88,61 @@ describe('the loop is Claude\'s: call, read, call again, then answer', () => {
     expect(r).toMatchObject({ stop: 'deadline', text: 'Partial answer.' });
   });
 
+  it('harness digest: the model sees the header before the full result; evidence and the harness keep the raw result', async () => {
+    const seen: string[] = [];
+    const harness = { onAnswer: (_a: string, cs: Array<{ result_excerpt: string }>) => { seen.push(...cs.map((c) => c.result_excerpt)); return null; }, digest: (tool: string, c: string) => (c === 'big' ? `[Digest of ${tool}]` : null) };
+    const { client, create } = scripted([msg([toolUse('a', 'find_opportunities'), toolUse('b', 'find_opportunities')], 'tool_use'), msg([text('Done.')], 'end_turn')]);
+    const r = await runResearchLoop({ ...base, client, harness, execute: async (cs) => cs.map((c) => ({ id: c.id, content: c.id === 'a' ? 'big' : 'small' })) });
+    const second = (create.mock.calls[1] as never[])[0] as { messages: Array<{ content: Block[] }> };
+    expect(second.messages[second.messages.length - 1].content.map((b) => b.content)).toEqual(['[Digest of find_opportunities]\nbig', 'small']);
+    expect(r.evidence).toEqual(expect.arrayContaining(['big', 'small']));
+    expect(r.evidence.some((e) => e.includes('Digest'))).toBe(false);
+    expect(seen).toEqual(['big', 'small']);
+  });
+
+  it('harness digest: a failed call is never digested', async () => {
+    const digest = vi.fn(() => '[D]');
+    const { client, create } = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), msg([text('Done.')], 'end_turn')]);
+    await runResearchLoop({ ...base, client, harness: { onAnswer: () => null, digest }, execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'error text', isError: true })) });
+    expect(digest).not.toHaveBeenCalled();
+    const second = (create.mock.calls[1] as never[])[0] as { messages: Array<{ content: Block[] }> };
+    expect(second.messages[second.messages.length - 1].content[0].content).toBe('error text');
+  });
+
+  it('harness: a step cut off at max_tokens with no text gets one final step with tools off (re-run 3, r10:R1 run 3)', async () => {
+    const harness = { onAnswer: () => null };
+    const { client, create } = scripted([
+      msg([toolUse('a', 'find_opportunities')], 'tool_use'),
+      msg([{ type: 'thinking', thinking: 'x'.repeat(50) }], 'max_tokens'),
+      msg([text('Answer from what was gathered.')], 'end_turn'),
+    ]);
+    const onFinalStep = vi.fn();
+    const r = await runResearchLoop({ ...base, client, harness, onFinalStep, execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ok' })) });
+    const last = (create.mock.calls[2] as never[])[0] as { tool_choice: { type: string }; messages: Array<{ content: Block[] }> };
+    expect(last.tool_choice).toEqual({ type: 'none' });
+    expect(JSON.stringify(last.messages[last.messages.length - 1].content)).toMatch(/Research is complete/);
+    expect(onFinalStep).toHaveBeenCalledWith('cut_off');
+    expect(r).toMatchObject({ text: 'Answer from what was gathered.', stop: 'cut_off' });
+  });
+
+  it('harness: a second cut-off step still ends as no_answer; without the harness a cut-off step is no_answer at once', async () => {
+    const cut = msg([], 'max_tokens');
+    const one = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), cut, cut]);
+    const exec = async (cs: Array<{ id: string }>) => cs.map((c) => ({ id: c.id, content: 'ok' }));
+    expect((await runResearchLoop({ ...base, client: one.client, harness: { onAnswer: () => null }, execute: exec })).stop).toBe('no_answer');
+    expect(one.create).toHaveBeenCalledTimes(3);
+    const two = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), cut]);
+    expect((await runResearchLoop({ ...base, client: two.client, execute: exec })).stop).toBe('no_answer');
+    expect(two.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('harness: a FIRST step cut off with nothing gathered stays no_answer (Gemini review: never write from nothing)', async () => {
+    const { client, create } = scripted([msg([{ type: 'thinking', thinking: 'x' }], 'max_tokens'), msg([text('Ungrounded.')], 'end_turn')]);
+    const r = await runResearchLoop({ ...base, client, harness: { onAnswer: () => null }, execute: async () => [] });
+    expect(r.stop).toBe('no_answer');
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
   it('a model that returns nothing is no_answer (the route then says so plainly)', async () => {
     const { client } = scripted([msg([], 'end_turn')]);
     expect((await runResearchLoop({ ...base, client, execute: async () => [] })).stop).toBe('no_answer');
@@ -115,6 +170,64 @@ describe('figure check after the loop (#2442 on research answers)', () => {
     expect(r.disclosed).toBe(true);
     expect(r.text.split('\n')[0]).toMatch(/^I could not fully verify this answer/);
     expect(r.text).toContain('These figures could not be traced to the data: $4.2M.');
+  });
+  it('an invented phone is named in the rewrite note; one that survives the rewrite is redacted, not disclosed', async () => {
+    const revise = vi.fn(async () => 'Call the Army OSBP at 703-555-0100.');
+    const r = await groundAnswer({ text: 'Call the Army OSBP at 703-555-0100.', evidence: ['{"phone":"(202) 555-0142"}'], revise });
+    expect(revise.mock.calls[0][0]).toContain('703-555-0100');
+    expect(r.text).toBe('Call the Army OSBP at (contact detail not verified).');
+    expect(r).toMatchObject({ disclosed: false, contacts_redacted: ['703-555-0100'] });
+  });
+  it('a contact the rewrite corrects is kept', async () => {
+    const r = await groundAnswer({ text: 'Email jane@army.mil.', evidence: ['jane@usace.army.mil'], revise: async () => 'Email jane@usace.army.mil.' });
+    expect(r).toMatchObject({ text: 'Email jane@usace.army.mil.', revised: true, disclosed: false });
+    expect(r.contacts_redacted).toBeUndefined();
+  });
+  it('a rewrite that wipes checked figures is refused: the original is kept and the bad figure disclosed (gate r10:R7)', async () => {
+    const text = 'GSA CALC+ rates: analyst $95.10, senior $142.50, lead $160.00, manager $175.25. Total $9.9M.';
+    const evidence = ['labor rates $95.10 $142.50 $160.00 $175.25 (hourly)'];
+    const revise = vi.fn(async () => 'No tool output is visible in this conversation. All rates: not established.');
+    const r = await groundAnswer({ text, evidence, revise });
+    expect(revise.mock.calls[0][0]).toMatch(/Change nothing else/);
+    expect(revise.mock.calls[0][0]).not.toMatch(/point to the result/);
+    expect(r.text).toContain('$142.50');
+    expect(r.text).not.toMatch(/No tool output is visible/);
+    expect(r).toMatchObject({ revised: false, disclosed: true, untraceable: ['$9.9M'] });
+  });
+  it('a small answer whose one or two checked figures are wiped is refused too', async () => {
+    const r = await groundAnswer({ text: 'Rates $95.10 and $142.50. Total $9.9M.', evidence: ['$95.10 $142.50'], revise: async () => 'Rates are not established. Total not established.' });
+    expect(r).toMatchObject({ revised: false, disclosed: true });
+    expect(r.text).toContain('$142.50');
+  });
+  it('a refusal about missing tool output is refused even if it keeps the figures', async () => {
+    const r = await groundAnswer({ text: 'Rates $95.10 and $142.50. Total $9.9M.', evidence: ['$95.10 $142.50'], revise: async () => "I can't see the tool results. Rates $95.10 and $142.50." });
+    expect(r.revised).toBe(false);
+    expect(r.text).not.toMatch(/can't see/);
+  });
+  it('the refusal check does not fire on affirmative wording', async () => {
+    const r = await groundAnswer({ text: 'Rates $95.10 and $142.50. Total $9.9M.', evidence: ['$95.10 $142.50'], revise: async () => 'The tool output is visible in Sources. Rates $95.10 and $142.50. Total not established.' });
+    expect(r.revised).toBe(true);
+  });
+  it('a rewrite that reformats checked figures is kept (matched by value, not spelling)', async () => {
+    const text = 'Awarded $1,200,000 on 2026-09-30; option $450,000 on 2027-01-15; ceiling $2,000,000. Total $9.9M.';
+    const evidence = ['amount 1200000 date 2026-09-30 option 450000 2027-01-15 ceiling 2000000'];
+    const revised = 'Awarded $1.2M on September 30, 2026; option $450K on January 15, 2027; ceiling $2M. Total not established.';
+    const r = await groundAnswer({ text, evidence, revise: async () => revised });
+    expect(r).toMatchObject({ text: revised, revised: true, disclosed: false });
+  });
+  it('an errored tool result never grounds a figure', async () => {
+    const run = await runResearchLoop({
+      client: { messages: { create: vi.fn()
+        .mockResolvedValueOnce({ content: [{ type: 'tool_use', id: 't1', name: 'search_past_contracts', input: {} }], stop_reason: 'tool_use', usage: { input_tokens: 1, output_tokens: 1 } })
+        .mockResolvedValueOnce({ content: [{ type: 'text', text: 'Worth $7.7M.' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }) } } as never,
+      model: 'm', system: 's', conversation: [{ role: 'user', content: 'q' }], tools: [],
+      execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ERROR: upstream said total 7700000 failed', isError: true })),
+    } as never);
+    expect(run.evidence.join('\n')).not.toMatch(/7700000/);
+  });
+  it('a rewrite that only removes the flagged figure is used', async () => {
+    const r = await groundAnswer({ text: 'Rates $95.10 and $142.50. Total $9.9M.', evidence: ['$95.10 $142.50'], revise: async () => 'Rates $95.10 and $142.50. Total not established.' });
+    expect(r).toMatchObject({ text: 'Rates $95.10 and $142.50. Total not established.', revised: true, disclosed: false });
   });
   it('a grounded answer is untouched', async () => {
     const revise = vi.fn();
@@ -363,7 +476,7 @@ describe('a failed research turn keeps its cost and its cause', () => {
     expect(d.class).toBe('credit_balance_too_low');
     expect(d.status).toBe(400);
     expect(d.message).toMatch(/credit balance is too low/);
-    expect(d.progress).toEqual({ usage: { input: 500, output: 40, cacheRead: 2000, cacheWrite: 100 }, steps: 1, calls: 1 });
+    expect(d.progress).toEqual({ usage: { input: 500, output: 40, cacheRead: 2000, cacheWrite: 100 }, requests: [{ input: 500, output: 40, cacheRead: 2000, cacheWrite: 100 }], steps: 1, calls: 1 });
   });
   it('credit exhaustion is provider_quota (runners stop on it); an outage or a bug is provider_error', () => {
     expect(researchFailureReason({ class: 'credit_balance_too_low', status: 400 })).toBe('provider_quota');

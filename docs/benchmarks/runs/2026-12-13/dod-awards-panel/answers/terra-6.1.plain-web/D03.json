@@ -1,0 +1,13 @@
+{
+ "id": "D03",
+ "piid": "N4008526C0029",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Seaward Marine Corporation** of Norfolk, Virginia, won contract N4008526C0029. The total value, including the base price and one option, was **$15,264,000**. ([sam.gov](https://sam.gov/opp/428c1382f6e047c7aa68100f69bf6ef6/view?utm_source=openai))",
+ "extracted": "Seaward Marine Corporation | $15,264,000 | UNKNOWN | https://sam.gov/opp/428c1382f6e047c7aa68100f69bf6ef6/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.019255,
+ "seconds": 5.825,
+ "error": null
+}

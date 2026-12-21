@@ -1,0 +1,13 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Contract SPE1C1-27-D-0014 went to **Hardwick Tactical**. The maximum value is about **$20.2 million**.\n\n- **What it covers:** It's a fixed-price, indefinite-delivery/indefinite-quantity contract with a maximum value of approximately $20.2 million to produce flame-resistant intermediate-weather jackets for the Air Force.\n- **Who awarded it:** DLA Troop Support in Philadelphia.\n- **When:** It was announced in November 2026. One commentary piece says only one company bid.\n\nBecause it's an IDIQ contract, $20.2 million is a ceiling. The amount actually spent depends on the orders placed over the life of the contract.",
+ "extracted": "Hardwick Tactical | $20.2 million | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.09286190000000001,
+ "seconds": 9.199,
+ "error": null
+}

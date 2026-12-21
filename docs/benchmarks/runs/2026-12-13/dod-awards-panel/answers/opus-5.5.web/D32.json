@@ -1,0 +1,11 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Vigor Marine, LLC | 18083104 | 2026-11-05 | https://www.war.gov/News/Contracts/Contract/Article/4642767/contracts-for-nov-5-2026/",
+ "cost_usd": 0.050928,
+ "seconds": 3.696,
+ "error": null
+}

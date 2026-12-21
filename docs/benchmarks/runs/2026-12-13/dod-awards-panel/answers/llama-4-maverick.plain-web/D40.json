@@ -1,0 +1,13 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "North Star Terminal and Stevedore Company, LLC won the DoD contract HTC71127DE116 for $21,841,385.84. The contract is for Stevedoring and Related Terminal Services in Alaska [sealedbidder.com](https://sealedbidder.com/opportunities/htc71127de116).",
+ "extracted": "North Star Terminal and Stevedore Company, LLC | $21,841,385.84 | UNKNOWN | https://sealedbidder.com/opportunities/htc71127de116",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0077301,
+ "seconds": 4.361,
+ "error": null
+}

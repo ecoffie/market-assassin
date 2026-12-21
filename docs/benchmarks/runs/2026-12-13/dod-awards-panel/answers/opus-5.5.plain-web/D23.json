@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Let me try one more search with the hyphenated format.Khotol Services Corp. of Warrensburg, Missouri, appears to have won it, for $15,000,000. That's a strong inference from the announcement, though I couldn't see the winner's name and the contract number together in the same passage.\n\n**What the sources confirm:**\n- The Department of War's contract announcements for October 30, 2026, include an award where \"Army 419th Contracting Support Brigade, Fort McCoy, Wisconsin, is the contracting activity (W911SA-27-D-A002).\"\n- The summary of that same page begins with \"Khotol Services Corp., Warrensburg, Missouri, was awarded a $15,000,000 firm-fixed-price, indefinite-delivery/indefinite-quantity…\" That is the first Army entry of the day, and it is followed by the only Fort McCoy contract number listed.\n\n**Why it fits:** Khotol has won almost the same contract from the same office before. In May 2026, KHOTOL Services Corp., Warrensburg, Missouri, was awarded a $15,000,000 firm-fixed-price contract for repair, maintenance, and minor construction requirements in the Frontier (Kansas and Nebraska) Region, and it got another $15,000,000 firm-fixed-price contract for a job order contract to fulfill repair, maintenance, and minor construction requirements in the Motor City Region, Michigan. Both were awarded by the 419th Contracting Support Brigade at Fort McCoy. So this one is probably another $15 million job order contract (an IDIQ for repair, maintenance and minor construction), possibly for a different region.\n\nTo confirm the details (scope, region, number of bids, completion date), check the full Contracts for Oct. 30, 2026 page on war.gov, or search USAspending.gov or SAM.gov for the contract number.",
+ "extracted": "Khotol Services Corp. | $15,000,000 | 2026-10-30 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.2973334,
+ "seconds": 18.484,
+ "error": null
+}

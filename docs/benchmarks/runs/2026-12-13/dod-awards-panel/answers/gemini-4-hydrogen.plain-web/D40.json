@@ -1,0 +1,13 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **HTC71127DE116**—for Alaska Stevedoring and Related Terminal Services issued by the U.S. Transportation Command—was awarded to **North Star Terminal and Stevedore Company, LLC** [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/alaska-srts-htc71127de116) [sealedbidder.com](https://sealedbidder.com/opportunities/htc71127de116).\n\nThe contract's value is reported across official notices as follows:\n* **Total Contract Value / Ceiling:** **$21,841,385.84** according to the SAM.gov award notice and the official Synopsis of Award [sealedbidder.com](https://sealedbidder.com/opportunities/htc71127de116) [govtribe.com](https://govtribe.com/file/government-file/htc71127de116-synopsis-of-award-alaska-dot-pdf) (rounded to **$21,841,386** as the total cumulative face value in the daily Defense contract release) [forth.news](https://www.forth.news/lists/dod/Ch7Q4HaW4taQr9BSKoab2).\n* **Announced Base Award Value:** **$17,473,109** for the indefinite-delivery/indefinite-quantity (IDIQ) contract in the November 16, 2026 contract announcement [forth.news](https://www.forth.news/lists/dod/Ch7Q4HaW4taQr9BSKoab2) [awardtape.com](https://awardtape.com/awards/htc71127de116/).",
+ "extracted": "North Star Terminal and Stevedore Company, LLC | $21,841,385.84 | 2026-11-16 | https://govtribe.com/opportunity/federal-contract-opportunity/alaska-srts-htc71127de116",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0236782,
+ "seconds": 20.937,
+ "error": null
+}

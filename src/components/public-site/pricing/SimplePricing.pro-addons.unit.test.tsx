@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import SimplePricing from './SimplePricing';
-import { PRO_TRIAL_MONTHLY } from './app-plan-links';
+import { trialStartHref } from './app-plan-links';
 import { TRIAL_AGAIN_URL, TRIAL_STARTED_KEY, trialNav } from '@/lib/billing/trial-repeat-guard';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -52,7 +52,7 @@ describe('/pricing Pro credit add-on picker', () => {
   it('defaults to the plain Pro trial link and switches to a POST checkout form when an add-on is picked', async () => {
     await mount(1280);
     expect(proCard().querySelector('.price .now')?.textContent).toBe('$149');
-    expect(proCard().querySelector('a.cta')?.getAttribute('href')).toBe(PRO_TRIAL_MONTHLY);
+    expect(proCard().querySelector('a.cta')?.getAttribute('href')).toBe(trialStartHref('pro-monthly'));
     expect(proCard().querySelector('form')).toBeNull();
 
     await act(async () => { pickAddon('+3,000 credits').click(); });

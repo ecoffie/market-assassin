@@ -1,0 +1,13 @@
+{
+ "id": "D18",
+ "piid": "W519TC27DA019",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or amount for **W519TC-27-D-A019** without an award record. You can search for the contract number on USAspending.gov, or share the award notice and I can identify both.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0024694,
+ "seconds": 9.946,
+ "error": null
+}

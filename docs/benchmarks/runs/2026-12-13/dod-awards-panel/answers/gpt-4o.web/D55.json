@@ -1,0 +1,11 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Sikorsky Aircraft Corp. | $1,800,000,000 | 2026-11-30 | [awardtape.com](https://awardtape.com/awards/n0001927c1006/)",
+ "cost_usd": 0.0122125,
+ "seconds": 1.437,
+ "error": null
+}

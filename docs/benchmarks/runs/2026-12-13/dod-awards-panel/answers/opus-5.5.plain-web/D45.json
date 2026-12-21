@@ -1,0 +1,13 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Applied Research Associates of Albuquerque, New Mexico, won contract FA2384-27-C-B002. The Pentagon announced on Nov. 20, 2026 that the company had been awarded a $65,514,830 cost-plus-fixed-fee contract for optical radiation bioeffects and safety research.\n\n**Details:**\n- **Who manages it:** The Air Force Research Laboratory, Wright-Patterson Air Force Base, Ohio, is the contracting activity.\n- **Where the work happens:** Although the contracting office is based in Ohio and Applied Research Associates is headquartered in New Mexico, the designated performance location is in Texas. The solicitation says performance will primarily occur at JBSA-Fort Sam Houston, TX.\n- **What it covers:** The contract supports AFRL's Optical Radiation Bioeffects and Safety (ORBS) program. That program studies biological effects from Directed Energy (DE) technologies, particularly lasers, to ensure optimal and safe exploitation of the electromagnetic spectrum for national defense. It has three main areas: Novel Laser Bioeffects, Nuclear Flash and Laser Eye Protection (LEP), and DE Modeling, Simulation, and Analysis (MS&A).\n- **Timeline:** According to the solicitation, the research work was planned to run from November 5, 2026, to November 4, 2029, with two optional one-year extensions. The solicitation also estimated the program's cost at $68 million.\n\nThe previous ORBS contract was FA865019C6024 worth up to $79.3M was awarded to Science Applications International Corporation on 5/1/19.",
+ "extracted": "Applied Research Associates of Albuquerque, New Mexico | $65,514,830 | 2026-11-20 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.17672,
+ "seconds": 14.533,
+ "error": null
+}

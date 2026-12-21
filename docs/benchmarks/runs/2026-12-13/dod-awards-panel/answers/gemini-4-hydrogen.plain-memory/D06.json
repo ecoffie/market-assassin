@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-memory",
+ "answer": "I cannot determine who won DoD contract **FA830726FB099** or the award amount. I do not have access to live external databases or internet search, and I do not have verified information about this specific contract in my knowledge base.\n\nTo find the award details, you can search for `FA830726FB099` (or `FA8307-26-F-B099`) on:\n- **USAspending.gov** (Contract Award search)\n- **SAM.gov** (Contract Data / FPDS reports)\n- **Defense.gov** (Daily Contract Announcements, if it meets the threshold for public release, typically $7.5 million or more)",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0039653,
+ "seconds": 4.58,
+ "error": null
+}

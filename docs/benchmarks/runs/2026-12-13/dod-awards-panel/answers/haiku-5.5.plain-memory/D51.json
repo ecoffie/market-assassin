@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up this contract. I don't have access to federal procurement databases, and I don't have a reliable record of this specific award. But you can find the awardee and amount quickly:\n\n- **USAspending.gov**: Search the contract number in the award search bar. It shows the recipient, obligated amount, total potential value, period of performance, and awarding office.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for contract action reports, including modifications.\n- **SAM.gov**: Useful for checking the awardee's registration and business details.\n- **defense.gov contract announcements**: The DoD publishes daily awards of $7.5 million or more, which often name the winner and amount.\n\nThe number itself is informative. It follows the standard federal format:\n- **N00019** is the DoDAAC (buying office code), which I believe corresponds to Naval Air Systems Command (NAVAIR). Verify this against a DoDAAC directory if it matters.\n- **26** is the fiscal year (FY2026).\n- **C** indicates a contract (as opposed to, for example, an order or agreement).\n- **0112** is the serial number.\n\nIf you paste the details from USAspending or FPDS, I can help you interpret the fields, such as the difference between obligated and potential values.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0005654999999999999,
+ "seconds": 6.006,
+ "error": null
+}

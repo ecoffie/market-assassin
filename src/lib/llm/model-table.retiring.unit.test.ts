@@ -13,7 +13,6 @@ const KNOWN_ON_RETIRING = [
   'ASK_MINDY_SLOTS.downgrade',
   'CALL_SITE_SLOTS.bidNoBid',
   'CALL_SITE_SLOTS.proposalBidGates',
-  'CALL_SITE_SLOTS.proposalChat',
   'CALL_SITE_SLOTS.vaultDocParse',
   'briefing.daily:openai',
 ];

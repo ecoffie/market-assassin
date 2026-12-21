@@ -1,0 +1,13 @@
+{
+ "id": "D50",
+ "piid": "FA830727FB001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Dell Federal Systems L.P.** won contract **FA8307-27-F-B001** for **$10 million**. The Air Force awarded the firm-fixed-price contract on November 20, 2026. ([ebs.publicnow.com](https://ebs.publicnow.com/view/10D68D1BE889D06557D389C2E4D0B230FD171F74?utm_source=openai))",
+ "extracted": "Dell Federal Systems L.P. | $10 million | 2026-11-20 | https://ebs.publicnow.com/view/10D68D1BE889D06557D389C2E4D0B230FD171F74?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0292459,
+ "seconds": 5.898,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up this contract. I don't have access to live databases, and I don't have reliable information on this specific award number, so I'd rather not guess at an awardee or dollar amount.\n\nWhat the number tells us: \"W912CH\" is the DoD Activity Address Code (DoDAAC) for a U.S. Army Corps of Engineers contracting office, and I believe it's one of the Corps' Mission and Installation Contracting Command or district offices. I'm not certain which one. The \"26\" indicates fiscal year 2026, and \"CA\" typically denotes a type of contract (here, likely a cooperative agreement or a similar instrument) rather than a standard procurement contract. I'm not fully certain of that reading either.\n\nWhere to find the answer:\n- **SAM.gov**: Search the Contract Awards data (formerly FPDS) by PIID \"W912CH26CA092\". This is the authoritative source.\n- **USAspending.gov**: Search the award ID. It shows the recipient, obligated amount, and the awarding office.\n- **FPDS.gov**: Still useful for detailed contract action reports, if available.\n- **defense.gov/News/Contracts**: Daily contract announcements, but only for awards of $7.5 million or more.\n\nIf you paste the details from one of those sources, I can help interpret them, such as the contract type, the NAICS code, or the modifications.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0045855,
+ "seconds": 4.883,
+ "error": null
+}

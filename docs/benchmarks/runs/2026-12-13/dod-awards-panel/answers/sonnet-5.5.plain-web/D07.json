@@ -1,0 +1,13 @@
+{
+ "id": "D07",
+ "piid": "FA910127DB001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "Contract FA910127DB001 went to the **Pond-IMEG JV**. The award is worth **$50 million**. It is an architect-engineer services contract for Arnold Air Force Base. HigherGov says more contract details will be posted under FA910127DB001 about 90 days after the contract is formally awarded.\n\nThe search gave me only the headline and a snippet from HigherGov, dated October 9, 2026. I couldn't see the full DoD announcement, so I can't confirm the period of performance, the contract type, or whether $50 million is a ceiling value. For those details, check the HigherGov article or search the number on USAspending.gov or SAM.gov.",
+ "extracted": "Pond-IMEG JV | $50 million | 2026-10-09 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0312856,
+ "seconds": 5.373,
+ "error": null
+}

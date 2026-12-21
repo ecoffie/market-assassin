@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-memory",
+ "answer": "I don't have access to real-time or specific government contract data, including details about the contract FA880627CB003. For the most accurate and up-to-date information, I recommend checking official government contract databases or resources such as the US Government's Contracting Opportunities website (e.g., SAM.gov) or the specific branch of the military or department that issued the contract. They may have the information you're looking for regarding the contract winner and the amount awarded.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00014524999999999998,
+ "seconds": 1.954,
+ "error": null
+}

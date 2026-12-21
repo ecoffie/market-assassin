@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "THE BOEING COMPANY | 80000000 | 2026-10-26 | https://sam.gov/opp/1606e29c27364b86956d88aab68b9104/view",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0105882,
+ "seconds": 3.472,
+ "error": null
+}

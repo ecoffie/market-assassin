@@ -1,0 +1,13 @@
+{
+ "id": "D42",
+ "piid": "W912CH27DA111",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "**General Dynamics Land Systems Inc.** (based in Sterling Heights, Michigan) won DoD contract **W912CH27DA111** (also listed as `W912CH-27-D-A111`) for **$332,500,000** ($332.5 million) [awardtape.com](https://awardtape.com/awards/w912ch27da111/).\n\n**Key Details:**\n* **Award Date:** November 18, 2026 [awardtape.com](https://awardtape.com/awards/w912ch27da111/)\n* **Awarding Activity:** U.S. Army Contracting Command, Detroit Arsenal, Michigan [awardtape.com](https://awardtape.com/awards/w912ch27da111/)\n* **Contract Type:** Indefinite-delivery/indefinite-quantity (IDIQ) contract (combining cost-no-fee, cost-plus-fixed-fee, and firm-fixed-price) [awardtape.com](https://awardtape.com/awards/w912ch27da111/)\n* **Scope:** Sustainment services for the Stryker family of vehicles, including total package fielding, deprocessing, new equipment training, and field-level maintenance support [highergov.com](https://www.highergov.com/news/general-dynamics-land-systems-wins-333-million-ar-6500443/)\n* **Estimated Completion Date:** November 17, 2031 [highergov.com](https://www.highergov.com/news/general-dynamics-land-systems-wins-333-million-ar-6500443/)",
+ "extracted": "General Dynamics Land Systems Inc. | 332500000 | 2026-11-18 | https://awardtape.com/awards/w912ch27da111/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0180677,
+ "seconds": 14.412,
+ "error": null
+}

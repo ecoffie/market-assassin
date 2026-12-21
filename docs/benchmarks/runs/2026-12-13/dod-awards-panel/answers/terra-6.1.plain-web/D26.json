@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Butt Construction Company, Inc.**, of Dayton, Ohio, won task order **W912QR27FA007**. The SAM.gov award notice lists the amount as **$23,424,500** for the B317 project at Niagara Falls Air Reserve Station. ([sam.gov](https://sam.gov/workspace/contract/opp/9f870b28efef4c90a1cad6a6daa12d66/view?utm_source=openai))\n\nThere is a discrepancy: the DoD’s October 30, 2026 contract announcement reports **$23,579,400** for the same identifier, with a cumulative face value of **$23,971,200**. The available notices do not explain the difference. ([pubt.io](https://pubt.io/view/A8D2CE9C1B14C23C3D162A902B1FE24257B105DE?utm_source=openai))",
+ "extracted": "Butt Construction Company, Inc. | $23,424,500 | 2026-10-30 | https://sam.gov/workspace/contract/opp/9f870b28efef4c90a1cad6a6daa12d66/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.06285685,
+ "seconds": 14.103,
+ "error": null
+}

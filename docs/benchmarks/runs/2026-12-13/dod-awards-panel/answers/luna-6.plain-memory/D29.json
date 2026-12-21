@@ -1,0 +1,13 @@
+{
+ "id": "D29",
+ "piid": "N3220527C1204",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an awardee or amount for **N3220527C1204**. The **“27”** in the contract number indicates fiscal year 2027, so it may be future-dated or mistyped. If you share where you found the number—or confirm it’s correct—I can help narrow it down.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003374,
+ "seconds": 5.618,
+ "error": null
+}

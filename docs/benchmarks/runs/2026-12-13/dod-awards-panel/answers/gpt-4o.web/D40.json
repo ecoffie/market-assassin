@@ -1,0 +1,11 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "North Star Terminal and Stevedore Company, LLC | 21,841,385.84 | 2026-11-13 | [govtribe.com](https://govtribe.com/file/government-file/htc71127de116-synopsis-of-award-alaska-dot-pdf)",
+ "cost_usd": 0.01219,
+ "seconds": 1.596,
+ "error": null
+}

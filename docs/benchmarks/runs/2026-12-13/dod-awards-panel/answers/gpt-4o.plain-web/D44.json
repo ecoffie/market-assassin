@@ -1,0 +1,13 @@
+{
+ "id": "D44",
+ "piid": "W912EP27FA003",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Parsons Government Services Inc., based in Centreville, Virginia, was awarded the Department of Defense contract W912EP-27-F-A003. The contract is valued at $45,728,493, and involves environmental remediation services at the Escambia Wood Treating Co. Superfund Site [awardtape.com](https://awardtape.com/awards/w912ep27fa003).",
+ "extracted": "Parsons Government Services Inc. | $45,728,493 | UNKNOWN | https://awardtape.com/awards/w912ep27fa003",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.011615,
+ "seconds": 2.937,
+ "error": null
+}

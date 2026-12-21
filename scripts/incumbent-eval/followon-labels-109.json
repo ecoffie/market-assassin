@@ -1,4 +1,5 @@
 {
+ "dataset": {"status": "dev", "status_reason": "the 109 T4 labels; follow-on matcher development set (#3152, #3164, #3216)", "labelled_by": {"type": "agent", "model": null, "session_or_pr": null, "blind_to_rules": null, "note": "derived from scripts/incumbent-eval/labels.json (KEPT/LOST only)"}, "rubric_version": null},
  "source": "T4 hand labels, ecoffie/market-assassin 6fb9a32b5 scripts/incumbent-eval/labels.json (KEPT/LOST only). outcome, follow-on PIID and winner name are public USAspending facts.",
  "labels": {
   "1231ME18C0005": {

@@ -1,0 +1,13 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Let me try a different query format.The contract went to **Lockheed Martin** for **$88,560,319**.\n\n- **Winner and value:** Lockheed Martin Corp., Rotary and Mission Systems, Littleton, Colorado, was awarded an $88,560,319 cost-plus-fixed-fee, indefinite-delivery/indefinite-quantity contract for the Radiant Mercury program.\n- **What it covers:** Production, installation, program management, maintenance, modernization, and sustainment of Radiant Mercury General Service Cross Domain Solution systems. These systems let information be shared securely across different classification levels. The effort also includes system security authorization support, logistics, and training services in support of Department of the Navy and other government requirements.\n- **Contracting office:** Naval Information Warfare Center Pacific, San Diego, California, is the contracting activity (N66001-27-D-0006).\n- **Date:** It was in the Department of War contract announcements for October 26, 2026.\n\nThe contract is an IDIQ, so the $88.56 million is the most it can be worth. That's not necessarily what has been ordered or paid so far.",
+ "extracted": "Lockheed Martin Corp. | $88,560,319 | 2026-10-26 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0995365,
+ "seconds": 9.897,
+ "error": null
+}

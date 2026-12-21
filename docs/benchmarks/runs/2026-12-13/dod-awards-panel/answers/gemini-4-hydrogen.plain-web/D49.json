@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "**General Dynamics NASSCO-Norfolk** won contract **N6117726C2307** (also formatted as N61177-26-C-2307) for an initial award value of **$20,971,962** (approximately $21.0 million), with a maximum potential value of **$43,443,301** if all contract options are exercised ([awardtape.com](https://awardtape.com/awards/n6117726c2307/), [highergov.com](https://www.highergov.com/news/general-dynamics-nassco-norfolk-wins-up-to-43-mil-6501615/)).\n\nKey details of the award include:\n* **Awarding Agency:** U.S. Navy (PAE Maritime, Washington, D.C.) ([awardtape.com](https://awardtape.com/awards/n6117726c2307/))\n* **Award Date:** November 24, 2026 ([primerfp.com](https://primerfp.com/intel/awards/2026-11-24/piid%3AN6117726C2307))\n* **Initial Obligation:** $19,665,088 in fiscal 2026 Navy shipbuilding and conversion funds were obligated at the time of the award ([awardtape.com](https://awardtape.com/awards/n6117726c2307/)).\n* **Contract Type & Scope:** A cost-plus-award-fee contract for Post Shakedown Availability (PSA) maintenance on the destroyer USS *Ted Stevens* (DDG 128), with an option for PSA work on the USS *William Charette* (DDG 130) in Norfolk, Virginia ([highergov.com](https://www.highergov.com/news/general-dynamics-nassco-norfolk-wins-up-to-43-mil-6501615/)).",
+ "extracted": "General Dynamics NASSCO-Norfolk | $20,971,962 | 2026-11-24 | https://awardtape.com/awards/n6117726c2307/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0204932,
+ "seconds": 11.454,
+ "error": null
+}

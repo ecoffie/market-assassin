@@ -1,0 +1,13 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Northrop Grumman | $29,200,000 | 2026-09-30 | [highergov.com](https://www.highergov.com/news/northrop-grumman-wins-104-million-navy-an-wsn-12-6490188/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.011065,
+ "seconds": 2.352,
+ "error": null
+}

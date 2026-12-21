@@ -1,0 +1,13 @@
+{
+ "id": "D03",
+ "piid": "N4008526C0029",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Department of Defense (U.S. Navy / Naval Facilities Engineering Systems Command Mid-Atlantic) contract **N4008526C0029** was awarded to **Seaward Marine Corporation** [avocolab.com](https://www.avocolab.com/government-contracts/428c1382f6e047c7aa68100f69bf6ef6), [awardtape.com](https://awardtape.com/awards/n4008526c0029/).\n\n* **Awardee:** Seaward Marine Corporation [avocolab.com](https://www.avocolab.com/government-contracts/428c1382f6e047c7aa68100f69bf6ef6)\n* **Amount:** **$15,264,000** (rounded to approximately $15.3 million in Defense contract announcements) [avocolab.com](https://www.avocolab.com/government-contracts/428c1382f6e047c7aa68100f69bf6ef6), [bidbanana.com](https://bidbanana.com/contract/CNEGjIn7u9S4uuc1lEnq)\n* **Scope of Work:** Design-Bid-Build dredging at the JEBLC Fuel Pier and Anzio Beach Sandbar, as well as the JEBFS Utah Beach Sandbar, at Joint Expeditionary Base Little Creek–Fort Story in Virginia Beach, Virginia [avocolab.com](https://www.avocolab.com/government-contracts/428c1382f6e047c7aa68100f69bf6ef6).",
+ "extracted": "Seaward Marine Corporation | $15,264,000 | UNKNOWN | https://www.avocolab.com/government-contracts/428c1382f6e047c7aa68100f69bf6ef6",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010046399999999999,
+ "seconds": 6.325,
+ "error": null
+}

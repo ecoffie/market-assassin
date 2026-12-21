@@ -1,0 +1,13 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "**Applied Research Associates** (based in Albuquerque, New Mexico) won contract **FA238427CB002** (also written as FA2384-27-C-B002) for **$65,514,830** [awardtape.com](https://awardtape.com/awards/fa238427cb002/) [envzone.com](https://envzone.com/award-record/applied-research-associates-wins-65-5m-air-force-contract-for-optical-radiation-safety/).\n\nKey details of the award include:\n* **Funding at Award:** $1,234,928 in fiscal 2027 research, development, test, and evaluation funds was obligated at the time of the award [awardtape.com](https://awardtape.com/awards/fa238427cb002/).\n* **Contract Type:** Cost-plus-fixed-fee [awardtape.com](https://awardtape.com/awards/fa238427cb002/).\n* **Scope:** Optical radiation bioeffects and safety II, covering research on directed energy-based devices and systems [envzone.com](https://envzone.com/award-record/applied-research-associates-wins-65-5m-air-force-contract-for-optical-radiation-safety/).\n* **Awarding Activity:** Air Force Research Laboratory at Wright-Patterson Air Force Base, Ohio (announced November 20, 2026) [awardtape.com](https://awardtape.com/awards/fa238427cb002/).\n* **Location & Timeline:** Work will be performed at Joint Base San Antonio-Fort Sam Houston, Texas, with an expected completion date of December 1, 2029 [envzone.com](https://envzone.com/award-record/applied-research-associates-wins-65-5m-air-force-contract-for-optical-radiation-safety/).",
+ "extracted": "Applied Research Associates | $65,514,830 | 2026-11-20 | https://awardtape.com/awards/fa238427cb002/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0184766,
+ "seconds": 9.911,
+ "error": null
+}

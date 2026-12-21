@@ -1,12 +1,12 @@
 {
   "surface": "https://mcp.getmindy.ai/chatgpt/mcp",
-  "generated_for": "ChatGPT plugin submission package (Path A, Phase 1). Kept in agreement with src/lib/mcp/chatgpt-profile.ts by chatgpt-profile.unit.test.ts.",
-  "platform_side_effects_note": "Every call writes platform bookkeeping that is not a user-requested state change: a credit debit on the caller's existing balance (debit-on-success only, never on a refusal or a degraded empty result), a usage/call-log row, a search-history row for search-shaped arguments, and response-cache fills (sam_api_cache, mcp_external_cache, KV query cache) plus a rate-limit counter for warehouse lookups. get_solicitation_documents additionally fills Mindy's caches with public data when it reads a notice for the first time: the notice's public description is saved to Mindy's notice cache and its public SAM.gov attachments are copied to Mindy storage. None of these changes anything the user can see or act on in the external world, and repeating a call has the same effect on the user's data (none). No tool on this surface creates, edits, sends, deletes or publishes anything.",
+  "generated_for": "ChatGPT plugin submission package (Path A). Covers every tool in the public Mindy MCP catalog (Eric, 2026-12-14). Kept in agreement with src/lib/mcp/chatgpt-profile.ts by chatgpt-profile.unit.test.ts.",
+  "platform_side_effects_note": "Every call writes platform bookkeeping that is not a user-requested state change: a credit debit on the caller's existing balance (debit-on-success only, never on a refusal or a degraded empty result), a usage/call-log row, a search-history row for search-shaped arguments, and response-cache fills (sam_api_cache, mcp_external_cache, KV query cache) plus a rate-limit counter for warehouse lookups. get_solicitation_documents and extract_compliance_matrix additionally fill Mindy's caches with public data when they read a notice for the first time (the notice's public description and its public SAM.gov attachments). None of these changes anything the user can see or act on in the external world, and repeating a call has the same effect on the user's data (none). Seven tools DO change or create something the user can see, and are declared not read-only: save_past_performance (adds a record to the user's own company record), schedule_market_search and update_market_schedule (create or change a market watch that emails new matches), delete_market_schedule (permanently deletes a watch; the only destructive tool), generate_market_report (saves a report behind a shareable link) and draft_proposal / draft_proposal_section (generate a draft grounded in the user's company record; nothing is saved, but they are declared not read-only so the host asks first).",
   "hint_rules": {
-    "readOnlyHint": "true for all 15: no tool writes to a user-visible business record or any external system.",
-    "destructiveHint": "false for all 15: nothing is overwritten or deleted.",
-    "idempotentHint": "true for all 15: the same arguments ask the same question; repeated calls have no additional effect on the user's data (results may change only because the underlying public data changed).",
-    "openWorldHint": "true when the tool can make a live call to an external system (SAM.gov, USASpending, Grants.gov, the open web, a third-party model API); false when it reads only Mindy's stored copy of public records (Postgres tables or Mindy's BigQuery warehouse)."
+    "readOnlyHint": "true for every tool except the seven listed in platform_side_effects_note: no other tool writes to a user-visible business record or any external system.",
+    "destructiveHint": "false for every tool except delete_market_schedule, which permanently deletes a market watch (confirm=true required).",
+    "idempotentHint": "true for every read-only tool (the same arguments ask the same question). For the seven non-read-only tools it is per tool: true for schedule_market_search, update_market_schedule and delete_market_schedule; false for save_past_performance, generate_market_report and the two draft tools.",
+    "openWorldHint": "true when the tool can make a live call to an external system (SAM.gov, USASpending, Grants.gov, USAJobs, GSA CALC, the open web, a third-party model API) or its effect reaches beyond the user's own Mindy data (an emailed watch, a shareable report link); false when it reads or edits only Mindy's stored data and nothing else."
   },
   "tools": {
     "find_opportunities": {
@@ -98,6 +98,246 @@
       "destructiveHint": [false, "No create, update or delete."],
       "idempotentHint": [true, "Same keyword returns the same measurement for the same data."],
       "openWorldHint": [false, "Reads only Mindy's stored BigQuery copy of USASpending awards; no external call."]
+    },
+    "build_pursuit_dossier": {
+      "readOnlyHint": [true, "Assembles a read-only capture package from several lookups; writes nothing the user can see."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [true, "Fans out to live SAM.gov documents, USASpending, GSA CALC and SEC EDGAR."]
+    },
+    "delete_market_schedule": {
+      "readOnlyHint": [false, "Deletes one of the signed-in user's own watches."],
+      "destructiveHint": [true, "Permanently removes the watch; it cannot be undone and requires confirm=true."],
+      "idempotentHint": [true, "Deleting a watch that is already gone is a harmless no-op."],
+      "openWorldHint": [false, "Removes a row in Mindy only; nothing external is contacted."]
+    },
+    "derive_company_keywords": {
+      "readOnlyHint": [true, "Derives keywords from the text supplied; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [true, "Calls a third-party embeddings API with the supplied text."]
+    },
+    "draft_proposal": {
+      "readOnlyHint": [false, "Generates a full proposal draft grounded in the user's own company record. Declared not read-only on purpose (Eric, 2026-12-14): it produces new content on the user's behalf from private data, so the host should ask first. Nothing is saved by the call."],
+      "destructiveHint": [false, "Creates nothing persistent and overwrites or deletes nothing."],
+      "idempotentHint": [false, "Each call writes new text, so repeating it gives a different draft."],
+      "openWorldHint": [true, "Calls a third-party model API with the solicitation text and the user's company record, and may read the live SAM.gov document."]
+    },
+    "draft_proposal_section": {
+      "readOnlyHint": [false, "Generates one proposal section grounded in the user's own company record. Declared not read-only on purpose (Eric, 2026-12-14): it produces new content on the user's behalf from private data, so the host should ask first. Nothing is saved by the call."],
+      "destructiveHint": [false, "Creates nothing persistent and overwrites or deletes nothing."],
+      "idempotentHint": [false, "Each call writes new text, so repeating it gives a different draft."],
+      "openWorldHint": [true, "Calls a third-party model API with the solicitation text and the user's company record, and may read the live SAM.gov document."]
+    },
+    "evaluate_bid_decision": {
+      "readOnlyHint": [true, "Returns a fixed framework and scores the answers supplied; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: pure computation."]
+    },
+    "extract_compliance_matrix": {
+      "readOnlyHint": [true, "Reads a solicitation and returns a matrix; the only writes are caches of the public document text."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [true, "Reads the live SAM.gov document and calls a third-party model API."]
+    },
+    "find_predecessor_award": {
+      "readOnlyHint": [true, "Looks up a likely prior award; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [true, "Calls the live USASpending API."]
+    },
+    "generate_market_report": {
+      "readOnlyHint": [false, "Saves the generated report and mints a report page for it."],
+      "destructiveHint": [false, "Adds a new report; existing reports are never changed or removed."],
+      "idempotentHint": [false, "Each call saves a new report with its own link."],
+      "openWorldHint": [true, "The report page is reachable by anyone who has its link, and the report is assembled from live USASpending and other public sources."]
+    },
+    "get_agency_forecasts": {
+      "readOnlyHint": [true, "Reads stored agency procurement forecasts; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: reads only Mindy's stored forecast table."]
+    },
+    "get_agency_spending_detail": {
+      "readOnlyHint": [true, "Reads agency spending; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [true, "Calls the live USASpending API."]
+    },
+    "get_award_detail": {
+      "readOnlyHint": [true, "Reads one award's record and computes status; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [true, "Calls the live USASpending API (and reads DoD announcements when present)."]
+    },
+    "get_balance": {
+      "readOnlyHint": [true, "Reads the signed-in account's balance; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: reads only the user's own account record in Mindy."]
+    },
+    "get_company_profile": {
+      "readOnlyHint": [true, "Reads the signed-in user's own company record; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: reads only the user's own rows in Mindy."]
+    },
+    "get_contractor_award_history": {
+      "readOnlyHint": [true, "Reads a contractor's award history; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: reads only Mindy's own BigQuery award warehouse."]
+    },
+    "get_current_acquisition_intelligence": {
+      "readOnlyHint": [true, "Composes reads of stored recompete, notice, forecast and event records; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: reads only Mindy's stored records and warehouse."]
+    },
+    "get_federal_event_series": {
+      "readOnlyHint": [true, "Reads a static curated catalog; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: reads only a curated catalog shipped with Mindy."]
+    },
+    "get_market_vocabulary": {
+      "readOnlyHint": [true, "Reads the stored NAICS vocabulary derived from winning contracts."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: reads only Mindy's stored vocabulary table."]
+    },
+    "get_naics_spending_by_year": {
+      "readOnlyHint": [true, "Reads industry spending by fiscal year; the only write is a response-cache fill."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [true, "Calls the live USASpending API."]
+    },
+    "get_pricing_intel": {
+      "readOnlyHint": [true, "Reads GSA CALC+ labor-rate data; the only write is a response-cache fill."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [true, "Calls the live GSA CALC+ API."]
+    },
+    "get_recipient_annual_obligations": {
+      "readOnlyHint": [true, "Reads a company's obligations by fiscal year; the only write is a response-cache fill."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [true, "Calls the live USASpending API when the warehouse cannot answer."]
+    },
+    "get_sba_goaling_share": {
+      "readOnlyHint": [true, "Reads agency set-aside obligations; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [true, "Calls the live USASpending API."]
+    },
+    "get_sblo_contact": {
+      "readOnlyHint": [true, "Reads a curated roster and Mindy's stored SAM data; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: reads only a curated roster and Mindy's own BigQuery warehouse."]
+    },
+    "list_market_schedules": {
+      "readOnlyHint": [true, "Reads the signed-in user's own saved watches; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: reads only the user's own rows in Mindy."]
+    },
+    "lookup_federal_osbp": {
+      "readOnlyHint": [true, "Reads a static curated directory; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: reads only a curated directory shipped with Mindy."]
+    },
+    "match_company_to_pathways": {
+      "readOnlyHint": [true, "Matches a supplied result to a company's public record; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: reads only Mindy's stored award and SAM registration data."]
+    },
+    "match_recompete_sow": {
+      "readOnlyHint": [true, "Compares the supplied scope to stored solicitations; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [true, "Calls a third-party embeddings API with the supplied scope text."]
+    },
+    "referee_proposal_compliance": {
+      "readOnlyHint": [true, "Scores the supplied draft against the supplied requirements; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [true, "Calls a third-party model API with the supplied text."]
+    },
+    "save_past_performance": {
+      "readOnlyHint": [false, "Adds a past-performance record to the signed-in user's own company record, which later proposal drafts read."],
+      "destructiveHint": [false, "Adds a new row and never overwrites or deletes an existing record."],
+      "idempotentHint": [false, "Each successful call adds another record, so saving the same project twice creates two."],
+      "openWorldHint": [true, "Sends the project text to a third-party embeddings API so the record can be searched. Nothing is published or sent to another person."]
+    },
+    "scan_proposal_compliance": {
+      "readOnlyHint": [true, "Pure computation over the text supplied; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: runs entirely on the supplied text."]
+    },
+    "schedule_market_search": {
+      "readOnlyHint": [false, "Creates a saved search (a market watch) on the signed-in user's own Mindy account."],
+      "destructiveHint": [false, "Creates only; an identical watch returns the existing one instead of changing anything."],
+      "idempotentHint": [true, "The same filters and cadence return the existing watch, so repeating the call creates nothing new."],
+      "openWorldHint": [true, "The watch emails new matching opportunities to the signed-in user's own address on a schedule."]
+    },
+    "search_agency_opps_by_office": {
+      "readOnlyHint": [true, "Reads Mindy's stored copy of active SAM.gov notices; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: reads only Mindy's stored copy of SAM.gov notices."]
+    },
+    "search_contractors": {
+      "readOnlyHint": [true, "Reads Mindy's stored contractor index; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: reads only Mindy's own BigQuery award warehouse."]
+    },
+    "search_federal_contacts": {
+      "readOnlyHint": [true, "Reads Mindy's stored buying-office contacts; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: reads only Mindy's stored contact table."]
+    },
+    "search_federal_events": {
+      "readOnlyHint": [true, "Reads stored event notices and a curated catalog; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [true, "Can run a live web search when include_ai_discovery is set."]
+    },
+    "search_govcon_jobs": {
+      "readOnlyHint": [true, "Reads job postings; the only write is a response-cache fill."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [true, "Calls the live USAJobs API."]
+    },
+    "search_idv_contracts": {
+      "readOnlyHint": [true, "Reads vehicle and task-order records; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [true, "Calls the live USASpending API."]
+    },
+    "search_sam_opportunities": {
+      "readOnlyHint": [true, "Reads Mindy's stored copy of active SAM.gov notices."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: reads only Mindy's stored copy of SAM.gov notices."]
+    },
+    "understand_customer": {
+      "readOnlyHint": [true, "Reads a stored notice and stored agency research; writes nothing."],
+      "destructiveHint": [false, "No create, update or delete."],
+      "idempotentHint": [true, "The same arguments ask the same question; repeated calls have no additional effect on the user's data."],
+      "openWorldHint": [false, "No external call: reads only Mindy's stored notices and agency research."]
+    },
+    "update_market_schedule": {
+      "readOnlyHint": [false, "Changes the cadence, pause state or name of one of the signed-in user's own watches."],
+      "destructiveHint": [false, "Edits settings of a watch; nothing is deleted and the watch stays."],
+      "idempotentHint": [true, "Applying the same values again leaves the watch exactly as it is."],
+      "openWorldHint": [true, "Turning alerts on or off changes whether the user is emailed new matches."]
     }
   }
 }

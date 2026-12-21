@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find a public record of contract W912QR27FA007, so I can't tell you who won it or how much it's worth. Searches for that exact number returned nothing.\n\n**What the number tells us** (this is how DoD contract numbers are built in general, not information about this award):\n- **W912QR** is the office that issued it: the U.S. Army Corps of Engineers, Louisville District. Other contracts from that office do show up online, like a design award for a sanitary sewer replacement at Defense Supply Center Columbus, Ohio (W912QR26FA177).\n- **27** is fiscal year 2027, which started October 1, 2026.\n- **F** means it's probably a task or delivery order placed under a larger existing contract.\n- **A007** is a sequence number, so it would be one of the first orders that office issued in FY2027.\n\nThat means the award is probably only weeks old. It may not have reached public databases yet, since DoD often reports contract data with a delay.\n\n**Where to check:**\n1. **USAspending.gov:** search the full number. If it's a task order, the results should also show the parent contract.\n2. **SAM.gov:** check contract data and award notices.\n3. **DoD daily contract announcements (defense.gov):** these only list awards of $7.5 million or more, so a smaller order won't appear there.\n4. **GovTribe, HigherGov or G2X:** these often show new awards quickly.\n5. **USACE Louisville District:** you can file a FOIA request if the details aren't public.\n\nIf you know the project name or the parent contract, I can search for that instead.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.08847870000000001,
+ "seconds": 12.107,
+ "error": null
+}

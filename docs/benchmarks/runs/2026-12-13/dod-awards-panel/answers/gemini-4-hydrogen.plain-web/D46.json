@@ -1,0 +1,13 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Contract **FA880627CB003** (also formatted as **FA8806-27-C-B003**) was awarded to **Parsons Government Services Inc.** (based in Centreville, Virginia) for a maximum contract ceiling of **$29,754,691** (approximately $29.8 million) [awardtape.com](https://awardtape.com/awards/fa880627cb003/) [highergov.com](https://www.highergov.com/news/parsons-wins-30-million-space-force-issa-sustainm-6501122/).\n\nKey details of the award include:\n* **Initial Funding:** While the ceiling represents the maximum potential value, **$1,125,000** in fiscal 2026 research, development, test, and evaluation funds was obligated at the time of the award [highergov.com](https://www.highergov.com/news/parsons-wins-30-million-space-force-issa-sustainm-6501122/) [awardtape.com](https://awardtape.com/awards/fa880627cb003/).\n* **Contract Type:** Sole-source, firm-fixed-price undefinitized contract [awardtape.com](https://awardtape.com/awards/fa880627cb003/).\n* **Scope:** Technical sustainment and programmatic support for the Integrated Solutions for Situational Awareness (ISSA) program across multiple security domains and classification levels [highergov.com](https://www.highergov.com/news/parsons-wins-30-million-space-force-issa-sustainm-6501122/) [awardtape.com](https://awardtape.com/awards/fa880627cb003/).\n* **Awarding Activity:** U.S. Space Force's Space Systems Command, Los Angeles Air Force Base, California [highergov.com](https://www.highergov.com/news/parsons-wins-30-million-space-force-issa-sustainm-6501122/) [awardtape.com](https://awardtape.com/awards/fa880627cb003/).\n* **Timeline:** Awarded on October 28, 2026 (announced on November 20, 2026), with work in Los Angeles expected to be completed by November 9, 2027 [awardtape.com](https://awardtape.com/awards/fa880627cb003/).",
+ "extracted": "Parsons Government Services Inc. | $29,754,691 | 2026-10-28 | https://awardtape.com/awards/fa880627cb003/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020979,
+ "seconds": 20.118,
+ "error": null
+}

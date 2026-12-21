@@ -105,10 +105,34 @@ export function hasSymbolEncodedBody(text: string): boolean {
   return symbol / text.length > 0.6 && letters / text.length < 0.05;
 }
 
-export type ExtractionQuality = 'ok' | 'container_stub' | 'unreadable_encoding';
+/**
+ * A PDF with (almost) no text layer: a scanned or image-only file. pdf-parse returns '' or a stray header
+ * and throws nothing, so before this check a 0-char scan read as `file_unavailable` (we hold the file) and a
+ * scan with a printed header line read as `complete`.
+ *
+ * Measured 2026-12-15 (HF study P5b, 20 public SAM PDFs pdf-parse could not read): 16 of 20 were scans at
+ * 0 characters per page and none was flagged; the 4 garbled-font files were already `unreadable_encoding`.
+ * Counted on NON-WHITESPACE characters per page, so blank lines and form feeds never make a scan look full.
+ * 50 is deliberately low: one line of real prose is ~60-80 visible characters, so a text PDF averages far
+ * above it, while a page that holds only a header or a date stamp stays below.
+ */
+export const MIN_TEXT_CHARS_PER_PAGE = 50;
 
-export function classifyExtraction(text: string): ExtractionQuality {
+export function hasNoTextLayer(text: string, pageCount: number | null | undefined): boolean {
+  if (!pageCount || pageCount <= 0) return false;
+  const visible = text.replace(/\s+/g, '').length;
+  return visible / pageCount < MIN_TEXT_CHARS_PER_PAGE;
+}
+
+export type ExtractionQuality = 'ok' | 'container_stub' | 'unreadable_encoding' | 'no_text_layer';
+
+/**
+ * `pageCount` is passed for PDFs only: it is what tells a scan (pages, no text) from a short text file.
+ * Without it the low-text check never fires, so DOCX/XLSX and unknown page counts behave as before.
+ */
+export function classifyExtraction(text: string, pageCount?: number | null): ExtractionQuality {
   if (isPdfPortfolioStub(text)) return 'container_stub';
+  if (hasNoTextLayer(text, pageCount)) return 'no_text_layer';
   if (isMojibake(text)) return 'unreadable_encoding';
   // The ratio is blind to a symbol-encoded body font by construction.
   if (hasSymbolEncodedBody(text)) return 'unreadable_encoding';

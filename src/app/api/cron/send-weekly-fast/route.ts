@@ -21,6 +21,7 @@ import { hashNaicsProfile } from '@/lib/briefings/naics-profile-hash';
 import { createEmailTrackingToken, generateTrackingPixel } from '@/lib/engagement';
 import { sanitizeBriefingCalendar } from '@/lib/briefings/calendar-sanitize';
 import { sanitizeWeeklyOpportunities } from '@/lib/briefings/opportunity-sanitize';
+import { filterByProfileAgencies } from '@/lib/alerts/agency-match';
 import { isInternalTestAccount } from '@/lib/mindy/campaign-exclusions';
 
 const BATCH_SIZE = 200; // Increased for better coverage
@@ -63,6 +64,7 @@ interface WeeklyOpportunity {
   status?: string;
   marketMatchReason?: string;
   agency: string;
+  subAgency?: string;
   incumbent: string;
   value: number;
   window: string;
@@ -377,22 +379,46 @@ function getSupabase() {
           continue;
         }
 
-        const briefing = template.briefing_content as WeeklyBriefing;
-        if (!briefing) {
+        const templateBriefing = template.briefing_content as WeeklyBriefing;
+        if (!templateBriefing) {
           briefingsSkipped++;
           continue;
         }
+        // Clone per user so agency/sanitization filtering never mutates the shared template map.
+        const briefing: WeeklyBriefing = {
+          ...templateBriefing,
+          opportunities: [...(templateBriefing.opportunities || [])],
+          calendar: [...(templateBriefing.calendar || [])],
+        };
         const opportunities = sanitizeWeeklyOpportunities(briefing.opportunities || []);
-        briefing.opportunities = opportunities.kept as WeeklyOpportunity[];
+        const agencyFilteredOpps = filterByProfileAgencies(
+          opportunities.kept as WeeklyOpportunity[],
+          user.agencies || [],
+          (opp) => ({ department: opp.agency, subTier: opp.subAgency }),
+          {
+            agenciesSource: user.agencies_source ?? null,
+            logContext: 'weekly-briefing',
+            matchSubAgencyToParentWhenSubTierMissing: true,
+          },
+        );
+        briefing.opportunities = agencyFilteredOpps.rows.map((opp, idx) => ({ ...opp, rank: idx + 1 }));
         if (opportunities.dropped.length > 0) {
           console.log(`[SendWeeklyFast] ${user.email}: omitted ${opportunities.dropped.length} ungrounded weekly opportunities`);
+        }
+        if (agencyFilteredOpps.droppedOffAgency > 0) {
+          console.log(`[SendWeeklyFast] ${user.email}: omitted ${agencyFilteredOpps.droppedOffAgency} off-target-agency weekly opportunities`);
         }
         if (briefing.opportunities.length === 0) {
           briefingsSkipped++;
           continue;
         }
         const calendar = sanitizeBriefingCalendar(briefing.calendar || []);
-        briefing.calendar = calendar.kept;
+        const keptSourceIds = agencyFilteredOpps.applied
+          ? new Set(briefing.opportunities.map((opp) => opp.sourceId).filter(Boolean))
+          : null;
+        briefing.calendar = keptSourceIds
+          ? calendar.kept.filter((item) => !item.sourceId || keptSourceIds.has(item.sourceId))
+          : calendar.kept;
         if (calendar.dropped.length > 0) {
           console.log(`[SendWeeklyFast] ${user.email}: omitted ${calendar.dropped.length} ungrounded calendar dates`);
         }

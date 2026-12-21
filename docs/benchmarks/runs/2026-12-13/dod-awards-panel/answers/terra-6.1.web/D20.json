@@ -1,0 +1,11 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Pratt & Whitney | $25,193,724 | 2026-10-30 | https://www.war.gov/News/Contracts/Contract/Article/4638054/contracts-for-oct-30-2026/ ([awardtape.com](https://awardtape.com/awards/fa825227db001/))",
+ "cost_usd": 0.04501275,
+ "seconds": 10.07,
+ "error": null
+}

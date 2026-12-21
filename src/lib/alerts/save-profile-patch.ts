@@ -23,9 +23,15 @@
  * stored to protect.
  */
 
+import { agenciesSourceForUserWrite } from '@/lib/profile/agencies-provenance';
+
 export interface SaveProfileTargetingInput {
   /** True when user_notification_settings already has a row for this email. */
   rowExists: boolean;
+  /** Stored agencies on the existing row, used to diff provenance via agenciesSourceForUserWrite. */
+  existingAgencies?: readonly unknown[] | null;
+  /** True when the user explicitly confirmed the agency list even if unchanged. */
+  agenciesExplicitlyConfirmed?: boolean;
   /** NAICS after normalization (normalizeNAICSForPersist). Empty = none submitted. */
   expandedNaics: string[];
   businessType?: unknown;
@@ -58,6 +64,7 @@ export function buildSaveProfileTargetingPatch(input: SaveProfileTargetingInput)
       naics_codes: naics ?? [],
       business_type: businessType,
       agencies: agencies ?? [],
+      ...(agencies ? { agencies_source: 'user_confirmed' as const } : {}),
       location_state: locationState,
       location_states: locationStates ?? [],
       location_zip: locationZip,
@@ -73,7 +80,20 @@ export function buildSaveProfileTargetingPatch(input: SaveProfileTargetingInput)
     patch.capability_embedded_at = null;
   }
   if (businessType) patch.business_type = businessType;
-  if (agencies) patch.agencies = agencies;
+  if (agencies) {
+    patch.agencies = agencies;
+    // Only stamp 'user_confirmed' when targetAgencies actually changed relative to
+    // the stored list (or was explicitly confirmed), never on an unchanged re-submit
+    // (which would silently upgrade an auto_seeded list to hard filtering).
+    if (input.agenciesExplicitlyConfirmed) {
+      patch.agencies_source = 'user_confirmed';
+    } else if (input.existingAgencies !== undefined) {
+      const agenciesSource = agenciesSourceForUserWrite(agencies, input.existingAgencies);
+      if (agenciesSource !== undefined) {
+        patch.agencies_source = agenciesSource;
+      }
+    }
+  }
   if (locationState) patch.location_state = locationState;
   if (locationStates) patch.location_states = locationStates;
   if (locationZip) patch.location_zip = locationZip;

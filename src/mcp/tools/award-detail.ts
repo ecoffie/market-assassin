@@ -13,10 +13,24 @@
  * Data-first: `_meta` (grounded/degraded) ALWAYS ships. `_ai_hint` is OFF by default
  * (mcpFlags.aiHint). credits: 10 (a resolve + a detail fetch; both free upstream).
  */
-import { fetchAwardDetailChecked, resolvePiidToIdChecked, type AwardDetail } from '@/lib/usaspending/award-detail';
+import {
+  fetchAwardDetailChecked,
+  resolvePiidToIdChecked,
+  type AwardCandidate,
+  type AwardDetail,
+  type PiidNarrowing,
+} from '@/lib/usaspending/award-detail';
+import {
+  buildRecordChecksBlock,
+  fetchParentAwardContext,
+  recordChecksNote,
+  type ParentAwardContext,
+} from '@/lib/usaspending/award-detail-context';
 import { mcpFlags } from '@/lib/mcp/flags';
 import type { ResultState } from '@/lib/mcp/result-contract';
 import type { RecordChecks } from '@/lib/usaspending/record-checks';
+
+export { recordChecksNote, type ParentAwardContext };
 import {
   computeAwardStatus,
   probeSuccessor,
@@ -39,11 +53,31 @@ export interface AwardDetailInput {
   piid?: string;
   /** USASpending generated_internal_id, if you already have it (skips the resolve). */
   id?: string;
+  /** Parent vehicle PIID (the IDV this order sits under). Narrows a contract number shared by several awards. */
+  parent_piid?: string;
+  /** Awarding agency or sub-agency (name or acronym, e.g. "NIH"). Narrows a shared contract number. */
+  agency?: string;
+  /** Recipient (vendor) name. Narrows a shared contract number. */
+  recipient?: string;
+  /** Recipient UEI. Narrows a shared contract number exactly. */
+  recipient_uei?: string;
 }
 
+/** Candidates listed for an ambiguous contract number (the full count is in candidates_total). */
+export const AWARD_CANDIDATES_SHOWN = 50;
+
 export interface AwardDetailResult {
-  queried: { piid?: string; id?: string };
+  queried: { piid?: string; id?: string; parent_piid?: string; agency?: string; recipient?: string; recipient_uei?: string };
   award: AwardDetail | null;
+  /**
+   * #3465: when the contract number names more than one award (task-order PIIDs are reused under different parent
+   * vehicles), `award` is null and these are the awards it matched. Nothing is chosen: ask which one, or call again
+   * with parent_piid (or recipient / recipient_uei / agency, or the candidate's generated id as `id`).
+   */
+  candidates?: AwardCandidate[];
+  candidates_total?: number;
+  /** One instruction for the host when `candidates` is present. */
+  disambiguation?: string;
   /**
    * Computed against TODAY from the current period-of-performance end (inclusive). 'unknown' when
    * there is no award or no end date.
@@ -58,6 +92,12 @@ export interface AwardDetailResult {
    * not_checked | unavailable (source error, NOT a "none").
    */
   successor: SuccessorProbe | null;
+  /**
+   * Compact parent vehicle (IDV) context when `award` is an order under a vehicle: parent PIID, recipient,
+   * NAICS/PSC, description, and period. `status: 'unknown'` when the order names a parent that could not be
+   * fetched (never omitted silently, never zero); `null` for standalone contracts or when no award was returned.
+   */
+  parent_award: ParentAwardContext | null;
   /**
    * What Mindy checked in this record and what it found (record-checks.ts). Always ships with a grounded award:
    * a host must not present a field listed in passed_through as verified, and must show an issue as
@@ -90,17 +130,16 @@ export interface AwardDetailResult {
      */
     result_state?: Extract<ResultState, 'results' | 'partial' | 'unavailable'>;
     incomplete_reason?: string;
+    /**
+     * How the contract number resolved (#3465): found (one award), ambiguous (several; see candidates), capped (more
+     * than the search cap and narrowing left 0 or 1), not_found (every group answered, none matched), unavailable.
+     */
+    resolution?: 'found' | 'ambiguous' | 'capped' | 'not_found' | 'unavailable' | 'id_given';
+    /** How many awards the contract number matched before narrowing (null when not searched). */
+    piid_matches?: number | null;
+    /** An ambiguous or capped answer chose no award, so it is not charged (credit-integrity precedence 1). */
+    billing_outcome?: 'nonbillable_invalid_input';
   };
-}
-
-/** One plain sentence for the host: what was checked, what was found, what was only passed through. */
-export function recordChecksNote(c: RecordChecks): string {
-  const found = c.issues.length
-    ? `${c.issues.length} problem${c.issues.length === 1 ? '' : 's'} found in this USAspending record: ${c.issues.map((i) => `${i.field} (${i.status}${i.likely ? `; likely ${i.likely}` : ''})`).join('; ')}. Report each as "the record says X; the evidence points to Y".`
-    : c.checked.length ? 'No conflicts found in the checked fields.' : '';
-  const checked = c.checked.length ? `Mindy checked ${c.checked.join(', ')} against the rest of the record.` : 'Mindy could not check any field against the rest of the record.';
-  const notChecked = c.not_checked?.length ? ` The record does not report enough for these, so they are unknown: not reported, so not checked: ${c.not_checked.join(', ')}.` : '';
-  return `${checked}${found ? ` ${found}` : ''}${notChecked} Shown as reported and NOT verified: ${c.passed_through.join(', ')}. USAspending records contain errors; do not present an unverified field as confirmed.`;
 }
 
 export async function getAwardDetail(
@@ -117,15 +156,28 @@ export async function getAwardDetail(
   // #2432: an upstream failure is UNAVAILABLE (degraded, non-billable), never "no such award". A transient failure
   // gets one immediate retry, the same request the customer would otherwise have to re-ask for.
   let unavailableReason: string | null = null;
+  const narrowing: PiidNarrowing = {
+    parentPiid: input.parent_piid, agency: input.agency, recipient: input.recipient, recipientUei: input.recipient_uei,
+  };
+  const fetcher = opts.fetcher ?? fetch;
+  let resolution: NonNullable<AwardDetailResult['_meta']['resolution']> = rawId ? 'id_given' : 'not_found';
+  let piidMatches: number | null = null;
+  let candidates: AwardCandidate[] | null = null;
+  let cappedReason: string | null = null;
   const lookup = async (): Promise<void> => {
     unavailableReason = null;
     if (!rawId && piid) {
-      const r = await resolvePiidToIdChecked(piid);
-      if (r.state === 'unavailable') { unavailableReason = r.reason; return; }
+      // #3465: never pick one of several awards sharing this PIID. Only `found` yields an id.
+      const r = await resolvePiidToIdChecked(piid, fetcher, narrowing);
+      if (r.state === 'unavailable') { unavailableReason = r.reason; resolution = 'unavailable'; return; }
+      resolution = r.state;
+      piidMatches = r.matched;
+      candidates = r.state === 'ambiguous' || r.state === 'capped' ? r.candidates : null;
+      cappedReason = r.state === 'capped' ? r.reason : r.state === 'ambiguous' && r.capped ? 'the search stopped at its cap; more awards may share this number' : null;
       id = r.state === 'found' ? r.value : null;
     }
     if (id) {
-      const d = await fetchAwardDetailChecked(id);
+      const d = await fetchAwardDetailChecked(id, fetcher);
       if (d.state === 'unavailable') { unavailableReason = d.reason; return; }
       award = d.state === 'found' ? d.value : null;
     }
@@ -165,16 +217,58 @@ export async function getAwardDetail(
       };
     }
   }
+  const narrowed = Object.fromEntries(
+    (['parent_piid', 'agency', 'recipient', 'recipient_uei'] as const)
+      .map((k) => [k, String(input[k] ?? '').trim()])
+      .filter(([, v]) => v),
+  );
+  const foundAward = award as AwardDetail | null;
+  const parent_award = foundAward
+    ? await fetchParentAwardContext(
+        { id: foundAward.parentIdvId, piid: foundAward.parentIdvPiid, selfId: foundAward.generatedId },
+        { fetcher: opts.fetcher },
+      )
+    : null;
   const result: AwardDetailResult = {
-    queried: { ...(piid ? { piid } : {}), ...(rawId ? { id: rawId } : {}) },
-    award,
+    queried: { ...(piid ? { piid } : {}), ...(rawId ? { id: rawId } : {}), ...narrowed },
+    award: foundAward,
     status: statusResult?.status ?? 'unknown',
     days_until_end: statusResult?.days_until_end ?? null,
     status_basis: statusResult?.status_basis ?? null,
     successor,
-    record_checks: award && (award as AwardDetail).recordChecks ? { ...(award as AwardDetail).recordChecks!, note: recordChecksNote((award as AwardDetail).recordChecks!) } : null,
-    _meta: { grounded, degraded, resolved_id: id },
+    parent_award,
+    record_checks: buildRecordChecksBlock(foundAward?.recordChecks),
+    _meta: { grounded, degraded, resolved_id: id, resolution, piid_matches: piidMatches },
   };
+  // Several awards (or a capped search) and none chosen: list them, ask, charge nothing. No announced-award fallback:
+  // USAspending HAS awards for this number, so an announcement lookup could only attach an unrelated record.
+  const listed = candidates as AwardCandidate[] | null;
+  const resolved = resolution as NonNullable<AwardDetailResult['_meta']['resolution']>;
+  const undecided = !award && !degraded && (resolved === 'ambiguous' || resolved === 'capped');
+  if (undecided) {
+    const all = listed ?? [];
+    result.candidates = all.slice(0, AWARD_CANDIDATES_SHOWN);
+    result.candidates_total = all.length;
+    result.disambiguation = resolved === 'ambiguous'
+      ? `Contract number ${piid} names ${all.length} different awards${cappedReason ? ` (${cappedReason})` : ''}. Do not present any one of them as the award. Ask which one is meant, or call get_award_detail again with parent_piid (the vehicle), recipient, recipient_uei, agency, or the chosen candidate's generatedId as id.`
+      : `Contract number ${piid} matched more awards than the search returns (${cappedReason}). ${all.length ? 'One candidate fits the filters given, but another may sit past the cap: confirm it before relying on it.' : 'None of the returned awards fit the filters given.'} Narrow with parent_piid (the vehicle), or pass the full award id as id.`;
+    result._meta.result_state = 'partial';
+    result._meta.incomplete_reason = resolved === 'ambiguous' ? 'ambiguous_contract_number' : 'piid_search_capped';
+    result._meta.billing_outcome = 'nonbillable_invalid_input';
+  }
+
+  // Narrowing removed every award of a contract number USAspending HAS (Reviewer A on #3471): not "no such award".
+  // Say how many awards it matched, charge nothing, and never run the announced-award fallback (an announcement could
+  // only attach an unrelated record).
+  const matchedCount = (piidMatches as number | null) ?? 0;
+  const excludedAll = !award && !degraded && !undecided && resolved === 'not_found' && matchedCount > 0;
+  if (excludedAll) {
+    result.candidates_total = 0;
+    result.disambiguation = `Contract number ${piid} matched ${matchedCount} award${matchedCount === 1 ? '' : 's'} on USAspending, but none fit the filters given (${Object.entries(narrowed).map(([k, v]) => `${k}: ${v}`).join(', ')}). This is not "no such award". Remove or change a filter, or pass the award's full id as id.`;
+    result._meta.result_state = 'partial';
+    result._meta.incomplete_reason = 'narrowing_excluded_all';
+    result._meta.billing_outcome = 'nonbillable_invalid_input';
+  }
 
   // No award record for this contract number: an announced Defense award fills the gap (record fields stay null).
   // Only after USAspending ANSWERED "no such award": during an outage (degraded) the award may well be published, so
@@ -182,7 +276,9 @@ export async function getAwardDetail(
   let announced: AnnouncedAward | null = null;
   if (!award && piid && degraded) {
     result._meta.announced_award_check = 'not_checked';
-  } else if (!award && piid) {
+  } else if (!award && piid && !undecided && !excludedAll) {
+    // A miss checks announcements; an ambiguous or capped contract number never does (#3465): USAspending HAS awards
+    // for it, so an announcement could only attach an unrelated record.
     const source = opts.announcedSource !== undefined ? opts.announcedSource : defaultDodAwardsSource();
     // The shared decision (resolveAnnouncedForContract), also used by the app's /api/app/award-detail (rule 9). A
     // modification's or referencing order's amount is that action's value, never the award's: with only those on file,
@@ -220,6 +316,8 @@ export async function getAwardDetail(
     result._ai_hint = {
       summary: announced
         ? `${announced.contractors.map((c) => c.name).join('; ') || 'Contractor not stated'} — ${announced.multiple_award ? `shared ceiling ${announced.shared_ceiling_usd != null ? `$${announced.shared_ceiling_usd.toLocaleString()}` : 'not stated'} across all listed contractors` : announced.announced_amount_usd != null ? `$${announced.announced_amount_usd.toLocaleString()}` : 'amount not stated'}, awarded ${announced.announcement_date ?? '(date not stated)'}${announced.contract_number ? ` (${announced.contract_number})` : ''} (announced by DoD; not yet in the federal award record). Present announced_award as the award.${partialSummaryNote}`
+        : undecided
+        ? result.disambiguation!
         : degraded
         ? `USASpending could not be reached for ${piid || rawId || 'this award'} (temporary error) — retry; do NOT state the award doesn't exist.`
         : grounded
@@ -229,6 +327,8 @@ export async function getAwardDetail(
         : `No USASpending award matched ${piid || rawId}. Do not invent award figures.`,
       how_to_use: announced
         ? `Present announced_award as the award (announced by DoD; not yet in the federal award record): contractor(s), amount, date, buying command and description. The amount is the value announced on the award date (often a maximum or ceiling), not money obligated. Obligations and parent vehicle are not in this result: do not invent them.${partialUseNote}`
+        : undecided
+        ? 'List the candidates (recipient, parent vehicle, agency, dates) and ask which one is meant. Never state one candidate\'s figures as the award.'
         : grounded
         ? 'Cite obligated→ceiling as the prize size, the parent IDV as the gate to compete, and popPotentialEnd as the recompete window. All figures trace to the returned award object.'
         : relatedCount

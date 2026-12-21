@@ -85,6 +85,7 @@ import { extractStatementOfWork } from '@/mcp/tools/statement-of-work';
 import { getFederalEventSeries } from '@/mcp/tools/event-series';
 import { getSbaGoalingShare } from '@/mcp/tools/sba-goaling';
 import { getBuyingOffices } from '@/mcp/tools/buying-offices';
+import { getDistrictProfileTool } from '@/mcp/tools/district-profile';
 import { getVehicleSpendMix } from '@/mcp/tools/vehicle-spend-mix';
 import { draftProposal, draftProposalSection } from '@/mcp/tools/draft-proposal';
 import { exportProposal } from '@/mcp/tools/export-proposal';
@@ -170,6 +171,7 @@ export const TOOL_CREDITS: Readonly<Record<string, number>> = {
   get_naics_spending_by_year: 5,
   // Ask Mindy only (hidden from public MCP). Same tier as the other BigQuery profile reads.
   get_buying_offices: 10,
+  get_district_contracting_profile: 10,
   get_vehicle_spend_mix: 10,
   get_award_detail: 10,
   add_contacts_to_crm: 10,
@@ -402,21 +404,31 @@ const AWARD_DETAIL_TOOL_DEF = {
       'with its evidence; or state none_found with exactly what was checked). If you only have a description ' +
       '("the Navy ID card order in Millington"), first find the PIID with search_past_contracts (keyword + agency, ' +
       'e.g. keyword "identification card"), then call this. ' +
-      'record_checks: Mindy checks the record against itself (NAICS/PSC vs the work described, place of performance ' +
+      'parent_award: when the award is an order under a vehicle, compact parent-vehicle context (PIID, recipient, ' +
+      'NAICS/PSC, description, period), or status "unknown" if the parent could not be fetched; null for standalone contracts. ' +
+      'record_checks: Mindy compares record fields against each other (NAICS/PSC vs the work described, place of performance ' +
       'vs the site named, placeholder recipients, filler offer counts) and lists issues as recorded vs likely, plus the ' +
-      'fields passed through unverified. USAspending records contain errors: report an issue, never repeat a flagged value as fact. ' +
+      'fields passed through unverified. No automated conflict does not show the codes, place, or dates are right for the work ' +
+      'described; USAspending records contain errors — report an issue and never repeat an unverified value as confirmed. ' +
       'When award is null but announced_award is present, the award exists (announced by DoD; not yet in the federal award ' +
       'record): present announced_award as the award (contractor(s), announced_amount_usd, announcement_date, buying command, ' +
       'description). Its amount is the value announced on the award date (often a maximum or ceiling), not money obligated. ' +
       'A multiple_award row\'s shared_ceiling_usd is one ceiling shared by every listed contractor, never one firm\'s amount. ' +
       'When parse_status is "partial", state which fields are not stated rather than asserting them as fact. ' +
       'related_announced_actions are orders or modifications referencing that contract: each amount is that action\'s value, ' +
-      'never the award\'s; never present them as the parent award.',
+      'never the award\'s; never present them as the parent award. ' +
+      'When one contract number names several awards (task-order PIIDs are reused under different vehicles), award is null and ' +
+      'candidates lists them (recipient, parentPiid, agency, dates, generatedId): never present one candidate as the award; ask which ' +
+      'one is meant, or call again with parent_piid, recipient, recipient_uei or agency, or the chosen generatedId as id.',
     parameters: {
       type: 'object',
       properties: {
         piid: { type: 'string', description: 'Contract number (PIID), e.g. "140F0822D0024".' },
         id: { type: 'string', description: 'USASpending generated_internal_id, if already known (skips the resolve).' },
+        parent_piid: { type: 'string', description: 'Parent vehicle PIID, to pick one award when the contract number is shared.' },
+        agency: { type: 'string', description: 'Awarding agency or sub-agency (name or acronym), to narrow a shared contract number.' },
+        recipient: { type: 'string', description: 'Recipient (vendor) name, to narrow a shared contract number.' },
+        recipient_uei: { type: 'string', description: 'Recipient UEI, to narrow a shared contract number exactly.' },
       },
     },
   },
@@ -618,7 +630,7 @@ const FORECASTS_TOOL_DEF = {
       type: 'object',
       properties: {
         naics: { type: 'string', description: 'NAICS code(s), comma-separated; ≤4 digits = prefix.' },
-        agency: { type: 'string', description: 'Agency identity — abbreviation, full name, or alias ("DoD", "Department of the Navy", "Army Corps of Engineers"). Resolved to exact source agencies, so a parent rolls up to the components we hold (DoD -> Navy/ONR/NRL/USACE; Army is represented through USACE only). SUBAGENCIES are also resolvable and return ONLY their own rows, never the parent\u2019s: USCG, CBP, FEMA, TSA, USSS, ICE, USCIS (DHS) · CMS, NIH, FDA, CDC, IHS (HHS) · IRS, BEP (Treasury) · Fish and Wildlife Service, National Park Service, Bureau of Reclamation, BLM (DOI) · Forest Service, Agricultural Marketing Service (USDA) · Federal Acquisition Service, Public Buildings Service (GSA) · NAVFAC, NAVAIR, NAVSEA (Navy, matched on buying-office code — partial coverage, some offices are unmapped) · BOP, FBI, DEA, USMS, ATF, OBDs (DOJ) · FHWA, MARAD, FAA (DOT) · OASAM (DOL). National Park Service holds only 14 forecast rows; treat it as thin, not comprehensive. A known agency we hold no forecasts for returns an honest empty result rather than a loose text match.' },
+        agency: { type: 'string', description: 'Agency identity — abbreviation, full name, or alias ("DoD", "Department of the Navy", "Army Corps of Engineers"). Resolved to exact source agencies, so a parent rolls up to the components we hold (DoD -> Navy/ONR/NRL/USACE; Army is represented through USACE only). SUBAGENCIES are also resolvable and return ONLY their own rows, never the parent\u2019s: USCG, CBP, FEMA, TSA, USSS, ICE, USCIS (DHS) · CMS, NIH, FDA, CDC, IHS (HHS) · IRS, BEP, Fiscal Service, FinCEN, TTB (Treasury) · Fish and Wildlife Service, National Park Service, Bureau of Reclamation, BLM (DOI) · Forest Service, Agricultural Marketing Service (USDA) · Federal Acquisition Service, Public Buildings Service (GSA) · NAVFAC, NAVAIR, NAVSEA (Navy, matched on buying-office code — partial coverage, some offices are unmapped) · BOP, FBI, DEA, USMS, ATF, OBDs, FPI/UNICOR, OJP (DOJ) · FHWA, MARAD, FAA (DOT) · OASAM (DOL). National Park Service holds only 14 forecast rows; treat it as thin, not comprehensive. A known agency we hold no forecasts for returns an honest empty result rather than a loose text match.' },
         state: { type: 'string', description: 'Place-of-performance state (full name matches best).' },
         set_aside: { type: 'string', description: 'Set-aside type, e.g. "8(a)", "SDVOSB".' },
         fiscal_year: { type: 'string', description: 'Fiscal year, "FY2026" or "2026".' },
@@ -1048,7 +1060,8 @@ const PAST_CONTRACTS_TOOL_DEF = {
       'when nothing matches — broaden the codes/date or try state_scope:"both"; do not invent awards. ' +
       'keyword finds an award by what it is (a phrase from its description, e.g. "identification card", ' +
       '"business management support"); piid_prefix finds an office\'s awards by contract-number prefix (e.g. ' +
-      '"W912EQ" = USACE Memphis District, "N00189" = NAVSUP FLC Norfolk). Only pass the filters the user asked ' +
+      '"W912EQ" = USACE Memphis District, "N00189" = NAVSUP FLC Norfolk); congressional_district narrows to one House ' +
+      'district ("MS-02"), on today\'s lines unless district_basis:"original". Only pass the filters the user asked ' +
       'for: do NOT add a state the user did not name. _meta.applied_filters lists every filter applied. When the ' +
       'date window is recent, _meta.lag_note explains that DoD awards publish with a ~90-day delay: report "recent ' +
       'awards may not be published yet" (in words, no data date), never "no award was made". In that window, ' +
@@ -1062,6 +1075,8 @@ const PAST_CONTRACTS_TOOL_DEF = {
       properties: {
         state: { type: 'string', description: 'State — full name ("Florida") or 2-letter code ("FL").' },
         state_scope: { type: 'string', enum: ['pop', 'recipient', 'both'], description: 'Which location to match (default "pop" = place of performance).' },
+        congressional_district: { type: 'string', description: 'Congressional district, e.g. "MS-02", "TX-33", "AK-AL" (at-large); or "02" with state. Matched on the same side as state_scope (default place of performance) and sets the state. Only pass when the user names a district.' },
+        district_basis: { type: 'string', enum: ['current', 'original'], description: '"current" (default) = award locations mapped onto today\'s district lines; "original" = the district reported on the award at the time.' },
         naics: { type: 'string', description: 'NAICS code — 6-digit exact or 2-5 digit prefix.' },
         psc: { type: 'string', description: 'Product/Service Code.' },
         agency: { type: 'string', description: 'Awarding agency name. Military departments ("Navy", "Army", "Air Force") are matched as USASpending sub-tier agencies.' },
@@ -2074,6 +2089,35 @@ const BUYING_OFFICES_TOOL_DEF = {
 };
 
 // Ask Mindy only (hidden from public MCP: public-catalog-config.ts). BigQuery + USASpending IDV records.
+// Ask Mindy only (hidden from public MCP: public-catalog-config.ts). Warehouse district rollups.
+const DISTRICT_PROFILE_TOOL_DEF = {
+  type: 'function' as const,
+  function: {
+    name: 'get_district_contracting_profile',
+    description:
+      'Federal CONTRACT money in one CONGRESSIONAL DISTRICT, per fiscal year (default FY2021-FY2025): obligations, ' +
+      'award counts, and the dollars and share won by small businesses, 8(a), minority-owned, Black American-owned, ' +
+      'woman-owned, SDVOSB and HUBZone firms (each share is of the money where that fact is known, with its coverage), ' +
+      'plus top agencies, sub-agencies, recipients (parent rollup), NAICS and set-aside types, and rank within the state. ' +
+      'Two separate views, never added together: PLACE OF PERFORMANCE (where the work is done) and RECIPIENT LOCATION ' +
+      "(the contractor's address). Today's district boundaries are applied to every year by default (district_basis " +
+      '"current"); "original" uses the district reported at award. Use for district scorecards and "how much federal ' +
+      'contracting reaches MS-02". Contracts only, no grants. result_state "unavailable" is NOT $0.',
+    parameters: {
+      type: 'object',
+      properties: {
+        congressional_district: { type: 'string', description: 'State plus district, e.g. "MS-02", "CA52", "NY 13", "AK-AL" (at-large). A bare number needs `state`.' },
+        state: { type: 'string', description: 'US state (2-letter or name), only needed with a bare district number.' },
+        district_basis: { type: 'string', enum: ['current', 'original'], description: '"current" (default): today\'s boundaries for every year. "original": the district reported at award.' },
+        from_fy: { type: 'number', description: 'First fiscal year, inclusive (2015 or later). Default 2021.' },
+        to_fy: { type: 'number', description: 'Last fiscal year, inclusive. Default 2025.' },
+        top_n: { type: 'number', description: 'How many agencies / recipients / NAICS to list (1-25, default 10).' },
+      },
+      required: ['congressional_district'],
+    },
+  },
+};
+
 const VEHICLE_SPEND_MIX_TOOL_DEF = {
   type: 'function' as const,
   function: {
@@ -2271,6 +2315,7 @@ export function listMcpTools(): Array<Record<string, unknown>> {
     EVENT_SERIES_TOOL_DEF,
     SBA_GOALING_TOOL_DEF,
     BUYING_OFFICES_TOOL_DEF,
+    DISTRICT_PROFILE_TOOL_DEF,
     VEHICLE_SPEND_MIX_TOOL_DEF,
     DRAFT_PROPOSAL_TOOL_DEF,
     DRAFT_PROPOSAL_SECTION_TOOL_DEF,
@@ -2346,6 +2391,7 @@ export function isMcpTool(name: string): boolean {
     name === 'get_federal_event_series' ||
     name === 'get_sba_goaling_share' ||
     name === 'get_buying_offices' ||
+    name === 'get_district_contracting_profile' ||
     name === 'get_vehicle_spend_mix' ||
     name === 'draft_proposal' ||
     name === 'draft_proposal_section' ||
@@ -2472,9 +2518,14 @@ async function dispatchMcpTool(
   }
 
   if (name === 'get_award_detail') {
+    const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
     const result = (await getAwardDetail({
-      piid: typeof args.piid === 'string' ? args.piid : undefined,
-      id: typeof args.id === 'string' ? args.id : undefined,
+      piid: str(args.piid),
+      id: str(args.id),
+      parent_piid: str(args.parent_piid),
+      agency: str(args.agency),
+      recipient: str(args.recipient),
+      recipient_uei: str(args.recipient_uei),
     })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
@@ -2771,6 +2822,8 @@ async function dispatchMcpTool(
         args.state_scope === 'pop' || args.state_scope === 'recipient' || args.state_scope === 'both'
           ? args.state_scope
           : undefined,
+      congressional_district: typeof args.congressional_district === 'string' ? args.congressional_district : undefined,
+      district_basis: args.district_basis === 'original' || args.district_basis === 'current' ? args.district_basis : undefined,
       naics: typeof args.naics === 'string' ? args.naics : undefined,
       psc: typeof args.psc === 'string' ? args.psc : undefined,
       agency: typeof args.agency === 'string' ? args.agency : undefined,
@@ -3125,6 +3178,11 @@ async function dispatchMcpTool(
     const result = (await getBuyingOffices(args, undefined, new Date(), {
       lookup: readDirectoryOfficeNames,
     })) as unknown as Record<string, unknown>;
+    return { result, credits };
+  }
+
+  if (name === 'get_district_contracting_profile') {
+    const result = (await getDistrictProfileTool(args)) as unknown as Record<string, unknown>;
     return { result, credits };
   }
 

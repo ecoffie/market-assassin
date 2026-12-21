@@ -19,7 +19,7 @@ const IDV_A_PIID = 'HT001421D0001';
 const IDV_A_GENERATED_ID = 'CONT_IDV_HT001421D0001_9700';
 
 type SearchBody = {
-  filters?: { award_type_codes?: string[]; keywords?: string[] };
+  filters?: { award_type_codes?: string[]; keywords?: string[]; award_ids?: string[] };
 };
 
 function parseBody(init?: RequestInit): SearchBody {
@@ -32,7 +32,8 @@ function stubUsaSpendingSearch(): ReturnType<typeof vi.fn> {
   return vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
     const body = parseBody(init);
     const codes = body.filters?.award_type_codes ?? [];
-    const keyword = String(body.filters?.keywords?.[0] ?? '').toUpperCase();
+    // #3465: the resolver searches by exact award id (filters.award_ids), not keyword.
+    const keyword = String(body.filters?.award_ids?.[0] ?? body.filters?.keywords?.[0] ?? '').toUpperCase();
     const isIdvGroup = codes.some((c) => c.startsWith('IDV_'));
     const isContractGroup = codes.every((c) => ['A', 'B', 'C', 'D'].includes(c)) && codes.length > 0;
 

@@ -1,0 +1,13 @@
+{
+ "id": "D42",
+ "piid": "W912CH27DA111",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "General Dynamics Land Systems Inc. | $332,500,000 | 2026-11-18 | [awardtape.com](https://awardtape.com/awards/w912ch27da111/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0238555,
+ "seconds": 13.277,
+ "error": null
+}

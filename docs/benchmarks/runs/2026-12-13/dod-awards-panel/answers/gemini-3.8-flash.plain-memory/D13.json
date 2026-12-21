@@ -1,0 +1,13 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "Contract number **N6600127D0006** does not exist or has not been awarded. \n\nUnder the Department of Defense's standard Procurement Instrument Identifier (PIID) format:\n* **N66001**: Identifies the contracting activity as **Naval Information Warfare Center (NIWC) Pacific** (formerly SPAWAR Systems Center Pacific) in San Diego, CA.\n* **27**: Represents the fiscal year of award (**Fiscal Year 2027**).\n* **D**: Indicates an Indefinite Delivery Contract (IDIQ).\n* **0006**: The sequential serial number.\n\nBecause Fiscal Year 2027 has not occurred yet, this contract has not been issued. \n\n### Likely Typo\nYou likely have a typo in the fiscal year digits (positions 7 and 8). Common possibilities:\n\n* **N66001-17-D-0006 (FY 2017):** Awarded to **KAB Laboratories, Inc.** (a subsidiary of Epsilon Systems Solutions) on November 21, 2016, for software engineering, development, and support services. The contract had a maximum potential value of approximately **$49.9 million** (base plus options).\n* **Other years (e.g., FY21, FY22, FY23, FY24):** If you intended a different recent fiscal year, please check the year digits and provide the corrected number.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0061156,
+ "seconds": 15.235,
+ "error": null
+}

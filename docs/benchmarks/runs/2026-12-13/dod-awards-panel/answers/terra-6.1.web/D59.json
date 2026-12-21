@@ -1,0 +1,13 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Seiler Instrument & Manufacturing | $17,516,503 | 2026-12-02 | https://www.publicnow.com/view/939CD2656B0DDDE434C5CDF9808F56C21B7EF7AF ([publicnow.com](https://www.publicnow.com/view/939CD2656B0DDDE434C5CDF9808F56C21B7EF7AF?utm_source=openai))",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.044398,
+ "seconds": 7.438,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D29",
+ "piid": "N3220527C1204",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Pacific Shipyards International, LLC | 14428074 USD | 2026-11-03 | https://sam.gov/opp/0c7268c3180040f68a84ecf599aa6acc/view",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0420158,
+ "seconds": 10.861,
+ "error": null
+}

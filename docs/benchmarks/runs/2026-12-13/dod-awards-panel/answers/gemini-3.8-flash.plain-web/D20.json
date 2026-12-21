@@ -1,0 +1,13 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **FA8252-27-D-B001** (FA825227DB001) was awarded to **Pratt & Whitney** (an RTX business) [highergov.com](https://www.highergov.com/news/pratt-whitney-wins-25-million-air-force-compone-6496283/). \n\n* **Contract Value / Ceiling:** **$25,193,724** (cost-plus-fixed-fee) [awardtape.com](https://awardtape.com/awards/fa825227db001/)\n* **Awarding Agency:** U.S. Department of the Air Force (Air Force Sustainment Center, Hill Air Force Base, Utah) [awardtape.com](https://awardtape.com/awards/fa825227db001/)\n* **Scope:** Engineering services and research & development under the Component Improvement Program (CIP) for secondary power systems and small gas turbine engines used to start main aircraft engines [awardtape.com](https://awardtape.com/awards/fa825227db001/).",
+ "extracted": "Pratt & Whitney | $25,193,724 | UNKNOWN | https://www.highergov.com/news/pratt-whitney-wins-25-million-air-force-compone-6496283/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0104583,
+ "seconds": 6.548,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Seiler Instrument & Manufacturing | $17,516,503 | 2026-12-02 | [awardtape.com](https://awardtape.com/awards/w912ch27da015/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0237025,
+ "seconds": 18.58,
+ "error": null
+}

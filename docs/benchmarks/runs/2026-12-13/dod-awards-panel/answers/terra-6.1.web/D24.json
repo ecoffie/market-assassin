@@ -1,0 +1,11 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Wright Tool Co. LLC | $9,718,553 | 2026-10-30 | https://www.awardtape.com/awards/w912ch26ca092/",
+ "cost_usd": 0.046276,
+ "seconds": 8.543,
+ "error": null
+}

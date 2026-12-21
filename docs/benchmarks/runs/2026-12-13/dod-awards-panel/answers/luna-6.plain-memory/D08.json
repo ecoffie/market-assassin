@@ -1,0 +1,13 @@
+{
+ "id": "D08",
+ "piid": "N0002427C2133",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify a winner or award amount for **N00024-27-C-2133** from the information available to me. The **N00024** prefix identifies a Navy contract, and **27** indicates fiscal year 2027. Check the exact number in [USAspending.gov](https://www.usaspending.gov/) or SAM.gov for the awardee and amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00042960000000000003,
+ "seconds": 7.377,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Crowley Government Services Inc. | $270,425,765 | 2026-11-20 | [forth.news](https://www.forth.news/lists/dod/ChExRrNZ8q8XfBh6Q2PKR)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.025474,
+ "seconds": 15.843,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D07",
+ "piid": "FA910127DB001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The FA910127DB001 Department of Defense contract was awarded to Pond-IMEG JV of Peachtree Corners, Georgia. The contract is valued at $50 million and is for architect-engineer services at the Arnold Air Force Base in Tennessee. The work is expected to be completed by October 8, 2034. This contract covers engineering studies, design, renovation and repair projects, and new construction design, among other services [highergov.com](https://www.highergov.com/news/pond-imeg-jv-wins-50-million-arnold-afb-architect-6491141/) [awardtape.com](https://awardtape.com/awards/fa910127db001/).",
+ "extracted": "Pond-IMEG JV | $50 million | UNKNOWN | https://www.highergov.com/news/pond-imeg-jv-wins-50-million-arnold-afb-architect-6491141/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0129367,
+ "seconds": 3.138,
+ "error": null
+}
