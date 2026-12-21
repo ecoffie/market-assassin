@@ -36,6 +36,12 @@ export interface DigestFocus {
   states: string[];
   /** NAICS / PSC / office codes the question names, upper-case. */
   codes: string[];
+  /**
+   * The words of `words` the question writes as a proper name (capitalised, not opening a sentence): Tampa, Hood,
+   * Killeen, Kennedy. Only these can tie a record to the customer's place; "engineering" in an office name cannot
+   * (Codex review of #3544).
+   */
+  places: string[];
 }
 
 const STOP = new Set(('a about above action after again against all also am an and any are as at be because been before being '
@@ -88,7 +94,13 @@ export function digestFocus(question: string): DigestFocus {
     const t = w.replace(/'s$/, '');
     if (t.length >= 3 && !STOP.has(t) && !STATE_BY_NAME.has(t)) words.add(t);
   }
-  return { words: [...words], states: [...states], codes: [...codes] };
+  const places = new Set<string>();
+  for (const m of q.matchAll(/(^|[.!?:]\s+|\s+)([A-Z][A-Za-z'-]{2,})/g)) {
+    const t = m[2].toLowerCase().replace(/'s$/, '');
+    // A sentence's first word is capitalised for grammar, not because it is a name.
+    if (!/^(|[.!?:]\s+)$/.test(m[1]) && words.has(t)) places.add(t);
+  }
+  return { words: [...words], states: [...states], codes: [...codes], places: [...places] };
 }
 
 // ---- rows ---------------------------------------------------------------------------------------------------------
@@ -209,7 +221,21 @@ export function workStates(row: unknown): Set<string> {
 }
 
 /** The row's own NAICS / PSC classification values (never the search's own filters, which SKIP drops). */
-const classCodes = (row: Row) => fields(row).filter(([k]) => !SKIP.test(k) && CODE_KEY.test(k)).map(([, v]) => v).join(' ').toUpperCase();
+// Walks nested lists too: a buying office's codes are in top_naics[].code (Codex review of #3544).
+const classCodes = (row: Row) => valuesAt(row, (path) => CODE_KEY.test(path)).join(' ').toUpperCase();
+
+/** Every scalar value whose dotted path passes `keep` (lists walked, SKIP fields never). */
+function valuesAt(row: unknown, keep: (path: string) => boolean): string[] {
+  const out: string[] = [];
+  const walk = (v: unknown, path: string, depth: number) => {
+    if (depth > 4 || v == null) return;
+    if (Array.isArray(v)) { for (const x of v) walk(x, path, depth + 1); return; }
+    if (typeof v === 'object') { for (const [k, x] of Object.entries(v as Row)) walk(x, path ? `${path}.${k}` : k, depth + 1); return; }
+    if ((typeof v === 'string' || typeof v === 'number') && String(v).trim() && !path.split('.').some((k) => SKIP.test(k)) && keep(path)) out.push(String(v));
+  };
+  walk(row, '', 0);
+  return out;
+}
 
 /** Office names in a row (the fields the digest shows as the buying office). */
 // Only the buying office's own name or code, never the agency or department: "Veterans" in a Tampa VA question must
@@ -218,10 +244,11 @@ const officeText = (row: Row) => fields(row).filter(([k]) => !SKIP.test(k) && ki
 
 /** A question word where the work is done or in the office name, or the question's state where the work is done. */
 export function placeFitOf(row: Row, focus: DigestFocus): boolean {
-  const work = workPlaces(row);
-  const text = `${work} ${officeText(row)}`;
-  return focus.words.some((w) => hasWord(text, w))
-    || focus.states.some((st) => workStates(row).has(st));
+  const states = workStates(row);
+  // Work done in another state than the question names is elsewhere, whatever its office is called.
+  if (focus.states.length && states.size && !focus.states.some((st) => states.has(st))) return false;
+  const text = `${workPlaces(row)} ${officeText(row)}`;
+  return (focus.places ?? []).some((w) => hasWord(text, w)) || focus.states.some((st) => states.has(st));
 }
 
 /** The buying office code of a federal contract number: its first six characters (W91151, FA3016, 36C248, 80KSC0). */
@@ -231,7 +258,7 @@ export function officeOf(compactId: string): string | null {
 }
 
 /** What the work is, in a row: its title, description and NAICS / PSC fields. */
-const tradeText = (row: Row) => fields(row).filter(([k]) => !SKIP.test(k) && (/(desc|title|requirement|subject|naics|psc|product_?service)/i.test(k) || kindOf(k)?.kind === 'title')).map(([, v]) => v).join(' ');
+const tradeText = (row: Row) => valuesAt(row, (path) => /(desc|title|requirement|subject|naics|psc|product_?service)/i.test(path) || kindOf(path.split('.').pop() ?? '')?.kind === 'title').join(' ');
 
 /**
  * The row is the customer's trade: a code the question names, or a question word in what the work is that is not a

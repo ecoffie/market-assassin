@@ -142,7 +142,7 @@ export function createHarness(
   if (feat.has('history_strict')) log.push({ step: 'feature', feature: 'history_strict', detail: ['history'] });
   if (feat.has('judgment')) log.push({ step: 'feature', feature: 'judgment', detail: ['criteria'] });
   // Read only when a switch that uses it is on (Neon review of #3544).
-  const asked = feat.has('digest') || feat.has('search_args') || feat.has('leads') || feat.has('key_records') ? digestFocus(question) : { words: [], states: [], codes: [] };
+  const asked = feat.has('digest') || feat.has('search_args') || feat.has('leads') || feat.has('key_records') ? digestFocus(question) : { words: [], states: [], codes: [], places: [] };
   const focus = feat.has('digest') ? asked : null;
   let leadsChecked = false;
   if (feat.has('search_args')) log.push({ step: 'feature', feature: 'search_args', detail: ['method'] });
