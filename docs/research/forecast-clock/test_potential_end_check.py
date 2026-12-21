@@ -21,9 +21,11 @@ class Count(unittest.TestCase):
         self.assertEqual((c['awards_with_potential_end'], c['awards_where_it_changes']), (0, 0))
 
     def test_committed_extract_reproduces_published_counts(self):
-        rows = list(pe.csv.DictReader(pe.gzip.open(pe.EXTRACT, 'rt', newline='')))
+        rows = pe.read_extract()
         c = pe.count(rows)
-        self.assertEqual((c['awards'], c['awards_with_potential_end'], c['awards_where_it_changes']), (324, 194, 104))
+        self.assertEqual((c['awards'], c['awards_with_potential_end'], c['awards_where_it_changes'], c['transactions']),
+                         (324, 194, 104, 5007))
+        self.assertEqual({r['looked_up'] for r in rows}, set(pe.awards()))
 
 
 if __name__ == '__main__':
