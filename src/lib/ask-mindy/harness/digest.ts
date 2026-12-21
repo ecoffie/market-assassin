@@ -42,6 +42,11 @@ export interface DigestFocus {
    * (Codex review of #3544).
    */
   places: string[];
+  /**
+   * States of the Army posts the question names (Fort Cavazos: TX). Used only to reject a record whose work is in
+   * another state (a Columbus, OH record for Fort Moore), never as a fit on their own (Codex review of #3555).
+   */
+  postStates?: string[];
 }
 
 const STOP = new Set(('a about above action after again against all also am an and any are as at be because been before being '
@@ -67,15 +72,15 @@ const STATE_BY_NAME = new Map(Object.entries(STATE_NAMES).map(([code, name]) => 
  * Army posts renamed in 2023 (several renamed back in 2025): records and office names use either name, and awards
  * often name only the nearest town.
  */
-const FORT_NAMES: ReadonlyArray<{ names: string[]; towns: string[] }> = [
-  { names: ['cavazos', 'hood'], towns: ['killeen'] },
-  { names: ['liberty', 'bragg'], towns: ['fayetteville'] },
-  { names: ['moore', 'benning'], towns: ['columbus'] },
-  { names: ['novosel', 'rucker'], towns: ['daleville', 'ozark'] },
-  { names: ['gregg-adams', 'lee'], towns: ['petersburg'] },
-  { names: ['johnson', 'polk'], towns: ['leesville'] },
-  { names: ['eisenhower', 'gordon'], towns: ['augusta'] },
-  { names: ['barfoot', 'pickett'], towns: ['blackstone'] },
+const FORT_NAMES: ReadonlyArray<{ names: string[]; towns: string[]; state: string }> = [
+  { names: ['cavazos', 'hood'], towns: ['killeen'], state: 'TX' },
+  { names: ['liberty', 'bragg'], towns: ['fayetteville'], state: 'NC' },
+  { names: ['moore', 'benning'], towns: ['columbus'], state: 'GA' },
+  { names: ['novosel', 'rucker'], towns: ['daleville', 'ozark'], state: 'AL' },
+  { names: ['gregg-adams', 'lee'], towns: ['petersburg'], state: 'VA' },
+  { names: ['johnson', 'polk'], towns: ['leesville'], state: 'LA' },
+  { names: ['eisenhower', 'gordon'], towns: ['augusta'], state: 'GA' },
+  { names: ['barfoot', 'pickett'], towns: ['blackstone'], state: 'VA' },
 ];
 
 /** Capitalised words that name a kind of office, agency or work, never a place. */
@@ -127,14 +132,16 @@ export function digestFocus(question: string): DigestFocus {
     places.add(t);
   }
   // A renamed Army post is still Fort Hood in older records and in their office names (MICC FT HOOD), and its awards
-  // name the town (Killeen): every name counts as the place (step 15, AP6: Fort Cavazos). Its state is not added: any
-  // Texas record would then fit a Fort Hood question.
+  // name the town (Killeen): every name counts as the place (step 15, AP6: Fort Cavazos). Its state only rules out work
+  // elsewhere (Columbus, OH for Fort Moore); it is never a fit on its own, or any Texas record would fit Fort Hood.
+  const postStates = new Set<string>();
   for (const m of q.matchAll(/\b(?:fort|ft\.?)\s+([a-z][a-z-]+)/gi)) {
     const post = FORT_NAMES.find((f) => f.names.includes(m[1].toLowerCase()));
     if (!post) continue;
     for (const n of [...post.names, ...post.towns]) places.add(n);
+    postStates.add(post.state);
   }
-  return { words: [...words], states: [...states], codes: [...codes], places: [...places] };
+  return { words: [...words], states: [...states], codes: [...codes], places: [...places], postStates: [...postStates] };
 }
 
 // ---- rows ---------------------------------------------------------------------------------------------------------
@@ -286,7 +293,8 @@ const officeText = (row: Row) => fields(row).filter(([k]) => !SKIP.test(k) && ki
 export function placeFitOf(row: Row, focus: DigestFocus): boolean {
   const states = workStates(row);
   // Work done in another state than the question names is elsewhere, whatever its office is called.
-  if (focus.states.length && states.size && !focus.states.some((st) => states.has(st))) return false;
+  const named = focus.states.length ? focus.states : (focus.postStates ?? []);
+  if (named.length && states.size && !named.some((st) => states.has(st))) return false;
   const places = focus.places ?? [];
   if (!places.length && !focus.states.length) {
     // A lower-case question with no state ("hvac work in killeen") names its place only in plain words: they count

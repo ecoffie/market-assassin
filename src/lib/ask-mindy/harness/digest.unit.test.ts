@@ -354,6 +354,11 @@ describe('work states and trade codes are compared whole (Codex review of #3544)
     expect(placeFitOf({ piid: 'W912DY23D0001', awardingOffice: 'HUNTSVILLE CENTER', popCity: 'Huntsville', popState: 'AL' }, q)).toBe(false);
     expect(placeFitOf({ piid: 'W9124J23D0001', popCity: 'Austin', popState: 'TX' }, q)).toBe(false);
     expect(digestFocus('Johnson Controls HVAC work in Ohio').places).not.toContain('polk');
+    const moore = digestFocus('Plan to win construction work near Fort Moore.');
+    expect(moore.states).toEqual([]);
+    expect(placeFitOf({ piid: 'X1', popCity: 'Columbus', popState: 'OH' }, moore)).toBe(false);
+    expect(placeFitOf({ piid: 'X2', popCity: 'Columbus', popState: 'GA' }, moore)).toBe(true);
+    expect(placeFitOf({ piid: 'X3', popCity: 'Fayetteville', popState: 'AR' }, digestFocus('Work at Fort Liberty'))).toBe(false);
   });
 
   it('a buying office\'s codes in top_naics[] count for trade fit', () => {
