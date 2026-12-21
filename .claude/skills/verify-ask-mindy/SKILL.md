@@ -9,6 +9,9 @@ Proves an Ask Mindy change against what a customer actually gets, not against un
 create-verification-skill (Launch → Doctor → Drive → Evidence → Cleanup). Reuses `scripts/ask-mindy-baseline.mts`
 and `src/lib/chat/eval/grade.ts`; scenarios live in `tests/fixtures/ask-mindy-regression.json` (R1–R10).
 
+An answer about one federal notice (its requirements, quotes, page limits, bonding, wage rates) is graded first by the
+deterministic notice checker, before any model judge: `.claude/skills/notice-verify/SKILL.md`.
+
 **Release rule:** every PR that changes Ask Mindy answers attaches the before/after table from step 4. Any
 scenario that gets worse (pass → partial/fail, partial → fail, or graded → missing) blocks release.
 
