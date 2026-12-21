@@ -74,6 +74,15 @@ describe('scripts/eval/notice-verify.mts: arguments and fixtures (exit 2 = usage
     expect(existsSync(join(tmp, 'out'))).toBe(false);
   });
 
+  it('reads the shared { note, models } model-file shape as well as a bare array (validates before any call)', () => {
+    const spec = join(tmp, 'wrapped-specs.json');
+    writeFileSync(spec, JSON.stringify({ note: 'shared shape', models: [{ id: 'x' }] }));
+    const r = run(['--fixtures', fixtures, '--job', 'extract', '--models', spec, '--out', join(tmp, 'out-wrapped')]);
+    expect(r.code).toBe(2);
+    expect(r.stderr).not.toMatch(/no model specs/);
+    expect(r.stderr).toMatch(/x: base_url must start with http/);
+  });
+
   it('refuses an empty fixture directory and an --only that matches nothing', () => {
     const empty = join(tmp, 'empty');
     mkdirSync(empty);

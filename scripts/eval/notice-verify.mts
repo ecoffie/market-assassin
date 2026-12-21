@@ -91,7 +91,10 @@ if (answersDir) {
     return createClient(url, key);
   };
   const db = logDb ? makeDb() : null;
-  const specs = JSON.parse(readFileSync(modelsFile!, 'utf8')) as ModelSpec[];
+  // A bare array of ModelSpec, or the repo's shared model files' shape { note, models: [...] }
+  // (e.g. scripts/extraction-eval/models-openrouter.json), so no second model list is needed.
+  const rawSpecs = JSON.parse(readFileSync(modelsFile!, 'utf8')) as ModelSpec[] | { models?: ModelSpec[] };
+  const specs = (Array.isArray(rawSpecs) ? rawSpecs : rawSpecs?.models) as ModelSpec[];
   if (!Array.isArray(specs) || !specs.length) usage(`${modelsFile}: no model specs`);
   const errs = specs.flatMap(validateModelSpec);
   if (errs.length) usage(errs.join('\n'));

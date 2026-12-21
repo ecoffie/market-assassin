@@ -65,7 +65,10 @@ Usage rows go to `<out>/llm_usage_log.jsonl` by default, not the database: the S
 and a production write needs Eric's explicit approval. `--log-db` also inserts each row into `llm_usage_log`; use it
 only with that approval or with env pointed at a test database.
 
-`--models` is a JSON array of `ModelSpec` (`src/lib/evals/extraction/model-client.ts`). `--fixtures <dir>` overrides
+`--models` is a JSON array of `ModelSpec` (`src/lib/evals/extraction/model-client.ts`), or a shared model file of the
+shape `{ note, models: [...] }`, such as `scripts/extraction-eval/models-openrouter.json` (one `OPENROUTER_API_KEY`;
+today's production chain plus challengers, with prices and their source date). Re-check those prices before trusting
+a cost column. `--fixtures <dir>` overrides
 the fixture directory, `--only id1,id2` limits the fixtures, and `--dry-run` prints the prompt for each fixture and
 stops. Exit 0 = every run passed with a known cost, 1 = a fail, an ungraded run or an unknown cost, 2 = a usage or
 fixture error.
