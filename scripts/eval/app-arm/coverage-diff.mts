@@ -18,13 +18,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { continuationV2, requirementsForV2, statusV2, type ToolCallEvidence } from '../../../src/lib/ask-mindy/harness/requirements';
-import { missForensics, recordIds as libRecordIds, type ForensicRun, type MissForensics } from '../../../src/lib/evals/miss-forensics';
+import { idTokens, missForensics, recordIds as libRecordIds, type ForensicRun, type MissForensics } from '../../../src/lib/evals/miss-forensics';
 
 interface Call { tool: string; args?: Record<string, unknown>; tool_error?: boolean; result_excerpt?: string; truncated?: boolean }
 interface Trace { answer?: string; tool_calls?: Call[]; error?: string | null }
 
 /** Record ids: one rule, shared with the cross-run forensics (src/lib/evals/miss-forensics.ts). */
-const norm = (s: string) => s.replace(/[-_]/g, '').toUpperCase();
 export const recordIds = libRecordIds;
 
 export type IdFate = { id: string; fate: 'in_both_answers' | 'retrieved_not_written' | 'never_retrieved' | 'unknown_truncated' };
@@ -36,10 +35,10 @@ export type IdFate = { id: string; fate: 'in_both_answers' | 'retrieved_not_writ
  */
 export function idFates(referenceAnswer: string, candidateAnswer: string, candidateEvidence: string, evidenceCut = false): IdFate[] {
   const candAnswer = new Set(recordIds(candidateAnswer));
-  const ev = norm(candidateEvidence);
+  const ev = idTokens(candidateEvidence); // whole ids only: W912DY24C0001 is not inside W912DY24C00010 (Codex on #3547)
   return recordIds(referenceAnswer).map((id) => ({
     id,
-    fate: candAnswer.has(id) ? 'in_both_answers' : ev.includes(id) ? 'retrieved_not_written' : evidenceCut ? 'unknown_truncated' : 'never_retrieved',
+    fate: candAnswer.has(id) ? 'in_both_answers' : ev.has(id) ? 'retrieved_not_written' : evidenceCut ? 'unknown_truncated' : 'never_retrieved',
   }));
 }
 
@@ -60,6 +59,18 @@ export function load(runDir: string, sys: string, id: string, run: number): Trac
   if (t.error) return `${sys} errored`;
   if (!String(t.answer ?? '').trim()) return `${sys} empty answer`;
   return t;
+}
+
+/**
+ * A candidate trace for the cross-run retrieval check: any trace file that parses, even when its pair partner is
+ * missing or it errored or answered nothing. Its successful tool results were still retrieved (Codex on #3547).
+ */
+export function loadEvidenceRun(runDir: string, sys: string, id: string, run: number): ForensicRun | null {
+  const f = join(runDir, sys, `${id}.r${run}.json`);
+  if (!existsSync(f)) return null;
+  let t: Trace;
+  try { t = JSON.parse(readFileSync(f, 'utf8')) as Trace; } catch { return null; } // trap-ok: an unreadable trace has no evidence to count; the pair loop reports it as skipped
+  return { run: `r${run}`, answer: t.answer ?? '', calls: (t.tool_calls ?? []).map((x) => ({ tool: x.tool, evidence: x.result_excerpt ?? '', truncated: !!x.truncated, error: !!x.tool_error })) };
 }
 
 function main(argv: string[]): number {
@@ -83,6 +94,11 @@ function main(argv: string[]): number {
     let qReference = '';
     for (const run of runs) {
       const c = load(runDir, candidate, p.id, run), r = load(runDir, reference, p.id, run);
+      // Cross-run forensics take every valid candidate trace and every valid reference answer on their own: a candidate
+      // run whose reference trace is missing, or that errored or answered nothing, still retrieved what it retrieved (Codex on #3547).
+      const evRun = loadEvidenceRun(runDir, candidate, p.id, run);
+      if (evRun) qRuns.push(evRun);
+      if (typeof r !== 'string') qReference += `\n${r.answer ?? ''}`;
       if (typeof c === 'string' || typeof r === 'string') {
         const why = `${p.id}.r${run}: ${[c, r].filter((x) => typeof x === 'string').join(' + ')}`;
         skipped.push(why);
@@ -91,8 +107,6 @@ function main(argv: string[]): number {
       }
       totals.pairs++;
       const cCalls = c.tool_calls ?? [], rCalls = r.tool_calls ?? [];
-      qRuns.push({ run: `r${run}`, answer: c.answer ?? '', calls: cCalls.map((x) => ({ tool: x.tool, evidence: x.result_excerpt ?? '', truncated: !!x.truncated, error: !!x.tool_error })) });
-      qReference += `\n${r.answer ?? ''}`;
       const cTools = new Set(cCalls.map((x) => x.tool));
       const refOnly = rCalls.filter((x) => !cTools.has(x.tool)).map(callLabel);
       const evidence = cCalls.filter((x) => !x.tool_error).map((x) => x.result_excerpt ?? '').join('\n');
@@ -113,7 +127,7 @@ function main(argv: string[]): number {
       for (const f of miss) console.log(`  id ${f.id}: ${f.fate === 'never_retrieved' ? 'not retrieved in THIS run by ' + candidate : f.fate === 'unknown_truncated' ? 'not in the saved evidence, but a result was cut in the trace (unknown)' : 'retrieved by ' + candidate + ' but not in its answer'}`);
       console.log(`  current harness on ${candidate}'s calls: ${cont ? `continues (core not investigated: ${gaps.join(', ') || 'partial/unavailable with untried tools'})` : 'no continuation'}`);
     }
-    if (qRuns.length) acrossRuns.push({ id: p.id, forensics: missForensics(qReference, qRuns) });
+    if (qRuns.length && qReference.trim()) acrossRuns.push({ id: p.id, forensics: missForensics(qReference, qRuns) });
   }
   if (argv.includes('--json')) { // report_data: the input scripts/eval/report-lint.mts checks a written summary against (T9).
     const report_data = { records: acrossRuns.flatMap((q) => q.forensics.records.map((r) => ({ id: r.id, fate: r.fate, question: q.id }))) };

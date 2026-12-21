@@ -24,6 +24,21 @@ const ENTITY_KEY_VALUE = /"\w*(?:uei|duns|cage)\w*"\s*:\s*"([A-Za-z0-9-]{5,15})"
 
 export const normId = (s: string) => s.replace(/[-_\s]/g, '').toUpperCase();
 
+/**
+ * Every whole identifier token in tool-result text, normalized. Whole tokens only: W912DY24C0001 must not match inside
+ * W912DY24C00010 (Codex on #3547). An underscored token counts whole and by its parts, so a USAspending key
+ * (CONT_AWD_<piid>_<agency>_...) yields its PIID; hyphens stay inside a token (W912DY-24-C-0001 is one PIID).
+ */
+export function idTokens(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const t of text.split(/[^A-Za-z0-9_-]+/)) {
+    if (!t) continue;
+    out.add(normId(t)); // 80XYZ027VABHB3_RFI as written
+    if (t.includes('_')) for (const part of t.split('_')) if (part) out.add(normId(part)); // the PIID inside CONT_AWD_<piid>_...
+  }
+  return out;
+}
+
 /** Record ids cited in text, normalized and de-duplicated. */
 export function recordIds(text: string): string[] {
   return [...new Set((text.match(ID) ?? []).filter((x) => !NOT_RECORD.test(x)).map(normId))];
@@ -92,12 +107,12 @@ export function missForensics(referenceAnswer: string, runs: ForensicRun[]): Mis
     else cited.push(id);
   }
   const answers = runs.map((r) => ({ run: r.run, ids: new Set(recordIds(r.answer)) }));
-  const evidence = okCalls.map((c) => ({ run: c.run, tool: c.tool, text: normId(c.evidence), truncated: !!c.truncated }));
+  const evidence = okCalls.map((c) => ({ run: c.run, tool: c.tool, tokens: idTokens(c.evidence), truncated: !!c.truncated }));
   const anyCut = evidence.some((e) => e.truncated);
 
   const records: RecordForensics[] = cited.map((id) => {
     const usedIn = answers.filter((a) => a.ids.has(id)).map((a) => a.run);
-    const hits = evidence.filter((e) => e.text.includes(id));
+    const hits = evidence.filter((e) => e.tokens.has(id));
     const retrievedIn = [...new Set(hits.map((h) => h.run))];
     const retrievedBy = [...new Set(hits.map((h) => h.tool))];
     const fate: RecordFate = usedIn.length ? 'used' : retrievedIn.length ? 'retrieved_not_used' : anyCut ? 'unknown_truncated' : 'never_retrieved';

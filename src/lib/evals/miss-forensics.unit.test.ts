@@ -33,6 +33,17 @@ describe('missForensics', () => {
     expect(() => assertNeverFound(f, 'W9126G27RA009')).toThrow(/was used/);
   });
 
+  it('matches whole ids only: W912DY24C0001 is not inside W912DY24C00010; a USAspending key and a hyphenated PIID count (Codex on #3547)', () => {
+    const ref = 'Bid W912DY24C0001.';
+    const near = missForensics(ref, [{ run: 'r1', answer: '', calls: [{ tool: 'search_past_contracts', evidence: '{"piid":"W912DY24C00010"}' }] }]);
+    expect(near.records[0].fate).toBe('never_retrieved');
+    expect(() => assertNeverFound(near, 'W912DY24C0001')).not.toThrow();
+    for (const evidence of ['{"generatedId":"CONT_AWD_W912DY24C0001_9700_-NONE-_-NONE-"}', '{"piid":"W912DY-24-C-0001"}']) {
+      const f = missForensics(ref, [{ run: 'r1', answer: '', calls: [{ tool: 'search_past_contracts', evidence }] }]);
+      expect(f.records[0].fate).toBe('retrieved_not_used');
+    }
+  });
+
   it('a cut result makes a missing record unknown, not never retrieved', () => {
     const cut = [...runs.slice(0, 2), { run: 'r3', answer: '', calls: [{ tool: 'search_past_contracts', evidence: '{"awards":[{"pi', truncated: true }] }];
     const f = missForensics(reference, cut);

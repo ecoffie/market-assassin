@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { callLabel, idFates, load, recordIds } from '../../../../scripts/eval/app-arm/coverage-diff.mts';
+import { callLabel, idFates, load, loadEvidenceRun, recordIds } from '../../../../scripts/eval/app-arm/coverage-diff.mts';
 
 describe('coverage diff', () => {
   it('finds record ids, not figures, dates or codes', () => {
@@ -39,6 +39,22 @@ describe('coverage diff: review fixes (Neon review of #3527)', () => {
     expect(load(dir, 'a', 'X', 2)).toBe('a empty answer');
     expect(load(dir, 'a', 'X', 4)).toBe('a missing');
     expect(load(dir, 'a', 'X', 3)).toMatchObject({ answer: 'Bid on 70ABCD27R00000001' });
+  });
+});
+
+describe('coverage diff: Codex review of #3547', () => {
+  it('a reference id is retrieved only as a whole token, not as the prefix of a longer id', () => {
+    expect(idFates('Bid W912DY24C0001.', '', '{"piid":"W912DY24C00010"}')[0].fate).toBe('never_retrieved');
+    expect(idFates('Bid W912DY24C0001.', '', '{"generatedId":"CONT_AWD_W912DY24C0001_9700_-NONE-_-NONE-"}')[0].fate).toBe('retrieved_not_written');
+    expect(idFates('See 80XYZ027VABHB3_RFI.', '', '{"notice":"80XYZ027VABHB3_RFI"}')[0].fate).toBe('retrieved_not_written');
+  });
+  it('a candidate trace counts for cross-run retrieval even when it errored, answered nothing or has no pair', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'covdiff-ev-'));
+    mkdirSync(join(dir, 'a'));
+    const calls = [{ tool: 'get_expiring_contracts', result_excerpt: '{"piid":"36C24823P0010"}' }];
+    writeFileSync(join(dir, 'a', 'X.r1.json'), JSON.stringify({ answer: '', error: 'timeout', tool_calls: calls }));
+    expect(loadEvidenceRun(dir, 'a', 'X', 1)?.calls[0].evidence).toContain('36C24823P0010');
+    expect(loadEvidenceRun(dir, 'a', 'X', 2)).toBeNull();
   });
 });
 
