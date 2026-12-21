@@ -68,7 +68,8 @@ from a linked worktree, and through a symlinked path. Why: on #3539 Neon found `
 
 Every non-test file in `src/lib/` or `scripts/eval/` that adds decision branches (`if`, `case`, `catch`, ternary) is
 listed under `Added decision branches` in `## Self-review`, and fails the check if it has neither a sibling unit test
-nor a test in the same diff. Waive only with `branch-tests-ok: <why>`. When writing tests for boolean/tri-state helpers,
+nor a test in the same diff (a test named for that file, in its folder or `tests/unit/`). Waive per file, only with a
+`// branch-tests-ok: <why>` comment inside that file; a waiver elsewhere in the PR does not count. When writing tests for boolean/tri-state helpers,
 cover partially populated rows (`countryOnly`, `cityOnly`, `stateOnly`, empty array) — not just full objects and `{}`.
 
 ### S4 Documented CLI commands must actually run (enforced by `scripts/self-check.mjs`)

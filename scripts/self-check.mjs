@@ -200,7 +200,7 @@ const STATE_MATRIX_OK = /state-matrix-ok:\s*\S.{9,}/;
 /** A reader's sibling tests on disk: `x.ts` → `x.test.ts`, `x.unit.test.ts`, `x.spec.ts` (same folder or tests/unit/). */
 export function siblingTests(root) {
   return (file) => {
-    const m = file.match(/^(.*\/)?([^/]+?)\.(m?[jt]sx?|cts|py)$/);
+    const m = file.match(/^(.*\/)?([^/]+?)\.([cm]?[jt]sx?|py)$/);
     if (!m) return [];
     const [, dir = '', base, ext] = m;
     const local = ext === 'py' ? [`test_${base}.py`, `${base}_test.py`] : ['test', 'unit.test', 'spec'].map((k) => `${base}.${k}.${ext}`);
@@ -261,11 +261,14 @@ export function repoScanBlock(rows) {
 /**
  * Rule S3 (known-traps.md, "Changed-branch test check"): every added decision branch in `src/lib/` or `scripts/eval/`
  * is listed in the self-review block, and a branch-adding file with zero sibling or diff tests fails the check.
- * Waive with `branch-tests-ok: <why, 10+ chars>`.
+ * Waive per file with `// branch-tests-ok: <why, 10+ chars>` (or `# ...`) as a comment in that file's own added lines;
+ * a waiver in another file, a test, or docs never applies. A diff test counts only when its name is this file's test
+ * (`<base>.test|unit.test|spec.<ext>`) in the same folder or `tests/unit/`.
  */
 const BRANCH_SCOPE = /^(?:src\/lib\/|scripts\/eval\/).*\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/;
 const BRANCH_LINE = /^\s*(?:\}\s*)?(?:else\s+)?if\s*\(|\bcase\s+[^:]+:|\bcatch\b|[^?\s]\s+\?\s+[^:\n]+\s+:\s+/;
-const BRANCH_TESTS_OK = /branch-tests-ok:\s*\S.{9,}/;
+const BRANCH_TESTS_OK = /(?:\/\/|#)\s*branch-tests-ok:\s*\S.{9,}/;
+const TEST_NAME = /^(.+?)\.(?:test|unit\.test|spec)\.[cm]?[jt]sx?$/;
 
 function stripLineComment(line) {
   return line.replace(/\/\/.*$/, '');
@@ -274,8 +277,6 @@ function stripLineComment(line) {
 /** Added branch lines per in-scope source file, and files that add branches with no sibling or diff test. */
 export function branchAudit(files, readTests = null) {
   const branches = [];
-  const allLines = Object.values(files).flat();
-  const waived = allLines.some((l) => BRANCH_TESTS_OK.test(l));
   const diffTestFiles = Object.keys(files).filter((f) => IS_TEST.test(f));
   const untested = [];
 
@@ -286,10 +287,14 @@ export function branchAudit(files, readTests = null) {
       .map((l) => l.trim().slice(0, 120));
     if (!hits.length) continue;
     branches.push({ file, count: hits.length, samples: hits.slice(0, 5) });
-    if (waived) continue;
-    const base = file.match(/([^/]+?)\.(?:m?[jt]sx?|cts)$/)?.[1];
+    if (lines.some((l) => BRANCH_TESTS_OK.test(l))) continue;
+    const base = file.match(/([^/]+?)\.[cm]?[jt]sx?$/)?.[1];
     const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/') + 1) : '';
-    const hasDiffTest = diffTestFiles.some((t) => (base && t.includes(base)) || (dir && t.startsWith(dir)));
+    const hasDiffTest = diffTestFiles.some((t) => {
+      const tDir = t.includes('/') ? t.slice(0, t.lastIndexOf('/') + 1) : '';
+      const tBase = t.slice(tDir.length).match(TEST_NAME)?.[1];
+      return base && tBase === base && (tDir === dir || tDir === 'tests/unit/');
+    });
     const hasSibling = readTests ? readTests(file).length > 0 : false;
     if (!hasDiffTest && !hasSibling) untested.push({ file, count: hits.length });
   }
@@ -301,7 +306,21 @@ export function branchAudit(files, readTests = null) {
  * ERR_MODULE_NOT_FOUND when the `.mts` file uses extensionless relative imports or `@/` aliases (needs `npx tsx`).
  */
 const DOC_NODE_MTS = /\bnode\s+((?:scripts|src|tests)\/[\w./-]+\.mts)\b/g;
-const NEEDS_TSX_IMPORT = /^\s*import\b[^;]*from\s+['"](?:\.\.?\/[^'"]+(?<!\.[cm]?[jt]s)|@\/[^'"]+)['"]/m;
+// One static import/re-export statement at a time: the specifier is the first quoted string after `from` (or a bare
+// `import 'x'`), and the clause may not contain quotes or `;`, so it never reaches into the next statement. Type-only
+// imports are erased, so they never load the file.
+const STATIC_SPECIFIER = /^[ \t]*(?:import(?!\s+type\b)(?:[^'";]*?\bfrom)?|export(?!\s+type\b)[^'";]*?\bfrom)\s*['"]([^'"\n]+)['"]/gm;
+const LOADABLE_EXT = /\.(?:[cm]?[jt]s|json|node)$/;
+
+/** True when a source file has a relative import node cannot resolve (no loadable extension) or an `@/` alias. */
+export function needsTsxImport(src) {
+  for (const m of src.matchAll(STATIC_SPECIFIER)) {
+    const spec = m[1];
+    if (spec.startsWith('@/')) return true;
+    if (/^\.\.?\//.test(spec) && !LOADABLE_EXT.test(spec)) return true;
+  }
+  return false;
+}
 
 export function docCliIssues(files, readFile) {
   const issues = [];
@@ -312,7 +331,7 @@ export function docCliIssues(files, readFile) {
       for (const m of line.matchAll(DOC_NODE_MTS)) {
         const target = m[1];
         const src = readFile(target);
-        if (src != null && NEEDS_TSX_IMPORT.test(src)) {
+        if (src != null && needsTsxImport(src)) {
           issues.push({
             file,
             target,

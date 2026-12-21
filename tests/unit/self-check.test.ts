@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs script without types
-import { TRAPS, addedLines, scanTraps, selfReviewBlock, stateMatrixGaps, repoScan, repoScanBlock, siblingTests, branchAudit, docCliIssues, parseCliFlags } from '../../scripts/self-check.mjs';
+import { TRAPS, addedLines, scanTraps, selfReviewBlock, stateMatrixGaps, repoScan, repoScanBlock, siblingTests, branchAudit, docCliIssues, needsTsxImport, parseCliFlags } from '../../scripts/self-check.mjs';
 
 type Trap = { id: string; ask: string };
 type Finding = { trap: string; file: string; line: string };
@@ -194,6 +194,69 @@ describe('trap scan', () => {
     expect(docCliIssues({ 'docs/agents/known-traps.md': ['Run `npx tsx scripts/eval/bad.mts a b`'] }, read)).toEqual([]);
     expect(docCliIssues({ 'docs/agents/known-traps.md': ['Run `node scripts/eval/pure.mts`'] }, read)).toEqual([]);
     expect(docCliIssues({ 'docs/agents/known-traps.md': ['Run `node scripts/eval/bad.mts` <!-- trap-ok: intentionally showing broken invocation -->'] }, read)).toEqual([]);
+  });
+
+  it('S3 review of #3551: a waiver is scoped to its own file, needs a comment prefix, and docs/tests/strings cannot waive', () => {
+    const src = { 'src/lib/evals/a-helper.ts': ['if (x > 0) return x;'] };
+    const untested = (files: Record<string, string[]>) => branchAudit(files).untested.map((u: { file: string }) => u.file);
+    expect(untested({ ...src, 'docs/agents/known-traps.md': ['nor a test in the same diff. Waive only with `branch-tests-ok: <why>`. When'] })).toEqual(['src/lib/evals/a-helper.ts']);
+    expect(untested({ ...src, 'docs/agents/known-traps.md': ['// branch-tests-ok: thin wrapper exercised elsewhere'] })).toEqual(['src/lib/evals/a-helper.ts']);
+    expect(untested({ ...src, 'scripts/self-check.mjs': ['    console.log(\'waive with "branch-tests-ok: <why>".\');'] })).toEqual(['src/lib/evals/a-helper.ts']);
+    expect(untested({ ...src, 'src/lib/evals/other.ts': ['// branch-tests-ok: thin wrapper exercised elsewhere', 'if (y) return y;'] })).toEqual(['src/lib/evals/a-helper.ts']);
+    expect(untested({ ...src, 'src/lib/evals/other.unit.test.ts': ['// branch-tests-ok: thin wrapper exercised elsewhere'] })).toEqual(['src/lib/evals/a-helper.ts']);
+    // Without a // or # prefix the text is not a waiver, even inside the file itself.
+    expect(untested({ 'src/lib/evals/a-helper.ts': ['branch-tests-ok: thin wrapper exercised elsewhere', 'if (x > 0) return x;'] })).toEqual(['src/lib/evals/a-helper.ts']);
+    // The file's own comment waives it, and only it.
+    expect(untested({ 'src/lib/evals/a-helper.ts': ['// branch-tests-ok: thin wrapper exercised elsewhere', 'if (x > 0) return x;'] })).toEqual([]);
+    expect(untested({
+      'src/lib/evals/a-helper.ts': ['// branch-tests-ok: thin wrapper exercised elsewhere', 'if (x > 0) return x;'],
+      'src/lib/evals/b-helper.ts': ['if (y > 0) return y;'],
+    })).toEqual(['src/lib/evals/b-helper.ts']);
+  });
+
+  it('S3 review of #3551: only a test named for the file (same folder or tests/unit/) counts as its diff test', () => {
+    const untested = (file: string, test: string) =>
+      branchAudit({ [file]: ['if (x > 0) return x;'], [test]: ['expect(1).toBe(1);'] }).untested.length;
+    expect(untested('src/lib/evals/helper.ts', 'src/lib/evals/unhelpful.unit.test.ts')).toBe(1);
+    expect(untested('src/lib/evals/helper.ts', 'src/lib/evals/other.unit.test.ts')).toBe(1);
+    expect(untested('src/lib/evals/help.ts', 'src/lib/evals/helper.unit.test.ts')).toBe(1);
+    expect(untested('src/lib/evals/helper.ts', 'src/lib/other/helper.unit.test.ts')).toBe(1);
+    expect(untested('src/lib/evals/helper.ts', 'tests/other/helper.test.ts')).toBe(1);
+    expect(untested('src/lib/evals/helper.ts', 'src/lib/evals/helper.fixture.ts')).toBe(1);
+    expect(untested('src/lib/evals/helper.ts', 'src/lib/evals/helper.test.ts')).toBe(0);
+    expect(untested('src/lib/evals/helper.ts', 'src/lib/evals/helper.unit.test.ts')).toBe(0);
+    expect(untested('src/lib/evals/helper.ts', 'src/lib/evals/helper.spec.ts')).toBe(0);
+    expect(untested('src/lib/evals/helper.ts', 'tests/unit/helper.test.ts')).toBe(0);
+    // .cjs sources are in scope and matched by their own test only.
+    expect(untested('scripts/eval/run.cjs', 'scripts/eval/other.test.ts')).toBe(1);
+    expect(untested('scripts/eval/run.cjs', 'scripts/eval/run.test.cjs')).toBe(0);
+    expect(branchAudit({ 'scripts/eval/run.cjs': ['if (x > 0) return x;'] }).branches).toHaveLength(1);
+  });
+
+  it('S4 review of #3551: valid .json / semicolon-less imports pass; extensionless TS and @/ imports still fail', () => {
+    expect(needsTsxImport("import data from './data.json';\n")).toBe(false);
+    expect(needsTsxImport("import data from '../cfg/data.json' with { type: 'json' };\n")).toBe(false);
+    expect(needsTsxImport("import fs from 'node:fs'\nimport { x } from './x.mjs'\nimport y from './y.ts'\n")).toBe(false);
+    expect(needsTsxImport("import { a } from './a.cjs'\nconst note = 'see ./not-an-import'\n")).toBe(false);
+    expect(needsTsxImport("import fs from 'node:fs'\nconst s = \"x\"\nexport const u = './plain-string'\n")).toBe(false);
+    expect(needsTsxImport("import type { T } from '../../src/lib/types';\n")).toBe(false);
+    expect(needsTsxImport("import {\n  a,\n  b,\n} from './ab.mjs'\n")).toBe(false);
+    expect(needsTsxImport("// import { x } from '../../src/lib/x';\n")).toBe(false);
+    expect(needsTsxImport("import { x } from '../../src/lib/y';\n")).toBe(true);
+    expect(needsTsxImport("import { x } from '../../src/lib/y'\n")).toBe(true);
+    expect(needsTsxImport("import fs from 'node:fs'\nimport { x } from './y'\n")).toBe(true);
+    expect(needsTsxImport("import data from './data.json'\nimport { x } from './y'\n")).toBe(true);
+    expect(needsTsxImport("import {\n  a,\n  b,\n} from './ab'\n")).toBe(true);
+    expect(needsTsxImport("import { x } from '@/lib/x'\n")).toBe(true);
+    expect(needsTsxImport("import './side-effect'\n")).toBe(true);
+    expect(needsTsxImport("export { x } from './y'\n")).toBe(true);
+    expect(needsTsxImport("import { x } from './x.tsx'\n")).toBe(true);
+    const read = (p: string) => ({
+      'scripts/eval/json.mts': "import data from './data.json'\nimport { y } from './y.mjs'\n",
+      'scripts/eval/nosemi.mts': "import fs from 'node:fs'\nimport { y } from './y'\n",
+    }[p] ?? null);
+    expect(docCliIssues({ 'docs/a.md': ['Run `node scripts/eval/json.mts`'] }, read)).toEqual([]);
+    expect(docCliIssues({ 'docs/a.md': ['Run `node scripts/eval/nosemi.mts`'] }, read)).toHaveLength(1);
   });
 
   it('enforcement wiring: pre-push hook, CI verify workflow, and adversarial reviewer agent stay wired', () => {
