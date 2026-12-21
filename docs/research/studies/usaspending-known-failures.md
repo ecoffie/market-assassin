@@ -94,11 +94,12 @@ These are limits to design around, not errors in the data.
 A list of USAspending's failures has to be honest about ours. These looked like USAspending problems at first but
 turned out to be in our own copy or our own reading:
 
-- **Potential end dates.** The recompete-timing paper draft says no public dataset keeps the potential end date on
+- **Potential end dates.** The recompete-timing paper draft said no public dataset keeps the potential end date on
   every modification. The per-award download does: 194 of the 324 histories behind Study 4's original sample fill
   it (the awards in `forecast-clock/outcome_v2_original.csv`), and in 104 it changes from one modification to the
-  next. (An earlier count here, 194 of 322 and 103, was taken on a slightly different set of cached files.) Corrected
-  in the draft on 2026-12-21.
+  next (`forecast-clock/potential_end_check.py check`, from the committed
+  `forecast-clock/potential_end_extract.csv.gz`). An earlier count here, 194 of 322 and 103, was taken on a slightly
+  different set of cached files. Corrected in the draft on 2026-12-21.
 - **DoD gaps in our warehouse.** About 1.2 million DoD transactions from 2026-01-25 to 2026-05-03 were missing
   because of our own load window, not USAspending (`tasks/idv-vehicle-foundation/README.md`). An August window skip
   lost 2,217 rows, and 140 duplicate transactions counted $38,462,048.71 twice
