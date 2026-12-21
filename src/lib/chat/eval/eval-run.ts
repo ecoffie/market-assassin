@@ -9,6 +9,7 @@
 import { costOf } from '@/lib/llm/usage-cost';
 import { normalizeUsage } from '@/lib/llm/usage-normalize';
 import { aggregateCrossesTier } from '@/lib/evals/inapp-arm';
+import { RESEARCH_ENGINE_NOTICE } from './longest-output';
 
 export type SuiteName = 'r10' | 'competition' | 'benchmark';
 
@@ -47,6 +48,9 @@ export function turnUsage(events: ReadonlyArray<Record<string, unknown>>): TurnU
   // Every turn has an answer step; one that is absent from the report (e.g. every answer attempt failed without
   // reporting usage) leaves the turn's cost partial, never complete.
   if (!e.answer || typeof e.answer !== 'object') unpriced++;
+  // Only a research turn's usage is a SUM of several requests; a standard-chat step is one request, so its usage is
+  // priced as reported even above a long-context threshold (Codex on #3590).
+  const summed = Array.isArray(e.notices) && e.notices.includes(RESEARCH_ENGINE_NOTICE);
   for (const s of steps) {
     // The route sends normalized TokenUsage (#2971); normalizeUsage also accepts a raw provider object.
     const u = normalizeUsage(s.usage);
@@ -58,12 +62,12 @@ export function turnUsage(events: ReadonlyArray<Record<string, unknown>>): TurnU
     const model = typeof s.model === 'string' ? s.model : undefined;
     // A research answer reports the SUM of its model requests, plus each request's own usage in `requests` (sent only
     // when every request reported). A long-context tier (Haiku 5.5 above 100k prompt tokens) bills each request by its
-    // own size, so the sum is priced request by request; a sum over the tier with no per-request list is unpriced,
+    // own size, so the sum is priced request by request; a research sum over the tier with no per-request list is unpriced,
     // never charged at the long rate (it overstated research cost about 5x on the Dec 16 run).
     const reqs = Array.isArray(s.requests) && s.requests.length ? s.requests.map((r) => normalizeUsage(r)) : null;
     let c: number;
     if (reqs && reqs.every((r) => !!r)) c = reqs.reduce((sum, r) => sum + costOf(model, r!), 0);
-    else if (model && aggregateCrossesTier(model, u)) { unpriced++; continue; }
+    else if (summed && model && aggregateCrossesTier(model, u)) { unpriced++; continue; }
     else c = costOf(model, u);
     if ((u.prompt_tokens || 0) + (u.completion_tokens || 0) > 0 && !(c > 0)) unpriced++;
     cost += c;
