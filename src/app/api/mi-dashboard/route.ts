@@ -16,6 +16,7 @@ import { normalizeStateCode } from '@/lib/utils/us-states';
 import { buildSearchOr, rankSearchResults, queryWords } from '@/lib/mi-dashboard/search';
 import { noticeIdFromSamLink } from '@/lib/sam/sam-link';
 import { findNewerVersion, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
+import { compileProfileAgencies } from '@/lib/alerts/agency-match';
 
 // Lazy initialization to avoid build-time errors
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -273,6 +274,8 @@ export async function GET(request: NextRequest) {
     let userStates: string[] = [];
     let userPscCodes: string[] = [];
     let userKeywords: string[] = [];
+    let userAgencies: string[] = [];
+    let userAgenciesSource: string | null = null;
     if (email) {
       // Coach Mode: when a coach has switched to a client, scope the dashboard to
       // the CLIENT's profile, not the coach's (mirrors /api/app/opportunities,
@@ -281,11 +284,20 @@ export async function GET(request: NextRequest) {
       // construction client (Eric, Jun 25).
       const { workspaceId: activeWsId, asClient } = await resolveActiveWorkspace(email, request);
       const profileEmail = asClient ? clientNotificationEmail(activeWsId) : email;
-      const { data: profile, error: profileErr } = await supabase
+      let { data: profile, error: profileErr } = await supabase
         .from('user_notification_settings')
-        .select('naics_codes, location_states, psc_codes, keywords')
+        .select('naics_codes, location_states, psc_codes, keywords, agencies, agencies_source')
         .eq('user_email', profileEmail)
         .maybeSingle();
+      if (profileErr && /agencies_source/.test(profileErr.message || '')) {
+        const retry = await supabase
+          .from('user_notification_settings')
+          .select('naics_codes, location_states, psc_codes, keywords, agencies')
+          .eq('user_email', profileEmail)
+          .maybeSingle();
+        profile = retry.data ? { ...retry.data, agencies_source: null } : null;
+        profileErr = retry.error;
+      }
       if (profileErr) console.error('[mi-dashboard] profile query error:', profileErr.message);
 
       if (profile?.naics_codes?.length > 0 && !naics) {
@@ -294,6 +306,10 @@ export async function GET(request: NextRequest) {
       if (profile?.location_states?.length > 0 && !state) {
         userStates = profile.location_states;
       }
+      if (Array.isArray(profile?.agencies) && profile.agencies.length > 0) {
+        userAgencies = profile.agencies.filter(Boolean).map(String);
+      }
+      userAgenciesSource = typeof profile?.agencies_source === 'string' ? profile.agencies_source : null;
       // PSC + keywords widen the SAME profile scope as NAICS. An explicit ?naics=
       // filter is a deliberate narrowing, so it suppresses these too — otherwise
       // "show me 541512" would quietly return PSC/keyword matches as well.
@@ -371,6 +387,21 @@ export async function GET(request: NextRequest) {
     // corpus. (An explicit ?naics= / ?state= URL filter still applies — that's a
     // deliberate filter, not the passive profile.)
     const isActiveSearch = Boolean(search && search.trim());
+    // Explicit customer target agencies are a hard constraint in the passive profile-scoped view
+    // (mirrors /api/app/opportunities). An explicit ?search= or ?agency= URL filter escapes the
+    // passive profile scope just like NAICS/states do.
+    const compiledAgencies = !isActiveSearch && !agency
+      ? compileProfileAgencies(userAgencies, {
+          agenciesSource: userAgenciesSource,
+          logContext: 'mi-dashboard',
+        })
+      : null;
+    if (compiledAgencies?.reason === 'all_unresolvable') {
+      console.warn(
+        `[agency-filter] [mi-dashboard] All ${compiledAgencies.unresolvedTerms.length} profile agency entries matched no known agency — falling back to unfiltered results`,
+      );
+    }
+    const applyProfileAgencyBoundary = Boolean(compiledAgencies?.applied);
 
     // Apply the user's profile scope (NAICS ∪ PSC ∪ keywords) — ONLY when not
     // actively searching. One combined or(): see buildProfileScopeOr.
@@ -399,6 +430,65 @@ export async function GET(request: NextRequest) {
     if (mode === 'stats') {
       const now = new Date().toISOString();
       const sevenDaysFromNow = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+      if (applyProfileAgencyBoundary && compiledAgencies) {
+        // Compute stats over the agency-filtered active profile rows so stat tiles and
+        // topAgencies agree with the confirmed target-agency boundary enforced in list mode.
+        const PAGE = 1000;
+        const MAX_STATS_SCAN = 25000;
+        let totalActive = 0;
+        let urgentCount = 0;
+        const typeCounts: Record<string, number> = {};
+        const agencyCounts: Record<string, number> = {};
+        for (let off = 0; off < MAX_STATS_SCAN; off += PAGE) {
+          let q = supabase
+            .from('sam_opportunities')
+            .select('id, department, sub_tier, notice_type, response_deadline')
+            .eq('active', true)
+            .gt('response_deadline', now)
+            .order('id', { ascending: false })
+            .range(off, off + PAGE - 1);
+          if (profileScopeOr) q = q.or(profileScopeOr);
+          if (userStates.length > 0) {
+            const stateConditions = userStates.map(s => `pop_state.eq.${s.toUpperCase()}`);
+            q = q.or(stateConditions.join(','));
+          }
+          const { data: chunk, error: chunkErr } = await q;
+          if (chunkErr) throw chunkErr;
+          if (!chunk || chunk.length === 0) break;
+          for (const row of chunk as Array<{ department: string | null; sub_tier: string | null; notice_type: string | null; response_deadline: string | null }>) {
+            if (!compiledAgencies.matches(row.department, row.sub_tier)) continue;
+            totalActive++;
+            if (row.response_deadline && row.response_deadline < sevenDaysFromNow) urgentCount++;
+            if (row.notice_type) typeCounts[row.notice_type] = (typeCounts[row.notice_type] || 0) + 1;
+            const dept = row.department || 'Unknown';
+            agencyCounts[dept] = (agencyCounts[dept] || 0) + 1;
+          }
+          if (chunk.length < PAGE) break;
+        }
+        const topAgencies = Object.entries(agencyCounts)
+          .map(([department, count]) => ({ department, count }))
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 10);
+        return NextResponse.json({
+          success: true,
+          stats: {
+            totalActive,
+            urgentCount,
+            byNoticeType: Object.entries(typeCounts)
+              .filter(([, count]) => count > 0)
+              .sort((a, b) => b[1] - a[1])
+              .map(([code, count]) => ({
+                code,
+                label: NOTICE_TYPE_INFO[code]?.label || code,
+                count,
+                color: NOTICE_TYPE_INFO[code]?.color || '#64748b',
+              })),
+            topAgencies,
+            bySetAside: [],
+          },
+        });
+      }
 
       // Helper to build base query with user profile filters
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -610,9 +700,10 @@ export async function GET(request: NextRequest) {
     // order (posted_date desc, id desc as a stable tiebreak) so pagination doesn't skip/repeat
     // rows and the freshest matches lead when the set exceeds the cap. (Eric, live 2026-08-02.)
     const PAGE = 1000;
+    const MAX_RAW_SCAN = applyProfileAgencyBoundary ? 25000 : SCAN_CAP;
     const lightRows: Array<Record<string, unknown>> = [];
     let lightErr: unknown = null;
-    for (let off = 0; off < SCAN_CAP; off += PAGE) {
+    for (let off = 0; off < MAX_RAW_SCAN && lightRows.length < SCAN_CAP; off += PAGE) {
       const { data: chunk, error: chunkErr } = await query
         .select(lightCols)
         .order('posted_date', { ascending: false, nullsFirst: false })
@@ -620,7 +711,16 @@ export async function GET(request: NextRequest) {
         .range(off, off + PAGE - 1);
       if (chunkErr) { lightErr = chunkErr; break; }
       if (!chunk || chunk.length === 0) break;
-      lightRows.push(...(chunk as Array<Record<string, unknown>>));
+      if (applyProfileAgencyBoundary && compiledAgencies) {
+        for (const row of chunk as Array<Record<string, unknown>>) {
+          if (compiledAgencies.matches(row.department as string | null, row.sub_tier as string | null)) {
+            lightRows.push(row);
+            if (lightRows.length >= SCAN_CAP) break;
+          }
+        }
+      } else {
+        lightRows.push(...(chunk as Array<Record<string, unknown>>));
+      }
       if (chunk.length < PAGE) break; // last page
     }
     if (lightErr) {

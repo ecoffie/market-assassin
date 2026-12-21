@@ -1,0 +1,289 @@
+/**
+ * DURABLE REGRESSION SUITE — Explicit customer target agencies are hard constraints.
+ *
+ * Fails immediately if keyword relevance, default sources (`dla_dibbs`, `navy_neco`),
+ * or automated profile updates override a `user_confirmed` FedCiv agency boundary across:
+ *   1. Recommendations hero card (`GET /api/app/hot-opportunity`)
+ *   2. Market Dashboard list + stats (`GET /api/mi-dashboard`)
+ *   3. Daily briefings (`buildSamGreenBriefing`)
+ *   4. Alert / cache boundary enforcement (`compileProfileAgencies` / `filterByProfileAgencies`)
+ *   5. Automated profile updates (`agenciesSourceForUserWrite` / `mergeBriefingProfile`)
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { NextRequest } from 'next/server';
+import {
+  FEDCIV_CONFIRMED_PROFILE,
+  buildFedCivBoundarySamCorpus,
+  type RegressionSamRow,
+} from './__fixtures__/fedciv-confirmed-agency-boundary.fixture';
+import { compileProfileAgencies, filterByProfileAgencies } from './agency-match';
+import { agenciesSourceForUserWrite } from '@/lib/profile/agencies-provenance';
+import { buildSamGreenBriefing } from '@/lib/briefings/delivery/sam-green-email-template';
+import { buildSaveProfileTargetingPatch } from '@/lib/alerts/save-profile-patch';
+
+type MockProfile = typeof FEDCIV_CONFIRMED_PROFILE & {
+  agencies_source: 'user_confirmed' | 'auto_seeded' | null;
+};
+
+const state: {
+  profile: MockProfile;
+  samRows: RegressionSamRow[];
+} = {
+  profile: { ...FEDCIV_CONFIRMED_PROFILE },
+  samRows: [],
+};
+
+function makeFakeSupabase() {
+  return {
+    from(table: string) {
+      if (table === 'user_notification_settings') {
+        const chain: Record<string, unknown> = {
+          select: () => chain,
+          eq: () => chain,
+          maybeSingle: async () => ({ data: state.profile, error: null }),
+        };
+        return chain;
+      }
+      if (table === 'user_pipeline') {
+        const chain: Record<string, unknown> = {
+          select: () => chain,
+          eq: () => chain,
+          neq: async () => ({ data: [], error: null }),
+        };
+        return chain;
+      }
+      if (table === 'sam_opportunities') {
+        let inIds: string[] | null = null;
+        let rangeBounds: [number, number] | null = null;
+        let limitN: number | null = null;
+        let eqDept: string | null = null;
+        let eqType: string | null = null;
+        let isHead = false;
+
+        const run = () => {
+          let rows = [...state.samRows];
+          if (inIds) rows = rows.filter((r) => inIds!.includes(r.id));
+          if (eqDept) rows = rows.filter((r) => r.department === eqDept);
+          if (eqType) rows = rows.filter((r) => r.notice_type === eqType);
+          const total = rows.length;
+          if (rangeBounds) rows = rows.slice(rangeBounds[0], rangeBounds[1] + 1);
+          else if (limitN !== null) rows = rows.slice(0, limitN);
+          return { data: isHead ? null : rows, count: total, error: null };
+        };
+
+        const chain: Record<string, unknown> = {
+          select: (_cols?: string, opts?: { head?: boolean }) => {
+            if (opts?.head) isHead = true;
+            return chain;
+          },
+          eq: (col: string, val: unknown) => {
+            if (col === 'department') eqDept = String(val);
+            if (col === 'notice_type') eqType = String(val);
+            return chain;
+          },
+          gt: () => chain,
+          lt: () => chain,
+          or: () => chain,
+          ilike: () => chain,
+          in: (col: string, vals: string[]) => {
+            if (col === 'id') inIds = vals;
+            return chain;
+          },
+          order: () => chain,
+          limit: (n: number) => {
+            limitN = n;
+            return chain;
+          },
+          range: (from: number, to: number) => {
+            rangeBounds = [from, to];
+            return chain;
+          },
+          then: (resolve: (v: unknown) => void) => resolve(run()),
+        };
+        return chain;
+      }
+      throw new Error(`Unexpected mock table: ${table}`);
+    },
+  };
+}
+
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: () => makeFakeSupabase(),
+}));
+
+vi.mock('@/lib/two-factor-session', () => ({
+  requireMIAuthSession: () => ({ ok: true }),
+}));
+
+vi.mock('@/lib/app/workspace', () => ({
+  resolveActiveWorkspace: async () => ({ workspaceId: '', asClient: false }),
+  clientNotificationEmail: (id: string) => `client+${id}@example.com`,
+}));
+
+vi.mock('@/lib/resilience/last-good', () => ({
+  saveSnapshot: async () => {},
+  readSnapshot: async () => null,
+  freshMeta: () => ({ fresh: true }),
+  degradedMeta: () => ({ fresh: false }),
+}));
+
+vi.mock('@/lib/sam/newer-version', () => ({
+  findNewerVersion: async () => null,
+  newerVersionNote: () => null,
+}));
+
+import { GET as getHotOpportunity } from '@/app/api/app/hot-opportunity/route';
+import { GET as getMiDashboard } from '@/app/api/mi-dashboard/route';
+
+describe('FedCiv confirmed target-agency boundary — durable regression fixture', () => {
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+    delete process.env.COLLAB_DEMO_TITLE;
+    state.profile = { ...FEDCIV_CONFIRMED_PROFILE, agencies_source: 'user_confirmed' };
+    state.samRows = buildFedCivBoundarySamCorpus();
+  });
+
+  it('GET /api/app/hot-opportunity excludes higher-scoring DoD Navy "Warehouse" opp and selects an in-boundary FedCiv opp', async () => {
+    const req = new NextRequest(
+      `http://localhost/api/app/hot-opportunity?email=${encodeURIComponent(state.profile.user_email)}`,
+    );
+    const res = await getHotOpportunity(req);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+
+    expect(body.hot).not.toBeNull();
+    // Must NEVER pick the Navy Warehouse or DCMA or Army DoD opp despite higher keyword+PSC+deadline rank.
+    expect(body.hot.noticeId).not.toMatch(/^dod-/);
+    expect(body.hot.noticeId).not.toBe('va-off-boundary-004');
+    expect(String(body.hot.agency || '')).not.toMatch(/DEFENSE|NAVY|ARMY|AIR FORCE|DCMA/i);
+    // Must pick a real in-boundary FedCiv opportunity.
+    const chosen = state.samRows.find((r) => r.notice_id === body.hot.noticeId);
+    expect(chosen?.inBoundary).toBe(true);
+    expect(chosen?.isDoD).toBe(false);
+  });
+
+  it('GET /api/mi-dashboard enforces confirmed FedCiv agency boundary in list mode and mode=stats', async () => {
+    const listReq = new NextRequest(
+      `http://localhost/api/mi-dashboard?email=${encodeURIComponent(state.profile.user_email)}&limit=50`,
+    );
+    const listRes = await getMiDashboard(listReq);
+    expect(listRes.status).toBe(200);
+    const listBody = await listRes.json();
+
+    const returnedIds = (listBody.opportunities || []).map((o: { notice_id: string }) => o.notice_id);
+    expect(returnedIds.length).toBe(4);
+    expect(returnedIds.every((id: string) => id.startsWith('fedciv-'))).toBe(true);
+    expect(returnedIds.some((id: string) => id.startsWith('dod-') || id === 'va-off-boundary-004')).toBe(false);
+
+    const statsReq = new NextRequest(
+      `http://localhost/api/mi-dashboard?email=${encodeURIComponent(state.profile.user_email)}&mode=stats`,
+    );
+    const statsRes = await getMiDashboard(statsReq);
+    expect(statsRes.status).toBe(200);
+    const statsBody = await statsRes.json();
+
+    expect(statsBody.stats.totalActive).toBe(4);
+    const statDepts = (statsBody.stats.topAgencies || []).map((a: { department: string }) => a.department);
+    expect(statDepts).not.toContain('DEPT OF DEFENSE');
+    expect(statDepts).not.toContain('VETERANS AFFAIRS, DEPARTMENT OF');
+  });
+
+  it('buildSamGreenBriefing excludes all DoD and off-target agencies from opportunities and deadlinesThisWeek', () => {
+    const samOpps = state.samRows.map((r) => ({
+      noticeId: r.notice_id,
+      title: r.title,
+      solicitationNumber: r.solicitation_number,
+      naicsCode: r.naics_code,
+      classificationCode: r.psc_code,
+      description: r.description,
+      department: r.department,
+      subTier: r.sub_tier,
+      office: r.office,
+      postedDate: r.posted_date,
+      responseDeadline: r.response_deadline,
+      archiveDate: r.archive_date,
+      setAside: r.set_aside_code,
+      setAsideDescription: r.set_aside_description,
+      noticeType: r.notice_type,
+      active: r.active,
+      placeOfPerformance: { city: r.pop_city, state: r.pop_state, zip: r.pop_zip, country: r.pop_country },
+      uiLink: r.ui_link,
+      lastModifiedDate: r.posted_date,
+    }));
+
+    const briefing = buildSamGreenBriefing(samOpps, {
+      naicsCodes: state.profile.naics_codes,
+      agencies: state.profile.agencies,
+      agenciesSource: state.profile.agencies_source,
+      keywords: state.profile.keywords,
+      businessType: state.profile.business_type,
+    });
+
+    expect(briefing.opportunities.length).toBeGreaterThan(0);
+    for (const opp of briefing.opportunities) {
+      expect(opp.noticeId).toMatch(/^fedciv-/);
+      expect(`${opp.parentAgency || ''} ${opp.agency}`).not.toMatch(/DEFENSE|NAVY|ARMY|VETERANS AFFAIRS/i);
+    }
+    for (const dl of briefing.deadlinesThisWeek) {
+      expect(dl.samNoticeId).toMatch(/^fedciv-/);
+      expect(`${dl.parentAgency || ''} ${dl.agency}`).not.toMatch(/DEFENSE|NAVY|ARMY|VETERANS AFFAIRS/i);
+    }
+  });
+
+  it('filterByProfileAgencies drops DoD regardless of default preferred_sources (dla_dibbs, navy_neco), and keeps soft-boost when provenance is NULL/auto_seeded', () => {
+    expect(state.profile.preferred_sources).toContain('dla_dibbs');
+    expect(state.profile.preferred_sources).toContain('navy_neco');
+
+    const confirmed = filterByProfileAgencies(
+      state.samRows,
+      state.profile.agencies,
+      (r) => ({ department: r.department, subTier: r.sub_tier }),
+      { agenciesSource: 'user_confirmed' },
+    );
+    expect(confirmed.applied).toBe(true);
+    expect(confirmed.droppedOffAgency).toBe(4);
+    expect(confirmed.rows.every((r) => r.inBoundary && !r.isDoD)).toBe(true);
+
+    const compiled = compileProfileAgencies(state.profile.agencies, { agenciesSource: 'user_confirmed' });
+    expect(compiled.toptiers.has('Department of Defense')).toBe(false);
+
+    // Provenance safety: unknown (null) or auto_seeded rows are NOT hard-filtered.
+    for (const unconfirmed of [null, 'auto_seeded'] as const) {
+      const res = filterByProfileAgencies(
+        state.samRows,
+        state.profile.agencies,
+        (r) => ({ department: r.department, subTier: r.sub_tier }),
+        { agenciesSource: unconfirmed },
+      );
+      expect(res.applied).toBe(false);
+      expect(res.rows.length).toBe(state.samRows.length);
+    }
+  });
+
+  it('automated and partial profile saves cannot overwrite confirmed FedCiv agencies or downgrade provenance', () => {
+    // Re-sending unchanged list on unrelated preference save leaves provenance untouched (never downgrades).
+    expect(
+      agenciesSourceForUserWrite(state.profile.agencies, state.profile.agencies),
+    ).toBeUndefined();
+
+    // Partial save (e.g. updating NAICS or business type without agencies) omits both agencies and agencies_source.
+    const partialPatch = buildSaveProfileTargetingPatch({
+      rowExists: true,
+      existingAgencies: state.profile.agencies,
+      expandedNaics: ['541519'],
+      targetAgencies: [],
+    });
+    expect(partialPatch).not.toHaveProperty('agencies');
+    expect(partialPatch).not.toHaveProperty('agencies_source');
+
+    // Re-submitting the unchanged confirmed agency list omits agencies_source so it cannot downgrade.
+    const unchangedPatch = buildSaveProfileTargetingPatch({
+      rowExists: true,
+      existingAgencies: state.profile.agencies,
+      expandedNaics: [],
+      targetAgencies: [...state.profile.agencies],
+    });
+    expect(unchangedPatch).not.toHaveProperty('agencies_source');
+  });
+});

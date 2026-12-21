@@ -25,6 +25,7 @@ import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/works
 import { isDistinctiveKeyword } from '@/lib/market/keyword-sanitize';
 import { naicsSubsectorPrefixes } from '@/lib/utils/naics-expansion';
 import { hasRunway, runwayRank } from '@/lib/opportunities/runway';
+import { compileProfileAgencies } from '@/lib/alerts/agency-match';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -37,26 +38,39 @@ interface ViewerProfile {
   naics: string[];
   keywords: string[];
   psc: string[];
+  agencies: string[];
+  agenciesSource: string | null;
 }
 
-/** The active profile (NAICS + keywords + PSC). Empty NAICS AND empty keywords →
+/** The active profile (NAICS + keywords + PSC + confirmed agencies). Empty NAICS AND empty keywords →
  *  no market yet → the card hides (nothing to be relevant to). */
 async function getViewerProfile(profileEmail: string): Promise<ViewerProfile> {
   try {
-    const { data, error } = await sb()
+    let { data, error } = await sb()
       .from('user_notification_settings')
-      .select('naics_codes, keywords, psc_codes')
+      .select('naics_codes, keywords, psc_codes, agencies, agencies_source')
       .eq('user_email', profileEmail)
       .maybeSingle();
+    if (error && /agencies_source/.test(error.message || '')) {
+      const retry = await sb()
+        .from('user_notification_settings')
+        .select('naics_codes, keywords, psc_codes, agencies')
+        .eq('user_email', profileEmail)
+        .maybeSingle();
+      data = retry.data ? { ...retry.data, agencies_source: null } : null;
+      error = retry.error;
+    }
     if (error) console.error('[hot-opportunity] profile query error:', error.message);
     const arr = (v: unknown) => (Array.isArray(v) ? (v as unknown[]).map((c) => String(c).trim()).filter(Boolean) : []);
     return {
       naics: arr(data?.naics_codes),
       keywords: arr(data?.keywords).map((k) => k.toLowerCase()),
       psc: arr(data?.psc_codes).map((p) => p.toUpperCase()),
+      agencies: arr(data?.agencies),
+      agenciesSource: typeof data?.agencies_source === 'string' ? data.agencies_source : null,
     };
   } catch {
-    return { naics: [], keywords: [], psc: [] };
+    return { naics: [], keywords: [], psc: [], agencies: [], agenciesSource: null };
   }
 }
 
@@ -180,15 +194,62 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ hot: null }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
-    const { data: rows, error: rowsErr } = await sb()
-      .from('sam_opportunities')
-      .select('notice_id, title, naics_code, psc_code, department, sub_tier, office, notice_type, response_deadline')
-      .eq('active', true)
-      .or(`response_deadline.gte.${nowIso},response_deadline.is.null`)
-      .or(orFilter)
-      .order('response_deadline', { ascending: true })
-      .limit(400);
-    if (rowsErr) console.error('[hot-opportunity] sam query error:', rowsErr.message);
+    const compiledAgencies = compileProfileAgencies(profile.agencies, {
+      agenciesSource: profile.agenciesSource,
+      logContext: 'hot-opportunity',
+    });
+    if (compiledAgencies.reason === 'all_unresolvable') {
+      console.warn(
+        `[agency-filter] [hot-opportunity] All ${compiledAgencies.unresolvedTerms.length} profile agency entries matched no known agency — falling back to unfiltered results`,
+      );
+    }
+
+    const makePoolQuery = () =>
+      sb()
+        .from('sam_opportunities')
+        // truncation-ok: always bounded by .range(from, from + PAGE_SIZE - 1) in the paging loop or .limit(400)
+        .select('notice_id, title, naics_code, psc_code, department, sub_tier, office, notice_type, response_deadline')
+        .eq('active', true)
+        .or(`response_deadline.gte.${nowIso},response_deadline.is.null`)
+        .or(orFilter)
+        .order('response_deadline', { ascending: true })
+        .order('notice_id', { ascending: true });
+
+    let pool: OppRow[] = [];
+    if (compiledAgencies.applied) {
+      // Explicit customer target agencies are a hard constraint: filter BEFORE the 400-row cap
+      // so keyword/PSC/NAICS matches from excluded agencies (e.g. DoD for a FedCiv profile)
+      // can neither win the hero pick nor starve out in-boundary candidates.
+      const PAGE_SIZE = 1000;
+      const MAX_SCAN_ROWS = 10000;
+      const MAX_MATCHED_ROWS = 400;
+      const seenIds = new Set<string>();
+      let scanned = 0;
+      let from = 0;
+      while (scanned < MAX_SCAN_ROWS && pool.length < MAX_MATCHED_ROWS) {
+        const { data: page, error: pageErr } = await makePoolQuery().range(from, from + PAGE_SIZE - 1);
+        if (pageErr) {
+          console.error('[hot-opportunity] sam query error:', pageErr.message);
+          break;
+        }
+        const pageRows = (page || []) as OppRow[];
+        if (pageRows.length === 0) break;
+        scanned += pageRows.length;
+        from += pageRows.length;
+        for (const row of pageRows) {
+          if (row.notice_id && seenIds.has(row.notice_id)) continue;
+          if (row.notice_id) seenIds.add(row.notice_id);
+          if (compiledAgencies.matches(row.department, row.sub_tier)) {
+            pool.push(row);
+            if (pool.length >= MAX_MATCHED_ROWS) break;
+          }
+        }
+      }
+    } else {
+      const { data: rows, error: rowsErr } = await makePoolQuery().limit(400);
+      if (rowsErr) console.error('[hot-opportunity] sam query error:', rowsErr.message);
+      pool = (rows || []) as OppRow[];
+    }
 
     // "Best fit" must mean a GENUINELY strong match, not merely the least-bad of a
     // broad profile. Require a strong signal: a distinctive keyword (40) or a PSC
@@ -198,7 +259,6 @@ export async function GET(request: NextRequest) {
     // the TargetingCard precision nudge telling them how to earn one.
     // Bar tests MATCH strength only (freshness can't push a weak match over it).
     const MIN_STRONG_SCORE = 25;
-    const pool = (rows || []) as OppRow[];
     const scored = pool
       // Runway gate: drop null-deadline rows that aren't respondable (Award /
       // Justification — already awarded, not a real "best fit"). Dated rows are
