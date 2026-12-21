@@ -187,6 +187,14 @@ describe('extraction fingerprint: a per-model output limit (Codex P2 on #3578)',
     const f = suite().fingerprintInputs!(ctx('test/finder'));
     expect(f.settings?.model_spec).toMatchObject({ id: 'test/finder', max_tokens: 16000 });
   });
+  it('two runs whose external model files differ only in max_tokens (4000, 16000, unset) fingerprint differently', () => {
+    const fingerprintWith = (max_tokens?: number) => {
+      setup(true, true, { note: 'test models', models: MODELS.map((m) => (m.id === 'test/finder' && max_tokens !== undefined ? { ...m, max_tokens } : m)) });
+      return JSON.stringify(suite().fingerprintInputs!(ctx('test/finder')).settings);
+    };
+    const [unset, low, high] = [fingerprintWith(), fingerprintWith(4000), fingerprintWith(16000)];
+    expect(new Set([unset, low, high]).size).toBe(3);
+  });
 });
 
 describe('budgetedCall', () => {
