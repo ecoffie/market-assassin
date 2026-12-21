@@ -30,7 +30,8 @@ self-check before you ask anyone to review.
    and every added branch. Same-session self-review has confirmation bias; a branch no test reaches is where reviewers
    find bugs.
 4. Code that reads tool output: meet S1 below. A new or changed check: meet S2 below. New logic in `src/lib/` or
-   `scripts/eval/`: meet S3 below. Documented CLI commands: meet S4 below.
+   `scripts/eval/`: meet S3 below. Documented CLI commands: meet S4 below. After any review revision: meet S5 below.
+   Research plans or SQL: meet S6 below.
 5. Only then ask for cross-LLM review. Codex and Neon are the second pass, not the first.
 
 When a reviewer still finds something: fix it, add the counterexample as a test, and if it fits no trap here, add a
@@ -79,6 +80,23 @@ Every CLI command added to docs or comments must be executed verbatim before rev
 bare `node` with `ERR_MODULE_NOT_FOUND` and require `npx tsx`). When one script's `--json` output feeds another, add a
 test that pipes the real producer output into the real consumer.
 
+### S5 Revision propagation sweep (every review revision)
+
+When a review fix introduces, narrows or renames a term, exclusion, tier or threshold (for example, narrowing "headline"
+to contracts only, adding `v1_overlap`, or adding an `n >= 10` median gate), grep the entire modified file(s) for every
+occurrence of the changed and related terms (`headline`, `median`, `excluded`, `unknown`, `decided`, `vehicle`, counts
+lists, cross-references like "next point") and re-read the whole changed document top-to-bottom once before replying ready
+for re-review. Why: on #3542 every item in review 2 came from local edits in review 1 that did not propagate to sibling
+sections of `plan-v2.md`.
+
+### S6 Research plans and SQL
+
+`scripts/self-check.mjs` does not check plan prose (it only scans `.md` for S4 CLI commands). Any PR adding or editing `docs/research/**/plan*.md` or `*.sql` must
+pass the Plan & SQL freeze gate in `.claude/skills/research-study/SKILL.md` (truth table, explicit metric tuples,
+deterministic tie-breakers and anti-join holdouts, code-before-data order of work) and include the 3-counterexample trace
+in `## Self-review`. Why: on #3542 the same traps (T2 wrong-population, T6 failure-read-as-none, T7 incomplete-guard,
+T8 twin-drift) recurred in prose and SQL outside the code scanner.
+
 ## T1 exemption-too-broad
 
 **What happens.** A filter that suppresses a violation (a name-grounding exemption, a "zero is fine here" rule, a
@@ -96,13 +114,18 @@ Does it cross a `.`, `,`, `;`, `and`, a list item or a table cell?
 
 **What happens.** The rows are filtered after a cap (`limit`, page, top-N), so the cap was spent on rows the filter
 then removes (#3506, #3520). A metric counts the wrong rows: test-mode events, email clicks as product use, non-trial
-purchases in a trial rate, inferred values treated as customer-chosen (#3438, #3446, #3523, #3506).
+purchases in a trial rate, inferred values treated as customer-chosen (#3438, #3446, #3523, #3506), or two populations
+measuring different things pooled into one rate (#3542). In SQL on live tables, `OFFSET` across time or `DISTINCT ON`
+without a unique tie-breaker shifts the population between runs (#3542).
 
 **Rule.** Filter before you cap or rank (`scripts/audit-rank-then-filter.mjs` covers the SQL case). For every count,
-write down the population in one sentence and check every source of rows against it.
+write down the population in one sentence and check every source of rows against it. Never pool rows with different
+underlying measurement fields into one rate, never use time-separated `OFFSET` for disjoint samples, and end every
+`DISTINCT ON` / `ORDER BY` with a provably unique tie-breaker.
 
 **Ask yourself.** Is there a `limit` before my filter? Which rows can enter this count that are not the thing named?
-Which provenance (customer-chosen vs inferred) does this value have?
+Which provenance (customer-chosen vs inferred) does this value have? Does every `DISTINCT ON` / `ORDER BY` break ties on
+a unique key, and could live-table drift shift an `OFFSET`?
 
 ## T3 resume-and-cache
 
