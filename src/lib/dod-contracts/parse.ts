@@ -321,10 +321,17 @@ export function parseCorrection(raw: string): CorrectionNotice | null {
   const correctM = text.match(/\bcorrect\s+contract\s+number\s+is\s*\(?\s*([A-Z0-9-]{10,20})/i);
   const correct = correctM ? (contractNumbers(correctM[1])[0] ?? null) : null;
   const announced = text.match(/\b(?:announced|awarded|published)\s+on\s+([A-Z][a-z]{2,8}\.?\s+\d{1,2},\s+\d{4})/i);
-  const firm = text.match(/\bto\s+([A-Z0-9][^,;()]{1,80}?)\s*,\*?\s/);
+  // "announced on Oct. 14, 2025, to <Firm>," (Army/DoD) or "announced on April 21, 2026, for <Firm>," (Navy/AF/DLA).
+  const firm = text.match(/\b(?:[Aa]nnounced|[Aa]warded|[Pp]ublished)\s+on\s+[A-Z][a-z]{2,8}\.?\s+\d{1,2},\s+\d{4}\s*,\s*for\s+([A-Z0-9][^,;()]{1,80}?)\s*,\*?\s/)
+    ?? text.match(/\bto\s+([A-Z0-9][^,;()]{1,80}?)\s*,\*?\s/);
+  // The number being replaced is the one of the corrected number's own instrument type (an order's F, not the parent
+  // vehicle's D listed before it); a solicitation number is never one.
+  const typeOf = (id: string) => /^[A-Z0-9]{6}\d{2}([A-Z0-9])/.exec(id.replace(/[^A-Za-z0-9]/g, '').toUpperCase())?.[1] ?? null;
+  const olds = correct ? nums.filter((n) => n !== correct && !isSolicitationNumber(n)) : [];
+  const replaced = olds.find((n) => typeOf(n) === typeOf(correct ?? '')) ?? olds[0] ?? null;
   return {
     correct_contract_number: correct,
-    replaced_contract_number: correct ? (nums.find((n) => n !== correct) ?? null) : null,
+    replaced_contract_number: replaced,
     original_announcement_date: announced ? parseDate(announced[1]) : null,
     contractor: firm ? firm[1].replace(/\*+$/, '').trim() : null,
     amount_usd: parseMoney(text),

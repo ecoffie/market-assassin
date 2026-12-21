@@ -257,7 +257,11 @@ describe('a correction naming the old number recovers the original by that numbe
     contract_numbers: ['N00024-26-F-7055'], primary_contract_number: 'N00024-26-F-7055' });
   const fix = row({ id: 'fx', announcement_date: '2025-10-20', parse_status: 'unparsed', contractors: [], amount_usd: null, action: null, contract_numbers: [], primary_contract_number: null,
     raw_text: 'CORRECTION: The order (N00024-26-F-7001) announced on Oct. 14, 2025, to Acme Ship Repair Inc., Norfolk, Virginia, was announced with the incorrect contract number. The correct contract number is N00024-26-F-7002.' });
-  const src = (): DodAwardsSource => ({ byContractNumbers: async () => [], byText: async () => [fix], search: async () => [sameDaySameValue, original] });
+  // The original is recovered by the number the notice replaces (a number lookup), never by a full-day scan.
+  const src = (): DodAwardsSource => ({
+    byContractNumbers: async (c) => (c.some((n) => n.replace(/-/g, '') === 'N0002426F7001') ? [original] : []),
+    byText: async () => [fix], search: async () => [sameDaySameValue, original],
+  });
 
   it('a lookup by the NEW number returns the original order under it, not an unmatched notice', async () => {
     const res = await resolveAnnouncedForContract(src(), 'N0002426F7002');
@@ -305,7 +309,11 @@ describe('a corrected MODIFICATION is recovered as a related action (Codex P2 on
   const p = parseParagraph(MOD, 'NAVY', 13);
   const mod = row({ ...p, id: 'm', announcement_id: 'a21', announcement_date: '2026-04-21' } as Partial<DodAwardDbRow>);
   const fix = row({ id: 'fx', announcement_date: '2026-04-23', parse_status: 'unparsed', contractors: [], amount_usd: null, action: null, contract_numbers: [], primary_contract_number: null, raw_text: FIX });
-  const src = (): DodAwardsSource => ({ byContractNumbers: async () => [], byText: async () => [fix], search: async () => [mod] });
+  // The modification is recovered by the number the notice replaces (a number lookup), never by a full-day scan.
+  const src = (): DodAwardsSource => ({
+    byContractNumbers: async (c) => (c.some((n) => n.replace(/-/g, '') === 'N0001925C0080') ? [mod] : []),
+    byText: async () => [fix], search: async () => [],
+  });
 
   it('the parser reads the real paragraph as the P00001 modification on N0001925C0080', () => {
     expect(p).toMatchObject({ action: 'modification', modification_number: 'P00001', amount_usd: 70107750 });

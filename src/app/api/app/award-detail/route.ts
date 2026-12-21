@@ -33,7 +33,7 @@ import {
   defaultDodAwardsSource,
   resolveAnnouncedForContract,
 } from '@/lib/dod-contracts/lookup';
-import { announcementForAward, type AwardAnnouncement } from '@/lib/dod-contracts/award-fill';
+import { announcementForAward, isDefenseAward, type AwardAnnouncement } from '@/lib/dod-contracts/award-fill';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -52,7 +52,13 @@ async function announcementBlock(detail: AwardDetail, piid: string | null): Prom
     return block.check === 'not_applicable' ? null : block;
   } catch (err) {
     console.error('[award-detail] DoD announcement check failed:', err);
-    return null;
+    // Unknown is not "not applicable": null is cached for an hour as no announcement. A Defense award (or one we cannot
+    // classify) reports the failed check, which is never cached and is retried on the next open.
+    let defense = true;
+    try { defense = isDefenseAward(detail); } catch { /* unclassifiable: treat as Defense so the failure is shown */ }
+    return defense
+      ? { check: 'unavailable', matched: null, fields: [], related: [], note: 'The DoD contract announcements could not be checked right now.', source: ANNOUNCED_SOURCE_TAG }
+      : null;
   }
 }
 const TTL = 60 * 60 * 1000; // 1h
