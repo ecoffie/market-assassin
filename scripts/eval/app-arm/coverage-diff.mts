@@ -115,7 +115,9 @@ function main(argv: string[]): number {
     }
     if (qRuns.length) acrossRuns.push({ id: p.id, forensics: missForensics(qReference, qRuns) });
   }
-  if (argv.includes('--json')) { console.log(JSON.stringify({ candidate, reference, totals, across_runs: acrossRuns, skipped, rows }, null, 1)); return 0; }
+  if (argv.includes('--json')) { // report_data: the input scripts/eval/report-lint.mts checks a written summary against (T9).
+    const report_data = { records: acrossRuns.flatMap((q) => q.forensics.records.map((r) => ({ id: r.id, fate: r.fate, question: q.id }))) };
+    console.log(JSON.stringify({ candidate, reference, totals, across_runs: acrossRuns, report_data, skipped, rows }, null, 1)); return 0; }
   console.log(`\n${totals.pairs} pairs. Per-run labels SUMMED over run pairs (one record can count once per run; not a record count): not retrieved in that run ${totals.never_retrieved}, retrieved but not written ${totals.retrieved_not_written}, in both answers ${totals.in_both_answers}, unknown (evidence cut in the trace) ${totals.unknown_truncated}.`);
   const agg = { used: 0, retrieved_not_used: 0, never_retrieved: 0, unknown_truncated: 0, entity: 0, date: 0 };
   const tools = new Map<string, number>();

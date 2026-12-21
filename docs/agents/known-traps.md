@@ -32,6 +32,14 @@ self-check before you ask anyone to review.
 When a reviewer still finds something: fix it, add the counterexample as a test, and if it fits no trap here, add a
 trap (or a check) in the same PR so it cannot come back.
 
+### Two habits (Eric, 2026-12-21)
+
+- **Restate the job in one sentence before answering.** If the restatement is wrong, stop and fix it before doing any
+  work.
+- **When something is made up, fix it with one line in the source or one fail rule.** Never answer it with a longer
+  lecture in the next prompt. The document is the memory. A longer lecture is how you get a confident sentence the
+  source never said.
+
 ### S1 Tool-output state matrix (enforced by `scripts/self-check.mjs`)
 
 Code that reads a tool's output (`_meta`, `result_state`, `ignored_args`, `recordKeys(`) gets a test for EACH tool it
@@ -178,6 +186,13 @@ from two tools. That share is the finding that decides what to build.
    most of a gap.
 5. Say what the data does not justify building. Example: 2 suspected tool failures in 278 omissions do not justify
    rebuilding a search tool.
+
+**Enforced.** `node scripts/eval/report-lint.mts <summary.md> <data.json>` fails a summary that:
+- calls a record never found when a run retrieved it;
+- names a main gap that is not the largest share;
+- has no exclusions line or no "not worth building" line.
+`coverage-diff.mts --json` emits its `report_data`. The self-check flags eval code that adds up per-run fate labels, or
+that defines its own record-id regex.
 
 **Ask yourself.** If someone opens the per-run rows, does every sentence of my summary survive? Did I count records or
 labels? What is the biggest share, and what does it rule out?

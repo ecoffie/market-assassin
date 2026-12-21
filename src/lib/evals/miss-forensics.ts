@@ -15,7 +15,7 @@
  * 70RTAC26R00000007, PANMCC-27-P-0000061064). Dollar figures, dates and NAICS codes have no letters. Reports,
  * Federal Register entries and standards (GAO-26-107850, NIST-800-171) are not records.
  */
-const ID = /(?<![A-Za-z0-9_-])(?=[A-Z0-9_-]*\d[A-Z0-9_-]*\d[A-Z0-9_-]*\d)(?=[A-Z0-9_-]*[A-Z][A-Z0-9_-]*[A-Z])[A-Z0-9][A-Z0-9_-]{6,38}[A-Z0-9](?![A-Za-z0-9_-])/g;
+const ID = /(?<![A-Za-z0-9_-])(?=[A-Z0-9_-]*\d[A-Z0-9_-]*\d[A-Z0-9_-]*\d)(?=[A-Z0-9_-]*[A-Z][A-Z0-9_-]*[A-Z])[A-Z0-9][A-Z0-9_-]{6,38}[A-Z0-9](?![A-Za-z0-9_-])/g; // trap-ok: this IS the shared record-id rule (T9)
 const NOT_RECORD = /^(?:GAO|FR|NIST|ISO|IEC|FAR|DFARS|MIL|FIPS|SP|NFPA|ASTM|ANSI|IEEE|UFC|OSHA|PL|HR|EO|OMB)-/;
 /** A date or fiscal-year token that the id pattern can still reach (FY2026-Q3, 2026-12-01T00Z). */
 const DATE_LIKE = /^(?:FY\d{2,4}(?:Q\d)?|\d{4}\d{2}\d{2}T?\w*|Q\d(?:FY)?\d{2,4})$/;

@@ -106,6 +106,11 @@ export const TRAPS = [
     id: 'T9 summary-claims-unchecked',
     paths: [/scripts\/eval\/|src\/lib\/evals\/|docs\/research\/|docs\/benchmarks\/|forensic|coverage|report/],
     text: [/never[_ ](?:found|retrieved)|retrieved|omitted|missed|summary|totals?\b/i],
+    // Code lint, eval code only: the two counting bugs behind the 2026-12-20 reports.
+    lines: [
+      { re: /(?:never_retrieved|retrieved_not_(?:used|written))['"]?\]?\s*(?:\+\+|\+=)|totals\[\w+\.fate\]\s*(?:\+\+|\+=)/, paths: /scripts\/eval\/|src\/lib\/evals\//, why: 'adds up per-run fate labels: one record counts once per run. Count per record across runs (missForensics in src/lib/evals/miss-forensics.ts)' },
+      { re: /const\s+\w*ID\w*\s*=\s*\/.*\[A-Z0-9/, paths: /scripts\/eval\/|src\/lib\/evals\//, why: 'a private record-id regex: use recordIds() from src/lib/evals/miss-forensics.ts (drops reports, and pair it with entityIds() for UEIs)' },
+    ],
     ask: 'Does every claim in the summary survive the per-run rows? Per record across runs, not per run pair (assertNeverFound() for "never found")? Excluded ids (UEI, dates, codes) counted? Largest share named? What does the data NOT justify building?',
   },
 ];
@@ -165,7 +170,7 @@ export function scanTraps(files) {
       if (trap.paths.some((p) => p.test(file)) && trap.text.some((t) => t.test(body))) hit = true;
       for (const l of trap.lines ?? []) {
         for (const line of lines) {
-          if (l.re.test(line) && !TRAP_OK.test(line)) { findings.push({ trap: trap.id, file, line: line.trim().slice(0, 160), why: l.why }); hit = true; }
+          if ((!l.paths || l.paths.test(file)) && l.re.test(line) && !TRAP_OK.test(line)) { findings.push({ trap: trap.id, file, line: line.trim().slice(0, 160), why: l.why }); hit = true; }
         }
       }
       for (const pr of trap.pairs ?? []) {
@@ -244,6 +249,7 @@ export function repoScan(listFiles, read) {
         let lines;
         try { lines = read(f).split('\n'); } catch { continue; } // trap-ok: unreadable file (deleted in the work tree) is skipped, not counted
         // The same matching as scanTraps (one rule, T8): line patterns per line, pairs via pairHits.
+        if (l.paths && !l.paths.test(f)) continue;
         const idx = l.kind === 'line' ? lines.flatMap((a, i) => (l.re.test(a) && !TRAP_OK.test(a) ? [i] : [])) : pairHits(l, lines);
         for (const i of idx) { hits++; if (samples.length < 3) samples.push(`${f}:${i + 1}`); }
       }
