@@ -267,3 +267,18 @@ describe('a correction naming the old number recovers the original by that numbe
     expect(res.unmatched_corrections).toBeUndefined();
   });
 });
+
+describe('a correction naming one old order number never attaches to a same-value sibling order (Codex P2 on #3364)', () => {
+  it('F7001 and F7055 under D4312, both $9M the same day: only F7001 takes the F7001 -> F7002 correction', async () => {
+    const firm = [{ name: 'Acme Ship Repair Inc.', location: 'Norfolk, Virginia', small_business: false }];
+    const ord = (id: string, own: string) => row({ id, announcement_date: '2025-10-14', action: 'order', contractors: firm, amount_usd: 9000000,
+      contract_numbers: [own, 'N00024-21-D-4312'], primary_contract_number: own, work_locations: `Norfolk, Virginia ${own}` });
+    const fix = row({ id: 'fx', announcement_date: '2025-10-20', parse_status: 'unparsed', contractors: [], amount_usd: null, action: null, contract_numbers: [], primary_contract_number: null,
+      raw_text: 'CORRECTION: The $9,000,000 order (N00024-26-F-7001) against contract N00024-21-D-4312 announced on Oct. 14, 2025, to Acme Ship Repair Inc., Norfolk, Virginia, was announced with the incorrect contract number. The correct contract number is N00024-26-F-7002.' });
+    const src: DodAwardsSource = { byContractNumbers: async () => [ord('a', 'N00024-26-F-7001'), ord('b', 'N00024-26-F-7055')], byText: async () => [fix], search: async () => [] };
+    const r = await lookupAnnouncedByContractNumber(src, 'N0002421D4312');
+    if (r.state !== 'found') throw new Error(r.state);
+    const byOwn = Object.fromEntries(r.awards.map((a) => [a.superseded_contract_numbers?.[0] ?? a.contract_numbers[0], a.corrections?.length ?? 0]));
+    expect(byOwn).toEqual({ 'N00024-26-F-7001': 1, 'N00024-26-F-7055': 0 });
+  });
+});
