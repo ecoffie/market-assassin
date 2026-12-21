@@ -39,6 +39,14 @@ describe('placeOfWork reads where the work is done, never the company address', 
     expect(workIsIn('get_buying_offices', office, { cities: ['killeen'] })).toBe(true);
     expect(workIsIn('get_buying_offices', { ...office, top_places: [] }, { states: ['TX'] })).toBeNull();
   });
+  it('one place we cannot read makes a non-match unknown, not false (Codex on #3547)', () => {
+    const office = { office_code: 'X', top_places: [{ city: 'MIAMI', state: 'FL' }, { city: null, state: 'FL' }] };
+    expect(workIsIn('get_buying_offices', office, { cities: ['Tampa'] })).toBeNull();
+    // Every place readable and none matches: a confirmed non-match.
+    expect(workIsIn('get_buying_offices', { top_places: [{ city: 'MIAMI', state: 'FL' }] }, { cities: ['Tampa'] })).toBe(false);
+    // A match anywhere still wins over an unreadable place.
+    expect(workIsIn('get_buying_offices', { top_places: [{ city: null, state: 'FL' }, { city: 'TAMPA', state: 'FL' }] }, { cities: ['Tampa'] })).toBe(true);
+  });
 
   it('search_sam_opportunities: the buying office state is not the work place', () => {
     const item = { notice_id: 'n1', location: { pop_state: null, pop_city: null, office_state: 'FL' } };

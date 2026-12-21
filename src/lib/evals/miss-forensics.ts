@@ -55,8 +55,16 @@ export function idTokens(text: string): Set<string> {
  */
 const ECHO = /"(?:queried|query|query_summary|requested|request|input|params|args|arguments|_ai_hint|_meta|hint|note|message)"\s*:\s*(?:"(?:[^"\\]|\\.)*"|\[(?:[^\[\]]|\[[^\[\]]*\])*\]|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})/g;
 export function stripQueryEchoes(text: string): string {
-  return text.replace(ECHO, '"_echo":null');
+  return text.replace(ECHO, '"_echo":null').replace(UNFETCHED_PARENT, '"_unfetched":null').replace(RELATION_ID, '"_relation":null');
 }
+
+/**
+ * Relationship pointers, not returned records (Codex on #3547): an order names its parent vehicle in
+ * `parentIdvPiid`/`parentIdvId`, and get_award_detail's `parent_award` is only a returned record when its status is
+ * 'found' (unknownParentAward() keeps the PIID with status 'unknown'). A fetched parent (`"status":"found"`) still counts.
+ */
+const RELATION_ID = /"(?:parentIdvPiid|parentIdvId|parent_idv_piid|parent_idv_id|parent_piid|parent_award_piid|parentAwardPiid)"\s*:\s*(?:"(?:[^"\\]|\\.)*"|null)/g;
+const UNFETCHED_PARENT = /"parent_award"\s*:\s*\{(?:[^{}]|\{[^{}]*\})*"status"\s*:\s*"unknown"(?:[^{}]|\{[^{}]*\})*\}/g;
 
 /** Ids a tool result RETURNED: whole tokens, with query echoes left out. */
 export function returnedIdTokens(evidence: string): Set<string> {

@@ -126,21 +126,22 @@ export function workIsIn(
   const states = new Set((want.states ?? []).map((x) => x.toUpperCase()));
   const cities = new Set((want.cities ?? []).map((x) => x.trim().toUpperCase()));
   let comparable = false;
+  let unknown = false;
   for (const p of places) {
     const st = p.state?.toUpperCase() ?? '';
     // A row state we cannot read ("Nationwide", "Various", "TBD", "Fla.") is unknown, never "elsewhere"; full names
     // read through `stateNames` (or the US names) and the shared normalizer (break-it pass on #3547).
     const byName = [...states].find((c) => names[c]?.toUpperCase() === st);
     const code = !st ? null : STATE_CODE.test(st) ? (US_STATE_NAMES[st] || names[st] ? st : null) : byName ?? normalizeStateCode(p.state ?? '');
-    if (code && states.size) {
-      comparable = true;
-      if (states.has(code)) return true;
-    }
-    if (p.city && cities.size) {
-      comparable = true;
-      if (cities.has(p.city.toUpperCase())) return true;
-    }
-    if (!code && !p.city && p.country && !US.test(p.country.trim()) && (states.size || cities.size)) comparable = true;
+    if (code && states.has(code)) return true;
+    if (p.city && cities.has(p.city.toUpperCase())) return true;
+    const foreign = !code && !p.city && !!p.country && !US.test(p.country.trim());
+    // A place is a confirmed non-match only when every asked part of it is readable (or it is abroad). One place we
+    // cannot read ({ city: null } when a city is asked) may be the one asked for: unknown, not "elsewhere" (Codex on #3547).
+    const readable = foreign || ((!states.size || !!code) && (!cities.size || !!p.city));
+    if (readable && (states.size || cities.size)) comparable = true;
+    else unknown = true;
   }
+  if (unknown) return null;
   return comparable ? false : null;
 }

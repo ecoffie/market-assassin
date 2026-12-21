@@ -151,6 +151,17 @@ describe('missForensics', () => {
     const g = missForensics('Bid N0018921F3006.', [{ run: 'r1', answer: '', calls: [{ tool: 'search_past_contracts', evidence: '{"generatedId":"CONT_AWD_N0018921F3006_9700_N0017819D7162_9700"}' }] }]);
     expect(g.records[0].fate).toBe('retrieved_not_used');
   });
+  it('an order\'s parent pointer, or a parent that could not be fetched, is not a retrieval (Codex on #3547)', () => {
+    const order = { piid: 'FA850126F0047', parentIdvPiid: 'FA850124D0005', parentIdvId: 'CONT_IDV_FA850124D0005_9700' };
+    const unfetched = JSON.stringify({ award: order, parent_award: { status: 'unknown', id: 'CONT_IDV_FA850124D0005_9700', piid: 'FA850124D0005', recipient: null, note: 'not_found' } });
+    const f = missForensics('Use FA850124D0005 and FA850126F0047.', [{ run: 'r1', answer: '', calls: [{ tool: 'get_award_detail', evidence: unfetched }] }]);
+    expect(f.records.find((r) => r.id === 'FA850124D0005')!.fate).toBe('never_retrieved');
+    expect(f.records.find((r) => r.id === 'FA850126F0047')!.fate).toBe('retrieved_not_used');
+    // A parent that WAS fetched is a returned record.
+    const fetched = JSON.stringify({ award: order, parent_award: { status: 'found', id: 'CONT_IDV_FA850124D0005_9700', piid: 'FA850124D0005', recipient: 'ACME' } });
+    const g = missForensics('Use FA850124D0005.', [{ run: 'r1', answer: '', calls: [{ tool: 'get_award_detail', evidence: fetched }] }]);
+    expect(g.records[0].fate).toBe('retrieved_not_used');
+  });
   it('runs that crashed or answered nothing make missing records unknown, not never retrieved (break-it pass on #3547)', () => {
     const dead: ForensicRun[] = [1, 2, 3].map((n) => ({ run: `r${n}`, answer: '', calls: [], incomplete: true }));
     const f = missForensics('Bid 80SSC027K0001.', dead);
