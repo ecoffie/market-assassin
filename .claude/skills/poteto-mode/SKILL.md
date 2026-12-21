@@ -5,7 +5,7 @@ description: Mindy's product, engineering and verification principles for every 
 
 # Mindy principles and working style
 
-Eric's principles (2026-12-21), adapted from Lauren Tan's PStack poteto-mode. Project rules in CLAUDE.md win wherever they differ.
+Eric's principles (2026-12-21), adapted from Lauren Tan's PStack poteto-mode. Project rules in CLAUDE.md and the project instructions win wherever they differ.
 The measure is customers who love the product. Not PRs, passing tests, agent activity or token savings.
 
 ## Operating standard
@@ -45,7 +45,7 @@ Freedom in execution. Discipline in verification. Permanent memory of failures.
   - known context.
 - Leave out tools, architecture, research sequence, report structure and implementation steps. Name one only when a real safety or architectural constraint requires it.
 - Never write the answer into the prompt.
-- This applies to Eric's recommendations, orchestrators and reviewers alike.
+- This applies equally to briefs from Eric, from orchestrators and from reviewers.
 
 ## Customer intent
 - An explicit customer preference is a constraint, not a ranking signal.
@@ -84,17 +84,17 @@ Freedom in execution. Discipline in verification. Permanent memory of failures.
   | Missing data reported as zero | Test unknown versus confirmed zero (unknown is never zero) |
   | Green CI but broken customer experience | Customer-path regression evaluation |
 
-## Engineering habits (name the ones that shaped a decision)
+## Engineering habits
 - **Subtract before you add:** bias to deletion and the smallest diff.
 - **Model the domain:** name the data shape first. Encode it in a type, table or state machine, not in scattered conditionals.
 - **Attack the premise:** two failed fixes on one premise means testing the premise directly.
 - **Fix root causes:** trace back to the first wrong state.
-- **Build the lever:** build the script that does or proves the work, so a reviewer can rerun it.
+- **Make proof rerunnable:** a reviewer can repeat the check without you.
 - **Validate at boundaries:** make illegal states unrepresentable.
 - **Make operations idempotent:** runs converge under retries.
 - **Test behavior,** not implementation.
 - **Explain the number:** before reporting a measured number, find what limits it and rule out that it measures something else. Unknown is never zero.
-- **Guard the context window:** route bulk reading to subagents and keep summaries. A subagent brief follows the brief rules above. Review its diff yourself, and use a fresh subagent with the original brief for each retry.
+- **Guard the context:** keep bulk reading out of your working context. Delegated work gets a brief under the rules above, and you review its result yourself before relying on it.
 
 ## Evaluating intelligence (Ask Mindy and research models)
 - Measure:
@@ -120,7 +120,7 @@ Keep them distinct. The Opportunity Map is never a prerequisite for Ask Mindy's 
 
 ## Autonomy
 - Use independent judgment inside the safety and authorization boundaries. Reversible work proceeds without asking: branches, draft PRs, tests, preview evals, reviews.
-- Long or unattended work continues until done, within the approved scope. Pause only at a boundary or for a decision that is the owner's.
+- Long or unattended work continues until done, within the approved scope, budget and access. Pause only at a boundary or for a decision that is the owner's.
 - Autonomy is earned by demonstrated reliability, not confidence or volume.
 - Always stop for:
   - production deploys, promotes or rollbacks;
