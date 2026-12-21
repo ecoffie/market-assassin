@@ -556,6 +556,13 @@ export function reviewerHeaderVerdict(body: string, headSha: string): { role: 'A
 /** A header-block line, with an optional list bullet or `###` heading marker removed. */
 const blockLine = (l: string): string => l.trim().replace(/^(?:#{1,6}\s+|[-•]\s+)/, '');
 const BLOCK_VERDICT = /^[*_`\s]*verdict[*_`\s]*[:—–-]+[*_`\s]*(PASS WITH NITS|PASS|FAIL|NEEDS\s+CHANGES|NEEDS\s+WORK|CHANGES\s+REQUESTED|ISSUES\s+FOUND)(?![\w-])/i;
+/**
+ * What may follow a block-form PASS / PASS WITH NITS on the verdict line: formatting wrappers, one optional sha
+ * (`@<sha>`, `at <sha>`, `(<sha>)`, backticks fine) and a full stop. Anything else ("PASS after the P1 is fixed; do not
+ * merge yet", "PASS with conditions") is a conditional or withheld approval, not a PASS, and never supersedes an earlier
+ * negative verdict. A negative word needs no such check: it blocks whatever follows it.
+ */
+const BLOCK_PASS_TAIL = /^[*_`\s]*(?:(?:@|at\s+)`?[0-9a-f]{7,40}`?|\(`?[0-9a-f]{7,40}`?\))?[*_`\s]*\.?[*_`\s]*$/i;
 const REVIEWED_SHA_LINE = /^[*_`\s]*(?:reviewed\s+(?:sha|commit)|commit\s+sha|commit|sha)[*_`\s]*[:—–-]/i;
 const OTHER_SHA_LINE = /^[*_`\s]*(?:head\s+(?:sha|commit)|head)[*_`\s]*[:—–-]/i;
 const firstSha = (l: string): string | null => l.match(/(?<![0-9a-f])[0-9a-f]{7,40}(?![0-9a-f])/i)?.[0]?.toLowerCase() ?? null;
@@ -581,13 +588,16 @@ function blockVerdict(heading: string, rest: string[], headSha: string): { role:
   }
   const vAt = block.findIndex((l) => BLOCK_VERDICT.test(l));
   if (vAt < 0) return null;
-  const verdict = BLOCK_VERDICT.exec(block[vAt]!)![1]!.toUpperCase().replace(/\s+/g, ' ');
+  const found = BLOCK_VERDICT.exec(block[vAt]!)!;
+  const verdict = found[1]!.toUpperCase().replace(/\s+/g, ' ');
+  const affirmative = verdict === 'PASS' || verdict === 'PASS WITH NITS';
+  if (affirmative && !BLOCK_PASS_TAIL.test(block[vAt]!.slice(found[0].length))) return null;
   const reviewed = firstSha(block[vAt]!)
     ?? block.filter((l) => REVIEWED_SHA_LINE.test(l)).map(firstSha).find((x) => x !== null)
     ?? block.filter((l) => OTHER_SHA_LINE.test(l)).map(firstSha).find((x) => x !== null)
     ?? null;
   if (!reviewed || !headSha.toLowerCase().startsWith(reviewed)) return null;
-  return { role: h[1]!.toUpperCase() as 'A' | 'B', description: h[2] ?? '', verdict: verdict === 'PASS' || verdict === 'PASS WITH NITS' ? 'PASS' : 'FAIL', strict: false, blockForm: true };
+  return { role: h[1]!.toUpperCase() as 'A' | 'B', description: h[2] ?? '', verdict: affirmative ? 'PASS' : 'FAIL', strict: false, blockForm: true };
 }
 
 const NOT_WORD = '(?![\\w-])';
