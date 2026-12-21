@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { hasContentGeneratorAccess } from '@/lib/access-codes';
+import { pickReadableProfile, pickWritableProfile } from '@/lib/content-generator/profile-fields';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -102,7 +103,7 @@ export async function GET(request: NextRequest) {
     success: true,
     email,
     userId: profile?.user_id || userId,
-    profile: profile || null,
+    profile: pickReadableProfile(profile),
   }, { headers: corsHeaders });
 }
 
@@ -146,9 +147,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const { email: _email, ...profileFields } = body;
     const dataToSave = {
-      ...profileFields,
+      ...pickWritableProfile(body),
       user_id: userId,
       email,
       updated_at: new Date().toISOString(),
@@ -190,7 +190,7 @@ export async function POST(request: NextRequest) {
       success: true,
       email,
       userId,
-      profile,
+      profile: pickReadableProfile(profile),
     }, { headers: corsHeaders });
   } catch (error) {
     console.error('[CG Profile] POST error:', error);
