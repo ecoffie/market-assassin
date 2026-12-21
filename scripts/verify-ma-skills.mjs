@@ -118,7 +118,7 @@ for (const name of expected) {
     if ('disable-model-invocation' in meta) fail(`${name}: canonical verification skill must be model-invocable (remove disable-model-invocation)`);
     else ok(`${name}: autonomous`);
     const link = join(CLAUDE_SKILLS_DIR, name);
-    if (!existsSync(join(link, 'SKILL.md')) || realpathSync(link) !== join(SKILLS_DIR, name)) {
+    if (!existsSync(join(link, 'SKILL.md')) || realpathSync(link) !== realpathSync(join(SKILLS_DIR, name))) {
       fail(`${name}: .claude/skills/${name} must link to .cursor/skills/${name} so Claude Code discovers it`);
     } else {
       ok(`${name}: Claude Code link`);
