@@ -84,6 +84,18 @@ const shouldFire: Array<[string, string]> = [
   ['## Haiku never found 36C24823P0010', 'never-found-contradicted'],
   ['Haiku never found 36C24823P0010:', 'never-found-contradicted'],
   ['The main gap is', 'main-gap-unchecked'],
+  ['Haiku never found\n36C24823P0010.', 'never-found-contradicted'],
+  ['Never retrieved in any run:\n- the Tampa VA order\n  36C24823P0010', 'never-found-contradicted'],
+  ['Haiku never found 36C24823P0010 in r1.\nThese runs:\n- r1', 'never-found-contradicted'],
+  ['Haiku missed 36C24823P0010 in its searches.', 'never-found-contradicted'],
+  ['Haiku missed 36C24823P0010, per the summary table.', 'never-found-contradicted'],
+  ['Haiku missed 36C24823P0010 (see answers.md).', 'never-found-contradicted'],
+  ['- Never retrieved in any run:\n  - 36C24823P0010', 'never-found-contradicted'],
+  ['Retrieved:\n- 80SSC027K0001\nNever retrieved in any run:\n- 36C24823P0010', 'never-found-contradicted'],
+  ['The main gap is\nsearch.', 'main-gap-not-largest'],
+  ['The main gap is\n\nsearch arguments.', 'main-gap-unchecked'],
+  ['Haiku missed 36C24823P0010 in the summary table.', 'never-found-contradicted'],
+  ['- 80SSC027K0001 was found. 36C24823P0010 was never retrieved.', 'never-found-contradicted'],
 ];
 const shouldNotFire: string[] = [
   '36C24823P0010 was retrieved in r1 and 80SSC027K0001 was never retrieved.',
@@ -96,13 +108,27 @@ const shouldNotFire: string[] = [
   'Search was used in every run; the gap is unclear.',
   'Never retrieved in any run:\n- 80SSC027K0001',
   '## Main gap\n- retrieved records not used',
+  'Haiku retrieved 36C24823P0010 but missed it in the final answer.',
+  '36C24823P0010 was not missed.',
+  '36C24823P0010 wasn’t missed.',
+  '36C24823P0010 was not  missed.',
+  'Retrieved in some run:\n- 36C24823P0010\nNever retrieved in any run:\n- 80SSC027K0001',
+  '| 36C24823P0010 | retrieved |\n| 80SSC027K0001 | never retrieved |',
+  '36C24823P0010 was retrieved in r1\n80SSC027K0001 was never retrieved in any run',
+  'Never retrieved in any run:\n- 80SSC027K0001\nOverall 36C24823P0010 was used.',
+  '- 36C24823P0010 was retrieved in r1. 80SSC027K0001 was never retrieved.',
+  '- The main gap is unclear. Search arguments were fine.',
+  'Haiku never found\n## Retrieved\n- 36C24823P0010',
+  '- Records never retrieved in any run are listed below\n  | id | fate |\n  | 36C24823P0010 | retrieved |',
+  'Haiku retrieved\n36C24823P0010 in r1.',
   '36C24823P0010 was retrieved in r1. 80SSC027K0001 was never retrieved in these runs:\n- see table',
   'Main gap:\n\n- retrieved records not used',
 ];
 
 describe('lintReport R1 fixtures (motivating, shouldFire, shouldNotFire)', () => {
   for (const [text, rule] of shouldFire) {
-    it(`fires ${rule}: ${JSON.stringify(text)}`, () => expect(rules(`${text}\n${footer}`)).toContain(rule));
+    // Exactly once: a claim is never reported twice (break-it pass on #3547).
+    it(`fires ${rule}: ${JSON.stringify(text)}`, () => expect(rules(`${text}\n${footer}`).filter((r) => r === rule)).toHaveLength(1));
   }
   for (const text of shouldNotFire) {
     it(`stays quiet: ${JSON.stringify(text)}`, () => expect(rules(`${text}\n${footer}`)).toEqual([]));
