@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { agenciesForDefaultsSeed } from '@/lib/profile/agencies-provenance';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { sendEmail } from '@/lib/send-email';
 import {
@@ -475,17 +476,29 @@ async function saveWorkspaceDefaults(
         if (!memberEmail) continue;
         // Seed only members who may share this workspace (never an email-domain auto-joined user's settings).
         if (!(await isUsableMemberOf(memberEmail, workspaceId))) continue;
-        const { data: cur, error: curErr } = await sb
+        let { data: cur, error: curErr } = await sb
           .from('user_notification_settings')
-          .select('user_email, naics_codes')
+          .select('user_email, naics_codes, agencies, agencies_source')
           .eq('user_email', memberEmail)
           .maybeSingle();
+        // Pre-migration column guard: without agencies_source no list can be confirmed yet.
+        if (curErr && /agencies_source/.test(curErr.message || '')) {
+          const retry = await sb
+            .from('user_notification_settings')
+            .select('user_email, naics_codes, agencies')
+            .eq('user_email', memberEmail)
+            .maybeSingle();
+          cur = retry.data ? { ...retry.data, agencies_source: null } : null;
+          curErr = retry.error;
+        }
         if (curErr) console.error('[workspace] member naics query error:', curErr.message);
         const hasOwn = Array.isArray(cur?.naics_codes) && cur!.naics_codes.length > 0;
         if (hasOwn) continue; // never clobber a tuned profile
-        const patch = {
+        // The owner's default agencies are not the member's choice: seeded as auto_seeded
+        // (soft boost), and a list the member confirmed is never overwritten.
+        const patch: Record<string, unknown> = {
           naics_codes: defaults.naics_codes,
-          agencies: defaults.target_agencies,
+          ...agenciesForDefaultsSeed(defaults.target_agencies, cur),
           alerts_enabled: true,
           updated_at: new Date().toISOString(),
           // briefings_enabled deliberately omitted (SEC-5b): workspace membership never grants
@@ -493,10 +506,15 @@ async function saveWorkspaceDefaults(
           // member gets the flag from their own paid provisioning (ensure-notification-settings /
           // briefings-entitlement), and an update here never turns an existing row's flag off.
         };
-        if (cur) {
-          await sb.from('user_notification_settings').update(patch).eq('user_email', memberEmail);
-        } else {
-          await sb.from('user_notification_settings').insert({ user_email: memberEmail, ...patch });
+        const writeSeed = (payload: Record<string, unknown>) => cur
+          ? sb.from('user_notification_settings').update(payload).eq('user_email', memberEmail)
+          : sb.from('user_notification_settings').insert({ user_email: memberEmail, ...payload });
+        const { error: seedErr } = await writeSeed(patch);
+        // Pre-migration column guard: retry without agencies_source.
+        if (seedErr && /agencies_source/.test(seedErr.message || '')) {
+          const { agencies_source: _drop, ...withoutSource } = patch;
+          void _drop;
+          await writeSeed(withoutSource);
         }
       }
     } catch (e) {

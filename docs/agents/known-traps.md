@@ -185,9 +185,12 @@ not the retry (#3438), the oldest successful CI run read instead of the newest (
 (#3517), a write not verified after it ran (#3477).
 
 **Rule.** List every path that reaches the guarded action (fallback, retry, resume, second workflow) and test each.
-After a write that matters, read back and check it.
+After a write that matters, read back and check it. When a PR gates behaviour on a stored field, list every
+writer and reader of that field across the repo, not only the files in the diff: on #3506 the nightly job that
+overwrote confirmed agencies and the workspace seed were both outside the diff. Pin the writer list in a test
+(`src/lib/profile/agencies-writers-inventory.unit.test.ts` is the pattern).
 
-**Ask yourself.** Is there a second way to reach this action that skips my check?
+**Ask yourself.** Is there a second way to reach this action that skips my check? Who else writes this field?
 
 ## T8 twin-drift
 

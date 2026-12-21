@@ -57,3 +57,19 @@ export function agenciesSourceForUserWrite(
   if (!nextKey) return null;
   return 'user_confirmed';
 }
+
+/**
+ * Agency fields for a write that fills a profile from someone else's defaults (e.g. a
+ * workspace owner's default agencies seeded into a member's row). The member did not
+ * choose these, so they are 'auto_seeded' (soft boost only). A list the member already
+ * confirmed is never overwritten. Returns {} when agencies must be left untouched.
+ */
+export function agenciesForDefaultsSeed(
+  defaults: readonly string[] | null | undefined,
+  current: { agencies?: unknown[] | null; agencies_source?: string | null } | null | undefined,
+): { agencies?: string[]; agencies_source?: AgenciesProvenance } {
+  if (current?.agencies_source === 'user_confirmed') return {};
+  const list = (defaults || []).map((a) => String(a ?? '').trim()).filter(Boolean);
+  if (list.length === 0) return {};
+  return { agencies: list, agencies_source: 'auto_seeded' };
+}
