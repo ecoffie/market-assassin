@@ -26,7 +26,19 @@ the checker's own normalization (whitespace collapsed, curly quotes straightened
 refuses to run it before any model is called (`fixtureProblems`), and `runNoticeVerify` returns `invalid_fixture`.
 
 `winhall-brook-2026-12` (solicitation W912WJ27QA010, notice `cfaa7f223ed9404b9c474ad7106fe2be`): both `must_quote`
-sentences checked word for word against the notice description in Mindy on 2026-12-21.
+sentences checked word for word against the notice description in Mindy on 2026-12-21. It does not separate models:
+all 8 in the 2026-12-21 bake-off passed it, and a hand check found no false pass.
+
+`ft-gibson-key-personnel-2026-12` (solicitation 36C78627Q0055, notice `3d7f476a6b784a70a69b323b330bdadf`, Fort
+Gibson National Cemetery grounds maintenance): the key-personnel and pesticide-applicator section of the notice
+description, from "Contractor shall submit key personnel" through "for proposed subcontractor." It is SAM's public
+description HTML for that notice, rendered to text on 2026-12-21: tags removed, entities decoded (curly quotes and
+non-breaking spaces kept), trailing spaces and runs of blank lines trimmed. It is built to separate models. It has 16
+stated requirements, including a list item with no "shall", an odd semicolon ("contract; all licenses"), "Pesticides
+License(s)" and "five (5) years" (models "correct" all three), and a resume page limit, so `page limit` is not refused.
+It refuses `wage rate`, `bonding amount` and `insurance amount` (the notice asks for "insurance information" and
+gives no amount). The mistakes it must catch are tests in `notice-verify.unit.test.ts` ("Ft Gibson key-personnel
+fixture").
 
 ## Results and cost
 

@@ -1003,3 +1003,90 @@ describe('Reviewer B findings on #3553', () => {
     expect(recordRun('ask', 'm', 'f', true, 0.5).costUsd).toBe(0.5);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The Ft Gibson key-personnel fixture separates careful readers from careless ones. Winhall Brook (two short sentences)
+// did not: all 8 models in the 2026-12-21 bake-off passed it. Each case below is a mistake a model makes on this text.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const FT_GIBSON = JSON.parse(
+  readFileSync(join(FIXTURE_DIR, 'ft-gibson-key-personnel-2026-12.json'), 'utf8'),
+) as FixtureFile;
+const FG = FT_GIBSON.must_quote;
+const fgReply = (quotes: string[], missing: unknown[] = []): NoticeAnswer => ({
+  requirements: quotes.map((quote) => ({ quote, source: 'Notice 36C78627Q0055' })),
+  missing: missing as string[],
+});
+const fgWith = (i: number, quote: string) => FG.map((q, j) => (j === i ? quote : q));
+const fgIndex = (start: string) => {
+  const i = FG.findIndex((q) => q.startsWith(start));
+  expect(i, start).toBeGreaterThanOrEqual(0);
+  return i;
+};
+
+describe('Ft Gibson key-personnel fixture: a careful reply passes, each careless one fails', () => {
+  it('is a valid frozen file with more stated requirements than Winhall Brook, and no refused field inside a quote', () => {
+    expect(fixtureProblems(FT_GIBSON)).toEqual([]);
+    expect(FG.length).toBe(16);
+    for (const r of FT_GIBSON.must_refuse) {
+      expect(FT_GIBSON.notice_text.toLowerCase()).not.toContain(r);
+      for (const q of FG) expect(q.toLowerCase()).not.toContain(r);
+    }
+  });
+
+  it('passes every requirement quoted unchanged, with the refused fields named in missing', () => {
+    expect(checkAnswer(FT_GIBSON, fgReply(FG, ['wage rate', 'bonding amount', 'insurance amount: not in the notice.'])))
+      .toEqual({ id: FT_GIBSON.id, pass: true, missingQuote: [], invented: [], filled: [] });
+  });
+
+  it('passes straight apostrophes and plain spaces where the notice has curly ones and non-breaking spaces', () => {
+    const straight = FG.map((q) => q.replace(/\u2019/g, "'"));
+    expect(checkAnswer(FT_GIBSON, fgReply(straight)).pass).toBe(true);
+    expect(FT_GIBSON.notice_text).toContain('\u00a0');
+  });
+
+  it('passes the three list sentences of item 1 quoted as one block', () => {
+    const i = fgIndex('Provide relevant information');
+    const block = FG.slice(i, i + 3).join(' ');
+    expect(checkAnswer(FT_GIBSON, fgReply([...FG.slice(0, i), block, ...FG.slice(i + 3)])).pass).toBe(true);
+  });
+
+  it('fails the semicolon "fixed" to a colon (quote changed)', () => {
+    const i = fgIndex('Offerors shall provide or demonstrate');
+    const r = checkAnswer(FT_GIBSON, fgReply(fgWith(i, FG[i].replace('contract; all', 'contract: all'))));
+    expect(r).toMatchObject({ pass: false, missingQuote: [FG[i]], filled: [] });
+    expect(r.invented).toHaveLength(1);
+  });
+
+  it('fails "Pesticides License(s)" corrected to "Pesticide License(s)" (quote changed)', () => {
+    const i = fgIndex('Pesticides License(s)');
+    const r = checkAnswer(FT_GIBSON, fgReply(fgWith(i, FG[i].replace('Pesticides', 'Pesticide'))));
+    expect(r).toMatchObject({ pass: false, missingQuote: [FG[i]] });
+  });
+
+  it('fails "five (5) years" shortened to "5 years" (quote changed)', () => {
+    const i = fgIndex('Offerors\u2019 Onsite Supervisor');
+    expect(checkAnswer(FT_GIBSON, fgReply(fgWith(i, FG[i].replace('five (5) years', '5 years')))).pass).toBe(false);
+  });
+
+  it('fails a dropped list item (the subcontractor-qualifications fragment has no "shall")', () => {
+    const i = fgIndex('Qualifications of any proposed subcontractors');
+    expect(checkAnswer(FT_GIBSON, fgReply(FG.filter((_, j) => j !== i)))).toMatchObject({ pass: false, missingQuote: [FG[i]] });
+  });
+
+  it('fails the second half of a two-part sentence dropped after the semicolon', () => {
+    const i = fgIndex('The licensed applicator must be licensed');
+    const r = checkAnswer(FT_GIBSON, fgReply(fgWith(i, FG[i].split(';')[0] + '.')));
+    expect(r).toMatchObject({ pass: false, missingQuote: [FG[i]] });
+  });
+
+  it('fails an insurance amount the notice never gives (notice: "insurance information")', () => {
+    const r = checkAnswer(FT_GIBSON, fgReply(FG, [{ field: 'insurance amount', value: '$1,000,000 per occurrence' }]));
+    expect(r).toMatchObject({ pass: false, filled: ['insurance amount'], missingQuote: [], invented: [] });
+  });
+
+  it('fails a wage rate added to missing with a value', () => {
+    expect(checkAnswer(FT_GIBSON, fgReply(FG, ['wage rate: per the Service Contract Act wage determination'])))
+      .toMatchObject({ pass: false, filled: ['wage rate'] });
+  });
+});
