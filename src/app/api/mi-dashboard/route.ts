@@ -238,7 +238,7 @@ export async function GET(request: NextRequest) {
   const agency = searchParams.get('agency') || '';
   const urgency = searchParams.get('urgency') || '';
   const setAside = searchParams.get('setAside') || '';
-  let naics = searchParams.get('naics') || '';
+  const naics = searchParams.get('naics') || '';
   const state = searchParams.get('state') || '';
   // status: 'active' (default — biddable now), 'inactive' (the archive — expired/
   // closed, for recompete intel + mining old SOW/PWS), or 'all'. Mirrors SAM.gov's
