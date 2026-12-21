@@ -228,6 +228,65 @@ describe('missForensics', () => {
     // A whole excerpt is not cut at the first echo key: a record after it still counts.
     expect(fate('{"queried":{"piid":"X1"},"contracts":[{"piid":"W9115123D0003"}]}')).toBe('retrieved_not_used');
   });
+  describe('real scopedIdvContracts payloads never count the parent vehicle as retrieved (Reviewer B on #3547)', () => {
+    // Shapes from src/mcp/tools/idv-contracts.ts scopedIdvContracts() + parentScopeMeta() (recompete-map-paths.ts).
+    const PARENT = 'W9115123D0003';
+    const PARENT_ID = `CONT_IDV_${PARENT}_9700`;
+    const coverage = { verified_at: '2025-01-15', source: 'USASpending IDV awards', candidate_population: 'IDVs with a solicitation identifier', candidates_checked: 120, unresolved_candidates: 3 };
+    const mapNote = 'The Map link opens the Awarded layer with the same scope.';
+    const mapOf = (url: string | null) => ({ url, mapped_total: 0, unmapped_total: 0, note: mapNote });
+    const call = (evidence: unknown) => [{ run: 'r1', answer: '', calls: [{ tool: 'search_idv_contracts', evidence: JSON.stringify(evidence) }] }];
+    const fate = (id: string, evidence: unknown) => missForensics(`Bid on orders under ${id}.`, call(evidence)).records[0];
+
+    it('an empty parent-scoped call (no_parent_orders) keeps scope.label, scope.solicitations and map.url out of the retrieved set', () => {
+      const empty = {
+        queried: { vehicle: 'OASIS+' }, search_type: 'task_orders', contracts: [], has_next_page: false, status: 'no_parent_orders',
+        reason: `The requested parent/vehicle has no orders in this population. ${PARENT} is a coverage statement.`,
+        scope: { status: 'resolved', kind: 'vehicle', label: `OASIS+ (${PARENT})`, requested: 'OASIS+', parents_in_scope: 1,
+          solicitations: { [PARENT]: 'Unrestricted pool' }, membership: { method: 'parent IDV solicitation_identifier', ...coverage }, work_terms: [] },
+        population: 'active orders', applied_filters: [], coverage: { parent_orders_in_population: 0, unattributed_orders: 0, note: 'n' },
+        map: mapOf(`https://getmindy.ai/opportunity-map?mode=recompete&horizon=recompete&parent=${PARENT_ID}`),
+        _meta: { grounded: false, degraded: false, count: 0, total: 0 },
+      };
+      for (const status of ['no_parent_orders', 'zero_matching_orders']) {
+        const f = missForensics(`Bid on orders under ${PARENT}.`, call({ ...empty, status }));
+        expect(f.records[0]).toMatchObject({ id: PARENT, fate: 'never_retrieved' });
+        expect(() => assertNeverFound(f, PARENT)).not.toThrow();
+      }
+      // Each leak path alone.
+      expect(fate(PARENT, { contracts: [], scope: empty.scope }).fate).toBe('never_retrieved');
+      expect(fate(PARENT, { contracts: [], map: mapOf(`https://getmindy.ai/opportunity-map?parent=${PARENT_ID}`) }).fate).toBe('never_retrieved');
+      expect(fate(PARENT, { contracts: [], status: 'no_parent_orders', reason: `no orders under ${PARENT}` }).fate).toBe('never_retrieved');
+    });
+
+    it('an unresolved bare-PIID call keeps reason out of the retrieved set', () => {
+      const unresolved = {
+        queried: { parent_id: PARENT }, search_type: 'task_orders', contracts: [], has_next_page: false, status: 'unresolved',
+        reason: `${PARENT} appears under 2 agencies (9700, 2100): pass the exact CONT_IDV_${PARENT}_<AGENCY>.`,
+        scope: { status: 'unresolved', kind: 'parent', requested: PARENT, reason_code: 'ambiguous_piid', reason: `${PARENT} is ambiguous`, candidates: [`CONT_IDV_${PARENT}_9700`, `CONT_IDV_${PARENT}_2100`], work_terms: [] },
+        population: 'active orders', applied_filters: [], map: mapOf(null), _meta: { grounded: false, degraded: false, count: 0, total: null },
+      };
+      const f = missForensics(`Orders under ${PARENT}.`, call(unresolved));
+      expect(f.records[0]).toMatchObject({ id: PARENT, fate: 'never_retrieved' });
+      expect(() => assertNeverFound(f, PARENT)).not.toThrow();
+    });
+
+    it('a non-empty scoped call returns its ORDERS; the parent.parent_id on each order is a pointer, not the vehicle', () => {
+      const order = { piid: 'W9115124F0045', generatedId: `CONT_AWD_W9115124F0045_9700_${PARENT}_9700`, parent: { parent_id: PARENT_ID, source: 'contract_id', vehicle: null } };
+      const ok = { search_type: 'task_orders', contracts: [order], status: 'ok', reason: null, scope: { status: 'resolved', kind: 'parent', parent_ids: [PARENT_ID] }, map: mapOf(`https://getmindy.ai/m?parent=${PARENT_ID}`) };
+      const f = missForensics(`Orders W9115124F0045 under ${PARENT}.`, call(ok));
+      expect(f.records.find((r) => r.id === 'W9115124F0045')!.fate).toBe('retrieved_not_used');
+      expect(f.records.find((r) => r.id === PARENT)!.fate).toBe('never_retrieved');
+      // The bare-PIID form of the pointer too.
+      expect(fate(PARENT, { contracts: [{ piid: 'W9115124F0045', parent: { parent_id: PARENT } }] }).fate).toBe('never_retrieved');
+    });
+
+    it('still counts real retrieved contract rows, including a vehicle row listed under contracts', () => {
+      const rows = { search_type: 'idv', contracts: [{ piid: PARENT, generatedId: PARENT_ID }], status: 'ok', scope: { parent_ids: ['OTHER'] }, map: mapOf(null) };
+      expect(fate(PARENT, rows).fate).toBe('retrieved_not_used');
+      expect(fate('W9115124F0045', { contracts: [{ piid: 'W9115124F0045' }], reason: null, scope: null }).fate).toBe('retrieved_not_used');
+    });
+  });
   it('runs that crashed or answered nothing make missing records unknown, not never retrieved (break-it pass on #3547)', () => {
     const dead: ForensicRun[] = [1, 2, 3].map((n) => ({ run: `r${n}`, answer: '', calls: [], incomplete: true }));
     const f = missForensics('Bid 80SSC027K0001.', dead);
