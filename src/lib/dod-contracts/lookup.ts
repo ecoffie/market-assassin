@@ -401,9 +401,11 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
         // The notice that names the old number identifies the original by that number; date, firm and amount are the
         // fallback only when it does not (a correction may omit the amount, and a firm may get two same-value awards
         // that day) (Codex P2).
-        const isOriginal = (a: AnnouncedAward) => a.action !== 'modification' && (replaced
+        // A modification is recovered too when the notice names its number: it keeps its action, so it is listed as a
+        // related action and never promoted to the base award (Codex P2, the 2026-04-21/23 Lockheed P00001 notice).
+        const isOriginal = (a: AnnouncedAward) => (replaced
           ? a.contract_numbers.some((n) => compact(n) === compact(replaced))
-          : sameMoney(amountOf(a), c.amount_usd) && a.contractors.some((f) => f.name.toLowerCase().includes(firm.toLowerCase())));
+          : a.action !== 'modification' && sameMoney(amountOf(a), c.amount_usd) && a.contractors.some((f) => f.name.toLowerCase().includes(firm.toLowerCase())));
         const original = c.original_announcement_date && (firm.length >= 3 || replaced)
           ? (await source.search({ date_from: c.original_announcement_date, date_to: c.original_announcement_date, ...(firm.length >= 3 ? { contractor: firm } : {}) }, 50))
               .filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward).filter(isOriginal)

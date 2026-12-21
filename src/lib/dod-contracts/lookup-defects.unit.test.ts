@@ -297,3 +297,27 @@ describe('a correction naming an old number that is not on file is disclosed, ne
     expect(r.unmatched_corrections?.map((c) => c.replaced_contract_number)).toEqual(['N00024-26-F-7001']);
   });
 });
+
+describe('a corrected MODIFICATION is recovered as a related action (Codex P2 on #3364, real 2026-04-21/23 Lockheed notices)', () => {
+  // Verbatim from docs/benchmarks/runs/2026-12-07/dod-lag/pages/2026-04-21.txt and 2026-04-23.txt.
+  const MOD = 'Lockheed Martin Corp., Lockheed Martin Aeronautics Co., Fort Worth, Texas, is awarded a $70,107,750 modification (P00001) to a cost-plus-fixed-fee, firm-fixed-price contract (N0001925C0080). This modification adds scope to provide for ongoing integration efforts for the government of Romania as F-35 Foreign Military Sales (FMS) customer to include program management, logistics and sustainment, and systems engineering. Work will be performed in various undisclosed locations within and outside the continental U.S. and is expected to be completed in November 2028. FMS customer funds in the amount of $70,107,750 will be obligated at the time of award, none of which will expire at the end of the current fiscal year. This contract was not competed. Naval Air Systems Command, Patuxent River, Maryland, is the contracting activity.';
+  const FIX = 'CORRECTION: The contract announced on April 21, 2026, for Lockheed Martin Corp., Lockheed Martin Aeronautics Co., Fort Worth, Texas (N0001925C0080), for a $70,107,750 modification (P00001), was announced with an incorrect contract number. The correct contract number is N0001926C0115. The contracting activity is Naval Air Systems Command, Patuxent River, Maryland.';
+  const p = parseParagraph(MOD, 'NAVY', 13);
+  const mod = row({ ...p, id: 'm', announcement_id: 'a21', announcement_date: '2026-04-21' } as Partial<DodAwardDbRow>);
+  const fix = row({ id: 'fx', announcement_date: '2026-04-23', parse_status: 'unparsed', contractors: [], amount_usd: null, action: null, contract_numbers: [], primary_contract_number: null, raw_text: FIX });
+  const src = (): DodAwardsSource => ({ byContractNumbers: async () => [], byText: async () => [fix], search: async () => [mod] });
+
+  it('the parser reads the real paragraph as the P00001 modification on N0001925C0080', () => {
+    expect(p).toMatchObject({ action: 'modification', modification_number: 'P00001', amount_usd: 70107750 });
+  });
+
+  it('a lookup by the corrected number lists the modification as related, never as the award', async () => {
+    const res = await resolveAnnouncedForContract(src(), 'N0001926C0115');
+    expect(res.announced).toBeNull();
+    expect(res.related).toHaveLength(1);
+    expect(res.related[0]).toMatchObject({ action: 'modification', modification_number: 'P00001', announced_amount_usd: 70107750 });
+    expect(res.related[0].contract_numbers).toContain('N00019-26-C-0115');
+    expect(res.related[0].corrections).toHaveLength(1);
+    expect(res.unmatched_corrections).toBeUndefined();
+  });
+});
