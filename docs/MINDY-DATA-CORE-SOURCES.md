@@ -177,6 +177,15 @@ Toptier agency budget trends — which agencies are winning and losing money.
   cross-NAICS TF-IDF (a term appearing across too many codes = filler, dropped).
   Table `naics_vocabulary`, built by `scripts/build-naics-vocabulary.ts`, read via
   `src/lib/market/vocabulary.ts`. The *derivation* is exclusively ours.
+- **Congressional district contracting** (planned, not built yet) — contract
+  obligations per congressional district and fiscal year (current and at-award
+  boundaries, place of performance and recipient location kept apart), with
+  small / 8(a) / minority-owned / Black American-owned participation, top
+  agencies, recipients and NAICS, and coverage. Source: the USAspending bulk CSV
+  the weekly awards ingest already loads; tables `award_district_facts`,
+  `district_annual`, `district_top` (`tasks/district-profile/README.md`). Read by
+  Ask Mindy's `get_district_contracting_profile`, which answers `unavailable`,
+  never zeros, until the tables exist.
 
 ---
 

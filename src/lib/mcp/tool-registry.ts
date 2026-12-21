@@ -85,6 +85,7 @@ import { extractStatementOfWork } from '@/mcp/tools/statement-of-work';
 import { getFederalEventSeries } from '@/mcp/tools/event-series';
 import { getSbaGoalingShare } from '@/mcp/tools/sba-goaling';
 import { getBuyingOffices } from '@/mcp/tools/buying-offices';
+import { getDistrictProfileTool } from '@/mcp/tools/district-profile';
 import { getVehicleSpendMix } from '@/mcp/tools/vehicle-spend-mix';
 import { draftProposal, draftProposalSection } from '@/mcp/tools/draft-proposal';
 import { exportProposal } from '@/mcp/tools/export-proposal';
@@ -170,6 +171,7 @@ export const TOOL_CREDITS: Readonly<Record<string, number>> = {
   get_naics_spending_by_year: 5,
   // Ask Mindy only (hidden from public MCP). Same tier as the other BigQuery profile reads.
   get_buying_offices: 10,
+  get_district_contracting_profile: 10,
   get_vehicle_spend_mix: 10,
   get_award_detail: 10,
   add_contacts_to_crm: 10,
@@ -2080,6 +2082,35 @@ const BUYING_OFFICES_TOOL_DEF = {
 };
 
 // Ask Mindy only (hidden from public MCP: public-catalog-config.ts). BigQuery + USASpending IDV records.
+// Ask Mindy only (hidden from public MCP: public-catalog-config.ts). Warehouse district rollups.
+const DISTRICT_PROFILE_TOOL_DEF = {
+  type: 'function' as const,
+  function: {
+    name: 'get_district_contracting_profile',
+    description:
+      'Federal CONTRACT money in one CONGRESSIONAL DISTRICT, per fiscal year (default FY2021-FY2025): obligations, ' +
+      'award counts, and the dollars and share won by small businesses, 8(a), minority-owned, Black American-owned, ' +
+      'woman-owned, SDVOSB and HUBZone firms (each share is of the money where that fact is known, with its coverage), ' +
+      'plus top agencies, sub-agencies, recipients (parent rollup), NAICS and set-aside types, and rank within the state. ' +
+      'Two separate views, never added together: PLACE OF PERFORMANCE (where the work is done) and RECIPIENT LOCATION ' +
+      "(the contractor's address). Today's district boundaries are applied to every year by default (district_basis " +
+      '"current"); "original" uses the district reported at award. Use for district scorecards and "how much federal ' +
+      'contracting reaches MS-02". Contracts only, no grants. result_state "unavailable" is NOT $0.',
+    parameters: {
+      type: 'object',
+      properties: {
+        congressional_district: { type: 'string', description: 'State plus district, e.g. "MS-02", "CA52", "NY 13", "AK-AL" (at-large). A bare number needs `state`.' },
+        state: { type: 'string', description: 'US state (2-letter or name), only needed with a bare district number.' },
+        district_basis: { type: 'string', enum: ['current', 'original'], description: '"current" (default): today\'s boundaries for every year. "original": the district reported at award.' },
+        from_fy: { type: 'number', description: 'First fiscal year, inclusive (2015 or later). Default 2021.' },
+        to_fy: { type: 'number', description: 'Last fiscal year, inclusive. Default 2025.' },
+        top_n: { type: 'number', description: 'How many agencies / recipients / NAICS to list (1-25, default 10).' },
+      },
+      required: ['congressional_district'],
+    },
+  },
+};
+
 const VEHICLE_SPEND_MIX_TOOL_DEF = {
   type: 'function' as const,
   function: {
@@ -2277,6 +2308,7 @@ export function listMcpTools(): Array<Record<string, unknown>> {
     EVENT_SERIES_TOOL_DEF,
     SBA_GOALING_TOOL_DEF,
     BUYING_OFFICES_TOOL_DEF,
+    DISTRICT_PROFILE_TOOL_DEF,
     VEHICLE_SPEND_MIX_TOOL_DEF,
     DRAFT_PROPOSAL_TOOL_DEF,
     DRAFT_PROPOSAL_SECTION_TOOL_DEF,
@@ -2352,6 +2384,7 @@ export function isMcpTool(name: string): boolean {
     name === 'get_federal_event_series' ||
     name === 'get_sba_goaling_share' ||
     name === 'get_buying_offices' ||
+    name === 'get_district_contracting_profile' ||
     name === 'get_vehicle_spend_mix' ||
     name === 'draft_proposal' ||
     name === 'draft_proposal_section' ||
@@ -3133,6 +3166,11 @@ async function dispatchMcpTool(
     const result = (await getBuyingOffices(args, undefined, new Date(), {
       lookup: readDirectoryOfficeNames,
     })) as unknown as Record<string, unknown>;
+    return { result, credits };
+  }
+
+  if (name === 'get_district_contracting_profile') {
+    const result = (await getDistrictProfileTool(args)) as unknown as Record<string, unknown>;
     return { result, credits };
   }
 
