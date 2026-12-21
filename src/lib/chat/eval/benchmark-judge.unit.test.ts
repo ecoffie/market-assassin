@@ -90,7 +90,15 @@ describe('judgeRubricSha256: a hash of exactly what the judge is sent (W0-2a)', 
     await judgeBenchmark({ ask: { answer: 'a', evidence: 'e' }, baseline: { answer: 'b', evidence: 'f' } }, { client, model: 'judge-x' });
     expect(client.calls).toHaveLength(2);
     const sent = client.calls.map((c) => ({ system: c.system as string, schema: (c.output_config as { format: { schema: unknown } }).format.schema }));
-    expect(judgeRubricSha256({ extract: sent[0], check: sent[1] })).toBe(judgeRubricSha256());
+    expect(judgeRubricSha256({ extract: sent[0], check: sent[1], max_tokens: client.calls[0].max_tokens as number })).toBe(judgeRubricSha256());
+  });
+
+  it('sends the judge output ceiling on every call, high enough for a reasoning judge (Dec 16 truncations at 6,000)', async () => {
+    const { JUDGE_MAX_TOKENS } = await import('./benchmark-judge');
+    const client = fakeClient([{ facts: [] }, { checks: [], invented_entities: [] }]);
+    await judgeBenchmark({ ask: { answer: 'a', evidence: 'e' }, baseline: { answer: 'b', evidence: 'f' } }, { client, model: 'judge-x' });
+    expect(client.calls.map((c) => c.max_tokens)).toEqual([JUDGE_MAX_TOKENS, JUDGE_MAX_TOKENS]);
+    expect(JUDGE_MAX_TOKENS).toBeGreaterThanOrEqual(32000);
   });
 
   it('changes when any rubric text or schema changes', async () => {
@@ -101,5 +109,6 @@ describe('judgeRubricSha256: a hash of exactly what the judge is sent (W0-2a)', 
     expect(judgeRubricSha256({ ...r, extract: { ...r.extract, system: `${r.extract.system} ` } })).not.toBe(base);
     expect(judgeRubricSha256({ ...r, check: { ...r.check, system: `${r.check.system}.` } })).not.toBe(base);
     expect(judgeRubricSha256({ ...r, check: { ...r.check, schema: { ...r.check.schema, required: ['checks'] } } })).not.toBe(base);
+    expect(judgeRubricSha256({ ...r, max_tokens: 6000 })).not.toBe(base);
   });
 });

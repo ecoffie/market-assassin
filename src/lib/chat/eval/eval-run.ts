@@ -8,6 +8,7 @@
  */
 import { costOf } from '@/lib/llm/usage-cost';
 import { normalizeUsage } from '@/lib/llm/usage-normalize';
+import { aggregateCrossesTier } from '@/lib/evals/inapp-arm';
 
 export type SuiteName = 'r10' | 'competition' | 'benchmark';
 
@@ -32,7 +33,7 @@ export interface TurnUsage {
   missing: boolean;
 }
 
-type StepIn = { provider?: unknown; model?: unknown; usage?: unknown; fallback?: unknown };
+type StepIn = { provider?: unknown; model?: unknown; usage?: unknown; fallback?: unknown; requests?: unknown };
 
 const has = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -54,7 +55,16 @@ export function turnUsage(events: ReadonlyArray<Record<string, unknown>>): TurnU
     pIn += u.prompt_tokens || 0; pOut += u.completion_tokens || 0;
     if (has(u.cached_input_tokens)) cached = (cached ?? 0) + u.cached_input_tokens;
     if (has(u.reasoning_tokens)) reasoning = (reasoning ?? 0) + u.reasoning_tokens;
-    const c = costOf(typeof s.model === 'string' ? s.model : undefined, u);
+    const model = typeof s.model === 'string' ? s.model : undefined;
+    // A research answer reports the SUM of its model requests, plus each request's own usage in `requests` (sent only
+    // when every request reported). A long-context tier (Haiku 5.5 above 100k prompt tokens) bills each request by its
+    // own size, so the sum is priced request by request; a sum over the tier with no per-request list is unpriced,
+    // never charged at the long rate (it overstated research cost about 5x on the Dec 16 run).
+    const reqs = Array.isArray(s.requests) && s.requests.length ? s.requests.map((r) => normalizeUsage(r)) : null;
+    let c: number;
+    if (reqs && reqs.every((r) => !!r)) c = reqs.reduce((sum, r) => sum + costOf(model, r!), 0);
+    else if (model && aggregateCrossesTier(model, u)) { unpriced++; continue; }
+    else c = costOf(model, u);
     if ((u.prompt_tokens || 0) + (u.completion_tokens || 0) > 0 && !(c > 0)) unpriced++;
     cost += c;
   }

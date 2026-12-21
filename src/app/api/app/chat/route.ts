@@ -1781,7 +1781,7 @@ export async function POST(request: NextRequest) {
                 },
               });
               // Cost: cached input priced as billed (reads 0.1x, writes 1.25x); the raw counts go to the trace.
-              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: researchUsage(loop.usage) });
+              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: researchUsage(loop.usage), requests: loop.requests.map((r) => (r ? researchUsage(r) : null)) });
               rmUsage = addUsage(rmUsage, researchUsage(loop.usage));
               for (const r of loop.requests) rmRequests.push(r ? researchUsage(r) : null);
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
@@ -1870,7 +1870,7 @@ export async function POST(request: NextRequest) {
               console.error('[chat] research mode failed:', failure.class, failure.status ?? '', failure.message);
               if (failure.progress) {
                 const u = failure.progress.usage;
-                void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: researchUsage(u) });
+                void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: researchUsage(u), requests: failure.progress.requests?.map((r) => (r ? researchUsage(r) : null)) });
                 rmUsage = addUsage(rmUsage, researchUsage(u));
                 // Without the failed loop's per-request list the turn's list is incomplete, so none is sent.
                 if (failure.progress.requests) for (const r of failure.progress.requests) rmRequests.push(r ? researchUsage(r) : null);

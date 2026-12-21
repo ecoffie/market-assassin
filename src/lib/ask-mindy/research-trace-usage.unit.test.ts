@@ -96,3 +96,4 @@ describe('a null request makes the research turn unpriced, never understated (Ge
     expect(turnCost(events)).toBeGreaterThan(0);
   });
 });
+

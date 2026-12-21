@@ -104,3 +104,34 @@ describe('planner fallback (Neon review 2026-12-13)', () => {
     expect(turnUsage([]).planner_fallback).toBe(false);
   });
 });
+
+describe('turnUsage prices a research turn request by request (Dec 16 Haiku cost overstated)', () => {
+  const req = { prompt_tokens: 60_000, completion_tokens: 1_000 };
+  const sum = { prompt_tokens: 120_000, completion_tokens: 2_000 };
+  const event = (answer: Record<string, unknown>) => [{ type: 'trace_usage', planner: null, answer: { provider: 'anthropic', model: 'claude-haiku-5-5', fallback: false, ...answer } }];
+
+  it('two 60k requests cost two short-tier requests, not one 120k long-tier request', () => {
+    const u = turnUsage(event({ usage: sum, requests: [req, req] }));
+    // 2 x (60,000 x $0.10 + 1,000 x $0.50) / 1M = $0.013 (one 120k request at the long tier would be $0.065).
+    expect(u.cost_usd).toBeCloseTo(0.013, 6);
+    expect(u.unpriced_steps).toBe(0);
+    expect(u.prompt_tokens).toBe(120_000);
+  });
+
+  it('a summed usage over the tier with no per-request list is unpriced, never charged at the long rate', () => {
+    const u = turnUsage(event({ usage: sum }));
+    expect(u.cost_usd).toBe(0);
+    expect(u.unpriced_steps).toBe(1);
+  });
+
+  it('one real request over 100k keeps the long-tier price', () => {
+    const big = { prompt_tokens: 120_000, completion_tokens: 2_000 };
+    expect(turnUsage(event({ usage: big, requests: [big] })).cost_usd).toBeCloseTo((120_000 * 0.5 + 2_000 * 2.5) / 1e6, 6);
+  });
+
+  it('a model without a tier prices its sum as before', () => {
+    const u = turnUsage([{ type: 'trace_usage', planner: null, answer: { provider: 'openai', model: 'gpt-6-luna', usage: sum, fallback: false } }]);
+    expect(u.cost_usd).toBeCloseTo((120_000 * 0.1 + 2_000 * 0.5) / 1e6, 6);
+    expect(u.unpriced_steps).toBe(0);
+  });
+});
