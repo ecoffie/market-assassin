@@ -17,6 +17,7 @@
  * Floors never move BACKWARD without `allowRewind` — a rewind would expose historical rows as "new".
  */
 import { FORECAST_SOURCE_AGENCY_CODES } from './agency-identity';
+import { isFloorTableAbsent, type DbError } from './floor-table';
 import { isTimestamp, tsMicros } from '@/lib/saved-searches/forecast-watermark';
 
 export type FloorState = 'active' | 'suspended';
@@ -86,24 +87,8 @@ export async function publisherLastCreatedAt(db: any, source: string): Promise<{
   return { at: (data?.created_at as string | undefined) ?? null };
 }
 
-export type DbError = { code?: string | null; message?: string | null };
-
-/** The floor table itself, quoted as PostgREST/Postgres name it — never forecast_publisher_alert_floor_log. */
-const FLOOR_TABLE_QUOTED = /["'](?:public\.)?forecast_publisher_alert_floor["']/;
-
-/**
- * The floor table does not exist: 20260924_saved_search_forecast_watermark.sql is not applied.
- * Confirmed absence only: an undefined-table error (42P01, or PostgREST PGRST205 "not in the schema cache") that names
- * THE floor table. A permission error (42501), any other code, or an error about the _log table is NOT absence.
- */
-export function isFloorTableAbsent(err: DbError | null | undefined): boolean {
-  if (!err) return false;
-  const code = String(err.code ?? '');
-  const message = String(err.message ?? '');
-  const undefinedTable = code === '42P01' || code === 'PGRST205'
-    || (!code && /relation .* does not exist|could not find the table .* in the schema cache/i.test(message));
-  return undefinedTable && FLOOR_TABLE_QUOTED.test(message);
-}
+// Read-only and import-safe for the sync path: lives in floor-table.ts so the daily writer never imports this module.
+export { isFloorTableAbsent, type DbError } from './floor-table';
 
 /**
  * The ONLY sanctioned path for a historical onboarding / backfill of ONE publisher:
@@ -115,9 +100,10 @@ export function isFloorTableAbsent(err: DbError | null | undefined): boolean {
  * While suspended the publisher sends no alerts, and the database floor guard lets the load create rows.
  * A throw from load() or a failed reconcile leaves it suspended and propagates — no burst, no silent reopen.
  *
- * BEFORE the floor migration (the floor table does not exist): nothing is alertable yet (saved-search Forecast reads
- * floors that do not exist, and its canonical engine is off), and the database guard trigger does not exist either. The
- * daily sync already loads in this state (guardForecastInserts → allow), so a backfill does the same: load → reconcile →
+ * BEFORE the floor migration (the floor table does not exist): no floor gates alerts yet. The canonical saved-search
+ * Forecast engine is off, but the LEGACY saved-search Forecast path still alerts on NAICS/keyword-only watches and reads
+ * no floor, so rows loaded now can reach it exactly as daily-sync rows do. The database guard trigger does not exist
+ * either. The daily sync already loads in this state (guardForecastInserts → allow), so a backfill does the same: load → reconcile →
  * report state 'loaded_without_floor' and the boundary, with no floor written. Only a CONFIRMED absence on the initial
  * floor read takes this path (isFloorTableAbsent: 42P01/PGRST205 naming the floor table itself). When the migration is applied, floors are
  * seeded at cutover (scripts/forecast-publisher-floor.ts --seed); a publisher onboarded here needs its code in

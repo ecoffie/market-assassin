@@ -183,5 +183,10 @@ describe('runPublisherBackfill BEFORE the floor migration (20260924 not applied;
     expect(isFloorTableAbsent({ code: '42P01', message: 'relation "public.forecast_publisher_alert_floor_log" does not exist' })).toBe(false);
     expect(isFloorTableAbsent({ code: '42P01', message: 'relation does not exist' })).toBe(false);
     expect(isFloorTableAbsent(null)).toBe(false);
+    // No code (an older client or a wrapped error): fall back to the message, still naming THE floor table.
+    expect(isFloorTableAbsent({ message: 'relation "forecast_publisher_alert_floor" does not exist' })).toBe(true);
+    expect(isFloorTableAbsent({ message: "Could not find the table 'public.forecast_publisher_alert_floor' in the schema cache" })).toBe(true);
+    expect(isFloorTableAbsent({ message: 'relation "forecast_publisher_alert_floor_log" does not exist' })).toBe(false);
+    expect(isFloorTableAbsent({ message: 'permission denied for table forecast_publisher_alert_floor' })).toBe(false);
   });
 });
