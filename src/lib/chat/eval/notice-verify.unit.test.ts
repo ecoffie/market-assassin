@@ -501,6 +501,16 @@ describe('notice-verify blocker 2: an unmeasured run records nothing and never c
     expect(inserted).toEqual([]);
   });
 
+  it.each([
+    ['a reported zero completion count', { prompt_tokens: 1000, completion_tokens: 0 }, 0.0025],
+    ['a reported zero output count (Anthropic shape)', { input_tokens: 1000, output_tokens: 0 }, 0.0025],
+  ])('%s is a measured count, not a missing one: the run is still priced and counted', async (_label, usage, cost) => {
+    // T1: the nearest input on which the one-side-missing guard must NOT fire.
+    const { res, recordUsage } = await runWith({ model: 'gpt-4o', usage });
+    expect(res).toMatchObject({ counted: true, costUsd: cost });
+    expect(recordUsage).toHaveBeenCalledTimes(1);
+  });
+
   it('a negative reported cost is not used', async () => {
     const { res, recordUsage } = await runWith({ model: 'gpt-4o', costUsd: -1 });
     expect(res).toMatchObject({ counted: false, costUsd: null });
