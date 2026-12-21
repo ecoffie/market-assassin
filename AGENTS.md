@@ -1,6 +1,6 @@
 # Agent notes
 
-Work in poteto-mode: read `.claude/skills/poteto-mode/SKILL.md` before starting. `CLAUDE.md` and the project rules win where they differ.
+Read the Mindy principles, `docs/agents/principles.md`, before starting. Working style: `.claude/skills/poteto-mode/SKILL.md`. `CLAUDE.md` and the project rules win where they differ.
 
 ## Review guidelines
 

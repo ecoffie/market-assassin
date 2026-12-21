@@ -13,7 +13,7 @@ How an assignment becomes a pull request. This page names the loop. The rules st
 - Branch, push, preview, and stopping at the PR: `.cursor/rules/ship-after-fix.mdc`.
 - A repeated mistake becomes a test, lint, or rule: `.cursor/skills/encode-post-fix-lesson`.
 
-Standing principles (outcomes not methods, proof, failures become safeguards, diagnose before prescribing, customer intent, independent workstreams, what to report): `.claude/skills/poteto-mode/SKILL.md`. `AGENTS.md` and `CLAUDE.md` both route every agent there, so this page points to it and does not restate it.
+Standing principles (outcomes not methods, proof, failures become safeguards, diagnose before prescribing, customer intent, independent workstreams, what to report): `docs/agents/principles.md`. `AGENTS.md` and `CLAUDE.md` both route every agent there, so this page points to it and does not restate it.
 
 Two canonical standards of proof, and no third framework:
 

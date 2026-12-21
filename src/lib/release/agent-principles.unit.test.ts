@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 // Eric's Product, Engineering & Verification Principles (2026-12-21) live in ONE file. Every agent family must
 // reach it from the instruction file its tool loads, so a new session inherits them without being told again.
 const ROOT = join(__dirname, '../../..');
-const PRINCIPLES = '.claude/skills/poteto-mode/SKILL.md';
+const PRINCIPLES = 'docs/agents/principles.md';
+const WORKING_STYLE = '.claude/skills/poteto-mode/SKILL.md';
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
 
 describe('agents inherit the Mindy principles', () => {
@@ -41,6 +42,14 @@ describe('agents inherit the Mindy principles', () => {
     },
   );
 
+  it('the principles live in their own file, not in the poteto-mode working-style skill (Eric, 2026-12-21)', () => {
+    const style = read(WORKING_STYLE);
+    expect(style).toContain(PRINCIPLES);
+    expect(style).not.toMatch(/Demand reproducible proof/);
+    expect(style).not.toMatch(/Notice Verify/);
+    expect(style).not.toMatch(/^name: .*\n.*principles/m);
+  });
+
   it('Mindy Verification routes notice-derived claims to Notice Verify', () => {
     expect(read('.cursor/skills/mindy-verification/SKILL.md')).toContain('docs/benchmarks/notice-verify/README.md');
   });
@@ -50,6 +59,7 @@ describe('agents inherit the Mindy principles', () => {
 describe('conflicting guidance stays out', () => {
   it.each([
     ['.claude/skills/poteto-mode/SKILL.md', /Copy its steps into the todo list/],
+    ['docs/agents/principles.md', /Copy its steps into the todo list/],
     ['docs/agents/evaluation-principles.md', /right first tool/],
     ['docs/agents/evaluation-principles.md', /wherever practicable/],
     ['docs/agents/evaluation-principles.md', /refuses a judge equal to the answering model/],
