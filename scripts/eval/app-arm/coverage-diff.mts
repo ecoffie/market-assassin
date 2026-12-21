@@ -14,6 +14,7 @@
  *     code now closes; "none" on a question the candidate lost means the cause is elsewhere.
  * Built for the action-plan benchmark of 2026-12-19 (Haiku + harness lost to Fable 4-2-21 on coverage).
  */
+// branch-tests-ok: its tests live in src/lib/ask-mindy/harness/coverage-diff.unit.test.ts (idFates, load, recordIds, callLabel)
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
