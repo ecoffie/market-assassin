@@ -11,8 +11,9 @@ knowledge or guesswork; where an entry is not yet settled, it says so.*
    does not mean the work ends.
 2. **Don't treat the latest end date as the history.** The award API returns only the current end date; the per-award
    transaction download keeps the end date on every modification. Use the download for anything about extensions.
-3. **Don't trust the NAICS and PSC codes on a single record.** About 1 FY2026 record in 10 had a wrong code in our
-   samples (milk coded as "oils and fats", an ambulance contract coded as a support service).
+3. **Don't trust a single record, its NAICS and PSC codes least of all.** About 1 FY2026 record in 10 had an error
+   of some kind in our samples. Where we broke the errors down, a wrong NAICS or PSC code was the most common kind (17 of
+   28): milk coded as "oils and fats", an ambulance contract coded as a support service.
 4. **Don't count DoD's last four months.** DoD awards reach USAspending about four months late, longer than the usual
    90 days. A DoD market looks like it collapsed in the most recent months when it did not.
 5. **Don't use a parent-company total for revenue.** Querying by the parent-level recipient drops transactions
@@ -25,8 +26,9 @@ knowledge or guesswork; where an entry is not yet settled, it says so.*
 
 ## The failures
 
-Each entry: what is wrong, how big, how we know, and whose fault it appears to be. "Record" means the data the agency
-reported to FPDS and USAspending publishes; "API" means how USAspending serves it.
+Each entry: what is wrong, how big, how we know, and where the number comes from. The first four tables are about the
+records themselves: the data agencies report to FPDS, as USAspending publishes it. "How the API behaves" is about how
+USAspending serves those records. We don't assign fault within the record tables (see "How sure we are").
 
 ### Dates
 
@@ -43,7 +45,8 @@ reported to FPDS and USAspending publishes; "API" means how USAspending serves i
 
 | Failure | Measured | How we know | Source |
 |---|---|---|---|
-| Wrong NAICS or PSC code (the largest class of record error) | 17 of 28 confirmed errors in one sample; ~151 estimated errors in 1,500 FY2026 records in the held-out sample; about 1 record in 10 | labelled by models, then a blind audit by a model from another family (agreement 73 of 74 and 61 of 64); not yet human-final | `docs/benchmarks/GOVCON-BENCH-LEDGER.md`, `tasks/mindy-record-error-fixes-2026-12-06.md`, ledger row 7 |
+| Record errors of any kind (code, recipient, place, date, offers) | about 1 FY2026 record in 10: ~151 estimated errors in 1,500 random records (held-out sample, 34 errors among 148 labelled); ~113 in 942 (fresh sample) | held-out labels drafted by a model and adjudicated, **not** independently audited; fresh labels audited blind by a model from another family (agreement 73 of 74; 61 of 64 on a third sample, fresh v3); not yet human-final | `docs/benchmarks/GOVCON-BENCH-LEDGER.md`, ledger row 7 |
+| Wrong NAICS or PSC code (the most common kind where we broke errors down) | 17 of 28 confirmed errors in the T3 tuning sample; the share is not yet measured on the held-out or fresh samples | labelled by models and checked by hand; not independently audited | `tasks/mindy-record-error-fixes-2026-12-06.md`, `docs/benchmarks/GOVCON-BENCH-LEDGER.md` |
 | Place of performance is the vendor's office, not the work site (FCI Fort Dix recorded as Red Bank, NJ; FCI Pekin, IL as Mansfield, TX) | examples, not a rate | hand check | `tasks/mindy-record-error-fixes-2026-12-06.md` |
 
 ### Companies and amounts
@@ -105,17 +108,19 @@ turned out to be in our own copy or our own reading:
 ## How sure we are
 
 - Every count above is from our own studies, with the file it came from. Most are small samples or single examples.
-  Only the code errors, the DoD lag, the vehicle end dates and the unlinked follow-ons have counts large enough to
-  quote as rates.
-- The record-error counts rest on model-made labels checked by a model from another family, not yet by a person.
-- "Whose fault" is our best reading. An agency's reporting error and a USAspending processing error look the same
-  from outside, so most entries say "record", not which side made the mistake.
+  Only the overall record-error rate, the DoD lag, the vehicle end dates and the unlinked follow-ons have counts large
+  enough to quote as rates. The share of errors that are wrong codes is from one sample of 28.
+- The record-error counts rest on model-made labels. Only the fresh and fresh v3 samples were audited by a model from
+  another family; the held-out sample behind the ~151 estimate was not. No sample is human-final yet.
+- We don't say whose fault a record failure is. An agency's reporting error and a USAspending processing error look
+  the same from outside.
 - Not yet measured, so not listed: how far DoD's announced contract values differ from the public record (planned in
   `docs/research/dod-announcements/README.md`).
 
 ## What's left
 
-- A person reviews the record-error labels (ledger row 7) before the code-error rate is quoted.
+- A person reviews the record-error labels (ledger row 7) before the record-error rate is quoted.
+- Have a model from another family audit the held-out sample, and measure the share of wrong codes on it.
 - Measure the share of end dates set in the past that are closeout restatements rather than errors.
 - Measure announced DoD values against USAspending obligations.
 - Correct the potential-end claim in the recompete-timing paper draft.
