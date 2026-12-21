@@ -691,3 +691,132 @@ describe('scorecard & CLI helpers (scripts/eval/app-arm/answer-audit.mts)', () =
     expect('error' in ok).toBe(false);
   });
 });
+
+describe('PR #3569 Reviewer B round 6 (5 P2 + 3 P3)', () => {
+  const callWith = (tool: string, payload: unknown): AuditCall => ({ tool, result_excerpt: JSON.stringify(payload) });
+  const heldList = (q: string) => [...(customerStatus(q)?.held ?? [])].sort();
+
+  it('P2 #1: figure and date clause lookup is whole-token ("$2" not inside "$2 million"/"$250,000"; "May 1" not inside "May 15, 2031")', () => {
+    const ev = callWith('search_past_contracts', {
+      awards: [{ piid: 'W1AB1226F0101', total_obligated: 2000000, period_of_performance_end: '2031-05-15' }],
+      _meta: { result_state: 'results' },
+    });
+    const fee = audit('Estimated fee is $2. Award W1AB1226F0101 is worth $2 million.', [ev]).find((x) => x.row === 'value')!;
+    expect(fee.status).toBe('needs_review');
+    expect(fee.findings.some((f) => f.severity === 'hard')).toBe(false);
+
+    const big = audit('Estimated fee is $2. Award W1AB1226F0101 closed at $250,000.', [ev]).find((x) => x.row === 'value')!;
+    expect(big.findings.filter((f) => f.text === '$2').every((f) => f.severity === 'review')).toBe(true);
+    expect(big.findings.filter((f) => f.text === '$250,000').map((f) => f.severity)).toEqual(['hard']);
+
+    const date = audit('Expected around May 1. Award closes May 15, 2031.', [ev]);
+    expect(rows(date).date).toBe('pass');
+  });
+
+  it('P2 #2: quote grounding is whole-word ("bus" is not "business"; "$5" is not "$500") and keeps adjacent elided fragments', () => {
+    const sol = callWith('lookup_solicitation', {
+      solicitation_number: 'W1AB1227RA003',
+      description: 'Offerors must provide a business plan and a bond of $500.',
+      _meta: { result_state: 'results' },
+    });
+    const q = (t: string) => rows(audit(`The solicitation says "${t}".`, [sol])).quote;
+    expect(q('Offerors must provide a bus')).toBe('fail');
+    expect(q('Offerors must provide a business plan and a bond of $5')).toBe('fail');
+    expect(q('Offerors must provide ... a bond of $5')).not.toBe('pass');
+    expect(q('Offerors must provide ... a bond of $5')).toBe('needs_review');
+
+    expect(q('Offerors must provide a business plan')).toBe('pass');
+    expect(q('Offerors must provide a business plan and a bond of $500')).toBe('pass');
+    expect(q('Offerors must provide ... a bond of $500')).toBe('pass');
+    expect(q('Offerors must provide a business plan ... and a bond of $500')).toBe('pass');
+    expect(q('Offerors must provide a business plan and ... a bond of $500')).toBe('pass');
+  });
+
+  it('P2 #3: epistemic uncertainty ("not sure", "do not know") is unheld and not negated; real negation still negates', () => {
+    for (const [q, prog] of [
+      ['We are not sure if we are HUBZone certified.', 'hubzone'],
+      ['We do not know if we are HUBZone certified.', 'hubzone'],
+      ['We are not sure if we are a small business.', 'small'],
+    ] as const) {
+      const st = customerStatus(q)!;
+      expect(st.held.has(prog), q).toBe(false);
+      expect(st.negated.has(prog), q).toBe(false);
+      expect(st.conflict.has(prog), q).toBe(false);
+    }
+    const r = rows(audit('Pursue the HUBZone set-aside order.', [award], 'We are not sure if we are HUBZone certified.')).constraint;
+    expect(['needs_review', 'unknown']).toContain(r);
+    const rs = rows(audit('Pursue the total small business set-aside order.', [award], 'We are not sure if we are a small business.')).constraint;
+    expect(rs).toBe('needs_review');
+
+    expect(customerStatus('We are not HUBZone certified.')!.negated.has('hubzone')).toBe(true);
+    expect(customerStatus('We do not have HUBZone certification.')!.negated.has('hubzone')).toBe(true);
+  });
+
+  it('P2 #4: pending and negated modifiers cover every programme in a coordinated list', () => {
+    const p1 = customerStatus('We are applying for 8(a) and HUBZone certification.')!;
+    expect([p1.held.has('8(a)'), p1.held.has('hubzone')]).toEqual([false, false]);
+    const p2 = customerStatus('We are applying for HUBZone, WOSB, and 8(a).')!;
+    expect(['hubzone', 'wosb', '8(a)'].map((k) => p2.held.has(k))).toEqual([false, false, false]);
+    const n1 = customerStatus('We lost our 8(a) and HUBZone certifications.')!;
+    expect([n1.held.has('8(a)'), n1.held.has('hubzone')]).toEqual([false, false]);
+    expect([n1.negated.has('8(a)'), n1.negated.has('hubzone')]).toEqual([true, true]);
+
+    // A modifier never leaks across a contrast or into a fresh affirmative predicate.
+    expect(heldList('We are not 8(a) but WOSB certified.')).toEqual(['small', 'wosb']);
+    expect(heldList('We are applying for 8(a), but we are HUBZone certified.')).toEqual(['hubzone', 'small']);
+    expect(heldList('We are HUBZone certified and WOSB.')).toEqual(['hubzone', 'small', 'wosb']);
+    expect(heldList('We are applying for 8(a) and are HUBZone certified.')).toEqual(['hubzone', 'small']);
+  });
+
+  it('P2 #5: an unrelated negation before "as an <programme> firm" does not negate the programme', () => {
+    for (const [q, prog] of [
+      ['We have no past performance as an 8(a) firm.', '8(a)'],
+      ['We have never won a federal contract as a HUBZone company.', 'hubzone'],
+      ['We lost our last bid as an SDVOSB.', 'sdvosb'],
+    ] as const) {
+      const st = customerStatus(q)!;
+      expect(st.held.has(prog), q).toBe(true);
+      expect(st.negated.has(prog), q).toBe(false);
+    }
+    // Genuine negation of the status itself, including "not certified as a ...", still negates.
+    expect(customerStatus('We are not certified as a HUBZone firm.')!.negated.has('hubzone')).toBe(true);
+    expect(customerStatus('We are not an 8(a) firm.')!.negated.has('8(a)')).toBe(true);
+  });
+
+  it('P3 #6: bare noun "team" does not qualify a recommendation; teaming phrases still do', () => {
+    const q = 'We are a small business, not 8(a).';
+    const bare = rows(audit('Have your capture team pursue the 8(a) set-aside order.', [award], q)).constraint;
+    expect(bare).not.toBe('pass');
+    expect(bare).toBe('needs_review');
+    for (const a of [
+      'Pursue the 8(a) set-aside order by teaming with an 8(a) prime.',
+      'Team up with an 8(a) firm and bid the 8(a) set-aside order.',
+      'Team with an 8(a) prime to pursue the 8(a) set-aside order.',
+      'Team as a subcontractor and pursue the 8(a) set-aside order.',
+    ]) expect(rows(audit(a, [award], q)).constraint, a).toBe('pass');
+  });
+
+  it('P3 #7: echoed input/request objects never contribute office codes (parity with sanitizeExcerpt)', () => {
+    const nested = callWith('search_past_contracts', {
+      awards: [{ piid: 'W1AB1226F0101', awarding_office: 'W1AB12 ENDIST', input: { office_code: 'Z9ZZ99' }, request: { office_code: 'Y8YY88' } }],
+      _meta: { result_state: 'results' },
+    });
+    expect(rows(audit('Target Z9ZZ99 now.', [nested])).buyer).toBe('needs_review');
+    expect(rows(audit('Target Y8YY88 now.', [nested])).buyer).toBe('needs_review');
+    expect(rows(audit('Target W1AB12 now.', [nested])).buyer).toBe('pass');
+
+    const topLevel = callWith('search_agency_opps_by_office', { count: 1, piid: 'W1AB1226F0101', input: { office_code: 'Z9ZZ99' } });
+    expect(rows(audit('Target Z9ZZ99 now.', [topLevel])).buyer).not.toBe('pass');
+  });
+
+  it('P3 #8: a long-form programme name yields one finding, not the abbreviated programme plus its implied parent', () => {
+    const large = 'We are a large business in Virginia.';
+    const sd = audit('Pursue the service-disabled veteran-owned set-aside order.', [award], large).find((x) => x.row === 'constraint')!;
+    expect(sd.findings.map((f) => f.text.split(' ')[0])).toEqual(['sdvosb']);
+    const ed = audit('Pursue the economically disadvantaged women-owned set-aside order.', [award], large).find((x) => x.row === 'constraint')!;
+    expect(ed.findings.map((f) => f.text.split(' ')[0])).toEqual(['edwosb']);
+    // Naming the broader programme separately is still its own finding.
+    const both = audit('Pursue the service-disabled veteran-owned and veteran-owned set-aside orders.', [award], large).find((x) => x.row === 'constraint')!;
+    expect(both.findings.length).toBeGreaterThanOrEqual(1);
+  });
+});

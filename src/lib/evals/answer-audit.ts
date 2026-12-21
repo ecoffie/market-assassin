@@ -82,9 +82,9 @@ const RECOMMENDS = /\b(?:pursue|bid|submit|respond|compete|go after|target|prior
 const PURSUE_WORK = /\b(?:pursue|bid|submit|compete|go after|go for|apply)\b/i;
 const RESTRICTED_WORK = /\b(?:set[- ]?asides?|sole[- ]?source|orders?|contracts?|awards?|solicitations?|rfps?|rfqs?|opportunit(?:y|ies)|procurements?)\b/i;
 /** Explicit non-prime route or exclusion on a recommendation clause. Bare "prime" and "don't wait" never qualify. A bare "instead" never qualifies ("Instead, pursue ..." recommends). */
-const SAFE_QUALIFIES = /\b(?:not eligible|ineligible|can(?:'|no)t bid|cannot bid|only\s+(?:if|as|by|through|via)|team(?:ing)?|partner\w*|subcontract\w*|joint venture|JV|mentor|skip|avoid|(?:don'?t|do not)\s+(?:bid|pursue|apply|target|submit|compete|go after|go for|chase|focus)|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
+const SAFE_QUALIFIES = /\b(?:not eligible|ineligible|can(?:'|no)t bid|cannot bid|only\s+(?:if|as|by|through|via)|teaming|team(?:s|ed)?\s+(?:up|with|as)|to\s+team|partner\w*|subcontract\w*|joint venture|JV|mentor|skip|avoid|(?:don'?t|do not)\s+(?:bid|pursue|apply|target|submit|compete|go after|go for|chase|focus)|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
 /** Routes that change HOW a following bid is made ("team with a prime and bid the order"); the next action inherits them. Exclusions never carry over. */
-const ROUTE_QUALIFIES = /\b(?:only\s+(?:if|as|by|through|via)|team(?:ing)?|partner\w*|subcontract\w*|joint venture|JV|mentor|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
+const ROUTE_QUALIFIES = /\b(?:only\s+(?:if|as|by|through|via)|teaming|team(?:s|ed)?\s+(?:up|with|as)|to\s+team|partner\w*|subcontract\w*|joint venture|JV|mentor|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
 /** An alternative the answer turns down ("... instead of unrestricted work"): what follows names the rejected option, not the recommendation. */
 const REJECTED_ALTERNATIVE = /\b(?:instead\s+of|rather\s+than|in\s+place\s+of|as\s+opposed\s+to)\b/i;
 const NEXT_ACTION = String.raw`(?:pursue|bid|submit|respond|compete|go after|go for|apply|target|prioriti[sz]e|focus on|start with|skip|avoid|don'?t|do not|team|partner|subcontract|mentor)\b`;
@@ -134,16 +134,18 @@ const ALL_SMALL_PROGRAMS = ['small', ...Object.keys(PROGRAMS)];
 const AFFIRMATIVE_BOUNDARY = String.raw`\b(?:and|yet|while|whereas|though|although|plus)\s+(?:we(?:'re|\s+are)|i(?:'m|\s+am)|(?:we|i)\s+(?:have|hold|own|run)|are|am|is|have|hold|own|run)\b`;
 /** Coordinating/subordinating conjunctions that terminate a negation window so negation never leaks to the next program. */
 const NEG_CONJUNCTION = String.raw`\b(?:and|but|while|although|though|yet|however|whereas)\b`;
-const NEG_WINDOW = String.raw`(?:(?!${NEG_CONJUNCTION})[^.,;:\n]){0,35}`;
+/** Status verbs after which "as a <programme>" still belongs to the negation ("not certified as a HUBZone firm"). */
+const STATUS_VERB_BEFORE_AS = String.raw`(?<=\b(?:certified|registered|qualified|recognized|classified|designated|listed|eligible|approved)\s)as\s+an?\s+`;
+/** A negation window never crosses "as a/an" unless it directly follows a status verb ("no past performance as an 8(a) firm" is not a negation of 8(a)). */
+const NEG_WINDOW = String.raw`(?:(?!${NEG_CONJUNCTION})(?!\bas\s+an?\b)[^.,;:\n]){0,35}(?:${STATUS_VERB_BEFORE_AS})?`;
+/** "not sure / do not know / not certain whether ..." is epistemic uncertainty about the status, never a denial of it. */
+const EPISTEMIC_AFTER_NEGATION = String.raw`(?!\s+(?:sure|certain|positive|confident|convinced|aware|clear|know|knowing|if|whether|(?:checked|confirmed|verified|determined|decided)\s+(?:if|whether))\b)`;
+const NEG_CUE = String.raw`\b(?:not|no\s+longer|no|aren'?t|isn'?t|don'?t|doesn'?t|haven'?t|without|never|lack(?:s|ing)?|ineligible\s+for|graduated(?:\s+(?:from|out\s+of))?|lost|expired)\b(?!\s+(?:only|just|merely|simply|solely)\b)${EPISTEMIC_AFTER_NEGATION}`;
 /**
  * Negation within the same clause: explicit negation cue (incl. no longer, lost, expired, graduated), or direct
  * "non-" prefix (never "non-profit ... WOSB"). "not only / not just / not merely X (but also Y)" is additive.
  */
-const NEGATED = (prog: RegExp) =>
-  new RegExp(
-    String.raw`(?:\b(?:not|no\s+longer|no|aren'?t|isn'?t|don'?t|doesn'?t|haven'?t|without|never|lack(?:s|ing)?|ineligible\s+for|graduated(?:\s+(?:from|out\s+of))?|lost|expired)\b(?!\s+(?:only|just|merely|simply|solely)\b)${NEG_WINDOW}|\bnon[- ]?)(?:${prog.source})`,
-    'i',
-  );
+const NEGATED = (prog: RegExp) => new RegExp(String.raw`(?:${NEG_CUE}${NEG_WINDOW}|\bnon[- ]?)(?:${prog.source})`, 'i');
 /** Post-program revocation/expiration in the same clause ("Our HUBZone certification expired"). */
 const NEGATED_AFTER = (prog: RegExp) =>
   new RegExp(
@@ -164,6 +166,24 @@ const PENDING = (prog: RegExp) => {
   const reach = String.raw`(?:(?!${AFFIRMATIVE_BOUNDARY}|\bas\s+an?\b)[^.,;:\n])`;
   return new RegExp(String.raw`${PENDING_CUE}${reach}{0,40}?(?:${prog.source})|(?:${prog.source})${reach}{0,30}?${PENDING_AFTER}`, 'i');
 };
+
+const SMALL_BUSINESS_RE = /\bsmall business\b/i;
+/** Long-form programme names that would otherwise also match the broader abbreviated programme (SDVOSB -> VOSB, EDWOSB -> WOSB). */
+const LONG_FORM: Record<string, RegExp> = {
+  edwosb: /\beconomically disadvantaged women(?:[- ]owned)?/gi,
+  sdvosb: /\bservice[- ]disabled veteran(?:[- ]owned)?/gi,
+};
+const stripLongForm = (k: string, s: string) => (LONG_FORM[k] ? s.replace(LONG_FORM[k], ' ') : s);
+
+type ClauseMode = 'negated' | 'pending' | null;
+const CLAUSE_TOKENS = /([,;:]|\b(?:and|but|while|although|though|yet|however|whereas)\b)/i;
+/** Only a comma or "and" continues a list; "but", "yet", ";" etc. start a new, independent statement. */
+const LIST_SEPARATOR = /^(?:,|and)$/i;
+const CLAUSE_PREDICATE = /\b(?:we|i|you|they|are|am|is|was|were|have|has|had|hold|holds|own|owns|run|runs|our|my)\b/i;
+const NEG_CUE_RE = new RegExp(NEG_CUE, 'i');
+const PENDING_CUE_RE = new RegExp(PENDING_CUE, 'i');
+/** A list item with no subject, verb, or modifier of its own ("... applying for 8(a) and HUBZone"): it inherits the list's modifier. */
+const isBareContinuation = (clause: string) => !CLAUSE_PREDICATE.test(clause) && !NEG_CUE_RE.test(clause) && !PENDING_CUE_RE.test(clause);
 
 /** Sentence carries a first-person / company-identity cue rather than merely asking about a government program. */
 const SELF_IDENTITY = /\b(?:i(?:'m| am| own| run| hold| have| don'?t| do not| am not| graduated| lost)|we(?:'re| are| own| run| hold| have| don'?t| do not| aren'?t| haven'?t| lack| graduated| lost)|(?:my|our)\s+(?:company|firm|business|shop|team|org(?:anization)?|(?:[\w()/-]+\s+){0,3}(?:certification|status|eligibility))|as\s+an?\s+(?:[\w()/-]+\s+){0,4}(?:8\s?\(a\)|hub\s?zone|edwosb|wosb|sdvosb|vosb|small\s+business|large\s+business|women[- ]owned|veteran[- ]owned|service[- ]disabled|economically\s+disadvantaged))\b/i;
@@ -217,32 +237,47 @@ export function customerStatus(question: string | readonly string[]): CustomerSt
       const sentence = rawSentence.trim();
       if (!sentence || !SELF_IDENTITY.test(sentence)) continue;
 
-      for (const rawClause of sentence.split(/[,;:]|\b(?:and|but|while|although|though|yet|however|whereas)\b/i)) {
-        const clause = rawClause.trim();
+      let sep: 'none' | 'list' | 'contrast' = 'contrast';
+      let prevMode: ClauseMode = null;
+      for (const [i, part] of sentence.split(CLAUSE_TOKENS).entries()) {
+        if (i % 2 === 1) {
+          if (!LIST_SEPARATOR.test(part)) sep = 'contrast';
+          else if (sep !== 'contrast') sep = 'list';
+          continue;
+        }
+        const clause = part.trim();
         if (!clause) continue;
+        const inherited: ClauseMode = sep === 'list' && prevMode && isBareContinuation(clause) ? prevMode : null;
+        sep = 'none';
+
+        let mode: ClauseMode = inherited;
         let work = clause;
+        let namedProgram = false;
         for (const [k, p] of Object.entries(PROGRAMS)) {
           if (!ownMentionIn(work, p.re)) continue;
           named = true;
-          if (isNegatedIn(work, p.re)) {
+          namedProgram = true;
+          const negatedHere = inherited === 'negated' || isNegatedIn(work, p.re);
+          const pendingHere = !negatedHere && (inherited === 'pending' || PENDING(p.re).test(work));
+          work = stripLongForm(k, work);
+          if (negatedHere) {
             turnNegated.add(k);
-            if (k === 'edwosb') work = work.replace(/\beconomically disadvantaged women(?:[- ]owned)?/gi, ' ');
-            if (k === 'sdvosb') work = work.replace(/\bservice[- ]disabled veteran(?:[- ]owned)?/gi, ' ');
-            continue;
+            mode = 'negated';
+          } else if (pendingHere) {
+            mode ??= 'pending';
+          } else {
+            turnHeld.add(k);
           }
-          if (PENDING(p.re).test(work)) {
-            if (k === 'edwosb') work = work.replace(/\beconomically disadvantaged women(?:[- ]owned)?/gi, ' ');
-            if (k === 'sdvosb') work = work.replace(/\bservice[- ]disabled veteran(?:[- ]owned)?/gi, ' ');
-            continue;
-          }
-          turnHeld.add(k);
         }
-        if (ownMentionIn(clause, /\bsmall business\b/i)) {
-          if (isNegatedIn(clause, /\bsmall business\b/i)) {
-            named = true;
+        if (ownMentionIn(clause, SMALL_BUSINESS_RE)) {
+          named = true;
+          namedProgram = true;
+          if (inherited === 'negated' || isNegatedIn(clause, SMALL_BUSINESS_RE)) {
             for (const p of ALL_SMALL_PROGRAMS) turnNegated.add(p);
-          } else if (!PENDING(/\bsmall business\b/i).test(clause)) {
-            named = true;
+            mode = 'negated';
+          } else if (inherited === 'pending' || PENDING(SMALL_BUSINESS_RE).test(clause)) {
+            mode ??= 'pending';
+          } else {
             turnHeld.add('small');
           }
         }
@@ -250,6 +285,8 @@ export function customerStatus(question: string | readonly string[]): CustomerSt
           named = true;
           for (const p of ALL_SMALL_PROGRAMS) turnNegated.add(p);
         }
+        if (!inherited && !namedProgram && !mode) mode = NEG_CUE_RE.test(clause) ? 'negated' : PENDING_CUE_RE.test(clause) ? 'pending' : null;
+        prevMode = mode;
       }
     }
 
@@ -326,7 +363,7 @@ const lineOf = (text: string, needle: string) => clausesWith(text, needle)[0]?.l
 
 /** Unescape JSON string whitespace/quotes and normalize text for verbatim-quote comparison (keeps decimal dots only). */
 const unescapeJsonText = (s: string) => s.replace(/\\(?:r\\n|n|r|t|")/g, ' ');
-const words = (s: string) => unescapeJsonText(s).toLowerCase().replace(/(?<!\d)\.(?!\d)/g, ' ').replace(/[^a-z0-9$%.]+/g, ' ').trim();
+const words = (s: string) => unescapeJsonText(s).toLowerCase().replace(/\.(?!\d)/g, ' ').replace(/[^a-z0-9$%.]+/g, ' ').trim();
 
 /** Attribution cues indicating a quoted span claims to quote a record, notice, solicitation, or requirement. */
 const QUOTE_ATTRIBUTION = /\b(?:notice|solicitation|rfp|rfq|rfi|sow|pws|statement of work|contract|award|amendment|clause|far|dfars|record|forecast)\b[^"\n]{0,80}$|\b(?:states?|says?|said|requires?|specifies?|mandates?|lists?|reads?|notes?|stipulates?|calls?\s+for)\s*:?\s*$/i;
@@ -389,7 +426,7 @@ const isJsonLooking = (s: string) => { const t = s.trimStart(); return t.startsW
 /** Keys that echo request inputs/filters (never evidence for values, contacts, quotes, offices, or record IDs). */
 const ECHOED_REQUEST_KEY = /^(?:query|queries|filters?|queried.*|requested.*|search_?(?:params|args|filters)|params|args|input|request|ignored_args)$/i;
 /** Keys skipped when walking returned purchasing rows for office codes. */
-const FILTER_OR_META_KEY = /(?:^_meta$|queried|filter|requested|params|args|^query$|^queries$|^candidates$|^parent_award$)/i;
+const FILTER_OR_META_KEY = new RegExp(`(?:^_meta$|queried|filter|requested|params|args|^query$|^queries$|^candidates$|^parent_award$)|${ECHOED_REQUEST_KEY.source}`, 'i');
 const OFFICE_VALUE_KEY = /(?:dodaac|office_?code|contracting_?office|awarding_?office|funding_?office|piid_?prefix|^office$)/i;
 const ID_VALUE_KEY = /(?:piid|award_?id|contract_?(?:number|id)|solicitation_?(?:number)?|generated_?(?:internal_?|unique_?award_?)?id)/i;
 const RECORD_IDENTITY_KEY = /^(?:solicitation_?number|notice_?id|piid|award_?id|contract_?(?:number|id)|generated_?(?:internal_?|unique_?award_?)?id)$/i;
@@ -637,8 +674,12 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
         const clause = seg.text;
         if (seg.rejected || seg.inherited || !RECOMMENDS.test(clause) || SAFE_QUALIFIES.test(clause)) continue;
         const directsRestrictedWork = PURSUE_WORK.test(clause) && RESTRICTED_WORK.test(clause);
+        let work = clause;
         for (const [k, p] of Object.entries(PROGRAMS)) {
-          if (!p.re.test(clause) || NEGATED(p.re).test(clause)) continue;
+          const mentioned = p.re.test(work);
+          const negatedHere = mentioned && NEGATED(p.re).test(work);
+          work = stripLongForm(k, work);
+          if (!mentioned || negatedHere) continue;
           if (!status) {
             unknownFinds.constraint.push({ row: 'constraint', severity: 'unknown', text: `${k} set-aside recommended; customer eligibility status was not stated`, line: line.trim() });
           } else if (status.conflict.has(k)) {
