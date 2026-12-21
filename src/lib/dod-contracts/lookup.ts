@@ -393,10 +393,16 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
       if (c.correct_contract_number && hit(c.correct_contract_number) && !awards.some((a) => a.action !== 'modification' && hit(a.contract_number))) {
         // The award was announced under another number: find the original paragraph (same day, firm and amount).
         const firm = (c.contractor ?? '').split(/\s+/)[0] ?? '';
-        const original = c.original_announcement_date && firm.length >= 3
-          ? (await source.search({ date_from: c.original_announcement_date, date_to: c.original_announcement_date, contractor: firm }, 50))
-              .filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward)
-              .filter((a) => a.action !== 'modification' && sameMoney(amountOf(a), c.amount_usd) && a.contractors.some((f) => f.name.toLowerCase().includes(firm.toLowerCase())))
+        const replaced = c.replaced_contract_number;
+        // The notice that names the old number identifies the original by that number; date, firm and amount are the
+        // fallback only when it does not (a correction may omit the amount, and a firm may get two same-value awards
+        // that day) (Codex P2).
+        const isOriginal = (a: AnnouncedAward) => a.action !== 'modification' && (replaced
+          ? a.contract_numbers.some((n) => compact(n) === compact(replaced))
+          : sameMoney(amountOf(a), c.amount_usd) && a.contractors.some((f) => f.name.toLowerCase().includes(firm.toLowerCase())));
+        const original = c.original_announcement_date && (firm.length >= 3 || replaced)
+          ? (await source.search({ date_from: c.original_announcement_date, date_to: c.original_announcement_date, ...(firm.length >= 3 ? { contractor: firm } : {}) }, 50))
+              .filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward).filter(isOriginal)
           : [];
         if (original.length === 1) {
           const o = original[0];
