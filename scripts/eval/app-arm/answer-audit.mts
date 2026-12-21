@@ -101,14 +101,16 @@ export function scorecard(question: string, cand: Trace, ref: Trace | null, id: 
   const ownFinds = recordIds(cand.answer ?? '').filter((x) => evNorm.includes(x) && !refCited.has(x));
 
   const refEv = ref ? normCompact(`${question}\n${attachments}\n${refInfo.text}`) : '';
-  const fates = ref ? idFates(ref.answer ?? '', cand.answer ?? '', `${question}\n${attachments}\n${candInfo.text}`, candInfo.cut).filter((f) => f.fate !== 'in_both_answers') : [];
+  const fates = ref ? idFates(ref.answer ?? '', cand.answer ?? '', `${question}\n${attachments}\n${candInfo.text}`, candInfo.cut) : [];
   const missed: MissedId[] = [];
   const refTruncated: string[] = [];
   const refUnknownIds: string[] = [];
   const refUnsupported: string[] = [];
 
   for (const f of fates) {
-    if (refEv.includes(f.id)) {
+    const supported = refEv.includes(f.id);
+    if (supported) {
+      if (f.fate === 'in_both_answers') continue;
       const fate: MissFate = f.fate === 'never_retrieved' && !candInfo.cut && candInfo.unrecorded ? 'unknown_unrecorded' : f.fate;
       missed.push({ id: f.id, fate });
     } else if (refInfo.cut) {

@@ -440,6 +440,42 @@ describe('PR #3569 round 2 regressions', () => {
   });
 });
 
+describe('PR #3569 round 3 regressions', () => {
+  it('additive "not only X but also Y" never negates X', () => {
+    const st = customerStatus('We are not only HUBZone certified but also WOSB certified.')!;
+    expect([st.held.has('hubzone'), st.held.has('wosb'), st.negated.has('hubzone')]).toEqual([true, true, false]);
+    expect(customerStatus('We are not just HUBZone certified, we are also WOSB.')!.negated.has('hubzone')).toBe(false);
+
+    const r = rows(audit('Pursue the HUBZone set-aside order.', [award], 'We are not only HUBZone certified but also WOSB certified.'));
+    expect(r.constraint).toBe('pass');
+
+    // Real negation is unchanged.
+    expect(customerStatus('We are not HUBZone certified but are WOSB certified.')!.negated.has('hubzone')).toBe(true);
+    expect(customerStatus('We are not only not HUBZone certified.')!.negated.has('hubzone')).toBe(true);
+  });
+
+  it('a record both answers cite but the reference evidence never supports is still refUnsupported / refTruncated / refUnknown', async () => {
+    const { scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const empty = JSON.stringify({ awards: [], _meta: { result_state: 'none_found' } });
+    const both = 'Bid W1AB1226F0101.';
+    const c = { answer: both, tool_calls: [{ tool: 'search_past_contracts', result_excerpt: empty }] };
+    const complete = scorecard('q', c, { answer: both, tool_calls: [{ tool: 'search_past_contracts', result_excerpt: empty }] }, 'Q1', 1);
+    expect(complete.refUnsupported).toEqual(['W1AB1226F0101']);
+    expect(complete.missed).toEqual([]);
+
+    const cut = scorecard('q', c, { answer: both, tool_calls: [{ tool: 'search_past_contracts', result_excerpt: empty, truncated: true }] }, 'Q1', 1);
+    expect(cut.refTruncated).toEqual(['W1AB1226F0101']);
+    expect(cut.refUnsupported).toEqual([]);
+
+    const unk = scorecard('q', c, { answer: both, tool_calls: [{ tool: 'search_past_contracts', result_excerpt: empty }, { tool: 'get_expiring_contracts' }] }, 'Q1', 1);
+    expect(unk.refUnknown).toEqual(['W1AB1226F0101']);
+
+    // A shared record the reference evidence does support stays silent.
+    const ok = scorecard('q', c, { answer: both, tool_calls: [{ tool: 'search_past_contracts', result_excerpt: JSON.stringify({ awards: [{ piid: 'W1AB1226F0101' }], _meta: { result_state: 'results' } }) }] }, 'Q1', 1);
+    expect([ok.missed, ok.refUnsupported, ok.refTruncated, ok.refUnknown]).toEqual([[], [], [], []]);
+  });
+});
+
 describe('mechanicalCause', () => {
   it('maps objective causes only; unknown/truncated return null', () => {
     expect(mechanicalCause('never_retrieved')).toBe('not_retrieved');

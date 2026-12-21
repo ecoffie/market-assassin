@@ -133,9 +133,12 @@ const ALL_SMALL_PROGRAMS = ['small', ...Object.keys(PROGRAMS)];
  * Negation never reaches across it, so it modifies only the programme(s) named before the boundary.
  */
 const AFFIRMATIVE_BOUNDARY = String.raw`\b(?:and|yet|while|whereas|though|although|plus)\s+(?:we(?:'re|\s+are)|i(?:'m|\s+am)|(?:we|i)\s+(?:have|hold|own|run)|are|am|is|have|hold|own|run)\b`;
-/** Negation within the same clause: explicit negation cue, or direct "non-" prefix (never "non-profit ... WOSB"). */
+/**
+ * Negation within the same clause: explicit negation cue, or direct "non-" prefix (never "non-profit ... WOSB").
+ * "not only / not just / not merely X (but also Y)" is additive, so the cue never negates X.
+ */
 const NEGATED = (prog: RegExp) =>
-  new RegExp(String.raw`(?:\b(?:not|no|aren'?t|isn'?t|don'?t|doesn'?t|haven'?t|without|never|lack(?:s|ing)?|ineligible\s+for|graduated\s+from)\b(?:(?!${AFFIRMATIVE_BOUNDARY})[^.,;:\n]){0,35}|\bnon[- ]?)(?:${prog.source})`, 'i');
+  new RegExp(String.raw`(?:\b(?:not|no|aren'?t|isn'?t|don'?t|doesn'?t|haven'?t|without|never|lack(?:s|ing)?|ineligible\s+for|graduated\s+from)\b(?!\s+(?:only|just|merely|simply|solely)\b)(?:(?!${AFFIRMATIVE_BOUNDARY})[^.,;:\n]){0,35}|\bnon[- ]?)(?:${prog.source})`, 'i');
 
 /**
  * Words that make a status statement pending, aspirational, or conditional rather than a current assertion
