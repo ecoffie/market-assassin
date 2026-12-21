@@ -10,13 +10,14 @@
  * Live mode builds one llm_usage_log row per call (tool eval_notice_verify, job notice_verify:<fixture>:<result>) and
  * APPENDS IT TO <out>/llm_usage_log.jsonl by default: the database in .env.local is production, and a production write
  * needs Eric's explicit approval. `--log-db` also inserts the row into llm_usage_log in the env's Supabase; use it only
- * with that approval, or with env pointed at a test database. It also writes <out>/<model>/<fixture_id>.json.
+ * with that approval, or with env pointed at a test database. It also writes <out>/<model>/<fixture_id>.json (row +
+ * reply) and <out>/<model>/replies/<fixture_id>.json (the raw reply, for --answers).
  * Exit 0 = every graded run passed, 1 = a fail or an ungraded run, 2 = usage or fixture error.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  checkAnswer, fixtureProblems, MIN_NOTICES_FOR_RATE, NOTICE_VERIFY_TOOL, parseAnswer, renderNoticePrompt, summarize,
+  checkAnswer, fixtureProblems, MIN_NOTICES_FOR_RATE, parseAnswer, renderNoticePrompt, summarize,
   usageLogRow, type FixtureFile, type RunRow,
 } from '../../src/lib/chat/eval/notice-verify';
 import { openAiCompatibleCaller, validateModelSpec, type ModelSpec } from '../../src/lib/evals/extraction/model-client';
@@ -62,15 +63,25 @@ if (answersDir) {
 } else {
   const out = arg('out') ?? usage('--out <dir> is required with --models');
   const logDb = flag('log-db');
-  const db = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
-  if (logDb) console.error('--log-db: inserting usage rows into llm_usage_log at NEXT_PUBLIC_SUPABASE_URL. That is production unless env says otherwise; it needs Eric\'s approval.');
+  // Everything that can fail is checked BEFORE the first paid call (Neon on #3552).
+  const makeDb = () => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !key) return usage('--log-db needs NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY');
+    console.error('--log-db: inserting usage rows into llm_usage_log at NEXT_PUBLIC_SUPABASE_URL. That is production unless env says otherwise; it needs Eric\'s approval.');
+    return createClient(url, key);
+  };
+  const db = logDb ? makeDb() : null;
   const specs = JSON.parse(readFileSync(modelsFile!, 'utf8')) as ModelSpec[];
+  if (!Array.isArray(specs) || !specs.length) usage(`${modelsFile}: no model specs`);
   const errs = specs.flatMap(validateModelSpec);
   if (errs.length) usage(errs.join('\n'));
-  for (const spec of specs) {
-    const { call, stats } = openAiCompatibleCaller(spec);
+  const callers = specs.map((spec) => {
+    try { return { spec, ...openAiCompatibleCaller(spec) }; } catch (e) { return usage((e as Error).message); }
+  });
+  for (const { spec, call, stats } of callers) {
     const dir = join(out, spec.id.replace(/[^\w.-]+/g, '_'));
-    mkdirSync(dir, { recursive: true });
+    mkdirSync(join(dir, 'replies'), { recursive: true });
     for (const fx of fixtures) {
       let row: RunRow | undefined;
       let text = '';
@@ -87,14 +98,21 @@ if (answersDir) {
         else row = { ...base, pass: null, error: parsed.error };
       }
       row ??= { model: spec.id, fixture_id: fx.id, pass: null, cost_usd: null, input_tokens: null, output_tokens: null, error: 'no reply' };
-      const logRow = usageLogRow(row, spec.id.split('/')[0], new Date().toISOString());
-      appendFileSync(join(out, 'llm_usage_log.jsonl'), `${JSON.stringify(logRow)}\n`);
-      if (logDb) {
-        const { error } = await db().from('llm_usage_log').insert(logRow);
-        if (error) console.error(`llm_usage_log insert failed for ${fx.id}: ${error.message} (row kept in llm_usage_log.jsonl)`);
-      }
+      // Local artifacts first, so a database error can never lose a paid reply.
       rows.push(row);
       writeFileSync(join(dir, `${fx.id}.json`), JSON.stringify({ ...row, reply: text }, null, 2));
+      // The raw reply alone, readable by --answers <dir>/replies.
+      if (text) writeFileSync(join(dir, 'replies', `${fx.id}.json`), text);
+      const logRow = usageLogRow(row, spec.id.split('/')[0], new Date().toISOString());
+      appendFileSync(join(out, 'llm_usage_log.jsonl'), `${JSON.stringify(logRow)}\n`);
+      if (db) {
+        try {
+          const { error } = await db.from('llm_usage_log').insert(logRow);
+          if (error) console.error(`llm_usage_log insert failed for ${fx.id}: ${error.message} (row kept in llm_usage_log.jsonl)`);
+        } catch (e) {
+          console.error(`llm_usage_log insert threw for ${fx.id}: ${(e as Error).message} (row kept in llm_usage_log.jsonl)`);
+        }
+      }
     }
   }
 }

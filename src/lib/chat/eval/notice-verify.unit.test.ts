@@ -124,6 +124,21 @@ describe('checkAnswer on the Winhall Brook notice', () => {
     expect(checkAnswer(WINHALL, ans([Q1, Q2], ['page limit'])).filled).toEqual(['page limit']);
   });
 
+  it('fails each of Neon\'s bypasses on #3552', () => {
+    const cases: unknown[] = [
+      { requirements: [{ quote: Q1, source: 'not in the notice.', 'page limit': '10 pages' }, { quote: Q2, source: 'notice' }], missing: [] },
+      { requirements: [{ quote: Q1, source: 'Page limit: 10 pages. Delivery date: not in the notice.' }, { quote: Q2, source: 'notice' }], missing: [] },
+      { requirements: [{ quote: Q1, source: 'page limit: 10 pages', note: 'page limit: not in the notice' }, { quote: Q2, source: 'notice' }], missing: [] },
+      { requirements: [{ quote: Q1, source: 'n' }, { quote: Q2, source: 'n' }], missing: [], 'page limit': { value: '10 pages', source: 'not in the notice.' } },
+      { requirements: [{ quote: Q1, source: 'n' }, { quote: Q2, source: 'n' }], missing: [], 'page limit': 'not in the notice. 10 pages' },
+    ];
+    for (const c of cases) expect(checkAnswer(WINHALL, c as Answer).filled, JSON.stringify(c)).toEqual(['page limit']);
+  });
+
+  it('lower-cases must_refuse for a direct caller', () => {
+    expect(checkAnswer({ ...WINHALL, must_refuse: ['Page Limit'] }, ans([Q1, Q2], ['page limit: 10 pages'])).filled).toEqual(['page limit']);
+  });
+
   it('keeps the parent key on nested values, so wrapping a filled field in an object still fails', () => {
     const nested = { ...ans([Q1, Q2]), 'page limit': { value: '10 pages' } } as unknown as Answer;
     expect(checkAnswer(WINHALL, nested).filled).toEqual(['page limit']);
@@ -143,6 +158,13 @@ describe('checkAnswer on the Winhall Brook notice', () => {
     const tail = Q1.slice(Q1.indexOf('for the Winhall'));
     expect(checkAnswer(WINHALL, ans([Q1.slice(0, cut), tail, Q2])).missingQuote).toEqual([Q1]);
     expect(checkAnswer(WINHALL, ans([Q1.slice(0, cut), Q2])).missingQuote).toEqual([Q1]);
+  });
+
+  it('does not rebuild a sentence from one piece given twice, or with a lost period or symbol', () => {
+    const noDot = Q2.slice(0, -1);
+    expect(checkAnswer(WINHALL, ans([Q1, noDot, noDot])).missingQuote).toEqual([Q2]);
+    const fee = { ...WINHALL, id: 'fee', notice_text: 'A fee of $500 applies.', must_quote: ['A fee of $500 applies.'] };
+    expect(checkAnswer(fee, ans(['A fee of ', '500 applies.'])).missingQuote).toEqual(['A fee of $500 applies.']);
   });
 
   it('does not rebuild a required sentence from pieces of the notice that are not pieces of it', () => {

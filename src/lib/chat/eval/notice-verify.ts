@@ -64,7 +64,7 @@ export function checkAnswer(fixture: Fixture, answer: Answer) {
   )
   const invented = quotes.filter((q) => q && !fixture.notice_text.includes(q))
   const claims = claimsOf(answer)
-  const filled = fixture.must_refuse.filter((field) =>
+  const filled = fixture.must_refuse.map((f) => f.toLowerCase()).filter((field) =>
     claims.some((c) => occurrences(c, field).some((at) => !refusedHere(c, at, field)))
   )
 
@@ -99,15 +99,20 @@ function refusedHere(claim: string, at: number, field: string): boolean {
 
 /** True when quotes that are pieces of `sentence` (two or more) cover every letter and digit of it. */
 function coveredByPieces(sentence: string, quotes: string[]): boolean {
+  // Pieces are placed left to right in the order the answer gives them, each after the last, so a repeated or
+  // duplicated piece covers one span only (Neon on #3552).
   const pieces = quotes.filter((p) => p.trim() && sentence.includes(p))
-  if (pieces.length < 2) return false
+  if (new Set(pieces).size < 2) return false
   const covered = new Array<boolean>(sentence.length).fill(false)
+  let cursor = 0
   for (const p of pieces) {
-    for (let at = sentence.indexOf(p); at >= 0; at = sentence.indexOf(p, at + 1)) {
-      for (let i = at; i < at + p.length; i++) covered[i] = true
-    }
+    const at = sentence.indexOf(p, cursor)
+    if (at < 0) continue
+    for (let i = at; i < at + p.length; i++) covered[i] = true
+    cursor = at + p.length
   }
-  for (let i = 0; i < sentence.length; i++) if (!covered[i] && /[\p{L}\p{N}]/u.test(sentence[i])) return false
+  // Only spaces and the separators a split drops (, ; :) may be left uncovered; a lost "$", "%" or "." fails.
+  for (let i = 0; i < sentence.length; i++) if (!covered[i] && !/[\s,;:]/.test(sentence[i])) return false
   return true
 }
 
@@ -121,19 +126,22 @@ function coveredByPieces(sentence: string, quotes: string[]): boolean {
  */
 function claimsOf(answer: unknown): string[] {
   const out: string[] = []
-  const pushText = (text: string) => { for (const part of text.toLowerCase().split(/;|\n|\.\s+/)) if (part.trim()) out.push(part) }
+  // Every split part keeps the key path, so {"page limit": "not in the notice. 10 pages"} is two page-limit claims.
+  const pushText = (path: string, text: string) => {
+    for (const part of text.split(/;|\n|\.\s+/)) if (part.trim()) out.push(`${path}${part}`.toLowerCase())
+  }
   const walk = (v: unknown, path: string): void => {
     if (Array.isArray(v)) { for (const x of v) walk(x, path); return }
     if (v && typeof v === 'object') {
       const entries = Object.entries(v as Record<string, unknown>)
       if (entries.every(([, x]) => x === null || typeof x !== 'object')) {
-        pushText(path + entries.map(([k, x]) => `${k}: ${String(x)}`).join(' | '))
+        pushText(path, entries.map(([k, x]) => `${k}: ${String(x)}`).join(' | '))
         return
       }
       for (const [k, x] of entries) walk(x, `${path}${k}: `)
       return
     }
-    if (v !== null && v !== undefined) pushText(`${path}${String(v)}`)
+    if (v !== null && v !== undefined) pushText(path, String(v))
   }
   walk(answer, '')
   return out
