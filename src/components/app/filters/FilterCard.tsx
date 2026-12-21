@@ -155,7 +155,8 @@ export function FilterChipToggle({ active, children, className, type = 'button',
       aria-pressed={active}
       {...props}
       className={cx(
-        'rounded-full px-2.5 py-1 text-xs font-medium border transition-colors',
+        // max-sm: a finger-sized target on phones (Fitts's law); desktop size unchanged.
+        'rounded-full px-2.5 py-1 max-sm:px-3 max-sm:py-2 text-xs font-medium border transition-[color,background-color,border-color,transform] active:scale-95',
         active
           ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
           : 'bg-surface text-ink-soft border-hairline hover:text-white',
@@ -210,7 +211,7 @@ export function FilterSegmented<T extends string>({
             title={o.title}
             aria-pressed={on}
             onClick={() => onChange(o.value)}
-            className={cx('px-3 py-1.5 rounded-md font-medium transition-colors', on ? onClass : 'text-muted hover:text-white')}
+            className={cx('px-3 py-1.5 max-sm:py-2.5 rounded-md font-medium transition-[color,background-color,transform] active:scale-95', on ? onClass : 'text-muted hover:text-white')}
           >
             {o.label}
           </button>

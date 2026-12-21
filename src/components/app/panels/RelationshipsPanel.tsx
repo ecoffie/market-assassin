@@ -8,6 +8,7 @@ import MindyLoader from '@/components/app/MindyLoader';
 import TabAskBox from '@/components/app/TabAskBox';
 import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
 import { relationshipsAskAdapter, relationshipsRequest, type RelationshipsAskParams } from '@/lib/app/tab-ask-adapters/relationships';
+import { FeedbackLabel } from '@/components/app/motion';
 
 interface RelationshipsPanelProps {
   email: string | null;
@@ -805,9 +806,11 @@ export default function RelationshipsPanel({ email, tier, panelContext }: Relati
                     <button
                       onClick={() => saveContact(contact)}
                       disabled={isSaved || savingId === contact.id}
-                      className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-surface disabled:text-faint text-white text-sm font-medium"
+                      className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-surface disabled:text-faint text-white text-sm font-medium transition-transform active:scale-95"
                     >
-                      {isSaved ? 'Saved' : savingId === contact.id ? 'Saving...' : 'Save to My Network'}
+                      <FeedbackLabel state={isSaved ? 'saved' : savingId === contact.id ? 'saving' : 'idle'} pulseOn="saved">
+                        {isSaved ? 'Saved' : savingId === contact.id ? 'Saving...' : 'Save to My Network'}
+                      </FeedbackLabel>
                     </button>
                   )}
                 </div>
