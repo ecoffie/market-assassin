@@ -17,10 +17,10 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, write
 import { join } from 'node:path';
 import {
   checkAnswer, fixtureProblems, MIN_NOTICES_FOR_RATE, NOTICE_VERIFY_TOOL, parseAnswer, renderNoticePrompt, summarize,
-  usageJob, type FixtureFile, type RunRow,
+  usageLogRow, type FixtureFile, type RunRow,
 } from '../../src/lib/chat/eval/notice-verify';
 import { openAiCompatibleCaller, validateModelSpec, type ModelSpec } from '../../src/lib/evals/extraction/model-client';
-import { recordLlmUsage, usageRow, type RecordLlmUsageParams } from '../../src/lib/llm/usage-cost';
+import { createClient } from '@supabase/supabase-js';
 
 const argv = process.argv.slice(2);
 const arg = (k: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : undefined; };
@@ -62,6 +62,7 @@ if (answersDir) {
 } else {
   const out = arg('out') ?? usage('--out <dir> is required with --models');
   const logDb = flag('log-db');
+  const db = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
   if (logDb) console.error('--log-db: inserting usage rows into llm_usage_log at NEXT_PUBLIC_SUPABASE_URL. That is production unless env says otherwise; it needs Eric\'s approval.');
   const specs = JSON.parse(readFileSync(modelsFile!, 'utf8')) as ModelSpec[];
   const errs = specs.flatMap(validateModelSpec);
@@ -86,16 +87,12 @@ if (answersDir) {
         else row = { ...base, pass: null, error: parsed.error };
       }
       row ??= { model: spec.id, fixture_id: fx.id, pass: null, cost_usd: null, input_tokens: null, output_tokens: null, error: 'no reply' };
-      const usage: RecordLlmUsageParams = {
-        tool: NOTICE_VERIFY_TOOL,
-        job: usageJob(row),
-        provider: spec.id.split('/')[0],
-        model: spec.id,
-        usage: { prompt_tokens: stat.input_tokens ?? 0, completion_tokens: stat.output_tokens ?? 0 },
-        ...(row.cost_usd !== null ? { costUsd: row.cost_usd } : {}),
-      };
-      appendFileSync(join(out, 'llm_usage_log.jsonl'), `${JSON.stringify({ ...usageRow(usage).extended, created_at: new Date().toISOString() })}\n`);
-      if (logDb) await recordLlmUsage(usage);
+      const logRow = usageLogRow(row, spec.id.split('/')[0], new Date().toISOString());
+      appendFileSync(join(out, 'llm_usage_log.jsonl'), `${JSON.stringify(logRow)}\n`);
+      if (logDb) {
+        const { error } = await db().from('llm_usage_log').insert(logRow);
+        if (error) console.error(`llm_usage_log insert failed for ${fx.id}: ${error.message} (row kept in llm_usage_log.jsonl)`);
+      }
       rows.push(row);
       writeFileSync(join(dir, `${fx.id}.json`), JSON.stringify({ ...row, reply: text }, null, 2));
     }

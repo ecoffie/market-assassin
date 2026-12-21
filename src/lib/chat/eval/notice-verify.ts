@@ -137,6 +137,25 @@ export function usageJob(row: Pick<RunRow, 'fixture_id' | 'pass'>): string {
 }
 export const NOTICE_VERIFY_TOOL = 'eval_notice_verify';
 
+/**
+ * The llm_usage_log row for one run, with this run's cost and tokens as measured. Built here rather than through
+ * recordLlmUsage/usageRow, which price a known model centrally and turn missing tokens into 0: an unknown cost or
+ * token count stays null, so the log never says more than the run's own file (Codex on #3552).
+ */
+export function usageLogRow(row: RunRow, provider: string, createdAt: string): Record<string, unknown> {
+  return {
+    user_email: null,
+    tool: NOTICE_VERIFY_TOOL,
+    job: usageJob(row),
+    provider,
+    model: row.model,
+    prompt_tokens: row.input_tokens,
+    completion_tokens: row.output_tokens,
+    cost_usd: row.cost_usd,
+    created_at: createdAt,
+  };
+}
+
 /** Below this many distinct frozen notices, a model gets counts, never a percentage. */
 export const MIN_NOTICES_FOR_RATE = 10;
 
