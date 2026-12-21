@@ -274,6 +274,9 @@ describe('Reviewer A/B verdict headers', () => {
     expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\` — but see the P1 below`)?.verdict).not.toBe('PASS');
     expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\` ([agent run](https://x.test/a)) and more`)?.verdict).not.toBe('PASS');
     expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${OLD}\``)).toBeNull();
+    // Only the literal `agent run` label may ride along: a qualification hidden in a link label is never a PASS (Codex P2).
+    expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\` ([but see the P1 below; do not merge](https://example.com))`)?.verdict).not.toBe('PASS');
+    expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\` ([agent run](https://cursor.com/agents/bc-1))`)?.verdict).toBe('PASS');
   });
 
   it('reads the live model/head/verdict form, using the real #3468 Reviewer B comment as the fixture', () => {
