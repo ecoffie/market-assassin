@@ -119,6 +119,13 @@ describe('trap scan', () => {
     expect(ids(scanTraps({ 'src/a.ts': ['mod_numbers.sort();', 'fiscalYears.sort();', 'counts.sort();'] }).findings)).toEqual(['T5', 'T5', 'T5']);
   });
 
+  it('the repo scan is linear: a 100,000-line file scans in well under a second (Codex on #3539)', () => {
+    const big = Array.from({ length: 100_000 }, () => 'const x = 1;').join('\n');
+    const t0 = Date.now();
+    repoScan(() => ['public/big.js'], () => big);
+    expect(Date.now() - t0).toBeLessThan(3000);
+  });
+
   it('trap-ok with a reason accepts a line; tests and docs are not scanned', () => {
     expect(scanTraps({ 'src/lib/a.ts': ['try { x() } catch { return []; } // trap-ok: optional cache, caller refetches'] }).findings).toEqual([]);
     expect(scanTraps({ 'src/lib/a.unit.test.ts': ['try { x() } catch { return []; }'] }).findings).toEqual([]);

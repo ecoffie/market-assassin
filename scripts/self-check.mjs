@@ -128,8 +128,10 @@ export function addedLines(diff) {
 const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs|py|sql|ya?ml|sh)$/;
 const IS_TEST = /(\.test\.|\.spec\.|__fixtures__|\/fixtures\/|(?:^|\/)test_[^/]*\.py$|_test\.py$)/;
 
+/** The next non-blank line after i, by index (no copy: the repo scan reads 100k-line files). */
 function nextNonBlank(lines, i) {
-  return lines.slice(i + 1).find((x) => x.trim() !== '');
+  for (let j = i + 1; j < lines.length; j++) if (lines[j].trim() !== '') return lines[j];
+  return undefined;
 }
 
 /** Indexes where a two-line pattern matches: the next non-blank line, never across a hunk break; trap-ok on either line accepts it. */
@@ -137,8 +139,9 @@ function pairHits(pr, lines) {
   const out = [];
   for (let i = 0; i + 1 < lines.length; i++) {
     const a = lines[i];
+    if (!pr.first.test(a)) continue; // cheap test first: most lines never start a pair
     const b = nextNonBlank(lines, i);
-    if (b === undefined || b === HUNK_BREAK || !pr.first.test(a) || !pr.next.test(b) || TRAP_OK.test(a) || TRAP_OK.test(b)) continue;
+    if (b === undefined || b === HUNK_BREAK || !pr.next.test(b) || TRAP_OK.test(a) || TRAP_OK.test(b)) continue;
     out.push(i);
   }
   return out;
