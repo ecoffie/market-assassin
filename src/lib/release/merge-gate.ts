@@ -385,10 +385,19 @@ const MODEL_HEAD_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])
  * note or a quotation of someone else's verdict further down never reads as one. A short sha counts only when it is a
  * prefix of the head (7+ hex characters). `NEEDS CHANGES` is a FAIL.
  */
+/**
+ * Max (Reviewer A, Grok) heads his verdicts `## Independent Review (Max, Grok) — PASS @<sha>` (#3339, #3364, #3558).
+ * That heading is read as `Reviewer A`, BEFORE any form is matched, so it takes exactly the same strict PASS forms and
+ * the same loose FAIL-blocking forms: a FAIL written that way blocks just like one headed `Reviewer A`. The family still
+ * comes from the parenthesised model, never from the alias.
+ */
+const INDEPENDENT_REVIEW_ALIAS = /^((?:#{1,6}\s*)?[*_`\s]*)Independent\s+Review\b/i;
+export const normalizeReviewerHeading = (line: string): string => line.replace(INDEPENDENT_REVIEW_ALIAS, '$1Reviewer A');
+
 export function reviewerHeaderVerdict(body: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind; strict: boolean } | null {
   const first = body.split(/\r?\n/).find((line) => line.trim() !== '');
   if (!first) return null;
-  const line = first.trim();
+  const line = normalizeReviewerHeading(first.trim());
   const strict = strictHeaderVerdict(line, headSha);
   if (strict) return { ...strict, strict: true };
   const loose = looseBlockingHeader(line, headSha);
