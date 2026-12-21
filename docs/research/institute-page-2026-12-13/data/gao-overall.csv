@@ -1,0 +1,11 @@
+measure,value
+decisions_in_dataset,5659
+confirmed_outcomes,2814
+ruling_only,510
+unlabeled,2335
+sustained,232
+denied,2237
+dismissed,345
+sustain_rate_on_merits_pct,9.4
+dismissed_share_pct,12.3
+ruling_only_sustain_rate_pct,13.7
