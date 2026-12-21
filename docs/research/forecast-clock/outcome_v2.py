@@ -95,14 +95,28 @@ def find(n, search=None):
     return 'not_found', None, None, ''
 
 
+_number_locks = {}
+
+
 def history(number, gid):
-    """Transaction history (unsorted rows with an action date), or None after 3 failed tries."""
-    for attempt in range(TRIES):
-        tx = v1.history(number, gid)
-        if tx is not None:
-            return tx
-        time.sleep(30)
-    return None
+    """Transaction history (unsorted rows with an action date), or None after 3 failed tries.
+    One download per number at a time: two forecasts can resolve to the same number, and outcome.py writes the cache
+    file in place, so a second worker could read it half-written. A history with no rows is not a success (every
+    award has at least one transaction): its cache file is removed and the download is tried again."""
+    with _lock:
+        lk = _number_locks.setdefault(number, threading.Lock())
+    with lk:
+        for attempt in range(TRIES):
+            tx = v1.history(number, gid)
+            if tx:
+                return tx
+            if tx is not None:
+                try:
+                    os.remove(os.path.join(v1.CACHE, number + '.csv'))
+                except OSError:
+                    pass
+            time.sleep(30)
+        return None
 
 
 # ---------------------------------------------------------------- the end date in force and the outcome
