@@ -166,7 +166,7 @@ interface ReportLike {
     market_size: unknown;
     top_agencies: Array<{ name: string; amount: number }>;
     top_agencies_total?: number | null;
-    competition: { contractors: unknown[] };
+    competition: { contractors: unknown[]; masked_recipients?: { count: number; total_obligated: number | null; names: string[] } | null };
     recompetes: { contracts: unknown[] };
     forecasts: { forecasts: unknown[] };
     contacts?: {
@@ -426,6 +426,14 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
     money(c.total_obligated),
   ]);
 
+  // USAspending placeholders removed from the list (#3518): disclosed with their dollars, never dropped silently.
+  const masked = sections.competition.masked_recipients;
+  const maskedNote = masked && masked.count > 0
+    ? `<p class="note">Not listed: ${masked.total_obligated != null ? `${money(masked.total_obligated)} reported under ` : ''}${
+        masked.names.map((n) => `\u201c${esc(n)}\u201d`).join(', ')
+      }, a USAspending placeholder for undisclosed recipients. It is not a company, so it is not a competitor.</p>`
+    : '';
+
   // ---- Recompetes ----
   // The contract number + a line of its description are what tell two awards to the
   // same incumbent apart (Heritage-M2C1 holds FA500425F0093 AND FA500425F0094 — two
@@ -659,7 +667,7 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
     ),
     contactsHtml,
     section('Competitive landscape', `Leading contractors by obligated dollars${basisNote}${sectionsWindowNote} — the incumbents you would be up against.${isUnmeasuredStatus(st('competition')) ? '' : ` Showing the top ${vendorRows.length}.`}`,
-      partialNote('competition') + (vendorRows.length ? '' : phraseEmptyNote) + table(['Contractor', 'UEI', 'Obligated'], vendorRows, emptyText(st('competition'), rsn('competition')))),
+      partialNote('competition') + (vendorRows.length ? '' : phraseEmptyNote) + table(['Contractor', 'UEI', 'Obligated'], vendorRows, emptyText(st('competition'), rsn('competition'))) + maskedNote),
     section('Recompetes on the horizon',
       `Contracts whose current period of performance ends soonest — soonest first. "Ends" is the period-of-performance end date.${
         summary.recompetes_total != null && summary.recompetes_total > recompeteRows.length

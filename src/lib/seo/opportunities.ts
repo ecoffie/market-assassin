@@ -396,7 +396,9 @@ export interface ClosedOpportunitySitemapRow {
   lastModified: string | null;
 }
 
-const PAGE = 1000; // PostgREST max-rows: a larger .limit() is silently clipped to this
+// Description-half keyset page. Small, like SOW_PAGE: 1,000-row keyset pages still hit the
+// statement timeout ("(description) page 1..7", 2026-12-21). Must stay <= PostgREST max-rows (1,000).
+const PAGE = 250;
 // The sow half: notice_id range edges (SAM ids are 32 lowercase hex; null = unbounded, so any id,
 // hex or not, falls in exactly one bucket) and a small keyset page, so no statement scans far.
 const SOW_BUCKETS: ReadonlyArray<string | null> = [null, ...'123456789abcdef'.split(''), null];

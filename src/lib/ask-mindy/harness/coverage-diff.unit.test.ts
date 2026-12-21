@@ -10,6 +10,10 @@ describe('coverage diff', () => {
     expect(recordIds('Order 80XYZ024FA110 ($1,200,000, 2026-01-04, NAICS 561210) and W912DY-25-R-0001'))
       .toEqual(['80XYZ024FA110', 'W912DY25R0001']);
   });
+  it('counts a long USAspending award key as the contract\'s own number (step 13 double count)', () => {
+    expect(recordIds('80XYZ022DA002 and CONT_IDV_80XYZ022DA002_8000; CONT_AWD_80XYZ026FA073_8000_80XYZ022DA002_8000'))
+      .toEqual(['80XYZ022DA002', '80XYZ026FA073']);
+  });
   it('sorts each reference id by why the candidate lacks it', () => {
     const f = idFates('Due Jan 4: 70ABCD27R00000001 and 70ABCD27Q00000002; past 80XYZ024FA110', 'Bid 70ABCD27R00000001', '{"notice":"70ABCD27Q00000002"}');
     expect(f).toEqual([

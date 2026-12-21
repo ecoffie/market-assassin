@@ -1,0 +1,72 @@
+{
+  "start_usage": 503.132822909,
+  "budget": 6,
+  "per_model": [
+    {
+      "id": "google/gemini-4-neon",
+      "before": 503.132822909,
+      "after": 505.512536994,
+      "delta": 2.379714084999989,
+      "exit": 0
+    },
+    {
+      "id": "openai/gpt-6.1-terra (low)",
+      "before": 505.512536994,
+      "after": 505.72644063,
+      "delta": 0.21390363599999773,
+      "exit": 0
+    },
+    {
+      "id": "openai/gpt-6-luna (xhigh)",
+      "before": 505.71918263,
+      "after": 505.909662472,
+      "delta": 0.190479842000002,
+      "exit": 0
+    },
+    {
+      "id": "anthropic/claude-sonnet-5.5 (medium)",
+      "before": 505.922526132,
+      "after": 506.164006362,
+      "delta": 0.24148023000003604,
+      "exit": 0
+    },
+    {
+      "id": "anthropic/claude-haiku-5.5 (medium)",
+      "before": 506.137238612,
+      "after": 506.223714662,
+      "delta": 0.08647605000004432,
+      "exit": 0
+    },
+    {
+      "id": "xiaomi/mimo-v2.6-flash",
+      "before": 506.226594462,
+      "after": 506.239976744,
+      "delta": 0.013382282000009127,
+      "exit": 0
+    },
+    {
+      "id": "open/glm-5.3",
+      "before": 506.239976744,
+      "after": 506.730790177,
+      "delta": 0.490813433000028,
+      "exit": 0
+    },
+    {
+      "id": "open/deepseek-v4-pro",
+      "before": 506.730790177,
+      "after": 507.243368157,
+      "delta": 0.5125779800000032,
+      "exit": 0
+    },
+    {
+      "id": "baseline/openai-gpt-4o-mini",
+      "before": 507.243368157,
+      "after": 507.286788027,
+      "delta": 0.04341986999997971,
+      "exit": 0
+    }
+  ],
+  "stopped": null,
+  "end_usage": 507.285435177,
+  "spent": 4.152612267999984
+}

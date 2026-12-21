@@ -42,8 +42,16 @@ export async function GET(request: NextRequest) {
       census.rows.map((r) => ({ taken_at: takenAt, domain: 'forecast', source_agency: r.source_agency, bureau: r.bureau, rows: r.rows })),
     );
     if (error) throw new Error(`census insert failed: ${error.message}`);
+    // 90-day retention for the demand log (docs/PLAN-data-coverage-loop.md §5b). A failed purge never voids the
+    // snapshot just written; it is reported as a partial run so it is seen.
+    const purge = await sb.rpc('purge_coverage_gaps', { p_days: 90 });
+    if (purge.error) {
+      console.error(`[${JOB_NAME}] purge failed:`, purge.error.message);
+      await reportCronOutcome(JOB_NAME, 'partial', `snapshot ok; purge failed: ${purge.error.message}`);
+      return NextResponse.json({ success: true, taken_at: takenAt, total: census.total, groups: census.rows.length, purged: null, purge_error: purge.error.message });
+    }
     await reportCronOutcome(JOB_NAME, 'success');
-    return NextResponse.json({ success: true, taken_at: takenAt, total: census.total, groups: census.rows.length });
+    return NextResponse.json({ success: true, taken_at: takenAt, total: census.total, groups: census.rows.length, purged: purge.data ?? null });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error(`[${JOB_NAME}]`, msg);

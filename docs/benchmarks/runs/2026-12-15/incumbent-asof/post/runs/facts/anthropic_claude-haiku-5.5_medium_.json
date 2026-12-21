@@ -1,0 +1,561 @@
+{
+  "model": {
+    "id": "anthropic/claude-haiku-5.5 (medium)",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "anthropic/claude-haiku-5.5",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.1,
+    "price_out_per_m": 0.5,
+    "price_source": "OpenRouter, 2026-12-06 (prompts up to 100K tokens)",
+    "extra_body": {
+      "reasoning": {
+        "effort": "medium"
+      }
+    }
+  },
+  "variant": "facts",
+  "prompt_version": "incumbent-retention-v1",
+  "fingerprint": "75ba030ddaecb888",
+  "summary": {
+    "system": "anthropic/claude-haiku-5.5 (medium)",
+    "variant": "facts",
+    "cases": 58,
+    "answered": 58,
+    "keep_rate": 0.7586206896551724,
+    "auc": 0.6785714285714286,
+    "auc_lo": 0.4980694980694981,
+    "auc_hi": 0.832427536231884,
+    "brier": 0.2591500000000001,
+    "brier_base": 0.18311533888228296,
+    "brier_skill": -0.41522824675324754,
+    "accuracy": 0.5517241379310345,
+    "cost_usd": 0.011785799999999999,
+    "p50_s": 2.661,
+    "fingerprint": "75ba030ddaecb888"
+  },
+  "rows": [
+    {
+      "id": "12319821C0004",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "The incumbent's odds of keeping a full-and-open recompete with three offers are roughly a coin flip on base rates, with no record of performance problems, a protest, or a cancelled solicitation shown here, and a bridge extension could muddy resolution.",
+      "ms": 2558,
+      "cost_usd": 0.00022219999999999998,
+      "ok": true
+    },
+    {
+      "id": "1232SA21C0002",
+      "kept": false,
+      "p_keep": 0.42,
+      "reason": "Specialized patent-legal work with a full-and-open recompete and seven offers at award gives the incumbent a reasonable but not dominant chance, with no set-aside or sole-source signal to favor it.",
+      "ms": 2506,
+      "cost_usd": 0.0001653,
+      "ok": true
+    },
+    {
+      "id": "1305M322CNWWG0001",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Incumbent Vantor (formerly Maxar) holds a small, competed commercial SAR data buy, and the data market has several new SAR providers, so a recompete could shift to a rival even though the incumbent has a continuity advantage.",
+      "ms": 3219,
+      "cost_usd": 0.00029539999999999997,
+      "ok": true
+    },
+    {
+      "id": "140A1621C0002",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "The incumbent has held the work since 2021 and has a lead on past performance, but the Indian Economic Enterprise set-aside and 11 offers in the original competition point to a crowded field where a recompete could easily go elsewhere.",
+      "ms": 2751,
+      "cost_usd": 0.00020280000000000002,
+      "ok": true
+    },
+    {
+      "id": "140A2321C0022",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Full-and-open recompete with three offers at the original award, and the incumbent, Cognia, is a well-established assessment firm based in Georgia, which favors retention, but a fresh competition on a five-year contract leaves real odds of a change.",
+      "ms": 2681,
+      "cost_usd": 0.00019130000000000001,
+      "ok": true
+    },
+    {
+      "id": "140D0423C0082",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "Incumbent win rates on small-business IT services recompetes with only three offers are moderate, and the record shows no sole-source bridge, recompete signal, or other factor that clearly favors or disfavors Omnicom.",
+      "ms": 2223,
+      "cost_usd": 0.0001801,
+      "ok": true
+    },
+    {
+      "id": "140G0121C0004",
+      "kept": false,
+      "p_keep": 0.3,
+      "reason": "Incumbent Montech faces a likely re-competition among 8(a) firms with 7 prior offerors, and it may no longer be eligible or competitive for a follow-on set-aside, though incumbency on security services still gives it a meaningful chance.",
+      "ms": 2981,
+      "cost_usd": 0.0002352,
+      "ok": true
+    },
+    {
+      "id": "140P2121C0015",
+      "kept": true,
+      "p_keep": 0.66,
+      "reason": "The incumbent won a competition that drew only one offer, which points to a thin market where RTI's position and specialized lab knowledge likely carry into the follow-on, though a recompete could still draw new bidders.",
+      "ms": 2320,
+      "cost_usd": 0.00018480000000000002,
+      "ok": true
+    },
+    {
+      "id": "140P3021C0017",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "A single-offer award on a small, non-set-aside custodial contract suggests a thin market where the incumbent has an advantage, but the follow-on could be re-set-aside or re-competed and won by a different firm, so keeping the work is far from certain.",
+      "ms": 2874,
+      "cost_usd": 0.0001886,
+      "ok": true
+    },
+    {
+      "id": "140P3021C0032",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "The incumbent won the prior award as the only offeror under a small-business set-aside, and a niche water-treatment operation with few qualified small firms favors a repeat win, though a new solicitation could still draw other bidders.",
+      "ms": 2395,
+      "cost_usd": 0.0001843,
+      "ok": true
+    },
+    {
+      "id": "140R4021C0007",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "The niche Rio Grande silvery minnow spawning and egg monitoring work, plus a single offer at the original award, suggests a thin field that favors the incumbent, but the small-business set-aside and a full recompete leave room for a new entrant to win.",
+      "ms": 2633,
+      "cost_usd": 0.0001835,
+      "ok": true
+    },
+    {
+      "id": "1605C221C0011",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The original award drew only one offer under full and open competition, which points to a thin market where the incumbent is likely the only capable provider, though a six-month-out recompete could still draw new bidders or be restructured.",
+      "ms": 2592,
+      "cost_usd": 0.0002099,
+      "ok": true
+    },
+    {
+      "id": "1605C223C0027",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "The incumbent won a full-and-open award that drew only one offer, which suggests a thin field that favors a repeat win, but Job Corps recompetes often draw new bidders and the incumbent is a niche union training fund, so a change of winner is about as likely as not.",
+      "ms": 2866,
+      "cost_usd": 0.0002421,
+      "ok": true
+    },
+    {
+      "id": "1605C521C0001",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "NORC has run the NLS work for decades and is a strong, entrenched survey-research performer, but the original award drew only one offer, so a recompete could attract competitors that dilute the incumbent's advantage.",
+      "ms": 3123,
+      "cost_usd": 0.0001949,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0007",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "Job Corps center operations recompetes with 11 offers in a small-business set-aside often change hands, and the record gives no sign of a strong incumbent advantage, so I estimate roughly a one-in-three chance the incumbent or its parent FOXMAR keeps the work.",
+      "ms": 1842,
+      "cost_usd": 0.0001672,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0008",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "The incumbent has run the center since 2020 and was one of five competitive offerors, but Job Corps recompetes often change operators, and the 2025 policy turmoil around Job Corps adds uncertainty about whether a follow-on would be competed normally, extended, or delayed.",
+      "ms": 2724,
+      "cost_usd": 0.00023140000000000001,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0001",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "Job Corps center operations recompete often with many small-business bidders, so incumbency helps but does not guarantee retention, and the 2025 program disruptions add uncertainty about whether the follow-on is re-solicited as-is.",
+      "ms": 2326,
+      "cost_usd": 0.0001927,
+      "ok": true
+    },
+    {
+      "id": "1605JW21C0006",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "Incumbent operators often keep Job Corps center work at recompete, but the field of eight original offerors, the small-business set-aside, and the policy uncertainty around Job Corps centers make a clean incumbent renewal less than even odds.",
+      "ms": 2939,
+      "cost_usd": 0.0002071,
+      "ok": true
+    },
+    {
+      "id": "191NLE24C0024",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "Incumbent retention on small, two-offer State Department INL maintenance work is uncertain, and funding cuts and reorganization affecting Haiti programs add downside risk, though the incumbent's existing performance gives it some advantage.",
+      "ms": 2401,
+      "cost_usd": 0.000194,
+      "ok": true
+    },
+    {
+      "id": "19AQMM20C0156",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "Incumbent small-business courier contracts are often recompeted with price-driven evaluation, and a set-aside with three offers at award suggests a field of capable small rivals, so the incumbent has a real but less-than-even chance of keeping the work.",
+      "ms": 2519,
+      "cost_usd": 0.000192,
+      "ok": true
+    },
+    {
+      "id": "19AQMM20C0233",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Inter-Con is an established State Department local guard provider and incumbents often retain these embassy guard recompetes, but the award was full and open with three offers, so a competitor could still win a contract this small.",
+      "ms": 2164,
+      "cost_usd": 0.0001884,
+      "ok": true
+    },
+    {
+      "id": "19GE5021C0036",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "This is a small, locally competed overseas gardening service at the Embassy in Tokyo, so the incumbent has an advantage from its performance history. Still, the award was full and open with four offers, and the follow-on is a fresh competition that could go to another bidder.",
+      "ms": 2644,
+      "cost_usd": 0.0001964,
+      "ok": true
+    },
+    {
+      "id": "19GE5024C0015",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "The incumbent's corporate parent (Tetra Tech) counts toward the outcome, and full-and-open recompetes with a few offers are won by the incumbent roughly half the time, but the record shows no evidence of performance quality or a sole-source bridge, so the estimate stays near the base rate.",
+      "ms": 2701,
+      "cost_usd": 0.00023469999999999999,
+      "ok": true
+    },
+    {
+      "id": "2031JW21C00023",
+      "kept": true,
+      "p_keep": 0.72,
+      "reason": "Proprietary macroeconomic subscription data has few substitutes, and the original competition drew only one offer, which points to the incumbent's product being the practical choice again, though a competing data vendor could still bid on a recompete.",
+      "ms": 2869,
+      "cost_usd": 0.0001953,
+      "ok": true
+    },
+    {
+      "id": "2031ZA21C00288",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "A competitive WOSB set-aside with 11 offers at award and a small ($1.8M) value suggests a crowded field and typical incumbent retention for small competed services, so the incumbent is less likely than not to keep the work.",
+      "ms": 2399,
+      "cost_usd": 0.0001726,
+      "ok": true
+    },
+    {
+      "id": "2036X521C00002",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The original award drew only one offer under full and open competition, which suggests a thin market where the Philadelphia Parking Authority, a local public operator tied to the site, is likely to be the only realistic bidder again, though a re-solicitation could still draw a new entrant.",
+      "ms": 2682,
+      "cost_usd": 0.0001757,
+      "ok": true
+    },
+    {
+      "id": "2082AA21C00001",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "Parking services are a small, competitive market, and this full-and-open award drew three offers, so the incumbent faces real rebid risk, though a lot-owner incumbent may hold an advantage.",
+      "ms": 2631,
+      "cost_usd": 0.0001962,
+      "ok": true
+    },
+    {
+      "id": "2082AA21C00002",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "Small, full-and-open parking services contract with three offers at the original award, so the incumbent faces real competition on rebid, though incumbency and familiarity with the site give it an edge.",
+      "ms": 2025,
+      "cost_usd": 0.0001394,
+      "ok": true
+    },
+    {
+      "id": "29FTC122C0066",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "Legal research databases are sticky because of user training and content lock-in, and the incumbent won a full-and-open competition with three offers, but a re-compete against Lexis or Bloomberg Law remains plausible.",
+      "ms": 2656,
+      "cost_usd": 0.0002164,
+      "ok": true
+    },
+    {
+      "id": "36C10B25C0057",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "This is an SBIR Phase III award with one offer received under a small-business set-aside, so the incumbent is likely to be the only qualified bidder and can often be sole-sourced a follow-on, though the follow-on could still be recompeted or the requirement restructured.",
+      "ms": 2971,
+      "cost_usd": 0.0002519,
+      "ok": true
+    },
+    {
+      "id": "36C24724C0082",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "The incumbent won a competitive SDVOSB set-aside with three offers, and recompetes of small facilities-maintenance services are often lost to other eligible firms, though incumbency and possible bridge or option extensions give it a meaningful chance.",
+      "ms": 2661,
+      "cost_usd": 0.00021419999999999998,
+      "ok": true
+    },
+    {
+      "id": "36C24821C0013",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "Incumbent retention on a competitive SDVOSB set-aside janitorial recompete with five prior offers is uncertain, since the follow-on could go to another eligible SDVOSB or the JV may lose its set-aside eligibility, though incumbents often keep such work through a recompete or bridge.",
+      "ms": 3051,
+      "cost_usd": 0.0002311,
+      "ok": true
+    },
+    {
+      "id": "36C25221C0032",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "The incumbent has held the work since 2021 and the set-aside pool is small, which favors a renewal, but a recompete with five offers in the prior round leaves a real chance of a new winner or a restructured requirement.",
+      "ms": 2737,
+      "cost_usd": 0.0002045,
+      "ok": true
+    },
+    {
+      "id": "36C25925C0076",
+      "kept": false,
+      "p_keep": 0.3,
+      "reason": "This is a small SDVOSB set-aside with eight offers at award, so the follow-on is likely to be openly competed among many small firms, and incumbents in similar recompetes keep the work only a minority of the time.",
+      "ms": 2449,
+      "cost_usd": 0.0001764,
+      "ok": true
+    },
+    {
+      "id": "47QTSA25C0017",
+      "kept": true,
+      "p_keep": 0.4,
+      "reason": "The incumbent won a 15-month small-business set-aside through full and open competition with five offers, so it has a real advantage but faces meaningful rivals for the follow-on, and the short, policy-driven scope adds uncertainty about the next vehicle.",
+      "ms": 3199,
+      "cost_usd": 0.00019869999999999998,
+      "ok": true
+    },
+    {
+      "id": "693JJ623C000022",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "The incumbent won a small-business set-aside that drew only one offer, which points to a thin field and suggests it is likely to rebid and win again, though the follow-on's structure and competition are unknown.",
+      "ms": 2364,
+      "cost_usd": 0.0002143,
+      "ok": true
+    },
+    {
+      "id": "70Z02321C5PT78800",
+      "kept": false,
+      "p_keep": 0.4,
+      "reason": "Incumbent retention on a competed, SDVOSB set-aside services recompete with six offers is uncertain, and the record shows no performance or past-performance signal, so I assume a near-base-rate chance that DTG or an affiliate wins again.",
+      "ms": 2400,
+      "cost_usd": 0.000185,
+      "ok": true
+    },
+    {
+      "id": "75D30123C16644",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "The record shows full and open competition with only two offers and no set-aside, so the incumbent faces a real rival on a small recompete, and nothing in the record shows a decisive incumbent advantage.",
+      "ms": 2388,
+      "cost_usd": 0.0001786,
+      "ok": true
+    },
+    {
+      "id": "75D30124C18440",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "Full and open competition with nine offers and a long multi-year PoP suggests the follow-on will be re-competed broadly, and incumbency advantage in CDC wastewater surveillance is moderate rather than dominant, though Verily's established performance gives it a reasonable chance.",
+      "ms": 960,
+      "cost_usd": 0.00009120000000000001,
+      "ok": true
+    },
+    {
+      "id": "75N90025C00004",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "The incumbent won this set-aside as the sole offeror, which suggests a thin market where it is well positioned to win a recompete, but the follow-on could draw new small-business bidders or be restructured, and the record does not show the follow-on outcome.",
+      "ms": 2755,
+      "cost_usd": 0.0002002,
+      "ok": true
+    },
+    {
+      "id": "75N99021C00013",
+      "kept": true,
+      "p_keep": 0.3,
+      "reason": "The incumbent won this 8(a) set-aside against 13 offers, so it has a real edge, but a 13-offer competition suggests a crowded market, and the follow-on could be re-set-aside, go to a different 8(a) firm, or be affected by the incumbent's 8(a) status or graduation.",
+      "ms": 2494,
+      "cost_usd": 0.0002121,
+      "ok": true
+    },
+    {
+      "id": "80AFRC20C0014",
+      "kept": true,
+      "p_keep": 0.38,
+      "reason": "Incumbent recompetes under small-business set-asides with several competing offers keep the work somewhat less than half the time, and nothing in this record indicates a strong incumbent advantage.",
+      "ms": 2372,
+      "cost_usd": 0.000173,
+      "ok": true
+    },
+    {
+      "id": "88310320C00003",
+      "kept": false,
+      "p_keep": 0.45,
+      "reason": "The incumbent is an 8(a) firm and the original award drew 14 offers, so the follow-on will likely be a competitive 8(a) recompete where the incumbent has a real but far from assured chance to keep the work, with eligibility and size-status changes adding uncertainty.",
+      "ms": 2662,
+      "cost_usd": 0.0002224,
+      "ok": true
+    },
+    {
+      "id": "89243321CAU000003",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "Olgoonik is an Alaska Native Corporation whose affiliates can use sole-source or 8(a) channels and it has five years of incumbency with a broad corporate family, but this was a three-offer competition and the follow-on will likely be re-competed among 8(a) firms, so the outcome is close to even.",
+      "ms": 3195,
+      "cost_usd": 0.0003094,
+      "ok": true
+    },
+    {
+      "id": "91995923C0002",
+      "kept": true,
+      "p_keep": 0.3,
+      "reason": "The incumbent's advantage is real but limited: the original award drew 16 offers in a full and open small-business set-aside, so a recompete will likely be contested by many capable firms, and the record shows no sole-source or bridge signal favoring Lerner.",
+      "ms": 1775,
+      "cost_usd": 0.0001585,
+      "ok": true
+    },
+    {
+      "id": "95332421C0055",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "A five-year legal advisory contract with only two offers at award and no set-aside suggests a thin market, so the incumbent has a reasonable chance of re-winning but a rebid to a rival firm is also likely.",
+      "ms": 2538,
+      "cost_usd": 0.0001683,
+      "ok": true
+    },
+    {
+      "id": "95332421C0078",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "A small, competitively awarded consulting contract with seven original offerors and no set-aside gives the incumbent a typical recompete edge, but the open field and the chance the follow-on is restructured or delayed keep the odds well below even.",
+      "ms": 2747,
+      "cost_usd": 0.0001823,
+      "ok": true
+    },
+    {
+      "id": "FA301625C0020",
+      "kept": false,
+      "p_keep": 0.35,
+      "reason": "This is a short-term, small-business set-aside equipment lease that drew nine offers, so incumbency offers only a modest edge, and the follow-on may be re-scoped or replaced by a permanent HVAC solution.",
+      "ms": 2609,
+      "cost_usd": 0.00020930000000000002,
+      "ok": true
+    },
+    {
+      "id": "FA442724C0016",
+      "kept": true,
+      "p_keep": 0.5,
+      "reason": "The single offer on the original award and the incumbent's existing familiarity with the work favor a keep, but the follow-on is likely to be a fresh competition open to other small businesses, which leaves the outcome uncertain.",
+      "ms": 2840,
+      "cost_usd": 0.0002109,
+      "ok": true
+    },
+    {
+      "id": "FA860421CB028",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "The incumbent, CenturyLink (now Lumen), was the only offeror on a full-and-open award, which suggests few rivals and an entrenched position, but the small value and the possibility of the requirement moving to a different telecom vehicle or being bundled elsewhere keep the estimate near even.",
+      "ms": 3026,
+      "cost_usd": 0.0002215,
+      "ok": true
+    },
+    {
+      "id": "N0042121C0040",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "Site licenses for a specific software product often renew with the same source, especially if the incumbent is the OEM or sole licensor, but the original competition drew two offers and a reseller could still win the follow-on.",
+      "ms": 2390,
+      "cost_usd": 0.000209,
+      "ok": true
+    },
+    {
+      "id": "N3904025C2937",
+      "kept": false,
+      "p_keep": 0.3,
+      "reason": "The incumbent won this small-business SAP award competitively in 2025 against 17 offerors, and the roughly 11-month term suggests a short bridge or re-solicitation, so the follow-on will likely be re-competed with a large field, with the incumbent keeping it only sometimes.",
+      "ms": 2822,
+      "cost_usd": 0.00024859999999999997,
+      "ok": true
+    },
+    {
+      "id": "SP060021C8348",
+      "kept": true,
+      "p_keep": 0.72,
+      "reason": "Omega Pipeline is an established specialist in military natural gas distribution, and the original award drew only one offer, which points to few rival bidders and a strong incumbent position, though a rebid or a change in service structure could still displace it.",
+      "ms": 2761,
+      "cost_usd": 0.0001986,
+      "ok": true
+    },
+    {
+      "id": "SP470123C0062",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "The incumbent is a distributor on a competed full-and-open award with three offers, so retention is plausible but not assured, and a Motorola-authorized rival or the OEM could take the follow-on.",
+      "ms": 2496,
+      "cost_usd": 0.00018680000000000001,
+      "ok": true
+    },
+    {
+      "id": "TCC17HQC0006",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "The incumbent has held this vision administration work since 2016 in a thin two-offer market, which favors retention, but a full-and-open recompete leaves real room for a competitor to win.",
+      "ms": 2686,
+      "cost_usd": 0.00021380000000000002,
+      "ok": true
+    },
+    {
+      "id": "W81XWH21C0124",
+      "kept": true,
+      "p_keep": 0.55,
+      "reason": "The incumbent has held this niche serum repository work with only one offer at award, which points to a thin market where incumbents often retain the work, but a small-business set-aside recompete could still draw new bidders and displace them.",
+      "ms": 2966,
+      "cost_usd": 0.00023469999999999999,
+      "ok": true
+    },
+    {
+      "id": "W911S621C0003",
+      "kept": true,
+      "p_keep": 0.45,
+      "reason": "A two-offer WOSB set-aside at a remote Utah range suggests a thin market where incumbency helps, but the follow-on could be re-set-aside, consolidated, or opened to other small-business programs, which would weaken Mellor's position.",
+      "ms": 2665,
+      "cost_usd": 0.0001904,
+      "ok": true
+    },
+    {
+      "id": "W912L223C0002",
+      "kept": true,
+      "p_keep": 0.25,
+      "reason": "The incumbent is a state agency (Arizona Department of Economic Security), not a typical federal food-service contractor, so a follow-on is more likely to be recompeted and won by a commercial food-service firm, though the incumbent did win a 5-offer competition and may be a favored or mandated source.",
+      "ms": 3498,
+      "cost_usd": 0.0003102,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-15T10:04:38.015Z"
+}

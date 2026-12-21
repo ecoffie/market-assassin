@@ -154,34 +154,245 @@ export function reportedAmount(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export async function resolvePiidToIdChecked(piid: string, fetcher: typeof fetch = fetch): Promise<AwardLookup<string>> {
-  const clean = (piid || '').trim();
-  if (!clean) return { state: 'not_found' };
-  // Already a generated id? pass through.
-  if (/^CONT_(AWD|IDV)_/i.test(clean)) return { state: 'found', value: clean };
-  const groups = [[...CONTRACT_CODES], [...IDV_CODES]];
-  let failure: string | null = null;
-  for (const award_type_codes of groups) {
-    try {
-      const res = await fetcher(SEARCH, {
-        method: 'POST',
-        headers: usaspendingHeaders(),
-        body: JSON.stringify({ filters: { award_type_codes, keywords: [clean] }, fields: ['Award ID', 'generated_internal_id'], limit: 10 }),
-      });
-      if (!res.ok) { failure = `search HTTP ${res.status}`; continue; }
-      const j = await res.json();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const hit = (j.results || []).find((r: any) => (r['Award ID'] || '').toUpperCase() === clean.toUpperCase());
-      if (hit?.generated_internal_id) return { state: 'found', value: hit.generated_internal_id };
-    } catch (err) {
-      failure = `search error: ${(err as Error)?.message || String(err)}`;
-    }
-  }
-  // A group that failed could have held the award: that is unknown, not absent.
-  return failure ? { state: 'unavailable', reason: failure } : { state: 'not_found' };
+/**
+ * One award a PIID matched. Task-order PIIDs are reused under different parent vehicles, so one PIID can name many
+ * awards (#3465: 19 for 75N91026F00001, 28 for 75N99026F00004). Every field is as reported by spending_by_award;
+ * parentPiid comes from USAspending's own key, CONT_AWD_<piid>_<agency>_<parent piid>_<parent agency>.
+ */
+export interface AwardCandidate {
+  generatedId: string;
+  piid: string;
+  /** Parent vehicle PIID, null for a standalone award (`-NONE-`). */
+  parentPiid: string | null;
+  recipient: string | null;
+  recipientUei: string | null;
+  awardingAgency: string | null;
+  awardingSubAgency: string | null;
+  description: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  /** As reported; null when not reported (never 0 for "unknown"). */
+  amount: number | null;
 }
 
-/** Back-compat reader: null for a miss OR a failure. Use resolvePiidToIdChecked where the difference matters. */
+/** Optional keys that narrow a shared PIID to one award. Agency is matched against awarding agency AND sub-agency. */
+export interface PiidNarrowing {
+  parentPiid?: string | null;
+  recipient?: string | null;
+  recipientUei?: string | null;
+  agency?: string | null;
+}
+
+/**
+ * A PIID lookup's answer. Never a silent pick (#3465):
+ *   found       exactly one award is left after narrowing, and the search was complete (or the caller named the parent)
+ *   ambiguous   more than one award is left; `candidates` lists them. Nothing is chosen.
+ *   not_found   every type group answered and none matched (or narrowing removed all `matched` awards)
+ *   capped      more matches than the page cap and narrowing left 0 or 1: the right award may sit past the cap
+ *   unavailable a type group failed, so any answer would be a guess (unknown is never zero)
+ */
+export type PiidResolution =
+  | { state: 'found'; value: string; candidate: AwardCandidate | null; matched: number }
+  | { state: 'ambiguous'; candidates: AwardCandidate[]; matched: number; capped: boolean }
+  | { state: 'not_found'; matched: number }
+  | { state: 'capped'; candidates: AwardCandidate[]; matched: number; reason: string }
+  | { state: 'unavailable'; reason: string };
+
+/** Results per page and pages per type group before a search counts as capped (100 × 5 = 500 awards per group). */
+export const PIID_SEARCH_PAGE_SIZE = 100;
+export const PIID_SEARCH_MAX_PAGES = 5;
+const CANDIDATE_FIELDS = [
+  'Award ID', 'generated_internal_id', 'Recipient Name', 'Recipient UEI', 'Awarding Agency', 'Awarding Sub Agency',
+  'Description', 'Start Date', 'End Date', 'Award Amount',
+];
+
+const keyOf = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/** Parent PIID from a generated id: CONT_AWD_<piid>_<agency>_<parent>_<parent agency>. `-NONE-` → null. */
+export function parentPiidFromGeneratedId(generatedId: string, piid: string): string | null {
+  const prefix = /^CONT_(AWD|IDV)_/i.exec(generatedId)?.[0];
+  if (!prefix) return null;
+  const rest = generatedId.slice(prefix.length);
+  if (!rest.toUpperCase().startsWith(`${piid.toUpperCase()}_`)) return null;
+  const parts = rest.slice(piid.length + 1).split('_');
+  if (parts.length < 3) return null;
+  const parent = parts.slice(1, -1).join('_');
+  return !parent || parent === '-NONE-' ? null : parent;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toCandidate(r: any, piid: string): AwardCandidate {
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const generatedId = String(r.generated_internal_id || '');
+  return {
+    generatedId,
+    piid: String(r['Award ID'] || piid),
+    parentPiid: parentPiidFromGeneratedId(generatedId, piid),
+    recipient: str(r['Recipient Name']),
+    recipientUei: str(r['Recipient UEI']),
+    awardingAgency: str(r['Awarding Agency']),
+    awardingSubAgency: str(r['Awarding Sub Agency']),
+    description: str(r.Description),
+    startDate: str(r['Start Date']),
+    endDate: str(r['End Date']),
+    amount: reportedAmount(r['Award Amount']),
+  };
+}
+
+const NAME_NOISE = /\b(INC|INCORPORATED|LLC|L L C|LTD|CORP|CORPORATION|CO|COMPANY|PC|P C|LP|LLP|THE)\b/g;
+const normName = (v: string) => v.toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(NAME_NOISE, ' ').replace(/\s+/g, ' ').trim();
+const STOP = new Set(['AND', 'THE', 'FOR', 'ON', 'IN', '&']);
+/**
+ * The acronyms an agency name answers to (Reviewer B on #3471). OF is KEPT, so "Department of Defense" gives DOD and
+ * "Department of Justice" DOJ; the leading "Department of (the)" is also dropped, so "Department of Health and Human
+ * Services" gives HHS and "Department of Veterans Affairs" VA. The old OF-less form (DD, DHHS, DVA) still matches.
+ */
+export function agencyInitials(v: string): Set<string> {
+  const words = v.toUpperCase().split(/[^A-Z]+/).filter((w) => w && !STOP.has(w));
+  const ini = (ws: string[]) => ws.map((w) => w[0]).join('');
+  const out = new Set<string>([ini(words), ini(words.filter((w) => w !== 'OF'))]);
+  if (words[0] === 'DEPARTMENT' && words[1] === 'OF') out.add(ini(words.slice(2)));
+  for (const k of [...out]) if (k.length < 2) out.delete(k);
+  return out;
+}
+
+/**
+ * Common acronyms the initials rule cannot produce (Reviewer A on #3471). Kept here, not read from
+ * src/data/agency-aliases.json: that file repeats keys (NIH appears twice, and the second, Department of Health and
+ * Human Services, wins on parse), which would widen an NIH filter to every HHS award.
+ */
+const AGENCY_ACRONYMS: Record<string, string[]> = {
+  'DEPARTMENT OF AGRICULTURE': ['USDA'],
+  'DEPARTMENT OF AIR FORCE': ['USAF', 'AF', 'DAF'],
+  'DEPARTMENT OF NAVY': ['USN', 'DON', 'NAVY'],
+  'DEPARTMENT OF ARMY': ['USA', 'DA', 'ARMY'],
+  'DEPARTMENT OF HOMELAND SECURITY': ['DHS'],
+  'DEPARTMENT OF HOUSING AND URBAN DEVELOPMENT': ['HUD'],
+  'GENERAL SERVICES ADMINISTRATION': ['GSA'],
+  'NATIONAL AERONAUTICS AND SPACE ADMINISTRATION': ['NASA'],
+};
+const agencyKeyName = (v: string) => v.toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\bTHE\b/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Every acronym an agency or sub-agency name answers to: its initials plus the known aliases above. */
+export function agencyAcronyms(name: string): Set<string> {
+  const out = agencyInitials(name);
+  for (const a of AGENCY_ACRONYMS[agencyKeyName(name)] ?? []) out.add(a);
+  return out;
+}
+
+/**
+ * Does an agency or sub-agency name satisfy the caller's agency filter? A short single-word filter (an acronym such as
+ * VA, NIH, USN) matches only an acronym of the name or one of its WHOLE words, never a substring: "VA" must not match
+ * "NAVAL" (Reviewer A on #3471). A longer filter matches as a normalized substring of the name.
+ */
+export function agencyMatches(name: string, want: string): boolean {
+  const w = normName(want);
+  if (!w) return false;
+  if (agencyAcronyms(name).has(keyOf(want))) return true;
+  if (!w.includes(' ') && w.length <= 5) return normName(name).split(' ').includes(w);
+  return normName(name).includes(w);
+}
+
+/**
+ * A narrowing key that normalizes to nothing ("---", "The", "Inc") is not a filter (Reviewer B on #3471): it must
+ * neither match every candidate nor remove them all. Such keys are dropped before matching.
+ */
+export function usableNarrowing(n: PiidNarrowing): PiidNarrowing {
+  return {
+    parentPiid: n.parentPiid?.trim() && keyOf(n.parentPiid) ? n.parentPiid : null,
+    recipientUei: n.recipientUei?.trim() && keyOf(n.recipientUei) ? n.recipientUei : null,
+    recipient: n.recipient?.trim() && normName(n.recipient) ? n.recipient : null,
+    agency: n.agency?.trim() && normName(n.agency) ? n.agency : null,
+  };
+}
+
+/** Does a candidate satisfy every narrowing key the caller gave? Exact keys (parent, UEI) compare exactly. */
+export function matchesNarrowing(c: AwardCandidate, given: PiidNarrowing): boolean {
+  const n = usableNarrowing(given);
+  if (n.parentPiid?.trim()) {
+    const want = keyOf(n.parentPiid);
+    if (keyOf(c.parentPiid ?? '-NONE-') !== want && !(want === 'NONE' && c.parentPiid === null)) return false;
+  }
+  if (n.recipientUei?.trim() && keyOf(c.recipientUei ?? '') !== keyOf(n.recipientUei)) return false;
+  if (n.recipient?.trim()) {
+    const want = normName(n.recipient);
+    if (!want || !normName(c.recipient ?? '').includes(want)) return false;
+  }
+  if (n.agency?.trim()) {
+    const want = n.agency.trim();
+    const hit = [c.awardingAgency, c.awardingSubAgency].some((a) => !!a && agencyMatches(a, want));
+    if (!hit) return false;
+  }
+  return true;
+}
+
+/** A parent PIID that names a vehicle. "NONE" / "-NONE-" means standalone and can't promote a capped result (Reviewer B P3). */
+const isRealParent = (p: string | null | undefined) => !!p && keyOf(p) !== 'NONE';
+
+const hasNarrowing = (given: PiidNarrowing) => {
+  const n = usableNarrowing(given);
+  return !!(n.parentPiid || n.recipient || n.recipientUei || n.agency);
+};
+
+/**
+ * PIID → generated_internal_id, without ever picking silently (#3465 Spec v2). Searches spending_by_award by EXACT
+ * award id (`filters.award_ids`; the old keyword search with limit 10 hid 9 of 19 and 18 of 28 matches), pages until
+ * done in BOTH type groups (USAspending forbids mixing contract and IDV codes in one query), keeps only rows whose
+ * Award ID equals the PIID, then applies the caller's narrowing keys.
+ */
+export async function resolvePiidToIdChecked(
+  piid: string,
+  fetcher: typeof fetch = fetch,
+  narrowing: PiidNarrowing = {},
+): Promise<PiidResolution> {
+  const clean = (piid || '').trim();
+  if (!clean) return { state: 'not_found', matched: 0 };
+  // Already a generated id? pass through.
+  if (/^CONT_(AWD|IDV)_/i.test(clean)) return { state: 'found', value: clean, candidate: null, matched: 1 };
+  const matches: AwardCandidate[] = [];
+  let capped = false;
+  for (const award_type_codes of [[...CONTRACT_CODES], [...IDV_CODES]]) {
+    for (let page = 1; ; page++) {
+      if (page > PIID_SEARCH_MAX_PAGES) { capped = true; break; }
+      let j: { results?: unknown[]; page_metadata?: { hasNext?: boolean } };
+      try {
+        const res = await fetcher(SEARCH, {
+          method: 'POST',
+          headers: usaspendingHeaders(),
+          body: JSON.stringify({ filters: { award_type_codes, award_ids: [clean] }, fields: CANDIDATE_FIELDS, limit: PIID_SEARCH_PAGE_SIZE, page }),
+        });
+        // A group that failed could hold another match: the answer is unknown, never found or not_found.
+        if (!res.ok) return { state: 'unavailable', reason: `search HTTP ${res.status}` };
+        j = await res.json();
+      } catch (err) {
+        return { state: 'unavailable', reason: `search error: ${(err as Error)?.message || String(err)}` };
+      }
+      for (const r of j.results || []) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const row = r as any;
+        if (String(row['Award ID'] || '').trim().toUpperCase() !== clean.toUpperCase() || !row.generated_internal_id) continue;
+        if (!matches.some((m) => m.generatedId === row.generated_internal_id)) matches.push(toCandidate(row, clean));
+      }
+      if (!j.page_metadata?.hasNext) break;
+    }
+  }
+  const left = matches.filter((c) => matchesNarrowing(c, narrowing));
+  if (capped) {
+    // A match may sit past the cap. More than one left: ambiguous (disclosed as capped). One left counts only when the
+    // caller named the parent vehicle, USAspending's own key for an order; otherwise 0 or 1 is capped, never found.
+    if (left.length > 1) return { state: 'ambiguous', candidates: left, matched: matches.length, capped: true };
+    if (left.length === 1 && isRealParent(usableNarrowing(narrowing).parentPiid)) return { state: 'found', value: left[0].generatedId, candidate: left[0], matched: matches.length };
+    return {
+      state: 'capped', candidates: left, matched: matches.length,
+      reason: `more than ${PIID_SEARCH_PAGE_SIZE * PIID_SEARCH_MAX_PAGES} awards share this contract number; the search stopped at the cap`,
+    };
+  }
+  if (left.length === 1) return { state: 'found', value: left[0].generatedId, candidate: left[0], matched: matches.length };
+  if (left.length > 1) return { state: 'ambiguous', candidates: left, matched: matches.length, capped: false };
+  return { state: 'not_found', matched: hasNarrowing(narrowing) ? matches.length : 0 };
+}
+
+/** Back-compat reader: the id only when exactly one award resolves; null for a miss, an ambiguous PIID or a failure. */
 export async function resolvePiidToId(piid: string): Promise<string | null> {
   const r = await resolvePiidToIdChecked(piid);
   return r.state === 'found' ? r.value : null;

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs script without types
-import { TRAPS, addedLines, scanTraps, selfReviewBlock, stateMatrixGaps, repoScan, repoScanBlock, siblingTests } from '../../scripts/self-check.mjs';
+import { TRAPS, addedLines, scanTraps, selfReviewBlock, stateMatrixGaps, repoScan, repoScanBlock, siblingTests, branchAudit, docCliIssues, needsTsxImport, parseCliFlags } from '../../scripts/self-check.mjs';
 
 type Trap = { id: string; ask: string };
 type Finding = { trap: string; file: string; line: string };
@@ -146,6 +146,132 @@ describe('trap scan', () => {
   it('reads added lines (and only added lines) from a unified diff', () => {
     const files = addedLines(['diff --git a/x.ts b/x.ts', '--- a/x.ts', '+++ b/x.ts', '@@ -1 +1 @@', '-old', '+new', '+++ /dev/null'].join('\n'));
     expect(files).toEqual({ 'x.ts': ['new'] });
+  });
+
+  it('parseCliFlags reads --traps-only, --committed and --base (both space and = forms)', () => {
+    expect(parseCliFlags(['--traps-only', '--committed', '--base', 'HEAD^1'])).toEqual({
+      selfTest: false, repoScan: false, trapsOnly: true, committed: true, baseRef: 'HEAD^1',
+    });
+    expect(parseCliFlags(['--base=origin/release'])).toMatchObject({ baseRef: 'origin/release', committed: false });
+    expect(parseCliFlags([])).toMatchObject({ baseRef: 'origin/main', trapsOnly: false, committed: false });
+  });
+
+  it('S3: flags branch-adding src/lib and scripts/eval files with no sibling or diff test, ignoring TS optional types', () => {
+    const untested = branchAudit({
+      'src/lib/evals/new-helper.ts': [
+        'export interface Opts { state?: string; }',
+        'const x = a?.b;',
+        '// if (commented) return false;',
+        'if (x > 0) return x;',
+        'return ok ? 1 : 0;',
+      ],
+    });
+    expect(untested.branches).toEqual([{ file: 'src/lib/evals/new-helper.ts', count: 2, samples: ['if (x > 0) return x;', 'return ok ? 1 : 0;'] }]);
+    expect(untested.untested).toEqual([{ file: 'src/lib/evals/new-helper.ts', count: 2 }]);
+
+    // Passes when a test for the file is in the diff, or on disk, or waived.
+    expect(branchAudit({
+      'src/lib/evals/new-helper.ts': ['if (x > 0) return x;'],
+      'src/lib/evals/new-helper.unit.test.ts': ['expect(1).toBe(1);'],
+    }).untested).toEqual([]);
+    expect(branchAudit(
+      { 'src/lib/records/record-keys.ts': ['if (x > 0) return x;'] },
+      siblingTests(process.cwd()),
+    ).untested).toEqual([]);
+    expect(branchAudit({
+      'src/lib/evals/new-helper.ts': ['// branch-tests-ok: thin wrapper exercised by integration suite', 'if (x > 0) return x;'],
+    }).untested).toEqual([]);
+    // Types-only and optional chaining add 0 branches.
+    expect(branchAudit({ 'src/lib/evals/types.ts': ['export interface Row { city?: string; }', 'const v = row?.city;'] }).branches).toEqual([]);
+    // selfReviewBlock prints the added branches so the author/reviewer sees every one.
+    expect(selfReviewBlock([], untested.branches)).toContain('Added decision branches');
+    expect(selfReviewBlock([], untested.branches)).toContain('src/lib/evals/new-helper.ts');
+  });
+
+  it('S4: flags `node <file>.mts` in docs/comments when the .mts file uses extensionless or @/ TS imports', () => {
+    const read = (p: string) => ({
+      'scripts/eval/bad.mts': "import { lintReport } from '../../src/lib/evals/report-lint';\n",
+      'scripts/eval/alias.mts': "import { x } from '@/lib/x';\n",
+      'scripts/eval/pure.mts': "import { readFileSync } from 'node:fs';\nimport { x } from './x.mjs';\n",
+    }[p] ?? null);
+    expect(docCliIssues({ 'docs/agents/known-traps.md': ['Run `node scripts/eval/bad.mts a b`'] }, read)).toHaveLength(1);
+    expect(docCliIssues({ 'docs/agents/known-traps.md': ['Run `node scripts/eval/alias.mts`'] }, read)).toHaveLength(1);
+    expect(docCliIssues({ 'docs/agents/known-traps.md': ['Run `npx tsx scripts/eval/bad.mts a b`'] }, read)).toEqual([]);
+    expect(docCliIssues({ 'docs/agents/known-traps.md': ['Run `node scripts/eval/pure.mts`'] }, read)).toEqual([]);
+    expect(docCliIssues({ 'docs/agents/known-traps.md': ['Run `node scripts/eval/bad.mts` <!-- trap-ok: intentionally showing broken invocation -->'] }, read)).toEqual([]);
+  });
+
+  it('S3 review of #3551: a waiver is scoped to its own file, needs a comment prefix, and docs/tests/strings cannot waive', () => {
+    const src = { 'src/lib/evals/a-helper.ts': ['if (x > 0) return x;'] };
+    const untested = (files: Record<string, string[]>) => branchAudit(files).untested.map((u: { file: string }) => u.file);
+    expect(untested({ ...src, 'docs/agents/known-traps.md': ['nor a test in the same diff. Waive only with `branch-tests-ok: <why>`. When'] })).toEqual(['src/lib/evals/a-helper.ts']);
+    expect(untested({ ...src, 'docs/agents/known-traps.md': ['// branch-tests-ok: thin wrapper exercised elsewhere'] })).toEqual(['src/lib/evals/a-helper.ts']);
+    expect(untested({ ...src, 'scripts/self-check.mjs': ['    console.log(\'waive with "branch-tests-ok: <why>".\');'] })).toEqual(['src/lib/evals/a-helper.ts']);
+    expect(untested({ ...src, 'src/lib/evals/other.ts': ['// branch-tests-ok: thin wrapper exercised elsewhere', 'if (y) return y;'] })).toEqual(['src/lib/evals/a-helper.ts']);
+    expect(untested({ ...src, 'src/lib/evals/other.unit.test.ts': ['// branch-tests-ok: thin wrapper exercised elsewhere'] })).toEqual(['src/lib/evals/a-helper.ts']);
+    // Without a // or # prefix the text is not a waiver, even inside the file itself.
+    expect(untested({ 'src/lib/evals/a-helper.ts': ['branch-tests-ok: thin wrapper exercised elsewhere', 'if (x > 0) return x;'] })).toEqual(['src/lib/evals/a-helper.ts']);
+    // The file's own comment waives it, and only it.
+    expect(untested({ 'src/lib/evals/a-helper.ts': ['// branch-tests-ok: thin wrapper exercised elsewhere', 'if (x > 0) return x;'] })).toEqual([]);
+    expect(untested({
+      'src/lib/evals/a-helper.ts': ['// branch-tests-ok: thin wrapper exercised elsewhere', 'if (x > 0) return x;'],
+      'src/lib/evals/b-helper.ts': ['if (y > 0) return y;'],
+    })).toEqual(['src/lib/evals/b-helper.ts']);
+  });
+
+  it('S3 review of #3551: only a test named for the file (same folder or tests/unit/) counts as its diff test', () => {
+    const untested = (file: string, test: string) =>
+      branchAudit({ [file]: ['if (x > 0) return x;'], [test]: ['expect(1).toBe(1);'] }).untested.length;
+    expect(untested('src/lib/evals/helper.ts', 'src/lib/evals/unhelpful.unit.test.ts')).toBe(1);
+    expect(untested('src/lib/evals/helper.ts', 'src/lib/evals/other.unit.test.ts')).toBe(1);
+    expect(untested('src/lib/evals/help.ts', 'src/lib/evals/helper.unit.test.ts')).toBe(1);
+    expect(untested('src/lib/evals/helper.ts', 'src/lib/other/helper.unit.test.ts')).toBe(1);
+    expect(untested('src/lib/evals/helper.ts', 'tests/other/helper.test.ts')).toBe(1);
+    expect(untested('src/lib/evals/helper.ts', 'src/lib/evals/helper.fixture.ts')).toBe(1);
+    expect(untested('src/lib/evals/helper.ts', 'src/lib/evals/helper.test.ts')).toBe(0);
+    expect(untested('src/lib/evals/helper.ts', 'src/lib/evals/helper.unit.test.ts')).toBe(0);
+    expect(untested('src/lib/evals/helper.ts', 'src/lib/evals/helper.spec.ts')).toBe(0);
+    expect(untested('src/lib/evals/helper.ts', 'tests/unit/helper.test.ts')).toBe(0);
+    // .cjs sources are in scope and matched by their own test only.
+    expect(untested('scripts/eval/run.cjs', 'scripts/eval/other.test.ts')).toBe(1);
+    expect(untested('scripts/eval/run.cjs', 'scripts/eval/run.test.cjs')).toBe(0);
+    expect(branchAudit({ 'scripts/eval/run.cjs': ['if (x > 0) return x;'] }).branches).toHaveLength(1);
+  });
+
+  it('S4 review of #3551: valid .json / semicolon-less imports pass; extensionless TS and @/ imports still fail', () => {
+    expect(needsTsxImport("import data from './data.json';\n")).toBe(false);
+    expect(needsTsxImport("import data from '../cfg/data.json' with { type: 'json' };\n")).toBe(false);
+    expect(needsTsxImport("import fs from 'node:fs'\nimport { x } from './x.mjs'\nimport y from './y.ts'\n")).toBe(false);
+    expect(needsTsxImport("import { a } from './a.cjs'\nconst note = 'see ./not-an-import'\n")).toBe(false);
+    expect(needsTsxImport("import fs from 'node:fs'\nconst s = \"x\"\nexport const u = './plain-string'\n")).toBe(false);
+    expect(needsTsxImport("import type { T } from '../../src/lib/types';\n")).toBe(false);
+    expect(needsTsxImport("import {\n  a,\n  b,\n} from './ab.mjs'\n")).toBe(false);
+    expect(needsTsxImport("// import { x } from '../../src/lib/x';\n")).toBe(false);
+    expect(needsTsxImport("import { x } from '../../src/lib/y';\n")).toBe(true);
+    expect(needsTsxImport("import { x } from '../../src/lib/y'\n")).toBe(true);
+    expect(needsTsxImport("import fs from 'node:fs'\nimport { x } from './y'\n")).toBe(true);
+    expect(needsTsxImport("import data from './data.json'\nimport { x } from './y'\n")).toBe(true);
+    expect(needsTsxImport("import {\n  a,\n  b,\n} from './ab'\n")).toBe(true);
+    expect(needsTsxImport("import { x } from '@/lib/x'\n")).toBe(true);
+    expect(needsTsxImport("import './side-effect'\n")).toBe(true);
+    expect(needsTsxImport("export { x } from './y'\n")).toBe(true);
+    expect(needsTsxImport("import { x } from './x.tsx'\n")).toBe(true);
+    const read = (p: string) => ({
+      'scripts/eval/json.mts': "import data from './data.json'\nimport { y } from './y.mjs'\n",
+      'scripts/eval/nosemi.mts': "import fs from 'node:fs'\nimport { y } from './y'\n",
+    }[p] ?? null);
+    expect(docCliIssues({ 'docs/a.md': ['Run `node scripts/eval/json.mts`'] }, read)).toEqual([]);
+    expect(docCliIssues({ 'docs/a.md': ['Run `node scripts/eval/nosemi.mts`'] }, read)).toHaveLength(1);
+  });
+
+  it('enforcement wiring: pre-push hook, CI verify workflow, and adversarial reviewer agent stay wired', () => {
+    const prePush = readFileSync(join(process.cwd(), '.githooks/pre-push'), 'utf8');
+    const ci = readFileSync(join(process.cwd(), '.github/workflows/decision-chain.yml'), 'utf8');
+    const agent = readFileSync(join(process.cwd(), '.claude/agents/adversarial-reviewer.md'), 'utf8');
+    expect(prePush).toContain('node scripts/self-check.mjs --self-test && node scripts/self-check.mjs --traps-only --committed');
+    expect(ci).toContain('node scripts/self-check.mjs --self-test');
+    expect(ci).toContain('node scripts/self-check.mjs --traps-only --committed --base HEAD^1');
+    expect(agent).toContain('name: adversarial-reviewer');
   });
 });
 

@@ -1,0 +1,1015 @@
+{
+  "model": {
+    "id": "open/deepseek-v4-pro",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "deepseek/deepseek-v4-pro-0813",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price_in_per_m": 0.1307,
+    "price_out_per_m": 4.4,
+    "price_source": "OpenRouter, 2026-12-06"
+  },
+  "variant": "facts",
+  "prompt_version": "incumbent-retention-v1",
+  "fingerprint": "29e47bd8571df6a5",
+  "summary": {
+    "system": "open/deepseek-v4-pro",
+    "variant": "facts",
+    "cases": 109,
+    "answered": 108,
+    "keep_rate": 0.6605504587155964,
+    "auc": 0.5681306306306306,
+    "auc_lo": 0.4496527777777778,
+    "auc_hi": 0.684931506849315,
+    "brier": 0.2405522935779814,
+    "brier_base": 0.2242235502062115,
+    "brier_skill": -0.0728234984984979,
+    "accuracy": 0.6422018348623854,
+    "cost_usd": null,
+    "p50_s": 16.907,
+    "fingerprint": "29e47bd8571df6a5"
+  },
+  "rows": [
+    {
+      "id": "1231ME18C0005",
+      "kept": true,
+      "p_keep": 0.9,
+      "reason": "The incumbent is a specialized regional nonprofit and the original full-and-open competition drew only one offer, indicating limited viable competitors for this rural housing technical assistance work.",
+      "ms": 13090,
+      "cost_usd": 0.0030925924000000005,
+      "ok": true
+    },
+    {
+      "id": "1305M319CNFFS0013",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "A.I.S., Inc. has deep specialized experience and incumbent infrastructure for the North Pacific Observer Program, and the small-business set-aside recompete strongly favors the proven incumbent despite competition.",
+      "ms": 24011,
+      "cost_usd": 0.005786699400000001,
+      "ok": true
+    },
+    {
+      "id": "15DDHQ18C00000009",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "The incumbent has five years of performance and cleared staff, but the 8(a) guard services requirement is price-sensitive and drew 10 offers at award, so retention is likely but not certain.",
+      "ms": 73368,
+      "cost_usd": 0.015225352900000001,
+      "ok": true
+    },
+    {
+      "id": "15M30019CA3700001",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "AAR has strong past performance and specialized aviation maintenance capabilities, but full and open competition with multiple prior offers creates meaningful recompete risk.",
+      "ms": 3526,
+      "cost_usd": 0.0018245206000000003,
+      "ok": true
+    },
+    {
+      "id": "1605JE20C0009",
+      "kept": false,
+      "p_keep": 0.9,
+      "reason": "MINACT is the long-term incumbent with strong past performance and DOL typically retains experienced Job Corps center operators, making retention likely.",
+      "ms": 65475,
+      "cost_usd": 0.014233653800000003,
+      "ok": true
+    },
+    {
+      "id": "1605JE22C0001",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has relevant performance experience and small business status, but the recompete is likely competitive with multiple qualified small business offerors, creating moderate uncertainty.",
+      "ms": 2330,
+      "cost_usd": 0.0015156057,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0013",
+      "kept": true,
+      "p_keep": 0.85,
+      "reason": "The incumbent is a specialized union operating a Job Corps center and the original full and open competition drew only one offer, suggesting limited competition and a strong incumbent advantage.",
+      "ms": 66512,
+      "cost_usd": 0.0150418161,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0016",
+      "kept": true,
+      "p_keep": 0.9,
+      "reason": "The incumbent was the only offeror under full and open competition for this specialized vocational training/apprenticeship requirement, making it highly likely it remains the only viable bidder and retains the work.",
+      "ms": 59081,
+      "cost_usd": 0.013480469600000001,
+      "ok": true
+    },
+    {
+      "id": "1630DC18C0037",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "Parsons has incumbent past performance and institutional knowledge, but the full-and-open recompete with multiple qualified bidders creates meaningful competition.",
+      "ms": 34346,
+      "cost_usd": 0.0116542082,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0003",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "Adams and Associates is the incumbent with specialized Job Corps experience and was the only offeror at award, giving it a strong advantage, though recompetes can attract other large operators.",
+      "ms": 17807,
+      "cost_usd": 0.0041710283,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0004",
+      "kept": false,
+      "p_keep": 0.75,
+      "reason": "The incumbent has specialized experience operating this Job Corps center and likely strong past performance, but full and open competition with multiple bidders introduces some risk of loss.",
+      "ms": 2597,
+      "cost_usd": 0.0014895978000000001,
+      "ok": true
+    },
+    {
+      "id": "1630J119C0006",
+      "kept": true,
+      "p_keep": 0.78,
+      "reason": "Adams and Associates is a highly experienced Job Corps operator with strong past performance and incumbency advantages, though full and open competition still leaves some risk of a switch.",
+      "ms": 18074,
+      "cost_usd": 0.006327159000000001,
+      "ok": true
+    },
+    {
+      "id": "1630J219C0001",
+      "kept": true,
+      "p_keep": 0.88,
+      "reason": "Management & Training Corporation is an experienced Job Corps operator with likely satisfactory past performance, making incumbent retention probable despite full and open competition.",
+      "ms": 13138,
+      "cost_usd": 0.004862438,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0001",
+      "kept": false,
+      "p_keep": 0.9,
+      "reason": "Incumbent Chugach has strong past performance and ANC small-business incumbency advantage, making retention likely.",
+      "ms": 74805,
+      "cost_usd": 0.013920513399999999,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0002",
+      "kept": false,
+      "p_keep": 0.85,
+      "reason": "Serrato has incumbent experience, qualified small-business status, and likely satisfactory past performance, giving it a strong advantage in this recompete.",
+      "ms": 78889,
+      "cost_usd": 0.013750960800000003,
+      "ok": true
+    },
+    {
+      "id": "1630J319C0003",
+      "kept": false,
+      "p_keep": 0.8,
+      "reason": "Adams and Associates is the incumbent operator with established local staff and past performance, giving it a strong but not certain advantage in a full-and-open recompete.",
+      "ms": 56531,
+      "cost_usd": 0.0113238161,
+      "ok": true
+    },
+    {
+      "id": "1630J519C0002",
+      "kept": false,
+      "p_keep": 0.55,
+      "reason": "The incumbent has operational experience and local knowledge advantages, but full and open competition with multiple qualified bidders makes retention uncertain.",
+      "ms": 4990,
+      "cost_usd": 0.0031604215,
+      "ok": true
+    },
+    {
+      "id": "1630J619C0001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent is an Alaska Native Corporation with established local presence and experience operating this Job Corps center, giving it a strong but not guaranteed advantage in a competitive 8(a) recompete.",
+      "ms": 2407,
+      "cost_usd": 0.0012842793000000003,
+      "ok": true
+    },
+    {
+      "id": "1630J619C0006",
+      "kept": false,
+      "p_keep": 0.8,
+      "reason": "The incumbent has established performance and local operations, giving it a strong advantage in the recompete, though full and open competition leaves some risk.",
+      "ms": 28226,
+      "cost_usd": 0.015105028300000002,
+      "ok": true
+    },
+    {
+      "id": "16PBGC20C0011",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "BAE has five years of relevant incumbent performance and institutional knowledge, but full and open recompetition with multiple offers creates some risk of loss.",
+      "ms": 22541,
+      "cost_usd": 0.0060486082000000005,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0012",
+      "kept": true,
+      "p_keep": 0.63,
+      "reason": "Incumbent G4S/Allied Universal has strong past performance and workforce continuity advantages, but full-and-open guard-service recompetes remain price-competitive.",
+      "ms": 48298,
+      "cost_usd": 0.0160675389,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0115",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "G4S/Allied Universal has a strong incumbency advantage and local workforce, but full-and-open recompete with price competition creates some risk.",
+      "ms": 33952,
+      "cost_usd": 0.010234968700000001,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0220",
+      "kept": true,
+      "p_keep": 0.75,
+      "reason": "Incumbent G4S/Allied Universal has a strong local guard presence and DOS local guard recompetes often favor incumbents, though full and open competition with multiple offers adds some risk.",
+      "ms": 8547,
+      "cost_usd": 0.0021891547000000003,
+      "ok": true
+    },
+    {
+      "id": "19AQMM18C0237",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "Incumbent has strong past performance and institutional knowledge, but the recompete is likely a competitive small business set-aside with multiple qualified offerors, so retention is probable but not certain.",
+      "ms": 6754,
+      "cost_usd": 0.0048069364,
+      "ok": true
+    },
+    {
+      "id": "2032H818C00021",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "As the incumbent on a full-and-open logistics services contract with only two prior offers, Amentum has strong past performance and incumbent advantage, but the competitive recompete still carries meaningful risk of loss.",
+      "ms": 1823,
+      "cost_usd": 0.0011045759,
+      "ok": true
+    },
+    {
+      "id": "20342821C00001",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "CliftonLarsonAllen has incumbent past performance and deep familiarity with HUD/FHA audit requirements, but full and open competition with multiple qualified bidders creates moderate recompete risk.",
+      "ms": 16349,
+      "cost_usd": 0.0039975547,
+      "ok": true
+    },
+    {
+      "id": "2082AA19C00001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent's established secure storage and drayage operations for the Denver Mint and performance record give it a strong advantage, though full-and-open recompetition introduces some price risk.",
+      "ms": 47397,
+      "cost_usd": 0.009404545000000002,
+      "ok": true
+    },
+    {
+      "id": "24322619C0007",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has strong past performance and continuity advantages, but the small-business set-aside and prior competition with seven offers make the recompete competitive.",
+      "ms": 9824,
+      "cost_usd": 0.0024130319000000003,
+      "ok": true
+    },
+    {
+      "id": "28321318C00060088",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has a five-year performance record and the original competition drew only one offer, indicating limited competition and a strong incumbency advantage, though janitorial recompetes can attract price-based challengers.",
+      "ms": 31323,
+      "cost_usd": 0.0193199669,
+      "ok": true
+    },
+    {
+      "id": "36C10G18C0106",
+      "kept": true,
+      "p_keep": 0.72,
+      "reason": "The incumbent has deep program knowledge and a qualified SDVOSB JV structure, giving it a strong but not certain advantage in a competitive recompete.",
+      "ms": 9838,
+      "cost_usd": 0.0056770915,
+      "ok": true
+    },
+    {
+      "id": "36C10G20C0004",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "Milliman has deep incumbent knowledge and specialized actuarial expertise for VA, and the original award drew only two offers under full and open competition, suggesting limited viable challengers.",
+      "ms": 1617,
+      "cost_usd": 0.0009820294,
+      "ok": true
+    },
+    {
+      "id": "36C24519C0074",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent small business has established performance and local knowledge, but the set-aside recompete with multiple prior offers creates meaningful competition.",
+      "ms": 2881,
+      "cost_usd": 0.0015557285,
+      "ok": true
+    },
+    {
+      "id": "47QFCA18C0040",
+      "kept": true,
+      "p_keep": 0.78,
+      "reason": "The incumbent has a strong advantage from existing facilities, staff, and past performance, and the original award drew only one offer, though the recompete could attract new small-business competitors.",
+      "ms": 72951,
+      "cost_usd": 0.015226354700000002,
+      "ok": true
+    },
+    {
+      "id": "47QFWA18C0008",
+      "kept": false,
+      "p_keep": 0.8,
+      "reason": "CAE USA has specialized knowledge of the F-16 MTT and established TSSC operations, giving it a strong incumbency advantage, though full-and-open recompete leaves some risk.",
+      "ms": 27042,
+      "cost_usd": 0.0084528818,
+      "ok": true
+    },
+    {
+      "id": "50310219C0091",
+      "kept": false,
+      "p_keep": 0.68,
+      "reason": "Infotrend has a strong incumbency advantage on this recurring SEC eDiscovery requirement, though the pilot scope and potential recompete changes add some uncertainty.",
+      "ms": 17852,
+      "cost_usd": 0.006554042300000001,
+      "ok": true
+    },
+    {
+      "id": "693JK419C500009",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong performance and corporate capability advantage in an 8(a) competitive recompete, but multiple qualified 8(a) offerors create meaningful uncertainty.",
+      "ms": 21355,
+      "cost_usd": 0.0042227389,
+      "ok": true
+    },
+    {
+      "id": "693KA818C00010",
+      "kept": true,
+      "p_keep": 0.68,
+      "reason": "The incumbent has past performance and SDVOSB set-aside eligibility advantages, but the follow-on is still likely to be competitively contested.",
+      "ms": 8759,
+      "cost_usd": 0.0036036459000000002,
+      "ok": true
+    },
+    {
+      "id": "697DCK18C00026",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has a strong advantage from trained personnel and past performance, but full and open competition with multiple offers creates moderate recompete risk.",
+      "ms": 28893,
+      "cost_usd": 0.006222604600000001,
+      "ok": true
+    },
+    {
+      "id": "70B03C20C00000007",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent's past performance and local presence give it an advantage, but the follow-on 8(a) set-aside is likely to be competitive with multiple qualified bidders.",
+      "ms": 10104,
+      "cost_usd": 0.0053600301000000005,
+      "ok": true
+    },
+    {
+      "id": "70CTD018C00000001",
+      "kept": true,
+      "p_keep": 0.78,
+      "reason": "U.S. Bancorp has incumbent infrastructure and performance on this specialized I-901 fee processing contract, giving it a strong advantage in a full-and-open recompete despite competition.",
+      "ms": 15584,
+      "cost_usd": 0.0051759705,
+      "ok": true
+    },
+    {
+      "id": "70FA2019C00000001",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has established past performance and trained staff at the CDP site, but the follow-on will likely be recompeted among 8(a) firms with strong competition.",
+      "ms": 18799,
+      "cost_usd": 0.008098224,
+      "ok": true
+    },
+    {
+      "id": "70LGLY18CGLB00003",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has six years of satisfactory performance and an incumbent workforce advantage, but the follow-on is likely to be competed as an 8(a) or small business set-aside with multiple qualified bidders, creating meaningful competition.",
+      "ms": 2756,
+      "cost_usd": 0.0017910197,
+      "ok": true
+    },
+    {
+      "id": "70LGLY20CGLB00002",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has established performance and local staffing, but the 8(a) set-aside with many qualified competitors creates moderate recompete risk.",
+      "ms": 13744,
+      "cost_usd": 0.0066446994000000014,
+      "ok": true
+    },
+    {
+      "id": "70RHAD18C00000003",
+      "kept": true,
+      "p_keep": 0.9,
+      "reason": "Amentum, PAE's corporate parent, has incumbent laboratory staffing in place and likely retained the BioWatch recompete, though full-and-open competition creates some risk.",
+      "ms": 9135,
+      "cost_usd": 0.0059128186000000004,
+      "ok": true
+    },
+    {
+      "id": "70Z02320CM0200600",
+      "kept": true,
+      "p_keep": 0.85,
+      "reason": "The incumbent is a specialized 8A contractor that was the sole offeror at award, and the niche compliance inspection work gives it a strong continuity advantage, though a recompete could draw new bidders.",
+      "ms": 41587,
+      "cost_usd": 0.008555083599999999,
+      "ok": true
+    },
+    {
+      "id": "75A50119C00079",
+      "kept": true,
+      "p_keep": 0.72,
+      "reason": "Deloitte is a large, deeply embedded incumbent with relevant HHS/BARDA experience, and the original award drew only one offer, suggesting strong positioning for the follow-on despite full and open competition.",
+      "ms": 5631,
+      "cost_usd": 0.0020744064,
+      "ok": true
+    },
+    {
+      "id": "75D30119C05226",
+      "kept": true,
+      "p_keep": 0.9,
+      "reason": "ORAU has decades of specialized experience as the incumbent for NIOSH dose reconstruction and faces limited competition for this highly technical work.",
+      "ms": 7079,
+      "cost_usd": 0.0026625687,
+      "ok": true
+    },
+    {
+      "id": "75D30122C14933",
+      "kept": true,
+      "p_keep": 0.9,
+      "reason": "Ginkgo Bioworks has established specialized airport genomic testing infrastructure and was the only offeror at award, giving it a strong incumbent advantage for the follow-on.",
+      "ms": 5245,
+      "cost_usd": 0.0041867978,
+      "ok": true
+    },
+    {
+      "id": "75FCMC18C0036",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "The incumbent has relevant experience and a strong past performance record, but the follow-on will likely be recompeted among 8(a) or full-and-open competitors, creating moderate uncertainty.",
+      "ms": 2394,
+      "cost_usd": 0.0020274434000000004,
+      "ok": true
+    },
+    {
+      "id": "75FCMC18C0055",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "Incumbent has specialized knowledge and likely satisfactory performance, but the recompete is competitive among 8(a) firms, giving a moderate-to-high probability of retention.",
+      "ms": 5747,
+      "cost_usd": 0.0047365364,
+      "ok": true
+    },
+    {
+      "id": "75FCMC20C0001",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "Incumbent has relevant past performance and institutional knowledge, but the original competition drew 10 offers and the follow-on may be recompeted, creating moderate risk.",
+      "ms": 94638,
+      "cost_usd": 0.022843757200000002,
+      "ok": true
+    },
+    {
+      "id": "75H71119C00001",
+      "kept": true,
+      "p_keep": 0.62,
+      "reason": "Incumbent Oklahoma State University has local emergency medicine staffing presence and performance advantage, but full and open competition with multiple prior offers makes retention uncertain.",
+      "ms": 18839,
+      "cost_usd": 0.0060168933,
+      "ok": true
+    },
+    {
+      "id": "75N90019C00009",
+      "kept": true,
+      "p_keep": 0.75,
+      "reason": "The incumbent is a specialized small business with five years of performance and the follow-on is likely a small-business set-aside, giving it a strong continuity advantage, though recompete competition still poses some risk.",
+      "ms": 27025,
+      "cost_usd": 0.0066352459,
+      "ok": true
+    },
+    {
+      "id": "75N91019C00001",
+      "kept": true,
+      "p_keep": 0.75,
+      "reason": "Westat has strong incumbent advantage and specialized NIH epidemiology support experience, though full and open recompete could attract other qualified bidders.",
+      "ms": 8738,
+      "cost_usd": 0.0016453838000000003,
+      "ok": true
+    },
+    {
+      "id": "75N91019C00008",
+      "kept": true,
+      "p_keep": 0.85,
+      "reason": "The incumbent has deep specialized knowledge of NCI CIRB operations and was the only offeror at the original full-and-open award, indicating limited competitive pressure and strong incumbency advantage.",
+      "ms": 2015,
+      "cost_usd": 0.0014001601000000002,
+      "ok": true
+    },
+    {
+      "id": "75N93018C00014",
+      "kept": true,
+      "p_keep": 0.82,
+      "reason": "Charles River Laboratories is a dominant vivarium management provider with strong incumbent advantage and specialized expertise for NIAID animal care facilities, making retention likely despite full and open recompetition.",
+      "ms": 12062,
+      "cost_usd": 0.0027435985,
+      "ok": true
+    },
+    {
+      "id": "75N94019C00013",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "Leidos is a large incumbent with relevant agile development experience and institutional knowledge, but the full and open recompete may attract strong competitors, making retention likely but not certain.",
+      "ms": 5027,
+      "cost_usd": 0.0014308301,
+      "ok": true
+    },
+    {
+      "id": "75N95019C00023",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent's five years of relevant NIH conference support experience and institutional knowledge give it a strong advantage, though the competitive 8(a) recompete field creates some risk.",
+      "ms": 30887,
+      "cost_usd": 0.0101165608,
+      "ok": true
+    },
+    {
+      "id": "75N96018C00006",
+      "kept": true,
+      "p_keep": 0.85,
+      "reason": "The prior full and open competition drew only one offer, indicating highly specialized requirements and weak competition, making the incumbent likely to retain the work.",
+      "ms": 9752,
+      "cost_usd": 0.0018069213000000003,
+      "ok": true
+    },
+    {
+      "id": "75Q80119C00006",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has strong domain expertise and past performance, but full and open competition with seven prior offers indicates a competitive recompete, giving a moderate-to-high probability of retention.",
+      "ms": 2336,
+      "cost_usd": 0.0013178671000000002,
+      "ok": true
+    },
+    {
+      "id": "80AFRC18C0024",
+      "kept": false,
+      "p_keep": 0.9,
+      "reason": "The incumbent has performed the work for five years and the follow-on is likely a similar SDVOSB set-aside, giving it a strong incumbency advantage.",
+      "ms": 39436,
+      "cost_usd": 0.0158765529,
+      "ok": true
+    },
+    {
+      "id": "80GSFC17C0015",
+      "kept": false,
+      "p_keep": 0.98,
+      "reason": "Axient LLC is the incumbent small business with strong relevant past performance, and the follow-on SMAS III contract was awarded to Axient, making retention nearly certain.",
+      "ms": 19346,
+      "cost_usd": 0.008166925600000001,
+      "ok": true
+    },
+    {
+      "id": "80JSC019C0007",
+      "kept": false,
+      "p_keep": 0.95,
+      "reason": "Praetorian Standard, Inc. is the incumbent SDVOSB with strong past performance and likely retained the JSC protective services work under the follow-on PSC III.",
+      "ms": 16907,
+      "cost_usd": 0.0081716301,
+      "ok": true
+    },
+    {
+      "id": "89233119CNA000072",
+      "kept": false,
+      "p_keep": 0.78,
+      "reason": "Incumbent King Aerospace has specialized experience, cleared personnel, and established performance on NNSA OST aircraft maintenance, giving it a strong advantage in the full-and-open recompete.",
+      "ms": 16919,
+      "cost_usd": 0.0063402283,
+      "ok": true
+    },
+    {
+      "id": "89243118CSC000013",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "The incumbent has a strong advantage from its cleared workforce and past performance on this small-business set-aside security services contract, though recompete competition still poses some risk.",
+      "ms": 28491,
+      "cost_usd": 0.0103551626,
+      "ok": true
+    },
+    {
+      "id": "91990019C0043",
+      "kept": true,
+      "p_keep": 0.88,
+      "reason": "ETS has deep NAEP-specific expertise and long incumbency, and the specialized planning/coordination work had only two offers at award, making incumbent retention highly likely.",
+      "ms": 18792,
+      "cost_usd": 0.0077096301,
+      "ok": true
+    },
+    {
+      "id": "91990019C0045",
+      "kept": true,
+      "p_keep": 0.95,
+      "reason": "ETS has decades of specialized NAEP design, analysis, and reporting experience and infrastructure, and the highly specialized work drew only two offers, making incumbent retention very likely.",
+      "ms": 16865,
+      "cost_usd": 0.006319230100000001,
+      "ok": true
+    },
+    {
+      "id": "91990019C0046",
+      "kept": true,
+      "p_keep": 0.85,
+      "reason": "ETS has deep incumbent advantage and specialized NAEP psychometric expertise, and the prior competition drew only two offers, making retention likely.",
+      "ms": 20547,
+      "cost_usd": 0.0089719073,
+      "ok": true
+    },
+    {
+      "id": "91990019C0048",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "Westat has deep incumbent experience and the specialized NAEP support work has limited competition, making retention likely.",
+      "ms": 12112,
+      "cost_usd": 0.0057103748,
+      "ok": true
+    },
+    {
+      "id": "91990019C0049",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "Pearson's long-standing incumbent role, specialized scoring and distribution infrastructure, and strong past performance give it a significant advantage in the recompete, though full and open competition introduces some risk.",
+      "ms": 5598,
+      "cost_usd": 0.0041944653,
+      "ok": true
+    },
+    {
+      "id": "91990019C0051",
+      "kept": true,
+      "p_keep": 0.9,
+      "reason": "ETS has deep NAEP platform experience and high switching costs make incumbent retention very likely.",
+      "ms": 36349,
+      "cost_usd": 0.0101425687,
+      "ok": true
+    },
+    {
+      "id": "95332A20C0002",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "The incumbent has performed this specialized health care administration work for several years, and the original award drew only one offer, indicating limited competition and a strong incumbent advantage for the follow-on.",
+      "ms": 3216,
+      "cost_usd": 0.0013930592000000002,
+      "ok": true
+    },
+    {
+      "id": "FA255019CA012",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "Incumbent has strong past performance and an established cleared workforce, but the 8(a) recompete will attract multiple qualified competitors, making retention likely but not certain.",
+      "ms": 4075,
+      "cost_usd": 0.0026429644000000004,
+      "ok": true
+    },
+    {
+      "id": "FA300218C0003",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent V2X has strong past performance and corporate capabilities in base operations support, but full and open competition with multiple capable bidders introduces moderate recompete risk.",
+      "ms": 4172,
+      "cost_usd": 0.0026179145000000004,
+      "ok": true
+    },
+    {
+      "id": "FA461018C0001",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has six years of relevant past performance and incumbent advantage, though the small business set-aside and prior competition create some risk.",
+      "ms": 16292,
+      "cost_usd": 0.004761238,
+      "ok": true
+    },
+    {
+      "id": "FA481417C0002",
+      "kept": false,
+      "p_keep": 0.8,
+      "reason": "Akima has long-term incumbent performance on this small business set-aside contract with limited competition, giving it a strong advantage for the follow-on.",
+      "ms": 20184,
+      "cost_usd": 0.009421360800000002,
+      "ok": true
+    },
+    {
+      "id": "FA489019CA004",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has five years of satisfactory performance and an established workforce, and the follow-on is likely a similar 8(a)/small-business set-aside, giving Red River a strong but not certain advantage.",
+      "ms": 60432,
+      "cost_usd": 0.01094228,
+      "ok": true
+    },
+    {
+      "id": "FA489019CA005",
+      "kept": true,
+      "p_keep": 0.73,
+      "reason": "Incumbent RiverTech LLC (Akima ANC small business) has strong past performance and incumbent capture, but the small-business set-aside recompete still faces price and technical competition.",
+      "ms": 46680,
+      "cost_usd": 0.008159562600000001,
+      "ok": true
+    },
+    {
+      "id": "FA820120C0005",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has established past performance and workforce in place, and the follow-on is likely a small-business set-aside, but recompetes remain competitive.",
+      "ms": 11369,
+      "cost_usd": 0.0082950477,
+      "ok": true
+    },
+    {
+      "id": "FA860119CA033",
+      "kept": false,
+      "p_keep": 0.65,
+      "reason": "The incumbent has strong institutional knowledge and past performance, but the recompete is likely to be competitive with multiple small business offerors, giving a moderate-to-high probability of retention.",
+      "ms": 4967,
+      "cost_usd": 0.0031375066,
+      "ok": true
+    },
+    {
+      "id": "H9223919C0002",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has relevant past performance and the follow-on is likely an 8(a) set-aside, but multiple qualified 8(a) competitors could win.",
+      "ms": 24430,
+      "cost_usd": 0.0035993766000000003,
+      "ok": true
+    },
+    {
+      "id": "H9223919C0004",
+      "kept": false,
+      "p_keep": 0.7,
+      "reason": "The incumbent has five years of relevant past performance and likely strong relationships, but the SDVOSB set-aside and prior competition with eight offers suggest a competitive recompete with a meaningful chance of loss.",
+      "ms": 2453,
+      "cost_usd": 0.0015722829000000002,
+      "ok": true
+    },
+    {
+      "id": "H9821019C0004",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "As the incumbent on a competitive SDVOSB set-aside with strong past performance, A-TEAM Solutions has an advantage, but the large number of prior offers and potential for new SDVOSB competitors make retention uncertain.",
+      "ms": 1707,
+      "cost_usd": 0.001431875,
+      "ok": true
+    },
+    {
+      "id": "HDEC0821C0040",
+      "kept": false,
+      "p_keep": 0.62,
+      "reason": "Incumbent's past performance and existing workforce give it an edge, but the SDVOSB set-aside and prior competition with eight offers suggest a competitive recompete.",
+      "ms": 53146,
+      "cost_usd": 0.0073208617,
+      "ok": true
+    },
+    {
+      "id": "HDTRA117C0027",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "SAIC's deep institutional knowledge, cleared workforce, and long performance on this full-and-open DTRA advisory contract give it a strong incumbent advantage, though recompete competition introduces some risk.",
+      "ms": 79167,
+      "cost_usd": 0.0127878398,
+      "ok": true
+    },
+    {
+      "id": "HDTRA117C0039",
+      "kept": true,
+      "p_keep": 0.68,
+      "reason": "The incumbent K2 Group is an SDVOSB with six years of performance and the follow-on is likely set aside for SDVOSB, giving it a strong but not certain advantage in a competitive recompete.",
+      "ms": 8742,
+      "cost_usd": 0.0026885766,
+      "ok": true
+    },
+    {
+      "id": "HE125419C1006",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "The incumbent has a strong advantage from established local operations and performance, but full and open competition and price sensitivity create some risk of loss.",
+      "ms": 9083,
+      "cost_usd": 0.0042768452,
+      "ok": true
+    },
+    {
+      "id": "HHSF223201710133C",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "The incumbent has specialized on-site animal care and veterinary staff, strong past performance at NCTR, and the small-business set-aside limits qualified competitors, making retention likely.",
+      "ms": 26476,
+      "cost_usd": 0.0077510599,
+      "ok": true
+    },
+    {
+      "id": "HHSM500201700044C",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has strong past performance and incumbency advantage, but the recompete is competitive under an 8(a) set-aside with multiple prior offers, reducing certainty.",
+      "ms": 2985,
+      "cost_usd": 0.0013873522,
+      "ok": true
+    },
+    {
+      "id": "HHSN261201800001C",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "Westat has deep, specialized expertise and a long-standing relationship with NCI for occupational and environmental cancer studies, making it highly likely to win the follow-on despite full and open competition.",
+      "ms": 7076,
+      "cost_usd": 0.0035692301,
+      "ok": true
+    },
+    {
+      "id": "HHSN272201800009C",
+      "kept": false,
+      "p_keep": 0.85,
+      "reason": "The highly specialized nonhuman primate breeding and maintenance work, the incumbent's established infrastructure, and the fact that only one offer was received at award make Charles River Laboratories very likely to retain the follow-on contract.",
+      "ms": 9511,
+      "cost_usd": 0.0046030125,
+      "ok": true
+    },
+    {
+      "id": "HQ014718C0012",
+      "kept": false,
+      "p_keep": null,
+      "ms": 0,
+      "cost_usd": null,
+      "ok": false,
+      "error": "This operation was aborted"
+    },
+    {
+      "id": "HQ042320C0002",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has deep system-specific knowledge and past performance on this small business set-aside IT maintenance contract, giving it a strong but not guaranteed advantage in the recompete.",
+      "ms": 38350,
+      "cost_usd": 0.0070556854,
+      "ok": true
+    },
+    {
+      "id": "HQ072721C0006",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "The incumbent was the only offeror under a small business set-aside and has specialized manufacturing sustainment experience, giving it a strong advantage for the follow-on.",
+      "ms": 19585,
+      "cost_usd": 0.0048594319,
+      "ok": true
+    },
+    {
+      "id": "HR001118C0151",
+      "kept": false,
+      "p_keep": 0.78,
+      "reason": "The incumbent has an established workforce and security clearances, and Chenega's corporate family often retains such services, though 8(a) recompetes draw multiple qualified bidders.",
+      "ms": 41678,
+      "cost_usd": 0.0089207626,
+      "ok": true
+    },
+    {
+      "id": "HR001118C0152",
+      "kept": true,
+      "p_keep": 0.35,
+      "reason": "Recompetes for audit readiness support services with 13 prior offers and full and open competition give the incumbent only a modest advantage, and the 8A set-aside may not apply again.",
+      "ms": 7152,
+      "cost_usd": 0.0014326161,
+      "ok": true
+    },
+    {
+      "id": "HSCG2317CP1C006",
+      "kept": false,
+      "p_keep": 0.6,
+      "reason": "The incumbent likely benefits from past performance and an established workforce, but the large, competitive small-business recompete with many potential bidders introduces significant uncertainty.",
+      "ms": 10223,
+      "cost_usd": 0.004539582,
+      "ok": true
+    },
+    {
+      "id": "HTC71120CC002",
+      "kept": true,
+      "p_keep": 0.65,
+      "reason": "The incumbent has established local operations and strong past performance, but the full and open recompete is likely to attract multiple qualified bidders, creating moderate uncertainty.",
+      "ms": 36041,
+      "cost_usd": 0.0082527468,
+      "ok": true
+    },
+    {
+      "id": "N0018919CZ065",
+      "kept": true,
+      "p_keep": 0.6,
+      "reason": "Incumbent Serco has established performance and staff, but full and open competition with many potential bidders makes retention uncertain.",
+      "ms": 19667,
+      "cost_usd": 0.0029559303000000004,
+      "ok": true
+    },
+    {
+      "id": "N0042118C0010",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "Peraton is a large incumbent with deep program knowledge and strong past performance on this NAVAIR engineering support contract, giving it a significant advantage in the full and open recompete despite competition.",
+      "ms": 2180,
+      "cost_usd": 0.0011790275999999998,
+      "ok": true
+    },
+    {
+      "id": "N4215821CS001",
+      "kept": true,
+      "p_keep": 0.68,
+      "reason": "The incumbent has strong past performance and an established workforce for this specialized submarine preservation work, but full and open competition with multiple offers creates meaningful recompete risk.",
+      "ms": 14084,
+      "cost_usd": 0.0030562161000000005,
+      "ok": true
+    },
+    {
+      "id": "SP330018C5001",
+      "kept": true,
+      "p_keep": 0.68,
+      "reason": "The incumbent has relevant past performance and corporate capabilities, but full-and-open competition with multiple prior offers creates moderate recompete risk.",
+      "ms": 12229,
+      "cost_usd": 0.0038346240000000005,
+      "ok": true
+    },
+    {
+      "id": "SPE60320C5002",
+      "kept": true,
+      "p_keep": 0.93,
+      "reason": "The incumbent owns/operates the OCONUS COCO storage facility and was the only offeror at award, making retention highly likely.",
+      "ms": 27425,
+      "cost_usd": 0.007463055600000001,
+      "ok": true
+    },
+    {
+      "id": "W52P1J19C5009",
+      "kept": true,
+      "p_keep": 0.7,
+      "reason": "The incumbent has strong past performance and an established workforce, but full and open competition with multiple bidders introduces some recompete risk.",
+      "ms": 20749,
+      "cost_usd": 0.0038983152,
+      "ok": true
+    },
+    {
+      "id": "W56KGY18C0008",
+      "kept": false,
+      "p_keep": 0.72,
+      "reason": "The incumbent has strong relevant past performance and the follow-on is likely a small-business set-aside, but the original competition drew five offers, so some recompete risk remains.",
+      "ms": 18262,
+      "cost_usd": 0.0055634757,
+      "ok": true
+    },
+    {
+      "id": "W81XWH18C0337",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "The Henry M. Jackson Foundation is a specialized military medical research nonprofit with deep ties to Army medical research and strong past performance on this reference lab support work, giving it a substantial incumbency advantage despite full and open competition.",
+      "ms": 18029,
+      "cost_usd": 0.005504315200000001,
+      "ok": true
+    },
+    {
+      "id": "W900KK19C0017",
+      "kept": true,
+      "p_keep": 0,
+      "reason": "The follow-on SOF TEAMS IV contract was awarded to CymSTAR LLC, not the incumbent Nova Technologies.",
+      "ms": 79880,
+      "cost_usd": 0.04267272810000001,
+      "ok": true
+    },
+    {
+      "id": "W911S720C0003",
+      "kept": true,
+      "p_keep": 0.72,
+      "reason": "The incumbent has strong performance and site knowledge advantages for this full-and-open facilities O&M recompete, though the small competitive field and lack of set-aside create some risk of a lower-priced challenger.",
+      "ms": 3604,
+      "cost_usd": 0.0012069091000000002,
+      "ok": true
+    },
+    {
+      "id": "W911SD19C0004",
+      "kept": true,
+      "p_keep": 0.8,
+      "reason": "The incumbent has local presence and performance advantage, and the original award drew only one offer, suggesting limited competition for this West Point refuse/recycling requirement.",
+      "ms": 23857,
+      "cost_usd": 0.005889424,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-15T11:06:13.174Z"
+}

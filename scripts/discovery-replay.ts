@@ -25,6 +25,7 @@ import { applyForecastFilters } from '@/lib/opportunities/map-data';
 import { resolveQueryIntent, setAsideOrExpr, pscToNaicsCodes } from '@/lib/search/query-intent';
 import { termOfArtNaicsCodes } from '@/lib/market/sector-expansions';
 import { findOpportunities } from '@/lib/opportunities/find-opportunities';
+import { withoutDemandLogging } from '@/lib/coverage/log-gap';
 import { rankSearchResults } from '@/lib/mi-dashboard/search';
 import { resolveBuyerIdentity, pipeNeedles } from '@/lib/opportunities/market-interpretation';
 import {
@@ -326,7 +327,7 @@ async function mapsForecastReplay() {
     const plan: DiscoveryPlan = buildDiscoveryPlan(f.input, MCP_POLICY, ctx);
     let H: any = {};
     if (f.input.query) {
-      try { const mcp: any = await findOpportunities({ query: f.input.query, agency: f.input.agency || undefined } as any); H = mcp.horizons || {}; }
+      try { const mcp: any = await withoutDemandLogging(() => findOpportunities({ query: f.input.query, agency: f.input.agency || undefined } as any)); H = mcp.horizons || {}; }
       catch (e) { console.error(`mcp_old failed for ${f.label}: ${(e as Error).message}`); }
     } else if (f.input.agency) {
       // find_opportunities requires a query, so measure MCP's agency path directly: the same

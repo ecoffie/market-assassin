@@ -354,7 +354,11 @@ export async function runResearchLoop(a: {
    * Harness v2 (src/lib/ask-mindy/harness, ASK_MINDY_HARNESS, preview + allowlist only). When the model answers with no
    * tool call, the harness may send it back (a continuation, the final step or a claim fix). Absent = unchanged loop.
    */
-  harness?: { onAnswer(answer: string, calls: Array<{ tool: string; result_excerpt: string; is_error?: boolean; args?: unknown }>): string | null };
+  harness?: {
+    onAnswer(answer: string, calls: Array<{ tool: string; result_excerpt: string; is_error?: boolean; args?: unknown }>): string | null;
+    /** A header shown in front of a large tool result (harness feature `digest`); the raw result stays the evidence. */
+    digest?(tool: string, content: string): string | null;
+  };
 }): Promise<LoopResult> {
   const now = a.now ?? Date.now;
   const t0 = now();
@@ -466,7 +470,8 @@ export async function runResearchLoop(a: {
       calls += run.length;
       if (a.reportTool && run.some((c) => c.name === a.reportTool)) reportDone = true;
       const blocks: Array<Record<string, unknown>> = results.map((r) => {
-        const f = fullResult(r.content);
+        const head = !r.isError && a.harness?.digest ? a.harness.digest(run.find((c) => c.id === r.id)?.name ?? '', r.content) : null;
+        const f = fullResult(head ? `${head}\n${r.content}` : r.content);
         if (f.cut) resultsCut.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', chars: f.cut });
         // A failed call is never evidence: its text must not ground a figure or a contact (review of #3353).
         if (!r.isError) evidence.push(r.content);

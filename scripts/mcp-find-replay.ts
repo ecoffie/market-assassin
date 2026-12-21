@@ -10,6 +10,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import { findOpportunities } from '@/lib/opportunities/find-opportunities';
+import { withoutDemandLogging } from '@/lib/coverage/log-gap';
 import { MCP_FIXTURES, normalizeFindResult } from '@/lib/discovery/replay-fixtures';
 
 export { MCP_FIXTURES };
@@ -25,7 +26,8 @@ export { MCP_FIXTURES };
     // than recorded as behaviour. A failure that persists is kept and reported as unavailable.
     let res: any = null;
     for (let attempt = 0; attempt < 3; attempt++) {
-      try { res = normalizeFindResult(await findOpportunities(f.input)); }
+      // Replay traffic is not customer demand: it never reaches the coverage gap log (gap-rate, fill-rate, backlog).
+      try { res = normalizeFindResult(await withoutDemandLogging(() => findOpportunities(f.input))); }
       catch (e) { res = { thrown: (e as Error).message }; }
       const failed = res.thrown || Object.values(res.horizons || {}).some((h: any) => h.error === 'query_failed');
       if (!failed) break;

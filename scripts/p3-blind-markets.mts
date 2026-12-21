@@ -3,6 +3,8 @@
  * Prints precision/recall vs named SOCOM IT PIIDs + blind markets.
  */
 import { findOpportunities } from '../src/lib/opportunities/find-opportunities';
+// Script traffic is not customer demand: it never reaches the coverage gap log.
+import { withoutDemandLogging } from '../src/lib/coverage/log-gap';
 
 const NAMED = ['H9241524F0002', 'H9223922F0028', 'H9241524F0028', 'H9241522F0062'];
 
@@ -12,7 +14,7 @@ function stripPiid(p: string) {
 
 async function run(label: string, query: string, agency: string) {
   const t0 = Date.now();
-  const r = await findOpportunities({ query, agency, limit_per_horizon: 25 });
+  const r = await withoutDemandLogging(() => findOpportunities({ query, agency, limit_per_horizon: 25 }));
   const ms = Date.now() - t0;
   const back = r.horizons.coming_back;
   const piids = back.items.map((i) => stripPiid(String(i.piid || '')));
