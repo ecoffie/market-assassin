@@ -22,11 +22,13 @@ import {
   type LotDeadline,
 } from '@/lib/sam/notice-identity';
 import {
+  classifyDescriptionHit,
   deriveSolicitationStatus,
   extractAmendmentLabel,
   isNoticeUuid,
   normalizeNoticeUuid,
   resolveCanonicalSolicitation,
+  resolveSolicitation,
   selectCanonicalVersion,
   type CanonicalSolicitation,
   type SolicitationStatus,
@@ -44,6 +46,8 @@ export type AwardStatus = 'AWARD_KNOWN' | 'AWARD_NOT_ESTABLISHED';
 export type WhyMatched =
   | 'user_pursuit'
   | 'exact_identifier'
+  /** The notice only MENTIONS the queried id (e.g. "previously provided by Notice ID X"). Never identity. */
+  | 'description_mention'
   | 'exact_title'
   | 'program_acronym'
   | 'buyer_capability_date'
@@ -253,7 +257,7 @@ function identifiersFor(query: string, row: LookupRow, extra: string[] = []): st
   add(row.notice_id);
   for (const x of extra) add(x);
   const rfp = row.description?.match(/\bN\d{5,}[A-Z0-9]*\b/i);
-  if (rfp) add(rfp[0]);
+  if (rfp && classifyDescriptionHit(row, rfp[0]) === 'alias') add(rfp[0]);
   return out.filter((id) => id !== query || extractIdentifierTokens(query).length > 0 || isNoticeUuid(query));
 }
 
@@ -347,6 +351,7 @@ export function whyMatchedFor(
 export function rankScore(why: WhyMatched[], posted: string | null, now: Date, buyerOrg = false): number {
   let score = 0;
   if (why.includes('exact_identifier')) score += 800;
+  if (why.includes('description_mention')) score += 100;
   if (why.includes('exact_title') || why.includes('program_acronym')) score += 600;
   if (why.includes('filename')) score += 550;
   if (why.includes('buyer_capability_date')) score += 400;
@@ -457,6 +462,7 @@ const HOST_RULES = [
   'After the user confirms ("yes, that\'s the one"), call lookup_solicitation with confirm_notice_id.',
   'Offer at most ONE next_prompt. Wait. Do not invent awards, debrief timing, or a post-award checklist. Do not auto-call paid tools.',
   'No web search for facts already returned.',
+  'why_matched description_mention means the notice only MENTIONS the id the user gave (it cites another notice). Never present it as that solicitation, and never read its documents as the cited notice\'s.',
   'If an item has newer_version, it is an OLDER version: say newer_version_note plainly, never present its response_deadline as current, and offer to show the latest (lookup_solicitation with confirm_notice_id = newer_version.notice_id).',
 ];
 
@@ -596,6 +602,67 @@ function fromCanonical(c: CanonicalSolicitation, extra?: Partial<LookupRow>): Lo
   return { ...c.notice, ...extra };
 }
 
+/**
+ * Known id found only in other notices' text, or claimed as an alias by more than one solicitation.
+ * Candidates, one per solicitation number — never RESOLVED, never merged.
+ */
+async function mentionCandidates(
+  sb: LookupDb,
+  query: string,
+  token: string,
+  candidates: CanonicalSolicitation[],
+  now: Date,
+  t0: number,
+): Promise<LookupSolicitationResult> {
+  const enriched = await fetchByNoticeIds(sb, candidates.map((c) => c.notice.notice_id));
+  const byId = new Map(enriched.map((r) => [r.notice_id, r]));
+  const items = candidates.map((c) => {
+    const mention = c.matched_by === 'description_mention';
+    const item = toItem(
+      byId.get(c.notice.notice_id) ?? fromCanonical(c),
+      'MATCHED_CANDIDATE',
+      mention ? ['description_mention'] : ['exact_identifier'],
+      'sam_opportunities',
+      c.identifiers,
+      mention ? '' : token,
+      now,
+      c.version_count,
+      {
+        deadline_conflict: c.deadline_conflict,
+        deadline_conflict_reasons: c.deadline_conflict_reasons,
+        lot_deadlines: c.lot_deadlines,
+      },
+    );
+    item.status = c.status;
+    item.latest_amendment = c.amendment;
+    item.response_deadline = c.response_deadline;
+    item.not_biddable = c.status !== 'open';
+    return item;
+  });
+  const allMentions = candidates.every((c) => c.matched_by === 'description_mention');
+  const total = candidates.reduce((n, c) => n + c.version_count, 0);
+  return {
+    intent: 'KNOWN_ID',
+    query,
+    items,
+    next_prompt: allMentions
+      ? `${token} isn't stored as its own notice in Mindy. ${items.length === 1 ? 'This notice mentions' : 'These notices mention'} it. Want me to look at one of them?`
+      : 'More than one solicitation uses this number. Which one do you mean?',
+    host_rules: HOST_RULES,
+    _meta: {
+      grounded: true,
+      candidate_count: items.length,
+      collapsed_count: items.length,
+      history_matches: 0,
+      corpus_matches: total,
+      rows_before_collapse: total,
+      db_ms: Date.now() - t0,
+      sow_text_used: false,
+      external_api: false,
+    },
+  };
+}
+
 export async function lookupSolicitation(
   input: LookupSolicitationInput,
 ): Promise<LookupSolicitationResult> {
@@ -631,7 +698,11 @@ export async function lookupSolicitation(
   const confirm = String(input.confirm_notice_id || '').trim();
   const knownQuery = confirm || extractIdentifierTokens(query)[0] || '';
   if (confirm || intent === 'KNOWN_ID' || knownQuery) {
-    let resolved = await resolveCanonicalSolicitation(confirm || knownQuery || query, { client: sb, now });
+    const resolution = await resolveSolicitation(confirm || knownQuery || query, { client: sb, now });
+    let resolved = resolution.canonical;
+    if (!resolved && resolution.candidates.length) {
+      return mentionCandidates(sb, query || knownQuery, knownQuery, resolution.candidates, now, t0);
+    }
     if (!resolved) return empty({ db_ms: Date.now() - t0 });
     // Confirming a candidate upgrades the family to current truth. A UUID typed
     // as the query itself stays that exact record (#1557).
@@ -647,7 +718,8 @@ export async function lookupSolicitation(
       isNoticeUuid(confirm || knownQuery) ? ['exact_identifier'] : ['exact_identifier'],
       'sam_opportunities',
       resolved.identifiers,
-      query || resolved.queried,
+      // A confirmed notice is identified by the confirm, not by whatever id the user first typed.
+      confirm ? resolved.queried : (query || resolved.queried),
       now,
       resolved.version_count,
       {
