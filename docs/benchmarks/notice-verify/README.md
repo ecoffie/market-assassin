@@ -76,7 +76,9 @@ only with that approval or with env pointed at a test database.
 `--models` is a JSON array of `ModelSpec` (`src/lib/evals/extraction/model-client.ts`), or a shared model file of the
 shape `{ note, models: [...] }`, such as `scripts/extraction-eval/models-openrouter.json` (one `OPENROUTER_API_KEY`;
 today's production chain plus challengers, with prices and their source date). Re-check those prices before trusting
-a cost column. `--fixtures <dir>` overrides
+a cost column. Each call asks for 4000 output tokens unless the model's spec sets `max_tokens`. A reasoning
+model's reasoning counts against that limit: muse-glimmer at effort "high" was cut off at 4000 mid-JSON on
+2026-12-21, so its spec sets 16000. A reply cut off at the limit is an ungraded error, never a pass or a fail. `--fixtures <dir>` overrides
 the fixture directory, `--only id1,id2` limits the fixtures, and `--dry-run` prints the prompt for each fixture and
 stops. Exit 0 = every run passed with a known cost, 1 = a fail, an ungraded run or an unknown cost, 2 = a usage or
 fixture error.

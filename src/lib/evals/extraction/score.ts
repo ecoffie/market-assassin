@@ -42,6 +42,8 @@ export interface CallStat {
   /** USD for this call; null when the price or the token count is unknown. */
   cost_usd: number | null;
   ok: boolean;
+  /** The provider stopped at the output limit (finish_reason "length"): the reply is cut off, not the model's answer. */
+  cut_off?: boolean;
 }
 
 export interface CaseInput {

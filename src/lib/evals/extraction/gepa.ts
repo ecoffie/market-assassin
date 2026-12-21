@@ -16,6 +16,7 @@
 import { EXTRACTION_PROMPTS, type ExtractionModelCall } from '@/lib/proposal/compliance-matrix';
 import type { CaseScore } from './score';
 import type { ModelSpec } from './model-client';
+import { effectiveMaxTokens } from './model-client';
 import type { GoldFile } from './gold';
 
 /** Calls carrying production's main extraction instruction get `instruction` instead; every other call is unchanged. */
@@ -49,7 +50,7 @@ export function caseMetric(s: CaseScore): number {
 export function cappedCall(
   inner: ExtractionModelCall,
   stats: ReadonlyArray<{ ok: boolean; cost_usd: number | null }>,
-  spec: Pick<ModelSpec, 'price_in_per_m' | 'price_out_per_m'>,
+  spec: Pick<ModelSpec, 'price_in_per_m' | 'price_out_per_m' | 'max_tokens'>,
   budget: number | null,
 ): { call: ExtractionModelCall; spent: () => number; unmeasured: () => boolean } {
   let spent = 0, reserved = 0, unmeasured = false, cursor = stats.length;
@@ -66,7 +67,7 @@ export function cappedCall(
     if (budget != null) {
       if (unmeasured) throw new Error('budget: a call had no measured cost, refusing more');
       if (spec.price_in_per_m == null || spec.price_out_per_m == null) throw new Error('budget: the model has no price, so its spend cannot be capped');
-      hold = (((req.system.length + req.user.length) / 3) * spec.price_in_per_m + req.maxTokens * spec.price_out_per_m) / 1_000_000;
+      hold = (((req.system.length + req.user.length) / 3) * spec.price_in_per_m + effectiveMaxTokens(spec, req.maxTokens) * spec.price_out_per_m) / 1_000_000;
       if (spent + reserved + hold > budget) throw new Error('budget reached: call not sent');
       reserved += hold;
     }

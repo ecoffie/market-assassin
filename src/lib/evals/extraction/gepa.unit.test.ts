@@ -78,6 +78,21 @@ describe('GEPA pieces for the extraction prompt', () => {
     expect(failing.unmeasured()).toBe(true);
   });
 
+  it("reserves the spec's own max_tokens, not the request's, so a raised limit cannot overrun the cap (Codex P2 on #3578)", async () => {
+    const stats: Array<{ ok: boolean; cost_usd: number | null }> = [];
+    const inner = async () => { await new Promise((r) => setTimeout(r, 5)); stats.push({ ok: true, cost_usd: 0.01 }); return { text: '{}' }; };
+    const req = { system: 'x'.repeat(150), user: 'y'.repeat(150), maxTokens: 1000, temperature: 0 };
+    // The request asks for 1,000 out, the spec sends 4,000: worst case $0.001 in + $0.04 out = $0.041 per call.
+    const capped = cappedCall(inner, stats, { price_in_per_m: 10, price_out_per_m: 10, max_tokens: 4000 }, 0.1);
+    const results = await Promise.allSettled(Array.from({ length: 16 }, () => capped.call(req)));
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(2);
+    expect(stats).toHaveLength(2);
+    // Reserving the request's 1,000 ($0.011 each) would have let 9 of 16 through.
+    const loose = cappedCall(inner, [], { price_in_per_m: 10, price_out_per_m: 10 }, 0.1);
+    const looseResults = await Promise.allSettled(Array.from({ length: 16 }, () => loose.call(req)));
+    expect(looseResults.filter((r) => r.status === 'fulfilled')).toHaveLength(9);
+  });
+
   it('refuses disallowed vendors and a reflection model outside Claude, GPT and Gemini', () => {
     expect(modelErrors('reflection', 'anthropic/claude-sonnet-5.5')).toEqual([]);
     expect(modelErrors('reflection', 'meta/muse-glimmer-30b')).toHaveLength(1);
