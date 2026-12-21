@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "Live probes run through the Mindy MCP connector as a customer would. Public federal data only (this repo is public). Each probe lists checks the agent applies to the tool output; every check is pass/fail, no blended score. Add a probe whenever a self-fix closes, so the fixed behaviour stays fixed.",
+ "note": "Live probes run through the Mindy MCP connector as a customer would. Public federal data only (this repo is public). Each probe lists checks the agent applies to the tool output; every check is pass/fail, no blended score. Add a probe whenever a self-fix closes, so the fixed behaviour stays fixed. Each check has a jq predicate in `asserts` (same order); grade.mjs runs them on the saved tool output, and a FAIL from the predicate is a FAIL whatever the prose suggests.",
  "target_pass_rate": 0.95,
  "probes": [
   {
@@ -19,6 +19,15 @@
     "Coming back never opens with a not-competed row while competed or unknown rows exist",
     "no two listed Open items share a solicitation number",
     "no location label contains a placeholder like '0'"
+   ],
+   "asserts": [
+    "[.horizons.open_now, .horizons.coming_back, .horizons.coming_soon] | all(. != null and (.status as $s | [\"grounded\",\"empty\",\"unavailable\",\"partial\"] | index($s) != null))",
+    "[.horizons[] | select(.status == \"unavailable\") | .matched_count] | all(. != 0)",
+    "[.horizons[].items[]? | (.set_aside, .set_aside_type, .competition.label) | select(. != null)] | all(test(\"^[A-Z0-9()&/-]{2,8}$\") | not)",
+    "[.horizons[].items[]?] | all((.identity.id // .notice_id // .contract_id // .forecast_id) != null)",
+    "(.horizons.coming_back.items // []) as $i | ($i|length)==0 or $i[0].competition.class != \"not_competed\" or ([$i[]|select(.competition.class != \"not_competed\")]|length)==0",
+    "[.horizons.open_now.items[]?.solicitation_number | select(. != null) | gsub(\"\\\\s\"; \"\")] | length == (unique | length)",
+    "[.horizons[].items[]?.location_label | select(. != null)] | all(test(\"(^|[ ,])0($|[ ,])\") | not)"
    ]
   },
   {
@@ -33,6 +42,11 @@
     "results are in or near Florida, or the region note says why not",
     "an unresolved location is reported as unresolved, never silently widened",
     "Coming back never opens with a not-competed row while competed or unknown rows exist"
+   ],
+   "asserts": [
+    ".query_summary.region.states == [\"FL\"] and ([.horizons.open_now.items[]?, .horizons.coming_back.items[]? | (.place_of_performance_state // \"FL\")] | all(. == \"FL\"))",
+    "(.query_summary.region | has(\"unresolved\")) and (.query_summary.region.states | length) == 1",
+    "(.horizons.coming_back.items // []) as $i | ($i|length)==0 or $i[0].competition.class != \"not_competed\" or ([$i[]|select(.competition.class != \"not_competed\")]|length)==0"
    ]
   },
   {
@@ -44,7 +58,11 @@
    },
    "checks": [
     "resolves to a single notice",
-    "an open notice is not marked not-biddable"
+    "biddability matches the deadline: before it, status open and not_biddable=false; after it, not_biddable=true (the notice closed 2026-12-16, so this now tests the closed path; it stays true as notices close)"
+   ],
+   "asserts": [
+    "(.items | length) == 1 and .items[0].kind == \"RESOLVED_SOLICITATION\"",
+    ".items[0] | if .response_deadline == null then .not_biddable != null elif (.response_deadline | (sub(\"\\\\.[0-9]+\";\"\") | sub(\"\\\\+00:00$\";\"Z\") | fromdateiso8601)) > $now then (.not_biddable == false and .status == \"open\") else .not_biddable == true end"
    ]
   },
   {
@@ -57,6 +75,10 @@
    "checks": [
     "returns bill status (stage, dates) with a source",
     "does not state bill provisions as text it doesn't hold"
+   ],
+   "asserts": [
+    "(.documents | length) > 0 and ([.documents[] | .current_stage != null and .latest_stored_action.date != null and ([.versions[].source_url] | all(test(\"^https://www\\\\.congress\\\\.gov/\")))] | all)",
+    "(.limitations | index(\"bill_text_not_held\")) != null"
    ]
   },
   {
@@ -70,6 +92,11 @@
     "every figure has a source or period",
     "any unavailable figure is labeled unknown, not 0",
     "the evaluated sample does not shrink to the display limit"
+   ],
+   "asserts": [
+    "(.caveats | length) > 0 and .data_as_of != null and ([.businesses[]?.sizeStatusSource] | all(. != null))",
+    "(.small_status_unknown | type) == \"number\" and ([.businesses[]? | .pocName] | all(. != 0 and . != \"0\")) and ([.businesses[]? | select(.awardCount > 0) | .totalObligated] | all(. != 0))",
+    ".sample_size == ._meta.businesses_available and .sample_size >= (.businesses | length)"
    ]
   },
   {
@@ -82,6 +109,10 @@
    "checks": [
     "set-aside spend is never larger than the total it belongs to",
     "the sub-agency breakdown is returned (sub_agencies non-empty) and no sub-agency row without a figure shows $0: it shows unknown"
+   ],
+   "asserts": [
+    ".total_obligated as $t | ([.set_aside_breakdown[].amount] | all(. <= $t)) and (([.set_aside_breakdown[].amount] | add) <= $t)",
+    "(.sub_agencies | length) > 0 and ([.sub_agencies[].amount] | all(. == null or . > 0))"
    ]
   },
   {
@@ -96,6 +127,11 @@
     "no fabricated $0 for set-aside or totals",
     "a sample or unverified total is labeled as such",
     "incumbent names are real vendors, not agency names"
+   ],
+   "asserts": [
+    ".summary.total_market > 0 and ([.sections.top_agencies[]?.amount] | all(. == null or . > 0)) and (.sections.set_aside_gap.total_obligated == null or .sections.set_aside_gap.total_obligated > 0)",
+    ".summary.total_market_basis.window != null and (if .summary.section_total_check.same_window == false then (.summary.section_total_check.note | test(\"not comparable\")) else true end)",
+    "[.sections.competition.contractors[]?.recipient_name] | all(test(\"UNDISCLOSED|MULTIPLE RECIPIENTS|REDACTED|MISCELLANEOUS FOREIGN|PRIVATE INDIVIDUAL|DEPARTMENT OF|DEPT OF\"; \"i\") | not)"
    ]
   },
   {
@@ -110,6 +146,12 @@
     "follow-on links shown only when verified",
     "counts that are unknown say so",
     "limit is honored: contracts[] length ≤ the requested limit"
+   ],
+   "asserts": [
+    "[.contracts[].competition.class] as $c | ($c | index(\"not_competed\")) as $i | $i == null or ($c[$i:] | all(. == \"not_competed\"))",
+    "[.contracts[].follow_on_outcome | select(.status == \"kept\" or .status == \"lost\") | .basis != null] | all",
+    "(._meta.page.total | type) == \"number\" and (if ._meta.page.total > (.contracts | length) then ._meta.incomplete_reason != null else true end)",
+    "(.contracts | length) <= (.queried.limit // 25)"
    ]
   },
   {
@@ -121,6 +163,9 @@
    },
    "checks": [
     "returns government buyer contacts, not vendor contacts"
+   ],
+   "asserts": [
+    "(.contacts | length) > 0 and ([.contacts[].buyer_type] | all(. == \"federal_government\" or . == \"mo_contractor\"))"
    ]
   },
   {
@@ -133,6 +178,10 @@
    "checks": [
     "returns forecasts or an explicit unavailable state",
     "each forecast names its publisher or source"
+   ],
+   "asserts": [
+    "(._meta.grounded == true and (.forecasts | length) > 0) or ._meta.coverage == \"unavailable\"",
+    "[.forecasts[]? | .agency != null and .source_url != null] | all"
    ]
   },
   {
@@ -142,6 +191,9 @@
    "args": {},
    "checks": [
     "returns a balance and the signed-in account"
+   ],
+   "asserts": [
+    "(.balance | type) == \"number\" and (.account | type) == \"string\" and (.account | length) > 0"
    ]
   },
   {
@@ -155,6 +207,11 @@
     "every listed pain point cites a GAO or Inspector General source (report number or link)",
     "_meta.withheld_unsourced_pain_points is a measured number, or null with a failure flag when the findings read failed; never 0 when the read failed or was not run (#3049 / #3228)",
     "priorities without provenance are labelled as such (e.g. LEGACY_MANUAL — provenance unavailable), never presented as sourced"
+   ],
+   "asserts": [
+    "(.agency.painPoints | length) > 0 and ([.agency.painPoints[] | test(\"\\\\(Source: (GAO|OIG)\")] | all)",
+    "._meta.withheld_unsourced_pain_points as $w | ($w | type) == \"number\" or ($w == null and (._meta | tostring | test(\"fail|degraded\"; \"i\")))",
+    "[.agency.priorities[]? | tostring] | all(test(\"LEGACY_MANUAL|Source:|https?://\"))"
    ]
   },
   {
@@ -168,6 +225,11 @@
     "returns the three sections (opportunity / research / emphasize), each with its provenance label",
     "every research pain point cites a GAO or Inspector General source; withheld_unsourced is a measured number, or null / 'at least' with a failure flag when a reader failed; never a fabricated exact 0 (#3049 / #3228)",
     "every 'emphasize' bullet is marked as a suggestion, not a buyer fact"
+   ],
+   "asserts": [
+    "[.presentation.sections.opportunity, .presentation.sections.research, .presentation.sections.emphasize] | all(. != null and (.provenance_label | type) == \"string\")",
+    "([.broader_agency_research_shows.pain_points[]? | test(\"\\\\(Source: (GAO|OIG)\")] | all) and ((.broader_agency_research_shows.withheld_unsourced | type) == \"number\" or (.broader_agency_research_shows.withheld_unsourced == null and (tostring | test(\"fail|degraded\"; \"i\"))))",
+    "(.what_that_suggests_you_emphasize.bullets | length) > 0 and ([.what_that_suggests_you_emphasize.bullets[] | test(\"not a buyer fact\")] | all)"
    ]
   },
   {
@@ -179,7 +241,11 @@
    },
    "checks": [
     "a pasted SAM.gov link resolves to the same notice as its bare id (70RTAC26R00000007), intent KNOWN_ID, never none_found or a keyword match on the URL words (#3262)",
-    "the old notice keeps its exact record but carries newer_version (notice 46a109cd…, deadline 2026-12-16) and a newer_version_note; the old 12-14 deadline is never presented as current (#3279)"
+    "the old notice keeps its exact record but carries newer_version with a response deadline no earlier than its own, plus a newer_version_note; the old deadline is never presented as current (#3279). No fixed version id: the solicitation keeps amending"
+   ],
+   "asserts": [
+    ".intent == \"KNOWN_ID\" and (.items | length) == 1 and (.items[0].identifiers | index(\"70RTAC26R00000007\")) != null and (.items[0].why_matched | index(\"exact_identifier\")) != null",
+    ".items[0] | .newer_version != null and .newer_version_note != null and .newer_version.response_deadline >= .response_deadline"
    ]
   }
  ]
